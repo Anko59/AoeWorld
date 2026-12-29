@@ -1,18 +1,18 @@
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { icon } from '/interface/ui-art.js';
-import { buildingNames, nativeEntry } from '/interface/menu/catalog.js';
+import { buildingKind, names } from '/interface/menu/catalog.js';
 import { iconGrid } from './grid.js';
 
 // Research from the far view. Rust reports, for every technology, an availability
 // code and the owned building that would research it; this panel only shows it.
-const reasons = ['', 'Ready', 'Feudal Age', 'Done', 'Already queued', 'Food', 'Wood', 'Gold', 'Stone', 'Queue full', 'Building', 'Needs buildings', '', 'Castle Age', '', 'Imperial Age'];
+const reasons = ['', 'Ready', 'Feudal Age', 'Done', 'Already queued', 'Food', 'Wood', 'Gold', 'Stone', 'Queue full', 'Building', 'Needs buildings', '', 'Castle Age', '', 'Imperial Age', 'No enemy King qualifies'];
 export function initResearch(host) {
   const root = document.createElement('div');
   root.innerHTML = '<p class="far-hint" data-empty>Research becomes available here as soon as you own the building that teaches it.</p><p class="far-status" role="status"></p>';
   host.append(root);
   const status = root.querySelector('[role=status]'), empty = root.querySelector('[data-empty]');
   let groups = [], report = [], source = null, shape = '', current = new Map();
-  const siteName = site => buildingNames[site] ?? nativeEntry(1, site)?.name ?? 'Building';
+  const siteName = site => names[buildingKind(site)] ?? 'Building';
   // The list is replaced whenever the seat's rules or prices change. The grids
   // are rebuilt only when what they show changes; notes follow every report.
   function build() {
@@ -57,7 +57,7 @@ export function initResearch(host) {
           const visible = Number.isFinite(code) && at >= 0 && code !== 0 && code !== 3;
           g.grid.set(index, { hidden: !visible, enabled: code === 1, note: visible ? (code === 1 ? t.label.split(' · ').slice(1).join(' · ').replace(/ (food|wood|gold|stone)/g, m => m[1].toUpperCase()) : reasons[code] ?? '') : '' });
           const reason = code === 1 ? '' : reasons[code];
-          updateButtonTooltip(g.grid.get(index), [t.name, t.tooltip, reason].filter(Boolean).join(' · '));
+          updateButtonTooltip(g.grid.get(index), [t.name, t.intel ?? t.tooltip, reason].filter(Boolean).join(' · '));
           if (visible) shown++;
         }
         g.title.hidden = g.grid.grid.hidden = shown === 0; any ||= shown > 0;

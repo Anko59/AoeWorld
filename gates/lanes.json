@@ -1,11 +1,4 @@
 {
-  "doc": "Lanes (docs/lanes.md): the path a change takes to dev, picked by the harness from the diff. Read from origin/dev, so a branch cannot widen its own lane.",
-  "version": 1,
-  "experiment_prefix": "exp/",
-  "quarantine_files": [
-    "gates/flaky.json"
-  ],
-  "docs_prefix": "docs/",
   "instruction_files": [
     "docs/agent-engineering.md",
     "docs/agent-runtimes.md",
@@ -33,14 +26,8 @@
     "skills/",
     "docker/",
     "crates/harness/",
+    "browser/night/",
     "Makefile"
-  ],
-  "game_prefixes": [
-    "crates/",
-    "web/",
-    "ai/",
-    "browser/",
-    "fuzz/"
   ],
   "manifest_names": [
     "Cargo.toml",
@@ -52,7 +39,5 @@
   ],
   "bot_authors": [
     "dependabot[bot]"
-  ],
-  "docs_suffix": ".md",
-  "small_fix_max_lines": 60
+  ]
 }

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 92;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 99;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -32,9 +32,12 @@ pub struct WorldSnapshot {
     pub(crate) flares: super::super::diplomacy::SavedFlares,
     pub(crate) chat: super::super::diplomacy::Chat,
     pub(crate) conquests: super::super::diplomacy::Conquests,
+    pub(crate) peace: super::super::diplomacy::Peace,
     pub(crate) camps: super::super::economy::SavedCamps,
     pub(crate) army_orders: super::super::economy::ArmyOrders,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
+    /// Pairs in first-contact order, each with the lower seat first.
+    pub(crate) meetings: Vec<(PlayerId, PlayerId)>,
     /// Last damage tick for each unordered pair of seats that fought.
     pub(crate) last_hostile_ticks: Vec<((PlayerId, PlayerId), u64)>,
     /// Remaining server ticks, independent of the save's game-time tick rate.
@@ -60,6 +63,7 @@ pub struct WorldSnapshot {
     pub(crate) labour: super::orders::SavedLabour,
     /// Ships on their way to take people aboard or to land them.
     pub(crate) transport_trips: Vec<(EntityId, crate::game_world::navy::Journey)>,
+    pub(crate) intelligence: super::super::economy::spies::Intelligence,
     pub(crate) graze_steps: u64,
     pub(crate) relics: super::super::relics::Relics,
     pub(crate) herd_recovery: Vec<HerdRecord>,
@@ -220,8 +224,8 @@ pub struct BuildingRecord {
     pub bridge_span: Option<aoe_core::BridgeSpan>,
     pub production_queue: Vec<ProductionEntry>,
     pub last_production_id: u64,
-    /// The General that reserved the front training entry, and its bought kind.
-    pub general_recruit: Option<(EntityId, crate::UnitKind)>,
+    /// The General who reserved the queue head. The entry holds its current unit kind.
+    pub general_recruit: Option<EntityId>,
     pub last_hit: Option<HitRecord>,
     pub work_done: u64,
     pub work_total: u64,

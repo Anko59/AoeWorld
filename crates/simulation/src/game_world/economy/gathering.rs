@@ -29,6 +29,7 @@ mod returning;
 mod sleep;
 pub(crate) use sleep::GatherSleep;
 mod dozing;
+mod unloading;
 mod walking;
 mod work;
 pub use work::GatherWork;
@@ -58,22 +59,23 @@ impl GameWorld {
             return Err(EconomyError::InvalidResource);
         }
         let player = self.unit(id).ok_or(EconomyError::UnknownEntity)?.player;
-        let full = !self.animal_has_work_slot(a.id, a.kind, id);
-        let unreachable = !full && self.walking_resource_refused(id, a.position.tile_floor());
-        if full || unreachable || !self.resource_has_work_spot(id, a.position.tile_floor()) {
-            // A full carcass frees a slot in time; one this hunter cannot
-            // walk to never will, so the hunt ends instead of being retried.
-            let none = if unreachable {
-                GameWorldError::Unreachable.into()
-            } else {
-                EconomyError::InvalidResource
-            };
-            a = self
-                .next_food_animal(player, a.position.tile_floor(), a.kind, a.id, id)
-                .ok_or(none)?;
-            if a.hp > 0 || a.task != crate::AnimalTask::Carcass {
-                self.issue_hunt(player, &[id], a.id)?;
-                return Ok(());
+        let tile = a.position.tile_floor();
+        let unreachable = self.walking_resource_refused(id, tile);
+        let available = !unreachable && self.resource_has_work_spot(id, tile);
+        let crowded = !self.animal_has_light_load(a.id, a.kind, id);
+        // Spread a group over nearby prey when possible. Reservations include
+        // workers carrying food home, so their count cannot prove a spot is full.
+        if crowded || !available {
+            if let Some(next) = self.next_food_animal(player, tile, a.kind, a.id, id) {
+                if next.hp > 0 || next.task != crate::AnimalTask::Carcass {
+                    self.issue_hunt(player, &[id], next.id)?;
+                    return Ok(());
+                }
+                a = next;
+            } else if unreachable {
+                return Err(GameWorldError::Unreachable.into());
+            } else if !available {
+                return Err(EconomyError::InvalidResource);
             }
         }
         let mut task = GatherTask::new(0, a.position.tile_floor(), ResourceKind::Food, None);
@@ -462,6 +464,9 @@ impl GameWorld {
             return true;
         };
         if gained > 0 {
+            if unit.carried.is_none() && task.carcass_kind == Some(crate::AnimalKind::Deer) {
+                self.wildlife.deer_loads_started += 1;
+            }
             let amount = unit.carried.map_or(0, |load| load.amount) + gained;
             self.units[index].state.carried = Some(CarriedResource {
                 kind: task.kind,

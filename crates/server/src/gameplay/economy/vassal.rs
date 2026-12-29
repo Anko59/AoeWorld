@@ -65,6 +65,8 @@ fn wire_ranger(r: aoe_simulation::RangerStatus) -> aoe_protocol::RangerStatus {
     use aoe_protocol::RangerIntent as I;
     use aoe_simulation::RangerGoal as G;
     aoe_protocol::RangerStatus {
+        spies: r.spies,
+        watches: r.watches,
         crew: r.crew,
         sighted: r.sighted,
         last_sighting: r.last_sighting,
@@ -103,6 +105,7 @@ pub(super) fn wire_governor(g: aoe_simulation::GovernorStatus) -> aoe_protocol::
         towns: g.towns,
         castle: g.castle,
         income: g.income,
+        stops: g.stops,
         intent: g.intent.map(|(goal, at)| match goal {
             G::Focus(weights) => I::Focus(weights),
             G::FoundTown => I::FoundTown(at),

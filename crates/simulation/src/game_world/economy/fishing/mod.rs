@@ -123,11 +123,9 @@ impl GameWorld {
         if kind == BuildingKind::Bridge {
             return Err(EconomyError::InvalidFootprint);
         }
-        let shore = kind == BuildingKind::Dock
-            || (kind.is_imported()
-                && self
-                    .imported_building_stats(player, kind)
-                    .is_some_and(|row| row.shoreline));
+        let shore = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .building(kind)
+            .is_some_and(|row| row.shoreline);
         if (shore || kind == BuildingKind::FishTrap)
             && self
                 .ground_relics()
@@ -292,9 +290,10 @@ impl GameWorld {
 
     pub(crate) fn gather_capacity(&self, unit: &crate::GameUnit, farmer: bool) -> u16 {
         if unit.kind == UnitKind::FishingShip {
-            15 + 5 * self.fishing_ship_upgrades(unit.player)
+            crate::civilisation::GatherSource::FishingShip.base_capacity()
+                + 5 * self.fishing_ship_upgrades(unit.player)
         } else {
-            let carry = match crate::Tech::HeavyPlow.rules().effect {
+            let carry = match crate::TECH_RULES[crate::Tech::HeavyPlow as usize].effect {
                 crate::TechEffect::FarmFoodAndCarry { carry, .. }
                     if farmer && self.has_researched(unit.player, crate::Tech::HeavyPlow) =>
                 {
@@ -322,11 +321,11 @@ impl GameWorld {
         }
         let player = unit.player;
         if unit.kind == UnitKind::FishingShip {
-            return 15_u16.saturating_add_signed(bonus).max(1)
+            return source.base_capacity().saturating_add_signed(bonus).max(1)
                 + 5 * self.fishing_ship_upgrades(player);
         }
         let base = if large_game {
-            35_u16
+            source.base_capacity()
         } else {
             crate::VILLAGE_RULES.villager_capacity
         };
@@ -335,7 +334,7 @@ impl GameWorld {
             researched,
             base.saturating_add_signed(bonus).max(1),
         );
-        let farm_extra = match crate::Tech::HeavyPlow.rules().effect {
+        let farm_extra = match crate::TECH_RULES[crate::Tech::HeavyPlow as usize].effect {
             crate::TechEffect::FarmFoodAndCarry { carry, .. }
                 if task.farm.is_some() && self.has_researched(player, crate::Tech::HeavyPlow) =>
             {

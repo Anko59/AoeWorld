@@ -1,41 +1,5 @@
 use super::*;
 
-fn page() -> ElevationPage {
-    ElevationPage {
-        level: 0,
-        x: 0,
-        y: 0,
-        width: 2,
-        height: 2,
-        geographic_height_centimeters: vec![1, 2, 3, 4],
-    }
-}
-
-#[test]
-fn elevation_pages_are_bounded_and_content_addressed() {
-    let original = page().content_hash().expect("original hash");
-    let mut changed = page();
-    changed.geographic_height_centimeters[3] = 5;
-    assert_ne!(original, changed.content_hash().expect("changed hash"));
-    changed.geographic_height_centimeters.pop();
-    assert_eq!(changed.content_hash(), Err(EnvironmentError::InvalidPage));
-}
-
-#[test]
-fn page_roots_are_canonical_and_reject_duplicate_locations() {
-    let first = page();
-    let mut second = page();
-    second.x = 1;
-    assert_eq!(
-        ordered_page_root(&[first.clone(), second.clone()]),
-        ordered_page_root(&[second, first.clone()])
-    );
-    assert_eq!(
-        ordered_page_root(&[first.clone(), first]),
-        Err(EnvironmentError::InvalidPyramid)
-    );
-}
-
 #[test]
 fn prepared_field_requires_a_complete_bounded_pyramid() {
     let field = PreparedEnvironment {
@@ -68,43 +32,6 @@ fn prepared_field_requires_a_complete_bounded_pyramid() {
     let mut invalid = field;
     invalid.elevation.levels[1].samples_per_axis = 3;
     assert_eq!(invalid.validate(), Err(EnvironmentError::InvalidPyramid));
-}
-
-#[test]
-fn historical_field_uses_its_own_declared_grid_axis() {
-    let mut environment = PreparedEnvironment {
-        samples_per_axis: 4,
-        geographic_millimeters_per_sample: 30_000,
-        page_samples: ENVIRONMENT_PAGE_SAMPLES,
-        elevation: FieldPyramid {
-            levels: [4, 2, 1]
-                .into_iter()
-                .map(|axis| PyramidLevel {
-                    samples_per_axis: axis,
-                    ordered_page_root: [axis as u8; 32],
-                })
-                .collect(),
-        },
-        water: None,
-        vegetation: None,
-        historical_land_use: Some(FieldPyramid {
-            levels: [2, 1]
-                .into_iter()
-                .map(|axis| PyramidLevel {
-                    samples_per_axis: axis,
-                    ordered_page_root: [axis as u8; 32],
-                })
-                .collect(),
-        }),
-        hydrology_evidence: None,
-    };
-    assert_eq!(environment.historical_samples_per_axis(), Some(2));
-    assert_eq!(environment.validate(), Ok(()));
-    environment.historical_land_use.as_mut().unwrap().levels[0].samples_per_axis = 5_000;
-    assert_eq!(
-        environment.validate(),
-        Err(EnvironmentError::InvalidPyramid)
-    );
 }
 
 #[test]

@@ -1,11 +1,4 @@
-//! The terminal table and the JSON report (`schema` 1, documented in
-//! docs/scale/game-score.md).
-mod staged;
-mod table;
-#[cfg(test)]
-mod tests;
-
-pub(super) use table::table;
+//! The report consumed by the stage comparison and nightly reference jobs.
 
 use super::Plan;
 use super::judge::Verdict;
@@ -61,11 +54,6 @@ fn start(played: &Played) -> Value {
 fn run(run: &Measurement) -> Value {
     json!({
         "workers": run.workers,
-        "native_seconds": run.native_seconds,
-        "setup_seconds": run.setup_seconds,
-        "tick_seconds": run.tick_seconds,
-        "ticks_per_second": run.ticks_per_second,
-        "slowest_tick": run.slowest_tick,
         "peak_memory_mib": run.peak_memory_mib,
         "orders": run.order_count,
         "final_hash": run.digests.last().map(|digest| digest.hash.clone()),
@@ -76,8 +64,6 @@ fn scenario(played: &Played) -> Value {
     let base = played.runs.first();
     json!({
         "id": played.scenario.id,
-        "what": played.scenario.what,
-        "note": played.scenario.note,
         "start": start(played),
         "seats": played.plan.seats,
         "seed": played.plan.seed,
@@ -87,10 +73,8 @@ fn scenario(played: &Played) -> Value {
         // The numbers below come from the first run, at these workers.
         "measured_at_workers": base.map(|run| run.workers),
         "windows": base.map(|run| &run.windows),
-        "series": base.map(|run| &run.series),
         "determinism": {
             "holds": played.verdict.holds,
-            "fixed_workers": played.scenario.fixed_workers,
             "runs": played.runs.iter().map(run).collect::<Vec<_>>(),
             "against": played.verdict.against,
             "diagnosis": played.verdict.diagnosis,
@@ -99,12 +83,11 @@ fn scenario(played: &Played) -> Value {
 }
 
 /// The JSON report: `schema`, `header`, then one object per scenario.
-pub(super) fn json(header: Value, played: &[Played], table: &str) -> Value {
+pub(super) fn json(header: Value, played: &[Played]) -> Value {
     json!({
         "schema": SCHEMA,
         "name": "game score",
         "header": header,
         "scenarios": played.iter().map(scenario).collect::<Vec<_>>(),
-        "table": table,
     })
 }

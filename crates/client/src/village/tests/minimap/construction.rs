@@ -52,7 +52,7 @@ async fn a_war_camp_close_up_loses_only_the_site_a_bush_stands_on() {
         population_used: 1,
         population_cap: 5,
         recent_deliveries: [0; 4],
-        unit_counts: [0; UnitKind::ALL.len()],
+        unit_counts: [0; UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
@@ -61,6 +61,7 @@ async fn a_war_camp_close_up_loses_only_the_site_a_bush_stands_on() {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     }];
     client.fog.apply(FogState {
@@ -87,5 +88,42 @@ async fn a_war_camp_close_up_loses_only_the_site_a_bush_stands_on() {
 
     compound::arm_compound(&mut client, 0, 100);
     assert!(click(&mut client).len() > 100, "no smaller camp than asked");
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn a_mixed_click_seats_the_king_and_unloads_the_worker() {
+    use aoe_protocol::{CarriedResource, ResourceKind};
+
+    let mut client = recorded().await;
+    client.village.viewer.set(Some(PlayerId(1)));
+    client.units.get_mut(&EntityId(1)).unwrap().position = center(80, 80);
+    let king = add(&mut client, 20, UnitKind::King, [90, 90]);
+    let worker = add(&mut client, 21, UnitKind::Villager, [91, 90]);
+    client.units.get_mut(&worker).unwrap().carried = Some(CarriedResource {
+        kind: ResourceKind::Wood,
+        amount: 4,
+    });
+    client.selected.units(vec![king, worker]);
+    let point = ScreenPoint { x: 640.0, y: 360.0 };
+    orders::at_pointer(&mut client, point, false);
+    let messages = sent(&client);
+    assert_eq!(messages.len(), 2);
+    assert!(messages.iter().any(|m| matches!(m,
+        Message::DropOffSelectionOrder { entity_ids, building_id: EntityId(8), .. }
+        if entity_ids == &[worker]
+    )));
+    assert!(messages.iter().any(|m| matches!(m,
+        Message::GarrisonOrder { entity_id, building_id: EntityId(8), .. }
+        if *entity_id == king
+    )));
+
+    client.village.garrison_cursor = true;
+    orders::at_pointer(&mut client, point, false);
+    assert!(matches!(
+        sent(&client).as_slice(),
+        [Message::GarrisonSelectionOrder { entity_ids, building_id: EntityId(8), .. }]
+        if entity_ids == &[king, worker]
+    ));
     client.canvas.remove();
 }

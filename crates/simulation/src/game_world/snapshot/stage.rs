@@ -2,11 +2,12 @@
 //!
 //! The nightly benchmark game stores its stages this way, not as a save. A save holds the
 //! engine's whole state in a format whose version changes with the code. A list of players,
-//! finished buildings and units can be laid on the map again by any later code, so a stored stage
-//! outlives the save format. The AI seats start again from the list: their thinking is not stored,
+//! finished buildings, units and used-up trees and mines can be laid on the map again by any later
+//! code, so a stored stage outlives the save format. The AI seats start again from the list: their thinking is not stored,
 //! only what they built and trained.
 use crate::{Age, BuildingKind, GameWorld, PlayerId, Stockpile, Tech, UnitKind};
 use aoe_core::{TileRect, WorldPosition};
+use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
 /// The version of the list's own shape: a reader refuses a stored list of another version, and
@@ -17,6 +18,9 @@ pub const STAGE_VERSION: u16 = 1;
 pub struct StageList {
     pub version: u16,
     pub tick: u64,
+    /// What was taken from each tree, bush and mine, as a save keeps it. Without it a wood
+    /// stands whole again, with the villagers and camps of its clearings shut in among the trees.
+    pub resources: Option<ResourceOverlaySnapshot>,
     pub players: Vec<StagePlayer>,
     pub buildings: Vec<StageBuilding>,
     pub units: Vec<StageUnit>,
@@ -47,6 +51,11 @@ pub struct StageUnit {
 /// What `apply_stage_list` laid on the map, and what found no room.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct StageApplied {
+    /// Trees, bushes and mines laid as the list left them.
+    pub resources_placed: usize,
+    /// Those of a list of another map, or for a world that is not empty. A match
+    /// from such a list does not start (`HeadlessMatch::from_stage`).
+    pub resources_skipped: usize,
     pub buildings_placed: usize,
     pub buildings_skipped: usize,
     /// Units placed, the moved ones included.
@@ -71,8 +80,9 @@ fn rect_key(rect: &TileRect) -> (i32, i32, i32, i32) {
 }
 
 impl GameWorld {
-    /// The stage of this world now: every player, every finished building and every unit, sorted
-    /// so that one world always gives the same list.
+    /// The stage of this world now: every player, every finished building, every unit and every
+    /// resource somebody took from, sorted so that one world always gives the same list. The
+    /// reader of a stored list compares the map, so the resources name none.
     pub fn stage_list(&self) -> StageList {
         let mut players: Vec<StagePlayer> = self
             .economy
@@ -97,16 +107,32 @@ impl GameWorld {
         buildings.sort_by_key(|b| (b.player, b.kind as u16, rect_key(&b.footprint)));
         let mut units: Vec<StageUnit> = self
             .units()
+            .filter(|unit| unit.kind != UnitKind::King || unit.hp > 0)
             .map(|unit| StageUnit {
                 player: unit.player,
                 kind: unit.kind,
                 position: unit.position,
             })
             .collect();
+        // A seated King is off the map. A position inside the building
+        // identifies the capital even after the players are shuffled.
+        for seat in &players {
+            if let Some((_, Some(home))) = self.king(seat.player)
+                && let Some(building) = self.building(home)
+                && let Ok(position) = WorldPosition::from_tile_center(building.footprint.min)
+            {
+                units.push(StageUnit {
+                    player: seat.player,
+                    kind: UnitKind::King,
+                    position,
+                });
+            }
+        }
         units.sort_by_key(|u| (u.player, u.kind as u16, u.position.x, u.position.y));
         StageList {
             version: STAGE_VERSION,
             tick: self.tick().0,
+            resources: self.resource_snapshot([0; 32]),
             players,
             buildings,
             units,
@@ -123,6 +149,14 @@ impl GameWorld {
 
     fn lay(&mut self, list: &StageList) -> StageApplied {
         let mut applied = StageApplied::default();
+        // Before all else: a felled tree is the ground a camp or a villager now stands on.
+        if let Some(resources) = &list.resources {
+            let taken = resources.changes.len();
+            match self.restore_resources(resources, resources.map_content_hash, &|| false) {
+                Ok(()) => applied.resources_placed = taken,
+                Err(_) => applied.resources_skipped = taken,
+            }
+        }
         // Buildings first: inserting a player's first building gives it its economy.
         for building in &list.buildings {
             match self.insert_building(building.player, building.kind, building.footprint, true) {
@@ -142,6 +176,18 @@ impl GameWorld {
             self.refresh_population_cap(player.player);
         }
         for unit in &list.units {
+            if unit.kind == UnitKind::King
+                && self.king(unit.player).is_none()
+                && let Some(home) = self.building_at_tile(unit.position.tile_floor())
+                && self
+                    .building(home)
+                    .is_some_and(|b| b.player == unit.player && b.kind.admits(UnitKind::King))
+                && let Ok(king) = self.spawn_placed(unit.player, unit.kind, unit.position)
+            {
+                self.shelter_restored(king, home, Default::default());
+                applied.units_placed += 1;
+                continue;
+            }
             if self
                 .spawn_kind(unit.player, unit.kind, unit.position)
                 .is_ok()

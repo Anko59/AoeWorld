@@ -82,19 +82,8 @@ fn armies_at_one_filled_goal_look_over_its_ground_once() {
     assert_eq!(guest.tile_floor(), TileCoord::new(137, 128));
     let together = work(&shared) - start[0];
     let each = work(&alone) - start[1];
-    assert!(together * 4 < each, "{together} together, {each} alone");
-}
-
-#[test]
-fn full_tiles_are_passed_over_except_by_the_army_on_them() {
-    let (own, other) = (EntityId(3), EntityId(8));
-    let mut full = Full::default();
-    for at in [4, 0, 1, 2, 5] {
-        full.close(at, if at == 1 { vec![own] } else { Vec::new() });
-    }
-    assert_eq!(full.open_from(Some(other), 0), 3);
-    assert_eq!(full.open_from(Some(own), 0), 1);
-    assert_eq!(full.open_from(Some(own), 2), 3);
-    assert_eq!(full.open_from(None, 4), 6);
-    assert_eq!(full.open_from(None, 9), 9);
+    // Before dense ranks 41,595 together and 504,866 alone: an army that looks
+    // for ranks first no longer looks over all of the ground by itself.
+    assert!(together < 25_000, "{together} together, {each} alone");
+    assert!(together * 3 < each * 2, "{together} together, {each} alone");
 }

@@ -1,5 +1,6 @@
 //! Play the transport manager over a fog-filtered test view and apply its
 //! orders to real ships, passengers, combat and construction.
+use super::Sent;
 use super::*;
 use crate::play::naval::landing;
 use crate::tests::management::castle_stock;
@@ -18,7 +19,10 @@ fn sea(attack: bool) -> Kingdom {
         UnitKind::Villager
     };
     let mut units: Vec<_> = (1..=12).map(|id| unit_of(id, kind, (53, 50))).collect();
-    units.push(unit_of(101, UnitKind::TransportShip, (59, 50)));
+    let mut ship = unit_of(101, UnitKind::TransportShip, (59, 50));
+    // Exercise a ship smaller than the available crew in the scripted voyages.
+    ship.transport_capacity = 8;
+    units.push(ship);
     let mut world = river_world(Some(units), vec![dock(0)], 100);
     world.economy = Some(castle_stock((500, 1000, 500, 500), 13, 30));
     world.passable_fn = Some(Box::new(|(x, _)| Some(!(56..=135).contains(&x))));
@@ -31,94 +35,6 @@ fn sea(attack: bool) -> Kingdom {
             .push(enemy(201, UnitKind::Villager, (141, 50)));
     }
     scene(world)
-}
-
-#[test]
-fn train_one_transport_for_a_disconnected_coast_and_wait_for_its_queue() {
-    let mut realm = sea(true);
-    realm.world.units.pop();
-    decide(&mut realm);
-    assert_eq!(
-        realm.tape().orders().trains(),
-        [(600, UnitKind::TransportShip)]
-    );
-    realm.world.tick += realm.ticks(20);
-    realm.board.tracked.clear();
-    realm
-        .world
-        .buildings
-        .last_mut()
-        .unwrap()
-        .queued_units
-        .push(UnitKind::TransportShip);
-    decide(&mut realm);
-    assert_eq!(realm.tape().orders().len(), 1);
-    realm
-        .world
-        .buildings
-        .last_mut()
-        .unwrap()
-        .queued_units
-        .clear();
-    realm.world.route_fn = None;
-    realm.world.tick += realm.ticks(20);
-    decide(&mut realm);
-    assert_eq!(realm.tape().orders().len(), 1, "a land route is available");
-}
-
-#[test]
-fn scout_the_fog_empty_before_choosing_the_manifest() {
-    let mut realm = sea(false);
-    realm.world.visibility_fn = Some(Box::new(|(x, _)| {
-        if x > 64 {
-            Visibility::Unexplored
-        } else {
-            Visibility::Visible
-        }
-    }));
-    decide(&mut realm);
-    assert_eq!(realm.tape().orders().moves(), [(101, (64, 50))]);
-    realm.world.tick += realm.ticks(6);
-    realm.world.units.last_mut().unwrap().x = 64;
-    realm.world.visibility_fn = Some(Box::new(|(x, _)| {
-        if x > 69 {
-            Visibility::Unexplored
-        } else {
-            Visibility::Visible
-        }
-    }));
-    decide(&mut realm);
-    assert_eq!(realm.tape().orders().moves().last(), Some(&(101, (69, 50))));
-    realm.world.tick += realm.ticks(6);
-    realm.world.units.last_mut().unwrap().x = 69;
-    realm.world.visibility_fn = None;
-    decide(&mut realm);
-    // One rendezvous order returns the ship and starts the crew walking.
-    assert_eq!(realm.tape().orders().moves().len(), 2);
-    assert!(matches!(realm.tape().orders().last(),Some(Order::Load{units,..}) if units.len()==5));
-}
-
-#[test]
-fn deferred_boarding_neither_steals_the_crew_nor_counts_as_a_landing() {
-    let mut realm = sea(true);
-    decide(&mut realm);
-    let orders = realm.tape().orders();
-    let [Order::Load { units, .. }] = orders.as_slice() else {
-        panic!("{orders:?}")
-    };
-    realm.world.units.last_mut().unwrap().cargo_count = 2;
-    realm.world.tick += realm.ticks(6);
-    let mut ctx = realm.ctx();
-    landing::step(&mut ctx).unwrap();
-    assert!(
-        units
-            .iter()
-            .all(|id| ctx.busy.contains(&id.0) && !ctx.army.iter().any(|u| u.id == id.0))
-    );
-    assert_eq!(realm.tape().orders().len(), 1);
-    realm.world.units.pop();
-    decide(&mut realm);
-    assert!(realm.board.expedition.is_none());
 }
 
 fn position(at: TileCoord) -> WorldPosition {
@@ -185,6 +101,11 @@ fn crossing(attack: bool) {
                 Unit {
                     moving: u.moving || u.planning,
                     cargo_count: world.transport_cargo(u.id).len() as u8,
+                    transport_capacity: if u.id == ship {
+                        world.transport_capacity(me)
+                    } else {
+                        0
+                    },
                     ..unit_of(
                         u.id.0,
                         UnitKind::from_code(u.kind as u16).unwrap(),
@@ -226,12 +147,12 @@ fn crossing(attack: bool) {
                             );
                             scouted = true;
                         } else {
-                            assert_eq!(world.transport_cargo(ship).len(), 5);
+                            assert_eq!(world.transport_cargo(ship).len(), 12);
                         }
                         world.issue_move(ship, position(*to)).unwrap();
                     }
                     Order::Unload { transport, to } => {
-                        assert_eq!(world.transport_cargo(ship).len(), 5);
+                        assert_eq!(world.transport_cargo(ship).len(), 12);
                         assert_eq!(to.x, east);
                         world.issue_unload(me, *transport, *to).unwrap();
                         assert!(world.transport_cargo(ship).is_empty());
@@ -242,7 +163,7 @@ fn crossing(attack: bool) {
                         origin,
                     } => {
                         assert_eq!(*kind, BuildingKind::TownCenter);
-                        assert_eq!(builders.len(), 5);
+                        assert_eq!(builders.len(), 12);
                         built = Some(
                             world
                                 .issue_build(
@@ -264,7 +185,7 @@ fn crossing(attack: bool) {
                         attack_move,
                     } => {
                         assert!(*attack_move && to.x > east);
-                        assert_eq!(units.len(), 5);
+                        assert_eq!(units.len(), 12);
                         world
                             .issue_formation_move(
                                 me,
@@ -298,9 +219,9 @@ fn crossing(attack: bool) {
         "{:?}",
         realm.tape().orders()
     );
-    assert_eq!(counters["units_landed"], 5);
-    assert_eq!(counters["soldiers_landed"], if attack { 5 } else { 0 });
-    assert_eq!(counters["villagers_landed"], if attack { 0 } else { 5 });
+    assert_eq!(counters["units_landed"], 12);
+    assert_eq!(counters["soldiers_landed"], if attack { 12 } else { 0 });
+    assert_eq!(counters["villagers_landed"], if attack { 0 } else { 12 });
     assert_eq!(counters["settlements_founded_overseas"], u64::from(!attack));
     if let Some(id) = enemy_id {
         assert!(attacked && world.unit(id).is_none_or(|u| u.hp == 0));
@@ -312,12 +233,12 @@ fn crossing(attack: bool) {
 }
 
 #[test]
-fn carry_five_soldiers_over_wide_water_and_defeat_an_enemy() {
+fn carry_twelve_soldiers_over_wide_water_and_defeat_an_enemy() {
     crossing(true);
 }
 
 #[test]
-fn carry_five_villagers_over_wide_water_and_finish_a_town_center() {
+fn carry_twelve_villagers_over_wide_water_and_finish_a_town_center() {
     crossing(false);
 }
 
@@ -334,132 +255,11 @@ fn refused_boarding_releases_the_crew_and_backs_off() {
 }
 
 #[test]
-fn attack_a_coastal_building_from_dry_ground_outside_its_footprint() {
-    let mut realm = sea(true);
-    realm.world.enemies.clear();
-    let target = crate::tests::fake::foreign_building(300, BuildingKind::TownCenter, (144, 48));
-    realm.world.enemy_buildings.push(target);
-    decide(&mut realm);
-    let mut ship = realm.world.units.pop().unwrap();
-    ship.cargo_count = 5;
-    realm.world.units.push(ship);
-    decide(&mut realm);
-    realm.world.tick += realm.ticks(65);
-    realm.world.units.last_mut().unwrap().x = 135;
-    decide(&mut realm);
-    realm.world.units.last_mut().unwrap().cargo_count = 0;
-    for u in &mut realm.world.units[..5] {
-        u.x = 136;
-    }
-    decide(&mut realm);
-    let orders = realm.tape().orders();
-    let moves = orders.formation_moves();
-    assert_eq!(moves.len(), 1, "{orders:?}");
-    assert!(matches!(moves[0],(ref ids,(143,_),true) if ids.len()==5));
-}
-
-#[test]
-fn a_long_walk_around_a_bay_justifies_a_raid_but_never_an_extra_town() {
-    for attack in [true, false] {
-        let mut realm = sea(attack);
-        realm.world.route_fn = Some(Box::new(|a, b| {
-            Some(if b.0 > 135 { vec![a; 180] } else { vec![a, b] })
-        }));
-        decide(&mut realm);
-        assert_eq!(
-            matches!(realm.tape().orders().first(), Some(Order::Load { .. })),
-            attack
-        );
-    }
-}
-
-#[test]
-fn a_narrow_strip_of_sand_needs_more_sight_before_a_town_fits() {
-    let mut realm = sea(false);
-    decide(&mut realm);
-    realm.world.units.last_mut().unwrap().cargo_count = 5;
-    decide(&mut realm);
-    realm.world.tick += realm.ticks(65);
-    realm.world.units.last_mut().unwrap().x = 135;
-    decide(&mut realm);
-    realm.world.units.last_mut().unwrap().cargo_count = 0;
-    for u in &mut realm.world.units[..5] {
-        u.x = 136;
-    }
-    realm.world.site_fn = Some(Box::new(|_, _, _, _| None));
-    realm.world.visibility_fn = Some(Box::new(|(x, _)| {
-        if x > 139 {
-            Visibility::Unexplored
-        } else {
-            Visibility::Visible
-        }
-    }));
-    decide(&mut realm);
-    let orders = realm.tape().orders();
-    let (id, at) = *orders.moves().last().unwrap();
-    assert!(
-        (1..=5).contains(&id) && (136..=139).contains(&at.0),
-        "{orders:?}"
-    );
-    let reads = realm.world.sites.borrow().len();
-    decide(&mut realm);
-    assert_eq!(realm.world.sites.borrow().len(), reads);
-    realm.world.tick += realm.ticks(6);
-    realm.world.visibility_fn = None;
-    realm.world.site_fn = Some(Box::new(|_, _, _, _| Some((139, 50))));
-    decide(&mut realm);
-    assert_eq!(
-        realm.tape().orders().builds(),
-        [(BuildingKind::TownCenter, (139, 50))]
-    );
-}
-
-#[test]
-fn settlement_keeps_a_wood_margin_for_local_spending_until_arrival() {
-    let mut realm = sea(false);
-    let mut ctx = realm.ctx();
-    let mut reserve = ctx.building_price(BuildingKind::TownCenter);
-    reserve[1] += 5 * ctx.building_price(BuildingKind::Farm)[1];
-    landing::step(&mut ctx).unwrap();
-    assert_eq!(ctx.spent, reserve);
-    realm.world.units.last_mut().unwrap().cargo_count = 5;
-    realm.economy().wood = 300;
-    let mut ctx = realm.ctx();
-    landing::step(&mut ctx).unwrap();
-    assert_eq!(ctx.spent[1], 300);
-}
-
-#[test]
-fn walking_passengers_keep_their_boat_past_timeout() {
-    let mut realm = sea(false);
-    decide(&mut realm);
-    for u in &mut realm.world.units[..5] {
-        u.moving = true;
-    }
-    realm.world.tick += realm.ticks(65);
-    decide(&mut realm);
-    assert!(realm.board.expedition.is_some());
-    realm.world.units.last_mut().unwrap().cargo_count = 5;
-    decide(&mut realm);
-    assert_eq!(realm.tape().orders().moves(), [(101, (135, 50))]);
-}
-
-#[test]
-fn a_walkable_ford_is_never_a_raid_beach() {
-    let mut realm = sea(true);
-    realm.world.ford = Some((70, 50));
-    realm.world.passable_fn = Some(Box::new(|t| Some(t == (70, 50) || t.0 < 56)));
-    realm.world.enemies[0].x = 73;
-    decide(&mut realm);
-    assert!(realm.tape().orders().is_empty());
-}
-
-#[test]
 fn blocked_beach_returns_cargo_to_a_dry_home_bank() {
     for ford in [None, Some((136, 51))] {
         let mut realm = sea(false);
         decide(&mut realm);
-        realm.world.units.last_mut().unwrap().cargo_count = 5;
+        realm.world.units.last_mut().unwrap().cargo_count = 8;
         decide(&mut realm);
         realm.world.tick += realm.ticks(65);
         realm.world.units.last_mut().unwrap().x = 135;

@@ -1,9 +1,6 @@
 //! Work positions reserve circles around the resource footprint, not whole tiles.
 use super::*;
-use crate::game_world::movement_step::{
-    settling::PASS_AFTER_TICKS,
-    slots::{squared, within_work_reach},
-};
+use crate::game_world::movement_step::{settling::PASS_AFTER_TICKS, slots::squared};
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 use aoe_map::RegionReachability;
 use std::collections::BTreeMap;
@@ -162,7 +159,7 @@ impl GameWorld {
                 && y - radius >= i64::from(field.min.y) * scale
                 && y + radius <= i64::from(field.max.y) * scale
         } else {
-            within_work_reach(unit.kind, unit.position, task.tile)
+            self.at_work_position(unit.id, task.tile)
         }
     }
 
@@ -213,38 +210,60 @@ impl GameWorld {
     /// What one short search of the land says about the walk to `target`.
     /// Asked to the end, a single tree over a long way round read a whole
     /// continent within one step (#2434).
-    fn resource_way(
+    pub(in super::super) fn resource_way(
         &self,
         id: EntityId,
         target: TileCoord,
         accepts_contact: impl Fn(TileCoord) -> bool,
     ) -> RegionReachability {
-        use RegionReachability::{Connected, Unknown, Unreachable};
         let Some(unit) = self.unit(id) else {
-            return Unreachable;
+            return RegionReachability::Unreachable;
         };
         if unit.kind.is_naval() {
-            return Connected;
+            return RegionReachability::Connected;
         }
-        let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
-            return Unreachable;
-        };
         let from = self.route_origin(unit.kind, unit.position).tile_floor();
         if accepts_contact(from)
             && self.at_work_position(id, target)
             && self.interaction_static_clear(unit.kind, unit.position)
         {
-            return Connected;
+            return RegionReachability::Connected;
         }
         let points = self.static_work_positions(unit.kind, target);
+        let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return RegionReachability::Unreachable;
+        };
+        let contacts = || {
+            points
+                .contact_tiles
+                .iter()
+                .copied()
+                .filter(|&tile| accepts_contact(tile))
+        };
+        self.land_contact_way(unit.player, bucket, from, contacts())
+            .unwrap_or_else(|_| self.way_to_any(&unit, from, contacts()))
+    }
+
+    /// What one short search of the land says about the walk of a land unit
+    /// to any of `contacts`: the first proved way ends it.
+    pub(super) fn way_to_any(
+        &self,
+        unit: &crate::GameUnit,
+        from: TileCoord,
+        contacts: impl IntoIterator<Item = TileCoord>,
+    ) -> RegionReachability {
+        use RegionReachability::{Connected, Unknown, Unreachable};
+        let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return Unreachable;
+        };
         let mut way = Unreachable;
         // Contacts on one piece of ground share their answer.
         let mut asked = Vec::new();
-        for &tile in &points.contact_tiles {
+        for tile in contacts {
             let Some(ground) = self.land_ground(bucket, tile) else {
                 continue;
             };
-            if asked.contains(&ground) || !accepts_contact(tile) {
+            if asked.contains(&ground) {
                 continue;
             }
             match self.land_reachable_bounded(unit.player, bucket, from, tile) {
@@ -285,16 +304,30 @@ impl GameWorld {
         id: EntityId,
         target: TileCoord,
     ) -> Option<aoe_core::WorldPosition> {
-        let unit = self.unit(id)?;
-        let points = self.resource_work_positions(id, target);
-        points
-            .iter()
-            .copied()
-            .find(|&at| self.interaction_line_clear(unit.kind, unit.position, at))
-            .or_else(|| points.first().copied())
+        self.ranked_work_spots(id, target)
+            .map(|(first, _, _)| first)
     }
 
-    fn resource_work_positions(
+    /// Keep the free positions for an immediate move to the chosen resource.
+    pub(super) fn ranked_work_spots(
+        &self,
+        id: EntityId,
+        target: TileCoord,
+    ) -> Option<(aoe_core::WorldPosition, bool, Vec<aoe_core::WorldPosition>)> {
+        let unit = self.unit(id)?;
+        let points = self.resource_work_positions(id, target);
+        let first = points
+            .iter()
+            .copied()
+            .find(|&at| self.interaction_line_clear(unit.kind, unit.position, at));
+        Some((
+            first.or_else(|| points.first().copied())?,
+            first.is_some(),
+            points,
+        ))
+    }
+
+    pub(super) fn resource_work_positions(
         &self,
         id: EntityId,
         target: TileCoord,
@@ -403,23 +436,23 @@ impl GameWorld {
         id: EntityId,
         target: TileCoord,
     ) -> Result<(), EconomyError> {
-        self.approach_resource_in(id, target, self.economy.stewards.automatic)
+        let candidates = self.resource_work_positions(id, target);
+        self.approach_work_spots(id, &candidates, self.economy.stewards.automatic)
     }
 
-    pub(super) fn approach_resource_in(
+    pub(super) fn approach_work_spots(
         &mut self,
         id: EntityId,
-        target: TileCoord,
+        candidates: &[aoe_core::WorldPosition],
         check_reach: bool,
     ) -> Result<(), EconomyError> {
-        let candidates = self.resource_work_positions(id, target);
         let Some(unit) = self.unit(id) else {
             return Err(GameWorldError::Unreachable.into());
         };
         let mut failure = GameWorldError::Unreachable;
         let mut checked = BTreeMap::new();
         for direct in [true, false] {
-            for &at in &candidates {
+            for &at in candidates {
                 if self.interaction_line_clear(unit.kind, unit.position, at) != direct {
                     continue;
                 }

@@ -5,7 +5,7 @@ use super::*;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::game_world::combat) enum Room {
     Free,
-    /// Legal places, all of them taken: a soldier pressed forward by his
+    /// Legal places, all of them taken or closed off: a soldier pressed forward by his
     /// comrades still joins the crowd round it.
     Taken,
     /// No place a body could stand on and walk to.
@@ -30,7 +30,8 @@ impl GameWorld {
 
     /// Apart from the asker's own body and reservation, which block nobody
     /// but others, the answer is the same for everybody of his player and
-    /// kind on the same connected ground.
+    /// kind on the same connected ground. At a building it is his own: whether
+    /// the comrades there close a place off depends on where he stands.
     pub(in crate::game_world::combat) fn melee_room(
         &self,
         unit: &crate::GameUnit,
@@ -53,6 +54,12 @@ impl GameWorld {
                 && self.body_position_clear(unit.kind, at)
                 && self.ring_point_reachable(unit, goal, at, &vouched)
         };
+        // For a nearby wall an idle soldier needs an open approach,
+        // not just room at the far end of a packed rank. Check again on
+        // the next look as the rank moves. Ordered attacks still detour.
+        let near_wall = matches!(goal, Goal::Building(_))
+            && goal.distance_squared(unit.position)
+                <= (2 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2);
         let scan = |points: Vec<WorldPosition>| {
             let mut any_valid = false;
             for at in points {
@@ -62,6 +69,9 @@ impl GameWorld {
                 if goal.distance_squared(at) <= range * range {
                     if self.interaction_point_free(id, at)
                         && self.ring_point_reachable(unit, goal, at, &vouched)
+                        && (!near_wall
+                            || self.clear_edge(self.lookup[&id], unit.position, at, false))
+                        && !self.closed_off(unit, goal, at)
                     {
                         return Room::Free;
                     }

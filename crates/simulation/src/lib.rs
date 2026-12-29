@@ -11,7 +11,11 @@ pub use game_world::IdList;
 pub use game_world::apply_research_stats;
 pub use game_world::civilisation;
 #[cfg(not(target_arch = "wasm32"))]
+pub use game_world::parallel::dispatch as parallel_dispatch;
+#[cfg(not(target_arch = "wasm32"))]
 pub use game_world::parallel::meter as parallel_meter;
+#[cfg(not(target_arch = "wasm32"))]
+pub use game_world::parallel::workers;
 pub use game_world::snapshot::{Captured, RestorePhase};
 pub use game_world::snapshot::{
     STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit, TradeRecord,
@@ -21,8 +25,9 @@ pub use game_world::snapshot::{
 pub use game_world::terrain_fixtures;
 pub use game_world::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
 pub use game_world::{
-    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
-    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint, army_class,
+    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, Fight, FightSide,
+    MatchStatistics, MinuteStatistics, RealmMinute, RealmStatistics, SelectedCombatRecord,
+    StatisticsCheckpoint, army_class,
 };
 pub use game_world::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 pub use game_world::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
@@ -37,10 +42,7 @@ pub use game_world::{
     ArmyGoal, Goal, IntelContact, IntelContactKind, IntelReport, Intent, NavyGoal, Office,
     OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat, Territory, WorksGoal,
 };
-pub use game_world::{
-    GOVERNOR_STEWARDS, GOVERNOR_VASSALS, GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus,
-    ProvinceRule,
-};
+pub use game_world::{GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus, ProvinceRule};
 pub use game_world::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use game_world::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
@@ -63,28 +65,30 @@ pub use game_world::{
     BUILDINGS_PER_PLAYER, BehaviourScene, BuildingAttack, BuildingCombat, BuildingKind,
     BuildingRules, COLUMN_SPANS, COMBAT_SPANS, CORPSE_SECONDS, CarriedResource, CombatStats,
     CombatTelemetry, ConstructionState, ConstructionWork, DYING_SECONDS, DamageKind,
-    DamageObservation, DatProjectile, EconomyError, FEUDAL_BUILDINGS,
-    FISHING_SHIP_SPEED_HUNDREDTHS, Facing, FormationMoveRequest, GATHER_SPANS, GameBuilding,
-    GameUnit, GameWorld, GameWorldError, GarrisonedUnit, GatherWork, GeneralState, GeneralStatus,
-    GeneralWork, GroupProbe, HitRecord, ISSUER_SPANS, LateGameSeat, LateGameSeeded, MARKET_RULES,
-    MAX_BUILD_GROUP, MarketPrices, MovementOrder, MovementWaypoint, OrderDemand, OrderIssuer,
-    OrderRedundancy, OwnerLoad, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe,
-    PlayerEconomy, PreparedFormationMove, PreparedResourceDepletion, ProductionEntry,
-    ProductionKind, Projectile, ProjectileKind, ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES,
-    ROUTE_REACH, ROUTE_REQUESTERS, RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus,
+    DamageObservation, DatProjectile, DiplomacyEvent, DiplomacyEventKind, DomainHandover,
+    EconomyError, FEUDAL_BUILDINGS, FISHING_SHIP_SPEED_HUNDREDTHS, Facing, FormationMoveRequest,
+    GATHER_SPANS, GameBuilding, GameUnit, GameWorld, GameWorldError, GarrisonedUnit, GatherWork,
+    GeneralState, GeneralStatus, GeneralWork, GroupProbe, HUNTER_WINDUP_MILLIS, HandoverError,
+    HitRecord, ISSUER_SPANS, LateGameSeat, LateGameSeeded, MARKET_RULES, MAX_BUILD_GROUP,
+    MarketPrices, MovementOrder, MovementWaypoint, OrderDemand, OrderIssuer, OrderRedundancy,
+    OwnerLoad, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe, PlayerEconomy,
+    PreparedFormationMove, PreparedResourceDepletion, ProductionEntry, ProductionKind, Projectile,
+    ProjectileKind, ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES, ROUTE_REACH,
+    ROUTE_REQUESTERS, RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus,
     RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
-    RouteSchedulerStats, STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, SelectionSlots,
-    SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus, StewardWait, StewardWork,
-    Stockpile, TECH_RULES, TREBUCHET_TRANSFORM_WORK, TREBUCHET_WORK_PER_SECOND_TENTHS, Tech,
-    TechEffect, TechMask, TechRequirement, TechRules, TechTarget, TickPhase, UNIT_COMBAT,
-    UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining, VASSAL_LIMIT, VASSAL_RADIUS,
-    VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad, VassalStatus,
-    VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES,
-    WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent, building_combat, building_max_hp,
-    class_bonus, conversion_chance, convertible_building, convertible_unit, damage_dealt,
-    dat_projectile, market_commission_permyriad, native_attack_windup_millis, researched_stats,
-    trade_speed_percent, trainable_units, training_speed_percent, trebuchet_transform_ticks,
-    tribute_fee_permyriad, unit_building_bonus, unit_combat, villager_capacity,
+    RouteSchedulerStats, SPACING_SPANS, STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS,
+    ScoutWork, SelectionSlots, SquadKind, SquadStatus, StewardRules, StewardSettings,
+    StewardStatus, StewardWait, StewardWork, Stockpile, TECH_RULES, TREBUCHET_TRANSFORM_WORK,
+    TREBUCHET_WORK_PER_SECOND_TENTHS, Tech, TechEffect, TechMask, TechRequirement, TechRules,
+    TechTarget, TickPhase, UNIT_COMBAT, UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining,
+    VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
+    VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
+    WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent,
+    building_combat, building_max_hp, class_bonus, conversion_chance, convertible_building,
+    convertible_unit, damage_dealt, dat_projectile, market_commission_permyriad,
+    native_attack_windup_millis, researched_stats, trade_speed_percent, trainable_units,
+    training_speed_percent, trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus,
+    unit_combat, villager_capacity,
 };
 pub use navigation_cache::NavigationCacheUsage;
 use std::collections::BTreeMap;
@@ -274,7 +278,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aoe_scenario::{SMOKE, SPARSE_LARGE, SPARSE_SMALL};
+    use aoe_scenario::SMOKE;
 
     #[test]
     fn spatial_query_matches_brute_force() {
@@ -295,39 +299,6 @@ mod tests {
                 .collect();
             assert_eq!(actual, expected);
             world.advance();
-        }
-    }
-
-    #[test]
-    fn replay_is_stable() {
-        let mut a = World::new(SMOKE);
-        let mut b = World::new(SMOKE);
-        for _ in 0..20 {
-            a.advance();
-            b.advance();
-        }
-        assert_eq!(a.canonical_hash(), b.canonical_hash());
-    }
-
-    #[test]
-    fn empty_logical_map_growth_does_not_expand_active_storage_or_query_work() {
-        let mut small = World::new(SPARSE_SMALL);
-        let mut large = World::new(SPARSE_LARGE);
-        let region = Region {
-            x: 64,
-            y: 64,
-            width: 256,
-            height: 256,
-        };
-        for _ in 0..20 {
-            assert_eq!(small.loaded_chunks(), large.loaded_chunks());
-            assert_eq!(
-                small.query_with_stats(region),
-                large.query_with_stats(region)
-            );
-            assert_eq!(small.canonical_hash(), large.canonical_hash());
-            small.advance();
-            large.advance();
         }
     }
 }

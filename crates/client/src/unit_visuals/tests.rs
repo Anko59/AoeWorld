@@ -185,7 +185,7 @@ fn villager(task: UnitTask) -> aoe_protocol::GameplayUnitState {
         auto_scout: false,
         can_auto_scout: false,
         sergeant: false,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: None,
         managed_by: None,
@@ -355,6 +355,21 @@ fn native_scorpion_windup_reaches_its_release_cell_on_the_server_tick() {
 }
 
 #[wasm_bindgen_test]
+fn a_hunters_bow_is_loosed_on_the_tick_its_arrow_leaves() {
+    use super::{Pose, native_swing_clock, packed_frame, sprites};
+    let pose = Pose::HunterAttack;
+    let release = aoe_assets::catalog::units::release_frame(pose).unwrap();
+    let millis = f64::from(release) * sprites()[pose as usize].frame_millis();
+    assert_eq!(millis.round() as u64, aoe_simulation::HUNTER_WINDUP_MILLIS);
+    let frame = |elapsed| {
+        let clock = native_swing_clock(pose, elapsed, 10.0);
+        packed_frame(pose, 0, clock, None, elapsed, 10) >> 4
+    };
+    assert_eq!(frame(0.0), 0);
+    assert_eq!(u64::from(frame(5.0)), u64::from(release));
+}
+
+#[wasm_bindgen_test]
 fn a_resource_hull_excludes_the_corners_of_its_sprite_rectangle() {
     use super::{resource_hidden, resource_hull_hit};
     let tree = [0.0, 0.0, 100.0, 200.0];
@@ -386,9 +401,57 @@ fn a_resource_hull_excludes_the_corners_of_its_sprite_rectangle() {
 fn roster_assigns_poses_to_every_non_worker() {
     for kind in UnitKind::ALL {
         assert_eq!(
+            super::roster::public_poses(kind).is_some(),
+            !matches!(kind, UnitKind::Villager | UnitKind::FishingShip),
+            "{kind:?}"
+        );
+    }
+}
+
+#[wasm_bindgen_test]
+fn presentation_has_a_pose_and_never_takes_another_actors_weapon() {
+    for kind in UnitKind::CODES {
+        assert_eq!(
             super::military_poses(kind).is_some(),
             !matches!(kind, UnitKind::Villager | UnitKind::FishingShip),
             "{kind:?}"
         );
+        assert_eq!(super::animation_combat(kind).kind as u16, kind as u16);
+    }
+}
+
+#[wasm_bindgen_test]
+fn animation_speed_comes_from_the_installed_seat() {
+    use crate::building_ui::content::replace_seat_rules;
+    use aoe_simulation as sim;
+    let mut profile = sim::civilisation::CivilisationRules::new(1);
+    profile.set_unit(sim::UnitCombat {
+        speed_hundredths: Some(125),
+        ..*sim::unit_combat(sim::UnitKind::Archer)
+    });
+    let content = sim::BrowserContent::decode(&sim::browser_content_for(Some(&profile))).unwrap();
+    let old = replace_seat_rules(Some(std::sync::Arc::new(content)));
+    assert_eq!(native_walk_speed(UnitKind::Archer), 1.25);
+    replace_seat_rules(old);
+}
+
+#[wasm_bindgen_test]
+fn specialists_keep_their_own_figures_through_rest_and_decay() {
+    use super::Pose::*;
+    for (kind, poses, decay) in [
+        (
+            UnitKind::Spy,
+            [SpyStand, SpyWalk, SpyAttack, SpyDie],
+            SpyDecay,
+        ),
+        (
+            UnitKind::Engineer,
+            [EngineerStand, EngineerWalk, EngineerWork, EngineerDie],
+            EngineerDecay,
+        ),
+    ] {
+        assert_eq!(super::military_poses(kind), Some(poses));
+        assert_eq!(super::rest_pose(poses[1]), poses[0]);
+        assert_eq!(super::decay_pair(poses[3]), Some((poses[3], decay)));
     }
 }

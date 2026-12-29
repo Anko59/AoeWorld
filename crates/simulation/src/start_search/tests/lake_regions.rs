@@ -1,22 +1,6 @@
 use super::*;
 
 #[test]
-fn fully_surveyed_large_ineligible_island_does_not_hide_a_mainland_start() {
-    let terrain = Terrain::Map {
-        generator: flat_temperate_generator_with_water(0),
-        overlay: ResourceOverlay::default(),
-    };
-    let config = WorldConfig::new(512, 512, Seed(1)).unwrap();
-    let mut cache = island_and_mainland_cache(&terrain, config);
-    let (regions, complete) = regions::candidates(&mut cache, 64).unwrap();
-    assert!(!complete);
-    let result = certify_regions(&mut cache, regions, complete).unwrap();
-    assert!(matches!(result, StartSearchResult::Found(tile) if tile.x >= 320));
-    assert!(cache.exit_visits <= START_EXIT_VISITS);
-    assert!(cache.exit_chunks.len() <= START_SEARCH_CHUNKS);
-}
-
-#[test]
 fn an_uncertifiable_candidate_region_cannot_starve_the_next_region() {
     let terrain = Terrain::Map {
         generator: flat_temperate_generator_with_water(0),

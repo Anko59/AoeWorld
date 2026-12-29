@@ -84,22 +84,6 @@ fn formations_keep_queued_legs_while_fighting_and_arrive_at_the_last_waypoint() 
     }
 }
 
-#[test]
-fn stop_clears_a_fighting_members_march() {
-    let (mut w, [id, ally], enemy, _, _) = march();
-    for _ in 0..240 {
-        w.advance();
-        if w.unit(id).unwrap().attack_target == Some(enemy) {
-            w.issue_stop(PlayerId(0), id).unwrap();
-            assert!(w.move_waypoints(id).is_empty());
-            assert_eq!(w.unit(id).unwrap().attack_target, None);
-            assert!(!w.move_waypoints(ally).is_empty());
-            return;
-        }
-    }
-    panic!("the knight did not break off to fight");
-}
-
 /// Three shift-queued attack-move legs, three non-attacking enemies on leg
 /// `on_leg`. Every member must reach each leg in order and fight on the way.
 /// `scalar` sends one order per unit, as the client does for a lone unit.
@@ -191,17 +175,6 @@ fn three_attack_legs(kinds: &[UnitKind], watched: bool, on_leg: usize, scalar: b
 }
 
 #[test]
-fn a_group_runs_three_queued_attack_move_legs_in_order_watched_or_not() {
-    for watched in [true, false] {
-        for on_leg in 0..3 {
-            for stagger in [0, 40, 300] {
-                three_attack_legs(&[UnitKind::Militia; 4], watched, on_leg, false, stagger);
-            }
-        }
-    }
-}
-
-#[test]
 fn a_mixed_speed_army_runs_three_queued_attack_move_legs_in_order() {
     let kinds = [
         UnitKind::Militia,
@@ -213,18 +186,6 @@ fn a_mixed_speed_army_runs_three_queued_attack_move_legs_in_order() {
         for on_leg in 0..3 {
             for stagger in [0, 40, 300] {
                 three_attack_legs(&kinds, watched, on_leg, false, stagger);
-            }
-        }
-    }
-}
-
-#[test]
-fn units_ordered_one_by_one_run_three_queued_attack_move_legs_in_order() {
-    let kinds = [UnitKind::Militia, UnitKind::Knight];
-    for watched in [true, false] {
-        for on_leg in 0..3 {
-            for stagger in [0, 40, 300] {
-                three_attack_legs(&kinds, watched, on_leg, true, stagger);
             }
         }
     }

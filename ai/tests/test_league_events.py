@@ -46,6 +46,19 @@ def test_an_author_can_ask_a_game_anything(told):
     assert "whole numbers" in events.state("g1", "2; DROP", "0")
 
 
+def test_a_conquest_is_shown_to_both_realms(told):
+    with gzip.open(store.EVENTS / "g1.tsv.gz", "at") as out:
+        out.write("""units\t2\t0\t99\tKing\tIdle\t28\t28\t50\t50\t\t55
+events\t1290\t0\tking_killed\tKing\t99\t28\t28\t1\t77\tArcher
+""")
+    shown = events.state("g1", "2", "0")
+    assert "99 | 55 | 50" in shown
+    assert events.ask("g1", "SELECT soldiers FROM fights WHERE player = 0").splitlines()[1] == "0"
+    death = "1290 | king_killed | 99 | 0 | 1 | Archer"
+    assert death in shown and death in events.state("g1", "2", "1")
+    assert death not in events.state("g1", "2", "2")
+
+
 def test_a_realm_keeps_its_number_in_a_game_that_goes_on(told):
     with gzip.open(store.GAMES / "g1.json.gz", "rt") as text:
         line = json.load(text)
@@ -231,3 +244,51 @@ def test_a_broken_game_leaves_the_starts_equal_and_the_final_ends_at_its_number(
     turns(judge, 2, 0)
     assert "after 5 games" in finals.settle(judge) and finals.running() is None
     assert finals.start(judge, 2)["round"] == 2, "the first result stays"
+
+
+def test_a_final_of_many_plays_few_games_on_a_map_and_groups_share_their_starts(root):  # noqa: F811
+    judge = league.League()
+    names = [f"p{i:02}" for i in range(19)]
+    for name in names:
+        judge.cards[name] = card(name)
+    judge.arenas["final"] = [{"name": name, "package": "p", "cut": [0, 0, 480, 480]} for name in ("Hills", "Coast")]
+    order = [*names, "reference"]
+    store.write(store.ROOT / "final.json", {"ais": order, "since": store.now(), "series": [], "of_games": 8, "round": 3, "turns": 4, "pacts": 0, "chosen": "By hand."})
+    met = {}
+    for number in range(8):
+        spec = judge.in_series([], finals.running())
+        assert sorted(spec["seats"]) == sorted(order), "everybody once in each game"
+        for start, name in enumerate(spec["seats"]):
+            met.setdefault((spec["arena"]["name"], start), set()).add(name)
+        row = game(spec["seats"], [1] * 20, "ffa20")
+        judge.games.append({**row, "fitness": [0.2] * 20, "series": spec["series"], "turn": spec["turn"], "arena": spec["arena"]["name"]})
+        if number == 5:
+            assert finals.settle(judge) is None, "the second map is not whole"
+    assert met["Hills", 0] == met["Coast", 5] == {"p00", "p05", "p10", "p15"} and len(met) == 40
+    assert "after 8 games" in finals.settle(judge)
+    told = store.read(store.RESULTS / "final-round-3.json")
+    assert told["chosen"] == "By hand." and "Only 4 AIs share a start" in told["limits"]
+    assert all(abs(line["own"] - line["today"] - line["lead"]) < 2e-3 for line in told["all_starts"]), "no mean of the old AI from other starts"
+
+
+def test_previous_failures_do_not_change_a_brief_and_remain_queryable(told):
+    judge = league.League()
+    model = {"name": "m", "family": "m", "on": True, "jobs": 1}
+    judge.cards["older"] = card("older", state="dropped")
+    judge.postpone({"id": "water", "title": "water", "model": model, "parents": ["older"], "brief": "water"})
+    jobs = [judge.next_job([model], [model])[0] for _ in range(30)]
+    assert len({job["brief"] for job in jobs}) == 1
+    assert all("memory" not in job and not job["parents"] and "water" not in job["brief"] for job in jobs)
+    with gzip.open(store.EVENTS / "g1.tsv.gz", "at") as out:
+        out.write("orders\t900\t0\tBuild\tRejectedInvalidPlacement\t1\t4\t\t176\t340\t{}\n" * 30)
+    assert "RejectedInvalidPlacement | 32" in events.ask("g1", "SELECT result, orders FROM refused")
+    assert "0 | mine |  | 1" in events.ask("g1", "SELECT player, ai, civilisation, water IS NULL FROM realm_of")
+
+
+def test_realm_records_include_civilisation_and_water(told):
+    line = games.stored("g1")
+    line["programs"]["civilisations"] = ["A", "B"]
+    line["spec"]["arena"] = {"water": True}
+    with gzip.open(store.GAMES / "g1.json.gz", "wt") as out:
+        json.dump(line, out)
+    assert "other | B | 1" in events.ask("g1", "SELECT ai, civilisation, water FROM realm_of")

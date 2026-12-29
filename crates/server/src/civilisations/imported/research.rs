@@ -16,7 +16,13 @@ pub(super) fn compile_slots(
                 && (row.enables().any(|id| slots.units.contains_key(&id))
                     || is_supported_unique(civ, active, slots, id, row)
                     || row.upgrades().any(|(from, to)| {
-                        slots.units.contains_key(&from) || slots.units.contains_key(&to)
+                        slots.units.contains_key(&from)
+                            || slots.units.contains_key(&to)
+                            || (slots.building(from).is_some()
+                                && slots.buildings.contains_key(&to)
+                                && active
+                                    .iter()
+                                    .any(|node| node.kind == TreeKind::Building && node.id == to))
                     })))
             .then_some(id)
         }))
@@ -121,35 +127,46 @@ pub(super) fn compile_rows(
     techs: &BTreeMap<u16, Tech>,
     technology: impl Fn(u16) -> Option<Tech> + Copy,
 ) -> Result<(), String> {
-    for (&id, &tech) in techs {
-        let research = &civ.research[&id];
-        let (location, site) = research
-            .locations
-            .iter()
-            .find_map(|location| {
-                if !location.can_research() {
-                    return None;
-                }
-                let site = slots.building(u16::try_from(location.building).ok()?)?;
-                Some((location, site))
-            })
-            .ok_or_else(|| {
-                format!(
-                    "civilisation {} has no research site for DAT technology {id}",
-                    civ.id
-                )
-            })?;
+    let extra = techs.iter().map(|(&id, &tech)| (tech, id));
+    for (tech, id) in bindings::TECHS.iter().copied().chain(extra) {
         let node = active
             .iter()
             .find(|node| node.kind == TreeKind::Tech && node.id == id)
-            .or_else(|| active.iter().find(|node| node.trigger_tech == Some(id)))
-            .ok_or_else(|| {
-                format!(
-                    "civilisation {} has no card for DAT technology {id}",
-                    civ.id
-                )
-            })?;
-        let upgrades = native_upgrades(research, slots, rules).collect();
+            .or_else(|| active.iter().find(|node| node.trigger_tech == Some(id)));
+        rules.set_tech_available(tech, node.is_some());
+        let (Some(node), Some(research)) = (node, civ.research.get(&id)) else {
+            continue;
+        };
+        let default = aoe_simulation::TECH_RULES.get(tech as usize);
+        let location = research
+            .locations
+            .iter()
+            .find(|loc| {
+                let site = u16::try_from(loc.building)
+                    .ok()
+                    .and_then(|id| slots.building(id));
+                site.is_some_and(|kind| {
+                    default.map_or_else(|| loc.can_research(), |r| r.building == kind)
+                })
+            })
+            .or_else(|| research.locations.iter().find(|loc| loc.building > 0));
+        let baseline = ResearchBaseline {
+            cost: research.cost,
+            seconds: location
+                .and_then(|loc| u32::try_from(loc.seconds).ok())
+                .or_else(|| default.map(|row| row.seconds))
+                .ok_or_else(|| format!("invalid research time for DAT technology {id}"))?,
+            requirement: prerequisites(research, technology),
+        };
+        if default.is_some() {
+            rules.set_tech(tech, baseline);
+            continue;
+        }
+        let site = location
+            .and_then(|loc| u16::try_from(loc.building).ok())
+            .and_then(|id| slots.building(id))
+            .ok_or_else(|| format!("no site for DAT technology {id}"))?;
+        let upgrades = native_upgrades(research, slots, rules, active, id);
         rules.add_imported_research(
             tech,
             ImportedResearch {
@@ -157,11 +174,7 @@ pub(super) fn compile_rows(
                 name: node.name.clone(),
                 site,
                 age: age(node),
-                baseline: ResearchBaseline {
-                    cost: research.cost,
-                    seconds: location.seconds as u32,
-                    requirement: prerequisites(research, technology),
-                },
+                baseline,
                 upgrades,
             },
         );

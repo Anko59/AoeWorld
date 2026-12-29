@@ -26,18 +26,13 @@ ACTIVE, with `target/` size; `APPLY=1` removes merged worktrees and only the
 `target/` of idle ones. It never touches the main checkout, the current
 worktree, one with uncommitted changes, one a process has as its working
 directory, or a merged one modified in the last hour. `origin/dev` is not
-fetched. `make ship` names it when under 50 GiB is free.
+fetched.
 `make disk-precheck` checks without starting a gate. Its bounded command
 bootstrap still needs enough disk to build the checking binary on a cold start.
 This is an admission check; other processes can consume disk afterward.
 
 Hook builds retain two judge revisions and clean their shared Cargo target
 under `build.lock`: incremental output first, then `cargo clean` above 2 GiB.
-After a ship pushes and arms
-auto-merge into dev, it removes this worktree's `target/debug/incremental` (not the
-snapshots, which a concurrent check may still use) and prints the file bytes freed. Failed ships retain
-their builds; a later reship recompiles. A killed process or filesystem error
-can leave output requiring manual cleanup after verifying no run uses it.
 
 ## The machine slept during a run
 
@@ -49,10 +44,6 @@ by the length of each suspend. A supervised child whose gap moved by more than
 `make test-unit was interrupted by a host suspend at 2026-10-17 07:10:00Z`.
 The child receives its start gap in `AOE_HARNESS_BOOT_GAP`.
 
-- **Ship gates** (`make ship`) get one suspend retry per gate, per invocation. If stopping interrupted containers
-  fails, the gate is unavailable, names the containers, and starts no retry. **Duel steps** do not retry: an
-  interrupted one fails and its process group is killed; containers it started are
-  labelled (below) and `make recover` can stop them.
 - **Containers** started by the harness carry the label
   `aoe.harness-boot-gap=<seconds>`, the gap when they started. These are the e2e
   browser run, the wasm driver, and the `DOCKER_RUN` recipes under
@@ -60,11 +51,6 @@ The child receives its start gap in `AOE_HARNESS_BOOT_GAP`.
   moved, names each one, and still stops the others when one removal fails.
   Plain `docker run` recipes without the label (for example `GEODATA_RUN`,
   `BROWSER_RUN` and `SOURCE_QUAL_RUN`) are not found by `make recover`.
-
-**The ship lock.** A busy ship immediately names its holder and stops. It never
-kills another holder or waits for it. Rerun later to reuse evidence for the same
-commit. A dead holder's kernel lock is released; an active mutation child keeps
-it until that child exits. `make ship-status` reads the live holder without waiting.
 
 Limits: detection needs Linux; elsewhere the clocks are not read and nothing is
 judged interrupted. The tests inject clock readings, or write seconds into the file named by

@@ -6,21 +6,8 @@ fn root() -> PathBuf {
 }
 
 #[test]
-fn the_committed_stages_are_early_middle_and_late_in_tick_order() {
+fn the_committed_stages_fit_the_runner() {
     let stages = Stages::read(&root()).expect("gates/benchmark/stages.json");
-    let ticks: Vec<(&str, u64)> = stages
-        .stages
-        .iter()
-        .map(|stage| (stage.id.as_str(), stage.tick))
-        .collect();
-    assert_eq!(
-        ticks,
-        [("early", 18_000), ("middle", 72_000), ("late", 216_000)]
-    );
-    assert_eq!(
-        (stages.settle, stages.measure, stages.seats),
-        (1_200, 600, 100)
-    );
     assert!(
         stages.jobs <= 4 && stages.job_minutes < 360,
         "a GitHub job lasts 6 hours"
@@ -38,30 +25,84 @@ fn nightly_job(name: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
-#[test]
-fn only_the_film_leaves_the_film_job_and_it_gets_no_key() {
-    let film = nightly_job("film");
-    for forbidden in ["secrets", "github.token", "GH_TOKEN", "write", "cache/save"] {
-        assert!(!film.contains(forbidden), "{forbidden}");
-    }
-    let sent: Vec<&str> = film
+/// What a job uploads: every path of its one artifact.
+fn sent(job: &str) -> Vec<&str> {
+    let (_, upload) = job.split_once("upload-artifact@").expect("an upload");
+    assert!(!upload.contains("upload-artifact@"), "one artifact a job");
+    let (_, paths) = upload.split_once("path: |\n").expect("a list of paths");
+    paths
         .lines()
         .map(str::trim)
-        .filter(|line| line.starts_with(".cache/nightly-film"))
-        .collect();
-    assert_eq!(
-        sent,
-        [
-            ".cache/nightly-film/film.mp4",
-            ".cache/nightly-film/still.jpg",
-            ".cache/nightly-film/film.json"
-        ]
-    );
+        .take_while(|line| !line.contains(": "))
+        .collect()
+}
+
+const FILM: [&str; 3] = [
+    ".cache/nightly-film/film.mp4",
+    ".cache/nightly-film/still.jpg",
+    ".cache/nightly-film/film.json",
+];
+
+/// The filming ends in time only when it knows when the job began: the first step writes it down.
+#[test]
+fn the_film_knows_when_its_job_began() {
+    for job in ["game-film", "film-trial"].map(nightly_job) {
+        let first = job.split("      - ").nth(1).unwrap_or_default();
+        assert!(first.contains("NIGHT_FILM_BEGAN=$(date +%s)"), "{first}");
+        assert!(job.contains("timeout-minutes: 350\n"));
+    }
+}
+
+#[test]
+fn only_the_film_leaves_the_film_job_and_it_gets_no_key() {
+    for job in ["film", "film-trial"].map(nightly_job) {
+        for forbidden in [
+            "secrets",
+            "github.token",
+            "GH_TOKEN",
+            ": write",
+            "cache/save",
+            "environment:",
+        ] {
+            assert!(!job.contains(forbidden), "{forbidden}");
+        }
+        assert_eq!(sent(&job), FILM);
+    }
     // The lists and the notes say where every realm stands on the map: no job uploads them.
     let path = root().join(".github/workflows/benchmark-nightly.yml");
     let text = fs::read_to_string(path).unwrap();
-    assert_eq!(text.matches("upload-artifact").count(), 1);
+    assert_eq!(text.matches("upload-artifact").count(), 3);
     assert!(!text.contains("pull_request"));
+}
+
+/// The rules of #2588: the key only on `dev` and only once the owner switched it on, in one step
+/// that downloads; of the original art nothing leaves the runner but the film.
+#[test]
+fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
+    let job = nightly_job("game-film");
+    assert!(job.contains("github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'"));
+    assert!(job.contains("environment: night-art\n"));
+    assert!(job.contains(
+        "run: make night-art\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }"
+    ));
+    for forbidden in [
+        "github.token",
+        "GH_TOKEN",
+        ": write",
+        "cache/save",
+        "actions/cache@",
+    ] {
+        assert!(!job.contains(forbidden), "{forbidden}");
+    }
+    assert_eq!(sent(&job), FILM);
+    // Art that cannot be used ends the job: made-up art never takes the last film's place.
+    assert!(job.contains("run: make night-game-film NIGHT_NEEDS_ART=1"));
+    // The drawn film is there first; this one takes its place only when it is finished.
+    assert!(job.contains("overwrite: true"));
+    let path = root().join(".github/workflows/benchmark-nightly.yml");
+    let text = fs::read_to_string(path).unwrap();
+    assert_eq!(text.matches("secrets.").count(), 1, "no other job has it");
+    assert_eq!(text.matches("environment:").count(), 1);
 }
 
 #[test]
@@ -73,6 +114,21 @@ fn stages_out_of_order_are_refused() {
             .unwrap_err()
             .contains("growing tick order")
     );
+}
+
+#[test]
+fn the_phases_before_a_stage_are_timed_only_once_a_restarted_game_has_settled() {
+    let stages = Stages::read(&root()).expect("stages");
+    let (settle, measure) = (stages.settle, stages.measure);
+    let stage = stages.stages[1].tick;
+    assert_eq!(stages.timed_from(stage, None), Ok(stage - measure));
+    let settled = stage - measure - settle;
+    assert_eq!(stages.timed_from(stage, Some(settled)), Ok(stage - measure));
+    assert_eq!(
+        stages.timed_from(stage, Some(settled + 1)),
+        Err(measure + settle - 1)
+    );
+    assert_eq!(stages.timed_from(stage, Some(stage - 1)), Err(1));
 }
 
 #[test]
@@ -128,6 +184,7 @@ fn an_archive_is_named_from_its_place_and_hash() {
 #[test]
 fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() {
     let stored = |stage: &str, tick: u64| Stored {
+        ai_game: true,
         place: "levant".to_owned(),
         package_hash: "cd".repeat(32),
         commit: "ef".repeat(20),
@@ -136,6 +193,7 @@ fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() 
         list: aoe_simulation::StageList {
             version: aoe_simulation::STAGE_VERSION,
             tick: 0,
+            resources: None,
             players: Vec::new(),
             buildings: Vec::new(),
             units: Vec::new(),
@@ -159,4 +217,25 @@ fn a_saved_game_is_written_for_the_map_its_card_names() {
     let card = format!(r#"{{"id": "eurasia-11-30", "map_hash": "{hash}", "tick": 72000}}"#);
     assert_eq!(super::save::map_hash(&card).unwrap(), hash);
     assert!(super::save::map_hash(r#"{"id": "x"}"#).is_err());
+}
+
+#[test]
+fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg() {
+    let plan = nightly_job("plan");
+    assert!(!plan.contains("lookup-only"));
+    assert!(plan.contains("github.run_id") && plan.contains("steps.ais.outputs.commit"));
+    let leg = fs::read_to_string(root().join(".github/workflows/benchmark-leg.yml")).unwrap();
+    let (fetch, play) = leg.split_once("run: make benchmark-tournament").unwrap();
+    assert_eq!(fetch.matches("persist-credentials: false").count(), 2);
+    assert_eq!(fetch.matches("GH_TOKEN").count(), 1);
+    assert!(!leg.contains("secrets.") && !play.contains("TOKEN") && !play.contains("github.token"));
+    assert_eq!(play.matches("upload-artifact").count(), 1);
+    assert!(play.contains("path: .cache/benchmark/stages/league/result.json\n"));
+    assert!(play.contains("steps.done.outputs.done == 'true'"));
+    let make = fs::read_to_string(root().join("make/geodata.mk")).unwrap();
+    let runner = make
+        .lines()
+        .find(|line| line.contains("target/release/aoe-harness benchmark-stages"))
+        .unwrap();
+    assert!(runner.contains("docker run --network none") && !runner.contains("TOKEN"));
 }

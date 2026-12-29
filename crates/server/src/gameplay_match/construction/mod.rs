@@ -1,5 +1,6 @@
 use super::{
-    MatchError, MatchRules, fresh_seed, place_villages, rules, seats, valid_slot_count, warmup,
+    MatchError, MatchRules, fresh_seed, place_villages, places, rules, seats, valid_slot_count,
+    warmup,
 };
 use crate::{AppState, Config, GameplayService, gameplay::SlotSetup, map_store};
 use aoe_core::{PlayerId, TileCoord, TileRect};
@@ -22,21 +23,13 @@ impl MatchPaths {
             geodata: state.geodata_cache_directory.clone(),
         }
     }
-
-    #[cfg(test)]
-    pub(super) fn local(packages: PathBuf, geodata: PathBuf) -> Self {
-        Self {
-            packages: Some(packages),
-            geodata,
-        }
-    }
 }
 
 impl Default for MatchPaths {
     fn default() -> Self {
         Self {
             packages: None,
-            geodata: PathBuf::from(Config::DEFAULT_GEODATA_CACHE_DIRECTORY),
+            geodata: Config::geodata_cache(),
         }
     }
 }
@@ -146,7 +139,8 @@ impl GameplayService {
             return Err(MatchError::SlotCount);
         }
         let directory = paths.packages.as_deref();
-        let (request, estimate) = (package.request, package.estimate);
+        let place =
+            places::Places::new(&package, rules.cut, rules.seed.unwrap_or(0), &paths.geodata);
         let content_hash = package.content_hash;
         let content_hash_hex = package.content_hash_hex();
         let metadata = crate::gameplay_map::map_metadata(&package);
@@ -168,12 +162,13 @@ impl GameplayService {
                 rules.seed.unwrap_or(0),
                 humans,
                 content_hash,
+                &place,
             );
         }
         // A seat's civilisation is its choice, or that of a homeland near the
         // place meant for it: installed at its Town Center, before any unit.
-        let map = seats::cities::MapCoordinates::new(request, estimate);
-        let origin = rules.cut.map_or(TileCoord::new(0, 0), |rect| rect.min);
+        let map = &place.map;
+        let origin = place.origin;
         let plan = match &rules.start_tiles {
             Some(_) => None,
             None => Some(seats::Plan::new(
@@ -215,7 +210,6 @@ impl GameplayService {
             )?,
             Some(plan) => place_villages(&mut world, plan, placed, cancelled, &mut install)?,
         };
-        let names = seats::cities::names(&world, request, estimate, humans, &paths.geodata, origin);
         let terrain = warmup::camera(&world, &starts, humans, &content_hash_hex, cancelled)?;
         warmup::prepare(&world, &starts, cancelled)?;
         let seeded = rules::seed_units(&mut world, &starts, rules, cancelled)?;
@@ -224,7 +218,7 @@ impl GameplayService {
         world
             .prepare_navigation(cancelled)
             .map_err(GameWorldError::Environment)?;
-        let setups = starts
+        let setups: Vec<_> = starts
             .into_iter()
             .zip(humans)
             .enumerate()
@@ -234,6 +228,7 @@ impl GameplayService {
                 human: *human,
             })
             .collect();
+        let names = place.names(&world, &setups);
         let service =
             Self::from_named_world_slots(world, setups, Some(content_hash), Some(metadata), names);
         service.install_initial_terrain(terrain);

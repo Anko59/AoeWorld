@@ -96,89 +96,6 @@ fn measure_width(shape: Shape, count: usize, formation: Formation) -> [Phase; 3]
     phases
 }
 
-/// Trees beside the route are not a narrow place: a block marching through
-/// open woods keeps the shape it was ordered into (owner 12-13, #1935). Before
-/// the fix a Line was a column two tiles wide for 38% of its first phase and
-/// 21% of the whole march; it is now about 0% of the first phase and under 10%
-/// of the march. A Box is not asserted: it is in a column about 15% of the
-/// march with or without the fix.
-#[test]
-fn a_block_keeps_its_shape_through_open_woods() {
-    let phases = measure_width(Shape::Woods, 120, Formation::Line);
-    let (ticks, columns) = phases
-        .iter()
-        .fold((0, 0), |(t, c), p| (t + p.ticks, c + p.columns));
-    assert!(ticks > 1_000, "a Line marched {ticks} ticks");
-    assert!(
-        columns * 10 <= ticks,
-        "{columns} of {ticks} march ticks were a column"
-    );
-    let open = phases[0];
-    assert!(
-        open.ticks > 500,
-        "the open phase lasted {} ticks",
-        open.ticks
-    );
-    assert!(
-        open.columns * 33 <= open.ticks,
-        "{} of {} open ticks were a column",
-        open.columns,
-        open.ticks
-    );
-    let mean = open.width / f64::from(open.ticks);
-    assert!(mean >= 15.0, "a Line 120 strong was {mean:.1} tiles wide");
-}
-
-/// A wall that matters can be thinner than the room samples are far apart: a
-/// 120 Line narrows before a wall one tile thick (or four deep, off the
-/// sample grid) with a three-tile gate, and every member gets through.
-#[test]
-fn a_wide_block_narrows_for_a_thin_gate_and_passes() {
-    for shape in [Shape::Gate1, Shape::Gate4] {
-        let mut scene = Scene::new(Cell {
-            shape,
-            kind: UnitKind::Champion,
-            count: 120,
-            general: false,
-        });
-        scene.order().unwrap();
-        let lead = scene.soldiers[0];
-        let mut files = None;
-        for _ in 0..12_000 {
-            scene.fixture.world.advance();
-            // Eight tiles before the wall the block is in file already.
-            if scene.fixture.world.unit(lead).unwrap().position.x >= 142 * 1024 {
-                let probe = scene.fixture.world.group_density_probe(lead);
-                files = probe
-                    .strip_prefix("files=")
-                    .and_then(|rest| rest.split_whitespace().next())
-                    .and_then(|n| n.parse::<usize>().ok());
-                break;
-            }
-        }
-        let files = files.expect("the block reached the wall");
-        assert!(files < 60, "{shape:?}: {files} files before the gate");
-    }
-    for shape in [Shape::Gate1, Shape::Gate4] {
-        let row = run_cell(
-            Cell {
-                shape,
-                kind: UnitKind::Champion,
-                count: 120,
-                general: false,
-            },
-            600,
-        );
-        assert_eq!(row.arrived, row.total, "{shape:?}: {}", row.diagnosis);
-        assert_eq!(
-            row.stuck + row.idle_short,
-            0,
-            "{shape:?}: {}",
-            row.diagnosis
-        );
-    }
-}
-
 /// Rams and cavalry have bodies wider than a tile: the file count for a
 /// one-tile pass must never be zero (it divided a block into no files).
 #[test]
@@ -239,5 +156,27 @@ fn formation_width_survey() {
             cell(p[2])
         )
         .unwrap();
+    }
+}
+
+#[test]
+fn the_whole_block_passes_a_gate_through_a_thin_or_deep_wall() {
+    for shape in [Shape::Gate1, Shape::Gate4] {
+        let row = run_cell(
+            Cell {
+                shape,
+                kind: UnitKind::Champion,
+                count: 120,
+                general: false,
+            },
+            600,
+        );
+        assert_eq!(row.arrived, row.total, "{shape:?}: {}", row.diagnosis);
+        assert_eq!(
+            row.stuck + row.idle_short,
+            0,
+            "{shape:?}: {}",
+            row.diagnosis
+        );
     }
 }

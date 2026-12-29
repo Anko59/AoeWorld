@@ -4,7 +4,7 @@ import calendar
 import time
 
 from . import finals, games, pick, rating, store
-from .authors import mutators
+from .authors import cost, mutators
 
 
 def shown(card, champion):
@@ -21,7 +21,8 @@ def shown(card, champion):
         else:
             row["author"] |= {
                 "input_tokens": spent.get("input", 0) + spent.get("cached", 0),
-                "cached_tokens": spent.get("cached", 0),
+                "wall_seconds": author.get("wall_seconds"),
+                "cached_tokens": spent.get("cached", 0), "minutes": author.get("minutes"), "plays": author.get("plays"),
                 "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
             }
     for key in ("cost", "weight", "originality", "commit"):
@@ -34,9 +35,12 @@ def game_row(game):
     row = {
         "id": game["id"], "round": game["round"], "finished": game["finished_at"], "stage": game["stage"],
         "purpose": game["purpose"],
+        "engine": game.get("engine"),
+        "realms": game.get("realms", []),
         "map": {"name": game["arena"], "water": bool(game.get("water"))}, "from_minute": game.get("from_minute", 0), "seats": game["seats"], "places": game["places"],
         "end": "last_standing" if game["ended"] == "won" else "cap",
         "game_minutes": game["game_minutes"], "failed": game["failed"],
+        **({"pacts": game["pacts"]} if game.get("pacts") else {}),  # relatives that were allied in it: they do not count there
     }
     if game.get("notable"):
         row["notable"] = game["notable"]
@@ -51,7 +55,7 @@ def at_work(mutator):
         "id": job["id"], "name": job["model"]["name"], "model": job["model"]["model"], "effort": job["model"]["effort"],
         "job": job["kind"], "brief": job["title"], "from": job["parents"],
         "doing": doing.get(getattr(mutator, "serving", None), "thinking"),
-        "minutes": round((time.time() - mutator.started - mutator.waited) / 60), "of_minutes": job["minutes"],
+        "minutes": round(mutator.elapsed() / 60), "of_minutes": job["minutes"],
         "practice_games": mutator.plays, "answers": mutator.checks, "usd": round(mutator.usd(), 4),
     }
 
@@ -60,13 +64,16 @@ def limits(league):
     """What the ranking does not cover, in plain sentences."""
     sizes = [f"{games.STAGES[stage]['seats']} realms on {league.arenas[stage][0]['cut'][2]} x {league.arenas[stage][0]['cut'][3]} tiles"
              for stage in pick.GAMES_PER_MAP if league.arenas.get(stage)]
-    said = [f"Ranked games have {' or '.join(sizes)}, still far smaller than the maps the AIs are meant for."] if sizes else []
+    said = [f"Regular ranked games have {' or '.join(sizes)}."] if sizes else []
+    if any(g["stage"] in pick.WORLDS for g in league.games):
+        said.append("Each night 99 AI seats count in a separate six-hour setting on the benchmark engine, even when it differs from this round. The scripted player sits out the ranking. See Games for the engine and predictions from smaller fields.")
     if not league.arenas.get("ffa50"):
         said.append("Games of 50 realms are off: there is no map for them.")
     known = [kind for kind, row in league.basis.items() if row.get("learned")]
     said.append("Which size and length the next games have is decided by what they tell about the biggest games for their time. " + (
         f"Learned from games so far: {', '.join(known)}." if known else "How well small games predict the biggest is still a guess: too few of the biggest were played."))
-    said.insert(0, "A formula picks every next game: a seat goes to an AI of whom it is still open whether it is among the best five, or the best "
+    said.insert(0, "The first eight ranked games give priority to entries from the current roster and those tested in games. "
+                "Other seats go to AIs for which it is still open whether they are among the best five, or the best "
                 f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. It is judged against those that think no longer than it does, so there is a best light, middle and heavy AI. Who is really stronger than the old AI is proven in a final.")
     said.insert(1, "A new AI plays one duel as a check that its program works, unless a practice game that counts has shown it. Duels count only a little "
                 f"for the ranking: in the same computing time one tells about {pick.worth('duel') / pick.worth('ffa20-90'):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
@@ -74,9 +81,11 @@ def limits(league):
                 "only if the very program that played is the one handed in. A game against a rival the author named counts for nobody.")
     said.append("From round 2 on, finals are played on maps that no ranked game uses." if league.arenas.get("final") else
                 "Finals are played on the same maps as the ranked games, so they do not show how an AI does on a map it was not bred on.")
+    said.append("AIs may make alliances, but not with one of their own family, that is one with the same first ancestor. Until 26 December copies of one AI could "
+                "ally with each other; in those games they do not count, all others do." if store.control()["pacts"] else "Alliances rest: the game refuses every pact between AIs.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
-    said.append(f"Ranked games stop after 60, 90 or 150 minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
+    said.append(f"Regular ranked games stop after 60, 90 or 150 minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
     return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
 
 
@@ -86,29 +95,31 @@ def settings_told(league):
     return [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None, "from_save": pick.saved(kind), "wide": pick.form(kind) == "wide",
              "core_seconds": round(seconds), "shows": round(shown, 2), "lasting_error": round(error, 3), "gain": round(found[kind] * 1e6, 2) if kind in found else None,
              **league.basis.get(kind, {})} for kind, (shown, _, seconds, error) in league.settings.items()
-            if pick.form(kind) != "wide" or league.arenas.get("ffa20-wide")]
+            if kind.split("-")[0] not in pick.WORLDS and (pick.form(kind) != "wide" or league.arenas.get("ffa20-wide"))]
 
 
 def by_kind(league):
     """{AI: {kind of map: [starts, mean fitness, as many times an even share]}} of the ranked games."""
     out = {}
-    for game in league.games:
-        if game["stage"] not in pick.GAMES_PER_MAP or game["purpose"] != "league":
+    for game in rating.counted(league.games):
+        if game["stage"] not in pick.RANKED or game["purpose"] != "league":
             continue
         kind = f"{'water' if game.get('water') else 'land'}-{'save' if game.get('from_minute') else 'wide' if game.get('wide') else len(game['seats'])}"
+        if game["stage"] in pick.WORLDS:
+            kind = "night-100"
         even = sum(game["fitness"]) / len(game["fitness"]) or 1
         for name, own in zip(game["seats"], game["fitness"]):
             row = out.setdefault(name, {}).setdefault(kind, [0, 0.0, 0.0])
             row[0], row[1], row[2] = row[0] + 1, row[1] + own, row[2] + own / even
-    return {name: {kind: [n, round(own / n, 3), round(times / n, 2)] for kind, (n, own, times) in kinds.items()} for name, kinds in out.items()}
+    return {name: {kind: [n, round(own / n, 3), round(times / n, 2)] for kind, (n, own, times) in kinds.items()} for name, kinds in out.items() if name != pick.STRANGER}
 
 
 def postponed(league):
     """Jobs that wait for their turn, were put off, or ended without an AI."""
     rows = [(job, "waits for its turn" if job.get("queued") else "put off: its subscription is used up for now, or its model does not answer")
             for job in store.read(store.ROOT / "jobs.json", {}).get("again", [])]
-    later = {job["id"] for job, _ in rows}
-    for path in sorted(store.WORK.glob("*/job.json")):
+    later = {job["id"] for job, _ in rows} | {c.get("job_id") for c in league.cards.values()}
+    for path in sorted((store.ROOT / "assignments").glob("*.json")):
         job = store.read(path)
         if job and job.get("ended") and job["id"] not in later and job["id"] not in league.cards:
             rows.append((job, job["ended"]))
@@ -126,6 +137,22 @@ def champion(league):
     ]
     best = max(sure, key=lambda c: league.rated(c["id"])[0], default=None)
     return best["id"] if best and league.rated(best["id"])[0] > 1500 else None
+
+
+def chapters(cards):
+    """Past standings, once at startup. Keep only the public contestants and the five rating fields."""
+    previous = store.ROOT / "kings" / "previous"
+    change = store.read(previous / "regraded.json", {}).get("regraded")
+    out = {"opening": [], "fitness": [], "regraded": []}
+    for path in (store.ROOT / "results-history-before-fitness.jsonl", previous / "results" / "history.jsonl"):
+        for row in store.lines(path):
+            if not isinstance(row, dict) or row.get("id") not in cards or not isinstance(row.get("time"), str):
+                continue
+            if not all(isinstance(row.get(key), (int, float)) for key in ("rating", "error", "games")) or row["games"] <= 0:
+                continue
+            key = "opening" if path.parent == store.ROOT else "regraded" if change and row["time"] >= change else "fitness"
+            out[key].append({field: row[field] for field in ("time", "id", "rating", "error", "games")})
+    return out
 
 
 class Report:
@@ -151,10 +178,16 @@ class Report:
             self.games.add(game["id"])
         if not fresh and self.rated:
             return
+        if not self.rated:
+            store.write(store.RESULTS / "chapters.json", chapters(league.cards))
         self.rated = True
         at, none, kinds = store.now(), {"games": 0, "wins": 0}, by_kind(league)
+        costs = cost.report(league)
         rows = [
-            {"id": name, "rating": round(points), "error": round(error), **league.counts.get(name, none),
+            {"id": name, "rating": round(points), "play_cost": costs.get(name),
+             "thinking_us_per_decision": costs.get(name, {}).get("thinking_us_per_decision"),
+             "selection_us_per_decision": league.cards.get(name, {}).get("cost", {}).get("cpu_us_per_decision"),
+             "error": round(error), **league.counts.get(name, none),
              "starts": league.starts.get(name), "by_kind": kinds.get(name, {})}
             for name, (points, error) in league.ratings.items()
         ]

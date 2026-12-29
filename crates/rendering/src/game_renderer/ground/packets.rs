@@ -125,15 +125,17 @@ impl PreparedTerrain {
             return;
         }
         for (packet, &index) in instances[start..].iter_mut().zip(&cache.order) {
-            // Streamed cliff skirts never carry farm or Town Center wear.
             let face = &self.geometry()[index];
             if self.streamed(face) {
                 let fog = packet.pages[2] & fog::PACKED;
-                *packet = crate::web::surface_instance(
-                    &self.resolve(art, *face),
-                    camera.viewport,
-                    depth_origin,
-                );
+                let mut resolved = self.resolve(art, *face);
+                if !face.skirt
+                    && let Some(inputs) = &cache.inputs
+                {
+                    inputs.ground.apply(&mut resolved);
+                    inputs.ground.farm(&mut resolved, art);
+                }
+                *packet = crate::web::surface_instance(&resolved, camera.viewport, depth_origin);
                 packet.pages[2] |= fog;
             }
         }

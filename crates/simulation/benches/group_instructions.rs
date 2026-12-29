@@ -1,7 +1,5 @@
-//! Same 200-army deployment as perf-groups. `movement` counts only tick 201's
-//! movement; `stages_steady` and `stages_start` count whole ticks with the
-//! cache simulation on, and `make perf-groups-instructions` splits them per
-//! stage (`aoe-harness perf-stage-counters`).
+//! On the 200-army deployment, `movement` counts only tick 201's movement.
+//! `stages_steady` and `stages_start` count whole ticks with cache simulation on.
 use aoe_simulation::{GameWorld, TickPhase};
 use gungraun::prelude::*;
 use gungraun::{Callgrind, EntryPoint};

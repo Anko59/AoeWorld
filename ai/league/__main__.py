@@ -1,14 +1,16 @@
-"""python3 -m league install | probe | start | status | table | compare | pause | resume | stop | set workers=N beside=N mutators=N round=N large=0|1 plays=N kept=N
+"""python3 -m league install | probe | start | status | table | compare | nightly | pause | resume | stop | set workers=N beside=N mutators=N round=N large=0|1 plays=N kept=N
 
 start    run it in the background from now on, also after a restart of the machine or a crash
 install <aoe-harness>  copy this harness, its source and the league into the league's directory
 probe    record the fixed games that show whether two AIs give the same orders (`start` does it when needed)
 allow "<model>" <usd>  let a model that costs money spend this much in all, from the next job on; 0 ends it at once
 compare  each AI against the old AI from the very same starts, with uncertainty
+nightly  fetch completed GitHub benchmark games for the league to score once
 final N  the N best AIs and the old one play every second ranked game, until it is clear who is the strongest
 pause    freeze the league's games, end all others and start nothing until `resume`; frozen ones are given up only when memory is short"""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -53,10 +55,11 @@ def compare():
     from .league import RANKED, League
 
     league, final = League(), finals.running()
-    rows = [g for g in league.games if g["stage"] == RANKED]
+    rows = [g for g in rating.counted(league.games) if g["stage"] == RANKED]
     if final:
         rows = finals.played(league, final)
-        print(f"Only the {len(rows)} games of the final since {final['since']}.")
+        print(f"Only the {len(rows)} games of the final since {final['since']}."
+              + (" The lists by starts name only the AIs that shared starts with the old one." if finals.turns(final) < len(final["ais"]) else ""))
         for name, (chance, lead, (low, high)) in finals.standing(league, final, rows).items():
             print(f"  first with {chance:.0%}, {lead:+.3f} over the old AI (all ranges together 95 %: {low:+.3f} to {high:+.3f})  {league.cards[name]['name']}")
     for title, bad in (("All starts:", False), ("Only the worst third of the starts:", True)):
@@ -72,8 +75,9 @@ UNIT = """[Unit]
 Description=AoeWorld AI league
 
 [Service]
-ExecStart=/usr/bin/python3 -u -m league run
-WorkingDirectory={code}
+ExecStartPre=/usr/bin/env PYTHONPATH={root}/controller /usr/bin/python3 -B -m league.worlds.daily recover
+ExecStart=/usr/bin/env --chdir={code} /usr/bin/python3 -u -m league run
+WorkingDirectory={root}
 Environment=PATH={path} AOE_LEAGUE_ROOT={root}
 Restart=always
 RestartSec=10
@@ -95,6 +99,7 @@ def start():
     store.set_control(state="run")
     home = Path.home() / ".config" / "systemd" / "user"
     home.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(store.ROOT / "code/league", store.ROOT / "controller/league", dirs_exist_ok=True)
     unit = UNIT.format(code=store.ROOT / "code", path=os.environ["PATH"], root=store.ROOT)
     (home / "aoe-league.service").write_text(unit)
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
@@ -129,6 +134,10 @@ def main():
         status()
     elif words[0] == "table":
         table()
+    elif words[0] == "nightly":
+        from .worlds.fetch import morning
+
+        morning()
     elif words[0] == "final":
         from .league import League
 

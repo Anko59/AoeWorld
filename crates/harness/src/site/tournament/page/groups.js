@@ -1,10 +1,12 @@
+import { historyChart } from './history.js';
 // Families (how strong, since when, who descends from whom) and the coding
 // agents compared.
-import { dotRows, timeChart } from './charts.js';
 import { compact, empty, h, known, number, plural, seconds, section, share, signed, table, when } from './dom.js';
-import { regraded, stateName } from './ranking.js';
-import { aiLink, colour, legend, shield } from './shields.js';
+import { stateName } from './ranking.js';
+import { aiLink, shield } from './shields.js';
 
+/** The families drawn in their colours; more lines than this hide each other. */
+const LEADING = 8;
 /** Under this many AIs an agent's figures are mostly luck. */
 const ENOUGH = 5;
 
@@ -46,9 +48,6 @@ function lineage(data) {
 export function familiesView(data) {
   const { families } = data;
   if (!families.length) return { title: 'Families', nodes: [empty('No family yet.')] };
-  const lines = families
-    .filter((family) => family.curve.length)
-    .map((family) => ({ name: family.name, colour: colour(family.name), points: family.curve, label: family.name }));
   const ranked = [...families].sort((a, b) => (b.best ?? -Infinity) - (a.best ?? -Infinity));
   const columns = [
     { title: 'Family', as: 'who', cell: (family) => h('span', { class: 'ai' }, shield(family.name), h('span', {}, family.name)) },
@@ -64,8 +63,8 @@ export function familiesView(data) {
     nodes: [
       section(
         'How strong each family has become',
-        `The best rating in each family at each moment. An AI counts from its ${data.settled_games}th game.`,
-        lines.length ? [legend(lines.map((line) => line.name)), timeChart('Best rating of each family over time', lines, { mark: regraded(data) })] : empty('No family has a settled rating yet.'),
+        `Best rating after ${data.settled_games} games`,
+        historyChart(data, 'Best rating of each family over time', ranked, LEADING) ?? empty('No family has a settled rating yet.'),
       ),
       section('Families', 'A family is a style of play; its coat of arms stands beside each of its AIs.', table(columns, ranked)),
       section('Who descends from whom', 'An AI stands under the one it was rewritten from.', lineage(data)),
@@ -102,30 +101,22 @@ export function agentsView(data) {
     },
     { title: 'Tokens', n: true, as: 'fact', cell: (agent) => compact(agent.tokens) },
   ];
-  const rated = agents.filter((agent) => agent.ratings.length);
-  const rows = rated.map((agent) => ({
-    name: `${agent.name} · ${plural(agent.rated, 'rated AI')}`,
-    middle: agent.typical,
-    dots: agent.ratings.map(([id, value]) => ({
-      value,
-      name: data.byId.get(id)?.name ?? id,
-      href: `#/ai/${encodeURIComponent(id)}`,
-      colour: 'var(--series-1)',
-    })),
-  }));
+  const rated = agents.filter((agent) => known(agent.typical));
+  const high = Math.max(1, ...rated.map((agent) => agent.typical));
+  const bars = rated.map((agent) => h('li', {},
+    h('div', {}, h('b', {}, agent.name), h('strong', {}, number(agent.typical))),
+    h('span', { class: 'meter' }, h('i', { style: `width:${100 * agent.typical / high}%` })),
+    h('details', {}, h('summary', {}, plural(agent.rated, 'rated AI')),
+      ...agent.ratings.map(([id, value]) => h('div', {}, aiLink(data.byId.get(id), id), number(value))))));
   return {
     title: 'Coding agents',
     nodes: [
       section(
-        'Which coding agent writes the strongest AIs',
-        `Each dot is one AI, the upright line the typical one. An AI counts from its ${data.settled_games}th game.`,
-        rows.length ? dotRows('Ratings of the AIs each coding agent wrote', rows) : empty('None of their AIs has a settled rating yet.'),
+        'Typical AI rating',
+        `After at least ${data.settled_games} games per AI`,
+        bars.length ? h('ul', { class: 'agent-bars' }, bars) : empty('None of their AIs has a settled rating yet.'),
       ),
-      section(
-        'Compared',
-        'The best AI favours whoever wrote the most, so agents are ordered by their typical one. The gain on the parent is the fairest single figure: it does not reward an agent for being given a strong AI to start from.',
-        table(columns, agents, 'agents'),
-      ),
+      section('Compared', null, table(columns, agents, 'agents')),
     ],
   };
 }

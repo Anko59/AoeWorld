@@ -3,9 +3,10 @@
 //!
 //! A GitHub job lasts six hours at most, so the game runs as a chain of jobs. A job that reaches
 //! its time budget writes a checkpoint, a stage list of where it stopped, and the next job lays the
-//! checkpoint and plays on. The AIs start again from what they own, exactly as a pull request does
+//! job-created save for the league, or the bare list for a stage exercise. The AIs start again from what they own, exactly as a pull request does
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
 pub(crate) mod art;
+mod league;
 pub(crate) mod nightly;
 pub(crate) mod notes;
 pub(crate) mod reference;
@@ -24,6 +25,9 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+
+/// Units alive that differ this much from one game to the next: another size of stage.
+pub(crate) const RESIZED: f64 = 1.5;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -68,11 +72,25 @@ impl Stages {
     pub(crate) fn read(root: &Path) -> Result<Self> {
         Ok(Self::parse(&fs::read_to_string(root.join(STAGES))?)?)
     }
+
+    /// The tick to time the phases from, ahead of the stage at `stage`. After a restart at
+    /// `restarted` the game settles first, as after any laid list: with no room left for that,
+    /// how many ticks before the stage it restarted.
+    fn timed_from(&self, stage: u64, restarted: Option<u64>) -> std::result::Result<u64, u64> {
+        let from = stage.saturating_sub(self.measure);
+        match restarted {
+            Some(at) if at + self.settle > from => Err(stage.saturating_sub(at)),
+            _ => Ok(from),
+        }
+    }
 }
 
 /// One stage list as stored: where and from which code it was played.
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct Stored {
+    /// Only a new AI match can establish this. Unknown provenance is private.
+    #[serde(default)]
+    pub(crate) ai_game: bool,
     pub(crate) place: String,
     pub(crate) package_hash: String,
     pub(crate) commit: String,
@@ -97,6 +115,14 @@ pub(crate) fn place_of_the_day(locations: &Locations, pool: &Pool, day: u64) -> 
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct Options {
+    /// Public tournament kit revision pinned by the plan of this run.
+    #[arg(long, requires = "run_id", conflicts_with = "from")]
+    league: Option<String>,
+    #[arg(long, requires = "league")]
+    run_id: Option<u64>,
+    /// Manual smoke game. Short lists, one forced handoff, no published stages or ranking.
+    #[arg(long, requires = "league")]
+    league_trial: bool,
     /// The place to play; omitted, the place of the day.
     #[arg(long)]
     place: Option<String>,
@@ -115,6 +141,10 @@ pub(crate) struct Options {
     package_directory: Option<PathBuf>,
     #[arg(long, default_value = ".cache/benchmark/stages")]
     out: PathBuf,
+    /// Save the game for its film (docs/scale/nightly-film.md): at its largest battles, and every
+    /// so many ticks.
+    #[arg(long)]
+    moments: Option<u64>,
 }
 
 fn days_since_1970() -> u64 {
@@ -139,7 +169,12 @@ fn write(out: &Path, name: &str, stored: &Stored) -> Result<()> {
 
 pub(crate) fn run(options: Options) -> Result<()> {
     let root = std::env::current_dir()?;
-    let stages = Stages::read(&root)?;
+    let mut stages = Stages::read(&root)?;
+    if options.league_trial {
+        for (i, stage) in stages.stages.iter_mut().enumerate() {
+            stage.tick = (i as u64 + 1) * 600;
+        }
+    }
     let (locations, pool) = (Locations::read(&root)?, Pool::read(&root)?);
     let checkpoint = options.out.join("checkpoint.json");
     let from = options
@@ -202,23 +237,29 @@ pub(crate) fn run(options: Options) -> Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let (game, start) = match &resumed {
+        let start = resumed.as_ref().map_or(0, |s| s.tick);
+        let (game, mut sheet) = if let (Some(kit),Some(run)) = (&options.league, options.run_id) {
+            let (game,sheet) = league::Sheet::start(&plan,resumed.as_ref(),&options.out,&place,&commit,kit,run).await?;
+            (game,Some(sheet))
+        } else { match &resumed {
             Some(stored) => {
                 let (game, applied) = HeadlessMatch::from_stage(&plan, &stored.list).await?;
                 // A unit sheltered in a building, or on ground that closed, goes to the nearest
                 // free tile; one with none near is skipped.
                 eprintln!(
-                    "benchmark-stages: laid the checkpoint of tick {}: {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                    "benchmark-stages: laid the checkpoint of tick {}: {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                     stored.tick,
+                    applied.resources_placed,
                     applied.buildings_placed,
                     applied.units_placed,
                     applied.units_moved,
                     applied.buildings_skipped,
                     applied.units_skipped
                 );
-                (game, stored.tick)
+                (game, None)
             }
-            None => (HeadlessMatch::start(&plan).await?, 0),
+            None => (HeadlessMatch::start(&plan).await?, None),
+            }
         };
         let about = notes::About {
             name: locations
@@ -228,18 +269,31 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .map_or(place.as_str(), |known| known.name.as_str()),
             packages: &plan.package_directory,
             package_hash: &package_hash,
+            // The league's paired comparisons need the same snapshots
+            // even on nights when the original-art film is off.
+            moments: options
+                .moments
+                .or_else(|| sheet.as_ref().map(|_| 36_000))
+                .map(|every| (every, stages.stages.last().map_or(0, |stage| stage.tick))),
         };
         let mut notes = notes::Notes::open(&options.out, about, &game, resumed.is_some()).await?;
         let began = Instant::now();
         let last = stages.stages.last().map_or(0, |stage| stage.tick);
         let mut tick = start;
+        let restarted = resumed.as_ref().map(|_| start);
         while tick < last {
+            // The ticks before a stage are timed, as many as a pull request measures after it.
+            let next = stages.stages.iter().find(|stage| stage.tick > tick);
+            if next.is_some_and(|stage| stages.timed_from(stage.tick, restarted) == Ok(tick)) {
+                let _ = (take_phases(&game), game.take_longest_parts());
+            }
             game.tick().await?;
             let _ = game.take_delivered().await;
             tick += 1;
             notes.take(&game, tick).await?;
             let stage = stages.stages.iter().find(|stage| stage.tick == tick);
-            let out_of_time = began.elapsed() >= budget;
+            if tick.is_multiple_of(600) && let Some(s) = &mut sheet {s.sample(&game).await;}
+            let out_of_time = began.elapsed() >= budget || (options.league_trial && tick == 900);
             if stage.is_none() && !out_of_time {
                 continue;
             }
@@ -248,6 +302,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .inspect_scale_world(|world| world.stage_list())
                 .await;
             let stored = |name: &str| Stored {
+                ai_game:resumed.as_ref().is_none_or(|checkpoint|checkpoint.ai_game),
                 place: place.clone(),
                 package_hash: package_hash.clone(),
                 commit: commit.clone(),
@@ -256,11 +311,21 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 list: list.clone(),
             };
             if let Some(stage) = stage {
+                match stages.timed_from(tick, restarted) {
+                    Ok(from) => super::play::print_phases(&take_phases(&game), &game.take_longest_parts(), from, tick),
+                    Err(ago) => eprintln!(
+                        "phases before tick {tick}: not measured: restarted {ago} ticks before"
+                    ),
+                }
+                game.gameplay()
+                    .inspect_scale_world(|world| super::play::print_overlaps(world, tick))
+                    .await;
                 write(&options.out, &stage.id, &stored(&stage.id))?;
             }
             // Out of time on a stage tick too: the next job resumes from the checkpoint alone.
             if out_of_time && tick < last {
                 write(&options.out, "checkpoint", &stored("checkpoint"))?;
+                if let Some(s) = &mut sheet {s.end(&game,&options.out,began,start,true).await?;}
                 notes.end(&options.out, began.elapsed())?;
                 eprintln!(
                     "benchmark-stages: out of time at tick {tick} after {:.0} min; the next job resumes from checkpoint.json",
@@ -269,9 +334,17 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 return Ok(());
             }
         }
+        if let Some(s) = &mut sheet {s.end(&game,&options.out,began,start,false).await?;}
         notes.end(&options.out, began.elapsed())?;
         let _ = fs::remove_file(options.out.join("checkpoint.json"));
         eprintln!("benchmark-stages: {place} reached tick {last}");
         Ok::<(), Box<dyn std::error::Error>>(())
     })
+}
+
+/// The time of each phase since the last call, microseconds: the game that never stopped, to set
+/// beside the same phases once the stage is laid again.
+fn take_phases(game: &HeadlessMatch) -> std::collections::BTreeMap<&'static str, u64> {
+    let _ = game.take_viewer_micros();
+    game.take_phase_totals()
 }

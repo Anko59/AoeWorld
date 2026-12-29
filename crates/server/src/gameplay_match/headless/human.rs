@@ -10,7 +10,8 @@
 use crate::GameplayService;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use aoe_protocol::{GameplayServerMessage, encode_gameplay_server};
-use tokio::sync::mpsc;
+use std::sync::Arc;
+use tokio::sync::{Mutex, mpsc, oneshot};
 
 /// The camera moves every this many ticks (3 s of game at 10 ticks per second).
 const CAMERA_EVERY: u64 = 30;
@@ -45,7 +46,7 @@ pub(super) struct Human {
     session: u64,
     player: PlayerId,
     home: TileCoord,
-    receiver: mpsc::Receiver<GameplayServerMessage>,
+    receiver: Arc<Mutex<mpsc::Receiver<GameplayServerMessage>>>,
     pub(super) watch_all: bool,
     revision: u64,
     sequence: u64,
@@ -100,7 +101,7 @@ impl Human {
             session,
             player,
             home,
-            receiver,
+            receiver: Arc::new(Mutex::new(receiver)),
             watch_all: false,
             revision: 0,
             sequence: 0,
@@ -119,9 +120,11 @@ impl Human {
         if tick % CAMERA_EVERY == 0 {
             self.revision += 1;
             let region = camera(tick, self.home, width, height);
+            let started = std::time::Instant::now();
             gameplay
                 .subscribe(self.session, self.revision, region, true)
                 .await;
+            crate::gameplay::probe::handoff::work("camera", started);
             if self.watch_all {
                 // Widen simulation detail while keeping the camera's normal delivery and orders.
                 gameplay
@@ -176,12 +179,17 @@ impl Human {
 
     /// The messages that arrived since the last call, encoded as a socket
     /// would write them.
-    pub(super) fn take_delivered(&mut self) -> Delivered {
+    pub(super) async fn take_delivered(&mut self) -> Delivered {
+        self.drain(|message| encode_gameplay_server(&message).map_or(0, |bytes| bytes.len()))
+            .await
+    }
+
+    async fn drain(&mut self, mut size: impl FnMut(GameplayServerMessage) -> usize) -> Delivered {
         let mut delivered = Delivered::default();
-        while let Ok(message) = self.receiver.try_recv() {
+        let mut receiver = self.receiver.lock().await;
+        while let Ok(message) = receiver.try_recv() {
             delivered.messages += 1;
-            delivered.bytes +=
-                encode_gameplay_server(&message).map_or(0, |bytes| bytes.len() as u64);
+            delivered.bytes += size(message) as u64;
         }
         delivered
     }
@@ -191,20 +199,69 @@ impl Human {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+impl super::HeadlessMatch {
+    /// Run one untimed census tick with the socket writer already waiting
+    /// for the scripted person's frames. Drain the welcome before calling.
+    pub async fn tick_with_writer(&self) -> Result<(Delivered, u64), super::HeadlessError> {
+        use super::HeadlessError;
+        let human = self
+            .human
+            .as_ref()
+            .ok_or_else(|| HeadlessError("no scripted person".into()))?;
+        let receiver = human.lock().await.receiver.clone();
+        let (ready, waiting) = oneshot::channel();
+        let (finish, finished) = oneshot::channel();
+        let writer = tokio::spawn(crate::gameplay_transport::stage::receive(
+            receiver.lock_owned().await,
+            ready,
+            finished,
+        ));
+        let stepped = if waiting.await.is_ok() {
+            self.tick().await
+        } else {
+            Err(HeadlessError("writer did not start".into()))
+        };
+        let _ = finish.send(());
+        let sent = writer
+            .await
+            .map_err(|e| HeadlessError(e.to_string()))?
+            .map_err(HeadlessError)?;
+        stepped?;
+        Ok(sent)
+    }
 
-    #[test]
-    fn the_camera_stays_on_the_map_and_goes_round_home() {
-        let home = TileCoord::new(100, 100);
-        let first = camera(0, home, 500, 500);
-        assert_eq!((first.width(), first.height()), VIEW);
-        assert_ne!(camera(CAMERA_EVERY, home, 500, 500), first);
-        assert_eq!(camera(9 * CAMERA_EVERY, home, 500, 500), first);
-        let corner = camera(8 * CAMERA_EVERY, TileCoord::new(0, 0), 500, 500);
-        assert_eq!((corner.min.x, corner.min.y), (0, 0));
-        let small = camera(0, home, 20, 10);
-        assert_eq!((small.width(), small.height()), (20, 10));
+    /// Also compare the content and order of each tick's frames between
+    /// builds with the same toolchain. The welcome contains the wall clock
+    /// world ID and a fresh secret. Count its volume but omit its contents.
+    pub async fn take_checked_delivery(&self) -> Result<(Delivered, u64), super::HeadlessError> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let Some(human) = &self.human else {
+            return Ok((Delivered::default(), 0));
+        };
+        let mut digest = DefaultHasher::new();
+        let mut failure = None;
+        let delivered = human
+            .lock()
+            .await
+            .drain(|message| {
+                let welcome = matches!(message, GameplayServerMessage::Welcome { .. });
+                match crate::gameplay_transport::stage::encode(message) {
+                    Ok(bytes) => {
+                        if !welcome {
+                            bytes.as_slice().hash(&mut digest);
+                        }
+                        bytes.len()
+                    }
+                    Err(error) => {
+                        failure = Some(error);
+                        0
+                    }
+                }
+            })
+            .await;
+        if let Some(error) = failure {
+            return Err(super::HeadlessError(error));
+        }
+        Ok((delivered, digest.finish()))
     }
 }

@@ -175,11 +175,8 @@ fn play(pin: &Pin, row: &Row) -> Result<Value, BoxError> {
         hash_every: None,
         sample_every: None,
         no_orders: false,
-        parallel: false,
         out: out.clone(),
         stage_directory: work.join("stages"),
-        survey_chokes: false,
-        survey_at: Vec::new(),
         child: None,
         count_slice: 20,
         count_twice: false,
@@ -211,7 +208,7 @@ fn profile_details(report: &Value) -> Result<String, BoxError> {
         );
     }
     Ok(format!(
-        "<details><summary>Folded instructions per tick by function</summary>\n\n{profile}</details>\n\n"
+        "<details><summary>Own instructions per tick by function</summary>\n\n{profile}</details>\n\n"
     ))
 }
 
@@ -234,7 +231,9 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         let window = measured_window(&report)?;
         let counted = &window["cost"]["counted"];
         let planning = &window["service"]["planning"];
-        as_played = as_played.or(counted["per_tick"].as_u64());
+        as_played = as_played.or(counted["per_tick"]
+            .as_u64()
+            .zip(counted["over_ticks"].as_u64()));
         let _ = write!(
             daily,
             " Row {} counted {} instructions/tick ({} on the main thread).",
@@ -257,12 +256,6 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
             summary.push('\n');
         }
         summary.push_str(&profile_details(&report)?);
-        if let Some(table) = report["table"].as_str() {
-            let _ = writeln!(
-                summary,
-                "<details><summary>Game score rows</summary>\n\n```text\n{table}\n```\n\n</details>\n"
-            );
-        }
     }
     if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         fs::OpenOptions::new()
@@ -272,12 +265,14 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     }
     fs::write(Path::new(REPORTS).join("summary.md"), summary)?;
     fs::write(DAILY, daily + "\n")?;
+    let (per_tick, over) = as_played.ok_or("the reference counted no row")?;
     let night = Night {
         run: 0,
         list: pin.asset_name(),
         sha: short.to_owned(),
         units: pin.units as u64,
-        per_tick: as_played.ok_or("the reference counted no row")?,
+        per_tick,
+        over,
         place: pin.place,
     };
     fs::write(NIGHT, serde_json::to_vec(&night)?)?;

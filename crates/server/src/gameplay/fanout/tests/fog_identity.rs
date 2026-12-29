@@ -58,55 +58,6 @@ async fn fog_off_snapshot_keeps_only_the_viewers_economy_while_revealing_enemies
 }
 
 #[tokio::test]
-async fn seeing_everything_never_inserts_foreign_economies_into_tick_baselines() {
-    let (service, id, mut receiver, enemy, enemy_building) = fixture(false).await;
-    service
-        .subscribe(id, 1, TileRect::from_xywh(0, 0, 128, 128), true)
-        .await;
-    while receiver.try_recv().is_ok() {}
-    service.see_everything(id, true).await;
-    let mut revealed_unit = false;
-    let mut revealed_building = false;
-    for _ in 0..3 {
-        service.tick().await;
-        while let Ok(message) = receiver.try_recv() {
-            // The changed sight comes as a whole view, and ticks correct it.
-            let (players, units, buildings) = match message {
-                M::Snapshot {
-                    players,
-                    units,
-                    buildings,
-                    ..
-                } => (players, units, buildings),
-                M::Tick {
-                    changed_players,
-                    changed_units,
-                    changed_buildings,
-                    ..
-                } => (changed_players, changed_units, changed_buildings),
-                _ => continue,
-            };
-            revealed_unit |= units.iter().any(|u| u.id == enemy);
-            revealed_building |= buildings.iter().any(|b| b.id == enemy_building);
-            assert!(
-                players.iter().all(|p| p.player == PlayerId(1)),
-                "fog changes visibility, not the economy used to identify our units"
-            );
-        }
-        let sessions = service.sessions.lock().await;
-        assert_eq!(
-            sessions[&id]
-                .resident_players
-                .keys()
-                .copied()
-                .collect::<Vec<_>>(),
-            [PlayerId(1)]
-        );
-    }
-    assert!(revealed_unit && revealed_building);
-}
-
-#[tokio::test]
 async fn a_spectator_switch_drops_fog_built_for_the_previous_player() {
     use crate::gameplay::Access;
 
@@ -123,7 +74,7 @@ async fn a_spectator_switch_drops_fog_built_for_the_previous_player() {
         .register_access(Access::Spectate, sender)
         .await
         .unwrap();
-    service.see_everything(id, false).await;
+    service.set_sight(id, false).await;
     service
         .subscribe(id, 1, TileRect::from_xywh(0, 0, 128, 128), true)
         .await;

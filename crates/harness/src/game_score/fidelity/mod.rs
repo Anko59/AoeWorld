@@ -2,24 +2,46 @@
 //! cut out of real games, and each is played watched, every unit in full, and unwatched. Several
 //! moments and several nudges of each make the runs: a nudge moves everybody by a hair, so two
 //! watched runs of one moment show how much chance alone changes. See docs/scale/fidelity.md.
+mod draw;
+pub(crate) use draw::keep_night;
+mod encounters;
 mod games;
+mod landing;
 mod moments;
+mod passage;
 mod play;
 mod report;
 mod scenarios;
 mod scene;
+mod siege;
 #[cfg(test)]
 mod tests;
+mod towns;
+mod whole;
 
 use super::{BoxError, pr::home::default_packages};
 use clap::Args;
 use moments::Moment;
 use play::{Job, Run};
-use scenarios::SCENARIOS;
+use scenarios::{Kind, SCENARIOS};
 use std::{fs, path::PathBuf, sync::Mutex};
 
 #[derive(Args, Debug)]
 pub struct Options {
+    /// Private cache of a completed night, including its manifest.
+    #[arg(long,conflicts_with_all=["save","stage","whole"])]
+    nightly: Option<PathBuf>,
+    /// Compare a prebuilt candidate harness to this one, screening and then confirming.
+    #[arg(long, requires="nightly", conflicts_with_all=["list","split","holdout"])]
+    candidate: Option<PathBuf>,
+    #[arg(long, hide = true, requires = "nightly")]
+    split: Option<u64>,
+    #[arg(long, hide = true, requires = "split")]
+    holdout: bool,
+    #[arg(skip)]
+    night: Option<String>,
+    #[arg(skip)]
+    plan: String,
     /// Saves to cut moments from, each with its card beside it. Only figures leave this machine.
     #[arg(long)]
     save: Vec<PathBuf>,
@@ -29,19 +51,25 @@ pub struct Options {
     /// Minutes of the game that the computer players play a stage list before moments are cut.
     #[arg(long, default_value_t = 5)]
     minutes: u64,
+    /// Stage lists from which the computer players play whole games, for `w1`.
+    #[arg(long)]
+    whole: Vec<PathBuf>,
+    /// Minutes of each whole game.
+    #[arg(long, default_value_t = 20)]
+    whole_minutes: u64,
     /// The directory that holds the maps of the games. Omitted: the shared home's `packages`.
     #[arg(long)]
     package_directory: Option<PathBuf>,
-    /// Only the scenarios whose id begins with this, e.g. `f1` or `m1-500`.
+    /// Only the scenario of this id, or all whose id begins with it and a dash: `m1-300` or `f1`.
     #[arg(long, default_value = "")]
     scenario: String,
-    /// Moments per scenario, over all games.
+    /// Draws per kind for a night, or examples per recipe for local inputs.
     #[arg(long, default_value_t = 5)]
     moments: usize,
     /// Runs of each moment both ways: at least two, or chance cannot be told from a gap.
     #[arg(long, default_value_t = 2)]
     nudges: u64,
-    /// Decides between moments that fit equally well.
+    /// Seed for local examples. The nightly draw uses its source date and game number.
     #[arg(long, default_value_t = 1)]
     seed: u64,
     /// Runs played side by side, each on one core with a map of its own.
@@ -63,9 +91,21 @@ fn find(options: &Options, directory: &std::path::Path) -> Result<Vec<Vec<Moment
     // One game at a time: a large one takes gigabytes.
     for game in saves.chain(stages) {
         let game = game?;
+        println!("Searching {} at minute {}", game.name, game.minute);
         for (scenario, found) in SCENARIOS.iter().zip(&mut found) {
-            if scenario.id.starts_with(&options.scenario) {
-                found.push(game.moments(scenario.kind, options.moments, options.seed));
+            if scenario.is(&options.scenario) {
+                let (count, seed) = (options.moments, options.seed);
+                found.push(match scenario.kind {
+                    Kind::Passage => passage::moments(&game, directory, count, seed)?,
+                    Kind::Uphill => {
+                        let found = game.on_map(scenario.kind, directory)?;
+                        game.apart(&found, count, seed, |_| true)
+                            .into_iter()
+                            .map(|f| game.cut(f))
+                            .collect()
+                    }
+                    kind => game.moments(kind, count, seed),
+                });
             }
         }
     }
@@ -84,11 +124,12 @@ fn find(options: &Options, directory: &std::path::Path) -> Result<Vec<Vec<Moment
         .collect())
 }
 
-/// Every run, the largest scenarios first: they decide how long the whole takes.
+/// Every run: the first moment of each scenario before any second one, so that a night cut short
+/// lacks no scenario, and of those the ones with the most units first.
 fn jobs(moments: &[Vec<Moment>], nudges: u64) -> Vec<Job> {
     let mut jobs = Vec::new();
-    for (scenario, moments) in moments.iter().enumerate().rev() {
-        for moment in 0..moments.len() {
+    for (scenario, found) in moments.iter().enumerate() {
+        for moment in 0..found.len() {
             for nudge in 0..nudges {
                 jobs.extend([true, false].map(|watched| Job {
                     scenario,
@@ -99,19 +140,47 @@ fn jobs(moments: &[Vec<Moment>], nudges: u64) -> Vec<Job> {
             }
         }
     }
+    let units = |job: &Job| moments[job.scenario][job.moment].start.units.len();
+    jobs.sort_by_key(|job| (job.moment, std::cmp::Reverse(units(job))));
     jobs
 }
 
-pub fn run(options: Options) -> Result<(), BoxError> {
-    if options.save.is_empty() && options.stage.is_empty() {
-        return Err("fidelity: name a real game to cut moments from: --save or --stage".into());
+pub fn run(mut options: Options) -> Result<(), BoxError> {
+    if options.nudges == 0 || options.moments == 0 || options.whole_minutes == 0 {
+        return Err("runs, draws and minutes must be positive".into());
+    }
+    if options.candidate.is_some() {
+        return draw::challenge(&options);
+    }
+    if options.nightly.is_none()
+        && options.save.is_empty()
+        && options.stage.is_empty()
+        && options.whole.is_empty()
+    {
+        return Err("fidelity: name a real game: --save, --stage or --whole".into());
     }
     let directory = options
         .package_directory
         .clone()
         .unwrap_or_else(default_packages);
     let started = std::time::Instant::now();
-    let moments = find(&options, &directory)?;
+    // Keep converted inputs alive through whole-game playback.
+    let _copies;
+    let moments = if let Some(dir) = &options.nightly {
+        let drawn = draw::select(&options, dir, &directory)?;
+        options.plan = drawn.fingerprint()?;
+        _copies = drawn.copies;
+        options.seed = drawn.seed;
+        options.night = Some(drawn.night);
+        options.whole = drawn.whole;
+        println!(
+            "Source game {} seed {} sample {}",
+            drawn.run, options.seed, options.plan
+        );
+        drawn.moments
+    } else {
+        find(&options, &directory)?
+    };
     for (scenario, moments) in SCENARIOS.iter().zip(&moments) {
         println!("{}: {} moments", scenario.id, moments.len());
         for moment in moments {
@@ -122,25 +191,85 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     if options.list {
         return Ok(());
     }
-    let runs = play_all(&options, &directory, &moments)?;
-    let rows = report::rows(&runs, &moments);
+    if options.nightly.is_some()
+        && moments.iter().all(Vec::is_empty)
+        && !SCENARIOS
+            .iter()
+            .any(|s| s.kind == Kind::Whole && s.is(&options.scenario))
+    {
+        return Err("no matching examples in this night".into());
+    }
+    let mut runs = play_all(&options, &directory, &moments)?;
+    println!("{}", write(&options, &runs, &moments, None)?);
+    // Alone, after all others: each takes the whole machine.
+    let whole = SCENARIOS.iter().find(|s| s.kind == Kind::Whole);
+    let whole = whole.filter(|scenario| scenario.is(&options.scenario));
+    if let Some(whole) = whole.filter(|_| !options.whole.is_empty()) {
+        let (stages, minutes) = (&options.whole, options.whole_minutes);
+        let save = |games: &[Run], told: &[String]| {
+            let all = [&runs[..], games].concat();
+            write(&options, &all, &moments, Some((whole.kind.group(), told))).map(drop)
+        };
+        let (nudges, seed) = (options.nudges, options.seed);
+        let (games, told) = whole::play_all(stages, &directory, minutes, nudges, seed, save)?;
+        runs.extend(games);
+        let table = write(&options, &runs, &moments, Some((whole.kind.group(), &told)))?;
+        println!("{table}");
+    }
+    println!("written to {}", options.out.display());
+    Ok(())
+}
+
+/// The runs of the moments played to the end, `each` runs a moment: the watched and the unwatched
+/// ones are compared in pairs, so half a moment would be compared with another one.
+fn finished(runs: &[Run], each: usize) -> Vec<Run> {
+    let of = |run: &Run| (run.scenario, run.moment);
+    let whole = |run: &&Run| runs.iter().filter(|other| of(other) == of(run)).count() == each;
+    runs.iter().filter(whole).cloned().collect()
+}
+
+/// Writes the files of `runs` and gives the table back; `whole` tells of the whole games, which
+/// have no moments.
+fn write(
+    options: &Options,
+    runs: &[Run],
+    moments: &[Vec<Moment>],
+    whole: Option<(&str, &[String])>,
+) -> Result<String, BoxError> {
+    let mut rows = match &options.night {
+        Some(night) => report::by_kind(runs, moments, night),
+        None => report::rows(runs, moments),
+    };
+    if let Some((id, told)) = whole
+        && let Some(row) = rows.iter_mut().find(|row| row.kind == id)
+    {
+        // The site compares totals by id. Do not mix the nightly short
+        // continuations with twenty-minute losses and end stores.
+        if options.nightly.is_some() && options.whole_minutes == 2 {
+            row.id = "whole-2m";
+            row.name = "Whole games (2 minutes)";
+        }
+        row.moments = told.to_vec();
+    }
     let table = report::table(&rows);
-    println!("{table}");
     fs::create_dir_all(&options.out)?;
     let file = serde_json::json!({
         "schema": 1,
+        "draw": options.plan,
+        "seed":options.seed.to_string(),
         "revision": super::revision(),
         "when": crate::ci_report::calendar::iso(now()?),
         "tick_hz": aoe_server::Config::DEFAULT_SIM_HZ,
         "scenarios": rows,
     });
-    let path = options.out.join("fidelity.json");
-    fs::write(&path, serde_json::to_string(&file)? + "\n")?;
-    fs::write(options.out.join("table.md"), table)?;
+    // Under another name first: whoever stops the runner meanwhile finds a whole file.
+    let part = options.out.join("fidelity.part");
+    fs::write(&part, serde_json::to_string(&file)? + "\n")?;
+    fs::rename(&part, options.out.join("fidelity.json"))?;
+    fs::write(options.out.join("table.md"), &table)?;
     // Every run by itself, to fit a formula on (never published).
-    fs::write(options.out.join("runs.json"), serde_json::to_string(&runs)?)?;
-    println!("written to {}", path.display());
-    Ok(())
+    fs::write(options.out.join("runs.json"), serde_json::to_string(runs)?)?;
+    Ok(table)
 }
 
 fn play_all(
@@ -177,7 +306,14 @@ fn play_all(
                 run.shortcuts,
                 run.figures
             );
-            done.lock().map_err(|_| "a run panicked")?.push(run);
+            let mut done = done.lock().map_err(|_| "a run panicked")?;
+            done.push(run);
+            // After every finished moment: whoever stops the runner keeps what was played.
+            let each = 2 * options.nudges as usize;
+            let of = |run: &&Run| (run.scenario, run.moment) == (job.scenario, job.moment);
+            if done.iter().filter(of).count() == each {
+                write(options, &finished(&done, each), moments, None).map_err(told)?;
+            }
         }
         Ok(())
     };

@@ -101,10 +101,11 @@ impl Game {
             let (game, applied) = HeadlessMatch::from_stage(&headless, &stored.list).await?;
             // A unit sheltered in a building, or on ground that closed, finds no room.
             eprintln!(
-                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                 stored.place,
                 stored.tick,
                 &stored.commit[..12.min(stored.commit.len())],
+                applied.resources_placed,
                 applied.buildings_placed,
                 applied.units_placed,
                 applied.units_moved,
@@ -113,9 +114,8 @@ impl Game {
             );
             return Ok(Self::Match(Box::new(game)));
         }
-        Ok(Self::Match(Box::new(
-            HeadlessMatch::start(&headless).await?,
-        )))
+        let game = HeadlessMatch::start(&headless).await?;
+        Ok(Self::Match(Box::new(game)))
     }
 
     /// Turns the plan's probe row on (`Unwatched`).
@@ -203,10 +203,8 @@ async fn play(
     scenario: &Scenario,
     out: &Path,
 ) -> Result<Option<Measurement>, BoxError> {
-    let started = Instant::now();
     let mut game = Game::start(plan, scenario).await?;
     game.probe(plan.unwatched).await;
-    let setup_seconds = started.elapsed().as_secs_f64();
     let tick_hz = game.look(|world| world.config().tick_hz).await;
     let mut recorder = Recorder::new(plan.seats, tick_hz);
     if let Start::Staged(staging) = scenario.start {
@@ -231,13 +229,17 @@ async fn play(
         start_tick = world.tick().0;
         recorder.start(world);
         digests.push(replay_digest(world, hash_every, plan.ticks));
+        print_overlaps(world, 0);
     })
     .await;
     let mut tick_time = Duration::ZERO;
     // Every window of the scenario: a counted play stops after its last slice.
     // From a snapshot, the one slice follows the re-settle that ends it.
     let from_ticks: Vec<u64> = if plan.snapshot_in.is_some() {
-        vec![plan.ticks.saturating_sub(plan.count_slice)]
+        vec![
+            plan.ticks
+                .saturating_sub(super::counted::span(plan.count_slice)),
+        ]
     } else {
         scenario
             .spans_for(u64::MAX)
@@ -295,7 +297,15 @@ async fn play(
         if let (Game::Match(game), Some(&(from, _))) =
             (&game, stretches.iter().find(|(_, to)| *to == n))
         {
-            print_phases(&game.take_phase_totals(), from, n);
+            print_phases(
+                &game.take_phase_totals(),
+                &game.take_longest_parts(),
+                from,
+                n,
+            );
+            game.gameplay()
+                .inspect_scale_world(|world| print_overlaps(world, n))
+                .await;
         }
         if n % 500 == 0 {
             eprintln!(
@@ -316,10 +326,40 @@ async fn play(
         events: &recorder.events,
     };
     let mut windows = windows::windows(record, &scenario.spans_for(plan.ticks))?;
-    let mut series = windows::series(record, plan.ticks)?;
+    if let Start::Stage(stage) = scenario.start {
+        for window in &windows {
+            // Keep each seed together in the job log. The PR table takes a separate
+            // median per row, so its peaks and counters can come from different games.
+            let s = &window.service;
+            let peak = record
+                .samples
+                .iter()
+                .filter(|sample| sample.tick > window.from_tick && sample.tick <= window.to_tick)
+                .max_by_key(|sample| sample.wait_p95_ticks);
+            let count = |key: &str| s.counters.get(key).copied().unwrap_or_default();
+            if let Some(peak) = peak {
+                eprintln!(
+                    "game score: {stage}/{} seed {}: {} hits, {} kills, {} seats taken, {} traded, \
+                     {} truces. Route p95 {} at tick {} ({} waiting, {}). Failed work by caller: {:?}",
+                    window.id,
+                    plan.seed,
+                    s.fights.hits,
+                    s.fights.kills,
+                    count("domains_captured"),
+                    count("domains_traded"),
+                    count("truces_started"),
+                    peak.wait_p95_ticks,
+                    peak.tick,
+                    peak.waiting,
+                    peak.wait_p95_requester.as_deref().unwrap_or("none"),
+                    s.planning.failed_search_work_by_caller
+                );
+            }
+        }
+    }
     let (order_count, order_log_hash, order_log_file) = if plan.record_orders {
         let lines = game.order_log();
-        windows::commands::fill(&mut windows, &mut series, &lines, start_tick);
+        windows::commands::fill(&mut windows, &lines, start_tick);
         let file = orders_path(out);
         fs::write(&file, lines.join("\n") + "\n")?;
         let hash = blake3::hash(lines.join("\n").as_bytes())
@@ -329,25 +369,10 @@ async fn play(
     } else {
         (None, None, None)
     };
-    let tick_seconds = tick_time.as_secs_f64();
-    let milliseconds: Vec<f64> = recorder
-        .rows
-        .iter()
-        .map(|row| row.nanos as f64 / 1e6)
-        .collect();
     Ok(Some(Measurement {
-        scenario: scenario.id.to_owned(),
         workers: plan.workers,
-        ticks: plan.ticks,
-        seats: plan.seats,
-        setup_seconds,
-        tick_seconds,
-        native_seconds: started.elapsed().as_secs_f64(),
-        ticks_per_second: plan.ticks as f64 / tick_seconds.max(1e-9),
-        slowest_tick: slowest_tick(&milliseconds),
         peak_memory_mib: memory()["peak_rss_mib"].as_u64().unwrap_or(0),
         windows,
-        series,
         digests,
         order_count,
         order_log_hash,
@@ -366,15 +391,6 @@ fn replay_digest(world: &GameWorld, hash_every: u64, ticks_left: u64) -> measure
     digest
 }
 
-/// The position of the longest tick, counting from 1; 0 for no tick.
-pub(super) fn slowest_tick(milliseconds: &[f64]) -> u64 {
-    milliseconds
-        .iter()
-        .enumerate()
-        .max_by(|(_, a), (_, b)| a.total_cmp(b))
-        .map_or(0, |(index, _)| index as u64 + 1)
-}
-
 /// The ticks whose phases are printed together, `(after, up to)`: a game restored from a list
 /// or a snapshot settles first, and those ticks would hide what an ordinary one costs.
 fn stretches(windows_from: &[u64], ticks: u64) -> Vec<(u64, u64)> {
@@ -389,20 +405,36 @@ fn stretches(windows_from: &[u64], ticks: u64) -> Vec<(u64, u64)> {
     cuts.windows(2).map(|cut| (cut[0], cut[1])).collect()
 }
 
+/// Microseconds by phase.
+type Micros = std::collections::BTreeMap<&'static str, u64>;
+
 /// Where the ticks after `from` up to `to` went, by server phase, milliseconds per tick (largest
 /// first): phases nest, so they overlap and do not add up to the tick; one that several workers
-/// run at once sums their time; `ai_seats` is the seats' decisions before the tick.
-fn print_phases(totals: &std::collections::BTreeMap<&'static str, u64>, from: u64, to: u64) {
+/// run at once sums their time; a part also names its longest turn; `ai_seats` is the seats' decisions before the tick.
+pub(super) fn print_phases(totals: &Micros, longest: &Micros, from: u64, to: u64) {
     let ticks = to - from;
     eprintln!("phases of ticks {} to {to}:", from + 1);
     let mut phases: Vec<_> = totals.iter().filter(|(_, micros)| **micros > 0).collect();
     phases.sort_by_key(|(name, micros)| (std::cmp::Reverse(**micros), **name));
     for (name, micros) in phases {
+        let worst = longest.get(name).map_or(String::new(), |&micros| {
+            format!(", {:.2} ms the longest turn", micros as f64 / 1e3)
+        });
         eprintln!(
-            "phase {name:<24} {:>10.2} ms per tick",
+            "phase {name:<24} {:>10.2} ms per tick{worst}",
             *micros as f64 / 1e3 / ticks.max(1) as f64
         );
     }
+}
+
+/// How many units stand inside another one at `tick`, counted as in the phase lines beside it: a
+/// world laid from a list starts its own count at zero. A stage list keeps no orders: who marched
+/// in close order when it was taken stands idle in the same spot once it is laid.
+pub(super) fn print_overlaps(world: &GameWorld, tick: u64) {
+    let [(standing, all_standing), (marching, all_marching)] = world.overlapped_units();
+    eprintln!(
+        "overlapped at tick {tick}: {standing} of {all_standing} standing units, {marching} of {all_marching} marching units"
+    );
 }
 
 #[cfg(test)]

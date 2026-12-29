@@ -68,6 +68,9 @@ pub(in crate::game_score) struct Sample {
     pub completed_town_centers: u64,
     pub villagers: u64,
     pub idle_villagers: u64,
+    /// Those of computer players on closed ground (`StateCensus::villagers_shut_in`).
+    #[serde(default)]
+    pub villagers_shut_in: u64,
     /// Units in a watched province (`StateCensus::in_watched_province`).
     #[serde(default)]
     pub in_watched_province: u64,
@@ -75,6 +78,7 @@ pub(in crate::game_score) struct Sample {
     /// waited so far, and the longest wait (ticks).
     pub waiting: u64,
     pub wait_p95_ticks: u64,
+    pub wait_p95_requester: Option<String>,
     pub oldest_wait_ticks: u64,
     pub routes: RouteTotals,
     /// The engine's named cumulative counters (`GameWorld::counters`), copied whole: a new
@@ -101,6 +105,7 @@ pub(in crate::game_score) struct Sample {
     pub combat_rewards: u64,
     /// Retaliation orders issued by Rust AI seats since the start.
     pub counter_attacks: u64,
+    pub realm_meetings: u64,
     pub diplomacy_messages: u64,
     pub diplomacy_flares: u64,
     pub match_chat_messages: u64,
@@ -136,7 +141,7 @@ pub(in crate::game_score) struct Sample {
 }
 
 /// The sample of `world`; `buildings_born` is the running count the caller
-/// keeps (ids above the highest seen so far).
+/// keeps (`Begun`).
 pub(in crate::game_score) fn capture(
     world: &GameWorld,
     seats: usize,
@@ -173,9 +178,11 @@ pub(in crate::game_score) fn capture(
         visible_tiles: world.visible_tile_count(),
         villagers: census.villagers,
         idle_villagers: census.idle_villagers,
+        villagers_shut_in: census.villagers_shut_in,
         in_watched_province: census.in_watched_province,
         waiting: census.waiting,
         wait_p95_ticks: census.wait_p95_ticks,
+        wait_p95_requester: census.wait_p95_requester.map(str::to_owned),
         oldest_wait_ticks: stats.oldest_wait_ticks,
         routes: RouteTotals {
             orders: metrics.orders,
@@ -210,6 +217,7 @@ pub(in crate::game_score) fn capture(
         losses,
         combat_rewards: world.combat_resources_credited(),
         counter_attacks: 0,
+        realm_meetings: world.realm_meetings(),
         diplomacy_messages: world.diplomacy_messages_sent(),
         diplomacy_flares: world.diplomacy_flares_sent(),
         match_chat_messages: world.match_chat_messages_sent(),

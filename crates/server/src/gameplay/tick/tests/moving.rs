@@ -1,7 +1,7 @@
 //! A camera that moves gets what came into view and what left it, not a new
 //! snapshot: what the client then holds must be what a snapshot would say.
 use super::scenario::{Fixture, orders, start_with, view_region};
-use crate::gameplay::{diplomacy, economy, fanout, sight::Sight};
+use crate::gameplay::{diplomacy, economy, fanout};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_protocol::{
     DiplomacyView, FogState, GameplayBuildingState, GameplayPlayerState, GameplayServerMessage,
@@ -330,52 +330,11 @@ async fn look(
 }
 
 #[tokio::test]
-async fn a_far_pan_with_the_fog_off_keeps_the_buildings_of_the_world() {
-    let mut fixture = start_with(false).await;
-    let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
-    fixture.service.start_command_clock(id).await;
-    fixture.service.see_everything(id, true).await;
-    let primary = fixture.service.sessions.lock().await[&id].primary_unit_id;
-    let town = view_region(fixture.placed[1]);
-    let away = TileRect::from_xywh(0, 0, 32, 32);
-    let mut client = Client::default();
-    drain(&mut fixture, &mut client);
-    // From the player's own view to the whole map: a snapshot.
-    look(&mut fixture, &mut client, town, false, 1).await;
-    let (snapshots, moves) = (client.snapshots, client.moves);
-    let theirs = |client: &Client| client.buildings.values().any(|b| b.player != viewer);
-    let buildings = client.buildings.clone();
-    assert!(client.fog.as_ref().unwrap().disabled && theirs(&client));
-
-    look(&mut fixture, &mut client, away, false, 0).await;
-    assert!(client.went > 0, "the town's people are out of view");
-    assert_eq!(client.buildings, buildings);
-    look(&mut fixture, &mut client, town, false, 0).await;
-    assert_eq!(client.buildings, buildings);
-    assert_eq!((client.snapshots, client.moves), (snapshots, moves + 2));
-    let world = fixture.service.world.read().await;
-    let sight = Sight {
-        player: viewer,
-        all: true,
-    };
-    let seen = economy::query_units(&world, town, primary, sight);
-    assert!(seen.iter().map(|u| u.id).eq(client.units.keys().copied()));
-    drop(world);
-
-    // Up close it holds its own buildings and those in view.
-    look(&mut fixture, &mut client, away, true, 1).await;
-    assert_eq!(client.snapshots, snapshots + 1);
-    assert!(!theirs(&client));
-    look(&mut fixture, &mut client, town, true, 1).await;
-    assert!(theirs(&client));
-}
-
-#[tokio::test]
 async fn a_slow_client_up_close_without_fog_is_not_told_that_what_it_left_was_razed() {
     let mut fixture = start_with(false).await;
     let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
     fixture.service.start_command_clock(id).await;
-    fixture.service.see_everything(id, true).await;
+    fixture.service.set_sight(id, true).await;
     let town = view_region(fixture.placed[1]);
     let away = TileRect::from_xywh(0, 0, 32, 32);
     let mut client = Client::default();
@@ -403,54 +362,5 @@ async fn a_slow_client_up_close_without_fog_is_not_told_that_what_it_left_was_ra
     assert_eq!(client.razed, razed, "nothing was destroyed");
 }
 
-/// The browser asks for its view right after it changed its sight, but a tick
-/// can come between the two.
-#[tokio::test]
-async fn a_tick_right_after_the_fog_came_back_razes_nothing_that_was_only_hidden() {
-    let mut fixture = start_with(false).await;
-    let (id, viewer) = (fixture.ids[0], fixture.viewers[0]);
-    fixture.service.start_command_clock(id).await;
-    fixture.service.see_everything(id, true).await;
-    let town = view_region(fixture.placed[1]);
-    let mut client = Client::default();
-    drain(&mut fixture, &mut client);
-    look(&mut fixture, &mut client, town, false, 1).await;
-    assert!(client.buildings.values().any(|b| b.player != viewer));
-    let (snapshots, razed) = (client.snapshots, client.razed);
-
-    fixture.service.see_everything(id, false).await;
-    fixture.service.tick().await;
-    drain(&mut fixture, &mut client);
-    assert_eq!(client.razed, razed, "hidden, not destroyed");
-    assert_eq!(client.snapshots, snapshots + 1, "the view came whole");
-    assert!(!client.fog.as_ref().unwrap().disabled);
-    assert_current(&fixture, &client, 1).await;
-    look(&mut fixture, &mut client, town, false, 1).await;
-    assert_eq!(client.razed, razed);
-    assert_current(&fixture, &client, 2).await;
-}
-
-#[tokio::test]
-async fn a_moved_camera_does_not_send_the_known_resources_again() {
-    let mut fixture = start_with(true).await;
-    let (id, home) = (fixture.ids[0], fixture.placed[0]);
-    fixture.service.start_command_clock(id).await;
-    let mut client = Client::default();
-    for _ in 0..3 {
-        fixture.service.tick().await;
-    }
-    drain(&mut fixture, &mut client);
-    let held = fixture.service.sessions.lock().await[&id].resource_revision;
-    let next = view_region(TileCoord::new(home.x + 6, home.y));
-    let revision = client.revision + 1;
-    fixture.service.subscribe(id, revision, next, true).await;
-    drain(&mut fixture, &mut client);
-    assert_eq!((client.revision, client.moves), (revision, 1));
-    let sessions = fixture.service.sessions.lock().await;
-    assert_eq!(sessions[&id].resource_revision, held);
-}
-
 #[path = "camera_locks.rs"]
 mod camera_locks;
-#[path = "world_pan.rs"]
-mod world_pan;

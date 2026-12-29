@@ -1,34 +1,82 @@
 # Live game administration
 
 Set `AOE_MATCH_TOKEN` when starting the server (including `make dev`). Every
-endpoint below requires the existing `x-aoeworld-admin-token` header; an absent,
-wrong, or unconfigured secret returns HTTP 403. Player/AI seat tokens do not
+endpoint below requires it on every request: a program sends the header
+`x-aoeworld-admin-token`, a browser the cookie of the
+[admin panel](#the-admin-panel). An absent, wrong, or unconfigured secret returns
+HTTP 403. Player/AI seat tokens do not
 permit administration. These endpoints observe or change the currently active
 match, including a match started from the skirmish menu. They never return seat
 tokens. Use a private local connection when sending the admin secret.
 
 For example, use your own dev port and obtain the secret through the normal
 credential setup described in [credentials](credentials.md). In a shell with
-that secret available as `AOE_MATCH_TOKEN`:
+`AOE_ADMIN_URL` set to your server and the secret available as `AOE_MATCH_TOKEN`:
 
 ```sh
-export AOE_ADMIN_URL=http://127.0.0.1:8186
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/match"
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/match/players/1?offset=0&limit=100"
 curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/perf"
 ```
 
-Seeing the whole map is not an administration call: it belongs to one viewer.
-The only person of a match switches it from the game menu, *See the whole map*
-([fog of war](fog-of-war.md#seeing-the-whole-map)).
+## The admin panel
+
+In live games with a human seat, the fog-free map at unit zoom makes the
+visible area watched, within the same 512 × 512 tile limit as a player camera.
+Units there move and work in full detail. Only the admin sees through fog.
+Leaving the area releases it after the usual grace period. The overview,
+player-specific spectator views, AI-only games and replays add no watched area.
+
+*Admin panel* in the game menu or the main menu opens `/admin/` in the same tab,
+in place of the game: a second full game page beside the first would hold the
+whole match twice. The seat's realm goes on, and *Back to my game* returns to it.
+The buttons show only on a server that has a secret.
+
+The panel opens **The Overseer**. Use **World** for the map, **War** for
+fighting, **Economy** for production, **Realms** for individual players
+and **Machine** for server performance. Pick a moment on the timeline to
+compare views at the same time. **Map without fog** opens the spectator
+map. Use **Back to my game** to return to your seat.
+
+The page asks for the secret once. `POST /admin/session` with `{"secret": …}`
+answers with a cookie that no script can read (`HttpOnly`, `SameSite=Strict`, 90
+days); its value is derived from the secret, which cannot be had from it. A new
+secret on the server ends every cookie. Nothing slows down
+guessing, so take a long random one. `GET /admin/session` says `{"configured", "access", "watch"}`, `DELETE` forgets the
+access of this browser. The cookie also opens the map without fog
+([watching](spectator.md)), the clock (`/match/pause`, `/match/speed`) and every
+endpoint here.
+
+What the panel draws comes from the record of the match. It is saved and loaded
+with the game. Times are reference ticks, `hz` of them a second; `from` and
+`until` limit every answer; what is counted "since the beginning" stays so.
+
+| Path | Answer |
+| --- | --- |
+| `/admin/history?fields=a,b&points=120` | Every realm's figures through time, at most 256 `points`; `fields` are `food wood gold stone` (stock), `population population_cap villagers infantry ranged cavalry siege support army_value tiles land_ppm kills losses` (both since the beginning), `villager_minutes` (worked since the point before), and `food_rate wood_rate gold_rate stone_rate`, brought home a minute. |
+| `/admin/minutes?points=120` | One record a minute of each realm: age, score, worth lost and destroyed since the record before, kills and losses since the beginning, units and buildings by kind (a number in `unit_kinds`, `building_kinds`), villagers by work (food, wood, gold, stone, building, idle, other), and to whom it surrendered. `fields=work` tells only what is named. |
+| `/admin/land` | Each change of a province's holder as `[tick, province, holder or null]`: the realm whose Governor alone sits there, else the one with the most finished buildings. Who held it before `from` is told at `from`. |
+| `/admin/encounters` | Who killed whom: `[killer, victim, units, of them aboard]`. With `step=12000` each pair ends with `[[step, units], …]`, the kills of each ten minutes, empty ones left out. |
+| `/admin/battles?top=50&least=20` | The costliest fights with place, time and each side's losses, and those `running`. Deaths within the same or a neighbouring square of 48 tiles, with no pause over a minute, are one fight. |
+| `/admin/events` | Ages reached, realms that gave up, and between two realms alliance, truce (both hold back) and declared war, to the minute. `before: true` marks what already was so when a game under way was first recorded. |
+| `/admin/machine` | The [telemetry](#match-telemetry) rows of server and page. |
+
+A save holds the minutes finished before it; the deaths of the minute in which
+it was made are missing from `value_lost`, `value_destroyed` and the fights.
+
+## The match
 
 `GET /admin/match` returns:
 
 - `tick`, `fog_disabled` (the match was created without fog), and `players` sorted by player id.
-- Each player's `id`, `kind` (`human` or `ai`, from its seat), `status` (`alive`
-  if any living unit or building remains, otherwise `eliminated`), and `age`.
-- `population` (living units), counts by kind in `units` and
-  `buildings` (including foundations, excluding corpses), and `resources`
+- Each player's `id`, `kind` (`human` or `ai`, from its seat), `status` and `age`.
+  A defeated player is `eliminated` even if troops remain. A realm with a
+  living King, other living units or buildings is otherwise `alive`.
+- Each player's `crown` gives the King and his capital or the deadline for exile in simulation ticks.
+- `conquests` lists [realm events](hierarchy/conquest.md) in settlement order. Divide
+  `tick` by `conquest_tick_hz` for elapsed game seconds.
+- `population` (living units except the King), counts by kind in `units` (`unit_names` gives the
+  name of each that only the seat's civilisation has) and `buildings` (including foundations, excluding corpses), and `resources`
   (`food`, `wood`, `gold`, `stone`).
 - For each AI seat, `level` (`light`, `middle`, `heavy`, or `null` when it was
   given none), and `ai` and `ai_name`, the AI that plays it (`default` is today's
@@ -96,7 +144,9 @@ Restarting or resuming a game starts a separate log for the new world.
 minute (or `null` before the first one), and recent client reports. The
 server minute counts completed ticks over wall time, including pauses, and
 records the last observed unit count and existing phase-time quantiles.
-`rust_ai` records the existing cumulative in-process AI counter summary.
+`memory` is the server process's memory in bytes, what of it is swapped out, and
+the machine's free and total memory; `processor` the cores that the process and
+the whole machine kept busy in that minute. `rust_ai` records the existing cumulative in-process AI counter summary.
 Hardware instruction counts are available there when the live AI counter
 is enabled by the host. Detailed simulation instruction counts come from
 the saved-replay profiler.

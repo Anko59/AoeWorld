@@ -12,6 +12,7 @@ const orderHints = {
   FishingShip: 'Right-click: fish or move',
   TransportShip: 'Load at the bank · sail · unload passengers',
   General: 'Right-click: march · Alt+right-click: solo',
+  King: 'Choose your Town Center, Castle or Palace as capital. If your King dies, you lose the kingdom.',
   Steward: 'Garrison in an owned Town Center to manage the economy',
   Vassal: 'Garrison in an owned Castle to manage its domain',
   Monk: 'Right-click: collect relics, convert or move · heals nearby injured units automatically',
@@ -28,7 +29,7 @@ export function describeBuilding(card, rule, tower, upkeep) {
     fields.push(resource[0].toUpperCase() + resource.slice(1) + ' drop-off');
   }
   if (rule.population) fields.push((fields.length ? 'supports ' : 'Supports ') + rule.population + ' population');
-  if (rule.attack) fields.push(`Base pierce attack ${rule.attack} · range ${rule.minRange}–${rule.range}`);
+  if (rule.attack) fields.push(`Base ${rule.damage === 0 ? 'melee' : 'pierce'} attack ${rule.attack} · range ${rule.minRange}–${rule.range}`);
   if (tower.length) fields.push(`${tower[1]}/${tower[2]} melee/pierce armour`);
   if (card.owned && upkeep?.wood) {
     const wood = Number(upkeep.wood.toFixed(1)) + ' wood a minute';
@@ -66,7 +67,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
   const commands = [];
   if (moves) commands.push('move-units');
   if (moves || fighters.length) commands.push('stop-units');
-  if (owned && selected.some(a => available(a) && !wildlife.has(a.kind))) commands.push('delete-units');
+  if (owned && !selected.some(a => a.kind === 'King') && selected.some(a => available(a) && !wildlife.has(a.kind))) commands.push('delete-units');
   if (selected.some(a => available(a) && isUnit(a.kind) && a.attack > 0)) commands.push('attack-move-units');
   if (fighters.length) commands.push('patrol-units');
   if (fighters.length) commands.push('stance');

@@ -27,48 +27,6 @@ pub struct GarrisonedUnit {
 }
 
 impl BuildingKind {
-    pub const fn garrison_capacity(self) -> u8 {
-        match self {
-            Self::TownCenter => 15,
-            Self::Castle => 20,
-            Self::Wonder => 6,
-            Self::WatchTower | Self::GuardTower | Self::Keep => 5,
-            _ => 0,
-        }
-    }
-    pub const fn admits(self, unit: UnitKind) -> bool {
-        // Council seats sit in the Palace (the Wonder) and nowhere else; it holds nothing else.
-        if matches!(self, Self::Wonder) || unit.is_councillor() {
-            return matches!(self, Self::Wonder) && unit.is_councillor();
-        }
-        (!matches!(unit, UnitKind::Steward) || matches!(self, Self::TownCenter))
-            && (!matches!(unit, UnitKind::Governor)
-                || matches!(self, Self::TownCenter | Self::Castle))
-            && !unit.is_naval()
-            && !unit.is_trader()
-            && self.garrison_capacity() > 0
-            && (matches!(self, Self::Castle)
-                || matches!(
-                    unit,
-                    UnitKind::Villager
-                        | UnitKind::Engineer
-                        | UnitKind::Steward
-                        | UnitKind::Governor
-                        | UnitKind::Militia
-                        | UnitKind::ManAtArms
-                        | UnitKind::Spearman
-                        | UnitKind::Archer
-                        | UnitKind::Skirmisher
-                        | UnitKind::LongSwordsman
-                        | UnitKind::Pikeman
-                        | UnitKind::Crossbowman
-                        | UnitKind::EliteSkirmisher
-                        | UnitKind::TwoHandedSwordsman
-                        | UnitKind::Champion
-                        | UnitKind::Halberdier
-                        | UnitKind::Arbalester
-                ))
-    }
     pub(crate) fn heal_seconds(self) -> u64 {
         if self == Self::Castle { 5 } else { 10 }
     }
@@ -106,6 +64,9 @@ impl GameWorld {
             .unit(unit)
             .filter(|u| u.hp > 0)
             .ok_or(EconomyError::UnknownEntity)?;
+        if self.embarked(unit) {
+            return Err(EconomyError::InvalidTarget);
+        }
         let shelter = self.building(building).ok_or(EconomyError::UnknownEntity)?;
         if actor.player != player || shelter.player != player {
             return Err(EconomyError::NotOwner);
@@ -116,16 +77,10 @@ impl GameWorld {
         if actor.holds_relic && shelter.kind == BuildingKind::Monastery {
             return self.issue_deposit_relic(player, unit, building);
         }
-        let admitted = if shelter.kind.is_imported() {
-            self.building_garrison_capacity(&shelter) > 0
-                && !actor.kind.is_naval()
-                && !actor.kind.is_trader()
-                && actor.kind != UnitKind::Steward
-                && actor.kind != UnitKind::Governor
-                && !actor.kind.is_councillor()
-        } else {
-            shelter.kind.admits(actor.kind)
-        };
+        let admitted = self.building_garrison_capacity(&shelter) > 0
+            && shelter
+                .kind
+                .admits_class(actor.kind, self.unit_class(player, actor.kind));
         if actor.holds_relic || !admitted {
             return Err(EconomyError::WrongUnitKind);
         }
@@ -153,7 +108,7 @@ impl GameWorld {
         {
             return Err(EconomyError::GarrisonFull);
         }
-        let is_steward = actor.kind == UnitKind::Steward;
+        let manager = actor.kind;
         let mut intent = self
             .economy
             .shelter_intents
@@ -182,8 +137,10 @@ impl GameWorld {
         if intent != controls::ShelterIntent::default() {
             self.economy.shelter_intents.insert(unit, intent);
         }
-        if is_steward {
+        if manager == UnitKind::Steward {
             self.economy.garrison_stewards.insert(building, unit);
+        } else if manager == UnitKind::Vassal {
+            self.economy.garrison_vassals.insert((building, unit));
         }
         *self
             .economy
@@ -198,6 +155,7 @@ impl GameWorld {
             return;
         };
         self.economy.shelter_intents.remove(&id);
+        self.economy.garrison_vassals.remove(&(building, id));
         if let Some(count) = self.economy.garrison_reservations.get_mut(&building) {
             if self.economy.garrison_stewards.get(&building) == Some(&id) {
                 self.economy.garrison_stewards.remove(&building);
@@ -345,6 +303,9 @@ impl GameWorld {
                     intent,
                 },
             );
+            if unit.kind == UnitKind::King {
+                self.crown_at(unit.player, id, Some(building));
+            }
             if unit.kind == UnitKind::Vassal {
                 self.activate_vassal(id, building);
             }
@@ -356,7 +317,9 @@ impl GameWorld {
             }
             self.economy.occupied_garrisons.insert(building);
             self.wake_garrison(building);
-            self.combat.tower_ready.entry(building).or_insert(0);
+            if unit.kind != UnitKind::King {
+                self.combat.tower_ready.entry(building).or_insert(0);
+            }
         }
         self.advance_garrison_healing();
         // Rare blocked destruction exits retry once per second, retaining units.
@@ -411,6 +374,9 @@ impl GameWorld {
                 intent,
             },
         );
+        if unit.kind == UnitKind::King {
+            self.crown_at(unit.player, id, Some(building));
+        }
         if unit.kind == UnitKind::Vassal {
             self.activate_vassal(id, building);
         }
@@ -422,7 +388,9 @@ impl GameWorld {
         }
         self.economy.occupied_garrisons.insert(building);
         self.wake_garrison(building);
-        self.combat.tower_ready.entry(building).or_insert(0);
+        if unit.kind != UnitKind::King {
+            self.combat.tower_ready.entry(building).or_insert(0);
+        }
         true
     }
 }

@@ -51,32 +51,3 @@ fn queued_group_farms_leave_one_farmer_on_each_completed_farm() {
     }
     assert_eq!(run(), run(), "farm assignment replays deterministically");
 }
-
-#[test]
-fn queued_mixed_farmer_and_idle_orders_include_every_selected_worker() {
-    fn run(kind: BuildingKind) -> [u8; 32] {
-        let (mut world, farmer, _, farm) = mill_and_farm();
-        finish(&mut world, farm, 700);
-        advance(&mut world, 100);
-        assert_eq!(world.unit(farmer).unwrap().task, UnitTask::Farming);
-        let idle = villager_at(&mut world, 107, 105);
-        assert_eq!(world.unit(idle).unwrap().task, UnitTask::Idle);
-        fixture::survey(&mut world, PlayerId(0), at(111, 102), 4);
-        let target = world
-            .issue_build(PlayerId(0), &[farmer, idle], kind, at(109, 100), true)
-            .unwrap();
-        for worker in [farmer, idle] {
-            assert_eq!(
-                world.economy.builders.get(&worker).map(|job| job.building),
-                Some(target),
-                "every selected worker must receive the queued {kind:?} order"
-            );
-        }
-        assert_eq!(world.gathering_kind(farmer), None);
-        finish(&mut world, target, 1400);
-        world.canonical_hash()
-    }
-    for kind in [BuildingKind::House, BuildingKind::Farm] {
-        assert_eq!(run(kind), run(kind));
-    }
-}

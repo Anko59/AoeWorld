@@ -56,11 +56,16 @@ async fn transparent_building_corner_misses_and_opaque_centre_hits() {
 
 #[wasm_bindgen_test]
 async fn transparent_tree_corner_misses_and_opaque_trunk_hits() {
-    let mut client = fixture(1.0).await;
-    client.units.clear();
+    let mut client = minimap_orders::recorded().await;
+    let mut worker = client.units.remove(&EntityId(1)).unwrap();
+    worker.kind = aoe_protocol::UnitKind::Villager;
+    worker.player = owner(&client);
+    worker.position = WorldPosition::from_tile_center(TileCoord::new(110, 110)).unwrap();
+    client.units.insert(worker.id, worker);
+    client.selected.units(vec![EntityId(1)]);
     client.village.buildings.clear();
     // The wood group is one 40x80 frame at page 2, texel origin (200, 0);
-    // only the trunk strip is opaque.
+    // only the trunk strip and a small crown above the old ellipse are opaque.
     let mut frame = client.art.resources[0][0];
     frame.atlas = AtlasAddress {
         page: 2,
@@ -68,7 +73,7 @@ async fn transparent_tree_corner_misses_and_opaque_trunk_hits() {
     };
     client.art.resources[1] = vec![frame];
     let tile = alpha_tile(40, 80, |col, row| {
-        (10..30).contains(&col) && (30..60).contains(&row)
+        ((10..30).contains(&col) && (30..60).contains(&row)) || (col == 20 && row == 2)
     });
     client
         .art
@@ -94,6 +99,45 @@ async fn transparent_tree_corner_misses_and_opaque_trunk_hits() {
         overview: vec![],
         disabled: true,
     });
+    present(&mut client, 0);
+    let (camera, scene) = client.rendered_frame.view().unwrap();
+    let shown = client
+        .rendered_frame
+        .picking_resources(scene)
+        .unwrap()
+        .find(|r| r.id == tree.id)
+        .unwrap();
+    let projection = SceneCamera {
+        center: camera.center,
+        zoom: camera.zoom,
+        viewport: camera.viewport,
+        focus_elevation_meters: camera.focus_elevation_meters,
+    };
+    let [left, top, right, _] =
+        aoe_rendering::resource_sprite_bounds(shown, frame, projection).unwrap();
+    let crown = ScreenPoint {
+        x: left + (right - left) * 20.5 / 40.0,
+        y: top - 0.1,
+    };
+    assert_eq!(
+        picking::resource(&client, crown),
+        Some((tree.id, aoe_protocol::ResourceKind::Wood))
+    );
+    let beside = ScreenPoint { x: 628.0, y: 231.0 };
+    assert_eq!(
+        picking::resource(&client, beside),
+        Some((tree.id, aoe_protocol::ResourceKind::Wood))
+    );
+    assert_eq!(picking::unit(&client, beside), None);
+    orders::at_pointer(&mut client, beside, false);
+    assert_eq!(
+        minimap_orders::sent(&client),
+        [Message::GatherSelectionOrder {
+            sequence: 1,
+            entity_ids: vec![EntityId(1)],
+            resource_id: tree.id,
+        }]
+    );
     // Inside the tree hull ellipse but on a transparent texel left of the trunk.
     let corner = ScreenPoint {
         x: 640.0 - 19.0,
@@ -340,5 +384,60 @@ async fn camera_link_discards_streamed_terrain_depth_before_first_draw() {
     Fragment([98.5, 98.5, 1.0, 0.0]).navigate(&mut client);
     click(&mut client, [0.0, 0.0]);
     assert_eq!(client.selected.units, [EntityId(1)]);
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn scout_margin_is_measured_on_screen_and_leaves_ground_for_moves() {
+    for zoom in [0.5, 1.0, 2.0] {
+        let mut client = fixture(zoom).await;
+        client.village.buildings.clear();
+        client
+            .canvas
+            .set_attribute("style", "width:1280px;height:720px")
+            .unwrap();
+        present(&mut client, 0);
+        let index = client
+            .rendered_frame
+            .painted_units()
+            .iter()
+            .position(|u| u.id == EntityId(1))
+            .unwrap();
+        let [left, top, _, bottom] = client.rendered_frame.parts(index)[0].bounds;
+        let edge = |gap| ScreenPoint {
+            x: left - gap,
+            y: (top + bottom) / 2.0,
+        };
+        let id = EntityId(1);
+        assert_eq!(picking::unit(&client, edge(4.0)), None);
+        assert_eq!(picking::actor(&client, edge(2.0)).map(|a| a.0), Some(id));
+        let unit = picking::unit(&client, edge(2.0));
+        assert_eq!(unit, Some(id));
+        picking::click(&mut client, edge(2.0), unit, false);
+        assert_eq!(client.selected.units, [id]);
+        client.village.move_cursor = true;
+        assert_eq!(picking::unit(&client, edge(2.0)), None);
+        client.canvas.remove();
+    }
+}
+
+#[wasm_bindgen_test]
+async fn a_direct_building_hit_beats_the_scout_two_pixels_away() {
+    let mut client = fixture(1.0).await;
+    present(&mut client, 0);
+    let index = client
+        .rendered_frame
+        .painted_units()
+        .iter()
+        .position(|u| u.id == EntityId(1))
+        .unwrap();
+    let [left, top, _, bottom] = client.rendered_frame.parts(index)[0].bounds;
+    let point = ScreenPoint {
+        x: left - 2.0,
+        y: (top + bottom) / 2.0,
+    };
+    assert_eq!(picking::actor(&client, point), None);
+    click(&mut client, [point.x - 640.0, point.y - 360.0]);
+    assert_eq!(client.selected.building_id, Some(EntityId(8)));
     client.canvas.remove();
 }

@@ -39,10 +39,9 @@ fn tooltip(rule: &TechRules) -> String {
 fn describe(rule: &TechRules) -> String {
     use TechEffect::*;
     match rule.effect {
+        Catalogue => String::new(),
         Rule(effect) => rule_effect(rule.tech, effect),
-        UpgradeMilitia => upgrade(UnitKind::Militia, UnitKind::ManAtArms),
-        UpgradeUnit { from, to } => upgrade(from, to),
-        UpgradeShips(pairs) => pairs
+        UpgradeUnits(pairs) => pairs
             .iter()
             .map(|&(from, to)| upgrade(from, to))
             .collect::<Vec<_>>()
@@ -149,6 +148,10 @@ fn rule_effect(tech: Tech, effect: RuleEffect) -> String {
             let hulk = attack_gain(tech, U::Hulk);
             format!("Infantry and melee cavalry: +{ground} attack. Hulk line: +{hulk} attack")
         }
+        Armor(ArmorClass::Ships) => format!(
+            "{}. Transport capacity and speed stay the same.",
+            armor(tech, ArmorClass::Ships)
+        ),
         Armor(class) => armor(tech, class),
         Arrows { galleys } => {
             let naval = if galleys { ", Galley line" } else { "" };
@@ -203,7 +206,7 @@ fn rule_effect(tech: Tech, effect: RuleEffect) -> String {
             "Barracks, Archery Ranges, Stables and Castles train {}% faster",
             crate::training_speed_percent(BuildingKind::Barracks, mask) - 100
         ),
-        Unimplemented => "No gameplay effect yet".into(),
+        TrackKings => "Follow enemy Kings for three minutes. Requires war and combat in the last ten minutes. Can be bought again.".into(),
         MarketCommission => format!(
             "Market commission falls to {}%",
             crate::market_commission_permyriad(3000, mask) / 100

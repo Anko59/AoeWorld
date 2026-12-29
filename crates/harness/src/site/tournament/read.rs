@@ -76,6 +76,7 @@ pub(crate) struct Failed {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Game {
+    pub(crate) engine: Option<String>,
     pub(crate) id: String,
     pub(crate) round: Option<u64>,
     pub(crate) finished: String,
@@ -85,6 +86,7 @@ pub(crate) struct Game {
     pub(crate) map: Map,
     pub(crate) seats: Vec<String>,
     pub(crate) places: Vec<u32>,
+    pub(crate) realms: Vec<String>,
     pub(crate) end: String,
     pub(crate) game_minutes: Option<f64>,
     /// The minute of the save it started from; 0 or nothing is a new game.
@@ -201,6 +203,7 @@ pub(crate) struct Records {
     pub(crate) games: Vec<Game>,
     pub(crate) ratings: Ratings,
     pub(crate) history: Vec<Past>,
+    pub(crate) resets: Vec<(i64, &'static str)>,
     pub(crate) status: Status,
     pub(crate) videos: Vec<Video>,
     pub(crate) finals: Vec<Final>,
@@ -363,6 +366,12 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
         ] {
             *text = clean(text, user);
         }
+        if game.realms.len() != game.seats.len() {
+            game.realms.clear();
+        }
+        for name in &mut game.realms {
+            *name = clean(name, user);
+        }
         game.finished = utc(&clean(&game.finished, user));
         game.notable = game.notable.take().map(|text| clean(&text, user));
     }
@@ -392,23 +401,50 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
         row.kinds = kinds(&row.by_kind, user, &mut skipped);
     }
     ratings.updated = utc(&clean(&ratings.updated, user));
-    let mut history: Vec<Past> = lines(&from.join("history.jsonl"), &mut skipped);
-    history.retain(|row| valid_id(&row.id));
-    for row in &mut history {
-        row.time = utc(&row.time);
-    }
     let mut status: Status = whole(&from.join("status.json"), &mut skipped);
     status.regraded = utc(&clean(&status.regraded, user));
     for text in [&mut status.state, &mut status.since, &mut status.now] {
         *text = clean(text, user);
     }
     status.live.clean(user);
+    let mut archives: BTreeMap<String, Vec<Past>> =
+        whole(&from.join("chapters.json"), &mut skipped);
+    let mut history = Vec::new();
+    let mut resets = Vec::new();
+    let live: Vec<Past> = lines(&from.join("history.jsonl"), &mut skipped);
+    for (name, mut rows) in [
+        ("Opening", archives.remove("opening").unwrap_or_default()),
+        ("Fitness", archives.remove("fitness").unwrap_or_default()),
+        ("Regraded", archives.remove("regraded").unwrap_or_default()),
+        ("Kings", live),
+    ] {
+        rows.retain(|row| row.games > 0 && candidates.contains_key(&row.id));
+        for row in &mut rows {
+            row.time = utc(&row.time);
+        }
+        let start = rows
+            .iter()
+            .filter_map(|row| crate::perf_comment::epoch_seconds(&row.time))
+            .min();
+        if let Some(at) = start
+            && !history.is_empty()
+        {
+            resets.push((at, name));
+        }
+        history.extend(rows);
+    }
+    if let Some(at) = crate::perf_comment::epoch_seconds(&status.regraded) {
+        resets.push((at, "Regraded"));
+    }
+    resets.sort_unstable();
+    resets.dedup_by_key(|r| r.0);
     let finals = finals::read(from, user, &mut skipped)?;
     Ok(Records {
         candidates,
         games,
         ratings,
         history,
+        resets,
         status,
         videos,
         finals,

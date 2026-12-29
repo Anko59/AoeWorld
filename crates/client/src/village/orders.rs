@@ -60,25 +60,26 @@ pub(in super::super) fn at_pointer(client: &mut Client, point: ScreenPoint, queu
     if super::navy::at_pointer(client, point, forced_move) {
         return;
     }
-    let actor = super::picking::actor(client, point);
+    let pointer = super::picking::Hover::new(client, point);
+    let actor = pointer.actor();
+    let enemy = actor
+        .filter(|a| a.2)
+        .map(|a| a.0)
+        .or_else(|| pointer.enemy_building());
+    let resource = pointer.resource();
     if contextual
         && !forced_move
         && actor.is_some_and(|(id, _, _)| super::relics::pick_up(client, id))
     {
         return;
     }
-    let enemy = actor
-        .filter(|a| a.2)
-        .map(|a| a.0)
-        .or_else(|| super::picking::enemy_building(client, point));
     let animal = actor.filter(|a| a.1).map(|a| a.0);
-    let resource = super::picking::resource(client, point);
     if contextual
         && actor.is_none()
         && resource.is_none()
         && enemy.is_none()
-        && (super::commerce::trade_interact(client, point)
-            || super::garrison::interact(client, point)
+        && (super::garrison::click(client, point)
+            || super::commerce::trade_interact(client, point)
             || super::construction::interact(client, point))
     {
         return;
@@ -317,7 +318,7 @@ pub(super) fn building_attack(
 
 /// One message per chunk of at most MAX_FORMATION_MEMBERS units. A single
 /// unit still uses the list message, so the server has one path per order.
-fn send_lists(
+pub(super) fn send_lists(
     client: &mut Client,
     mut ids: Vec<aoe_core::EntityId>,
     message: impl Fn(u64, Vec<aoe_core::EntityId>) -> Message,
@@ -387,21 +388,7 @@ pub(super) fn can_choose_stance(kind: UnitKind) -> bool {
 }
 
 pub(crate) fn can_attack_move(kind: UnitKind) -> bool {
-    if kind.is_imported() {
-        let Some(view) = crate::building_ui::content::native_roster() else {
-            return false;
-        };
-        let kind = aoe_simulation::UnitKind::from_code(kind as u16)
-            .unwrap_or(aoe_simulation::UnitKind::Villager);
-        return view
-            .owner()
-            .and_then(|r| r.unit(kind))
-            .is_some_and(|row| row.combat.attack > 0);
-    }
-    crate::building_ui::content::rules().units[kind as usize]
-        .combat
-        .attack
-        > 0
+    crate::building_ui::content::attack(kind) > 0
 }
 
 fn military(client: &Client) -> Vec<aoe_core::EntityId> {
@@ -457,6 +444,15 @@ pub(in super::super) fn delete(client: &mut Client) {
             .iter()
             .any(|b| b.id == *id && b.player == owner)
     }));
+    if let Some(crown) = client.village.diplomacy.crown {
+        let protected = match crown {
+            aoe_core::CrownState::Seated { capital, .. } => capital,
+            aoe_core::CrownState::Away { king, .. } => king,
+        };
+        if ids.contains(&protected) {
+            return;
+        }
+    }
     ids.sort_unstable();
     ids.dedup();
     for chunk in ids.chunks(aoe_core::MAX_FORMATION_MEMBERS) {

@@ -1,10 +1,7 @@
-use super::{GameWorld, UnitKind, army};
+use super::{GameWorld, UnitKind};
 use crate::{Stockpile, Tech};
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
-
-#[cfg(test)]
-mod tests;
 
 fn resources(stock: Stockpile) -> u64 {
     [stock.food, stock.wood, stock.gold, stock.stone]
@@ -33,14 +30,14 @@ impl GameWorld {
             .map(|player| {
                 let Some(bank) = self
                     .player_economy(player)
-                    .filter(|_| self.surrendered_to(player).is_none())
+                    .filter(|_| !self.defeated(player))
                 else {
                     return (player, [0; 4]);
                 };
                 let mut military = 0;
                 let mut economy = resources(bank.stockpile);
                 if let Some(counts) = census.get(&player) {
-                    for kind in UnitKind::ALL {
+                    for kind in UnitKind::CODES {
                         let count = u64::from(counts[kind as usize]);
                         if count == 0 {
                             continue;
@@ -55,7 +52,7 @@ impl GameWorld {
                                     .sum()
                             })
                             * count;
-                        if army::class(kind).is_some() {
+                        if self.army_class(player, kind).is_some() {
                             military += value;
                         } else {
                             economy += value;
@@ -72,8 +69,12 @@ impl GameWorld {
                 while researched != 0 {
                     let code = researched.trailing_zeros() as u8;
                     researched &= researched - 1;
-                    if let Some(tech) = Tech::from_code(code) {
-                        technology += resources(self.research_baseline(player, tech).cost) / 5;
+                    if let Some(tech) = Tech::from_code(code)
+                        && let Some(row) =
+                            crate::civilisation::Catalogue(self.civilisation_rules(player))
+                                .technology(tech)
+                    {
+                        technology += resources(row.cost) / 5;
                     }
                 }
                 let society = u64::from(bank.population_cap) * 5

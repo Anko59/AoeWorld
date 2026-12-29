@@ -33,8 +33,8 @@ enum Kind {
 impl std::fmt::Display for Kind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Unit(kind) => write!(f, "{kind:?}"),
-            Self::Building(kind) => write!(f, "{kind:?}"),
+            Self::Unit(kind) => write!(f, "{kind}"),
+            Self::Building(kind) => write!(f, "{kind}"),
         }
     }
 }
@@ -65,6 +65,9 @@ pub struct EventLog {
     fallen: std::collections::BTreeSet<EntityId>,
     standing: BTreeMap<EntityId, Standing>,
     realms: BTreeMap<PlayerId, Realm>,
+    conquests: usize,
+    meetings: usize,
+    all_met: bool,
     last: Option<u64>,
 }
 
@@ -116,6 +119,9 @@ impl EventLog {
             fallen: Default::default(),
             standing: BTreeMap::new(),
             realms: BTreeMap::new(),
+            conquests: 0,
+            meetings: 0,
+            all_met: false,
             last: None,
         })
     }
@@ -129,7 +135,53 @@ impl EventLog {
         for order in &orders {
             order::write(&mut self.out, order)?;
         }
+        // A kingdom can fall on the very last tick, between two samples.
+        for event in &world.conquest_events()[self.conquests..] {
+            use aoe_core::ConquestKind::*;
+            let what = match event.kind {
+                SeatCaptured => "seat_captured",
+                ManagerKilled => "manager_killed",
+                KingKilled => "king_killed",
+                KingdomTaken => "kingdom_taken",
+            };
+            let kind = self
+                .known
+                .get(&event.entity)
+                .map(|(_, kind)| kind.to_string())
+                .unwrap_or_default();
+            self.event(
+                event.tick * SECOND / u64::from(aoe_core::REFERENCE_HZ),
+                event.loser,
+                what,
+                &kind,
+                Some((event.entity, event.at)),
+                event.attacker.map_or(By::Realm(event.winner), By::Attacker),
+            )?;
+            self.conquests += 1;
+        }
         let tick = world.tick().0;
+        if !self.all_met {
+            if world.fog_disabled() {
+                let logged: std::collections::BTreeSet<_> = world.meeting_pairs()[..self.meetings]
+                    .iter()
+                    .copied()
+                    .collect();
+                for player in self.players.clone() {
+                    for other in world.met_realms(player) {
+                        if !logged.contains(&(player.min(other), player.max(other))) {
+                            self.event(tick, player, "met", "", None, By::Realm(other))?;
+                        }
+                    }
+                }
+                self.all_met = true;
+            } else {
+                for &(a, b) in &world.meeting_pairs()[self.meetings..] {
+                    self.event(tick, a, "met", "", None, By::Realm(b))?;
+                    self.event(tick, b, "met", "", None, By::Realm(a))?;
+                }
+                self.meetings = world.meeting_pairs().len();
+            }
+        }
         if self.last.is_some_and(|last| tick < last + SECOND) {
             return Ok(());
         }
@@ -198,7 +250,7 @@ impl EventLog {
             let old = before(world, unit.id, |id| self.known.contains_key(id));
             let before = self.known.get(&old).map(|(owner, _)| *owner);
             if before != Some(unit.player) {
-                let kind = format!("{:?}", unit.kind);
+                let kind = unit.kind.actor_key();
                 self.known
                     .insert(unit.id, (unit.player, Kind::Unit(unit.kind)));
                 let (what, by) = match before {
@@ -221,7 +273,7 @@ impl EventLog {
             // Hunger, deletion and drowning leave an older hit or none.
             let died_at = unit.death_tick.map_or(tick, |at| at.0);
             let by = unit.last_hit.filter(|hit| hit.tick.0 + SECOND >= died_at);
-            let kind = format!("{:?}", unit.kind);
+            let kind = unit.kind.actor_key();
             let by = by.map_or(By::Nobody, |hit| By::Attacker(hit.attacker));
             let which = Some((unit.id, tile(&unit)));
             self.event(died_at, unit.player, "lost", &kind, which, by)?;
@@ -319,7 +371,7 @@ impl Standing {
     fn of(building: &GameBuilding) -> Self {
         Self {
             owner: building.player,
-            kind: format!("{:?}", building.kind),
+            kind: building.kind.actor_key(),
             at: building.footprint.min,
             complete: building.is_complete(),
         }

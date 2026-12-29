@@ -3,6 +3,77 @@ use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 use std::collections::VecDeque;
 
 impl GameWorld {
+    /// Nightly fixture: fill missing seats at an AI frontier. Stage lists omit
+    /// officials sheltered inside buildings. Use the same arrival as a restore.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_court(&mut self, player: PlayerId, town: EntityId) -> Result<(), GameWorldError> {
+        let b = self
+            .building(town)
+            .filter(|b| {
+                b.player == player && b.kind == crate::BuildingKind::TownCenter && b.is_complete()
+            })
+            .ok_or(GameWorldError::UnknownEntity)?;
+        let at = b.footprint.min;
+        let position =
+            WorldPosition::from_tile_center(at).map_err(|_| GameWorldError::InvalidPosition)?;
+        let steward = self.steward_reserved(&b, None);
+        let governor = self
+            .economy
+            .provinces
+            .at(at)
+            .is_none_or(|province| self.province_claimed(player, province, None));
+        for (kind, present) in [
+            (UnitKind::King, self.king(player).is_some()),
+            (UnitKind::Governor, governor),
+            (UnitKind::Steward, steward),
+        ] {
+            if present {
+                continue;
+            }
+            let b = self.building(town).ok_or(GameWorldError::UnknownEntity)?;
+            if b.garrison.len() >= usize::from(self.building_garrison_capacity(&b)) {
+                break;
+            }
+            let id = self.spawn_placed(player, kind, position)?;
+            if !self.shelter_restored(id, town, Default::default()) {
+                return Err(GameWorldError::UnknownEntity);
+            }
+        }
+        Ok(())
+    }
+
+    /// Nightly fixture. Seat a mixed company on an empty transport at sea.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_landing_party(
+        &mut self,
+        ship: EntityId,
+        roster: &[UnitKind],
+    ) -> Result<Vec<EntityId>, GameWorldError> {
+        let boat = self.unit(ship).ok_or(GameWorldError::UnknownEntity)?;
+        if boat.kind != UnitKind::TransportShip
+            || boat.hp == 0
+            || !self.transport_cargo(ship).is_empty()
+            || roster.is_empty()
+            || usize::from(self.transport_capacity(boat.player)) < roster.len()
+            || roster.iter().any(|kind| {
+                !matches!(
+                    kind,
+                    UnitKind::ManAtArms | UnitKind::Archer | UnitKind::Knight
+                )
+            })
+        {
+            return Err(GameWorldError::UnknownEntity);
+        }
+        let mut passengers = Vec::new();
+        for &kind in roster {
+            let id = self.spawn_placed(boat.player, kind, boat.position)?;
+            passengers.push(id);
+        }
+        self.issue_load(boat.player, &passengers, ship)
+            .map_err(|_| GameWorldError::UnknownEntity)?;
+        Ok(passengers)
+    }
+
     pub fn default_with_village(seed: aoe_core::Seed) -> (Self, EntityId) {
         let config = crate::movement_speed::cavalry_config(aoe_core::WorldConfig {
             seed,
@@ -48,7 +119,9 @@ impl GameWorld {
         kind: UnitKind,
         position: WorldPosition,
     ) -> Result<EntityId, GameWorldError> {
-        if kind.is_imported() && self.imported_unit_stats(player, kind).is_none() {
+        if (kind == UnitKind::King && (self.king(player).is_some() || self.defeated(player)))
+            || !self.has_unit_definition(player, kind)
+        {
             return Err(GameWorldError::UnknownEntity);
         }
         if !self.config.valid_ground_position(position) {
@@ -102,18 +175,22 @@ impl GameWorld {
                 Default::default()
             },
         };
-        if let Some(player) = self.economy.players.get_mut(&player) {
+        if kind == UnitKind::King {
+            if self.king(player).is_none() {
+                self.crown_at(player, id, None);
+            }
+        } else if let Some(player) = self.economy.players.get_mut(&player) {
             player.population_used = player.population_used.saturating_add(1);
         }
         self.wake_player_training(player);
         self.note_stray_idle(&state);
+        if kind == UnitKind::Spy {
+            self.register_spy(id, player);
+        }
         self.insert_map_unit(state, 0);
         self.change_unit_census(player, None, Some(kind), 1);
         if kind == UnitKind::Abbot {
             self.register_abbot(id, player);
-        }
-        if kind == UnitKind::Spy {
-            self.register_spy(id, player);
         }
         if kind == UnitKind::Ranger {
             self.register_ranger(id, player);
@@ -146,7 +223,7 @@ impl GameWorld {
             self.combat.healers.insert(id);
             self.combat.healing.register(id);
         }
-        if super::combat::acquisition::autonomous_kind(state.kind) {
+        if self.autonomous_kind(state.player, state.kind) {
             self.combat.seekers.insert(id);
             self.combat.quiet.join(id);
         }

@@ -1,10 +1,6 @@
-//! Fair route-search scheduling. Every tick the search budget is shared
-//! between the *players* that have a unit waiting for a route, in a rotating
-//! player order, and inside a player between its waiting units. There are no
-//! search slots or tick budgets (#978): every waiting search is polled every
-//! tick, on the workers, up to its order's own bound, so one player's flood
-//! of orders, or one search that cannot finish, never holds back another
-//! order.
+//! Route searches are polled in rotating player order, near before far.
+//! Each gets its own slice (#978). Only an explicit test hold is shared
+//! between players and then between their waiting units.
 use super::GameWorld;
 use crate::{GameWorldError, MAX_ROUTE_WORK_PER_ORDER};
 use aoe_core::{EntityId, PlayerId};
@@ -39,11 +35,15 @@ pub use attribution::{
 #[cfg(test)]
 pub(crate) use deadline::NEAR_ROUTE_ANSWER_TICKS;
 pub(crate) use fields::RouteGuides;
-pub use metrics::{COLUMN_SPANS, GATHER_SPANS, PLANNING_SPANS, PlanningProbe, RouteMetrics};
+pub use metrics::{
+    COLUMN_SPANS, GATHER_SPANS, PLANNING_SPANS, PlanningProbe, RouteMetrics, SPACING_SPANS,
+};
 pub(crate) use metrics::{GroupWork, PlanningMeasurement};
 pub use passes::{PASS_NAMES, PassCount};
 pub(crate) use passes::{Pass, Passes};
 pub use queue::{ROUTE_REACH, ROUTE_REQUESTERS, RouteQueueBreakdown, RouteQueueCell};
+pub(crate) use regions::NoWay;
+pub(crate) use regions::RegionAnswers;
 
 /// Work one search is given each tick it waits. Every waiting search gets
 /// this slice every tick, never refused or queued, so a route of a few
@@ -147,11 +147,15 @@ impl GameWorld {
         }
     }
 
-    /// Spends `budget` on the units that wait for a route, before anything
-    /// moves this tick: a route found here is walked in the same tick.
-    /// Returns the budget left over.
+    /// Serves waiting units before movement. Only a test can limit this pass
+    /// and leave a finite remainder for planning ahead.
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
-    pub(crate) fn serve_route_searches(&mut self, budget: u32, changed: &mut Vec<EntityId>) -> u32 {
+    pub(crate) fn serve_route_searches(
+        &mut self,
+        budget: impl Into<Option<u32>>,
+        changed: &mut Vec<EntityId>,
+    ) -> Option<u32> {
+        let mut budget = budget.into();
         let probe = self.planning_probe.clone();
         let _span = probe.as_ref().and_then(|p| p.movement_span("plan_serve"));
         // Allocate between players before prioritizing a player's near work:
@@ -182,7 +186,7 @@ impl GameWorld {
                     .is_none_or(|planner| !planner.has_route_continuation()))
             .then(|| (id, unit.state.player, world.route_wait_expired(index)))
         };
-        let found = crate::game_world::parallel::par_map_each(&ids, waits);
+        let found = crate::game_world::parallel::scan(&ids, waits);
         for (id, player, over) in found.into_iter().flatten() {
             if over {
                 expired.push(id);
@@ -195,20 +199,17 @@ impl GameWorld {
             route_waiter_scanned,
         );
         self.expire_route_waits(&expired, changed);
-        let mut budget = budget;
         self.serve_from_fields(&mut waiting, &mut budget, changed);
         let spent = self.serve_far_groups(&waiting, changed);
-        self.serve_waiting(waiting, budget.saturating_sub(spent), changed)
+        self.serve_waiting(waiting, budget.map(|n| n.saturating_sub(spent)), changed)
     }
 
-    /// Shares `budget` between the players of `waiting` in a rotating order,
-    /// and inside a player between its waiting units; returns what is left.
     fn serve_waiting(
         &mut self,
         mut waiting: BTreeMap<PlayerId, Vec<EntityId>>,
-        budget: u32,
+        mut budget: Option<u32>,
         changed: &mut Vec<EntityId>,
-    ) -> u32 {
+    ) -> Option<u32> {
         if waiting.is_empty() {
             return budget;
         }
@@ -241,73 +242,78 @@ impl GameWorld {
             return budget;
         }
         let players = waiting.into_iter().collect::<Vec<_>>();
-        self.serve_round(&players, budget, changed)
-    }
-
-    /// One batch over `players`; returns the budget left.
-    fn serve_round(
-        &mut self,
-        players: &[(PlayerId, Vec<EntityId>)],
-        mut budget: u32,
-        changed: &mut Vec<EntityId>,
-    ) -> u32 {
-        let start = (self.tick.0 % players.len() as u64) as usize;
-        // Every player's searches are chosen and charged first, in turn
-        // order, then polled together on workers and finished in that order.
-        let mut batch = (Vec::new(), Vec::new());
-        for turn in 0..players.len() {
-            let (player, ids) = &players[(start + turn) % players.len()];
-            let remaining_players = (players.len() - turn) as u32;
-            let mut share = (budget / remaining_players).max(u32::from(budget > 0));
-            budget -= share;
-            let (far, near): (Vec<_>, Vec<_>) = ids
-                .iter()
-                .copied()
-                .partition(|id| self.waits_for_far_route(self.lookup[id]));
-            // Reserve inside this player's fair share. A global near/far
-            // split would let another player's near flood shrink this share.
-            let reserve = if far.is_empty() { 0 } else { share / 4 };
-            share = self.prepare_route_class((*player, false), &near, share - reserve, &mut batch);
-            share = self.prepare_route_class((*player, true), &far, share + reserve, &mut batch);
-            budget += share;
-        }
-        let (searches, visits) = batch;
+        let (searches, visits) = self.prepare_round(&players, &mut budget);
         let done = self.run_searches(searches, changed);
         for (id, far, search) in visits {
-            if let Some(&(_, _, charged, spent)) = search.and_then(|at| done.get(at)) {
-                // Work a search was charged but did not spend goes to plan-ahead.
-                budget += charged.saturating_sub(spent);
+            if let Some(left) = &mut budget
+                && let Some(&(_, _, charged, spent)) = search.and_then(|at| done.get(at))
+            {
+                *left += charged.saturating_sub(spent);
             }
             self.end_disconnected_near_route(id, far, changed);
         }
         budget
     }
 
-    /// Shares a class's work between its waiting units. Each chosen search is
-    /// charged its allowance; returns what is left of `share`.
+    fn prepare_round(
+        &mut self,
+        players: &[(PlayerId, Vec<EntityId>)],
+        budget: &mut Option<u32>,
+    ) -> batch::Batch {
+        let start = (self.tick.0 % players.len() as u64) as usize;
+        // Every player's searches are chosen and charged first, in turn
+        // order, then polled together on workers and finished in that order.
+        let mut batch = (Vec::new(), Vec::new());
+        for turn in 0..players.len() {
+            let (player, ids) = &players[(start + turn) % players.len()];
+            let mut share = budget.as_mut().map(|left| {
+                let players_left = (players.len() - turn) as u32;
+                let share = (*left / players_left).max(u32::from(*left > 0));
+                *left -= share;
+                share
+            });
+            let (far, near): (Vec<_>, Vec<_>) = ids
+                .iter()
+                .copied()
+                .partition(|id| self.waits_for_far_route(self.lookup[id]));
+            let reserve = share.filter(|_| !far.is_empty()).unwrap_or_default() / 4;
+            if let Some(n) = &mut share {
+                *n -= reserve;
+            }
+            self.prepare_route_class((*player, false), &near, &mut share, &mut batch);
+            if let Some(n) = &mut share {
+                *n += reserve;
+            }
+            self.prepare_route_class((*player, true), &far, &mut share, &mut batch);
+            if let (Some(left), Some(unspent)) = (budget.as_mut(), share) {
+                *left += unspent;
+            }
+        }
+        batch
+    }
+
     fn prepare_route_class(
         &mut self,
         (player, far): (PlayerId, bool),
         ids: &[EntityId],
-        mut share: u32,
+        share: &mut Option<u32>,
         (searches, visits): &mut batch::Batch,
-    ) -> u32 {
+    ) {
         for (position, &id) in ids.iter().enumerate() {
-            // Even an empty fair share permits a unit's one fast attempt.
-            let remaining = (ids.len() - position) as u32;
-            let allowance = if share == 0 {
-                0
-            } else {
-                (share / remaining).clamp(1, ROUTE_SLICE_WORK)
+            let allowance = match *share {
+                None => ROUTE_SLICE_WORK,
+                Some(0) => 0,
+                Some(left) => (left / (ids.len() - position) as u32).clamp(1, ROUTE_SLICE_WORK),
             };
             let search = self.prepare_search(player, id, allowance);
             visits.push((id, far, search.as_ref().map(|_| searches.len())));
             if let Some(search) = search {
-                share -= search.fair_charge().min(share);
+                if let Some(left) = share {
+                    *left -= search.fair_charge();
+                }
                 searches.push(search);
             }
         }
-        share
     }
 
     /// Ends a unit's movement order after its route search failed.

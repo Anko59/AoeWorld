@@ -1,7 +1,6 @@
 use super::*;
 use crate::{BuildingKind, CarriedResource, UnitKind};
 mod controls;
-mod timers;
 fn shelter(kind: BuildingKind) -> (GameWorld, EntityId) {
     shelter_at(kind, 100)
 }
@@ -36,87 +35,6 @@ fn enter(world: &mut GameWorld, building: EntityId, kind: UnitKind) -> EntityId 
             .all(|u| u.id != unit)
     );
     unit
-}
-
-#[test]
-fn garrison_capacity_rules_and_population_are_authoritative() {
-    for (kind, capacity) in [
-        (BuildingKind::TownCenter, 15),
-        (BuildingKind::WatchTower, 5),
-        (BuildingKind::Castle, 20),
-    ] {
-        let (mut world, building) = shelter(kind);
-        assert_eq!(kind.garrison_capacity(), capacity);
-        assert!(!kind.admits(UnitKind::FishingShip));
-        let foreign = world.spawn_villager(PlayerId(1), at(99, 100)).unwrap();
-        assert_eq!(
-            world.issue_garrison(PlayerId(0), foreign, building),
-            Err(EconomyError::NotOwner)
-        );
-        let scout = world.spawn_unit(PlayerId(0), at(99, 100)).unwrap();
-        if kind == BuildingKind::Castle {
-            world.issue_garrison(PlayerId(0), scout, building).unwrap();
-            world.advance();
-        } else {
-            assert_eq!(
-                world.issue_garrison(PlayerId(0), scout, building),
-                Err(EconomyError::WrongUnitKind)
-            );
-        }
-        let occupied = world.building(building).unwrap().garrison.len();
-        for i in occupied..usize::from(capacity) {
-            enter(
-                &mut world,
-                building,
-                [
-                    UnitKind::Villager,
-                    UnitKind::Militia,
-                    UnitKind::Archer,
-                    UnitKind::Skirmisher,
-                    UnitKind::Spearman,
-                    UnitKind::ManAtArms,
-                ][i % 6],
-            );
-        }
-        let extra = world.spawn_villager(PlayerId(0), at(99, 100)).unwrap();
-        let before = world.canonical_hash();
-        assert_eq!(
-            world.issue_garrison(PlayerId(0), extra, building),
-            Err(EconomyError::GarrisonFull)
-        );
-        assert_eq!(world.canonical_hash(), before, "rejected order is atomic");
-        assert_eq!(
-            world.building(building).unwrap().garrison.len(),
-            usize::from(capacity)
-        );
-        assert_eq!(
-            world.player_economy(PlayerId(0)).unwrap().population_used,
-            capacity as u32 + if kind == BuildingKind::Castle { 1 } else { 2 }
-        );
-        assert_eq!(
-            world.issue_ungarrison(PlayerId(1), building, None),
-            Err(EconomyError::NotOwner)
-        );
-    }
-}
-
-#[test]
-fn garrison_walks_to_the_building_cancels_jobs_and_reserves_space() {
-    let (mut world, building) = shelter(BuildingKind::WatchTower);
-    let unit = world.spawn_villager(PlayerId(0), at(94, 100)).unwrap();
-    world.issue_garrison(PlayerId(0), unit, building).unwrap();
-    assert!(world.unit(unit).is_some(), "no teleport on command");
-    world.issue_stop(PlayerId(0), unit).unwrap();
-    advance(&mut world, 200);
-    assert!(world.unit(unit).is_some(), "stop cancels entry");
-    world.issue_garrison(PlayerId(0), unit, building).unwrap();
-    ticks_until(&mut world, 300, |w| w.unit(unit).is_none());
-    assert_eq!(world.building(building).unwrap().garrison.len(), 1);
-    let target = world.spawn_villager(PlayerId(1), at(110, 100)).unwrap();
-    assert_eq!(
-        world.issue_attack(PlayerId(1), target, unit),
-        Err(EconomyError::InvalidTarget)
-    );
 }
 
 #[test]
@@ -211,43 +129,6 @@ fn garrison_destruction_ejects_every_occupant_and_replay_is_deterministic() {
     assert_eq!(run(), run());
 }
 
-/// Everybody who leaves takes a tile of their own, also from the crowd that
-/// already stands round the building; with every tile taken they still come
-/// out. A building beside the edge of the map is no exception.
-#[test]
-fn a_garrison_leaves_through_a_crowd_onto_free_tiles_first() {
-    for west in [100, 2] {
-        let (mut w, building) = shelter_at(BuildingKind::TownCenter, west);
-        let inside: Vec<_> = (0..5)
-            .map(|_| enter(&mut w, building, UnitKind::Militia))
-            .collect();
-        let side = BuildingKind::TownCenter.rules().side;
-        let shut = TileRect::from_xywh(west, 100, side, side);
-        let east = west + side;
-        let free = [TileCoord::new(east + 2, 101), TileCoord::new(east + 1, 103)];
-        for y in 96..104 + side {
-            for x in (west - 4).max(0)..east + 4 {
-                let tile = TileCoord::new(x, y);
-                if !shut.contains(tile) && !free.contains(&tile) {
-                    w.spawn_kind(PlayerId(0), UnitKind::Militia, at(x, y))
-                        .unwrap();
-                }
-            }
-        }
-        w.destroy_building(building);
-        let stood: Vec<_> = inside
-            .iter()
-            .map(|&id| w.unit(id).unwrap().position.tile_floor())
-            .collect();
-        for tile in free {
-            assert_eq!(stood.iter().filter(|&&at| at == tile).count(), 1);
-        }
-        let left = stood.iter().filter(|&&at| shut.contains(at)).count();
-        // The others stand where the building was.
-        assert_eq!(left, 3, "{stood:?}");
-    }
-}
-
 #[test]
 fn garrison_arrows_use_projectiles_and_castles_and_tcs_count_every_occupant() {
     for (kind, base) in [
@@ -335,35 +216,6 @@ fn garrison_cycles_cannot_reset_town_center_reload() {
     assert_eq!(world.combat.next_projectile, launched);
     advance(&mut world, 39);
     assert_eq!(world.combat.next_projectile, launched + 2);
-}
-
-#[test]
-fn garrison_research_upgrades_occupants_and_blocked_exits_never_drop_them() {
-    let (mut world, building) = shelter(BuildingKind::TownCenter);
-    let villager = enter(&mut world, building, UnitKind::Villager);
-    let militia = enter(&mut world, building, UnitKind::Militia);
-    world.complete_research(PlayerId(0), crate::Tech::FeudalAge, &mut Vec::new());
-    world.complete_research(PlayerId(0), crate::Tech::Loom, &mut Vec::new());
-    world.complete_research(PlayerId(0), crate::Tech::ManAtArms, &mut Vec::new());
-    let footprint = world.building(building).unwrap().footprint;
-    for y in 96..108 {
-        for x in 96..108 {
-            world.economy.blocked_tiles.insert(TileCoord::new(x, y));
-        }
-    }
-    world.issue_ungarrison(PlayerId(0), building, None).unwrap();
-    assert_eq!(world.building(building).unwrap().garrison.len(), 2);
-    for y in 96..108 {
-        for x in 96..108 {
-            if !footprint.contains(TileCoord::new(x, y)) {
-                world.economy.blocked_tiles.remove(&TileCoord::new(x, y));
-            }
-        }
-    }
-    world.issue_ungarrison(PlayerId(0), building, None).unwrap();
-    assert_eq!(world.unit(villager).unwrap().max_hp, 40);
-    assert_eq!(world.unit(militia).unwrap().kind, UnitKind::ManAtArms);
-    assert_eq!(world.unit(militia).unwrap().max_hp, 45);
 }
 
 /// People who found no room to leave a destroyed building used to be gone

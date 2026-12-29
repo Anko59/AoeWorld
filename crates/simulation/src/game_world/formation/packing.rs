@@ -70,32 +70,29 @@ impl GameWorld {
             return;
         }
         group.packing_files = files;
+        group.column_back = 0;
         let count = group.members.len();
-        // A pair of sixteen-row cohorts still uses ordinary compact steering.
-        // Larger selections need an elastic approach once a file exceeds that
-        // window. Preserve the decision across later clearance changes.
-        group.long_files |= count > 32 && count.div_ceil(files.max(1)) > 16;
+        // Up to two cohorts of sixteen still use ordinary compact steering. A
+        // larger army forms its files over a stretch of road, and keeps to that
+        // across later clearance changes.
+        group.long_files |= count > 32 && count.div_ceil(files.max(1)) > 1;
         let (x, y) = (i64::from(heading.x), i64::from(heading.y));
-        let length = (x * x + y * y).isqrt().max(1);
         let mut positions = Vec::with_capacity(count);
         for (at, member) in group.members.iter_mut().enumerate() {
             self.group_work.members(1);
             let p = self.units[self.lookup[&member.id]].state.position;
             member.progress = group.path.relocate(p, &mut member.cursor);
             member.detour_progress = member.progress;
-            if files >= count {
-                let (dx, dy) = (
-                    i64::from(p.x - group.anchor.x),
-                    i64::from(p.y - group.anchor.y),
-                );
-                member.start_offset = WorldPosition::new(
-                    ((-y * dx + x * dy) / length) as i32,
-                    ((x * dx + y * dy) / length) as i32,
-                );
-            } else if group.long_files {
+            if group.long_files || files >= count {
                 let (point, tangent) = group
                     .path
                     .corridor_point(member.progress, &mut member.cursor);
+                // Without a road the block keeps its own direction.
+                let tangent = if group.path.points.len() < 2 {
+                    heading
+                } else {
+                    tangent
+                };
                 let (dx, dy) = (i64::from(p.x - point.x), i64::from(p.y - point.y));
                 let (tx, ty) = (i64::from(tangent.x), i64::from(tangent.y));
                 let length = (tx * tx + ty * ty).isqrt().max(1);
@@ -115,13 +112,7 @@ impl GameWorld {
             // Re-form from the bodies leaving the pass, not the old spawn
             // offsets. No abrupt return to the full layout at the exit.
             group.form_start = group.progress;
-            group.form_distance = group
-                .members
-                .iter()
-                .map(|m| path::distance(m.start_offset, m.offset) * 4)
-                .max()
-                .unwrap_or(0)
-                .min(path::distance(group.anchor, group.destination) / 2);
+            group.form_distance = group.forming_distance();
             return;
         }
         // Files take members in lateral order, so a narrowing block only
@@ -144,36 +135,27 @@ impl GameWorld {
         // Turning a compact crowd into a long column needs room to stretch.
         // Reserve its file order now, but blend from each physical lane rather
         // than pulling all rows into their narrow files in one tick.
-        let low = group
-            .members
-            .iter()
-            .map(|m| m.start_offset.y)
-            .min()
-            .unwrap_or(0);
         let high = group
             .members
             .iter()
             .map(|m| m.start_offset.y)
             .max()
             .unwrap_or(0);
-        let column = (rows.saturating_sub(1) as i64) * i64::from(group.narrow_gap);
+        let column = (rows.saturating_sub(1) as i64) * i64::from(slots::row_gap(group.gap));
+        // The head keeps its place and the others fall in behind it: nobody is
+        // given a place in the column that he would have to run to.
+        group.column_back = (column / 2 - i64::from(high)).max(0) as i32;
         group.form_start = group.progress;
-        group.form_distance = if column > i64::from(high - low) + 2 * 1024 {
-            group
-                .members
-                .iter()
-                .map(|m| {
-                    path::distance(
-                        m.start_offset,
-                        slots::packed(m.rank, count, files, group.narrow_gap),
-                    ) * 2
-                })
-                .max()
-                .unwrap_or(0)
-                .min(path::distance(group.anchor, group.destination) / 2)
-        } else {
-            0
-        };
+        // Files little longer than the army is deep need this too: sent to
+        // their places at once, half of the men ran through each other.
+        let shifts = group
+            .members
+            .iter()
+            .map(|m| path::distance(m.start_offset, group.file_slot(m.rank)) * slots::FORM);
+        group.form_distance = shifts
+            .max()
+            .unwrap_or(0)
+            .min(path::distance(group.anchor, group.destination) / 2);
     }
 }
 

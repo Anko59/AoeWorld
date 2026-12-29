@@ -1,10 +1,13 @@
 import { diplomacyMessages } from './messages.js';
 import { initMatchChat } from './chat.js';
+import { initDeals } from './deals.js';
+import { decodeView, encodeAction } from './wire.js';
 import { icon } from '/interface/ui-art.js';
 import { playerLabel, scoreboard, stances } from './scoreboard.js';
 
 const resources = ['Food', 'Wood', 'Gold', 'Stone'];
 const alliedVictoryAction = 28;
+const dealAction = 30;
 const byId = id => document.getElementById(id);
 const element = (tag, text) => {
   const node = document.createElement(tag);
@@ -16,6 +19,29 @@ export function initDiplomacy() {
   const panel = byId('diplomacy-panel');
   const toggle = byId('diplomacy-toggle');
   const body = byId('diplomacy-rows');
+  const summary = byId('diplomacy-unknown');
+  const meeting = byId('diplomacy-meeting');
+  let known, meetingTimer;
+  function contacts(viewer, seats, ids) {
+    const met = new Map();
+    if (seats.has(viewer)) met.set(viewer, seats.get(viewer));
+    for (const id of ids.reverse()) {
+      if (seats.has(id)) met.set(id, seats.get(id));
+    }
+    const count = seats.size - met.size;
+    summary.textContent = count === 1 ? '1 realm still unknown' : `${count} realms still unknown`;
+    const fresh = known && ids.filter(id => !known.has(id) && seats.has(id));
+    if (fresh?.length) {
+      meeting.textContent = `You have met ${seats.get(fresh[0]).name}${fresh.length > 1 ? ' (+' + (fresh.length - 1) + ')' : ''}`;
+      (panel.open ? summary : panel).after(meeting);
+      meeting.hidden = false;
+      window.clearTimeout(meetingTimer);
+      meetingTimer = window.setTimeout(() => { meeting.hidden = true; }, 6000);
+    }
+    if (!seats.size) meeting.hidden = true;
+    known = seats.size ? met : undefined;
+    return met;
+  }
   const scores = scoreboard();
   const chat = byId('match-chat');
   const chatToggle = byId('match-chat-toggle');
@@ -45,6 +71,10 @@ export function initDiplomacy() {
     window.dispatchEvent(new Event('blur'));
     dialog.showModal();
     messages.refresh();
+    if (dialog === panel) {
+      summary.after(meeting);
+      deals.opened();
+    }
   }
   toggle.addEventListener('click', () => open(panel));
   chatToggle.addEventListener('click', () => {
@@ -68,11 +98,14 @@ export function initDiplomacy() {
     if (!panel.open) byId('scene').focus();
   });
   byId('diplomacy-close').addEventListener('click', () => panel.close());
-  panel.addEventListener('close', () => byId('scene').focus());
+  panel.addEventListener('close', () => {
+    panel.after(meeting);
+    byId('scene').focus();
+  });
 
   const order = (action, code, player, count, message) => {
     if (pending) return;
-    pending = { action, message };
+    pending = { action, code, message };
     status('Sending…');
     window.aoeBuildings.command(action, code, player, count);
   };
@@ -86,6 +119,17 @@ export function initDiplomacy() {
   });
   const messages = diplomacyMessages(order, amount, resource, resources, panel);
   const matchChat = initMatchChat(chat, messages.noteChat);
+  const deals = initDeals(panel, (player, action) => {
+    // Asking for towns is a question: it waits for no result.
+    if (action !== 'Seats') {
+      if (pending) return;
+      pending = { action: dealAction, message: action.Offer ? 'Offer sent.' : 'Answer sent.' };
+      status('Sending…');
+    }
+    // The panel also asks while the client hands it a view, and the client
+    // cannot take an order until that call has returned.
+    queueMicrotask(() => window.aoeBuildings.deal?.(player, encodeAction(action)));
+  });
   function row(player, stance, theirStance, offer, colour, name, hasMarket) {
     const line = element('tr');
     const label = playerLabel('th', name, player, colour);
@@ -150,17 +194,24 @@ export function initDiplomacy() {
         previous = key;
         victory.checked = confirmedVictory;
         fee.textContent = hasMarket ? `Tribute fee ${rate / 100}%` : 'Tribute requires a completed Market.';
-        const rows = [];
         const seats = new Map();
         for (let i = 0; i < names.length; i++) {
           const [player, stance, theirStance, offer, colour] = info.subarray(7 + i * 5, 12 + i * 5);
           const realm = names[i] ?? 'Unknown realm';
           const name = player === viewer ? 'You' : realm;
-          seats.set(player, { id: player, name, realm, stance, offer, colour });
-          if (player !== viewer) rows.push(row(player, stance, theirStance, offer, colour, name, hasMarket));
+          seats.set(player, { id: player, name, realm, stance, theirStance, offer, colour });
         }
-        messages.setPlayers(viewer, seats);
-        matchChat.setPlayers(viewer, seats);
+        const met = contacts(viewer, seats, Array.from(info.subarray(7 + names.length * 5)));
+        const rows = [...met.values()].filter(s => s.id !== viewer).map(s =>
+          row(s.id, s.stance, s.theirStance, s.offer, s.colour, s.name, hasMarket));
+        messages.setPlayers(viewer, seats, met);
+        deals.setPlayers(viewer, met, width);
+        matchChat.setPlayers(viewer, seats, met);
+        byId('diplomacy-request').hidden = !rows.length;
+        for (const control of panel.querySelectorAll('footer label:not(:has(#diplomacy-allied-victory)), #tribute-fee')) {
+          control.hidden = !rows.length;
+        }
+        body.closest('.diplomacy-table').hidden = !rows.length;
         body.replaceChildren(...rows);
         scores.setPlayers(viewer, seats);
         window.dispatchEvent(new CustomEvent('aoe-seats', { detail: { viewer, seats } }));
@@ -178,18 +229,27 @@ export function initDiplomacy() {
       // The far view names the strongest realms and spares allies from fights.
       window.dispatchEvent(new CustomEvent('aoe-scores', { detail: Array.from(values) }));
     },
-    log(entries) { messages.log(entries); },
+    log(entries) {
+      messages.log(entries);
+      deals.log(entries);
+    },
+    deals(offers, seats, truces) { deals.update(decodeView(offers, seats, truces)); },
+    pick: deals.pick,
+    marks: deals.marks,
+    place: deals.place,
     bindChat: matchChat.bind,
     chat: matchChat.update,
     chatResult: matchChat.result,
     name(player) { return messages.playerName(player); },
-    result(accepted) {
+    result(accepted, unmet) {
       if (!pending) return;
       if (!accepted && pending.action === alliedVictoryAction) victory.checked = confirmedVictory;
-      status(accepted ? pending.message
-        : pending.action === 21 ? 'Diplomacy order refused. End fighting before offering an alliance.'
+      status(unmet ? 'You have not met that realm yet.' : accepted ? pending.message
+        : pending.action === 21 && pending.code === 0 ? 'War cannot be declared while a truce runs.'
+          : pending.action === 21 ? 'Diplomacy order refused. End fighting before offering an alliance.'
           : pending.action === 22 ? 'Tribute refused. Check your Market and available resources.'
             : pending.action === alliedVictoryAction ? 'Allied Victory could not be changed.'
+            : pending.action === dealAction ? 'The deal was refused: something in it can no longer be given.'
             : 'This diplomatic request could not be completed.');
       pending = undefined;
     }

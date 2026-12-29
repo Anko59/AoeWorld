@@ -15,6 +15,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod battles;
+pub(crate) mod moments;
+
 pub(crate) const FILE: &str = "notes.jsonl";
 /// Ticks between two notes: ten seconds of the game.
 const EVERY: u64 = 100;
@@ -30,6 +33,8 @@ pub(super) struct Notes {
     /// Who held each square at the last note; a note says only what changed.
     held: BTreeMap<i32, u16>,
     scores: Scores,
+    /// Saves for the film; none when nobody will film them.
+    moments: Option<moments::Moments>,
     spent: Duration,
     count: u64,
 }
@@ -39,6 +44,8 @@ pub(super) struct About<'a> {
     pub(super) name: &'a str,
     pub(super) packages: &'a Path,
     pub(super) package_hash: &'a str,
+    /// Ticks between two saves for the film, and the game's last tick; none when nobody films it.
+    pub(super) moments: Option<(u64, u64)>,
 }
 
 impl Notes {
@@ -57,6 +64,11 @@ impl Notes {
             .await;
         let columns = (width + SQUARE - 1) / SQUARE;
         let goes_on = resumed && path.is_file();
+        let names = if goes_on {
+            first_names(&path)?
+        } else {
+            game.realm_names()
+        };
         let scores = Scores {
             before: goes_on.then(|| last_scores(&path)).transpose()?.flatten(),
             lost: BTreeMap::new(),
@@ -71,13 +83,16 @@ impl Notes {
             columns,
             held: BTreeMap::new(),
             scores,
+            moments: about
+                .moments
+                .map(|(every, last)| moments::Moments::open(out, every, last, names.clone())),
             spent: Duration::ZERO,
             count: 0,
         };
         if !goes_on {
             let land = HeadlessMatch::land_picture(about.packages, about.package_hash).await?;
-            let names = game.realm_names();
-            let head = head(about.name, columns, &names, &land);
+            let mut head = head(about.name, columns, &names, &land);
+            head["provinces"] = json!(game.province_labels(about.packages, None).await);
             notes.line(&head)?;
         }
         Ok(notes)
@@ -99,6 +114,11 @@ impl Notes {
             .gameplay()
             .inspect_scale_world(|world| Seen::of(world, self.columns))
             .await;
+        self.spent += began.elapsed();
+        if let Some(moments) = &mut self.moments {
+            moments.take(game, &seen, self.columns, tick).await;
+        }
+        let began = Instant::now();
         self.scores.go_on(&mut seen.realms);
         let note = seen.note(tick, self.count == 0, &self.held);
         self.held = seen.held;
@@ -169,6 +189,16 @@ fn last_scores(path: &Path) -> Result<Option<BTreeMap<u16, u64>>> {
     ))
 }
 
+/// The names of the realms in the head of a file of notes.
+fn first_names(path: &Path) -> Result<BTreeMap<PlayerId, String>> {
+    let text = std::fs::read_to_string(path)?;
+    let head: Value = serde_json::from_str(text.lines().next().unwrap_or_default())?;
+    let names = head["names"].as_array().into_iter().flatten().zip(0..);
+    Ok(names
+        .filter_map(|(name, id)| Some((PlayerId(id), name.as_str()?.to_owned())))
+        .collect())
+}
+
 fn head(name: &str, columns: i32, names: &BTreeMap<PlayerId, String>, land: &[u8]) -> Value {
     let realms = names.keys().map(|id| id.0 + 1).max().unwrap_or(0);
     // Nobody watches as realm 0 here: every realm wears its own colour.
@@ -177,6 +207,7 @@ fn head(name: &str, columns: i32, names: &BTreeMap<PlayerId, String>, land: &[u8
     json!({
         "name": name,
         "day": day(super::days_since_1970()),
+        "night": &crate::ship::lock::utc(super::days_since_1970()*86_400)[..10],
         "columns": columns,
         "names": (0..realms).map(named).collect::<Vec<_>>(),
         "colours": (0..=u16::from(u8::MAX)).map(colour).collect::<Vec<_>>(),
@@ -374,14 +405,10 @@ mod tests {
         assert_eq!(last_scores(&path).unwrap(), None);
     }
 
-    /// The film says who leads and who is left from these numbers, so they come from a real match.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn the_notes_of_a_match_name_its_realms_and_their_ground() {
-        let maps = tempfile::tempdir().unwrap();
-        let out = tempfile::tempdir().unwrap();
-        let hash = HeadlessMatch::store_square_package(maps.path(), 128, 5).unwrap();
+    async fn small_game(maps: &Path) -> (String, HeadlessMatch) {
+        let hash = HeadlessMatch::store_square_package(maps, 128, 5).unwrap();
         let plan = aoe_server::HeadlessPlan {
-            package_directory: maps.path().to_owned(),
+            package_directory: maps.to_owned(),
             map_hash: hash.clone(),
             seats: 2,
             seed: 5,
@@ -389,12 +416,43 @@ mod tests {
             record_orders: false,
             human: false,
         };
-        let game = HeadlessMatch::start(&plan).await.unwrap();
+        (hash, HeadlessMatch::start(&plan).await.unwrap())
+    }
+
+    /// The film once called one realm by two names (#3007): the game of a later leg does not know
+    /// the names the realms started with, so its saves must take them from the notes.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_later_leg_saves_its_moments_under_the_names_of_the_notes() {
+        let maps = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let (hash, game) = small_game(maps.path()).await;
+        let head = json!({"names": ["Lindenwick", null, "Willowgate"]});
+        std::fs::write(out.path().join(FILE), format!("{head}\n")).unwrap();
+        let about = About {
+            name: "Umbria",
+            packages: maps.path(),
+            package_hash: &hash,
+            moments: Some((36_000, 72_000)),
+        };
+        let notes = Notes::open(out.path(), about, &game, true).await.unwrap();
+        let names = [(0, "Lindenwick"), (2, "Willowgate")];
+        let names = names.map(|(id, name)| (PlayerId(id), name.to_owned()));
+        assert_ne!(game.realm_names(), BTreeMap::from(names.clone()));
+        assert_eq!(notes.moments.unwrap().names, BTreeMap::from(names));
+    }
+
+    /// The film says who leads and who is left from these numbers, so they come from a real match.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_notes_of_a_match_name_its_realms_and_their_ground() {
+        let maps = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let (hash, game) = small_game(maps.path()).await;
         for resumed in [false, true] {
             let about = About {
                 name: "Umbria",
                 packages: maps.path(),
                 package_hash: &hash,
+                moments: None,
             };
             let mut notes = Notes::open(out.path(), about, &game, resumed)
                 .await
@@ -413,6 +471,8 @@ mod tests {
         assert_eq!(lines[0]["name"], "Umbria");
         assert_eq!(lines[0]["columns"], 8);
         assert_eq!(lines[0]["names"].as_array().unwrap().len(), 2);
+        let first = first_names(&out.path().join(FILE)).unwrap();
+        assert_eq!(first, game.realm_names(), "what a later leg calls them");
         assert!(lines[0]["land"].as_str().unwrap().starts_with("QVdNT"));
         for (at, whole) in [(1, true), (2, false), (3, true)] {
             assert_eq!(lines[at]["whole"], whole);

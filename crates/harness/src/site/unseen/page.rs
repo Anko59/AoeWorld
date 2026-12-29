@@ -1,5 +1,5 @@
-//! The page: one row per scenario with its gap, the normal spread and the
-//! price; each opens to its figures, a chart over time and where the men stand.
+//! The latest scenes and how their gaps have changed.
+use super::pictures::picture;
 use super::{Figure, Measured, Places, Scenario, Side, measured};
 use crate::{
     ci_report::format::{escape, signed},
@@ -14,10 +14,10 @@ use std::fmt::Write;
 const STYLE: &str = include_str!("style.css");
 /// The groups in the order of issue #2578, by the start of the scenario's id.
 const GROUPS: [(&str, &str); 8] = [
-    ("e", "Economy"),
+    ("e", "Towns"),
     ("m", "Marches"),
     ("f", "Fights"),
-    ("b", "Attacks on a town"),
+    ("b", "Sieges"),
     ("n", "Ships"),
     ("w", "Whole games"),
     ("t", "Looking away and back"),
@@ -27,7 +27,11 @@ const GROUPS: [(&str, &str); 8] = [
 const WON: &str = "won";
 
 /// The group of an id: its place in [`GROUPS`] and its name.
-fn group(id: &str) -> (usize, &'static str) {
+fn group(scenario: &Scenario) -> (usize, &'static str) {
+    if let Some(index) = super::activity(&scenario.kind) {
+        return (index, GROUPS[index].1);
+    }
+    let id = &scenario.id;
     let word: String = id
         .chars()
         .take_while(char::is_ascii_alphabetic)
@@ -56,105 +60,87 @@ fn latest(all: &[Measured]) -> Vec<&Measured> {
     }
     out.sort_by_key(|m| {
         let id = m.scenario.id.as_str();
-        (group(id).0, numbers(id), id)
+        (group(&m.scenario).0, m.scenario.units, numbers(id), id)
     });
     out
 }
 
-fn percent(value: Option<f64>) -> String {
-    value.map_or_else(|| "–".into(), |v| format!("{:.1}%", v.abs()))
-}
-
-/// What unseen play costs of full play, in percent.
-fn price(scenario: &Scenario) -> Option<f64> {
-    let price = scenario.price?;
-    (price.watched > 0.0).then(|| 100.0 * price.unwatched / price.watched)
-}
-
-fn cell(label: &str, value: &str, note: &str) -> String {
-    format!(
-        r#"<span class="cell"><i>{label}</i><b>{value}</b><small>{}</small></span>"#,
-        escape(note)
-    )
-}
-
-fn row(scenario: &Scenario) -> String {
-    let headline = scenario.headline();
-    let verdict = match scenario.differs() {
-        Some(true) => r#"<small class="bad">differs from full play</small>"#,
-        Some(false) => r#"<small class="good">no more than full runs differ</small>"#,
-        None => "<small>too few runs to judge</small>",
-    };
-    let gap = headline
-        .and_then(|f| f.gap_pct)
-        .map_or_else(|| "–".into(), signed);
-    format!(
-        r#"<summary><span class="name"><b>{}</b>{verdict}</span>{}{}{}</summary>"#,
-        escape(&scenario.name),
-        cell("Gap", &gap, headline.map_or("", |f| &f.name)),
-        cell(
-            "Normal spread",
-            &percent(headline.and_then(|f| f.spread_pct)),
-            "between full runs of one start"
-        ),
-        cell(
-            "Price",
-            &price(scenario).map_or_else(|| "–".into(), |p| format!("{p:.0}%")),
-            "of full play"
-        ),
-    )
-}
-
-fn amount(runs: &[f64], mean: f64, unit: &str) -> String {
-    if unit == WON {
-        let won = runs.iter().filter(|v| **v > 0.5).count();
-        return format!("{won} of {}", runs.len());
-    }
-    if mean.abs() >= 100.0 {
-        return show(Some(mean.round()), "");
-    }
-    show(Some((mean * 100.0).round() / 100.0), "")
-}
-
-/// Every run as a dot, the watched ones above, a stroke at each mean.
-fn dots(figure: &Figure) -> String {
-    let all = || figure.watched.iter().chain(&figure.unwatched).copied();
-    let (low, high) = (
-        all().fold(f64::INFINITY, f64::min),
-        all().fold(f64::NEG_INFINITY, f64::max),
-    );
-    if figure.unit == WON || high <= low {
-        return String::new();
-    }
-    // In percent of the width, so that dots stay round at any width.
-    let x = |v: f64| 2.0 + 96.0 * (v - low) / (high - low);
-    let mut svg = String::from(r#"<svg aria-hidden="true">"#);
-    let [watched, unwatched] = figure.means;
-    for (class, y, runs, mean) in [
-        ("watched", 8, &figure.watched, watched),
-        ("unwatched", 22, &figure.unwatched, unwatched),
-    ] {
-        let _ = write!(
-            svg,
-            r#"<line class="lane" x1="0" x2="100%" y1="{y}" y2="{y}"/>"#
-        );
-        for run in runs {
-            let _ = write!(
-                svg,
-                r#"<circle class="{class}" cx="{:.1}%" cy="{y}" r="4"/>"#,
-                x(*run)
-            );
+/// A visible error no larger than a tenth of the watched result is amber.
+/// A real departure from a zero baseline has no relative gap and is red.
+fn verdict(figure: &Figure) -> (u8, &'static str, &'static str) {
+    match figure.beyond_chance {
+        None => (0, "unknown", "Too few runs to judge"),
+        Some(false) => (1, "same", "Same"),
+        Some(true) if figure.gap_pct.is_some_and(|gap| gap.abs() <= 10.0) => {
+            (2, "off", "A little off")
         }
-        let at = x(mean);
-        let _ = write!(
-            svg,
-            r#"<line class="mean" x1="{at:.1}%" x2="{at:.1}%" y1="{}" y2="{}"/>"#,
-            y - 7,
-            y + 7
-        );
+        Some(true) => (3, "wrong", "Wrong"),
     }
-    svg.push_str("</svg>");
-    svg
+}
+
+fn bars(f: &Figure) -> String {
+    let [a, b] = f.means;
+    let high = if f.unit == WON {
+        1.0
+    } else {
+        a.abs().max(b.abs())
+    };
+    let bar = |label: &str, mean: f64, runs: &[f64]| {
+        let width = if high > 0.0 {
+            mean.abs() / high * 100.0
+        } else {
+            0.0
+        };
+        let amount = if f.unit == WON {
+            let won = runs.iter().filter(|v| **v > 0.5).count();
+            if !runs.is_empty() && (mean - won as f64 / runs.len() as f64).abs() < 0.005 {
+                format!("{won} of {}", runs.len())
+            } else {
+                format!("{}%", show(Some((mean * 1000.0).round() / 10.0), ""))
+            }
+        } else if mean.abs() >= 100.0 {
+            show(Some(mean.round()), "")
+        } else if mean.abs() >= 1.0 {
+            show(Some((mean * 10.0).round() / 10.0), "")
+        } else {
+            show(Some(mean), "")
+        };
+        format!(
+            r#"<span class="bar"><span>{label}</span><i><i style="width:{width:.2}%"></i></i><b>{amount}</b></span>"#
+        )
+    };
+    let name = f.name.strip_suffix(" brought home").unwrap_or(&f.name);
+    let unit = if f.unit == WON { "" } else { &f.unit };
+    format!(
+        r#"<span class="pair"><span class="measure">{} <small>{}</small></span>{}{}</span>"#,
+        escape(name),
+        escape(unit),
+        bar("Watched", a, &f.watched),
+        bar("Unseen", b, &f.unwatched)
+    )
+}
+
+fn source(one: &Measured) -> String {
+    if one.scenario.night.is_empty() {
+        format!("Measured {}", one.when.get(..10).unwrap_or(""))
+    } else {
+        format!("Night of {}", one.scenario.night)
+    }
+}
+
+fn row(one: &Measured) -> String {
+    let scenario = &one.scenario;
+    let Some(f) = scenario.headline() else {
+        return String::new();
+    };
+    let (_, class, label) = verdict(f);
+    format!(
+        r#"<summary>{}<span class="name"><b>{}</b><small>{}</small></span>{}<span class="verdict {class}">{label}</span></summary>"#,
+        picture(group(scenario).0),
+        escape(&scenario.name),
+        escape(&source(one)),
+        bars(f)
+    )
 }
 
 /// Said where some run has no such number: its men never arrived, or its army had no siege.
@@ -166,29 +152,6 @@ fn missing(figure: &Figure, of: [usize; 2]) -> String {
     format!(
         "<br><small>only {watched} of {} watched and {unwatched} of {} unseen runs have this number; compared are pairs that both have it</small>",
         of[0], of[1]
-    )
-}
-
-/// `of` is how many runs the scenario has, watched and unwatched.
-fn figure(figure: &Figure, of: [usize; 2]) -> String {
-    let [watched, unwatched] = figure.means;
-    let unit = if figure.unit == WON { "" } else { &figure.unit };
-    let gap = figure
-        .gap_pct
-        .map_or_else(|| "–".into(), |g| format!("<b>{}</b>", signed(g)));
-    let verdict = match figure.beyond_chance {
-        Some(true) => r#"<small class="bad">more than chance</small>"#,
-        Some(false) => "<small>within chance</small>",
-        None => "",
-    };
-    format!(
-        r#"<div class="figure"><span>{}<br><small>watched {}, unseen {} {}</small>{}</span><span class="gap">{gap}<br>{verdict}</span>{}</div>"#,
-        escape(&figure.name),
-        amount(&figure.watched, watched, &figure.unit),
-        amount(&figure.unwatched, unwatched, &figure.unit),
-        escape(unit),
-        missing(figure, of),
-        dots(figure)
     )
 }
 
@@ -205,6 +168,14 @@ fn map(title: &str, places: &Places, sides: &[Side], names: &[&str], most: u32) 
         places.rows,
         title.to_lowercase()
     );
+    for (at, kind) in places.ground.chars().enumerate() {
+        let _ = write!(
+            svg,
+            r#"<rect class="land-{kind}" x="{}" y="{}" width="1" height="1"/>"#,
+            at % places.columns,
+            at / places.columns
+        );
+    }
     for side in sides {
         for (at, count) in side.cells.iter().enumerate().filter(|(_, c)| **c > 0) {
             // The area of a mark follows its men; one man is still seen.
@@ -242,7 +213,7 @@ fn maps(places: &Places) -> String {
         })
         .collect();
     format!(
-        r#"<h3>Where the men stand at the end</h3><div class="maps">{}{}</div><p class="key">{key}<span>one run each way; a larger mark is more men</span></p>"#,
+        r#"<h3>Where the men stand at the end</h3><div class="maps">{}{}</div><p class="note">Each square marks where units stood at the end of one game. Bigger squares mean more units.</p><p class="key">Sides {key}</p>"#,
         map("Watched", places, &places.watched, &names, most),
         map("Unseen", places, &places.unwatched, &names, most)
     )
@@ -294,44 +265,90 @@ fn over_time(all: &[Measured], scenario: &Scenario, sheet: &mut Sheet) -> String
 
 fn scene(all: &[Measured], one: &Measured, sheet: &mut Sheet) -> String {
     let scenario = &one.scenario;
-    let mut facts = vec![match scenario.runs {
-        1 => "One run each way".to_owned(),
-        runs => format!("{runs} runs each way"),
-    }];
+    let mut facts = Vec::new();
+    if scenario.starts > 0 {
+        facts.push(format!(
+            "{} start{}",
+            scenario.starts,
+            if scenario.starts == 1 { "" } else { "s" }
+        ));
+    }
+    if scenario.runs > 0 {
+        facts.push(format!("{} runs each way", scenario.runs));
+    }
     if let Some(units) = scenario.units {
         facts.push(format!("{} units", show(Some(units as f64), "")));
     }
     if let Some(minutes) = scenario.game_minutes {
-        facts.push(format!("{} minutes of game", show(Some(minutes), "")));
+        facts.push(format!("{} min", show(Some(minutes), "")));
     }
     if let Some(price) = scenario.price {
+        if price.watched > 0.0 {
+            facts.push(format!(
+                "{:.0}% of watched cost",
+                100.0 * price.unwatched / price.watched
+            ));
+        }
         let work = if price.counted {
             "instructions"
         } else {
             "nanoseconds of processor time"
         };
         facts.push(format!(
-            "{} {work} per unit and tick in full, {} unseen",
+            "{} {work} per unit and tick watched, {} unseen",
             show(Some(price.watched.round()), ""),
             show(Some(price.unwatched.round()), "")
         ));
     }
     facts.push(format!(
-        "measured {} at {}",
+        "{} · {}",
         one.when.get(..10).unwrap_or(""),
         one.sha
     ));
     let most = |runs: fn(&Figure) -> usize| scenario.figures.iter().map(runs).max().unwrap_or(0);
     let of = [most(|f| f.watched.len()), most(|f| f.unwatched.len())];
-    let figures: String = scenario.figures.iter().map(|f| figure(f, of)).collect();
+    let headline = scenario.headline();
+    let mut figures = String::new();
+    for f in &scenario.figures {
+        if headline.is_some_and(|first| first.id == f.id) {
+            continue;
+        }
+        let _ = write!(figures, "<div>{}{}</div>", bars(f), missing(f, of));
+    }
     format!(
-        r#"<details class="scene" id="{}">{}<div class="open"><p>{}</p><p class="note">{}.</p><p class="key"><span><svg viewBox="0 0 10 10" aria-hidden="true"><circle class="watched" cx="5" cy="5" r="4"/></svg>a watched run</span><span><svg viewBox="0 0 10 10" aria-hidden="true"><circle class="unwatched" cx="5" cy="5" r="4"/></svg>an unseen run</span><span>upright line: the mean compared</span><span>runs from different starts lie further apart than the normal spread</span></p>{figures}{}{}</div></details>"#,
+        r#"<details class="scene" id="{}">{}<div class="open"><p>{}{}</p><div class="measures">{figures}</div>{}{}<p class="note">{}</p></div></details>"#,
         escape(&scenario.id),
-        row(scenario),
+        row(one),
         escape(&scenario.what),
-        escape(&facts.join(", ")),
+        headline.map(|f| missing(f, of)).unwrap_or_default(),
         over_time(all, scenario, sheet),
         scenario.places.as_ref().map(maps).unwrap_or_default(),
+        escape(&facts.join(" · ")),
+    )
+}
+
+fn tile(all: &[Measured], one: &Measured) -> String {
+    let scene = &one.scenario;
+    let Some(f) = scene.headline() else {
+        return String::new();
+    };
+    let (level, class, label) = verdict(f);
+    let previous = all
+        .iter()
+        .filter(|m| m.scenario.id == scene.id && m.when < one.when)
+        .max_by_key(|m| &m.when)
+        .and_then(|m| m.scenario.headline())
+        .map(|f| verdict(f).0);
+    let trend = match previous {
+        Some(old) if old > 0 && level > 0 && old > level => " ↑",
+        Some(old) if old > 0 && level > old => " ↓",
+        _ => "",
+    };
+    let units = show(scene.units.map(|n| n as f64), "");
+    let title = escape(&format!("{} · {label} · {}", scene.name, source(one)));
+    format!(
+        r##"<a class="{class}" href="#{}" title="{title}" aria-label="{title}, {units} units{trend}">{units}{trend}</a>"##,
+        escape(&scene.id)
     )
 }
 
@@ -339,32 +356,32 @@ fn scene(all: &[Measured], one: &Measured, sheet: &mut Sheet) -> String {
 pub(crate) fn body(rows: &[Row], sheet: &mut Sheet) -> String {
     let all = measured(rows);
     let latest = latest(&all);
-    let differ = latest
-        .iter()
-        .filter(|m| m.scenario.differs() == Some(true))
-        .count();
-    let mut html = format!(
-        r#"<style>{STYLE}</style><p class="lede">Land that nobody looks at is played by simpler rules. Here the same scenes are played many times in full and many times by the simpler rules. In <b>{differ}</b> of <b>{}</b> scenes the two can be told apart.</p><p class="note">The gap is how far unseen play ends from full play. Full runs from the same start differ from each other too: that is the normal spread. The price is the work an unseen unit costs the server, against a watched one. Open a scene for its figures.</p>"#,
-        latest.len()
-    );
-    let mut groups: Vec<&str> = Vec::new();
+    let mut overview = String::new();
+    let mut sections = String::new();
+    let mut groups = Vec::new();
     for one in &latest {
-        let name = group(&one.scenario.id).1;
-        if !groups.contains(&name) {
-            groups.push(name);
+        let kind = group(&one.scenario);
+        if !groups.contains(&kind) {
+            groups.push(kind);
         }
     }
-    for name in groups {
-        let scenes: String = latest
-            .iter()
-            .filter(|m| group(&m.scenario.id).1 == name)
-            .map(|m| scene(&all, m, sheet))
-            .collect();
+    for (index, name) in groups {
+        let members = latest.iter().filter(|m| group(&m.scenario).0 == index);
+        let tiles: String = members.clone().map(|m| tile(&all, m)).collect();
         let _ = write!(
-            html,
-            r#"<section><h2>{}</h2><div class="scenes">{scenes}</div></section>"#,
-            escape(name)
+            overview,
+            r#"<div class="kind">{}<b>{name}</b><div>{tiles}</div></div>"#,
+            picture(index)
+        );
+        let scenes: String = members.map(|m| scene(&all, m, sheet)).collect();
+        let _ = write!(
+            sections,
+            r#"<section><h2>{name}</h2><div class="scenes">{scenes}</div></section>"#
         );
     }
-    html
+    format!(
+        r#"<style>{STYLE}</style><section class="overview"><h2>Watched vs unseen · units per scene</h2>
+    <div class="key"><b class="same">Same</b><b class="off">A little off</b><b class="wrong">Wrong</b><span>↑ Better · ↓ Worse</span></div>
+    <div class="kinds">{overview}</div></section>{sections}"#
+    )
 }

@@ -1,6 +1,4 @@
-//! What the AI reads of the world: plain snapshots ported field for field from
-//! `crates/sdk-python/src/types.rs`, and the `View` trait every manager reads
-//! the world through (the SDK's `World` implements it in `sdk_view`).
+//! The snapshots and `View` trait the managers read. The SDK's `World` implements it in `sdk_view`.
 use aoe_sdk::{
     Age, AnimalKind, AnimalTask, BuildingKind, CombatStance, GeneralState, ResearchDiscount,
     ResourceKind, Tech, UnitKind, UnitTask, Visibility,
@@ -25,6 +23,7 @@ pub struct Unit {
     pub auto_scout: bool,
     pub can_auto_scout: bool,
     pub cargo_count: u8,
+    pub transport_capacity: u8,
     pub home_castle: Option<u32>,
     pub managed_by: Option<u32>,
     pub commanded_by: Option<u32>,
@@ -64,7 +63,8 @@ impl From<aoe_sdk::Unit> for Unit {
             moving: unit.state.moving,
             auto_scout: unit.state.auto_scout,
             can_auto_scout: unit.state.can_auto_scout,
-            cargo_count: unit.state.cargo_count,
+            cargo_count: unit.state.cargo_count(),
+            transport_capacity: unit.state.transport_capacity(),
             home_castle: unit.state.home_castle.map(|id| id.0),
             managed_by: unit.state.managed_by.map(|id| id.0),
             commanded_by: unit.state.commanded_by.map(|id| id.0),
@@ -199,7 +199,7 @@ impl From<aoe_sdk::Building> for Building {
     }
 }
 
-/// `ResourceNode` of the Python SDK.
+/// A resource node known to the seat.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub id: u64,
@@ -278,6 +278,7 @@ pub struct Economy {
     pub researched: Vec<Tech>,
     /// Diffusion discounts on technologies this seat would research now.
     pub research_discounts: Vec<ResearchDiscount>,
+    pub spies: aoe_sdk::SpiesReport,
     /// Gold per 100 units at the Market.
     pub wood_price: u16,
     pub food_price: u16,
@@ -317,6 +318,7 @@ impl From<aoe_sdk::Economy> for Economy {
             age: economy.age(),
             researched: economy.researched().collect(),
             research_discounts: economy.state.research_discounts.clone(),
+            spies: economy.state.spies.clone(),
             wood_price: prices.wood,
             food_price: prices.food,
             stone_price: prices.stone,

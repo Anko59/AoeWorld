@@ -27,15 +27,12 @@ pub(super) fn match_body(options: &Options) -> Result<Value, BoxError> {
     let mut body = json!({
         "slots": slots,
     });
-    if options.start_villagers + options.start_militia > 0
-        || options.march_probe
-        || options.late_game
-    {
+    if options.start_villagers + options.start_militia > 0 || options.late_game {
         body["start_units"] =
             json!({ "villagers": options.start_villagers, "militia": options.start_militia });
     }
-    if options.march_probe || options.late_game {
-        body["start_units"]["probe_army"] = super::march::probe_army(options.march_probe);
+    if options.late_game {
+        body["start_units"]["probe_army"] = json!({});
         body["start_units"]["late_game"] = json!(options.late_game);
         body["start_units"]["late_game_scale"] = json!((options.scale * 100.0).round() as u32);
         body["seed"] = json!(options.seed);

@@ -1,8 +1,8 @@
 use super::kinds::{Age, BuildingKind, Tech};
 
 impl Tech {
-    pub const fn building(self) -> BuildingKind {
-        match self {
+    pub const fn producer(self) -> Option<BuildingKind> {
+        Some(match self {
             Self::WarGalley
             | Self::FishingLines
             | Self::Gillnets
@@ -85,8 +85,8 @@ impl Tech {
             | Self::ScaleBardingArmor
             | Self::Fletching
             | Self::PaddedArcherArmor => BuildingKind::Blacksmith,
-            _ => BuildingKind::Castle,
-        }
+            _ => return None,
+        })
     }
 
     pub const fn min_age(self) -> Age {

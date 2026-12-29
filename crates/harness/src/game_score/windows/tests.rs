@@ -2,7 +2,7 @@ mod combat_rewards;
 mod engine_counters;
 
 use super::service::service;
-use super::{Record, TICKS_PER_MINUTE, series, window};
+use super::{Record, window};
 use crate::game_score::choke::ChokeTotals;
 use crate::game_score::counters::{
     Delay, Events, ISSUERS, IssuerTotals, RouteTotals, Sample, TickRow,
@@ -200,7 +200,7 @@ fn waiting_and_idle_numbers_are_read_at_the_end_and_over_the_samples_inside() {
             sample.oldest_wait_ticks = oldest;
             sample.villagers = villagers;
             sample.completed_town_centers = tick / 5;
-            sample.idle_villagers = idle;
+            (sample.idle_villagers, sample.villagers_shut_in) = (idle, idle / 5);
             sample.units = 3 * villagers;
             sample.castle_unique_units = waiting / 10;
         });
@@ -218,9 +218,9 @@ fn waiting_and_idle_numbers_are_read_at_the_end_and_over_the_samples_inside() {
         (2, 12)
     );
     assert_eq!(found.planning.oldest_wait_ticks_peak, 30);
-    assert_eq!(found.size.units, 600);
-    assert_eq!(found.size.completed_town_centers, 3);
-    assert_eq!(found.size.castle_unique_units, 2);
+    let size = found.size;
+    assert_eq!((size.units, size.completed_town_centers), (600, 3));
+    assert_eq!((size.castle_unique_units, size.villagers_shut_in), (2, 12));
     // (10 + 30 + 60) idle over (100 + 100 + 200) villagers: 250 per mille.
     assert_eq!(found.size.idle_villagers_permille, 250);
     let later = service(run.record(), 10, 15).expect("a window");
@@ -323,24 +323,6 @@ fn cost_per_service_uses_wall_time_until_instructions_exist_and_says_which() {
     let efficiency = super::cost::efficiency(&counted.cost, &counted.service);
     assert_eq!(efficiency.basis, "instructions");
     assert_eq!(efficiency.per_arrival, Some(20_000.0));
-}
-
-#[test]
-fn the_series_has_one_entry_per_game_minute_and_a_shorter_last_one() {
-    let ticks = 2 * TICKS_PER_MINUTE + 250;
-    let run = Run::new(ticks, 50, |_, row| row.delivered = [1, 1, 0, 0]);
-    let minutes = series(run.record(), ticks).expect("a series");
-    let edges: Vec<_> = minutes
-        .iter()
-        .map(|minute| (minute.minute, minute.from_tick, minute.to_tick))
-        .collect();
-    assert_eq!(edges, [(1, 0, 600), (2, 600, 1200), (3, 1200, 1450)]);
-    let totals: Vec<_> = minutes
-        .iter()
-        .map(|minute| minute.service.economy.delivered_total)
-        .collect();
-    assert_eq!(totals, [1200, 1200, 500]);
-    assert!(series(run.record(), 0).expect("no ticks").is_empty());
 }
 
 // The numbers at a choke (`Crossing`, `Battle`), from rows and the census the watch keeps.

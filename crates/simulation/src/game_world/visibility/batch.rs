@@ -9,13 +9,20 @@ use super::PlayerVision;
 use super::change::{Change, Scratch};
 use super::resources::observe_tiles;
 use super::watchers::{Watch, WatchIndex};
-use crate::game_world::parallel::par_each_mut;
+use crate::game_world::parallel::par_each_mut_with_grain;
 use crate::{GameWorld, Terrain};
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
 
 /// Changes that returning fog queues before it applies them.
-pub(super) const FOG_SLICE: usize = 65_536;
+pub(in crate::game_world) const FOG_SLICE: usize = 65_536;
+
+/// Keep a viewer's whole history on one thread. Many viewers with a few
+/// changes each should share a task, while even two busy viewers can split.
+pub(super) fn viewer_grain(viewers: usize, changes: usize) -> usize {
+    let participants = (changes / 128).max(1);
+    viewers.div_ceil(participants).max(1)
+}
 
 struct Job {
     player: PlayerId,
@@ -106,6 +113,7 @@ impl GameWorld {
             v.visible_tiles = 0;
             v.overview.clear_counts();
         }
+        self.vision.viewers.clear();
         self.rebuild_building_sight_index();
         self.apply_vision_changes(changes);
     }
@@ -119,7 +127,7 @@ impl GameWorld {
         self.vision.batch = Some(Vec::new());
     }
 
-    /// Applies the queued changes, one player per parallel task.
+    /// Applies the queued changes in player batches.
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     pub(crate) fn flush_vision_batch(&mut self) {
         let Some(changes) = self.vision.batch.take() else {
@@ -199,20 +207,18 @@ impl GameWorld {
             building_at_tile: &self.vision.building_at_tile,
             watched: &self.vision.building_watchers,
         };
-        if jobs.len() > 1 {
-            par_each_mut(&mut jobs, |job| {
-                job.run(size, overlay, &index, &self.vision.human_seats)
-            });
-        } else {
-            for job in &mut jobs {
-                job.run(size, overlay, &index, &self.vision.human_seats);
-            }
-        }
-        for job in jobs {
+        let grain = viewer_grain(jobs.len(), jobs.iter().map(|job| job.changes.len()).sum());
+        par_each_mut_with_grain(&mut jobs, grain, |job| {
+            job.run(size, overlay, &index, &self.vision.human_seats)
+        });
+        let mut dirty = Vec::new();
+        for mut job in jobs {
+            self.update_viewers(job.player, &mut job.vision, &job.changes, &mut dirty);
             for watch in job.watches {
-                self.vision.apply_watch(job.player, watch);
+                self.apply_sighting(job.player, watch);
             }
             self.vision.players.insert(job.player, job.vision);
         }
+        self.meet_in_chunks(&mut dirty);
     }
 }

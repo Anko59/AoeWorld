@@ -1,4 +1,6 @@
 //! Wall-clock cost of the last tick's fan-out, for the scale benchmark.
+#[path = "probe/handoff.rs"]
+pub(crate) mod handoff;
 #[path = "probe/memory.rs"]
 pub(crate) mod memory;
 #[path = "probe/process.rs"]
@@ -78,15 +80,6 @@ impl FanoutProbe {
         (last, self.generations.fetch_add(1, Ordering::Relaxed) + 1)
     }
 
-    #[cfg(test)]
-    pub(super) fn last_generation(&self) -> Option<u64> {
-        let last = self
-            .last_frame
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        last.as_ref().map(|frame| frame.generation())
-    }
-
     pub(super) fn keep_frame(&self, frame: std::sync::Arc<super::frame::UnitFrame>) {
         *self
             .last_frame
@@ -162,6 +155,41 @@ impl GameplayService {
     /// a real game never does.
     pub async fn set_unwatched_probe(&self, probe: aoe_simulation::UnwatchedProbe) {
         self.world.write().await.set_unwatched_probe(probe);
+    }
+
+    /// Every player with a finished Town Center gets `per_seat` scouts beside it that explore on
+    /// their own; returns how many there are. For the game score.
+    pub async fn send_scouts(&self, per_seat: u32) -> usize {
+        let mut world = self.world.write().await;
+        let mut homes = std::collections::BTreeMap::new();
+        for building in world.buildings() {
+            if building.kind == aoe_simulation::BuildingKind::TownCenter && building.is_complete() {
+                homes.entry(building.player).or_insert(building.footprint);
+            }
+        }
+        let mut sent = 0;
+        for (player, home) in homes {
+            // Out from the corner, past what stands there.
+            let places = (1..=64).map(|out| (home.max.x + out, home.max.y + out));
+            let mut left = per_seat;
+            for (x, y) in places {
+                if left == 0 {
+                    break;
+                }
+                let at = aoe_core::WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, y));
+                let scout = at.ok().and_then(|at| {
+                    let kind = aoe_simulation::UnitKind::Scout;
+                    world.spawn_kind(player, kind, at).ok()
+                });
+                if let Some(scout) = scout
+                    && world.issue_auto_scout(player, scout, true).is_ok()
+                {
+                    left -= 1;
+                    sent += 1;
+                }
+            }
+        }
+        sent
     }
 
     pub async fn set_replay_march(&self, ticks: u64, approach: u32) {

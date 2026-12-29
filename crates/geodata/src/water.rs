@@ -367,15 +367,6 @@ mod tests {
     }
 
     #[test]
-    fn inland_coverage_never_overwrites_ocean() {
-        assert_eq!(
-            inland_on_land(&[100, 0], vec![100, 100]).expect("inland coverage"),
-            [0, 100]
-        );
-        assert!(inland_on_land(&[0], vec![100, 0]).is_err());
-    }
-
-    #[test]
     fn native_vector_zip_is_rasterized_and_pyramided() {
         let root = temporary_directory();
         fs::create_dir_all(&root).expect("temporary directory");

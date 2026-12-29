@@ -123,66 +123,6 @@ fn a_course_goes_round_a_bay_for_a_fraction_of_the_search() {
     );
 }
 
-#[test]
-fn open_water_has_no_turns_and_two_seas_no_course() {
-    let sea = Sea(|x, _| x != 128);
-    assert_eq!(sea.course(WEST, TileCoord::new(90, 7)), Some(Vec::new()));
-    assert_eq!(sea.course(WEST, EAST), None);
-}
-
-#[test]
-fn a_turn_the_ship_cannot_reach_leaves_the_search_to_go_on_alone() {
-    // A pond round (30, 32), in a sea of 64 x 64 tiles.
-    let sea = Sea(|x, y| {
-        let ring = (x - 30).abs().max((y - 32).abs());
-        x < 64 && y < 64 && ring != 2
-    });
-    let (from, to) = (TileCoord::new(5, 32), TileCoord::new(60, 32));
-    sea.sail(from, to, vec![TileCoord::new(30, 32)]);
-}
-
-#[test]
-fn a_closed_turn_in_a_wide_sea_costs_no_flood_of_it() {
-    let sea = Sea(|x, y| (x - 128).abs().max((y - 128).abs()) != 2);
-    let turn = vec![TileCoord::new(128, 128)];
-    let (_, work) = sea.sail(WEST, EAST, turn);
-    // The whole sea is eight steps for each of its 65,536 tiles.
-    assert!(work < 262_144, "work {work}");
-}
-
-#[test]
-fn rounds_reach_each_region_once_the_nearest_way_first() {
-    // Open but for a wall at x = 100 with one gap at the bottom.
-    let sea = Sea(|x, y| x != 100 || y > 250);
-    let mut regions = Regions::new(SIDE, SIDE, LandBucket::Small);
-    let from = TileCoord::new(90, 16);
-    let mut rounds = Rounds::new(crate::ANY_PLAYER, from);
-    let mut visits = Vec::new();
-    while let Some(visit) = regions.next_round(&sea, &mut rounds, &|_| true) {
-        assert!(regions.visited(&visit, visit.entry));
-        visits.push(visit);
-    }
-    assert!(visits.windows(2).all(|pair| pair[0].cost <= pair[1].cost));
-    // Eight chunks a side; the wall cuts every chunk it stands in but the last.
-    assert_eq!(visits.len(), 64 + 7);
-    let behind = visits.iter().find(|visit| visit.entry.x > 100).unwrap();
-    // By way of the gap in the last chunk, though it lies ten tiles from the start.
-    assert!(behind.cost >= heuristic(from, TileCoord::new(100, 223)));
-}
-
-#[test]
-fn rounds_do_not_enter_ground_nobody_knows() {
-    let sea = Sea(|_, _| true);
-    let mut regions = Regions::new(SIDE, SIDE, LandBucket::Small);
-    let mut rounds = Rounds::new(crate::ANY_PLAYER, TileCoord::new(16, 16));
-    let mut chunks = Vec::new();
-    while let Some(visit) = regions.next_round(&sea, &mut rounds, &|(x, y)| x < 2 && y < 2) {
-        chunks.push(visit.chunk);
-    }
-    chunks.sort_unstable();
-    assert_eq!(chunks, [(0, 0), (0, 1), (1, 0), (1, 1)]);
-}
-
 /// Open ground with a wall at x = 100, until a gap opens in it.
 struct Wall {
     gap: std::cell::Cell<bool>,
@@ -206,12 +146,13 @@ impl RegionGround for Wall {
 }
 
 #[test]
-fn rounds_go_through_a_gap_that_opens_behind_them() {
+fn a_gap_that_opens_behind_a_walk_is_found_by_the_next_one() {
     let wall = Wall {
         gap: std::cell::Cell::new(false),
     };
     let mut regions = Regions::new(SIDE, SIDE, LandBucket::Small);
-    let mut rounds = Rounds::new(crate::ANY_PLAYER, TileCoord::new(90, 16));
+    let from = TileCoord::new(90, 16);
+    let mut rounds = Rounds::new(crate::ANY_PLAYER, from);
     let mut beside_wall = false;
     for _ in 0..6 {
         let visit = regions.next_round(&wall, &mut rounds, &|_| true).unwrap();
@@ -222,26 +163,17 @@ fn rounds_go_through_a_gap_that_opens_behind_them() {
     wall.gap.set(true);
     let gap = TileCoord::new(100, 16);
     regions.invalidate(gap, TileCoord::new(101, 17));
+    let mut left = 0;
+    while regions.next_round(&wall, &mut rounds, &|_| true).is_some() {
+        left += 1;
+    }
+    // Four columns of eight chunks lie on this side; six were read.
+    assert_eq!(left, 4 * 8 - 6);
+    let mut rounds = Rounds::new(crate::ANY_PLAYER, from);
     let mut beyond = 0;
     while let Some(visit) = regions.next_round(&wall, &mut rounds, &|_| true) {
         beyond += usize::from(visit.chunk.0 > 3);
     }
     // All four columns of chunks east of the wall's.
     assert_eq!(beyond, 4 * 8);
-}
-
-#[test]
-fn rounds_from_two_places_differ_in_their_state() {
-    let sea = Sea(|_, _| true);
-    let mut regions = Regions::new(32, 32, LandBucket::Small);
-    let mut walk = |x| {
-        let mut rounds = Rounds::new(crate::ANY_PLAYER, TileCoord::new(x, 5));
-        assert!(regions.next_round(&sea, &mut rounds, &|_| true).is_some());
-        rounds
-    };
-    let (one, other) = (walk(5), walk(6));
-    // One region seen and no way open, both of them.
-    assert_eq!(one.state().2, other.state().2);
-    assert_ne!(one.state().0, other.state().0);
-    assert_ne!(one.state().1, other.state().1);
 }

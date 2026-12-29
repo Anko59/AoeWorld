@@ -23,6 +23,8 @@ mod destination;
 mod pace;
 mod snapshot;
 mod spots;
+#[cfg(test)]
+mod tests;
 pub(crate) use pace::WalkPace;
 pub(crate) use spots::ParkedSpots;
 
@@ -42,6 +44,8 @@ pub(crate) struct RemoteTrip {
     pub(crate) first_delivery: bool,
     /// Ticks of the round-trip walk between work and the drop-off.
     walk: u64,
+    /// Credit earned per work tick before any simultaneous research wake.
+    rate: u64,
     load: u16,
     /// Omitted capacity on this delivery, cleared once the load is banked.
     pub(in crate::game_world::economy) short: u16,
@@ -89,59 +93,69 @@ impl GameWorld {
         else {
             return false;
         };
-        match task.remote {
-            Some(trip) if self.trip_holds(index, task, &trip) => {
-                self.next_trip(id, trip, sink, changed);
-                true
-            }
-            Some(trip) => {
-                // A technology or a nudge changes only the timing: the trip
-                // is timed again and keeps the part already walked. A
-                // reason to stop (an order, a person looking, no resource
-                // or drop-off) ends it.
-                let retime = self.trip_may_continue(index, task, &trip);
-                if !retime {
-                    self.carry_trip_work(id, index, &trip);
-                }
+        let Some(mut trip) = task.remote else {
+            return self.start_trips(id, index, 0, 0, false, None);
+        };
+        // This visit has not changed the world between checking the supply
+        // and taking the load. Pass the same amount to the harvest.
+        let remaining = self.trip_remaining(index, task, &trip);
+        if let Some(left) = remaining
+            && self.trip_clock_holds(index, &trip)
+        {
+            if trip.arrives.is_some_and(|at| self.tick.0 >= at)
+                && !self.arrive_at_work(id, &mut trip, changed)
+            {
+                // Let the ordinary gathering step find a new approach.
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);
-                // Carry elapsed time or the outstanding approach into the new timing.
-                let now = self.tick.0;
-                let walked = (now + trip.current_period).saturating_sub(trip.due);
-                let ahead = trip.due.saturating_sub(now + trip.current_period);
-                retime
-                    && self.start_trips(
-                        id,
-                        index,
-                        walked,
-                        ahead,
-                        trip.first_delivery,
-                        Some(trip.short),
-                    )
+                return false;
             }
-            None => self.start_trips(id, index, 0, 0, false, None),
+            self.next_trip(id, trip, left, sink, changed);
+            return true;
         }
+        if remaining.is_none() {
+            self.carry_trip_work(id, index, &trip, sink, changed);
+        }
+        // A technology or a nudge changes only the timing. Keep the part
+        // already walked. An order, a viewer or a lost site ends the trip.
+        self.economy
+            .gatherers
+            .update_progress(&id, |task| task.remote = None);
+        let now = self.tick.0;
+        let walked = (now + trip.current_period).saturating_sub(trip.due);
+        let ahead = trip.due.saturating_sub(now + trip.current_period);
+        remaining.is_some()
+            && self.start_trips(
+                id,
+                index,
+                walked,
+                ahead,
+                trip.first_delivery,
+                Some(trip.short),
+            )
     }
 
-    /// Nothing the trips were timed with has changed, and no person looks.
-    fn trip_holds(&self, index: usize, task: &GatherTask, trip: &RemoteTrip) -> bool {
+    fn trip_clock_holds(&self, index: usize, trip: &RemoteTrip) -> bool {
         let stored = &self.units[index];
         stored.state == trip.unit
             && self
                 .player_economy(stored.state.player)
                 .is_some_and(|p| p.researched == trip.researched)
-            && self.trip_may_continue(index, task, trip)
     }
 
-    /// No order, no person looking, a finished drop-off and resource left.
-    fn trip_may_continue(&self, index: usize, task: &GatherTask, trip: &RemoteTrip) -> bool {
+    /// The stock this trip may still draw on. A drop-off's completion
+    /// state is authoritative even while its training clock sleeps.
+    fn trip_remaining(&self, index: usize, task: &GatherTask, trip: &RemoteTrip) -> Option<u16> {
         let stored = &self.units[index];
-        stored.order.is_none()
-            && !self.watched_tile(stored.state.position.tile_floor())
-            && !self.watched_tile(task.tile)
-            && self.building(trip.dropoff).is_some_and(|b| b.is_complete())
-            && self.task_remaining(task).is_some_and(|left| left > 0)
+        if stored.order.is_some()
+            || self.watched_tile(stored.state.position.tile_floor())
+            || self.watched_tile(task.tile)
+            || !self.economy.buildings.get(&trip.dropoff)?.is_complete()
+        {
+            return None;
+        }
+        self.task_remaining(task).filter(|&left| left > 0)
     }
 
     /// Banks the load due now, or dozes until it is.
@@ -149,18 +163,16 @@ impl GameWorld {
         &mut self,
         id: EntityId,
         mut trip: RemoteTrip,
+        remaining: u16,
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
         changed: &mut Vec<EntityId>,
     ) {
-        if trip.arrives.is_some_and(|at| self.tick.0 >= at) {
-            self.arrive_at_work(id, &mut trip, changed);
-        }
         if self.tick.0 >= trip.due {
             let Some(task) = self.economy.gatherers.get(&id) else {
                 return;
             };
             let (kind, tile, woodlot) = (task.kind, task.tile, task.woodlot);
-            let remaining = self.task_remaining(task).unwrap_or_default();
+            let origin = task.trip_origin(trip.unit.position);
             let carried = trip.unit.carried.map_or(0, |cargo| cargo.amount);
             let fish = task.fish.is_some();
             let map_node = task.farm.is_none() && !fish;
@@ -211,9 +223,17 @@ impl GameWorld {
                 return;
             }
             // Finish the paid trip before switching to a newly built camp.
-            // A changed drop-off invalidates the site's cached answer.
+            // A changed drop-off invalidates the site's cached answer, a wall
+            // across the way to it the answer itself.
             let site = destination::trip_site(&trip.unit, tile, kind, fish);
-            if self.economy.trip_dropoffs.get(trip.unit.player, site) != Some(Some(trip.dropoff)) {
+            let kept = self.economy.trip_dropoffs.get(trip.unit.player, site);
+            let stands = kept == Some(Some(trip.dropoff))
+                && self
+                    .economy
+                    .buildings
+                    .get(&trip.dropoff)
+                    .is_some_and(|b| self.trip_way_proved(&trip.unit, origin, b.footprint));
+            if !stands {
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);
@@ -269,16 +289,18 @@ impl GameWorld {
             return false;
         }
         let site = (task.tile, task.kind, task.fish.is_some());
-        let Some(dropoff) = self.trip_dropoff_at(&unit, site) else {
+        let origin = task.trip_origin(unit.position);
+        let Some((dropoff, footprint)) = self.trip_dropoff_at(&unit, site, origin) else {
             return false;
         };
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
         let to = task.office_contact();
-        let Some((work, walk, load)) = self.trip_times(index, task, to, dropoff.footprint) else {
+        let Some((work, load, rate)) = self.trip_work(index, task) else {
             return false;
         };
+        let walk = self.trip_walk(&unit, footprint)(to);
         // Reprice missing work on every wake without counting cargo as elapsed travel.
         // An approaching worker starts at its post, not the drop-off.
         // Debit the approach below, work here, then travel home. Only
@@ -311,8 +333,7 @@ impl GameWorld {
         let current_period = haul
             + if unit.carried.is_some() || short > 0 {
                 let threshold = u64::from(self.config.tick_hz) * 1_000_000;
-                (u64::from(to_gather - short) * threshold)
-                    .div_ceil(self.gather_tick_rate(index, task))
+                (u64::from(to_gather - short) * threshold).div_ceil(rate)
             } else {
                 work
             };
@@ -323,10 +344,7 @@ impl GameWorld {
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
             let from = unit.position.tile_floor();
-            let tiles = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
-            way_there = self.office_walk_ticks(&unit, u64::from(tiles))
-                * self.road_share(unit.kind, from, to)
-                / 1_000;
+            way_there = self.trip_leg(&unit)(from, to);
             let at_work = self.working_task(task);
             self.economy.gatherers.update_progress(&id, |task| {
                 task.phase = GatherPhase::Gathering;
@@ -354,26 +372,28 @@ impl GameWorld {
                 .update_progress(&id, |task| task.office_spot = Some(spot));
         }
         let due = self.tick.0 + delay + way_there + current_period.saturating_sub(walked);
-        let arrives = self
-            .way_to_work(index, to, way_there)
-            .map(|way| (self.tick.0 + delay + way).min(due));
-        if arrives.is_some() {
+        let approaching = !self.stands_at_work(index);
+        if approaching {
             self.units[index].state.task = crate::UnitTask::Moving;
         }
         let unit = self.units[index].state;
-        let trip = RemoteTrip {
+        let mut trip = RemoteTrip {
             due,
-            arrives,
+            arrives: None,
             current_period,
             first_delivery,
             period: work + walk,
             walk,
+            rate,
             load,
             short,
-            dropoff: dropoff.id,
+            dropoff,
             researched: self.player_economy(unit.player).map_or(0, |p| p.researched),
             unit,
         };
+        if approaching {
+            trip.arrives = Some(trip.arrival_tick(self.tick.0));
+        }
         self.economy
             .gatherers
             .update_progress(&id, |task| task.remote = Some(trip));
@@ -381,16 +401,9 @@ impl GameWorld {
         true
     }
 
-    /// A trip's work at the site and walk out and back to the drop-off whose
-    /// footprint is `dropoff`, in ticks, and its load; None with no rate or
-    /// no load.
-    fn trip_times(
-        &self,
-        index: usize,
-        task: &GatherTask,
-        from: TileCoord,
-        dropoff: aoe_core::TileRect,
-    ) -> Option<(u64, u64, u16)> {
+    /// The time to fill one load, its size and the rate for a partial load.
+    /// All spots on a site have the same worker and resource.
+    fn trip_work(&self, index: usize, task: &GatherTask) -> Option<(u64, u16, u64)> {
         let unit = self.units[index].state;
         let rate = self.gather_tick_rate(index, task);
         let load = self.gather_task_capacity(&unit, task);
@@ -399,14 +412,24 @@ impl GameWorld {
         }
         let threshold = u64::from(self.config.tick_hz) * 1_000_000;
         let work = (u64::from(load) * threshold).div_ceil(rate);
-        let tiles = super::super::dropoff::ring_distance(dropoff, from).isqrt();
-        let door = TileCoord::new(
-            from.x.clamp(dropoff.min.x, dropoff.max.x - 1),
-            from.y.clamp(dropoff.min.y, dropoff.max.y - 1),
-        );
-        let share = self.road_share(unit.kind, from, door);
-        let walk = 2 * self.office_walk_ticks(&unit, tiles) * share / 1_000;
-        Some((work, walk, load))
+        Some((work, load, rate))
+    }
+
+    /// Price every candidate's own path with the same worker's clock.
+    fn trip_walk(
+        &self,
+        unit: &crate::GameUnit,
+        dropoff: aoe_core::TileRect,
+    ) -> impl Fn(TileCoord) -> u64 {
+        let leg = self.trip_leg(unit);
+        move |from| {
+            // The nearest receiving tile lies on the ring outside the building.
+            let door = TileCoord::new(
+                from.x.clamp(dropoff.min.x - 1, dropoff.max.x),
+                from.y.clamp(dropoff.min.y - 1, dropoff.max.y),
+            );
+            2 * leg(from, door)
+        }
     }
 }
 

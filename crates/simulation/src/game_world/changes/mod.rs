@@ -65,8 +65,7 @@ pub(crate) struct Units {
     values: super::unit_access::UnitStore,
     dirty: Journal,
     /// Each player's slots keyed by unit id, so one player's technology visits
-    /// only that player's units. Kept by `push` and `swap_remove`; a unit
-    /// changes owner only by leaving the store and re-entering it.
+    /// only that player's units. Kept by push, swap_remove and change_owners.
     // IDs of different realms interleave. A world-sized page table per
     // owner used to allocate a 2 KiB block for even one unit in 4096.
     owned: BTreeMap<PlayerId, BTreeMap<EntityId, u32>>,
@@ -189,6 +188,34 @@ impl Units {
             }
         }
     }
+    /// Reuse the fallen player's slot index. Detach just the exceptions
+    /// (the dead, passengers and specialists) if most of it changes hands.
+    /// The caller sets each new owner and journals the change via IndexMut.
+    pub(crate) fn change_owners(&mut self, from: PlayerId, to: PlayerId, ids: &[EntityId]) {
+        let Some(old) = self.owned.get_mut(&from) else {
+            debug_assert!(ids.is_empty());
+            return;
+        };
+        let mut next = ids.iter().peekable();
+        let mut passing = if old.len() == ids.len() {
+            std::mem::take(old)
+        } else if ids.len() > old.len() / 2 {
+            let remaining = old
+                .extract_if(.., |id, _| next.next_if_eq(&id).is_none())
+                .collect();
+            std::mem::replace(old, remaining)
+        } else {
+            old.extract_if(.., |id, _| next.next_if_eq(&id).is_some())
+                .collect()
+        };
+        debug_assert!(passing.keys().eq(ids));
+        let target = self.owned.entry(to).or_default();
+        if target.len() < passing.len() {
+            std::mem::swap(target, &mut passing);
+        }
+        target.extend(passing);
+    }
+
     pub(crate) fn push(&mut self, unit: StoredUnit) {
         self.dirty.insert(unit.state.id);
         self.owned
@@ -205,18 +232,22 @@ impl Units {
         work: &[(usize, T)],
         f: impl Fn(&mut StoredUnit, &T) -> R + Sync + Send,
     ) -> Vec<R> {
-        // A single batch needs neither a split nor a worker handoff.
-        const BATCH: usize = 128;
-        if work.as_chunks::<BATCH>().0.is_empty() {
+        // Writing a prepared stride is a short record update. Avoid both
+        // the worker handoff and a second result buffer for small batches.
+        let parts_needed = work.len() / 1024;
+        if parts_needed < 2 {
             return work
                 .iter()
                 .map(|(at, value)| f(&mut self.values[*at], value))
                 .collect();
         }
-        let mut parts = Vec::with_capacity(work.len().div_ceil(BATCH));
+        let mut parts = Vec::with_capacity(parts_needed);
         let mut rest = &mut self.values[..];
         let mut skipped = 0;
-        for part in work.chunks(BATCH) {
+        let mut remaining = work;
+        for left in (1..=parts_needed).rev() {
+            let (part, tail_work) = remaining.split_at(remaining.len() / left);
+            remaining = tail_work;
             let (first, last) = (part[0].0, part[part.len() - 1].0);
             let (_, tail) = rest.split_at_mut(first - skipped);
             let (mine, tail) = tail.split_at_mut(last + 1 - first);
@@ -307,6 +338,20 @@ impl<T> Reports<T> {
 }
 
 impl GameWorld {
+    /// Player's spatial records in id order, including embarked and dying
+    /// units. Counting them does not walk the store or visit other players.
+    pub fn player_units(
+        &self,
+        player: PlayerId,
+    ) -> impl ExactSizeIterator<Item = crate::GameUnit> + '_ {
+        self.units
+            .owned
+            .get(&player)
+            .map(BTreeMap::values)
+            .unwrap_or_default()
+            .map(|&slot| self.units[slot as usize].state)
+    }
+
     /// End-of-tick ids whose state, report or storage membership may differ.
     /// Removed ids remain present so adapters can invalidate retained indexes.
     pub fn unit_changes(&self) -> &[EntityId] {

@@ -17,9 +17,6 @@ pub(crate) struct ParkedSpots {
     held: aoe_map::FastMap<(i32, i32), u32>,
 }
 
-#[cfg(test)]
-mod tests;
-
 fn duty(work: u64, walk: u64) -> u16 {
     (work * u64::from(WHOLE) / (work + walk).max(1)).clamp(1, u64::from(WHOLE)) as u16
 }
@@ -70,30 +67,46 @@ impl ParkedSpots {
 }
 
 impl GameWorld {
-    /// A contact spot of `task`'s resource that no worker holds or stands on
-    /// for itself and whose parked share leaves room for this gatherer's:
+    /// A contact spot of `task`'s resource that no walking worker holds or
+    /// stands on and whose parked share leaves room for this gatherer's:
     /// its work over its whole trip, at its drop-off. With the share held.
     pub(super) fn office_work_spot(
         &mut self,
         index: usize,
         task: &GatherTask,
+        work: u64,
     ) -> Option<(WorldPosition, u16)> {
         let unit = self.units[index].state;
-        let dropoff = self.trip_dropoff(&unit, task)?;
-        let parked = &self.economy.gatherers.parked;
-        self.static_work_positions(unit.kind, task.tile)
-            .inner
-            .iter()
-            .copied()
-            .find_map(|at| {
-                let (work, walk, _) =
-                    self.trip_times(index, task, at.tile_floor(), dropoff.footprint)?;
-                let share = duty(work, walk);
-                (parked.load(at) + u32::from(share) <= WHOLE
-                    && !self.point_reserved_by(at, unit.id, |id| !self.shares_a_spot(id))
-                    && !self.occupied_by(index, at, true, |id| !self.shares_a_spot(id)))
-                .then_some((at, share))
-            })
+        let points = self.static_work_positions(unit.kind, task.tile);
+        let from = self.route_origin(unit.kind, unit.position).tile_floor();
+        let site = (task.tile, task.kind, task.fish.is_some());
+        for &at in &points.inner {
+            let held = self.economy.gatherers.parked.load(at);
+            if held >= WHOLE
+                || self.point_reserved_by(at, unit.id, |id| !self.shares_a_spot(id))
+                || self.occupied_by(index, at, true, |id| !self.shares_a_spot(id))
+            {
+                continue;
+            }
+            // An open side of a tree need not lead around it. The approach
+            // must end where the first delivery will actually begin.
+            let tile = at.tile_floor();
+            if !unit.kind.is_naval() {
+                let bucket = aoe_map::LandBucket::for_radius(unit.kind.collision_radius())?;
+                if !self
+                    .land_contact_way(unit.player, bucket, from, std::iter::once(tile))
+                    .is_ok_and(|way| way.is_reachable())
+                {
+                    continue;
+                }
+            }
+            let (_, dropoff) = self.trip_dropoff_at(&unit, site, at)?;
+            let share = duty(work, self.trip_walk(&unit, dropoff)(tile));
+            if held + u32::from(share) <= WHOLE {
+                return Some((at, share));
+            }
+        }
+        None
     }
 }
 
@@ -109,6 +122,17 @@ impl GatherTask {
             .map(|(at, _)| at)
             .or(self.work_position)
             .map_or(self.tile, |at| at.tile_floor())
+    }
+
+    /// Where this worker's walk to a drop-off begins: its place at the work,
+    /// which may lie far from where it parked, with a wall built between the
+    /// two since. Without a place it stands at `at`, at its work or with a way
+    /// there just proved.
+    pub(super) fn trip_origin(&self, at: WorldPosition) -> WorldPosition {
+        if self.farm.is_some() {
+            return WorldPosition::from_tile_center(self.tile).unwrap_or(at);
+        }
+        self.office_spot.map_or(at, |(spot, _)| spot)
     }
 }
 

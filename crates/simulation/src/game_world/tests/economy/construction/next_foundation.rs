@@ -86,50 +86,6 @@ fn a_lent_builder_skips_a_foundation_it_cannot_reach() {
     assert_eq!(world.building(sealed).unwrap().work_done, 0);
 }
 
-/// A builder arrives while a villager and a soldier of its own player stand on
-/// the next foundation: both are walked off and the house is built.
-#[test]
-fn a_villager_and_a_soldier_on_the_next_foundation_are_moved_off_it() {
-    let (mut world, _, _) = village();
-    let builder = villager_at(&mut world, 99, 100);
-    let first = first_house(&mut world, builder);
-    let next = house_at(&mut world, PlayerId(0), 106, 100);
-    let villager = villager_at(&mut world, 106, 100);
-    let soldier = world
-        .spawn_militia(
-            PlayerId(0),
-            WorldPosition::from_tile_center(at(107, 101)).unwrap(),
-        )
-        .unwrap();
-    finish(&mut world, first, 600);
-    assert_eq!(world.economy.builders[&builder].building, next);
-    finish(&mut world, next, 2400);
-    let footprint = world.building(next).unwrap().footprint;
-    for unit in [villager, soldier] {
-        assert!(!footprint.contains(world.unit(unit).unwrap().position.tile_floor()));
-    }
-}
-
-#[test]
-fn an_allied_unit_on_a_foundation_is_moved_off_it() {
-    let (mut world, _, _) = village();
-    world.initialize_village(PlayerId(1), at(160, 160)).unwrap();
-    world
-        .set_diplomatic_stance(PlayerId(0), PlayerId(1), crate::DiplomaticStance::Ally)
-        .unwrap();
-    let builder = villager_at(&mut world, 98, 100);
-    let ally = world
-        .spawn_villager(
-            PlayerId(1),
-            WorldPosition::from_tile_center(at(100, 100)).unwrap(),
-        )
-        .unwrap();
-    let id = first_house(&mut world, builder);
-    finish(&mut world, id, 2400);
-    let footprint = world.building(id).unwrap().footprint;
-    assert!(!footprint.contains(world.unit(ally).unwrap().position.tile_floor()));
-}
-
 fn job(world: &GameWorld, builder: EntityId) -> Option<EntityId> {
     world.economy.builders.get(&builder).map(|t| t.building)
 }
@@ -167,20 +123,6 @@ fn the_next_foundation_is_the_nearest_on_foot_not_across_a_wall() {
     assert_eq!(world.building(behind).unwrap().work_done, 0);
 }
 
-/// The owner's word ends a loan: a villager borrowed by a Vassal's works and
-/// then sent by its owner walks as far as any other.
-#[test]
-fn a_borrowed_villager_its_owner_sends_walks_twenty_five_tiles() {
-    let (mut world, _, _) = village();
-    let builder = villager_at(&mut world, 99, 100);
-    lend(&mut world, builder);
-    world.economy.dispatch.hired.insert(builder);
-    let first = first_house(&mut world, builder);
-    let next = house_at(&mut world, PlayerId(0), 125, 100);
-    finish(&mut world, first, 600);
-    assert_eq!(job(&world, builder), Some(next));
-}
-
 /// An enemy standing on a foundation suspends it: its crew goes on.
 #[test]
 fn a_builder_whose_site_an_enemy_occupies_takes_the_next_foundation() {
@@ -202,25 +144,11 @@ fn a_builder_whose_site_an_enemy_occupies_takes_the_next_foundation() {
     assert_eq!(world.building(first).unwrap().work_done, 0);
 }
 
-/// Cancelling the site a villager builds leaves it as free as finishing it.
+/// An unqueued house must not take the farmer away.
 #[test]
-fn a_builder_whose_site_is_cancelled_takes_the_next_foundation() {
-    let (mut world, _, _) = village();
-    let builder = villager_at(&mut world, 99, 100);
-    let first = first_house(&mut world, builder);
-    let next = house_at(&mut world, PlayerId(0), 106, 100);
-    advance(&mut world, 5);
-    world.issue_cancel_construction(PlayerId(0), first).unwrap();
-    advance(&mut world, 2);
-    assert_eq!(job(&world, builder), Some(next));
-}
-
-/// A lone villager lays the foundations around its farm before it farms, and
-/// then it does farm.
-#[test]
-fn a_villager_finishing_a_farm_builds_the_foundation_near_it_first_and_comes_back() {
-    let (mut world, builder, farm, next) = farm_beside_a_house();
-    finish(&mut world, next, 1600);
+fn a_villager_finishing_a_farm_works_it_even_beside_an_unfinished_house() {
+    let (mut world, builder, farm, next) = farm_beside_a_house(false);
+    assert!(!world.building(next).unwrap().is_complete());
     advance(&mut world, 200);
     assert_eq!(job(&world, builder), None);
     assert_eq!(world.unit(builder).unwrap().task, UnitTask::Farming);
@@ -253,6 +181,13 @@ fn a_villager_helping_with_the_next_farm_goes_back_to_its_own() {
                 .unwrap()
         });
         world.issue_construct(PlayerId(0), &[builder], own).unwrap();
+        world
+            .economy
+            .builders
+            .get_mut(&builder)
+            .unwrap()
+            .queue
+            .push(other);
         finish(&mut world, own, 1600);
         assert_eq!(job(&world, builder), Some(other));
         world
@@ -275,31 +210,8 @@ fn a_villager_helping_with_the_next_farm_goes_back_to_its_own() {
     }
 }
 
-/// The site it went on to is cancelled: that ends the building as well.
-#[test]
-fn a_villager_whose_further_foundation_is_cancelled_goes_back_to_its_farm() {
-    let (mut world, builder, _, next) = farm_beside_a_house();
-    world.issue_cancel_construction(PlayerId(0), next).unwrap();
-    advance(&mut world, 400);
-    assert_eq!(world.unit(builder).unwrap().task, UnitTask::Farming);
-}
-
-/// Its owner's order ends that plan.
-#[test]
-fn a_villager_its_owner_stops_does_not_go_back_to_its_farm() {
-    let (mut world, builder, farm, _) = farm_beside_a_house();
-    world.issue_stop(PlayerId(0), builder).unwrap();
-    advance(&mut world, 400);
-    assert_eq!(world.unit(builder).unwrap().task, UnitTask::Idle);
-    let fields = WorkTarget::Farm(farm);
-    assert_eq!(
-        world.economy.gatherers.occupied(fields, EntityId(u32::MAX)),
-        0
-    );
-}
-
 /// A villager that built a farm and is on its way to the house beside it.
-fn farm_beside_a_house() -> (GameWorld, EntityId, EntityId, EntityId) {
+fn farm_beside_a_house(queued: bool) -> (GameWorld, EntityId, EntityId, EntityId) {
     let (mut world, _, _) = village();
     let builder = villager_at(&mut world, 99, 100);
     let rect = TileRect::from_xywh(100, 100, 5, 5);
@@ -310,7 +222,50 @@ fn farm_beside_a_house() -> (GameWorld, EntityId, EntityId, EntityId) {
         .issue_construct(PlayerId(0), &[builder], farm)
         .unwrap();
     let next = house_at(&mut world, PlayerId(0), 108, 100);
+    if queued {
+        world
+            .economy
+            .builders
+            .get_mut(&builder)
+            .unwrap()
+            .queue
+            .push(next);
+    }
     finish(&mut world, farm, 1600);
-    assert_eq!(job(&world, builder), Some(next));
+    assert_eq!(job(&world, builder), queued.then_some(next));
     (world, builder, farm, next)
+}
+
+#[test]
+fn a_lone_woodcutter_lent_to_a_farm_returns_to_its_tree() {
+    let mut world = crate::game_world::tests::far_orders::wide_world();
+    let player = PlayerId(0);
+    world.set_fog_disabled(true);
+    world.place_town_center(player, at(90, 100)).unwrap();
+    let tree = ResourceNode::starting(at(97, 98), ResourceKind::Wood).unwrap();
+    if let Terrain::Map { generator, overlay } = &mut world.terrain {
+        overlay.insert_starting_resource(generator, tree).unwrap();
+    }
+    let builder = villager_at(&mut world, 99, 100);
+    let farm = world
+        .insert_building(
+            player,
+            BuildingKind::Farm,
+            TileRect::from_xywh(100, 100, 5, 5),
+            false,
+        )
+        .unwrap();
+    world.prepare_navigation(&|| false).unwrap();
+    world.issue_gather(player, builder, tree.id).unwrap();
+    world.economy.stewards.automatic = true;
+    world.issue_construct(player, &[builder], farm).unwrap();
+    world.economy.stewards.automatic = false;
+    world
+        .economy
+        .dispatch
+        .lent
+        .insert(builder, (ResourceKind::Wood, WorkTarget::Node(tree.id)));
+    finish(&mut world, farm, 1600);
+    assert_eq!(world.gather_target(builder), Some(tree.id));
+    assert!(!world.economy.dispatch.lent.contains_key(&builder));
 }

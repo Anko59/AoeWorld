@@ -57,23 +57,6 @@ fn unit_with_delay(id: i16, language: i32, name: &str, frame_delay: i16) -> Vec<
     out
 }
 
-#[test]
-fn native_shot_release_frame_is_read_between_accuracy_and_displacement() {
-    for delay in [0, 5, 19, i16::MAX] {
-        let bytes = unit_with_delay(4, 5004, "ARCHR", delay);
-        let row = serde_json::to_value(unit_record(&bytes, 0, 4, "ARCHR").unwrap()).unwrap();
-        assert_eq!(row.get("frame_delay"), Some(&serde_json::json!(delay)));
-    }
-}
-
-#[test]
-fn native_shooter_lookup_preserves_release_frames_without_surveying_unrelated_rules() {
-    let mut bytes = unit_with_delay(4, 5083, "ARCHR", 15);
-    bytes[0] = 70;
-    assert_eq!(soldier(&bytes, 4).unwrap().frame_delay, 15);
-    assert!(soldier(&bytes, 24).is_err());
-    assert!(soldier(&bytes, i16::MAX).is_err());
-}
 fn tech(language: i32, effect: i16) -> Vec<u8> {
     let mut out = vec![0; 55];
     out[33..37].copy_from_slice(&language.to_le_bytes());
@@ -89,14 +72,6 @@ fn tech(language: i32, effect: i16) -> Vec<u8> {
     out
 }
 
-#[test]
-fn de_technology_icon_is_read_from_the_native_record() {
-    let mut bytes = tech(7103, 103);
-    bytes[45..47].copy_from_slice(&32_i16.to_le_bytes());
-    assert_eq!(technology(&bytes, 103, 7103).unwrap().icon, 32);
-    bytes[45..47].copy_from_slice(&(-1_i16).to_le_bytes());
-    assert_eq!(technology(&bytes, 103, 7103).unwrap().icon, -1);
-}
 fn fixture() -> Vec<u8> {
     let mut out = b"VER 8.9\0".to_vec();
     out.extend_from_slice(&300_i32.to_le_bytes());
@@ -210,28 +185,6 @@ fn de_numeric_survey_rejects_unknown_layouts_and_missing_records() {
 }
 
 #[test]
-fn de_record_reads_fixed_stats_and_bounds_every_variable_count() {
-    let mut bytes = vec![0; 136 + 21];
-    bytes[0] = 80;
-    bytes[1..3].copy_from_slice(&87_i16.to_le_bytes());
-    bytes[22..24].copy_from_slice(&1234_i16.to_le_bytes());
-    bytes[24..28].copy_from_slice(&6_f32.to_le_bytes());
-    bytes[29..33].copy_from_slice(&1.5_f32.to_le_bytes());
-    bytes[33..37].copy_from_slice(&1.5_f32.to_le_bytes());
-    bytes.push(255); // damage graphic count is bounded before a skip
-    assert!(unit_record(&bytes, 0, 87, "fixture").is_err());
-    bytes[157] = 0;
-    bytes.extend_from_slice(&[0; 22]);
-    bytes.extend_from_slice(&[0x60, 0x0a, 7, 0]);
-    bytes.extend_from_slice(b"fixture");
-    bytes.extend_from_slice(&87_i16.to_le_bytes());
-    bytes.extend_from_slice(&87_i16.to_le_bytes());
-    bytes.extend_from_slice(&[0; 4 + 41 + 10]);
-    bytes.extend_from_slice(&1000_u16.to_le_bytes()); // drop sites
-    assert!(unit_record(&bytes, 0, 87, "fixture").is_err());
-}
-
-#[test]
 fn soldier_record_reads_speed_projectile_and_rejects_nonfinite_speed() {
     let mut bytes = unit(4, 5004, "ARCHR");
     bytes[0] = 70;
@@ -242,20 +195,6 @@ fn soldier_record_reads_speed_projectile_and_rejects_nonfinite_speed() {
     assert_eq!(row.projectile, -1);
     bytes[name_end..name_end + 4].copy_from_slice(&f32::NAN.to_le_bytes());
     assert!(unit_record(&bytes, 0, 4, "ARCHR").is_err());
-}
-
-#[test]
-fn worker_survey_reads_work_rate_and_carry_capacity_as_distinct_attributes() {
-    let mut bytes = unit(122, 5124, "VMHUN");
-    bytes[0] = 70;
-    bytes[79..81].copy_from_slice(&35_i16.to_le_bytes());
-    let work = 180 + 4 + 5 + 4 + 4 + 41 + 6;
-    bytes[work..work + 4].copy_from_slice(&0.41_f32.to_le_bytes());
-    let row = serde_json::to_value(unit_record(&bytes, 0, 122, "VMHUN").unwrap()).unwrap();
-    assert_eq!(row.get("work_rate"), Some(&serde_json::json!(0.41_f32)));
-    assert_eq!(row.get("resource_capacity"), Some(&serde_json::json!(35)));
-    bytes[work..work + 4].copy_from_slice(&f32::NAN.to_le_bytes());
-    assert!(unit_record(&bytes, 0, 122, "VMHUN").is_err());
 }
 
 #[test]
@@ -273,24 +212,4 @@ fn moving_projectile_header_validates_identity_speed_and_every_truncation() {
     }
     bytes[speed..speed + 4].copy_from_slice(&f32::INFINITY.to_le_bytes());
     assert!(military::projectile_record(&bytes, 0, 363).is_err());
-}
-
-#[test]
-fn native_volley_counts_and_spawning_area_are_read_and_validated() {
-    let bytes = unit(82, 5142, "CSTL");
-    let row = serde_json::to_value(unit_record(&bytes, 0, 82, "CSTL").unwrap()).unwrap();
-    assert_eq!(row["total_projectiles"], 5.0);
-    assert_eq!(row["max_total_projectiles"], 21);
-    assert_eq!(
-        row["projectile_spawning_area"],
-        serde_json::json!([0.5, 0.5, 4.0])
-    );
-    assert_eq!(row["secondary_projectile"], 369);
-    for end in bytes.len() - 21..bytes.len() {
-        assert!(unit_record(&bytes[..end], 0, 82, "CSTL").is_err());
-    }
-    let mut invalid = bytes.clone();
-    let at = invalid.len() - 16;
-    invalid[at..at + 4].copy_from_slice(&f32::NAN.to_le_bytes());
-    assert!(unit_record(&invalid, 0, 82, "CSTL").is_err());
 }

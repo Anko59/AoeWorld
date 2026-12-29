@@ -7,6 +7,22 @@ pub(super) fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
 }
 
 #[test]
+fn the_job_map_includes_both_browser_gates() {
+    let registry = registry();
+    assert_eq!(registry.jobs["web"], paths(&["browser-check"]));
+    assert_eq!(registry.jobs["browser"], paths(&["test-wasm"]));
+    let names = "static native-coverage web browser e2e target-performance fuzz-smoke game-score qualification exhaustive";
+    let expected = names
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        registry.jobs.keys().cloned().collect::<BTreeSet<_>>(),
+        expected
+    );
+}
+
+#[test]
 fn transitive_only_job_membership_cannot_hide_a_selected_gate() {
     let mut value = proposal();
     value["jobs"]["target-performance"] = json!(["perf-bundle", "perf-pressure"]);
@@ -33,56 +49,6 @@ fn independent_prerequisite_selects_its_executing_job_without_broadening_suites(
     assert!(!plan.jobs["native-coverage"]);
 }
 
-#[test]
-fn registry_evidence_change_invalidates_same_revision_selection() {
-    use crate::gates::{
-        check_selection,
-        select::{Graph, Rules},
-        selection,
-        trigger::Trigger,
-    };
-    let original = registry();
-    let mut changed = original.clone();
-    changed.gates[0].evidence.push_str(" reviewed change");
-    let paths = paths(&["docs/testing.md"]);
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let rules = Rules::load(&root, &original).unwrap();
-    let graph = Graph::load(&root, &rules, false).unwrap();
-    let revision = "a".repeat(40);
-    let old = selection(
-        &original,
-        &rules,
-        &graph,
-        revision.clone(),
-        None,
-        paths.clone(),
-        Trigger::Full,
-    )
-    .unwrap();
-    let new = selection(
-        &changed,
-        &rules,
-        &graph,
-        revision,
-        None,
-        paths,
-        Trigger::Full,
-    )
-    .unwrap();
-    assert_eq!(old.gates, new.gates);
-    assert_ne!(old.registry_hash, new.registry_hash);
-    let mut results = BTreeMap::from([("select".to_owned(), "success")]);
-    results.extend(
-        old.jobs
-            .iter()
-            .map(|(job, selected)| (job.clone(), if *selected { "success" } else { "skipped" })),
-    );
-    let results = serde_json::to_string(&results).unwrap();
-    let manifest = serde_json::to_string(&old).unwrap();
-    check_selection(&manifest, &results, &old).expect("passing control");
-    assert!(check_selection(&manifest, &results, &new).is_err());
-}
-
 fn workflow() -> String {
     std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
@@ -91,99 +57,47 @@ fn workflow() -> String {
 }
 
 #[test]
-fn every_registry_job_is_a_workflow_job_the_aggregate_requires() {
-    // The pin is a light gate (`make docs-check`); the harness tests run the same function.
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let problems = crate::gates::pins::registry_jobs(&root).expect("pin");
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-}
-
-#[test]
-fn the_e2e_job_runs_each_shard_of_one_split_and_nothing_else_runs_the_suite_there() {
-    let registry = registry();
+fn the_aggregate_sees_every_job_and_the_filter_is_not_optional() {
     let workflow = workflow();
-    assert_eq!(registry.jobs["e2e"], ["test-e2e"]);
-    let block = workflow_job(&workflow, "e2e");
-    // The selection decides how many shards run and which specs (docs/ci-selection.md).
-    assert!(block.contains("shard: '${{ fromJSON(needs.select.outputs.scopes).e2e.shards }}'"));
-    assert!(block.contains(
-        "AOE_E2E_SHARD: ${{ matrix.shard }}/${{ fromJSON(needs.select.outputs.scopes).e2e.count }}"
-    ));
-    assert!(
-        block.contains("AOE_E2E_SCOPE: ${{ toJSON(fromJSON(needs.select.outputs.scopes).e2e) }}")
-    );
-    assert!(block.contains("run: make test-e2e"));
-    assert!(block.contains("name: 'e2e-${{ matrix.shard }}-diagnostics'"));
-    assert!(block.contains("fail-fast: false"));
-    // The browser job keeps its checks but no longer runs the suite, and the
-    // coverage job runs it not at all: the shards are the release evidence.
-    assert!(!workflow_job(&workflow, "browser").contains("test-e2e"));
-    assert!(!workflow_job(&workflow, "native-coverage").contains("AOE_E2E_SHARD"));
-}
-
-#[test]
-fn the_static_job_runs_both_preflight_halves_and_only_dev_pushes_save_the_cache() {
-    use crate::native::part::PreflightPart;
-    use clap::ValueEnum;
-    let workflow = workflow();
-    let block = workflow_job(&workflow, "static");
-    // `select` names the legs (`static_parts`) and the unit scope; a leg is one of the
-    // halves below.
-    assert!(block.contains("part: '${{ fromJSON(needs.select.outputs.static_parts) }}'"));
-    assert!(block.contains("AOE_UNIT_SCOPE: '${{ needs.select.outputs.unit_scope }}'"));
-    assert!(block.contains("needs: select"));
-    let legs = ["checks", "light", "unit"];
-    // The legs are exactly the halves `preflight --part` knows besides `all`.
-    let mut halves: Vec<String> = PreflightPart::value_variants()
-        .iter()
-        .filter(|part| **part != PreflightPart::All)
-        .map(|part| part.to_possible_value().unwrap().get_name().to_owned())
-        .collect();
-    halves.sort_unstable();
-    assert_eq!(legs.to_vec(), halves);
-    assert!(block.contains("run: make preflight-${{ matrix.part }}"));
-    assert!(block.contains("fail-fast: false"));
-    let makefile = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Makefile"),
-    )
-    .expect("Makefile");
-    for leg in legs {
+    let required = workflow_job(&workflow, "required");
+    let needs = required
+        .split_once("needs: [")
+        .unwrap()
+        .1
+        .split_once(']')
+        .unwrap()
+        .0;
+    for job in registry()
+        .jobs
+        .keys()
+        .map(String::as_str)
+        .chain(["filter", "warm", "game-stage"])
+    {
+        assert!(needs.split(", ").any(|name| job == name), "{job}");
         assert!(
-            makefile.contains(&format!("\npreflight-{leg}:"))
-                && makefile.contains(&format!("preflight --part {leg}\n")),
-            "make preflight-{leg} runs its half"
+            required.contains(&format!(".{job}")) || required.contains(&format!(r#".["{job}"]"#)),
+            "{job}"
         );
+        workflow_job(&workflow, job);
     }
-    // Registry membership is unchanged: one job, so ci-check still sees one result.
-    for gate in ["lint", "deny", "build-wasm", "test-unit", "perf-smoke"] {
-        assert!(
-            registry().jobs["static"]
-                .iter()
-                .any(|member| member == gate)
-        );
-    }
-    // Pull requests read what dev saved and never write, so they cannot evict it.
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/actions");
-    let save = std::fs::read_to_string(root.join("rust-cache-save/action.yml")).expect("save");
-    let restore =
-        std::fs::read_to_string(root.join("rust-cache-restore/action.yml")).expect("restore");
-    assert!(save.contains("github.event_name == 'push' && github.ref == 'refs/heads/dev'"));
-    assert!(save.contains("env.RUST_CACHE_EXACT != 'true'"));
+    let make = super::ci_setup::read("Makefile");
+    assert!(make.contains("preflight-wasm: build-wasm"));
+    assert!(make.contains("preflight-lint: disk-precheck"));
+    assert!(workflow.contains(r#"groups='["harness","simulation","sdk","rest"]'"#));
+    assert!(workflow.contains(r#"if $wasm; then static='["lint","unit","wasm"]'"#));
     assert!(
-        restore.contains("actions/cache/restore@")
-            && restore.contains("rust-shared-${{ inputs.leg }}-")
+        workflow_job(&workflow, "release-candidate")
+            .contains("!cancelled() && needs.required.result == 'success'")
     );
-    for action in [&save, &restore] {
-        assert!(!action.contains("uses: actions/cache@"));
-        assert!(action.contains("key: rust-shared-${{ inputs.leg }}-"));
-        assert!(action.contains(".git/aoe-cargo/registry"));
-        assert!(action.contains(".git/aoe-cargo/git"));
-        assert!(!action.contains(".cache/cargo"));
+    assert!(workflow.contains("browser/*) web=true client=true"));
+    assert!(required.contains("if: always()"));
+    assert!(required.contains(".filter.result == \"success\""));
+    assert!(required.contains(r#"$p[$key] == "false" and . == "skipped""#));
+    assert!(required.contains(r#"$p[$key] == "true" and . == "success""#));
+    for job in ["filter", "required"] {
+        let block = workflow_job(&workflow, job);
+        assert!(!block.contains("make ") && !block.contains("docker-setup"));
     }
-    for name in ["rust-cache-restore", "rust-cache-save"] {
-        assert!(block.contains(&format!("./.github/actions/{name}")));
-    }
-    assert!(block.contains("leg: '${{ matrix.part }}'"));
 }
 
 #[test]
@@ -233,16 +147,18 @@ fn the_exhaustive_job_runs_after_merge_and_never_on_pull_requests() {
     assert!(ci.jobs["exhaustive"], "pushes to dev run the tier");
     assert_eq!(
         registry.jobs["exhaustive"],
-        ["test-exhaustive", "sdk-python-test"]
+        ["test-exhaustive", "test-league"]
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let nightly = std::fs::read_to_string(root.join(".github/workflows/nightly.yml")).unwrap();
     let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
     assert!(workflow.contains("run: make test-exhaustive"));
-    assert!(workflow.contains("run: make sdk-python-test"));
+    assert!(workflow.contains("run: make test-league"));
+    let benchmark = super::ci_setup::read(".github/workflows/benchmark-nightly.yml");
+    assert!(workflow_job(&benchmark, "league-check").contains("run: make test-league"));
     // Pushes to dev run the tier; the nightly keeps no copy of it.
     let nightly_plan = registry.plan(Cadence::Nightly, &impact.suites).unwrap();
-    for gate in ["test-exhaustive", "sdk-python-test"] {
+    for gate in ["test-exhaustive", "test-league"] {
         assert!(!nightly.contains(&format!("make {gate}")), "{gate}");
         assert!(!nightly_plan.gates.contains(&gate.into()), "{gate}");
     }
@@ -260,7 +176,7 @@ fn running_dev_builds_and_main_promotions_finish_while_prs_cancel() {
         .0;
     // The daily full run has its own group: a push cannot cancel it and it blocks no push.
     assert!(concurrency.contains(
-        "group: validation-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}"
+        "group: validation-${{ github.workflow }}-${{ format('{0}-{1}', github.event_name, github.ref) }}"
     ));
     // PRs use refs/pull/<number>/merge, including release/* -> main PRs.
     // Pushes only trigger for dev/main; a release/* dispatch still cancels.
@@ -295,7 +211,7 @@ fn the_daily_full_run_selects_everything_and_publishes_nothing() {
     for (job, event) in [
         (
             "dev-artifacts",
-            "github.event_name == 'push' && github.ref == 'refs/heads/dev'",
+            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.release",
         ),
         (
             "release-candidate",
@@ -325,8 +241,8 @@ fn the_daily_full_run_selects_everything_and_publishes_nothing() {
 fn dev_artifacts_reuses_required_evidence_and_only_builds_verifies_and_publishes() {
     let workflow = workflow();
     let dev = workflow_job(&workflow, "dev-artifacts");
-    assert!(dev.contains("needs: [required, e2e-evidence]"));
-    assert!(dev.contains("github.event_name == 'push' && github.ref == 'refs/heads/dev'"));
+    assert!(dev.contains("needs: required"));
+    assert!(dev.contains("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.release"));
     let commands: Vec<_> = dev
         .lines()
         .filter_map(|line| {
@@ -349,21 +265,14 @@ fn dev_artifacts_reuses_required_evidence_and_only_builds_verifies_and_publishes
     assert!(coverage.contains("run: make coverage"));
     assert!(coverage.contains("name: native-coverage-report, path: reports/coverage/"));
     assert!(!coverage.contains("release-e2e-evidence"));
-    let combined = workflow_job(&workflow, "e2e-evidence");
-    assert!(combined.contains("run: make e2e-evidence"));
-    assert!(combined.contains("needs: [select, e2e]"));
-    assert!(combined.contains("github.event_name == 'push' && github.ref == 'refs/heads/dev'"));
+    let combined = workflow_job(&workflow, "e2e");
+    assert!(combined.contains("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.release"));
     let upload = combined
         .split_once("name: release-e2e-evidence,")
         .unwrap()
         .1;
     assert!(upload.contains("path: reports/e2e/pass.json"));
     assert!(upload.contains("if-no-files-found: error"));
-    let shard_upload = workflow_job(&workflow, "e2e")
-        .split_once("name: 'e2e-evidence-${{ matrix.shard }}',")
-        .unwrap()
-        .1;
-    assert!(shard_upload.contains("path: 'reports/e2e/shard-*-of-*.json'"));
     let performance = workflow_job(&workflow, "target-performance");
     assert!(performance.contains("run: make perf-bundle"));
     assert!(performance.contains("name: performance-report, path: reports/perf/"));

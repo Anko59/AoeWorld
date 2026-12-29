@@ -123,6 +123,11 @@ impl<'a> Context<'a> {
     }
 
     pub fn research_price(&self, tech: Tech) -> Cost {
+        if tech == Tech::Spies
+            && let Some(eco) = &self.economy
+        {
+            return [0, 0, eco.spies.gold, 0];
+        }
         let base = self.civilisation().map_or_else(
             || roster::research_price(tech),
             |civ| cost(civ.tech_cost(tech, self.researched())),
@@ -149,6 +154,14 @@ impl<'a> Context<'a> {
     }
 
     pub fn meets_technology_prerequisite(&self, row: &Technology) -> bool {
+        if row.tech == Tech::Spies
+            && self
+                .economy
+                .as_ref()
+                .is_none_or(|eco| eco.spies.targets.is_empty() || !eco.spies.kings.is_empty())
+        {
+            return false;
+        }
         self.civilisation().map_or_else(
             || {
                 row.prerequisite

@@ -255,7 +255,8 @@ pub enum ClientMessage {
         lots: u32,
     },
     /// Send a Trade Cart (or Cog) to shuttle between the named own, completed
-    /// Market (or Dock) and the farthest other one; manual orders end the run.
+    /// Market (or Dock) and the farthest one of an ally, never another own one;
+    /// manual orders end the run.
     TradeOrder {
         sequence: u64,
         entity_id: EntityId,
@@ -414,8 +415,8 @@ pub enum ClientMessage {
         vertical: bool,
         queued: bool,
     },
-    /// Raises an army at `place`: the men are trained at the producers nearest
-    /// to it and gather there, until all are trained or the order is cancelled.
+    /// Raises an army at `place`. Producers compete on estimated arrival time
+    /// until all are trained or the order is cancelled.
     RaiseArmyOrder {
         sequence: u64,
         place: WorldPosition,
@@ -425,6 +426,19 @@ pub enum ClientMessage {
     CancelArmyOrder {
         sequence: u64,
         order: u32,
+    },
+    /// Villagers bring their loads to one drop-off building; those whose load it does not take
+    /// walk beside it.
+    DropOffSelectionOrder {
+        sequence: u64,
+        #[serde(deserialize_with = "bounded_members")]
+        entity_ids: Vec<EntityId>,
+        building_id: EntityId,
+    },
+    DealOrder {
+        sequence: u64,
+        player: PlayerId,
+        action: DealAction,
     },
 }
 

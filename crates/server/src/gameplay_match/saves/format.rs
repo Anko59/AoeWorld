@@ -1,5 +1,8 @@
 use super::{Deserialize, Serialize, WorldSnapshot};
+use crate::gameplay::Slot;
 use crate::gameplay_match::history::SavedHistory;
+use aoe_core::PlayerId;
+use std::collections::BTreeMap;
 
 /// Save envelope with civilisation rules, imported roster effects, native
 /// projectiles, territorial offices, Navy orders, allied flares, recent chat,
@@ -10,7 +13,23 @@ pub const SAVE_VERSION: u16 = 62;
 pub struct SaveSeat {
     pub(super) primary_unit_id: u32,
     pub human: bool,
-    pub(super) name: Option<String>,
+    pub(in crate::gameplay_match) name: Option<String>,
+}
+
+/// The seats of a save, which has no numbers for them: the first is player 0, the next player 1. A
+/// match laid from a list seats no player who had fallen by then; an empty seat keeps the place.
+pub(super) fn seats(slots: &[Slot], names: &BTreeMap<PlayerId, String>) -> Vec<SaveSeat> {
+    let last = slots.iter().map(|slot| slot.player.0).max();
+    let players = 0..last.map_or(0, |last| last + 1);
+    let seat = |id| {
+        let slot = slots.iter().find(|slot| slot.player == PlayerId(id));
+        SaveSeat {
+            primary_unit_id: slot.map_or(u32::MAX, |slot| slot.primary_unit_id.0),
+            human: slot.is_some_and(|slot| slot.human),
+            name: names.get(&PlayerId(id)).cloned(),
+        }
+    };
+    players.map(seat).collect()
 }
 
 #[derive(Serialize, Deserialize)]

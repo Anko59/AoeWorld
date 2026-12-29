@@ -348,12 +348,6 @@ impl AppOrigin {
         })
     }
 
-    /// [`Self::parse_named`] for SHOWCASE_APP_URL.
-    #[cfg(test)]
-    pub(crate) fn parse(value: &str) -> Result<Self, String> {
-        Self::parse_named("SHOWCASE_APP_URL", value)
-    }
-
     /// The app's HTTP prefix, e.g. `http://127.0.0.1:8080/`.
     pub(crate) fn http(&self) -> &str {
         &self.http

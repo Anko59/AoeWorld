@@ -278,7 +278,7 @@ impl GameWorld {
                 path.push(point);
             }
             group.path = path;
-            self.project_members(&mut group);
+            self.join_road(&mut group);
         }
         self.formations.put(leader, group, place);
     }

@@ -8,13 +8,35 @@ use std::collections::BTreeSet;
 
 /// How many a record stands for: a file of soldiers is one record.
 fn people(record: &UnitRecord) -> usize {
+    if record.unit.kind == crate::UnitKind::King {
+        return 0;
+    }
     match &record.management {
         Some(Management::Ranks { soldiers, .. }) => 1 + soldiers.len(),
         _ => 1,
     }
 }
 
+impl UnitRecord {
+    /// Every soldier in this record, starting with the head of a marching file.
+    pub fn file_ids(&self) -> impl Iterator<Item = EntityId> + '_ {
+        let followers = match &self.management {
+            Some(Management::Ranks { soldiers, .. }) => soldiers.as_slice(),
+            _ => &[],
+        };
+        std::iter::once(self.unit.id).chain(followers.iter().map(|s| s.id))
+    }
+}
+
 impl WorldSnapshot {
+    /// The civilisation actually played in a saved game, when it had a catalogue.
+    pub fn civilisation_id(&self, player: PlayerId) -> Option<u16> {
+        self.civilisations
+            .iter()
+            .find(|(seat, _)| *seat == player)
+            .map(|(_, rules)| rules.id())
+    }
+
     /// What stands inside `place`; everything else is gone as if it had never stood there. A
     /// realm keeps the room for more people it had. Fleet orders and the realms' memory of what
     /// they once saw are not kept.
@@ -74,10 +96,14 @@ impl WorldSnapshot {
             .retain(|(site, vassal)| here(site) && vassal.as_ref().is_none_or(here));
         self.dispatch_cursor = self.dispatch_cursor.filter(here);
         self.shelters.bells.retain(|id| buildings.contains(id));
+        self.shelters
+            .healing
+            .retain(|(site, unit, _)| buildings.contains(site) && units.contains(unit));
         self.steward_idle_since
             .retain(|(_, id, ..)| units.contains(id));
         self.navy = Default::default();
-        self.conquests.forget_pending();
+        self.conquests.cut(&units);
+        self.intelligence.cut(&self.buildings, place);
         self.relics.cut(&units, &buildings);
 
         if let Some(resources) = &mut self.resources {
@@ -115,7 +141,13 @@ impl WorldSnapshot {
         self.explored.retain(|(player, _)| realms.contains(player));
         self.building_memory.clear();
         self.resource_memory.clear();
-        self
+        // Many cuts stay alive together while the next late game loads. A fresh copy of the
+        // small cut releases all the original vector capacities, including nested records (#3025).
+        self.compact_cut()
+    }
+
+    fn compact_cut(&self) -> Self {
+        self.clone()
     }
 
     /// The same moment, hardly different: everybody outdoors stands up to an eighth of a tile
@@ -149,6 +181,7 @@ impl WorldSnapshot {
                 .find(|&&(one, other, _)| (one, other) == (from, to))
                 .is_none_or(|&(.., stance)| stance == DiplomaticStance::Enemy)
         };
-        a != b && (calls(a, b) || calls(b, a))
+        let truce = self.peace.until(a, b, self.tick).is_some();
+        a != b && !truce && (calls(a, b) || calls(b, a))
     }
 }

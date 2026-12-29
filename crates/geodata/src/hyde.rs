@@ -1,13 +1,5 @@
-use crate::{GeodataError, MAX_DIRECT_ELEVATION_SAMPLES_PER_AXIS};
-use aoe_map::{
-    ENVIRONMENT_PAGE_SAMPLES, FieldPyramid, HistoricalLandUsePage, MapRequest, PyramidLevel,
-    ordered_land_use_page_root,
-};
-use gdal::{
-    Dataset, GeoTransformEx,
-    raster::ResampleAlg,
-    spatial_ref::{AxisMappingStrategy, CoordTransform, SpatialRef},
-};
+use crate::GeodataError;
+use aoe_map::{ENVIRONMENT_PAGE_SAMPLES, FieldPyramid, HistoricalLandUsePage, MapRequest};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read},
@@ -18,7 +10,6 @@ use zip::ZipArchive;
 mod area;
 mod area_reader;
 pub(super) mod area_stream;
-mod correction;
 mod geographic_correction;
 pub use area::{
     HydeAreaAllocation, HydeAreaState, HydeGeographicPoint, HydeSourceAreaCell, HydeTargetAreaCell,
@@ -26,12 +17,6 @@ pub use area::{
 };
 pub use area_reader::prepare_hyde_area_600;
 pub use area_reader::prepare_hyde_area_600_with_corrections;
-pub use correction::{
-    HISTORICAL_CORRECTION_SCHEMA_VERSION, HISTORICAL_CORRECTION_TARGET_YEAR_CE,
-    HistoricalCorrection, HistoricalCorrectionDocument, HistoricalCorrectionEvidence,
-    HydeWholeCellQuantities, MAX_HISTORICAL_CORRECTION_JSON_BYTES,
-    MAX_HISTORICAL_CORRECTION_SAMPLES_PER_AXIS,
-};
 pub use geographic_correction::{
     GEOGRAPHIC_HISTORICAL_CORRECTION_SCHEMA_VERSION, GeographicHistoricalCorrection,
     GeographicHistoricalCorrectionDocument, GeographicHistoricalEvidence, HistoricalGridBinding,
@@ -72,137 +57,6 @@ struct LandUseValue {
     crop_percent: u8,
     grazing_percent: u8,
     population_pressure_per_square_kilometer: u16,
-}
-
-/// Extracts only named 600 AD HYDE members after archive-path and size checks.
-pub fn prepare_hyde_600(
-    baseline_archive: &Path,
-    supplementary_archive: &Path,
-    request: MapRequest,
-    samples_per_axis: u16,
-) -> Result<PreparedHistoricalLandUse, GeodataError> {
-    if !(2..=MAX_DIRECT_ELEVATION_SAMPLES_PER_AXIS).contains(&samples_per_axis) {
-        return Err(GeodataError::Preparation(
-            "working historical land-use grid is outside direct bounds",
-        ));
-    }
-    let request = request
-        .normalized()
-        .map_err(|_| GeodataError::Preparation("invalid request"))?;
-    let coordinates = projected_coordinates(request, samples_per_axis)?;
-    let crop = sample_member(
-        baseline_archive,
-        HYDE_600_MEMBERS[0],
-        &coordinates,
-        samples_per_axis,
-    )?;
-    let grazing = sample_member(
-        baseline_archive,
-        HYDE_600_MEMBERS[1],
-        &coordinates,
-        samples_per_axis,
-    )?;
-    let population = sample_member(
-        baseline_archive,
-        HYDE_600_MEMBERS[2],
-        &coordinates,
-        samples_per_axis,
-    )?;
-    let land = sample_member(
-        supplementary_archive,
-        HYDE_600_MEMBERS[3],
-        &coordinates,
-        samples_per_axis,
-    )?;
-    let max_land_area = sample_member(
-        supplementary_archive,
-        HYDE_600_MEMBERS[4],
-        &coordinates,
-        samples_per_axis,
-    )?;
-    let values = crop
-        .into_iter()
-        .zip(grazing)
-        .zip(population)
-        .zip(land)
-        .zip(max_land_area)
-        .map(|((((crop, grazing), population), land), max_land_area)| {
-            land_use_value(crop, grazing, population, land, max_land_area)
-        })
-        .collect::<Vec<_>>();
-    pyramid(samples_per_axis, values)
-}
-
-fn projected_coordinates(
-    request: MapRequest,
-    samples_per_axis: u16,
-) -> Result<Vec<(f64, f64)>, GeodataError> {
-    let estimate = request
-        .estimate()
-        .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
-    let definition = crate::request_projection(request)?;
-    let mut target =
-        SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
-    let mut source = SpatialRef::from_epsg(4326).map_err(|_| GeodataError::Projection)?;
-    target.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
-    source.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
-    let transform = CoordTransform::new(&target, &source).map_err(|_| GeodataError::Projection)?;
-    let side = estimate.effective_side_meters as f64;
-    let spacing = side / f64::from(samples_per_axis);
-    let mut east = Vec::with_capacity(usize::from(samples_per_axis).pow(2));
-    let mut north = Vec::with_capacity(east.capacity());
-    for y in 0..samples_per_axis {
-        for x in 0..samples_per_axis {
-            east.push(-side / 2.0 + (f64::from(x) + 0.5) * spacing);
-            north.push(side / 2.0 - (f64::from(y) + 0.5) * spacing);
-        }
-    }
-    transform
-        .transform_coords(&mut east, &mut north, &mut [])
-        .map_err(|_| GeodataError::Coordinate)?;
-    Ok(east.into_iter().zip(north).collect())
-}
-
-fn sample_member(
-    archive: &Path,
-    member: &str,
-    coordinates: &[(f64, f64)],
-    samples_per_axis: u16,
-) -> Result<Vec<Option<f64>>, GeodataError> {
-    let path = extract_member(archive, member)?;
-    let dataset = Dataset::open(path)?;
-    let (width, height) = dataset.raster_size();
-    let inverse = dataset.geo_transform()?.invert()?;
-    let band = dataset.rasterband(1)?;
-    let nodata = band.no_data_value();
-    let values = coordinates
-        .iter()
-        .map(|&(longitude, latitude)| {
-            let (pixel, line) = inverse.apply(longitude, latitude);
-            let pixel = pixel.floor() as isize;
-            let line = line.floor() as isize;
-            if pixel < 0 || line < 0 || pixel >= width as isize || line >= height as isize {
-                return Ok(None);
-            }
-            let value = band
-                .read_as::<f64>(
-                    (pixel, line),
-                    (1, 1),
-                    (1, 1),
-                    Some(ResampleAlg::NearestNeighbour),
-                )?
-                .data()[0];
-            Ok(
-                (value.is_finite() && !nodata.is_some_and(|missing| value == missing))
-                    .then_some(value),
-            )
-        })
-        .collect::<Result<Vec<_>, gdal::errors::GdalError>>()?;
-    (values.len() == usize::from(samples_per_axis).pow(2))
-        .then_some(values)
-        .ok_or(GeodataError::Preparation(
-            "historical grid shape is invalid",
-        ))
 }
 
 fn extract_member(archive: &Path, member: &str) -> Result<PathBuf, GeodataError> {
@@ -289,74 +143,6 @@ fn extract_member(archive: &Path, member: &str) -> Result<PathBuf, GeodataError>
     Ok(destination)
 }
 
-fn land_use_value(
-    crop: Option<f64>,
-    grazing: Option<f64>,
-    population: Option<f64>,
-    land: Option<f64>,
-    max_land_area: Option<f64>,
-) -> LandUseValue {
-    let (Some(land), Some(max_land_area)) = (land, max_land_area) else {
-        return LandUseValue {
-            crop_percent: 0,
-            grazing_percent: 0,
-            population_pressure_per_square_kilometer: 0,
-        };
-    };
-    if land <= 0.0 || max_land_area <= 0.0 {
-        return LandUseValue {
-            crop_percent: 0,
-            grazing_percent: 0,
-            population_pressure_per_square_kilometer: 0,
-        };
-    }
-    let crop_percent = fraction_percent(crop.unwrap_or(0.0), max_land_area);
-    let grazing_percent =
-        fraction_percent(grazing.unwrap_or(0.0), max_land_area).min(100 - crop_percent);
-    LandUseValue {
-        crop_percent,
-        grazing_percent,
-        population_pressure_per_square_kilometer: (population.unwrap_or(0.0) / max_land_area)
-            .round()
-            .clamp(0.0, f64::from(u16::MAX))
-            as u16,
-    }
-}
-
-fn fraction_percent(value: f64, land_area: f64) -> u8 {
-    if value <= 0.0 || land_area <= 0.0 {
-        return 0;
-    }
-    (value / land_area * 100.0).round().clamp(0.0, 100.0) as u8
-}
-
-fn pyramid(
-    samples_per_axis: u16,
-    values: Vec<LandUseValue>,
-) -> Result<PreparedHistoricalLandUse, GeodataError> {
-    let mut pages = Vec::new();
-    let mut levels = Vec::new();
-    let mut axis = samples_per_axis;
-    let mut values = values;
-    loop {
-        let level_pages = pages_for(levels.len() as u8, axis, &values)?;
-        levels.push(PyramidLevel {
-            samples_per_axis: axis,
-            ordered_page_root: ordered_land_use_page_root(&level_pages)?,
-        });
-        pages.extend(level_pages);
-        if axis == 1 {
-            break;
-        }
-        values = reduce(axis, &values)?;
-        axis = axis.div_ceil(2);
-    }
-    Ok(PreparedHistoricalLandUse {
-        field: FieldPyramid { levels },
-        pages,
-    })
-}
-
 fn pages_for(
     level: u8,
     axis: u16,
@@ -401,65 +187,9 @@ fn pages_for(
     Ok(pages)
 }
 
-fn reduce(axis: u16, values: &[LandUseValue]) -> Result<Vec<LandUseValue>, GeodataError> {
-    if values.len() != usize::from(axis).pow(2) {
-        return Err(GeodataError::Preparation(
-            "historical grid shape is invalid",
-        ));
-    }
-    let next_axis = axis.div_ceil(2);
-    let mut reduced = Vec::with_capacity(usize::from(next_axis).pow(2));
-    for y in 0..next_axis {
-        for x in 0..next_axis {
-            let mut crop = 0_u16;
-            let mut grazing = 0_u16;
-            let mut population = 0_u32;
-            let mut count = 0_u16;
-            for source_y in y * 2..((y + 1) * 2).min(axis) {
-                for source_x in x * 2..((x + 1) * 2).min(axis) {
-                    let value =
-                        values[usize::from(source_y) * usize::from(axis) + usize::from(source_x)];
-                    crop += u16::from(value.crop_percent);
-                    grazing += u16::from(value.grazing_percent);
-                    population += u32::from(value.population_pressure_per_square_kilometer);
-                    count += 1;
-                }
-            }
-            let crop_percent = (crop / count) as u8;
-            let grazing_percent = ((grazing / count) as u8).min(100 - crop_percent);
-            reduced.push(LandUseValue {
-                crop_percent,
-                grazing_percent,
-                population_pressure_per_square_kilometer: (population / u32::from(count)) as u16,
-            });
-        }
-    }
-    Ok(reduced)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn land_use_fractions_use_valid_land_and_never_double_count_grazing() {
-        assert_eq!(
-            land_use_value(Some(8.0), Some(9.0), Some(50.0), Some(1.0), Some(10.0)),
-            LandUseValue {
-                crop_percent: 80,
-                grazing_percent: 20,
-                population_pressure_per_square_kilometer: 5,
-            }
-        );
-        assert_eq!(
-            land_use_value(Some(8.0), Some(9.0), Some(50.0), Some(0.0), Some(10.0)),
-            LandUseValue {
-                crop_percent: 0,
-                grazing_percent: 0,
-                population_pressure_per_square_kilometer: 0,
-            }
-        );
-    }
 
     #[test]
     fn archive_members_are_an_explicit_safe_allowlist() {

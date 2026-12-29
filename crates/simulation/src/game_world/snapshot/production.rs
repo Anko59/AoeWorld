@@ -1,6 +1,6 @@
 use super::{BuildingRecord, GameWorld, WorldSnapshot};
 use crate::game_world::parallel::par_map_each;
-use crate::{BuildingKind, ConstructionState, ProductionKind, VILLAGE_RULES, trainable_units};
+use crate::{BuildingKind, ConstructionState, ProductionKind, VILLAGE_RULES};
 use aoe_core::REFERENCE_HZ;
 use std::collections::BTreeSet;
 
@@ -71,25 +71,17 @@ impl WorldSnapshot {
         let mut technologies = 0;
         queue.iter().enumerate().all(|(index, entry)| {
             let valid_kind = match entry.kind {
-                ProductionKind::Unit(kind) if kind.is_imported() => profile
-                    .and_then(|rules| rules.imported_unit(kind))
-                    .is_some_and(|row| {
-                        row.training_sites
-                            .iter()
-                            .any(|site| site.building == building.kind)
-                    }),
-                ProductionKind::Unit(kind) => trainable_units(building.kind).contains(&kind),
+                ProductionKind::Unit(kind) => crate::civilisation::Catalogue(profile)
+                    .unit(kind)
+                    .and_then(|row| row.site(building.kind))
+                    .is_some(),
                 ProductionKind::Technology(tech) => {
                     let unique = technologies & tech.bit() == 0;
                     technologies |= tech.bit();
-                    let site = if tech.is_imported() {
-                        profile
-                            .and_then(|r| r.imported_research(tech))
-                            .map(|row| row.site)
-                    } else {
-                        Some(tech.rules().building)
-                    };
-                    unique && site == Some(building.kind)
+                    unique
+                        && crate::civilisation::Catalogue(profile)
+                            .technology(tech)
+                            .is_some_and(|row| row.building == building.kind)
                 }
             };
             let ordered = entry.id > previous && entry.id <= building.last_production_id;

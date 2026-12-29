@@ -3,6 +3,7 @@
 //! When a worker is free, the seat folds in its queued messages, thinks, and
 //! submits through the socket dispatch. The game takes the ready orders at
 //! ordinary intake, and warm-ups delay their orders the same way as for sockets.
+mod pool;
 mod probe;
 mod program;
 mod winner;
@@ -13,9 +14,10 @@ use aoe_core::{PlayerId, TileCoord};
 use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 use aoe_sdk::rules::Civilisation;
 use aoe_sdk::{Event, Mirror, Observation, Order, TerrainObservation, ViewPolicy};
+use pool::pool;
 pub(in crate::gameplay_match) use probe::Probe;
 pub use program::{SeatProgram, SeatReport};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tokio::{
     sync::{RwLock, mpsc, oneshot},
@@ -60,6 +62,8 @@ pub(super) struct Seat {
     brain: Brain,
     /// A tournament winner's player, which then decides instead of `brain`.
     winner: Option<winner::Winner>,
+    introductions: winner::Introductions,
+    optional: bool,
     next_sequence: u64,
     last_decision: Option<u64>,
     chunks: Vec<(Chunk, ChunkLoad)>,
@@ -151,6 +155,8 @@ impl Seat {
             period,
             brain: Brain::new(config),
             winner: None,
+            introductions: winner::Introductions::default(),
+            optional: false,
             next_sequence: 1,
             last_decision: None,
             last_command_tick: 0,
@@ -330,21 +336,6 @@ pub(super) struct Round {
     pub(super) wanted: Vec<terrain_cache::Key>,
 }
 
-/// A single pool for live brains and mirror work, separate from the simulation
-/// and fan-out. Leave most cores to the game and cap thread count on big hosts.
-fn pool() -> Result<&'static rayon::ThreadPool, &'static rayon::ThreadPoolBuildError> {
-    static POOL: OnceLock<Result<rayon::ThreadPool, rayon::ThreadPoolBuildError>> = OnceLock::new();
-    POOL.get_or_init(|| {
-        let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        rayon::ThreadPoolBuilder::new()
-            .num_threads((cores / 4).clamp(1, 8))
-            .thread_name(|index| format!("aoe-ai-{index}"))
-            .panic_handler(|_| tracing::error!("live Rust AI worker panicked"))
-            .build()
-    })
-    .as_ref()
-}
-
 #[derive(Clone)]
 struct Live {
     active: Weak<RwLock<GameplayService>>,
@@ -432,6 +423,11 @@ async fn run(
         let Some(game) = live.game().await else {
             break;
         };
+        if seat.take_over(&game, false).await {
+            let period = Duration::from_secs_f64(1.0 / seat.brain.config.decision_hz);
+            timer = tokio::time::interval_at(Instant::now() + period, period);
+            timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        }
         if !seat.receiver.is_closed() {
             seat.fetch(&live.chunks, &game, round.wanted);
             dispatch(&game, seat.session, round.messages).await;

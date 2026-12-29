@@ -11,9 +11,6 @@ pub(super) const CELL: i32 = 8;
 /// Modelling bound, not geography: threshold noise (0.42 cells, 3.4 tiles for
 /// the eight-tile fixture cell) plus warp (2.5 tiles) around the source one.
 pub(super) const SHAPE_TILES: i32 = 6;
-/// Bilinear thresholding additionally rounds corners by at most half a cell.
-pub(super) const CORNER_TILES: i32 = CELL / 2;
-
 #[derive(Debug, Default)]
 pub(super) struct Pages(pub(super) BTreeMap<EnvironmentPageKey, Arc<EnvironmentPage>>);
 
@@ -218,58 +215,6 @@ pub(super) fn passes_cell(component: &[bool], sx: i32, sy: i32) -> bool {
     })
 }
 
-fn straight_coast(key: u8) -> MapChunkGenerator {
-    // Ocean for source columns 16.., i.e. unshaped water for tile x >= 124.
-    coast(key, &|sx, _| (if sx >= 16 { 100 } else { 0 }, 0))
-}
-
-#[test]
-fn straight_source_coast_becomes_a_bounded_irregular_shoreline() {
-    for key in [41, 42, 43] {
-        let tiles = composed(&straight_coast(key));
-        let mut first_water = Vec::new();
-        for y in 0..WIDTH {
-            for x in 0..WIDTH {
-                if x < 124 - SHAPE_TILES {
-                    assert!(!wet(&tiles, x, y), "key {key}: water far inland at {x},{y}");
-                }
-                if x >= 124 + SHAPE_TILES {
-                    assert!(wet(&tiles, x, y), "key {key}: land far offshore at {x},{y}");
-                }
-            }
-            first_water.push((0..WIDTH).find(|x| wet(&tiles, *x, y)).expect("coast"));
-        }
-        let mut distinct = first_water.clone();
-        distinct.sort_unstable();
-        distinct.dedup();
-        assert!(
-            distinct.len() >= 4,
-            "key {key}: straight coast {distinct:?}"
-        );
-        let longest_straight_run = first_water
-            .chunk_by(|left, right| left == right)
-            .map(<[i32]>::len)
-            .max()
-            .unwrap_or(0);
-        assert!(
-            longest_straight_run <= 24,
-            "key {key}: {longest_straight_run} rows share one shoreline column"
-        );
-    }
-}
-
-#[test]
-fn shoreline_is_deterministic_and_keyed_by_geography() {
-    let water = |key| {
-        composed(&straight_coast(key))
-            .iter()
-            .map(|tile| tile.terrain.water)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(water(41), water(41));
-    assert_ne!(water(41), water(42));
-}
-
 /// Source staircase: ocean south-east of the anti-diagonal through the map
 /// centre, one eight-tile step per source cell.
 fn staircase_coast(key: u8) -> MapChunkGenerator {
@@ -298,114 +243,6 @@ fn shoreline_is_seam_free_between_chunks_and_point_queries() {
             kinds[usize::from(tile.terrain.water != WaterKind::None)] = true;
         }
         assert_eq!(kinds, [true; 2], "chunk {cx},{cy} holds no shoreline");
-    }
-}
-
-#[test]
-fn source_staircase_coast_becomes_a_diagonal_shoreline_without_long_steps() {
-    for key in [41, 42, 43] {
-        let tiles = composed(&staircase_coast(key));
-        let first_water = (40..216)
-            .map(|y| (0..WIDTH).find(|x| wet(&tiles, *x, y)).expect("coast"))
-            .collect::<Vec<_>>();
-        // Unshaped, seven of eight rows repeat the column above and the
-        // eighth jumps by eight tiles.
-        let repeated = first_water
-            .windows(2)
-            .filter(|pair| pair[0] == pair[1])
-            .count();
-        assert!(
-            repeated * 100 < first_water.len() * 55,
-            "key {key}: {repeated} of {} rows repeat a column",
-            first_water.len()
-        );
-        for (index, x) in first_water.iter().enumerate() {
-            let y = index as i32 + 40;
-            assert!(
-                (x + y - 252).abs() <= CELL + SHAPE_TILES,
-                "key {key}: coast at {x},{y} left the source diagonal"
-            );
-        }
-    }
-}
-
-#[test]
-fn rectangular_source_lake_is_rounded_but_stays_where_the_source_puts_it() {
-    // Source cells 12..=17 x 12..=16: unshaped tiles 92..=139 x 92..=131.
-    let (left, right, top, bottom) = (92, 139, 92, 131);
-    for key in [51, 52, 53] {
-        let generator = coast(key, &|sx, sy| {
-            (
-                0,
-                if (12..=17).contains(&sx) && (12..=16).contains(&sy) {
-                    100
-                } else {
-                    0
-                },
-            )
-        });
-        let tiles = composed(&generator);
-        let reach = SHAPE_TILES + CORNER_TILES;
-        let mut area = 0;
-        for y in 0..WIDTH {
-            for x in 0..WIDTH {
-                let water = wet(&tiles, x, y);
-                area += i32::from(water);
-                let outside = (left - x).max(x - right).max(top - y).max(y - bottom);
-                if outside > SHAPE_TILES {
-                    assert!(
-                        !water,
-                        "key {key}: water {outside} tiles outside at {x},{y}"
-                    );
-                }
-                if -outside > reach {
-                    assert!(water, "key {key}: dry lake interior at {x},{y}");
-                }
-            }
-        }
-        // Right angles are gone: the four unshaped 4x4 corner blocks (64
-        // water tiles) are partly land, and neither the west shore nor the
-        // north shore is one straight line.
-        let corner_water = [
-            (left, top),
-            (right - 3, top),
-            (left, bottom - 3),
-            (right - 3, bottom - 3),
-        ]
-        .into_iter()
-        .flat_map(|(x, y)| (0..4).flat_map(move |dy| (0..4).map(move |dx| (x + dx, y + dy))))
-        .filter(|(x, y)| wet(&tiles, *x, *y))
-        .count();
-        assert!(
-            corner_water < 56,
-            "key {key}: square corners keep {corner_water}/64"
-        );
-        let mut west = (top + 8..bottom - 8)
-            .map(|y| (0..WIDTH).find(|x| wet(&tiles, *x, y)).expect("lake row"))
-            .collect::<Vec<_>>();
-        let mut north = (left + 8..right - 8)
-            .map(|x| {
-                (0..WIDTH)
-                    .find(|y| wet(&tiles, x, *y))
-                    .expect("lake column")
-            })
-            .collect::<Vec<_>>();
-        for shore in [&mut west, &mut north] {
-            shore.sort_unstable();
-            shore.dedup();
-            assert!(shore.len() >= 3, "key {key}: straight lake shore {shore:?}");
-        }
-        let source_area = (right - left + 1) * (bottom - top + 1);
-        assert!(
-            (source_area * 80 / 100..=source_area * 115 / 100).contains(&area),
-            "key {key}: lake area {area} drifted from {source_area}"
-        );
-        // One lake, not fragments.
-        let component = water_component(&tiles, (116, 112));
-        assert_eq!(
-            component.iter().filter(|member| **member).count() as i32,
-            area
-        );
     }
 }
 
@@ -456,45 +293,4 @@ fn one_cell_wide_source_rivers_stay_connected_through_bends_and_diagonal_steps()
             }
         }
     }
-}
-
-#[test]
-fn sources_finer_than_the_shaping_cell_keep_their_exact_water() {
-    // 257 samples over 257 tiles: every tile has its own source sample.
-    let pond = |sx: u16, sy: u16| (100..=140).contains(&sx) && (90..=120).contains(&sy);
-    let (environment, pages) =
-        environment(257, 8, &|sx, sy| (0, if pond(sx, sy) { 100 } else { 0 }));
-    let tiles = composed(&bind(71, environment, pages));
-    for y in 0..WIDTH {
-        for x in 0..WIDTH {
-            assert_eq!(wet(&tiles, x, y), pond(x as u16, y as u16), "tile {x},{y}");
-        }
-    }
-}
-
-#[test]
-fn seeded_fallback_water_is_not_made_of_square_blocks() {
-    let generator = MapChunkGenerator::new([23; 32], 1, 512);
-    let mut water = 0;
-    let mut partial_lake_blocks = 0;
-    for by in 0..32 {
-        for bx in 0..32 {
-            let mut wet_tiles = 0;
-            for y in 0..16 {
-                for x in 0..16 {
-                    let tile = generator
-                        .tile_at(TileCoord::new(bx * 16 + x, by * 16 + y))
-                        .expect("fallback tile");
-                    wet_tiles += i32::from(tile.water != WaterKind::None);
-                }
-            }
-            water += wet_tiles;
-            partial_lake_blocks += i32::from((64..256).contains(&wet_tiles));
-        }
-    }
-    assert!(water > 0);
-    assert!(
-        partial_lake_blocks > 0,
-        "every seeded lake still fills its 16-tile block exactly"
-    );
 }

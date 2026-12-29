@@ -87,6 +87,31 @@ impl ChunkPresence {
         remove(&mut self.chunks, &mut self.totals, chunk, player);
     }
 
+    /// The army did not move. Pass only its share of each bucket.
+    pub(crate) fn transfer(&mut self, chunk: ChunkCoord, from: PlayerId, to: PlayerId, n: u32) {
+        let Some(players) = self.chunks.get_mut(&key(chunk)) else {
+            return;
+        };
+        let Some(at) = players.iter().position(|(p, _)| *p == from) else {
+            return;
+        };
+        players[at].1 -= n;
+        if players[at].1 == 0 {
+            players.swap_remove(at);
+        }
+        if let Some((_, count)) = players.iter_mut().find(|(p, _)| *p == to) {
+            *count += n;
+        } else {
+            players.push((to, n));
+        }
+        self.totals[usize::from(from.0)] -= n;
+        let seat = usize::from(to.0);
+        if self.totals.len() <= seat {
+            self.totals.resize(seat + 1, 0);
+        }
+        self.totals[seat] += n;
+    }
+
     pub(crate) fn add_tile(&mut self, tile: TileCoord, player: PlayerId) {
         add(&mut self.chunks, &mut self.totals, tile_chunk(tile), player);
     }

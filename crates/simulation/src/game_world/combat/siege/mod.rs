@@ -9,7 +9,8 @@ use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileRect, WorldPosit
 #[cfg(test)]
 mod tests;
 mod timing;
-pub use timing::native_attack_windup_millis;
+pub(crate) use timing::swing;
+pub use timing::{HUNTER_WINDUP_MILLIS, native_attack_windup_millis};
 
 /// DAT transform work (50) and work rate (4.5/s) of units 42 and 331.
 pub const TREBUCHET_TRANSFORM_WORK: u32 = 50;

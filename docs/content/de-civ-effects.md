@@ -21,6 +21,45 @@ and on a production building it is queue throughput. A runtime may handle
 one of those and ignore the other. Unit upgrades may also have an alternate
 training copy or target an actor that lacks a runtime binding.
 
+## What the import leaves out
+
+`make assets-de-civilisations` ends with a list of every bonus and technology
+effect that no rule took up, with its civilisation, and of the hidden bonuses
+that wait for an event the importer does not know. It finds them by compiling
+the rules once more without each command: if nothing changes, the command was
+lost. A command that reaches only some of its targets is not found this way,
+and the technologies built into the game are not looked at.
+
+Each kind of lost effect has its reason in
+`crates/server/src/civilisations/imported/dropped/known.rs`. A test fails on a
+kind without a reason and on an entry that has been repaired. With the private
+data installed, `every_effect_the_real_catalogue_loses_has_a_reason` asks the
+same of the real civilisations.
+
+Of what the import prints, only the last lines, which begin with "Not on the
+reasoned list", may leave the machine: the others name private game data.
+
+## Bonuses projected from the effect inventory
+
+Starting resource adjustments follow command order, including direct grants
+and changes to the four starting balances. Food jobs use the assigned yield
+and subsequent multipliers. Carry changes start from the job's own capacity,
+apply once across paired worker records and precede research upgrades.
+
+Team sight reaches bound units and buildings across the era, including
+actors that only an ally can produce. The deployed form uses its own combat
+record. Shared range follows the same alliance changes as attack and armour.
+
+Fortification research can change sight, range, primary piercing attack and
+reload time. Sight updates when research completes. Each new volley reads
+the current weapon, so a change does not shorten a cooldown already underway.
+A card can still have other missing effects, including extra damage classes,
+special projectiles or auras. Hidden bonuses without a resolved event remain
+on the import report and are not granted early.
+
+The affected scale rows are `economy.delivered_total`, `fights.hits` and
+`size.technologies_researched`.
+
 ## Mechanics to check
 
 | Mechanic | DAT evidence | Runtime gap |
@@ -200,7 +239,16 @@ completed when its timer changes.
 
 The scale rows are `size.units_produced` and
 `size.technologies_researched`. Team-scoped changes from a unique technology
-and building replacement remain in the inventory.
+remain in the inventory.
+
+### Building replacements
+
+Building upgrades in the tree use the same site before and after research.
+The Malay Dock gains the Harbor weapon and sight with Thalassocracy, including
+Docks already training ships. Fortified Wall uses the installed wall baseline
+once while keeping its connections. Construction offers the original site,
+and the card follows its current rank. The scale rows are
+`size.technologies_researched` and `size.buildings_produced`.
 
 ## Native research prices
 

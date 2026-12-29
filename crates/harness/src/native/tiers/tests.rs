@@ -1,144 +1,74 @@
 use super::*;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
-/// Every listed name resolves, as a module path, to a real `#[test]` function
-/// in some workspace crate, so a rename or deletion cannot silently drop a test
-/// from both runs. The path is checked, not just the function name: a member
-/// whose module moved is as broken as one that was renamed.
+/// A filter must select one test in a crate built by that tier. Read each
+/// source once, including crates outside the tier to catch duplicate names.
 #[test]
-fn every_tier_member_names_a_test_function_at_its_module_path() {
+fn every_tier_member_has_one_owner_in_its_build() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for name in SOURCE_QUALIFICATION {
-        let (module, function) = name.rsplit_once("::").unwrap();
-        let mut tried = Vec::new();
-        let found = fs::read_dir(&crates).unwrap().flatten().any(|entry| {
-            let base = entry.path().join("src").join(module.replace("::", "/"));
-            for file in [base.with_extension("rs"), base.join("mod.rs")] {
-                if let Ok(source) = fs::read_to_string(&file) {
-                    tried.push(file.clone());
-                    if source.contains(&format!("fn {function}(")) {
-                        return true;
-                    }
+    let mut tests = Vec::new();
+    for entry in fs::read_dir(&crates).unwrap() {
+        collect_tests(&entry.unwrap().path().join("src"), &mut tests);
+    }
+    for (names, packages) in [
+        (SOURCE_QUALIFICATION, SOURCE_QUALIFICATION_PACKAGES),
+        (EXHAUSTIVE, EXHAUSTIVE_PACKAGES),
+    ] {
+        for name in names {
+            let (module, function) = name.rsplit_once("::").unwrap();
+            let module = PathBuf::from(module.replace("::", "/"));
+            let files = [module.with_extension("rs"), module.join("mod.rs")];
+            let mut owners = tests.iter().filter_map(|(path, found)| {
+                if found != function {
+                    return None;
                 }
-            }
-            false
-        });
-        assert!(
-            found,
-            "{name}: no `fn {function}` at that module path; read {tried:?}"
-        );
-    }
-}
-
-/// Every source-qualification member lives in one of the packages the tier
-/// builds (`aoe-server` and `aoe-simulation` today), so the scoped run cannot
-/// leave one out.
-#[test]
-fn every_source_qualification_member_is_in_a_package_the_tier_builds() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let functions: Vec<String> = SOURCE_QUALIFICATION_PACKAGES
-        .iter()
-        .flat_map(|package| {
-            let directory = package
-                .strip_prefix("aoe-")
-                .expect("workspace package name");
-            test_functions_in(&crates.join(directory))
-        })
-        .collect();
-    for name in SOURCE_QUALIFICATION {
-        let function = name.rsplit_once("::").unwrap().1;
-        assert!(
-            functions.iter().any(|f| f == function),
-            "{name} lives outside {SOURCE_QUALIFICATION_PACKAGES:?}"
-        );
-    }
-}
-
-/// Every `#[test]` function under one crate directory's sources, by name.
-fn test_functions_in(directory: &Path) -> Vec<String> {
-    let mut found = Vec::new();
-    collect_test_functions(&directory.join("src"), &mut found);
-    found
-}
-
-/// Every exhaustive member lives in one of the packages the tier builds, so the
-/// scoped run cannot leave one out.
-#[test]
-fn every_exhaustive_member_is_in_a_package_the_tier_builds() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let functions: Vec<String> = EXHAUSTIVE_PACKAGES
-        .iter()
-        .flat_map(|package| {
-            let directory = package
-                .strip_prefix("aoe-")
-                .expect("workspace package name");
-            test_functions_in(&crates.join(directory))
-        })
-        .collect();
-    for name in EXHAUSTIVE {
-        let function = name.rsplit_once("::").unwrap().1;
-        assert_eq!(
-            functions.iter().filter(|f| *f == function).count(),
-            1,
-            "{name}: expected `#[test] fn {function}` in one of {EXHAUSTIVE_PACKAGES:?}"
-        );
-    }
-}
-
-/// Every `#[test]` function of the workspace crates' sources, by name.
-fn workspace_test_functions() -> Vec<String> {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut found = Vec::new();
-    for entry in fs::read_dir(crates).unwrap().flatten() {
-        collect_test_functions(&entry.path().join("src"), &mut found);
-    }
-    found
-}
-
-fn collect_test_functions(dir: &Path, found: &mut Vec<String>) {
-    {
-        for entry in fs::read_dir(dir).unwrap().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                collect_test_functions(&path, found);
-            } else if path.extension().is_some_and(|ext| ext == "rs") {
-                let source = fs::read_to_string(&path).unwrap();
-                let lines: Vec<&str> = source.lines().map(str::trim).collect();
-                for (index, line) in lines.iter().enumerate() {
-                    let Some(rest) = line
-                        .strip_prefix("fn ")
-                        .or_else(|| line.strip_prefix("async fn "))
-                    else {
-                        continue;
-                    };
-                    let preceding = lines[..index]
-                        .iter()
-                        .rev()
-                        .take_while(|l| l.starts_with("#[") || l.starts_with("///"));
-                    if preceding
-                        .into_iter()
-                        .any(|l| *l == "#[test]" || l.starts_with("#[tokio::test"))
-                    {
-                        found.push(rest.split('(').next().unwrap().to_owned());
-                    }
-                }
-            }
+                let mut relative = path.strip_prefix(&crates).unwrap().iter();
+                let owner = relative.next().unwrap();
+                // Exhaustive fixtures use #[path] aliases, so their function
+                // names must be unique across the workspace.
+                let source = relative.as_path().strip_prefix("src").unwrap();
+                (names == EXHAUSTIVE || files.iter().any(|file| file == source)).then_some(owner)
+            });
+            let owner = owners.next().unwrap_or_else(|| panic!("missing {name}"));
+            assert!(owners.next().is_none(), "multiple owners of {name}");
+            assert!(
+                packages
+                    .iter()
+                    .any(|p| owner == p.strip_prefix("aoe-").unwrap()),
+                "{name} in {owner:?} is outside {packages:?}"
+            );
         }
     }
 }
 
-/// Every exhaustive member is a real `#[test]` function in some crate, so a
-/// rename or deletion cannot silently drop a test from both runs.
-#[test]
-fn every_exhaustive_member_names_a_test_function_in_the_workspace() {
-    let functions = workspace_test_functions();
-    for name in EXHAUSTIVE {
-        let function = name.rsplit_once("::").unwrap().1;
-        assert_eq!(
-            functions.iter().filter(|f| *f == function).count(),
-            1,
-            "{name}: expected exactly one `#[test] fn {function}` in the workspace"
-        );
+fn collect_tests(dir: &Path, tests: &mut Vec<(PathBuf, String)>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect_tests(&path, tests);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            let source = fs::read_to_string(&path).unwrap();
+            let mut marked = false;
+            for line in source.lines().map(str::trim) {
+                if line.starts_with("#[") || line.starts_with("///") {
+                    marked |= line == "#[test]" || line.starts_with("#[tokio::test");
+                    continue;
+                }
+                if marked
+                    && let Some(rest) = line
+                        .strip_prefix("async ")
+                        .unwrap_or(line)
+                        .strip_prefix("fn ")
+                    && let Some((function, _)) = rest.split_once('(')
+                {
+                    tests.push((path.clone(), function.to_owned()));
+                }
+                marked = false;
+            }
+        }
     }
 }
 
@@ -182,28 +112,6 @@ fn coverage_runs_what_test_unit_runs_minus_benchmark_and_timing_tests() {
         coverage.contains("test(/::benchmark::/)") && coverage.contains("test(/::performance::/)")
     );
     assert!(coverage.starts_with("not ("), "{coverage}");
-}
-
-/// `test(=name)` matches by name in every crate: each member must be one test, in one
-/// crate, so a same-named test elsewhere cannot join the tier or leave it unrun.
-#[test]
-fn every_source_qualification_member_is_one_test_in_one_crate() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for name in SOURCE_QUALIFICATION {
-        let (module, function) = name.rsplit_once("::").unwrap();
-        let owners = fs::read_dir(&crates)
-            .unwrap()
-            .flatten()
-            .filter(|entry| {
-                let base = entry.path().join("src").join(module.replace("::", "/"));
-                [base.with_extension("rs"), base.join("mod.rs")]
-                    .iter()
-                    .filter_map(|file| fs::read_to_string(file).ok())
-                    .any(|source| source.matches(&format!("fn {function}(")).count() == 1)
-            })
-            .count();
-        assert_eq!(owners, 1, "{name}");
-    }
 }
 
 /// The two slowest unit-job tests leave pull requests for the tier (#1209): they took 511-516 s

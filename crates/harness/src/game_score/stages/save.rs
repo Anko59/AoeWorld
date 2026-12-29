@@ -56,6 +56,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
     let (tick, list) =
         runtime.block_on(service.inspect_scale_world(|world| (world.tick().0, world.stage_list())));
     let stored = Stored {
+        ai_game: false,
         place: options.place,
         package_hash,
         commit: super::super::revision(),

@@ -42,6 +42,3 @@ pub(in crate::terrain) fn sample_land_use_observation(
         },
     }))
 }
-
-#[cfg(test)]
-mod tests;

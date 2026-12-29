@@ -135,7 +135,7 @@ including `-dirty` when present; the proof also compares the served WASM bytes
 with this checkout. For example, replace the revision below with that build:
 
 ```json
-{"url":"http://127.0.0.1:18089/","x":498,"y":3005,"revision":"<exact /health build>","fog":false}
+{"url":"<game origin>","x":498,"y":3005,"revision":"<exact /health build>","fog":false}
 ```
 
 It requires all five completed building

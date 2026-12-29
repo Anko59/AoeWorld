@@ -53,6 +53,8 @@ struct Ends {
     from: (f64, f64),
     size: (f64, f64),
     #[serde(default)]
+    ground: String,
+    #[serde(default)]
     watched: Vec<Man>,
     #[serde(default)]
     unwatched: Vec<Man>,
@@ -69,10 +71,16 @@ struct Run {
 
 #[derive(Deserialize)]
 struct Played {
+    #[serde(default)]
+    starts: u64,
     id: String,
     name: String,
     #[serde(default)]
     what: String,
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    night: String,
     figures: Vec<Compared>,
     price: Option<Prices>,
     ends: Option<Ends>,
@@ -157,7 +165,15 @@ impl Ends {
                 .map(|(side, cells)| Side { side, cells })
                 .collect()
         };
+        let ground = if self.ground.len() == columns * rows
+            && self.ground.bytes().all(|c| b"gwfrs".contains(&c))
+        {
+            self.ground.clone()
+        } else {
+            String::new()
+        };
         Some(Places {
+            ground,
             columns,
             rows,
             watched: count(&self.watched),
@@ -174,6 +190,7 @@ impl Played {
         let played = ticks > 0.0 && tick_hz > 0.0;
         Scenario {
             runs: watched.len() as u64,
+            starts: self.starts,
             game_minutes: played.then(|| {
                 let minutes = ticks / watched.len() as f64 / tick_hz / 60.0;
                 (minutes * 10.0).round() / 10.0
@@ -189,6 +206,23 @@ impl Played {
             id: self.id,
             name: self.name,
             what: self.what,
+            kind: if super::activity(&self.kind).is_some() {
+                self.kind
+            } else {
+                String::new()
+            },
+            night: if self.night.len() == 10
+                && self.night.bytes().enumerate().all(|(i, b)| {
+                    if matches!(i, 4 | 7) {
+                        b == b'-'
+                    } else {
+                        b.is_ascii_digit()
+                    }
+                }) {
+                self.night
+            } else {
+                String::new()
+            },
         }
     }
 }

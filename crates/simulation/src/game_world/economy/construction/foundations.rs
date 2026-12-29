@@ -54,9 +54,22 @@ struct Node {
 pub(crate) struct Foundations {
     nodes: BTreeMap<(PlayerId, Cell), Node>,
     root: Option<Cell>,
+    /// Only the Town Centers and Outposts still being built. Do not
+    /// inspect finished lookouts or the foundations of every road segment.
+    provincial: BTreeMap<(PlayerId, EntityId), crate::BuildingKind>,
 }
 
 impl Foundations {
+    pub(in crate::game_world) fn provincial_sites(
+        &self,
+        player: PlayerId,
+        kind: crate::BuildingKind,
+    ) -> impl Iterator<Item = EntityId> + '_ {
+        self.provincial
+            .range((player, EntityId(0))..=(player, EntityId(u32::MAX)))
+            .filter_map(move |(&(_, id), &building)| (building == kind).then_some(id))
+    }
+
     /// Each unfinished site is held once, at the smallest cell that
     /// contains it. All cells start on the map and have positive size.
     /// Callers that need ID order sort the matches, not the whole index.
@@ -183,6 +196,7 @@ impl GameWorld {
         rect: TileRect,
     ) {
         if rect.valid(self.config.width_tiles, self.config.height_tiles) {
+            self.economy.foundations.provincial.remove(&(player, id));
             self.economy.foundations.remove(player, id, rect);
         }
     }
@@ -194,6 +208,17 @@ impl GameWorld {
         rect: TileRect,
     ) {
         if rect.valid(self.config.width_tiles, self.config.height_tiles) {
+            if let Some(b) = self.economy.buildings.get(&id)
+                && matches!(
+                    b.kind,
+                    crate::BuildingKind::Outpost | crate::BuildingKind::TownCenter
+                )
+            {
+                self.economy
+                    .foundations
+                    .provincial
+                    .insert((player, id), b.kind);
+            }
             self.economy
                 .foundations
                 .insert(self.config, player, id, rect);

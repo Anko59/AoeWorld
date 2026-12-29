@@ -91,7 +91,7 @@ fn a_fight_played_once_is_shown_without_a_judgement_and_with_processor_time() {
     }
     one["price"]["watched"]["instructions"] = Value::Null;
     let html = page::body(&rows(&file), &mut Sheet::default());
-    assert!(html.contains("too few runs to judge") && html.contains("In <b>0</b> of"));
+    assert!(html.contains("Too few runs to judge") && html.contains("verdict unknown"));
     assert!(html.contains("Fights of a played game"));
     assert!(html.contains("1,800 nanoseconds of processor time"));
 }
@@ -111,7 +111,11 @@ fn a_figure_some_runs_never_reach_shows_the_means_its_gap_compares() {
         .unwrap()
         .remove("lost_a");
     let html = page::body(&rows(&file), &mut Sheet::default());
-    assert!(html.contains("watched 279, unseen 253 men"));
+    assert!(
+        html.contains("<b>279</b>")
+            && html.contains("<b>253</b>")
+            && html.contains("<small>men</small>")
+    );
     assert!(html.contains("only 2 of 3 watched and 3 of 3 unseen runs have this number"));
     // The other figure has a number from every run.
     assert_eq!(html.matches("runs have this number").count(), 1);
@@ -139,16 +143,19 @@ fn scenes_stand_in_the_order_of_the_issue_and_by_size() {
 }
 
 #[test]
-fn the_row_shows_the_judged_gap_and_the_price_not_a_larger_gap_within_chance() {
+fn the_row_shows_the_judged_difference_and_the_price_stays_in_the_details() {
     let html = page::body(&day("200b5a49", 25, 10.0), &mut Sheet::default());
     let row = html.split("<summary>").nth(1).unwrap();
     let row = row.split("</summary>").next().unwrap();
     assert!(row.contains(NAME) && row.contains("Men lost, side A"));
-    assert!(row.contains("+10.0%") && row.contains("5.0%") && row.contains("16%"));
-    assert!(row.contains("differs from full play") && !row.contains("50.0%"));
-    assert!(html.contains("In <b>1</b> of <b>1</b>"));
-    assert!(html.contains("watched 2 of 3, unseen 3 of 3"));
+    assert!(row.contains("<b>40</b>") && row.contains("<b>44</b>"));
+    assert!(row.contains("A little off") && !row.contains("50.0%"));
+    assert!(row.contains("width:90.91%") && row.contains("width:100.00%"));
+    assert!(!html.contains("<circle") && !html.contains("Normal spread"));
+    assert!(html.contains("16% of watched cost"));
+    assert!(html.contains("<b>2 of 3</b>") && html.contains("<b>3 of 3</b>"));
     assert!(html.contains("Where the men stand at the end"));
+    assert!(html.contains("Bigger squares mean more units."));
     assert!(html.contains("starts with the second measurement"));
 }
 
@@ -179,4 +186,58 @@ fn names_of_a_file_are_text_on_the_page() {
     file["scenarios"][0]["ends"]["watched"][0][2] = json!("<b>A");
     let html = page::body(&rows(&file), &mut Sheet::default());
     assert!(!html.contains("<script>x") && !html.contains("<b>A"));
+}
+
+#[test]
+fn the_overview_compares_verdicts_and_zero_is_a_real_baseline() {
+    let mut stored = day("100b5a49", 24, 21.0);
+    stored.extend(day("200b5a49", 25, 10.0));
+    let render = |data: &[Row]| page::body(data, &mut Sheet::default());
+    assert!(render(&stored).contains("400 ↑"));
+    let mut current = file("300b5a49", "2026-12-26T03:00:00Z", 50.0);
+    let figure = &mut current["scenarios"][0]["figures"][0];
+    figure["gap_percent"] = Value::Null;
+    figure["watched"]["mean"] = json!(0);
+    stored.extend(rows(&current));
+    assert!(render(&stored).contains("400 ↓"));
+    assert!(render(&stored).contains("verdict wrong"));
+    current["scenarios"][0]["figures"][0]["real"] = json!(false);
+    assert!(render(&rows(&current)).contains("verdict same"));
+}
+
+#[test]
+fn the_source_night_and_ground_belong_to_the_scene_only() {
+    let mut current = file("300b5a49", "2026-12-26T03:00:00Z", 5.0);
+    let scene = &mut current["scenarios"][0];
+    scene["kind"] = json!("landing");
+    scene["night"] = json!("2026-12-24");
+    scene["ends"]["ground"] = json!("gwfrss".repeat(48));
+    let render = |file: &Value| page::body(&rows(file), &mut Sheet::default());
+    let html = render(&current);
+    assert!(html.contains("<h2>Ships</h2>") && html.contains("Night of 2026-12-24"));
+    assert_eq!(html.matches("class=\"land-w\"").count(), 96);
+    current["scenarios"][0]["ends"]["ground"] = json!("private");
+    current["scenarios"][0]["night"] = json!("/home/secret");
+    let html = render(&current);
+    assert!(!html.contains("class=\"land-w\"") && !html.contains("secret"));
+    assert!(html.contains("Measured 2026-12-26"));
+}
+
+#[test]
+fn night_cuts_show_independent_starts_in_their_own_group() {
+    for (kind, group) in [
+        ("uphill", "Fights"),
+        ("reinforced", "Fights"),
+        ("combined", "Fights"),
+        ("trade", "Ships"),
+    ] {
+        let mut current = file("300b5a49", "2026-12-26T03:00:00Z", 5.0);
+        let scene = &mut current["scenarios"][0];
+        scene["id"] = json!(kind);
+        scene["kind"] = json!(kind);
+        scene["starts"] = json!(2);
+        let html = page::body(&rows(&current), &mut Sheet::default());
+        assert!(html.contains(&format!("<h2>{group}</h2>")));
+        assert!(html.contains("2 starts"));
+    }
 }

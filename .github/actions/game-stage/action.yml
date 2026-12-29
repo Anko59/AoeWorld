@@ -13,11 +13,16 @@ runs:
     # The step that plays has the token, for the reference only; the harness removes it from the environment of the games.
     - id: score
       shell: bash
-      run: make game-score-ci GAME_SCORE_CI_ARGS="--stage $AOE_STAGE --package-directory .cache/benchmark/map --out reports/game-stages/game-stage-$AOE_STAGE"
+      run: |
+        if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/dev ]]; then
+          # Push runs coalesce. Include every merge since the previous green batch.
+          AOE_BASE_SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          export AOE_BASE_SHA
+        fi
+        make game-score-ci GAME_SCORE_CI_ARGS="--stage $AOE_STAGE --package-directory .cache/benchmark/map --out reports/game-stages/game-stage-$AOE_STAGE"
       env:
         AOE_STAGE: ${{ inputs.stage }}
         GITHUB_TOKEN: ${{ github.token }}
-        AOE_PR_NUMBER: ${{ github.event.pull_request.number }}
         AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         AOE_COUNT_STAGES: ${{ github.event_name == 'schedule' && 'early,middle,late' || '' }}
     - if: always()

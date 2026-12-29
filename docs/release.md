@@ -31,10 +31,9 @@ Local image IDs are content hashes on this Docker host; they are not published
 registry digests. Running CI workflows on `dev` and `main` finish before the
 newest pending run starts; superseded pending runs are replaced. Pull requests,
 including release PRs, still cancel superseded runs; release branch pushes do
-not trigger CI, and release branch dispatches retain cancellation. On a `dev`
-push, `dev-artifacts` waits for the same run's `required` check and `e2e-evidence`, then downloads
-`release-e2e-evidence` (the revision-bound `pass.json` that the `e2e-evidence` job
-joins from the four e2e shards) and `performance-report` (including
+not trigger CI, and release branch dispatches retain cancellation. To publish a release candidate, dispatch `ci.yml` on `dev` with
+`release=true`. After the same run's required checks pass, `dev-artifacts` downloads
+`release-e2e-evidence` (the revision-bound `pass.json`) and `performance-report` (including
 `perf-bundle`'s `bundle.json`). It reuses those reports without repeating validation;
 `release-build` still rejects stale or failing evidence and dirty performance
 reports. Coverage remains uploaded by `native-coverage`; the artifact job's
@@ -47,7 +46,7 @@ registry digests, and writes `published.json`, `bundle.tar`, and checksums.
 Pinned GitHub Actions use OIDC to attest the image digests, SBOMs, bundle,
 and published manifest. The job attaches the manifest, evidence, bundle, SBOMs,
 and checksums to a `build-<dev commit>` prerelease. It has write permissions
-only on the trusted `dev` push, after the aggregate required check passes.
+only on the trusted `dev` release dispatch, after the aggregate required check passes.
 
 Published digests, signatures, and SBOMs must be verified from the exact
 `dev-artifacts` run before they are reported as evidence. A release
@@ -70,8 +69,4 @@ checks its attestations again, and marks its `build-<SHA>` prerelease as the
 latest promoted release. It does not build or retag the images. Check the job
 on the exact `main` revision before claiming promotion. The initial bootstrap
 commit on `main` was the one-time
-exception to the intended PR flow. `make repo-policy-check`
-audits the GitHub default branch, squash-only
-merges, strict `required` check, pull-request requirement, signed commits, and
-force-push/deletion restrictions on `dev` and `main`. Pass `GITHUB_TOKEN` for
-authenticated API access when needed.
+exception to the intended PR flow.

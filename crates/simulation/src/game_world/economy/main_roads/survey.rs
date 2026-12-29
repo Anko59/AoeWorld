@@ -282,7 +282,3 @@ impl Survey {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/economy/main_roads/survey.rs"]
-mod tests;

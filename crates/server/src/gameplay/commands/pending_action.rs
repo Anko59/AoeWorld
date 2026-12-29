@@ -15,6 +15,10 @@ pub(super) enum PendingAction {
         entity_id: EntityId,
         building_id: EntityId,
     },
+    DropOff {
+        entity_id: EntityId,
+        building_id: EntityId,
+    },
     BackToWork(EntityId),
     TownBell(EntityId),
     Ungarrison {
@@ -205,5 +209,11 @@ pub(super) enum PendingAction {
         origin: aoe_core::TileCoord,
         vertical: bool,
         queued: bool,
+    },
+    Deal(aoe_core::PlayerId, aoe_core::DealAction),
+    /// Server-only spending authority. Recording it must never wake a model in replay.
+    CouncilShare {
+        occupant: EntityId,
+        percent: u8,
     },
 }

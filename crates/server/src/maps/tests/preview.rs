@@ -1,6 +1,6 @@
-use super::super::{PREVIEW_SAMPLES_PER_AXIS, preview};
+use super::super::preview;
 use super::{elevation_overview, modeled_source_package};
-use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, SourceLock};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, SourceLock};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -101,23 +101,4 @@ async fn preview_endpoint_fails_when_a_verified_source_page_is_missing_or_corrup
         let result = preview(Path(package.content_hash_hex()), State(state)).await;
         assert!(matches!(result, Err(StatusCode::NOT_FOUND)));
     }
-}
-
-#[tokio::test]
-async fn fallback_preview_endpoint_marks_samples_as_not_source_backed() {
-    let directory = tempfile::tempdir().expect("package directory");
-    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
-        .expect("fallback package");
-    crate::map_store::persist(Some(directory.path()), &package).expect("persist fallback package");
-    let state = app_state(Some(directory.path()));
-    let response = preview(Path(package.content_hash_hex()), State(state))
-        .await
-        .expect("fallback preview");
-
-    assert_eq!(response.0.samples_per_axis, PREVIEW_SAMPLES_PER_AXIS);
-    assert_eq!(
-        response.0.cells.len(),
-        usize::from(PREVIEW_SAMPLES_PER_AXIS).pow(2)
-    );
-    assert!(!response.0.source_backed);
 }

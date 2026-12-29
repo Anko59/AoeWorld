@@ -43,6 +43,9 @@ fn garrison_orders_and_occupant_views_share_ownership_and_fog_rules() {
     let own = crate::gameplay::economy::wire_building_state(&native, Some(PlayerId(0)));
     let enemy = crate::gameplay::economy::wire_building_state(&native, Some(PlayerId(1)));
     assert_eq!(own.garrison[0].id, worker);
+    let king = world.king(PlayerId(0)).unwrap().0;
+    assert_eq!(own.garrison[1].id, king);
+    assert_eq!(own.garrison[1].kind, aoe_protocol::UnitKind::King);
     assert!(own.flags.occupied());
     assert!(
         enemy.flags.occupied(),
@@ -75,6 +78,23 @@ fn garrison_orders_and_occupant_views_share_ownership_and_fog_rules() {
         CommandResult::Accepted
     );
     assert!(world.unit(worker).is_some());
+    let capital = world.building(center).unwrap();
+    assert!(
+        crate::gameplay::economy::wire_building_state(&capital, Some(PlayerId(1)))
+            .flags
+            .occupied()
+    );
+    assert_eq!(
+        apply(
+            &mut world,
+            PlayerId(0),
+            PendingAction::Ungarrison {
+                building_id: center,
+                entity_id: Some(king)
+            }
+        ),
+        CommandResult::Accepted
+    );
     let empty = world.building(center).unwrap();
     assert!(
         !crate::gameplay::economy::wire_building_state(&empty, Some(PlayerId(1)))
@@ -83,33 +103,60 @@ fn garrison_orders_and_occupant_views_share_ownership_and_fog_rules() {
     );
 }
 
-#[test]
-fn garrison_controls_apply_to_the_ordering_players_building() {
-    use aoe_core::PlayerId;
-    let (mut world, _) = aoe_simulation::GameWorld::default_with_village(Seed(7));
+#[tokio::test]
+async fn unload_selection_acknowledges_the_owned_hunter_and_skips_a_foreign_worker() {
+    use crate::gameplay::SlotSetup;
+    use aoe_core::{PlayerId, TileCoord};
+    use aoe_simulation::{BehaviourScene, GameWorld};
+
+    let (mut world, hunter) = GameWorld::behaviour_demo(Seed(7), BehaviourScene::Hunt).unwrap();
     let center = world.buildings().next().unwrap().id;
-    assert_eq!(
-        apply(&mut world, PlayerId(1), PendingAction::TownBell(center)),
-        CommandResult::RejectedNotOwner
-    );
-    assert_eq!(
-        apply(&mut world, PlayerId(0), PendingAction::TownBell(center)),
-        CommandResult::Accepted
-    );
-    for _ in 0..400 {
+    let at = WorldPosition::from_tile_center(TileCoord::new(115, 115)).unwrap();
+    let foreign = world.spawn_villager(PlayerId(1), at).unwrap();
+    for _ in 0..600 {
         world.advance();
-        if world.building(center).unwrap().garrison.len() == 3 {
+        if world.unit(hunter).unwrap().carried.is_some() {
             break;
         }
     }
-    assert_eq!(world.building(center).unwrap().garrison.len(), 3);
-    assert_eq!(
-        apply(&mut world, PlayerId(1), PendingAction::BackToWork(center)),
-        CommandResult::RejectedNotOwner
+    assert!(world.unit(hunter).unwrap().carried.is_some());
+    let service = GameplayService::from_world_slots(
+        world,
+        vec![SlotSetup {
+            player: PlayerId(0),
+            primary_unit_id: hunter,
+            human: true,
+        }],
+        None,
+        None,
     );
-    assert_eq!(
-        apply(&mut world, PlayerId(0), PendingAction::BackToWork(center)),
-        CommandResult::Accepted
-    );
-    assert!(world.building(center).unwrap().garrison.is_empty());
+    let (sender, mut receiver) = mpsc::channel(32);
+    let (session, _) = service.register(None, sender).await;
+    direct::dispatch(
+        &service,
+        session,
+        aoe_protocol::GameplayClientMessage::DropOffSelectionOrder {
+            sequence: 1,
+            entity_ids: vec![foreign, hunter],
+            building_id: center,
+        },
+    )
+    .await;
+    service.tick().await;
+    let mut replies = Vec::new();
+    while let Ok(message) = receiver.try_recv() {
+        if let GameplayServerMessage::CommandAck {
+            sequence, result, ..
+        } = message
+        {
+            replies.push((sequence, result));
+        }
+    }
+    assert_eq!(replies, [(1, CommandResult::Accepted)]);
+    let mut world = service.world.write().await;
+    for _ in 0..1500 {
+        world.advance();
+    }
+    assert!(world.unit(hunter).unwrap().carried.is_none());
+    assert_eq!(world.unit(foreign).unwrap().position, at);
 }

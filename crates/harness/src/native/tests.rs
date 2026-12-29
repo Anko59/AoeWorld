@@ -451,7 +451,7 @@ fn builds_including_the_harness_use_its_compiler_jobs() {
     use super::selection_build_jobs;
     let harness = ["aoe-core".to_owned(), "aoe-harness".to_owned()];
     assert_eq!(selection_build_jobs(&harness), super::jobs_here(true));
-    assert_eq!(super::whole_workspace_unit_jobs(), super::jobs_here(true));
+    assert_eq!(super::whole_workspace_jobs(), super::jobs_here(true));
     // The daily qualification tier builds aoe-simulation twice, as a library and as a test.
     assert!(super::tiers::SOURCE_QUALIFICATION_PACKAGES.contains(&"aoe-simulation"));
     let tier = selection_build_jobs(super::tiers::SOURCE_QUALIFICATION_PACKAGES);
@@ -466,7 +466,14 @@ fn builds_including_the_harness_use_its_compiler_jobs() {
         .lines()
         .find(|line| line.contains("llvm-cov nextest --locked --profile coverage"))
         .unwrap();
-    assert!(coverage_build.contains("$(RESOURCE_CAP) -e CARGO_BUILD_JOBS=1 "));
-    // `aoe-ai-runtime-bench` builds its guest for wasm32, which has no profiler library.
+    // The last CARGO_BUILD_JOBS wins over the one in the caps. Both values are what `build_jobs`
+    // allows a build holding aoe-harness: 12 GiB on a hosted runner, 4 GiB everywhere else.
+    assert!(coverage_build.contains("$(HOSTED_CAP) -e CARGO_BUILD_JOBS=$(COVERAGE_BUILD_JOBS) "));
+    let hosted = build_jobs(Some("4"), Some(12), true);
+    let local = build_jobs(Some("4"), Some(4), true);
+    assert!(make.contains(&format!(
+        "COVERAGE_BUILD_JOBS := $(if $(filter true,$(GITHUB_ACTIONS)),{hosted},{local})\n"
+    )));
+    // A test that builds for wasm32 cannot link the profiler library.
     assert!(coverage_build.contains(" --coverage-host-only "));
 }

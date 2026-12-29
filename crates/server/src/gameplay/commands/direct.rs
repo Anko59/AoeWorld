@@ -8,6 +8,11 @@ pub(super) async fn dispatch(
     message: GameplayClientMessage,
 ) {
     let (sequence, action) = match message {
+        GameplayClientMessage::DealOrder {
+            sequence,
+            player,
+            action,
+        } => (sequence, PendingAction::Deal(player, action)),
         GameplayClientMessage::DiplomacyOrder {
             sequence,
             player,
@@ -62,6 +67,32 @@ pub(super) async fn dispatch(
         } => (sequence, PendingAction::RaiseArmy { place, mix }),
         GameplayClientMessage::CancelArmyOrder { sequence, order } => {
             (sequence, PendingAction::CancelArmy(order))
+        }
+        GameplayClientMessage::GarrisonSelectionOrder {
+            sequence,
+            entity_ids,
+            building_id,
+        } => {
+            let each = entity_ids
+                .into_iter()
+                .map(|entity_id| PendingAction::Garrison {
+                    entity_id,
+                    building_id,
+                });
+            (sequence, PendingAction::Each(each.collect()))
+        }
+        GameplayClientMessage::DropOffSelectionOrder {
+            sequence,
+            entity_ids,
+            building_id,
+        } => {
+            let each = entity_ids
+                .into_iter()
+                .map(|entity_id| PendingAction::DropOff {
+                    entity_id,
+                    building_id,
+                });
+            (sequence, PendingAction::Each(each.collect()))
         }
         GameplayClientMessage::BuildGateOrder {
             sequence,

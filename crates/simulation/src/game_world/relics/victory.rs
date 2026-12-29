@@ -34,7 +34,7 @@ impl GameWorld {
         player: PlayerId,
         enabled: bool,
     ) -> Result<(), crate::EconomyError> {
-        if self.surrendered_to(player).is_some() || !self.economy.players.contains_key(&player) {
+        if self.defeated(player) || !self.economy.players.contains_key(&player) {
             return Err(crate::EconomyError::InvalidDiplomaticSeat);
         }
         let changed = if enabled {
@@ -49,7 +49,7 @@ impl GameWorld {
     }
 
     pub fn allied_victory(&self, player: PlayerId) -> bool {
-        self.surrendered_to(player).is_none() && self.relics.allied_victory.contains(&player)
+        !self.defeated(player) && self.relics.allied_victory.contains(&player)
     }
 
     fn share_victory(&self, a: PlayerId, b: PlayerId) -> bool {

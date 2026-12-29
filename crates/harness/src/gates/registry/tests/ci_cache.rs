@@ -2,34 +2,12 @@
 use super::{ci_setup::read, job_mapping::workflow_job as job};
 use std::path::Path;
 
-/// The steps of a job, one string each (a step starts with `      - `).
-fn steps(block: &str) -> Vec<String> {
-    let mut steps: Vec<String> = Vec::new();
-    for line in block
-        .lines()
-        .skip_while(|line| line.trim() != "steps:")
-        .skip(1)
-    {
-        if line.trim().is_empty() || line.trim_start().starts_with('#') {
-            continue;
-        }
-        if line.starts_with("      - ") {
-            steps.push(String::new());
-        }
-        if let Some(step) = steps.last_mut() {
-            step.push_str(line);
-            step.push('\n');
-        }
-    }
-    steps
-}
-
 #[test]
 fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
     let workflow = read(".github/workflows/ci.yml");
     for (name, leg) in [
         ("browser", "browser"),
-        ("e2e", "e2e"),
+        ("e2e", "e2e-dev"),
         ("target-performance", "perf"),
     ] {
         let block = job(&workflow, name);
@@ -37,23 +15,16 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
         let save = format!("rust-cache-save, with: {{ leg: {leg} }}");
         assert!(block.contains(&restore), "{name} restores leg {leg}");
         assert!(block.contains(&save), "{name} saves leg {leg}");
-        // The save prunes the workspace artifacts: only artifact uploads may follow it.
-        let all = steps(block);
-        let at = all
-            .iter()
-            .position(|step| step.contains("rust-cache-save"))
-            .unwrap();
-        for step in &all[at + 1..] {
+        // Save mutates target. Only report uploads may follow it.
+        let (_, after) = block.split_once(&save).unwrap();
+        for step in after.split("\n      - ").skip(1) {
             assert!(
                 step.contains("upload-artifact"),
-                "{name}: after the save: {step}"
+                "{name}: after save: {step}"
             );
         }
     }
-    // The four shards build the same thing: one of them saves.
-    let e2e = job(&workflow, "e2e");
-    let save_line = e2e.lines().find(|l| l.contains("rust-cache-save")).unwrap();
-    assert!(save_line.contains("matrix.shard == 1"), "{save_line}");
+    assert_eq!(job(&workflow, "e2e").matches("rust-cache-save").count(), 1);
 }
 
 #[test]
@@ -75,19 +46,23 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
     let make = read("make/jobs.mk");
     let goal = make.split_once("\nperf-bundle:").expect("goal").1;
     let goal = goal.split_once("\n\n").unwrap().0;
+    let writer = goal
+        .find("$(if $(filter push:refs/heads/dev,$(GITHUB_EVENT_NAME):$(GITHUB_REF)),")
+        .expect("only dev publishes the perf cache");
     let build = goal
         .find("$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release")
         .expect("release dependencies");
     let run = goal
-        .find("cargo run --locked -p aoe-harness -- perf-bundle")
+        .find("$(JOB_PROGRAM) perf-bundle")
         .expect("debug comparison");
-    assert!(build < run);
+    assert!(writer < build && build < run);
+    assert_eq!(goal.matches("cargo build --release").count(), 1);
 }
 
 #[test]
-fn debug_harness_jobs_read_the_checks_cache_without_saving_it() {
+fn each_consumer_uses_its_own_cargo_records() {
     let workflow = read(".github/workflows/ci.yml");
-    for name in ["select", "required", "game-score", "fuzz-smoke"] {
+    for name in ["game-score", "fuzz-smoke"] {
         let block = job(&workflow, name);
         let restore = block
             .find("rust-cache-restore, with: { leg: checks }")
@@ -95,60 +70,50 @@ fn debug_harness_jobs_read_the_checks_cache_without_saving_it() {
         assert!(restore < block.find("run: make ").expect(name), "{name}");
         assert!(!block.contains("rust-cache-save"), "{name}");
     }
-    assert!(job(&workflow, "static").contains("matrix.part == 'light' && 'checks' || matrix.part"));
+    let checks = job(&workflow, "static");
+    assert_eq!(checks.matches("leg: \"${{ env.LEG }}\"").count(), 2);
+    assert!(checks.contains("'wasm' && 'perf'"));
+    assert!(checks.contains("format('unit{0}', matrix.group || 'harness') || 'checks'"));
+    assert!(checks.contains("matrix.part == 'lint' || matrix.part == 'unit'"));
 }
 
 #[test]
-fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
+fn the_run_shares_only_the_executable_from_the_same_tree() {
     let workflow = read(".github/workflows/ci.yml");
-    let select = job(&workflow, "select");
-    let share = select.find("actions/harness-share").expect("select shares");
-    assert!(select.find("run: make ci-select").unwrap() < share);
+    let warm = job(&workflow, "warm");
+    let share = warm.find("actions/harness-share").unwrap();
+    assert!(warm.find("run: make job-bootstrap").unwrap() < share);
+    assert_eq!(warm.matches("leg: warm").count(), 2);
     assert_eq!(workflow.matches("actions/harness-share").count(), 1);
-
-    let restore = read(".github/actions/rust-cache-restore/action.yml");
-    // `required` checks the selection with a harness it compiled itself.
-    assert!(restore.contains(r#"["select","required","game-stage"]"#));
-    // Sources get an old date only once the build is known to be of this very tree, and no
-    // workspace artifact of another tree is left beside them.
-    let prune = restore.find("-name 'aoe_*'").expect("prune");
-    let unpack = restore.find("tar --extract").expect("unpack");
-    let tree = restore
-        .find(r#""$(git rev-parse 'HEAD^{tree}')" ]"#)
-        .expect("tree check");
-    let date = restore.find("touch --no-dereference").expect("dates");
-    assert!(prune < unpack && unpack < tree && tree < date);
     let share = read(".github/actions/harness-share/action.yml");
     assert!(share.contains("git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree"));
     assert!(share.contains("retention-days: 1"));
-    // Its record differs from one cache leg to another: without it the harness compiles again.
-    for part in [
-        ".fingerprint/blake3-*",
-        "build/blake3-*",
-        "deps/libblake3-*",
-    ] {
-        assert!(share.contains(&format!("target/debug/{part}")), "{part}");
-    }
-    // Older than the leg's own copies of its dependencies, it would be stale there.
-    let dated = share.find("--reference=\"$oldest\"").expect("dated");
-    assert!(dated < share.find("tar --null").unwrap());
-    // One artifact per run, replaced when the run starts again: two archives never land on one file.
     assert!(share.contains("name: harness-build\n") && share.contains("overwrite: true"));
+    assert!(share.contains("target/debug/aoe-harness\n") && !share.contains("deps/"));
+    let restore = read(".github/actions/rust-cache-restore/action.yml");
+    assert!(restore.contains("github.job != 'warm' && github.job != 'game-stage'"));
     assert!(restore.contains("name: harness-build,") && !restore.contains("merge-multiple"));
-    // An archive that does not unpack makes the job compile the harness, not fail.
-    assert!(restore.contains("if ! zstd -dcq"));
+    let check = restore.find("git rev-parse 'HEAD^{tree}'").unwrap();
+    assert!(restore.find("rm -f target/debug/aoe-harness").unwrap() < check);
+    assert!(check < restore.find("install -D").unwrap());
+    assert!(!restore.contains("continue-on-error"));
 }
 
 #[test]
-fn the_save_keeps_dependencies_only() {
+fn only_prs_backdate_identical_files_and_only_dev_writes_caches() {
     let save = read(".github/actions/rust-cache-save/action.yml");
-    let prune = save
-        .find("-name 'aoe_*'")
-        .expect("workspace artifacts are removed");
-    assert!(prune < save.find("actions/cache/save@").unwrap());
-    assert!(save.contains("-name 'libaoe_*'") && save.contains("-name 'aoe-*'"));
-    assert!(save.contains("-path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete"));
+    let restore = read(".github/actions/rust-cache-restore/action.yml");
+    let key = "key: rust-shared-${{ inputs.leg }}-v2-${{ github.sha }}";
+    assert!(save.contains(key) && restore.contains(key));
+    assert!(restore.contains("restore-keys: |\n          rust-shared-${{ inputs.leg }}-\n"));
+    let guard = restore.find("$GITHUB_EVENT_NAME == pull_request").unwrap();
+    let matches = restore.find("comm -z -12 target/dev-index").unwrap();
+    assert!(guard < matches && matches < restore.find("touch --no-dereference").unwrap());
+    assert!(restore.contains("-name 'libaoe_*'") && restore.contains("-name 'aoe-*'"));
+    assert!(restore.contains("-path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete"));
+    assert!(save.contains("git ls-files -sz | LC_ALL=C sort -z > target/dev-index"));
     assert!(save.contains("github.event_name == 'push' && github.ref == 'refs/heads/dev'"));
+    assert!(save.contains("if: steps.trim.outcome == 'success'"));
 }
 
 #[test]
@@ -171,4 +136,65 @@ fn only_a_workflow_without_pull_request_code_may_delete_caches() {
     assert!(action.contains("gh cache delete"));
     // The game map package and the Docker layers are not Rust legs and are never listed.
     assert!(!action.contains("buildkit") && !action.contains("--key game-map"));
+}
+
+/// Exercise the composite's shell step without any Actions runtime or network access.
+fn run_cache_step(action: &str, step: &str, vars: &[(&str, &str)]) -> (bool, String) {
+    let source = read(&format!(".github/actions/{action}/action.yml"));
+    let step = source.split_once(&format!("    - id: {step}\n")).unwrap().1;
+    let script = step.split_once("      run: |\n").unwrap().1;
+    let script = script.split("\n    - ").next().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("output");
+    let result = std::process::Command::new("bash")
+        .current_dir(dir.path())
+        .args(["-eo", "pipefail", "-c", script])
+        .env("GITHUB_WORKSPACE", dir.path())
+        .env("GITHUB_OUTPUT", &output)
+        .env("GITHUB_STEP_SUMMARY", dir.path().join("summary"))
+        .envs(vars.iter().copied())
+        .output()
+        .unwrap();
+    (
+        result.status.success(),
+        std::fs::read_to_string(output).unwrap_or_default(),
+    )
+}
+
+#[test]
+fn the_scene_rebuild_uses_the_completed_game_unless_an_exact_attempt_was_requested() {
+    let lists = "benchmark-stages-thrace-abc-def-52415748233-1-spread";
+    for (pin, key, prefix) in [
+        ("", lists, "benchmark-chain-52415748233-1-"),
+        ("123-2", lists, "benchmark-chain-123-2-"),
+        ("123-2", "", "benchmark-chain-123-2-"),
+        ("", "", "benchmark-chain-"),
+    ] {
+        let vars = [("CHAIN", pin), ("LISTS", key)];
+        let actual = run_cache_step("night-scenes", "source", &vars);
+        assert_eq!(actual, (true, format!("prefix={prefix}\n")));
+    }
+}
+
+#[test]
+fn a_miss_cannot_publish_a_report_and_a_broken_hit_still_fails() {
+    for (key, built, ok) in [
+        ("", "skipped", true),
+        ("night-scenes-123-1", "skipped", false),
+        ("", "success", false),
+    ] {
+        let vars = [("CHAIN", ""), ("MATCH", key), ("BUILT", built)];
+        let actual = run_cache_step("night-scenes", "check", &vars);
+        assert_eq!(actual, (ok, String::new()));
+    }
+    let workflow = read(".github/workflows/nightly.yml");
+    let (_, after) = job(&workflow, "fidelity")
+        .split_once("uses: ./.github/actions/night-scenes")
+        .unwrap();
+    assert!(after.contains("make fidelity "));
+    assert!(after.contains("!cancelled() && steps.scenes.outputs.ready == 'true'"));
+    let action = read(".github/actions/night-scenes/action.yml");
+    assert!(!action.contains("fail-on-cache-miss") && !action.contains("TOKEN"));
+    assert!(action.contains("run: make benchmark-nightly-summary"));
+    assert!(action.contains("stages/checkpoint.json"));
 }

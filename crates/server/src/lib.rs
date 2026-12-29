@@ -18,7 +18,7 @@ mod static_files;
 pub use gameplay::replay;
 pub use gameplay_transport::nodelay;
 mod terrain_cache;
-pub use config::{AiRuntime, AppStateError, Config, SamplingProfile};
+pub use config::{AppStateError, Config, SamplingProfile};
 pub use gameplay::{GameplayService, PersistedDepletion, ResourceLifecycleError, SlotInfo};
 pub use gameplay_match::admin::client_perf::Cadence as FrameCadence;
 pub use gameplay_match::routes::{queue_json, scheduler_json};
@@ -101,8 +101,6 @@ pub struct AppState {
     /// The spectators' last table of players and armies.
     spectated: Arc<Mutex<gameplay_match::admin::spectate::Kept>>,
     skirmish: Arc<gameplay_match::Skirmish>,
-    /// Where AI seats are played (`AOE_AI_RUNTIME`).
-    ai_runtime: config::AiRuntime,
     /// Gzip bodies of the static files, made on first use.
     static_files: Arc<static_files::Cache>,
 }
@@ -141,8 +139,7 @@ impl AppState {
             client_perf: Arc::default(),
             spectated: Arc::default(),
             client_stops: Arc::default(),
-            skirmish: Arc::new(gameplay_match::Skirmish::from_env(config.bind.port())?),
-            ai_runtime: Config::ai_runtime_from_env().unwrap_or_default(),
+            skirmish: Arc::new(gameplay_match::Skirmish::from_env()?),
             static_files: Arc::default(),
         })
     }
@@ -183,6 +180,13 @@ impl AppState {
 
     pub fn tick_deadline_misses(&self) -> u64 {
         self.tick_deadline_misses.load(Ordering::Relaxed)
+    }
+
+    /// What the running game keeps in memory, as `/health` reports it, but without the
+    /// diagnostic world that a health request creates.
+    pub async fn gameplay_memory(&self) -> impl Serialize + use<> {
+        let gameplay = self.gameplay.read().await.clone();
+        gameplay.memory_usage().await
     }
 
     /// Static responses gzip-encoded so far: one per cache miss, never per request.
@@ -253,12 +257,14 @@ async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> 
 
 async fn gameplay_websocket(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> impl IntoResponse {
     let gameplay = state.gameplay.read().await.clone();
+    let admin = gameplay_match::admin::access::presents_secret(&state, &headers);
     upgrade
         .max_message_size(aoe_protocol::GAMEPLAY_MAX_MESSAGE)
-        .on_upgrade(move |socket| gameplay_transport::handle_socket(gameplay, socket))
+        .on_upgrade(move |socket| gameplay_transport::handle_socket(gameplay, socket, admin))
 }
 
 /// Ignored web copies of the generated paintings, relative to the server's root.
@@ -276,6 +282,7 @@ pub fn app(state: AppState) -> Router {
         .route("/scenario/{name}", post(select_scenario))
         .route("/ws", get(websocket))
         .route("/game/ws", get(gameplay_websocket))
+        .route("/game/council", post(gameplay::council::audience))
         .merge(gameplay_match::routes())
         .merge(gameplay_transport::client_stop::routes())
         .merge(gameplay::arena::routes())

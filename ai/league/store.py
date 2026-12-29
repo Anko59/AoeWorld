@@ -3,6 +3,7 @@
 import datetime
 import json
 import os
+import re
 from pathlib import Path
 
 ROOT = Path(os.environ.get("AOE_LEAGUE_ROOT", Path.home() / "Work/evidence/ai-tournament"))
@@ -19,6 +20,11 @@ RUN = ROOT / "run"
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def slug(title):
+    """A title as a part of an id."""
+    return re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:28].strip("_")
 
 
 def read(path, default=None):
@@ -66,6 +72,21 @@ def candidates():
     return found
 
 
+def workspace(ident):
+    """Only a scheduler-issued single directory name can be reset or recovered."""
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", ident):
+        raise ValueError("invalid job id")
+    path = WORK / ident
+    if path.is_symlink():
+        raise ValueError("job workspace is a symlink")
+    return path
+
+
+def checkpoint(ident):
+    """Author sandboxes have write access to WORK/<id>, never to this directory."""
+    return ROOT / "assignments" / (workspace(ident).name + ".json")
+
+
 def save(card):
     write(CANDIDATES / card["id"] / "candidate.json", card)
 
@@ -74,8 +95,9 @@ def control():
     """What was asked for with `pause`, `resume`, `stop` and `set`: `workers` games at once, `beside`
     a running game server, `mutators` at once with `minutes` and `plays` practice games each. Who they are is in `roster.json`.
     `leave`: megabytes that somebody else needs free for a while. `large`: 0 while no game of 50 realms may start.
-    `kept`: the places for practice games, of all."""
-    settings = {"state": "run", "workers": 8, "beside": 2, "mutators": 3, "minutes": 60, "plays": 12, "round": 1, "leave": 0, "large": 1, "kept": 2}
+    `kept`: the places for practice games, of all. `pacts`: 0 while no AI may make
+    alliances; at 1 only those of one family may not."""
+    settings = {"state": "run", "workers": 8, "beside": 2, "mutators": 3, "minutes": 60, "plays": 12, "round": 1, "leave": 0, "large": 1, "kept": 2, "pacts": 1}
     settings.update(read(ROOT / "control.json", {}))
     return settings
 

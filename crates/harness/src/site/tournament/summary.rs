@@ -27,6 +27,7 @@ pub(crate) struct Results {
     pub(crate) updated: String,
     pub(crate) round: Option<u64>,
     pub(crate) status: Status,
+    pub(crate) resets: Vec<(i64, &'static str)>,
     pub(crate) settled_games: u64,
     pub(crate) games_played: usize,
     /// Those that count in the ranking.
@@ -101,6 +102,7 @@ pub(crate) struct Against {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct PlayedGame {
+    pub(crate) engine: Option<String>,
     pub(crate) id: String,
     round: Option<u64>,
     finished: String,
@@ -115,6 +117,8 @@ pub(crate) struct PlayedGame {
     minutes: Option<f64>,
     /// `[AI, place]`, best first.
     pub(crate) places: Vec<(String, u32)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) realms: Vec<String>,
     broke: Vec<String>,
     pub(crate) notable: Option<String>,
 }
@@ -221,14 +225,21 @@ fn games(records: &Records, settled: &Settled) -> Vec<PlayedGame> {
             *i < RECENT_GAMES || game.notable.is_some() || filmed.contains(game.id.as_str())
         })
         .map(|(_, game)| {
-            let mut places: Vec<_> = game
-                .seats
+            // Sort seat indices once: the same AI can play several realms.
+            let mut seat_order: Vec<_> = (0..game.seats.len()).collect();
+            seat_order.sort_by_key(|&i| game.places[i]);
+            let places = seat_order
                 .iter()
-                .cloned()
-                .zip(game.places.iter().copied())
+                .map(|&i| (game.seats[i].clone(), game.places[i]))
                 .collect();
-            places.sort_by_key(|seat| seat.1);
+            let realms = seat_order
+                .iter()
+                .filter_map(|&i| game.realms.get(i).cloned())
+                .collect();
             PlayedGame {
+                engine: game.engine.clone().filter(|sha| {
+                    sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+                }),
                 id: game.id.clone(),
                 round: game.round,
                 finished: game.finished.clone(),
@@ -240,6 +251,7 @@ fn games(records: &Records, settled: &Settled) -> Vec<PlayedGame> {
                 end: game.end.clone(),
                 minutes: game.game_minutes,
                 places,
+                realms,
                 broke: game
                     .failed
                     .iter()
@@ -318,7 +330,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                 wins: row.map_or(0.0, |row| row.wins),
                 starts: rated.and_then(|row| row.starts.clone()),
                 kinds: rated.map(|row| row.kinds.clone()).unwrap_or_default(),
-                curve: thin(&curve),
+                curve: thin(&curve, records, |p| p.0),
                 against,
             }
         })
@@ -379,6 +391,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
             games_per_hour: status.games_per_hour,
             authors_running: status.authors_running,
         },
+        resets: records.resets.clone(),
         settled_games: SETTLED,
         games_played: records.games.len(),
         ranked_games: records.games.iter().filter(|game| game.ranked()).count(),

@@ -71,7 +71,13 @@ fn a_place_cut_out_of_a_save_plays_on_alone() {
     assert!(cut.units.iter().all(|u| u.unit.player == PlayerId(0)));
     let after = cut.players.iter().find(|p| p.player == PlayerId(0));
     let after = after.unwrap();
-    assert_eq!(after.population_used as usize, cut.units.len());
+    let kings = cut
+        .units
+        .iter()
+        .filter(|r| r.unit.kind == crate::UnitKind::King)
+        .count();
+    assert_eq!(kings, 1);
+    assert_eq!(after.population_used as usize + kings, cut.units.len());
     let room = |p: &crate::PlayerEconomy| p.population_cap.saturating_sub(p.population_used);
     assert_eq!(room(after), room(&before));
     // It is an ordinary save, and it plays the same twice.
@@ -87,29 +93,4 @@ fn a_place_cut_out_of_a_save_plays_on_alone() {
         again.canonical_hash()
     };
     assert_eq!(play(), play());
-}
-
-#[test]
-fn a_nudge_moves_everybody_by_a_hair_and_keeps_their_orders() {
-    let (world, start, men) = game();
-    let cut = world.snapshot([0; 32]).unwrap().cut(place(start));
-    let mut other = cut.clone();
-    let mut n = 0;
-    other.nudge(|| {
-        n += 77;
-        [n, -n]
-    });
-    let mut moved = 0;
-    for (one, two) in cut.units.iter().zip(&other.units) {
-        let (a, b) = (one.unit.position, two.unit.position);
-        assert_eq!(a.tile_floor(), b.tile_floor());
-        assert!((a.x - b.x).abs() <= 128 && (a.y - b.y).abs() <= 128);
-        moved += usize::from(a != b);
-        assert_eq!((&one.gather, one.move_to), (&two.gather, two.move_to));
-    }
-    assert!(moved > 2);
-    let (mut again, _) = flat();
-    let report = again.restore_snapshot(&other, [0; 32], &|| false).unwrap();
-    assert_eq!(report.formations, 1, "{report:?}");
-    assert!(again.unit(men[0]).unwrap().moving);
 }

@@ -23,6 +23,15 @@ impl GameWorld {
     /// rules as a gatherer's regular trip. A failed dispatch leaves the load
     /// with the worker and reserves no job.
     pub(crate) fn issue_cargo_return(&mut self, id: EntityId) -> Result<(), EconomyError> {
+        self.return_cargo(id, None)
+    }
+
+    /// As `issue_cargo_return`, to the building `to` as long as it takes the load.
+    pub(super) fn return_cargo(
+        &mut self,
+        id: EntityId,
+        to: Option<EntityId>,
+    ) -> Result<(), EconomyError> {
         let unit = self
             .unit(id)
             .filter(|u| u.hp > 0 && !self.embarked(id))
@@ -35,7 +44,11 @@ impl GameWorld {
             return Err(EconomyError::Capacity);
         }
         let mut task = GatherTask::new(DELIVERY_ONLY, unit.position.tile_floor(), load.kind, None);
-        if !self.begin_return(id, &mut task) || task.phase != GatherPhase::Returning {
+        task.ordered_dropoff = to;
+        // To a building its owner chose it also waits for a free place or a route.
+        if !self.begin_return(id, &mut task)
+            || (task.phase != GatherPhase::Returning && to.is_none())
+        {
             return Err(EconomyError::InvalidTarget);
         }
         self.stop_stray_clock(id);
@@ -58,8 +71,13 @@ impl GameWorld {
         // Nearest first; a building's eligibility is checked only when the
         // attempts reach it (#978: checking the player's every drop-off for
         // each return was most of gathering on the 5x save).
-        let order = self.dropoff_order(unit.player, from, task.kind);
-        let fish = task.fish.is_some();
+        let chosen = self.chosen_dropoff(unit.player, task);
+        let order = chosen.map_or_else(
+            || self.dropoff_order(unit.player, from, task.kind),
+            |to| vec![to],
+        );
+        // Its owner's choice may be a Dock whatever food the villager carries.
+        let fish = task.fish.is_some() || chosen.is_some();
         let mut has_dropoff = false;
         self.count_gather(Count::Returns, 1);
         let farmer = u64::from(task.farm.is_some());
@@ -207,7 +225,7 @@ impl GameWorld {
     }
 
     /// The same tiles, free work spots first, then nearest to `from`.
-    fn dropoff_tiles(
+    pub(super) fn dropoff_tiles(
         &self,
         id: EntityId,
         building: EntityId,
@@ -227,6 +245,17 @@ impl GameWorld {
             )
         });
         tiles
+    }
+
+    /// An interrupted trip to a node emptied on the way is ready for the
+    /// gatherer's normal replacement step. A load going home still travels.
+    pub(in crate::game_world) fn spent_gather_approach(&self, id: EntityId) -> bool {
+        self.economy.gatherers.get(&id).is_some_and(|task| {
+            task.phase == GatherPhase::Approaching
+                && task.farm.is_none()
+                && task.animal.is_none()
+                && self.task_remaining(task) == Some(0)
+        })
     }
 
     pub(super) fn task_remaining(&self, task: &GatherTask) -> Option<u16> {

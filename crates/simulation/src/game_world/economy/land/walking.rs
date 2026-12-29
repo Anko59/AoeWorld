@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::super::gathering::BLOCK_TILES;
+mod domains;
 mod field;
 mod ground;
 mod groups;
@@ -365,13 +366,6 @@ impl ZoneCache {
             .map(|change| change.bridges)
             .max()
             .unwrap_or(0)
-    }
-}
-
-#[cfg(test)]
-impl GameWorld {
-    pub(crate) fn steward_zone_pending(&self, player: PlayerId) -> bool {
-        self.economy.walking.stewards.awaiting_first_look(player)
     }
 }
 

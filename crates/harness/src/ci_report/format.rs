@@ -37,57 +37,6 @@ pub(crate) fn signed(percent: f64) -> String {
     }
 }
 
-/// A row's name for people: `simulation::late_game_x4` becomes `late game 4×`.
-pub(crate) fn label(row: &str) -> String {
-    let name = row.rsplit("::").next().unwrap_or(row);
-    match name {
-        "wasm_gzip" => return "client bundle, gzip".to_owned(),
-        "wasm_raw" => return "client bundle, raw".to_owned(),
-        _ => {}
-    }
-    name.split('_')
-        .map(|word| match word {
-            "x4" => "4×",
-            other => other,
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `25 Nov` from a `2026-11-25…` timestamp.
-pub(crate) fn short_date(at: &str) -> String {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let month = at
-        .get(5..7)
-        .and_then(|m| m.parse::<usize>().ok())
-        .and_then(|m| MONTHS.get(m.wrapping_sub(1)));
-    let day = at.get(8..10).and_then(|d| d.parse::<u32>().ok());
-    match (month, day) {
-        (Some(month), Some(day)) => format!("{day} {month}"),
-        _ => at.to_owned(),
-    }
-}
-
-/// `25 Nov 12:32` from a `2026-11-25T12:32…` timestamp.
-pub(crate) fn stamp(at: &str) -> String {
-    format!("{} {}", short_date(at), at.get(11..16).unwrap_or(""))
-        .trim_end()
-        .to_owned()
-}
-
-/// The first sentence of `text`, cut at 160 characters.
-pub(crate) fn first_sentence(text: &str) -> String {
-    let sentence = text.find(". ").map_or(text, |end| &text[..=end]);
-    if sentence.chars().count() > 160 {
-        let cut: String = sentence.chars().take(160).collect();
-        format!("{}…", cut.trim_end())
-    } else {
-        sentence.to_owned()
-    }
-}
-
 /// Text safe inside HTML, attribute values included.
 pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")

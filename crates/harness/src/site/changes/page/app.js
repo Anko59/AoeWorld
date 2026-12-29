@@ -18,7 +18,7 @@ let parts = Number(list.dataset.parts), shown = STEP, turn = 0, failed = false, 
 function said(entry) {
   const copy = entry.cloneNode(true);
   copy.querySelector(':scope > small')?.replaceChildren(entry.querySelector(':scope > small > a')?.textContent ?? '');
-  for (const label of copy.querySelectorAll('p > b:first-child')) if (/^(Why|What)$/.test(label.textContent)) label.remove();
+  for (const label of copy.querySelectorAll('p > b:first-child, details > summary')) if (/^(Why|What)$/.test(label.textContent)) label.remove();
   return copy.textContent.toLowerCase();
 }
 
@@ -67,6 +67,11 @@ function draw(found) {
       const title = document.createElement('h2');
       title.className = 'day'; title.textContent = day = item.day;
       nodes.push(title);
+    }
+    const why = item.entry.querySelector('details');
+    if (why && item.query !== words.value) {
+      item.query = words.value;
+      why.open = words.value.toLowerCase().split(/\s+/).some(word => word && why.textContent.toLowerCase().includes(word));
     }
     nodes.push(item.entry);
   }

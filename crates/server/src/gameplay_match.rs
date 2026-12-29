@@ -1,6 +1,5 @@
 //! Hosting a match: several seats on one map, each with its own village.
-use crate::gameplay_transport::same_secret;
-use crate::{AiRuntime, AppState, GameplayService, map_store, maps};
+use crate::{AppState, GameplayService, map_store, maps};
 use aoe_core::TileCoord;
 use aoe_map::{EnvironmentPageProvider, MAP_GENERATOR_VERSION, MapPackage, MapRequest};
 use aoe_protocol::ResumeToken;
@@ -10,9 +9,6 @@ use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
-
-/// Header carrying the match-hosting secret (`AOE_MATCH_TOKEN`).
-const ADMIN_TOKEN_HEADER: &str = "x-aoeworld-admin-token";
 
 /// Upper bound on seats of one match (the simulation's player capacity).
 pub const MAX_MATCH_SLOTS: usize = aoe_protocol::MAX_ECONOMY_PLAYERS;
@@ -24,14 +20,7 @@ fn valid_slot_count(count: usize) -> bool {
 mod construction;
 use construction::MatchPaths;
 
-/// Ideal village centres: a ring for a few players (neighbours equally far
-/// apart, so two players start on opposite sides), a grid for many.
-#[cfg(test)]
-pub(crate) fn ideal_starts(side: i32, count: usize) -> Vec<TileCoord> {
-    ring_or_grid(side, count, std::f64::consts::FRAC_PI_4)
-}
-
-/// `ideal_starts` with the ring (for up to eight players) turned by `offset`.
+/// Ideal village centres on a ring turned by `offset` for up to eight players, otherwise a grid.
 pub(super) fn ring_or_grid(side: i32, count: usize, offset: f64) -> Vec<TileCoord> {
     let margin = (side / 10).max(12);
     let span = (side - 2 * margin).max(1);
@@ -124,19 +113,8 @@ fn hex(token: ResumeToken) -> String {
     token.0.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Whether a request presents the hosting secret, for every route that needs it.
-pub(crate) fn presents_secret(state: &AppState, headers: &HeaderMap) -> bool {
-    let secret = state.match_admin_token.as_deref();
-    let given = headers
-        .get(ADMIN_TOKEN_HEADER)
-        .and_then(|value| value.to_str().ok());
-    secret
-        .zip(given)
-        .is_some_and(|(secret, given)| same_secret(secret.as_bytes(), given.as_bytes()))
-}
-
 fn authorize(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, String)> {
-    if presents_secret(state, headers) {
+    if admin::access::presents_secret(state, headers) {
         Ok(())
     } else {
         Err((
@@ -219,9 +197,9 @@ pub(crate) async fn launch(
     })
 }
 
-/// Makes `service` the running match: the previous one retires, and with the
-/// Rust runtime every AI slot is seated in process.
-pub(crate) async fn install(state: &AppState, service: GameplayService, runtime: AiRuntime) {
+/// Makes `service` the running match: the previous one retires and
+/// every AI slot is seated in process.
+pub(crate) async fn install(state: &AppState, service: GameplayService) {
     let world_id = service.world_id();
     let previous = {
         let mut active = state.gameplay.write().await;
@@ -229,7 +207,7 @@ pub(crate) async fn install(state: &AppState, service: GameplayService, runtime:
     };
     previous.retire(world_id).await;
     state.generation.fetch_add(1, Ordering::SeqCst);
-    play_ai_seats(state, runtime).await;
+    play_ai_seats(state).await;
 }
 
 async fn start_match(
@@ -347,7 +325,7 @@ async fn start_match(
     drop(world);
     let partial_starting_kits = service.partial_starting_kits();
     let world_id = service.world_id();
-    install(&state, service, state.ai_runtime).await;
+    install(&state, service).await;
     Ok(Json(MatchResponse {
         world_id,
         content_hash: summary_hash,
@@ -374,8 +352,9 @@ pub mod save_upgrade {
     #[cfg(feature = "save-upgrade")]
     pub use super::saves::{MAX_SAVE_BYTES, SaveCard, SaveFile, SaveSeat, valid_id};
 }
+mod places;
 mod seats;
-pub(crate) use seats::cities::{MapCoordinates, name_provinces, unique_names};
+pub(crate) use places::{MapCoordinates, name_provinces, unique_names};
 mod skirmish;
 pub(crate) mod stats;
 pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};

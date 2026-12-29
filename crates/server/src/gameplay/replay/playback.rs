@@ -116,7 +116,7 @@ impl GameplayService {
         let card = self
             .save_game(folder.to_owned(), "start".to_owned())
             .await?;
-        let service = Self::restored(folder, &card.id, packages, hz, cut).await?;
+        let service = Self::restored(folder, &card.id, packages, hz, cut, None).await?;
         let header = {
             let world = service.world.read().await;
             GameHeader {
@@ -142,18 +142,21 @@ impl GameplayService {
         }
     }
 
-    async fn restored(
+    pub(super) async fn restored(
         folder: &Path,
         save: &str,
         packages: &Path,
         hz: u32,
         cut: Option<TileRect>,
+        opening: Option<&str>,
     ) -> Result<Self> {
+        let opening = opening.map(str::to_owned);
         let save = folder.join(format!("{save}.save"));
         let packages = packages.to_owned();
-        let (service, _) =
-            tokio::task::spawn_blocking(move || Self::from_saved_cut(&save, &packages, hz, cut))
-                .await??;
+        let (service, _) = tokio::task::spawn_blocking(move || {
+            Self::from_saved_cut(&save, &packages, hz, cut, opening.as_deref())
+        })
+        .await??;
         Ok(service)
     }
 
@@ -161,8 +164,15 @@ impl GameplayService {
     pub async fn from_recorded_game(folder: &Path, packages: &Path) -> Result<Self> {
         let reader = GameReader::open(folder)?;
         let header = reader.header.clone();
-        let service =
-            Self::restored(folder, &header.save, packages, header.tick_hz, header.cut).await?;
+        let service = Self::restored(
+            folder,
+            &header.save,
+            packages,
+            header.tick_hz,
+            header.cut,
+            Some(&header.save),
+        )
+        .await?;
         {
             let world = service.world.read().await;
             if world.tick().0 != header.start_tick || world.canonical_hash() != header.initial_hash
@@ -194,7 +204,8 @@ impl GameplayService {
             .skip_to(at)?
             .ok_or("the recording does not reach its save")?;
         let (hz, cut) = (reader.header.tick_hz, reader.header.cut);
-        let service = Self::restored(folder, &save, packages, hz, cut).await?;
+        let service =
+            Self::restored(folder, &save, packages, hz, cut, Some(&reader.header.save)).await?;
         let same = {
             let world = service.world.read().await;
             if world.tick().0 != at {

@@ -1,6 +1,6 @@
 //! The pull request metrics table: one row per metric, base against PR, with
 //! the rows chosen by the PR level's row set (docs/shipping.md).
-use super::{LineCounts, snapshot::Snapshot};
+use super::{LineCounts, Snapshot};
 use crate::ship::{describe::Level, levels::RowSet};
 use std::collections::BTreeMap;
 
@@ -313,7 +313,7 @@ pub(super) fn render(
     after: &Snapshot,
     changed: &BTreeMap<String, LineCounts>,
     set: RowSet,
-) -> Result<String, String> {
+) -> String {
     let mut out = String::from("| 📊 Metric | merge base | this PR | |\n|---|---:|---:|---:|\n");
     let shown = if set.tier() >= Level::Medium { 6 } else { 5 };
     for category in [
@@ -344,5 +344,5 @@ pub(super) fn render(
         }
         out.push_str(&row.text());
     }
-    Ok(out)
+    out
 }

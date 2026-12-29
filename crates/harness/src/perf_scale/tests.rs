@@ -132,19 +132,24 @@ fn scale_tail_obstruction(seed: u64) -> (u16, String) {
     })
 }
 
-/// Every seed of the scale tail, not one lucky one, keeps its movers below
-/// 128 obstructed ticks (6.4 s at 20 Hz).
+fn check_obstruction(seed: u64) {
+    let (blocked, detail) = scale_tail_obstruction(seed);
+    assert!(
+        blocked <= 128,
+        "seed {seed}: blocked {blocked} ticks: {detail}"
+    );
+}
+
+#[test]
+fn scale_tail_movers_on_the_regression_seed() {
+    check_obstruction(1);
+}
+
 #[test]
 fn scale_tail_movers_have_a_bounded_obstruction_budget() {
-    let results: Vec<(u64, u16, String)> = (1..=12)
-        .map(|seed| {
-            let (blocked, detail) = scale_tail_obstruction(seed);
-            eprintln!("seed {seed}: max obstruction {blocked}");
-            (seed, blocked, detail)
-        })
-        .collect();
-    let failures: Vec<_> = results.iter().filter(|r| r.1 > 128).collect();
-    assert!(failures.is_empty(), "blocked tails: {failures:#?}");
+    for seed in 1..=12 {
+        check_obstruction(seed);
+    }
 }
 
 fn small_scale_hashes() -> Vec<Value> {

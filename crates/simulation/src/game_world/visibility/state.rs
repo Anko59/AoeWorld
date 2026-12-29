@@ -1,5 +1,7 @@
 //! Per-player sight storage: exploration bitsets, dense visible counters and
 //! the strategic overview. No allocation or iteration depends on map area.
+mod transfer;
+
 use super::TileVisibility;
 use crate::game_world::IdList;
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileCoord, TileRect};
@@ -9,6 +11,8 @@ type Tiles = std::hash::BuildHasherDefault<super::TileHasher>;
 
 #[derive(Debug, Default)]
 pub(super) struct PlayerVision {
+    pub(super) changed_chunks: Vec<(i32, i32)>,
+    pub(super) viewer_changes: Vec<((i32, i32), bool)>,
     pub(super) scouts: super::observers::Scouts,
     // 32x32 bits, allocated only after a tile in the chunk was observed.
     // Read by tile; walked in order only through `explored_chunks`.
@@ -258,7 +262,11 @@ impl PlayerVision {
         counters.counts[index] += 1;
         let fresh = counters.counts[index] == 1;
         if fresh {
+            if counters.occupied == 0 {
+                self.viewer_changes.push((chunk, true));
+            }
             counters.occupied += 1;
+            self.note_chunk(chunk);
             self.visible_tiles += 1;
             self.fog_stamps.insert(chunk, self.revision);
         }
@@ -288,6 +296,7 @@ impl PlayerVision {
             self.fog_stamps.insert(chunk, self.revision);
             if counters.occupied == 0 {
                 self.visible.remove(&chunk);
+                self.viewer_changes.push((chunk, false));
             }
             return true;
         }
@@ -406,7 +415,12 @@ impl super::Vision {
                 + self.building_chunks.storage_bytes()
                 + self.dirty_buildings.storage_bytes()
                 + self.all_changed.as_ref().map_or(0, IdList::storage_bytes)
-                + tree(&self.private_foundations),
+                + hash(&self.private_foundations)
+                + self
+                    .private_foundations
+                    .values()
+                    .map(crate::game_world::changes::memory::vector)
+                    .sum::<usize>(),
         );
     }
 }

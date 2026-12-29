@@ -90,8 +90,8 @@ export function initStrategic(fog, actors) {
   onNativeCatalog(changed);
   artReady.then(changed);
   onSprites(changed);
-  // The ground takes most of a redraw to paint: a pan moves it, and paints 128 px at a time.
-  const domains = createDomains(), still = createStill(), groundPicture = createPicture(128);
+  // The ground takes most of a redraw to paint: a pan moves it, and paints only what comes in.
+  const domains = createDomains(), still = createStill(), groundPicture = createPicture();
   const provinces = initProvinces(changed, fog), intelligence = initIntelligence(changed), layers = initLayers(() => { changed(); redraw(); });
   cockpit.mount();
   function showControls(value) {
@@ -329,12 +329,14 @@ export function initStrategic(fog, actors) {
     canvas.hidden = true;
     label.hidden = true;
     showControls(false);
+    // A cinematic can draw buildings while the controls are already hidden.
+    settlements.release();
     contacts.hide();
     intelligence.hide();
     reveal.show(false);
     if (canvas.width !== 1) canvas.width = canvas.height = 1;
     canvas.dataset.workingBytes = '4';
-    provinces.release(); tokens.release(); symbols.release(); holdingsLayer.release(); still.clear(); groundPicture.clear();
+    provinces.release(); tokens.release(); symbols.release(); holdingsLayer.release(); still.clear(); groundPicture.clear(); groundLayer.release();
   }
   function update(a, e, b, c = [], portraits = [], watched) {
       contacts.update(c, fog.disabled, watched);

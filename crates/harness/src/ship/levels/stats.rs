@@ -133,6 +133,9 @@ pub(crate) fn read(root: &Path, levels: &Levels) -> Result<Distribution> {
 pub(crate) fn summary_line(root: &Path, levels: &Levels) -> String {
     match read(root, levels) {
         Ok(found) => found.line(levels),
-        Err(error) => format!("Level distribution unavailable: {error}"),
+        Err(error) => {
+            eprintln!("Level distribution unavailable: {error}");
+            "Level distribution unavailable".into()
+        }
     }
 }

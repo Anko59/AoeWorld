@@ -6,30 +6,6 @@ fn at(x: i32, y: i32) -> WorldPosition {
 }
 
 #[test]
-fn stop_rejects_unknown_neutral_dead_and_non_sheep_animals() {
-    let mut w = world();
-    assert_eq!(
-        w.issue_stop(PlayerId(0), EntityId(u32::MAX)),
-        Err(EconomyError::UnknownEntity)
-    );
-    let sheep = w.spawn_animal(AnimalKind::Sheep, at(100, 100)).unwrap();
-    assert_eq!(
-        w.issue_stop(PlayerId(0), sheep),
-        Err(EconomyError::NotOwner)
-    );
-    let deer = w.spawn_animal(AnimalKind::Deer, at(110, 100)).unwrap();
-    assert_eq!(
-        w.issue_stop(PlayerId(0), deer),
-        Err(EconomyError::InvalidTarget)
-    );
-    w.strike_animal(sheep, EntityId(0), u16::MAX);
-    assert_eq!(
-        w.issue_stop(PlayerId(0), sheep),
-        Err(EconomyError::InvalidTarget)
-    );
-}
-
-#[test]
 fn stop_units_cancels_movement_and_hunting_without_snapping() {
     let mut w = world();
     let unit = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();

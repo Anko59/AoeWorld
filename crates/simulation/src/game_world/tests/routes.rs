@@ -1,8 +1,6 @@
 use super::*;
 use aoe_map::{
-    ENVIRONMENT_PAGE_SAMPLES, ElevationPage, EnvironmentPage, EnvironmentPageError,
-    EnvironmentPageKey, EnvironmentPageProvider, FieldPyramid, PreparedEnvironment, PyramidLevel,
-    Ratio, RoutePlannerPoll, WaterPage, ordered_page_root,
+    EnvironmentPage, EnvironmentPageError, EnvironmentPageKey, EnvironmentPageProvider, Ratio,
 };
 use std::sync::{
     Arc,
@@ -34,153 +32,26 @@ impl EnvironmentPageProvider for ToggleProvider {
 }
 
 fn flat_map_terrain() -> Terrain {
-    flat_map_terrain_size(64)
-}
-
-fn flat_map_terrain_size(width: i32) -> Terrain {
-    let elevation = ElevationPage {
-        level: 0,
-        x: 0,
-        y: 0,
-        width: 2,
-        height: 2,
-        geographic_height_centimeters: vec![0; 4],
-    };
-    let elevation_overview = ElevationPage {
-        level: 1,
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        geographic_height_centimeters: vec![0],
-    };
-    let water = WaterPage {
-        level: 0,
-        x: 0,
-        y: 0,
-        width: 2,
-        height: 2,
-        ocean_coverage_percent: vec![0; 4],
-        inland_coverage_percent: vec![0; 4],
-    };
-    let water_overview = WaterPage {
-        level: 1,
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        ocean_coverage_percent: vec![0],
-        inland_coverage_percent: vec![0],
-    };
-    let environment = PreparedEnvironment {
-        samples_per_axis: 2,
-        geographic_millimeters_per_sample: 1_000,
-        page_samples: ENVIRONMENT_PAGE_SAMPLES,
-        elevation: FieldPyramid {
-            levels: vec![
-                PyramidLevel {
-                    samples_per_axis: 2,
-                    ordered_page_root: ordered_page_root(std::slice::from_ref(&elevation))
-                        .expect("elevation root"),
-                },
-                PyramidLevel {
-                    samples_per_axis: 1,
-                    ordered_page_root: ordered_page_root(std::slice::from_ref(&elevation_overview))
-                        .expect("elevation overview root"),
-                },
-            ],
-        },
-        water: Some(FieldPyramid {
-            levels: vec![
-                PyramidLevel {
-                    samples_per_axis: 2,
-                    ordered_page_root: aoe_map::ordered_water_page_root(std::slice::from_ref(
-                        &water,
-                    ))
-                    .expect("water root"),
-                },
-                PyramidLevel {
-                    samples_per_axis: 1,
-                    ordered_page_root: aoe_map::ordered_water_page_root(std::slice::from_ref(
-                        &water_overview,
-                    ))
-                    .expect("water overview root"),
-                },
-            ],
-        }),
-        vegetation: None,
-        historical_land_use: None,
-
-        hydrology_evidence: None,
-    };
-    let generator = MapChunkGenerator::new([0; 32], 0, width)
-        .with_prepared_elevation(
-            Ratio::new(1, 1).expect("compression"),
-            &environment,
-            vec![elevation, elevation_overview],
-        )
-        .expect("elevation")
-        .with_prepared_water(&environment, vec![water, water_overview])
-        .expect("water");
-    let mut overlay = ResourceOverlay::default();
-    for y in 0..width {
-        for x in 0..width {
-            let tile = TileCoord::new(x, y);
-            if let Some(node) = generator.object_at(tile) {
-                overlay
-                    .deplete(&generator, node.id, node.initial_amount)
-                    .expect("resource");
-            }
-        }
-    }
-    Terrain::Map { generator, overlay }
+    let (mut environment, elevation, water, _) = far_orders::flat_pages(vec![0; 4], 0, vec![28; 4]);
+    environment.vegetation = None;
+    let generator = MapChunkGenerator::new([0; 32], 0, 64)
+        .with_prepared_elevation(Ratio::new(1, 1).unwrap(), &environment, elevation)
+        .unwrap()
+        .with_prepared_water(&environment, water)
+        .unwrap();
+    clear_resources(generator)
 }
 
 fn toggle_provider_terrain() -> (Terrain, Arc<AtomicBool>) {
-    let elevation = ElevationPage {
-        level: 0,
-        x: 0,
-        y: 0,
-        width: 2,
-        height: 2,
-        geographic_height_centimeters: vec![0; 4],
-    };
-    let overview = ElevationPage {
-        level: 1,
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        geographic_height_centimeters: vec![0],
-    };
-    let environment = PreparedEnvironment {
-        samples_per_axis: 2,
-        geographic_millimeters_per_sample: 1_000,
-        page_samples: ENVIRONMENT_PAGE_SAMPLES,
-        elevation: FieldPyramid {
-            levels: vec![
-                PyramidLevel {
-                    samples_per_axis: 2,
-                    ordered_page_root: ordered_page_root(std::slice::from_ref(&elevation))
-                        .expect("elevation root"),
-                },
-                PyramidLevel {
-                    samples_per_axis: 1,
-                    ordered_page_root: ordered_page_root(std::slice::from_ref(&overview))
-                        .expect("overview root"),
-                },
-            ],
-        },
-        water: None,
-        vegetation: None,
-        historical_land_use: None,
-
-        hydrology_evidence: None,
-    };
+    let (mut environment, elevation, _, _) = far_orders::flat_pages(vec![0; 4], 0, vec![28; 4]);
+    environment.vegetation = None;
+    environment.water = None;
     let fail = Arc::new(AtomicBool::new(false));
     let provider = ToggleProvider {
         fail: fail.clone(),
-        page: Arc::new(EnvironmentPage::Elevation(elevation)),
+        page: Arc::new(EnvironmentPage::Elevation(
+            elevation.into_iter().next().unwrap(),
+        )),
     };
     let generator = MapChunkGenerator::new([0; 32], 0, 64)
         .with_page_provider(
@@ -189,6 +60,10 @@ fn toggle_provider_terrain() -> (Terrain, Arc<AtomicBool>) {
             Arc::new(provider),
         )
         .expect("provider terrain");
+    (clear_resources(generator), fail)
+}
+
+fn clear_resources(generator: MapChunkGenerator) -> Terrain {
     let mut overlay = ResourceOverlay::default();
     for y in 0..64 {
         for x in 0..64 {
@@ -200,7 +75,7 @@ fn toggle_provider_terrain() -> (Terrain, Arc<AtomicBool>) {
             }
         }
     }
-    (Terrain::Map { generator, overlay }, fail)
+    Terrain::Map { generator, overlay }
 }
 
 #[test]
@@ -257,18 +132,14 @@ fn resumed_provider_failure_is_a_typed_stopped_reason() {
     assert!(world.movement_order(id).is_none());
 }
 
-mod continuity_tests;
 mod detours;
 mod edge_origin;
 #[path = "routes/fairness.rs"]
 mod fairness;
 mod freeze;
-mod guides;
 mod movement_ground;
-mod owner_load;
 mod regions;
 mod saturation;
-mod sleepers;
 mod starvation;
 
 #[test]

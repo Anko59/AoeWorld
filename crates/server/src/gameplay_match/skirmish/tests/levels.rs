@@ -1,4 +1,4 @@
-use super::super::levels::{requested, saved};
+use super::super::levels::{players, saved};
 use super::*;
 use crate::gameplay_match::{admin, saves};
 use aoe_ai::levels::{Entry, LEVELS, Level, Play};
@@ -31,6 +31,7 @@ const MADE_UP: &[Entry] = &[
         name: "Today's AI",
         rating: 1500.0,
         uncertainty: 0.0,
+        family: None,
         play: Play::Brain(aoe_ai::Config::default),
     },
     Entry {
@@ -39,6 +40,7 @@ const MADE_UP: &[Entry] = &[
         name: "No better",
         rating: 1505.0,
         uncertainty: 20.0,
+        family: None,
         play: Play::Brain(aoe_ai::Config::default),
     },
     Entry {
@@ -47,6 +49,7 @@ const MADE_UP: &[Entry] = &[
         name: "Made up",
         rating: 1700.0,
         uncertainty: 20.0,
+        family: None,
         play: Play::Player {
             decision_hz: 2.0,
             make: winner,
@@ -56,72 +59,9 @@ const MADE_UP: &[Entry] = &[
 
 /// A server that plays its own AI and has the made-up levels.
 fn levelled() -> AppState {
-    let mut state = state(None);
-    state.ai_runtime = crate::AiRuntime::Rust;
+    let mut state = state();
     Arc::get_mut(&mut state.skirmish).unwrap().ai_levels = MADE_UP;
     state
-}
-
-async fn listed(state: &AppState) -> Value {
-    serde_json::to_value(status(state).await).unwrap()["levels"].clone()
-}
-
-#[tokio::test]
-async fn levels_are_listed_only_when_there_are_two_to_choose_from() {
-    let mut own = state(None);
-    own.ai_runtime = crate::AiRuntime::Rust;
-    assert_eq!(listed(&own).await, json!(["light", "middle"]));
-    assert_eq!(status(&own).await.usual_level, Some("middle"));
-    let mut made_up = levelled();
-    assert_eq!(listed(&made_up).await, json!(["light", "heavy"]));
-    assert_eq!(status(&made_up).await.usual_level, Some("light"));
-    made_up.ai_runtime = crate::AiRuntime::Python;
-    assert_eq!(listed(&made_up).await, Value::Null);
-}
-
-#[tokio::test]
-async fn a_level_that_is_unknown_or_not_offered_is_refused_by_name() {
-    let mut state = levelled();
-    let hash = small_map(&state).await;
-    let headers = controller(&state).await;
-    let request = |names: &[Option<&str>]| {
-        Json(StartRequest {
-            map_hash: hash.clone(),
-            opponents: 2,
-            levels: Some(names.iter().map(|n| n.map(str::to_owned)).collect()),
-            ..Default::default()
-        })
-    };
-    let cases: [(&[Option<&str>], &str); 3] = [
-        (
-            &[Some("middle"), None],
-            "the middle AI level is not available on this server (available: light, heavy)",
-        ),
-        (
-            &[None, Some("brutal")],
-            "unknown AI level \"brutal\": choose light, middle or heavy",
-        ),
-        (
-            &[Some("heavy")],
-            "give one AI level or null for each of the 2 opponents",
-        ),
-    ];
-    for (names, why) in cases {
-        let refused = start(State(state.clone()), headers.clone(), request(names)).await;
-        assert_eq!(
-            refused.err(),
-            Some((StatusCode::BAD_REQUEST, why.to_owned()))
-        );
-    }
-    assert_eq!(status(&state).await.phase, Phase::Idle);
-    state.ai_runtime = crate::AiRuntime::Python;
-    let refused = start(
-        State(state.clone()),
-        headers.clone(),
-        request(&[Some("heavy"), None]),
-    )
-    .await;
-    assert_eq!(refused.err().map(|e| e.0), Some(StatusCode::BAD_REQUEST));
 }
 
 /// Each player of the admin summary, as `(id, level, ai)`.
@@ -184,15 +124,18 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     assert!(DECISIONS.load(Ordering::SeqCst) > 0, "the winner plays");
-    let players = summary(&state).await;
-    assert!(players.contains(&(0, Value::Null, Value::Null)));
-    assert!(players.contains(&(1, json!("heavy"), json!("made-up-heavy"))));
-    assert!(players.contains(&(2, Value::Null, json!("default"))));
-    let mut python = state.clone();
-    python.ai_runtime = crate::AiRuntime::Python;
-    let unknown = summary(&python).await;
-    assert!(unknown.iter().all(|(_, _, ai)| ai.is_null()));
-
+    let known = summary(&state).await;
+    assert!(known.contains(&(0, Value::Null, Value::Null)));
+    assert!(known.contains(&(1, json!("heavy"), json!("made-up-heavy"))));
+    assert!(known.contains(&(2, Value::Null, json!("default"))));
+    let Json(named) = players(State(state.clone())).await;
+    assert_eq!(
+        named,
+        [
+            json!({ "player": 1, "ai": "Made up" }),
+            json!({ "player": 2, "ai": "Today's AI" })
+        ]
+    );
     let folder = saves::directory(&state).expect("save directory");
     let card = service
         .save_game(folder, "Levels".to_owned())
@@ -227,26 +170,6 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
     assert_ne!(resumed.world_id(), service.world_id());
     assert_eq!(chosen(&resumed), expected);
     state.skirmish.stop();
-}
-
-#[test]
-fn a_new_light_ai_plays_every_seat_without_a_level() {
-    const BETTER: &[Entry] = &[Entry {
-        id: "better-light",
-        ..MADE_UP[0]
-    }];
-    let ask = |names: Option<&[Option<String>]>, resuming, runtime| {
-        let seats = requested(BETTER, names, 2, resuming, runtime).unwrap();
-        seats.iter().map(|e| e.map(|e| e.id)).collect::<Vec<_>>()
-    };
-    let (rust, python) = (crate::AiRuntime::Rust, crate::AiRuntime::Python);
-    assert_eq!(ask(None, false, rust), [Some("better-light"); 2]);
-    let unchosen = [None, Some("light".to_owned())];
-    let both = ask(Some(&unchosen), false, rust);
-    assert_eq!(both, [Some("better-light"); 2]);
-    // A saved game keeps the AIs it was played with, and Python hosts are their own.
-    assert!(ask(None, true, rust).is_empty());
-    assert!(ask(None, false, python).is_empty());
 }
 
 #[test]

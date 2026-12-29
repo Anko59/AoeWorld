@@ -174,7 +174,17 @@ pub(super) fn report_of(
     let who = alert.role.map_or("Army", |role| role.title());
     let (kind, label) = match alert.kind {
         AlertKind::ManagerAttacked => ("attacked", format!("{who} attacked")),
-        AlertKind::ManagerKilled => ("killed", format!("{who} killed")),
+        AlertKind::ArmyApproaching => ("attacked", "Army approaching".to_owned()),
+        AlertKind::ManagerKilled => (
+            "killed",
+            format!(
+                "{} killed",
+                alert.role.map_or("Manager", |role| role.title())
+            ),
+        ),
+        AlertKind::SeatCaptured => ("captured", "Seat captured".to_owned()),
+        AlertKind::KingKilled => ("killed", "King killed".to_owned()),
+        AlertKind::KingdomTaken => ("conquered", "Kingdom taken".to_owned()),
         AlertKind::TownLost => ("lost", "Town Center lost".to_owned()),
         _ => return None,
     };

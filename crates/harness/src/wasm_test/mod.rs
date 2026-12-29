@@ -1,5 +1,4 @@
 //! Execute wasm-bindgen-test in pinned Chromium through a disposable WebDriver.
-use serde::Serialize;
 use std::{
     error::Error,
     fs,
@@ -12,7 +11,7 @@ use std::{
 
 mod retry;
 mod suites;
-pub(crate) use suites::{SUITES, SuiteRun, packages, run_focused, run_selected};
+pub(crate) use suites::{packages, run_selected};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -103,16 +102,6 @@ fn start_driver(port: u16) -> Result<Driver> {
     Err(format!("ChromeDriver did not become ready: {logs}").into())
 }
 
-#[derive(Serialize)]
-struct Report {
-    version: u16,
-    revision: String,
-    dirty: bool,
-    target: &'static str,
-    runner: &'static str,
-    result: &'static str,
-}
-
 /// Bound for one `cargo test` invocation, build included.
 const CARGO_DEADLINE: Duration = Duration::from_secs(600);
 /// Whole-suite bound inside the browser. The runner defaults to 20 s, which
@@ -137,12 +126,7 @@ fn runner_environment<'a>(
     ]
 }
 
-pub fn run() -> Result<()> {
-    let root = std::env::current_dir()?.canonicalize()?;
-    let policy = crate::gates::flaky::Policy::load(&root)?;
-    let mut journal =
-        crate::gates::flaky::Journal::create(Path::new("reports/wasm/quarantine.jsonl"))?;
-    let _ = fs::remove_file("reports/wasm/browser.json");
+fn with_driver(root: &Path, run: impl FnOnce(&[(&str, &str)]) -> Result<()>) -> Result<()> {
     let (port, address) = browser_addresses()?;
     let _driver = start_driver(port)?;
     let remote = format!("http://127.0.0.1:{port}/");
@@ -150,33 +134,49 @@ pub fn run() -> Result<()> {
     let capabilities = capabilities
         .to_str()
         .ok_or("non-UTF-8 WebDriver configuration path")?;
-    let environment = runner_environment(&remote, capabilities, &address);
-    let mut retries = std::collections::BTreeMap::new();
-    if let Err(failure) = retry::run_suites(&environment, &policy, &mut journal, &mut retries) {
-        let Some(names) = failure.context_failures else {
-            return Err(failure.error);
-        };
-        eprintln!(
-            "test-wasm: retrying once: runner WebGL context errors in: {} (#391)",
-            names.join(", ")
-        );
-        retry::run_suites(&environment, &policy, &mut journal, &mut retries)
-            .map_err(|failure| failure.error)?;
-    }
-    let report = Report {
-        version: 1,
-        revision: git("rev-parse", "HEAD")?,
-        dirty: !git("status", "--porcelain")?.is_empty(),
-        target: "wasm32-unknown-unknown",
-        runner: "wasm-bindgen-test-runner in pinned Chromium",
-        result: "PASS",
+    run(&runner_environment(&remote, capabilities, &address))
+}
+
+pub fn run() -> Result<()> {
+    let root = std::env::current_dir()?.canonicalize()?;
+    let policy = crate::gates::flaky::Policy::load(&root)?;
+    let mut journal =
+        crate::gates::flaky::Journal::create(Path::new("reports/wasm/quarantine.jsonl"))?;
+    let package = std::env::var("AOE_WASM_GROUP").unwrap_or_else(|_| "all".into());
+    let suites = suites::group(&package)?;
+    let name = if package == "all" {
+        "browser"
+    } else {
+        &package
     };
-    let directory = Path::new("reports/wasm");
-    fs::create_dir_all(directory)?;
-    fs::write(
-        directory.join("browser.json"),
-        serde_json::to_vec_pretty(&report)?,
-    )?;
+    let path = format!("reports/wasm/{name}.json");
+    let _ = fs::remove_file(&path);
+    with_driver(&root, |env| {
+        let mut retries = std::collections::BTreeMap::new();
+        let mut run = || retry::run_suites(&suites, env, &policy, &mut journal, &mut retries);
+        if let Err(failure) = run() {
+            let Some(names) = failure.context_failures else {
+                return Err(failure.error);
+            };
+            eprintln!(
+                "test-wasm: retrying once: runner WebGL context errors in: {} (#391)",
+                names.join(", ")
+            );
+            run().map_err(|failure| failure.error)?;
+        }
+        Ok(())
+    })?;
+    let report = serde_json::json!({
+        "version": 1,
+        "revision": git("rev-parse", "HEAD")?,
+        "dirty": !git("status", "--porcelain")?.is_empty(),
+        "target": "wasm32-unknown-unknown",
+        "runner": "wasm-bindgen-test-runner in pinned Chromium",
+        "result": "PASS",
+        "package": package,
+    });
+    fs::create_dir_all("reports/wasm")?;
+    fs::write(path, serde_json::to_vec_pretty(&report)?)?;
     Ok(())
 }
 

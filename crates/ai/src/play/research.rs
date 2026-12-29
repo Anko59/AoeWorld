@@ -1,5 +1,4 @@
-//! Age advances and research from the public technology tree
-//! (`ai/aoe_ai/play/research.py`).
+//! Age advances and research from the public technology tree.
 use std::collections::BTreeSet;
 
 use aoe_sdk::rules::Technology;
@@ -230,7 +229,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         {
             continue;
         }
-        if !ctx.imperial() && producer && !row.tech.is_imported() {
+        if !ctx.imperial() && producer && !row.civilisation_specific {
             let affects_army = row.upgrades.iter().any(|line| fielded.get(*line) > 0)
                 || row
                     .improves
@@ -458,7 +457,7 @@ fn priority_band(ctx: &Context<'_>, row: &Technology, affects_army: bool) -> i64
     if affects_army {
         return 0;
     }
-    if (row.tech.is_imported() && row.building == BuildingKind::Castle)
+    if (row.civilisation_specific && row.building == BuildingKind::Castle)
         || row
             .unlocks
             .iter()

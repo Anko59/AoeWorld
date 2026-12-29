@@ -5,13 +5,13 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
 };
-const SECRET: &str = "test-match-secret-0123456789";
+pub(crate) const SECRET: &str = "test-match-secret-0123456789";
 
-async fn server() -> Server {
+pub(crate) async fn server() -> Server {
     Server::start(Some(tempfile::tempdir().unwrap()), Some(SECRET)).await
 }
 
-async fn post(address: SocketAddr, secret: Option<&str>, body: &str) -> (u16, String) {
+pub(crate) async fn post(address: SocketAddr, secret: Option<&str>, body: &str) -> (u16, String) {
     let mut stream = TcpStream::connect(address).await.unwrap();
     let header = secret.map_or(String::new(), |s| {
         format!("X-AoeWorld-Admin-Token: {s}\r\n")
@@ -28,41 +28,6 @@ async fn post(address: SocketAddr, secret: Option<&str>, body: &str) -> (u16, St
         status,
         text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned(),
     )
-}
-
-#[tokio::test]
-async fn a_flat_match_seats_many_players_apart_on_connected_ground() {
-    let server = server().await;
-    let address = server.address;
-    let slots = ["ai"; 8].join("\",\"");
-    let body = format!(r#"{{"flat":{{"tiles_per_side":300,"seed":2}},"slots":["{slots}"]}}"#);
-    let (status, body) = post(address, Some(SECRET), &body).await;
-    assert_eq!(status, 200, "{body}");
-    let json: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(json["tiles_per_side"], 300);
-    let starts: Vec<(i64, i64)> = json["slots"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|slot| {
-            let tile = &slot["start_tile"];
-            (tile[0].as_i64().unwrap(), tile[1].as_i64().unwrap())
-        })
-        .collect();
-    assert_eq!(starts.len(), 8);
-    for (i, a) in starts.iter().enumerate() {
-        for b in &starts[i + 1..] {
-            assert!((a.0 - b.0).abs().max((a.1 - b.1).abs()) >= 20, "{starts:?}");
-        }
-    }
-    // Missing storage or a bad size is a client error, not a crash.
-    let (status, _) = post(
-        address,
-        Some(SECRET),
-        r#"{"flat":{"tiles_per_side":10},"slots":["ai"]}"#,
-    )
-    .await;
-    assert_eq!(status, 400);
 }
 
 #[tokio::test]
@@ -94,36 +59,4 @@ async fn startup_extras_have_a_memory_bound_without_a_gameplay_population_cap() 
     )
     .await;
     assert_eq!(status, 400, "{body}");
-}
-
-#[tokio::test]
-async fn explicit_benchmark_starts_are_reproducible_over_http() {
-    let server = server().await;
-    let address = server.address;
-    let request = serde_json::json!({"flat":{"tiles_per_side":300,"seed":3},
-        "seed":7,"slots":["ai","ai"],"start_tiles":[[60,60],[200,200]]});
-    let mut prior = None;
-    for _ in 0..2 {
-        let (status, body) = post(address, Some(SECRET), &request.to_string()).await;
-        assert_eq!(status, 200, "{body}");
-        let doc: serde_json::Value = serde_json::from_str(&body).unwrap();
-        let starts: Vec<_> = doc["slots"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|s| s["start_tile"].clone())
-            .collect();
-        if let Some(prior) = &prior {
-            assert_eq!(prior, &starts);
-        }
-        prior = Some(starts);
-        assert_eq!(doc["seed"], 7);
-        assert!(doc["slots"][0]["main_land"].is_boolean());
-    }
-    let invalid = serde_json::json!({"flat":{"tiles_per_side":300,"seed":3},
-        "slots":["ai","ai"],"start_tiles":[[60,60]]});
-    assert_eq!(
-        post(address, Some(SECRET), &invalid.to_string()).await.0,
-        400
-    );
 }

@@ -46,14 +46,11 @@ pub enum TechTarget {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TechEffect {
+    /// All changes are carried by the seat's effect and replacement tables.
+    Catalogue,
     Rule(RuleEffect),
-    UpgradeMilitia,
-    UpgradeUnit {
-        from: super::super::UnitKind,
-        to: super::super::UnitKind,
-    },
-    /// Upgrade every listed `(from, to)` ship pair, existing and queued.
-    UpgradeShips(&'static [(super::super::UnitKind, super::super::UnitKind)]),
+    /// Each (previous, current) pair names the replacement in one line.
+    UpgradeUnits(&'static [(crate::UnitKind, crate::UnitKind)]),
     /// Every villager of the player, existing and future.
     VillagerBonus {
         hp: u16,
@@ -114,6 +111,21 @@ pub struct TechRules {
     pub seconds: u32,
     pub requires: TechRequirement,
     pub effect: TechEffect,
+}
+
+impl TechRules {
+    pub(crate) fn baseline(
+        self,
+        profile: Option<&crate::civilisation::CivilisationRules>,
+    ) -> crate::civilisation::ResearchBaseline {
+        crate::civilisation::ResearchBaseline {
+            cost: self.cost,
+            seconds: self.seconds,
+            requirement: profile
+                .and_then(|r| r.tech(self.tech))
+                .and_then(|r| r.requirement),
+        }
+    }
 }
 
 const fn cost(food: u32, wood: u32, gold: u32, stone: u32) -> Stockpile {
@@ -235,7 +247,7 @@ pub const TECH_RULES: [TechRules; 105] = [
         cost: cost(100, 0, 40, 0),
         seconds: 40,
         requires: TechRequirement::Age(Age::Feudal),
-        effect: TechEffect::UpgradeMilitia,
+        effect: TechEffect::UpgradeUnits(&[(crate::UnitKind::Militia, crate::UnitKind::ManAtArms)]),
     },
     military(Tech::Forging, RuleEffect::MeleeAttack, 150, 0, 50),
     military(
@@ -293,7 +305,7 @@ pub const TECH_RULES: [TechRules; 105] = [
         cost: cost(0, 150, 100, 0),
         seconds: 50,
         requires: TechRequirement::Age(Age::Castle),
-        effect: TechEffect::UpgradeShips(super::navy::MEDIUM),
+        effect: TechEffect::UpgradeUnits(super::navy::MEDIUM),
     },
     super::imperial::RULES[0],
     super::imperial::RULES[1],
@@ -381,13 +393,6 @@ const fn military(tech: Tech, effect: RuleEffect, food: u32, gold: u32, seconds:
 }
 
 impl Tech {
-    pub const fn rules(self) -> &'static TechRules {
-        if self.is_imported() {
-            &TECH_RULES[Tech::Loom as usize]
-        } else {
-            &TECH_RULES[self as usize]
-        }
-    }
     pub const fn bit(self) -> TechMask {
         1 << self as u8
     }

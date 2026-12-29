@@ -37,7 +37,10 @@
 .diplomacy-history h3 { margin: 0 0 4px; color: #e5c888; font: 700 17px var(--font-heading); }
 :is(#diplomacy-log, #match-chat-log, #match-chat-text) { margin: 0; padding: 0; list-style: none; min-height: 2.6em; max-height: 22vh; overflow: auto; }
 :is(#diplomacy-log, #match-chat-log, #match-chat-text) li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0; overflow-wrap: anywhere; }
-#diplomacy-notice {
+#diplomacy-unknown { margin: 6px 0 12px; color: #e5c888; }
+#diplomacy-panel #diplomacy-meeting { position: static; transform: none; margin-bottom: 10px; }
+#diplomacy-meeting { z-index: 4; margin-top: 44px; }
+#diplomacy-notice, #diplomacy-meeting {
   position: absolute;
   top: 74px;
   left: 50%;
@@ -132,7 +135,7 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
 #scoreboard table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #scoreboard :is(th, td) { padding: .3em .6em; text-align: right; white-space: nowrap; border-bottom: 1px solid #9e805252; }
 #scoreboard :is(th, td):nth-child(-n+2), #scoreboard .scoreboard-team td:first-child { text-align: left; }
-#scoreboard td small { display: block; opacity: .8; }
+#scoreboard :is(td, th) small { display: block; opacity: .8; }
 #scoreboard thead { position: sticky; top: 0; background: #21190f; }
 #scoreboard th button { background: transparent; border: 0; color: inherit; padding: 2px; font: inherit; cursor: pointer; }
 #scoreboard th[aria-sort] button::after {
@@ -160,3 +163,30 @@ html:is([data-lod=map],[data-lod=markers]) #scoreboard[open]::details-content {
 [data-stance="2"] { color: #5cdab4; }
 .stance-legend span + span { margin-left: .5em; }
 #minimap-allied-markets { fill: #b3ffdf; stroke: #163c2d; stroke-width: .75; pointer-events: none; }
+#diplomacy-deals { margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid #c39d594a; }
+#diplomacy-deals h3 { margin: 0 0 6px; color: #ffedb8; font: 700 20px var(--font-heading); }
+#deal-offers { margin: 0; padding: 0; list-style: none; }
+#deal-offers li { padding: 4px 0; }
+#deal-offers button { margin-left: 6px; }
+.deal-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; flex: 1 0 100%; }
+.deal-sides fieldset { border: 1px solid #896e45; min-width: 0; margin: 0; padding: 6px 10px; }
+.deal-sides legend { color: inherit; font-weight: 700; }
+#deal-form .deal-sides label { justify-content: space-between; }
+#deal-form input[type=number] { width: 100px; }
+.deal-lands { max-height: 16vh; overflow: auto; }
+#deal-form .deal-lands label { justify-content: flex-start; }
+.deal-sides input[type=search] { width: 100%; box-sizing: border-box; }
+#deal-picking {
+  position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px);
+  padding: 8px 14px; background: #231a10f0; border: 2px solid #a48149; color: #f7e8c3;
+}
+#deal-picking[hidden] { display: none; }
+#deal-marks { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+#deal-marks span {
+  position: absolute; top: 0; left: 0; padding: 1px 6px; border: 2px solid #fff1d1; border-radius: 8px;
+  background: #8a2f23; color: #fff1d1; font-size: 13px; font-weight: 700;
+}
+#deal-marks span[data-side="want"] { background: #24613a; }
+/* On parchment the dark theme's golds cannot be read: ink, like the rest. */
+html[data-theme-art=original] #diplomacy-panel :is(#diplomacy-deals h3, .deal-sides legend, #tribute-fee, td[data-stance]) { color: var(--ink); font-weight: 700; }

@@ -9,6 +9,15 @@ the host directory; use an absolute path outside worktrees).
 `make compile-cache-stats` prints its cumulative hit/miss
 and non-cacheable counts. CI keeps its existing Cargo/target caching.
 
+The daemon accepts messages up to 64 MiB. Compressing a local simulation
+development library and its metadata separately with zstd level 3 produced
+about 35 MiB combined. Even the library alone exceeds the 8 MiB default in
+[sccache's transport](https://github.com/mozilla/sccache/blob/v0.19.0/src/server.rs#L1056-L1064).
+If startup reports a different limit, wait for builds to finish, then run
+`make compile-cache-stop` and `make compile-cache-start`. Stop removes the
+container and keeps the cache directory. Start checks the setting without
+interrupting other worktrees. The service still has a 512 MiB memory cap.
+
 Build containers use client-side compilation and a shared Unix socket: the
 daemon never compiles another container's source. Clients mount storage read-only.
 One daemon owns the disk
@@ -68,9 +77,10 @@ packages `make test-wasm` runs; clippy is not denied for wasm32 yet). `make pre-
 the staged index with formatting, structure, architecture and docs, and compiles nothing. The
 agent Stop hook and `make ship` run the same light checks ([local gates](local-gates.md)).
 Standalone `make preflight` also builds WASM and runs native tests through pinned
-cargo-nextest, separate doctests, and a smoke benchmark. The test profile optimizes map, simulation, server, and procedural
-hashing (BLAKE3) code for the
-full-distance offline movement/replay regressions; debug assertions and integer
+cargo-nextest, separate doctests, and a smoke benchmark. The test profile uses optimization level 1 for map,
+level 2 for simulation and BLAKE3 and the ordinary test settings for the server.
+This limits the cost of rebuilding the workspace after checkout while keeping
+the movement and terrain loops optimized. Debug assertions and integer
 overflow checks remain enabled. Distances, tick limits, and gate floors are
 unchanged. Standalone `make preflight` runs `test-unit`
 only for the affected crates: the crates owning the files changed since the merge
@@ -80,8 +90,7 @@ transitively (`cargo metadata`). A file outside every crate (root `Cargo.toml`,
 workspace; a change under `web/`, `browser/` and `docs/` only runs no Rust unit
 tests and says so. The first and last lines of the run, and so the gate
 evidence, show `test-unit: N of M crates (changed: a, b; dependents: c, d)`.
-CI selects for itself: a pull request's unit leg runs the crates the `select` job
-named (`AOE_UNIT_SCOPE`, [CI selection](ci-selection.md)); a push to dev, the daily run, a plain
+The PR unit leg uses the checked-out merge against the PR base. Pushes to dev, daily validation, a plain
 `make test-unit` and `AOE_TEST_ALL=1` run the full suite.
 
 For local iteration, `make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-simulation
@@ -109,8 +118,9 @@ pull requests only read it, so they cannot evict it from the repository's 10 GB.
 both nextest filtersets, so a test is in exactly one run; the new target fails
 when no test matches, and a harness test resolves every listed name's module
 path to a real test function in some workspace crate). The list's name is
-historical: its criterion is runtime over 20 s, not subject, so the full-scale
-benchmark and timing measurements live here too.
+historical. It includes long runs, full-scale benchmarks and timing measurements.
+The unit log shows slow cases from ten seconds onward so compiler output and
+failures fit in the bounded log. The per-test deadline remains 1,200 seconds.
 
 | Test | Crate | Quiet-machine time |
 | --- | --- | --- |
@@ -124,11 +134,24 @@ benchmark and timing measurements live here too.
 | `gameplay_match::tests::ai_seats::relics::a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish` | aoe-server | 511-516 s on CI (#1209); per-PR: `aoe-ai` `tests::relics` cover the AI's relic decisions, the full path has none |
 | `game_world::tests::scale_hooks::passes::idle::movement_tables_do_not_revisit_all_jobs_in_the_late_game` | aoe-simulation | 70-96 s on CI (#1209); no per-PR counterpart for the sleeping economy |
 
+The daily tier also runs the 12-seed obstruction check and the complete
+river-cut AI corpus. Seed 1 exposed blocked movers on 19 December and stays
+on pull requests with the same 4,000 units, 600 ticks and 128-tick bound.
+Two AIs still play the river cut on each pull request and must issue distinct orders.
+
+The same daily tier runs the 25,000-leg march, the 3,900-tile river detour,
+the repeated shore order on a fully indexed map, the town muster, the
+restarted group search and the watched versus unwatched distributions
+(16 starts for the march and gate, 96 for the fight). The long cases keep
+their full inputs and bounds. Each pull request checks fractional carry over
+ten legs, forest detours, small formations and cross-worker agreement.
+The full parity distributions and the exact large-map scenarios run only daily.
+
 The budget is 3600 s (`SOURCE_BUDGET`, `budget_s` in `gates/registry.json`; the CI job 75 minutes). `.config/nextest.toml` ends a hung test after 1200 s (3600 s for the benchmark and timing tests); the unit job's `UNIT_BUDGET` (2400 s) guards a hang, it does not judge runner speed.
 
 The late-game replay keeps a per-PR variant,
-`game_world::tests::scale_hooks::determinism::the_late_game_replay_agrees_across_one_and_four_workers`,
-at eight seats; it asserts it holds more than `2 * parallel::SHARD` simultaneous
+`game_world::tests::scale_hooks::determinism::the_late_game_replay_agrees_across_one_and_six_workers`,
+at eight seats. It checks for at least `2 * parallel::SHARD` simultaneous
 movers, because below that threshold `par_map_into` runs sequentially and
 agreement across worker counts would prove nothing. The two navigation
 measurements have no per-PR variant: route-planning admission caps simultaneous
@@ -167,49 +190,14 @@ still caught per PR. Measured under load (12 cores, load 11-16):
 
 **Expiring flaky-test quarantine (#391).** [gates/flaky.json](../gates/flaky.json)
 is a strict array of `{test, gate, issue, added, reason}` entries. `gate` is
-`test-wasm` or `test-e2e`, `issue` is a tracking issue such as `#391`, and
+`test-wasm`, `issue` is a tracking issue such as `#391`, and
 `added` is a UTC `YYYY-MM-DD` date. Unknown/missing fields, duplicate gate/test
 pairs, empty metadata, invalid dates and future dates fail validation.
-`make docs-check` and both browser gates reject entries older than 14 days:
+`make docs-check` and the WASM gate reject entries older than 14 days:
 remove fixed entries or resolve the tracking issue before expiry.
 
-Nothing is skipped. After an ordinary completed failure, Rust retries the
-named quarantined case at most twice per gate run (WASM: only those). A recovery prints
-`flaky: <test> passed on attempt N (quarantined, #391)`; three failures still
-fail the gate. For `test-e2e`, an unlisted case gets one immediate retry, and
-a pass there is recorded as flaky ([flaky tests](flaky-tests.md#count-flakiness)).
-WASM entries use the full runner name; E2E entries use the spec path relative
-to `browser/tests`, without `.spec.ts` (for example `memory.shared-surfaces`).
-E2E retries select one failed case by file, line, column, project and escaped title.
-Case tracking, recovery and retry validation compare the file, line, column,
-project and title path as a list; flattened titles are for display and selection
-only. Playwright's global retry count stays zero. The initial shard applies once,
-so retry selection cannot move a case into another shard. Filtered local
-`make test-e2e` runs use quarantine too; duel checks do not.
-The reporter supplies the selected test IDs, full-run status and raw step/error
-evidence. Every selected case must have a completed result; a runnable case
-reported as skipped fails the gate. Only assertion errors in `expect` steps
-outside setup/teardown qualify. Hook or fixture failures, worker exits, test
-timeouts, whole-run timeouts and interruptions fail without recovery.
-
-Each recovered pass appends one JSON object with `test`, `gate`, `issue` and
-`attempt` to the run's fresh JSON-lines report: `reports/wasm/quarantine.jsonl`,
-`reports/e2e/playwright.quarantine.jsonl`,
-`reports/e2e/playwright-shard-i-of-n.quarantine.jsonl`, or
-`reports/e2e/filtered.quarantine.jsonl`. These countable records survive a later
-failure in the same run; CI uploads them with the browser reports. E2E keeps
-the original Playwright JSON plus separate retry JSON files. Incomplete reports,
-compile errors, cancellations and runner failures do not earn quarantine retries.
-
-Completed E2E failures name each unresolved case's spec location, project and
-full title path, actual `failed` or `timedOut` status, duration in milliseconds,
-and first error line (up to 200 characters). Diagnostics show at most 40 cases,
-name the omitted count, and retain the report's expected/unexpected/skipped/flaky
-counts. A completed timeout never earns a quarantine retry. `interrupted` means
-a selected case lacks a final result, has status `interrupted`, or the report
-contains global errors; those diagnostics name the affected cases and global
-error lines too. A retry error retains unresolved initial-run failures alongside
-the retry diagnostics. Original JSON reports retain the complete evidence.
+The WASM runner records recoveries in `reports/wasm/quarantine.jsonl`.
+Playwright runs each selected test once and fails on the first failed attempt.
 
 The proof that a flaky browser test is fixed is `make test-e2e-repeat`, run by the
 `e2e-repeat` workflow ([flaky tests](flaky-tests.md)).
@@ -231,34 +219,18 @@ Incomplete or unrecognized diagnostics, compile errors, non-1 exits, cancellatio
 fail immediately. Complete failed-run stdout is kept
 under `reports/process/` for classification alongside the usual bounded excerpt;
 classification is limited to 8 MiB and requires a complete stderr tail. Native
-suites and the duel's focused checks do not retry. Browser-only regressions
+suites do not retry. Browser-only regressions
 must use `#[wasm_bindgen_test]`; native `#[test]` cases in WASM-only modules do
 not run in this gate. It writes
 `reports/wasm/browser.json`; a successful WASM compilation alone does not pass
-this gate. `make test-e2e` runs both an explicit WebGPU project under Xvfb with Vulkan
-SwiftShader and a game-only project with default browser launch settings. It and
-`make duel-check` first validate the stored packages in `local-assets/map-packages`;
+this gate. `make test-e2e` validates the stored packages in `local-assets/map-packages`;
 packages from before a format change fail with an "invalid stored map package"
 error, which names the files and says to regenerate them or move the directory aside.
-In `make duel`, a wasm run that panics (a shared helper's assertion prints no test
-name) or aborts after printing tests is a failed run, saved in `check.json` with the
-panic's location and assertion. At green the implementer keeps its attempts and sees
-them. At red a nameless panic counts only inside a file the tester changed; a panic that
-follows a named, pre-existing failing test belongs to that test and never counts. Otherwise
-round 1 refuses the check and keeps the tester's work, and an attack round drops the attack.
-Game checks cover rendered pixels, movement, resize, and compatibility startup
-after a missing WebGPU API, null WebGPU context, or unavailable adapter. WebGL2
-checks require real shader pixels, depth/material parity, moving units, bound-
-context startup failure, and idle/interactive context restoration. Explicit
-software compatibility checks deny both WebGPU and WebGL2, keeping Canvas 2D
-coverage rather than silently testing the accelerated tier.
-The WebGPU project also checks actual canvas background and four sprite colors in a full-page
-screenshot, along with reconnect and independent subscriptions.
 `make test-memory-source` requires an already activated real-pack source map,
 `AOE_POLISH_SOURCE_URL`, and `AOE_POLISH_SOURCE_HASH`. It checks a bounded camera
 route on WebGPU, forced Canvas and default Chromium; missing inputs fail this
 focused target. Ordinary E2E skips that external qualification when inputs are
-absent. See [render polish](geodata/render-polish.md) for RSS bounds and limits.
+absent. See [render polish](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/geodata/render-polish.md) for RSS bounds and limits.
 `make coverage` records LCOV and JSON, excludes inline test modules from the
 production-line denominator, and reports counts and missing sources for the
 overall total, protocol, asset parsers, and policy/report logic.
@@ -294,53 +266,27 @@ and outcome, and the storage snapshots. Archived inputs
 are outside the active quota and must be retained separately.
 
 
-Pull-request CI runs `make ci-select` against the base commit and records the
-selected jobs in `reports/gates/selection.json`. A pull request runs only the
-jobs and unit tests its change can break, derived from the crate dependency
-graph ([CI selection](ci-selection.md)); unknown paths and missing base
-information select every job. The `select` job writes one "runs because" or
-"skipped because" line per job to its summary, and `make ci-explain` prints the
-same for the current branch against `origin/dev`. The aggregate `required` check
-recomputes the selection at the checked-out revision and requires success for
-each selected job; only unselected jobs may be skipped. `make ci-check` validates
-that contract locally when supplied the manifest and job results.
+[CI selection](ci-selection.md) lists the path filters and the exact job outcomes
+that `required` accepts. The filter and aggregate use Git and the runner tools.
 
-**Sharded browser suite (#388).** The Playwright suite ran on one serial worker
-and took 19.5 of 20 minutes on the 4-core runner, behind `browser-check` and
-`test-wasm` in the same job. CI now runs it as the `e2e` job, a matrix of
-parallel jobs, `AOE_E2E_SHARD=i/n`, beside the `browser` job (`browser-check`, `test-wasm`).
-A push to `dev` and the daily run run every test on four shards; a pull request runs the tier
-`select` chose on two to four ([e2e tiers](ci-selection.md#the-e2e-tiers), handed over as
-`AOE_E2E_SCOPE`: the harness drops the tests of every other spec from the shard plan). The registry's `e2e` job holds `test-e2e`, so it
-is selected exactly when that gate is, and `required` takes the matrix result,
-which is success only when every shard passed. Each shard builds its own server
-and WASM bundle, then runs `make test-e2e`. The harness discovers the tests,
-assigns longest-duration tests first to the least-loaded shard (stable title
-and shard-index ties), and passes `--test-list` to Playwright. Unknown tests
-weigh the median committed duration. The filtered discovery and execution
-must both match the assignment exactly. Its container is named
-`aoeworld-e2e-shard-i-of-n-…`, it writes `reports/e2e/shard-i-of-n.json` (the
-release evidence's fields plus its shard) instead of `reports/e2e/pass.json`,
-and CI uploads `e2e-i-diagnostics`. On a `dev` push each shard also uploads
-`e2e-evidence-i`, and the `e2e-evidence` job runs `make e2e-evidence`, which
-refuses unless every shard 1..n is present, passed and names one revision, then
-writes `pass.json` and uploads `release-e2e-evidence`. The shards together run
-every identity of their scope once. `make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
-`pass.json`. `make coverage` is native-only and runs no browser suite. `AOE_E2E_SHARD` must be
-`i/n` with `1 <= i <= n <= 16` (and n is the scope's count); it does not apply to the duel's focused specs.
+## Browser game flows
 
-Regenerate `crates/harness/src/e2e/shard/durations.json` with
-`make e2e-durations E2E_DURATION_ARGS='path/to/shard-1.json path/to/shard-2.json path/to/shard-3.json path/to/shard-4.json'`
-using disjoint Playwright JSON reports from one complete run. Weights are
-summed attempt milliseconds rounded to seconds (minimum one); the command
-prints simulated shard minutes using the original measurements. To refresh
-the real discovery partition fixture too, run `make e2e-list` and append
-`--list .cache/e2e-list.json` to `E2E_DURATION_ARGS`. The list format
-`[project] › file › suite › test` follows Playwright 1.64.1's `loadTestList`;
-line numbers are deliberately omitted so source edits preserve weights.
+`make test-e2e` builds the development client and server once, starts one disposable
+server and runs `browser/tests/play.spec.ts` with one Chromium worker under Xvfb
+and SwiftShader. One page starts, saves and reloads a match on the prepared map,
+watches it and reads the admin dashboard. Another defends and expands a Feudal
+village. The remaining scenarios seat a Steward and negotiate with Lyon. Each scenario resets the server.
+The game fixture records page errors and failed requests. The game flows also
+sample the rendered canvas. Scheduled validation adds the Spies and HUD resize
+regressions. Local art proofs and source qualification have separate commands.
+
+CI uploads traces and screenshots on failure in `e2e-diagnostics`. A successful
+unfiltered run writes `reports/e2e/pass.json` for the tested revision. The
+development build measures functionality only. Optimized size and performance
+checks use the release builds.
 
 **Focused runs (`AOE_E2E_SPECS`).** To reproduce one spec through the
-slot-managed command, name it: `make test-e2e AOE_E2E_SPECS=tests/village/selection-density.play.spec.ts`.
+slot-managed command, name it: `make test-e2e AOE_E2E_SPECS=tests/play.spec.ts`.
 The value is a space- or comma-separated list of paths or globs under
 `browser/tests` (`*` stays in one directory, `**` crosses directories); each
 must select at least one `*.spec.ts`, or the run fails at once and names the
@@ -349,29 +295,13 @@ writes its JSON report to `reports/e2e/filtered.json` (recreated each run). A fi
 selected test fails it; it expects no release evidence (`pass.json`), which
 only the whole suite writes. The harness creates
 `reports/e2e/` itself. `AOE_E2E_SPECS` is refused when `GITHUB_ACTIONS` or `CI`
-is set, so a filtered run can never count as the CI e2e, and it cannot be
-combined with `AOE_E2E_SHARD`.
+is set, so a filtered run can never count as the CI e2e.
 
-**One server per worker (#388).** `make test-e2e` starts `AOE_E2E_WORKERS`
-disposable game servers (`1..=8`, default 3), each on its own free port and
-with its own copy of the map store, and gives the browser container their URLs
-in `AOE_BASE_URLS`. Set `AOE_E2E_PORT_RANGE=8200-8209` to restrict those host
+Set `AOE_E2E_PORT_RANGE=8200-8209` to restrict those host
 listeners to an inclusive range; occupied ports are skipped, and exhaustion
 fails without falling back to another port. Unset, the OS chooses free ports.
 The same setting bounds the WASM test HTTP server and WebDriver; browser
 debugging uses a pipe.
-Playwright runs that many workers; the fixture in
-`browser/server.ts` points a test at the server of its `parallelIndex`, so no
-two workers share server-wide state. Every spec imports
-`test` from that file, not from `@playwright/test`. `--shard` and workers
-combine: each shard runs its tests on all workers. The coverage run keeps one
-instrumented server and one worker (`AOE_E2E_WORKERS` above 1 is refused with
-it), and the duel's focused specs run on one. Each worker also runs a software
-WebGPU browser, so a loaded host can push a heavy test past its 30 s timeout;
-lower `AOE_E2E_WORKERS` there. CI sets it to 1: on GitHub's 4-core runner three
-servers per shard timed out heavy rendering and memory specs (#457's first run), so
-the parallel workers serve local machines with more cores.
-Do not claim a complete gate until they exist and pass at the exact revision.
 
 ## Failure output
 
@@ -388,7 +318,7 @@ the log path: the last line of console output is often not the cause.
 ## Rust test placement
 
 Tests live in `tests.rs`, `tests/` or `*_tests.rs` (`#[cfg(test)] mod tests;`), next to the module's existing tests
-and shared builders; a new file goes in an existing `tests/` directory declared by its `mod.rs` (`make duel` enforces this). Extending or folding existing tests is welcome; losing an assertion never is.
+and shared builders; a new file goes in an existing `tests/` directory declared by its `mod.rs`. Extending or folding existing tests is welcome; losing an assertion never is.
 
 ## CI image builds
 
@@ -407,36 +337,15 @@ builds. Locally `DOCKER_BUILD_CACHE` is empty and `docker build` is unchanged.
 
 ## Registry and plans
 
-[Registry v2](../gates/registry.json) owns path globs, suite implications,
-prerequisites, cadence metadata, and the validation job map. Use `make gates-docs`
-to regenerate the registry table; `make test-harness` exercises the Rust harness and CLI regressions in Docker, one process per test (nextest, as `test-unit`: the fixtures set `PATH` and other process variables, so threads of one process race).
-For red/green work, `make test-harness-focused HARNESS_TEST_FILTER=<substring>`
-selects matching test names; it does not replace the full gate.
-Unknown paths and unavailable CI comparison bases select every job. CI's job
-selection reads `gates/ci-rules.json` and the crate graph, not the registry's
-suite globs (those still drive the edit, stop, commit and preflight cadences, which hold only light checks).
-The manifest retains the requested and resolved base, the registry and rules
-hashes, the jobs with their reasons, the static legs, the unit scope and the
-dependency-first list of gates the selected jobs execute; aggregate validation
-recomputes them all.
-
-Plans do not imply automatic edit/stop interception. Full suites run in CI rather than
-being required at each handoff.
-Source/artwork/hardware checks are explicit qualification plans, never silently
-substituted by synthetic tests. Release publication is not a generic cadence.
-Pull requests into any branch receive the same validation, so a stacked pull
-request is tested before its parent merges; protected branch publication is unchanged.
+The registry lists commands, prerequisites and budgets. Local gates use its suite
+classifications. GitHub job selection lives in [ci.yml](../.github/workflows/ci.yml).
+Source-backed suites require their own inputs. Release publication needs the
+[release procedure](release.md).
 
 ## Exact static inputs
 
-`make pre-commit` now checks an exported index tree, not unstaged working bytes.
-Formatting (including fuzz), structure, test placement, architecture and docs
-checks always run. Native workspace/all-target Clippy and wasm test compilation
-also run, with the [test-first exception](shipping.md#tester-and-implementer-make-duel). A nonempty
-Index change containing only Markdown paths classified as docs/static by the
-gate registry skips compiler checks only for additions and content edits. Deletions, renames,
-type or mode changes, instructions, unknown paths, data and
-mixed changes retain compiler checks. Git's effective hook index
+`make pre-commit` checks the exported index with the [local gates](local-gates.md).
+Git's effective hook index
 is forwarded into Docker: `commit -a` and pathspec commits use temporary indexes,
 not necessarily the ordinary index. No source `write-tree` or index refresh runs.
 Private Git metadata disables checkout conversions; raw file bytes and modes

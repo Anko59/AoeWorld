@@ -1,6 +1,6 @@
 use super::{Errand, STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
-use crate::{BuildingKind, GameWorld};
-use aoe_core::{EntityId, TileCoord, TileRect};
+use crate::{BuildingKind, EconomyError, GameWorld};
+use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::LandBucket;
 
 pub(super) use aoe_core::FIELD_DELIVERY_SQUARED as FARM_DROPOFF_DISTANCE_SQUARED;
@@ -102,7 +102,7 @@ impl GameWorld {
                 && !b.is_complete()
                 && self.economy.builders.assigned_count(b.id) == 0
                 && super::super::dropoff::ring_distance(b.footprint, near) <= CAMP_DISTANCE_SQUARED
-                && self.steward_site_walkable(worker, b.footprint, s)
+                && self.steward_can_walk(worker, b.footprint, &s.home, &mut s.no_way)
             {
                 let sent = self.issue_construct(s.player, &[worker], b.id);
                 if budget.order(work, Errand::Construct, sent.is_ok()) {
@@ -154,7 +154,7 @@ impl GameWorld {
     pub(super) fn saving_for_market(&self, s: &Snapshot, purchase: BuildingKind) -> bool {
         self.realm_knows_map(s.player)
             && self.player_economy(s.player).is_some_and(|p| {
-                let cost = crate::Tech::CastleAge.rules().cost;
+                let cost = crate::TECH_RULES[crate::Tech::CastleAge as usize].cost;
                 p.age == crate::Age::Feudal
                     && p.stockpile.food >= cost.food
                     && p.stockpile.gold >= cost.gold
@@ -187,11 +187,11 @@ impl GameWorld {
         if kind == BuildingKind::MiningCamp && self.saving_for_market(s, kind) {
             return false;
         }
-        let cost = kind.rules().cost;
-        if self.player_economy(s.player).is_none_or(|p| {
-            let a = p.stockpile;
-            a.food < cost.food || a.wood < cost.wood || a.gold < cost.gold || a.stone < cost.stone
-        }) {
+        // The order asks both itself, and refuses every place for them.
+        let refusal = self.check_buildable(s.player, kind, 1).err();
+        if refusal.is_some_and(|refusal| refusal != EconomyError::InsufficientResources)
+            || self.steward_protects_builder_load(worker, kind)
+        {
             return false;
         }
         let side = kind.rules().side;
@@ -211,10 +211,18 @@ impl GameWorld {
         {
             return false;
         }
+        if !self.steward_has_wood(s.player, kind, budget) {
+            return false;
+        }
         let start = match cursor {
             SiteCursor::Shared => s.home.site_after,
             SiteCursor::Farm(farm) => s.home.repair_sites.get(&farm).copied().unwrap_or(0),
         };
+        let dry = !kind.is_barrier()
+            && kind != BuildingKind::FishTrap
+            && !crate::civilisation::Catalogue(self.civilisation_rules(s.player))
+                .building(kind)
+                .is_some_and(|row| row.shoreline);
         for step in 0..64 {
             let candidate = (start + step) % 64;
             let radius = (candidate / 8) as i32 + 1;
@@ -230,22 +238,26 @@ impl GameWorld {
             ];
             let (dx, dy) = offsets[candidate % 8];
             budget.site(work);
-            self.steward_site_cursor(s, cursor, (candidate + 1) % 64);
             let tile = TileCoord::new(near.x + dx, near.y + dy);
             let rect = TileRect::from_xywh(tile.x, tile.y, side, kind.rules().depth);
             if max_dropoff_distance.is_some_and(|limit| {
                 super::super::dropoff::ring_distance(rect, near) > limit
             }) || !s.home.covers(rect, 0)
+                // A dry foundation must pass the origin tile. Reject an
+                // occupied site before walking the whole street around it.
+                || (dry && (self.building_at_for(s.player, tile).is_some() || !self.cached_tile_passable(tile)))
                 || self.closes_street(s.player, kind, rect)
                 || self.validate_explored_footprint(s.player, rect).is_err()
                 || self.validate_building_placement(s.player, kind, tile).is_err()
                 // The AI never builds on top of its own people.
                 || self.rect_has_unit(rect)
-                || !self.steward_site_walkable(worker, rect, s)
+                || !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way)
             {
                 continue;
             }
+            self.steward_site_cursor(s, cursor, (candidate + 1) % 64);
             let placed = self.issue_build(s.player, &[worker], kind, tile, false);
+            work.founded(&placed);
             budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
                 self.steward_site_cursor(s, cursor, 0);
@@ -255,7 +267,32 @@ impl GameWorld {
                 return true;
             }
         }
+        // Completing a full ring brings the cursor back to its start.
+        self.steward_site_cursor(s, cursor, start);
         false
+    }
+
+    /// Whether the store pays for a building the town wants now. If not, the
+    /// wood brings the next visit when it comes.
+    pub(super) fn steward_has_wood(
+        &self,
+        player: PlayerId,
+        kind: BuildingKind,
+        budget: &mut Budget,
+    ) -> bool {
+        let cost = self.building_cost(player, kind).wood;
+        let stored = self.player_economy(player).map(|p| p.stockpile.wood);
+        if stored.is_some_and(|wood| wood < cost) {
+            budget.lacks_wood(cost);
+        }
+        stored.is_some_and(|wood| wood >= cost)
+    }
+
+    /// The wood a building of this unseen town waited for is in store.
+    pub(super) fn wood_has_come(&self, home: &super::Home) -> bool {
+        let stored = self.player_economy(home.player).map(|p| p.stockpile.wood);
+        home.wood_for
+            .is_some_and(|cost| stored.is_some_and(|wood| wood >= cost))
     }
 
     fn steward_depot_reachable(&self, worker: EntityId, depot: TileRect, s: &Snapshot) -> bool {
@@ -276,17 +313,6 @@ impl GameWorld {
                 .is_ok_and(|reachable| reachable.contains(&true))
     }
 
-    /// The builder can walk to the site without leaving the territory.
-    pub(super) fn steward_site_walkable(
-        &self,
-        worker: EntityId,
-        rect: TileRect,
-        s: &Snapshot,
-    ) -> bool {
-        self.unit(worker)
-            .is_none_or(|u| s.home.connects(u.position.tile_floor(), rect))
-    }
-
     fn steward_site_cursor(&mut self, s: &mut Snapshot, cursor: SiteCursor, next: usize) {
         match cursor {
             SiteCursor::Shared => {
@@ -304,7 +330,8 @@ impl GameWorld {
         }
     }
     /// Houses must not wait for an idle villager: when the population cap
-    /// blocks growth, the first managed worker without a load builds one.
+    /// blocks growth, the first managed worker without a load builds one. One
+    /// who can walk to the Town Center goes before one who is shut in.
     pub(super) fn steward_house_for_busy(
         &mut self,
         s: &mut Snapshot,
@@ -323,12 +350,21 @@ impl GameWorld {
         {
             return;
         }
-        let Some((worker, at)) = self.economy.steward_homes[&s.steward]
+        let free: Vec<_> = self.economy.steward_homes[&s.steward]
             .workers
             .iter()
             .filter_map(|w| self.unit(*w))
-            .find(|u| u.carried.is_none() && u.hp > 0 && !self.embarked(u.id))
+            .filter(|u| u.carried.is_none() && u.hp > 0 && !self.embarked(u.id))
             .map(|u| (u.id, u.position.tile_floor()))
+            .collect();
+        let center = s.home.town_center.and_then(|id| self.building(id));
+        let center = center.map(|b| b.footprint);
+        let Some(&(worker, at)) = free
+            .iter()
+            .find(|(id, _)| {
+                center.is_none_or(|c| self.steward_can_walk(*id, c, &s.home, &mut s.no_way))
+            })
+            .or(free.first())
         else {
             return;
         };

@@ -180,7 +180,7 @@ async fn placement_uses_the_players_age_and_architecture() {
         population_used: 0,
         population_cap: 0,
         recent_deliveries: [0; 4],
-        unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
+        unit_counts: [0; aoe_protocol::UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
@@ -189,6 +189,7 @@ async fn placement_uses_the_players_age_and_architecture() {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     });
     client.village.placement = Some(BuildingKind::House);
@@ -284,7 +285,7 @@ async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
         population_used: 0,
         population_cap: 0,
         recent_deliveries: [0; 4],
-        unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
+        unit_counts: [0; aoe_protocol::UnitKind::COUNT],
         held_tiles: 0,
         held_share_ppm: 0,
         food_upkeep_per_minute: 0,
@@ -293,6 +294,7 @@ async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     });
     let mut castle = GameplayBuildingState {
@@ -427,3 +429,6 @@ async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() 
         );
     }
 }
+
+#[path = "tests/ages.rs"]
+mod ages;

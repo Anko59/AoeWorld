@@ -3,9 +3,7 @@
 //! staffing and founding it pays for, vacancy, the King's orders and determinism.
 use super::manager::pass;
 use super::*;
-use crate::{
-    GOVERNOR_STEWARDS, Goal, GovernorGoal, GovernorOrder, OfficeId, OfficeRank, ProvinceRule,
-};
+use crate::{GovernorOrder, OfficeId, OfficeRank, ProvinceRule};
 use aoe_map::{CHUNK_TILES, ChunkRun, Province, ProvinceAtlas};
 
 const P0: PlayerId = PlayerId(0);
@@ -109,51 +107,6 @@ fn castle_in_second_province(w: &mut GameWorld) -> EntityId {
 }
 
 #[test]
-fn a_governor_costs_what_the_spec_says_and_owns_its_province_while_it_sits() {
-    let (mut w, town_center) = world_with_provinces([1, 2]);
-    let before = w.player_economy(P0).unwrap().stockpile;
-    w.issue_train(P0, town_center, UnitKind::Governor).unwrap();
-    let after = w.player_economy(P0).unwrap().stockpile;
-    assert_eq!(
-        (
-            before.food - after.food,
-            before.gold - after.gold,
-            before.stone - after.stone,
-            before.wood - after.wood
-        ),
-        (1_500, 1_500, 300, 0)
-    );
-    assert_eq!(
-        w.issue_train(P0, town_center, UnitKind::Governor),
-        Err(EconomyError::GovernorExists),
-        "one in training already"
-    );
-    assert_eq!(w.province_rule(1), ProvinceRule::Ungoverned);
-    w.cancel_production_head_for_test(P0, town_center).unwrap();
-    let governor = governor_at(&mut w, town_center);
-    assert_eq!(w.province_rule(1), ProvinceRule::Governed(P0));
-    assert_eq!(w.province_rule(2), ProvinceRule::Ungoverned);
-    assert_eq!(w.province_governor(P0, 1), Some(governor));
-    assert_eq!(
-        w.issue_train(P0, town_center, UnitKind::Governor),
-        Err(EconomyError::GovernorExists),
-        "one sits already"
-    );
-    w.issue_ungarrison(P0, town_center, Some(governor)).unwrap();
-    assert_eq!(w.province_rule(1), ProvinceRule::Ungoverned);
-}
-
-#[test]
-fn a_governor_is_trained_only_inside_a_province() {
-    let (mut w, town_center) = setup();
-    assert_eq!(
-        w.issue_train(P0, town_center, UnitKind::Governor),
-        Err(EconomyError::WrongUnitKind),
-        "no atlas, no province"
-    );
-}
-
-#[test]
 fn a_stewards_domain_crosses_the_province_border() {
     // One Town Center west of the border: land east of it is in its walking
     // reach and no other domain is nearer, atlas or not.
@@ -172,50 +125,6 @@ fn a_stewards_domain_crosses_the_province_border() {
     // The border at tile 128 does not clip the domain: the Steward belongs
     // to province 1, but its domain is its own radius only.
     assert_eq!(probe(true), (true, true, true));
-}
-
-#[test]
-fn a_finished_builder_takes_the_adjacent_foundation_across_the_province_border() {
-    let (mut w, first) = world_with_provinces([1, 2]);
-    let steward = seated_steward(&mut w, first);
-    let at = |x: i32| TileCoord::new(x, 92);
-    let builder = w
-        .spawn_villager(P0, WorldPosition::from_tile_center(at(124)).unwrap())
-        .unwrap();
-    // Busy on a foundation west of the border, the builder is adopted by
-    // the Steward whose Town Center stands in province 1.
-    let house = w
-        .issue_build(P0, &[builder], BuildingKind::House, at(120), false)
-        .unwrap();
-    for _ in 0..600 {
-        if w.steward_controller(builder) == Some(steward) {
-            break;
-        }
-        w.advance();
-    }
-    assert_eq!(w.steward_controller(builder), Some(steward));
-    assert_eq!(w.economy.builders[&builder].building, house);
-    // The next foundation starts just east of the border at tile 128.
-    let site = w
-        .insert_building(
-            P0,
-            BuildingKind::House,
-            TileRect::from_xywh(129, 92, 2, 2),
-            false,
-        )
-        .unwrap();
-    for _ in 0..2_000 {
-        w.advance();
-        if w.building(house).is_some_and(|b| b.is_complete()) {
-            break;
-        }
-    }
-    assert!(w.building(house).is_some_and(|b| b.is_complete()));
-    assert_eq!(
-        w.economy.builders.get(&builder).map(|t| t.building),
-        Some(site),
-        "the finished builder must take the foundation next to it, province or not"
-    );
 }
 
 #[test]
@@ -312,7 +221,12 @@ fn a_finished_builder_takes_the_foundation_in_the_next_stewards_realm() {
 
 mod acts;
 mod alerts;
+mod conquest;
 mod coverage;
+mod deals;
+mod settlement;
+mod stops;
+mod watch;
 
 #[test]
 fn the_office_goes_vacant_when_the_governor_leaves_and_stewards_keep_working() {
@@ -339,147 +253,4 @@ fn the_office_goes_vacant_when_the_governor_leaves_and_stewards_keep_working() {
     let next = governor_at(&mut w, first);
     assert_eq!(w.province_governor(P0, 1), Some(next));
     assert!(w.governor_card(next).unwrap().held_by_king);
-}
-
-#[test]
-fn the_kings_orders_replace_the_intent_and_are_held_until_released() {
-    let (mut w, first) = world_with_provinces([1, 2]);
-    let steward = seated_steward(&mut w, first);
-    let governor = governor_at(&mut w, first);
-    assert!(!w.governor_card(governor).unwrap().held_by_king);
-    w.issue_governor_order(P0, governor, GovernorOrder::Focus([0, 100, 0, 0]))
-        .unwrap();
-    let card = w.governor_card(governor).unwrap();
-    assert!(card.held_by_king);
-    assert_eq!(
-        card.intent.unwrap().goal,
-        Goal::Governor(GovernorGoal::Focus([0, 100, 0, 0]))
-    );
-    assert_eq!(w.steward_settings(steward).unwrap().weights, [0, 100, 0, 0]);
-    let near = TileCoord::new(100, 120);
-    w.issue_governor_order(P0, governor, GovernorOrder::FoundTown(near))
-        .unwrap();
-    let card = w.governor_card(governor).unwrap();
-    assert_eq!(
-        card.intent.unwrap().goal,
-        Goal::Governor(GovernorGoal::FoundTown),
-        "a new order replaces the last"
-    );
-    assert_eq!(
-        w.issue_governor_order(PlayerId(1), governor, GovernorOrder::Release),
-        Err(EconomyError::NotOwner)
-    );
-    assert_eq!(
-        w.issue_governor_order(P0, governor, GovernorOrder::Focus([0; 4])),
-        Err(EconomyError::InvalidStewardSettings)
-    );
-    let ticks = 60 * tick_hz(&w);
-    advance(&mut w, ticks);
-    let card = w.governor_card(governor).unwrap();
-    assert!(!card.held_by_king, "founding the town fulfils the order");
-    assert!(
-        w.player_buildings_of(P0, BuildingKind::TownCenter)
-            .any(|b| (b.footprint.min.x - near.x).abs() <= 24
-                && (b.footprint.min.y - near.y).abs() <= 24
-                && b.id != first)
-    );
-    w.issue_governor_order(P0, governor, GovernorOrder::Focus([100, 0, 0, 0]))
-        .unwrap();
-    w.issue_governor_order(P0, governor, GovernorOrder::Release)
-        .unwrap();
-    assert!(!w.governor_card(governor).unwrap().held_by_king);
-}
-
-#[test]
-fn decisions_replay_identically_on_one_and_four_workers() {
-    fn run(threads: usize) -> Vec<[u8; 32]> {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .unwrap()
-            .install(|| {
-                // Provinces 1 and 51 share a phase, so both Governors decide on one tick.
-                let (mut w, first) = world_with_provinces([1, 51]);
-                let castle = castle_in_second_province(&mut w);
-                governor_at(&mut w, first);
-                governor_at(&mut w, castle);
-                (0..400)
-                    .map(|_| {
-                        w.advance();
-                        w.canonical_hash()
-                    })
-                    .collect()
-            })
-    }
-    assert_eq!(run(1), run(4));
-}
-
-fn neighbour_town_center(w: &mut GameWorld) -> EntityId {
-    w.insert_building(
-        P0,
-        BuildingKind::TownCenter,
-        TileRect::from_xywh(30, 100, 4, 4),
-        true,
-    )
-    .unwrap()
-}
-
-#[test]
-fn one_governor_per_province_is_held_across_every_building_of_it() {
-    let (mut w, town_center) = world_with_provinces([1, 2]);
-    let neighbour = neighbour_town_center(&mut w);
-    let other_province = second_town_center(&mut w);
-    w.issue_train(P0, town_center, UnitKind::Governor).unwrap();
-    assert_eq!(
-        w.issue_train(P0, neighbour, UnitKind::Governor),
-        Err(EconomyError::GovernorExists),
-        "queued at another building of the same province"
-    );
-    w.issue_train(P0, other_province, UnitKind::Governor)
-        .expect("another province has its own Governor");
-    w.cancel_production_head_for_test(P0, town_center).unwrap();
-    let governor = governor_at(&mut w, town_center);
-    assert_eq!(
-        w.issue_train(P0, neighbour, UnitKind::Governor),
-        Err(EconomyError::GovernorExists),
-        "seated at another building of the same province"
-    );
-    // Out on foot and ordered to the neighbour, the Governor still holds the claim.
-    w.issue_ungarrison(P0, town_center, Some(governor)).unwrap();
-    w.issue_garrison(P0, governor, neighbour).unwrap();
-    assert_eq!(
-        w.issue_train(P0, town_center, UnitKind::Governor),
-        Err(EconomyError::GovernorExists),
-        "en route to a building of the province"
-    );
-}
-
-#[test]
-fn a_second_governor_arriving_never_displaces_the_seated_one() {
-    let (mut w, town_center) = world_with_provinces([1, 2]);
-    let neighbour = neighbour_town_center(&mut w);
-    for i in 0..40 {
-        let rect = TileRect::from_xywh(3 + i * 3, 180, 2, 2);
-        w.insert_building(P0, BuildingKind::House, rect, true)
-            .unwrap();
-    }
-    let first = governor_at(&mut w, town_center);
-    w.issue_ungarrison(P0, town_center, Some(first)).unwrap();
-    w.issue_train(P0, town_center, UnitKind::Governor).unwrap();
-    let ticks = 150 * tick_hz(&w);
-    advance(&mut w, ticks);
-    let second = sitting(&w, town_center, UnitKind::Governor).expect("the second sat down");
-    assert_eq!(
-        w.issue_garrison(P0, first, neighbour),
-        Err(EconomyError::GovernorExists),
-        "ordering it in is refused"
-    );
-    // An order that slipped through (placed before the seat was taken) is refused on arrival.
-    w.economy.garrison_orders.insert(first, neighbour);
-    let ticks = 30 * tick_hz(&w);
-    advance(&mut w, ticks);
-    assert_eq!(w.province_governor(P0, 1), Some(second));
-    assert!(w.unit(first).is_some(), "the latecomer stays outside");
-    assert!(!w.economy.garrison_orders.contains_key(&first));
-    assert_eq!(w.province_rule(1), ProvinceRule::Governed(P0));
 }

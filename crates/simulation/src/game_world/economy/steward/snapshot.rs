@@ -1,5 +1,5 @@
 use super::{Home, STEWARD_RULES, StewardWork};
-use crate::game_world::{IdList, IdMap};
+use crate::game_world::IdList;
 use crate::{BuildingKind, GameBuilding, GameUnit, GameWorld, UnitKind};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, SPATIAL_CHUNK_TILES};
 
@@ -37,17 +37,22 @@ pub(super) struct Snapshot {
     pub avoid: Option<super::watchdog::Stall>,
     /// A dry-Food retask wants a Farm, not another wild forager.
     pub farm_first: bool,
+    /// This worker could not walk to an otherwise legal field or mill.
+    pub plot_out_of_reach: bool,
     /// Only reused within this authoritative pass; accepted jobs retain state.
     pub offers: [Vec<aoe_map::ResourceNode>; 4],
     /// Local requests answered during this visit. A miss can be retried on
     /// the next visit, with that worker's own starting tile.
     pub prospects: std::collections::BTreeMap<(u8, i32, i32), Option<aoe_map::ResourceNode>>,
     /// Per-visit memos of the job search, dropped whenever a job is given
-    /// (`forget_jobs`): builders per building, idle unloaded villagers with
-    /// their tiles, and the starting-village rule.
-    pub attendance: Option<IdMap<usize>>,
+    /// (`forget_jobs`): idle unloaded villagers with their tiles and the
+    /// starting-village rule.
     pub helpers: Option<Vec<(EntityId, aoe_core::TileCoord)>>,
     pub starting_village: Option<bool>,
+    /// Grounds this visit found no way between (`steward_can_walk`).
+    pub no_way: crate::game_world::NoWay,
+    /// Where villagers set out from the Town Center (`steward_doors`).
+    pub doors: Option<Vec<aoe_core::TileCoord>>,
     /// This visit's domain offer, once the job pass has computed it.
     pub offer: Option<u64>,
 }
@@ -65,9 +70,9 @@ fn coastal(kind: BuildingKind) -> bool {
 }
 
 impl Snapshot {
-    /// A job was given: builders, idle helpers and housing are read again.
+    /// After a job, read idle helpers and housing again.
     pub fn forget_jobs(&mut self) {
-        (self.attendance, self.helpers, self.starting_village) = (None, None, None);
+        (self.helpers, self.starting_village) = (None, None);
     }
 }
 

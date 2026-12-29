@@ -17,7 +17,7 @@ pub(super) fn resource_at(hover: &Hover<'_>) -> Option<(f64, u64, ResourceKind)>
     let gatherer = gatherer::selected(client);
     // A gatherer works beside friendly units; attack and hunt targets win.
     let actor = hover
-        .actor()
+        .exact_actor()
         .is_some_and(|(_, animal, enemy)| !gatherer || animal || enemy);
     if crate::unit_visuals::resource_hidden(
         gatherer,

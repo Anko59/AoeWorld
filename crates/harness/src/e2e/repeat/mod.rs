@@ -2,8 +2,8 @@
 //! against failures per test. It is the proof that a flaky test is fixed, run by the
 //! `e2e-repeat` workflow because a local run cannot be trusted on a busy machine.
 //!
-//! It never uses the quarantine and never retries: every attempt counts as it ends.
-use super::{BrowserContainer, SERVER_BINARY, command, filter, quarantine, servers, stderr_tail};
+//! Every attempt counts as it ends.
+use super::{BrowserContainer, SERVER_BINARY, command, filter, servers, stderr_tail};
 use crate::process::{self, CaptureExit};
 use std::{path::Path, process::Command, time::Duration};
 
@@ -15,7 +15,7 @@ const REPORTS: &str = "reports/e2e";
 const DEFAULT_REPEAT: u32 = 30;
 const MAX_REPEAT: u32 = 200;
 /// The whole run, 90 minutes: the workflow's 120-minute job also builds the stack first.
-/// The suite's own 40-minute bound would cut a long repeat off with no tally. Playwright
+/// The suite's own 15-minute bound would cut a long repeat off with no tally. Playwright
 /// writes its report at the end, so a run that hits this bound has no partial result: split
 /// it into several dispatches.
 const DEADLINE: Duration = Duration::from_secs(90 * 60);
@@ -104,15 +104,10 @@ fn resolve(candidates: &[String], patterns: &[String]) -> Result<Vec<String>, St
     Ok(selected)
 }
 
-/// The Playwright command line: the harness's own, with the JSON reporter alone (the
-/// quarantine reporter keeps every step of every attempt, too much for 200 repeats), the
-/// projects and the repeat count.
 fn playwright_args(mut args: Vec<String>, options: &Options) -> Result<Vec<String>, String> {
-    let reporter = args
-        .iter_mut()
-        .find(|arg| arg.as_str() == quarantine::REPORTER)
-        .ok_or("missing JSON reporter")?;
-    *reporter = "--reporter=json".to_owned();
+    if !args.iter().any(|arg| arg == "--reporter=json") {
+        return Err("missing JSON reporter".into());
+    }
     args.push(format!("--repeat-each={}", options.repeat));
     args.extend(options.projects.iter().map(|p| format!("--project={p}")));
     Ok(args)
@@ -131,27 +126,27 @@ pub(super) fn run() -> Result<(), Failure> {
         Some(path) => std::path::PathBuf::from(path).canonicalize()?,
         None => root.join(aoe_server::Config::DEFAULT_MAP_PACKAGE_DIRECTORY),
     };
-    // One server, one worker: the attempts of a test follow each other as they do in a CI shard.
-    let mut fleet = servers::Fleet::start(&root, &binary, &maps, 1)?;
-    let name = command::container_name(std::process::id(), fleet.addresses[0].port(), None);
+    // One server, one worker: the attempts of a test follow each other in order.
+    let mut game = servers::Game::start(&root, &binary, &maps)?;
+    let name = command::container_name(std::process::id(), game.address.port());
     let _cleanup = BrowserContainer(name.clone());
     let args = playwright_args(
         command::docker_args(&command::Run {
             root: &root,
-            base_urls: servers::base_urls(&fleet.addresses),
+            base_url: format!("http://{}", game.address),
             container: name,
-            landscape_hash: &fleet.hash,
+            landscape_hash: &game.fixture.hash,
+            nightly: false,
             specs: &specs,
-            shard: None,
         })?,
         &options,
     )?;
     let outcome = attempt(&args, &options);
     // A server that died mid-run explains failures that no test caused.
-    let alive = fleet.check_alive();
-    // A dead server is reaped already; the fleet's drop kills what is left.
+    let alive = game.check_alive();
+    // A dead server is reaped already; the game's drop kills what is left.
     let shutdown = if alive.is_ok() {
-        fleet.shutdown()
+        game.server.shutdown()
     } else {
         Ok(())
     };
@@ -174,7 +169,7 @@ fn attempt(args: &[String], options: &Options) -> Result<report::Summary, Failur
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
         _ => {}
     }
-    let mut retained = crate::ship::JsonOutput::create(&path, "Playwright")?;
+    let mut retained = crate::e2e::output::JsonOutput::create(&path, "Playwright")?;
     let mut docker = Command::new("docker");
     docker.args(args);
     let deadline = DEADLINE;

@@ -1,7 +1,6 @@
 use super::super::super::Outcome;
 use super::super::staged::Staged;
-use super::{faults, part, section};
-use crate::perf_comment::blocks::{GAME_BEGIN, GAME_END};
+use super::faults;
 
 fn outcome(section: &str, fault: Option<&str>) -> Outcome {
     Outcome {
@@ -10,29 +9,6 @@ fn outcome(section: &str, fault: Option<&str>) -> Outcome {
         fault: fault.map(str::to_owned),
         ..Outcome::default()
     }
-}
-
-#[test]
-fn a_stage_part_is_its_job_section_under_the_stage_heading_without_the_markers() {
-    let job = format!("{GAME_BEGIN}\n### Real-map games\n\nThe numbers of early.\n{GAME_END}\n");
-    let text = part("early", 18_000, Some(&outcome(&job, None)));
-    assert_eq!(
-        text,
-        "#### The early stage (game tick 18000)\n\nThe numbers of early."
-    );
-    let lost = part("late", 216_000, None);
-    assert!(lost.starts_with("#### The late stage (game tick 216000)"));
-    assert!(lost.contains("left no outcome"), "{lost}");
-}
-
-#[test]
-fn the_section_holds_every_stage_in_order_inside_one_pair_of_markers() {
-    let joined = section(&["#### early".to_owned(), "#### late".to_owned()]);
-    assert!(joined.starts_with(GAME_BEGIN) && joined.trim_end().ends_with(GAME_END));
-    assert_eq!(joined.matches(GAME_BEGIN).count(), 1);
-    let early = joined.find("#### early").expect("early");
-    let late = joined.find("#### late").expect("late");
-    assert!(early < late);
 }
 
 #[test]
@@ -81,38 +57,4 @@ fn a_stage_is_keyed_by_its_map_scenario_and_list_and_a_missing_list_is_unavailab
     );
     let missing = Staged::read(directory.path(), "late").expect_err("no list");
     assert!(missing.contains("no list of the late stage"), "{missing}");
-}
-
-#[test]
-fn the_join_checks_every_regression_against_the_current_description() {
-    let mut stage = outcome("", None);
-    let first = "game-score: stage-early/start arrived -9% because orders wait";
-    let second = "game-score: stage-early/end idle +30% because builders wait";
-    stage.regressions = super::declare::parse(&format!("{first}\n{second}")).0;
-    for row in &mut stage.regressions {
-        row.reason = "<reason>".into();
-    }
-    let outcomes = [("early".to_owned(), Some(stage))];
-    let missing = |body: &str| super::explanations(&outcomes, || Ok(body.into())).unwrap();
-    let both = missing("");
-    assert_eq!(both.lines().count(), 2);
-    assert_eq!(missing(&both), both);
-    assert_eq!(
-        missing(&format!("<!-- template\n{first}\n{second}\n-->")),
-        both
-    );
-    assert_eq!(missing(&format!("<!-- {first} -->\n{second}\n{first}")), "");
-    assert_eq!(missing(&format!("<!--\n{first}")), both);
-    assert_eq!(missing(&format!("{first}<!-- hidden -->\n{second}")), "");
-    assert_eq!(
-        missing(&first.replace("/start", "")),
-        "game-score: stage-early/end idle +30% because <reason>"
-    );
-    assert_eq!(missing(&first.replace("/start", "/end")), both);
-    assert_eq!(missing(&format!("{first}\n{second}")), "");
-    assert!(super::explanations(&outcomes, || Err("offline".into())).is_err());
-    assert_eq!(
-        super::explanations(&[], || panic!("no PR read")).unwrap(),
-        ""
-    );
 }

@@ -5,6 +5,14 @@ import math
 from . import pick
 
 
+def counted(games):
+    """The games as they count. Where relatives were allied with each other, as they could be until 26 December, those AIs (`pacts`
+    of its row) are strangers: a family that wins together says nothing of what one is worth. The others still compare.
+    A game without any pact (`no_pacts`) counts for its final only: in the others friendship is a strength."""
+    masked = lambda game: [pick.STRANGER if name in game["pacts"] else name for name in game["seats"]]
+    return [{**game, "seats": masked(game)} if game.get("pacts") else game for game in games if not game.get("no_pacts")]
+
+
 def starts(games):
     """How each AI does from each start, next to the others that had the very same one.
 
@@ -16,6 +24,8 @@ def starts(games):
         if not game.get("series"):
             continue
         for index, name in enumerate(game["seats"]):
+            if name == pick.STRANGER:
+                continue
             score = game["fitness"][index]
             table.setdefault((game["series"], game["arena"], index), {}).setdefault(name, []).append(score)
     found = {}
@@ -53,6 +63,8 @@ def versus(games, anchor="reference", bad=False):
     for game in games:
         if game.get("series"):
             for index, name in enumerate(game["seats"]):
+                if name == pick.STRANGER:
+                    continue
                 seats = series.setdefault(game["series"], {}).setdefault(index, {})
                 seats.setdefault(name, []).append(game["fitness"][index])
     mean, out = lambda values: sum(values) / len(values), {}
@@ -93,7 +105,10 @@ LIGHTER = 2 / 3  # of the time: so much less is a reason to keep a copy that is 
 def thinking(card, large, small):
     """Writes on the card what its decisions cost: the middle one of its large games, and of its duels only before the first
     large one. A duel says too much: there the winner soon has half of a map."""
-    costs = sorted(game["cpu_us"][seat] for game, seat in large or small)
+    local = [(game, seat) for game, seat in large if not game.get("remote")]
+    costs = sorted(game["cpu_us"][seat] for game, seat in local or small if not game.get("remote"))
+    if not costs:
+        return
     cost, hz = costs[len(costs) // 2], card.get("decision_hz", 2.0)
     # Beside its server load, measured by hand.
     card["cost"] = {**card.get("cost", {}), "cpu_us_per_decision": cost, "thread_of_199": round(REALMS * hz * cost / 1e6, 3)}

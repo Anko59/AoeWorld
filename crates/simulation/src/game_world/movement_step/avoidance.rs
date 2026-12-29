@@ -2,10 +2,12 @@
 //! Fine collision cells bound every probe; full refinements share a tick budget.
 use super::collision::{Around, Neighborhood, SweepContext};
 use super::fast_paths::Stopper;
-use crate::{GameWorld, MovementOrder, UnitTask};
+use crate::{GameWorld, MovementOrder};
 use aoe_core::WorldPosition;
 
 mod arrival;
+mod fan;
+pub(super) use fan::Sidestep;
 
 fn delta(a: WorldPosition, b: WorldPosition) -> (i64, i64) {
     (
@@ -22,17 +24,17 @@ impl GameWorld {
             .is_multiple_of(self.config.ticks(8))
     }
 
-    /// `told` is who stopped this step when a worker proposed it, if a body did.
+    /// A worker may have found a stopper, a sidestep or a closed detour.
     pub(crate) fn refine_occupied_step(
         &mut self,
         index: usize,
         order: &mut MovementOrder,
         proposed: WorldPosition,
         step: u32,
-        told: Option<aoe_core::EntityId>,
+        told: &super::Blocked,
     ) -> (WorldPosition, bool) {
         let unit = self.units[index].state;
-        let stopper = Stopper::new(told.or(self.last_stopper(index)));
+        let stopper = Stopper::new(told.stopper.or(self.last_stopper(index)));
         if self.straight_step_clear(index, proposed, &stopper) {
             return (proposed, false);
         }
@@ -68,13 +70,18 @@ impl GameWorld {
         let retry = self.take_local_retry(index);
         let blocked = self.units[index].obstruction.map_or(0, |o| o.blocked);
         let arrival_first = blocked >= 48;
-        let mut boxed = false;
+        let mut boxed = retry
+            && blocked >= 8
+            && told
+                .boxed
+                .as_deref()
+                .is_some_and(|proof| self.still_boxed(index, proof));
         // An arrival tried first and refused is not tried again: a refused
         // refinement changes nothing it reads.
         if retry
             && blocked >= 8
             && (arrival_first && self.refine_free_arrival(index, order, &mut boxed)
-                || self.refine_unit_route(index, order, &mut boxed)
+                || self.refine_unit_route(index, order, &mut boxed, told.detour.as_deref())
                 || !arrival_first && self.refine_free_arrival(index, order, &mut boxed))
         {
             // Spend this tick's earned distance on the refined segment;
@@ -83,7 +90,7 @@ impl GameWorld {
             let mut position = super::interpolate(*order, order.travelled);
             if !self.local_unit_step_clear(index, unit.position, position) {
                 position = if self.units[index].obstruction.is_some() {
-                    self.avoid_unit_step(index, position)
+                    self.avoid_unplanned(index, position)
                 } else {
                     unit.position
                 };
@@ -111,7 +118,7 @@ impl GameWorld {
         // separated ordinary traffic gets one sidestep per retry. A long
         // block backs off between sidestep rounds and waits in place.
         let position = if self.sidestep_due(index) {
-            self.avoid_unit_step(index, proposed)
+            self.avoid_unit_step(index, proposed, told.sidestep.as_deref(), true)
         } else {
             unit.position
         };
@@ -135,7 +142,10 @@ impl GameWorld {
                 .is_some_and(|o| o.blocked >= 2 * super::settling::PASS_AFTER_TICKS)
             && !self.near_deck(unit.position)
             && !self.near_deck(waypoint)
-            && !self.ride_segment_clear(unit.kind, unit.position, waypoint)
+            // A foundation can cover part of the body at a refined waypoint
+            // even when the waypoint itself lies in the next, open tile.
+            && (!self.body_position_clear(unit.kind, waypoint)
+                || !self.ride_segment_clear(unit.kind, unit.position, waypoint))
     }
 
     /// Past an occupied waypoint the unit walks straight to the next. At a bend
@@ -296,8 +306,7 @@ impl GameWorld {
     }
 
     /// `around` are the bodies the steps of one decision may run into, looked up
-    /// once. A step they refuse is refused by its own sweep too; one they let
-    /// pass is swept, which also judges the bodies the unit already overlaps.
+    /// once, including the ones the unit already overlaps.
     fn neighborhood_step_clear(
         &self,
         index: usize,
@@ -310,23 +319,30 @@ impl GameWorld {
             return true;
         }
         let _span = self.fine_span("avoidance_query");
-        if around.is_some_and(|around| !self.step_around_clear(index, to, around)) {
-            if let Some(full) = self.sweep_oracle(index, from, to, false, false, None) {
-                assert!(!full, "a step looked up and refused passes its sweep");
-            }
-            return false;
-        }
-        self.collision_sweep_neighborhood(index, from, to, false, neighbors)
-            && self.body_step_clear(self.units[index].state.kind, from, to)
+        let clear = match around {
+            Some(around) => self.around_sweep(index, to, around, false),
+            None => self.collision_sweep_neighborhood(index, from, to, false, neighbors),
+        };
+        clear && self.body_step_clear(self.units[index].state.kind, from, to)
     }
 
     /// Fixed-angle right-hand sidesteps, then the other side, then a wait.
     /// No whole movement credit is retained while blocked. Terrain is checked
     /// for every candidate, so avoidance cannot cut a tree/building corner.
-    pub(crate) fn avoid_unit_step(
+    pub(crate) fn avoid_unplanned(
         &mut self,
         index: usize,
         proposed: WorldPosition,
+    ) -> WorldPosition {
+        self.avoid_unit_step(index, proposed, None, true)
+    }
+
+    pub(super) fn avoid_unit_step(
+        &mut self,
+        index: usize,
+        proposed: WorldPosition,
+        plan: Option<&Sidestep>,
+        shared: bool,
     ) -> WorldPosition {
         let _span = self.fine_span("sidestep");
         let unit = self.units[index].state;
@@ -340,92 +356,27 @@ impl GameWorld {
         {
             return proposed;
         }
-        let (dx, dy) = delta(proposed, from);
-        let budget = (dx * dx + dy * dy).isqrt();
-        if budget == 0 {
+        let Some(fan) = self.step_fan(index, proposed) else {
             return from;
-        }
+        };
         if let Some(next) = self.water_head_on_step(index, proposed) {
             return next;
         }
-        // No relocation occurs until this decision returns. Reuse each cell's
-        // cyclic sample across angles, never across another actor's step.
-        let neighbors = self.collisions.neighborhood(
-            from,
-            unit.kind.is_naval(),
-            self.tick.0.wrapping_add(u64::from(unit.id.0)),
-        );
-        let side = self.units[index].obstruction.map_or(1, |o| o.side) as i64;
-        let yield_back = self.units[index]
-            .obstruction
-            .is_some_and(|o| o.blocked >= 32);
-        // A body blocked this long tries up to eight steps, most of them refused:
-        // it looks up once whom they may run into. Earlier it tries four, often
-        // with the first one free. Plain traffic may pass others by now, which
-        // only a sweep can tell.
-        let around = (yield_back && unit.task != UnitTask::Moving)
-            .then(|| self.bodies_around(index, budget as i32, &neighbors))
-            .flatten();
-        // Traffic also needs the wider probes to leave fractional parking
-        // wedges. Combat pursuits retain their established sidestep policy;
-        // independent traffic still has no corridor-only lateral refinement.
-        let wide_escape =
-            yield_back && (self.units[index].formation.is_some() || unit.attack_target.is_none());
-        let (rx, ry) = (-dy * side, dx * side);
-        // A quarter turn keeps the length, so the eight steps have three
-        // lengths between them. Zero marks a step that is not tried.
-        let length = |x, y| i64::from(crate::game_path::segment_length(x, y));
-        let straight = length(dx, dy);
-        let diagonal = length(dx + rx, dy + ry);
-        let wide = if wide_escape {
-            length(2 * rx - dx, 2 * ry - dy)
-        } else {
-            0
-        };
-        let (back, slant) = if yield_back {
-            (straight, diagonal)
-        } else {
-            (0, 0)
-        };
-        for (x, y, length) in [
-            (dx + rx, dy + ry, diagonal),
-            (rx, ry, straight),
-            (dx - rx, dy - ry, diagonal),
-            (-rx, -ry, straight),
-            (rx - dx, ry - dy, slant),
-            (2 * rx - dx, 2 * ry - dy, wide),
-            (-dx - 2 * rx, -dy - 2 * ry, wide),
-            (-dx, -dy, back),
-        ] {
-            if length == 0 || (x == 0 && y == 0) {
-                continue;
-            }
-            let next = WorldPosition::new(
-                from.x + (x * budget / length) as i32,
-                from.y + (y * budget / length) as i32,
-            );
-            if next != from
-                && self.config.valid_ground_position(next)
-                && self.neighborhood_step_clear(index, from, next, &neighbors, around.as_ref())
-                && self
-                    .unit_position_step_clear(unit.kind, from, next)
-                    .unwrap_or(false)
-                && self.building_step_clear(from.tile_floor(), next.tile_floor())
+        let next = plan
+            .and_then(|plan| self.use_sidestep(index, fan, plan))
+            .unwrap_or_else(|| self.live_sidestep(index, fan, shared));
+        if next != from && self.units[index].formation.is_some() {
+            let (dx, dy) = delta(proposed, from);
+            let cross = dx * i64::from(next.y - from.y) - dy * i64::from(next.x - from.x);
+            if cross != 0
+                && let Some(obstruction) = &mut self.units[index].obstruction
             {
-                if self.units[index].formation.is_some() {
-                    let cross = dx * i64::from(next.y - from.y) - dy * i64::from(next.x - from.x);
-                    if cross != 0
-                        && let Some(obstruction) = &mut self.units[index].obstruction
-                    {
-                        // Remember the side actually taken, including fallback
-                        // to the other side; do not try to undo it next tick.
-                        obstruction.side = cross.signum() as i8;
-                    }
-                }
-                return next;
+                // Remember the side actually taken, including fallback
+                // to the other side; do not try to undo it next tick.
+                obstruction.side = cross.signum() as i8;
             }
         }
-        from
+        next
     }
 }
 

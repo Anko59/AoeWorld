@@ -13,15 +13,12 @@ impl Scores {
         let players = slots.iter().map(|slot| slot.player);
         let points = world.player_scores(players.clone());
         let mut teams: BTreeMap<_, _> = players.map(|player| (player, player)).collect();
-        for &player in points
-            .keys()
-            .filter(|&&id| world.surrendered_to(id).is_none())
-        {
+        for &player in points.keys().filter(|&&id| !world.defeated(id)) {
             for (other, stance) in world.diplomatic_overrides(player) {
                 if player < other
                     && stance == DiplomaticStance::Ally
                     && teams.contains_key(&other)
-                    && world.surrendered_to(other).is_none()
+                    && !world.defeated(other)
                 {
                     let left = root(&mut teams, player);
                     let right = root(&mut teams, other);

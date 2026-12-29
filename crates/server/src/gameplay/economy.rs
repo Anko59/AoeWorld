@@ -24,6 +24,21 @@ pub(super) use seen::subscription_buildings;
 pub(super) use seen::{building_in_camera, buildings, first_buildings, overlaps};
 use vassal::{wire_governor, wire_vassal};
 
+/// A camera following the next tick needs only an admission decision.
+/// Count all touched chunks and offscreen units. Overlap, embarked units and
+/// fog can only reduce the total. If in doubt, the caller checks the exact set.
+pub(super) fn view_bound(world: &GameWorld, player: PlayerId, region: TileRect) -> usize {
+    let extra = if world.player_economy(player).is_some() {
+        world.player_units(player).len()
+    } else {
+        1 // The primary unit, wherever it stands.
+    };
+    world
+        .query_candidate_count(region)
+        .saturating_add(extra)
+        .min(world.units().len())
+}
+
 /// Owned economy units remain selectable offscreen; population workloads use spatial queries.
 pub(super) fn query_units(
     world: &GameWorld,
@@ -35,12 +50,19 @@ pub(super) fn query_units(
     let player = sight.player;
     let mut units = world.query(region).0;
     if world.player_economy(player).is_some() {
-        units.extend(
-            world
-                .units()
-                .filter(|unit| unit.player == player)
-                .take(MAX_SUBSCRIBED_UNITS + 1),
-        );
+        let owned = world.player_units(player);
+        let take = MAX_SUBSCRIBED_UNITS + 1;
+        if owned.len() <= take {
+            units.extend(owned);
+        } else {
+            // Only on overflow does storage order affect the selected ids.
+            units.extend(
+                world
+                    .units()
+                    .filter(|unit| unit.player == player)
+                    .take(take),
+            );
+        }
     } else if let Some(primary) = world.unit(primary_id) {
         units.push(primary);
     }
@@ -124,7 +146,13 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.planning = false;
         state.gathering = None;
     }
-    state.cargo_count = world.transport_cargo(unit.id).len() as u8;
+    if state.kind == UnitKind::TransportShip && unit.hp > 0 {
+        let count = world.transport_cargo(unit.id).len() as u8;
+        // A conquered ship may inherit more passengers than its new owner
+        // can board. Keep those seats occupied until the ship unloads.
+        let capacity = world.transport_capacity(unit.player).max(count);
+        state.cargo = u16::from_le_bytes([count, capacity]);
+    }
     state.can_auto_scout = world.can_auto_scout(unit.player, unit.kind);
     command_state(world, unit, &mut state);
     if unit.kind.is_trebuchet()
@@ -133,9 +161,9 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.native_action = Some(aoe_protocol::NativeAction::TrebuchetTransform(until));
         state.moving = false;
         state.planning = false;
-    } else if unit.task == aoe_simulation::UnitTask::Attacking
-        && (unit.kind.is_imported()
-            || aoe_simulation::native_attack_windup_millis(unit.kind).is_some())
+    } else if unit.task == aoe_simulation::UnitTask::Hunting
+        || (unit.task == aoe_simulation::UnitTask::Attacking
+            && world.attack_windup(unit.player, unit.kind).is_some())
     {
         state.native_action = world
             .native_attack_started(unit.id)
@@ -190,7 +218,7 @@ pub(super) fn wire_unit(
         // Set by `unit_state`, which has the owner's civilisation rules.
         can_auto_scout: false,
         sergeant: unit.sergeant,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: None,
         managed_by: None,
@@ -219,14 +247,13 @@ pub(super) fn native_trade(resource: TradeResource) -> aoe_map::ResourceKind {
 pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlayerState> {
     let state = world.player_economy(viewer)?;
     let census = world.unit_census();
-    let row = census.get(&viewer);
-    let counts = std::array::from_fn(|index| {
-        row.map_or(0, |row| row[native_kind(UnitKind::ALL[index]) as usize])
-    });
+    let counts = census.get(&viewer).copied().unwrap_or([0; UnitKind::COUNT]);
     let mut report = player_state(&state, world.recent_deliveries(viewer), counts);
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
     (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
     (report.wood_upkeep_per_minute, report.wood_upkeep_shortage) = world.wood_upkeep(viewer);
+    (report.spies.gold, report.spies.targets) = world.spies_offer(viewer);
+    report.spies.kings = world.spies_marks(viewer);
     report.field_heroes = vassal::field_heroes(world, viewer);
     report.research_discounts = discounts::research_discounts(world, viewer);
     Some(report)
@@ -235,7 +262,7 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
 fn player_state(
     state: &aoe_simulation::PlayerEconomy,
     recent_deliveries: [u64; 4],
-    unit_counts: [u32; UnitKind::ALL.len()],
+    unit_counts: [u32; UnitKind::COUNT],
 ) -> GameplayPlayerState {
     GameplayPlayerState {
         player: state.player,
@@ -265,6 +292,7 @@ fn player_state(
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
     }
 }
 pub(super) fn wire_building_state(
@@ -382,15 +410,14 @@ pub(super) fn wire_building_state(
 }
 
 impl GameplayService {
-    pub(super) async fn advance_world(
-        &self,
-        mut world: tokio::sync::OwnedRwLockWriteGuard<GameWorld>,
-    ) -> Option<tokio::sync::OwnedRwLockWriteGuard<GameWorld>> {
+    /// Capture just the shared handles needed by the order worker. It already
+    /// owns the world exclusively and can advance it before returning.
+    pub(super) fn advancement(&self) -> impl FnOnce(&mut GameWorld) + use<> {
         let persistence = self.resource_persistence.clone();
         let journal = self.resource_journal.clone();
         let probe = self.probe.clone();
         let history = self.history.clone();
-        let advance = move || {
+        move |world| {
             let recovery_before_tick = persistence
                 .as_ref()
                 .and_then(|_| world.resource_recovery_deadline());
@@ -420,10 +447,10 @@ impl GameplayService {
                 },
             );
             let terminal = world.relic_winner().is_some();
-            history.observe(&mut world, terminal);
+            history.observe(world, terminal);
             let journal_started = std::time::Instant::now();
             if let Some(store) = persistence {
-                store.checkpoint_recovery(&world, recovery_before_tick);
+                store.checkpoint_recovery(world, recovery_before_tick);
             }
             let changes = world.take_resource_changes();
             let mut journal = journal.lock().unwrap_or_else(|error| error.into_inner());
@@ -432,12 +459,6 @@ impl GameplayService {
             }
             drop(journal);
             probe.phase("resource_journal", journal_started.elapsed());
-            world
-        };
-        if self.map_content_hash.is_some() {
-            tokio::task::spawn_blocking(advance).await.ok()
-        } else {
-            Some(advance())
         }
     }
 }

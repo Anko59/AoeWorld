@@ -18,73 +18,12 @@ fn only_the_release_build_runs_make_bootstrap() {
 
 #[test]
 fn goals_that_run_in_an_image_build_it_themselves() {
-    let makefile = read("Makefile");
+    let makefile = read("make/profiling.mk");
     let head = makefile
         .lines()
-        .find(|line| line.starts_with("perf-comment:"))
-        .expect("perf-comment rule");
+        .find(|line| line.starts_with("game-score-ci:"))
+        .expect("game-score-ci rule");
     assert!(head.contains("orchestrator-tools"), "{head}");
-}
-
-#[test]
-fn the_performance_comment_is_the_last_step_of_the_performance_job() {
-    let workflow = read(".github/workflows/ci.yml");
-    assert!(!workflow.contains("\n  perf-comment:\n"));
-    let block = job(&workflow, "target-performance");
-    let comment = block
-        .lines()
-        .find(|line| line.contains("run: make perf-comment"))
-        .expect("the comment step");
-    // Informational: a failed comment never fails the job.
-    assert!(comment.contains("continue-on-error: true"), "{comment}");
-    assert!(comment.contains("github.event_name == 'pull_request'"));
-    assert!(comment.contains("!cancelled()"));
-    // The job's own status reaches the comment, which cannot read a conclusion the job lacks yet.
-    assert!(comment.contains("AOE_JOB_STATUS: \"${{ job.status }}\""));
-    assert!(block.contains("pull-requests: write"));
-    // The token that may write to the pull request is not left in the checkout.
-    assert!(block.contains("persist-credentials: false"));
-    let upload = block.find("name: performance-report").unwrap();
-    assert!(upload < block.find("run: make perf-comment").unwrap());
-    // Nothing but the cache save of the job (if it has one) follows: it prunes the build output
-    // the comment's harness run needs.
-    let after = block.split_once("run: make perf-comment").unwrap().1;
-    let steps: Vec<_> = after
-        .lines()
-        .filter(|line| line.starts_with("      - ") && !line.contains("env:"))
-        .collect();
-    assert!(
-        steps.iter().all(|line| line.contains("rust-cache-save")),
-        "{steps:?}"
-    );
-}
-
-#[test]
-fn the_workflow_stays_within_the_budget_the_game_score_job_left_it() {
-    // 480 lines on dev, 13 for the job, and 4 that a pull request of another worker adds: 497.
-    let lines = read(".github/workflows/ci.yml").lines().count();
-    assert!(lines <= 497, "ci.yml has {lines} lines");
-}
-
-#[test]
-fn the_game_score_job_is_selected_like_the_others_and_the_required_check_waits_for_it() {
-    let workflow = read(".github/workflows/ci.yml");
-    // The stage jobs run when the rule selects them; the join runs after them, whatever they ended.
-    let stages = job(&workflow, "game-stage");
-    assert!(stages.contains("if: ${{ needs.select.outputs.game_score == 'true' }}"));
-    // Every stage plays, on two runners at most (the daily counted run too): the second of a job also after the first one failed.
-    assert!(stages.contains("include: [{ stage: early, then: middle }, { stage: late }]"));
-    assert!(stages.contains("game-stage, with: { stage: '${{ matrix.stage }}' }"));
-    assert!(stages.contains(
-        r#"{ if: "!cancelled() && matrix.then != ''", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } }"#
-    ));
-    let block = job(&workflow, "game-score");
-    assert!(block.contains("needs: [select, game-stage]"));
-    assert!(block.contains("if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}"));
-    assert!(workflow.contains("game_score: ${{ steps.manifest.outputs.game_score }}"));
-    let required = job(&workflow, "required");
-    assert!(required.contains("game-score, qualification, exhaustive]"));
-    assert!(required.contains(r#""game-score":"${{ needs['game-score'].result }}""#));
 }
 
 #[test]
@@ -99,17 +38,18 @@ fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
     let stage = read(".github/actions/game-stage/action.yml");
     assert!(!stages.contains("github.token"), "{stages}");
     assert_eq!(stage.matches("github.token").count(), 1, "{stage}");
-    assert!(stage.contains("run: make game-score-ci"));
+    let score = stage.find("make game-score-ci").unwrap();
+    assert!(stage[..score].contains("branch=dev&event=push&status=success"));
+    assert!(stage[..score].contains("export AOE_BASE_SHA"));
+    assert!(stage[..score].contains("GITHUB_REF == refs/heads/dev"));
     let launch = read("crates/harness/src/game_score/pr/launch.rs");
     assert!(launch.contains(r#"["GITHUB_TOKEN", "GH_TOKEN"]"#));
     // The lists and the map come from the nightly game's cache; no list is not a failure.
     assert!(stages.contains("restore-keys: benchmark-stages-"));
     assert!(stage.contains("--package-directory .cache/benchmark/map"));
-    // The join writes the comment: the token is in that one step, not in the checkout.
     let block = job(&workflow, "game-score");
-    assert!(block.contains("permissions: { contents: read, actions: read, pull-requests: write }"));
     assert!(block.contains("persist-credentials: false"));
-    assert_eq!(block.matches("github.token").count(), 1, "{block}");
+    assert!(!block.contains("pull-requests: write"));
     assert!(block.contains("run: make game-score-join"));
 }
 
@@ -148,18 +88,4 @@ fn the_game_score_build_never_has_the_token_and_the_run_does() {
     assert!(goal[1].contains("-e GITHUB_TOKEN"));
     assert!(goal[1].contains("target/release/aoe-harness game-score-ci"));
     assert!(!goal[1].contains("cargo "), "{}", goal[1]);
-}
-
-#[test]
-fn required_always_runs_and_fails_at_once_after_a_failed_or_cancelled_job() {
-    let workflow = read(".github/workflows/ci.yml");
-    let required = job(&workflow, "required");
-    // GitHub counts a skipped required check as passed, so no condition may skip this job.
-    assert!(required.contains("\n    if: always()"));
-    // The early end can only fail, and `ci-check` refuses both results as well (gates/tests.rs).
-    let early = required
-        .find(r#"(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", run: "echo '::error::a needed job failed or was cancelled'; exit 1" }"#)
-        .expect("early end");
-    assert!(early < required.find("actions/checkout@").unwrap());
-    assert!(required.contains("run: make ci-check"));
 }

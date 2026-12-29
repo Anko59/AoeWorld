@@ -79,6 +79,8 @@ struct HuntJob {
     /// Earliest tick a hunter queued at a full carcass searches again.
     queue_retry_tick: u64,
     stage: HuntStage,
+    /// The tick this hunter drew its bow for the coming shot; zero before the first.
+    swing_started: u64,
 }
 
 /// AoE2 shepherding: walk to the sheep, lead it to the nearest food drop-off,
@@ -121,6 +123,7 @@ pub(crate) struct Wildlife {
     carcass_patches: IdMap<continuation::PreyPatch>,
     stats: WildlifeStats,
     wakes: behaviour::Wakes,
+    pub(super) deer_loads_started: u64,
     pub(super) graze_steps: u64,
 }
 impl Wildlife {

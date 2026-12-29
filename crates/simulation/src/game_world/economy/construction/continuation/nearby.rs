@@ -125,6 +125,27 @@ impl GameWorld {
         true
     }
 
+    /// Builders still assigned after a handover stayed in their realm.
+    /// Once every site has changed hands they can follow their own queues.
+    pub(in crate::game_world) fn release_former_builders(
+        &mut self,
+        sites: &[EntityId],
+        changed: &mut Vec<EntityId>,
+    ) {
+        for &site in sites {
+            if let Some(crew) = self.economy.builders.members.get(&site).cloned() {
+                for &id in &crew {
+                    if let Some(&index) = self.lookup.get(&id) {
+                        self.interrupt_commute(index);
+                        self.stop_movement(index);
+                        self.leave_site(id, site);
+                        changed.push(id);
+                    }
+                }
+            }
+        }
+    }
+
     /// Give up `left`, the site this builder cannot work on any more: follow
     /// its queue, or take the nearest foundation instead of standing idle.
     pub(in super::super) fn leave_site(&mut self, builder: EntityId, left: EntityId) {
@@ -200,8 +221,11 @@ impl GameWorld {
             let limit = if budgeted {
                 self.automatic_builder_limit(&building)
             } else {
-                // Ordinary crews can work from corners too (see adjacent).
-                self.builder_slots(&building) + if works.is_some() { 0 } else { 4 }
+                // An ordinary crew is as large as its bodies fit round the site.
+                match works {
+                    Some(_) => self.builder_slots(&building),
+                    None => self.site_room(unit.kind, footprint),
+                }
             };
             // Its farmer sows a spent farm again and stays on it. No cost
             // stands on such a farm, and nobody gathers round it.
@@ -216,10 +240,12 @@ impl GameWorld {
                 || sown
                 || self.economy.builders.assigned_count(target) >= limit
                 || self.foreign_foundation_blocker(target)
-                || !self.foundation_has_free_contact(builder, footprint)
+                || !self.foundation_has_free_place(builder, footprint)
                 || steward.is_some_and(|id| {
                     let home = &self.economy.steward_homes[&id];
-                    home.cuts_off(from, footprint) || (lent && !home.connects(from, footprint))
+                    // Its owner sends a villager wherever it can walk.
+                    (hired && home.cuts_off(from, footprint))
+                        || (lent && !home.connects(from, footprint))
                 })
             {
                 continue;

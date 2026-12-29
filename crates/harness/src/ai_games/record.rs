@@ -22,8 +22,8 @@ pub(super) fn check(options: &Options) -> Result<(), BoxError> {
     let Some(folder) = &options.record else {
         return Ok(());
     };
-    if options.games != 1 || options.rotate || options.corpus.is_some() {
-        return Err("--record takes one game: --games 1, no --rotate, no --corpus".into());
+    if options.games != 1 {
+        return Err("--record takes one game: --games 1".into());
     }
     if folder.join("orders.jsonl").exists() {
         return Err(format!("{} already holds a recorded game", folder.display()).into());
@@ -44,7 +44,8 @@ pub(super) async fn start(
     }
     let drawn = options.civilisations.as_deref();
     let Some(folder) = &options.record else {
-        return Ok(HeadlessMatch::start_on_region_with(plan, Some(configs), cut, drawn).await?);
+        let roster = drawn.map(|path| (path, options.seat_civilisations.as_slice()));
+        return Ok(HeadlessMatch::start_on_region_with(plan, Some(configs), cut, roster).await?);
     };
     let to = RecordTo {
         folder: folder.clone(),

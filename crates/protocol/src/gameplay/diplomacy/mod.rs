@@ -1,5 +1,7 @@
+mod deals;
 use super::economy::{MAX_ECONOMY_PLAYERS, MAX_RETAINED_BUILDINGS, bounded};
 use aoe_core::{EntityId, PlayerId, TileCoord};
+pub use deals::*;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 
@@ -25,6 +27,7 @@ pub struct DiplomacySeat {
     pub name: Option<String>,
     pub stance: DiplomaticStance,
     pub offer: AllianceOffer,
+    pub truce_seconds: u32,
 }
 
 /// Market or Dock location only. No entity ID, building state or fog data.
@@ -65,7 +68,7 @@ pub struct DiplomacyView {
     pub tribute_fee_permyriad: u16,
     #[serde(deserialize_with = "bounded_log")]
     pub log: Vec<DiplomacyEntry>,
-    pub surrendered_to: Option<PlayerId>,
+    pub defeated: bool,
     #[serde(deserialize_with = "bounded_scoreboard")]
     pub scoreboard: Vec<ScoreboardSeat>,
     #[serde(deserialize_with = "bounded_flares")]
@@ -73,9 +76,20 @@ pub struct DiplomacyView {
     #[serde(deserialize_with = "bounded_chat")]
     pub chat: Vec<MatchChatEntry>,
     pub allied_victory: bool,
+    #[serde(deserialize_with = "deals::bounded_offers")]
+    pub offers: Vec<OpenDeal>,
+    pub seats_listed: Option<ListedSeats>,
+    pub crown: Option<aoe_core::CrownState>,
+    /// Direct contacts in first-meeting order, excluding the viewer.
+    #[serde(deserialize_with = "bounded_met")]
+    pub met: Vec<PlayerId>,
 }
 
 impl DiplomacyView {
+    pub fn has_met(&self, player: PlayerId) -> bool {
+        player == self.viewer || self.met.contains(&player)
+    }
+
     pub fn stance(&self, player: PlayerId) -> DiplomaticStance {
         if player == self.viewer {
             return DiplomaticStance::Ally;
@@ -93,6 +107,15 @@ impl DiplomacyView {
 
     pub(super) fn valid(&self) -> bool {
         self.revision > 0
+            && self.met.len() <= MAX_ECONOMY_PLAYERS
+            && !self.met.contains(&self.viewer)
+            && self
+                .met
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                == self.met.len()
+            && self.valid_deals()
             && self.tribute_fee_permyriad <= 10_000
             && self.log.len() <= MAX_DIPLOMACY_LOG
             && self.log.windows(2).all(|pair| pair[0].id < pair[1].id)
@@ -100,9 +123,15 @@ impl DiplomacyView {
                 entry.id != 0
                     && entry.from != entry.to
                     && (entry.from == self.viewer || entry.to == self.viewer)
-                    && entry.message.valid_entry()
+                    && entry.valid_message()
             })
-            && self.surrendered_to != Some(self.viewer)
+            && self.crown.is_none_or(|crown| {
+                !self.defeated
+                    && match crown {
+                        aoe_core::CrownState::Seated { king, capital } => king != capital,
+                        aoe_core::CrownState::Away { exile_at, .. } => exile_at > 0,
+                    }
+            })
             && self.seats.len() <= MAX_ECONOMY_PLAYERS
             && (self.scoreboard.is_empty()
                 || (self.scoreboard.len() == self.seats.len()
@@ -123,7 +152,8 @@ impl DiplomacyView {
                 .all(|pair| pair[0].player < pair[1].player)
             && self.seats.iter().all(|seat| {
                 seat.name.as_deref().is_none_or(valid_diplomacy_name)
-                    && (seat.player != self.viewer || seat.stance == DiplomaticStance::Ally)
+                    && (seat.player != self.viewer
+                        || (seat.stance == DiplomaticStance::Ally && seat.truce_seconds == 0))
                     && (seat.stance != DiplomaticStance::Ally || seat.offer == AllianceOffer::None)
             })
             && self.markets.windows(2).all(|pair| pair[0] < pair[1])
@@ -131,7 +161,9 @@ impl DiplomacyView {
                 market.player != self.viewer
                     && market.tile.x >= 0
                     && market.tile.y >= 0
-                    && self.stance(market.player) == DiplomaticStance::Ally
+                    && self.seat(market.player).is_some_and(|seat| {
+                        seat.stance == DiplomaticStance::Ally || seat.truce_seconds > 0
+                    })
             })
             && self.flares.len() <= MAX_ECONOMY_PLAYERS
             && self
@@ -165,6 +197,10 @@ fn bounded_name<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Er
         return Err(serde::de::Error::custom("invalid seat name"));
     }
     Ok(name.map(Cow::into_owned))
+}
+
+fn bounded_met<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<PlayerId>, D::Error> {
+    bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
 }
 
 fn bounded_seats<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<DiplomacySeat>, D::Error> {

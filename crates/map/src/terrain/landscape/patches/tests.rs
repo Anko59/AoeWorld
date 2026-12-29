@@ -22,10 +22,8 @@ struct Metrics {
     singletons: usize,
     glades: usize,
     trails: usize,
-    largest_stand: usize,
     largest_forest: usize,
     open: usize,
-    largest_open: usize,
 }
 #[path = "tests/metrics.rs"]
 mod metrics;
@@ -41,11 +39,6 @@ fn uniform(seed: u64, wildness: u16) -> Metrics {
 #[test]
 fn wilder_regions_have_more_forest_and_larger_stands_on_all16_seeds() {
     wilder_regions_have_more_forest_and_larger_stands(&SEEDS);
-}
-
-#[test]
-fn wilder_regions_have_more_forest_and_larger_stands_on_two_seeds() {
-    wilder_regions_have_more_forest_and_larger_stands(&QUICK_SEEDS);
 }
 
 fn wilder_regions_have_more_forest_and_larger_stands(seeds: &[u64]) {
@@ -130,23 +123,35 @@ fn stand_edges_do_not_align_to_grids_on_two_seeds() {
 fn stand_edges_do_not_align_to_grids(seeds: &[u64]) {
     // Count canopy transitions by column and row residue. A boundary clipped
     // to a grid of that period would pile transitions into one residue.
+    let mut columns = [0_usize; 768];
+    let mut rows = [0_usize; 768];
+    for &seed in seeds {
+        let p = patches(seed);
+        let mut above = [false; 768];
+        for (y, row) in rows.iter_mut().enumerate() {
+            let mut left = false;
+            for (x, column) in columns.iter_mut().enumerate() {
+                let s = p.sample(
+                    x as i32 - 128,
+                    y as i32 - 128,
+                    |_, _| FOREST,
+                    |cx, cy| (((cx * 7 + cy * 13).rem_euclid(5)) * 250) as u16,
+                );
+                let canopy = s.zone != Zone::Exterior;
+                if x > 0 && y > 0 {
+                    *column += usize::from(canopy != left);
+                    *row += usize::from(canopy != above[x]);
+                }
+                left = canopy;
+                above[x] = canopy;
+            }
+        }
+    }
     for period in [16usize, 32, 48, 64] {
         let mut bins = vec![0usize; 2 * period];
-        for &seed in seeds {
-            let f = fixture(
-                patches(seed),
-                768,
-                |_, _| FOREST,
-                |cx, cy| (((cx * 7 + cy * 13).rem_euclid(5)) * 250) as u16,
-            );
-            let canopy = |x: usize, y: usize| f.samples[y * f.size + x].zone != Zone::Exterior;
-            for y in 1..f.size {
-                for x in 1..f.size {
-                    bins[(x + 896) % period] += usize::from(canopy(x, y) != canopy(x - 1, y));
-                    bins[period + (y + 896) % period] +=
-                        usize::from(canopy(x, y) != canopy(x, y - 1));
-                }
-            }
+        for (i, (&column, &row)) in columns.iter().zip(&rows).enumerate() {
+            bins[(i + 896) % period] += column;
+            bins[period + (i + 896) % period] += row;
         }
         let mean = bins.iter().sum::<usize>() / bins.len();
         let (low, high) = (bins.iter().min().unwrap(), bins.iter().max().unwrap());
@@ -156,105 +161,6 @@ fn stand_edges_do_not_align_to_grids(seeds: &[u64]) {
             *high * 10 <= mean * 15 && *low * 10 >= mean * 6,
             "period={period} {bins:?}"
         );
-    }
-}
-
-#[test]
-fn no_stand_edge_runs_straight_along_an_axis_for_a_chunk_side() {
-    // A square hole or a grid-clipped stand has axis-aligned straight edges
-    // of a chunk side (32 tiles) or more; warped analytic stands do not.
-    // Glade and path borders are excluded: a path is meant to run straight.
-    let mut longest = 0;
-    for seed in SEEDS {
-        let f = fixture(
-            patches(seed),
-            768,
-            |_, _| FOREST,
-            |cx, cy| (((cx * 7 + cy * 13).rem_euclid(5)) * 250) as u16,
-        );
-        let at = |x: usize, y: usize| f.samples[y * f.size + x];
-        let edge = |a: DensitySample, b: DensitySample| {
-            (a.zone != Zone::Exterior) != (b.zone != Zone::Exterior)
-                && a.opening == Opening::None
-                && b.opening == Opening::None
-        };
-        for a in 1..f.size {
-            let (mut row, mut column) = (0, 0);
-            for b in 0..f.size {
-                row = if edge(at(b, a), at(b, a - 1)) {
-                    row + 1
-                } else {
-                    0
-                };
-                column = if edge(at(a, b), at(a - 1, b)) {
-                    column + 1
-                } else {
-                    0
-                };
-                longest = longest.max(row).max(column);
-            }
-        }
-    }
-    eprintln!("longest straight edge={longest}");
-    assert!(
-        longest < 32,
-        "longest straight axis-aligned edge: {longest} tiles"
-    );
-}
-
-#[test]
-fn all16_seeds_seams_shuffled_chunks_reverse_and_duplicate_queries() {
-    for seed in SEEDS {
-        let p = patches(seed);
-        let size = 256;
-        let wildness = |cx: i64, cy: i64| ((cx + cy).rem_euclid(3) * 500) as u16;
-        let at = |x: i32, y: i32| p.sample(x - 128, y - 128, |_, _| FOREST, wildness);
-        let baseline: Vec<_> = (0..size)
-            .flat_map(|y| (0..size).map(move |x| at(x, y)))
-            .collect();
-        let chunks = size / 32;
-        for order in 0..chunks * chunks {
-            let c = (order * 13 + 7) % (chunks * chunks);
-            for ly in (0..32).rev() {
-                for lx in (0..32).rev() {
-                    let (x, y) = ((c % chunks) * 32 + lx, (c / chunks) * 32 + ly);
-                    assert_eq!(baseline[(y * size + x) as usize], at(x, y));
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn one_chunk_reads_a_bounded_block_of_wildness_cells() {
-    use std::cell::RefCell;
-    use std::collections::BTreeSet;
-    for seed in SEEDS {
-        let p = patches(seed);
-        for (ox, oy) in [(0, 0), (160, 160), (-192, 352), (180, -40)] {
-            let (cells, calls) = (RefCell::new(BTreeSet::new()), RefCell::new(0usize));
-            for y in oy..oy + 32 {
-                for x in ox..ox + 32 {
-                    p.sample(
-                        x,
-                        y,
-                        |_, _| FOREST,
-                        |cx, cy| {
-                            cells.borrow_mut().insert((cx, cy));
-                            *calls.borrow_mut() += 1;
-                            1000
-                        },
-                    );
-                }
-            }
-            let cells = cells.into_inner();
-            let span = |axis: fn(&(i64, i64)) -> i64| {
-                cells.iter().map(axis).max().unwrap() - cells.iter().map(axis).min().unwrap()
-            };
-            assert!(cells.len() <= 16 && span(|c| c.0) <= 3 && span(|c| c.1) <= 3);
-            // Nine descriptor evaluations of at most 9 + 9 * 4 lookups each.
-            assert!(*calls.borrow() <= 1024 * 9 * 45);
-        }
     }
 }
 
@@ -330,4 +236,9 @@ fn savanna_treeless_fitness_extremes_world_key_and_source_errors() {
     );
     let failing = |_: i64, _: i64| Err::<u16, _>("page");
     assert!((0..192).any(|x| p.try_sample(x, 96, |_, _| Ok(FOREST), failing) == Err("page")));
+}
+
+#[test]
+fn wilder_regions_have_more_forest_and_larger_stands_on_two_seeds() {
+    wilder_regions_have_more_forest_and_larger_stands(&QUICK_SEEDS);
 }

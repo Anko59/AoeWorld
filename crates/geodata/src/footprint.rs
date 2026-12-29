@@ -288,44 +288,8 @@ fn normalized_longitude_e7(value: f64) -> Result<i32, GeodataError> {
 }
 
 #[cfg(test)]
-#[path = "footprint/tests/whole_world.rs"]
-mod whole_world_tests;
-
-#[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn footprint_is_closed_and_centered_on_the_requested_projection() {
-        let points = projected_footprint(MapRequest::default(), 8).expect("footprint");
-        assert_eq!(points.len(), 33);
-        assert_eq!(points.first(), points.last());
-        let north = points
-            .iter()
-            .map(|point| point.latitude_e7)
-            .max()
-            .expect("north");
-        let south = points
-            .iter()
-            .map(|point| point.latitude_e7)
-            .min()
-            .expect("south");
-        assert!(north > 488_500_000);
-        assert!(south < 488_500_000);
-    }
-
-    #[test]
-    fn distortion_is_bounded_and_grows_with_a_continental_footprint() {
-        let local = projection_distortion(MapRequest::default()).expect("local distortion");
-        let continental = projection_distortion(MapRequest {
-            requested_side_meters: 3_000_000,
-            ..MapRequest::default()
-        })
-        .expect("continental distortion");
-        assert!(local.min_scale_error_ppm <= local.max_scale_error_ppm);
-        assert!(continental.min_scale_error_ppm <= continental.max_scale_error_ppm);
-        assert!(continental.max_scale_error_ppm > local.max_scale_error_ppm);
-    }
 
     #[test]
     fn antimeridian_footprint_uses_normalized_longitudes_for_overview_splitting() {

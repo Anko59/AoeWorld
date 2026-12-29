@@ -22,6 +22,7 @@ mod clearance;
 mod combat;
 #[path = "game_world/diplomacy/mod.rs"]
 mod diplomacy;
+pub use diplomacy::{DiplomacyEvent, DiplomacyEventKind, DomainHandover, HandoverError};
 mod economy;
 mod facing;
 #[path = "game_world/formation/mod.rs"]
@@ -29,8 +30,9 @@ pub(crate) mod formation;
 mod hash;
 mod match_statistics;
 pub use match_statistics::{
-    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
-    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint, army_class,
+    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, Fight, FightSide,
+    MatchStatistics, MinuteStatistics, RealmMinute, RealmStatistics, SelectedCombatRecord,
+    StatisticsCheckpoint, army_class,
 };
 #[path = "game_world/orders/queue.rs"]
 mod move_queue;
@@ -42,9 +44,9 @@ mod navy;
 mod office;
 pub use navy::NavyGoal;
 pub use office::{
-    ArmyGoal, GOVERNOR_STEWARDS, GOVERNOR_VASSALS, Goal, GovernorCard, GovernorGoal, GovernorOrder,
-    GovernorStatus, IntelContact, IntelContactKind, IntelReport, Intent, Office, OfficeAlert,
-    OfficeId, OfficeRank, OfficeReport, OfficeThreat, ProvinceRule, Territory, WorksGoal,
+    ArmyGoal, Goal, GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus, IntelContact,
+    IntelContactKind, IntelReport, Intent, Office, OfficeAlert, OfficeId, OfficeRank, OfficeReport,
+    OfficeThreat, ProvinceRule, Territory, WorksGoal,
 };
 mod orders;
 pub use orders::{ISSUER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
@@ -58,7 +60,7 @@ mod resources;
 pub(crate) mod snapshot;
 pub use snapshot::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 mod route_scheduler;
-pub(crate) use route_scheduler::Pass;
+pub(crate) use route_scheduler::{NoWay, Pass};
 mod spacing;
 pub use {spacing::SelectionSlots, unit_index::IdList};
 mod spawning;
@@ -75,10 +77,10 @@ pub use economy::{
     GeneralStatus, GeneralWork, HoldingSpan, LandControl, LateGameSeat, LateGameSeeded,
     MARKET_RULES, MAX_BUILD_GROUP, MarketPrices, PlayerEconomy, ProductionEntry, ProductionKind,
     RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus, STEWARD_RULES, STEWARD_SPANS,
-    STEWARD_STALL_SECONDS, SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus,
-    StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask, VASSAL_LIMIT,
-    VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings,
-    VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
+    STEWARD_STALL_SECONDS, ScoutWork, SquadKind, SquadStatus, StewardRules, StewardSettings,
+    StewardStatus, StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask,
+    VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
+    VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
     WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, trainable_units,
 };
 pub use facing::{Facing, facing_for};
@@ -89,7 +91,7 @@ pub use route_scheduler::{
     COLUMN_SPANS, GATHER_SPANS, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe,
     ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS,
     RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
-    RouteSchedulerStats,
+    RouteSchedulerStats, SPACING_SPANS,
 };
 pub use visibility::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use wildlife::*;
@@ -216,7 +218,9 @@ pub struct GameWorld {
     pub(crate) collisions: movement_step::CollisionIndex,
     /// Derived clearance valid only while one sequential mover owns the turn.
     pub(crate) work_approach_clearance: Option<(EntityId, WorldPosition, bool)>,
-    pub(crate) melee_traffic_clearance: Option<(EntityId, WorldPosition, bool)>,
+    /// Counted by the first of its sweeps that asks (`cache_work_approach`).
+    pub(crate) melee_traffic_clearance:
+        Option<(EntityId, WorldPosition, std::sync::OnceLock<bool>)>,
     pub(crate) formations: formation::Formations,
     pub(crate) move_queues: IdMap<PlayerMoveQueue>,
     pub(crate) waypoint_order: u32,

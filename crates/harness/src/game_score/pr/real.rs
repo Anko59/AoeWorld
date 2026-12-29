@@ -1,120 +1,85 @@
-//! The runner that builds and plays for real: the branch with its own release binary, the merge
-//! base with the release binary of the scratch worktree (`base`). Run by hand on an agent's
-//! machine (`LOCAL`) and by the `game-score` job of CI (`CI`).
-use super::{
-    BasePlayed, BoxError, BranchPlayed, Run, Runner, base, ci, ci::seeds::Played, home, launch,
-};
-use serde_json::{Value, json};
+//! Play the same list with the branch and merge base release binaries.
+use super::{BoxError, BranchPlayed, Run, Runner, base, ci, ci::seeds::Played, home, launch};
+use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
-    thread,
-    time::Instant,
 };
 
 pub(super) struct Real {
-    /// The worker counts the branch is played at, `1,4` for instance.
-    pub workers: &'static str,
-    /// The merge base's `target/` starts with the libraries this checkout has compiled (CI, where it
-    /// is empty; the scratch worktree of an agent's machine keeps its build for the next merge base).
-    pub lends_libraries: bool,
     /// The GitHub repository whose `dev` leaves references (`ci::reference`); `None`: not looked for.
-    pub repository: Option<String>,
+    repository: Option<String>,
+    base: std::cell::OnceCell<Result<base::Checkout, String>>,
 }
 
 impl Real {
-    /// The agent's machine: 1 against 4 workers, not against every core. Several agents ship at once
-    /// on one machine, and the determinism check needs two different counts, not the widest one.
-    pub const LOCAL: Self = Self {
-        workers: "1,4",
-        lends_libraries: false,
-        repository: None,
-    };
-    /// A runner of four cores that plays one run at a time.
-    pub const CI: Self = Self {
-        workers: "1,4",
-        lends_libraries: true,
-        repository: None,
-    };
+    pub(super) fn new(repository: Option<String>) -> Self {
+        Self {
+            repository,
+            base: std::cell::OnceCell::new(),
+        }
+    }
 
-    /// Where the merge base at `checkout` is built: never where the branch is, so that neither is
-    /// given the other's program, and the next stage of the job finds both.
+    /// The initial play and the other seeds use the same source and target.
+    fn checkout(&self, run: &Run) -> Result<&Path, BoxError> {
+        let revision = run.base.as_deref().ok_or("there is no merge base")?;
+        match self.base.get_or_init(|| {
+            base::Checkout::new(&run.root, &run.home, revision).map_err(|error| error.to_string())
+        }) {
+            Ok(checkout) => Ok(checkout.path()),
+            Err(error) => Err(error.clone().into()),
+        }
+    }
+
     fn base_target(&self, run: &Run, checkout: &Path) -> PathBuf {
         let target = launch::target(checkout);
-        if self.lends_libraries
-            && let Err(error) = launch::lend_libraries(&launch::target(&run.root), &target)
-        {
+        if let Err(error) = launch::lend_libraries(&launch::target(&run.root), &target) {
             eprintln!("game score: the merge base compiles its libraries again ({error})");
         }
         target
     }
 }
 
-/// Ticks counted by Callgrind from the start of every window (`game_score::counted`): about a
+/// Ticks counted by Callgrind in every window (`game_score::counted`): about a
 /// minute of Valgrind per counted window on a late game, the rest of the play at its slow pace.
 pub(super) const COUNT_SLICE: u64 = 20;
 
-/// The counting flags where Valgrind is installed (the image of the CI job) and `binary` knows
-/// them: a merge base from before counting has no such flag. A push to `dev` counts twice: the
-/// merge-base column of every pull request then shows that a count repeats.
-fn count_flags(binary: &Path) -> Vec<String> {
-    let valgrind = std::process::Command::new("valgrind")
-        .arg("--version")
-        .output()
-        .is_ok_and(|output| output.status.success());
-    let knows = std::process::Command::new(binary)
-        .args(["game-score", "--help"])
-        .output()
-        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("--count-slice"));
-    if !valgrind || !knows {
-        return Vec::new();
-    }
-    let mut flags = vec!["--count-slice".to_owned(), COUNT_SLICE.to_string()];
-    if std::env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "push") {
-        flags.push("--count-twice".to_owned());
-    }
-    flags
-}
-
 /// Whether `run`'s builds carry line tables, which phases need (`profile`): a stage asked for.
 fn line_tables(run: &Run) -> bool {
-    run.stage.as_ref().is_some_and(|stage| stage.asked)
+    run.stage.asked
 }
 
 /// The flags every game score child takes to find the map.
 fn map_flags(run: &Run) -> Vec<String> {
-    let mut flags = vec![
-        "--package-directory".to_owned(),
+    vec![
+        "--package-directory".into(),
         run.package_directory.display().to_string(),
-        "--map-hash".to_owned(),
+        "--map-hash".into(),
         run.map_hash.clone(),
-    ];
-    if let Some(stage) = &run.stage {
-        flags.extend([
-            "--stage-directory".to_owned(),
-            stage.directory.display().to_string(),
-        ]);
-    }
-    flags
+        "--stage-directory".into(),
+        run.stage.directory.display().to_string(),
+        "--scenario".into(),
+        run.stage.scenario.clone(),
+    ]
 }
 
-/// The flags of the branch's run: every scenario at every count, one child after the other. The
-/// numbers of the game do not depend on the count: two different counts are the determinism check.
-/// Not `--parallel`: the late stage's children each peak at about 1.8 GiB, and two of them with
-/// the harness do not fit the job's 4 GiB cap (#1408).
-pub(super) fn branch_flags(run: &Run, binary: &Path, out: &Path, workers: &str) -> Vec<String> {
+/// The branch checks determinism at 1 and 4 workers. The base supplies the comparison at 1.
+fn flags(run: &Run, out: &Path, workers: &str) -> Vec<String> {
     let mut flags = map_flags(run);
-    flags.extend(count_flags(binary));
-    flags.extend(["--workers".to_owned(), workers.to_owned()]);
-    if let Some(stage) = &run.stage {
-        flags.extend(["--scenario".to_owned(), stage.scenario.clone()]);
+    flags.extend(["--count-slice".to_owned(), COUNT_SLICE.to_string()]);
+    if std::env::var("GITHUB_EVENT_NAME").as_deref() == Ok("push") {
+        flags.push("--count-twice".into());
     }
+    flags.extend(["--workers".to_owned(), workers.to_owned()]);
     flags.extend(["--out".to_owned(), out.display().to_string()]);
     flags
 }
 
-fn read(path: &Path) -> Option<Value> {
-    serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+fn read(path: &Path, build: f64, play: f64) -> Option<Value> {
+    let mut report: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    report["build_seconds"] = build.into();
+    report["play_seconds"] = play.into();
+    Some(report)
 }
 
 /// A directory the run writes its reports and order logs into, emptied first so an old file is
@@ -126,51 +91,25 @@ fn scratch(run: &Run, name: &str) -> Result<PathBuf, BoxError> {
     Ok(directory)
 }
 
-/// Where the program of one side is kept once it is built: under the key of its game code. A tree
-/// with changes is not what its key says, and is built and kept anew by every run.
-pub(super) fn kept(run: &Run, key: &str) -> PathBuf {
-    let changed = if run.dirty { "-changed" } else { "" };
-    run.root
-        .join(".cache/game-score/pr/programs")
-        .join(format!("{key}{changed}"))
-}
-
-/// Keeps `binary` for the other seeds. Without it they build again, so a failure is a line.
-/// Only a stage is played at other seeds.
-fn keep(run: &Run, key: &str, binary: &Path) {
-    if run.stage.is_none() {
-        return;
-    }
-    let kept = kept(run, key);
-    let folder = kept.parent().unwrap_or(&run.root);
-    if let Err(error) = fs::create_dir_all(folder).and_then(|()| fs::copy(binary, &kept)) {
-        let _ = fs::remove_file(&kept);
-        eprintln!("game score: {} was not kept ({error})", kept.display());
-    }
-}
-
-/// Plays the stage of `run` at each of `seeds` with the program of the checkout at `root`: the one
-/// kept under `key`, else one built into `target`. One worker, no count, one after the other.
+/// Use Cargo's own target for each revision. On a reference hit the
+/// binary may still need building for the additional seeds.
 fn play_side(
     run: &Run,
-    (side, key): (&str, &str),
+    side: &str,
     (root, target): (&Path, &Path),
     seeds: &[u64],
 ) -> Result<Vec<Value>, BoxError> {
-    let mut binary = kept(run, key);
-    if !binary.is_file() {
-        let built = launch::build(root, target, line_tables(run))?;
-        if !built.success {
-            return Err(format!("the release build of the {side}: {}", built.tail_text()).into());
-        }
-        binary = launch::binary(target);
+    let built = launch::build(root, target, line_tables(run))?;
+    if !built.success {
+        return Err(format!("the release build of the {side}: {}", built.tail_text()).into());
     }
+    let binary = launch::binary(target);
     let play = |seed: &u64| -> Result<Value, BoxError> {
         let out = scratch(run, &format!("{side}-seed-{seed}"))?.join("game-score.json");
         let flags = seed_flags(run, *seed, &out);
         let command = launch::game_score(&binary, root, target, &flags);
         let played = launch::run(command, launch::deadline(&flags))?;
-        read(&out).ok_or_else(|| {
+        read(&out, built.seconds, played.seconds).ok_or_else(|| {
             format!(
                 "the {side} at seed {seed} did not finish: {}",
                 played.fault_text()
@@ -184,9 +123,6 @@ fn play_side(
 /// The flags of a game that is only compared by its numbers, at `seed`.
 pub(super) fn seed_flags(run: &Run, seed: u64, out: &Path) -> Vec<String> {
     let mut flags = map_flags(run);
-    if let Some(stage) = &run.stage {
-        flags.extend(["--scenario".to_owned(), stage.scenario.clone()]);
-    }
     flags.extend(["--seed".to_owned(), seed.to_string()]);
     flags.extend(["--workers", "1", "--no-orders", "--hash-every"].map(str::to_owned));
     flags.extend([u64::MAX.to_string(), "--out".to_owned()]);
@@ -207,18 +143,15 @@ impl Runner for Real {
                     "the release build of this branch failed: {}",
                     built.tail_text()
                 )),
-                build_seconds: built.seconds,
-                play_seconds: 0.0,
             });
         }
         let out = directory.join("game-score.json");
         let binary = launch::binary(&target);
-        keep(run, &run.branch_key, &binary);
-        let flags = branch_flags(run, &binary, &out, self.workers);
+        let flags = flags(run, &out, "1,4");
         let deadline = launch::deadline(&flags);
         let command = launch::game_score(&binary, &run.root, &target, &flags);
         let played = launch::run(command, deadline)?;
-        let report = read(&out);
+        let report = read(&out, built.seconds, played.seconds);
         // A run that differs between worker counts still writes its report and says so in it.
         let crash = report.is_none().then(|| {
             format!(
@@ -226,12 +159,7 @@ impl Runner for Real {
                 played.fault_text()
             )
         });
-        Ok(BranchPlayed {
-            report,
-            crash,
-            build_seconds: built.seconds,
-            play_seconds: played.seconds,
-        })
+        Ok(BranchPlayed { report, crash })
     }
 
     fn look_again(&self, run: &Run, base: &str, key: &str) -> bool {
@@ -241,106 +169,32 @@ impl Runner for Real {
             .is_some_and(|repository| ci::find(&run.root, repository, (key, Some(base)), &results))
     }
 
-    /// Moves the scratch worktree to the merge base, builds it, and plays each scenario of the
-    /// branch in a process of its own, at one worker.
-    fn play_base(&self, run: &Run, scenarios: &[String]) -> Result<BasePlayed, BoxError> {
-        let base = run
-            .base
-            .as_deref()
-            .ok_or("there is no merge base to play")?;
-        let checkout = base::prepare(&run.root, &run.home, base)?;
-        let target = self.base_target(run, &checkout);
-        let built = launch::build(&checkout, &target, line_tables(run))?;
+    /// Use a separate checkout and target so the two binaries cannot get mixed up.
+    fn play_base(&self, run: &Run) -> Result<Value, BoxError> {
+        let checkout = self.checkout(run)?;
+        let target = self.base_target(run, checkout);
+        let built = launch::build(checkout, &target, line_tables(run))?;
         if !built.success {
             return Err(format!("its release build failed: {}", built.tail_text()).into());
         }
         let directory = scratch(run, "base")?;
         let binary = launch::binary(&target);
-        if let Some(key) = &run.base_key {
-            keep(run, key, &binary);
-        }
-        let started = Instant::now();
-        let results: Vec<Result<Option<Value>, String>> = thread::scope(|scope| {
-            let handles: Vec<_> = scenarios
-                .iter()
-                .map(|id| {
-                    let out = directory.join(format!("{id}.json"));
-                    let mut flags = map_flags(run);
-                    flags.extend(count_flags(&binary));
-                    flags.extend(["--scenario".to_owned(), id.clone()]);
-                    flags.extend(["--workers".to_owned(), "1".to_owned(), "--out".to_owned()]);
-                    flags.push(out.display().to_string());
-                    let deadline = launch::deadline(&flags);
-                    let command = launch::game_score(&binary, &checkout, &target, &flags);
-                    scope.spawn(move || -> Result<Option<Value>, String> {
-                        let finished =
-                            launch::run(command, deadline).map_err(|error| error.to_string())?;
-                        if let Some(report) = read(&out) {
-                            return Ok(Some(report));
-                        }
-                        // A scenario the merge base does not have, or has staged on another map, is
-                        // no reason to refuse the others.
-                        if finished.tail.iter().any(|line| {
-                            line.contains("no scenario")
-                                || line.contains("is staged at a choke of map")
-                        }) {
-                            return Ok(None);
-                        }
-                        Err(finished.tail_text())
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|handle| {
-                    handle
-                        .join()
-                        .unwrap_or_else(|_| Err("a game score child panicked".to_owned()))
-                })
-                .collect()
-        });
-        let mut reports = Vec::new();
-        for result in results {
-            match result {
-                Ok(Some(report)) => reports.push(report),
-                Ok(None) => {}
-                Err(tail) => return Err(format!("playing it failed: {tail}").into()),
-            }
-        }
-        if reports.is_empty() {
-            return Err("it has none of the scenarios of this branch".into());
-        }
-        Ok(BasePlayed {
-            report: merge(reports),
-            build_seconds: built.seconds,
-            play_seconds: started.elapsed().as_secs_f64(),
-        })
+        let out = directory.join("game-score.json");
+        let flags = flags(run, &out, "1");
+        let command = launch::game_score(&binary, checkout, &target, &flags);
+        let finished = launch::run(command, launch::deadline(&flags))?;
+        let report = read(&out, built.seconds, finished.seconds)
+            .ok_or_else(|| format!("playing it failed: {}", finished.tail_text()))?;
+        Ok(report)
     }
 
     /// Each side with its own program: kept from its first play, or built from its own files.
     fn play_seeds(&self, run: &Run, seeds: &[u64]) -> Result<Played, BoxError> {
-        let (Some(base), Some(base_key)) = (&run.base, &run.base_key) else {
-            return Err("there is no merge base".into());
-        };
         let own = launch::target(&run.root);
-        let branch = ("branch", run.branch_key.as_str());
-        let branch = play_side(run, branch, (&run.root, &own), seeds)?;
-        let checkout = base::prepare(&run.root, &run.home, base)?;
-        let target = self.base_target(run, &checkout);
-        let base = ("base", base_key.as_str());
-        let base = play_side(run, base, (&checkout, &target), seeds)?;
+        let branch = play_side(run, "branch", (&run.root, &own), seeds)?;
+        let checkout = self.checkout(run)?;
+        let target = self.base_target(run, checkout);
+        let base = play_side(run, "base", (checkout, &target), seeds)?;
         Ok(Played { branch, base })
     }
-}
-
-/// The scenarios of the reports that played, in one report with the first one's header.
-pub(super) fn merge(reports: Vec<Value>) -> Value {
-    let header = reports
-        .first()
-        .map_or(Value::Null, |report| report["header"].clone());
-    let scenarios: Vec<Value> = reports
-        .iter()
-        .flat_map(|report| report["scenarios"].as_array().cloned().unwrap_or_default())
-        .collect();
-    json!({ "schema": super::super::report::SCHEMA, "name": "game score", "header": header, "scenarios": scenarios })
 }

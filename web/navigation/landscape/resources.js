@@ -148,7 +148,8 @@ export function initResources(fog, changed = () => {}) {
   }
   // Counts every node again; the book in use stays until the new one is whole.
   function* recount() {
-    const next = blank(nodes.size + stock.size);
+    // Only a fully visible map needs room for every stand up front.
+    const next = blank(fog.disabled ? nodes.size + stock.size : 0);
     counted = setting();
     const seen = fog.revision;
     for (const node of nodes.values()) { next.living += node.count; show(next, node); yield; }
@@ -212,6 +213,7 @@ export function initResources(fog, changed = () => {}) {
   }
   return {
     get version() { return version; },
+    get hiddenBytes() { return stock.hiddenBytes; },
     get charted() { return charted; },
     // Living nodes, explored or not.
     get size() { return book.living; },

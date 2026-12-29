@@ -21,8 +21,7 @@ impl GameWorld {
             BuildingKind::TownCenter => (1, 11),
             BuildingKind::WatchTower | BuildingKind::GuardTower | BuildingKind::Keep => (1, 5),
             BuildingKind::Castle => (5, 21),
-            kind if kind.is_imported() => return 1,
-            _ => return 0,
+            _ => return 1,
         };
         let researched = self.player_economy(b.player).map_or(0, |p| p.researched);
         // Researched DAT "total missiles" bonuses raise the total and its cap.
@@ -35,10 +34,15 @@ impl GameWorld {
             .clamp(0, 16) as u32;
         let maximum = maximum + bonus;
         if !b.kind.is_tower() {
-            if b.kind == BuildingKind::TownCenter && b.garrison.is_empty() {
+            let archers = b
+                .garrison
+                .iter()
+                .filter(|g| g.unit.kind != crate::UnitKind::King)
+                .count();
+            if b.kind == BuildingKind::TownCenter && archers == 0 {
                 return 0;
             }
-            return (base as usize + bonus as usize + b.garrison.len()).min(maximum as usize) as u8;
+            return (base as usize + bonus as usize + archers).min(maximum as usize) as u8;
         }
         // All current eligible reload periods divide 600 centiseconds exactly.
         let power: u32 = b
@@ -63,8 +67,8 @@ impl GameWorld {
                 _ => 0,
             })
             .sum();
-        (base + bonus + power / (u32::from(arrow.attack) * 600 / arrow.period_centiseconds))
-            .min(maximum) as u8
+        let arrow_power = u32::from(arrow.attack) * 600 / arrow.period_centiseconds;
+        (base + bonus + power / arrow_power.max(1)).min(maximum) as u8
     }
 
     pub(super) fn issue_building_attack(

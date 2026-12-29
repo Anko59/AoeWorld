@@ -84,10 +84,16 @@ impl GameWorld {
             w.advance_trade(&mut changed)
         });
         probe(TickPhase::Movement);
-        self.advance_transports(&mut changed);
-        self.advance_navy(&mut changed);
+        {
+            let _span = self.part_span("spacing_ships");
+            self.advance_transports(&mut changed);
+            self.advance_navy(&mut changed);
+        }
         self.advance_spacing(&mut changed);
-        self.advance_relics();
+        {
+            let _span = self.part_span("spacing_relics");
+            self.advance_relics();
+        }
         probe(TickPhase::Spacing);
         self.advance_wildlife(&mut changed);
         self.advance_herd_recovery();
@@ -97,6 +103,8 @@ impl GameWorld {
         probe(TickPhase::Wildlife);
         self.charge_food_upkeep();
         self.charge_wood_upkeep();
+        self.advance_deals();
+        self.advance_truces();
         if self.economy.gatherers.is_empty()
             && !self.has_pending_conquest()
             && self.combat.is_idle()

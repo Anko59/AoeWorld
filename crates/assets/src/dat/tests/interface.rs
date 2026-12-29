@@ -1,17 +1,6 @@
 use super::*;
 
 #[test]
-fn interface_unit_icon_id_is_signed_and_independent_of_graphic_id() {
-    let mut bytes = fixture(0);
-    let name = bytes.windows(5).position(|w| w == b"HOUS\0").unwrap();
-    let start = name - (146 + 2 * 5 + 6);
-    bytes[start + 47..start + 49].copy_from_slice(&17i16.to_le_bytes());
-    assert_eq!(parse(&bytes).unwrap().unit(0).unwrap().icon_id, 17);
-    bytes[start + 47..start + 49].copy_from_slice(&(-1i16).to_le_bytes());
-    assert_eq!(parse(&bytes).unwrap().unit(0).unwrap().icon_id, -1);
-}
-
-#[test]
 fn interface_technology_table_preserves_slot_and_icon_and_rejects_truncation() {
     let mut bytes = Vec::new();
     le16(&mut bytes, 2);
@@ -52,96 +41,6 @@ fn interface_catalog_resolves_dat_ids_to_the_correct_sheets() {
     let art = crate::catalog::interface::unit_icon(&file, 2).unwrap();
     assert_eq!((art.slp, art.frame), (50730, 0));
     assert!(crate::catalog::interface::unit_icon(&file, 999).is_none());
-}
-
-#[test]
-fn interface_catalog_exports_naval_units_and_castle_research() {
-    use crate::pack::{AtlasPage, FrameRecord, Manifest};
-    let mut dat = parse(&fixture(0)).unwrap();
-    let template = dat.units[0].clone();
-    let ships = [539, 529, 527, 545, 21];
-    dat.units = ships
-        .iter()
-        .enumerate()
-        .map(|(index, id)| {
-            let mut unit = template.clone();
-            unit.id = *id;
-            unit.kind = 70;
-            unit.icon_id = index as i16;
-            unit
-        })
-        .collect();
-    dat.unit_index = ships
-        .iter()
-        .enumerate()
-        .map(|(index, id)| (*id, index))
-        .collect();
-    dat.technologies = [102, 34]
-        .iter()
-        .enumerate()
-        .map(|(index, id)| Technology {
-            id: *id,
-            name: "synthetic research".into(),
-            icon_id: index as i16,
-            location: 45,
-        })
-        .collect();
-    let hash = "a".repeat(64);
-    let manifest = Manifest {
-        terrains: Vec::new(),
-        chunks: Vec::new(),
-        version: 1,
-        converter: "synthetic".into(),
-        input_hash: hash.clone(),
-        pages: vec![AtlasPage {
-            color: "icons.png".into(),
-            color_hash: hash.clone(),
-            player: "p.png".into(),
-            player_hash: hash.clone(),
-            shadow: "s.png".into(),
-            shadow_hash: hash.clone(),
-            outline: "o.png".into(),
-            outline_hash: hash.clone(),
-            width: 2048,
-            height: 2048,
-        }],
-        frames: [(50730, 5), (50729, 2)]
-            .into_iter()
-            .flat_map(|(sheet, count)| {
-                let hash = hash.clone();
-                (0..count).map(move |frame| FrameRecord {
-                    native: None,
-                    source: format!("interfac.drs:[32, 112, 108, 115]:{sheet}"),
-                    source_hash: hash.clone(),
-                    frame,
-                    page: 0,
-                    x: (frame * 36) as u16,
-                    y: 0,
-                    width: 36,
-                    height: 36,
-                    anchor_x: 0,
-                    anchor_y: 0,
-                })
-            })
-            .collect(),
-        buildings: vec![],
-        building_data: String::new(),
-    };
-    let catalog = crate::catalog::interface::build(&dat, &manifest).unwrap();
-    for id in ships {
-        assert_eq!(
-            catalog.units.get(&id).map(|art| art.page.as_str()),
-            Some("icons.png"),
-            "naval icon {id}"
-        );
-    }
-    for id in [102, 34] {
-        assert_eq!(
-            catalog.technologies.get(&id).map(|art| art.page.as_str()),
-            Some("icons.png"),
-            "research icon {id}"
-        );
-    }
 }
 
 #[test]

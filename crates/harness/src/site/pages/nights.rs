@@ -4,13 +4,18 @@ use crate::site::{
     Site,
     game::{number, text},
     look::Sheet,
+    store::Row,
 };
 use std::collections::BTreeMap;
 
-/// The cost of each list, night after night: a line for each.
+/// The cost of each list, night after night: a line for each. Nights that spread their counted
+/// ticks otherwise than the newest do not compare with it and are left out.
 fn lines(site: &Site) -> Vec<(String, Vec<Point>)> {
+    let over = |night: &Row| number(night, "over").unwrap_or(0.0);
+    let newest = site.nights.iter().max_by_key(|night| text(night, "when"));
+    let newest = newest.map(over);
     let mut lists: BTreeMap<&str, (String, Vec<Point>)> = BTreeMap::new();
-    for night in &site.nights {
+    for night in site.nights.iter().filter(|n| Some(over(n)) == newest) {
         let Some(cost) = number(night, "per_tick") else {
             continue;
         };
@@ -46,7 +51,7 @@ pub(super) fn section(html: &mut String, sheet: &mut Sheet, site: &Site) {
         html,
         "replay",
         "The same late games, every night",
-        "Two late games are kept as they stood and played again each night. When one costs a tenth more than on the cheapest of the seven nights before, the night fails and the scale roadmap says so.",
+        "Fails at 10% above the best of the previous seven nights.",
         &replayed,
     );
 }

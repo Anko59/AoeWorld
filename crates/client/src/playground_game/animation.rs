@@ -57,6 +57,7 @@ pub(super) fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             matches!(&client.renderer, GameRenderer::WebGl(gl) if gl.frame_backlogged());
         let detailed_view =
             !controls::navigation::overview_active() && !strategic::render(&mut client);
+        super::village::diplomacy::deals::place_marks(&client);
         let chunks = map::heights::settle_counts(&mut client);
         let terrain_pending = chunks.pending != 0;
         if !detailed_view && let Some(native) = &mut client.native {
@@ -176,7 +177,7 @@ pub(super) fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             if !asset_ready {
                 perf::perf_mark(63);
             }
-            let result = if asset_ready {
+            let result = if asset_ready && subscription::buildings_cover_view(&client) {
                 map::render_cache::render_if_changed(
                     &mut client,
                     &scene,

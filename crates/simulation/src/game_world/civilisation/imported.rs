@@ -4,6 +4,13 @@ use crate::{Age, BuildingKind, Tech, UnitCombat, UnitKind};
 use serde::{Deserialize, Serialize};
 
 mod browser;
+mod building;
+mod catalogue;
+mod source;
+pub use building::BuildingEntry;
+pub use catalogue::{Catalogue, UnitEntry};
+pub(crate) use catalogue::{line_roots, resolve};
+pub(crate) use source::DamageEffects;
 pub(crate) mod effects;
 pub use browser::{NativeBrowserBuilding, NativeBrowserContent, NativeBrowserSeat};
 pub use effects::{NativeStatChange, NativeUnitEffect, NativeUnitStat};
@@ -26,18 +33,6 @@ pub struct ImportedUnit {
     pub stat_effects: Vec<NativeUnitEffect>,
     /// The DAT unit class, which decides whether the unit is cavalry.
     pub unit_class: i16,
-}
-
-/// DE unit classes of mounted units: 12 is the mounted melee, camel and
-/// Steppe Lancer class, 36 the mounted archer class and 47 Scout Cavalry.
-pub const CAVALRY_UNIT_CLASSES: [i16; 3] = [12, 36, 47];
-
-impl ImportedUnit {
-    /// Cavalry takes automatic exploration, judged by the DAT class and not by
-    /// the unit's name or its slot.
-    pub fn is_cavalry(&self) -> bool {
-        CAVALRY_UNIT_CLASSES.contains(&self.unit_class)
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
@@ -105,24 +100,14 @@ impl crate::GameWorld {
         player: aoe_core::PlayerId,
         kind: BuildingKind,
     ) -> Option<&ImportedBuilding> {
-        self.civilisation_rules(player)
-            .and_then(|profile| profile.imported_building(kind))
-            .or_else(|| {
-                self.economy
-                    .civilisations
-                    .iter()
-                    .filter_map(|seat| seat.as_ref())
-                    .find_map(|seat| seat.rules.imported_building(kind))
-            })
+        self.entity_building_rules(player, kind)?
+            .imported_building(kind)
     }
 
     pub(crate) fn building_garrison_capacity(&self, building: &crate::GameBuilding) -> u8 {
-        if building.kind.is_imported() {
-            return self
-                .imported_building_stats(building.player, building.kind)
-                .map_or(0, |row| row.garrison.min(20));
-        }
-        building.kind.garrison_capacity()
+        Catalogue(self.entity_building_rules(building.player, building.kind))
+            .building(building.kind)
+            .map_or(0, |row| row.garrison)
     }
 
     pub(crate) fn accepts_delivery(
@@ -131,27 +116,25 @@ impl crate::GameWorld {
         building: BuildingKind,
         resource: aoe_map::ResourceKind,
     ) -> bool {
-        if building.is_imported() {
-            return self
-                .imported_building_stats(player, building)
-                .is_some_and(|row| row.accepts[resource as usize]);
-        }
-        building.accepts(resource)
+        Catalogue(self.entity_building_rules(player, building))
+            .building(building)
+            .is_some_and(|row| row.accepts[resource as usize])
     }
 }
 
 impl crate::GameWorld {
-    pub(crate) fn imported_unit_sight(
+    pub(crate) fn unit_sight_override(
         &self,
         player: aoe_core::PlayerId,
         kind: UnitKind,
         researched: u128,
-    ) -> u8 {
-        self.imported_unit_with_research(player, kind, researched)
-            .map_or_else(
-                || crate::unit_combat(kind).los,
-                |(row, known)| effects::line_of_sight(row.combat.los, &row.stat_effects, known),
-            )
+    ) -> Option<u8> {
+        let (row, known) = self.imported_unit_with_research(player, kind, researched)?;
+        Some(effects::line_of_sight(
+            row.combat.los,
+            &row.stat_effects,
+            known,
+        ))
     }
 
     pub(crate) fn native_attack_ranges(
@@ -161,9 +144,8 @@ impl crate::GameWorld {
     ) -> (i64, i64) {
         use aoe_core::FIXED_SUBUNITS_PER_TILE as TILE;
         let researched = || self.player_economy(player).map_or(0, |p| p.researched);
-        if stats.kind.is_imported()
-            && let Some((native, researched)) =
-                self.imported_unit_with_research(player, stats.kind, researched())
+        if let Some((native, researched)) =
+            self.imported_unit_with_research(player, stats.kind, researched())
         {
             let tile = i64::from(TILE);
             let [minimum, maximum] = native.range_hundredths.map(i64::from);
@@ -184,16 +166,15 @@ impl crate::GameWorld {
     }
 
     pub(crate) fn melee_attack_positions(&self, unit: &crate::GameUnit) -> bool {
-        if unit.kind.is_imported() {
-            return self
-                .imported_unit_stats(unit.player, unit.kind)
-                .is_some_and(|row| {
+        self.imported_unit_stats(unit.player, unit.kind)
+            .map_or_else(
+                || Self::uses_melee_position(unit.kind),
+                |row| {
                     row.combat.attack_kind == crate::DamageKind::Melee
                         && row.range_hundredths[1] <= 100
                         && row.projectile.is_none()
-                });
-        }
-        Self::uses_melee_position(unit.kind)
+                },
+            )
     }
 
     pub(crate) fn unit_damage_profile(
@@ -201,17 +182,7 @@ impl crate::GameWorld {
         player: aoe_core::PlayerId,
         kind: UnitKind,
     ) -> Option<&super::NativeDamage> {
-        let current = self
-            .civilisation_rules(player)
-            .and_then(|rules| rules.unit_damage(kind));
-        if current.is_some() || !kind.is_imported() {
-            return current;
-        }
-        self.economy
-            .civilisations
-            .iter()
-            .filter_map(|seat| seat.as_ref())
-            .find_map(|seat| seat.rules.unit_damage(kind))
+        self.entity_rules(player, kind)?.unit_damage(kind)
     }
 
     pub(crate) fn building_damage_profile(
@@ -219,16 +190,8 @@ impl crate::GameWorld {
         player: aoe_core::PlayerId,
         kind: BuildingKind,
     ) -> Option<&super::NativeDamage> {
-        let current = self
-            .civilisation_rules(player)
-            .and_then(|rules| rules.building_damage(kind));
-        if current.is_some() || !kind.is_imported() {
-            return current;
-        }
-        self.economy
-            .civilisations
-            .iter()
-            .flatten()
-            .find_map(|seat| seat.rules.building_damage(kind))
+        let kind = self.site_actor(player, kind);
+        self.entity_building_rules(player, kind)?
+            .building_damage(kind)
     }
 }

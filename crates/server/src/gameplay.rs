@@ -1,3 +1,4 @@
+pub(crate) mod council;
 use aoe_core::{EntityId, PlayerId, Seed, TileRect, WorldConfig, WorldPosition};
 use aoe_protocol::{
     GameplayServerMessage, MAX_ACK_HISTORY, MAX_PENDING_COMMANDS_GLOBAL,
@@ -61,6 +62,8 @@ pub struct GameplayService {
     pub(super) sessions: Arc<Mutex<BTreeMap<u64, Session>>>,
     pub(super) slots: Arc<[Slot]>,
     next_session: Arc<AtomicU64>,
+    /// A headless driver's scripted person is not a live player.
+    pub(crate) headless: bool,
     pub(super) world_id: u64,
     /// The world's width and height in tiles, which never change.
     size: (i32, i32),
@@ -77,6 +80,7 @@ pub struct GameplayService {
     pub(super) paused: Arc<std::sync::atomic::AtomicBool>,
     /// What the last tick spent where; read by `run_ticks`.
     probe: Arc<crate::gameplay_match::TickProbe>,
+    council: Arc<council::Council>,
     recording: Arc<std::sync::Mutex<Option<crate::replay::Recorder>>>,
     /// Records the whole game, or plays a recorded one.
     pub(crate) tape: Arc<crate::replay::playback::Tape>,
@@ -84,14 +88,12 @@ pub struct GameplayService {
     pub(super) speed: Arc<std::sync::atomic::AtomicU32>,
     /// Each human session's latest admitted view: an input of the next tick.
     pub(super) human_views: Arc<std::sync::Mutex<BTreeMap<u64, aoe_simulation::HumanView>>>,
-    /// Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
+    /// Rust AI seats played inside the server.
     pub(super) ai_seats: Arc<crate::gameplay_match::AiSeats>,
 }
-
 #[path = "gameplay/commands/pending_action.rs"]
 mod pending_action;
 use pending_action::PendingAction;
-
 impl GameplayService {
     pub fn new(seed: Seed) -> Self {
         let (world, primary_unit_id) = GameWorld::default_with_village(seed);
@@ -251,7 +253,7 @@ impl GameplayService {
         let Some(world) = world.filter(|_| !later) else {
             session.asked = Some(subscription);
             session.asked_whole = whole;
-            self.person_sees(session_id, session, subscription);
+            self.person_sees(session_id, session);
             return;
         };
         session.asked = None;
@@ -277,7 +279,7 @@ impl GameplayService {
         if whole {
             session.resource_revision = None;
         }
-        self.person_sees(session_id, session, subscription);
+        self.person_sees(session_id, session);
         let failed = !fanout::subscription::Delivery::offer(
             &mut session.subscription_delivery,
             &session.sender,
@@ -325,15 +327,18 @@ impl GameplayService {
         let limit = aoe_protocol::MAX_ECONOMY_BUILDINGS;
         // A camera that jumps asks for all of this at once.
         let computer = session.ai;
-        let ((buildings, more_buildings), (scores, (units, queues))) = rayon::join(
-            || economy::first_buildings(world, sight, region, close, limit),
-            || {
-                rayon::join(
-                    || (!computer).then(|| diplomacy::scores::Scores::new(world, &self.slots)),
-                    || fanout::whole_units(world, player, &units),
-                )
-            },
-        );
+        let ((buildings, more_buildings), (scores, (units, queues))) =
+            aoe_simulation::workers::join(
+                units.len() >= 128 || self.slots.len() >= 8,
+                || economy::first_buildings(world, sight, region, close, limit),
+                || {
+                    aoe_simulation::workers::join(
+                        !computer && units.len() >= 128,
+                        || (!computer).then(|| diplomacy::scores::Scores::new(world, &self.slots)),
+                        || fanout::whole_units(world, player, &units),
+                    )
+                },
+            );
         let snapshot = GameplayServerMessage::Snapshot {
             revision,
             tick: world.tick(),
@@ -367,7 +372,7 @@ impl GameplayService {
             && (session.subscription.is_none()
                 || self.paused.load(std::sync::atomic::Ordering::Acquire));
         session.subscription = Some(subscription);
-        session.resident = units.clone().into();
+        session.resident = units.into();
         session.resident_players = players;
         session.resident_buildings = buildings;
         session.resident_animals = animals;
@@ -422,23 +427,6 @@ impl GameplayService {
         Some(Box::new(initial.into_iter().chain(zones)))
     }
 
-    /// What a person's camera shows is an input of the next tick. A
-    /// spectator's changes nothing in the game.
-    pub(crate) fn person_sees(&self, id: u64, session: &Session, seen: Subscription) {
-        if session.ai || session.slot.is_none() {
-            return;
-        }
-        let view = aoe_simulation::HumanView {
-            player: session.eyes(),
-            region: seen.region,
-            unit_zoom: seen.unit_zoom,
-        };
-        self.human_views
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .insert(id, view);
-    }
-
     pub async fn resync(&self, session_id: u64, revision: u64) {
         let region = self
             .sessions
@@ -480,15 +468,18 @@ impl Session {
         Sight::of(world, self.viewer, self.everything)
     }
 
-    /// The units this client sees in `region`, and how many more it may get.
-    /// `None` when there are too many already.
+    fn room(count: usize) -> Option<usize> {
+        MAX_SUBSCRIBED_UNITS.checked_sub(count)
+    }
+
+    /// The units in `region` and how many more fit, or `None` on overflow.
     fn admitted(
         &self,
         world: &GameWorld,
         region: TileRect,
     ) -> Option<(Vec<aoe_simulation::GameUnit>, usize)> {
         let units = economy::query_units(world, region, self.primary_unit_id, self.sight(world));
-        let remaining = MAX_SUBSCRIBED_UNITS.checked_sub(units.len())?;
+        let remaining = Self::room(units.len())?;
         Some((units, remaining))
     }
 }

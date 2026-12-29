@@ -56,7 +56,7 @@ pub(super) fn state(heroes: Vec<FieldHero>) -> ServerMessage {
             researched: 0,
             market_prices: MarketPrices::default(),
             recent_deliveries: [0; 4],
-            unit_counts: [0; UnitKind::ALL.len()],
+            unit_counts: [0; UnitKind::COUNT],
             held_tiles: 0,
             held_share_ppm: 0,
             food_upkeep_per_minute: 0,
@@ -65,6 +65,7 @@ pub(super) fn state(heroes: Vec<FieldHero>) -> ServerMessage {
             wood_upkeep_shortage: false,
             field_heroes: heroes,
             research_discounts: Vec::new(),
+            spies: Default::default(),
         }],
     }
 }

@@ -182,8 +182,9 @@ impl Drop for Measurement {
 
 /// The parts of a phase that only a headless game times: they never enter the
 /// record of a tick, so a live match keeps neither their clocks nor their room.
+/// Of each part the time in all and that of its longest span, in nanoseconds.
 #[derive(Clone, Debug)]
-pub(super) struct Parts(Arc<[AtomicU64]>);
+pub(super) struct Parts(Arc<[[AtomicU64; 2]]>);
 
 fn part_names() -> impl Iterator<Item = &'static str> {
     aoe_simulation::STEWARD_SPANS
@@ -191,11 +192,14 @@ fn part_names() -> impl Iterator<Item = &'static str> {
         .chain(aoe_simulation::COLUMN_SPANS)
         .chain(aoe_simulation::COMBAT_SPANS)
         .chain(aoe_simulation::GATHER_SPANS)
+        .chain(aoe_simulation::SPACING_SPANS)
+        // The scouts' whole turn of a tick, one span: the longest is the worst tick.
+        .chain([aoe_simulation::ISSUER_SPANS[aoe_simulation::OrderIssuer::AutoScout as usize]])
 }
 
 impl Default for Parts {
     fn default() -> Self {
-        Self(part_names().map(|_| AtomicU64::new(0)).collect())
+        Self(part_names().map(|_| Default::default()).collect())
     }
 }
 
@@ -209,9 +213,16 @@ impl Parts {
     }
     /// Rounded once for the whole stretch: many parts take under a microsecond.
     pub(super) fn drain(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.take(0)
+    }
+    /// The longest single span of each part since the last call.
+    pub(super) fn drain_longest(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.take(1)
+    }
+    fn take(&self, at: usize) -> std::collections::BTreeMap<&'static str, u64> {
         part_names()
             .zip(self.0.iter())
-            .map(|(name, nanos)| (name, nanos.swap(0, Ordering::Relaxed) / 1_000))
+            .map(|(name, nanos)| (name, nanos[at].swap(0, Ordering::Relaxed) / 1_000))
             .collect()
     }
 }
@@ -224,7 +235,9 @@ pub(super) struct PartSpan {
 impl aoe_map::NavigationSpan for PartSpan {}
 impl Drop for PartSpan {
     fn drop(&mut self) {
-        self.parts.0[self.at]
-            .fetch_add(self.started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        let nanos = self.started.elapsed().as_nanos() as u64;
+        let [all, longest] = &self.parts.0[self.at];
+        all.fetch_add(nanos, Ordering::Relaxed);
+        longest.fetch_max(nanos, Ordering::Relaxed);
     }
 }

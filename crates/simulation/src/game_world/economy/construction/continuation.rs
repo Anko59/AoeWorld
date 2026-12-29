@@ -3,6 +3,7 @@ use super::*;
 use crate::game_world::IdMap;
 use std::collections::BTreeMap;
 
+mod crews;
 pub(crate) mod hands;
 mod nearby;
 
@@ -138,9 +139,6 @@ impl GameWorld {
             }
         }
         let mut staffed = std::collections::BTreeSet::new();
-        let resown = std::mem::take(&mut self.economy.dispatch.hands.resown);
-        // Farms a helper with a farm or camp of its own left to the others.
-        let mut left = std::collections::BTreeSet::new();
         for (builder, building) in finished {
             let (player, kind, footprint) = completed[&building];
             let helpers = remaining.get_mut(&building).unwrap();
@@ -157,30 +155,27 @@ impl GameWorld {
             // A Steward's builder goes back to the domain instead of working a
             // farm the Steward does not reach.
             let abroad = self.builds_abroad(builder, farm.then_some(footprint));
-            if own || kept || abroad {
-                left.insert(building);
-            }
-            // Staff only when helpers retain every queued order. A builder
-            // with a unique order must carry it out before becoming a farmer.
-            if farm
+            let free_farm = farm
+                // A manual gatherer on loan returns through after_building.
+                && !self.economy.dispatch.lent.contains_key(&builder)
                 && !own
                 && !kept
                 && !abroad
-                && (*helpers > 0
-                    || left.contains(&building)
-                    || resown.contains(&building)
-                    || self.steward_controller(builder).is_some())
-                && self.economy.builders[&builder]
-                    .queue
-                    .iter()
-                    .all(|target| queued[target] > 1)
-                && staffed.insert(building)
+                && !staffed.contains(&building)
                 && self
                     .economy
                     .gatherers
                     .occupied(super::super::gathering::WorkTarget::Farm(building), builder)
-                    == 0
+                    == 0;
+            // Keep each queued order with at least one member of the crew.
+            // A lone builder follows its queue before staffing the farm.
+            if free_farm
+                && self.economy.builders[&builder]
+                    .queue
+                    .iter()
+                    .all(|target| queued[target] > 1)
             {
+                staffed.insert(building);
                 let targets = self.economy.builders[&builder]
                     .queue
                     .iter()
@@ -190,10 +185,12 @@ impl GameWorld {
                 }
                 self.finish_farm_builder(builder, player, building);
             } else if !self.next_queued_build(builder) {
-                // A foundation in reach comes before the borrowed job, and
-                // before the farm this villager just laid: it comes back to
-                // that one. A Steward staffs its own farms.
-                if !(farm && !abroad && self.steward_controller(builder).is_some())
+                // Skip cancelled queue entries before deciding whether the
+                // farmer is free. Other hands can carry on building.
+                if free_farm {
+                    staffed.insert(building);
+                    self.finish_farm_builder(builder, player, building);
+                } else if !(farm && !abroad && self.steward_controller(builder).is_some())
                     && self.continue_foundation(builder, Some(kind), None)
                 {
                     if !own && !abroad {
@@ -294,11 +291,12 @@ impl GameWorld {
     /// Missing, cancelled or already completed queue entries are discarded.
     /// A target whose path budget is spent stays assigned for bounded retries.
     pub(super) fn next_queued_build(&mut self, builder: EntityId) -> bool {
-        let queue = self
-            .economy
-            .builders
-            .remove(&builder)
-            .map_or_else(Vec::new, |t| t.queue);
+        let Some(mut task) = self.economy.builders.remove(&builder) else {
+            self.release_builder(builder);
+            return false;
+        };
+        self.nearest_shared(builder, task.building, &mut task.queue);
+        let queue = task.queue;
         self.release_builder(builder);
         let Some(player) = self.unit(builder).map(|u| u.player) else {
             return false;
@@ -331,7 +329,12 @@ impl GameWorld {
         footprint: TileRect,
         remaining: &[EntityId],
     ) -> bool {
-        let walking = match self.approach_building(builder, footprint, 0) {
+        let walking = match self.approach_building(
+            builder,
+            footprint,
+            0,
+            self.room_for_direct_approach(builder, target, 1),
+        ) {
             Err(crate::GameWorldError::Unreachable) => return false,
             result => result.is_ok(),
         };
@@ -382,7 +385,7 @@ impl GameWorld {
 
     /// What a builder does next: farm its farm, gather beside a new camp,
     /// go back to the farm or camp it built before, or stand idle.
-    pub(super) fn after_building(
+    pub(in super::super) fn after_building(
         &mut self,
         builder: EntityId,
         player: PlayerId,

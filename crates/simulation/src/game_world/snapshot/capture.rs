@@ -99,9 +99,12 @@ impl GameWorld {
             flares: self.diplomacy.saved_flares(self.tick.0),
             chat: self.diplomacy.chat.clone(),
             conquests: self.diplomacy.conquests.clone(),
+            peace: self.diplomacy.peace.clone(),
             camps: self.economy.camps.clone(),
             army_orders: self.economy.army_orders.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),
+            meetings: self.diplomacy.meetings.order.clone(),
+            intelligence: self.economy.spies.intel.clone(),
             last_hostile_ticks: self
                 .diplomacy
                 .last_hostile_ticks
@@ -211,6 +214,7 @@ impl GameWorld {
             swing_started: if self
                 .attack_windup(stored.state.player, stored.state.kind)
                 .is_some()
+                || self.hunting_swing(stored.state.id).is_some()
             {
                 self.native_attack_started(stored.state.id).map(|t| t.0)
             } else {

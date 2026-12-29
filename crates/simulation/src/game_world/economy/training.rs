@@ -30,26 +30,12 @@ impl GameWorld {
         if !building.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        let profile = self.civilisation_rules(player);
-        let imported = profile.and_then(|profile| profile.imported_unit(kind));
-        let site = if kind.is_imported() {
-            Some(
-                imported
-                    .and_then(|unit| {
-                        unit.training_sites
-                            .iter()
-                            .find(|site| site.building == building.kind)
-                    })
-                    .ok_or(EconomyError::WrongUnitKind)?,
-            )
-        } else {
-            if !super::trainable_units(building.kind).contains(&kind)
-                || profile.is_some_and(|rules| !rules.unit_available(kind))
-            {
-                return Err(EconomyError::WrongUnitKind);
-            }
-            None
-        };
+        let entry = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .unit(kind)
+            .ok_or(EconomyError::WrongUnitKind)?;
+        let site = entry
+            .site(building.kind)
+            .ok_or(EconomyError::WrongUnitKind)?;
         if kind == UnitKind::Steward && self.steward_reserved(building, None) {
             return Err(EconomyError::StewardExists);
         }
@@ -59,22 +45,8 @@ impl GameWorld {
         if kind.is_councillor() {
             self.councillor_trainable(player, kind)?;
         }
-        self.require_age(
-            player,
-            imported.map_or_else(|| kind.required_age(), |unit| unit.age),
-        )?;
-        let requires = imported.map_or_else(|| kind.required_tech(), |unit| unit.required);
-        if imported
-            .and_then(|unit| unit.counted_prerequisites)
-            .is_some_and(|req| !req.met(researched))
-            || [requires, site.and_then(|site| site.required)]
-                .into_iter()
-                .flatten()
-                .any(|tech| researched & tech.bit() == 0)
-        {
-            return Err(EconomyError::TechRequirementMissing);
-        }
-        if kind == UnitKind::WarGalley && !self.has_researched(player, crate::Tech::WarGalley) {
+        self.require_age(player, entry.age)?;
+        if !entry.unlocked(site, researched) {
             return Err(EconomyError::TechRequirementMissing);
         }
         if building.production_queue.len() >= VILLAGE_RULES.production_queue_limit {
@@ -86,23 +58,13 @@ impl GameWorld {
         let training = self
             .player_unit_training(player, kind)
             .ok_or(EconomyError::WrongUnitKind)?;
-        let seconds = site.map_or(training.seconds, |site| site.seconds);
-        let percent = crate::training_speed_percent(building.kind, researched);
-        let total_ticks =
-            (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
-        let total_ticks = self
-            .economy
-            .team_bonuses
-            .get(&player)
-            .map_or(total_ticks, |team| {
-                team.training_ticks(kind, building.kind, total_ticks)
-            });
-        let total_ticks = self.scale_personal_queue_time(
+        let total_ticks = self.training_duration(
             player,
             building.kind,
-            Some(kind),
+            kind,
             researched,
-            total_ticks,
+            training.seconds,
+            (entry.sites.len() > 1).then_some(site.seconds),
         );
         self.enqueue_production(
             center,
@@ -115,6 +77,29 @@ impl GameWorld {
             self.economy.warship_purchases += 1;
         }
         Ok(())
+    }
+
+    fn training_duration(
+        &self,
+        player: PlayerId,
+        building: super::BuildingKind,
+        kind: UnitKind,
+        researched: u128,
+        base_seconds: u32,
+        site_seconds: Option<u32>,
+    ) -> u64 {
+        let seconds = site_seconds.unwrap_or(base_seconds);
+        let percent = crate::training_speed_percent(building, researched);
+        let total_ticks =
+            (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
+        let total_ticks = self
+            .economy
+            .team_bonuses
+            .get(&player)
+            .map_or(total_ticks, |team| {
+                team.training_ticks(kind, building, total_ticks)
+            });
+        self.scale_personal_queue_time(player, building, Some(kind), researched, total_ticks)
     }
 
     pub(super) fn advance_training(&mut self, changed: &mut Vec<EntityId>) {
@@ -163,18 +148,15 @@ impl GameWorld {
             // The isometric screen's bottom tip is max/max (screen y grows
             // with world x+y). A rally point takes priority over that exit.
             let front = footprint.max;
-            let toward = army
-                .or(rally.map(|rally| rally.position))
-                .map_or(front, |at| at.tile_floor());
-            let mut exits = perimeter(footprint);
-            exits.sort_by_key(|tile| {
-                (
-                    distance_squared(*tile, toward),
-                    distance_squared(*tile, front),
-                    tile.y,
-                    tile.x,
-                )
-            });
+            let march = army.filter(|_| kind != UnitKind::Governor && !kind.is_councillor());
+            let goal = march.and_then(|place| self.army_ground(kind, place));
+            if march.is_some() && goal.is_none() {
+                self.retry_army_head(player, id, entry);
+                continue;
+            }
+            let toward = goal.unwrap_or_else(|| rally.map_or(front, |r| r.position.tile_floor()));
+            let exits = training_exits(footprint, toward);
+            let mut connected = goal.is_none();
             #[cfg(test)]
             let mut inspected = 0;
             let mut environment_pending = false;
@@ -188,6 +170,11 @@ impl GameWorld {
                             false
                         })
                         && !self.economy.blocked_tiles.contains(tile)
+                        && goal.is_none_or(|to| {
+                            let joined = self.army_can_walk(player, kind, *tile, to);
+                            connected |= joined;
+                            joined
+                        })
                         && !self
                             .chunks
                             .get(&ChunkCoord {
@@ -213,7 +200,9 @@ impl GameWorld {
                 self.economy.tick_work.spawn_units += inspected;
             }
             let Some(tile) = spawn else {
-                if !environment_pending {
+                if !connected && !environment_pending {
+                    self.retry_army_head(player, id, entry);
+                } else if !environment_pending {
                     self.sleep_training(id, true);
                 }
                 continue;
@@ -243,7 +232,9 @@ impl GameWorld {
                 if kind.is_councillor() {
                     self.seat_councillor(unit, id);
                 }
-                let joined = self.join_army(player, id, entry, unit);
+                let joined = (kind == UnitKind::Spy
+                    && self.ranger_recruit(player, id, entry, unit))
+                    || self.join_army(player, id, entry, unit);
                 if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if joined {
@@ -258,4 +249,21 @@ impl GameWorld {
         self.economy.queues.cursor = None;
         self.economy.queues.training.tick = self.tick.0;
     }
+}
+
+fn training_exits(
+    footprint: aoe_core::TileRect,
+    toward: aoe_core::TileCoord,
+) -> Vec<aoe_core::TileCoord> {
+    let front = footprint.max;
+    let mut exits = perimeter(footprint);
+    exits.sort_by_key(|tile| {
+        (
+            distance_squared(*tile, toward),
+            distance_squared(*tile, front),
+            tile.y,
+            tile.x,
+        )
+    });
+    exits
 }

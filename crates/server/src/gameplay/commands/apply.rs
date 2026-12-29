@@ -26,6 +26,7 @@ fn commanded_units(
         PendingAction::Patrol(entity_id, _)
         | PendingAction::Move { entity_id, .. }
         | PendingAction::Stop { entity_id }
+        | PendingAction::DropOff { entity_id, .. }
         | PendingAction::Garrison { entity_id, .. } => Some((vec![*entity_id], None)),
         _ => None,
     }
@@ -59,13 +60,14 @@ fn apply_with_slots(
     if world.relic_winner().is_some() {
         return CommandResult::RejectedInvalidTarget;
     }
-    if world.surrendered_to(player).is_some() && !matches!(&action, PendingAction::MatchChat { .. })
-    {
+    if world.defeated(player) && !matches!(&action, PendingAction::MatchChat { .. }) {
         return CommandResult::RejectedNotOwner;
     }
     let commanded = commanded_units(&action);
     let ordered = selections::ordered_units(&action);
     let result = match action {
+        PendingAction::Deal(other, action) => world.deal_order(player, other, action),
+        PendingAction::CouncilShare { .. } => Ok(()),
         PendingAction::Diplomacy {
             player: other,
             stance,
@@ -100,7 +102,6 @@ fn apply_with_slots(
                 world.issue_eject_relic(player, monastery)
             }
         },
-
         PendingAction::MoveSelection(order) => {
             return selections::move_selection(world, player, order);
         }
@@ -143,6 +144,10 @@ fn apply_with_slots(
             entity_id,
             building_id,
         } => world.issue_garrison(player, entity_id, building_id),
+        PendingAction::DropOff {
+            entity_id,
+            building_id,
+        } => world.issue_drop_off(player, entity_id, building_id),
         PendingAction::Ungarrison {
             building_id,
             entity_id,
@@ -449,6 +454,7 @@ fn apply_with_slots(
         }
         Err(E::StewardExists) => CommandResult::RejectedStewardExists,
         Err(E::GovernorExists) => CommandResult::RejectedGovernorExists,
+        Err(E::UnmetRealm) => CommandResult::RejectedUnmetRealm,
         Err(E::CouncillorExists) => CommandResult::RejectedCouncillorExists,
         Err(E::InvalidStewardSettings) => CommandResult::RejectedInvalidStewardSettings,
         Err(E::GarrisonFull) => CommandResult::RejectedGarrisonFull,
@@ -456,7 +462,8 @@ fn apply_with_slots(
             E::InvalidTarget
             | E::InvalidVassalSettings
             | E::InvalidDiplomaticSeat
-            | E::DiplomacyAtWar,
+            | E::DiplomacyAtWar
+            | E::DiplomacyTruce,
         ) => CommandResult::RejectedInvalidTarget,
         Err(E::InvalidTributeAmount) => CommandResult::RejectedInvalidResource,
         Err(E::InsufficientResources) => CommandResult::RejectedInsufficientResources,

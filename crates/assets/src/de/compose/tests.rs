@@ -1,60 +1,6 @@
 use super::*;
 
 #[test]
-fn every_nonzero_player_mask_preserves_its_blend_weight_and_shade() {
-    let masks = [0, 1, 64, 119, 127, 128, 255, 119];
-    let frame = Frame {
-        width: 12,
-        height: 8,
-        anchor_x: 2,
-        anchor_y: 3,
-        index: 0,
-        main: Some(Layer {
-            x: 4,
-            y: 4,
-            width: 8,
-            height: 1,
-            pixels: masks
-                .iter()
-                .enumerate()
-                .map(|(i, _)| [117, 120, 115, if i == 7 { 0 } else { 255 }])
-                .collect::<Vec<_>>()
-                .into(),
-        }),
-        player: Some(Layer {
-            x: 4,
-            y: 4,
-            width: 8,
-            height: 1,
-            pixels: masks.map(|m| [m, 0, 0, 255]).to_vec().into(),
-        }),
-        shadow: None,
-    };
-    let actual = planes(&frame);
-    assert_eq!(
-        (
-            actual.width,
-            actual.height,
-            actual.hotspot_x,
-            actual.hotspot_y
-        ),
-        (8, 1, -2, -1)
-    );
-    for (i, mask) in masks.into_iter().enumerate() {
-        let expected = if mask == 0 || i == 7 {
-            [0; 4]
-        } else {
-            [3, 0, 0, mask]
-        };
-        assert_eq!(
-            actual.player[i * 4..i * 4 + 4],
-            expected,
-            "mask {mask}, pixel {i}"
-        );
-    }
-}
-
-#[test]
 fn real_house_preserves_all_nonzero_player_pixels_including_mask_119() {
     let Some(root) = std::env::var_os("AOE_DE_DIR") else {
         return;

@@ -5,6 +5,7 @@
 //! below are kept.
 mod file;
 pub(crate) mod page;
+mod pictures;
 #[cfg(test)]
 mod tests;
 
@@ -66,6 +67,7 @@ pub(crate) struct Side {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Places {
+    pub(crate) ground: String,
     pub(crate) columns: usize,
     pub(crate) rows: usize,
     pub(crate) watched: Vec<Side>,
@@ -78,8 +80,11 @@ pub(crate) struct Scenario {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) what: String,
+    pub(crate) kind: String,
+    pub(crate) night: String,
     /// Runs each way.
     pub(crate) runs: u64,
+    pub(crate) starts: u64,
     pub(crate) game_minutes: Option<f64>,
     pub(crate) units: Option<u64>,
     pub(crate) figures: Vec<Figure>,
@@ -112,6 +117,19 @@ impl Places {
             && sides(&self.watched)
             && sides(&self.unwatched)
     }
+}
+
+/// The nightly runner names the activity, the page groups related activities.
+fn activity(kind: &str) -> Option<usize> {
+    Some(match kind {
+        "town" | "raid" => 0,
+        "march" => 1,
+        "battle" | "uphill" | "reinforced" | "combined" => 2,
+        "siege" | "relief" => 3,
+        "landing" | "fishing" | "trade" => 4,
+        "whole" => 5,
+        _ => return None,
+    })
 }
 
 impl Scenario {
@@ -152,19 +170,16 @@ impl Scenario {
 
     /// The figure of its row: the largest gap beyond chance, else the largest.
     pub(crate) fn headline(&self) -> Option<&Figure> {
-        self.judged()
-            .into_iter()
-            .filter(|f| f.gap_pct.is_some())
-            .max_by(|a, b| {
-                let real = |f: &Figure| f.beyond_chance == Some(true);
-                let size = |f: &Figure| f.gap_pct.unwrap_or(0.0).abs();
-                (real(a).cmp(&real(b))).then(size(a).total_cmp(&size(b)))
-            })
-    }
-
-    /// Whether a judged figure differs by more than chance; none when no run can say.
-    pub(crate) fn differs(&self) -> Option<bool> {
-        self.judged().iter().filter_map(|f| f.beyond_chance).max()
+        self.judged().into_iter().max_by(|a, b| {
+            let size = |f: &Figure| match f.gap_pct {
+                Some(gap) => gap.abs(),
+                None if f.means[0] != f.means[1] => f64::INFINITY,
+                None => 0.0,
+            };
+            a.beyond_chance
+                .cmp(&b.beyond_chance)
+                .then(size(a).total_cmp(&size(b)))
+        })
     }
 }
 

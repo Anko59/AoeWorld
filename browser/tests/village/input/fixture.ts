@@ -270,8 +270,6 @@ export async function inputFixture(
   } catch (error) {
     // "Unavailable" means the client failed to start (a renderer or WASM error);
     // the page says why in #unsupported, which Playwright's own message omits.
-    // Attach it and rethrow the same error: a new one would no longer be a named
-    // assertion failure, and so no longer eligible for the harness's one retry.
     const why = await page
       .locator("#unsupported")
       .textContent({ timeout: 1_000 })

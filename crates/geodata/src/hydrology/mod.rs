@@ -27,7 +27,6 @@ use sampler::Sampler;
 mod vectors;
 #[path = "model.rs"]
 mod water_model;
-pub use vectors::prepare_hydrology_vectors;
 pub(crate) use vectors::{RiverFootprint, prepare_vectors_validated, project_river_footprint};
 
 #[cfg(test)]

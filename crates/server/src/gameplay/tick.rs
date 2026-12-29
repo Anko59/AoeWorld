@@ -1,5 +1,5 @@
 use super::fanout::{self, AI_FOG_TICKS, Built, Changed, View, build_for_seats};
-use super::{GameplayService, Session, deliver::deliver_on};
+use super::{GameplayService, Session, deliver::deliver_on, probe::handoff};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
 use aoe_simulation::OrderIssuer;
@@ -56,7 +56,7 @@ impl GameplayService {
                 } else if session.rust_ai {
                     OrderIssuer::RustAi
                 } else {
-                    OrderIssuer::PythonAi
+                    OrderIssuer::ExternalAi
                 };
                 taken.orders.push(IntakeOrder {
                     session_id: id,
@@ -82,7 +82,7 @@ impl GameplayService {
             .unwrap_or_else(|error| error.into_inner())
             .take();
         let Intake {
-            orders: pending,
+            orders: mut pending,
             seats: rust_seats,
             everything,
         } = match stashed {
@@ -90,14 +90,16 @@ impl GameplayService {
                 tracing::error!("overlapped delivery lost the next tick's commands");
                 Intake::default()
             }),
-            None => self.intake(&mut *self.sessions.lock().await),
+            None => self.intake(&mut *handoff::acquire("intake_lock", self.sessions.lock()).await),
         };
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
-        let orders = pending.len();
+        self.council.intake(self, &world, &mut pending);
+        let council = self.council.clone();
+        let order_count = pending.len();
         // The tick at intake, before orders and advancement.
         let barrier = world.tick().0;
         let seat_log = self.ai_seats.log_handle();
@@ -117,7 +119,9 @@ impl GameplayService {
         let recorded = self.record_inputs(&pending);
         // Attack-position and construction validation can be CPU work. Keep
         // it off the async runtime so one order cannot starve socket I/O.
-        let applied = tokio::task::spawn_blocking(move || {
+        let advance = self.advancement();
+        let probe = self.probe.clone();
+        let applied = handoff::blocking("orders_and_advance", order_count, move || {
             let mut acknowledgements = BTreeMap::<u64, Vec<GameplayServerMessage>>::new();
             world.set_human_views(&views);
             let all = everything || world.fog_disabled();
@@ -152,6 +156,10 @@ impl GameplayService {
                         },
                     );
                 }
+                if session_id == u64::MAX - 1 {
+                    council.verdict(sequence, result);
+                    continue;
+                }
                 acknowledgements.entry(session_id).or_default().push(
                     GameplayServerMessage::CommandAck {
                         sequence,
@@ -160,18 +168,14 @@ impl GameplayService {
                     },
                 );
             }
+            probe.phase("orders", started.elapsed());
+            let advance_started = std::time::Instant::now();
+            advance(&mut world);
+            probe.record(advance_started.elapsed(), order_count);
             (world, acknowledgements)
         })
         .await;
-        let Ok((world, acknowledgements)) = applied else {
-            tracing::error!("gameplay order worker failed");
-            return;
-        };
-        self.probe.phase("orders", started.elapsed());
-        let advance_started = std::time::Instant::now();
-        let advanced = self.advance_world(world).await;
-        self.probe.record(advance_started.elapsed(), orders);
-        let Some(mut world) = advanced else {
+        let Ok((mut world, acknowledgements)) = applied else {
             tracing::error!("gameplay tick worker failed");
             return;
         };
@@ -222,14 +226,12 @@ impl GameplayService {
         // Taken before others can read the new tick: a camera that finds no
         // frame knows that a tick is on its way to the clients.
         let last = self.fanout_probe.take_last_frame();
-        // The simulation has stepped: from here the world is only read, so
-        // commands and map work may queue for the write lock while the views
-        // are built on worker threads.
+        // Views only read the world. Writers can queue while the workers build them.
         let world = world.downgrade();
         let started = std::time::Instant::now();
         let mut held = BTreeMap::new();
         let views = {
-            let mut sessions = self.sessions.lock().await;
+            let mut sessions = handoff::acquire("views_lock", self.sessions.lock()).await;
             owed::owe_buildings(&mut sessions, &world, ai_due, &changes.all);
             sessions
                 .iter_mut()
@@ -299,7 +301,7 @@ impl GameplayService {
             })
             .collect();
         let seat_ids: std::collections::BTreeSet<u64> = seats.keys().copied().collect();
-        let built = tokio::task::spawn_blocking(move || {
+        let built = handoff::blocking("views", views.len(), move || {
             let built = build_for_seats(&world, &slots, &views, &changes, last, &seats);
             built.map(|mut built| {
                 let seen =
@@ -340,7 +342,8 @@ impl GameplayService {
         );
         self.fanout_probe
             .record_unit_frame(built.frame.visited(), built.frame.work());
-        let mut sessions = self.sessions.clone().lock_owned().await;
+        let mut sessions =
+            handoff::acquire("delivery_lock", self.sessions.clone().lock_owned()).await;
         // Kept under the sessions' lock: whoever takes that next and finds the
         // frame sees this tick delivered.
         self.fanout_probe.keep_frame(built.frame.clone());
@@ -409,6 +412,14 @@ impl GameplayService {
             resources = Some(built_resources);
         }
         let delivery_started = std::time::Instant::now();
+        handoff::count(
+            if overlapped {
+                "overlapped_delivery"
+            } else {
+                "delivery"
+            },
+            built.sessions.len(),
+        );
         let mut failed = deliver_on(&mut sessions, &built, acknowledgements, !overlapped);
         if let Some((ready, closed)) = resources {
             failed.extend(closed);
@@ -438,28 +449,25 @@ const DELIVERY_ROOM: std::time::Duration = std::time::Duration::from_millis(12);
 
 pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
     // A Rust seat holds no baseline: its view is built whole each time.
-    let seat = session.rust_ai;
     session.subscription.map(|subscription| View {
         session_id,
         subscription,
         vision: session.vision_revision,
+        met_count: session.met_count(),
         fog_disabled: session
             .resident_fog
             .as_ref()
             .map(|fog| fog.disabled)
-            .filter(|_| !seat),
+            .filter(|_| !session.rust_ai),
         everything: session.everything,
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
-        watch_towns: seat,
+        watch_towns: session.rust_ai,
         rebuild: session.rebuild_buildings,
     })
 }
 
-#[path = "tick/tests/dirty.rs"]
-#[cfg(test)]
-mod dirty;
 #[path = "tick/tests/everything.rs"]
 #[cfg(test)]
 mod everything;

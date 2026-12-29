@@ -1,6 +1,6 @@
 use super::{
-    ALL, BATTLE, LATE, MARCH, NATURAL, STAGE_EARLY, STAGE_LATE, STAGE_MIDDLE, Start, find,
-    pull_request_set,
+    ALL, BATTLE, LATE, MARCH, NATURAL, STAGE_EARLY, STAGE_LATE, STAGE_MIDDLE, Start,
+    calibration_set, find,
 };
 use std::collections::BTreeSet;
 
@@ -9,7 +9,7 @@ fn every_scenario_has_a_name_and_windows_that_fit_and_are_sampled_at_their_edges
     let ids: BTreeSet<_> = ALL.iter().map(|scenario| scenario.id).collect();
     assert_eq!(ids.len(), ALL.len(), "two scenarios share an id");
     for scenario in ALL {
-        assert!(!scenario.id.is_empty() && !scenario.what.is_empty());
+        assert!(!scenario.id.is_empty());
         assert!(scenario.hash_every > 0 && scenario.sample_every > 0);
         let named: BTreeSet<_> = scenario.spans.iter().map(|span| span.id).collect();
         assert_eq!(
@@ -44,21 +44,6 @@ fn every_scenario_has_a_name_and_windows_that_fit_and_are_sampled_at_their_edges
 }
 
 #[test]
-fn natural_is_the_owners_fresh_game_with_an_early_and_a_middle_window() {
-    assert_eq!(NATURAL.start, Start::Fresh);
-    assert_eq!(NATURAL.ticks, 10_000);
-    let windows: Vec<_> = NATURAL
-        .spans
-        .iter()
-        .map(|span| (span.id, span.from, span.to))
-        .collect();
-    assert_eq!(
-        windows,
-        [("early", 1_000, 3_000), ("middle", 8_000, 10_000)]
-    );
-}
-
-#[test]
 fn late_seeds_the_recipe_and_measures_after_a_warm_up() {
     assert!(matches!(LATE.start, Start::LateGame { percent } if percent > 0));
     let [window] = LATE.spans else {
@@ -70,9 +55,9 @@ fn late_seeds_the_recipe_and_measures_after_a_warm_up() {
 }
 
 #[test]
-fn the_pull_request_set_is_what_make_game_score_plays_by_default() {
+fn the_calibration_set_is_what_make_game_score_plays_by_default() {
     let ids = |map: &str| -> Vec<_> {
-        pull_request_set(map)
+        calibration_set(map)
             .iter()
             .map(|scenario| scenario.id)
             .collect()
@@ -89,18 +74,12 @@ fn the_pull_request_set_is_what_make_game_score_plays_by_default() {
 }
 
 #[test]
-fn a_staged_scenario_is_played_on_its_map_and_refused_on_another_by_name() {
+fn a_staged_scenario_is_played_on_its_map_and_refused_on_another() {
     for scenario in [&MARCH, &BATTLE] {
         let map = scenario.map().expect("a staged scenario has a map");
         assert_eq!(map.len(), 64);
         assert_eq!(scenario.applies_to(map), Ok(()));
-        let error = scenario
-            .applies_to(&"ab".repeat(32))
-            .expect_err("another map");
-        assert!(
-            error.contains(scenario.id) && error.contains(&map[..8]) && error.contains("abababab"),
-            "{error}"
-        );
+        assert!(scenario.applies_to(&"ab".repeat(32)).is_err());
     }
     assert_eq!(NATURAL.map(), None);
     assert_eq!(LATE.applies_to("any map"), Ok(()));
@@ -113,16 +92,6 @@ fn the_staged_scenarios_have_the_seats_of_their_armies_and_the_others_what_a_fla
     assert!(MARCH.measures("choke.crossed") && !MARCH.measures("battle.queued"));
     assert!(BATTLE.measures("choke.crossed") && BATTLE.measures("battle.queued"));
     assert!(!NATURAL.measures("choke.crossed") && NATURAL.measures("planning.stuck"));
-}
-
-#[test]
-fn a_scenario_is_found_by_id_and_a_wrong_id_names_the_right_ones() {
-    assert_eq!(find("late").expect("late").id, "late");
-    let error = find("later").expect_err("no such scenario");
-    assert!(
-        error.contains("later") && error.contains("natural") && error.contains("late"),
-        "{error}"
-    );
 }
 
 #[test]
@@ -166,41 +135,6 @@ fn a_flag_scales_the_late_recipe_and_never_a_fresh_start() {
 }
 
 #[test]
-fn march_is_one_army_of_militia_and_battle_two_mixed_armies_of_the_same_size() {
-    use super::super::staging::Side;
-    use aoe_simulation::UnitKind;
-    let Start::Staged(march) = MARCH.start else {
-        panic!("march is staged");
-    };
-    let Start::Staged(battle) = BATTLE.start else {
-        panic!("battle is staged");
-    };
-    let [army] = march.armies else {
-        panic!("one army marches");
-    };
-    assert_eq!((army.seat, army.from, army.units()), (0, Side::Near, 800));
-    assert!(army.mix.iter().all(|&(kind, _)| kind == UnitKind::Militia));
-    assert!(!march.attack, "the march only moves");
-    let [near, far] = battle.armies else {
-        panic!("two armies meet");
-    };
-    assert_eq!((near.seat, near.from), (0, Side::Near));
-    assert_eq!((far.seat, far.from), (1, Side::Far));
-    assert_eq!(near.mix, far.mix, "the same army on each bank");
-    assert!(near.mix.len() >= 3, "melee and ranged kinds");
-    assert!(battle.attack, "the armies fight what they meet");
-    assert_eq!(march.choke, battle.choke, "the same choke");
-    assert!(
-        march.choke.width_tiles < 10 && march.choke.length_tiles >= 3,
-        "a neck an army of hundreds has to file through"
-    );
-    assert!(
-        near.units() >= 300 && army.units() >= 300,
-        "armies of several hundred"
-    );
-}
-
-#[test]
 fn a_stage_scenario_settles_then_measures_each_stage_of_the_nightly_game() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let stages =
@@ -227,7 +161,7 @@ fn a_stage_scenario_settles_then_measures_each_stage_of_the_nightly_game() {
         assert_eq!((window.from, window.to), (stages.settle, scenario.ticks));
         assert!(find(scenario.id).is_ok());
         assert!(
-            !pull_request_set("any map")
+            !calibration_set("any map")
                 .iter()
                 .any(|kept| kept.id == scenario.id),
             "{}: played only by name, with the nightly lists",

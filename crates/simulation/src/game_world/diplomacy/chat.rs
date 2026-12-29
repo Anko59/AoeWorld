@@ -51,13 +51,12 @@ impl GameWorld {
                 if from == to || !self.economy.players.contains_key(&to) {
                     return Err(EconomyError::InvalidDiplomaticSeat);
                 }
+                self.require_meeting(from, to)?;
                 vec![to]
             }
             MatchChatAudience::Allies => self
                 .diplomatic_overrides(from)
-                .filter(|&(seat, stance)| {
-                    stance == DiplomaticStance::Ally && self.surrendered_to(seat).is_none()
-                })
+                .filter(|&(seat, stance)| stance == DiplomaticStance::Ally && !self.defeated(seat))
                 .map(|(seat, _)| seat)
                 .collect(),
             MatchChatAudience::Everyone => self

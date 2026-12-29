@@ -87,6 +87,7 @@ impl Offices {
         if let Some(office) = self.records.get_mut(&id) {
             if office.direct[1] == Some(finished) {
                 office.direct[1] = None;
+                self.index_bill(id);
             } else if office.standing_request == Some(finished) {
                 office.standing_request = None;
             }

@@ -52,6 +52,12 @@ pub(crate) async fn reset(
                 Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
             }
         }
+        Some("first-meeting") => {
+            match GameplayService::first_meeting_demo(state.diagnostic_scenario.seed) {
+                Ok(service) => service,
+                Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
+            }
+        }
         Some("diplomacy-conquest") => {
             match GameplayService::diplomacy_conquest_demo(state.diagnostic_scenario.seed) {
                 Ok(service) => service,
@@ -233,6 +239,7 @@ pub(crate) async fn reset(
             | "steward-kingdom"
             | "feudal-military"
             | "food-upkeep"
+            | "spies"
             | "general-army"
             | "general-appearance"
             | "imperial-army"
@@ -264,6 +271,7 @@ pub(crate) async fn reset(
                 "walk-crowd" => GameplayService::walk_crowd_demo,
                 "selection-orders" => GameplayService::selection_orders_demo,
                 "general-army" => GameplayService::general_demo,
+                "spies" => GameplayService::spies_demo,
                 "food-upkeep" => GameplayService::food_upkeep_demo,
                 "imperial-army" => GameplayService::imperial_demo,
                 "trade-wonder" => GameplayService::trade_demo,
@@ -283,7 +291,7 @@ pub(crate) async fn reset(
         options.scenario.as_deref(),
         Some("diplomacy" | "diplomacy-conquest" | "ai-raid")
     ) {
-        crate::gameplay_match::play_ai_seats(&state, crate::AiRuntime::Rust).await;
+        crate::gameplay_match::play_ai_seats(&state).await;
     }
     StatusCode::NO_CONTENT
 }

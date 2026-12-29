@@ -21,6 +21,7 @@ fn occupant(id: u32, kind: UnitKind) -> GarrisonUnitState {
             towns: [None; GOVERNOR_TOWNS],
             castle: None,
             income: [90, 80, 70, 60],
+            stops: Default::default(),
         }),
     }
 }
@@ -92,7 +93,7 @@ fn walker(id: u32, kind: UnitKind) -> GameplayUnitState {
         auto_scout: false,
         can_auto_scout: false,
         sergeant: false,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: None,
         managed_by: None,

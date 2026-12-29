@@ -292,6 +292,8 @@ function title(u) {
     font: "Cinzel",
   });
   write(told.under, WIDTH / 2, HEIGHT / 2 + 34, 25, TEXT, { align: "center" });
+  const credit = "Place names by GeoNames · CC BY 4.0";
+  write(credit, WIDTH / 2, HEIGHT - 38, 18, TEXT, { align: "center" });
   pen.restore();
 }
 
@@ -348,7 +350,8 @@ export async function start() {
   return {
     name: head.name,
     day: head.day,
-    under: told.under,
+    // For the site: this film stays when the one of the game itself is not finished.
+    under: `${told.under}. This film is drawn from the notes of the game, not filmed in it`,
     pictures: PICTURES,
     still: TITLE + Math.round(PLAY * 0.8),
   };

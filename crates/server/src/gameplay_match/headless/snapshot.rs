@@ -2,6 +2,7 @@
 //! world is restored as a save restores it, and the AIs start again from what their players own.
 use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open, open_source};
 use crate::gameplay::SlotSetup;
+use crate::gameplay_match::places::Places;
 use crate::gameplay_match::{MatchRules, construction};
 use crate::{AppState, Config, GameplayService};
 use aoe_core::{PlayerId, TileRect};
@@ -12,6 +13,39 @@ use std::path::Path;
 use std::sync::{Arc, atomic::AtomicBool};
 
 impl HeadlessMatch {
+    /// Resume a whole-map league game. Keep every slot, even a realm that
+    /// fell. Only the scripted person in slot zero stays outside the ranking.
+    pub async fn resume_night(
+        plan: &HeadlessPlan,
+        configs: &[aoe_ai::Config],
+        save: &Path,
+        combat: Vec<[u64; 2]>,
+    ) -> Result<Self, HeadlessError> {
+        let directory = &plan.package_directory;
+        let (state, package) = open(directory, &plan.map_hash).await?;
+        let (service, _) =
+            GameplayService::from_saved_replay(save, directory, Config::DEFAULT_SIM_HZ)
+                .map_err(HeadlessError)?;
+        let seats = service.slot_infos().await;
+        if service.map_hash() != Some(package.content_hash)
+            || !plan.human
+            || seats
+                .iter()
+                .enumerate()
+                .any(|(i, slot)| slot.human != (i == 0) || usize::from(slot.player.0) != i)
+            || seats.len() != plan.seats
+            || configs.len() + 1 != plan.seats
+            || combat.len() != configs.len()
+        {
+            return Err(HeadlessError(
+                "wrong map or seats for league save".to_owned(),
+            ));
+        }
+        let mut game = Self::with_gameplay(&state, service, plan, Some(configs), false).await;
+        game.saved_combat = combat;
+        Ok(game)
+    }
+
     /// The world now, as the bytes `from_snapshot` reads.
     pub async fn snapshot_bytes(&self) -> Result<Vec<u8>, HeadlessError> {
         let snapshot = self.snapshot().await?;
@@ -102,8 +136,15 @@ impl HeadlessMatch {
                 setups.len()
             )));
         }
-        let service =
-            GameplayService::from_world_slots(world, setups, Some(package.content_hash), None);
+        let place = Places::new(&package, cut, plan.seed, &state.geodata_cache_directory);
+        let names = place.names(&world, &setups);
+        let service = GameplayService::from_named_world_slots(
+            world,
+            setups,
+            Some(package.content_hash),
+            None,
+            names,
+        );
         Ok(Self::with_gameplay(&state, service, plan, candidates, false).await)
     }
 }

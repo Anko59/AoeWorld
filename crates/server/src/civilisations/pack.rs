@@ -14,7 +14,7 @@ pub struct CivilisationPack {
     pub civilisations: Vec<Civilisation>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Civilisation {
     pub id: u16,
@@ -40,7 +40,7 @@ pub enum TreeKind {
     Tech,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CivilisationTreeNode {
     pub id: u16,
@@ -55,7 +55,7 @@ pub struct CivilisationTreeNode {
     pub node_type: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeObject {
     pub unit_class: i16,
@@ -74,7 +74,7 @@ pub struct NativeObject {
     pub combat: Option<NativeCombat>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeCombat {
     pub base_armour: i16,
@@ -89,7 +89,7 @@ pub struct NativeCombat {
     pub windup_millis: Option<u16>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeLocation {
     pub building: i16,
@@ -97,7 +97,7 @@ pub struct NativeLocation {
     pub button: u8,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeResearch {
     pub cost: Stockpile,

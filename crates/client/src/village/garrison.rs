@@ -1,21 +1,39 @@
+//! Clicks on an own finished building: shelter after the Garrison button, else loads are unloaded.
 //! Shelter controls send ordinary owned-unit orders; occupants arrive on the wire.
-use super::{Client, construction, orders::send, owner};
-use aoe_core::ScreenPoint;
+use super::{
+    Client, construction,
+    orders::{send, send_lists},
+    owner,
+};
+use aoe_core::{EntityId, ScreenPoint};
 use aoe_protocol::{
     BuildingKind, ConstructionState, GameplayBuildingState, GameplayClientMessage as Message,
+    GameplayUnitState, UnitKind,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
-#[wasm_bindgen(inline_js = "export function garrison_update(v) { window.aoeGarrison?.update(v); }")]
+#[wasm_bindgen(
+    inline_js = "export function garrison_update(v, seconds) { window.aoeGarrison?.update(v, seconds); }"
+)]
 extern "C" {
-    fn garrison_update(v: &[f64]);
+    fn garrison_update(v: &[f64], seconds: i32);
 }
 
-fn admits(client: &Client, kind: BuildingKind, unit: &aoe_protocol::GameplayUnitState) -> bool {
+fn capacity(kind: BuildingKind) -> u8 {
+    crate::building_ui::rules(kind).garrison
+}
+
+pub(super) fn shelter_accepts(kind: BuildingKind, unit: aoe_protocol::UnitKind) -> bool {
+    capacity(kind) != 0 && kind.admits_class(unit, crate::building_ui::content::unit_class(unit))
+}
+
+fn admits(client: &Client, kind: BuildingKind, unit: &GameplayUnitState) -> bool {
     if kind == BuildingKind::Monastery {
         super::relics::carries(client, unit.id)
     } else {
-        kind.admits(unit.kind)
+        // A plain click seats the King. Workers unload unless Garrison is active.
+        (client.village.garrison_cursor || unit.kind == UnitKind::King)
+            && shelter_accepts(kind, unit.kind)
     }
 }
 
@@ -26,9 +44,6 @@ pub(super) fn target(client: &Client, point: ScreenPoint) -> Option<&GameplayBui
     let b = construction::target(client, point)?;
     (b.player == owner(client)
         && b.construction == ConstructionState::Complete
-        && (b.hp == b.max_hp
-            || client.village.garrison_cursor
-            || b.kind == BuildingKind::Monastery)
         && super::selection::owned_units(client).any(|unit| admits(client, b.kind, unit)))
     .then_some(b)
 }
@@ -40,7 +55,7 @@ pub(super) fn hover(client: &Client, building: &GameplayBuildingState) -> f64 {
         } else {
             14.0
         }
-    } else if building.garrison.len() < usize::from(building.kind.garrison_capacity()) {
+    } else if building.garrison.len() < usize::from(capacity(building.kind)) {
         11.0
     } else {
         3.0
@@ -78,6 +93,85 @@ pub(in super::super) fn interact(client: &mut Client, point: ScreenPoint) -> boo
     true
 }
 
+/// The loads a building kind takes, Food/Wood/Gold/Stone order.
+fn accepts(kind: BuildingKind) -> [bool; 4] {
+    crate::building_ui::rules(kind).accepts
+}
+
+/// Whether `unit` can unload what it carries at a building of `kind` that takes `accepts`.
+pub(super) fn unloads(kind: BuildingKind, accepts: [bool; 4], unit: &GameplayUnitState) -> bool {
+    let load = unit.carried.filter(|load| load.amount > 0);
+    load.is_some_and(|load| accepts[load.kind as usize])
+        && (unit.kind == UnitKind::Villager
+            || (unit.kind == UnitKind::FishingShip && kind == BuildingKind::Dock))
+}
+
+fn drop_off(client: &Client, point: ScreenPoint) -> Option<(&GameplayBuildingState, [bool; 4])> {
+    if client.village.move_cursor || client.village.garrison_cursor {
+        return None;
+    }
+    let b = construction::target(client, point)
+        .filter(|b| b.construction == ConstructionState::Complete)?;
+    let accepts = accepts(b.kind);
+    accepts.contains(&true).then_some((b, accepts))
+}
+
+/// What a click on a drop-off does: the load it would take, or none where the workers only walk
+/// there. No answer where a click repairs or does nothing of this.
+pub(super) fn unload_hover(
+    client: &Client,
+    point: ScreenPoint,
+) -> Option<Option<aoe_protocol::ResourceKind>> {
+    let (b, accepts) = drop_off(client, point)?;
+    let load = super::selection::owned_units(client)
+        .find(|unit| unloads(b.kind, accepts, unit))
+        .and_then(|unit| unit.carried);
+    if let Some(load) = load {
+        return Some(Some(load.kind));
+    }
+    (b.hp == b.max_hp && !construction::builders(client).is_empty()).then_some(None)
+}
+
+/// Every selected villager goes to the drop-off by its own load: one it takes is unloaded there,
+/// the others walk beside the building, or repair it when it is damaged.
+fn unload(client: &mut Client, point: ScreenPoint) -> bool {
+    let Some((b, accepts)) = drop_off(client, point) else {
+        return false;
+    };
+    let (building_id, whole) = (b.id, b.hp == b.max_hp);
+    let mut ids: Vec<EntityId> = super::selection::owned_units(client)
+        .filter(|unit| unloads(b.kind, accepts, unit))
+        .map(|unit| unit.id)
+        .collect();
+    let mut others = construction::builders(client);
+    others.retain(|id| !ids.contains(id));
+    if whole {
+        ids.append(&mut others);
+    }
+    if ids.is_empty() {
+        return false;
+    }
+    send_lists(client, ids, |sequence, entity_ids| {
+        Message::DropOffSelectionOrder {
+            sequence,
+            entity_ids,
+            building_id,
+        }
+    });
+    if !others.is_empty() {
+        construction::work_on(client, others, building_id);
+    }
+    true
+}
+
+/// A right click on an own building: into it after the Garrison button, else to unload.
+pub(super) fn click(client: &mut Client, point: ScreenPoint) -> bool {
+    // Check workers before interact clears the Garrison cursor. A plain click
+    // can both unload workers and seat a King from the same selection.
+    let unloaded = unload(client, point);
+    interact(client, point) || unloaded
+}
+
 pub(super) fn shelter_controls(building: Option<&GameplayBuildingState>) -> (bool, bool) {
     let Some(building) = building else {
         return (false, false);
@@ -100,10 +194,11 @@ pub(super) fn present(client: &Client) {
     let (bell, back_to_work) = shelter_controls(b);
     let mut values = vec![
         b.filter(|b| b.construction == ConstructionState::Complete)
-            .map_or(0.0, |b| f64::from(b.kind.garrison_capacity())),
+            .map_or(0.0, |b| f64::from(capacity(b.kind))),
         f64::from(u8::from(super::selection::owned_units(client).any(
             |unit| {
-                BuildingKind::Castle.admits(unit.kind) || BuildingKind::TownCenter.admits(unit.kind)
+                shelter_accepts(BuildingKind::Castle, unit.kind)
+                    || shelter_accepts(BuildingKind::TownCenter, unit.kind)
             },
         ))),
         f64::from(u8::from(bell)),
@@ -119,7 +214,14 @@ pub(super) fn present(client: &Client) {
             ]);
         }
     }
-    garrison_update(&values);
+    let remaining = match client.village.diplomacy.crown {
+        Some(aoe_core::CrownState::Away { exile_at, .. }) => exile_at
+            .saturating_sub(client.village.tick)
+            .div_ceil(u64::from(client.config.tick_hz.max(1)))
+            as i32,
+        _ => -1,
+    };
+    garrison_update(&values, remaining);
 }
 
 pub(super) fn menu_action(client: &mut Client, code: u32, target: aoe_core::EntityId) {

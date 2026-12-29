@@ -1,7 +1,7 @@
 //! A person's camera moved: the client keeps what it holds and is told what
 //! came into view and what left it. A snapshot of a late game carries tens of
 //! thousands of buildings, over several ticks, for every step of a pan.
-use super::super::{GameplayService, Session, Subscription, fog, frame, relics, wildlife};
+use super::super::{GameplayService, Session, Subscription, economy, fog, frame, relics, wildlife};
 use super::subscription::{Delivery, View};
 use aoe_protocol::{GameplayServerMessage, GameplayUnitState};
 use aoe_simulation::GameWorld;
@@ -138,11 +138,11 @@ impl GameplayService {
             // It may have lost resource amounts too.
             session.resource_revision = None;
         }
+        if session.admin_map || view.is_none() {
+            self.person_sees(id, session);
+        }
         let view = view.unwrap_or_else(|| {
             // Too many units there: the client keeps the view it has.
-            if let Some(held) = session.subscription {
-                self.person_sees(id, session, held);
-            }
             let rejection = GameplayServerMessage::SubscriptionRejected {
                 revision: asked.revision,
                 code: 413,
@@ -207,7 +207,9 @@ impl Session {
         let Subscription {
             revision, region, ..
         } = asked;
-        self.admitted(world, region)?;
+        if Self::room(economy::view_bound(world, self.viewer, region)).is_none() {
+            self.admitted(world, region)?;
+        }
         self.subscription = Some(asked);
         // Fog depends on the camera. The buildings of a client that can follow
         // do not, and one that missed a tick was marked for a rebuild then: to

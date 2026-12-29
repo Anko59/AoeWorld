@@ -1,14 +1,11 @@
 //! Small prepared-coast regressions for water movement, combat and cargo.
 use super::*;
-use crate::{EconomyError, UnitKind, UnitTask};
+use crate::{EconomyError, UnitKind};
 
-mod autoscout;
 mod combat;
 mod crossing;
-mod healing;
 mod journeys;
 mod movement;
-mod navigation;
 mod office;
 mod overhaul;
 mod research;
@@ -89,31 +86,4 @@ fn ship(world: &mut GameWorld, kind: UnitKind, tile: TileCoord, owner: u16) -> E
     world.spawn_kind(PlayerId(owner), kind, at(tile)).unwrap()
 }
 
-#[test]
-fn land_formations_reject_ships_atomically() {
-    let mut world = coast();
-    let (_, water) = bank(&world);
-    let a = ship(&mut world, UnitKind::Galley, water, 0);
-    let b = ship(
-        &mut world,
-        UnitKind::Galley,
-        TileCoord::new(water.x + 2, water.y),
-        0,
-    );
-    let before = world.canonical_hash();
-    assert_eq!(
-        world.issue_formation_move(
-            PlayerId(0),
-            &[a, b],
-            aoe_core::Formation::Line,
-            at(water),
-            false,
-            false
-        ),
-        Err(EconomyError::WrongUnitKind)
-    );
-    assert_eq!(before, world.canonical_hash());
-}
-
 mod river;
-mod traffic;

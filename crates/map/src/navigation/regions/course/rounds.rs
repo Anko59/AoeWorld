@@ -5,8 +5,7 @@ use super::super::flood::Node;
 use super::super::{CELLS, CHUNK, RegionGround, Regions, label};
 use crate::navigation::heuristic;
 use aoe_core::TileCoord;
-use std::collections::BTreeSet;
-use std::collections::btree_map::{BTreeMap, Entry};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A walk over the regions round a place, taken up where it was left. It
 /// remembers tiles, not labels, as the ground may change between two steps:
@@ -17,17 +16,11 @@ pub struct Rounds {
     start: TileCoord,
     /// Ways found and not yet gone, the cheapest first: cost, y, x.
     open: BTreeSet<(u64, i32, i32)>,
-    seen: BTreeMap<u32, Seen>,
+    /// The tiles each chunk was entered by.
+    seen: BTreeMap<u32, Vec<TileCoord>>,
     last: Option<(u64, TileCoord)>,
     /// A digest of all steps so far.
     trail: u64,
-}
-
-/// What was seen of a chunk: its ground at that time and the ways into it.
-#[derive(Clone, Debug)]
-struct Seen {
-    ground: u64,
-    entries: Vec<(u64, TileCoord)>,
 }
 
 /// What decides the next step of a walk: a digest of the regions seen in their
@@ -78,8 +71,8 @@ impl Rounds {
 impl Regions {
     /// The next region of `rounds`, the cheapest to walk to; `None` when every
     /// region that can be reached was seen. Only chunks that are `known` are
-    /// entered. Ground that changed behind the walk is read again at its end,
-    /// so changes never hold it up.
+    /// entered. A way that opens behind the walk is left to the next walk, so
+    /// that no step, the last included, costs more on a larger land.
     pub fn next_round(
         &mut self,
         ground: &dyn RegionGround,
@@ -97,13 +90,7 @@ impl Regions {
                 }
             }
         }
-        loop {
-            let Some((cost, y, x)) = rounds.open.pop_first() else {
-                if self.reopen(ground, rounds) {
-                    continue;
-                }
-                return None;
-            };
+        while let Some((cost, y, x)) = rounds.open.pop_first() {
             let entry = TileCoord::new(x, y);
             let Some(node) = self.lazy_node(ground, entry) else {
                 continue;
@@ -111,15 +98,7 @@ impl Regions {
             if self.was_seen(rounds, node) {
                 continue;
             }
-            match rounds.seen.entry(node.0) {
-                Entry::Occupied(mut seen) => seen.get_mut().entries.push((cost, entry)),
-                Entry::Vacant(place) => {
-                    place.insert(Seen {
-                        ground: self.ground_of(node.0),
-                        entries: vec![(cost, entry)],
-                    });
-                }
-            }
+            rounds.seen.entry(node.0).or_default().push(entry);
             rounds.note((cost, entry));
             rounds.last = Some((cost, entry));
             return Some(RegionVisit {
@@ -129,52 +108,32 @@ impl Regions {
                 label: node.1,
             });
         }
+        None
+    }
+
+    /// Whether a walk from `at` could reach nothing but regions `rounds`, which
+    /// ended, has seen. Not from a gate that keeps this player out: whoever
+    /// stands in it may leave to both sides.
+    pub fn seen_all_from(
+        &mut self,
+        ground: &dyn RegionGround,
+        rounds: &Rounds,
+        at: TileCoord,
+    ) -> bool {
+        let Some(node) = self.lazy_node(ground, at) else {
+            return false;
+        };
+        let gate = self.pending[&node.0].gates[usize::from(node.1) - 1];
+        self.was_seen(rounds, node) && self.admits(rounds.player, gate)
     }
 
     /// Whether the walk entered `node`, whose chunk is loaded, as it is now.
     fn was_seen(&self, rounds: &Rounds, (chunk, own): Node) -> bool {
         let labels = &self.pending[&chunk].labels;
-        rounds.seen.get(&chunk).is_some_and(|seen| {
-            let mut entries = seen.entries.iter();
-            entries.any(|&(_, at)| labels.at(label::index(at)) == own)
+        rounds.seen.get(&chunk).is_some_and(|entries| {
+            let mut entries = entries.iter();
+            entries.any(|&at| labels.at(label::index(at)) == own)
         })
-    }
-
-    /// The labels of a loaded chunk and who may pass its gates, in one number.
-    fn ground_of(&self, chunk: u32) -> u64 {
-        let chunk = &self.pending[&chunk];
-        let mut digest = chunk.signature;
-        for gate in chunk.gates.iter().flatten() {
-            let (owner, open, locked) = self.gate_access.get(gate).copied().unwrap_or_default();
-            let access = u64::from(owner) << 2 | u64::from(open) << 1 | u64::from(locked);
-            digest = mix(mix(digest, u64::from(*gate)), access);
-        }
-        digest
-    }
-
-    /// Takes up again the regions in and beside chunks that changed since they
-    /// were seen: a way may lead on from them now. False when none changed.
-    fn reopen(&mut self, ground: &dyn RegionGround, rounds: &mut Rounds) -> bool {
-        let seen: Vec<_> = rounds.seen.iter().map(|(&at, s)| (at, s.ground)).collect();
-        let mut again = BTreeSet::new();
-        for (chunk, before) in seen {
-            self.load(ground, chunk);
-            if self.ground_of(chunk) != before {
-                let (x, y) = self.key(chunk);
-                again.extend((y - 1..=y + 1).flat_map(|y| (x - 1..=x + 1).map(move |x| (x, y))));
-            }
-        }
-        for (x, y) in again {
-            let tile = TileCoord::new(x * CHUNK, y * CHUNK);
-            let Some(seen) = self.chunk_of(tile).and_then(|at| rounds.seen.remove(&at)) else {
-                continue;
-            };
-            for (cost, at) in seen.entries {
-                rounds.note((cost, at));
-                rounds.open.insert((cost, at.y, at.x));
-            }
-        }
-        !rounds.open.is_empty()
     }
 
     /// Whether `tile` lies in the region just visited.

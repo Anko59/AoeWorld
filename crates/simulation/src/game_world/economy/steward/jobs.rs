@@ -2,7 +2,6 @@ use super::{
     Errand, STEWARD_RULES, StewardWork, construction::CAMP_DISTANCE_SQUARED, rules::Budget,
     snapshot::Snapshot,
 };
-use crate::game_world::IdMap;
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, TileCoord};
 use aoe_map::ResourceKind;
@@ -345,25 +344,17 @@ impl GameWorld {
         }
     }
 
-    /// Builders per building among the census and the managed workers it
-    /// has not seen yet (live tasks: this visit's earlier orders count).
-    pub(super) fn steward_attendance(&self, s: &mut Snapshot) -> IdMap<usize> {
-        if let Some(attended) = &s.attendance {
-            return attended.clone();
-        }
-        let mut attended = IdMap::<usize>::new();
-        let unseen = self.economy.steward_homes[&s.steward]
-            .workers
-            .iter()
-            .copied()
-            .filter(|id| s.units.binary_search_by_key(id, |u| u.id).is_err());
-        for worker in s.units.iter().map(|u| u.id).chain(unseen) {
-            if let Some(task) = self.economy.builders.get(&worker) {
-                *attended.entry(task.building).or_default() += 1;
-            }
-        }
-        s.attendance = Some(attended.clone());
-        attended
+    /// The live crew among the census and managed workers it has not
+    /// seen yet. Look up only the builders assigned to this site.
+    pub(super) fn steward_crew(&self, s: &Snapshot, building: EntityId) -> usize {
+        self.economy
+            .builders
+            .assigned_to(building)
+            .filter(|id| {
+                s.units.binary_search_by_key(id, |u| u.id).is_ok()
+                    || self.economy.steward_homes[&s.steward].workers.contains(id)
+            })
+            .count()
     }
 
     /// The census's idle, unloaded villagers and their tiles, until a job is given.
@@ -409,21 +400,15 @@ impl GameWorld {
         // Read live tasks: earlier assignments in this pass already occupy a
         // place, even though the unit census predates those orders. A partial
         // census must also count managed builders seen in an earlier slice.
-        let attended = self.steward_attendance(s);
         let mut unfinished: Vec<_> = s
             .buildings
             .iter()
+            .filter(|b| !b.is_complete())
             .filter(|b| {
-                let crew = attended.get(&b.id).copied().unwrap_or(0);
-                !b.is_complete()
-                    && !self.economy.dispatch.sites.contains_key(&b.id)
+                !self.economy.dispatch.sites.contains_key(&b.id)
                     && only.map_or(b.kind != BuildingKind::Farm, |kind| b.kind == kind)
                     && s.avoid
                         .is_none_or(|stall| stall.avoid_tile != Some(b.footprint.min))
-                    && crew < builder_limit(b, starting_village)
-                    && s.home.connects(from, b.footprint)
-                    // The first worker clears bystanders before helpers arrive.
-                    && !self.foundation_blocker(b.id, crew == 0)
                     && matches!(
                         b.kind,
                         BuildingKind::House
@@ -433,35 +418,39 @@ impl GameWorld {
                             | BuildingKind::Farm
                     )
             })
-            .map(|b| {
-                (
+            .filter_map(|b| {
+                let crew = self.steward_crew(s, b.id);
+                let limit = builder_limit(b, starting_village);
+                // The first worker clears bystanders before helpers arrive.
+                if crew >= limit || self.foundation_blocker(b.id, crew == 0) {
+                    return None;
+                }
+                Some((
                     super::super::dropoff::ring_distance(b.footprint, from),
                     b.id,
                     b.kind,
-                    b.footprint.min,
-                    builder_limit(b, starting_village),
-                )
+                    b.footprint,
+                    limit - crew,
+                ))
             })
             .collect();
-        unfinished.sort_unstable_by_key(|b| (b.0, b.1));
-        unfinished.truncate(8);
-        unfinished.sort_by_key(|b| (self.steward_crosses_water(from, b.3), b.0, b.1));
-        for (distance, building, kind, _, limit) in unfinished {
+        unfinished.sort_by_cached_key(|b| (self.steward_crosses_water(from, b.3.min), b.0, b.1));
+        for (distance, building, kind, footprint, limit) in unfinished {
             // Prefer the nearest unloaded idle helpers over census-ID order.
-            if self.unit(worker)?.carried.is_some() {
+            if self.unit(worker)?.carried.is_some()
+                || !self.steward_can_walk(worker, footprint, &s.home, &mut s.no_way)
+            {
                 continue;
             }
-            let footprint = self.building(building)?.footprint;
-            let used = attended.get(&building).copied().unwrap_or(0);
             let nearer = self
                 .steward_helpers(s)
                 .iter()
                 .filter(|&&(id, at)| {
                     (super::super::dropoff::ring_distance(footprint, at), id) < (distance, worker)
                 })
-                .take(limit - used)
+                .take(limit)
                 .count();
-            if nearer >= limit - used {
+            if nearer >= limit {
                 continue;
             }
             let sent = self.issue_construct(s.player, &[worker], building);

@@ -1,6 +1,6 @@
 //! DAT attack release frame multiplied by its graphic's cell duration.
 use crate::{GameWorld, UnitKind};
-use aoe_core::{EntityId, PlayerId, Tick};
+use aoe_core::{EntityId, Tick};
 
 pub const fn native_attack_windup_millis(kind: UnitKind) -> Option<u64> {
     Some(match kind {
@@ -22,29 +22,32 @@ pub const fn native_attack_windup_millis(kind: UnitKind) -> Option<u64> {
     })
 }
 
-impl GameWorld {
-    pub(crate) fn attack_windup(&self, player: PlayerId, kind: UnitKind) -> Option<u64> {
-        if kind.is_imported() {
-            return self
-                .imported_unit_stats(player, kind)?
-                .windup_millis
-                .map(u64::from);
-        }
-        native_attack_windup_millis(kind)
-    }
+/// A villager's bow against deer and boar: DAT unit 122 looses its arrow on frame 10 of 50 ms.
+pub const HUNTER_WINDUP_MILLIS: u64 = 500;
 
+/// One swing of a weapon, for soldiers and hunters alike. It starts so that its shot leaves
+/// `delay` ticks later and not before `ready`; true from the tick of the shot.
+pub(crate) fn swing(started: &mut u64, now: u64, delay: u64, ready: u64) -> bool {
+    if *started == 0 || started.saturating_add(delay) < ready {
+        if now.saturating_add(delay) < ready {
+            return false;
+        }
+        *started = now;
+    }
+    now >= ready.max(started.saturating_add(delay))
+}
+
+impl GameWorld {
     pub(in crate::game_world::combat) fn reset_native_swing(
         &mut self,
         id: EntityId,
         kind: UnitKind,
         changed: &mut Vec<EntityId>,
     ) {
-        let timed = if kind.is_imported() {
-            self.unit(id)
-                .is_some_and(|u| self.attack_windup(u.player, kind).is_some())
-        } else {
-            native_attack_windup_millis(kind).is_some()
-        };
+        let timed = native_attack_windup_millis(kind).is_some()
+            || self
+                .unit(id)
+                .is_some_and(|u| self.attack_windup(u.player, kind).is_some());
         if timed
             && let Some(attack) = self.combat.attackers.get_mut(&id)
             && attack.swing_started != 0
@@ -55,7 +58,8 @@ impl GameWorld {
     }
 
     pub fn native_attack_started(&self, id: EntityId) -> Option<Tick> {
-        let started = self.combat.attackers.get(&id)?.swing_started;
+        let attack = self.combat.attackers.get(&id).map(|a| a.swing_started);
+        let started = attack.or_else(|| self.hunting_swing(id))?;
         (started != 0).then_some(Tick(started))
     }
 
@@ -75,13 +79,11 @@ impl GameWorld {
         let Some(attack) = self.combat.attackers.get_mut(&id) else {
             return false;
         };
-        if attack.swing_started == 0 || attack.swing_started.saturating_add(delay) < ready {
-            if now.saturating_add(delay) < ready {
-                return false;
-            }
-            attack.swing_started = now;
+        let before = attack.swing_started;
+        let released = swing(&mut attack.swing_started, now, delay, ready);
+        if attack.swing_started != before {
             changed.push(id);
         }
-        now >= ready.max(attack.swing_started.saturating_add(delay))
+        released
     }
 }

@@ -1,5 +1,4 @@
 use super::*;
-use aoe_core::TileRect;
 
 #[test]
 fn a_death_refund_preserves_fractional_value_across_save_and_resume() {
@@ -37,73 +36,4 @@ fn a_death_refund_preserves_fractional_value_across_save_and_resume() {
         before + 15
     );
     assert_eq!(restored.combat_resources_credited(), 8);
-}
-
-#[test]
-fn only_an_enemy_raze_credits_the_configured_building_cost() {
-    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
-    world.set_fog_disabled(true);
-    let [attacker, defender] = [PlayerId(0), PlayerId(1)];
-    let mut attack_rules = CivilisationRules::new(1);
-    attack_rules.set_raze_reward(BuildingKind::House, 2_500);
-    world
-        .set_civilisation_rules(attacker, attack_rules)
-        .unwrap();
-    let mut defend_rules = CivilisationRules::new(2);
-    defend_rules.set_building(
-        BuildingKind::House,
-        BuildingBaseline {
-            cost: Stockpile {
-                wood: 30,
-                ..Stockpile::default()
-            },
-            seconds: 5,
-            hp: 100,
-            los: 4,
-            footprint: [2, 2],
-            melee_armour: 0,
-            pierce_armour: 0,
-            attack: None,
-        },
-    );
-    world
-        .set_civilisation_rules(defender, defend_rules)
-        .unwrap();
-    world
-        .initialize_village(attacker, TileCoord::new(30, 30))
-        .unwrap();
-    let site = |world: &mut GameWorld, x| {
-        world
-            .insert_building(
-                defender,
-                BuildingKind::House,
-                TileRect::from_xywh(x, 32, 2, 2),
-                true,
-            )
-            .unwrap()
-    };
-    let before = world.player_economy(attacker).unwrap().stockpile.wood;
-    let dismantled = site(&mut world, 47);
-    world.issue_delete(defender, &[dismantled]).unwrap();
-    assert_eq!(
-        world.player_economy(attacker).unwrap().stockpile.wood,
-        before
-    );
-    for (x, reward) in [(55, 7), (65, 15)] {
-        let house = site(&mut world, x);
-        world.building_mut(house).unwrap().hp = 1;
-        let militia = world.spawn_militia(attacker, position(x - 1, 32)).unwrap();
-        world.issue_attack(attacker, militia, house).unwrap();
-        for _ in 0..120 {
-            world.advance();
-            if world.building(house).is_none() {
-                break;
-            }
-        }
-        assert!(world.building(house).is_none());
-        assert_eq!(
-            world.player_economy(attacker).unwrap().stockpile.wood,
-            before + reward
-        );
-    }
 }

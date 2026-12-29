@@ -2,6 +2,8 @@
 // Pure data, no DOM: the order, the merging of one fight into one report, the
 // limits and the fading are all decided here.
 export const KINDS = {
+  captured: { colour: '#167e82', short: 'Seat captured', merge: 0, within: 0 },
+  conquered: { colour: '#b67e10', short: 'Kingdom taken', merge: 0, within: 0 },
   attacked: { colour: '#d8261c', short: 'Attacked', merge: 24, within: 30_000 },
   killed: { colour: '#8c1414', short: 'Killed', merge: 0, within: 0 },
   lost: { colour: '#e07a1c', short: 'Town lost', merge: 0, within: 0 },

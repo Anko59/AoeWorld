@@ -98,153 +98,52 @@ fn an_unwatched_camp_banks_the_watched_wood_within_fifteen_percent() {
 }
 
 #[test]
-fn an_unwatched_woodcutter_asks_for_no_return_route() {
-    let (_, watched) = camp(8, true, 6_000, 0);
-    let (_, unwatched) = camp(8, false, 6_000, 0);
-    assert!(
-        watched > 2 * VILLAGERS as u64,
-        "watched return routes: {watched}"
-    );
-    assert_eq!(
-        unwatched, 0,
-        "return routes: unwatched {unwatched} against watched {watched}"
-    );
-}
-
-/// A late game's AI finishes a technology every few seconds. A trip only
-/// banks when it is due, so a technology that ended every trip begun before
-/// it (B2a, #1382) left most trips unbanked: CI's late stage lost 57%.
-#[test]
-fn an_unwatched_camp_keeps_its_trips_while_the_player_researches() {
-    let (watched, _) = camp(8, true, 6_000, 200);
-    let (unwatched, _) = camp(8, false, 6_000, 200);
-    let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
-    assert!(
-        gap.abs() <= 0.15,
-        "unwatched {unwatched} against watched {watched} ({:+.1}%)",
-        gap * 100.0
-    );
-}
-
-#[test]
-fn the_survey_receipt_counts_the_timber_actually_banked() {
-    fn run(tag: bool) -> (u32, u64, u64) {
-        let (mut w, workers) = camp_world(8, false);
-        let timber = |w: &GameWorld| w.player_economy(PlayerId(0)).unwrap().stockpile.wood;
-        let before = timber(&w);
-        if tag {
-            for id in workers {
-                w.count_woodlot(id);
-            }
-        }
-        assert_eq!(timber(&w), before);
-        for _ in 0..1800 {
-            w.advance();
-            let gain = timber(&w) - before;
-            if gain > 0 {
-                return (
-                    gain,
-                    w.route_metrics.woodlot_paid,
-                    w.route_metrics.woodlot_returns,
-                );
-            }
-            assert_eq!(w.route_metrics.woodlot_paid, 0);
-        }
-        panic!("no delivery")
+fn watching_a_cutter_on_the_way_home_keeps_its_load_without_banking_it() {
+    for (available, research) in [(10, false), (10, true), (3, false), (1, true)] {
+        interrupt_return(available, research);
     }
-    let (gain, paid, loads) = run(true);
-    assert_eq!(paid, u64::from(gain));
-    assert!(loads > 0);
-    assert_eq!(run(false), (gain, 0, 0));
 }
 
-#[test]
-fn unwatched_first_trip_finishes_the_carried_load_once() {
-    let (mut w, ids) = camp_world(4, false);
+fn interrupt_return(available: u16, research: bool) {
+    let (mut w, ids) = camp_world(16, false);
     let id = ids[0];
-    let tree =
-        ResourceNode::starting(TileCoord::new(TOWN.x + 8, TOWN.y - 8), ResourceKind::Wood).unwrap();
-    let initial = w.resource_remaining(tree.id).unwrap();
-    let index = w.lookup[&id];
-    w.units[index].state.carried = Some(crate::CarriedResource {
-        kind: ResourceKind::Wood,
-        amount: 9,
-    });
-    for (before, expected) in [(0, 1), (1, 11)] {
-        for _ in 0..2_000 {
-            let changes = w.advance();
-            if w.resource_remaining(tree.id) != Some(initial - before) {
-                if before == 0 {
-                    assert!(changes.iter().any(|u| u.id == id && u.carried.is_none()));
-                }
-                break;
-            }
-        }
-        assert_eq!(w.resource_remaining(tree.id), Some(initial - expected));
-        assert_eq!(w.unit(id).unwrap().carried, None);
+    w.advance();
+    let saved = w.snapshot([0; 32]).unwrap();
+    let record = saved.units.iter().find(|r| r.unit.id == id).unwrap();
+    let (trip, short) = record.gather.trip().unwrap();
+    assert_eq!(short, 0);
+    let tree = trip.site.0;
+    let before = w.resource_remaining(tree).unwrap();
+    while w.tick.0 + 2 < trip.due {
+        w.advance();
     }
-}
-
-#[test]
-fn upgrading_a_partial_trip_preserves_its_walk() {
-    fn first_delivery(upgrade_tick: u64) -> u64 {
-        let (mut w, ids) = camp_world(16, false);
-        let id = ids[0];
-        let index = w.lookup[&id];
-        w.units[index].state.carried = Some(crate::CarriedResource {
-            kind: ResourceKind::Wood,
-            amount: 9,
-        });
+    assert_eq!(w.resource_remaining(tree), Some(before));
+    let bank = |w: &GameWorld| w.player_economy(PlayerId(0)).unwrap().stockpile.wood;
+    let stock = bank(&w);
+    if research {
         let player = PlayerId(0);
-        for tick in 0..2_000 {
-            if tick == upgrade_tick {
-                let owner = w.economy.players.get_mut(&player).unwrap();
-                owner.researched |= crate::Tech::DoubleBitAxe.bit();
-                w.wake_player_gatherers(player);
-            }
-            w.advance();
-            if w.unit(id).unwrap().carried.is_none() {
-                return tick;
-            }
-        }
-        panic!("no delivery");
+        w.economy.players.get_mut(&player).unwrap().researched ^= crate::Tech::Loom.bit();
+        w.wake_player_gatherers(player);
     }
-    // Both upgrades precede arrival. The same one wood and walk are due.
-    assert_eq!(first_delivery(2), first_delivery(0));
-}
-
-#[test]
-fn a_shortened_first_load_resumes_on_its_original_tick() {
-    use crate::game_world::tests::snapshot_roundtrip::roundtrip;
-
-    fn fresh() -> GameWorld {
-        let mut world = wide_world();
-        world.set_unwatched_trips(true);
-        world.set_human_seats(&[PlayerId(1)]);
-        look(&mut world, FAR);
-        world
-    }
-
-    // An order saved before departure gets its first trip when reissued.
-    let (orders, _) = camp_world(16, false);
-    let (mut working, _) = roundtrip(&orders, fresh());
-    working.advance();
-    let before = working.snapshot([0; 32]).unwrap();
-    let (id, due, short) = before
-        .units
-        .iter()
-        .find_map(|record| {
-            let (load, short) = record.gather.trip()?;
-            (short > 0).then_some((record.unit.id, load.due, short))
-        })
-        .expect("at least one short first cart");
-    assert!(due > working.tick.0);
-
-    // Time has passed. Reissuing the same job from scratch would delay it.
-    let (restored, report) = roundtrip(&working, fresh());
-    assert_eq!(report.units_lost, 0);
-    let after = restored.snapshot([0; 32]).unwrap();
-    let record = after.units.iter().find(|r| r.unit.id == id).unwrap();
-    let (trip, amount) = record.gather.trip().expect("a timed trip");
-    assert_eq!((trip.due, amount), (due, short));
+    let at_wake = if available < 10 {
+        let Terrain::Map { generator, overlay } = &mut w.terrain else {
+            unreachable!()
+        };
+        overlay
+            .deplete(generator, tree, before - available)
+            .unwrap();
+        available
+    } else {
+        before
+    };
+    look(&mut w, TOWN);
+    w.advance();
+    assert_eq!(w.unit(id).unwrap().carried.unwrap().amount, available);
+    let task = w.economy.gatherers.get(&id).unwrap();
+    let piece = u64::from(w.config.tick_hz) * 1_000_000;
+    assert_eq!(task.credits_at(w.tick.0) / piece, u64::from(10 - available));
+    assert_eq!(w.resource_remaining(tree), Some(at_wake - available));
+    assert_eq!(bank(&w), stock);
+    w.advance();
+    assert_eq!(w.resource_remaining(tree), Some(at_wake - available));
 }

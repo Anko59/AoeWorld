@@ -42,15 +42,14 @@ pub use telemetry::{CombatTelemetry, DamageObservation, OwnerLoad};
 pub use tick::COMBAT_SPANS;
 mod towers;
 
-#[cfg(test)]
-pub(crate) use approach::FarAttack;
 pub(crate) use approach::SearchWait;
 pub use classes::unit_building_bonus;
 pub use conversion::{conversion_chance, convertible_building, convertible_unit};
 pub(crate) use hash::hash_hit;
 pub use military::{apply_research_stats, class_bonus, researched_stats};
 pub use projectiles::{DatProjectile, Projectile, ProjectileKind, dat_projectile};
-pub use siege::native_attack_windup_millis;
+pub(crate) use siege::swing;
+pub use siege::{HUNTER_WINDUP_MILLIS, native_attack_windup_millis};
 pub use table::{
     BUILDING_COMBAT, BuildingAttack, BuildingCombat, DamageKind, FISHING_SHIP_SPEED_HUNDREDTHS,
     UNIT_COMBAT, UnitCombat, UnitCost, UnitTraining, building_combat, damage_dealt, unit_combat,
@@ -197,6 +196,8 @@ pub(crate) struct Combat {
     /// state, consumed in attacker order and always empty between ticks:
     /// their goal and the outcome.
     pub(crate) prefetched: IdMap<(tick::Goal, approach::AttackSearch)>,
+    /// Exact region queries shared only while the prefetch reads this world.
+    pub(crate) region_answers: Option<crate::game_world::route_scheduler::RegionAnswers>,
     /// And the routes to the places those searches found.
     pub(crate) planned_routes:
         aoe_map::FastMap<EntityId, (aoe_core::WorldPosition, Box<PlannedIssue>)>,
@@ -288,8 +289,9 @@ impl GameWorld {
         if unit.player != player {
             return Err(EconomyError::NotOwner);
         }
+        let stats = self.base_unit_stats(unit.player, unit.kind);
         if unit.holds_relic
-            || (unit_combat(unit.kind).attack == 0 && unit.kind != crate::UnitKind::Monk)
+            || (!self.armed(unit.player, unit.kind) && unit.kind != crate::UnitKind::Monk)
         {
             return Err(EconomyError::WrongUnitKind);
         }
@@ -297,7 +299,7 @@ impl GameWorld {
             .attack_goal(target, player)
             .filter(|_| {
                 id != target
-                    && (unit_combat(unit.kind).attack_kind != DamageKind::Pierce
+                    && (stats.attack_kind != DamageKind::Pierce
                         || self.target_visible_to(player, target))
             })
             .ok_or(EconomyError::InvalidTarget)?;
@@ -428,13 +430,10 @@ impl GameWorld {
                 in_reach_since: None,
             },
         );
+        let task = self.task_towards(index, target);
         let state = &mut self.units[index].state;
         state.attack_target = Some(target);
-        state.task = if state.planning {
-            UnitTask::Moving
-        } else {
-            UnitTask::Attacking
-        };
+        state.task = task;
         if self.units[index].order.is_some() {
             self.index_destination(id);
         }

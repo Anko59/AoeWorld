@@ -294,3 +294,158 @@ fn native_mountain_border_layers_match_unshaded_pure_ground_on_every_face() {
         }
     }
 }
+
+#[wasm_bindgen_test]
+fn steep_faces_stream_cliff_art_without_changing_the_walkable_mesh() {
+    let mut art = art();
+    art.environment.push(crate::BuildingArt {
+        unit_id: 264,
+        footprint: [1.0; 2],
+        foundation_material: None,
+        parts: Vec::new(),
+        construction: Vec::new(),
+        states: Vec::new(),
+        damage: Vec::new(),
+    });
+    let mut cliff = art.terrain[4][0];
+    cliff.size = [256.0; 2];
+    cliff.stream = 1;
+    art.scenery.cliff_faces = vec![cliff; 25];
+    cliff.stream = 2;
+    art.scenery.cliff_grounds[0] = vec![cliff; 25];
+    let mut snow = art.terrain[11][0];
+    snow.stream = 3;
+    art.terrain[11] = vec![snow; 5];
+    art.terrain_topology[11] = Some(crate::TerrainTopology::Dds {
+        size: [256; 2],
+        period: [8; 2],
+        level: 0,
+    });
+    art.resident = vec![
+        None,
+        None,
+        Some(crate::AtlasAddress {
+            page: 6,
+            uv: [0.0, 0.0, 0.125, 0.125],
+        }),
+    ];
+    let camera = super::appearance_tests::camera([0.5; 2], 1.0, [512.0, 512.0]);
+    for (material, stream) in [(4, 1), (7, 2)] {
+        for diagonal in [0, 1] {
+            let mut sample = ground(0, 0, material);
+            sample.surface.kind = SceneTerrainSurface::RAMP;
+            sample.surface.triangulation = diagonal;
+            sample.surface.corner_game_height_levels = [6, 5, 4, 5];
+            let faces = projected_surface_triangles(&[sample], camera);
+            assert_eq!(scene_cliff_native_frames(&art, &faces), vec![stream]);
+            let plan = PreparedTerrain::textured(&art, &faces);
+            assert_eq!(faces.len(), 2);
+            for page in [None, Some(3), None, Some(8)] {
+                art.resident[stream as usize - 1] = page.map(|page| crate::AtlasAddress {
+                    page,
+                    ..crate::AtlasAddress::WHITE
+                });
+                let resolved = plan.surfaces(&art).collect::<Vec<_>>();
+                assert_eq!(resolved[0].texture_uv, resolved[1].texture_uv);
+                for (source, painted) in faces.iter().zip(resolved) {
+                    assert!(painted.pickable && !painted.skirt);
+                    assert_eq!(
+                        source.points.map(|p| p.world),
+                        painted.points.map(|p| p.world)
+                    );
+                    assert_eq!(painted.texture_uv.unwrap().page, page.unwrap_or(0));
+                    assert!(painted.tint <= 3);
+                    if page.is_some() {
+                        assert_eq!(painted.mode(), source.mode());
+                        assert!(painted.texture_materials.is_none());
+                        let ground = painted.texture_blend.unwrap()[0];
+                        if material == 7 {
+                            assert_eq!(ground.page, 6);
+                            assert_eq!(ground.uv[2], 0.125 / 8.0);
+                        }
+                        let packet = crate::web::surface_instance(&painted, camera.viewport, 0.0);
+                        assert_ne!(packet.pages[3] & landscape::INTERPOLATED_FLOOR, 0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn backs_low_banks_water_and_footprints_keep_their_ground() {
+    let camera = super::appearance_tests::camera([0.5; 2], 1.0, [512.0, 512.0]);
+    for (material, water, corners) in [
+        (4, 0, [4, 5, 6, 5]),
+        (7, 0, [6; 4]),
+        (4, 0, [2, 1, 0, 1]),
+        (4, 1, [6, 5, 4, 5]),
+        (appearance::ROAD, 0, [6, 5, 4, 5]),
+        (appearance::FARM_FIELD, 0, [6, 5, 4, 5]),
+    ] {
+        let mut sample = ground(0, 0, material);
+        sample.surface.kind = SceneTerrainSurface::RAMP;
+        sample.surface.water = water;
+        sample.surface.corner_game_height_levels = corners;
+        let faces = projected_surface_triangles(&[sample], camera);
+        assert!(faces.iter().any(|face| !face.skirt));
+        assert!(faces.iter().all(|face| !face.needs_cliff_art()));
+    }
+}
+
+#[wasm_bindgen_test]
+fn downhill_band_shares_rock_across_the_ridge_and_fades_at_the_ends() {
+    let terrain = (0..4)
+        .map(|x| {
+            let mut sample = ground(x, 0, 4);
+            sample.surface.kind = SceneTerrainSurface::RAMP;
+            sample.surface.corner_game_height_levels = [5, 5, 4, 4];
+            sample
+        })
+        .collect::<Vec<_>>();
+    let camera = super::appearance_tests::camera([2.0, 0.5], 1.0, [1024.0, 512.0]);
+    let faces = projected_surface_triangles(&terrain, camera);
+    let mut weights = [None; 5];
+    for face in faces.iter().filter(|face| !face.skirt) {
+        for (point, weight) in face.points.iter().zip(face.slope_weights().unwrap()) {
+            let at = &mut weights[point.world[0] as usize];
+            if let Some(previous) = at.replace(weight) {
+                assert_eq!(previous, weight);
+            }
+        }
+    }
+    assert!(weights.iter().all(Option::is_some));
+    assert!(weights[0] > weights[1] && weights[4] > weights[3]);
+}
+
+#[wasm_bindgen_test]
+fn missing_cliff_frame_keeps_both_sides_of_the_rock_snow_boundary() {
+    let art = art();
+    let camera = super::appearance_tests::camera([1.0, 1.0], 1.0, [1024.0, 512.0]);
+    for (west, east) in [(4, 7), (7, 4)] {
+        let mut terrain = (0..3)
+            .flat_map(|y| [ground(0, y, west), ground(1, y, east)])
+            .collect::<Vec<_>>();
+        terrain[3].surface.kind = SceneTerrainSurface::RAMP;
+        terrain[3].surface.corner_game_height_levels = [6, 5, 4, 5];
+        let mut faces = projected_surface_triangles(&terrain, camera);
+        assert!(
+            faces
+                .iter()
+                .any(|f| f.tile == [1, 1] && f.needs_cliff_art() && !f.skirt)
+        );
+        apply_terrain_textures(&mut faces, &art);
+        let mut checked = [false; 2];
+        for face in faces.iter().filter(|f| !f.skirt && f.tile[1] == 1) {
+            for (i, point) in face.points.iter().enumerate() {
+                if point.world[0] == 1.0 {
+                    assert_eq!(face.mix[i], 128);
+                    assert_eq!(face.mode(), directory::TILED);
+                    assert!(!face.needs_cliff_art());
+                    checked[face.tile[0] as usize] = true;
+                }
+            }
+        }
+        assert_eq!(checked, [true; 2]);
+    }
+}

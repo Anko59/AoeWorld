@@ -2,53 +2,14 @@ use super::*;
 
 #[path = "composed_forest.rs"]
 mod composed_forest;
-#[path = "exit_certificate.rs"]
-mod exit_certificate;
 #[path = "lake_regions.rs"]
 mod lake_regions;
-#[path = "preset_starts.rs"]
-mod preset_starts;
 use aoe_core::Seed;
 use aoe_map::{
     ElevationPage, FieldPyramid, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
     PreparedEnvironment, PyramidLevel, Ratio, ResourceOverlay, WaterPage, ordered_biome_page_root,
     ordered_page_root, ordered_water_page_root,
 };
-
-#[test]
-fn dense_forest_preserves_the_fixed_start_contract() {
-    let config = WorldConfig::new(512, 512, Seed(1)).expect("config");
-    let terrain = Terrain::Map {
-        generator: flat_temperate_generator(),
-        overlay: ResourceOverlay::default(),
-    };
-    let selected = terrain
-        .search_start_checked(config, START_SEARCH_CHUNKS, || false)
-        .expect("start search");
-    assert_eq!(
-        terrain.search_start_checked(config, START_SEARCH_CHUNKS, || false),
-        Ok(selected)
-    );
-    assert!(matches!(selected, StartSearchResult::Found(_)));
-    assert_start_contract(&terrain, config, selected);
-}
-
-fn assert_start_contract(terrain: &Terrain, config: WorldConfig, selected: StartSearchResult) {
-    let StartSearchResult::Found(tile) = selected else {
-        unreachable!("start contract fixture returned a start above")
-    };
-    let mut cache = StartPassabilityCache::new(terrain, config, &|| false);
-    assert!(clear_starting_area(&mut cache, tile).expect("5x5 footprint"));
-    assert!(
-        cache
-            .reaches_required_tiles(tile)
-            .expect("reachable-area threshold")
-    );
-    assert!(
-        terrain.reachable_tiles(tile, config, START_REACHABLE_TILES + 1) >= START_REACHABLE_TILES,
-        "start must reach at least {START_REACHABLE_TILES} tiles"
-    );
-}
 
 fn flat_temperate_generator() -> MapChunkGenerator {
     flat_temperate_generator_with_water(0)

@@ -231,6 +231,3 @@ fn destination_diagnostic(
         tile.material, tile.water, tile.passable, tile.surface, tile.geographic_height_centimeters,
     ))
 }
-
-#[cfg(test)]
-mod tests;

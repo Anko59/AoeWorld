@@ -11,7 +11,8 @@ html[data-theme-art=original] #top-bar #alert-bell svg { width: calc(var(--tb-un
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px;
   border-left: 5px solid var(--report); cursor: pointer; color: var(--ink, #2a1c10); text-align: left;
 }
-#alert-slips > div { box-sizing: border-box; width: min(440px, 40vw); padding: 10px 16px 10px 10px; background: var(--ui-slip, linear-gradient(#f3dfb9, #dac090)) center / 100% 100% no-repeat; filter: drop-shadow(0 4px 8px #000b); }
+#alert-slips > div { box-sizing: border-box; width: min(440px, 40vw); padding: 10px 16px 10px 10px; background: var(--ui-slip, linear-gradient(#f3dfb9, #dac090)) center / 100% 100% no-repeat; filter: drop-shadow(0 4px 8px #000b); transition: opacity .2s; }
+#alert-slips > .alert-leaving { opacity: 0; transition: opacity 2s ease-in; }
 :is(#alert-slips > div, #chronicle li)[data-urgency=Urgent] { border-left-color: var(--urgent); }
 :is(#alert-slips > div, #chronicle li)[data-urgency=Important] { border-left-color: var(--important); }
 .alert-portrait .art-icon, .alert-portrait svg, .alert-portrait canvas { display: block; width: 44px; height: 44px; }

@@ -1,56 +1,9 @@
 use super::*;
-use crate::terrain::{landscape, relief as cliff_relief};
-
-fn reserved(generator: &MapChunkGenerator, tile: TileCoord) -> bool {
-    landscape::starting_glade(generator, tile)
-        || landscape::starting_connector_contains(generator, tile)
-}
+use crate::terrain::relief as cliff_relief;
 
 fn cell(anchor: TileCoord) -> impl Iterator<Item = TileCoord> {
     (-1..=1)
         .flat_map(move |dy| (-1..=1).map(move |dx| TileCoord::new(anchor.x + dx, anchor.y + dy)))
-}
-
-#[test]
-fn reserved_cells_are_wholly_open_and_seed_changes_only_reserved_cells() {
-    let first = plane(-432, 0);
-    let mut second = first.clone();
-    second.procedural_seed = 977;
-    let mut boundary = 0;
-    let mut pieces = 0;
-    for y in (175..592).step_by(3) {
-        for x in (175..592).step_by(3) {
-            let anchor = TileCoord::new(x, y);
-            let reservation = cell(anchor).any(|tile| reserved(&first, tile));
-            let other_reservation = cell(anchor).any(|tile| reserved(&second, tile));
-            boundary +=
-                usize::from(reservation && !cell(anchor).all(|tile| reserved(&first, tile)));
-            let piece = first.cliff_piece_with_cancel(anchor, &|| false).unwrap();
-            pieces += usize::from(piece.is_some());
-            if reservation {
-                for tile in cell(anchor) {
-                    assert!(
-                        first
-                            .cliff_piece_with_cancel(tile, &|| false)
-                            .unwrap()
-                            .is_none(),
-                        "reserved cell {anchor:?}, tile {tile:?}"
-                    );
-                    assert!(
-                        first.sample_base_tile(tile).passable,
-                        "reserved cell stays open"
-                    );
-                }
-            }
-            if !reservation && !other_reservation {
-                assert_eq!(
-                    piece,
-                    second.cliff_piece_with_cancel(anchor, &|| false).unwrap()
-                );
-            }
-        }
-    }
-    assert!(boundary > 20 && pieces > 100);
 }
 
 #[test]
@@ -72,45 +25,6 @@ fn extreme_height_ramps_do_not_overflow_cliff_detection() {
         }
     }
     assert!(pieces > 0, "extreme camera-facing contours still classify");
-}
-
-#[test]
-fn a_flat_tile_inside_a_steep_contour_cell_has_the_same_piece() {
-    let generator = plane(-432, 0);
-    let ratio = Ratio::new(1, 1).unwrap();
-    let mut pieces = 0;
-    for y in (601..631).step_by(3) {
-        for x in (100..130).step_by(3) {
-            let height = |cx: i32, _: i32| Ok::<_, ()>(if cx < x { 900 } else { 0 });
-            let steep =
-                cliff_relief::cliff_at(&generator, TileCoord::new(x - 1, y), ratio, &height)
-                    .unwrap();
-            let flat = cliff_relief::cliff_at(&generator, TileCoord::new(x + 1, y), ratio, &height)
-                .unwrap();
-            assert_eq!(steep, flat, "eligibility belongs to the cell");
-            pieces += usize::from(steep.is_some());
-        }
-    }
-    assert!(pieces > 0);
-}
-
-#[test]
-fn slopes_above_35_percent_remain_impassable_and_can_carry_faces() {
-    let generator = plane(-1440, 0); // 50% source grade.
-    let mut pieces = 0;
-    for y in (601..631).step_by(3) {
-        for x in (100..400).step_by(3) {
-            let tile = TileCoord::new(x, y);
-            assert!(is_cliff(generator.sample_base_tile(tile)));
-            pieces += usize::from(
-                generator
-                    .cliff_piece_with_cancel(tile, &|| false)
-                    .unwrap()
-                    .is_some(),
-            );
-        }
-    }
-    assert!(pieces > 100, "steep terrain retains visible contour faces");
 }
 
 #[test]

@@ -1,5 +1,5 @@
-//! The card of a seated Governor: its province, staffing against the design
-//! capacity, its intent, and the King's four orders.
+//! The card of a seated Governor: its province, staffing against the settlement
+//! target, its intent, and the King's four orders.
 use super::*;
 use aoe_protocol::{GovernorCommand, GovernorIntent, GovernorReport};
 
@@ -43,7 +43,7 @@ fn intent_text(intent: Option<GovernorIntent>) -> String {
     }
 }
 
-/// Counts above the design capacity are reported as they are, never clipped.
+/// Counts above the land target are reported as they are, never clipped.
 pub(super) fn describe(r: GovernorReport) -> String {
     let held = if r.held_by_king {
         " · held by the King"
@@ -51,12 +51,11 @@ pub(super) fn describe(r: GovernorReport) -> String {
         ""
     };
     format!(
-        "Province {} · Stewards {}/{} · Vassal {}/{} · {}{held}",
+        "Province {} · Stewards {}/{} · Vassals {} · {}{held}",
         r.province,
         r.stewards,
-        aoe_simulation::GOVERNOR_STEWARDS,
+        r.capacity,
         r.vassals,
-        aoe_simulation::GOVERNOR_VASSALS,
         intent_text(r.intent)
     )
 }

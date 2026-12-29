@@ -2,7 +2,7 @@
 //! the edge of a building, and ranged attacks keep their weapon's boundaries.
 use super::{approach::FiringArea, tick::Goal};
 use crate::game_world::movement_step::slots::{perimeter_positions, squared};
-use crate::{GameWorld, UnitKind};
+use crate::{GameWorld, UnitKind, UnitTask};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 
 impl GameWorld {
@@ -119,11 +119,29 @@ impl GameWorld {
     ) -> bool {
         if self.melee_attack_positions(&unit) {
             return attacker.goal_tile == Some(goal.centre().tile_floor())
-                && self.interaction_point_free(unit.id, destination);
+                && self.interaction_point_free(unit.id, destination)
+                && !self.closed_off(&unit, &goal, destination);
         }
         let stats = self.unit_state_stats(&unit);
         let (min, range) = self.native_attack_ranges(unit.player, &stats);
         (min * min..=range * range).contains(&goal.distance_squared(destination))
+    }
+
+    /// What a soldier does who takes on `target`. Who stands out of reach of
+    /// it swings at nobody yet, as `mark_attack_approach` has it from the next
+    /// tick on.
+    pub(super) fn task_towards(&self, index: usize, target: EntityId) -> UnitTask {
+        let unit = self.units[index].state;
+        let reaches = || {
+            let (_, range) = self.native_attack_ranges(unit.player, &self.unit_state_stats(&unit));
+            self.attack_goal(target, unit.player)
+                .is_some_and(|goal| goal.distance_squared(unit.position) <= range * range)
+        };
+        if !unit.planning && (unit.moving || reaches()) {
+            UnitTask::Attacking
+        } else {
+            UnitTask::Moving
+        }
     }
 
     pub(super) fn can_strike_on_approach(
@@ -143,14 +161,14 @@ impl GameWorld {
 
     /// Reuse contact pressure only while this mover owns the sequential turn.
     pub(crate) fn melee_contact_traffic(&self, id: EntityId, goal: &Goal) -> bool {
-        if let Some((cached, at, clear)) = self.melee_traffic_clearance
-            && cached == id
+        if let Some((cached, at, crowded)) = &self.melee_traffic_clearance
+            && *cached == id
             && self
                 .lookup
                 .get(&id)
-                .is_some_and(|&index| self.units[index].state.position == at)
+                .is_some_and(|&index| self.units[index].state.position == *at)
         {
-            return clear;
+            return *crowded.get_or_init(|| self.crowded_melee_contact(id, goal));
         }
         self.crowded_melee_contact(id, goal)
     }
@@ -434,7 +452,9 @@ impl GameWorld {
     }
 }
 
+mod closed_off;
 mod geometry;
 mod room;
-use geometry::{circle_positions, direct_firing_tile, tile_along_ray};
+pub(super) use geometry::circle_positions;
+use geometry::{direct_firing_tile, tile_along_ray};
 pub(super) use room::Room;

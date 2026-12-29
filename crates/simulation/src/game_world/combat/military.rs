@@ -76,7 +76,7 @@ pub(crate) fn researched_los(kind: UnitKind, base: u8, feudal: bool, researched:
 /// Apply effects to supplied base data, including the browser's runtime asset.
 pub fn apply_research_stats(mut s: UnitCombat, feudal: bool, researched: u128) -> UnitCombat {
     // Only scouts have an age effect without research.
-    if s.kind.is_imported() || researched == 0 && (!feudal || s.kind != UnitKind::Scout) {
+    if researched == 0 && (!feudal || s.kind != UnitKind::Scout) {
         return s;
     }
     let kind = s.kind;
@@ -215,19 +215,22 @@ impl GameWorld {
     pub(in crate::game_world) fn unit_state_stats(&self, unit: &crate::GameUnit) -> UnitCombat {
         let economy = self.economy.players.get(&unit.player);
         let researched = economy.map_or(0, |p| p.researched);
-        let mut stats = if unit.kind.is_imported()
-            && let Some((row, known)) =
-                self.imported_unit_with_research(unit.player, unit.kind, researched)
-        {
-            row.researched_combat(known)
-        } else {
-            let base = apply_research_stats(
-                *self.base_unit_stats(unit.player, unit.kind),
-                economy.is_some_and(|p| p.age >= crate::Age::Feudal),
-                researched,
-            );
-            self.stock_unit_combat(unit.player, researched, base)
-        };
+        let mut stats = self.researched_unit_combat(
+            unit.player,
+            unit.kind,
+            economy.is_some_and(|p| p.age >= crate::Age::Feudal),
+            researched,
+        );
+        if !self.economy.team_stats.is_empty() {
+            stats.range = self
+                .team_stat(
+                    unit.player,
+                    unit.kind,
+                    crate::civilisation::NativeUnitStat::Range,
+                    i32::from(stats.range),
+                )
+                .clamp(0, 64) as u8;
+        }
         stats.los = self.team_sight(unit.player, unit.kind, stats.los);
         stats
     }
@@ -263,6 +266,21 @@ impl GameWorld {
         }
         if self.has_researched(player, Tech::MurderHoles) && kind != BuildingKind::TownCenter {
             s.min_range = 0;
+        }
+        if researched != 0 {
+            use crate::civilisation::{NativeUnitStat, native_stat_value};
+
+            let actor = self.site_actor(player, kind);
+            let effects = self.building_durability(player, actor);
+            let value = |stat, base| native_stat_value(effects, stat, researched, base);
+            if s.kind == DamageKind::Pierce {
+                s.attack = (value(NativeUnitStat::Attack(3), i64::from(s.attack) * 100) / 100)
+                    .clamp(0, i64::from(u16::MAX)) as u16;
+            }
+            s.range =
+                (value(NativeUnitStat::Range, i64::from(s.range) * 100) / 100).clamp(0, 64) as u8;
+            s.period_centiseconds =
+                value(NativeUnitStat::Reload, i64::from(s.period_centiseconds)).max(1) as u32;
         }
         Some(s)
     }

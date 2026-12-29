@@ -6,7 +6,7 @@ mod tests;
 
 use super::workdir::create_new;
 use super::{Storyboard, TTS_MODEL, TTS_PCM_BUDGET, check_duration, durations};
-use crate::ship::describe::Level;
+use crate::ship::showcase::check::Level;
 use std::{
     fs,
     io::{Read, Write},
@@ -16,8 +16,6 @@ use std::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const TTS_URL: &str = "https://openrouter.ai/api/v1/audio/speech";
-#[cfg(test)]
-const TTS_RESPONSE_LIMIT: u64 = 32 * 1024 * 1024;
 const TTS_ERROR_LIMIT: u64 = 64 * 1024;
 
 /// A secret from the environment, else from the keyring, where every
@@ -43,11 +41,6 @@ pub(crate) fn tts_command(request: &Path) -> Command {
         .stdin(Stdio::piped());
     command.stdout(Stdio::piped());
     command
-}
-
-#[cfg(test)]
-pub(crate) fn save_tts_response(child: &mut std::process::Child, audio: &Path) -> Result<u64> {
-    save_tts_response_limited(child, audio, TTS_RESPONSE_LIMIT)
 }
 
 fn save_tts_response_limited(

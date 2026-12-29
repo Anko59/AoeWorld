@@ -16,6 +16,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     path::{Path as FsPath, PathBuf},
     sync::Arc,
 };
@@ -31,12 +32,14 @@ pub use format::SAVE_VERSION;
 use format::SaveVersion;
 pub use format::{SaveCard, SaveFile, SaveSeat};
 const MAX_NAME: usize = 60;
+/// The folder of the saves, in the folder of the map packages.
+pub(crate) const FOLDER: &str = "saves";
 pub const MAX_SAVE_BYTES: u64 = 2 << 30;
 
 type Error = (StatusCode, String);
 
 pub(crate) fn directory(state: &AppState) -> Option<PathBuf> {
-    Some(state.map_package_directory.as_deref()?.join("saves"))
+    Some(state.map_package_directory.as_deref()?.join(FOLDER))
 }
 
 fn slug(name: &str) -> String {
@@ -64,16 +67,18 @@ impl GameplayService {
         directory: PathBuf,
         name: String,
     ) -> Result<SaveCard, String> {
+        self.save_game_of(directory, name, self.seat_names()).await
+    }
+
+    /// `save_game` of a match whose seats go by other `names`.
+    pub(crate) async fn save_game_of(
+        &self,
+        directory: PathBuf,
+        name: String,
+        names: BTreeMap<PlayerId, String>,
+    ) -> Result<SaveCard, String> {
         let hash = self.map_hash().ok_or("this game has no map to save")?;
-        let seats: Vec<SaveSeat> = self
-            .slots
-            .iter()
-            .map(|slot| SaveSeat {
-                primary_unit_id: slot.primary_unit_id.0,
-                human: slot.human,
-                name: slot.name.clone(),
-            })
-            .collect();
+        let seats = format::seats(&self.slots, &names);
         let ai = self.chosen_ai_ids();
         let guard = self.world.clone().read_owned().await;
         let started = std::time::Instant::now();

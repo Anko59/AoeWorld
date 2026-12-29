@@ -3,11 +3,12 @@
 #words { flex: 1 1 100%; min-width: 0; font-size: 16px; }
 #area { min-height: 40px; font-size: 16px; }
 #state { margin: 12px 0; }
-#entries { min-width: 0; }
-#entries h2 { margin-top: 28px; }
+#entries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr)); column-gap: 24px; }
+.entry { min-width: 0; overflow-wrap: anywhere; }
+.entry summary { color: var(--soft); cursor: pointer; }
+#entries h2 { grid-column: 1 / -1; margin-top: 28px; }
 #entries h2:first-child { margin-top: 0; }
 #more { margin-top: 20px; }
-.entry { overflow-wrap: anywhere; }
 .entry > small a, .entry > small time { display: inline-block; padding: 6px 10px 6px 0; }
 .entry ul { padding-left: 20px; max-width: 74ch; }
 .film img { display: block; width: min(440px, 100%); border-radius: 6px; }

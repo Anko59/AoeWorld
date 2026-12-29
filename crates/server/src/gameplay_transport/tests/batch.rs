@@ -13,11 +13,11 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll, Wake, Waker},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::{
     sync::mpsc::{self},
-    time::timeout,
+    time::{Instant, timeout},
 };
 
 /// The capacity `handle_socket` gives a session's queue.
@@ -62,10 +62,6 @@ impl Socket {
 
     fn frames(&self) -> Vec<GameplayServerMessage> {
         self.record.lock().unwrap().frames.clone()
-    }
-
-    fn shape(&self) -> String {
-        self.record.lock().unwrap().shape.clone()
     }
 
     fn taken(&self) -> usize {
@@ -170,41 +166,6 @@ async fn settle<F: Future + Unpin>(writer: &mut F) -> Poll<F::Output> {
 }
 
 #[tokio::test]
-async fn frames_queued_while_the_writer_waits_are_one_more_flush() {
-    let (sender, mut receiver) = queue((1..=3).map(ack));
-    let socket = Socket::default();
-    let mut wire = socket.clone();
-    let mut writer = std::pin::pin!(write_messages(&mut wire, &mut receiver));
-    assert!(settle(&mut writer).await.is_pending());
-    assert_eq!(socket.shape(), "FFF|", "three frames queued together");
-    for sequence in 4..=7 {
-        sender.try_send(ack(sequence)).unwrap();
-    }
-    assert!(settle(&mut writer).await.is_pending());
-    assert_eq!(socket.frames(), (1..=7).map(ack).collect::<Vec<_>>());
-    assert_eq!(
-        socket.shape(),
-        "FFF|FFFF|",
-        "one flush per wake-up, however many frames were waiting"
-    );
-}
-
-#[tokio::test]
-async fn a_lone_frame_is_flushed_before_the_writer_waits_again() {
-    let (sender, mut receiver) = queue([]);
-    let socket = Socket::default();
-    let mut wire = socket.clone();
-    let mut writer = std::pin::pin!(write_messages(&mut wire, &mut receiver));
-    assert!(settle(&mut writer).await.is_pending());
-    assert_eq!(socket.shape(), "", "an idle writer leaves the socket alone");
-    for (sequence, shape) in [(1, "F|"), (2, "F|F|")] {
-        sender.try_send(ack(sequence)).unwrap();
-        assert!(settle(&mut writer).await.is_pending());
-        assert_eq!(socket.shape(), shape, "no frame waits for the next one");
-    }
-}
-
-#[tokio::test]
 async fn frames_the_socket_cannot_take_stay_in_the_bounded_queue() {
     let (sender, mut receiver) = queue((1..=10).map(ack));
     let socket = Socket::with(Trouble::FullAfter(3));
@@ -238,8 +199,8 @@ async fn a_socket_that_refuses_a_frame_or_a_flush_ends_the_writer_with_a_write_f
     assert!(matches!(outcome, Err(SendFailure::Write)), "{outcome:?}");
 }
 
-/// Takes `SEND_TIMEOUT` of real time: this crate's tokio has no paused clock.
-#[tokio::test]
+/// Advance the socket and its watchdog on the same paused Tokio clock.
+#[tokio::test(start_paused = true)]
 async fn a_stalled_socket_ends_the_writer_at_the_send_timeout_and_an_idle_queue_does_not() {
     let stalled = |trouble: Trouble| async move {
         let (_sender, mut receiver) = queue((1..=3).map(ack));

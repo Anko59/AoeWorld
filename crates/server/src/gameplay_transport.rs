@@ -12,12 +12,14 @@ pub(crate) mod client_stop;
 pub(crate) mod combat_reports;
 mod degrade;
 mod requests;
+pub(crate) mod stage;
 
 /// How long one socket write may take before the peer counts as gone: long
 /// enough for a bot busy deciding, short enough to free a dead connection.
 const SEND_TIMEOUT: Duration = Duration::from_secs(20);
 
-pub(super) async fn handle_socket(service: GameplayService, socket: WebSocket) {
+/// `admin` when the page that connects has the server's administration.
+pub(super) async fn handle_socket(service: GameplayService, socket: WebSocket, admin: bool) {
     let (mut sink, mut stream) = socket.split();
     let hello = timeout(Duration::from_secs(5), stream.next()).await;
     let Some(Ok(Message::Binary(bytes))) = hello.ok().flatten() else {
@@ -34,7 +36,15 @@ pub(super) async fn handle_socket(service: GameplayService, socket: WebSocket) {
         }) => Access::Join(token),
         Ok(GameplayClientMessage::Spectate {
             version: GAMEPLAY_VERSION,
-        }) if service.may_spectate() => Access::Spectate,
+        }) => {
+            let Some(access) = service.spectator_access(admin) else {
+                let message = "only this server's admin panel shows this match".to_owned();
+                let refusal = GameplayServerMessage::Error { code: 403, message };
+                let _ = send_socket(&mut sink, refusal).await;
+                return;
+            };
+            access
+        }
         _ => {
             let _ = send_socket(
                 &mut sink,
@@ -138,9 +148,11 @@ where
     S: Sink<Message> + Unpin,
 {
     while let Some(first) = receiver.recv().await {
+        let mut frames = 0;
         let mut queued = Some(first);
         let mut reset = false;
         while let Some(message) = queued {
+            frames += 1;
             reset = matches!(message, GameplayServerMessage::WorldReset { .. });
             let bytes = degrade::encode(message)?;
             within_send_timeout(sink.feed(Message::Binary(bytes.into()))).await?;
@@ -154,6 +166,7 @@ where
             };
         }
         within_send_timeout(sink.flush()).await?;
+        crate::gameplay::probe::handoff::count("socket_flush", frames);
         if reset {
             break;
         }

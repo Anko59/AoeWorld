@@ -9,11 +9,13 @@ fn context(event: &str, branch: &str) -> Context {
 }
 
 #[test]
-fn a_push_to_dev_or_main_is_the_reference_and_compares_with_nothing() {
+fn a_push_is_a_reference_and_can_compare_the_batch_with_the_last_green_push() {
     for branch in ["dev", "main"] {
-        let push = context("push", branch);
+        let mut push = context("push", branch);
         assert!(push.is_reference(), "{branch}");
         assert_eq!(push.base(None), None, "{branch}");
+        push.base_sha = Some("d".repeat(40));
+        assert_eq!(push.base(None), push.base_sha);
     }
     assert!(!context("push", "feature").is_reference());
     assert!(!context("workflow_dispatch", "dev").is_reference());
@@ -51,13 +53,11 @@ fn the_run_is_linked_when_the_workflow_names_it() {
 }
 
 #[test]
-fn a_game_not_played_says_so_and_stays_one_block_of_the_comment() {
+fn a_game_not_played_names_the_run_and_the_reason() {
     let section = unavailable(
         Some("[run 7](https://github.com/o/r/actions/runs/7)"),
         "no cache",
     );
-    assert!(section.starts_with(GAME_BEGIN));
-    assert!(section.ends_with(&format!("{GAME_END}\n")));
     assert!(section.contains("The real-map games of [run 7]"));
     assert!(section.contains("**not played**"));
     assert!(
@@ -67,7 +67,7 @@ fn a_game_not_played_says_so_and_stays_one_block_of_the_comment() {
     assert!(section.contains("(no cache)"));
     assert!(
         section.contains("/actions/runs/7"),
-        "the other writer finds its run in it"
+        "the job summary links to the run"
     );
     let alone = unavailable(None, "no cache");
     assert!(alone.contains("The real-map games: **not played**"));

@@ -1,6 +1,6 @@
 //! Measured values, read from reports that already exist for a commit. Nothing
 //! here builds, tests or measures: a missing or stale report is simply absent.
-use super::super::{evidence, git};
+use super::super::git;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -23,20 +23,6 @@ pub(in crate::ship) struct Measured {
     pub(in crate::ship) native_bytes: Option<u64>,
     pub(in crate::ship) perf: Option<Perf>,
     pub(in crate::ship) gate_seconds: Option<f64>,
-}
-
-impl Measured {
-    /// Values here win; `other` fills what is missing.
-    pub(in crate::ship) fn or(self, other: Self) -> Self {
-        Self {
-            coverage_percent: self.coverage_percent.or(other.coverage_percent),
-            wasm_bytes: self.wasm_bytes.or(other.wasm_bytes),
-            wasm_gzip_bytes: self.wasm_gzip_bytes.or(other.wasm_gzip_bytes),
-            native_bytes: self.native_bytes.or(other.native_bytes),
-            perf: self.perf.or(other.perf),
-            gate_seconds: self.gate_seconds.or(other.gate_seconds),
-        }
-    }
 }
 
 /// Reports in `root` describe the checked-out commit only, and only when they
@@ -116,23 +102,8 @@ fn perf(root: &Path, sha: &str, since: SystemTime) -> Option<Perf> {
     })
 }
 
-/// Total gate seconds of the ship evidence recorded for exactly this commit.
-fn gate_seconds(root: &Path, sha: &str) -> Option<f64> {
-    let recorded = evidence::read(root, sha).ok()??;
-    Some(
-        recorded
-            .gates
-            .iter()
-            .map(|gate| f64::from(gate.seconds))
-            .sum(),
-    )
-}
-
 pub(in crate::ship) fn read(root: &Path, sha: &str) -> Measured {
-    let mut measured = Measured {
-        gate_seconds: gate_seconds(root, sha),
-        ..Measured::default()
-    };
+    let mut measured = Measured::default();
     if let Some(since) = committed_at(root, sha) {
         measured.coverage_percent = coverage(root, since);
         measured.wasm_bytes = wasm_bytes(root, since);

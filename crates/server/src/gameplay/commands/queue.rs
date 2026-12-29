@@ -1,8 +1,8 @@
 //! Bounded command admission and asynchronous terrain readiness.
 use super::*;
 pub(in crate::gameplay) struct QueuedCommand {
-    sequence: u64,
-    action: PendingAction,
+    pub(in crate::gameplay) sequence: u64,
+    pub(in crate::gameplay) action: PendingAction,
     pub(in crate::gameplay) prepared: Vec<super::super::preparation::Ready>,
 }
 
@@ -186,23 +186,6 @@ impl GameplayService {
         .await;
     }
 
-    pub(crate) async fn queue_garrison_selection(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        entity_ids: Vec<EntityId>,
-        building_id: EntityId,
-    ) {
-        let actions = entity_ids
-            .into_iter()
-            .map(|entity_id| PendingAction::Garrison {
-                entity_id,
-                building_id,
-            })
-            .collect();
-        self.queue_each(session_id, sequence, actions).await;
-    }
-
     pub(crate) async fn queue_general_move_alone_selection(
         &self,
         session_id: u64,
@@ -249,6 +232,7 @@ impl PendingAction {
     pub(in crate::gameplay) fn decision_count(&self) -> u64 {
         match self {
             Self::Each(actions) => actions.len() as u64,
+            Self::CouncilShare { .. } => 0,
             _ => 1,
         }
     }

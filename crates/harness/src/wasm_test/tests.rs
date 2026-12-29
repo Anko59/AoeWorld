@@ -1,6 +1,19 @@
 use super::*;
 
 #[test]
+fn pr_matrix_runs_every_wasm_suite_once() {
+    let workflow = include_str!("../../../../.github/workflows/ci.yml");
+    assert!(workflow.contains(&serde_json::json!(packages()).to_string()));
+    assert!(workflow.contains("AOE_WASM_GROUP: \"${{ matrix.package }}\""));
+    let pr = packages()
+        .into_iter()
+        .flat_map(|p| suites::group(p).unwrap());
+    assert!(pr.eq(suites::SUITES));
+    assert_eq!(suites::group("all").unwrap(), suites::SUITES);
+    assert!(suites::group("typo").is_err());
+}
+
+#[test]
 fn focused_wasm_arguments_select_only_the_requested_library_tests() {
     for package in ["aoe-client", "aoe-rendering"] {
         let args = suites::focused_arguments(package, "navy::").unwrap();

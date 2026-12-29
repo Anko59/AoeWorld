@@ -19,8 +19,10 @@ import tarfile
 from pathlib import Path
 
 from .. import engine, games, store
+from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
+from .lending import hosted, plan
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
@@ -28,7 +30,10 @@ TREE_PART = 100  # files in one request for a tree
 GAME = store.ROOT / "kit"  # the packed source and what it is
 BUILT_FROM = ["crates", "ai/league", "gates", "web", "fuzz/corpus", "Cargo.toml", "Cargo.lock", "LICENSE"]
 SHOWN = ("id", "name", "idea", "family", "kind", "parents", "state", "decision_hz")
-OWN = {"tool": "tool", "try.sh": "try.sh", "AGENTS.md": "AGENTS.md", "CLAUDE.md": "CLAUDE.md", "README.md": "README.md", "kit.yml": ".github/workflows/kit.yml"}
+OWN = {"tool": "tool", "try.sh": "try.sh", "parity.py": "parity.py", "AGENTS.md": "AGENTS.md", "CLAUDE.md": "CLAUDE.md", "README.md": "README.md", "kit.yml": ".github/workflows/kit.yml"}
+OWN["lending/worker.py"] = "worker.py"
+OWN["lending/ranked.py"] = "ranked.py"
+OWN["lending/ranked.yml"] = ".github/workflows/ranked.yml"
 NEVER = {
     "a key": r"\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w+|AKIA[0-9A-Z]{16})|-----BEGIN [A-Z ]*PRIVATE KEY",
     "a path of this machine": r"/(home|Users)/(?!someone\b)\w|/tmp/[c]laude",
@@ -55,6 +60,11 @@ def game(tree, words):
         raise ValueError("not packed, " + "; ".join(wrong[:20]))
     (GAME / "game.tar.xz").write_bytes(out.getvalue())
     (GAME / "engine.txt").write_text(f"{hashlib.sha256(out.getvalue()).hexdigest()[:16]}\n{words}\n")
+    # A kit can also be packed for practice on a different revision. Never offer its games for ranking.
+    revision = store.read(store.ENGINE / "engine.json", {}).get("commit")
+    if revision and all(engine.git("rev-parse", f"{tree}:{path}") == engine.git("rev-parse", f"{revision}:{path}")
+                        for path in ("crates", "Cargo.toml", "Cargo.lock", "ai/league/games.py")):
+        store.write(GAME / "matched.json", [(GAME / "engine.txt").read_text().split()[0], revision])
     return f"{len(out.getvalue()) >> 10} KB, {words}"
 
 
@@ -65,6 +75,7 @@ def frame(folder):
     for name, place in OWN.items():
         (folder / place).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(HERE / name, folder / place)
+    (folder / "KINGDOMS.md").write_text(KINGDOMS)
     source = store.ENGINE / "src"
     licence = source / "LICENSE"
     shutil.copy(licence if licence.exists() else engine.REPOSITORY / "LICENSE", folder / "LICENSE")
@@ -104,8 +115,10 @@ def shown(league):
     """What the kit tells of the league, as it is now: the league goes on while the files are written."""
     living = {*league.living(), "reference"}
     return {
-        "cards": [{**c} for c in league.cards.values() if c["id"] not in BUILT_IN and c["state"] not in ("new", "building", "failed")],
+        "cards": [{**c, "large_games": league.counts.get(c["id"], {}).get("games", 0)} for c in league.cards.values() if c["id"] not in BUILT_IN and c["state"] not in ("new", "building", "failed")],
         "living": living,
+        "upcoming": plan.upcoming(league),
+        "ranked": plan.upcoming(league, ranked=True),
         "rated": [{"id": n, "name": league.cards[n]["name"], "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
         "games": [*league.games],
     }
@@ -118,10 +131,12 @@ def ais(there, folder):
         home = folder / "ais" / card["id"]
         shutil.copytree(store.CANDIDATES / card["id"] / "src", home / "src")
         author = {key: card["author"].get(key, "") for key in ("model", "effort", "by")}
-        store.write(home / "candidate.json", {**{key: card.get(key) for key in SHOWN}, "author": author})
+        store.write(home / "candidate.json", {**{key: card.get(key) for key in SHOWN}, "author": author, "large_games": card.get("large_games", 0)})
         if wrong := found(home):
             out[card["id"]] = wrong
             shutil.rmtree(home)
+    plan.publish(folder, there.get("upcoming", {}), set(out))
+    plan.publish(folder, there.get("ranked", {}), set(out), "ranked.json")
     living = there["living"] - set(out)
     store.write(folder / "ranking.json", sorted((row for row in there["rated"] if row["id"] in living), key=lambda row: -row["rating"]))
     lost = {}
@@ -166,7 +181,7 @@ def api(method, path, body=None):
     return json.loads(done.stdout)
 
 
-def publish(folder, branch="main"):
+def publish(folder, branch="main", dispatch=False):
     folder = Path(folder)
     if wrong := found(folder):
         raise ValueError("not published, " + "; ".join(wrong[:20]))
@@ -194,7 +209,13 @@ def publish(folder, branch="main"):
         api("PATCH", "git/refs/heads/main", {"sha": commit, "force": False})
     else:
         api("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
-    return f"{REPOSITORY} is at {commit}: {len(tree)} files, {new} of them new"
+    said = f"{REPOSITORY} is at {commit}: {len(tree)} files, {new} of them new"
+    if dispatch and branch == "main":
+        try:
+            said += ". " + hosted.dispatch(folder, commit)
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+            said += f". Playing locally: {error}"
+    return said
 
 
 def refresh(there):
@@ -202,7 +223,8 @@ def refresh(there):
     folder = store.RUN / "kit"
     shutil.rmtree(folder, ignore_errors=True)
     left_out = make(folder, there)
-    said = publish(folder)
+    plan.remember(folder)
+    said = publish(folder, dispatch=True)
     shutil.rmtree(folder)
     return f"{said}. {left_out}" if left_out else said
 

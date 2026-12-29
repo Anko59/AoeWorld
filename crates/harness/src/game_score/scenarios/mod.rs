@@ -37,8 +37,6 @@ pub(super) struct Span {
 #[derive(Debug)]
 pub(super) struct Scenario {
     pub id: &'static str,
-    /// One line, in plain words, for the report.
-    pub what: &'static str,
     pub start: Start,
     /// Ticks played, warm-up included.
     pub ticks: u64,
@@ -48,11 +46,6 @@ pub(super) struct Scenario {
     pub hash_every: u64,
     /// Take the census every this many ticks.
     pub sample_every: u64,
-    /// A worker count the scenario must be played at because it is not the
-    /// same game at every count; `None` when it is.
-    pub fixed_workers: Option<usize>,
-    /// What a reader of the report should know and the table cannot say.
-    pub note: &'static str,
 }
 
 /// One fresh 100-seat game, played the way a server plays it, for sixteen game
@@ -60,7 +53,6 @@ pub(super) struct Scenario {
 /// 1,000 to 3,000) and the middle game 13:20 to 16:40 (ticks 8,000 to 10,000).
 pub(super) const NATURAL: Scenario = Scenario {
     id: "natural",
-    what: "one fresh game, every seat played by the Rust AI",
     start: Start::Fresh,
     ticks: 10_000,
     spans: &[
@@ -77,8 +69,6 @@ pub(super) const NATURAL: Scenario = Scenario {
     ],
     hash_every: 10,
     sample_every: 50,
-    fixed_workers: None,
-    note: "",
 };
 
 /// The owner's late game seeded on every village (about 9,600 units at the
@@ -88,7 +78,6 @@ pub(super) const NATURAL: Scenario = Scenario {
 /// working and the armies meet in the second minute, which is the window.
 pub(super) const LATE: Scenario = Scenario {
     id: "late",
-    what: "the late-game recipe on every village, every seat played by the Rust AI",
     start: Start::LateGame { percent: 100 },
     ticks: 1_200,
     spans: &[Span {
@@ -98,8 +87,6 @@ pub(super) const LATE: Scenario = Scenario {
     }],
     hash_every: 10,
     sample_every: 50,
-    fixed_workers: None,
-    note: "",
 };
 
 /// An army of Militia crosses the real choke of `anatolia::CHOKE`, ordered to the far side as one
@@ -107,7 +94,6 @@ pub(super) const LATE: Scenario = Scenario {
 /// run: the army has crossed and arrived long before its end (about 1,100 ticks, measured).
 pub(super) const MARCH: Scenario = Scenario {
     id: "march",
-    what: "an army crosses a real choke of the map (a ford), nothing else going on",
     start: Start::Staged(&anatolia::MARCH),
     ticks: 2_400,
     spans: &[Span {
@@ -117,15 +103,12 @@ pub(super) const MARCH: Scenario = Scenario {
     }],
     hash_every: 10,
     sample_every: 50,
-    fixed_workers: None,
-    note: "",
 };
 
 /// Two mixed armies ordered across the same choke from opposite sides, attack-moving: they meet in
 /// the neck. The window is the whole run, seven and a half game minutes.
 pub(super) const BATTLE: Scenario = Scenario {
     id: "battle",
-    what: "two armies meet in a real choke of the map, nothing else going on",
     start: Start::Staged(&anatolia::BATTLE),
     ticks: 4_500,
     spans: &[Span {
@@ -135,8 +118,6 @@ pub(super) const BATTLE: Scenario = Scenario {
     }],
     hash_every: 10,
     sample_every: 50,
-    fixed_workers: None,
-    note: "",
 };
 
 /// Ticks a stage plays before it is measured, and ticks measured: `settle` and `measure` of
@@ -150,35 +131,20 @@ const MEASURED: &[Span] = &[Span {
 }];
 
 /// A match played from the stage `stage` of the nightly benchmark game, on that game's map.
-const fn from_stage(id: &'static str, stage: &'static str, what: &'static str) -> Scenario {
+const fn from_stage(id: &'static str, stage: &'static str) -> Scenario {
     Scenario {
         id,
-        what,
         start: Start::Stage(stage),
         ticks: STAGE_SETTLE + STAGE_MEASURE,
         spans: MEASURED,
         hash_every: 10,
         sample_every: 50,
-        fixed_workers: None,
-        note: "The AIs start again from what the stage list gives each seat: the window opens after two game minutes of settling.",
     }
 }
 
-pub(super) const STAGE_EARLY: Scenario = from_stage(
-    "stage-early",
-    "early",
-    "the nightly game at its early stage (tick 18,000), every seat played by the Rust AI",
-);
-pub(super) const STAGE_MIDDLE: Scenario = from_stage(
-    "stage-middle",
-    "middle",
-    "the nightly game at its middle stage (tick 72,000), every seat played by the Rust AI",
-);
-pub(super) const STAGE_LATE: Scenario = from_stage(
-    "stage-late",
-    "late",
-    "the nightly game at its late stage (tick 216,000), every seat played by the Rust AI",
-);
+pub(super) const STAGE_EARLY: Scenario = from_stage("stage-early", "early");
+pub(super) const STAGE_MIDDLE: Scenario = from_stage("stage-middle", "middle");
+pub(super) const STAGE_LATE: Scenario = from_stage("stage-late", "late");
 
 /// Every scenario, in the order of the report.
 pub(super) const ALL: [&Scenario; 7] = [
@@ -202,17 +168,21 @@ pub(super) fn find(id: &str) -> Result<&'static Scenario, String> {
 }
 
 /// The scenarios `make game-score` plays when none is named, on the map `map_hash`: every one that
-/// is a scenario of that map (the staged ones are scenarios of one map each). The stage scenarios
-/// are played only by name: they need the nightly game's lists.
-pub(super) fn pull_request_set(map_hash: &str) -> Vec<&'static Scenario> {
+/// is a scenario of that map (the staged ones are scenarios of one map each) and not `by_name`.
+pub(super) fn calibration_set(map_hash: &str) -> Vec<&'static Scenario> {
     ALL.iter()
         .copied()
-        .filter(|scenario| !matches!(scenario.start, Start::Stage(_)))
+        .filter(|scenario| !scenario.by_name())
         .filter(|scenario| scenario.applies_to(map_hash).is_ok())
         .collect()
 }
 
 impl Scenario {
+    /// Whether it is played only when named: the stages need the nightly game's lists.
+    pub fn by_name(&self) -> bool {
+        matches!(self.start, Start::Stage(_))
+    }
+
     /// The windows of a run of `ticks` ticks: those of the scenario that fit,
     /// then the whole run (`whole`).
     pub fn spans_for(&self, ticks: u64) -> Vec<Span> {
@@ -231,7 +201,7 @@ impl Scenario {
     }
 
     /// The ticks a run of `ticks` ticks takes a census at: every
-    /// `sample_every`, every game minute (the series), both ends of every
+    /// `sample_every`, every game minute, both ends of every
     /// window, the start and the end.
     pub fn sample_ticks(&self, ticks: u64, sample_every: u64) -> BTreeSet<u64> {
         let every = sample_every.max(1);
@@ -257,7 +227,7 @@ impl Scenario {
     pub fn map(&self) -> Option<&'static str> {
         match self.start {
             Start::Staged(staging) => Some(staging.map),
-            Start::Fresh | Start::LateGame { .. } | Start::Stage(_) => None,
+            _ => None,
         }
     }
 
@@ -280,7 +250,7 @@ impl Scenario {
     pub fn seats(&self, requested: usize) -> usize {
         match self.start {
             Start::Staged(staging) => staging.seats(),
-            Start::Fresh | Start::LateGame { .. } | Start::Stage(_) => requested,
+            _ => requested,
         }
     }
 

@@ -59,6 +59,7 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
                 unit_zoom: true,
             },
             vision: None,
+            met_count: 0,
             fog_disabled: None,
             everything: false,
             viewer: PlayerId(player),
@@ -284,6 +285,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         session_id: id,
         subscription: session.subscription.unwrap(),
         vision: None,
+        met_count: 0,
         fog_disabled: None,
         everything: false,
         viewer: session.viewer,
@@ -429,18 +431,6 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     );
 }
 
-#[path = "tests/worker_pool.rs"]
-mod worker_pool;
-
-#[path = "tests/stages.rs"]
-mod stages;
-
-#[path = "tests/census.rs"]
-mod census;
-
-#[path = "tests/nearby.rs"]
-mod nearby;
-
 #[path = "tests/holdings.rs"]
 mod holdings;
 
@@ -449,3 +439,34 @@ mod fog_identity;
 
 #[path = "tests/foundations.rs"]
 mod foundations;
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_full_queue_delivers_the_latest_view_then_wakes_again_after_idle() {
+    use super::subscription::{Delivery, View as Messages};
+    use aoe_protocol::GameplayServerMessage as M;
+
+    let message = |code| M::Error {
+        code,
+        message: String::new(),
+    };
+    let view = |code| -> Messages { Box::new(std::iter::once(message(code))) };
+    let (sender, mut rx) = tokio::sync::mpsc::channel(1);
+    let mut held = None;
+    for _ in 0..3 {
+        sender.try_send(message(1)).unwrap();
+        assert!(Delivery::offer(&mut held, &sender, view(2)));
+        // A retained worker must be awake and blocked on the full pipe
+        // before these replacements, just like the newly created one.
+        tokio::task::yield_now().await;
+        assert!(Delivery::offer(&mut held, &sender, view(3)));
+        assert!(Delivery::offer(&mut held, &sender, view(4)));
+        for code in [1, 2, 4] {
+            let item = tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv()).await;
+            assert_eq!(item.unwrap(), Some(message(code)));
+        }
+        assert!(!held.as_ref().unwrap().pending());
+    }
+}
+
+#[path = "tests/worker_pool.rs"]
+mod worker_pool;

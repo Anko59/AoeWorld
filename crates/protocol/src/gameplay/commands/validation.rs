@@ -1,6 +1,11 @@
 use super::*;
 
 pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error> {
+    if let ClientMessage::DealOrder { action, .. } = message
+        && !action.valid()
+    {
+        return Err(Error::InvalidEconomyState);
+    }
     if let ClientMessage::MatchChatOrder { body, .. } = message
         && !body.valid()
     {
@@ -60,6 +65,10 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
         ..
     }
     | ClientMessage::GarrisonSelectionOrder {
+        entity_ids: unit_ids,
+        ..
+    }
+    | ClientMessage::DropOffSelectionOrder {
         entity_ids: unit_ids,
         ..
     }

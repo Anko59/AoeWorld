@@ -16,17 +16,27 @@ export function scoreboard() {
   const body = document.getElementById('scoreboard-players');
   const grouping = document.getElementById('scoreboard-teams');
   let viewer, players = new Map(), renderedPlayers, points = [], last = '', sort = 0, sign = -1;
+  // Which AI plays each realm, asked anew each time the scoreboard opens: another match may have begun.
+  let playedBy = new Map(), question = 0;
   const number = new Intl.NumberFormat();
 
   function row(player, scores, toward, surrendered) {
     const line = document.createElement('tr');
     const name = player.id === viewer ? `${player.realm} (you)` : player.name;
-    const label = playerLabel('th', name, player.id, player.colour);
-    label.scope = 'row';
-    line.append(label);
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.append(playerLabel('span', name, player.id, player.colour));
+    const ai = playedBy.get(player.id);
+    if (ai) {
+      const small = document.createElement('small');
+      small.textContent = ai;
+      small.title = 'The AI that plays this realm';
+      heading.append(small);
+    }
+    line.append(heading);
     const stance = line.insertCell();
     stance.dataset.stance = player.stance;
-    stance.textContent = surrendered ? 'Surrendered' : player.id === viewer ? 'You' : stances[player.stance];
+    stance.textContent = surrendered ? 'Defeated' : player.id === viewer ? 'You' : stances[player.stance];
     if (!surrendered && player.id !== viewer && toward !== player.stance) {
       const incoming = document.createElement('small');
       incoming.textContent = `Toward you: ${stances[toward]}`;
@@ -34,6 +44,20 @@ export function scoreboard() {
     }
     for (const score of scores) line.insertCell().textContent = number.format(score);
     return line;
+  }
+
+  async function askPlayers() {
+    const mine = ++question;
+    try {
+      const response = await fetch('/skirmish/players');
+      if (!response.ok) throw new Error('The AI players are not known');
+      const seats = await response.json();
+      if (question !== mine) return;
+      playedBy = new Map(seats.map(seat => [seat.player, seat.ai]));
+      render();
+    } catch {
+      // Without the answer the realms stand there without their AIs until the next opening.
+    }
   }
 
   function render() {
@@ -85,13 +109,19 @@ export function scoreboard() {
     render();
   });
   grouping.addEventListener('change', render);
-  panel.addEventListener('toggle', render);
+  panel.addEventListener('toggle', () => {
+    if (panel.open) askPlayers();
+    render();
+  });
 
   return {
     setPlayers(local, seats) {
       viewer = local;
       players = seats;
-      if (!players.size) panel.open = false;
+      if (players.size) return;
+      panel.open = false;
+      playedBy = new Map();
+      question++;
     },
     update(values) {
       const key = values.join(',');

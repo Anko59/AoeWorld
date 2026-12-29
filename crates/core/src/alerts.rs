@@ -1,9 +1,11 @@
-//! Hierarchy alerts: typed events about a manager, a town or an order, each with a place to
+//! Hierarchy alerts: typed events about a manager, a town, a trader or an order, each with a place to
 //! jump to. They are derived from simulation events, sent to the owning player only and never
 //! read back by the simulation, so they cannot change a replay.
 use crate::{EntityId, Tick, TileCoord};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
+
+pub(crate) mod governor;
 
 /// Alerts one player keeps: the newest, oldest dropped first.
 pub const MAX_HIERARCHY_ALERTS: usize = 32;
@@ -32,14 +34,30 @@ pub enum AlertKind {
     OrderDone,
     /// An order could not be carried out; the text says why.
     OrderRefused,
+    SeatCaptured,
+    KingKilled,
+    KingdomTaken,
+    /// A Trade Cart or Cog has no Market or Dock of a friend to trade with.
+    TraderWaits,
+    /// A manager's own work has waited for a while; the text says for what.
+    ManagerWaits,
+    /// A Ranger saw a force setting out towards home.
+    ArmyApproaching,
 }
 
 impl AlertKind {
     pub const fn urgency(self) -> AlertUrgency {
         match self {
-            Self::ManagerAttacked | Self::ManagerKilled | Self::TownLost => AlertUrgency::Urgent,
-            Self::ProvinceUngoverned => AlertUrgency::Important,
-            Self::OrderDone | Self::OrderRefused => AlertUrgency::Report,
+            Self::ManagerAttacked
+            | Self::ManagerKilled
+            | Self::TownLost
+            | Self::SeatCaptured
+            | Self::KingKilled
+            | Self::KingdomTaken => AlertUrgency::Urgent,
+            Self::ProvinceUngoverned | Self::ArmyApproaching => AlertUrgency::Important,
+            Self::OrderDone | Self::OrderRefused | Self::TraderWaits | Self::ManagerWaits => {
+                AlertUrgency::Report
+            }
         }
     }
 }
@@ -59,11 +77,13 @@ pub enum AlertRole {
     Spymaster,
     HighChaplain,
     MasterOfCoin,
+    Steward,
 }
 
 impl AlertRole {
     pub const fn title(self) -> &'static str {
         match self {
+            Self::Steward => "Steward",
             Self::General => "General",
             Self::Captain => "Captain",
             Self::Governor => "Governor",
@@ -89,6 +109,7 @@ impl AlertRole {
     pub const fn retrained_at(self) -> &'static str {
         match self {
             Self::General | Self::Governor | Self::Vassal => "a Castle",
+            Self::Steward => "a Town Center",
             Self::Captain => "a Dock",
             Self::Abbot => "a Monastery",
             Self::Ranger => "a Stable",

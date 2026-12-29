@@ -64,6 +64,3 @@ impl PatchCatalog {
         tree(&self.blocks) + vector(&self.patches)
     }
 }
-
-#[cfg(test)]
-mod tests;

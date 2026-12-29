@@ -23,30 +23,6 @@ pub(super) fn persist_synthetic_atlas(directory: &std::path::Path, package: &Map
     .expect("write fixture atlas");
 }
 
-#[test]
-fn paris_failure_diagnostic_matches_the_verified_reference_package_center() {
-    let paris = aoe_map::MapRequest {
-        center_longitude_e7: 20_000_000,
-        ..aoe_map::MapRequest::default()
-    };
-    let package = aoe_map::MapPackage::new(9, paris, Vec::new()).expect("Paris package");
-    assert!(is_paris_diagnostic_reference(&package));
-
-    let default_request = aoe_map::MapRequest::default();
-    let different_center =
-        aoe_map::MapPackage::new(9, default_request, Vec::new()).expect("other package");
-    assert!(!is_paris_diagnostic_reference(&different_center));
-}
-
-#[test]
-fn resource_search_is_a_fixed_bounded_center_window() {
-    assert_eq!(MAX_RESOURCE_SCAN_SIDE, 64);
-    let center = (50_000 - 1) / 2;
-    let half = MAX_RESOURCE_SCAN_SIDE / 2;
-    assert_eq!((center - half, center + half), (24_967, 25_031));
-    assert_eq!((2 * half) * (2 * half), 4_096);
-}
-
 #[tokio::test]
 async fn qualification_rejects_unbounded_tick_requests_before_source_access() {
     for max_ticks in [0, MAX_ROUTE_TICKS + 1] {

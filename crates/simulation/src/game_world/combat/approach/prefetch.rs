@@ -101,14 +101,23 @@ impl GameWorld {
         } else {
             1
         };
+        let closed = world.closed_approaches(&picked);
+        if !closed.is_empty() {
+            self.combat.region_answers = Some(Default::default());
+        }
+        let world = &*self;
         let mut chunks = picked.chunks_mut(width).collect::<Vec<_>>();
         crate::game_world::parallel::par_each_mut(&mut chunks, |chunk| {
             let mut batch = (width > 1).then(super::batch::Blocked::default);
             for (id, goal, result) in chunk.iter_mut() {
                 let mut crowd = None;
-                if let Ok(mut search) =
-                    world.attack_search_core(*id, goal, &mut crowd, batch.as_mut())
-                {
+                if let Ok(mut search) = world.search_with_proof(
+                    *id,
+                    goal,
+                    &mut crowd,
+                    batch.as_mut(),
+                    closed.contains(id),
+                ) {
                     if search.free_spot
                         && let Some(taken) = search.destination
                     {
@@ -130,6 +139,7 @@ impl GameWorld {
                 }
             }
         });
+        self.combat.region_answers = None;
         for (id, goal, result) in picked {
             if let Some((search, crowd, route)) = result {
                 if let Some(route) = route {

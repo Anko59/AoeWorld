@@ -1,5 +1,4 @@
-//! The build order: which stage the game is in and what it asks for next
-//! (`ai/aoe_ai/play/buildorder.py`).
+//! The build order: which stage the game is in and what it asks for next.
 //!
 //! Dark Age: boom (villagers without pause, a Lumber Camp and a Mill), Loom,
 //! then at about twenty villagers save 500 food and click Feudal Age. Feudal
@@ -220,23 +219,6 @@ fn barracks_placed(ctx: &Context<'_>) -> bool {
 pub fn unpaid_age_up_barracks(ctx: &Context<'_>) -> bool {
     ((ctx.feudal() && !ctx.castle()) || researching_age(ctx, Tech::FeudalAge))
         && !barracks_placed(ctx)
-}
-
-/// Food expansion must leave wood for houses and the first Barracks.
-///
-/// Start saving when the villagers are ready to advance, even if food is still
-/// accumulating. A foundation or pending order has already been paid. Free
-/// food and existing farms can keep feeding us while wood accumulates.
-pub fn farm_wood_reserve(ctx: &Context<'_>) -> u32 {
-    let advancing = ctx.feudal()
-        || ctx.villagers.len() >= ctx.config.feudal_villagers as usize
-        || researching_age(ctx, Tech::FeudalAge);
-    let barracks = if advancing && !barracks_placed(ctx) {
-        ctx.building_price(BuildingKind::Barracks)[1]
-    } else {
-        0
-    };
-    ctx.config.wood_reserve + barracks
 }
 
 pub fn imperial_prerequisite_wood(ctx: &Context<'_>) -> u32 {

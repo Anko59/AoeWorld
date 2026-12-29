@@ -48,6 +48,7 @@ mod trade;
 pub(crate) use trade::leg_gold;
 pub(crate) mod placement;
 mod scouting;
+pub use scouting::ScoutWork;
 mod start_site;
 mod starting_kit;
 #[path = "economy/state/mod.rs"]
@@ -71,15 +72,14 @@ mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
 mod general;
-mod ranger;
+pub(crate) mod ranger;
 pub(crate) mod spies;
 mod steward;
 pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
 pub use ranger::{RangerGoal, RangerOrder, RangerStatus};
-pub(crate) use steward::ERRANDS;
-#[cfg(test)]
-pub(in crate::game_world) use steward::farming::FarmSite;
+
+pub(crate) use steward::{ERRANDS, ORDER_REFUSALS};
 pub use steward::{
     STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, StewardRules, StewardSettings,
     StewardStatus, StewardWait, StewardWork,
@@ -243,8 +243,13 @@ pub const VILLAGE_RULES: VillageRules = VillageRules {
 pub enum EconomyError {
     #[error("diplomacy requires two different players in this match")]
     InvalidDiplomaticSeat,
+    #[error("you have not met that realm yet")]
+    UnmetRealm,
     #[error("end the war before offering an alliance")]
     DiplomacyAtWar,
+    /// A truce runs: it cannot be broken.
+    #[error("a truce runs between these realms")]
+    DiplomacyTruce,
     #[error("the tribute amount is outside its allowed range")]
     InvalidTributeAmount,
     #[error("this Town Center already has a Steward or one in training")]
@@ -335,7 +340,7 @@ pub(crate) struct GatherTask {
     woodlot: bool,
     node: u64,
     /// Set for a farmer: the farm building worked instead of a map node.
-    farm: Option<EntityId>,
+    pub(in crate::game_world) farm: Option<EntityId>,
     /// Set for a wildlife carcass rather than a map node or farm.
     pub(crate) animal: Option<EntityId>,
     /// Retain the food profession even after an exhausted carcass is removed.
@@ -354,6 +359,8 @@ pub(crate) struct GatherTask {
     crowded: bool,
     credits: u64,
     dropoff: Option<EntityId>,
+    /// The building its owner clicked to bring this load to. Any near one serves without it.
+    ordered_dropoff: Option<EntityId>,
     return_target: Option<TileCoord>,
     failed_dropoffs: BTreeSet<TileCoord>,
     retry_tick: u64,

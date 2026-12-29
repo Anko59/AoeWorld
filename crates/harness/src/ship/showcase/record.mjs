@@ -209,6 +209,7 @@ const WEBGPU_ARGS = [
   "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--enable-unsafe-webgpu",
   "--ignore-gpu-blocklist", "--enable-gpu", "--enable-features=Vulkan",
   "--use-vulkan=swiftshader", "--use-webgpu-adapter=swiftshader", "--disable-vulkan-surface",
+  "--run-all-compositor-stages-before-draw",
 ];
 const browser = await chromium.launch(plan.renderer === "webgpu" ? { args: WEBGPU_ARGS } : {});
 const context = await browser.newContext({

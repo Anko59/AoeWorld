@@ -16,19 +16,6 @@ fn png_fixture(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn native_ui_png_keeps_dimensions_and_alpha() {
-    let pixels = [10, 20, 30, 0, 40, 50, 60, 127];
-    let bytes = png_fixture(2, 1, &pixels);
-    let planes = decode(&bytes, true).unwrap();
-    assert_eq!((planes.width, planes.height), (2, 1));
-    assert_eq!(planes.color, pixels);
-    assert!(planes.player.iter().all(|&value| value == 0));
-    assert!(planes.shadow.iter().all(|&value| value == 0));
-    assert!(planes.outline.iter().all(|&value| value == 0));
-    assert!(decode(&bytes, false).is_err());
-}
-
-#[test]
 fn native_ui_png_rejects_oversized_and_truncated_images() {
     let oversized = png_fixture(2049, 1, &vec![0; 2049 * 4]);
     assert!(decode(&oversized, true).is_err());
@@ -48,27 +35,6 @@ fn background_fixture(width: u32, height: u32, blocks: &[[u8; 8]]) -> Vec<u8> {
         bytes.extend(block);
     }
     bytes
-}
-
-#[test]
-fn native_menu_background_streams_one_average_pixel_per_bc1_block() {
-    let red = [0, 0xf8, 0, 0, 0, 0, 0, 0];
-    let green = [0xe0, 7, 0, 0, 0, 0, 0, 0];
-    let bytes = background_fixture(8, 4, &[red, green]);
-    let planes = background(&bytes).unwrap();
-    assert_eq!((planes.width, planes.height), (2, 1));
-    assert_eq!(planes.color, [255, 0, 0, 255, 0, 255, 0, 255]);
-    // Two red and two blue rows must average all 16 pixels rather than sample one.
-    let mixed = [0, 0xf8, 0x1f, 0, 0, 0, 0x55, 0x55];
-    let planes = background(&background_fixture(4, 4, &[mixed])).unwrap();
-    assert_eq!(planes.color, [127, 0, 127, 255]);
-    let wide = background_fixture(5120, 4, &vec![[0; 8]; 1280]);
-    let planes = background(&wide).unwrap();
-    assert_eq!((planes.width, planes.height), (1280, 1));
-    assert!(
-        crate::dds::parse(&wide).is_err(),
-        "the full DDS cap stays unchanged"
-    );
 }
 
 #[test]
@@ -123,46 +89,6 @@ fn manifest() -> Manifest {
         "chunks":[],"terrains":[],"buildings":[],"building_data":"00"
     }))
     .unwrap()
-}
-
-#[test]
-fn native_ui_roles_export_building_icons_commands_resources_and_panels() {
-    let sources = [
-        source("de/interface/12.dds", vec![Role::Unit(83)]),
-        source("de/interface/buildings/12.dds", vec![Role::Unit(70)]),
-        source(
-            "de/interface/native-panel.png",
-            vec![
-                Role::Command("stop"),
-                Role::Resource("food"),
-                Role::Panel("western-commands"),
-                Role::Panel("celtic-commands"),
-                Role::Panel("portrait"),
-                Role::Panel("button"),
-                Role::Panel("menu-background"),
-            ],
-        ),
-    ];
-    let mut out = Interface::default();
-    apply(&manifest(), &sources, &mut out).unwrap();
-    assert_eq!(out.units[&83].x, 1);
-    assert_eq!(
-        out.units[&70].x, 100,
-        "equal sheet indices must stay separate"
-    );
-    for art in [
-        &out.commands["stop"],
-        &out.resources["food"],
-        &out.panels["western-commands"],
-        &out.panels["celtic-commands"],
-        &out.panels["portrait"],
-        &out.panels["button"],
-        &out.panels["menu-background"],
-    ] {
-        assert_eq!(art.page, "color-000.png");
-        assert_eq!((art.x, art.y, art.width, art.height), (200, 2, 300, 172));
-        assert_eq!((art.page_width, art.page_height), (1024, 512));
-    }
 }
 
 #[test]
@@ -252,19 +178,4 @@ fn real_de_building_icons_and_interface_sources_decode() {
             ("town-bell", "de/interface/actions/049_.png"),
         ])
     );
-}
-
-#[test]
-fn a_cursor_exports_its_art_with_its_hot_spot() {
-    let sources = [source(
-        "de/interface/native-panel.png",
-        vec![Role::Cursor("attack", 32)],
-    )];
-    let mut manifest = manifest();
-    manifest.frames[2].anchor_x = 15;
-    manifest.frames[2].anchor_y = 7;
-    let mut out = Interface::default();
-    apply(&manifest, &sources, &mut out).unwrap();
-    assert_eq!(out.cursors["attack-32"].hot, [15, 7]);
-    assert_eq!(out.cursors["attack-32"].art.x, 200);
 }

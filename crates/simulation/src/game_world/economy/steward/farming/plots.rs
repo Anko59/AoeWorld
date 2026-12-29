@@ -75,7 +75,7 @@ impl GameWorld {
                         }
                         let at = TileCoord::new(x + u, y + v);
                         // Trees and water refuse most tiles of a full town.
-                        if !self.tile_passable(at)
+                        if !self.cached_tile_passable(at)
                             || self.building_at_for(s.player, at).is_some()
                             || self.visibility(s.player, at) == crate::TileVisibility::Unexplored
                             || !self.field_clear(s.player, at)
@@ -145,7 +145,6 @@ impl GameWorld {
         if !rect.valid(self.config.width_tiles, self.config.height_tiles)
             || self.building_at_for(s.player, farm_centre(rect)).is_some()
             || !s.home.covers(rect, 0)
-            || !self.steward_site_walkable(worker, rect, s)
             || self.closes_street(s.player, kind, rect)
             || self.validate_explored_footprint(s.player, rect).is_err()
             || self
@@ -153,6 +152,10 @@ impl GameWorld {
                 .is_err()
         {
             return FarmSite::Never;
+        }
+        if !self.steward_can_walk(worker, rect, &s.home, &mut s.no_way) {
+            s.plot_out_of_reach = true;
+            return FarmSite::Later;
         }
         let occupied = self.plot_occupied(rect);
         if occupied
@@ -166,6 +169,7 @@ impl GameWorld {
             return FarmSite::Later;
         }
         let placed = self.issue_build(s.player, &[worker], kind, tile, false);
+        work.founded(&placed);
         budget.order(work, Errand::Build, placed.is_ok());
         if let Ok(id) = placed {
             if let Some(building) = self.building(id) {

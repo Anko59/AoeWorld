@@ -19,12 +19,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: bumps
-  cancel-in-progress: false
-
 jobs:
   bumps:
+    # Queue only jobs that run. Skipped PR runs must not replace a pending dev report.
+    concurrency:
+      group: bumps
+      cancel-in-progress: false
     # A run of ci.yml on dev (a push or the daily run), never a pull request's run.
     if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.event != 'pull_request') }}
     runs-on: ubuntu-24.04
@@ -38,9 +38,30 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: dev
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/docker-setup
       - run: make tools
       - run: make bump-sweep
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # Stage and client reports of a trusted dev push. A rerun of an unrelated failed
+      # job can reuse the same run's previous game-score attempt.
+      - id: scores
+        continue-on-error: true
+        if: >-
+          ${{ !cancelled() && github.event.workflow_run.event == 'push' &&
+              github.event.workflow_run.head_repository.full_name == github.repository &&
+              github.event.workflow_run.conclusion != 'cancelled' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: reports/game-stages
+          key: dev-scores-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+          restore-keys: dev-scores-${{ github.event.workflow_run.id }}-
+          fail-on-cache-miss: true
+      - if: ${{ !cancelled() && steps.scores.outcome == 'success' }}
+        continue-on-error: true
+        run: make perf-comment
         env:
           GH_TOKEN: ${{ github.token }}

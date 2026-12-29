@@ -1,7 +1,7 @@
 use super::{Phase, StartRequest, levels};
 use crate::{
     AppState,
-    gameplay_match::{MatchPaths, MatchRules, fresh_seed, hex, play_ai_seats, saves},
+    gameplay_match::{MatchPaths, MatchRules, fresh_seed, play_ai_seats, saves},
     maps,
 };
 use aoe_map::{EnvironmentPageProvider, MapPackage};
@@ -13,7 +13,7 @@ use std::{
     time::Instant,
 };
 
-/// Makes the match, swaps it in and starts the AI hosts.
+/// Makes the match, swaps it in and seats the AI players.
 pub(super) async fn prepare(
     state: &AppState,
     id: u64,
@@ -30,13 +30,13 @@ pub(super) async fn prepare(
         return Ok(());
     }
     let opponents = request.opponents;
+    let seed = fresh_seed();
     let list = state.skirmish.ai_levels;
     let (ai, lost_ai) = match &resume {
         Some(loaded) => levels::saved(list, &loaded.card.ai),
         None => {
             let names = request.levels.as_deref();
-            let runtime = state.ai_runtime;
-            let ai = levels::requested(list, names, opponents, false, runtime)?;
+            let ai = levels::requested(list, names, opponents, false, seed)?;
             (ai, None)
         }
     };
@@ -49,7 +49,6 @@ pub(super) async fn prepare(
     }
     let mut humans = vec![false; opponents + 1];
     humans[0] = true;
-    let seed = fresh_seed();
     tracing::info!(seed, "village layout seed");
     let started = Instant::now();
     let mut rules = MatchRules::default().with_seed(seed);
@@ -58,7 +57,7 @@ pub(super) async fn prepare(
         if let Some(catalog) = &state.skirmish.catalog {
             rules.civilisations = catalog.seats(request.civilisations.as_deref(), humans.len());
         }
-        let gazetteer = crate::gameplay_match::seats::cities::ensure_gazetteer(
+        let gazetteer = crate::gameplay_match::places::ensure_gazetteer(
             state.map_worker.clone(),
             state.geodata_cache_directory.clone(),
         );
@@ -87,17 +86,10 @@ pub(super) async fn prepare(
         restore_phases_us,
         "skirmish match created"
     );
-    service.choose_ai(&ai);
+    service.choose_ai(&ai).await;
     if !state.skirmish.advance(id, Phase::StartingAi) {
         return Ok(());
     }
-    let tokens: Vec<String> = service
-        .slot_infos()
-        .await
-        .into_iter()
-        .filter(|slot| !slot.human)
-        .map(|slot| hex(slot.token))
-        .collect();
     let world_id = service.world_id();
     let previous = {
         let mut gameplay = state.gameplay.write().await;
@@ -113,15 +105,7 @@ pub(super) async fn prepare(
     };
     previous.retire(world_id).await;
     state.generation.fetch_add(1, Ordering::SeqCst);
-    let rust = play_ai_seats(state, state.ai_runtime).await > 0;
-    let launch = state.skirmish.launch.as_ref();
-    if let Some(launch) = launch.filter(|_| opponents > 0 && !rust) {
-        let fleet = launch.spawn(world_id, &tokens)?;
-        let mut inner = state.skirmish.lock();
-        if inner.status.id == id && inner.status.phase.active() {
-            inner.fleet = Some(fleet);
-        }
-    }
+    play_ai_seats(state).await;
     state.skirmish.advance(id, Phase::ConnectingAi);
     Ok(())
 }

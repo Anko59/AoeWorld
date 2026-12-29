@@ -1,9 +1,6 @@
 //! The men of an army order as they leave the building: their General and their
 //! place around the point where the army gathers.
-use super::super::super::{
-    general::{GeneralState, distance},
-    placement::position,
-};
+use super::super::super::{general::GeneralState, placement::position};
 use super::ArmyOrder;
 use crate::{GameWorld, UnitKind};
 use aoe_core::{ArmyLine, EntityId, PlayerId, TileCoord, WorldPosition};
@@ -57,35 +54,85 @@ impl GameWorld {
         if marches {
             self.lead_army_soldier(&mut order, unit);
             let destination = self.army_slot(&mut order, unit);
-            let _ = self.issue_move(unit, destination);
+            if self.issue_move(unit, destination).is_ok()
+                && let Some(start) = order.issued
+            {
+                self.economy
+                    .army_marches
+                    .insert(unit, (start, destination.tile_floor()));
+            }
         }
         let done = |line: &ArmyLine| line.trained >= line.wanted;
-        if !order.lines.iter().all(done) {
+        if order.lines.iter().all(done) {
+            self.economy.armies_by_player.remove(&(order.player, id));
+        } else {
             self.economy.army_orders.open.insert(id, order);
         }
         marches
     }
 
-    /// The next free tile around the place of the army.
+    /// Sample only the men walking to their own slots. A cancelled march,
+    /// death or diversion does not count as an arrival.
+    pub(super) fn observe_army_arrivals(&mut self) {
+        let mut gathering = std::mem::take(&mut self.economy.army_marches);
+        gathering.retain(|&id, &mut (start, slot)| {
+            let Some(unit) = self.unit(id).filter(|unit| unit.hp > 0) else {
+                return false;
+            };
+            if unit.moving || unit.planning {
+                return true;
+            }
+            let tile = unit.position.tile_floor();
+            if tile.x.abs_diff(slot.x).max(tile.y.abs_diff(slot.y)) <= 1 {
+                self.route_metrics.army_arrivals += 1;
+                self.route_metrics.army_arrival_ticks += self.tick.0.saturating_sub(start);
+            }
+            false
+        });
+        self.economy.army_marches = gathering;
+    }
+
+    /// The flag may be on a building or a shoreline. Use the first open
+    /// gathering slot for this kind, including separate land and water slots.
+    /// The ring budget is the same one used when placing the men.
+    pub(in crate::game_world::economy::training) fn army_ground(
+        &self,
+        kind: UnitKind,
+        place: WorldPosition,
+    ) -> Option<TileCoord> {
+        let middle = place.tile_floor();
+        (0..256).find_map(|n| self.army_tile(kind, middle, n))
+    }
+
+    fn army_tile(&self, kind: UnitKind, middle: TileCoord, n: u32) -> Option<TileCoord> {
+        let [x, y] = ring(n);
+        let tile = TileCoord::new(middle.x.saturating_add(x), middle.y.saturating_add(y));
+        (!self.economy.blocked_tiles.contains(&tile)
+            && self.config.valid_map_position(position(tile).ok()?)
+            && self
+                .unit_tile_passable(kind, tile, &|| false)
+                .unwrap_or(false))
+        .then_some(tile)
+    }
+
     fn army_slot(&self, order: &mut ArmyOrder, unit: EntityId) -> WorldPosition {
-        let kind = self.unit(unit).map(|u| u.kind);
-        let middle = order.place.tile_floor();
+        let Some(u) = self.unit(unit) else {
+            return order.place;
+        };
+        let Some(ground) = self.army_ground(u.kind, order.place) else {
+            return u.position;
+        };
         for _ in 0..256 {
-            let [x, y] = ring(order.stood);
+            let at = order.stood;
             order.stood += 1;
-            let tile = TileCoord::new(middle.x.saturating_add(x), middle.y.saturating_add(y));
-            if !self.economy.blocked_tiles.contains(&tile)
-                && kind.is_some_and(|kind| {
-                    self.unit_tile_passable(kind, tile, &|| false)
-                        .unwrap_or(false)
-                })
+            if let Some(tile) = self.army_tile(u.kind, order.place.tile_floor(), at)
+                && self.army_can_walk(order.player, u.kind, ground, tile)
                 && let Ok(at) = position(tile)
-                && self.config.valid_map_position(at)
             {
                 return at;
             }
         }
-        order.place
+        position(ground).unwrap_or(u.position)
     }
 
     /// Puts the man under a General of this army. When theirs are full, the
@@ -132,30 +179,28 @@ impl GameWorld {
                     .any(|other| other.generals.contains(id))
                 && self.vassal_controller(**id).is_none()
         });
+        let Some(goal) = self.army_ground(UnitKind::General, order.place) else {
+            return;
+        };
         let nearest = free
             .filter_map(|(&id, _)| self.unit(id))
             .filter(|g| g.player == u.player && g.hp > 0)
-            .min_by_key(|g| (distance(g.position, order.place), g.id));
-        let Some(general) = nearest.map(|g| g.id) else {
-            return;
-        };
+            .filter(|g| self.army_can_walk(g.player, g.kind, g.position.tile_floor(), goal))
+            .filter_map(|g| {
+                let length =
+                    self.army_walk_length(g.player, g.kind, g.position.tile_floor(), goal)?;
+                Some((length, g.id))
+            })
+            .min();
+        let Some((_, general)) = nearest else { return };
         self.claim_general_unit(general, u);
         if self.economy.generals.controlled.contains_key(&unit) {
-            let _ = self.issue_general_move(order.player, general, order.place);
+            let _ = self.issue_general_move(
+                order.player,
+                general,
+                position(goal).unwrap_or(order.place),
+            );
             order.generals.push(general);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ring;
-
-    #[test]
-    fn the_places_of_an_army_fill_square_after_square() {
-        let places: std::collections::BTreeSet<_> = (0..49).map(ring).collect();
-        assert_eq!(places.len(), 49, "nobody shares a place");
-        assert!(places.iter().all(|[x, y]| x.abs() <= 3 && y.abs() <= 3));
-        assert!((0..9).map(ring).all(|[x, y]| x.abs() <= 1 && y.abs() <= 1));
     }
 }

@@ -1,14 +1,12 @@
 # The site
 
-Owner, 2026-12-08: a public site on GitHub Pages that shows everything CI
-tracks, always up ([#1544](https://github.com/Anko59/AoeWorld/issues/1544)).
+GitHub Pages publishes CI results ([#1544](https://github.com/Anko59/AoeWorld/issues/1544)).
 It is served at `anko59.github.io/AoeWorld`. Maps and stage lists stay
 private: they are never part of it.
 
 ```sh
 make site                                         # pages of .cache/site-data into reports/site
 make site SITE_DATA=<dir> SITE_OUT=<dir>          # another history or output
-make site-backfill SITE_FROM=<dir>                # add the first metrics page's files to the history
 ```
 
 The logic is the `site` module of `aoe-harness`; one style
@@ -24,7 +22,7 @@ nothing from another place (but the AI tournament's and the first one, which rea
 | Cost by part | instructions per tick by part of the tick, from the daily run, per stage |
 | Browser | the client bundle and the browser counters on `dev` |
 | CI health | how pushes to `dev` ended, minutes per run and per job |
-| Delivery | pull requests merged per day, hours from opening to merge, by lane, review grades, rounds and reships |
+| Delivery | pull requests merged per day, hours from opening to merge, by review tier, review grades, rounds and reships |
 | What changed | every merged pull request with its why, its what and its videos ([below](#what-changed)) |
 | Unseen land | what simplified play of land nobody looks at costs ([below](#unseen-land)); written and linked from the first measurement on |
 | AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
@@ -43,6 +41,14 @@ of the tournament that has a still and the strongest AI with its arms into it,
 from the tournament's results. The strongest is the first in the order of the
 tournament's page. No film loads before it is played, and without results both
 are left out.
+
+## Latest measurements
+
+Early, Middle and Late show the latest game size and deliveries. Cost compares
+the five largest parts of a tick at each stage. Browser shows the latest test
+scene readings. Work compares push results and merged pull requests. The
+period and scale switches apply to the historical charts below these summaries.
+Open the tables for all parts, review tiers and contributors.
 
 ## Charts
 
@@ -65,6 +71,9 @@ place and pull request. The reader chooses a period, and on the stage pages:
 As measured, a line breaks where the map changes and where the units alive change
 by half or more from one game to the next (another size of the stage). The break
 carries the new place's name; the newest is always named, an older one where it fits.
+A line of instructions also breaks, on every scale, where the counted ticks are
+spread over another span (`cost.counted.over_ticks`: side by side until 27 December
+2026, over 210 since); the nightly replays show only nights counted like the newest.
 
 The change beside a number compares only the latest stretch between two such breaks:
 the middle of its last three games against the middle of its first three, with the
@@ -84,7 +93,7 @@ kept in time order. The tracked rows and the places are derived at build time
 from `gates/benchmark/rows.json` and `gates/benchmark/pool.json`.
 
 The history starts with the data behind the owner's first metrics page,
-collected from 3 December 2026 (`make site-backfill`).
+collected from 3 December 2026.
 
 ## The collector
 
@@ -103,24 +112,21 @@ token can write contents (to push `site-data`) and read the rest.
 | `ci_jobs` | the stored runs' jobs: median minutes per job and day on pushes | a day computed from runs with jobs replaces the backfill's row of that day |
 | `stage_rows` | the `game-score-*` artifacts (`entry.json`) of new runs on pushes | 30-day artifact retention; the later report of a commit wins |
 | `daily_counts` | the `game-stage-<stage>` artifacts (`outcome.json`) of new scheduled runs | 7-day retention |
-| `client_rows` | CI's performance comments edited since two days before the newest row | `dev`'s commit must be on `origin/dev` |
+| `client_rows` | the browser, WASM and pressure files of each finished dev push's `performance-report` | `dev`'s commit must be on `origin/dev` |
 | `pulls` | pull requests into `dev` merged since a day before the newest row; their merge commit's lines and trailers from `git`; the delivery line of their trusted review-marker comment | one comments call per new pull request |
 | `notes` | pull requests into any branch, changed since a day before the newest row: the part of the description for people, its attachments, and the files of the merge commit | all of them when nothing is stored |
 | `data/stills/` | the first 4 MB of each attached video without a still picture, newest first | no new batch after four minutes; the next run goes on |
 | `unseen` | the artifacts named `fidelity` (`fidelity.json`) of any workflow's run on `dev`, never of a pull request or a fork | created since a day before the newest row; a scenario that breaks a bound is said and left out |
 | `nights` | the nightly workflow's own comments on [#978](https://github.com/Anko59/AoeWorld/issues/978) with a hidden `late-game-night` line ([the frozen late games](scale/benchmark-stages.md#the-frozen-late-games)) | updated since two days before the newest row |
 
-An empty history is seeded once from the assets of the draft release
-`site-backfill` (the first metrics page's files); a published release of that
-name is refused, and without it the history starts from what GitHub still
-keeps. A failed read fails its source, which stores nothing, so the next
+An empty history starts with what GitHub still keeps. A failed read fails its source, which stores nothing, so the next
 collection reads it again; new runs are stored only once their artifacts were
 read. The other sources are still written, and the job then fails.
 
 ## What changed
 
 `changes.html` ([#2584](https://github.com/Anko59/AoeWorld/issues/2584)) is for a phone: newest first, by day, each
-entry with its title, Why, What and videos, a search and switches for videos and for changes in the game or in tools and tests.
+entry with its title, videos, What and a folded Why that opens on a search hit, a search and switches for videos and for changes in the game or in tools and tests.
 The code is `crates/harness/src/site/changes/`.
 
 - The page itself holds the newest 12 entries. The others are files of 100 entries (`changes/<n>.html`, counted from the
@@ -132,23 +138,28 @@ The code is `crates/harness/src/site/changes/`.
 - GitHub's store lets a request fail or hang now and then: a film is asked for again after an error or 5 seconds, twice.
 - Before play a video is a still picture of about 10 KB, made by the collector with the ffmpeg of `make ship-tools`. A
   video without one shows an empty frame; the next collection tries again.
-- A change is in the game when it touches the sources of a game crate, `web/` or `ai/aoe_ai/`; tests, documents and tools are not.
+- A change is in the game when it touches the sources of a game crate, `web/` or the historical player path `ai/aoe_ai/`; tests, documents and tools are not.
 - A push to `dev` starts the site build, so a merge does not wait for CI to end. Of several waiting runs only the newest stays.
 
 ## Unseen land
 
 What simplified play costs ([#2578](https://github.com/Anko59/AoeWorld/issues/2578)):
-each scenario is played many times watched and many times unwatched. The
-runner (`make fidelity`) measures and judges, the page only shows. Its file,
+each scenario is played many times watched and many times unwatched. The runner
+(`make fidelity`) measures the gap and tests it against chance. The overview
+shows unit counts by kind and links to the paired bars. The worst judged
+difference beyond chance sets the colour. Up to 10% of the watched value
+is amber and larger gaps are red, including departures from zero. Green
+means no detectable difference. Grey means too few runs. Arrows mark
+a better or worse verdict than the preceding measurement. Its file,
 `fidelity.json`:
 
 | Field | Holds |
 |---|---|
 | `schema`, `revision`, `when`, `tick_hz` | 1, the full commit, the UTC time, ticks per second |
-| `scenarios[]` | `id` (kept for good: letter and number of the issue, then the size, `f1-200`; its letter is its group on the page), `name`, `what` |
+| `scenarios[]` | `id` (kept for good: letter and number of the issue, then the size, `f1-200`; its letter gives the default group), `name`, `what`, optional `kind` (town, raid, march, battle, siege, relief, landing, fishing or whole) and `night` (UTC date of the source game) |
 | `.figures[]` | `id`, `label`, `unit` (`won` for 1 or 0), `main` for the one to three it is judged by (all when none is marked), `watched` and `unwatched` with `mean` and `spread` (between runs of the same start), `gap_percent` (`null` when the watched mean is 0), `real` (more than chance; `null` when played once) |
 | `.price` | per unit and tick, `watched` and `unwatched`: `instructions`, or `cpu_ns` where nothing was counted |
-| `.ends` | where everybody stands after one run: `from`, `size`, and `[x, y, side]` per man, `watched` and `unwatched` |
+| `.ends` | where everybody stands after one run: `from`, `size`, and `[x, y, side]` per man, `watched` and `unwatched`. Optional `ground` uses the same coarse grid in row order, one letter per cell (g grass, w water, f forest, r rock, s sand) |
 | `.runs[]` | every run: `watched`, `figures`, `ticks`, `unit_ticks` |
 
 Only what the page shows is kept. The men are counted in a grid of at most 24
@@ -181,10 +192,23 @@ minutes old.
 
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
+- A family's coat of arms follows from its place in the list, oldest first (`page/shields.js`): one of 8 colours, a light or dark
+  charge and one of 18 shapes. 36 families in a row differ without their colour, 288 in all. Colours repeat, so lines in charts end in
+  the arms, families that share a colour differ in dashes, and only the 8 strongest families are in colour.
 - A game with `purpose` `trial` is listed but counts in no figure worked out here, such as the results against others;
   the tournament's own rating weighs the duel of a new AI a little. `practice` games count like those of the league.
 - `regraded` in `status.json` is the time from which all ratings follow the rule that also counts what a fallen realm did
-  before (26 December 2026): the page says that older ratings do not compare, and marks the moment in the ratings over time.
+  before (26 December 2026).
+- At startup `dashboard.py` extracts the opening standings from `results-history-before-fitness.jsonl`
+  and the next two chapters from `kings/previous/results/history.jsonl`, split at the archived
+  regrade. Only time, AI id, games, rating and error for public contestants with games enter
+  `chapters.json`. The current Kings chapter uses `history.jsonl`. The publisher marks resets at
+  the first observation on each new scale, clears the family leaders and samples each chapter
+  separately. Ranking and family charts open on All, one timeline with labelled resets.
+  Each reset breaks the lines. The ranking colours each chapter’s first three AIs and names its leader.
+  Choose a chapter to see only those games. Individual AI
+  charts open on the latest chapter that AI played in.
+- Ranking opens with eight AIs. Workshop gives the scoring examples and rules.
 - `by_kind` in a row of `ratings.json` (`{"land-20": [starts, mean fitness, times]}`, also `water-…`, `…-save` and `…-wide`) shows
   how an AI does on land and across water. `times` is its fitness over the mean of all realms of the same game, not a
   multiple of strength: fitness rests on the root of the share of strength. A kind that does not parse is counted and left out alone.
@@ -194,10 +218,10 @@ minutes old.
   largest one, by which the others are judged. `gain`, `shows` and `lasting_error` are not published.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
-- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the newest stands under the
-  leader of the live rating, and an AI of a final is never shown as out, also when the league keeps another one that plays alike.
+- `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the Finals tab shows
+  these in reverse order. A finalist stays in the ranking even when the league keeps another AI that plays alike.
 - `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
-- The live rating is ordered by the lower end of each range, so one lucky game never leads.
+- The ranking shows the score it sorts on, the lower end of the rating range, so one lucky game never leads.
 - `cost.server_load` and `cost.server_load_per_unit` compare with `reference`, which is 1: the game's old AI, which the league keeps as its yardstick since the game itself plays a league AI; an AI without them shows "not measured yet".
 - `best_of_level` in `ratings.json` names the strongest AI of the levels of thinking time `light`, `middle` and `heavy`; the page then
   shows every living AI's rating, with its range, against its cost. `cost.thread_of_199` is the part of one processor thread
@@ -212,7 +236,7 @@ minutes old.
   a `game` also stands in that game's own row, where it loads when it is opened.
   The two newest stand on top of the ranking. A film with a `picture` (its still, also an attachment) loads nothing until
   it is played; one without loads its first picture. These films are never on GitHub Pages, whose size and traffic are limited;
-  only the one [film of the nightly game](scale/nightly-film.md) is, about 3 MB.
+  only the one [film of the nightly game](scale/nightly-film.md) is, at most 12 MB.
   Under the films stand the makers of the ground they show ([licences](geodata/licences.md)).
 
 `browser/tests/tooling/ai-page.spec.ts` opens every view of the page at 375, 768 and 1440 px with long names and

@@ -6,9 +6,15 @@ impl BuildingKind {
     pub const fn is_tower(self) -> bool {
         matches!(self, Self::WatchTower | Self::GuardTower | Self::Keep)
     }
-    /// Footprint side in tiles; the single wire-level size table.
     pub const fn side(self) -> i32 {
-        match self {
+        match self.fixed_side() {
+            Some(n) => n,
+            None => 1,
+        }
+    }
+    /// Only the seat knows the dimensions of some structures.
+    pub(super) const fn fixed_side(self) -> Option<i32> {
+        Some(match self {
             Self::Wonder | Self::Farm => 5,
             Self::TownCenter
             | Self::Market
@@ -32,9 +38,8 @@ impl BuildingKind {
             | Self::Keep
             | Self::Bridge
             | Self::Road => 1,
-            // Imported footprints are sent with each building.
-            _ => 1,
-        }
+            _ => return None,
+        })
     }
     /// A one-tile wall segment, laid by dragging a line.
     pub const fn is_wall(self) -> bool {

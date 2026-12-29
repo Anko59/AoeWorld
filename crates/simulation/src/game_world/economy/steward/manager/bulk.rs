@@ -160,6 +160,12 @@ impl GameWorld {
                 if !known || s.avoid.is_some_and(|a| a.avoid_tile == Some(node.tile)) {
                     continue;
                 }
+                // Asked once for two pieces of ground. A refused order counts
+                // as one of the visit's two, and the town then lays no field.
+                if self.walking_resource_refused_noted(worker, node.tile, &mut s.no_way) {
+                    self.route_metrics.unsent_gathers += 1;
+                    continue;
+                }
                 // Let one worker refresh the shared offers when the
                 // best available tree is already crowded.
                 if !*refreshed && self.tree_is_crowded(&node, None) {

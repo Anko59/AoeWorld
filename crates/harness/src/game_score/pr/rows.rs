@@ -5,13 +5,19 @@
 use super::{
     compare::{Row, ScenarioDiff, Status, VILLAGE},
     numbers,
-    verdict::Verdicts,
+    verdict::{Verdicts, is_efficiency},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The label above the wall-time and memory rows.
 pub(super) const TIMINGS: &str =
     "Runner timings: wall time and memory on shared CI runners, not comparable between runs";
+
+/// The row whose total does not tell a change's cost once the game differs, and what the table says
+/// under it then (#2911: one change moved the late total by +6.7%, then by -8.6% one base later).
+const TOTAL: &str = "cost.counted.per_tick";
+pub(super) const OTHER_GAME: &str = "This change plays another game than the merge base: the total \
+     of one game does not show what the change costs";
 
 /// Where the rows come from and how to add one, for the section's last line.
 pub(super) const RECIPE: &str =
@@ -38,8 +44,7 @@ fn staged(windows: &[BTreeMap<&str, &Row>]) -> bool {
         .any(|rows| rows.keys().any(|path| path.starts_with("choke.")))
 }
 
-/// `wall`: the cost rows are shown (they are the first to go when the comment is too long).
-pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> String {
+pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts) -> String {
     let compared = diff.status == Status::Compared;
     let windows: Vec<BTreeMap<&str, &Row>> = diff
         .windows
@@ -49,6 +54,7 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
                 .changed
                 .iter()
                 .chain(&window.same)
+                .chain(&window.one_sided)
                 .chain(&window.noisy)
                 .map(|row| (row.path.as_str(), row))
                 .collect()
@@ -70,11 +76,16 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
             .join(" | "),
         "---|".repeat(diff.windows.len())
     );
+    let other_game = compared
+        && diff
+            .windows
+            .iter()
+            .flat_map(|window| &window.changed)
+            .any(|row| !is_efficiency(row));
     let mut timings = false;
     for known in numbers::known() {
         let path = known.path.as_str();
-        if (!wall && known.kind == numbers::Kind::Timing)
-            || (staged && VILLAGE.iter().any(|prefix| path.starts_with(prefix)))
+        if (staged && VILLAGE.iter().any(|prefix| path.starts_with(prefix)))
             || windows.iter().all(|rows| !rows.contains_key(path))
         {
             continue;
@@ -100,6 +111,12 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
             known.label.replace('|', "\\|"),
             cells.join(" | ")
         ));
+        if path == TOTAL && other_game {
+            out.push_str(&format!(
+                "| *{OTHER_GAME}* |{}\n",
+                " |".repeat(diff.windows.len())
+            ));
+        }
     }
     out
 }
@@ -130,13 +147,15 @@ pub(super) fn counted_note(
                 failed: its log says why)"
             .to_owned();
     }
-    let slice = counted(branch)
-        .first()
-        .and_then(|counted| counted["slice_ticks"].as_u64())
-        .unwrap_or(0);
+    let first = |key: &str| {
+        let counted = counted(branch);
+        counted.first().and_then(|counted| counted[key].as_u64())
+    };
+    let slice = first("slice_ticks").unwrap_or(0);
+    let over = first("over_ticks").unwrap_or(slice);
     let mut line = format!(
-        "instructions: Callgrind counts the first {slice} ticks of each window at one worker, the \
-         ticks alone; they are the cost rows that compare"
+        "instructions: Callgrind counts {slice} ticks spread over the first {over} of each window at \
+         one worker, the ticks alone; they are the cost rows that compare"
     );
     let twice: Vec<(u64, u64)> = [Some(branch), base]
         .into_iter()

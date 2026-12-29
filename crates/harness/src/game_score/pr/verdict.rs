@@ -4,8 +4,8 @@
 //! unit of service is judged. Otherwise any change perturbs every number a little, so a number gets
 //! a line only when it moved beyond what it does across seeds on the same code (`spread`).
 use super::{
+    Regression,
     compare::{Direction, Row, ScenarioDiff, Status, WindowDiff},
-    declare::Declaration,
     numbers,
     spread::Spread,
 };
@@ -27,21 +27,13 @@ pub(super) struct Beyond {
     pub branch: String,
     pub change: String,
     pub direction: Direction,
-    /// What a `game-score:` line of the description says about it, if one does.
-    pub explanation: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Verdicts {
     pub lines: Vec<String>,
-    /// The lines of `lines` that tell a number that moved beyond its usual spread: `beyond` is the
-    /// same in a table.
-    pub moves: Vec<String>,
     pub beyond: Vec<Beyond>,
-    /// Judged numbers that moved beyond their usual spread, for the worse and for the better,
-    /// and how many of the worse ones a `game-score:` line of the description explains.
     pub worse: usize,
-    pub explained: usize,
     pub improved: usize,
     pub determinism_holds: bool,
     pub crashed: bool,
@@ -53,7 +45,7 @@ pub(super) struct Verdicts {
     pub same_game: bool,
     /// A key row is worse beyond its spread (`key_line`).
     pub key_rows_worse: bool,
-    pub regressions: Vec<Declaration>,
+    pub regressions: Vec<Regression>,
     pub summary: String,
 }
 
@@ -62,8 +54,6 @@ pub(super) struct Facts<'a> {
     pub branch: Option<&'a Value>,
     pub crash: Option<&'a str>,
     pub diffs: &'a [ScenarioDiff],
-    pub declarations: &'a [Declaration],
-    pub unreadable: &'a [String],
     pub spread: &'a Spread,
     /// What the numbers were compared at, in words: `one seed`.
     pub seeds: &'a str,
@@ -155,122 +145,41 @@ fn describe(scenario: &str, window: &WindowDiff, row: &Row) -> String {
     )
 }
 
-/// The percent to write in the declaration of `row`.
-fn suggested(row: &Row) -> String {
-    format!("{:+.0}%", row.percent().unwrap_or(100.0))
-}
-
-struct Tally<'a> {
-    seeds: &'a str,
+#[derive(Default)]
+struct Tally {
     worse: usize,
-    explained: usize,
-    improved: Vec<String>,
+    improved: usize,
     beyond: Vec<Beyond>,
-    used: Vec<bool>,
-    lines: Vec<String>,
-    /// The line a pull request would write to explain the first unexplained move.
-    example: Option<String>,
 }
-
-impl Tally<'_> {
-    /// The declaration of `declare` for this window, marked used, with how it compares.
-    fn explain(
-        &mut self,
-        declarations: &[Declaration],
-        found: (&str, &str, &str),
-        row: &Row,
-    ) -> Option<String> {
-        let (scenario, window, declare) = found;
-        let declaration = declarations
-            .iter()
-            .find(|d| d.names(scenario, Some(window), declare))?;
-        if let Some(index) = declarations.iter().position(|d| d == declaration) {
-            self.used[index] = true;
-        }
-        let measured = row.percent().unwrap_or(f64::INFINITY).abs();
-        let understated = if measured > declaration.percent.abs() + 1.0 {
-            format!(
-                " (declared {:+.0}%, measured {})",
-                declaration.percent,
-                change(row)
-            )
-        } else {
-            String::new()
-        };
-        Some(format!("explained{understated}: {}", declaration.reason))
-    }
-
-    /// Records one judged number that moved: beyond its usual spread (`Some` tolerance, in
-    /// percent), or, in the same game, at all (`None`: exact).
-    fn moved(
-        &mut self,
-        declarations: &[Declaration],
-        scenario: &str,
-        window: &WindowDiff,
-        row: &Row,
-        tolerance: Option<f64>,
-    ) {
-        let Some(declare) = numbers::find(&row.path).and_then(|known| known.declare.as_deref())
-        else {
+impl Tally {
+    fn moved(&mut self, scenario: &str, window: &WindowDiff, row: &Row) {
+        if numbers::find(&row.path).is_none_or(|known| known.declare.is_none()) {
             return;
-        };
-        let rule = match tolerance {
-            Some(percent) => {
-                format!(
-                    "moved beyond its usual spread ({}; usually within {percent:.0}%)",
-                    self.seeds
-                )
-            }
-            None => "same game, so exact".to_owned(),
-        };
-        let text = describe(scenario, window, row);
-        let explanation = self.explain(declarations, (scenario, &window.id, declare), row);
-        if matches!(row.direction(), Direction::Better | Direction::Worse) {
-            self.beyond.push(Beyond {
-                scenario: scenario.to_owned(),
-                window: window.id.clone(),
-                path: row.path.clone(),
-                number: row.label(),
-                base: numbers::show(&row.path, row.base),
-                branch: numbers::show(&row.path, row.branch),
-                change: change(row),
-                direction: row.direction(),
-                explanation: explanation.clone(),
-            });
         }
-        match row.direction() {
-            Direction::Better => self.improved.push(format!(
-                "{text}{}",
-                explanation.map_or(String::new(), |why| format!(" ({why})"))
-            )),
-            Direction::Worse => {
-                self.worse += 1;
-                let tail = match explanation {
-                    Some(why) => {
-                        self.explained += 1;
-                        format!(", {why}")
-                    }
-                    None => {
-                        self.example.get_or_insert(format!(
-                            "game-score: {scenario}/{} {declare} {} because <reason>",
-                            window.id,
-                            suggested(row)
-                        ));
-                        String::new()
-                    }
-                };
-                self.lines.push(format!("{text}: {rule}, worse{tail}"));
-            }
-            Direction::Same | Direction::Neither => {}
+        let direction = row.direction();
+        match direction {
+            Direction::Better => self.improved += 1,
+            Direction::Worse => self.worse += 1,
+            Direction::Same | Direction::Neither => return,
         }
+        self.beyond.push(Beyond {
+            scenario: scenario.to_owned(),
+            window: window.id.clone(),
+            path: row.path.clone(),
+            number: row.label(),
+            base: numbers::show(&row.path, row.base),
+            branch: numbers::show(&row.path, row.branch),
+            change: change(row),
+            direction,
+        });
     }
 }
 
-fn is_efficiency(row: &Row) -> bool {
+pub(super) fn is_efficiency(row: &Row) -> bool {
     row.path.starts_with("efficiency.")
 }
 
-fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally<'_>) {
+fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally) {
     for diff in facts
         .diffs
         .iter()
@@ -278,23 +187,17 @@ fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally<'_>) {
     {
         for window in diff.windows.iter().filter(|window| window.id != "whole") {
             for row in &window.changed {
-                if same_game {
-                    // The game is the same, so a cost per unit of service that grew is a cost that
-                    // grew, with no chaos to hide behind: exact.
-                    if is_efficiency(row) && row.direction() == Direction::Worse {
-                        tally.moved(facts.declarations, &diff.id, window, row, None);
-                    }
-                } else if !is_efficiency(row) {
-                    let tolerance = facts.spread.tolerance(&diff.id, &window.id, &row.path);
-                    if tolerance.beyond(row) {
-                        tally.moved(
-                            facts.declarations,
-                            &diff.id,
-                            window,
-                            row,
-                            Some(tolerance.percent),
-                        );
-                    }
+                let judged = if same_game {
+                    is_efficiency(row) && row.direction() == Direction::Worse
+                } else {
+                    !is_efficiency(row)
+                        && facts
+                            .spread
+                            .tolerance(&diff.id, &window.id, &row.path)
+                            .beyond(row)
+                };
+                if judged {
+                    tally.moved(&diff.id, window, row);
                 }
             }
         }
@@ -304,7 +207,7 @@ fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally<'_>) {
 /// The key rows worse or moved beyond their spread in a compared window but `whole`, whether or not the
 /// game is the same (two counts of one game differ by less than 1%, never beyond the 5% floor).
 /// Counted costs are in `noisy` beside wall time; only the key ones among them are judged here.
-fn worse_key_rows(facts: &Facts<'_>, regressions: &mut Vec<Declaration>) -> Vec<String> {
+fn worse_key_rows(facts: &Facts<'_>, regressions: &mut Vec<Regression>) -> Vec<String> {
     let mut worse = Vec::new();
     for diff in facts.diffs.iter().filter(|d| d.status == Status::Compared) {
         for window in diff.windows.iter().filter(|window| window.id != "whole") {
@@ -324,14 +227,13 @@ fn worse_key_rows(facts: &Facts<'_>, regressions: &mut Vec<Declaration>) -> Vec<
                 let moved = if row.direction() == Direction::Neither {
                     " (moved)"
                 } else {
-                    regressions.push(Declaration {
+                    regressions.push(Regression {
                         scenario: diff.id.clone(),
-                        window: Some(window.id.clone()),
+                        window: window.id.clone(),
                         number: numbers::declaration_name(known)
                             .unwrap_or(&row.path)
                             .to_owned(),
                         percent: row.percent().unwrap_or(100.0),
-                        reason: "<reason>".into(),
                     });
                     ""
                 };
@@ -364,8 +266,8 @@ fn summary(v: &Verdicts, branch_only: Option<&str>) -> String {
     } else {
         let beyond = v.worse + v.improved;
         format!(
-            "informational: different game: {} numbers moved, {beyond} beyond their usual spread ({} worse, {} explained)",
-            v.moved, v.worse, v.explained
+            "informational: different game: {} numbers moved, {beyond} beyond their usual spread ({} worse)",
+            v.moved, v.worse
         )
     };
     format!("{text}{key}").chars().take(SUMMARY_LIMIT).collect()
@@ -385,7 +287,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
                 for window in &diff.windows {
                     v.moved += window.changed.iter().filter(|r| !is_efficiency(r)).count();
                     v.unchanged += window.unchanged;
-                    v.one_sided += window.one_sided;
+                    v.one_sided += window.one_sided.len();
                 }
             }
             Status::NoBase(why) | Status::NotComparable(why) => {
@@ -394,20 +296,10 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
         }
     }
     v.same_game = v.compared && v.moved == 0;
-    let mut tally = Tally {
-        seeds: facts.seeds,
-        worse: 0,
-        explained: 0,
-        improved: Vec::new(),
-        beyond: Vec::new(),
-        used: vec![false; facts.declarations.len()],
-        lines: Vec::new(),
-        example: None,
-    };
+    let mut tally = Tally::default();
     judge(facts, v.same_game, &mut tally);
     v.worse = tally.worse;
-    v.explained = tally.explained;
-    v.improved = tally.improved.len();
+    v.improved = tally.improved;
     v.beyond = tally.beyond;
     let worse_keys = worse_key_rows(facts, &mut v.regressions);
     let one_sided = super::compare::one_sided_note(v.one_sided);
@@ -450,51 +342,10 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
             v.lines.push(format!("{}: not compared: {why}", diff.id));
         }
     }
-    v.moves = tally.lines.clone();
-    v.lines.extend(tally.lines);
-    if !tally.improved.is_empty() {
-        let shown: Vec<&str> = tally.improved.iter().take(6).map(String::as_str).collect();
-        let more = tally.improved.len().saturating_sub(shown.len());
-        let more = match more {
-            0 => String::new(),
-            more => format!(" and {more} more"),
-        };
-        let shown = shown.join("; ");
-        let line = format!("better, beyond its usual spread: {shown}{more}");
-        v.moves.push(line.clone());
-        v.lines.push(line);
-    }
-    if let Some(example) = &tally.example {
-        v.lines.push(format!(
-            "a move that was intended is explained by a line of the pull request description, `{example}` (docs/scale/game-score.md)"
-        ));
-    }
-    for (declaration, used) in facts.declarations.iter().zip(&tally.used) {
-        if numbers::by_declaration(&declaration.number).is_none() {
-            v.lines.push(format!(
-                "a declaration names no row of gates/benchmark/rows.json: `{}` (the names: {})",
-                declaration.line(),
-                numbers::declarable().join(", ")
-            ));
-        } else if !used && !v.regressions.iter().any(|r| declaration.covers(r)) {
-            v.lines.push(format!(
-                "a declaration matched no number that moved beyond its usual spread: `{}`",
-                declaration.line()
-            ));
-        }
-    }
-    for line in facts.unreadable {
-        v.lines.push(format!(
-            "could not read the declaration `{line}` (the format: `game-score: <scenario>[/<window>] <number> <+N%|-N%> because <reason>`)"
-        ));
-    }
     v.summary = summary(&v, branch_only.filter(|_| !v.compared));
     v
 }
 
-#[cfg(test)]
-#[path = "tests/explained.rs"]
-mod explained;
 #[cfg(test)]
 #[path = "tests/verdict.rs"]
 mod tests;

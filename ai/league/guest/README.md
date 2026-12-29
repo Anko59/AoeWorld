@@ -24,6 +24,8 @@ stays as it is.
 
 ## Watch a game
 
+The image caches city and region names from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). If the download fails, games use invented names.
+
 The last ten games of `./tool play` can be watched in your browser. This one is for you, in a Terminal:
 
     ./tool watch mine-3 ~/aoeworld-art
@@ -42,3 +44,34 @@ If something fails, send us what `./tool doctor` prints and what `docker logs ao
 
 All code here is under the MIT licence (`LICENSE`). The maps are made from open data: ETOPO 2022 (NOAA, public domain), HYDE 3.2.1 (DANS, CC BY 4.0), HydroSHEDS (WWF), Natural
 Earth (public domain) and a potential-biome map (CC BY-SA 4.0). The sources of each are in its package, `source_locks`.
+
+## Lend your machine
+
+If the owner has added your GitHub login to the list, you can run ranked games without writing an AI.
+Use a clean kit under your home folder with Python 3.9 or newer, Docker and a working GitHub fork.
+On macOS start Colima first. Allow about 4 GB of memory per core while the programs build.
+
+    ./tool update
+    ./tool worker --cores 2 --hours 4
+
+This runs up to two games at once for up to four hours. Press Ctrl-C to stop sooner. No game is locked
+to your computer. Workers take the list in random order and the league counts each game once.
+A failed game is skipped. The worker retries a failed upload twice unless the recording is too large
+or time is up. Other workers can still play a skipped game. After three failures in a row the worker stops.
+Update before another session. One list contains up to 50 games and works while the owner is playing.
+
+The host uses gh to publish each result and recording on a public lend- branch of your fork.
+There is no pull request. The isolated games have no network, GitHub credentials or private civilisation file.
+The league checks one random game per group of ten and every game with your own AI before counting
+the group. A difference blocks the whole account and discards its pending results.
+
+## League runners
+
+The league dispatches Ranked games on the public main branch. Each new engine and round starts with two games on one
+runner. After a randomly chosen result matches the laptop, up to six runners split the next public list of 20-realm games.
+Queued work takes priority. Each dispatch checks both repositories and leaves at least ten runners free.
+Games stop after 85 minutes so reports can upload before the job ends.
+They use the same offline kit and Landlock check as a guest. Only the image download uses a read-only token.
+Each runner returns its reports and recordings as an artifact. The laptop checks one randomly chosen game from each
+group before accepting it. A mismatch discards the group and reports a bug. It has no effect on a guest account.
+When runners are unavailable the laptop keeps playing ranked games.

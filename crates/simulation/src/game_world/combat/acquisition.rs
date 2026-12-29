@@ -9,6 +9,8 @@ use aoe_core::{CombatStance, EntityId, PlayerId, WorldPosition};
 mod aid;
 mod area;
 pub(crate) mod awake;
+mod contact;
+pub(super) use contact::ContactLook;
 pub(crate) mod marks;
 mod prefetch;
 mod roam;
@@ -34,71 +36,7 @@ pub(crate) fn within_autonomous_pursuit(
     }
 }
 
-pub(crate) fn autonomous_kind(kind: UnitKind) -> bool {
-    super::unit_combat(kind).attack > 0 && kind != UnitKind::Villager
-}
-
 impl GameWorld {
-    /// Autonomous melee fights the enemy already in reach before pursuing a
-    /// stale choice through the front. Explicit attack orders keep their target.
-    pub(super) fn refresh_contact_target(
-        &mut self,
-        index: usize,
-        mut attacker: super::Attacker,
-        goal: Option<super::tick::Goal>,
-        stats: &super::UnitCombat,
-        changed: &mut Vec<EntityId>,
-    ) -> super::Attacker {
-        let u = self.units[index].state;
-        let id = u.id;
-        let ready = self.tick.0 >= self.weapon_ready_tick(index);
-        if (attacker.origin.is_none() && attacker.resume.is_none())
-            || !ready
-            // First contact reacts immediately; repeat probes keep the bounded
-            // four-tick acquisition cadence after a fighter has struck.
-            || (self.units[index].next_hit_tick != 0
-                && !(self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4)))
-            || u.kind.is_naval()
-            || !self.melee_attack_positions(&u)
-        {
-            return attacker;
-        }
-        let (min, range) = self.native_attack_ranges(u.player, stats);
-        if goal.is_some_and(|g| {
-            let distance = g.distance_squared(u.position);
-            distance >= min * min && distance <= range * range
-        }) {
-            return attacker;
-        }
-        if self.unit_observer(&u).is_none() {
-            return attacker;
-        }
-        let area = TargetArea {
-            player: u.player,
-            source: super::tick::Goal::Unit(u.position, u.kind.collision_radius()),
-            min,
-            max: range,
-            sight: range,
-            actor: id,
-            buildings_only: u.kind.targets_buildings_only(),
-        };
-        if let Some(target) = self.acquire_contact_target(&area) {
-            attacker.target = target;
-            attacker.repath_tick = self.tick.0;
-            attacker.far = None;
-            attacker.goal_tile = None;
-            self.combat.attackers.insert(id, attacker);
-            self.combat.chased.insert(target);
-            self.wake_formation_of(target);
-            self.units[index].state.attack_target = Some(target);
-            if matches!(goal, Some(Goal::Building(_))) && self.units[index].order.is_some() {
-                self.index_destination(id);
-            }
-            changed.push(id);
-        }
-        attacker
-    }
-
     pub fn issue_stance(
         &mut self,
         player: PlayerId,
@@ -122,7 +60,7 @@ impl GameWorld {
             if u.player != player {
                 return Err(EconomyError::NotOwner);
             }
-            if !autonomous_kind(u.kind) {
+            if !self.autonomous_kind(u.player, u.kind) {
                 return Err(EconomyError::WrongUnitKind);
             }
             living.push(id);
@@ -370,7 +308,10 @@ impl GameWorld {
         origin: WorldPosition,
         changed: &mut Vec<EntityId>,
     ) {
-        if !autonomous_kind(self.unit(id).map_or(UnitKind::Villager, |u| u.kind)) {
+        if !self
+            .unit(id)
+            .is_some_and(|u| self.autonomous_kind(u.player, u.kind))
+        {
             return;
         }
         let Some(u) = self.unit(id).filter(|u| {

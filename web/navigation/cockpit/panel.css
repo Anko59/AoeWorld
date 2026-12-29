@@ -144,3 +144,6 @@ html[data-theme-art=original]:is([data-lod=map],[data-lod=markers]) #strategic-l
 .far-history-plot .far-chart { height:120px; box-sizing:border-box; cursor:crosshair; touch-action:pan-y; }
 .far-history-plot > span { position:absolute; top:9px; bottom:16px; background:#795c302c; outline:1px solid #795c3099; pointer-events:none; }
 [data-history-opponents][hidden], .cockpit-army[hidden] { display:none; }
+
+.map-preset { display:grid; align-content:center; gap:2px; text-align:center; font:11px var(--font-body); color:#e7ca8b; }
+.map-preset select { font:13px var(--font-body); color:#fff1cf; background:#32291f; border:1px solid #aa8d55; padding:2px; cursor:pointer; }

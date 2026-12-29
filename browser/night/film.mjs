@@ -1,6 +1,7 @@
 /* global console */
 // Draws the film of the nightly game (docs/scale/nightly-film.md):
 //   node night/film.mjs <notes.jsonl> <empty folder for the pictures> [every nth picture]
+// or cuts the one shoot.mjs filmed in the game, when the first argument is the folder it filled.
 // It also leaves `still.jpg` and `film.json` (what is played, for the site) beside that folder.
 import { chromium } from "@playwright/test";
 import fs from "node:fs/promises";
@@ -10,10 +11,13 @@ import process from "node:process";
 import { URL, fileURLToPath } from "node:url";
 
 const [notes, out, every = "1"] = process.argv.slice(2);
+const shots = (await fs.stat(notes)).isDirectory();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const web = path.join(here, "../../web");
 const types = {
+  ".jpg": "image/jpeg",
   ".js": "text/javascript",
+  ".json": "application/json",
   ".otf": "font/otf",
   ".ttf": "font/ttf",
 };
@@ -31,7 +35,9 @@ async function answer(route) {
     });
   const file = pathname.startsWith("/web/")
     ? path.join(web, path.normalize(pathname.slice(4)))
-    : path.join(here, path.basename(pathname));
+    : shots && pathname.startsWith("/shots/")
+      ? path.join(notes, path.normalize(pathname.slice(6)))
+      : path.join(here, path.normalize(pathname));
   const contentType = types[path.extname(file)];
   if (!contentType) return route.abort();
   return route.fulfill({ contentType, body: await fs.readFile(file) });
@@ -43,10 +49,13 @@ try {
   page.on("pageerror", (error) => console.error(error.message));
   await page.route("**/*", answer);
   await page.goto("http://night.film/");
-  const film = await page.evaluate(async () => {
-    globalThis.night = await import("/page.js");
-    return globalThis.night.start();
-  });
+  const film = await page.evaluate(
+    async (from) => {
+      globalThis.night = await import(from);
+      return globalThis.night.start();
+    },
+    shots ? "/game/cut.js" : "/page.js",
+  );
   await fs.mkdir(out, { recursive: true });
   const beside = path.dirname(path.resolve(out));
   const { name, day, under, still } = film;
@@ -56,8 +65,8 @@ try {
   );
   const step = Number(every);
   for (let n = 0, file = 0; n < film.pictures; n += step, file++) {
-    const picture = await page.evaluate((at) => {
-      globalThis.night.draw(at);
+    const picture = await page.evaluate(async (at) => {
+      await globalThis.night.draw(at);
       return globalThis.document
         .querySelector("canvas")
         .toDataURL("image/jpeg", 0.92);

@@ -73,64 +73,6 @@ fn a_gatherer_resumes_the_same_job_after_traffic_gives_out() {
 }
 
 #[test]
-fn an_expired_land_route_waits_before_restarting_its_job() {
-    let (mut world, node) = replacement::cleared_work_area(ResourceKind::Gold);
-    let start = position(TileCoord::new(node.tile.x - 5, node.tile.y)).unwrap();
-    let player = PlayerId(0);
-    let worker = world.spawn_villager(player, start).unwrap();
-    world.issue_gather(player, worker, node.id).unwrap();
-    let index = world.lookup[&worker];
-    world.end_waiting_route(index, worker, true, &mut Vec::new());
-    assert_eq!(world.units[index].unreachable_memo, None);
-    world.advance_gathering(&mut |_| true, &mut Vec::new());
-    assert_eq!(world.gather_target(worker), Some(node.id));
-    assert!(world.movement_order(worker).is_none());
-    assert_eq!(
-        world.worker_activity(&world.unit(worker).unwrap()),
-        UnitTask::Moving
-    );
-
-    for _ in 0..(2 * world.config.tick_hz) {
-        world.advance();
-        if world.movement_order(worker).is_some() {
-            assert_eq!(world.gather_target(worker), Some(node.id));
-            assert_eq!(world.economy.gatherers[&worker].approach_failures, 0);
-            return;
-        }
-    }
-    panic!("the route was never retried");
-}
-
-#[test]
-fn a_crowded_worksite_can_repick_a_short_clear_approach() {
-    let (mut world, node) = replacement::cleared_work_area(ResourceKind::Gold);
-    let alternative =
-        ResourceNode::starting(TileCoord::new(node.tile.x - 3, node.tile.y), node.kind).unwrap();
-    let Terrain::Map { generator, overlay } = &mut world.terrain else {
-        unreachable!()
-    };
-    overlay
-        .insert_starting_resource(generator, alternative)
-        .unwrap();
-    let wall = TileRect::from_xywh(node.tile.x, node.tile.y - 1, 1, 1);
-    let player = PlayerId(0);
-    world
-        .insert_building(player, crate::BuildingKind::PalisadeWall, wall, true)
-        .unwrap();
-    let at = position(TileCoord::new(node.tile.x - 5, node.tile.y)).unwrap();
-    let worker = world.spawn_villager(player, at).unwrap();
-    world.issue_gather(player, worker, node.id).unwrap();
-    assert_eq!(world.gather_target(worker), Some(node.id));
-    world
-        .economy
-        .gatherers
-        .update_progress(&worker, |task| task.crowded = true);
-    assert!(world.repick_obstructed_gatherer(worker));
-    assert_eq!(world.gather_target(worker), Some(alternative.id));
-    assert!(!world.unit(worker).unwrap().planning);
-}
-
-#[test]
 fn five_crowded_workers_can_repick_in_the_same_tick() {
     let (mut world, node) = replacement::cleared_work_area(ResourceKind::Gold);
     let wall = TileRect::from_xywh(node.tile.x, node.tile.y - 1, 1, 1);

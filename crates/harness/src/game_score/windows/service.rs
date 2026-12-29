@@ -1,20 +1,22 @@
-//! What the game did in a window of ticks, in whole numbers: the same match
-//! gives the same ones at any worker count, so two runs can be compared
-//! exactly. (Wall time and memory are in `cost`.)
+//! Worker-independent integer counts for a tick window. See `cost` for time and memory.
 use super::size::Size;
 use crate::game_score::counters::{
     Delay, Events, GeneralTotals, ISSUERS, IssuerTotals, OrderCounts, RouteTotals, Sample,
-    StewardTotals, TickRow,
+    StewardTotals, TickRow, TurnBacks,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod arrival;
 mod battle;
 mod fights;
 mod group_activity;
 use group_activity::{issuer_between, routes_between};
 mod quantiles;
-pub(in crate::game_score) use self::{battle::Battle, fights::Fights, quantiles::Quantiles};
+mod scouts;
+pub(in crate::game_score) use self::{
+    arrival::Arrival, battle::Battle, fights::Fights, quantiles::Quantiles, scouts::Scouts,
+};
 
 /// Everything a run recorded, to read windows from.
 #[derive(Clone, Copy)]
@@ -23,32 +25,6 @@ pub(in crate::game_score) struct Record<'a> {
     pub rows: &'a [TickRow],
     pub samples: &'a [Sample],
     pub events: &'a Events,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct Arrival {
-    /// Movement orders of every kind seen starting in the window.
-    pub orders_given: u64,
-    /// Orders that begin eight tiles or more from their goal, without a target
-    /// to attack: the only ones that say how well units get where they are sent.
-    pub marches: OrderCounts,
-    /// Orders that begin closer.
-    pub short_orders: OrderCounts,
-    /// Orders towards a target to attack: they end where the weapon reaches.
-    pub chases: OrderCounts,
-    /// Marches arrived in parts per thousand of the marches that ended.
-    pub marches_arrived_permille: Option<u64>,
-    /// From a march showing to its arrival.
-    pub march_ticks: Quantiles,
-    /// From the order showing to the unit stepping (its position changing).
-    pub order_to_first_step_ticks: Quantiles,
-}
-
-impl Arrival {
-    /// Every order that got within two tiles of its goal, whatever its kind.
-    pub fn arrived(&self) -> u64 {
-        self.marches.arrived + self.short_orders.arrived + self.chases.arrived
-    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -63,18 +39,15 @@ pub(in crate::game_score) struct Planning {
     /// Movers waiting for a route, at the end and the most at a sample.
     pub waiting_end: u64,
     pub waiting_peak: u64,
-    /// The 95th percentile of their wait so far (ticks), at the end and the
-    /// worst at a sample; and the longest single wait at a sample.
+    /// Final and peak sampled p95 wait, then the longest sampled wait, all in ticks.
     pub wait_p95_ticks_end: u64,
     pub wait_p95_ticks_peak: u64,
     pub oldest_wait_ticks_peak: u64,
-    /// Route searches that ended without a route, and the search nodes they spent: wasted route
-    /// work, in all and by the kind of unit that asked.
+    /// Failed searches and the nodes they visited, overall and by unit kind.
     pub failed_searches: u64,
     pub failed_search_work: u64,
     pub failed_search_work_by_kind: ByKind,
-    /// The call sites and failure reasons (`file:line reason`) whose failed routes spent the
-    /// most search work in the window (at most `CALLERS`), to name who asks for what and why.
+    /// Up to `CALLERS` sites (`file:line reason`) ranked by work spent on failed routes.
     #[serde(default)]
     pub failed_search_work_by_caller: BTreeMap<String, u64>,
     /// The latest searches that failed after 16 Ki work or more: what the costly ones looked for.
@@ -222,6 +195,8 @@ fn neck_numbers(rows: &[TickRow], last: &Sample) -> Option<Necks> {
 pub(in crate::game_score) struct Service {
     pub size: Size,
     pub arrival: Arrival,
+    #[serde(default)]
+    pub turn_backs: TurnBacks,
     pub planning: Planning,
     /// Growth of every engine counter in the window (`GameWorld::counters`); rows name them
     /// `counters.<name>`.
@@ -234,7 +209,10 @@ pub(in crate::game_score) struct Service {
     #[serde(default)]
     pub ai_commands: BTreeMap<String, u64>,
     pub management: Management,
+    #[serde(default)]
+    pub scouts: Scouts,
     pub fights: Fights,
+    pub realm_meetings: u64,
     pub diplomacy_messages: u64,
     pub diplomacy_flares: u64,
     pub match_chat_messages: u64,
@@ -348,6 +326,7 @@ pub(in crate::game_score) fn service(
         row.marches += &tick.marches;
         row.short_orders += &tick.short_orders;
         row.chases += &tick.chases;
+        row.turn_backs += &tick.turn_backs;
         row.income_faults += tick.income_faults;
         row.viewer_messages += tick.viewer_messages;
         row.viewer_bytes += tick.viewer_bytes;
@@ -386,6 +365,8 @@ pub(in crate::game_score) fn service(
         bytes: row.viewer_bytes,
         bytes_per_tick: row.viewer_bytes / (rows.len() as u64).max(1),
     });
+    let counters = group_activity::counters_between(first, last);
+    let capture_percent = fights::capture_percent(&counters);
     Ok(Service {
         ai_commands: BTreeMap::new(),
         necks: neck_numbers(rows, last),
@@ -401,6 +382,7 @@ pub(in crate::game_score) fn service(
             villagers: last.villagers,
             idle_villagers: last.idle_villagers,
             idle_villagers_permille: (idle * 1000).checked_div(villagers).unwrap_or(0),
+            villagers_shut_in: last.villagers_shut_in,
             units_in_detail: last.in_watched_province,
             units_as_groups: last.units.saturating_sub(last.in_watched_province),
             units_produced: row.units_born,
@@ -418,7 +400,9 @@ pub(in crate::game_score) fn service(
             vassal_forest_clearing_tiles: last.vassal_forest_clearing_tiles,
             trees_felled: grew(first.trees_felled, last.trees_felled),
         },
+        turn_backs: row.turn_backs,
         arrival: Arrival {
+            army_mean_ticks: Arrival::army_mean(&counters),
             orders_given: row.marches.given + row.short_orders.given + row.chases.given,
             marches: row.marches,
             short_orders: row.short_orders,
@@ -449,13 +433,15 @@ pub(in crate::game_score) fn service(
             ),
             failed_route_samples: last.failed_route_samples.clone(),
         },
-        counters: group_activity::counters_between(first, last),
+        counters,
+        scouts: Scouts::of(rows),
         terrain_compositions: grew(first.terrain_compositions, last.terrain_compositions),
         management: Management {
             steward,
             general,
             orders_by_issuer,
         },
+        realm_meetings: grew(first.realm_meetings, last.realm_meetings),
         diplomacy_messages: grew(first.diplomacy_messages, last.diplomacy_messages),
         diplomacy_flares: grew(first.diplomacy_flares, last.diplomacy_flares),
         match_chat_messages: grew(first.match_chat_messages, last.match_chat_messages),
@@ -469,6 +455,7 @@ pub(in crate::game_score) fn service(
             last.diffused_research_discounts,
         ),
         fights: Fights {
+            capture_percent,
             hits: row.hits,
             attacker_ticks: row.attackers,
             attack_searches: row.attack_searches,

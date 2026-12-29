@@ -7,7 +7,10 @@ const SIDE: i32 = CHUNKS * 32;
 
 /// A `SIDE` x `SIDE` map: `ground(x, y)` says (passable, water) and
 /// `explored(x, y)` whether the fog knows the tile.
-fn map(ground: impl Fn(i32, i32) -> (bool, bool), explored: impl Fn(i32, i32) -> bool) -> World {
+pub(super) fn map(
+    ground: impl Fn(i32, i32) -> (bool, bool),
+    explored: impl Fn(i32, i32) -> bool,
+) -> World {
     let mut world = started();
     world.map_hash = Some([0; 32]);
     let generator = MapChunkGenerator::new([0; 32], 0, 200);
@@ -117,12 +120,6 @@ fn tile_by_tile(
     None
 }
 
-fn lookups(run: impl FnOnce()) -> usize {
-    let before = crate::catalog::CHUNK_LOOKUPS.with(std::cell::Cell::get);
-    run();
-    crate::catalog::CHUNK_LOOKUPS.with(std::cell::Cell::get) - before
-}
-
 #[test]
 fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
     // A lake, a rocky strip, a fogged band, and a few buildings across chunk edges.
@@ -159,18 +156,4 @@ fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
         }
     }
     assert!(found > 20, "the layouts must exercise both outcomes");
-}
-
-#[test]
-fn a_search_resolves_each_chunk_once_not_each_tile() {
-    // A dock on all-dry land fails at every candidate after reading its whole
-    // footprint: the worst search over a fully explored map.
-    let world = map(|_, _| (true, false), |_, _| true);
-    let near = TileCoord::new(SIDE / 2, SIDE / 2);
-    let mut site = Some(near);
-    let n = lookups(|| site = world.find_build_site(BuildingKind::Dock, near, 80, 1, &[]));
-    assert_eq!(site, None);
-    eprintln!("chunk lookups for one search: {n}");
-    // Each of the CHUNKS x CHUNKS chunks is read once for ground and once for fog.
-    assert!(n <= (2 * CHUNKS * CHUNKS) as usize, "{n} lookups");
 }

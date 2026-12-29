@@ -383,6 +383,16 @@ pub enum Pose {
     RelicStand,
     MonkWithRelicStand,
     MonkWithRelicWalk,
+    SpyStand,
+    SpyWalk,
+    SpyAttack,
+    SpyDie,
+    SpyDecay,
+    EngineerStand,
+    EngineerWalk,
+    EngineerWork,
+    EngineerDie,
+    EngineerDecay,
 }
 
 #[path = "units/source.rs"]

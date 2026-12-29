@@ -73,7 +73,18 @@ fn coast() -> GameWorld {
 }
 
 fn bank_fixture() -> (GameWorld, TileCoord, TileCoord, EntityId, EntityId) {
+    bank_with_capacity(None)
+}
+
+fn bank_with_capacity(
+    capacity: Option<u8>,
+) -> (GameWorld, TileCoord, TileCoord, EntityId, EntityId) {
     let mut world = coast();
+    if let Some(seats) = capacity {
+        let mut rules = aoe_simulation::civilisation::CivilisationRules::new(1);
+        rules.transport_capacity = Some(seats);
+        world.set_civilisation_rules(PlayerId(0), rules).unwrap();
+    }
     world
         .place_town_center(PlayerId(0), TileCoord::new(10, 10))
         .unwrap();
@@ -147,7 +158,15 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
                     .iter()
                     .find(|u| u.id == transport)
                     .unwrap()
-                    .cargo_count,
+                    .transport_capacity(),
+                20
+            );
+            assert_eq!(
+                units
+                    .iter()
+                    .find(|u| u.id == transport)
+                    .unwrap()
+                    .cargo_count(),
                 1
             );
         }
@@ -164,7 +183,7 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
                 .iter()
                 .find(|u| u.id == transport)
                 .unwrap()
-                .cargo_count,
+                .cargo_count(),
             1
         );
     }
@@ -176,39 +195,30 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
             .iter()
             .find(|u| u.id == transport)
             .unwrap()
-            .cargo_count,
+            .cargo_count(),
         0
     );
 }
 
 #[test]
-fn restored_trebuchet_finishes_packing_aboard_ship_before_unloading() {
-    let (mut world, land, _, ship, _) = bank_fixture();
+fn transport_capacity_preserves_inherited_passengers_until_unload() {
+    let (mut world, land, _, ship, first) = bank_with_capacity(Some(40));
     let player = PlayerId(0);
-    let at = |tile| WorldPosition::from_tile_center(tile).unwrap();
-    let id = world
-        .spawn_kind(player, UnitKind::TrebuchetUnpacked, at(land))
-        .unwrap();
-    world
-        .issue_move(id, at(TileCoord::new(land.x - 1, land.y)))
-        .unwrap();
-    world.issue_load(player, &[id], ship).unwrap();
-
-    let mut restored = coast();
-    restored
-        .restore_snapshot(&world.snapshot([0; 32]).unwrap(), [0; 32], &|| false)
-        .unwrap();
-    assert_eq!(restored.transport_cargo(ship), &[id]);
-    let until = restored.trebuchet_transform_until(id).unwrap();
-    let mut frame = UnitFrame::build(&restored, 1, 0, None).unwrap();
-    while restored.tick() < until {
-        restored.advance();
-        frame = UnitFrame::build(&restored, 1, restored.tick().0, Some(frame)).unwrap();
-        frame.assert_matches_world(&restored);
+    let at = WorldPosition::from_tile_center(land).unwrap();
+    let mut passengers = vec![first];
+    for _ in 0..20 {
+        passengers.push(world.spawn_villager(player, at).unwrap());
     }
-    restored.issue_unload(player, ship, land).unwrap();
-    restored.advance();
-    frame = UnitFrame::build(&restored, 1, restored.tick().0, Some(frame)).unwrap();
-    frame.assert_matches_world(&restored);
-    assert!(restored.transport_cargo(ship).is_empty());
+    world.issue_load(player, &passengers, ship).unwrap();
+    // Project the same cargo under the conqueror's twenty-seat rules.
+    let mut inherited = world.unit(ship).unwrap();
+    inherited.player = PlayerId(1);
+    let aboard = economy::unit_state(&world, &inherited);
+    assert_eq!(
+        (aboard.cargo_count(), aboard.transport_capacity()),
+        (21, 21)
+    );
+    world.issue_unload(player, ship, land).unwrap();
+    let empty = economy::unit_state(&world, &inherited);
+    assert_eq!((empty.cargo_count(), empty.transport_capacity()), (0, 20));
 }

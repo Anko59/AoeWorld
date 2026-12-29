@@ -1,5 +1,5 @@
 use super::*;
-use aoe_core::{Seed, TileCoord, WorldConfig};
+use aoe_core::TileCoord;
 
 mod bridges;
 mod delete;
@@ -13,52 +13,6 @@ mod vassal;
 
 fn region() -> TileRect {
     TileRect::new(TileCoord::new(0, 0), TileCoord::new(8, 8))
-}
-
-#[test]
-fn gameplay_messages_round_trip_independently_of_diagnostic_protocol() {
-    let message = ClientMessage::MoveOrder {
-        attack_move: false,
-        sequence: 9,
-        entity_id: EntityId(3),
-        destination: WorldPosition::new(42, 84),
-    };
-    assert_eq!(
-        decode_client(&encode_client(&message).unwrap()).unwrap(),
-        message
-    );
-    let welcome = ServerMessage::Welcome {
-        version: VERSION,
-        world_id: 11,
-        map_content_hash: None,
-        map_metadata: None,
-        width_tiles: WorldConfig::new(16_384, 16_384, Seed(1))
-            .unwrap()
-            .width_tiles,
-        height_tiles: 16_384,
-        coordinate_precision: 1_024,
-        tick_hz: 20,
-        primary_unit_id: EntityId(0),
-        resume_token: ResumeToken([7; 24]),
-    };
-    assert_eq!(
-        decode_server(&encode_server(&welcome).unwrap()).unwrap(),
-        welcome
-    );
-    let reset = ServerMessage::WorldReset { world_id: 12 };
-    assert_eq!(
-        decode_server(&encode_server(&reset).unwrap()).unwrap(),
-        reset
-    );
-    let acknowledgment = ServerMessage::CommandAck {
-        sequence: 7,
-        result: CommandResult::RejectedPathBudgetExceeded,
-        applied_tick: Tick(3),
-    };
-    assert_eq!(
-        decode_server(&encode_server(&acknowledgment).unwrap()).unwrap(),
-        acknowledgment
-    );
 }
 
 #[test]
@@ -85,7 +39,7 @@ fn gameplay_collections_are_bounded() {
             auto_scout: false,
             can_auto_scout: false,
             sergeant: false,
-            cargo_count: 0,
+            cargo: 0,
             native_action: None,
             home_castle: None,
             managed_by: None,

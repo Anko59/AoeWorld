@@ -73,6 +73,8 @@ pub struct HeadlessError(String);
 /// A running match with nobody connected.
 pub struct HeadlessMatch {
     seats: tokio::sync::Mutex<SteppedSeats>,
+    /// Kills and losses earned before the last reload, in seat order.
+    saved_combat: Vec<[u64; 2]>,
     gameplay: GameplayService,
     human: Option<tokio::sync::Mutex<human::Human>>,
     /// Everything that happens, written down for the league's authors (`events.rs`).
@@ -102,8 +104,11 @@ async fn open_source(
         map_package_directory: bake.then(|| directory.to_owned()),
         open_map_package: None,
         map_worker: None,
-        geodata_cache_directory: Config::DEFAULT_GEODATA_CACHE_DIRECTORY.into(),
+        geodata_cache_directory: Config::geodata_cache(),
     };
+    if bake {
+        super::history::settle(directory);
+    }
     let mut state =
         AppState::new(&config, "headless").map_err(|error| HeadlessError(error.to_string()))?;
     if !bake {
@@ -212,12 +217,12 @@ impl HeadlessMatch {
     }
 
     /// `start_on_region` where every seat plays a civilisation of the catalogue at `civilisations`,
-    /// drawn from the plan's seed.
+    /// drawn from the plan's seed unless an explicit roster is supplied.
     pub async fn start_on_region_with(
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
-        civilisations: Option<&std::path::Path>,
+        civilisations: Option<(&std::path::Path, &[u16])>,
     ) -> Result<Self, HeadlessError> {
         Self::start_inner(plan, candidates, cut, None, civilisations, false).await
     }
@@ -244,7 +249,14 @@ impl HeadlessMatch {
         civilisations: Option<&std::path::Path>,
         to: &crate::replay::RecordTo,
     ) -> Result<Self, HeadlessError> {
-        let (state, service) = Self::launched(plan, candidates, cut, None, civilisations).await?;
+        let (state, service) = Self::launched(
+            plan,
+            candidates,
+            cut,
+            None,
+            civilisations.map(|path| (path, &[][..])),
+        )
+        .await?;
         let service = service
             .recorded(to, &plan.package_directory, cut)
             .await
@@ -293,7 +305,7 @@ impl HeadlessMatch {
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
         stage: Option<aoe_simulation::StageList>,
-        civilisations: Option<&std::path::Path>,
+        civilisations: Option<(&std::path::Path, &[u16])>,
         record: bool,
     ) -> Result<Self, HeadlessError> {
         let (state, service) = Self::launched(plan, candidates, cut, stage, civilisations).await?;
@@ -306,7 +318,7 @@ impl HeadlessMatch {
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
         stage: Option<aoe_simulation::StageList>,
-        civilisations: Option<&std::path::Path>,
+        civilisations: Option<(&std::path::Path, &[u16])>,
     ) -> Result<(AppState, GameplayService), HeadlessError> {
         if let Some(configs) = candidates {
             if configs.len() != plan.seats.saturating_sub(usize::from(plan.human)) {
@@ -330,9 +342,17 @@ impl HeadlessMatch {
         .with_seed(plan.seed);
         rules.cut = cut;
         rules.stage = stage;
-        if let Some(path) = civilisations {
+        if let Some((path, ids)) = civilisations {
             let catalog = crate::civilisations::Catalog::load(path).map_err(HeadlessError)?;
-            rules.civilisations = catalog.seats(None, plan.seats).dealt(plan.seed);
+            rules.civilisations = if ids.is_empty() {
+                catalog.seats(None, plan.seats).dealt(plan.seed)
+            } else {
+                let choices: Vec<_> = ids.iter().copied().map(Some).collect();
+                catalog
+                    .validate(Some(&choices), plan.seats)
+                    .map_err(HeadlessError)?;
+                catalog.seats(Some(&choices), plan.seats)
+            };
         }
         let humans = (0..plan.seats)
             .map(|slot| plan.human && slot == 0)
@@ -345,11 +365,12 @@ impl HeadlessMatch {
 
     async fn with_gameplay(
         state: &AppState,
-        gameplay: GameplayService,
+        mut gameplay: GameplayService,
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
         record: bool,
     ) -> Self {
+        gameplay.headless = true;
         gameplay.ai_seats.record_orders(plan.record_orders);
         gameplay.probe().time_parts();
         let seats = tokio::sync::Mutex::new(
@@ -362,6 +383,7 @@ impl HeadlessMatch {
         };
         Self {
             seats,
+            saved_combat: Vec::new(),
             gameplay,
             human,
             events: Default::default(),
@@ -398,7 +420,7 @@ impl HeadlessMatch {
     /// socket encodes on its own task, so call this outside the timed tick.
     pub async fn take_delivered(&self) -> Delivered {
         match &self.human {
-            Some(human) => human.lock().await.take_delivered(),
+            Some(human) => human.lock().await.take_delivered().await,
             None => Delivered::default(),
         }
     }
@@ -431,6 +453,11 @@ impl HeadlessMatch {
     pub fn take_phase_totals(&self) -> std::collections::BTreeMap<&'static str, u64> {
         self.add_phases(self.gameplay.probe().take_part_micros());
         std::mem::take(&mut *self.phase_totals.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// The longest single span of each part since the last call, microseconds.
+    pub fn take_longest_parts(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        self.gameplay.probe().take_part_longest()
     }
 
     fn add_phases(&self, phases: impl IntoIterator<Item = (&'static str, u64)>) {

@@ -4,10 +4,10 @@
 //! the `dev` log and writes only the files of [`super::store::SOURCES`].
 //!
 //! Every read is bounded: runs already stored with a final result are not read
-//! again, and pull requests and comments are read from a cursor (the newest
+//! again, and pull requests are read from a cursor (the newest
 //! stored time) onwards, so a run after one push makes a handful of calls.
 pub(crate) mod branch;
-mod comments;
+mod client;
 mod nights;
 mod pulls;
 mod runs;
@@ -131,7 +131,6 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
             .map_err(|e| e.to_string())?,
     )?;
     let commits = dev_commits(reader)?;
-    seed(reader, data)?;
     let mut failed = Vec::new();
     let mut save = |source: store::Source, rows: Result<Vec<Row>>| match rows
         .and_then(|rows| store::append(data, source, rows))
@@ -152,10 +151,12 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
     let artifacts = runs::fetch(reader, &stored_runs).and_then(|new_runs| {
         let stage_rows = stages::rows(reader, &new_runs, &commits, &tracked, &names)?;
         let daily = stages::daily(reader, &new_runs, &names)?;
-        Ok((new_runs, stage_rows, daily))
+        let client = client::rows(reader, &new_runs, &commits)?;
+        Ok((new_runs, stage_rows, daily, client))
     });
     match artifacts {
-        Ok((new_runs, stage_rows, daily)) => {
+        Ok((new_runs, stage_rows, daily, client)) => {
+            save(store::CLIENT_ROWS, Ok(client));
             save(store::STAGE_ROWS, Ok(stage_rows));
             save(store::DAILY_COUNTS, Ok(daily));
             let rows = runs::rows(&new_runs);
@@ -170,11 +171,6 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
             )),
         ),
     }
-    let client = store::read(data, store::CLIENT_ROWS)?;
-    save(
-        store::CLIENT_ROWS,
-        comments::rows(reader, &client, &commits),
-    );
     save(
         store::PULLS,
         pulls::rows(reader, &store::read(data, store::PULLS)?),
@@ -202,69 +198,12 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
     }
 }
 
-/// The draft release that holds the first metrics page's files (collected
-/// from 3 December 2026 by the orchestrator session), seeding an empty history.
-pub(crate) const SEED_RELEASE: &str = "site-backfill";
-
-/// Seeds an empty history from the assets of the draft release
-/// [`SEED_RELEASE`], once: a history with any stage row is never seeded again.
-/// No such release, or a published one, seeds nothing.
-pub(crate) fn seed(reader: &Reader, data: &Path) -> Result<()> {
-    if !store::read(data, store::STAGE_ROWS)?.is_empty() {
-        return Ok(());
-    }
-    let releases = reader.pages(&format!("repos/{}/releases", reader.repository), "", 3)?;
-    let Some(release) = releases
-        .iter()
-        .find(|r| r.get("name").and_then(serde_json::Value::as_str) == Some(SEED_RELEASE))
-    else {
-        println!(
-            "site collect: no {SEED_RELEASE} release, the history starts from what GitHub still keeps"
-        );
-        return Ok(());
-    };
-    if release.get("draft").and_then(serde_json::Value::as_bool) != Some(true) {
-        return Err(format!(
-            "release {SEED_RELEASE} is not a draft; refusing it"
-        ));
-    }
-    let dir = data.join(".seed");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    for asset in release
-        .get("assets")
-        .and_then(serde_json::Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let (Some(id), Some(name)) = (
-            asset.get("id").and_then(serde_json::Value::as_u64),
-            asset.get("name").and_then(serde_json::Value::as_str),
-        ) else {
-            continue;
-        };
-        if !super::backfill::FILES
-            .iter()
-            .any(|(file, ..)| *file == name)
-        {
-            continue;
-        }
-        let bytes = (reader.bytes)(&format!("repos/{}/releases/assets/{id}", reader.repository))?;
-        std::fs::write(dir.join(name), bytes).map_err(|e| e.to_string())?;
-    }
-    let seeded = super::backfill::run(&dir, data);
-    let _ = std::fs::remove_dir_all(&dir);
-    seeded
-}
-
 /// The real reader: `gh` with the selected account, git in `root`.
 pub(crate) fn reader(root: &Path) -> Result<Reader<'_>> {
     let repository = crate::ship::git::origin_repository(root).map_err(|e| e.to_string())?;
     let bytes = move |path: &str| -> Result<Vec<u8>> {
         let mut command = crate::ship::gh_command()?;
         command.current_dir(root).args(["api", path]);
-        if path.contains("/releases/assets/") {
-            command.args(["-H", "Accept: application/octet-stream"]);
-        }
         let output = command.output().map_err(|e| e.to_string())?;
         if output.status.success() {
             Ok(output.stdout)

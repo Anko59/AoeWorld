@@ -3,16 +3,12 @@ use crate::process;
 pub(crate) mod client_frame;
 mod command;
 mod country;
-mod discovery;
-pub(crate) mod evidence;
 mod filter;
 pub(crate) mod landscape;
 mod matrix;
-mod quarantine;
+mod output;
 mod repeat;
-mod scope;
 mod servers;
-pub(crate) mod shard;
 mod source;
 pub(crate) mod stale;
 mod visual;
@@ -56,18 +52,6 @@ impl Drop for Server {
 }
 
 struct BrowserContainer(String);
-
-/// Whole-suite bounds for one run of the suite; each test keeps its own
-/// 30 s timeout, so a hang still fails fast. The suite outgrew two bounds: 282 s
-/// of a former 300 s (2026-10-10), then 102 passing tests took 588 s of 600 s in
-/// CI (2026-10-13) and the run was cut off with no failing test; on 2026-10-16
-/// the suite took 19.5 min of 20 on the 4-core runner and a PR adding tests
-/// (#434) was cut off again. The run now gets the gate registry's own budget for
-/// this suite, 2400 s, in both modes; sharding the suite and one server per
-/// Playwright worker are the speed fix (#388).
-fn browser_run_deadline() -> Duration {
-    Duration::from_secs(2400)
-}
 
 impl Drop for BrowserContainer {
     fn drop(&mut self) {
@@ -141,14 +125,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var("GITHUB_ACTIONS").ok().as_deref(),
         std::env::var("CI").ok().as_deref(),
     )?;
-    let shard = shard::Shard::from_env()?;
-    let scope = scope::from_env()?;
-    scope::check(scope.as_ref(), &specs, shard)?;
     if specs.is_empty() {
-        return run_specs(&[], None, shard, scope.as_ref(), true);
-    }
-    if shard.is_some() {
-        return Err("AOE_E2E_SPECS selects part of the suite; unset AOE_E2E_SHARD".into());
+        return run_specs(&[], None);
     }
     let root = std::env::current_dir()?.canonicalize()?;
     let selected = filter::resolve(&filter::candidates(&root.join("browser"))?, &specs)?;
@@ -157,9 +135,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     run_specs(
         &selected,
         Some(std::path::Path::new(filter::FILTERED_REPORT)),
-        None,
-        None,
-        true,
     )?;
     if let Some(report) = filter::expected_report(&selected) {
         filter::check_report(&root, report)?;
@@ -167,27 +142,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-pub(crate) fn run_focused(
-    specs: &[String],
-    report: &std::path::Path,
-) -> Result<(), Box<dyn std::error::Error>> {
-    if specs.is_empty() {
-        return Err("no focused browser specs".into());
-    }
-    run_specs(specs, Some(report), None, None, false)
-}
-
 fn run_specs(
     specs: &[String],
     report: Option<&std::path::Path>,
-    shard: Option<shard::Shard>,
-    tier: Option<&crate::gates::select::E2eScope>,
-    enable_quarantine: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::current_dir()?.canonicalize()?;
     // The browser specs write their evidence here; the harness makes the directory first.
     std::fs::create_dir_all("reports/e2e")?;
-    let run_deadline = browser_run_deadline();
+    let run_deadline = Duration::from_secs(900);
     let binary = root.join(SERVER_BINARY);
     if !binary.is_file() {
         return Err(format!("test server binary missing: {}", binary.display()).into());
@@ -197,90 +159,53 @@ fn run_specs(
             Some(path) => std::path::PathBuf::from(path).canonicalize()?,
             None => root.join(aoe_server::Config::DEFAULT_MAP_PACKAGE_DIRECTORY),
         };
-    let workers = servers::worker_count(!specs.is_empty())?;
-
-    let mut server = servers::Fleet::start(&root, &binary, &existing_maps, workers)?;
-    let fixture_hash = server.hash.clone();
-    let address = server.addresses[0];
-    let name = command::container_name(std::process::id(), address.port(), shard);
+    let start = Instant::now();
+    let mut game = servers::Game::start(&root, &binary, &existing_maps)?;
+    println!("browser map and server ready in {:.2?}", start.elapsed());
+    let name = command::container_name(std::process::id(), game.address.port());
     let _cleanup = BrowserContainer(name.clone());
     let args = command::docker_args(&command::Run {
         root: &root,
-        base_urls: servers::base_urls(&server.addresses),
+        base_url: format!("http://{}", game.address),
         container: name,
-        landscape_hash: &fixture_hash,
+        landscape_hash: &game.fixture.hash,
+        nightly: std::env::var("GITHUB_EVENT_NAME").as_deref() == Ok("schedule"),
         specs,
-        shard,
     })?;
     let cancellation = process::Cancellation::default();
-    let assigned = shard
-        .map(|shard| shard.prepare(&args, &root, &cancellation, tier))
-        .transpose()?;
     let browser_result = thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
         let worker_cancellation = cancellation.clone();
         let (sender, receiver) = mpsc::channel();
         scope.spawn(move || {
-            // `make test-e2e`, whole or filtered (AOE_E2E_SPECS), uses the quarantine; only the
-            // focused duel check runs without it.
-            let result = if Mode::of(specs, enable_quarantine) == Mode::Quarantined {
-                // A quarantined failure may be re-run (gates/flaky.json).
-                let report_path = match report {
-                    Some(path) => path.to_path_buf(),
-                    None => match shard {
-                        Some(shard) => shard.report_path(),
-                        None => std::path::PathBuf::from("reports/e2e/playwright.json"),
-                    },
-                };
-                let journal = report_path.with_extension("quarantine.jsonl");
-                quarantine::run(
-                    &args,
-                    &report_path,
-                    &journal,
-                    run_deadline,
-                    &worker_cancellation,
-                    enable_quarantine,
-                )
-                .map_err(|error| error.to_string())
-            } else {
-                // The focused duel check never uses the quarantine. Stream reporter stdout
-                // into the same bounded retention used for nextest.
-                (|| {
-                    let report = report.ok_or("focused Playwright report path missing")?;
-
-                    let mut listing = Command::new("docker");
-                    listing.args(&args).arg("--list");
-                    discovery::run(
-                        listing,
-                        &report.with_extension("discovery.json"),
-                        Duration::from_secs(60),
-                        &worker_cancellation,
-                    )
-                    .map_err(|e| e.to_string())?;
-
-                    let mut retained = crate::ship::JsonOutput::create(report, "Playwright")
+            let run = || -> Result<(), String> {
+                let mut command = Command::new("docker");
+                command.args(&args);
+                let captured = if let Some(report) = report {
+                    let mut retained = output::JsonOutput::create(report, "Playwright")
                         .map_err(|e| e.to_string())?;
-                    let mut command = Command::new("docker");
-                    command.args(&args);
-                    let captured = process::capture_command_retaining_stdout(
+                    process::capture_command_retaining_stdout(
                         command,
                         run_deadline,
                         &worker_cancellation,
                         &mut retained,
-                    );
-                    match captured.exit {
-                        process::CaptureExit::Success => Ok(()),
-                        other => Err(format!(
-                            "focused Playwright check unavailable: {other:?}\n{}",
-                            stderr_tail(&captured.stderr)
-                        )),
-                    }
-                })()
+                    )
+                } else {
+                    process::capture_command_retaining_stdout(
+                        command,
+                        run_deadline,
+                        &worker_cancellation,
+                        &mut std::io::stdout(),
+                    )
+                };
+                match captured.exit {
+                    process::CaptureExit::Success => Ok(()),
+                    other => Err(format!(
+                        "Playwright failed: {other:?}\n{}",
+                        stderr_tail(&captured.stderr)
+                    )),
+                }
             };
-            let result = result.and_then(|()| match (shard, assigned) {
-                (Some(shard), Some(assigned)) => shard.verify(&assigned).map_err(|e| e.to_string()),
-                _ => Ok(()),
-            });
-            let _ = sender.send(result);
+            let _ = sender.send(run());
         });
         loop {
             match receiver.recv_timeout(Duration::from_millis(50)) {
@@ -289,7 +214,7 @@ fn run_specs(
                     return Err("browser test worker disconnected".into());
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if let Err(error) = server.check_alive() {
+                    if let Err(error) = game.check_alive() {
                         cancellation.cancel();
                         return Err(error);
                     }
@@ -299,18 +224,12 @@ fn run_specs(
     });
     // Always stop the server; focused failure reports remain available to the driver.
 
-    server.shutdown()?;
+    game.server.shutdown()?;
     browser_result.map_err(|error| stale::annotate(error, &existing_maps))?;
     if !specs.is_empty() {
         return Ok(());
     }
-    let report = release_report(&fixture_hash)?;
-    if let Some(shard) = shard {
-        // A shard records the same report body under its own name; `e2e-evidence`
-        // joins all of them into `pass.json` once every shard passed.
-        return shard.write_pass(report);
-    }
-    std::fs::create_dir_all("reports/e2e")?;
+    let report = release_report(&game.fixture.hash)?;
     std::fs::write("reports/e2e/pass.json", serde_json::to_vec_pretty(&report)?)?;
     Ok(())
 }
@@ -341,32 +260,13 @@ fn release_report(fixture_hash: &str) -> Result<serde_json::Value, Box<dyn std::
     }))
 }
 
-/// How the browser container runs: through the flaky quarantine, or as the bounded focused
-/// duel check. Which specs were selected does not decide it: a filtered `make test-e2e`
-/// (AOE_E2E_SPECS) names specs and still uses the quarantine.
-#[derive(Debug, PartialEq, Eq)]
-enum Mode {
-    Quarantined,
-    Focused,
-}
-
-impl Mode {
-    fn of(_specs: &[String], enable_quarantine: bool) -> Self {
-        if enable_quarantine {
-            Self::Quarantined
-        } else {
-            Self::Focused
-        }
-    }
-}
-
 fn stderr_tail(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
     let lines: Vec<_> = text.lines().rev().take(40).collect();
     lines.into_iter().rev().collect::<Vec<_>>().join("\n")
 }
 
-const SERVER_BINARY: &str = "target/release/aoe-server";
+const SERVER_BINARY: &str = "target/debug/aoe-server";
 
 #[cfg(test)]
 mod tests;

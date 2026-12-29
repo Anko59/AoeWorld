@@ -77,3 +77,25 @@ on 2026-12-25 (`dev` `b60ff58e9`), counted both ways while the same games ran:
   `middle` of `natural`.
 - Three times of `late` that count these orders too move by one tick, each on a single seed: the p95 of
   the order to first step (9 to 8, two seeds) and of the march to arrival (700 to 699, one seed).
+
+## Soldiers who turn back
+
+`turn_backs` counts soldiers who walk back over their own track on a march
+([#1669](https://github.com/Anko59/AoeWorld/issues/1669)): within a minute a soldier comes again
+within a tile of a point he had been four tiles or more away from. The way round a wood does not come
+back over itself, so it does not count. An arrival ends the walk, and after a fight a new
+track begins, so a new errand or a retreat is no turn back. One walk back counts once, however long
+it is, and so does going on again over it. Ships and villagers are left out.
+
+Each is counted where a person is looking (`watched`) or where nobody is, and by its cause:
+
+- **`sent_back`**: until an order came on his way out he was sent on, and since then back. It counts
+  however long he still walked on (`sent_back_late`: a tile or more), also by who gave it (a person,
+  an AI, a General, others). An order that repeats where he was going sends nobody back;
+- **`went_back_first`**: a new order led him on, and he walked back before he went there. It is also
+  the way to a goal that can only be reached by going back, so it is an upper limit;
+- **`without_order`**: no new order. His route or his place in the army led him back.
+  `without_order_soon_after_one` are those within ten seconds of an order that led him on.
+
+`marches` and `watched_marches` are the marches to take a share of. `watched_hard_marches` are those
+seen on hard ground for three tiles or more: nature blocks at least five of the 25 tiles around.

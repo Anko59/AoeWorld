@@ -144,8 +144,7 @@ impl GameWorld {
                 if self.building_at_for(player, tile).is_some()
                     || self.economy.blocked_tiles.contains(&tile)
                     || !self
-                        .terrain
-                        .passable_with_cancel(tile, self.config, &|| false)
+                        .unit_tile_passable(UnitKind::Villager, tile, &|| false)
                         .map_err(GameWorldError::Environment)?
                 {
                     return Err(EconomyError::InvalidFootprint);
@@ -195,17 +194,9 @@ impl GameWorld {
 
     /// Population space one finished building of `kind` gives `player`.
     pub(crate) fn housing_support(&self, player: PlayerId, kind: BuildingKind) -> u16 {
-        if kind.is_imported() {
-            self.civilisation_rules(player)
-                .and_then(|rules| {
-                    rules
-                        .imported_buildings()
-                        .find(|&(imported, _)| imported == kind)
-                })
-                .map_or(0, |(_, row)| row.population_support)
-        } else {
-            super::buildings::BUILDING_RULES[kind as usize].population_support
-        }
+        crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .building(kind)
+            .map_or(0, |row| row.population_support)
     }
 
     /// A building of `kind` became finished (`added`) or a finished one left
@@ -242,16 +233,9 @@ impl GameWorld {
         // Only the player's own buildings of the kinds that house people,
         // through the per-kind index: walls, roads and farms (most of a big
         // kingdom) were summed at zero on every placement.
-        let built_in = super::buildings::BUILDING_RULES
-            .iter()
-            .map(|rules| (rules.kind, rules.population_support));
-        let imported = self
-            .civilisation_rules(player)
-            .into_iter()
-            .flat_map(|rules| rules.imported_buildings())
-            .map(|(kind, row)| (kind, row.population_support));
-        let cap = built_in
-            .chain(imported)
+        let cap = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .buildings()
+            .map(|row| (row.kind, row.population_support))
             .filter(|&(_, capacity)| capacity > 0)
             .flat_map(|(kind, capacity)| {
                 self.player_buildings_of(player, kind)
@@ -399,7 +383,7 @@ impl GameWorld {
             .civilisation_rules(player)
             .map_or(UnitKind::Scout, |rules| rules.starting_scout());
         let scout = self.spawn_kind(player, kind, position(scout_tile)?)?;
-        self.place_town_center(player, origin)?;
+        let town = self.place_town_center(player, origin)?;
         let stockpile = self.civilisation_starting_stockpile(player);
         if let Some(state) = self.economy.players.get_mut(&player) {
             state.stockpile = stockpile;
@@ -433,6 +417,10 @@ impl GameWorld {
             eprintln!(
                 "village near {origin:?} is partial: {short_herds} guaranteed wildlife herds unplaced"
             );
+        }
+        let king = self.spawn_placed(player, UnitKind::King, position(origin)?)?;
+        if !self.shelter_restored(king, town, Default::default()) {
+            return Err(EconomyError::UnknownEntity);
         }
         self.grant_automatic_research(player, &mut Vec::new());
         self.remember_visible_resources();

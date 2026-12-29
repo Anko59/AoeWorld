@@ -2,6 +2,7 @@ use crate::game_world::economy::Economy;
 
 impl Economy {
     pub(crate) fn hash_spies(&self, h: &mut blake3::Hasher) {
+        self.spies.intel.hash(h);
         if self.spies.records.is_empty() {
             return;
         }

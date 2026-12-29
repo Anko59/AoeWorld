@@ -261,6 +261,7 @@ pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
                 | UnitKind::Ranger
                 | UnitKind::Captain
                 | UnitKind::Merchant
+                | UnitKind::King
                 | UnitKind::Pioneer
                 | UnitKind::Chancellor
                 | UnitKind::Marshal

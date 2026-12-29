@@ -1,5 +1,6 @@
 //! What the observer keeps of every tick: the numbers that add up over a
 //! window (`TickRow`) and the observations that do not (`Events`).
+use super::turns::TurnBacks;
 use aoe_simulation::{GeneralWork, StewardWork};
 use serde::{Deserialize, Serialize};
 use std::ops::AddAssign;
@@ -134,11 +135,16 @@ pub(in crate::game_score) struct TickRow {
     pub marches: OrderCounts,
     pub short_orders: OrderCounts,
     pub chases: OrderCounts,
+    /// Soldiers who turned back on a march.
+    pub turn_backs: TurnBacks,
     /// Ticks where the delivery bookkeeping contradicted itself (a negative
     /// amount): 0 when the reading of `recent_deliveries` is sound.
     pub income_faults: u64,
     pub steward: StewardTotals,
     pub general: GeneralTotals,
+    /// Scouts that searched for a goal, the regions they read, and the ticks the longest of these
+    /// searches has taken (a window takes the highest of each).
+    pub scouts: [u64; 3],
     /// At a choke (the staged scenarios): units that crossed the line this tick, the longest a
     /// unit has stood still inside the neck as of this tick (not additive: a window takes the
     /// highest), units that struck or were struck for the first time, and units alive after the

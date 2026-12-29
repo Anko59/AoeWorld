@@ -1,9 +1,9 @@
-//! The wasm-bindgen-test suites: one table for `make test-wasm` and the duel's focused check.
-use super::{CARGO_DEADLINE, Result, browser_addresses, runner_environment, start_driver};
-use crate::process::{Cancellation, CaptureExit, capture_in};
-use std::path::Path;
+//! The wasm-bindgen-test suites: one table for `make test-wasm` and `make test-wasm-focused`.
+use super::{CARGO_DEADLINE, Result, with_driver};
+use crate::process::{Cancellation, capture_in};
 
 /// One `cargo test` invocation under the wasm runner.
+#[derive(PartialEq, Eq, Debug)]
 pub(crate) struct Suite {
     pub(crate) package: &'static str,
     /// `--lib` or `--test <name>`.
@@ -25,6 +25,17 @@ pub(crate) const SUITES: [Suite; 3] = [
     },
 ];
 
+pub(super) fn group(package: &str) -> Result<Vec<Suite>> {
+    let selected: Vec<_> = SUITES
+        .into_iter()
+        .filter(|s| package == "all" || package == s.package)
+        .collect();
+    if selected.is_empty() {
+        return Err(format!("unknown WASM group {package}").into());
+    }
+    Ok(selected)
+}
+
 impl Suite {
     pub(crate) fn cargo_arguments(&self) -> Vec<String> {
         ["test", "--locked", "--release", "-p", self.package]
@@ -33,14 +44,6 @@ impl Suite {
             .chain(self.target.iter().copied())
             .map(str::to_owned)
             .collect()
-    }
-
-    /// The test binary: `lib`, or the integration target's name.
-    pub(crate) fn binary(&self) -> &'static str {
-        match self.target {
-            ["--test", name] => name,
-            _ => "lib",
-        }
     }
 }
 
@@ -71,36 +74,31 @@ pub(crate) fn run_selected() -> Result<()> {
     let filter = std::env::var("AOE_WASM_TEST_FILTER")?;
     let arguments = focused_arguments(&package, &filter)?;
     let root = std::env::current_dir()?.canonicalize()?;
-    let (port, address) = browser_addresses()?;
-    let _driver = start_driver(port)?;
-    let remote = format!("http://127.0.0.1:{port}/");
-    let capabilities = root.join("browser/webdriver.json");
-    let capabilities = capabilities
-        .to_str()
-        .ok_or("non-UTF-8 WebDriver configuration path")?;
     let arguments = arguments.iter().map(String::as_str).collect::<Vec<_>>();
-    let captured = capture_in(
-        &root,
-        "cargo",
-        &arguments,
-        &runner_environment(&remote, capabilities, &address),
-        CARGO_DEADLINE,
-        &Cancellation::default(),
-    );
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&captured.stdout),
-        String::from_utf8_lossy(&captured.stderr)
-    );
-    print!("{output}");
-    crate::process::report_captured("cargo", captured, CARGO_DEADLINE)?;
-    if selected_nothing(&output) {
-        return Err(format!(
+    with_driver(&root, |env| {
+        let captured = capture_in(
+            &root,
+            "cargo",
+            &arguments,
+            env,
+            CARGO_DEADLINE,
+            &Cancellation::default(),
+        );
+        let output = format!(
+            "{}{}",
+            String::from_utf8_lossy(&captured.stdout),
+            String::from_utf8_lossy(&captured.stderr)
+        );
+        print!("{output}");
+        crate::process::report_captured("cargo", captured, CARGO_DEADLINE)?;
+        if selected_nothing(&output) {
+            return Err(format!(
             "make test-wasm-focused: AOE_WASM_TEST_FILTER={filter} selected no test of {package}; name a test or module path (for example `playground::game::map`)"
         )
         .into());
-    }
-    Ok(())
+        }
+        Ok(())
+    })
 }
 
 /// Whether a wasm-bindgen-test run selected no test: it says `no tests to run!`, or every
@@ -112,59 +110,4 @@ pub(super) fn selected_nothing(output: &str) -> bool {
         .filter_map(|r| r.split_whitespace().next())
         .collect();
     output.contains("no tests to run!") || (!counts.is_empty() && counts.iter().all(|n| *n == "0"))
-}
-
-/// What one suite printed and how it ended.
-pub(crate) struct SuiteRun {
-    pub(crate) package: &'static str,
-    pub(crate) binary: &'static str,
-    pub(crate) exit: CaptureExit,
-    pub(crate) output: String,
-}
-
-/// Run the suites of `packages` in `root`, capturing their output for the caller.
-pub(crate) fn run_focused(
-    root: &Path,
-    packages: &[String],
-    target_dir: Option<&Path>,
-) -> Result<Vec<SuiteRun>> {
-    let (port, address) = browser_addresses()?;
-    let _driver = start_driver(port)?;
-    let remote = format!("http://127.0.0.1:{port}/");
-    let capabilities = root.join("browser/webdriver.json");
-    let capabilities = capabilities
-        .to_str()
-        .ok_or("non-UTF-8 WebDriver configuration path")?;
-    let mut environment = runner_environment(&remote, capabilities, &address).to_vec();
-    let target_dir = target_dir.map(|p| p.to_string_lossy().into_owned());
-    if let Some(dir) = &target_dir {
-        environment.push(("CARGO_TARGET_DIR", dir));
-    }
-    let mut runs = Vec::new();
-    for suite in SUITES
-        .iter()
-        .filter(|s| packages.iter().any(|p| p == s.package))
-    {
-        let arguments = suite.cargo_arguments();
-        let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-        let captured = capture_in(
-            root,
-            "cargo",
-            &arguments,
-            &environment,
-            CARGO_DEADLINE,
-            &Cancellation::default(),
-        );
-        runs.push(SuiteRun {
-            package: suite.package,
-            binary: suite.binary(),
-            output: format!(
-                "{}\n{}",
-                String::from_utf8_lossy(&captured.stdout),
-                String::from_utf8_lossy(&captured.stderr)
-            ),
-            exit: captured.exit,
-        });
-    }
-    Ok(runs)
 }

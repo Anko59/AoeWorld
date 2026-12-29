@@ -10,6 +10,13 @@ use crate::{
 };
 
 pub(super) fn ready(ctx: &Context<'_>, player: PlayerId, topic: Topic) -> bool {
+    if !ctx
+        .world
+        .diplomacy()
+        .is_some_and(|view| view.has_met(player))
+    {
+        return false;
+    }
     // A confirmed attack can end neutrality immediately. The resulting notice
     // still spaces out any following approaches to that player.
     (topic == Topic::War

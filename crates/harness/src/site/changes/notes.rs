@@ -13,7 +13,8 @@ const KEPT: usize = 6000;
 /// Whether a changed file is part of the game that is played: its rules, its
 /// server, its pages, its art and the AIs in it. Tests and tools are not.
 pub(crate) fn is_game(path: &str) -> bool {
-    const TOOLS: [&str; 4] = ["ai-runtime-bench", "harness", "scenario", "sdk-python"];
+    // The site also classifies historical changes to retired players and tools.
+    const TOOLS: [&str; 3] = ["harness", "scenario", "sdk-python"];
     if path.contains("/tests/") || path.ends_with("/tests.rs") || path.ends_with(".md") {
         return false;
     }

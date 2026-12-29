@@ -110,6 +110,7 @@ impl<V> IdMap<V> {
         self.len() == 0
     }
     /// `f` of every entry in ascending order, a block of ids a task.
+    #[track_caller]
     pub(crate) fn par_filter_map<R: Send>(
         &self,
         f: impl Fn(EntityId, &V) -> Option<R> + Sync + Send,
@@ -117,14 +118,24 @@ impl<V> IdMap<V> {
     where
         V: Sync,
     {
-        if self.len() < 1024 {
+        // The separate high-id tree is visited on the caller. Retained
+        // empty blocks and sparse ids must not buy additional workers.
+        let participants = self.low / 1024;
+        if participants < 2 {
             return self
                 .iter()
                 .filter_map(|(id, value)| f(*id, value))
                 .collect();
         }
-        let blocks: Vec<&Block<V>> = self.blocks.iter().flatten().map(|b| &**b).collect();
-        let parts = crate::game_world::parallel::par_map_each(&blocks, |block| {
+        let blocks: Vec<&Block<V>> = self
+            .blocks
+            .iter()
+            .flatten()
+            .filter(|b| b.used != 0)
+            .map(|b| &**b)
+            .collect();
+        let grain = blocks.len().div_ceil(participants).max(1);
+        let parts = crate::game_world::parallel::map_with_grain(&blocks, grain, |block| {
             let mut out = Vec::new();
             let mut used = block.used;
             while used != 0 {

@@ -5,11 +5,11 @@ program that played is the one that is handed in. A game against a rival the aut
 import random
 
 from .. import games, pick, store
+from . import study
 
 LARGE = "ffa20"
-USED = "You have used all your games. Finish card.json and NOTES.md."
-NONE = "There are no practice games. Ask recorded ranked games with `tool query`, run `tool check`, and hand in: your AI then plays ranked games."
-LARGE_PLAYS, NAMED_PLAYS = 3, 3  # games of one job with 20 realms, and against rivals its author named
+USED = "The game allowance is exhausted."
+NONE = "No practice games are available."
 
 
 def version(digest, hz):
@@ -46,14 +46,14 @@ def refused(league, mutator, stage, asked):
     """Why an author cannot have the game it asks for, or `None`."""
     if any(name not in league.cards for name in asked):
         return f"No such opponent. Opponents are the ids in LESSONS.md, sizes are {', '.join(games.PRACTICE)}."
-    if stage == LARGE and mutator.large >= LARGE_PLAYS:
-        return f"You have used your {LARGE_PLAYS} large games. Take ffa8."
-    if asked and mutator.named >= NAMED_PLAYS:
-        return f"You have used your {NAMED_PLAYS} games against rivals of your choice, which count for nobody. Ask without a name."
+    if any(not study.playable(name) for name in asked):
+        return "Opponent unavailable on this engine. See settings for available opponents."
+    if len(asked) >= games.STAGES[stage]["seats"]:
+        return "Too many opponents for this size."
     return None
 
 
-def spec(league, mutator, stage, asked, minutes=None):
+def spec(league, mutator, stage, asked, minutes=None, study=None):
     """The next game of an author. `asked`: the rivals it named; `minutes`: a check of its program, no game that counts."""
     league.weigh()
     me, number = mutator.job["id"], mutator.plays
@@ -61,8 +61,16 @@ def spec(league, mutator, stage, asked, minutes=None):
         return {**league.spec(stage, [me, *asked, opponent(league)][: games.STAGES[stage]["seats"]], number, "practice", minutes), "id": f"{me}-check"}
     chance = random.Random(f"{me}-{number}-{len(league.games)}-{len(league.practice)}")
     free = games.STAGES[stage]["seats"] - 1 - len(asked)
-    names = pick.seats(league.estimate, league.living(), league.draws, chance, free, always=["reference"] * (stage == LARGE), pools=league.pools) if free > 0 else []
+    names = pick.seats(league.estimate, league.living(), league.draws, chance, free, always=["reference"] * (stage == LARGE), pools=league.pools, family=league.family) if free > 0 else []
     out = {**league.spec(stage, [me, *asked, *names][: free + len(asked) + 1], number, "practice"), "id": f"{me}-{number}"}
+    if study is not None:
+        size, chosen = study
+        if "seats" not in chosen:
+            others = [name for name in out["seats"] if name != me]
+            players = [me, *others[:size - 1]]
+            chance.shuffle(players)
+            out["seats"] = players
+        return {**out, **chosen}
     if asked:
         return out
     out["minutes"] = games.STAGES[stage]["minutes"]

@@ -1,12 +1,6 @@
-//! `make game-score-join`: the `game-score` job of CI after its `game-stage` jobs (#1109, step 6).
-//! Each stage job plays one stage of the nightly benchmark game against the merge base and leaves
-//! its outcome (`game-score-ci --stage`); this joins them, in the order of
-//! `gates/benchmark/stages.json`, into the one game section of the performance comment. It fails
-//! when a stage found a fault (a crash, or two runs of one game that differ) or left no outcome,
-//! or the live PR description leaves a key regression unexplained.
-use super::super::{BoxError, Outcome, declare};
+//! Check each stage of the nightly benchmark, including missing results.
+use super::super::{BoxError, Outcome};
 use crate::game_score::stages::Stages;
-use crate::perf_comment::blocks::{GAME_BEGIN, GAME_END};
 use clap::Args;
 use std::{fs, path::PathBuf};
 
@@ -15,44 +9,7 @@ pub struct Options {
     /// The directory with one directory per stage, `game-stage-<stage>` (the stage job's artifact),
     /// each holding that job's `outcome.json`.
     #[arg(long, default_value = "reports/game-stages")]
-    directory: PathBuf,
-    /// Where the joined section and summary are written.
-    #[arg(long, default_value = "reports/game-score")]
-    out: PathBuf,
-}
-
-/// The heading every stage job's section opens with, which the join replaces by the stage's.
-const HEADING: &str = "### Real-map games";
-
-/// The part of one stage: its job's section without the markers, under the stage's heading.
-pub(super) fn part(stage: &str, tick: u64, outcome: Option<&Outcome>) -> String {
-    let heading = format!("#### The {stage} stage (game tick {tick})");
-    let Some(outcome) = outcome else {
-        return format!(
-            "{heading}\n\nThe job of this stage left no outcome: it failed or was cancelled first."
-        );
-    };
-    let body = outcome
-        .section
-        .replace(GAME_BEGIN, "")
-        .replace(GAME_END, "")
-        .replacen(HEADING, &heading, 1);
-    let body = body.trim();
-    if body.starts_with(&heading) {
-        body.to_owned()
-    } else {
-        format!("{heading}\n\n{body}")
-    }
-}
-
-/// The game section of the comment: the stages' parts, in order.
-pub(super) fn section(parts: &[String]) -> String {
-    format!(
-        "{GAME_BEGIN}\n{HEADING}\n\nThe stages of the nightly benchmark game: each lays its list \
-         on its map, lets the AIs settle, then measures this commit against its merge \
-         base ([stages](https://github.com/Anko59/AoeWorld/blob/dev/docs/scale/benchmark-stages.md)).\n\n{}\n{GAME_END}\n",
-        parts.join("\n\n")
-    )
+    pub(crate) directory: PathBuf,
 }
 
 /// The faults of the stages, one line each: a stage's own fault, or no outcome at all.
@@ -69,28 +26,9 @@ pub(super) fn faults(outcomes: &[(String, Option<Outcome>)]) -> Vec<String> {
         .collect()
 }
 
-/// Read once, only on PRs with a regression. Rerunning the join reuses the measured stages.
-fn explanations(
-    outcomes: &[(String, Option<Outcome>)],
-    description: impl FnOnce() -> Result<String, BoxError>,
-) -> Result<String, BoxError> {
-    let mut rows = outcomes
-        .iter()
-        .filter_map(|(_, outcome)| outcome.as_ref())
-        .flat_map(|outcome| &outcome.regressions)
-        .peekable();
-    if rows.peek().is_none() {
-        return Ok(String::new());
-    }
-    let (declared, _) = declare::parse(&description()?);
-    Ok(rows
-        .filter(|row| !declared.iter().any(|d| d.covers(row)))
-        .map(declare::Declaration::line)
-        .collect::<Vec<_>>()
-        .join("\n"))
-}
+pub(crate) type Outcomes = Vec<(String, Option<Outcome>)>;
 
-pub fn run(options: Options) -> Result<(), BoxError> {
+pub(crate) fn read(options: Options) -> Result<Outcomes, BoxError> {
     let root = PathBuf::from(super::super::git(
         std::path::Path::new("."),
         &["rev-parse", "--show-toplevel"],
@@ -110,44 +48,11 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             (stage.id.clone(), outcome)
         })
         .collect();
-    let mut parts: Vec<String> = stages
-        .stages
-        .iter()
-        .zip(&outcomes)
-        .map(|(stage, (_, outcome))| part(&stage.id, stage.tick, outcome.as_ref()))
-        .collect();
-    let mut faults = faults(&outcomes);
-    let context = super::Context::from_environment();
-    if context.pull_request.is_some() {
-        match explanations(&outcomes, || {
-            let repo = super::variable("GITHUB_REPOSITORY").ok_or("missing GITHUB_REPOSITORY")?;
-            super::pull_request_text(&root, &repo, &context)
-        }) {
-            Ok(lines) if !lines.is_empty() => {
-                let message = format!(
-                    "Fix these key regressions or explain each in the PR description and rerun game-score.\n\n```text\n{lines}\n```"
-                );
-                parts.insert(0, message.clone());
-                faults.push(message);
-            }
-            Err(error) => faults.push(error.to_string()),
-            Ok(_)
-                if outcomes
-                    .iter()
-                    .any(|(_, o)| o.as_ref().is_some_and(|o| !o.regressions.is_empty())) =>
-            {
-                parts.insert(0, "The current PR description explains every key regression. Stage details reflect the description when measured.".into());
-            }
-            Ok(_) => {}
-        }
-    }
-    let section = section(&parts);
-    fs::create_dir_all(&options.out)?;
-    fs::write(options.out.join("section.md"), &section)?;
-    eprintln!("{section}");
-    if let Err(error) = crate::perf_comment::publish_game(&root, &section) {
-        eprintln!("game score: the comment was not written ({error})");
-    }
+    Ok(outcomes)
+}
+
+pub fn run(options: Options) -> Result<(), BoxError> {
+    let faults = faults(&read(options)?);
     if faults.is_empty() {
         Ok(())
     } else {

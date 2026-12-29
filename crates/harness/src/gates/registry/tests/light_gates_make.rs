@@ -62,7 +62,13 @@ fn the_light_gates_run_through_the_pinned_judge_and_not_cargo_run() {
 #[test]
 fn ci_and_a_branch_that_changes_a_gate_run_the_checkouts_own_build() {
     let makefile = text("Makefile");
-    let own = "LIGHT_PROGRAM = cargo run --locked -p aoe-harness --";
+    let own = "LIGHT_PROGRAM = $(JOB_PROGRAM)";
+    assert!(makefile.contains("JOB_PROGRAM = $(if $(filter true,$(GITHUB_ACTIONS)),target/debug/aoe-harness,cargo run --locked -p aoe-harness --)"));
+    assert!(
+        makefile
+            .contains("deny: policy-tools $(if $(filter true,$(GITHUB_ACTIONS)),job-bootstrap)")
+    );
+    assert!(makefile.contains("$(JOB_PROGRAM) deny"));
     let pinned = "LIGHT_PROGRAM = $$p";
     assert!(makefile.contains("ifneq ($(or $(CI),$(AOE_BRANCH_GATES)),)"));
     assert!(makefile.contains("LIGHT_FIND = p=$$(.agents/hooks/harness.sh program) || exit 1;"));

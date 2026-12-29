@@ -70,14 +70,9 @@ impl GameWorld {
     ) -> Result<(), EconomyError> {
         self.refresh_diffusion();
         let profile = self.civilisation_rules(player);
-        let imported = profile.and_then(|rules| rules.imported_research(tech));
-        if tech.is_imported() && imported.is_none() {
-            return Err(EconomyError::NotResearchable);
-        }
-        let rules = tech.rules();
-        let site_kind = imported.map_or(rules.building, |row| row.site);
-        let age = imported.map_or(rules.age, |row| row.age);
-        let requires = imported.map_or(rules.requires, |_| TechRequirement::None);
+        let rules = crate::civilisation::Catalogue(profile)
+            .technology(tech)
+            .ok_or(EconomyError::NotResearchable)?;
         let site = self
             .economy
             .buildings
@@ -89,17 +84,17 @@ impl GameWorld {
         if !site.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        if site.kind != site_kind || profile.is_some_and(|rules| !rules.tech_available(tech)) {
+        if site.kind != rules.building || profile.is_some_and(|rules| !rules.tech_available(tech)) {
             return Err(EconomyError::NotResearchable);
         }
         if self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
         }
-        let baseline = self.research_baseline(player, tech);
+        let baseline = rules.baseline(profile);
         if baseline.is_automatic() {
             return Err(EconomyError::NotResearchable);
         }
-        self.require_age(player, age)?;
+        self.require_age(player, rules.age)?;
         if self
             .economy
             .queued_technologies
@@ -110,7 +105,7 @@ impl GameWorld {
         if site.production_queue.len() >= VILLAGE_RULES.production_queue_limit {
             return Err(EconomyError::TrainingQueueFull);
         }
-        if !self.research_requirement_met(player, requires, baseline.requirement) {
+        if !self.research_requirement_met(player, rules.requires, baseline.requirement) {
             return Err(EconomyError::TechRequirementMissing);
         }
         let researched = self
@@ -122,7 +117,19 @@ impl GameWorld {
                 .research_price(tech, researched, baseline.cost)
         });
         let diffusion = self.research_diffusion_percent(player, tech);
-        let need = diffused_price(need, diffusion);
+        let mut need = diffused_price(need, diffusion);
+        let mut purchase = None;
+        if tech == Tech::Spies {
+            let (gold, targets) = self.spies_offer(player);
+            if targets.is_empty() {
+                return Err(EconomyError::NotResearchable);
+            }
+            need = crate::Stockpile {
+                gold,
+                ..Default::default()
+            };
+            purchase = Some(targets);
+        }
         let paid = UnitCost {
             food: need.food,
             wood: need.wood,
@@ -150,7 +157,9 @@ impl GameWorld {
             EconomyError::InsufficientFood => EconomyError::InsufficientResources,
             other => other,
         })?;
-        if diffusion > 0 {
+        if let Some(targets) = purchase {
+            self.economy.spies.intel.pending.insert(player, targets);
+        } else if diffusion > 0 {
             self.economy.diffused_research_discounts += 1;
         }
         Ok(())
@@ -226,6 +235,9 @@ impl GameWorld {
                 finished.push((id, player, tech));
                 building.production_queue.pop_front();
                 self.stop_production_head(id);
+                if tech == Tech::Spies {
+                    self.finish_spies(player);
+                }
                 self.release_production_reservation(player, ProductionKind::Technology(tech));
             } else {
                 self.sleep_research(id);
@@ -234,7 +246,9 @@ impl GameWorld {
         self.economy.queues.research.tick = self.tick.0;
         let mut training_next = Vec::new();
         for (id, player, tech) in finished {
-            self.complete_research(player, tech, changed);
+            if tech != Tech::Spies {
+                self.complete_research(player, tech, changed);
+            }
             if self
                 .economy
                 .buildings

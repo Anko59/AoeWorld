@@ -37,7 +37,7 @@ fn validate_source(source: &Path, card: &SaveCard) -> UpgradeResult<()> {
 /// Whether this is a save to convert in the current envelope. The envelope
 /// starts with its version, the seats, then the world, whose first field is its
 /// own version.
-fn is_source(bytes: &[u8]) -> bool {
+pub(super) fn is_source(bytes: &[u8]) -> bool {
     postcard::take_from_bytes::<(u16, Vec<SaveSeat>, u16)>(bytes).is_ok_and(
         |((envelope, _seats, snapshot), _)| envelope == SAVE_VERSION && SOURCES.contains(&snapshot),
     )
@@ -70,6 +70,7 @@ fn convert(bytes: &[u8]) -> UpgradeResult<SaveFile> {
         return Err("the save failed its binary round trip".into());
     }
     older::start_trades(&mut save.world, version);
+    older::stop_spies(&mut save.world, version);
     Ok(save)
 }
 

@@ -1,4 +1,5 @@
-import { icon, entityIcon, trainingKinds, techIds } from '/interface/ui-art.js';
+import { unitCodes, unitKind, names } from '/interface/menu/catalog.js';
+import { icon, entityIcon, techIds } from '/interface/ui-art.js';
 import { initFarBuilding } from '/navigation/building.js';
 import { initProduction } from '/navigation/production.js';
 import { applyFarArt } from '/navigation/cockpit/art.js';
@@ -115,26 +116,33 @@ export function initCockpit(changed = () => {}) {
       ? '<0.0001' : (values[11] / 10000).toFixed(values[11] > 0 && values[11] < 100 ? 4 : 2);
     text('[data-land]', `${number(values[10])} tiles · ${share}% of map`);
     text('[data-land-coverage]', values[12] === 0 ? 'Boundary drawn in coarse cells; area total is exact.' : '');
-    const counts = new Map();
-    for (let kind = 0; kind < Math.min(census.length, trainingKinds.length); kind++) {
-      const count = census[kind];
-      if (!Number.isInteger(count) || count <= 0 || [0, 3, 20, 22, 34, 35, 36].includes(kind)) continue;
-      counts.set(kind, count);
+    const rows = [];
+    let total = 0;
+    for (let code = 0; code < Math.min(census.length, unitCodes); code++) {
+      const count = census[code];
+      if (!Number.isInteger(count) || count <= 0) continue;
+      const kind = unitKind(code);
+      rows.push([kind, names[kind] ?? kind, count]);
+      total += count;
     }
-    const rows = [...counts].sort((a, b) => a[0] - b[0]);
-    const known = census.length === trainingKinds.length;
+    const known = census.length === unitCodes;
     const next = JSON.stringify([known, rows]);
     if (next !== signature) {
       signature = next;
-      panel.querySelector('.cockpit-army').innerHTML = `<b>Army · ${known ? number(rows.reduce((sum, [, n]) => sum + n, 0)) : '?'}</b>`
-        + rows.map(([kind, count]) => `<span>${entityIcon(trainingKinds[kind])} ${trainingKinds[kind]}: ${number(count)}</span>`).join('');
+      const title = document.createElement('b');
+      title.textContent = `Army · ${known ? number(total) : '?'}`;
+      panel.querySelector('.cockpit-army').replaceChildren(title, ...rows.map(([kind, name, count]) => {
+        const cell = document.createElement('span');
+        cell.innerHTML = entityIcon(kind);
+        cell.append(` ${name}: ${number(count)}`);
+        return cell;
+      }));
     }
   }
   select('build', false);
   return { update, production, building,
     commerce(report) {
       research.update(report); trade.update(report, latest);
-      if (report.length > trainingKinds.length) production.units(Array.from(report).slice(-trainingKinds.length));
     },
     mount() {
       const dock = document.createElement('div');

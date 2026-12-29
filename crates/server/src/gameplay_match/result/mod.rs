@@ -85,8 +85,23 @@ pub(crate) struct Evaluation {
 /// Reads `world` for the seats `players`. The weights come from the data file; a file that does
 /// not parse is a build error, caught by the tests.
 pub(crate) fn evaluate(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Evaluation {
+    evaluate_since_start(world, players, tick_hz, &[])
+}
+
+fn evaluate_since_start(
+    world: &GameWorld,
+    players: &[PlayerId],
+    tick_hz: u32,
+    saved: &[[u64; 2]],
+) -> Evaluation {
     let weights = closeness::weights().expect("closeness_weights.json is valid");
-    let seats = features::read(world, players, tick_hz);
+    let mut seats = features::read(world, players, tick_hz);
+    // Combat telemetry begins again on load. Closeness needs the same
+    // whole-game counters that the league and the timeline will see.
+    for (seat, &[kills, losses]) in seats.iter_mut().zip(saved) {
+        seat.features.kills += kills as f64;
+        seat.features.losses += losses as f64;
+    }
     let decided = decision(world, &seats, players.len());
     let outcome = Outcome {
         winners: decided
@@ -169,6 +184,7 @@ fn decision(world: &GameWorld, seats: &[Seat], total: usize) -> Option<(Conditio
 /// The samples of one game in progress, and who has been eliminated so far.
 pub(crate) struct ResultLog {
     tick_hz: u32,
+    pub(crate) saved_combat: Vec<[u64; 2]>,
     players: Vec<PlayerId>,
     eliminated: Vec<Elimination>,
     samples: Vec<Sample>,
@@ -179,6 +195,7 @@ impl ResultLog {
     pub(crate) fn new(tick_hz: u32, players: Vec<PlayerId>) -> Self {
         Self {
             tick_hz,
+            saved_combat: Vec::new(),
             players,
             eliminated: Vec::new(),
             samples: Vec::new(),
@@ -202,7 +219,8 @@ impl ResultLog {
         if self.samples.last().is_some_and(|last| last.tick == tick) {
             return;
         }
-        let evaluation = evaluate(world, &self.players, self.tick_hz);
+        let evaluation =
+            evaluate_since_start(world, &self.players, self.tick_hz, &self.saved_combat);
         for seat in evaluation.seats.iter().filter(|seat| !seat.alive) {
             if !self.eliminated.iter().any(|e| e.player == seat.player.0) {
                 self.eliminated.push(Elimination {

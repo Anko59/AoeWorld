@@ -32,14 +32,19 @@ SETTINGS = {
     # Four times the ground for each realm, 46,000 tiles as in the owner's own games: later wars, longer marches. All four are guesses.
     "ffa20-90-wide": (1.0, 0.015, 1500, 0.02),
     "ffa50-90": (0.65, 0.008, 4000, 0.025), "ffa50-150": (0.65, 0.008, 7000, 0.0),
+    # Separate setting for the nightly dev engine. Its 99 ranked seats have less fitness apiece.
+    "ffa100-360": (0.45, 0.004, 14400, 0.025),
 }
+WORLDS = {"ffa100"}
 BIGGEST = "ffa50-150"  # what all others are judged by: nearest to the games the AIs are meant for
 STAGES = {name.split("-")[0] for name in SETTINGS}
 BEST = 5  # the first question: could it be among the best five; the second: which one is the best
 GAMES_PER_MAP = {"ffa20": 8, "ffa50": 4}  # on one map and seed, then new starts
+RANKED = GAMES_PER_MAP.keys() | WORLDS
 EXPLORE = 8  # one series in so many has any setting, so that what the settings tell stays measured
 KNOWN = 4  # games with whole results before a setting's numbers are learned from them
 STRANGER = ""  # in the seats of a game: a program that is not in the league, or not yet
+KIN = 2  # seats of one family in a game, where there are enough families
 MOST_SEATS = 5  # of one AI in one game: more would mostly outlast each other
 UNLIKELY = 0.01  # an AI with a smaller chance to be among the best five gets no more games
 DRAWS = 400
@@ -134,7 +139,7 @@ class Estimate:
             luck = self.settings[kind][1]
             for seat, row, score in zip(known, self.rows(kind, names), scores([game["fitness"][i] for i in known])):
                 self.add(kind, row, score, 1 / luck)
-                if game["stage"] in GAMES_PER_MAP:
+                if game["stage"] in RANKED:
                     key = (game.get("series") or game.get("counts", {}).get("beside") or number, seat, kind)
                     whole = starts.setdefault(key, [0, 0.0, {}, kind])
                     whole[0] += 1
@@ -221,12 +226,16 @@ def chances(estimate, among, draws):
     return {estimate.names[i]: (top[i] / len(draws), first[i] / len(draws)) for i in index}
 
 
-def seats(estimate, among, draws, chance, count=20, always=(), pools=()):
+def seats(estimate, among, draws, chance, count=20, always=(), pools=(), family=None, first=()):
     """Who sits in the next game. Each seat goes to an AI about which two possible truths disagree: in turn on
     which AI is the best, and on who is among the best five. So a seat goes where the answer is still open. `pools`: the
-    same questions about each of these parts of `among`, two seats for one after the other."""
+    same questions about each of these parts of `among`, two seats for one after the other. `family`: the family of a name;
+    each gets two seats, or as many as it takes to
+    fill the game, and more only when nothing is open about anybody else."""
     index, out = [estimate.at[name] for name in among], [estimate.at[name] for name in always]
     most = max(min(MOST_SEATS, math.ceil(count / 4)), math.ceil(count / len(index)))
+    kin = {i: family(estimate.names[i]) if family else i for i in [*index, *out]}
+    room = max(KIN, math.ceil((count - len(out)) / len({kin[i] for i in index}))) if family else count
     pools, orders = [[estimate.at[name] for name in pool] for pool in pools or [among]], {}
 
     def order(pool):
@@ -236,19 +245,25 @@ def seats(estimate, among, draws, chance, count=20, always=(), pools=()):
         return orders[key]
 
     while len(out) < count:
+        held = [kin[i] for i in out]
         free = [i for i in index if out.count(i) < most]
+        apart = [i for i in free if held.count(kin[i]) < room]  # weak ones would get the seats, were it more than a wish
+        grade = next((estimate.at[n] for n in first if estimate.at[n] in (apart or free) and estimate.at[n] not in out), None)
+        if grade is not None:
+            out.append(grade)
+            continue
         pick = None
-        for _ in range(40):
+        for attempt in range(80):
             one, two = order(len(out) // 2 % len(pools)), order(len(out) // 2 % len(pools))
             if len(out) % 2:
                 open_ = [one[0], two[0]] if one[0] != two[0] else []
             else:
                 open_ = list(set(one[:BEST]) ^ set(two[:BEST]))
-            open_ = [i for i in open_ if i in free]
+            open_ = [i for i in open_ if i in (apart if attempt < 40 else free)]
             if open_:
                 pick = chance.choice(open_)
                 break
-        out.append(chance.choice(free) if pick is None else pick)
+        out.append(chance.choice(apart or free) if pick is None else pick)
     return [estimate.names[i] for i in out]
 
 
@@ -271,7 +286,7 @@ def in_turn(arenas, turn):
     return pool[turn // len(kinds) % len(pool)]
 
 
-def gains(estimate, among, draws, chance):
+def gains(estimate, among, draws, chance, family=None):
     """{setting: how much less doubt a core-hour of such games leaves}, for the AIs of whom it is open whether they are the
     best or among the best five. Small and short games are cheap, but only the biggest take their lasting error out."""
     odds = chances(estimate, among, draws)
@@ -282,7 +297,7 @@ def gains(estimate, among, draws, chance):
         after = Estimate([], estimate.names, settings=settings)
         after.said = {k: ([list(line) for line in p], list(t)) for k, (p, t) in estimate.said.items()}
         for _ in range(GAMES_PER_MAP[stage]):
-            for row in after.rows(kind, seats(estimate, among, draws, chance, int(stage[3:]))):
+            for row in after.rows(kind, seats(estimate, among, draws, chance, int(stage[3:]), family=family)):
                 after.add(kind, row, 0.0, 1 / settings[kind][1])
         after.solve()
         less = sum(open_.get(i, 0) * (old - new) for i, (old, new) in enumerate(zip(before, after.doubts())))
@@ -299,9 +314,9 @@ def learned(games):
     for game in games:
         by.setdefault(setting(game), []).append(game)
     for kind, rows in by.items():
-        if len(rows) >= KNOWN:
+        walls = sorted(g["wall_seconds"] for g in rows if not g.get("remote"))
+        if len(walls) >= KNOWN:
             shown, luck, _, error = settings[kind]
-            walls = sorted(g["wall_seconds"] for g in rows)
             settings[kind] = (shown, luck, walls[len(walls) // 2], error)
     biggest = by.get(BIGGEST, [])
     names = sorted({n for g in biggest for n in g["seats"]})

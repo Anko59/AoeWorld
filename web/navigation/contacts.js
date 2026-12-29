@@ -1,15 +1,13 @@
-import { names, trainingKinds } from '/interface/menu/catalog.js';
-import units from '/interface/menu/units.js';
+import { names, unitKind, unitClass } from '/interface/menu/catalog.js';
 
 const lifetime = 120_000;
 const rows = 4;
 const number = new Intl.NumberFormat();
 const SETTLE_MS = 5000; // after a reset the stream fills in: what shows up then was there
 const CLUSTER = 40, CLUSTERS = 3; // tiles; sightings of one update that make one report each
-// Ships are trained at a Dock.
 // Bit 16 of a contact's kind: a fighting unit of a player at war with the viewer.
 const KIND = 0xffff, HOSTILE = 0x10000;
-const ship = kind => units[kind]?.[6]?.[0]?.[0] === 'Dock';
+const ship = kind => unitClass(unitKind(kind)) === 'Ships';
 
 // Only last authorized locations survive a contact leaving the visible stream.
 // `sighted(x, y, fleet, count)` hears of contacts that newly came into sight.
@@ -145,7 +143,7 @@ export function initContacts(sighted = () => {}) {
         list.replaceChildren(...shown.map(([kind, count]) => {
           const row = document.createElement('li'), amount = document.createElement('strong');
           amount.textContent = number.format(count);
-          row.append(names[trainingKinds[kind]] ?? 'Unknown unit', amount);
+          row.append(names[unitKind(kind)] ?? 'Unknown unit', amount);
           return row;
         }));
         more.hidden = !remaining;

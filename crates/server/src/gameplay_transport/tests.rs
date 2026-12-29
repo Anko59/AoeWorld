@@ -5,37 +5,6 @@ use aoe_core::Seed;
 mod batch;
 #[path = "tests/combat.rs"]
 mod combat;
-#[path = "tests/nodelay.rs"]
-mod nodelay;
-
-#[tokio::test]
-async fn outgoing_validation_and_socket_failures_are_distinguishable() {
-    let mut sink = futures_util::sink::drain();
-    let invalid = GameplayServerMessage::Projectiles {
-        revision: 0,
-        tick: aoe_core::Tick(0),
-        projectiles: vec![],
-    };
-    assert!(matches!(
-        send_socket(&mut sink, invalid).await,
-        Err(SendFailure::Encode(_))
-    ));
-    let mut broken = Box::pin(futures_util::sink::unfold((), |(), _| async {
-        Err::<(), ()>(())
-    }));
-    assert!(matches!(
-        send_socket(
-            &mut broken,
-            GameplayServerMessage::Error {
-                code: 400,
-                message: "invalid order".into()
-            }
-        )
-        .await,
-        Err(SendFailure::Write)
-    ));
-}
-
 /// A Snapshot or Tick carrying one invalid entity must not fail whole: the other
 /// entities arrive and the failure is counted under its rule.
 #[tokio::test]
@@ -63,7 +32,7 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
         auto_scout: false,
         can_auto_scout: false,
         sergeant: false,
-        cargo_count: 0,
+        cargo: 0,
         native_action: None,
         home_castle: None,
         managed_by: None,
@@ -85,6 +54,7 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
             Ok::<_, ()>(tx)
         },
     ));
+    let mut originals = Vec::new();
     for message in [
         GameplayServerMessage::Snapshot {
             revision: 1,
@@ -103,10 +73,12 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
             building_removals: vec![],
         },
     ] {
+        originals.push(message.clone());
         send_socket(&mut sink, message)
             .await
             .expect("one bad unit must not fail the delivery");
     }
+    let mut encoded = Vec::new();
     for expected in [4, 3] {
         let Some(Message::Binary(bytes)) = sent.recv().await else {
             panic!("a binary frame");
@@ -120,19 +92,16 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
         };
         assert_eq!(ids.len(), expected);
         assert!(ids.contains(&1) && ids.contains(&3));
+        encoded.push(bytes);
     }
     let seen = degrade::SEEN.lock().unwrap();
     assert!(seen[&("Snapshot", "unit.managed_by")] >= 1);
     assert!(seen[&("Snapshot", "unit.facing")] >= 1);
     assert!(seen[&("Tick", "unit.managed_by")] >= 1);
-}
-
-#[test]
-fn repeated_failures_log_at_powers_of_ten_only() {
-    let logged: Vec<u64> = (1..=1000)
-        .filter(|n| degrade::is_power_of_ten(*n))
-        .collect();
-    assert_eq!(logged, [1, 10, 100, 1000]);
+    drop(seen);
+    for (original, sent) in originals.into_iter().zip(encoded) {
+        assert_eq!(stage::encode(original).unwrap().as_slice(), &sent[..]);
+    }
 }
 
 #[test]

@@ -52,21 +52,52 @@ impl FarmProduction {
             .min(storage_credits(remaining, store, threshold))
     }
 
-    pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
+    pub(in crate::game_world) fn update_hash(
+        &self,
+        hash: &mut crate::game_world::hash::Stream<'_>,
+    ) {
         hash.update(&self.progress.credits.to_le_bytes());
         hash.update(&self.progress.last_tick.to_le_bytes());
     }
 }
 
 impl GameWorld {
-    pub(crate) fn reset_farm_production(&mut self, farm: EntityId, player: PlayerId) {
-        self.economy
-            .gatherers
-            .wake_target(super::super::WorkTarget::Farm(farm));
+    fn farm_rate(&self, player: PlayerId) -> u64 {
         let factor = self.civilisation_rules(player).map_or(
             10_000,
             crate::civilisation::CivilisationRules::farm_production_factor,
         );
+        u64::from(super::FARM_PRODUCTION_HUNDREDTHS) * u64::from(factor)
+    }
+
+    /// Bank the crop grown under the former owner, including fractional
+    /// food. A save stores the credits and reconstructs the rate from the owner.
+    pub(in crate::game_world::economy) fn transfer_farm(&mut self, farm: EntityId, to: PlayerId) {
+        let rate = self.farm_rate(to);
+        let Some(remaining) = self
+            .economy
+            .buildings
+            .get(&farm)
+            .and_then(|b| b.food_remaining)
+        else {
+            return;
+        };
+        if let Some(field) = self.economy.farm_production.get_mut(&farm)
+            && field.rate != rate
+        {
+            let threshold = u64::from(self.config.tick_hz) * CREDITS_PER_FOOD_PER_HZ;
+            field.progress = FarmProgress {
+                credits: field.ready_credits(self.tick.0, remaining, visit_store(0), threshold),
+                last_tick: self.tick.0,
+            };
+            field.rate = rate;
+        }
+    }
+
+    pub(crate) fn reset_farm_production(&mut self, farm: EntityId, player: PlayerId) {
+        self.economy
+            .gatherers
+            .wake_target(super::super::WorkTarget::Farm(farm));
         self.economy.farm_production.insert(
             farm,
             FarmProduction {
@@ -74,7 +105,7 @@ impl GameWorld {
                     credits: 0,
                     last_tick: self.tick.0,
                 },
-                rate: u64::from(super::FARM_PRODUCTION_HUNDREDTHS) * u64::from(factor),
+                rate: self.farm_rate(player),
             },
         );
     }

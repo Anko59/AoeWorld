@@ -19,6 +19,7 @@ pub fn workspace_named(prefix: &str) -> tempfile::TempDir {
     for file in [
         ".agents/hooks/harness.sh",
         "gates/container.args",
+        "gates/levels.json",
         "Cargo.toml",
         "Cargo.lock",
         "crates/harness/src/resources/launcher.rs",

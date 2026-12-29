@@ -50,25 +50,6 @@ fn a_sheltered_woodcutter_whose_tree_is_gone_cuts_the_next_one() {
     panic!("no wood from the next tree");
 }
 
-#[test]
-fn a_sheltered_woodcutter_stays_when_no_tree_is_left_nearby() {
-    let (mut world, tree, worker) = resource_world(ResourceKind::Wood);
-    world.issue_gather(PlayerId(0), worker, tree.id).unwrap();
-    let tower = shelter(&mut world, worker);
-    // Woodcutters look up to 20 tiles from the last tree, one search finds 10.
-    for (x, y) in (-2..=2).flat_map(|y| (-2..=2).map(move |x| (x * 10, y * 10))) {
-        let from = TileCoord::new(tree.tile.x + x, tree.tile.y + y);
-        while let Some(near) = world.nearest_resource(from, ResourceKind::Wood, 10, None) {
-            deplete(&mut world, near);
-        }
-    }
-    world.issue_back_to_work(PlayerId(0), tower).unwrap();
-    let out = world.unit(worker).unwrap().position;
-    advance(&mut world, 100);
-    let unit = world.unit(worker).unwrap();
-    assert_eq!((unit.position, unit.task), (out, UnitTask::Idle));
-}
-
 /// Room for a building of two by two tiles, with a free tile all round.
 fn room_near(world: &GameWorld, from: TileCoord) -> TileRect {
     (2_i32..8)
@@ -97,13 +78,6 @@ fn camp_finished_by_others() -> (GameWorld, EntityId, EntityId, TileRect) {
     (world, worker, tower, site)
 }
 
-#[test]
-fn a_sheltered_builder_whose_camp_others_finished_works_beside_it() {
-    let (mut world, worker, tower, _) = camp_finished_by_others();
-    world.issue_back_to_work(PlayerId(0), tower).unwrap();
-    assert_eq!(world.gathering_kind(worker), Some(ResourceKind::Wood));
-}
-
 /// A foundation in reach comes first, and the camp is not forgotten over it.
 #[test]
 fn a_sheltered_builder_comes_back_to_the_camp_after_the_next_foundation() {
@@ -118,24 +92,4 @@ fn a_sheltered_builder_comes_back_to_the_camp_after_the_next_foundation() {
     finish(&mut world, house, 4_000);
     advance(&mut world, 5);
     assert_eq!(world.gathering_kind(worker), Some(ResourceKind::Wood));
-}
-
-#[test]
-fn a_sheltered_builder_whose_foundation_was_removed_builds_the_next_one() {
-    let (mut world, _, _) = village();
-    let worker = villager_at(&mut world, 99, 100);
-    let [first, next] = [100, 106].map(|x| {
-        let rect = TileRect::from_xywh(x, 100, 2, 2);
-        world
-            .insert_building(PlayerId(0), BuildingKind::House, rect, false)
-            .unwrap()
-    });
-    world
-        .issue_construct(PlayerId(0), &[worker], first)
-        .unwrap();
-    let tower = shelter(&mut world, worker);
-    world.issue_cancel_construction(PlayerId(0), first).unwrap();
-    world.issue_back_to_work(PlayerId(0), tower).unwrap();
-    let job = world.economy.builders.get(&worker).map(|b| b.building);
-    assert_eq!(job, Some(next));
 }

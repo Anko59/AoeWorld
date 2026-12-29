@@ -9,10 +9,6 @@ use aoe_map::{
 mod preparation;
 #[path = "navigation/roads.rs"]
 mod roads;
-#[path = "navigation/tests.rs"]
-#[cfg(test)]
-mod tests;
-
 struct UniformNavigation<'a> {
     config: WorldConfig,
     player: aoe_core::PlayerId,
@@ -216,6 +212,7 @@ impl GameWorld {
     /// planned again where it could now save time.
     pub(crate) fn road_finished(&mut self, tile: TileCoord) {
         if self.economy.roads.insert(tile) {
+            self.economy.army_ground_version += 1;
             self.navigation_cache
                 .forget(|from, to| roads::near_enough(tile, from, to));
         }
@@ -449,5 +446,40 @@ impl GameWorld {
         } else {
             self.poll_world_route_planner(planner, budget, &|| false, kind, player)
         }
+    }
+}
+
+impl GameWorld {
+    /// Ask the march planner for a faster road. The caller must still check
+    /// the walk to the first road tile and from the last one.
+    pub(super) fn army_road(
+        &self,
+        player: aoe_core::PlayerId,
+        from: TileCoord,
+        to: TileCoord,
+        walk: u64,
+    ) -> Option<aoe_map::RoadWay> {
+        if !roads::roads_near(&self.economy.roads, from, to, roads::DETOUR) {
+            return None;
+        }
+        let edges = self.route_edges(player);
+        roads::RoadSearch {
+            roads: &self.economy.roads,
+            from,
+            to,
+            clear: &|a, b| {
+                edges.as_ref().map_or_else(
+                    || {
+                        self.route_tile_admitted(player, a)
+                            && self.route_tile_admitted(player, b)
+                            && self.route_tile_admitted(player, TileCoord::new(a.x, b.y))
+                            && self.route_tile_admitted(player, TileCoord::new(b.x, a.y))
+                    },
+                    |step| step(a, (b.x - a.x, b.y - a.y)),
+                )
+            },
+        }
+        .way(walk)
+        .0
     }
 }

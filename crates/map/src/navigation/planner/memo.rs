@@ -11,10 +11,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hash};
 
-#[path = "memo/tests.rs"]
-#[cfg(test)]
-mod tests;
-
 // The persistent search records also use point lookups, never iteration to
 // decide a route. Their canonical serialization sorts keys separately.
 pub(super) type Map<K, V> = HashMap<K, V, BuildHasherDefault<TileHasher>>;

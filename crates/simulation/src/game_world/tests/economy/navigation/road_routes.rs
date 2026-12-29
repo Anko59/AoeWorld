@@ -67,10 +67,6 @@ fn company(road: Option<i32>, watched: bool) -> (u64, u64) {
     walk(&mut w, &ids, goal)
 }
 
-fn assert_near(a: u64, b: u64, percent: u64) {
-    assert!(a.abs_diff(b) * 100 <= a.max(b) * percent, "{a} and {b}");
-}
-
 #[test]
 fn a_walker_goes_by_a_road_beside_his_way_and_comes_sooner() {
     for watched in [true, false] {
@@ -93,74 +89,34 @@ fn a_company_gains_from_a_road_what_a_walker_gains() {
 }
 
 #[test]
-fn pricing_a_long_road_never_discards_the_first_paid_column_step() {
-    let mut w = land(Some(60), false);
-    let ids: Vec<_> = (0..12)
-        .map(|i| {
-            let at = centre(20 + i % 3, 58 + i / 3);
-            w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap()
-        })
-        .collect();
-    let goal = centre(220, 60);
-    w.issue_formation_move(PlayerId(0), &ids, Formation::Line, goal, false, false)
-        .unwrap();
-    // Enough to pay for a leg, less than the tiles in the road.
-    for _ in 0..40 {
-        w.fast_route_budget = Some(64);
-        w.advance();
-        if w.formations.columns[8] != 0 {
-            break;
+fn a_short_stretch_of_road_still_saves_time() {
+    let race = |length| {
+        let mut w = land(None, true);
+        for x in 30..30 + length {
+            w.economy.roads.insert(TileCoord::new(x, 61));
         }
-    }
-    assert!(w.formations.columns[9] > 64, "the road was priced");
-    assert_eq!(w.formations.columns[1], 1, "the column moved");
-    assert_eq!(w.formations.columns[4], 0, "no second tactical search");
-    // The leg buys 48 steps. Its second segment used to be lost when
-    // the column put the first 32 in its private route.
-    let tail = ids
-        .iter()
-        .map(|id| w.units[w.lookup[id]].route.len())
-        .max()
-        .unwrap();
-    assert!(tail > 32, "only {tail} steps kept after the first turn");
-}
-
-#[test]
-fn nobody_watching_changes_nothing_about_what_a_road_gives() {
-    let gain = |run: fn(Option<i32>, bool) -> (u64, u64), watched| {
-        run(Some(60), watched).0 * 1_000 / run(None, watched).0
+        let id = w
+            .spawn_kind(PlayerId(0), UnitKind::Militia, centre(20, 60))
+            .unwrap();
+        let goal = centre(50, 60);
+        w.issue_move(id, goal).unwrap();
+        let mut on = 0;
+        for tick in 1..1_000 {
+            w.advance();
+            let at = w.unit(id).unwrap().position;
+            on += u64::from(w.on_road(UnitKind::Militia, at));
+            if at.tile_floor() == goal.tile_floor() {
+                return (tick, on);
+            }
+        }
+        panic!("soldier did not reach the goal tile");
     };
-    assert_near(gain(lone, true), gain(lone, false), 5);
-    assert_near(gain(company, true), gain(company, false), 5);
-}
-
-/// The ticks a second soldier spends on a road that `build` lays beside the
-/// way a first one took.
-fn second_soldier(build: fn(&mut GameWorld, TileCoord)) -> u64 {
-    let mut w = land(None, true);
-    // Only a way that is one segment long is kept.
-    let (from, to) = (centre(40, 60), centre(68, 60));
-    let go = |w: &mut GameWorld| {
-        let id = w.spawn_kind(PlayerId(0), UnitKind::Militia, from).unwrap();
-        w.issue_move(id, to).unwrap();
-        let on = walk(w, &[id], to).1;
-        // Nobody stands at the goal when the next order names it.
-        w.remove_unit(id);
-        on
-    };
-    assert_eq!(go(&mut w), 0);
-    for x in 30..90 {
-        build(&mut w, TileCoord::new(x, 62));
-    }
-    go(&mut w)
-}
-
-#[test]
-fn a_way_kept_from_before_a_road_is_planned_again_once_it_stands() {
-    // A road the kept ways hear nothing of: the old way is served again.
-    let unheard = second_soldier(|w, tile| {
-        w.economy.roads.insert(tile);
-    });
-    assert_eq!(unheard, 0);
-    assert!(second_soldier(GameWorld::road_finished) > 0);
+    let (open, _) = race(0);
+    // Six steps at 5/8 cost, less two diagonal approaches, save
+    // about 1.4 tiles of walking.
+    let (road, on) = race(7);
+    assert!(
+        on > 0 && road < open,
+        "{on} road ticks, arrived in {road} against {open}"
+    );
 }

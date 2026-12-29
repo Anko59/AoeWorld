@@ -9,6 +9,35 @@ Nothing needs a person between `start` and `pause`. The code is `ai/league` (Pyt
 are `make ai-games` with `--programs`, and everything it makes stays in one directory outside Git
 (`AOE_LEAGUE_ROOT`). Why it is built this way: [ADR 0007](adr/0007-ai-evolution.md).
 
+## Enter the tournament
+
+[Results and games](https://anko59.github.io/AoeWorld/ai.html) are public.
+Use the [guest kit](https://github.com/Anko59/AoeWorld-ais) on Linux or macOS.
+Allow about 10 GB of disk and 6 GB of container memory. Start Docker
+(Colima on a Mac), sign in with `gh` and follow the [setup](../README.md).
+
+1. Work in the kit's `mine` directory. Write the AI in Rust and fill in its card.
+2. Run `./tool check` from the kit root. When it reports **READY**, run
+   `./tool play reference duel` and `./tool wait`. Inspect the result with
+   `./tool query`. After edits, check and play again.
+3. After a win against the reference AI, review your files. **Submission is public.**
+   `./tool submit` opens a pull request from your fork with the checked AI and card.
+   Only invited authors enter the league. Use `./tool status` to follow your entry.
+
+## Lend a machine
+
+Invited volunteers can play ranked games without submitting an AI.
+Use a clean kit, a working GitHub fork, Python 3.9 or newer and Docker.
+Allow about 4 GB of memory per core during builds. Run `./tool update`.
+Check that your kit lists `worker` before starting. If it is missing, wait
+for a kit release that includes lending.
+
+`./tool worker --cores 2 --hours 4` runs up to two games at once for up to
+four hours. Press Ctrl-C to stop early. The games run without network access.
+The host publishes results and recordings on public `lend-` branches of
+your fork. There is no pull request. The league counts each game once.
+[Guest instructions](../ai/league/guest/README.md#lend-your-machine)
+
 ## Running it
 
 Run these as `python3 -m league <command>` in `ai`, or in the league's own copy `code/`, which the
@@ -26,6 +55,7 @@ background service uses:
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
 | `set large=0` | no new game of 50 realms starts until `large=1`: for a day with many pauses, in which none of them would reach its end. The page says that they are off |
 | `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games: `kept=2` places of all are for them, no more and no fewer; with `plays=0` there are none |
+| `set pacts=0` | no AI makes an alliance, all stay enemies. With `pacts=1`, the usual, only seats that share a first ancestor stay enemies, and a game gives a third seat to a family only when nothing is open about anybody else or there are too few families. A final may say `"pacts": 0` for itself in `final.json`. Games without any pact count for their final only; in the row of an older game `pacts` names relatives that were allied in it, and there they do not count (`rating.counted`) |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
@@ -39,6 +69,13 @@ Before `start` the directory needs `maps/` (prepared packages) and `arenas.json`
 to play, by kind of game). With a copy of the imported `civilisations.json` there (private game data), every seat
 plays a civilisation drawn from the game's seed; without it all play the generic one.
 
+The installer links the three cached GeoNames files into the league’s `geodata/` directory and
+runs `make geodata-cities` for missing files. An explicit `AOE_GEODATA_CACHE` can also point
+games and the spectator server at the same cache. A game writes human labels beside its
+result in `<out>.places.jsonl`, one line per game, with realm names keyed by player number and
+province labels in local tiles. The ranking still uses the original result. See the
+[GeoNames credit and offline behaviour](geodata/licences.md).
+
 Every map must have heights. When the league starts it plays a minute on each map it has not measured (`heights.json`) and leaves
 out, also from finals, the ones where under 10 % of the tiles lie off the most common level; `log.txt` names them. It does not start when a kind of game has no map left. Until 25 December
 nothing checked this, and nine games of the second final were played on flat ground.
@@ -50,8 +87,18 @@ nothing checked this, and nine games of the second final were played on flat gro
 furthest behind its share writes next, and the games go on beside them.
 One mutator of a family works at a time, or as many as its entry says with `at_once` (never more than one that costs
 money). Practice games leave the last place to a ranked game while none is played. With `"trial": true` a model first gets a small job; if that yields no working
-AI, its jobs go to the first model of its family. Half of the jobs start from
-scratch, a third improve an AI and a sixth join two, and a model starts from different AIs each time.
+AI, its jobs go to the first model of its family. Every new author receives the same brief and an empty Player implementation.
+Authors choose their starting points and list their IDs in the card's `from` array. The league also
+compares sampled windows of 24 source tokens and records substantial code overlap in `similarity`.
+Parents are declared sources with measured overlap, in declaration order. Only
+the closest match can be added without a declaration, at 90% Jaccard similarity
+or above. A declared tie wins. The full similarity list is separate.
+After eight ranked games or removal, a returning author has priority over a new job.
+Up to four sittings share time, practice games, large games and spend. Each restores
+the submitted source, card and notes and lists results for all versions. FINISHED
+or unchanged code keeps the last entry. A replacement retires it from the draw
+and leaves its source and results in the archive.
+No new job has a preselected parent or a suggested strategy.
 
 - `claude` and `codex` run on the owner's subscriptions. When one runs out, its mutator hands in what it has
   once it has played a game, otherwise its brief comes back later, and the others go on.
@@ -66,9 +113,9 @@ scratch, a third improve an AI and a sixth join two, and a model starts from dif
   sandbox shows it the game's source, the other AIs and its own directory, the only one it may write.
 
 A mutator's `tool` can `check` (compiles, answers on recorded games, ten minutes of a real game, and says
-READY or not), `play` a practice game (8 realms; up to three with 20, up to three against a named rival), tell
+READY or not), `play` a practice game (8 realms; up to three with 20, named opponents within the job allowance), tell
 the `losses` of any AI, and read (`notes`) and add to (`note`) the notebook. A job of a model that costs money may cost
-$0.85 at most and $0.50 for a trial; it is told what is left and to finish at 60 %. A mutator the
+$0.85 at most and $0.50 for a trial; it is told what is left. A mutator the
 league has to end hands in its last READY version.
 
 In a practice game the league chooses the opponents, the map and the seed as for a ranked game, and it counts
@@ -78,6 +125,14 @@ that count for its AI: one against a rival it named counts for nobody. It can st
 a new AI may look a little too good until its ranked games.
 
 ### Asking a game
+
+`tool settings` lists study maps, saved starts, opponents and civilisations. `tool study` reads one JSON
+argument with optional stage, map, seed, minutes, pacts, save, seats (one "self") and civilisations in seat
+order. A saved start already has a map and civilisations. A study never counts toward a rating.
+`tool split <id>` reports mean fitness, sample sizes and parent comparisons on shared starts.
+The nearest AI is measured between the first recorded Town Centers. Unknown historical values stay unknown.
+`ai-games --study-trees <catalogue>` prints the SDK view locally. Keep this output outside Git and images.
+`--seat-civilisations` takes comma-separated catalogue IDs in seat order for a fresh game.
 
 Every game writes its events (`ai-games --events`, `events/<id>.tsv.gz`): each order with its verdict, each unit and building won or
 lost with the one who did it, and every minute all units, buildings, stocks and what each realm sees of the others. Writing them
@@ -166,7 +221,8 @@ Such picking favours lucky AIs, so that one is the strongest is proven only in a
 series in which every AI plays every start in turn. Its maps must have relief. It has at most half of the ranked games, so the league goes on. After each whole series it
 looks at the games of whole series only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
 `results/final-round-N.json`, finals being counted on. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than the old one over 200
-starts always competes for a place, also when it left as a near-copy.
+starts always competes for a place, also when it left as a near-copy. For many AIs `"turns": 4` in `final.json` plays only four games
+on a map: with 20 AIs those five places apart in the list, `ais`, change places with each other and so compare on the same starts.
 
 The rating is the same strength in points: the old AI stays at 1500, 100 points are 0.1 more fitness, and each has its uncertainty.
 So the order of the table is the order the formula works with.
@@ -185,10 +241,55 @@ Thinking time counts too (`rating.py`), beside strength and never as a part of i
 middle (1.2 ms) and heavy, at two decisions a second and as the middle of an AI's large games. 199 light ones,
 as in a game of 200 realms, think with a quarter of one processor thread and middle ones with half, which leaves the game its ten ticks a
 second; heavy ones are for games with few of them. Each AI is judged against those that think no more than it does: so no heavy
-AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Every
-fourth job asks for a heavy AI, with 12 ms as its budget; the brief to improve one that is not light asks for the same play for less.
+AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Authors choose their own decision frequency.
 A near-copy that is as strong and needs at most two thirds of the time takes the place of its original. Of two alike of different levels the lighter one stays; the heavier one stays too only when it is better. In realms of
 thousands of units a decision costs more than in the league's games: that is not measured yet. Waste counters are recorded for reading only.
+
+## The nightly game
+
+The [nightly benchmark](scale/benchmark-stages.md) also plays for the ranking.
+The league publishes sources, the ranking and each card's count of large games
+to [AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais) with its regular kit.
+The plan pins that commit and the engine. All maintained players from the
+engine enter, including the old AI. Add the first ten other active owner
+entries by rating and up to ten more with the fewest large games. Guests sit
+out. Only Rust source modules enter the generated offline builds. There is
+one process per seat with a 1 GiB address limit. Kit entries use the league
+template and their own diplomacy. A failed build on the nightly engine
+forfeits that entry's seats at the start of the leg. The field repeats evenly to fill 99 seats and the run
+number shuffles the starts. The scripted player has seat zero and no rating.
+The artifact records each seat's name, ID, source revision and results.
+
+In the installed league directory run `python3 -m league nightly` each morning
+with read access to GitHub Actions. It checks recent `dev` runs since this
+round's engine was installed, reads only the completed score artifact and
+leaves a file for the running service. Only the service appends to the ledger.
+A repeat fetch or a restart after appending cannot count a run twice.
+
+Each AI start counts in the separate six-hour setting `ffa100-360`, even
+when `dev` differs from the round engine. The initial weights are estimates.
+Runner CPU time stays out of laptop costs. Games gives the engine and any
+mismatch, mean fitness of the leader and the forecasts. Fit the model
+separately on ranked games of 20 and of 50 finished before the run began.
+For each size count pairs whose predicted order matches their order by mean
+nightly fitness, leaving out ties and AIs without evidence at that size.
+
+## CPU reports for league games
+
+The league writes two CPU times per decision to ratings.json and LESSONS.md. The median for selection
+(selection_us_per_decision) can include larger games. The mean in the sample (thinking_us_per_decision)
+divides total decision time by decisions in the same games used for the server estimate.
+A local play-cost.json supplies the round, the list of building names, a table of historical samples
+by game ID (archive), and five nonnegative CPU rates (us). The rates apply to realm ticks,
+villager ticks, other unit ticks, building ticks and orders, in that order. Fit these rates to
+whole-game CPU microseconds after subtracting the seat programs’ decision times. The fit includes
+server overhead. A zero coefficient can reflect correlated inputs. It does not show that work was free.
+
+The play_cost field uses successful league games of 20 realms from fresh starts. The census between
+samples is averaged at its two ends. Divide CPU totals by seat ticks for a realm and by unit ticks
+for a unit. The split command also shows the available group order counts (march) and separate
+saved-position measurements (study). Missing measurements are null. None of these figures enter
+the draw, copy checks, ratings, thinking classes or survival decisions.
 
 ## Levels on the new-game screen
 
@@ -196,14 +297,21 @@ Each AI opponent of a new game can be light, middle or heavy (#2440). The level 
 decision, not strength. `LEVELS` in `crates/ai/src/levels.rs` lists the AIs this build has: level, the
 tournament's id, rating, uncertainty and how it plays. A level is offered only when its rating is further
 from every lighter offered one than both uncertainties together. With one level the screen says nothing.
-There are two: the old AI (light, 1500 by definition) and Harvest Ledger (middle), the winner of the second
+Two are offered: the old AI (light, 1500 by definition) and Harvest Ledger (middle), the winner of the second
 final, in `crates/ai/src/levels/harvest_ledger/`. A seat nobody chose a level for plays the strongest that is not
 heavy: Harvest Ledger. The league knows no alliances, so the old AI speaks for such a realm (`Diplomat`). That final was
 played by 20 realms on maps of 480 tiles, not by the owner's 200 on a world. At 2 decisions a second of 0.79 ms, 199 realms of
 Harvest Ledger take 31 % of one processor core at real speed, those of the old AI (0.38 ms) 15 %; big realms cost more.
 The limits were 3 and 10 ms until every one of 40 AIs turned out to need less than 1.1.
 
-`POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"` or null per opponent; null plays
+"Mix of the best" gives every computer player one of the AIs of `LEVELS` that have a `family`, one AI of each family.
+Each plays as many seats as any other, or one more, and the seed of the game says who sits where (`levels::deal`).
+Beside Harvest Ledger these are Iron Castle Tide, Wind behind the Swords, Knight Wave Harvest and Storm and Tide. Storm
+and Tide is a middle one, the other three are light; all four play
+only in the mix: a level has one AI, and the old one stays the light level, as what a player compares with.
+The scoreboard names the AI of each realm (`GET /skirmish/players`). What the seats' thinking costs is the benchmark row `cost.counted.phases.ai_seats`. The screen offers the mix when there are two such AIs.
+
+`POST /skirmish` takes `levels`, one `"light"`, `"middle"`, `"heavy"`, `"mix"` or null per opponent; null plays
 the `usual_level` that `GET /skirmish` names. Other names and levels not offered are refused. Levels need the server's own AI runtime. A
 saved game's card keeps each seat's AI id; should the server no longer have it, the old AI plays that
 seat and the log says so. `GET /admin/match` shows each seat's `level` and `ai`.
@@ -214,7 +322,7 @@ To add a merged winner:
    implementation of `aoe_sdk::program::Player` as a `Send + Sync` type.
 2. Add its row to `LEVELS`: the level of its `weight`, its id, rating and error from the league's results,
    and `Play::Player { decision_hz, make }` with the `decision_hz` of its `candidate.json`. A winner that is
-   only tunables of the old AI uses `Play::Brain`. A better light AI replaces the old AI's row.
+   only tunables of the old AI uses `Play::Brain`. For the mix it also needs a `family`.
 3. Update the test `this_build_has_todays_ai_and_the_winner_and_unique_ids`.
 
 A winner playing in process has none of the league's sandbox or query limit: review its code as any other.
@@ -227,3 +335,64 @@ idea, state and why), `games/<id>.json.gz` the full record of a game, `games.jso
 `notebook.md` what the mutators wrote down for each other, `spent.json` the money by roster entry, `limits.json` (a list of
 sentences, if you write one) what the page should say is wrong in this round,
 `results/` what the public page reads (`status.json`: everything at work now), `log.txt` what happened.
+
+## Where AIs run
+
+The server plays its own AI seats in native Rust through the [SDK](ai-sdk.md).
+In the tournament every AI is a program of its own in a sandbox without network and with a limit on
+time and memory. Guests write theirs with [the guest kit](../ai/league/guest/README.md).
+
+## WASM was measured and not used
+
+On 2026-12-20 an experiment ran the same small decision for 20 bots natively and as WASM in wasmtime
+([#2384](https://github.com/Anko59/AoeWorld/issues/2384)). It chose WASM, for its isolation. The
+sandboxed programs gave that isolation without a second runtime, so nothing was built on it.
+
+| Measure | Native | WASM |
+| --- | --- | --- |
+| Decision p50 / p95 / max | 81 / 108 / 161 us | 187 / 251 / 402 us |
+| Fuel per decision (about instructions) | not measured | 3.3 M |
+| Rebuild after a one-line edit, tiny crate | 0.28 s | 0.23 s |
+| Rebuild after a one-line edit, `aoe-ai` | 1.3 to 2.5 s | not measured |
+| Compile of the module, once | none | 55 ms for 25 KB |
+| Linear memory per bot | none beyond the process | 1.13 MiB |
+
+All 4,000 decisions were identical. It was one run on a shared machine, with a stand-in for a real AI.
+
+If a WASM backend is ever wanted, the experiment (`crates/ai-runtime-bench`, `crates/ai-decide`,
+`make ai-runtime-bench`) is complete in commit `a4ddfa38a`.
+
+## Optional tournament opponents
+
+Run `make ai-pool` from the game checkout. Use `target/release/aoe-server-pool`
+in place of `aoe-server` for play. The ordinary build and pull requests need no
+AI archive. The six programs maintained with the game keep the normal level choices.
+The optional build also deals today's AI and the successful batch entries into
+**Mix of the best**. It uses the existing seeded deal, scoreboard names and save IDs.
+A missing ID on load or an unwinding pool panic gives the seat to today's AI and
+logs the change. A panic discards that decision and the next uses the existing
+seat mirror and sequence. A linked player shares the process. This cannot recover
+from a hang, process abort or memory exhaustion.
+
+[The list](../crates/harness/src/ai_games/pool/batch.json) pins one revision of Anko59/AoeWorld-ais.
+Use only trusted local authors. This build runs native Rust with server privileges.
+A new batch replaces the list. Choose active light and middle entries, strongest
+lower rating bound first within each family, one family each before repeats.
+Skip guests, maintained IDs and copies. This batch uses the league's active style
+filter and skips a sampled token-window Jaccard overlap of 97% or more with any
+previous pick or maintained winner. The proposed total CPU rule is off.
+
+The harness reads Rust modules from the pinned Git objects and supplies its own
+manifests. Each crate has to build against this checkout and play 300 ticks against
+today's AI on a small map. A failure leaves that entry out with a line in the log.
+The survivors link into a separate play binary outside the game workspace, one
+implementation per AI with independent state per seat. No per-seat processes run.
+
+On 27 December, replaying two league recordings through Storm and Tide gave
+14,639 and 12,213 outgoing messages both ways. Processing an already decoded
+delivery locally took 309 and 346 µs of CPU on average. Encoding, sending to a
+seat process and receiving its reply, including the child's CPU, took 637 and
+753 µs. Private memory at the end for the single-seat driver was 5.3 and 4.9 MiB
+locally and 4.0 and 3.5 MiB across parent and child. Shared executable pages are
+excluded. These are replay measurements on the league SDK, not a live match
+or a measure of incremental memory for hundreds of seats.

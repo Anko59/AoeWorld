@@ -16,8 +16,6 @@ pub(crate) use office::{FleetCheckpoint, FleetWork};
 mod stats;
 pub(super) use stats::attack_range;
 
-const CAPACITY: usize = 5;
-
 fn adjacent(a: TileCoord, b: TileCoord) -> bool {
     a.x.abs_diff(b.x) <= 1 && a.y.abs_diff(b.y) <= 1
 }
@@ -30,12 +28,21 @@ impl GameWorld {
             .map_or(&[], Vec::as_slice)
     }
 
-    fn transport_accepts_manifest(passengers: usize) -> bool {
-        (1..=CAPACITY).contains(&passengers)
+    /// DE object 545 starts with twenty seats. Neither University armour tech changes it.
+    pub fn transport_capacity(&self, player: PlayerId) -> u8 {
+        self.civilisation_rules(player)
+            .and_then(|rules| rules.transport_capacity)
+            .unwrap_or(20)
+    }
+
+    fn transport_accepts_manifest(&self, player: PlayerId, passengers: usize) -> bool {
+        (1..=usize::from(self.transport_capacity(player))).contains(&passengers)
     }
 
     fn transport_open_seats(&self, transport: EntityId) -> usize {
-        CAPACITY.saturating_sub(self.transport_cargo(transport).len())
+        self.unit(transport)
+            .map_or(0, |ship| usize::from(self.transport_capacity(ship.player)))
+            .saturating_sub(self.transport_cargo(transport).len())
     }
 
     pub(crate) fn embarked(&self, id: EntityId) -> bool {
@@ -68,7 +75,7 @@ impl GameWorld {
         transport: EntityId,
     ) -> Result<(), EconomyError> {
         let bank = self.validate_transport(player, transport)?;
-        if !Self::transport_accepts_manifest(ids.len()) {
+        if !self.transport_accepts_manifest(player, ids.len()) {
             return Err(EconomyError::OrderTooLarge);
         }
         if ids.len() > self.transport_open_seats(transport) {
@@ -196,11 +203,19 @@ impl GameWorld {
         for id in ids {
             self.economy.embarked.remove(&id);
             let index = self.lookup[&id];
+            let state = &self.units[index].state;
+            let soldier = self
+                .unit_class(state.player, state.kind)
+                .soldier_role()
+                .is_some();
+            self.economy.navy.crossings.land(
+                id,
+                state.kind,
+                soldier,
+                state.position.tile_floor(),
+                tile,
+            );
             let state = &mut self.units[index].state;
-            self.economy
-                .navy
-                .crossings
-                .land(id, state.kind, state.position.tile_floor(), tile);
             state.position = at;
             state.previous_position = at;
             state.task = UnitTask::Idle;

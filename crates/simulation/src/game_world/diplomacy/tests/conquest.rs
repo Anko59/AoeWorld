@@ -101,13 +101,18 @@ fn a_fallen_realm_leaves_its_groups_at_once() {
 }
 
 #[test]
-fn a_conquest_uses_the_current_army_after_another_transfer_in_the_same_tick() {
+fn conquest_of_a_conqueror_transfers_both_armies_in_the_same_tick() {
     let mut world = world();
     let third = PlayerId(2);
     let third_home = world
         .place_town_center(third, TileCoord::new(110, 100))
         .unwrap();
     world.set_diplomacy_ai_seats(&[SECOND, third]);
+    let king = world
+        .spawn_kind(third, UnitKind::King, at(109, 100))
+        .unwrap();
+    world.issue_garrison(third, king, third_home).unwrap();
+    world.advance();
     let second_home = world
         .player_buildings_of(SECOND, BuildingKind::TownCenter)
         .next()
@@ -137,12 +142,14 @@ fn a_conquest_uses_the_current_army_after_another_transfer_in_the_same_tick() {
         &mut Vec::new(),
     );
     world.advance();
+    assert!(world.has_met(SECOND, FIRST) && world.has_met(FIRST, SECOND));
     assert_eq!(world.surrendered_to(SECOND), Some(third));
     assert_eq!(
         world.surrendered_to(third),
-        None,
-        "the second candidate just acquired three more soldiers"
+        Some(FIRST),
+        "a newly inherited army cannot save a realm with no seats"
     );
+    assert_eq!(world.unit(conqueror).unwrap().player, FIRST);
 }
 
 #[test]
@@ -163,6 +170,14 @@ fn destroying_a_replacement_foundation_does_not_steal_conquest_credit() {
     let defenders: Vec<_> = (0..5)
         .map(|index| world.spawn_militia(SECOND, at(200 + index, 70)).unwrap())
         .collect();
+    let castle = world
+        .insert_building(
+            SECOND,
+            BuildingKind::Castle,
+            TileRect::from_xywh(210, 80, 4, 4),
+            true,
+        )
+        .unwrap();
     lethal_hit(&mut world, (attacker, FIRST), center);
     world.advance();
     assert_eq!(world.surrendered_to(SECOND), None);
@@ -179,6 +194,9 @@ fn destroying_a_replacement_foundation_does_not_steal_conquest_credit() {
     lethal_hit(&mut world, (rival_attacker, rival), foundation);
     assert!(world.building(foundation).is_none());
     lethal_hit(&mut world, (attacker, FIRST), defenders[0]);
+    world.advance();
+    assert_eq!(world.surrendered_to(SECOND), None);
+    lethal_hit(&mut world, (attacker, FIRST), castle);
     world.advance();
     assert_eq!(world.surrendered_to(SECOND), Some(FIRST));
 }
@@ -307,10 +325,13 @@ fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
         Stockpile::default()
     );
     assert_eq!(world.surrendered_to(SECOND), Some(FIRST));
-    assert_eq!(
+    assert!(matches!(
         world.diplomacy_log(FIRST).last().unwrap().message,
-        DiplomacyMessage::Surrender
-    );
+        DiplomacyMessage::Conquest(aoe_core::ConquestEvent {
+            kind: aoe_core::ConquestKind::KingdomTaken,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -340,4 +361,74 @@ fn a_captured_castles_vassal_serves_the_winner() {
             .is_ok(),
         "the winner cannot command him"
     );
+}
+
+#[test]
+fn the_kingdom_changes_colours_in_place_and_leaves_the_dead_with_their_owner() {
+    use crate::TileVisibility;
+    let mut game = world();
+    let tile = TileCoord::new(95, 175);
+    let mut formation = Vec::new();
+    for x in 95..123 {
+        formation.push(game.spawn_militia(SECOND, at(x, 175)).unwrap());
+    }
+    let fallen = game.spawn_militia(SECOND, at(130, 176)).unwrap();
+    game.kill_unit(game.lookup[&fallen]);
+    let first = formation[0];
+    let last = *formation.last().unwrap();
+    let slot = game.lookup[&first];
+    let bucket = game.units[slot].bucket;
+    let cell = game.units[slot].wildlife_slot;
+    assert_eq!(game.visibility(FIRST, tile), TileVisibility::Unexplored);
+    assert_eq!(game.visibility(SECOND, tile), TileVisibility::Visible);
+    let mut changes = Vec::new();
+    game.transfer_conquered_assets(SECOND, FIRST, &mut changes);
+    assert_eq!(game.lookup[&first], slot);
+    assert_eq!(game.units[slot].wildlife_slot, cell);
+    assert_eq!(game.lookup.bucket_owner(last), FIRST);
+    assert_eq!(game.lookup.bucket_owner(fallen), SECOND);
+    assert_eq!(
+        game.units.matching(SECOND, |_| true),
+        vec![game.lookup[&fallen]]
+    );
+    assert_eq!(game.units.matching(FIRST, |_| true).len(), formation.len());
+    assert_eq!(game.visibility(FIRST, tile), TileVisibility::Visible);
+    assert_eq!(game.visibility(SECOND, tile), TileVisibility::Explored);
+    assert_eq!(
+        game.chunks.presence.players(bucket).collect::<Vec<_>>(),
+        vec![FIRST]
+    );
+    assert_eq!(changes, formation);
+    assert_eq!(
+        game.unit_census()[&FIRST][UnitKind::Militia as usize] as usize,
+        formation.len()
+    );
+    assert!(game.issue_move(last, at(130, 180)).is_ok());
+    game.advance();
+}
+
+#[test]
+fn the_inherited_army_watches_for_the_winners_enemies() {
+    use aoe_core::DiplomaticStance;
+    let mut game = world();
+    let third = PlayerId(2);
+    game.place_town_center(third, TileCoord::new(100, 30))
+        .unwrap();
+    game.set_diplomatic_stance(SECOND, third, DiplomaticStance::Neutral)
+        .unwrap();
+    let stranger = game.spawn_militia(third, at(110, 150)).unwrap();
+    let near = game.spawn_militia(SECOND, at(111, 150)).unwrap();
+    let distant = game.spawn_militia(SECOND, at(52, 150)).unwrap();
+    assert!(game.combat.quiet.resting(near));
+    assert!(game.combat.quiet.resting(distant));
+    game.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+    assert!(!game.combat.quiet.resting(near));
+    assert!(game.combat.quiet.resting(distant));
+    // Idle acquisition is phased by unit id over one game second.
+    for _ in 0..game.config.ticks(20) {
+        game.advance();
+    }
+    assert_eq!(game.unit(near).unwrap().attack_target, Some(stranger));
+    game.spawn_militia(third, at(53, 150)).unwrap();
+    assert!(!game.combat.quiet.resting(distant));
 }

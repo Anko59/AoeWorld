@@ -1,4 +1,4 @@
-use super::{backfill, game, guard, look, pages, store};
+use super::{game, guard, look, pages, store};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -46,16 +46,6 @@ fn a_line_that_is_not_an_object_fails_the_read_with_its_place() {
     fs::write(store::path(dir.path(), source), "{\"number\":1}\n[1]\n").unwrap();
     let error = store::read(dir.path(), source).unwrap_err();
     assert!(error.contains("pulls.jsonl:2"), "{error}");
-}
-
-#[test]
-fn backfill_rows_get_a_key_from_their_fields_and_lose_the_derived_list() {
-    let text = r#"{"rows":[{"day":"2026-12-03","job":"browser","median_minutes":8.4,"list":1}],"meta":[]}"#;
-    let rows = backfill::rows(text, Some(&["day", "job"])).unwrap();
-    assert_eq!(rows[0]["id"], json!("2026-12-03|browser"));
-    assert!(!rows[0].contains_key("list"));
-    assert!(backfill::rows(r#"{"rows":[{"day":"x"}]}"#, Some(&["day", "job"])).is_err());
-    assert!(backfill::rows("{}", None).is_err());
 }
 
 #[test]
@@ -162,6 +152,30 @@ fn like_for_like_multiplies_the_change_inside_each_place() {
 }
 
 #[test]
+fn like_for_like_never_multiplies_through_another_way_of_counting() {
+    let count = |when: &str, value: f64, over: Option<f64>| {
+        let mut row = stage(when, "a", "m1", 4000.0);
+        row.insert("cost.counted.per_tick".into(), json!(value));
+        row.insert("viewer.bytes_per_tick".into(), json!(value));
+        if let Some(over) = over {
+            row.insert("cost.counted.over_ticks".into(), json!(over));
+        }
+        row
+    };
+    let mut rows = vec![
+        count("2026-12-26T01:00:00Z", 100.0, None),
+        count("2026-12-26T02:00:00Z", 110.0, None),
+        count("2026-12-27T01:00:00Z", 300.0, Some(210.0)),
+        count("2026-12-27T02:00:00Z", 270.0, Some(210.0)),
+    ];
+    game::number_stretches(&mut rows);
+    let change = |path: &str| game::change(&rows, "late", path).unwrap().change;
+    // +10%, then -10%; from 110 to 300 only the way of counting changed.
+    assert_eq!(change("cost.counted.per_tick"), Some(-1.0));
+    assert_eq!(change("viewer.bytes_per_tick"), Some(170.0));
+}
+
+#[test]
 fn a_place_starting_under_twenty_or_at_zero_gives_no_change() {
     let mut rows = vec![
         stage("2026-12-03T01:00:00Z", "a", "m1", 10.0),
@@ -187,6 +201,8 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         vec![{
             let mut r = stage("2026-12-03T01:00:00Z", "a", "m1", 4000.0);
             r.insert("id".into(), json!("a|late"));
+            r.insert("economy.delivered.food".into(), json!(30));
+            r.insert("economy.delivered.wood".into(), json!(10));
             r
         }],
     )
@@ -202,17 +218,33 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         tracked,
         stretches: game::stretches(&stage_rows, &order, &Default::default()),
         stage_rows,
-        ci_runs: vec![],
+        ci_runs: vec![
+            row(json!({"event":"push","result":"success","when":"2026-12-03T01:00:00Z"})),
+            row(json!({"event":"push","result":"failure","when":"2026-12-03T02:00:00Z"})),
+            row(json!({"event":"pull_request","result":"cancelled","when":"2026-12-03T03:00:00Z"})),
+        ],
         ci_jobs: vec![],
         client: vec![],
-        daily: vec![],
+        daily: vec![
+            row(
+                json!({"day":"2026-12-03","part":"all parts","millions_per_tick":200,"share_pct":100,"stage":"late"}),
+            ),
+            row(
+                json!({"day":"2026-12-03","part":"AI & movement","millions_per_tick":150,"share_pct":75,"stage":"late"}),
+            ),
+        ],
         pulls: vec![],
         notes: vec![],
         stills: Default::default(),
         unseen: vec![],
-        nights: vec![row(
-            json!({"id": "1|pannonia", "when": "2026-12-27T10:00:00Z", "place": "pannonia", "list": "l", "sha": "a", "units": 179_432, "per_tick": 728_000_000}),
-        )],
+        nights: vec![
+            row(
+                json!({"id": "0|england", "when": "2026-12-26T10:00:00Z", "place": "england", "list": "k", "sha": "a", "units": 66_000, "per_tick": 300_000_000}),
+            ),
+            row(
+                json!({"id": "1|pannonia", "when": "2026-12-27T10:00:00Z", "place": "pannonia", "list": "l", "sha": "a", "units": 179_432, "per_tick": 728_000_000, "over": 210}),
+            ),
+        ],
         night: None,
     };
     super::write(&site, &data, &out).unwrap();
@@ -226,8 +258,33 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         assert!(html.contains("<nav class=\"site\""), "{page}");
     }
     let index = fs::read_to_string(out.join("index.html")).unwrap();
+    let read = |file: &str| fs::read_to_string(out.join(file)).unwrap();
+    let late = read("stage-late.html");
+    assert!(late.contains("Food <b>30</b>") && late.contains("width:75.000%"));
+    assert!(
+        late.contains("6 hours") && !read("stage-early.html").contains("Delivered during the test")
+    );
+    let ci = read("ci.html");
+    assert!(ci.contains("2 pushes") && ci.contains("Failed <b>1</b>"));
+    let cost = read("cost.html");
+    let bars = cost
+        .split_once(r#"<ul class="bars">"#)
+        .unwrap()
+        .1
+        .split("</ul>")
+        .next()
+        .unwrap();
+    assert!(bars.contains("AI &amp; movement") && bars.contains("width:75.00%"));
+    assert!(!bars.contains("all parts") && cost.contains("All parts · millions per tick"));
     assert!(index.contains("<b>4,000</b> units at its end"), "{index}");
     assert!(index.contains("pannonia, 179k units"), "{index}");
+    // A line of instructions breaks where the way of counting changes, any other goes on.
+    let block = index.split(r#"id="points">"#).nth(1).unwrap();
+    let block: Value = serde_json::from_str(block.split("</script>").next().unwrap()).unwrap();
+    assert_eq!(block["graphs"]["speed"]["c"], json!(true));
+    assert_eq!(block["graphs"]["size"]["c"], json!(false));
+    // Counted another way than the newest night.
+    assert!(!index.contains("england, 66"), "{index}");
     assert!(out.join("data/stage_rows.jsonl").is_file());
     // An earlier output is replaced; anything else is never deleted.
     super::write(&site, &data, &out).unwrap();
@@ -275,30 +332,29 @@ fn a_return_to_an_earlier_place_counts_as_a_move() {
 }
 
 #[test]
-fn a_visit_ends_with_another_map_or_another_size() {
+fn a_visit_ends_with_another_map_another_size_or_another_way_of_counting() {
     let games = [
-        (Some(0), Some(148_000.0)),
-        (Some(0), None),
-        (Some(0), Some(150_000.0)),
-        (Some(0), Some(37_000.0)),
-        (Some(1), Some(37_000.0)),
-        (Some(0), Some(37_000.0)),
-        (None, None),
+        (Some(0), Some(148_000.0), Some(0)),
+        (Some(0), None, None),
+        (Some(0), Some(150_000.0), Some(0)),
+        (Some(0), Some(37_000.0), Some(0)),
+        (Some(1), Some(37_000.0), Some(0)),
+        (Some(0), Some(37_000.0), Some(0)),
+        (Some(0), Some(37_000.0), Some(210)),
+        (Some(0), Some(37_000.0), None),
+        (Some(0), Some(37_000.0), Some(210)),
+        (None, None, None),
     ];
     let visits = game::visits(games.into_iter());
-    assert_eq!(visits, [0, 0, 0, 1, 2, 3, 4]);
+    assert_eq!(visits, [0, 0, 0, 1, 2, 3, 4, 4, 4, 5]);
 }
 
 #[test]
 fn a_tagged_merge_with_an_unknown_session_counts_under_its_model_and_the_unknown_share_shows() {
     use super::pages::delivery::{contributor, unknown_models};
     let old = row(json!({"author": "Anko59"}));
-    let tagged = row(
-        json!({"author": "Anko59", "lane": "standard", "runtime": "unknown", "model": "claude-opus-5-6"}),
-    );
-    let blind = row(
-        json!({"author": "Anko59", "lane": "standard", "runtime": "claude", "model": "unknown"}),
-    );
+    let tagged = row(json!({"author": "Anko59", "runtime": "unknown", "model": "claude-opus-5-6"}));
+    let blind = row(json!({"author": "Anko59", "runtime": "claude", "model": "unknown"}));
     assert_eq!(contributor(&old), "Anko59 (no trailer)");
     assert_eq!(contributor(&tagged), "unknown · claude-opus-5-6");
     assert_eq!(contributor(&blind), "claude · unknown");

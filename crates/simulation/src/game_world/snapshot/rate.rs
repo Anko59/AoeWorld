@@ -28,7 +28,14 @@ impl WorldSnapshot {
             shot.launched.0 = at(shot.launched.0);
             shot.impact.0 = at(shot.impact.0).max(self.tick.saturating_add(1));
         }
+        self.conquests.retime(at);
+        self.intelligence.retime(at);
+        self.labour.retime(at);
+        for (_, _, due) in &mut self.shelters.healing {
+            *due = at(*due);
+        }
         self.relics.retime(at);
+        self.peace.retime(at);
         self.flares.retime(at, self.tick);
         self.navy.retime(at);
         for office in &mut self.offices {

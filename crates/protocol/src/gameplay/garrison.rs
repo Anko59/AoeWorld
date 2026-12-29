@@ -24,9 +24,8 @@ pub enum GovernorIntent {
     TrainSteward(TileCoord),
 }
 
-/// Owner-only card of a seated Governor: its province, staffing against its design
-/// capacity of 6 Stewards and 1 Vassal (hand-trained extras are counted, so a count may exceed it),
-/// and whether the King holds its intent.
+/// Owner-only card of a seated Governor. Counts include managers the owner
+/// trained and can exceed the land's target.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GovernorReport {
     pub province: u64,
@@ -34,15 +33,17 @@ pub struct GovernorReport {
     pub vassals: u8,
     pub held_by_king: bool,
     pub intent: Option<GovernorIntent>,
-    /// Steward seats the province's size and resources call for (at most 6).
+    /// Steward seats the province's size and resources call for.
     pub capacity: u8,
     /// The province's Town Centers, nearest to the seat first; towns beyond
     /// `GOVERNOR_TOWNS` are left out. Each Steward's own report is on its town.
     pub towns: [Option<EntityId>; GOVERNOR_TOWNS],
-    /// The Castle that holds, or could train, the province's Vassal.
+    /// One Castle that holds, or could train, a Vassal.
     pub castle: Option<EntityId>,
     /// Resources delivered inside the province in the last minute (food, wood, gold, stone).
     pub income: [u32; 4],
+    /// What the Governor's work waits for, one entry for each `GovernorWork`.
+    pub stops: aoe_core::GovernorStops,
 }
 
 /// Most towns of one province a Governor's card names.
@@ -126,53 +127,6 @@ pub enum StewardWait {
     Paused,
 }
 
-impl BuildingKind {
-    pub const fn garrison_capacity(self) -> u8 {
-        match self {
-            kind if kind.is_imported() => 20,
-            Self::TownCenter => 15,
-            Self::Castle => 20,
-            Self::Wonder => 6,
-            Self::WatchTower | Self::GuardTower | Self::Keep => 5,
-            _ => 0,
-        }
-    }
-    pub const fn admits(self, kind: UnitKind) -> bool {
-        // Council seats sit in the Palace (the Wonder) and nowhere else; it holds nothing else.
-        if matches!(self, Self::Wonder) || kind.is_councillor() {
-            return matches!(self, Self::Wonder) && kind.is_councillor();
-        }
-        (!matches!(kind, UnitKind::Steward) || matches!(self, Self::TownCenter))
-            && (!matches!(kind, UnitKind::Governor)
-                || matches!(self, Self::TownCenter | Self::Castle))
-            && !kind.is_naval()
-            && !kind.is_trader()
-            && self.garrison_capacity() > 0
-            && (matches!(self, Self::Castle)
-                || self.is_imported()
-                || matches!(
-                    kind,
-                    UnitKind::Villager
-                        | UnitKind::Engineer
-                        | UnitKind::Steward
-                        | UnitKind::Governor
-                        | UnitKind::Militia
-                        | UnitKind::ManAtArms
-                        | UnitKind::Spearman
-                        | UnitKind::Archer
-                        | UnitKind::Skirmisher
-                        | UnitKind::LongSwordsman
-                        | UnitKind::Pikeman
-                        | UnitKind::Crossbowman
-                        | UnitKind::EliteSkirmisher
-                        | UnitKind::TwoHandedSwordsman
-                        | UnitKind::Champion
-                        | UnitKind::Halberdier
-                        | UnitKind::Arbalester
-                ))
-    }
-}
-
 pub(super) fn bounded_garrison<'de, D: Deserializer<'de>>(
     d: D,
 ) -> Result<Vec<GarrisonUnitState>, D::Error> {
@@ -206,7 +160,9 @@ fn steward_valid(u: &GarrisonUnitState) -> bool {
 fn governor_valid(u: &GarrisonUnitState) -> bool {
     u.governor.is_none_or(|r| {
         u.kind == UnitKind::Governor
-            && r.capacity <= 6
+            // The atlas accepts up to 300,000 tiles per province. One
+            // automatic district per 25,000, including the last fraction.
+            && u32::from(r.capacity) <= 300_000u32.div_ceil(25_000)
             && match r.intent {
                 Some(GovernorIntent::Focus(w)) => {
                     w.iter().all(|v| *v <= 100) && w.iter().any(|v| *v > 0)

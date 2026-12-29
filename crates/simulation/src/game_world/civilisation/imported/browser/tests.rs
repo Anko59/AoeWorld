@@ -1,34 +1,24 @@
 use super::*;
 
 #[test]
-fn browser_roster_accepts_only_complete_sorted_seat_bindings() {
-    let content = NativeBrowserContent {
-        owner: 1,
-        seats: vec![(PlayerId(0), 1)],
-        civilisations: vec![(
-            1,
-            NativeBrowserSeat {
-                units: vec![],
-                buildings: vec![],
-                research: vec![],
-                automatic: vec![],
-                prices: NativePrices::default(),
-                price_technologies: 0,
-            },
-        )],
-        buttons: vec![(Tech::Loom, 6)],
-    };
-    let bytes = content.encode();
-    let decoded = NativeBrowserContent::decode(&bytes).unwrap();
-    assert_eq!(decoded.research_button(Tech::Loom as u8), 6);
-    assert_eq!(decoded.research_button(Tech::TownWatch as u8), 0);
-    assert!(decoded.owner().is_some());
-    assert!(decoded.player(PlayerId(0)).is_some());
-    assert!(NativeBrowserContent::decode(&bytes[..bytes.len() - 1]).is_err());
-    assert!(NativeBrowserContent::decode(&[bytes, vec![0]].concat()).is_err());
-    let invalid = NativeBrowserContent {
-        seats: vec![(PlayerId(2), 1), (PlayerId(0), 1)],
-        ..content
-    };
-    assert!(NativeBrowserContent::decode(&invalid.encode()).is_err());
+fn the_browser_rejects_a_cycle_in_a_seats_building_replacements() {
+    let owner = PlayerId(0);
+    let mut world = crate::GameWorld::new(Default::default()).unwrap();
+    world
+        .set_civilisation_rules(owner, CivilisationRules::new(1))
+        .unwrap();
+    let mut roster = world.native_browser_content(owner).unwrap();
+    let [a, b, c] = [BuildingKind::Mill, BuildingKind::Market, BuildingKind::Dock];
+    for (from, to) in [(a, b), (b, c), (c, a)] {
+        assert!(NativeBrowserContent::decode(&roster.encode()).is_ok());
+        roster.civilisations[0]
+            .1
+            .building_upgrades
+            .push(crate::civilisation::BuildingUpgrade {
+                from,
+                to,
+                tech: Tech::CastleAge,
+            });
+    }
+    assert!(NativeBrowserContent::decode(&roster.encode()).is_err());
 }

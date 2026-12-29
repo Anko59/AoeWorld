@@ -1,6 +1,7 @@
 use super::{Client, building_center, owner};
 use crate::playground::game::map;
 pub(crate) mod header;
+pub(super) mod spies;
 use aoe_protocol::{BuildingKind, ResourceKind, UnitKind, UnitTask};
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -12,9 +13,9 @@ extern "C" {
     fn village_details(details: &[f64]);
 }
 
-const BUILDING_OFFSET: usize = UnitKind::ALL.len();
+const BUILDING_OFFSET: usize = UnitKind::COUNT;
 const RELIC_KIND: usize = ANIMAL_OFFSET + aoe_protocol::AnimalKind::Wolf as usize + 1;
-const ANIMAL_OFFSET: usize = BUILDING_OFFSET + BuildingKind::ALL.len();
+const ANIMAL_OFFSET: usize = BUILDING_OFFSET + BuildingKind::CODES.len();
 
 #[wasm_bindgen(
     inline_js = "export function kingdom_activity_update(v) { window.aoeActivity?.update(v); }"
@@ -70,6 +71,7 @@ pub(in super::super) fn update(client: &Client, css_viewport: [i32; 2]) {
 
 pub(in super::super) fn markers(client: &Client, css_viewport: [i32; 2]) {
     let panel_scale = f64::from(css_viewport[0]) / f64::from(client.canvas.width());
+    spies::markers(client, panel_scale);
     let details = super::presentation::values(client, panel_scale);
     village_details(&details);
     // Detailed markers, contacts and the counts outside the streamed region
@@ -265,7 +267,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
         };
         values.extend_from_slice(&[
             f64::from(unit.id.0),
-            if unit.kind.is_imported() { 1024.0 } else { 0.0 } + f64::from(unit.kind as u16),
+            f64::from(unit.kind as u16),
             x,
             y,
             flag(selected),
@@ -297,14 +299,9 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             rendered_colour(client, unit.player, owner),
         ]);
     }
-    // The far view details the selected ones only.
-    let known = client.village.buildings.as_slice();
-    let chosen = overview.then(|| client.selected.buildings_in(known));
-    let all = (!overview).then_some(known);
-    for building in chosen
-        .into_iter()
-        .flatten()
-        .chain(all.into_iter().flatten())
+    for building in client
+        .presentation
+        .hud_buildings(client, scale[0], overview)
     {
         let selected = client.selected.has_building(building.id);
         let Some([x, y]) = screen(building_center(building), selected, None) else {
@@ -416,9 +413,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             && if group {
                 building.hp > 0
                     && (!building.production_queue.is_empty()
-                        || UnitKind::ALL.iter().any(|kind| {
-                            crate::building_ui::rules(building.kind).trains(*kind as u16)
-                        }))
+                        || crate::building_ui::rules(building.kind).has_training())
             } else {
                 Some(building.id) == client.selected.building_id
             }
@@ -490,10 +485,5 @@ pub(in super::super) fn worker_resource(
 }
 
 fn building_actor_code(kind: aoe_protocol::BuildingKind) -> f64 {
-    let offset = if kind.is_imported() {
-        1280
-    } else {
-        BUILDING_OFFSET
-    };
-    (offset + kind as usize) as f64
+    (BUILDING_OFFSET + kind as usize) as f64
 }

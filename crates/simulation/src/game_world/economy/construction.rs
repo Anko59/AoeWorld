@@ -102,20 +102,13 @@ impl GameWorld {
         kind: BuildingKind,
         segments: u32,
     ) -> Result<Stockpile, EconomyError> {
-        let rules = kind.rules();
-        let profile = self.civilisation_rules(player);
-        let imported = profile.and_then(|p| p.imported_building(kind));
-        let buildable = if kind.is_imported() {
-            imported.is_some()
-        } else {
-            rules.buildable && profile.is_none_or(|rules| rules.building_available(kind))
-        };
-        if !buildable {
-            return Err(EconomyError::NotBuildable);
-        }
-        self.require_age(player, imported.map_or(rules.age, |row| row.age))?;
-        if imported
-            .and_then(|row| row.required)
+        let rules = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .building(kind)
+            .filter(|row| row.buildable)
+            .ok_or(EconomyError::NotBuildable)?;
+        self.require_age(player, rules.age)?;
+        if rules
+            .required
             .is_some_and(|tech| !self.has_researched(player, tech))
         {
             return Err(EconomyError::TechRequirementMissing);
@@ -199,6 +192,8 @@ impl GameWorld {
         } else if !self.assign_build_orders(&builders, &[id], queued) {
             let _ = self.issue_cancel_construction(player, id);
             return Err(crate::GameWorldError::Unreachable.into());
+        } else if queued && builders.len() > 1 && self.vision.human_seats.contains(&player) {
+            self.spread_crew(&builders);
         }
         self.remember_changed_buildings();
         Ok(id)
@@ -283,7 +278,7 @@ impl GameWorld {
         target: impl Fn(EntityId) -> EntityId,
     ) -> bool {
         let mut any = false;
-        for &builder in builders {
+        for (index, &builder) in builders.iter().enumerate() {
             let building = target(builder);
             let Some((kind, footprint)) = self.building(building).map(|b| (b.kind, b.footprint))
             else {
@@ -294,7 +289,11 @@ impl GameWorld {
             }
             // Only a builder that found a route changes jobs; a refusal
             // leaves its current gather or build task as it was.
-            if self.approach_building(builder, footprint, 0).is_ok() {
+            let direct = self.room_for_direct_approach(builder, building, builders.len() - index);
+            if self
+                .approach_building(builder, footprint, 0, direct)
+                .is_ok()
+            {
                 self.cancel_attack(builder);
                 any = true;
                 self.steward_hold_job(builder);
@@ -351,14 +350,6 @@ impl GameWorld {
             .filter_map(|id| self.unit(*id))
             .collect::<Vec<_>>();
         let mut touched = Vec::new();
-        // Radius bodies can share a tile without overlapping; work spots stay
-        // one builder per perimeter tile, so arrivals skip tiles already held.
-        let mut held = ids
-            .iter()
-            .filter_map(|id| self.unit(*id))
-            .filter(|u| matches!(u.task, UnitTask::Building | UnitTask::Seeding))
-            .map(|u| u.position.tile_floor())
-            .collect::<std::collections::BTreeSet<_>>();
         for id in ids {
             let Some((target, attempts)) = self
                 .economy
@@ -395,20 +386,18 @@ impl GameWorld {
             if self.builder_leaves_foundation(id, target) {
                 continue;
             }
-            // The route chooses an approach, not a mandatory work spot. Start
-            // on first free contact that no other worker has reserved. Settled
-            // builders retain their work spot when traffic or combat enters it.
+            // The route chooses an approach, not a mandatory work place. Start
+            // as soon as the body touches the footprint and overlaps nobody.
+            // Settled builders keep their place when traffic or combat enters it.
             let tile = self.units[index].state.position.tile_floor();
             let settled = matches!(
                 self.units[index].state.task,
                 UnitTask::Building | UnitTask::Seeding
             );
-            if adjacent(footprint, tile)
+            if self.at_work_place(id, footprint)
                 && ((self.units[index].order.is_none() && settled)
-                    || ((settled || (!held.contains(&tile) && !self.economy.builders.holds(tile)))
-                        && self.builder_contact_free(index, target)))
+                    || self.arrival_position_free(index))
             {
-                held.insert(tile);
                 if self.units[index].order.is_some() || self.units[index].state.planning {
                     self.stop_movement(index);
                 }
@@ -429,7 +418,7 @@ impl GameWorld {
                 continue;
             }
             if self.units[index].order.is_some() || self.units[index].state.planning {
-                self.shuffle_to_free_contact(id, footprint, &held);
+                self.shuffle_to_free_place(id, target, footprint);
                 if !self.economy.no_sleep && !adjacent(footprint, tile) {
                     self.economy.builders.doze_walk(id);
                 }
@@ -437,8 +426,14 @@ impl GameWorld {
             }
             // Losing one route need not seal the whole perimeter. Recheck
             // reachable contacts below before dropping the construction job.
-            let approach = (attempts < MAX_APPROACH_ATTEMPTS)
-                .then(|| self.approach_building(id, footprint, usize::from(attempts)));
+            let approach = (attempts < MAX_APPROACH_ATTEMPTS).then(|| {
+                self.approach_building(
+                    id,
+                    footprint,
+                    usize::from(attempts),
+                    self.room_for_direct_approach(id, target, 0),
+                )
+            });
             let walking = match approach {
                 None | Some(Err(crate::GameWorldError::Unreachable)) => {
                     self.leave_site(id, target);

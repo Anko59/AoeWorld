@@ -2,6 +2,8 @@
 mod bodies;
 #[path = "picking/gatherer.rs"]
 mod gatherer;
+#[path = "picking/near.rs"]
+mod near;
 #[path = "picking/select.rs"]
 mod select;
 
@@ -17,6 +19,7 @@ pub(super) struct Hover<'a> {
     client: &'a Client,
     point: ScreenPoint,
     bodies: std::cell::OnceCell<bodies::Bodies<'a>>,
+    nearby: std::cell::OnceCell<Option<near::Target>>,
     actor: std::cell::OnceCell<Option<(EntityId, bool, bool)>>,
     building: std::cell::OnceCell<Option<(f64, EntityId)>>,
     resource: std::cell::OnceCell<Option<(f64, u64, ResourceKind)>>,
@@ -28,6 +31,7 @@ impl<'a> Hover<'a> {
             client,
             point,
             bodies: Default::default(),
+            nearby: Default::default(),
             actor: Default::default(),
             building: Default::default(),
             resource: Default::default(),
@@ -45,6 +49,14 @@ impl<'a> Hover<'a> {
     }
 
     pub(super) fn actor(&self) -> Option<(EntityId, bool, bool)> {
+        self.exact_actor().or_else(|| self.nearby()?.actor())
+    }
+
+    fn nearby(&self) -> Option<near::Target> {
+        *self.nearby.get_or_init(|| near::find(self))
+    }
+
+    fn exact_actor(&self) -> Option<(EntityId, bool, bool)> {
         *self.actor.get_or_init(|| target_at(self, false))
     }
 
@@ -52,16 +64,21 @@ impl<'a> Hover<'a> {
         *self.building.get_or_init(|| building_at(self))
     }
 
-    fn resource_target(&self) -> Option<(f64, u64, ResourceKind)> {
+    fn exact_resource(&self) -> Option<(f64, u64, ResourceKind)> {
         *self.resource.get_or_init(|| resource_at(self))
     }
 
     pub(super) fn resource(&self) -> Option<(u64, ResourceKind)> {
-        self.resource_target().map(|(_, id, kind)| (id, kind))
+        self.exact_resource()
+            .map(|(_, id, kind)| (id, kind))
+            .or_else(|| match self.nearby()? {
+                near::Target::Tree(id) => Some((id, ResourceKind::Wood)),
+                _ => None,
+            })
     }
 
     pub(super) fn enemy_building(&self) -> Option<EntityId> {
-        if self.actor().is_some() || self.resource_target().is_some() {
+        if self.actor().is_some() || self.resource().is_some() {
             return None;
         }
         let (_, id) = self.building()?;
@@ -78,15 +95,17 @@ pub(in super::super) fn actor(
     client: &Client,
     point: ScreenPoint,
 ) -> Option<(EntityId, bool, bool)> {
-    target(client, point, false)
+    Hover::new(client, point).actor()
 }
 
 pub(in super::super) fn unit(client: &Client, point: ScreenPoint) -> Option<EntityId> {
-    target(client, point, true).map(|(id, _, _)| id)
-}
-
-fn target(client: &Client, point: ScreenPoint, units_only: bool) -> Option<(EntityId, bool, bool)> {
-    target_at(&Hover::new(client, point), units_only)
+    let hover = Hover::new(client, point);
+    target_at(&hover, true)
+        .map(|(id, _, _)| id)
+        .or_else(|| match hover.nearby()? {
+            near::Target::Unit(id, _) => Some(id),
+            _ => None,
+        })
 }
 
 fn target_at(hover: &Hover<'_>, units_only: bool) -> Option<(EntityId, bool, bool)> {
@@ -163,6 +182,7 @@ fn target_at(hover: &Hover<'_>, units_only: bool) -> Option<(EntityId, bool, boo
         .map(|(_, id, a, e)| (id, a, e))
 }
 
+#[cfg(test)]
 pub(in super::super) fn enemy_building(client: &Client, point: ScreenPoint) -> Option<EntityId> {
     Hover::new(client, point).enemy_building()
 }
@@ -344,12 +364,7 @@ pub(in super::super) fn resource(
     client: &Client,
     point: ScreenPoint,
 ) -> Option<(u64, ResourceKind)> {
-    let (_, id, kind) = resource_target(client, point)?;
-    Some((id, kind))
-}
-
-fn resource_target(client: &Client, point: ScreenPoint) -> Option<(f64, u64, ResourceKind)> {
-    Hover::new(client, point).resource_target()
+    Hover::new(client, point).resource()
 }
 
 #[path = "picking/resources.rs"]

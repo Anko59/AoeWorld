@@ -28,6 +28,14 @@ pub(crate) fn bounded<'de, D: Deserializer<'de>, T: Deserialize<'de>, const LIMI
     }
     deserializer.deserialize_seq(Items::<T, LIMIT>(std::marker::PhantomData))
 }
+pub(crate) fn bounded_targets<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<PlayerId>, D::Error> {
+    bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
+}
+pub(crate) fn bounded_kings<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<(PlayerId, aoe_core::TileCoord, u8)>, D::Error> {
+    bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
+}
 pub(crate) fn bounded_research_discounts<'de, D: Deserializer<'de>>(
     d: D,
 ) -> Result<Vec<ResearchDiscount>, D::Error> {

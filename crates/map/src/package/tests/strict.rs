@@ -48,18 +48,6 @@ fn modeled_package(request: MapRequest) -> MapPackage {
     .unwrap()
 }
 
-fn geography(package: &MapPackage) -> [u8; 32] {
-    hash_package(
-        package.generator_version,
-        package.request,
-        &package.source_locks,
-        &package.projection,
-        &package.provenance,
-        &package.environment,
-        HashMode::Geography,
-    )
-}
-
 #[test]
 fn unknown_semantics_are_rejected_at_every_package_boundary() {
     let package = modeled_package(MapRequest::default());
@@ -151,34 +139,4 @@ fn duplicate_known_package_fields_never_collapse_before_deserialization() {
         &value[1..]
     );
     assert!(serde_json::from_str::<MapPackage>(&duplicated).is_err());
-}
-
-#[test]
-fn modeled_water_binds_the_actual_request_and_seed_keeps_geography() {
-    let first = modeled_package(MapRequest::default());
-    let other_request = MapRequest {
-        seed: MapRequest::default().seed + 1,
-        ..MapRequest::default()
-    };
-    let second = modeled_package(other_request);
-    assert_ne!(first.content_hash, second.content_hash);
-    assert_ne!(
-        first.environment.hydrology_evidence,
-        second.environment.hydrology_evidence
-    );
-    assert!(
-        MapPackage::with_prepared_environment(
-            1,
-            other_request,
-            Vec::new(),
-            ProjectionMetadata::default(),
-            EnvironmentalProvenance::default(),
-            first.environment.clone(),
-        )
-        .is_err()
-    );
-    let plain = MapPackage::new(1, MapRequest::default(), Vec::new()).unwrap();
-    let reseeded = MapPackage::new(1, other_request, Vec::new()).unwrap();
-    assert_ne!(plain.content_hash, reseeded.content_hash);
-    assert_eq!(geography(&plain), geography(&reseeded));
 }

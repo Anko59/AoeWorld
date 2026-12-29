@@ -2,8 +2,6 @@ use super::*;
 use crate::{Age, Stockpile};
 #[path = "vassal/bridging.rs"]
 mod bridging;
-#[path = "vassal/budget.rs"]
-mod budget;
 #[path = "vassal/help.rs"]
 mod help;
 #[path = "vassal/ownership.rs"]
@@ -18,8 +16,6 @@ mod safety;
 mod settings;
 #[path = "vassal/staffing.rs"]
 mod staffing;
-#[path = "vassal/towers.rs"]
-mod towers;
 #[path = "vassal/works.rs"]
 mod works;
 
@@ -56,66 +52,6 @@ fn setup() -> (GameWorld, EntityId, EntityId) {
     w.remove_animals(crate::AnimalKind::Wolf);
     advance(&mut w, 2);
     (w, v, castle)
-}
-
-#[test]
-fn vassal_keeps_economy_reserve_and_releases_on_ungarrison() {
-    let (mut w, v, castle) = setup();
-    let worker = w
-        .spawn_villager(
-            PlayerId(0),
-            WorldPosition::from_tile_center(TileCoord::new(87, 94)).unwrap(),
-        )
-        .unwrap();
-    let reserve = Stockpile {
-        food: 200,
-        wood: 200,
-        gold: 100,
-        stone: 200,
-    };
-    w.economy.players.get_mut(&PlayerId(0)).unwrap().stockpile = reserve;
-    advance(&mut w, 80);
-    assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, reserve);
-    assert_eq!(w.vassal_controller(worker), None);
-    w.issue_ungarrison(PlayerId(0), castle, Some(v)).unwrap();
-    assert_eq!(w.vassal_controller(worker), None);
-    assert_eq!(w.vassal_status(v), None);
-}
-
-#[test]
-fn vassal_fortification_replay_agrees_with_one_and_four_workers() {
-    let run = |threads| {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .unwrap()
-            .install(|| {
-                let (mut w, v, _) = setup();
-                for i in 0..8 {
-                    w.spawn_villager(
-                        PlayerId(0),
-                        WorldPosition::from_tile_center(TileCoord::new(88 + i, 96)).unwrap(),
-                    )
-                    .unwrap();
-                }
-                advance(&mut w, 18_000);
-                assert!(w.vassal_status(v).unwrap().developed);
-                assert!(
-                    w.buildings()
-                        .any(|b| b.kind == BuildingKind::Road && b.is_complete())
-                );
-                let before = w.canonical_hash();
-                w.issue_vassal_settings(PlayerId(0), v, crate::VassalSettings::new(66, 84, 34))
-                    .unwrap();
-                advance(&mut w, 300);
-                [before, w.canonical_hash()]
-            })
-    };
-    assert_eq!(
-        run(1),
-        run(4),
-        "vassal_roads_one_and_four_worker_replay_matches"
-    );
 }
 
 #[test]

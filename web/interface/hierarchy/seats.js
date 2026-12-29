@@ -80,6 +80,7 @@ export function councilSeats(send) {
     host.hidden = !palace;
     document.getElementById('selection-content').toggleAttribute('data-council', Boolean(palace));
     if (!palace) { shown = ''; screen.update(null); return; }
+    const entering = !shown || palaceId !== card.first.id;
     const building = palaceId = card.first.id;
     const seats = seatStates(seated, queue?.id === building ? queue : null, card.task === 'Waiting for housing');
     // Tiles are rebuilt only when a seat changes hands, so a click or focus survives the progress.
@@ -89,14 +90,14 @@ export function councilSeats(send) {
       const filled = seats.filter(seat => seat.state === 'seated').length;
       const next = filled === SEATS.length ? 'all here'
         : seats.some(({ state }) => state === 'vacant') ? 'click a vacant one to train' : 'training';
-      // The seats are all there is of the council so far: the card says so (#2026).
-      rule.textContent = `${filled} of ${SEATS.length} seats filled · ${next} · they take no orders yet`;
-      rule.title = 'Councillors cannot talk or take orders yet: the council is still being built. It dies with the Palace.';
+      rule.textContent = `${filled} of ${SEATS.length} seats filled · ${next} · open the Palace for reports`;
+      rule.title = 'The council dies with the Palace. Advisers require a model on the server.';
       const tiles = seats.map(seat => tile(seat, building, send));
       notes = tiles.map(node => node.querySelector('small'));
       list.replaceChildren(...tiles);
     }
     seats.forEach(({ note }, i) => { if (notes[i].textContent !== note) notes[i].textContent = note; });
     screen.update(seats);
+    if (entering) screen.open();
   };
 }

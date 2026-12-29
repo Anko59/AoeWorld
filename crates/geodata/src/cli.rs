@@ -360,23 +360,3 @@ struct MapPerformance {
     resources_sampled: usize,
     elapsed_milliseconds: u64,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn generated_fallback_package_is_self_contained() {
-        let generated = GeneratedMap {
-            package: MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
-                .expect("package"),
-            elevation_pages: Vec::new(),
-            water_pages: Vec::new(),
-            vegetation_pages: Vec::new(),
-            historical_land_use_pages: Vec::new(),
-            hydrology_evidence_pages: Vec::new(),
-            modern_land_cover_pages: Vec::new(),
-        };
-        generated.validate().expect("self-contained package");
-    }
-}

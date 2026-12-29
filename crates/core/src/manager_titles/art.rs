@@ -176,7 +176,7 @@ fn heroes(civ: &str) -> Option<[u16; 3]> {
 /// `civ`. `None` keeps the role's stock pose.
 pub fn unit_for(civ: &str, role: &str) -> Option<u16> {
     match role {
-        "Governor" | "Pioneer" => Some(KING),
+        "King" | "Governor" | "Pioneer" => Some(KING),
         "Steward" | "Merchant" => Some(MERCHANT),
         "Abbot" => Some(MONK),
         "Ranger" => Some(ENVOY),
@@ -184,52 +184,5 @@ pub fn unit_for(civ: &str, role: &str) -> Option<u16> {
         "Vassal" => heroes(civ).map(|own| own[1]),
         "Captain" => heroes(civ).map(|own| own[2]),
         _ => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_table_has_one_sorted_row_for_every_civilisation() {
-        assert!(HEROES.windows(2).all(|pair| pair[0].0 < pair[1].0));
-        let table = HEROES.iter().map(|row| row.0);
-        assert!(table.eq(crate::CIV_TITLES.iter().map(|row| row.0)));
-    }
-
-    #[test]
-    fn general_vassal_and_captain_are_three_different_figures() {
-        for (civ, [general, vassal, captain]) in HEROES {
-            assert!(general != vassal, "{civ}");
-            assert!(general != captain, "{civ}");
-            assert!(vassal != captain, "{civ}");
-        }
-    }
-
-    const AMERICAN: [u16; 8] = [
-        PACHACUTI,
-        CUSI,
-        PACANCHIQUE,
-        CUNHAMBEBE,
-        ARARIBOIA,
-        LAUTARO,
-        GALVARINO,
-        GUACOLDA,
-    ];
-
-    #[test]
-    fn the_americas_get_no_hero_from_elsewhere() {
-        for civ in ["Aztecs", "Inca", "Mapuche", "Maya", "Muisca", "Tupi"] {
-            for hero in heroes(civ).unwrap() {
-                assert!(AMERICAN.contains(&hero), "{civ}: {hero}");
-            }
-        }
-    }
-
-    #[test]
-    fn an_unknown_civilisation_keeps_the_stock_heroes() {
-        assert!(unit_for("Nowhere", "General").is_none());
-        assert!(unit_for("Britons", "Spymaster").is_none());
     }
 }

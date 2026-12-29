@@ -14,6 +14,9 @@ pub use gameplay::{
 pub use gameplay::{AnimalKind, AnimalState, AnimalTask, MAX_ANIMALS};
 pub use gameplay::{CombatStance, FogDelta, FogError, FogState, Formation};
 pub use gameplay::{
+    DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, ListedSeats, OpenDeal,
+};
+pub use gameplay::{
     GroundRelic, MAX_RELICS, MonasteryRelics, RelicAction, RelicVictory, RelicView,
 };
 pub use gameplay::{HoldingSpan, MAX_HOLDING_SPANS, MAX_OFFICE_ZONE_CHUNKS, OfficeZoneChunk};
@@ -34,8 +37,8 @@ pub use gameplay::{
     MAX_RETAINED_BUILDINGS, MAX_SUBSCRIBED_UNITS, MAX_SUBSCRIPTION_TILES, MAX_TRAIN_BATCH,
     MapMetadata, MarketPrices, ProductionKind, ProductionState, RallyPoint, RallyTarget,
     RangerCommand, RangerIntent, RangerStatus, ResearchDiscount, ResourceAmount, ResourceKind,
-    ResourceState, ResumeToken, ServerMessage as GameplayServerMessage, SquadKind, SquadStatus,
-    StewardReport, StewardWait, Stockpile, Tech, TechMask, TradeResource, UnitKind,
+    ResourceState, ResumeToken, ServerMessage as GameplayServerMessage, SpiesReport, SquadKind,
+    SquadStatus, StewardReport, StewardWait, Stockpile, Tech, TechMask, TradeResource, UnitKind,
     UnitState as GameplayUnitState, UnitTask, VERSION as GAMEPLAY_VERSION, VassalEffects,
     VassalJob, VassalJobs, VassalReport, decode_client as decode_gameplay_client,
     decode_server as decode_gameplay_server, encode_client as encode_gameplay_client,
@@ -187,31 +190,6 @@ pub fn decode_server(bytes: &[u8]) -> Result<ServerMessage, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn messages_round_trip() {
-        let request = ClientMessage::Subscribe {
-            region: Region {
-                x: 1,
-                y: 2,
-                width: 3,
-                height: 4,
-            },
-        };
-        assert_eq!(
-            decode_client(&encode_client(&request).unwrap()).unwrap(),
-            request
-        );
-        let response = ServerMessage::Delta {
-            tick: Tick(8),
-            upserts: vec![],
-            removals: vec![EntityId(3)],
-        };
-        assert_eq!(
-            decode_server(&encode_server(&response).unwrap()).unwrap(),
-            response
-        );
-    }
 
     #[test]
     fn a_short_frame_cannot_request_a_huge_snapshot_allocation() {

@@ -72,7 +72,6 @@ impl GameWorld {
                 }
             }
             hash.update(&group.gap.to_le_bytes());
-            hash.update(&group.narrow_gap.to_le_bytes());
             hash.update(&group.form_start.to_le_bytes());
             hash.update(&group.form_distance.to_le_bytes());
             hash.update(&group.half_width.to_le_bytes());

@@ -11,19 +11,26 @@ pub(in crate::gameplay) fn whole_units(
     viewer: PlayerId,
     units: &[GameUnit],
 ) -> (Vec<GameplayUnitState>, Vec<MoveQueue>) {
-    rayon::join(
+    aoe_simulation::workers::join(
+        units.len() >= 256,
         || {
-            units
-                .par_iter()
-                .with_min_len(64)
-                .map(|unit| crate::gameplay::economy::unit_state(world, unit).for_viewer(viewer))
-                .collect()
+            aoe_simulation::workers::collect(
+                units.par_iter().map(|unit| {
+                    crate::gameplay::economy::unit_state(world, unit).for_viewer(viewer)
+                }),
+                64,
+            )
         },
         || {
-            units
-                .par_chunks(256)
-                .flat_map_iter(|part| move_queues(world, viewer, part.iter().map(|u| u.id)))
-                .collect()
+            aoe_simulation::workers::collect(
+                units
+                    .par_chunks(256)
+                    .map(|part| move_queues(world, viewer, part.iter().map(|u| u.id))),
+                1,
+            )
+            .into_iter()
+            .flatten()
+            .collect()
         },
     )
 }

@@ -38,6 +38,23 @@ impl GameWorld {
     pub fn counters(&self) -> BTreeMap<String, u64> {
         let mut counters = BTreeMap::new();
         self.waste.report(&mut counters);
+        counters.insert("deals_accepted".into(), self.deals_accepted());
+        counters.insert(
+            "domains_captured".to_owned(),
+            self.diplomacy.domains_captured,
+        );
+        counters.insert(
+            "capture_ground_tiles".into(),
+            self.diplomacy.capture_ground_tiles,
+        );
+        counters.insert("domains_traded".into(), self.diplomacy.domains_traded);
+        counters.insert("truces_started".into(), self.diplomacy.truces_started);
+        counters.insert("seats_razed".to_owned(), self.diplomacy.seats_razed);
+        counters.insert(
+            "deer_loads_started".into(),
+            self.wildlife.deer_loads_started,
+        );
+        self.idle_spacing.census.report(&mut counters);
         counters.insert(
             "regrowth_deferred".to_owned(),
             self.route_metrics.regrowth_deferred,
@@ -54,6 +71,7 @@ impl GameWorld {
             self.agenda.visited(crate::game_world::agenda::Phase::Trade),
         );
         counters.insert("trade_gold".to_owned(), self.economy.trade_gold);
+        counters.insert("sea_trade_gold".to_owned(), self.economy.sea_trade_gold);
         counters.insert("upkeep_food_paid".to_owned(), self.economy.upkeep_food_paid);
         counters.insert("upkeep_wood_paid".to_owned(), self.economy.wood.paid);
         counters.insert("members_steered".to_owned(), self.members_steered());
@@ -147,8 +165,12 @@ impl GameWorld {
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("file_soldier_ticks".to_owned(), self.ranks.soldier_ticks);
         counters.insert("army_soldiers".to_owned(), routes.army_soldiers);
+        counters.insert("army_route_queries".to_owned(), routes.army_route_queries);
+        counters.insert("army_arrivals".to_owned(), routes.army_arrivals);
+        counters.insert("army_arrival_ticks".to_owned(), routes.army_arrival_ticks);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
+        counters.insert("fighters_turned".to_owned(), routes.fighters_turned);
         counters.insert("town_recesses".to_owned(), routes.town_recesses);
         counters.insert("woodlot_returns".to_owned(), routes.woodlot_returns);
         counters.insert("distant_timber".to_owned(), routes.distant_timber);
@@ -183,6 +205,14 @@ impl GameWorld {
             counters.insert(format!("steward_sent_{errand}"), sent);
             counters.insert(format!("steward_refused_{errand}"), refused);
         }
+        for (errand, counts) in ["farm", "build"].into_iter().zip(routes.steward_refusals) {
+            for (reason, count) in crate::game_world::economy::ORDER_REFUSALS
+                .into_iter()
+                .zip(counts)
+            {
+                counters.insert(format!("steward_{errand}_{reason}"), count);
+            }
+        }
         for (reason, count) in crate::game_world::economy::GATHER_REFUSALS
             .into_iter()
             .zip(routes.gather_refusals)
@@ -190,6 +220,8 @@ impl GameWorld {
             counters.insert(format!("steward_gather_{reason}"), count);
         }
         counters.insert("steward_gather_repeats".to_owned(), routes.gather_repeats);
+        counters.insert("steward_gather_unsent".to_owned(), routes.unsent_gathers);
+        counters.insert("closed_trees".to_owned(), routes.closed_trees);
         counters.insert("job_searches".to_owned(), routes.job_searches);
         counters.insert("job_misses".to_owned(), routes.job_misses);
         counters.insert("stray_searches".to_owned(), routes.stray_searches);
@@ -214,6 +246,10 @@ impl GameWorld {
         counters.insert("awaiting_post".to_owned(), routes.awaiting_post);
         counters.insert("overflow_places".to_owned(), self.group_work.overflowed());
         counters.insert("departure_delay".to_owned(), routes.departure_delay);
+        counters.insert(
+            "trip_dropoffs_passed".to_owned(),
+            routes.trip_dropoffs_passed,
+        );
         counters.insert("shared_prospects".to_owned(), routes.shared_prospects);
         counters.insert(
             "deferred_castle_zones".to_owned(),
@@ -230,6 +266,10 @@ impl GameWorld {
             self.governor_centres_funded(),
         );
         counters.insert(
+            "governor_outposts_funded".to_owned(),
+            self.governor_outposts_funded(),
+        );
+        counters.insert(
             "governor_vassals_garrisoned".to_owned(),
             self.governor_vassals_garrisoned(),
         );
@@ -242,6 +282,11 @@ impl GameWorld {
             self.governor_training_stopped(),
         );
         counters.insert("abbot_work".to_owned(), self.abbot_work());
+        counters.insert(
+            "kings_found".to_owned(),
+            self.economy.spies.intel.kings_found,
+        );
+        counters.insert("spy_posts".to_owned(), self.economy.rangers.spy_posts);
         counters.insert("ranger_work".to_owned(), self.ranger_work());
         counters.insert("castle_rolls".to_owned(), routes.castle_rolls);
         counters.insert("escort_turns".to_owned(), routes.escort_turns);
@@ -278,6 +323,7 @@ impl GameWorld {
         let (held_battles, held_group_clashes) = self.held_battle_totals();
         counters.insert("held_battles".to_owned(), held_battles);
         counters.insert("held_group_clashes".to_owned(), held_group_clashes);
+        counters.insert("held_waits".to_owned(), self.held_waits());
         counters.insert("held_splash_victims".to_owned(), self.held_splash_victims());
 
         for (reason, count) in self.group_ride_refusals() {

@@ -36,7 +36,7 @@ pub(super) struct Known {
     pub label: String,
     pub kind: Kind,
     pub better: Better,
-    /// The name in `game-score: <scenario> <name> <change> because <reason>`; `None`: the number
+    /// The name used for a regression; `None`: the number
     /// is shown but not judged.
     #[serde(default)]
     pub declare: Option<String>,
@@ -47,29 +47,6 @@ pub(super) struct Known {
     /// stage's verdict says in one line whether one of them is worse beyond its spread.
     #[serde(default)]
     pub key: bool,
-    /// Limits a pull request may not cross (#1109, step 9; `ci::limits`).
-    #[serde(default)]
-    pub limits: Vec<Limit>,
-}
-
-/// A limit on one scenario's window of a row. Set only on a number `dev` held still for seven
-/// days: the stage job checks that history, and fails without it.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Limit {
-    pub scenario: String,
-    #[serde(default = "measure")]
-    pub window: String,
-    /// The pull request fails above this value.
-    #[serde(default)]
-    pub above: Option<f64>,
-    /// The pull request fails below this value.
-    #[serde(default)]
-    pub below: Option<f64>,
-}
-
-fn measure() -> String {
-    "measure".to_owned()
 }
 
 /// Numbers left out of the comment on purpose. `*` stands for any run of characters.
@@ -109,25 +86,6 @@ pub(super) fn parse(text: &str) -> Result<Rows, String> {
                 "{path}: declare exactly the numbers with a better side outside cost.*. Judged effects need an eight-seed spread. Use better=neither for observation only."
             ));
         }
-        for limit in &known.limits {
-            if limit.above.is_none() == limit.below.is_none() {
-                return Err(format!(
-                    "{} ({}): a limit is either `above` or `below`",
-                    known.path, limit.scenario
-                ));
-            }
-            // Only a stage job judges limits: a limit elsewhere would never be enforced.
-            let scenario = super::super::scenarios::find(&limit.scenario)
-                .map_err(|error| format!("{}: {error}", known.path))?;
-            let stage = matches!(scenario.start, super::super::scenarios::Start::Stage(_));
-            let windows = || scenario.spans.iter().map(|span| span.id);
-            if !stage || !windows().any(|id| id == limit.window) {
-                return Err(format!(
-                    "{} ({} {}): a limit names a window of a stage scenario",
-                    known.path, limit.scenario, limit.window
-                ));
-            }
-        }
     }
     for hidden in &rows.hidden {
         if hidden.why.trim().is_empty() {
@@ -163,7 +121,7 @@ pub(super) fn better(path: &str) -> Better {
     find(path).map_or(Neither, |known| known.better)
 }
 
-/// Counted key costs have no effect alias. Use their full path in PR explanations.
+/// Counted key costs have no effect alias. Use their full path in the regression list.
 pub(super) fn declaration_name(known: &Known) -> Option<&str> {
     known
         .declare
@@ -183,11 +141,6 @@ pub(super) fn by_declaration(key: &str) -> Option<&'static Known> {
 /// percentage point), ticks are the game's clock (3 is a third of a second).
 pub(super) fn floor(path: &str) -> f64 {
     if path.contains("ticks") { 3.0 } else { 10.0 }
-}
-
-/// The names a declaration may use, for the line that says which one a typo should have been.
-pub(super) fn declarable() -> Vec<&'static str> {
-    known().iter().filter_map(declaration_name).collect()
 }
 
 /// The key rows (`Known::key`), by path.

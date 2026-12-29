@@ -1,17 +1,17 @@
-//! Trade Cogs sail between two own Docks and are paid on arrival.
+//! Trade Cogs sail between an own Dock and a friend's and are paid on arrival.
 use super::*;
-use crate::{BuildingKind, Stockpile, Tech};
+use crate::{BuildingKind, DiplomaticStance, Stockpile, Tech};
 
 /// A dock on land beside the water tile `water` (its east edge touches the bank).
-fn dock(world: &mut GameWorld, water: TileCoord) -> EntityId {
+fn dock(world: &mut GameWorld, owner: PlayerId, water: TileCoord) -> EntityId {
     let rect = TileRect::from_xywh(water.x - 3, water.y - 1, 3, 3);
     world
-        .insert_building(PlayerId(0), BuildingKind::Dock, rect, true)
+        .insert_building(owner, BuildingKind::Dock, rect, true)
         .unwrap()
 }
 
 #[test]
-fn a_trade_cog_shuttles_between_two_docks_and_is_paid_for_each_leg() {
+fn a_trade_cog_shuttles_to_a_friends_dock_and_is_paid_for_each_leg() {
     let mut world = coast();
     world
         .place_town_center(PlayerId(0), TileCoord::new(10, 10))
@@ -20,8 +20,11 @@ fn a_trade_cog_shuttles_between_two_docks_and_is_paid_for_each_leg() {
     let (_, water) = bank(&world);
     // The same bank, twenty tiles on: the coast is straight in the fixture.
     let far = TileCoord::new(water.x, water.y + 20);
-    let first = dock(&mut world, water);
-    let second = dock(&mut world, far);
+    let first = dock(&mut world, PlayerId(0), water);
+    let second = dock(&mut world, PlayerId(1), far);
+    world
+        .set_diplomatic_stance(PlayerId(0), PlayerId(1), DiplomaticStance::Ally)
+        .unwrap();
     world
         .economy
         .players

@@ -2,10 +2,19 @@ use super::super::{GameplayService, SlotSetup};
 use aoe_core::{PlayerId, Seed};
 use aoe_simulation::{EconomyError, GameWorld};
 
+mod spies;
+
 impl GameplayService {
     pub(crate) fn diplomacy_demo(seed: Seed, pair: bool) -> Result<Self, EconomyError> {
-        let (world, starts) = GameWorld::diplomacy_demo(seed)?;
+        let (mut world, starts) = GameWorld::diplomacy_demo(seed)?;
+        // This scenario starts at the negotiating table, before the march.
+        world.introduce(PlayerId(0), PlayerId(1));
         Ok(Self::diplomacy_scene(world, starts, pair))
+    }
+
+    pub(crate) fn first_meeting_demo(seed: Seed) -> Result<Self, EconomyError> {
+        let (world, starts) = GameWorld::diplomacy_demo(seed)?;
+        Ok(Self::diplomacy_scene(world, starts, true))
     }
 
     pub(crate) fn diplomacy_conquest_demo(seed: Seed) -> Result<Self, EconomyError> {

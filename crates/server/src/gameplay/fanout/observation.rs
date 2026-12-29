@@ -67,6 +67,7 @@ fn from_build<'a>(
     let diplomacy =
         crate::gameplay::diplomacy::view(world, slots, build.viewer, build.revision, true, None);
     Some(Observation {
+        revision: build.revision,
         tick: built.tick,
         units,
         buildings,
@@ -125,6 +126,9 @@ pub(in crate::gameplay) fn take_observations(
     seats: &BTreeMap<u64, Seat>,
 ) -> Vec<Taken> {
     use rayon::prelude::*;
+    if seats.is_empty() {
+        return Vec::new();
+    }
     let started = std::time::Instant::now();
     let (own, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut built.sessions)
         .into_iter()
@@ -137,48 +141,49 @@ pub(in crate::gameplay) fn take_observations(
     // private foundations separate and skip indexing a single camera.
     let index = OnceLock::new();
     let shared = (own.len() > 1 && own.iter().all(|build| build.sight.all)).then_some(&index);
-    let taken: Vec<Taken> = own
-        .into_par_iter()
-        .filter_map(|build| {
-            let session = build.session_id;
-            let seat = seats.get(&session)?;
-            let vision = built.viewers.get(&build.sight)?.vision;
-            let Sight {
-                player: viewer,
-                all,
-            } = build.sight;
-            let mut observation = from_build(world, slots, built, shared, build, seat.region)?;
-            let marks = resource_marks(world, vision);
-            let (resources, known) = if all {
-                let shared = public.get_or_init(|| snapshot(world, viewer));
-                (shared.clone(), Some(Vec::new()))
-            } else if marks == seat.resources {
-                (None, None)
+    let observations = own.into_par_iter().map(|build| {
+        let session = build.session_id;
+        let seat = seats.get(&session)?;
+        let vision = built.viewers.get(&build.sight)?.vision;
+        let Sight {
+            player: viewer,
+            all,
+        } = build.sight;
+        let mut observation = from_build(world, slots, built, shared, build, seat.region)?;
+        let marks = resource_marks(world, vision);
+        let (resources, known) = if all {
+            let shared = public.get_or_init(|| snapshot(world, viewer));
+            (shared.clone(), Some(Vec::new()))
+        } else if marks == seat.resources {
+            (None, None)
+        } else {
+            let known = world
+                .known_resource_amounts(viewer)
+                .into_iter()
+                .map(|(id, remaining)| ResourceAmount { id, remaining })
+                .collect::<Vec<_>>();
+            let update = if seat.resources.is_some() {
+                ResourceObservation::Changes(crate::gameplay::resources::changed_amounts(
+                    &seat.resident,
+                    &known,
+                ))
             } else {
-                let known = world
-                    .known_resource_amounts(viewer)
-                    .into_iter()
-                    .map(|(id, remaining)| ResourceAmount { id, remaining })
-                    .collect::<Vec<_>>();
-                let update = if seat.resources.is_some() {
-                    ResourceObservation::Changes(crate::gameplay::resources::changed_amounts(
-                        &seat.resident,
-                        &known,
-                    ))
-                } else {
-                    ResourceObservation::snapshot(known.iter().map(|a| (a.id, a.remaining)))
-                };
-                (Some(update), Some(known))
+                ResourceObservation::snapshot(known.iter().map(|a| (a.id, a.remaining)))
             };
-            observation.resources = resources;
-            Some(Taken {
-                session,
-                observation,
-                vision,
-                resources: if all { None } else { marks },
-                known,
-            })
+            (Some(update), Some(known))
+        };
+        observation.resources = resources;
+        Some(Taken {
+            session,
+            observation,
+            vision,
+            resources: if all { None } else { marks },
+            known,
         })
+    });
+    let taken = aoe_simulation::workers::collect(observations, 1)
+        .into_iter()
+        .flatten()
         .collect();
     built.phases[4] = started.elapsed();
     taken

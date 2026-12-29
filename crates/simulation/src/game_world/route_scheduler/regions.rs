@@ -6,6 +6,11 @@ use crate::{GameWorld, GameWorldError, Terrain};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{LandBucket, MapRegionGround, RegionChunk, RegionGround, RegionTile, Regions};
 
+mod answers;
+mod noted;
+pub(crate) use answers::RegionAnswers;
+pub(crate) use noted::NoWay;
+
 /// A bounded optional witness can cover a modest detour around a chunk wall.
 /// Longer questions remain with the ordinary resumable route planner.
 const REGION_PROOF_NODES: u32 = 64;
@@ -200,7 +205,8 @@ impl GameWorld {
     }
 
     /// Ground in `area` may have changed passability.
-    pub(crate) fn regions_changed(&self, area: TileRect) {
+    pub(crate) fn regions_changed(&mut self, area: TileRect) {
+        self.economy.army_ground_version += 1;
         let mut regions = self
             .regions
             .lock()
@@ -212,7 +218,8 @@ impl GameWorld {
 
     /// A gate's owner, opening or lock changed: every region layer takes
     /// its new access now (#1313). Gate access reads only the economy.
-    pub(crate) fn regions_gate_changed(&self, gate: aoe_core::EntityId) {
+    pub(crate) fn regions_gate_changed(&mut self, gate: aoe_core::EntityId) {
+        self.economy.army_ground_version += 1;
         let ground = Ground {
             world: self,
             terrain: None,
@@ -226,7 +233,8 @@ impl GameWorld {
         }
     }
 
-    pub(crate) fn regions_changed_everywhere(&self) {
+    pub(crate) fn regions_changed_everywhere(&mut self) {
+        self.economy.army_ground_version += 1;
         let mut regions = self
             .regions
             .lock()
@@ -350,20 +358,6 @@ impl GameWorld {
             regions.resume_walk(ground, player, from, to, REGION_PROOF_NODES, self.tick.0)
         })
         .unwrap_or(aoe_map::RegionReachability::Unknown)
-    }
-
-    /// Optional route certificates cannot traverse a continent synchronously.
-    /// This bounds only the shortcut; unknown leaves ordinary planning intact.
-    pub(crate) fn land_reachable_bounded(
-        &self,
-        player: PlayerId,
-        bucket: LandBucket,
-        from: TileCoord,
-        to: TileCoord,
-    ) -> Result<aoe_map::RegionReachability, GameWorldError> {
-        self.with_regions(bucket, |regions, ground| {
-            regions.reachable_bounded(ground, u32::from(player.0), from, to, REGION_PROOF_NODES)
-        })
     }
 
     pub(super) fn cached_route_refusal(

@@ -88,10 +88,11 @@ impl GameWorld {
             return false;
         }
         let researched = p.native.map_or(0, |(_, _, techs)| techs);
-        let stock_artillery = p.kind == ProjectileKind::Stone && !kind.is_imported();
+        let stock_artillery = p.kind == ProjectileKind::Stone && kind.is_artillery();
         if stock_artillery
             && !self
-                .stock_unit_effects(p.player, kind)
+                .damage_effects(p.player, kind, researched)
+                .changes
                 .iter()
                 .any(|effect| researched & effect.tech.bit() != 0 && effect.stat.changes_blast())
         {
@@ -174,7 +175,7 @@ impl GameWorld {
             if !blast.hits_defence(level) {
                 return None;
             }
-            let rate = if owner == source.1 || self.allied_seats(source.1, owner) {
+            let rate = if owner == source.1 || self.spared(source.1, owner) {
                 profile.map_or(100, |row| row.blast.friendly_fire_hundredths)
             } else {
                 100

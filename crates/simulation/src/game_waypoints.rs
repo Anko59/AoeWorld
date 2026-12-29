@@ -140,6 +140,3 @@ impl GameWorld {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;

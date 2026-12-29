@@ -2,6 +2,9 @@
 
 The root page opens the cinematic once per browser session, then the main menu.
 `?skipIntro=1` opens the menu immediately; `?play=1` opens the game directly.
+The menu's *Watch Game* opens it as a spectator ([watching](../../docs/spectator.md)).
+`?menu=1`, which a spectator who quits is sent to, shows the menu once instead of
+returning to a running match.
 Existing camera fragments also open the game directly, preserving capture links.
 When WebGPU fails on a start screen, the restart to WebGL2 adds `restart=menu` or
 `restart=setup` beside `renderer=webgl2` in the fragment. The page then returns to
@@ -103,14 +106,13 @@ water-sampling stage.
 **Opponents** sets up to 500 Rust AI players beside you (default 7, saved
 in session storage), each with the standard start and uncapped population.
 Choose a map with enough land for every village. The server reports the
-limit in `GET /skirmish`. With Python hosts the limit is 99, and without
-a host in Python mode the game is played alone. With opponents, once the map job has
+limit in `GET /skirmish`. With opponents, once the map job has
 completed `web/start/skirmish.js` asks the server for the match
 (`POST /skirmish`) instead of activating the map, and loading shows the
 server's own phases with their counts: opening the prepared map, villages
 placed n/N, AI players seated n/M. Only then does the usual terrain wait
-start. Cancel and Quit to Main Menu call `POST /skirmish/stop`, which ends
-the AI processes; a new game or any other map replaces them too.
+start. Cancel and Quit to Main Menu call `POST /skirmish/stop`, which stops
+setup or marks the match stopped. A new game or another map replaces it.
 
 **Returning resumes the match.** A tab holding a resume token (local
 storage, shared by tabs on this origin) first asks `GET /skirmish` before choosing

@@ -156,7 +156,7 @@ impl Ranks {
         self.alive -= self.files[i].len();
         std::mem::take(&mut self.files[i])
     }
-    pub(super) fn hash_file(&self, id: EntityId, hash: &mut blake3::Hasher) {
+    pub(super) fn hash_file(&self, id: EntityId, hash: &mut crate::game_world::hash::Stream<'_>) {
         let file = self.get(id);
         if file.is_empty() {
             return;
@@ -220,7 +220,9 @@ impl GameWorld {
             && (k.is_trebuchet() || self.unit_state_stats(unit).attack > 0)
     }
 
-    pub(super) fn deploy_view(&mut self, rect: TileRect) {
+    /// Deploy the marching files in a rectangle without advancing time or changing visibility.
+    /// A replay can start both sides of a comparison with the same individual soldiers.
+    pub fn deploy_view(&mut self, rect: TileRect) {
         if self.ranks.alive == 0 {
             return;
         }

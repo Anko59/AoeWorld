@@ -29,7 +29,7 @@ ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
 NEAR, PAUSE = 20, 300  # tiles and ticks between two losses of one fight
 CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`is_soldier`)
-    "Villager Engineer Scout Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
+    "Villager Engineer Scout King Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
     "HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog").split())
 OPEN = 6  # databases that are kept
 MOST_BYTES = 3 << 30  # of all event logs together
@@ -52,7 +52,7 @@ def database(game):
 def made(game):
     folder = store.EVENTS / "databases"
     source = log(game)
-    path = folder / f"{game}-{source.stat().st_mtime_ns}.db"  # a job's checks all have one name
+    path = folder / f"realms-{game}-{source.stat().st_mtime_ns}.db"  # a job's checks all have one name
     if path.exists():
         path.touch()
         return path
@@ -78,10 +78,13 @@ def made(game):
                 rows.clear()
     for name, rows in waiting.items():
         base.executemany(marks[name], rows)
-    base.execute("CREATE TABLE realm_of (player INTEGER, ai TEXT, place INTEGER, fitness REAL)")
+    base.execute("CREATE TABLE realm_of (player INTEGER, ai TEXT, place INTEGER, fitness REAL, civilisation TEXT, water INTEGER)")
     line = games.stored(game)
     seats = zip([seat["player"] for seat in line["programs"]["seats"]], line["spec"]["seats"], games.places(line), games.fitness(line))
-    base.executemany("INSERT INTO realm_of VALUES (?, ?, ?, ?)", seats)
+    civs = line["programs"].get("civilisations") or []
+    water = line["spec"].get("arena", {}).get("water")
+    base.executemany("INSERT INTO realm_of VALUES (?, ?, ?, ?, ?, ?)",
+                     ((*row, civs[i] if i < len(civs) else None, water) for i, row in enumerate(seats)))
     base.executescript(MADE)
     fights(base)
     base.commit()
@@ -167,6 +170,9 @@ def state(game, minute, player):
     at = f"minute = {minute} AND player = {player}"
     parts = (
         ("The realm", f"SELECT * FROM realms WHERE {at}"),
+        ("King and capital", f"SELECT id AS king, inside AS capital, hp FROM units WHERE {at} AND kind = 'King' AND hp > 0"),
+        ("Conquests this minute", f"SELECT tick, what, id, player AS loser, by AS winner, by_kind FROM events WHERE (player = {player} OR by = {player}) AND tick / 600 = {minute} "
+         "AND what IN ('seat_captured','manager_killed','king_killed','kingdom_taken') ORDER BY tick"),
         ("Its units, by what they do and where (areas of 16 tiles)",
          f"SELECT kind, task, count(*) AS units, x / 16 * 16 AS x, y / 16 * 16 AS y, sum(hp) * 100 / sum(max_hp) AS health FROM units WHERE {at} GROUP BY 1, 2, 4, 5 ORDER BY 3 DESC LIMIT 60"),
         ("Its buildings", f"SELECT kind, x, y, hp * 100 / max_hp AS health, done, garrison, queue FROM buildings WHERE {at} ORDER BY kind LIMIT 80"),

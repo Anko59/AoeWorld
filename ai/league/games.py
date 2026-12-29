@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from . import store, style
+from .authors import cost
 
 TICK_HZ = 10
 # Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
@@ -47,6 +48,19 @@ def sandbox(program, *arguments):
     command += ["--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib"]
     command += ["--symlink", "usr/lib64", "/lib64", "--ro-bind", str(program), "/bot"]
     return command + ["/bot", *arguments]
+
+
+def ancestors(cards, name):
+    """The AIs that `name` goes back to: itself when it was written from nothing. The old AI is only its own ancestor."""
+    seen, todo, first = set(), [name], []
+    while todo:
+        one = todo.pop(0)
+        if one not in seen:
+            seen.add(one)
+            parents = [p for p in cards[one].get("parents", []) if p in cards and p != "reference"]
+            todo[:0] = parents
+            first += [] if parents else [one]
+    return first
 
 
 def seat(card):
@@ -124,9 +138,10 @@ class Game:
         self.dir = store.RUN / spec["id"]
         self.dir.mkdir(parents=True, exist_ok=True)
         stage, arena = STAGES[spec["stage"]], spec["arena"]
-        store.write(self.dir / "seats.json", [seat(cards[name]) for name in spec["seats"]])
+        store.write(self.dir / "seats.json", [{**seat(cards[name]), "families": spec.get("families", {}).get(name) or ancestors(cards, name)} for name in spec["seats"]])
         minutes = spec.get("minutes", stage["minutes"])
-        command = [str(store.ENGINE / "aoe-harness"), "ai-games", "--games", "1"]
+        executable = "study-harness" if spec.get("seat_civilisations") else "aoe-harness"
+        command = [str(store.ENGINE / executable), "ai-games", "--games", "1"]
         command += ["--source-package", str(store.MAPS / f"{arena['package']}.json")]
         command += ["--cut", ",".join(str(n) for n in arena["cut"])]
         if start := arena.get("save"):
@@ -136,11 +151,15 @@ class Game:
         # Generous, because the machine is shared: only a program that hangs takes this long. An AI in
         # a league game has shown before that it answers, and its game may be frozen for hours.
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
-        if CIVILISATIONS.exists() and not start:  # a realm that goes on has its own already
+        if not spec.get("pacts", True):
+            command += ["--no-pacts"]
+        if CIVILISATIONS.exists() and not start and not spec.get("public"):  # a realm that goes on has its own already
             command += ["--civilisations", str(CIVILISATIONS)]
+            if ids := spec.get("seat_civilisations"):
+                command += ["--seat-civilisations", ",".join(map(str, ids))]
         store.EVENTS.mkdir(parents=True, exist_ok=True)
         command += ["--events", str(self.dir / "events.tsv.gz")]
-        if spec["purpose"] == "league" and not spec.get("final"):  # its maps stay unseen
+        if spec["purpose"] == "league" and not spec.get("final") and not spec.get("public"):  # its maps stay unseen
             command += ["--save-end", str(self.dir / "end")]
         if spec.get("record"):
             command += ["--record", str(recording(spec["id"]))]
@@ -151,6 +170,9 @@ class Game:
         # takes more than its share of the machine.
         self.scope = f"league-{spec['id']}.scope"
         environment = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "RUST_LOG": "warn"}
+        cache = Path(os.environ.get("AOE_GEODATA_CACHE") or store.ROOT / "geodata")
+        if cache.is_dir():
+            environment["AOE_GEODATA_CACHE"] = str(cache.resolve())
         environment["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
         self.memory, self.frozen = 0, None
         self.process = subprocess.Popen(
@@ -208,6 +230,8 @@ class Game:
             if self.spec.get("record"):
                 recording(self.spec["id"])  # nobody films half a game, and no other game would remove it
             return None
+        # One game per league invocation. Display labels never enter the engine result hash.
+        line.update(store.read(self.dir / "game.json.places.jsonl", {}))
         store.GAMES.mkdir(parents=True, exist_ok=True)
         with gzip.open(store.GAMES / f"{self.spec['id']}.json.gz", "wt") as out:
             json.dump({"spec": self.spec, **line}, out)
@@ -216,6 +240,8 @@ class Game:
         if (self.dir / "end.json").exists():
             keep_end(self.spec, line, self.dir)
         row = summary(self.spec, line, round(time.time() - self.started, 1), self.began)
+        from .authors.results import nearest
+        row["nearest"] = nearest(store.EVENTS / f"{self.spec['id']}.tsv.gz", [s["player"] for s in line["programs"]["seats"]])
         return {**row, "memory_mb": self.memory}
 
 
@@ -383,6 +409,7 @@ def summary(spec, line, wall, began):
     standing = sum(place == 1 for place in places(line))
     return {
         "id": spec["id"],
+        "engine": store.read(store.ENGINE / "engine.json", {}).get("commit"),
         "round": spec["round"],
         "stage": spec["stage"],
         "purpose": spec.get("purpose", "league"),
@@ -394,6 +421,7 @@ def summary(spec, line, wall, began):
         "series": spec.get("series"),
         "turn": spec.get("turn"),
         "places": places(line),
+        "realms": [line.get("realm_names", {}).get(str(s["player"]), "") for s in programs["seats"]],
         "fitness": fitness(line),
         **({"counts": spec["counts"]} if "counts" in spec else {}),  # a practice game that does
         "ended": "won" if standing == 1 else "time_limit",
@@ -402,7 +430,9 @@ def summary(spec, line, wall, began):
         **({"players": [seat["player"] for seat in programs["seats"]]} if begun else {}),
         "wide": bool(spec["arena"].get("wide")),
         "planned": spec.get("minutes"),
+        **({} if spec.get("pacts", True) else {"no_pacts": True}),
         "wall_seconds": wall,
+        **cost.sample(spec, line),
         "began_at": began,
         "failed": failed,
         "score": [round(row["closeness"], 3) for row in last],

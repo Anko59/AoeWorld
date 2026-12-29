@@ -26,7 +26,7 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
   const notice = byId('diplomacy-notice');
   const chat = byId('match-chat'), chatList = byId('match-chat-log');
   const chatToggle = byId('match-chat-toggle');
-  let viewer, players = new Map(), entries = [], previous = '', last, timer, unread = 0;
+  let viewer, seats = new Map(), players = new Map(), entries = [], previous = '', last, timer, unread = 0;
 
   function choices() {
     const recipientId = Number(recipient.value);
@@ -58,7 +58,7 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
   });
 
   function name(player) {
-    return players.get(player)?.name ?? 'Unknown realm';
+    return seats.get(player)?.name ?? 'Unknown realm';
   }
 
   function requestText([,,,, kind, detail, extra]) {
@@ -76,9 +76,37 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
     }
   }
 
+  // `from` is the realm that acted, or made the offer that lapsed.
+  function dealText(from, to, outcome) {
+    const mine = from === viewer;
+    const who = mine ? 'You' : name(from);
+    const other = to === viewer ? 'you' : name(to);
+    const theirs = to === viewer ? 'your' : `${name(to)}’s`;
+    const verb = (yours, their) => `${who} ${mine ? yours : their}`;
+    return [
+      `${verb('offer', 'offers')} a deal to ${other}.`,
+      `${verb('make', 'makes')} a counter-offer to ${other}.`,
+      `${verb('accept', 'accepts')} ${theirs} deal.`,
+      `${verb('refuse', 'refuses')} ${theirs} deal.`,
+      `${verb('withdraw', 'withdraws')} the offer to ${other}.`,
+      `${mine ? 'Your' : `${who}’s`} offer to ${other} has lapsed.`,
+      `The deal between ${mine ? 'you' : who} and ${other} can no longer be kept.`,
+    ][outcome];
+  }
+
   function text(entry, requestsById) {
     const [,, from, to, kind, detail, extra] = entry;
-    if (kind === 6) return `${name(from)} surrendered to ${to === viewer ? 'you' : name(to)}.`;
+    if (kind === 6) {
+      const won = to === viewer ? 'You' : name(to);
+      const lost = from === viewer ? 'your' : name(from) + '’s';
+      return [
+        `${won} captured ${lost} seat and domain.`,
+        `${won} killed ${lost} manager.`,
+        `${won} killed ${lost} King.`,
+        `${won} took ${lost} kingdom.`,
+      ][detail];
+    }
+    if (kind === 16) return dealText(from, to, extra);
     let body = requestText(entry);
     if (kind === 4 || kind === 5) {
       body = kind === 4 ? 'Accepted' : 'Declined';
@@ -139,9 +167,10 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
     playerName: name,
     refresh: render,
     noteChat,
-    setPlayers(local, roster) {
+    setPlayers(local, roster, met) {
       viewer = local;
-      players = roster;
+      seats = roster;
+      players = met;
       options(recipient, [...players].filter(([id]) => id !== viewer).map(([id, player]) => [id, player.name]));
       choices();
       if (!players.size) {

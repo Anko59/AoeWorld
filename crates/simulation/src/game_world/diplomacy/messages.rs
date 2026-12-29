@@ -20,7 +20,7 @@ impl History {
                         && players.contains(&entry.from)
                         && players.contains(&entry.to)
                         && (viewer == entry.from || viewer == entry.to)
-                        && entry.message.valid_entry()
+                        && entry.valid_message()
                 })
         })
     }
@@ -68,7 +68,8 @@ impl GameWorld {
             _ if !self.allied_seats(from, to) => return Err(EconomyError::InvalidTarget),
             DiplomacyMessage::AttackPlayer(target) => {
                 self.validate_diplomacy_pair(from, target)?;
-                self.validate_diplomacy_pair(to, target)?;
+                // The ally receives a request, not the sender's contacts.
+                self.validate_realms(to, target)?;
                 if !self.is_enemy(to, target) {
                     return Err(EconomyError::InvalidTarget);
                 }

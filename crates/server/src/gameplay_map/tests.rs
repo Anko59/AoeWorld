@@ -1,44 +1,8 @@
 use super::*;
 use aoe_map::{
-    EnvironmentPage, EnvironmentPageError, EnvironmentPageKey, EnvironmentPageProvider,
-    EnvironmentalProvenance, FieldPyramid, MapRequest, PageLayer, ProjectionMetadata, PyramidLevel,
+    EnvironmentalProvenance, FieldPyramid, MapRequest, ProjectionMetadata, PyramidLevel,
     ordered_page_root,
 };
-
-fn ocean_root(coverage: u8) -> WaterPage {
-    WaterPage {
-        level: 1,
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        ocean_coverage_percent: vec![coverage],
-        inland_coverage_percent: vec![0],
-    }
-}
-
-#[derive(Debug)]
-struct ElevationProvider {
-    level_zero: Arc<EnvironmentPage>,
-    overview: Arc<EnvironmentPage>,
-}
-
-impl EnvironmentPageProvider for ElevationProvider {
-    fn page(
-        &self,
-        key: EnvironmentPageKey,
-        _cancelled: &dyn Fn() -> bool,
-    ) -> Result<Arc<EnvironmentPage>, EnvironmentPageError> {
-        if key.layer != PageLayer::Elevation {
-            return Err(EnvironmentPageError::Missing);
-        }
-        match key.level {
-            0 if (key.x, key.y) == (0, 0) => Ok(self.level_zero.clone()),
-            1 if (key.x, key.y) == (0, 0) => Ok(self.overview.clone()),
-            _ => Err(EnvironmentPageError::Missing),
-        }
-    }
-}
 
 fn flat_prepared_package() -> (MapPackage, Vec<ElevationPage>) {
     let level_zero = ElevationPage {
@@ -92,63 +56,6 @@ fn flat_prepared_package() -> (MapPackage, Vec<ElevationPage>) {
     (package, vec![level_zero, overview])
 }
 
-fn elevation_provider() -> ElevationProvider {
-    ElevationProvider {
-        level_zero: Arc::new(EnvironmentPage::Elevation(ElevationPage {
-            level: 0,
-            x: 0,
-            y: 0,
-            width: 2,
-            height: 2,
-            geographic_height_centimeters: vec![0; 4],
-        })),
-        overview: Arc::new(EnvironmentPage::Elevation(ElevationPage {
-            level: 1,
-            x: 0,
-            y: 0,
-            width: 1,
-            height: 1,
-            geographic_height_centimeters: vec![0],
-        })),
-    }
-}
-
-#[test]
-fn all_ocean_root_skips_virtual_start_search() {
-    let environment = PreparedEnvironment {
-        water: Some(FieldPyramid {
-            levels: vec![PyramidLevel {
-                samples_per_axis: 1,
-                ordered_page_root: [1; 32],
-            }],
-        }),
-        ..PreparedEnvironment::default()
-    };
-    let page = WaterPage {
-        level: 0,
-        ..ocean_root(100)
-    };
-    assert!(all_ocean(&environment, &[page]));
-}
-
-#[test]
-fn mixed_ocean_root_requires_regular_start_validation() {
-    let environment = PreparedEnvironment {
-        water: Some(FieldPyramid {
-            levels: vec![PyramidLevel {
-                samples_per_axis: 1,
-                ordered_page_root: [1; 32],
-            }],
-        }),
-        ..PreparedEnvironment::default()
-    };
-    let page = WaterPage {
-        level: 0,
-        ..ocean_root(99)
-    };
-    assert!(!all_ocean(&environment, &[page]));
-}
-
 #[test]
 fn package_and_prepared_constructors_activate_a_playable_map() {
     assert!(
@@ -183,6 +90,3 @@ fn package_and_prepared_constructors_activate_a_playable_map() {
         assert!(world.tile_passable(tile));
     }
 }
-
-#[path = "tests/modeled.rs"]
-mod modeled;

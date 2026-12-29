@@ -1,14 +1,13 @@
 # Game score: the choke scenarios
 
-The owner asked for the game score to measure "the ability to cross chokes" and "fights",
-on real maps that are really in the game. `natural` and `late` (see [game score](game-score.md))
+The choke scenarios test movement and combat on real maps.
+`natural` and `late` (see [game score](game-score.md))
 play whatever the AI decides: in them the armies meet at a choke or they do not. `march` and
 `battle` stage it on purpose, so it always happens, on the real map, at one real choke.
 
 ```sh
 make game-score GAME_SCORE_ARGS='--scenario march --workers 1,4'
 make game-score GAME_SCORE_ARGS='--scenario battle --workers 1,4'
-make game-score GAME_SCORE_ARGS='--survey-chokes --survey-at 1213,1395'   # how the choke was found
 ```
 
 ## What is staged
@@ -34,7 +33,7 @@ tile), at least eight tiles from the line across the ford and so clear of it and
 ## The choke
 
 **The ford at 1213,1395** (tile coordinates of the 2,000-tile map; the record is
-`game_score/scenarios/anatolia.rs`, and `--survey-at 1213,1395` measures it again):
+`game_score/scenarios/anatolia.rs`):
 
 | | |
 | --- | --- |
@@ -52,7 +51,7 @@ the simulation) and the sharper test of the same numbers, if the owner wants it.
 
 ## How it was found
 
-`make game-score GAME_SCORE_ARGS='--survey-chokes'` reads the walkable tiles of the map, the
+The original survey read the walkable tiles of the map, the
 same answer the route planner gives (`route_walkable`: the map's own passability, trees and other
 resource nodes, bridges), and does what a watershed does:
 
@@ -75,7 +74,7 @@ choice among them is a judgement, written down with its reasons: a river ford (o
 kinds of crossing the owner named) with open land on both banks that holds a few hundred units each
 and a detour long enough that the army has to use it. The strongest detours on the list are
 coastal strips and forest lanes between a sea or a wood and a wall, whose near sides are too narrow
-to stand a few hundred units on (the first try, the coastal pass at 644,1572, placed 56 of 400). `--survey-at x,y` measures any tile again.
+to stand a few hundred units on (the first try, the coastal pass at 644,1572, placed 56 of 400).
 
 The staging checks the record against the map it plays on, at the start of every run: the
 survey's own measure of the neck at the recorded saddle must give the recorded cross-section,

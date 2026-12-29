@@ -32,105 +32,26 @@ pub(in crate::game_world::tests::economy) fn river_sized(
     side_meters: u64,
 ) -> GameWorld {
     let (mut package, _, _) = fixture::flat_fixture(true);
-    let mut elevation = Vec::new();
-    let mut water = Vec::new();
-    let mut vegetation = Vec::new();
-    let mut axis = 64_u16;
     package.request.requested_side_meters = side_meters;
-    package.environment.samples_per_axis = axis;
-    package.environment.elevation.levels.clear();
-    package.environment.water.as_mut().unwrap().levels.clear();
-    package.environment.vegetation = Some(FieldPyramid { levels: Vec::new() });
-    loop {
-        let level = elevation.len() as u8;
-        let n = usize::from(axis).pow(2);
-        let e = ElevationPage {
-            level,
-            x: 0,
-            y: 0,
-            width: axis as u8,
-            height: axis as u8,
-            geographic_height_centimeters: vec![0; n],
-        };
-        let w = WaterPage {
-            level,
-            x: 0,
-            y: 0,
-            width: axis as u8,
-            height: axis as u8,
-            ocean_coverage_percent: (0..n)
-                .map(|i| {
-                    if level == 0
-                        && cross.is_none_or(|row| {
-                            row == if horizontal {
-                                i / usize::from(axis)
-                            } else {
-                                i % usize::from(axis)
-                            }
-                        })
-                        && span.contains(
-                            &(if horizontal {
-                                i % usize::from(axis)
-                            } else {
-                                i / usize::from(axis)
-                            }),
-                        )
-                    {
-                        coverage
-                    } else {
-                        0
-                    }
-                })
-                .collect(),
-            inland_coverage_percent: vec![0; n],
-        };
-        let v = PotentialBiomePage {
-            level,
-            x: 0,
-            y: 0,
-            width: axis as u8,
-            height: axis as u8,
-            potential_biome_class: vec![28; n],
-        };
-        package.environment.elevation.levels.push(PyramidLevel {
-            samples_per_axis: axis,
-            ordered_page_root: ordered_page_root(std::slice::from_ref(&e)).unwrap(),
-        });
-        package
-            .environment
-            .water
-            .as_mut()
-            .unwrap()
-            .levels
-            .push(PyramidLevel {
-                samples_per_axis: axis,
-                ordered_page_root: ordered_water_page_root(std::slice::from_ref(&w)).unwrap(),
-            });
-        package
-            .environment
-            .vegetation
-            .as_mut()
-            .unwrap()
-            .levels
-            .push(PyramidLevel {
-                samples_per_axis: axis,
-                ordered_page_root: ordered_biome_page_root(std::slice::from_ref(&v)).unwrap(),
-            });
-        elevation.push(e);
-        water.push(w);
-        vegetation.push(v);
-        if axis == 1 {
-            break;
+    let mut ocean = vec![0; 64 * 64];
+    for (i, sample) in ocean.iter_mut().enumerate() {
+        let (x, y) = (i % 64, i / 64);
+        let (along, across) = if horizontal { (x, y) } else { (y, x) };
+        if span.contains(&along) && cross.is_none_or(|row| row == across) {
+            *sample = coverage;
         }
-        axis /= 2;
     }
+    let (mut environment, elevation, water, vegetation) =
+        crate::game_world::tests::far_orders::flat_pages(ocean, 0, vec![28; 64 * 64]);
+    environment.geographic_millimeters_per_sample =
+        package.environment.geographic_millimeters_per_sample;
     let package = MapPackage::with_prepared_environment(
         1,
         package.request,
         Vec::new(),
         package.projection,
         package.provenance,
-        package.environment,
+        environment,
     )
     .unwrap();
     GameWorld::from_prepared_map(package, elevation, water, vegetation, Vec::new()).unwrap()

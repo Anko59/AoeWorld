@@ -19,6 +19,8 @@ pub enum ArmyWait {
     Houses,
     /// No building can train what is left.
     Producer,
+    /// No producer has a way to the gathering place.
+    NoRoute,
 }
 
 /// The men of one kind in an order.
@@ -46,6 +48,8 @@ pub struct ArmyReport {
     #[serde(deserialize_with = "lines")]
     pub lines: Vec<ArmyLine>,
     pub waits: ArmyWait,
+    /// Estimated seconds to the first and last arrivals still in queues.
+    pub arrival_seconds: Option<[u64; 2]>,
     /// Generals who lead men of this order.
     pub generals: u8,
 }

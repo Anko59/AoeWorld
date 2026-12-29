@@ -1,4 +1,4 @@
-import { buildingKinds, isBuilding, nativeEntry, unitCommandRules } from '../menu/catalog.js';
+import { buildingRule, isBuilding, tradeSite, unitCommandRules } from '../menu/catalog.js';
 import { describeBuilding, describeSelection } from '../menu/selection.js';
 import { scoutTask } from '../menu/commands.js';
 import { byId, selectionCard } from '../menu/render.js';
@@ -41,7 +41,7 @@ function setSelectionView(next) {
   paint();
 }
 
-function chipsFor(card, scene, selected) {
+export function chipsFor(card, scene, selected) {
   const chips = [];
   const group = card.type === 'units';
   const idle = group ? selected.filter(actor => actor.task === 'Idle').length : 0;
@@ -50,11 +50,14 @@ function chipsFor(card, scene, selected) {
   const order = card.building ? card.task : ORDERS[scene.dataset.orderMode] ?? current;
   if (order) chips.push({ label: order, current: true });
   // A trader on a route carries the gold its leg will pay.
-  const routes = selected.filter(actor => actor.owned && (actor.kind === 'TradeCart' || actor.kind === 'TradeCog') && actor.resource === 'gold' && actor.amount > 0);
+  const traders = selected.filter(actor => actor.owned && tradeSite[actor.kind]);
+  const routes = traders.filter(actor => actor.resource === 'gold' && actor.amount > 0);
   if (routes.length) {
     const pay = routes.reduce((sum, actor) => sum + actor.amount, 0);
     chips.push({ label: routes.length === 1 ? `Trade route: ${pay} gold per trip` : `${routes.length} trade routes: ${pay} gold per trip` });
   }
+  const waits = traders.find(actor => actor.task === 'Idle' && !(actor.amount > 0));
+  if (waits) chips.push({ label: `No trade: needs a route to a friend's ${tradeSite[waits.kind]}` });
   // The stance is '' when the selection mixes stances or holds no fighter.
   const stance = scene.dataset.selectedStance ? STANCES[Number(scene.dataset.selectedStance)] : '';
   if (!card.building && stance) chips.push({ label: stance });
@@ -114,7 +117,7 @@ function paint() {
 // The resources the owned selection cost to replace, summed over its four kinds.
 function actorCost(kind, rules) {
   if (!isBuilding(kind)) return unitCommandRules(kind, rules.unitRules)?.cost;
-  return (rules.buildings[buildingKinds.indexOf(kind)] ?? nativeEntry(1, Number(kind.slice(14))))?.cost;
+  return buildingRule(kind, rules.buildings)?.cost;
 }
 
 function selectionValue(selected, rules) {
@@ -183,16 +186,26 @@ export function selectionCentre(send) {
     if (armyHost) armyRecord(armyHost, next);
   });
 
-  return (snapshot, resource, state, rules, scene, inside = []) => {
+  return (snapshot, resource, state, rules, scene, shelter = {}) => {
     const { selected } = snapshot;
     const card = describeSelection(selected, resource, rules.unitRules);
     production(state, card, snapshot);
-    council(card, state.progress, inside, snapshot.queue);
+    council(card, state.progress, shelter.inside ?? [], snapshot.queue);
     if (card.building && card.count === 1) {
       card.load = describeBuilding(card, rules.buildings[state.kind], state.tower, snapshot.upkeep);
     }
     card.task = scoutTask(card, state);
-    if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
+    if (state.cargo !== null) card.load = `${state.cargo}/${state.transportCapacity} passengers`;
+    if (card.owned && card.count === 1) {
+      if (shelter.king != null) {
+        card.task = 'Capital · King seated';
+        card.hint = 'Your King is here. If this capital falls, the enemy takes your kingdom.';
+      } else if (shelter.exile >= 0 && ['King', 'TownCenter', 'Castle'].includes(card.kind)) {
+        const time = Math.floor(shelter.exile / 60) + ':' + String(shelter.exile % 60).padStart(2, '0');
+        card.task = shelter.exile ? 'Exile in ' + time : 'King in exile';
+        card.load = shelter.exile ? 'Seat the King before your domains lose protection' : 'Even managed seats fall at half health';
+      }
+    }
     identity(card, selected, kind => actorCost(kind, rules)?.reduce((sum, amount) => sum + amount, 0));
     const report = byId('group-report');
     const summary = groupReport(selected, card);

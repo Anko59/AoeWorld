@@ -6,7 +6,8 @@ use crate::game_world::IdMap;
 #[repr(u8)]
 pub enum OrderIssuer {
     Player,
-    PythonAi,
+    /// Socket and replay orders from AI seats. Historical reports call this row `python_ai`.
+    ExternalAi,
     AutoScout,
     Steward,
     Vassal,
@@ -214,6 +215,11 @@ impl GameWorld {
     /// is one when it starts. Not saved: a loaded game gives its units their orders again.
     pub fn last_order_tick(&self, id: EntityId) -> Option<u64> {
         self.order_diagnostics.last.get(&id).map(|last| last.0)
+    }
+
+    /// Who gave the order of `last_order_tick`.
+    pub fn last_order_issuer(&self, id: EntityId) -> Option<OrderIssuer> {
+        self.order_diagnostics.last.get(&id).map(|last| last.1)
     }
 
     pub(crate) fn forget_order_demand(&mut self, id: EntityId) {

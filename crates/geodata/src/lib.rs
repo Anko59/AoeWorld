@@ -38,15 +38,12 @@ pub use footprint::{
 mod hyde;
 pub use hyde::{
     GEOGRAPHIC_HISTORICAL_CORRECTION_SCHEMA_VERSION, GeographicHistoricalCorrection,
-    GeographicHistoricalCorrectionDocument, GeographicHistoricalEvidence,
-    HISTORICAL_CORRECTION_SCHEMA_VERSION, HISTORICAL_CORRECTION_TARGET_YEAR_CE,
-    HistoricalCorrection, HistoricalCorrectionDocument, HistoricalCorrectionEvidence,
-    HistoricalGridBinding, HistoricalQuantityPatch, HistoricalSourceCitation, HydeAreaAllocation,
-    HydeAreaState, HydeGeographicPoint, HydeSourceAreaCell, HydeTargetAreaCell,
-    HydeWholeCellQuantities, MAX_HISTORICAL_CORRECTION_JSON_BYTES,
-    MAX_HISTORICAL_CORRECTION_SAMPLES_PER_AXIS, MAX_HISTORICAL_GRID_SAMPLES_PER_AXIS,
-    PreparedHistoricalLandUse, allocate_hyde_area_window, prepare_hyde_600, prepare_hyde_area_600,
-    prepare_hyde_area_600_with_corrections, prepare_hyde_area_pyramid, prepare_hyde_lake_coverage,
+    GeographicHistoricalCorrectionDocument, GeographicHistoricalEvidence, HistoricalGridBinding,
+    HistoricalQuantityPatch, HistoricalSourceCitation, HydeAreaAllocation, HydeAreaState,
+    HydeGeographicPoint, HydeSourceAreaCell, HydeTargetAreaCell,
+    MAX_HISTORICAL_GRID_SAMPLES_PER_AXIS, PreparedHistoricalLandUse, allocate_hyde_area_window,
+    prepare_hyde_area_600, prepare_hyde_area_600_with_corrections, prepare_hyde_area_pyramid,
+    prepare_hyde_lake_coverage,
 };
 mod hydrology;
 pub use hydrology::{
@@ -79,8 +76,7 @@ pub use source_catalog::{
     natural_earth_10m_land, potential_biome_sources, worldcover_sources_for_bounds,
     worldcover_tile_ids,
 };
-#[cfg(test)]
-pub(crate) use source_catalog::{parse_hyde_sources, parse_potential_biome_sources};
+
 /// Catalog identifiers required by the first source-backed overview recipe.
 /// They let offline verification report exactly which verified cache objects
 /// are absent without querying a provider.
@@ -309,7 +305,3 @@ pub fn project_wgs84(
         .map_err(|_| GeodataError::Coordinate)?;
     Ok((east[0], north[0]))
 }
-
-#[cfg(test)]
-#[path = "tests/geodata.rs"]
-mod geodata_tests;

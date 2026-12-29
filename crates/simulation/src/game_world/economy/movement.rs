@@ -259,67 +259,12 @@ impl GameWorld {
             );
         }
         let researched = economy.map_or(0, |p| p.researched);
-        let imported = economy.and_then(|seat| {
-            kind.is_imported()
-                .then(|| self.imported_unit_with_research(seat.player, kind, researched))
-                .flatten()
-        });
-        let stats = imported.map_or_else(
-            || {
-                economy.map_or_else(
-                    || crate::unit_combat(kind),
-                    |seat| self.base_unit_stats(seat.player, kind),
-                )
-            },
-            |(row, _)| &row.combat,
+        let hundredths = self.researched_speed(
+            economy.map(|p| p.player),
+            kind,
+            economy.is_some_and(|p| p.age >= crate::Age::Feudal),
+            researched,
         );
-        if kind == UnitKind::FishingShip && stats.speed_hundredths.is_none() {
-            return (
-                u64::from(super::super::combat::FISHING_SHIP_SPEED_HUNDREDTHS)
-                    * FIXED_SUBUNITS_PER_TILE as u64,
-                100 * u64::from(self.config.tick_hz),
-            );
-        }
-        let hundredths = if let Some((row, known)) = imported {
-            stats.speed_hundredths.map(|speed| {
-                crate::civilisation::native_stat_value(
-                    &row.stat_effects,
-                    crate::civilisation::NativeUnitStat::Speed,
-                    known,
-                    i64::from(speed),
-                )
-                .max(0) as u32
-            })
-        } else {
-            super::super::combat::military::apply_movement_speed(
-                kind,
-                stats.speed_hundredths,
-                economy.is_some_and(|p| p.age >= crate::Age::Feudal),
-                researched,
-            )
-        };
-        let hundredths = hundredths.map(|speed| {
-            if imported.is_some() {
-                return speed;
-            }
-            let speed = if kind.is_naval() {
-                super::super::combat::military::naval_speed(kind, speed, researched)
-            } else {
-                speed
-            };
-            if let Some(seat) = economy
-                && researched != 0
-            {
-                return crate::civilisation::native_stat_value(
-                    self.stock_unit_effects(seat.player, kind),
-                    crate::civilisation::NativeUnitStat::Speed,
-                    researched,
-                    i64::from(speed),
-                )
-                .max(0) as u32;
-            }
-            speed
-        });
         if let Some(hundredths) = hundredths {
             (
                 u64::from(hundredths) * FIXED_SUBUNITS_PER_TILE as u64,
@@ -349,6 +294,22 @@ impl GameWorld {
         id: aoe_core::EntityId,
         at: aoe_core::WorldPosition,
     ) -> bool {
+        // Builders keep touching their site, as gatherers their resource.
+        if let Some(unit) = self.unit(id)
+            && matches!(
+                unit.task,
+                super::UnitTask::Building | super::UnitTask::Seeding
+            )
+            && let Some(job) = self.economy.builders.get(&id)
+            && let Some(site) = self.building(job.building)
+            && !crate::game_world::movement_step::slots::within_work_reach(
+                unit.kind,
+                at,
+                site.footprint,
+            )
+        {
+            return false;
+        }
         self.economy.gatherers.get(&id).is_none_or(|task| {
             if task.phase != super::GatherPhase::Gathering || task.farm.is_some() {
                 return true;
@@ -369,16 +330,8 @@ impl GameWorld {
     pub(crate) fn work_separation_clear(&self, id: aoe_core::EntityId, tile: TileCoord) -> bool {
         let unit = self.unit(id);
         if unit.is_some_and(|u| u.position.tile_floor() != tile)
-            && (self.economy.gatherers.contains_key(&id) || self.economy.builders.contains_key(&id))
+            && self.economy.gatherers.contains_key(&id)
             && self.work_spot_busy(tile, id)
-        {
-            return false;
-        }
-        if unit
-            .is_some_and(|u| matches!(u.task, super::UnitTask::Building | super::UnitTask::Seeding))
-            && let Some(job) = self.economy.builders.get(&id)
-            && let Some(building) = self.building(job.building)
-            && !super::placement::adjacent(building.footprint, tile)
         {
             return false;
         }

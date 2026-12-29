@@ -114,7 +114,7 @@ export function campPlan(canvas, act) {
         context.beginPath(); context.moveTo(...place(...from)); context.lineTo(...place(...to)); context.stroke();
       }
     }
-    const moved = drag?.site, sliding = drag?.ground && !drag.press;
+    const moved = drag?.press ? null : drag?.site, sliding = drag?.ground && !drag.press;
     const ghost = !moved && !drag?.line && !sliding && tool !== null && pointer;
     const held = moved ?? (ghost ? null : chosen);
     const others = held ? rows().filter(row => row.some((value, at) => value !== held[at])) : rows();

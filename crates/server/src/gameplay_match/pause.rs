@@ -1,5 +1,5 @@
 //! Pause: the person stops the match clock from the game menu. The server
-//! stops stepping the match, so AI processes get no frames and their orders
+//! stops stepping the match, so AI seats get no frames and their orders
 //! only fill their bounded queues; nothing advances until the person resumes.
 use super::skirmish;
 use crate::{AppState, GameplayService};
@@ -22,9 +22,9 @@ impl GameplayService {
         f64::from(self.speed.load(Ordering::Acquire)) / 100.0
     }
 
-    /// Sets the speed in percent, within a quarter and [`FASTEST`].
+    /// Sets the speed in percent, within a twentieth, for films drawn in software, and [`FASTEST`].
     pub fn set_speed(&self, percent: u32) {
-        let percent = percent.clamp(25, FASTEST);
+        let percent = percent.clamp(5, FASTEST);
         self.speed.store(percent, Ordering::Release);
     }
 
@@ -50,16 +50,20 @@ struct PauseState {
 const FASTEST: u32 = 3_200;
 
 impl GameplayService {
-    /// The clock belongs to the person of the match; a match without one (AIs
+    /// The clock belongs to the person of the match and to the admin panel; a match without one (AIs
     /// among themselves, a recorded game) to whoever watches it.
     pub(crate) async fn clock_is_a_persons(&self) -> bool {
         self.playback().is_none() && self.slot_infos().await.iter().any(|slot| slot.human)
     }
 }
 
-async fn may_set_clock(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, String)> {
+/// Whether this request may pause the match and change its speed.
+pub(super) async fn may_set_clock(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(), (StatusCode, String)> {
     let service = state.gameplay.read().await.clone();
-    if service.clock_is_a_persons().await {
+    if service.clock_is_a_persons().await && super::authorize(state, headers).is_err() {
         skirmish::authorize(state, headers).await?;
     }
     Ok(())

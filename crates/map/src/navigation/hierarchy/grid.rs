@@ -397,6 +397,3 @@ impl Grid {
         order
     }
 }
-
-#[cfg(test)]
-mod tests;

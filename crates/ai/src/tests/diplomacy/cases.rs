@@ -1,3 +1,6 @@
+#[path = "deals.rs"]
+mod deals;
+
 use crate::tests::{
     fake::{FakeWorld, base},
     play::play_fresh,
@@ -9,6 +12,7 @@ fn brain_accepts_an_incoming_alliance_through_the_ordinary_order_path() {
     let (units, buildings) = base(6);
     let mut world = FakeWorld::new(units, buildings);
     world.diplomacy = Some(DiplomacyView {
+        met: vec![PlayerId(1), PlayerId(2)],
         revision: 1,
         seats: vec![
             DiplomacySeat {
@@ -16,12 +20,14 @@ fn brain_accepts_an_incoming_alliance_through_the_ordinary_order_path() {
                 name: None,
                 stance: DiplomaticStance::Enemy,
                 offer: AllianceOffer::Received,
+                truce_seconds: 0,
             },
             DiplomacySeat {
                 player: PlayerId(2),
                 name: None,
                 stance: DiplomaticStance::Enemy,
                 offer: AllianceOffer::Sent,
+                truce_seconds: 0,
             },
         ],
         ..DiplomacyView::default()
@@ -55,6 +61,7 @@ fn brain_dispatches_soldiers_to_a_defence_request_and_replies() {
     let viewer = PlayerId(0);
     let at = TileCoord::new(41, 42);
     world.diplomacy = Some(DiplomacyView {
+        met: vec![ally],
         revision: 1,
         viewer,
         seats: vec![DiplomacySeat {
@@ -62,6 +69,7 @@ fn brain_dispatches_soldiers_to_a_defence_request_and_replies() {
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         log: vec![DiplomacyEntry {
             id: 1,
@@ -100,6 +108,10 @@ fn threatened_brain_asks_a_known_ally_to_defend_or_offers_a_new_alliance() {
     let mut world = FakeWorld::new(units, buildings);
     let ally = PlayerId(1);
     let enemy = PlayerId(2);
+    world.diplomacy = Some(DiplomacyView {
+        met: vec![ally, enemy],
+        ..Default::default()
+    });
     world.enemies = vec![
         crate::view::Unit {
             mine: false,
@@ -121,12 +133,14 @@ fn threatened_brain_asks_a_known_ally_to_defend_or_offers_a_new_alliance() {
 
     world.enemies.pop();
     world.diplomacy = Some(DiplomacyView {
+        met: vec![ally],
         revision: 1,
         seats: vec![DiplomacySeat {
             player: ally,
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });
@@ -143,6 +157,10 @@ fn a_rival_in_contact_gets_a_challenge_once_and_a_distant_rival_gets_none() {
     let (units, buildings) = base(6);
     let home = buildings[0].center();
     let mut world = FakeWorld::new(units, buildings);
+    world.diplomacy = Some(DiplomacyView {
+        met: vec![PlayerId(1), PlayerId(2)],
+        ..Default::default()
+    });
     world.enemies = [(1, home), (2, (home.0 + 100, home.1))]
         .map(|(owner, at)| crate::view::Unit {
             mine: false,
@@ -176,6 +194,7 @@ fn an_allied_market_receives_one_tribute_request_for_a_real_shortage() {
     economy.stone = 450;
     let ally = PlayerId(2);
     world.diplomacy = Some(DiplomacyView {
+        met: vec![ally],
         revision: 1,
         seats: [PlayerId(1), ally]
             .into_iter()
@@ -184,6 +203,7 @@ fn an_allied_market_receives_one_tribute_request_for_a_real_shortage() {
                 name: None,
                 stance: DiplomaticStance::Ally,
                 offer: AllianceOffer::None,
+                truce_seconds: 0,
             })
             .collect(),
         markets: vec![AlliedMarket {
@@ -246,6 +266,7 @@ fn attack_and_tribute_requests_share_a_recipient_interval() {
         name: None,
         stance: DiplomaticStance::Ally,
         offer: AllianceOffer::None,
+        truce_seconds: 0,
     };
     let market = |player| AlliedMarket {
         player,
@@ -253,6 +274,7 @@ fn attack_and_tribute_requests_share_a_recipient_interval() {
         kind: BuildingKind::Market,
     };
     world.diplomacy = Some(DiplomacyView {
+        met: vec![first, second, enemy],
         seats: vec![ally(first)],
         markets: vec![market(first)],
         ..Default::default()
@@ -313,12 +335,14 @@ fn an_allied_request_holds_new_offensives() {
     let mut world = FakeWorld::new(units, buildings);
     let ally = PlayerId(1);
     world.diplomacy = Some(DiplomacyView {
+        met: vec![ally],
         revision: 1,
         seats: vec![DiplomacySeat {
             player: ally,
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         log: vec![DiplomacyEntry {
             id: 1,
@@ -353,12 +377,14 @@ fn an_attack_on_our_villager_can_end_neutrality_but_nearby_fighting_cannot() {
         ..crate::tests::fake::soldier(800, home)
     }];
     world.diplomacy = Some(DiplomacyView {
+        met: vec![neutral],
         revision: 1,
         seats: vec![DiplomacySeat {
             player: neutral,
             name: None,
             stance: DiplomaticStance::Neutral,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });
@@ -387,11 +413,13 @@ fn an_outmatched_camp_requests_help_once_and_a_stronger_force_does_not_request_i
         .map(|id| enemy(800 + id, UnitKind::Spearman, (at.x, at.y + id as i32)))
         .collect();
     world.diplomacy = Some(DiplomacyView {
+        met: vec![ally],
         seats: vec![DiplomacySeat {
             player: ally,
             name: None,
             stance: DiplomaticStance::Ally,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });
@@ -429,12 +457,14 @@ fn an_attack_on_a_far_town_ends_neutrality_too() {
         ..soldier(800, at)
     }];
     world.diplomacy = Some(DiplomacyView {
+        met: vec![neutral],
         revision: 1,
         seats: vec![DiplomacySeat {
             player: neutral,
             name: None,
             stance: DiplomaticStance::Neutral,
             offer: AllianceOffer::None,
+            truce_seconds: 0,
         }],
         ..Default::default()
     });
@@ -443,4 +473,27 @@ fn an_attack_on_a_far_town_ends_neutrality_too() {
         player: neutral,
         stance: DiplomaticStance::Enemy,
     }));
+}
+
+#[test]
+fn the_fallen_realm_gives_no_orders_even_if_a_last_decision_still_sees_its_village() {
+    let (units, buildings) = base(6);
+    let mut world = FakeWorld::new(units, buildings);
+    world.diplomacy = Some(DiplomacyView {
+        met: vec![PlayerId(1)],
+        revision: 1,
+        seats: vec![DiplomacySeat {
+            player: PlayerId(1),
+            name: None,
+            stance: DiplomaticStance::Enemy,
+            offer: AllianceOffer::Received,
+            truce_seconds: 0,
+        }],
+        ..Default::default()
+    });
+    let (_, active) = play_fresh(&world);
+    assert!(!active.orders.is_empty());
+    world.diplomacy.as_mut().unwrap().defeated = true;
+    let (_, defeated) = play_fresh(&world);
+    assert!(defeated.orders.is_empty());
 }

@@ -163,6 +163,7 @@ pub(crate) fn order_message(result: CommandResult, blocker: Option<ObjectKind>) 
         RejectedStewardLeash | RejectedStewardHome => "Steward order was refused.",
         RejectedStewardExists => "This Town Center already has a Steward or one in training.",
         RejectedGovernorExists => "This province already has a Governor or one in training.",
+        RejectedUnmetRealm => "You have not met that realm yet.",
         RejectedCouncillorExists => "The Palace already holds or is training a seat of this role.",
         RejectedInvalidStewardSettings => "Steward settings are outside their allowed ranges.",
         RejectedGarrisonFull => "Cannot garrison: that building is full.",
@@ -178,7 +179,7 @@ pub(crate) fn order_message(result: CommandResult, blocker: Option<ObjectKind>) 
         RejectedPopulationCap => "Cannot train: more housing is needed.",
         RejectedTrainingQueueFull => "The building’s production queue is full.",
         RejectedInvalidTarget => {
-            "Cannot attack: that target is unavailable, friendly or out of range."
+            "Cannot attack: that target is unavailable, friendly, under a truce or out of range."
         }
         RejectedInsufficientResources => "Cannot give orders: not enough resources.",
         RejectedResourceUnavailable => "Cannot give orders: resource terrain is unavailable.",

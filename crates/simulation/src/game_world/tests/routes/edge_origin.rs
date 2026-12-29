@@ -4,24 +4,47 @@
 use super::*;
 use crate::UnitKind;
 
+fn worker_inside_a_footprint() -> (GameWorld, EntityId, WorldPosition, WorldPosition) {
+    let mut w = GameWorld::new(WorldConfig::new(64, 64, Seed(0)).unwrap()).unwrap();
+    let center = |y| WorldPosition::from_tile_center(TileCoord::new(24, y)).unwrap();
+    let start = center(20);
+    let id = w.spawn_villager(PlayerId(0), start).unwrap();
+    w.insert_building(
+        PlayerId(0),
+        crate::BuildingKind::House,
+        TileRect::from_xywh(24, 20, 2, 2),
+        true,
+    )
+    .unwrap();
+    assert_eq!(w.route_origin(UnitKind::Villager, start), center(19));
+    (w, id, start, center(5))
+}
+
+fn assert_worker_arrives(w: &mut GameWorld, id: EntityId, goal: WorldPosition) {
+    for _ in 0..1000 {
+        w.advance();
+        if w.unit(id).unwrap().position == goal {
+            break;
+        }
+    }
+    assert_eq!(w.unit(id).unwrap().position, goal);
+    assert_eq!(w.route_metrics.stuck, 0);
+}
+
 #[test]
-fn a_route_from_the_edge_of_water_starts_in_the_land_tile_it_overlaps() {
-    let w = crate::game_world::terrain_fixtures::build("river").world;
-    let passable = |tile: TileCoord| {
-        w.unit_tile_passable(UnitKind::Villager, tile, &|| false)
-            .unwrap_or(false)
-    };
-    let (land, water) = (0..w.config.height_tiles)
-        .flat_map(|y| (0..w.config.width_tiles - 1).map(move |x| TileCoord::new(x, y)))
-        .map(|land| (land, TileCoord::new(land.x + 1, land.y)))
-        .find(|&(land, water)| passable(land) && !passable(water))
-        .expect("fixture: land beside water");
-    // Exactly on the shared edge: the position floors onto the water tile.
-    let edge = WorldPosition::new(water.x * 1024, land.y * 1024 + 512);
-    assert_eq!(edge.tile_floor(), water);
-    let origin = w.route_origin(UnitKind::Villager, edge);
-    assert_eq!(origin.tile_floor(), land);
-    assert_eq!(origin, WorldPosition::new(water.x * 1024 - 1, edge.y));
-    let inland = WorldPosition::new(land.x * 1024 + 512, edge.y);
-    assert_eq!(w.route_origin(UnitKind::Villager, inland), inland);
+fn a_worker_trapped_on_a_footprint_can_still_take_an_exact_contact_order() {
+    for prepared in [false, true] {
+        let (mut w, id, start, goal) = worker_inside_a_footprint();
+        if prepared {
+            w.combat.planned_issue = w.plan_issue(id, goal).map(Box::new);
+            assert!(w.combat.planned_issue.is_some());
+        } else {
+            // A drop-off checks for a known failure before issuing the walk.
+            assert!(!w.reject_known_unreachable_task_move(id, goal.tile_floor(), None));
+        }
+        assert_eq!(w.issue_task_move(id, goal), Ok(true));
+        assert_eq!(w.unit(id).unwrap().position, start);
+        assert_worker_arrives(&mut w, id, goal);
+        assert!(w.route_metrics.searches_started <= 1);
+    }
 }

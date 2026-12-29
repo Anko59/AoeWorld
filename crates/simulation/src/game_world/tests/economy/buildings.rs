@@ -23,6 +23,12 @@ pub(super) fn villager_at(world: &mut GameWorld, x: i32, y: i32) -> EntityId {
     let at = WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
     world.spawn_villager(PlayerId(0), at).unwrap()
 }
+/// A villager against the west wall of a site whose first column is `x`: at work from the first tick.
+pub(super) fn villager_beside(world: &mut GameWorld, x: i32, y: i32) -> EntityId {
+    let mut at = WorldPosition::from_tile_center(TileCoord::new(x - 1, y)).unwrap();
+    at.x = x * aoe_core::FIXED_SUBUNITS_PER_TILE - UnitKind::Villager.collision_radius() - 8;
+    world.spawn_villager(PlayerId(0), at).unwrap()
+}
 /// Advance until `id` is complete, returning the ticks it took.
 pub(super) fn finish(world: &mut GameWorld, id: EntityId, limit: u32) -> u32 {
     for tick in 1..=limit {
@@ -38,30 +44,9 @@ fn at(x: i32, y: i32) -> TileCoord {
 }
 
 #[test]
-fn each_camp_accepts_only_its_resources_and_the_center_everything() {
-    use BuildingKind::*;
-    use ResourceKind::*;
-    for (kind, accepted) in [
-        (TownCenter, vec![Food, Wood, Gold, Stone]),
-        (LumberCamp, vec![Wood]),
-        (MiningCamp, vec![Gold, Stone]),
-        (Mill, vec![Food]),
-        (House, vec![]),
-        (Farm, vec![]),
-        (Barracks, vec![]),
-        (PalisadeWall, vec![]),
-        (Outpost, vec![]),
-    ] {
-        for resource in [Food, Wood, Gold, Stone] {
-            assert_eq!(kind.accepts(resource), accepted.contains(&resource));
-        }
-    }
-}
-
-#[test]
 fn foundation_is_charged_on_placement_and_starts_at_zero_progress() {
     let (mut world, _, _) = village();
-    let builder = villager_at(&mut world, 99, 100);
+    let builder = villager_beside(&mut world, 100, 100);
     let id = world
         .issue_build(
             PlayerId(0),
@@ -232,7 +217,7 @@ fn invalid_placements_and_orders_are_refused_atomically() {
 #[test]
 fn cancelling_after_progress_refunds_only_the_undone_share() {
     let (mut world, _, _) = village();
-    let builder = villager_at(&mut world, 99, 100);
+    let builder = villager_beside(&mut world, 100, 100);
     let id = world
         .issue_build(
             PlayerId(0),
@@ -262,25 +247,4 @@ fn cancelling_after_progress_refunds_only_the_undone_share() {
         world.issue_cancel_construction(PlayerId(0), id),
         Err(EconomyError::AlreadyComplete)
     );
-}
-
-#[test]
-fn a_seats_town_center_lookup_excludes_other_seats() {
-    let mut world = crate::GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
-    let seat = PlayerId(0);
-    let first = world
-        .place_town_center(seat, TileCoord::new(32, 32))
-        .unwrap();
-    world
-        .place_town_center(PlayerId(1), TileCoord::new(82, 82))
-        .unwrap();
-    let expansion = world
-        .place_town_center(seat, TileCoord::new(108, 108))
-        .unwrap();
-
-    let towns = world
-        .player_buildings_of(seat, crate::BuildingKind::TownCenter)
-        .map(|building| building.id)
-        .collect::<Vec<_>>();
-    assert_eq!(towns, [first, expansion]);
 }

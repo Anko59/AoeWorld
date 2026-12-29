@@ -79,8 +79,16 @@ impl GameWorld {
             .map(|player| player.player)
             .collect();
         if !snapshot.diplomacy_history.valid(&players)
+            || !snapshot.intelligence.valid(
+                &players,
+                &snapshot,
+                self.config.width_tiles,
+                self.config.height_tiles,
+            )
             || !snapshot.chat.valid(&players)
             || !snapshot.conquests.valid(&players)
+            || !snapshot.peace.valid(&players, snapshot.tick)
+            || !snapshot.conquests.valid_crowns(&snapshot)
             || !snapshot.flares.valid(
                 &players,
                 self.config.width_tiles,
@@ -125,16 +133,31 @@ impl GameWorld {
             self.refresh_team_bonuses(player.player);
         }
         snapshot.assemble_campaign(self);
+        for (a, b) in take(&mut snapshot.meetings) {
+            if a >= b || !self.diplomacy.meetings.record(a, b) {
+                return Err(SnapshotError::Diplomacy);
+            }
+        }
         self.diplomacy.history = take(&mut snapshot.diplomacy_history);
         self.diplomacy.chat = take(&mut snapshot.chat);
-        self.diplomacy.conquests = take(&mut snapshot.conquests);
+        self.diplomacy.peace = take(&mut snapshot.peace);
+        self.diplomacy.rebuild_deadlines();
+        // The spawn guard must see an empty throne when placing a saved
+        // travelling King. Stewards already need their realm's AI flag.
+        self.diplomacy
+            .conquests
+            .ai_seats
+            .clone_from(&snapshot.conquests.ai_seats);
         if !self.restore_camps(take(&mut snapshot.camps)) {
             return Err(SnapshotError::Camps);
         }
         self.diplomacy
             .offers
             .extend(snapshot.alliance_offers.iter().copied());
-        self.diplomacy.last_hostile_ticks = snapshot.last_hostile_ticks.iter().copied().collect();
+        for &((a, b), tick) in &snapshot.last_hostile_ticks {
+            self.diplomacy.record_hostile_damage(a, b, tick);
+        }
+        self.economy.spies.intel = take(&mut snapshot.intelligence);
         self.tick = aoe_core::Tick(snapshot.tick);
         self.stagger_steward_looks(snapshot.tick);
         self.economy
@@ -166,6 +189,10 @@ impl GameWorld {
             self.expect_id(record.unit.id);
             self.restore_unit(record, &mut report);
         }
+        if !snapshot.conquests.restored_kings(self) {
+            return Err(SnapshotError::Diplomacy);
+        }
+        self.diplomacy.conquests = take(&mut snapshot.conquests);
         probe(RestorePhase::Units);
         self.restore_shelters(&snapshot.shelters);
         self.restore_idle_clocks(&snapshot.steward_idle_since);
@@ -208,7 +235,7 @@ impl GameWorld {
         probe(RestorePhase::Rest);
         self.restore_building_memory(&snapshot.building_memory);
         self.restore_resource_memory(&snapshot.resource_memory);
-        self.set_fog_disabled(snapshot.fog_disabled);
+        self.switch_fog(snapshot.fog_disabled, super::visibility::FOG_SLICE);
         probe(RestorePhase::FogAndVision);
         // The original job issuer is absent from the save.
         self.order_diagnostics.restored_at = Some(self.tick.0);

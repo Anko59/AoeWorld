@@ -27,6 +27,7 @@ pub(super) struct View {
     pub session_id: u64,
     pub subscription: Subscription,
     pub vision: Option<u64>,
+    pub met_count: usize,
     /// Whether the fog the session holds is off; `None` before its first.
     pub fog_disabled: Option<bool>,
     /// The session sees the whole live world.
@@ -162,7 +163,10 @@ fn build_session(
         if slots.len() < 1024 {
             part(&slots)
         } else {
-            slots.par_chunks(384).flat_map_iter(part).collect()
+            aoe_simulation::workers::collect(slots.par_chunks(384).map(part), 1)
+                .into_iter()
+                .flatten()
+                .collect()
         }
     } else {
         Vec::new()
@@ -235,29 +239,38 @@ pub(super) fn build_for_seats(
     seats: &BTreeMap<u64, observation::Seat>,
 ) -> Option<Built> {
     let started = std::time::Instant::now();
-    let threads = rayon::current_num_threads().min(8);
+    let threads = aoe_simulation::workers::width().min(8);
     let previous = previous.and_then(|frame| Arc::try_unwrap(frame).ok());
     // Viewer states, the unit frame and the wildlife buckets each only read
     // the world, so they are built side by side.
-    let ((viewers, viewers_took), ((frame, frame_took), (nearby, nearby_took))) = rayon::join(
-        || {
-            let started = std::time::Instant::now();
-            (viewer_states(world, views, changes), started.elapsed())
-        },
-        || {
-            rayon::join(
-                || {
-                    let started = std::time::Instant::now();
-                    let frame = UnitFrame::build(world, threads, generation, previous);
-                    (frame, started.elapsed())
-                },
-                || {
-                    let started = std::time::Instant::now();
-                    (Nearby::new(world), started.elapsed())
-                },
-            )
-        },
-    );
+    let convert = if previous.is_some() {
+        world.unit_changes().len()
+    } else {
+        world.units().len()
+    };
+    let sparse = world.animals().size_hint().0 + world.projectiles().size_hint().0;
+    let ((viewers, viewers_took), ((frame, frame_took), (nearby, nearby_took))) =
+        aoe_simulation::workers::join(
+            !views.is_empty() && (views.len() >= 4 || convert >= 256 || sparse >= 128),
+            || {
+                let started = std::time::Instant::now();
+                (viewer_states(world, views, changes), started.elapsed())
+            },
+            || {
+                aoe_simulation::workers::join(
+                    sparse >= 128 && convert >= 128,
+                    || {
+                        let started = std::time::Instant::now();
+                        let frame = UnitFrame::build(world, threads, generation, previous);
+                        (frame, started.elapsed())
+                    },
+                    || {
+                        let started = std::time::Instant::now();
+                        (Nearby::new(world), started.elapsed())
+                    },
+                )
+            },
+        );
     let frame = frame?;
     #[cfg(test)]
     frame.assert_matches_world(world);
@@ -273,14 +286,19 @@ pub(super) fn build_for_seats(
         .tick()
         .0
         .is_multiple_of(u64::from((world.config().tick_hz / 4).max(1)));
-    let scores = (diplomacy_due && views.iter().any(|view| !view.ai))
+    // A sighting opens diplomacy in the same tick as the unit appears.
+    let due =
+        |view: &View| diplomacy_due || (!view.ai && view.met_count != world.met_count(view.viewer));
+    let scores = views
+        .iter()
+        .any(|view| !view.ai && due(view))
         .then(|| super::diplomacy::scores::Scores::new(world, slots));
     let one = |scratch: &mut (Scratch, Vec<u32>), view: &View| {
         // Recurring Rust decisions do not read waypoint markers. First looks
         // and connected clients still get their complete private queues.
         let waypoints = !seats.contains_key(&view.session_id);
         let mut built = build_session(world, &frame, &viewers, view, &nearby, waypoints, scratch)?;
-        if diplomacy_due {
+        if due(view) {
             built.diplomacy = Some(super::diplomacy::view(
                 world,
                 slots,
@@ -293,7 +311,7 @@ pub(super) fn build_for_seats(
         Some(built)
     };
     // Sessions differ widely in cost (a crowded camera against an idle AI),
-    // so they are stolen a few at a time rather than split into fixed parts.
+    // so a participant that finishes early can take another small batch.
     let sessions: Vec<SessionBuild> = if threads <= 1 || views.len() < 2 * SESSIONS_PER_TASK {
         let mut scratch = scratch();
         views
@@ -301,18 +319,17 @@ pub(super) fn build_for_seats(
             .filter_map(|view| one(&mut scratch, view))
             .collect()
     } else {
-        views
-            .par_iter()
-            .with_min_len(SESSIONS_PER_TASK)
-            .map_init(&scratch, |scratch, view| {
+        aoe_simulation::workers::collect(
+            views.par_iter().map_init(&scratch, |scratch, view| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(scratch, view)))
                     .ok()
                     .flatten()
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .flatten()
-            .collect()
+            }),
+            SESSIONS_PER_TASK,
+        )
+        .into_iter()
+        .flatten()
+        .collect()
     };
     let done = started.elapsed();
     let built = Built {

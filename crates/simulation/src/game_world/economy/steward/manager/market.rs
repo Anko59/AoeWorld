@@ -23,6 +23,7 @@ impl GameWorld {
         let home = &self.economy.steward_homes[&id];
         let now = self.tick.0;
         if now >= home.council_at
+            || self.wood_has_come(home)
             || self.market_due(home)
             || !home.census_done
             || home.walk_recheck
@@ -78,8 +79,9 @@ impl GameWorld {
         let orders = work.orders;
         self.economy.stewards.ordering = Some(id);
         self.economy.stewards.visiting = Some((id, player));
+        let mut no_way = crate::game_world::NoWay::new();
         let hired = idle.into_iter().all(|worker| {
-            let Some(kind) = self.standing_offer(id, worker, work) else {
+            let Some(kind) = self.standing_offer(id, worker, work, &mut no_way) else {
                 return false;
             };
             self.claim_steward_worker(id, worker, kind);
@@ -96,7 +98,9 @@ impl GameWorld {
         self.economy.stewards.visiting = None;
         if hired {
             self.route_metrics.hiring_visits += 1;
-            self.adjourn_town(id, self.economy.steward_homes[&id].council_at);
+            let home = &self.economy.steward_homes[&id];
+            let (audit, wood_for) = (home.council_at, home.wood_for);
+            self.adjourn_town(id, audit, wood_for);
             if orders < work.orders {
                 // The next census will include changes in garrisons.
                 let h = &self.economy.steward_homes[&id];
@@ -113,6 +117,7 @@ impl GameWorld {
         id: EntityId,
         worker: EntityId,
         work: &mut StewardWork,
+        no_way: &mut crate::game_world::NoWay,
     ) -> Option<ResourceKind> {
         let home = &self.economy.steward_homes[&id];
         let player = home.player;
@@ -180,6 +185,10 @@ impl GameWorld {
         }
         nodes.sort_unstable_by_key(|n| (n.tile.x.abs_diff(at.x) + n.tile.y.abs_diff(at.y), n.id));
         for n in nodes {
+            if self.walking_resource_refused_noted(worker, n.tile, no_way) {
+                self.route_metrics.unsent_gathers += 1;
+                continue;
+            }
             if work.order(
                 Errand::Gather,
                 self.issue_gather(player, worker, n.id).is_ok(),

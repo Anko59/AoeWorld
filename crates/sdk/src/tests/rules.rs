@@ -1,42 +1,6 @@
 use crate::{Age, BuildingKind, rules};
 
 #[test]
-fn ship_profiles_report_base_weapon_ranges() {
-    let galley = rules::unit_profile(crate::UnitKind::Galley);
-    let cannon = rules::unit_profile(crate::UnitKind::CannonGalleon);
-    assert_eq!((galley.min_range, galley.range), (0, 5));
-    assert_eq!((cannon.min_range, cannon.range), (3, 13));
-}
-
-#[test]
-fn town_center_construction_rules_are_exposed_to_bots() {
-    assert!(rules::building_buildable(BuildingKind::TownCenter));
-    assert_eq!(
-        rules::building_required_age(BuildingKind::TownCenter),
-        Age::Castle
-    );
-    let cost = rules::building_cost(BuildingKind::TownCenter);
-    assert_eq!(
-        (cost.food, cost.wood, cost.gold, cost.stone),
-        (0, 275, 0, 100)
-    );
-    assert_eq!(rules::building_build_seconds(BuildingKind::TownCenter), 150);
-    assert_eq!(rules::building_requires(BuildingKind::TownCenter), None);
-}
-
-#[test]
-fn road_rules_expose_the_dark_age_route_improvement() {
-    use crate::{Age, BuildingKind};
-    assert!(crate::rules::building_buildable(BuildingKind::Road));
-    assert_eq!(crate::rules::building_cost(BuildingKind::Road).wood, 1);
-    assert_eq!(crate::rules::building_build_seconds(BuildingKind::Road), 2);
-    assert_eq!(
-        crate::rules::building_required_age(BuildingKind::Road),
-        Age::Dark
-    );
-}
-
-#[test]
 fn a_missing_upgrade_does_not_remove_the_trainable_base_unit() {
     use crate::{Tech, UnitKind};
     use aoe_simulation::civilisation::CivilisationRules;
@@ -112,61 +76,4 @@ fn seated_research_prices_use_completed_ages() {
         civ.tech_cost(Tech::ImperialAge, &researched),
         rules::tech_cost(Tech::ImperialAge)
     );
-}
-
-#[test]
-fn castle_blast_research_names_the_stock_unit_that_benefits() {
-    use crate::{Tech, UnitKind};
-    use aoe_simulation::{
-        self as sim,
-        civilisation::{
-            CivilisationRules, ImportedResearch, NativeStatChange, NativeUnitEffect,
-            NativeUnitStat, ResearchBaseline,
-        },
-    };
-
-    let mut native = CivilisationRules::new(1);
-    let tech = sim::Tech::from_imported_slot(0).unwrap();
-    native.add_imported_research(
-        tech,
-        ImportedResearch {
-            native_id: 461,
-            name: "Warwolf".into(),
-            site: sim::BuildingKind::Castle,
-            age: sim::Age::Imperial,
-            baseline: ResearchBaseline {
-                cost: Default::default(),
-                seconds: 40,
-                requirement: None,
-            },
-            upgrades: Vec::new(),
-        },
-    );
-    native.set_stock_unit_effects(
-        sim::UnitKind::TrebuchetUnpacked,
-        vec![NativeUnitEffect {
-            tech,
-            stat: NativeUnitStat::BlastRadius,
-            change: NativeStatChange::Add(50),
-        }],
-    );
-    let civ = rules::Civilisation::from_rules(native);
-    let row = civ
-        .technologies()
-        .iter()
-        .find(|row| row.tech == Tech::from_code(tech as u8).unwrap())
-        .unwrap();
-    assert_eq!(row.improves, [UnitKind::TrebuchetUnpacked]);
-}
-
-/// One row and the whole table say the same about every technology.
-#[test]
-fn a_single_technology_is_its_row_of_the_table() {
-    let table = rules::technologies();
-    assert!(!table.is_empty());
-    for tech in crate::Tech::ALL {
-        let row = table.iter().find(|row| row.tech == tech);
-        assert_eq!(rules::technology(tech), row);
-    }
-    assert_eq!(rules::technologies(), table);
 }

@@ -1,7 +1,8 @@
 //! Trade Carts and Trade Cogs: a trained trade unit shuttles on its own between
-//! its home Market (Dock) and the farthest other own one, and is paid on arrival
-//! at each end, as in AoE II DE. A manual order cancels the run (`cancel_auto_scout`
-//! is the common order-cancellation hook); `issue_trade` starts it again.
+//! its home Market (Dock) and the farthest one of a realm it may trade with
+//! (`trades_with`), and is paid on arrival at each end. Two Markets of one realm
+//! are no route. A manual order cancels the run (`cancel_auto_scout` is the
+//! common order-cancellation hook); `issue_trade` starts it again.
 //!
 //! Gold per leg, from the Conquerors formula reverse-engineered in the openage
 //! docs (`reverse_engineering/game_mechanics/market.md`): `2 * w * (d / size +
@@ -15,14 +16,15 @@ use aoe_core::{EntityId, PlayerId};
 use std::cmp::Reverse;
 
 mod saved;
+mod waiting;
 
 /// Ticks between partner searches of a run that has no reachable partner.
 const RETRY_TICKS: u64 = 40;
 /// Ticks between looks at a trader on its way.
 const MOVE_TICKS: u64 = 20;
 
-/// Order of preference among partners: own before allied, the farthest first, then the id.
-type PartnerRank = (bool, Reverse<u64>, EntityId);
+/// Order of preference among partners: the farthest first, then the id.
+type PartnerRank = (Reverse<u64>, EntityId);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct TradeRun {
@@ -35,6 +37,21 @@ pub(crate) struct TradeRun {
     pub(crate) to: Option<EntityId>,
     /// The last partner whose approach was refused: the next search goes on behind it.
     refused: Option<PartnerRank>,
+    /// Its owner was told that it waits for a partner; until it is paid again.
+    told: bool,
+}
+
+impl TradeRun {
+    /// A run that first walks to `from`, then to `to` or the farthest partner.
+    fn new(from: EntityId, to: Option<EntityId>) -> Self {
+        Self {
+            from,
+            visited: false,
+            to,
+            refused: None,
+            told: false,
+        }
+    }
 }
 
 impl UnitKind {
@@ -89,9 +106,25 @@ impl GameWorld {
         }
     }
 
+    /// Whether traders of `player` may run to the Markets and Docks of `other`:
+    /// the one place that says who trades with whom, never a realm with itself.
+    pub(crate) fn trades_with(&self, player: PlayerId, other: PlayerId) -> bool {
+        player != other && self.spared(player, other)
+    }
+
+    /// A route has one own end and one of another realm. A Market that changes
+    /// hands can turn a running one into none.
+    fn trade_route(&self, player: PlayerId, from: EntityId, to: EntityId) -> bool {
+        let owner = |id| self.economy.buildings.get(&id).map(|b| b.player);
+        match (owner(from), owner(to)) {
+            (Some(a), Some(b)) => (a == player) != (b == player),
+            _ => false,
+        }
+    }
+
     fn trade_usable(&self, player: PlayerId, kind: BuildingKind, id: EntityId) -> bool {
         self.economy.buildings.get(&id).is_some_and(|b| {
-            (b.player == player || self.allied_seats(player, b.player))
+            (b.player == player || self.trades_with(player, b.player))
                 && b.kind == kind
                 && b.hp > 0
                 && b.is_complete()
@@ -99,18 +132,18 @@ impl GameWorld {
     }
 
     /// The place of `to` among the partners of a run from `from`; the first is the best.
-    fn partner_rank(&self, player: PlayerId, from: EntityId, to: EntityId) -> Option<PartnerRank> {
+    fn partner_rank(&self, from: EntityId, to: EntityId) -> Option<PartnerRank> {
         let (origin, at) = (self.trade_centre_x2(from)?, self.trade_centre_x2(to)?);
         let (dx, dy) = (
             u64::from(origin.0.abs_diff(at.0)),
             u64::from(origin.1.abs_diff(at.1)),
         );
-        let own = self.economy.buildings.get(&to)?.player == player;
-        Some((!own, Reverse(dx * dx + dy * dy), to))
+        Some((Reverse(dx * dx + dy * dy), to))
     }
 
-    /// The farthest other own building of the trader's kind, ties to the lowest id; without
-    /// one the farthest allied building. `after` is the last one that could not be reached.
+    /// The farthest building of the trader's kind at the other end of a route from
+    /// `from`, ties to the lowest id: another realm's for an own `from`, an own one
+    /// for another realm's. `after` is the last one that could not be reached.
     fn trade_partner(
         &self,
         player: PlayerId,
@@ -119,29 +152,20 @@ impl GameWorld {
         after: Option<PartnerRank>,
     ) -> Option<EntityId> {
         let building = kind.trade_building();
-        let best = |seat: PlayerId| {
-            self.economy
-                .dropoffs
-                .get(&(seat, building))
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter(|&id| id != from && self.trade_usable(player, building, id))
-                .filter_map(|id| self.partner_rank(player, from, id))
-                // Closer than 12 tiles (half-tile units, squared) is not a route.
-                .filter(|rank| rank.1.0 > 4 * 144 && after.is_none_or(|last| *rank > last))
-                .min()
-        };
-        let found = best(player).or_else(|| {
-            // One end of every run is the trader's own.
-            let own = self.economy.buildings.get(&from)?.player == player;
-            let allies = self.economy.players.keys().copied();
-            allies
-                .filter(|&seat| own && seat != player && self.allied_seats(player, seat))
-                .filter_map(best)
-                .min()
-        });
-        found.map(|(_, _, id)| id)
+        let own = self.economy.buildings.get(&from)?.player == player;
+        let seats = self.economy.players.keys().copied();
+        seats
+            // Seats first: most realms of a large game are no partners.
+            .filter(|&seat| (seat == player) != own && (!own || self.trades_with(player, seat)))
+            .filter_map(|seat| self.economy.dropoffs.get(&(seat, building)))
+            .flatten()
+            .copied()
+            .filter(|&id| self.trade_usable(player, building, id))
+            .filter_map(|id| self.partner_rank(from, id))
+            // Closer than 12 tiles (half-tile units, squared) is not a route.
+            .filter(|rank| rank.0.0 > 4 * 144 && after.is_none_or(|last| *rank > last))
+            .min()
+            .map(|(_, id)| id)
     }
 
     /// The run waits: nothing is carried on a leg that does not exist.
@@ -149,6 +173,11 @@ impl GameWorld {
         if let Some(&index) = self.lookup.get(&id)
             && self.units[index].state.carried.take().is_some()
         {
+            // One that stood there with its load stands there without a job now.
+            let task = &mut self.units[index].state.task;
+            if *task == crate::UnitTask::Carrying {
+                *task = crate::UnitTask::Idle;
+            }
             changed.push(id);
         }
         self.economy.trade.insert(id, run);
@@ -160,23 +189,15 @@ impl GameWorld {
         self.begin_trade_to(unit, home, None);
     }
 
-    /// Start a run from own `home`, bound for `to` (an allied building) first.
+    /// Start a run from own `home`, bound for `to` (another realm's building) first.
     fn begin_trade_to(&mut self, unit: EntityId, home: EntityId, to: Option<EntityId>) {
-        self.economy.trade.insert(
-            unit,
-            TradeRun {
-                from: home,
-                visited: false,
-                to,
-                refused: None,
-            },
-        );
+        self.economy.trade.insert(unit, TradeRun::new(home, to));
         self.agenda.schedule(Phase::Trade, unit, self.tick.0);
     }
 
-    /// Order a trader to trade between the named building and the farthest
-    /// other own one. The building must be of the trader's kind and complete.
-    /// An allied building makes the route from the nearest own one to it.
+    /// Order a trader to trade between the named own building and the farthest one
+    /// of a realm it may trade with. The building must be of the trader's kind and
+    /// complete. Another realm's makes the route from the nearest own one to it.
     pub fn issue_trade(
         &mut self,
         player: PlayerId,
@@ -199,8 +220,8 @@ impl GameWorld {
             .buildings
             .get(&building)
             .ok_or(EconomyError::UnknownEntity)?;
-        let ally = b.player != player;
-        if ally && !self.allied_seats(player, b.player) {
+        let abroad = b.player != player;
+        if abroad && !self.trades_with(player, b.player) {
             return Err(EconomyError::NotOwner);
         }
         if b.kind != kind.trade_building() {
@@ -209,7 +230,7 @@ impl GameWorld {
         if !b.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        let home = if ally {
+        let home = if abroad {
             Some(
                 self.nearest_trade_home(player, kind, at)
                     .ok_or(EconomyError::UnknownEntity)?,
@@ -225,8 +246,8 @@ impl GameWorld {
         Ok(())
     }
 
-    /// `issue_trade` for the building (own or allied) covering `tile`: the
-    /// client knows an ally's market by position only.
+    /// `issue_trade` for the building (own or another realm's) covering `tile`:
+    /// the client knows a friend's market by position only.
     pub fn issue_trade_at(
         &mut self,
         player: PlayerId,
@@ -241,7 +262,7 @@ impl GameWorld {
         let seats: Vec<_> = self.economy.players.keys().copied().collect();
         let found = seats
             .into_iter()
-            .filter(|&p| p == player || self.allied_seats(player, p))
+            .filter(|&p| p == player || self.trades_with(player, p))
             .filter_map(|p| self.economy.dropoffs.get(&(p, kind)))
             .flatten()
             .copied()
@@ -333,20 +354,18 @@ impl GameWorld {
                         .find(|&b| self.trade_usable(unit.player, building, b))
                 });
             run = TradeRun {
-                from: other.unwrap_or(run.from),
-                visited: false,
-                to: None,
-                refused: None,
+                told: run.told,
+                ..TradeRun::new(other.unwrap_or(run.from), None)
             };
             // The last one fell: wait for the next one to be built.
             if other.is_none() {
                 return Some(self.trade_waits(id, run, changed));
             }
         }
-        if run
-            .to
-            .is_some_and(|to| !self.trade_usable(unit.player, building, to))
-        {
+        if run.to.is_some_and(|to| {
+            !self.trade_usable(unit.player, building, to)
+                || !self.trade_route(unit.player, run.from, to)
+        }) {
             run.to = None;
         }
         let at = unit.position.tile_floor();
@@ -381,8 +400,8 @@ impl GameWorld {
             }
         }
         let Some(to) = run.to else {
-            self.economy.trade.insert(id, run);
-            return Some(RETRY_TICKS);
+            self.tell_trader_waits(id, &unit, &mut run);
+            return Some(self.trade_waits(id, run, changed));
         };
         let arrived = self
             .economy
@@ -392,6 +411,9 @@ impl GameWorld {
         if arrived {
             let gold = self.trade_leg_gold(unit.kind, run.from, to);
             self.economy.trade_gold += u64::from(gold);
+            if unit.kind == UnitKind::TradeCog {
+                self.economy.sea_trade_gold += u64::from(gold);
+            }
             if let Some(state) = self.economy.players.get_mut(&unit.player) {
                 state.stockpile.gold = state.stockpile.gold.saturating_add(gold);
             }
@@ -402,13 +424,10 @@ impl GameWorld {
                 visited: true,
                 to: Some(run.from),
                 refused: None,
+                told: false,
             };
-            if !self.trade_usable(unit.player, building, run.to.unwrap_or(to)) {
-                run.to = None;
-            }
             changed.push(id);
         }
-        let mut wait = MOVE_TICKS;
         if let Some(target) = run.to
             && let Some(footprint) = self.economy.buildings.get(&target).map(|b| b.footprint)
             && !super::placement::adjacent(footprint, at)
@@ -421,13 +440,11 @@ impl GameWorld {
                 }
                 // Unreachable partner: look for another one next time.
                 Err(_) => {
-                    run.refused = self.partner_rank(unit.player, run.from, target);
+                    run.refused = self.partner_rank(run.from, target);
                     run.to = None;
-                    wait = RETRY_TICKS;
+                    return Some(self.trade_waits(id, run, changed));
                 }
             }
-        } else if run.to.is_none() {
-            wait = RETRY_TICKS;
         }
         let load = run
             .to
@@ -443,7 +460,7 @@ impl GameWorld {
             changed.push(id);
         }
         self.economy.trade.insert(id, run);
-        Some(wait)
+        Some(MOVE_TICKS)
     }
 }
 
@@ -455,7 +472,7 @@ impl crate::game_world::economy::Economy {
             hash.update(&run.from.0.to_le_bytes());
             hash.update(&[u8::from(run.visited)]);
             hash.update(&run.to.map_or(u32::MAX, |e| e.0).to_le_bytes());
-            hash.update(&run.refused.map_or(u32::MAX, |(_, _, e)| e.0).to_le_bytes());
+            hash.update(&run.refused.map_or(u32::MAX, |(_, e)| e.0).to_le_bytes());
         }
     }
 }

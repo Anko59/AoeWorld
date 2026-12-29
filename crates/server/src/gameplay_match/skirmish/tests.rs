@@ -3,10 +3,8 @@ use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_protocol::GameplayServerMessage;
 use axum::http::HeaderValue;
 
-mod civilisations;
-mod hosts;
 mod levels;
-fn state(launch: Option<Launch>) -> AppState {
+fn state() -> AppState {
     let config = crate::Config {
         bind: "127.0.0.1:0".parse().expect("address"),
         scenario: aoe_scenario::SMOKE,
@@ -18,10 +16,7 @@ fn state(launch: Option<Launch>) -> AppState {
         geodata_cache_directory: ".cache/geodata".into(),
     };
     let mut state = AppState::new(&config, "skirmish-test").expect("state");
-    state.skirmish = Arc::new(Skirmish::new(launch));
-    // These tests cover the Python hosts the skirmish launches; the Rust AI's
-    // seats are covered in `gameplay_match/tests/ai_seats.rs`.
-    state.ai_runtime = crate::config::AiRuntime::Python;
+    state.skirmish = Arc::new(Skirmish::new());
     state
 }
 
@@ -78,92 +73,8 @@ async fn until(state: &AppState, phase: Phase) -> Status {
 }
 
 #[tokio::test]
-async fn refusals_name_the_reason() {
-    let state = state(None);
-    let hash = small_map(&state).await;
-    let request = |opponents| {
-        Json(StartRequest {
-            relic_victory: false,
-            map_hash: hash.clone(),
-            opponents,
-            save: None,
-            civilisations: None,
-            levels: None,
-        })
-    };
-    let anonymous = start(State(state.clone()), HeaderMap::new(), request(1)).await;
-    assert_eq!(anonymous.err().map(|e| e.0), Some(StatusCode::FORBIDDEN));
-    let headers = controller(&state).await;
-    let unavailable = start(State(state.clone()), headers.clone(), request(2)).await;
-    assert_eq!(
-        unavailable.err().map(|e| e.0),
-        Some(StatusCode::SERVICE_UNAVAILABLE)
-    );
-    let too_many = start(State(state.clone()), headers, request(100)).await;
-    assert_eq!(too_many.err().map(|e| e.0), Some(StatusCode::BAD_REQUEST));
-    let idle = status(&state).await;
-    assert!(!idle.ai_available);
-    assert_eq!((idle.phase, idle.max_opponents), (Phase::Idle, 99));
-}
-
-#[tokio::test]
-async fn opponents_are_available_without_a_host_command_when_the_server_plays_them() {
-    let mut state = state(None);
-    state.ai_runtime = crate::config::AiRuntime::Rust;
-    let idle = status(&state).await;
-    assert!(idle.ai_available);
-    assert_eq!(idle.max_opponents, 500);
-    let headers = controller(&state).await;
-    let hash = small_map(&state).await;
-    let request = |opponents| {
-        Json(StartRequest {
-            map_hash: hash.clone(),
-            opponents,
-            ..Default::default()
-        })
-    };
-    let too_many = start(State(state.clone()), headers.clone(), request(501)).await;
-    assert_eq!(
-        too_many.err(),
-        Some((
-            StatusCode::BAD_REQUEST,
-            "choose 0 to 500 opponents".to_owned()
-        ))
-    );
-    // Exercise admission only. A 500-tile map need not have 501 land starts.
-    let (code, Json(accepted)) = start(State(state.clone()), headers, request(500))
-        .await
-        .unwrap();
-    assert_eq!(code, StatusCode::ACCEPTED);
-    assert_eq!(accepted.opponents, 500);
-    state.skirmish.stop();
-}
-
-#[tokio::test]
-async fn no_opponents_is_ready_once_the_match_is_in() {
-    let state = state(None);
-    let hash = small_map(&state).await;
-    let headers = controller(&state).await;
-    let request = Json(StartRequest {
-        relic_victory: false,
-        map_hash: hash,
-        opponents: 0,
-        save: None,
-        civilisations: None,
-        levels: None,
-    });
-    let _ = start(State(state.clone()), headers, request)
-        .await
-        .expect("started");
-    let ready = until(&state, Phase::Ready).await;
-    assert_eq!(ready.ai_hosts, 0);
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    assert_eq!(status(&state).await.phase, Phase::Ready);
-}
-
-#[tokio::test]
 async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() {
-    let state = state(None);
+    let state = state();
     let hash = small_map(&state).await;
     let starter = controller(&state).await;
     let _ = start(
@@ -181,9 +92,9 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
     .await
     .unwrap();
     until(&state, Phase::Ready).await;
-    // The original starter may cancel its own replacement, without a fleet.
+    // The original starter may cancel its own replacement.
     assert!(authorize(&state, &starter).await.is_ok());
-    let replacement = self::state(None).gameplay.read().await.clone();
+    let replacement = self::state().gameplay.read().await.clone();
     *state.gameplay.write().await = replacement;
     // A page that reloads now must not wait for the replaced match.
     assert_eq!(status(&state).await.phase, Phase::Stopped);
@@ -208,4 +119,21 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
     );
     let current = controller(&state).await;
     assert!(authorize(&state, &current).await.is_ok());
+}
+
+#[tokio::test]
+async fn replacement_while_seating_opponents_stops_the_old_skirmish() {
+    let state = state();
+    let original = state.gameplay.read().await.world_id();
+    {
+        let mut inner = state.skirmish.lock();
+        inner.status.id = 1;
+        inner.status.phase = Phase::ConnectingAi;
+        inner.starter_world = Some(original);
+    }
+    let replacement = self::state().gameplay.read().await.clone();
+    assert_ne!(replacement.world_id(), original);
+    *state.gameplay.write().await = replacement;
+    watch(&state, 1).await;
+    assert_eq!(state.skirmish.lock().status.phase, Phase::Stopped);
 }

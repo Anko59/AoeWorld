@@ -253,8 +253,7 @@ pub(crate) fn run(mut options: Options) -> Result<()> {
         command
             .env("AOE_ARENA", "1")
             .env("AOE_SIM_HZ", "20")
-            .env("AOE_MATCH_TOKEN", saved::LOCAL_ADMIN_TOKEN)
-            .env("AOE_AI_RUNTIME", "rust");
+            .env("AOE_MATCH_TOKEN", saved::LOCAL_ADMIN_TOKEN);
     }
     let stdout = if options.save_id.is_some() {
         Stdio::from(fs::File::create(options.out.with_extension("server.log"))?)

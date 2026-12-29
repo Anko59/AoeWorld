@@ -178,6 +178,9 @@ impl GameWorld {
         kind: ProductionKind,
     ) {
         if let ProductionKind::Technology(tech) = kind {
+            if tech == crate::Tech::Spies {
+                self.economy.spies.intel.pending.remove(&player);
+            }
             self.economy
                 .queued_technologies
                 .remove(&(player, tech as u8));
@@ -202,7 +205,10 @@ impl GameWorld {
     }
 }
 
-pub(crate) fn hash_production(hash: &mut blake3::Hasher, building: &crate::GameBuilding) {
+pub(in crate::game_world) fn hash_production(
+    hash: &mut crate::game_world::hash::Stream<'_>,
+    building: &crate::GameBuilding,
+) {
     hash.update(&building.last_production_id.to_le_bytes());
     hash.update(&[building.production_queue.len() as u8]);
     for entry in &building.production_queue {

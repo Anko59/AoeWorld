@@ -68,25 +68,29 @@ impl GameWorld {
         let reachable = if unit.kind.is_naval() {
             !self.naval_route_disconnected(unit.position.tile_floor(), task.tile)
         } else {
-            self.walking_resource_reachable(id, task.tile)
+            // For a resource, office_work_spot checks the actual approach.
+            task.farm.is_none() || self.walking_resource_reachable(id, task.tile)
         };
         if !reachable
             || (task.farm.is_none()
                 && task.fish.is_none()
                 && !self.known_work_slot(task.node, task.kind, id))
             || !self.task_remaining(task).is_some_and(|left| left > 0)
-            || self.gather_tick_rate(index, task) == 0
-            || self.gather_task_capacity(&unit, task) == 0
-            || self.trip_dropoff(&unit, task).is_none()
         {
             return false;
         }
+        let Some((work, _, _)) = self.trip_work(index, task) else {
+            return false;
+        };
         let spot = if task.farm.is_some() {
+            if self.trip_dropoff(&unit, task).is_none() {
+                return false;
+            }
             aoe_core::WorldPosition::from_tile_center(task.tile)
                 .ok()
                 .map(|at| (at, 0))
         } else {
-            self.office_work_spot(index, task)
+            self.office_work_spot(index, task, work)
         };
         let Some((spot, duty)) = spot else {
             return false;

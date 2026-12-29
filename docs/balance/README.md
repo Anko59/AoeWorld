@@ -1,5 +1,8 @@
 # Measuring long matches
 
+The balance runner used for these historical measurements has been retired.
+
+
 `make balance-match` starts ordinary Dark Age villages on a local map package.
 It uses the same in-process Rust AI and match setup as the server, via
 [game score](../scale/game-score.md), and advances the game without a
@@ -49,6 +52,6 @@ without a footer is incomplete.
   observer's age, Town Centers, completed technologies, villagers and army
   in that tick. Unobserved contact stays null through the final sample.
 
-The first completed measurements are in the [France baseline](france-baseline.md).
+The first completed measurements are in the [France baseline](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/balance/france-baseline.md).
 The food upkeep trial repeats both seat counts on the same France map request.
-[France food upkeep report](france-upkeep.md)
+[France food upkeep report](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/balance/france-upkeep.md)

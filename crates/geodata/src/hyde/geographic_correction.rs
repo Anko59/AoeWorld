@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 pub const GEOGRAPHIC_HISTORICAL_CORRECTION_SCHEMA_VERSION: u16 = 2;
 // Detailed worker requests may carry this with water and vegetation patches
-// inside the 64 KiB stdin envelope; schema 1 stays an intermediate format.
+// inside the 64 KiB stdin envelope.
 const MAX_DOCUMENT_BYTES: usize = 24 * 1024;
 const MAX_TEXT_BYTES: usize = 512;
 

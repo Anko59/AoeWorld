@@ -15,11 +15,9 @@ fn save_arguments_accept_a_path_and_reject_new_world_options() {
     assert_eq!(parsed.save.unwrap().to_str(), Some(".cache/owner.save"));
     for extra in [
         vec!["--late-game"],
-        vec!["--march-probe"],
         vec!["--browser"],
         vec!["--players", "4"],
         vec!["--humans", "0"],
-        vec!["--hosts", "8"],
         vec!["--map", "flat"],
         vec!["--map-hash", "abc"],
         vec!["--tiles", "500"],
@@ -76,7 +74,6 @@ fn save_preparation_requires_the_card_package_and_copies_both_files() {
     let prepared = save::prepare(&mut opts).unwrap().unwrap();
     assert_eq!(prepared["id"], "owner");
     assert_eq!(opts.players, 100);
-    assert_eq!(opts.hosts, 8);
     assert_eq!(
         std::fs::read(packages.join("saves/owner.save")).unwrap(),
         b"saved-world"

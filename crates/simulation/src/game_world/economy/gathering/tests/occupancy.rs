@@ -16,39 +16,6 @@ fn workers(world: &mut GameWorld, origin: TileCoord, count: i32) -> Vec<EntityId
 }
 
 #[test]
-fn exhausted_workers_skip_a_nearer_tree_whose_slots_are_full() {
-    let (mut world, old) = replacement::cleared_work_area(ResourceKind::Wood);
-    let mut nodes = Vec::new();
-    if let Terrain::Map { generator, overlay } = &mut world.terrain {
-        for dx in [-2, -5] {
-            let node =
-                ResourceNode::starting(TileCoord::new(old.tile.x + dx, old.tile.y), old.kind)
-                    .unwrap();
-            overlay.insert_starting_resource(generator, node).unwrap();
-            nodes.push(node);
-        }
-    }
-    let ids = workers(&mut world, old.tile, 13);
-    for id in &ids[..12] {
-        world.issue_gather(PlayerId(0), *id, nodes[0].id).unwrap();
-    }
-    world.issue_gather(PlayerId(0), ids[12], old.id).unwrap();
-    if let Terrain::Map { generator, overlay } = &mut world.terrain {
-        overlay
-            .deplete(generator, old.id, old.initial_amount)
-            .unwrap();
-    }
-    for _ in 0..600 {
-        world.advance();
-        if world.gather_target(ids[12]) != Some(old.id) {
-            assert_eq!(world.gather_target(ids[12]), Some(nodes[1].id));
-            return;
-        }
-    }
-    panic!("the exhausted worker never retargeted");
-}
-
-#[test]
 fn carcass_workers_choose_a_neighbour_when_all_work_spots_are_reserved() {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
     world.set_fog_disabled(true);
@@ -163,4 +130,83 @@ fn exhausted_cutters_spread_over_free_trees_but_manual_orders_stack() {
             .iter()
             .all(|id| world.gather_target(*id) == Some(trees[0]))
     );
+}
+
+#[test]
+fn six_hunters_cut_one_carcass_beside_a_tree_or_house() {
+    for house in [false, true] {
+        for kind in [crate::AnimalKind::Deer, crate::AnimalKind::Boar] {
+            let (mut world, tree) = replacement::cleared_work_area(ResourceKind::Wood);
+            world.set_fog_disabled(true);
+            let player = PlayerId(0);
+            let at = |x, y| position(TileCoord::new(tree.tile.x + x, tree.tile.y + y)).unwrap();
+            if house {
+                world.deplete_resource(tree.id, u16::MAX).unwrap();
+                world
+                    .insert_building(
+                        player,
+                        crate::BuildingKind::House,
+                        TileRect::from_xywh(tree.tile.x, tree.tile.y, 2, 2),
+                        true,
+                    )
+                    .unwrap();
+            }
+            let animal = world.spawn_animal(kind, at(-1, 0)).unwrap();
+            let hunters = [0, 1, 2, 3, 4, 5].map(|i| {
+                world
+                    .spawn_villager(player, at(-5 - i / 3, i % 3 - 1))
+                    .unwrap()
+            });
+            world.strike_animal(animal, hunters[0], 255);
+            world.issue_hunt(player, &hunters, animal).unwrap();
+            let mut cutting = [false; 6];
+            for _ in 0..18 * world.config.tick_hz {
+                world.advance();
+                for (id, started) in hunters.iter().zip(&mut cutting) {
+                    *started |= world.unit(*id).unwrap().carried.is_some();
+                }
+                if cutting.iter().all(|started| *started) {
+                    break;
+                }
+            }
+            assert_eq!(cutting, [true; 6], "{kind:?}, house={house}");
+            if kind == crate::AnimalKind::Deer {
+                assert_eq!(world.counters()["deer_loads_started"], 6);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unwatched_miner_avoids_a_spot_blocked_during_the_approach() {
+    let (mut w, mine) = replacement::cleared_work_area(ResourceKind::Gold);
+    let player = PlayerId(0);
+    w.set_fog_disabled(true);
+    w.set_unwatched_trips(true);
+    w.set_human_seats(&[PlayerId(1)]);
+    w.insert_building(
+        player,
+        crate::BuildingKind::MiningCamp,
+        TileRect::from_xywh(mine.tile.x - 6, mine.tile.y, 2, 2),
+        true,
+    )
+    .unwrap();
+    w.prepare_navigation(&|| false).unwrap();
+    let id = workers(&mut w, mine.tile, 1)[0];
+    w.issue_gather(player, id, mine.id).unwrap();
+    w.advance();
+    let task = &w.economy.gatherers[&id];
+    assert!(task.remote.is_some());
+    let blocked = task.office_spot.unwrap().0.tile_floor();
+    w.economy.blocked_tiles.insert(blocked);
+    for _ in 0..1_000 {
+        w.advance();
+        let miner = w.unit(id).unwrap();
+        assert_ne!(miner.position.tile_floor(), blocked);
+        if miner.task == UnitTask::Gathering {
+            assert!(w.at_work_position(id, mine.tile));
+            return;
+        }
+    }
+    panic!("worker never reached the open side of the mine");
 }

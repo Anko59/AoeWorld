@@ -51,7 +51,6 @@ impl GameWorld {
             .dropoffs
             .range((home.player, BuildingKind::TownCenter)..)
             .take_while(|((owner, _), _)| *owner == home.player)
-            .filter(|((_, kind), _)| kind.garrison_capacity() > 0 || kind.is_imported())
             .flat_map(|(_, ids)| ids)
             .filter(|&site| occupied.contains(site) && local(site));
         #[cfg(test)]
@@ -124,6 +123,21 @@ impl GameWorld {
                 .keys()
                 .filter_map(|id| self.economy.steward_homes.get(id))
                 .any(|home| home.contains(at) && home.workers.len() < home.cap())
+        })
+    }
+
+    /// Whether a Steward of `player` keeps `target` for a villager it lent out.
+    pub(in crate::game_world) fn steward_holds_job_at(
+        &self,
+        player: PlayerId,
+        target: crate::game_world::economy::gathering::WorkTarget,
+    ) -> bool {
+        let towns = self.economy.stewards.by_player.get(&player);
+        towns.is_some_and(|towns| {
+            towns
+                .keys()
+                .filter_map(|id| self.economy.steward_homes.get(id))
+                .any(|home| home.held_jobs.values().any(|job| job.target == target))
         })
     }
 

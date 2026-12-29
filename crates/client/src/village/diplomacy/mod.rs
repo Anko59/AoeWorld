@@ -7,6 +7,7 @@ use aoe_protocol::{
 use wasm_bindgen::prelude::*;
 
 mod chat;
+pub(crate) mod deals;
 pub(in super::super) use chat::install as install_chat;
 
 pub(super) const ALLIED_VICTORY_ACTION: u32 = 28;
@@ -15,19 +16,21 @@ pub(super) const ALLIED_VICTORY_ACTION: u32 = 28;
 export function update_diplomacy(info, names, markets) { window.aoeDiplomacy?.update(info, names, markets); }
 export function scoreboard(points) { window.aoeDiplomacy?.scoreboard(points); }
 export function diplomacy_log(log) { window.aoeDiplomacy?.log(log); }
-export function diplomacy_result(accepted) { window.aoeDiplomacy?.result(accepted); }
+export function diplomacy_result(accepted, unmet) { window.aoeDiplomacy?.result(accepted, unmet); }
 export function allied_flares(flares, ready) { window.aoeNavigation?.flares?.(flares, ready); }
 ")]
 extern "C" {
     fn update_diplomacy(info: &[u32], names: &js_sys::Array, markets: &[u32]);
     fn scoreboard(points: &[u32]);
     fn diplomacy_log(log: &js_sys::Array);
-    fn diplomacy_result(accepted: bool);
+    fn diplomacy_result(accepted: bool, unmet: bool);
     fn allied_flares(flares: &[f64], ready: bool);
 }
 
 #[derive(Default)]
 pub(super) struct Diplomacy {
+    pub(super) crown: Option<aoe_core::CrownState>,
+    deals: (Vec<f64>, Vec<f64>, Vec<f64>),
     relations: Vec<(PlayerId, DiplomaticStance)>,
     market: Option<EntityId>,
     /// Allied Markets and Docks by position, the only way to name them.
@@ -82,7 +85,9 @@ pub(crate) fn map_colour(client: &Client, player: PlayerId, owner: PlayerId) -> 
 }
 
 pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
-    let can_signal = view.surrendered_to.is_none() && !view.seats.is_empty();
+    deals::sync(client, &view);
+    let can_signal = !view.defeated && !view.seats.is_empty();
+    client.village.diplomacy.crown = view.crown;
     client.village.diplomacy.market = view.tribute_market;
     client.village.diplomacy.trade_sites = view.markets.iter().map(|m| (m.kind, m.tile)).collect();
     client.village.diplomacy.relations.clear();
@@ -94,7 +99,7 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         client.config.width_tiles as u32,
         client.config.height_tiles as u32,
         u32::from(view.allied_victory),
-        u32::from(view.surrendered_to.is_none()),
+        u32::from(!view.defeated),
     ];
     for seat in view.seats {
         if seat.stance != DiplomaticStance::Enemy {
@@ -126,6 +131,8 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
             r << 16 | g << 8 | b,
         ]);
     }
+    // Append first contacts after the fixed-width public score roster.
+    rows.extend(view.met.iter().map(|player| u32::from(player.0)));
     let markets: Vec<_> = view
         .markets
         .into_iter()
@@ -197,15 +204,24 @@ pub(in super::super) fn signal(client: &mut Client, [x, y]: [f64; 2]) {
     orders::send(client, message);
 }
 
-pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) {
+/// Whether the order was the diplomacy panel's, which words its own refusal.
+pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) -> bool {
     if client.village.diplomacy.pending_chat == Some(sequence) {
         client.village.diplomacy.pending_chat = None;
-        chat::match_chat_result(result == CommandResult::Accepted);
+        chat::match_chat_result(
+            result == CommandResult::Accepted,
+            result == CommandResult::RejectedUnmetRealm,
+        );
     }
     if client.village.diplomacy.pending == Some(sequence) {
         client.village.diplomacy.pending = None;
-        diplomacy_result(result == CommandResult::Accepted);
+        diplomacy_result(
+            result == CommandResult::Accepted,
+            result == CommandResult::RejectedUnmetRealm,
+        );
+        return true;
     }
+    false
 }
 
 pub(super) fn command(client: &mut Client, action: u32, code: u32, target: u32, amount: u32) {
@@ -223,7 +239,7 @@ pub(super) fn command(client: &mut Client, action: u32, code: u32, target: u32, 
         if let Some(message) = message_order(client, action, code, target, amount) {
             send(client, message);
         } else {
-            diplomacy_result(false);
+            diplomacy_result(false, false);
         }
         return;
     }
@@ -257,7 +273,7 @@ pub(super) fn command(client: &mut Client, action: u32, code: u32, target: u32, 
             return;
         };
         let Some(market) = client.village.diplomacy.market else {
-            diplomacy_result(false);
+            diplomacy_result(false, false);
             return;
         };
         GameplayClientMessage::TributeOrder {
@@ -276,7 +292,7 @@ fn send(client: &mut Client, message: GameplayClientMessage) {
     if orders::send(client, message) {
         client.village.diplomacy.pending = Some(sequence);
     } else {
-        diplomacy_result(false);
+        diplomacy_result(false, false);
     }
 }
 
@@ -292,7 +308,8 @@ fn log_row(entry: &DiplomacyEntry) -> JsValue {
             request as u32,
             (request >> 32) as u32,
         ),
-        Surrender => (6, 0, 0),
+        Notice(DiplomacyNotice::Deal { offer, outcome }) => (16, offer, outcome as u32),
+        Conquest(event) => (6, event.kind as u32, event.entity.0),
         Notice(DiplomacyNotice::Challenge) => (7, 0, 0),
         Notice(DiplomacyNotice::AllianceOffered) => (8, 0, 0),
         Notice(DiplomacyNotice::StanceChanged(stance)) => (9, stance as u32, 0),

@@ -4,20 +4,21 @@
 
 ### An Age of Empires II–style RTS in your browser, played on the real world
 
-*Server-authoritative Rust simulation, WebGPU client, maps built from real geodata, and up to 100 players driven by Python AIs.*
+*Server-authoritative Rust simulation, WebGPU client, maps built from real geodata, 62 civilisations, and games of 200 kingdoms that fight, trade and make peace.*
 
 ![Rust](https://img.shields.io/badge/Rust-server%20%2B%20client-CE412B?style=for-the-badge&logo=rust&logoColor=white)
 ![WebGPU](https://img.shields.io/badge/WebGPU-WebGL2%20%2F%20Canvas%20fallback-005A9C?style=for-the-badge&logo=webgl&logoColor=white)
 ![WASM](https://img.shields.io/badge/WebAssembly-client-654FF0?style=for-the-badge&logo=webassembly&logoColor=white)
-![Python AI](https://img.shields.io/badge/Python-AI%20players-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![AI tournament](https://img.shields.io/badge/AI-tournament-3776AB?style=for-the-badge&logo=githubactions&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-2EA44F?style=for-the-badge)
-![Players](https://img.shields.io/badge/players-100-F5A623?style=for-the-badge)
+![Players](https://img.shields.io/badge/players-200-F5A623?style=for-the-badge)
 ![Maps](https://img.shields.io/badge/maps-real--world%20geodata-14B8A6?style=for-the-badge&logo=openstreetmap&logoColor=white)
 ![Status](https://img.shields.io/badge/status-in%20development-E11D48?style=for-the-badge)
 
 [Quick start](#-quick-start) ·
 [Features](#-features) ·
 [Architecture](#-architecture) ·
+[AI tournament](https://anko59.github.io/AoeWorld/ai.html) ·
 [Status](#-project-status-and-roadmap) ·
 [Documentation](docs/index.md)
 
@@ -25,9 +26,9 @@
 
 ---
 
-https://github.com/user-attachments/assets/8663f0b0-5f9e-4fa7-9d4b-392525323316
+https://github.com/user-attachments/assets/139a6580-d765-4a42-b7bd-fa264b727b8a
 
-<div align="center"><sub>🎬 Real gameplay: armies, bridges, fleets and cities on maps generated from real terrain.</sub></div>
+<div align="center"><sub>🎬 Three tournament games between AIs: from the map of a whole coast down to one town, over a bridge, into battle, and a capital that falls.</sub></div>
 
 ---
 
@@ -35,23 +36,46 @@ https://github.com/user-attachments/assets/8663f0b0-5f9e-4fa7-9d4b-392525323316
 
 <table>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/f4568cdd-a45c-4b08-a0e1-b3fdaf96b89e" width="420"><br><sub><b>🌍 Real-world landscape</b><br>A scout explores terrain built from real elevation, rivers and vegetation</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/7279680e-6719-4c01-a8b1-b7987ddecc9b" width="420"><br><sub><b>🌉 Bridge and fishing fleet</b><br>Roads, bridges and boats working a real river</sub></td>
+    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/3298ad9e-f179-4b2b-ab9d-405165414d9b" width="860"><br><sub><b>🔭 One zoom, from a whole coast to one town</b><br>The far view shows realms, armies and towns; come closer and it is the game itself</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/2095dd62-3fe9-4b0d-ae55-344f7e71b4d2" width="420"><br><sub><b>🏘️ Castle Age town</b><br>Farms, mills, walls and towers around the Town Center</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/7db97684-a030-4d72-ad4f-45a699597c47" width="420"><br><sub><b>🏙️ Imperial city</b><br>A grown city guarded by a castle</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/68b345c6-e72a-4292-b85e-4b1716f76e77" width="420"><br><sub><b>🌉 An army crosses a bridge</b><br>Long-range pathfinding on real rivers</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/08da88d1-5f3b-4b40-b882-5d9bec0a0330" width="420"><br><sub><b>🌲 Along a forest river</b><br>Some take the bridge, others wade through the ford</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/de04821e-8bf0-485c-b3bc-16516115310c" width="420"><br><sub><b>⚔️ Armies clash</b><br>Formations meet in the open field</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/bd075beb-4041-43eb-812a-079f45b441ea" width="420"><br><sub><b>🛡️ Army crosses a bridge</b><br>Long-range pathfinding on real terrain</sub></td>
+    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/e42f179c-8858-490e-b2c3-8ae64468e144" width="860"><br><sub><b>⚔️ Hundreds of soldiers under a castle</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://github.com/user-attachments/assets/d5b6a0fb-40fe-4c20-814a-1364264b2831" width="420"><br><sub><b>🗺️ Strategic far view</b><br>Icons, layers and charts when you zoom all the way out</sub></td>
-    <td align="center"><img src="https://github.com/user-attachments/assets/c7bc44eb-9483-4fb3-83b5-292a6c7b5658" width="420"><br><sub><b>💥 Late-game battle</b><br>Thousands of units in one fight</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/ee66d0ed-12fd-4d7c-bfdd-498e9d10d976" width="420"><br><sub><b>👑 A capital falls</b><br>Take the seat of the King and his whole kingdom is yours</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/c3cf4a19-5ad2-4e9d-b725-a5fbfe840ff3" width="420"><br><sub><b>🕊️ Peace has a price</b><br>Pick the towns you give and the towns you want on the map</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/dc331d3d-0d59-42d2-adce-2c80067416b8" width="860"><br><sub><b>🔁 Armies clash, in motion</b></sub></td>
+    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/76e2fae3-2b77-4696-8e1d-85f7a4518467" width="860"><br><sub><b>🏛️ 62 civilisations, each with its own towns</b><br>Britons, Koreans, Bohemians, Vikings, Japanese and Dravidians</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/5d847a92-ae27-4f5f-b7c8-e6db236af12f" width="420"><br><sub><b>🗺️ Provinces and their borders</b><br>Who holds what, where the armies stand, where the roads lead</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/b73b561d-6fed-47a7-89d4-ed9e35fbb4b9" width="420"><br><sub><b>📜 The small council</b><br>Six advisers, each its own language-model session, report and carry out your orders (reports staged from the numbers of a real game)</sub></td>
+  </tr>
+</table>
+
+### 👁️ The Overseer
+
+The host of a game sees everything: every realm, war, army and economy, and the whole history on a slider.
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/f079dd9e-24e8-41c7-b18a-d2450645995d" width="420"><br><sub><b>The world through time</b><br>Land, people and wars of twenty realms</sub></td>
+    <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/1542070e-252b-49d3-81e1-b2587428b1de" width="420"><br><sub><b>The war room</b><br>Who kills whom, and what is left of the armies</sub></td>
+  </tr>
+</table>
+
+### 🏆 The AI tournament
+
+Coding agents write the AIs, the AIs fight on real maps, and the best are improved again. The best stories become films.
+
+<table>
+  <tr>
+    <td colspan="2" align="center"><img src="https://github.com/user-attachments/assets/42f0b1b6-4f27-458b-b6a5-fccc80b06e7f" width="860"><br><sub><b>The rise of Fernford</b><br>From a film of the tournament. <a href="https://anko59.github.io/AoeWorld/ai.html">Ranking, families and more films</a></sub></td>
   </tr>
 </table>
 
@@ -62,14 +86,18 @@ https://github.com/user-attachments/assets/8663f0b0-5f9e-4fa7-9d4b-392525323316
 | | Area | What you get |
 | :-: | --- | --- |
 | 🌍 | **Real-world maps** | Terrain generated from real geodata: elevation, rivers, coasts, vegetation and historical land use. Any place: the Paris basin, the Alps, the Brittany coast, Finnish lakeland, all of France. A real progress bar shows map creation. |
-| 🏛️ | **Four ages** | Dark → Feudal → Castle → Imperial, with upgrades and hidden bonuses. |
-| 🌾 | **Economy** | Villagers, gathering, farms, mills, markets, drop-off points and bulk trade. |
+| 🏛️ | **62 civilisations, four ages** | Dark → Feudal → Castle → Imperial, with each civilisation's own buildings, unique units, tech tree and bonuses, read from your own copy of the game. |
+| 🌾 | **Economy** | Villagers, gathering, farms, mills, markets, trade carts, food for soldiers and wood for the upkeep of buildings. |
 | ⚓ | **Navy and fishing** | Docks, fishing boats, galleys, transports and auto-scout, on rivers, lakes and coasts. |
 | 🧱 | **Fortifications and roads** | Walls, gates, towers, castles, bridges and roads. |
-| 👑 | **Management units** | **Steward**, **Vassal** and **General** run work for you, so one human can govern a huge map. |
+| 👑 | **Management units** | **Governor**, **Steward**, **Vassal**, **General**, **Ranger** and **Abbot** run work for you, and the small council sits in the Palace, so one human can govern a huge map. |
+| 🏰 | **Kings and conquest** | Your capital is where your King sits. Take a town and its land goes with it; kill the King or take his seat and the whole kingdom is yours. |
+| 🕊️ | **Diplomacy and land deals** | Alliances, truces, tribute, and towns or whole provinces traded for peace or gold. |
 | ⚔️ | **Armies and formations** | Group formations, attack-move, and long-range pathfinding on real terrain. |
-| 🤖 | **Python AIs** | Up to 100 players. AIs are separate Python processes using a Rust SDK (PyO3), see only what their fog of war allows and send the same orders a person can. |
-| 🔭 | **Strategic far view** | Zoom out to army tokens, ownership, economy cards, threats, resources, bridges and charts. |
+| 🤖 | **AI opponents** | 199 at once in the largest games so far, written in Rust. They see only what their fog of war allows and send the same orders a person can. |
+| 🏆 | **AI tournament** | AIs written by coding agents and by guests play each other on real maps, day and night. [Watch the results](https://anko59.github.io/AoeWorld/ai.html) or [enter your own](ai/league/guest/README.md). |
+| 🔭 | **Strategic far view** | Zoom out to realms, provinces, armies, managers, economy, threats, resources, roads and bridges. |
+| 👁️ | **The Overseer** | The host's own screen: the whole world without fog, wars, economies and the history of every realm. |
 | 💾 | **Pause, save, resume** | Pause with `P`, save a match and resume it later. Fog of war is on. |
 
 ---
@@ -79,9 +107,9 @@ https://github.com/user-attachments/assets/8663f0b0-5f9e-4fa7-9d4b-392525323316
 ```mermaid
 flowchart LR
     G[("🌍 Real geodata<br/>elevation, rivers,<br/>vegetation, land use")] --> P["🗺️ Map package<br/>(aoe-geodata, aoe-map)"]
-    P --> S["⚙️ Server simulation<br/>aoe-simulation<br/>deterministic, 20 Hz"]
+    P --> S["⚙️ Server simulation<br/>aoe-simulation<br/>deterministic"]
     S <-->|"WebSocket<br/>per-player fog-filtered views"| C["🖥️ WASM client<br/>aoe-client<br/>WebGPU / WebGL2 / Canvas"]
-    A["🐍 Python AI hosts<br/>aoe_ai"] --> K["🦀 Rust SDK<br/>aoe-sdk, PyO3"]
+    A["🤖 AI players<br/>aoe-ai (Rust)"] --> K["🦀 Rust SDK<br/>aoe-sdk"]
     K <-->|"same gameplay protocol"| S
     L[("🎮 Your own game files<br/>kept locally")] -.->|"asset import<br/>(never in Git)"| C
 
@@ -152,7 +180,7 @@ make assets-import
 AOE_ASSET_PACK=local-assets/packs/<pack-hash> make dev
 ```
 
-Then open <http://localhost:8080/>. A pack that lacks the Definitive Edition overlay is refused with a hint to run `make assets-import-de`.
+Then open <http://localhost:8080/>. A pack that lacks the Definitive Edition overlay is refused with a hint to run `make assets-import-de`. For the civilisations, run `make assets-de-civilisations` with your Definitive Edition installation. On a Mac, see [Colima setup](docs/local-development.md#macos-with-colima).
 
 | Command | Purpose |
 | --- | --- |
@@ -180,14 +208,15 @@ Details: [local development](docs/local-development.md), [assets](docs/assets.md
 | `Ctrl` + `0`–`9` | Assign a control group |
 | `0`–`9` | Recall a control group (tap twice to centre it) |
 | `Shift` + `0`–`9` | Add the selection to a group |
-| `B` | Open the economic buildings menu |
+| `Q` | Open the economic buildings menu |
 | `G` | Toggle the grid |
 | `Delete` | Delete the selected entities |
 | `Esc` | Clear the selection |
 | `Space` | Jump to the latest attack alert, a star on the minimap |
 | `End` | Jump to your army |
 | `Ctrl` / `Shift` + `F1`–`F4` | Save / recall a camera bookmark |
-| `F1`–`F6` (strategic view) | Switch layers: ownership, armies, economy, threats, resources, roads and bridges |
+| `F1`–`F7`, `F9` (strategic view) | Switch layers: ownership, armies, economy, threats, resources, roads and bridges, buildings, provinces |
+| `F10` | Open the messages |
 
 Hotkeys are ignored inside text fields and open dialogs. The client code in `web/navigation/` and `crates/client/` is the source of truth; [village interface](docs/village-interface.md) and [strategic view](docs/strategic-view.md) describe the panels.
 
@@ -198,17 +227,21 @@ Hotkeys are ignored inside text fields and open dialogs. The client code in `web
 ## 👑 Management units
 
 <details>
-<summary><b>🧑‍🌾 Steward, 🛡️ Vassal and ⚔️ General explained</b></summary>
+<summary><b>👑 Governor, 🧑‍🌾 Steward, 🛡️ Vassal, ⚔️ General and the others explained</b></summary>
 
 <br>
 
 | Unit | Trained at | Role |
 | --- | --- | --- |
+| 👑 **Governor** | Town Center or Castle | Seated in a province, he founds towns, staffs them with Stewards and Vassals, and keeps lookouts at the borders. See [holding a kingdom](docs/village-interface.md#hold-a-kingdom). |
 | 🧑‍🌾 **Steward** | Town Center | Garrisoned in a Town Center, it runs the villagers in a 100-tile circle around it: resource weights, a cap and training controls. See [Steward economy](docs/economy/steward.md). |
 | 🛡️ **Vassal** | Castle | Garrisoned in a Castle, it takes over a Steward-sized domain (100 tiles): walls the sides enemies come from, sets gates, towers near work sites and production behind the castle, links it all with roads and bridges, and defends it. See [economy](docs/economy.md#defensive-vassal). |
-| ⚔️ **General** | Castle (Castle Age) | Leads an army of up to 100 soldiers with Captain and Trainer modes, five unit-mix sliders and a Train button that recruits from nearby production buildings. See [the General](docs/gameplay/general.md). |
+| ⚔️ **General** | Castle (Castle Age) | Leads an army of up to 200 soldiers with Captain and Trainer modes, five unit-mix sliders and a Train button that recruits from nearby production buildings. See [the General](docs/gameplay/general.md). |
+| 🏹 **Ranger** | Stable | Trains and leads up to eight scouts to explore a region or watch a border. |
+| ✝️ **Abbot** | Monastery (Castle Age) | Leads about ten monks: healing an army, or relics and conversion. |
+| 🏛️ **Small council** | Palace | Six seats, each its own language model once you give the server a key: the Marshal commands the Generals, the Chancellor the Governors, others the fleet, spies, monks and trade. Talk to them and approve what goes over their budget. See [the Palace audience](docs/council-runner.md). |
 
-AIs get the same units through the [AI SDK](docs/ai-sdk.md), so a Python bot can delegate work exactly as a human does.
+AIs get the same units through the [AI SDK](docs/ai-sdk.md), so a bot can delegate work exactly as a human does.
 
 </details>
 
@@ -233,10 +266,10 @@ AIs get the same units through the [AI SDK](docs/ai-sdk.md), so a Python bot can
 | `crates/assets` | Importer for your local game files into asset packs |
 | `crates/geodata` | Geodata ingestion and landscape generation |
 | `crates/map` | Map packages and chunks |
+| `crates/ai` | The AI opponents that come with the game |
 | `crates/sdk` | Rust AI SDK: protocol client, fog-filtered world model, bot loop |
-| `crates/sdk-python` | PyO3 / maturin Python bindings of the SDK |
 | `crates/harness` | Policy and command tooling (checks, gates, shipping) |
-| `ai/` | `aoe_ai` Python host and bots |
+| `ai/` | Tournament scripts and guest kit (`league`) |
 | `web/` | Page shell and interface scripts |
 | `docs/` | Documentation, ADRs and measurements |
 
@@ -273,16 +306,17 @@ Focused tests per crate, for example `make test-native-focused AOE_NATIVE_TEST_P
 | | Area | State |
 | :-: | --- | --- |
 | ✅ | Real-world maps, progress bar, minimap | Working |
-| ✅ | Dark to Imperial ages, economy, farms, markets | Working |
+| ✅ | Dark to Imperial ages, 62 civilisations, economy, farms, markets | Working |
 | ✅ | Navy, fishing, bridges, walls, gates, towers, castles | Working |
-| ✅ | Steward, Vassal, General | Working, still being refined |
-| ✅ | Python AIs over the Rust SDK, up to 100 seats | Working |
+| ✅ | Governor, Steward, Vassal, General, Ranger, Abbot, small council | Working, still being refined |
+| ✅ | Kings, conquest, provinces, land deals | Working |
+| ✅ | AI opponents (199 at once) and the AI tournament | Working |
 | ✅ | Pause, save, resume, fog of war, strategic far view | Working |
 | 🔧 | Group pathfinding and formations at scale on real terrain (rivers, forests, bridges) | In progress |
 | 🔧 | Tick rate in huge late-game matches | In progress |
-| 🧭 | Deeper Imperial Age content, full road network, more civilizations and units | Planned |
+| 🧭 | Captain, Merchant and Pioneer as units you can train | Planned |
 
-**Scale, honestly.** The goal is 100 players and 10,000+ units in real time at the server's 20 ticks per second. Today a late-game match with about 10,000 units runs near 10 ticks per second, so it is being optimised, and the synthetic workloads in `docs/scale/` are not a claim of finished RTS performance. Details: [scale](docs/scale/capacity.md), [performance](docs/performance.md).
+**Scale, honestly.** The goal is real time at 10 ticks per second with up to two million units on one ordinary computer, and later 1,000 players and ten million units. A game of 200 kingdoms on the whole world holds close to full speed for its first hour and falls to about seven ticks per second in the second, so it is still being optimised. The [nightly game](https://anko59.github.io/AoeWorld/) plays 100 kingdoms for six hours and shows whether it gets better. Details: [scale](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/capacity.md), [performance](docs/performance.md).
 
 </details>
 

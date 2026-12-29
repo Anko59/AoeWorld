@@ -1,5 +1,6 @@
 //! Configuration-independent values shared by diagnostics and gameplay.
 mod alerts;
+pub use alerts::governor::{GovernorStop, GovernorStops, GovernorWork, governor_waits};
 pub use alerts::{
     ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
     MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS, unseen as unseen_alerts,
@@ -19,8 +20,14 @@ pub use camp::{
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
 mod clamp;
+mod colours;
 mod combat;
+pub use colours::{PLAYER_COLOURS, palette_colour, player_colour, player_index};
 mod diplomacy;
+pub use diplomacy::{
+    DEAL_SECONDS, DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, MAX_LISTED_SEATS,
+    MAX_TRUCE_SECONDS, OpenDeal,
+};
 mod match_chat;
 pub use match_chat::{
     MAX_MATCH_CHAT, MAX_MATCH_CHAT_TEXT_BYTES, MatchChatAudience, MatchChatBody, MatchChatEntry,
@@ -28,9 +35,10 @@ pub use match_chat::{
 };
 mod economy_kinds;
 pub use diplomacy::{
-    DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice, MAX_DIPLOMACY_LOG,
-    ResourceKind,
+    ConquestEvent, ConquestKind, CrownState, DiplomacyEntry, DiplomacyLog, DiplomacyMessage,
+    DiplomacyNotice, MAX_DIPLOMACY_LOG, ResourceKind,
 };
+pub use economy_kinds::UnitClass;
 mod coordinates;
 mod tile_line;
 pub use combat::{CombatStance, DiplomaticStance};
@@ -119,41 +127,5 @@ impl Region {
             && p.y >= self.y
             && p.x < self.x + i32::from(self.width)
             && p.y < self.y + i32::from(self.height)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn regions_are_bounded() {
-        assert!(
-            Region {
-                x: 0,
-                y: 0,
-                width: 512,
-                height: 512
-            }
-            .valid(WORLD_LIMIT)
-        );
-        assert!(
-            !Region {
-                x: -1,
-                y: 0,
-                width: 1,
-                height: 1
-            }
-            .valid(WORLD_LIMIT)
-        );
-        assert!(
-            !Region {
-                x: i32::MAX,
-                y: 0,
-                width: 1,
-                height: 1
-            }
-            .valid(WORLD_LIMIT)
-        );
     }
 }

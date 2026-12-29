@@ -1,7 +1,7 @@
 # Showcase videos
 
-A pull request above `low` may carry a showcase video of in-game footage that
-shows the change in its "What" section; text cards only frame the footage and
+A pull request may carry a showcase video of in-game footage that
+shows the change. Text cards only frame the footage and
 never replace it ([shipping](shipping.md)). `make showcase` records it from
 a storyboard the agent writes; `make ship SHIP_VIDEO=…` then uploads it.
 
@@ -12,8 +12,7 @@ make ship … SHIP_VIDEO=.cache/showcase/showcase.webm
 
 `make showcase-check` validates the storyboard, output path and natural
 five-minute limit without building either Docker image. `SHOWCASE_LEVEL` sets
-the pull request level for the check; it defaults to `SHIP_LEVEL`, then the
-level in `.github/pull_request_template.md`. The accepted values are `low`,
+the recording length and narration requirements. It defaults to `medium`. The accepted values are `low`,
 `medium`, `high` and `max`. High and max levels require at least one narrated
 scene, which the check rejects before any build or speech request. `make showcase` voices
 the scenes first, checks the narration-stretched plan against five minutes,
@@ -121,8 +120,8 @@ browser-test project; the default is the plain pinned Chromium (WebGL2).
 Set `"viewport": "large"` to film a 1920×1080 page, scaled into the same
 1280×720 video, when the change only shows in a desktop-sized window.
 
-The app's origin is `SHOWCASE_APP_URL`, default `http://127.0.0.1:8080/` (the
-`make dev` address). It must be plain `http` on `127.0.0.1` or `localhost`
+`SHOWCASE_APP_URL` defaults to the local `make dev` origin. Use plain
+`http` on the IPv4 loopback host or `localhost`
 with an explicit port and no credentials, path, query or fragment;
 `make showcase-check` refuses anything else when the storyboard has a browser
 scene.
@@ -142,7 +141,7 @@ storyboard films both builds, each browser scene is tagged `BEFORE (dev)` or
 ```sh
 DEV_PORT=8082 make dev    # in a worktree at origin/dev: the build before
 make dev                  # in the pull request's worktree: port 8080
-SHOWCASE_BEFORE_URL=http://127.0.0.1:8082/ make showcase SHOWCASE_STORYBOARD=.cache/showcase/storyboard.json
+SHOWCASE_BEFORE_URL="$BEFORE_ORIGIN" make showcase SHOWCASE_STORYBOARD=.cache/showcase/storyboard.json
 ```
 
 ```json
@@ -316,7 +315,7 @@ intentional screen time and are always honored. Scene holds still begin after
 the steps; settling does not consume the hold or shorten narration. Phase
 lines on stdout/stderr identify page loading, settling, narration, image and
 dependency preparation, recording and ffmpeg. See the measured costs and
-limits in [showcase speed](showcase-speed.md).
+limits in [showcase speed](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/showcase-speed.md).
 
 ## Network
 
@@ -331,7 +330,7 @@ one bridge (`bridge.rs`) per origin listens on its own socket in the run's
 private 0700 work directory (`app.sock` for SHOWCASE_APP_URL, `before.sock`
 for SHOWCASE_BEFORE_URL) and forwards each connection to that app's loopback
 `<host>:<port>` and nowhere else; inside the container, `record.mjs` listens
-on each origin's `127.0.0.1:<port>` and pipes every connection to the matching
+on each origin's loopback port and pipes every connection to the matching
 socket, so Chromium reaches each app at its usual URL. A build no scene films
 is not bridged. Each bridge allows 64 open and 4096 total connections and
 stops, closing them all, when the recording ends.
@@ -341,8 +340,7 @@ scene: a scene reaches the origin of its own build only, so a `before` scene
 cannot load anything from the pull request's app or the reverse. Every HTTP(S)
 request (`context.route`) and every WebSocket (`context.routeWebSocket`) must
 start with that origin's `http://<host>:<port>/` or `ws://<host>:<port>/`
-prefix; all others, including other loopback ports such as
-`http://localhost:631/`, other hosts, `https`/`wss` and URLs with credentials,
+prefix; all others, including other loopback ports, other hosts, `https`/`wss` and URLs with credentials,
 are aborted, and service workers are blocked; cards and terminals allow only
 `about:blank` and `data:`. The rule is `AppOrigin::allows` in `browser.rs`,
 which `record.mjs` mirrors; `Origins` in `origins.rs` chooses the origins.
@@ -379,33 +377,6 @@ speech); a malformed cached file fails with a regeneration hint.
 `make showcase-narrate` voices a video made outside `make showcase` (own
 Playwright script, ffmpeg cut): see [showcase-narrate.md](showcase-narrate.md).
 
-## How it is made
-
-`crates/harness/src/ship/showcase/`: the storyboard must be a regular file no
-larger than 256 KiB and is parsed strictly; each
-narration is voiced and measured, then one Playwright take in the pinned
-browser image (`record.mjs`) plays every scene for its
-planned length and records the actual timings. A browser scene's plan is its
-steps (waits and typing, counted once) plus its hold; the hold starts after the
-page has loaded and the steps ran, while the recorded scene length includes
-the page load, so the voice-over stays aligned with what was on screen. The ship-tools image (`docker/ship-tools.Dockerfile`,
-ffmpeg) pads each voice to its scene's measured length and muxes the track into
-the WebM. Narration can stretch a scene; plans over 5 minutes are rejected
-before image builds. A take whose
-measured duration exceeds 5 minutes is rejected. The final WebM is written to
-a temporary file beside the destination and atomically renamed into place.
-Existing multiply linked output files are refused. `make ship`
-then checks the level's limit and the sound track.
-
-Showcase reuses installed browser dependencies when the root manifest, lockfile,
-npm's installed lock metadata and every installed package version agree.
-Missing packages or drift rerun `make browser-deps`; image builds still use
-Docker's layer cache each take. This is dependency-graph reuse, not an integrity
-scan of every installed file. `make browser-check` continues to install and
-check dependencies through its full path. `make test-showcase` runs focused
-Rust regressions, and `make test-showcase-browser` runs injected readiness hooks
-in Chromium without an app server or game assets.
-
 ## Compare
 
 `make compare` answers "what did this change do to the real map?": it
@@ -416,7 +387,7 @@ not be captured or checked.
 
 ```sh
 make compare COMPARE_VIEWS=finland-start,france-alps-cliffs      # → .cache/compare/<branch>/
-make compare COMPARE_BEFORE=http://127.0.0.1:8086/ COMPARE_AFTER=build
+make compare COMPARE_BEFORE="$BEFORE_ORIGIN" COMPARE_AFTER=build
 ```
 
 Each side that is `build` (the default) gets its own server on a free port,

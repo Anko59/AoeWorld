@@ -5,33 +5,38 @@
 //! run's play is the same with or without it. The windows are summed from what
 //! it keeps (`windows`).
 mod arrival;
+mod begun;
 mod income;
 mod row;
 mod sample;
 #[cfg(test)]
 mod tests;
+mod turns;
 
 pub(super) use row::{Delay, Events, GeneralTotals, OrderCounts, StewardTotals, TickRow};
 pub(super) use sample::{ISSUERS, IssuerTotals, RouteTotals, Sample};
+pub(super) use turns::TurnBacks;
 
-use super::choke::{Choke, ChokeWatch, Corridor, Moves, Traffic, Walker};
+use super::choke::{Choke, ChokeWatch, Corridor, Ground, MapGround, Moves, Traffic, Walker};
 use aoe_core::PlayerId;
-use aoe_simulation::GameWorld;
+use aoe_simulation::{GameWorld, army_class};
 use arrival::{Orders, Seen};
+pub(super) use begun::Begun;
 pub(super) use income::Income;
 use std::time::Duration;
+use turns::{Step, Turns};
 
 pub(super) struct Recorder {
     seats: usize,
     orders: Orders,
+    turns: Turns,
     /// The orders a staged scenario gave before its first tick: they count in that tick.
     staged: TickRow,
     income: Income,
-    /// The highest unit and building id seen: ids only grow, so an id above
-    /// it is a unit or building that did not exist before.
+    /// The highest unit id seen: ids only grow, so an id above it is a unit
+    /// that did not exist before.
     max_unit: u32,
-    max_building: u32,
-    buildings_born: u64,
+    begun: Begun,
     /// The watch at the choke of a staged scenario, and the units that fought for the first time
     /// since the last row (told by `blows`, which the driver calls after each tick).
     choke: Option<ChokeWatch>,
@@ -49,11 +54,11 @@ impl Recorder {
         Self {
             seats,
             orders: Orders::default(),
+            turns: Turns::default(),
             staged: TickRow::default(),
             income: Income::new(tick_hz),
             max_unit: 0,
-            max_building: 0,
-            buildings_born: 0,
+            begun: Begun::after(std::iter::empty()),
             choke: None,
             traffic: None,
             fighters_new: 0,
@@ -92,8 +97,7 @@ impl Recorder {
         if self.choke.is_some() {
             self.staged = given;
         }
-        self.count_new_buildings(world);
-        self.buildings_born = 0;
+        self.begun = Begun::after(world.buildings().map(|building| building.id.0));
         self.sample(world, 0);
     }
 
@@ -104,6 +108,7 @@ impl Recorder {
         row.marches += &staged.marches;
         row.short_orders += &staged.short_orders;
         row.chases += &staged.chases;
+        row.turn_backs += &staged.turn_backs;
         row.nanos = u64::try_from(spent.as_nanos()).unwrap_or(u64::MAX);
         self.rows.push(row);
     }
@@ -119,8 +124,13 @@ impl Recorder {
 
     /// The census and the cumulative counters now.
     pub fn sample(&mut self, world: &GameWorld, counter_attacks: u64) {
-        self.buildings_born += self.count_new_buildings(world);
-        let mut sample = sample::capture(world, self.seats, self.buildings_born);
+        self.begun.see(
+            world
+                .buildings()
+                .map(|building| (building.id.0, building.kind)),
+        );
+        let mut sample = sample::capture(world, self.seats, self.begun.total());
+        sample.counters.extend(self.begun.counters());
         sample.choke = self.choke.as_ref().map(ChokeWatch::totals);
         sample.necks_watched = self.traffic.as_ref().map(|traffic| traffic.len() as u64);
         sample.counter_attacks = counter_attacks;
@@ -139,6 +149,8 @@ impl Recorder {
         row.first_blow_wait_ticks = combat.first_hit_wait_ticks;
         row.steward = world.steward_work().into();
         row.general = world.general_work().into();
+        let scouts = world.scout_work();
+        row.scouts = [scouts.searching, scouts.regions, scouts.longest];
         let mut recent = [0_u64; 4];
         for seat in 0..self.seats {
             for (total, amount) in recent
@@ -154,6 +166,7 @@ impl Recorder {
         let mut highest = self.max_unit;
         let mut moves = Moves::default();
         let mut necks = Moves::default();
+        let ground = MapGround::of(world);
         for unit in world.units() {
             if unit.id.0 > self.max_unit {
                 row.units_born += 1;
@@ -210,10 +223,27 @@ impl Recorder {
                 moving: unit.moving || unit.planning,
                 fighting,
             };
+            let marches = row.marches.given;
             self.orders.watch(tick, seen, &mut row, &mut self.events);
+            if army_class(unit.kind).is_none() || unit.kind.is_naval() {
+                continue;
+            }
+            let tile = unit.position.tile_floor();
+            let step = Step {
+                seen: &seen,
+                began: row.marches.given > marches,
+                giver: world.last_order_issuer(unit.id).map(Into::into),
+                watched: world.watched_tile(tile),
+            };
+            let hard = || {
+                let walkable = |tile| ground.as_ref().is_none_or(|ground| ground.walkable(tile));
+                turns::hard_ground((tile.x, tile.y), walkable)
+            };
+            self.turns.watch(tick, &step, hard, &mut row.turn_backs);
         }
         self.max_unit = highest;
         self.orders.finish(tick, &mut row, &mut self.events);
+        self.turns.finish(tick);
         row.crossed = moves.crossed;
         row.still_inside_peak = moves.still_peak;
         row.neck_crossed = necks.crossed;
@@ -221,17 +251,5 @@ impl Recorder {
         row.alive_by_seat = moves.alive;
         row.fighters_new = std::mem::take(&mut self.fighters_new);
         row
-    }
-
-    fn count_new_buildings(&mut self, world: &GameWorld) -> u64 {
-        let (mut born, mut highest) = (0, self.max_building);
-        for building in world.buildings() {
-            if building.id.0 > self.max_building {
-                born += 1;
-                highest = highest.max(building.id.0);
-            }
-        }
-        self.max_building = highest;
-        born
     }
 }

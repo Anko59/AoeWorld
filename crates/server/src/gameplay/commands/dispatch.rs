@@ -4,9 +4,7 @@ use crate::gameplay::GameplayService;
 use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 
 impl GameplayService {
-    /// Routes one decoded request of session `session_id` to its queue. A
-    /// message a session may not send (`Hello`, `JoinSlot`) is answered with
-    /// an error to deliver and closes the conversation.
+    /// Queue a decoded request. A second handshake returns a fatal error.
     pub(crate) async fn dispatch_client_message(
         &self,
         session_id: u64,
@@ -17,7 +15,8 @@ impl GameplayService {
             return None;
         }
         match message {
-            GameplayClientMessage::DiplomacyOrder { .. }
+            GameplayClientMessage::DealOrder { .. }
+            | GameplayClientMessage::DiplomacyOrder { .. }
             | GameplayClientMessage::DiplomacyMessageOrder { .. }
             | GameplayClientMessage::MatchChatOrder { .. }
             | GameplayClientMessage::TributeOrder { .. }
@@ -27,6 +26,8 @@ impl GameplayService {
             | GameplayClientMessage::CampOrder { .. }
             | GameplayClientMessage::RaiseArmyOrder { .. }
             | GameplayClientMessage::CancelArmyOrder { .. }
+            | GameplayClientMessage::GarrisonSelectionOrder { .. }
+            | GameplayClientMessage::DropOffSelectionOrder { .. }
             | GameplayClientMessage::BuildGateOrder { .. } => {
                 super::direct::dispatch(service, session_id, message).await
             }
@@ -102,15 +103,6 @@ impl GameplayService {
             } => {
                 service
                     .queue_patrol_selection(session_id, sequence, entity_ids, destination)
-                    .await
-            }
-            GameplayClientMessage::GarrisonSelectionOrder {
-                sequence,
-                entity_ids,
-                building_id,
-            } => {
-                service
-                    .queue_garrison_selection(session_id, sequence, entity_ids, building_id)
                     .await
             }
             GameplayClientMessage::GeneralMoveAloneSelectionOrder {

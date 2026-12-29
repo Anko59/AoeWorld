@@ -32,17 +32,12 @@ fn valid_research(player: &GameplayPlayerState) -> bool {
 }
 
 fn upkeep_bound(player: &GameplayPlayerState) -> u32 {
-    let mut remaining = player.population_used;
-    let mut bill = 0_u32;
-    for (kind, count) in UnitKind::ALL.into_iter().zip(player.unit_counts) {
-        remaining = remaining.saturating_sub(count);
-        bill = bill.saturating_add(count.saturating_mul(kind.food_upkeep_weight()));
-    }
-    // Imported units count towards population but have no wire census slots.
-    let imported = UnitKind::ImportedLand000
-        .food_upkeep_weight()
-        .max(UnitKind::ImportedNaval000.food_upkeep_weight());
-    bill.saturating_add(remaining.saturating_mul(imported))
+    UnitKind::CODES
+        .iter()
+        .zip(&player.unit_counts)
+        .fold(0_u32, |bill, (kind, &count)| {
+            bill.saturating_add(count.saturating_mul(kind.food_upkeep_weight()))
+        })
 }
 
 /// The first rule `player` breaks.
@@ -55,6 +50,19 @@ pub(crate) fn player_rule(player: &GameplayPlayerState) -> Option<&'static str> 
     }
     if !valid_research(player) {
         return Some("player.researched_matches_age");
+    }
+    let report = &player.spies;
+    if report.targets.len() > MAX_ECONOMY_PLAYERS
+        || report.kings.len() > MAX_ECONOMY_PLAYERS
+        || (report.gold == 0) != report.targets.is_empty()
+        || report.targets.contains(&player.player)
+        || !report.targets.windows(2).all(|pair| pair[0] < pair[1])
+        || !report.kings.windows(2).all(|pair| pair[0].0 < pair[1].0)
+        || report.kings.iter().any(|&(p, tile, opacity)| {
+            p == player.player || tile.checked().is_err() || !(1..=100).contains(&opacity)
+        })
+    {
+        return Some("player.spies");
     }
     if !valid_discounts(&player.research_discounts) {
         return Some("player.research_discounts");
@@ -100,8 +108,7 @@ fn rally_rule(building: &GameplayBuildingState) -> Option<&'static str> {
 
 /// Whether `building` may train `unit`.
 fn trains(building: BuildingKind, unit: UnitKind) -> bool {
-    let queue: &[UnitKind] = aoe_core::unit_roster!(queue building);
-    unit.is_imported() || queue.contains(&unit)
+    building.may_train(unit)
 }
 
 /// The first rule `building` breaks.
@@ -141,15 +148,15 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
         // A gate in a wall line of constant x (a vertical gate, laid by the
         // Vassal's walls) is the same 4x1 footprint transposed.
         let (w, h) = (building.footprint.width(), building.footprint.height());
-        let (side, depth) = (building.kind.side(), building.kind.depth());
         building.bridge_span.is_none()
-            && if building.kind.is_imported() {
-                (1..=8).contains(&w) && (1..=8).contains(&h)
-            } else {
+            && if let Some(side) = building.kind.fixed_side() {
+                let depth = building.kind.depth();
                 // DAT 199 is a one-tile trap.
                 (w == side && h == depth)
                     || (building.kind == BuildingKind::FishTrap && (w, h) == (1, 1))
                     || (building.kind.is_gate() && w == depth && h == side)
+            } else {
+                (1..=8).contains(&w) && (1..=8).contains(&h)
             }
     };
     if !footprint_ok {
@@ -180,7 +187,7 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
                 ProductionKind::Technology(tech) => {
                     let unique = technologies & tech.bit() == 0;
                     technologies |= tech.bit();
-                    unique && (tech.is_imported() || building.kind == tech.building())
+                    unique && tech.producer().is_none_or(|site| building.kind == site)
                 }
             };
             let ordered = entry.id > previous_id;
@@ -229,7 +236,9 @@ fn carried_rule(unit: &UnitState) -> bool {
 /// The first rule `unit` breaks.
 pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     let alive = unit.hp > 0;
-    if unit.sergeant && crate::SquadKind::for_unit(unit.kind).is_none() {
+    // Seat-defined land classes are checked by the simulation when it
+    // promotes a soldier. The wire has no seat catalogue.
+    if unit.sergeant && !unit.kind.may_lead_squad() {
         return Some("unit.sergeant");
     }
     if unit
@@ -256,6 +265,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                     | UnitKind::Ranger
                     | UnitKind::Captain
                     | UnitKind::Merchant
+                    | UnitKind::King
                     | UnitKind::Pioneer
                     | UnitKind::Chancellor
                     | UnitKind::Marshal
@@ -296,8 +306,8 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     }) {
         return Some("unit.general");
     }
-    if unit.cargo_count > 5
-        || (unit.cargo_count > 0 && !(unit.kind == UnitKind::TransportShip && alive))
+    if unit.cargo_count() > unit.transport_capacity()
+        || (unit.cargo != 0 && !(unit.kind == UnitKind::TransportShip && alive))
     {
         return Some("unit.cargo_count");
     }
@@ -325,7 +335,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                 || until.0 == 0
         }
         super::super::NativeAction::AttackStarted(start) => {
-            !alive || unit.task != UnitTask::Attacking || start.0 == 0
+            !alive || !matches!(unit.task, UnitTask::Attacking | UnitTask::Hunting) || start.0 == 0
         }
     }) {
         return Some("unit.native_action");
@@ -367,4 +377,14 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
         return Some("unit.fishing_task");
     }
     None
+}
+
+impl UnitState {
+    pub fn cargo_count(&self) -> u8 {
+        self.cargo.to_le_bytes()[0]
+    }
+
+    pub fn transport_capacity(&self) -> u8 {
+        self.cargo.to_le_bytes()[1]
+    }
 }

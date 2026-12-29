@@ -3,6 +3,7 @@ of the league itself, so work in the repository never changes a round that is ru
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,7 +12,12 @@ from . import games, store
 
 REPLAY_SECONDS = 600  # for a recorded hour: 7,200 decisions of the 25 ms an AI may compute take three minutes
 REPOSITORY = Path(__file__).resolve().parents[2]
-READ_BY_BUILDS = ["web/interface/menu/units.js", "web/interface/hierarchy/titles.js"]
+READ_BY_BUILDS = [
+    "web/interface/menu/units.js",
+    "web/interface/menu/buildings.js",
+    "web/interface/menu/classes.js",
+    "web/interface/hierarchy/titles.js",
+]
 
 
 def git(*words):
@@ -22,6 +28,21 @@ def install(binary):
     """Copies the harness at `binary`, its source, the crates it needs and the league."""
     engine = store.ENGINE
     engine.mkdir(parents=True, exist_ok=True)
+    # The installed league runs outside the checkout, including after a reboot.
+    # Fetch once, before the offline games. A failed download leaves playable games.
+    cache = (store.ROOT / "geodata").resolve()
+    cache.mkdir(exist_ok=True)
+    source = Path(os.environ.get("AOE_GEODATA_CACHE") or REPOSITORY / ".cache/geodata")
+    extracts = ("cities15000.txt", "admin1CodesASCII.txt", "admin2Codes.txt")
+    for name in extracts:
+        if (source / name).is_file() and not (cache / name).exists():
+            try:
+                (cache / name).hardlink_to(source / name)
+            except OSError:
+                break  # a different filesystem: let the worker fetch what is missing
+    if not all((cache / name).is_file() for name in extracts):
+        if not shutil.which("make") or subprocess.run(["make", "geodata-cities", f"AOE_GEODATA_CACHE={cache}"], cwd=REPOSITORY).returncode:
+            print("GeoNames download failed. Missing names will be invented.")
     fresh = engine / "src.new"
     shutil.rmtree(fresh, ignore_errors=True)
     files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "docs", "Cargo.toml", "Cargo.lock", "LICENSE", *READ_BY_BUILDS)
@@ -34,6 +55,15 @@ def install(binary):
     shutil.copy(engine / "src" / "Cargo.lock", engine / "bot.lock")
     shutil.copy(binary, engine / "aoe-harness.new")
     (engine / "aoe-harness.new").rename(engine / "aoe-harness")
+    # Explicit study rosters can be deployed independently of a ranked round.
+    study = engine / "study-harness"
+    study.unlink(missing_ok=True)
+    study.hardlink_to(engine / "aoe-harness")
+    if games.CIVILISATIONS.is_file():
+        fresh_trees = engine / "src" / "study-trees.new"
+        with fresh_trees.open("w") as out:
+            subprocess.run([study, "ai-games", "--study-trees", games.CIVILISATIONS], stdout=out, check=True)
+        fresh_trees.replace(engine / "src" / "study-trees.json")
     registry = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()) / "aoe-cargo" / "registry"
     shutil.copytree(registry, engine / "cargo" / "registry", dirs_exist_ok=True, symlinks=True)
     # Made with the engine before.

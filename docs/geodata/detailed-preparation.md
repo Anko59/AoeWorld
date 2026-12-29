@@ -44,7 +44,7 @@ those categories and do not imply finer water evidence.
 Detailed water preparation also samples every WorldCover 2021 tile intersecting
 the conservative request bounds, plus global HydroLAKES. HydroRIVERS comes from every pinned
 regional release whose extent intersects the footprint, as described in
-[rivers](rivers.md). Those extents set coverage; every explicit hydrology path rejects an uncovered projected
+[rivers](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/geodata/rivers.md). Those extents set coverage; every explicit hydrology path rejects an uncovered projected
 footprint before cache or input access. Automatic overview instead records that
 the area is outside river coverage and omits hydrology before acquiring overview
 inputs. Sampling reuses the bound preflight decision and checks the opened extent
@@ -90,7 +90,7 @@ topology keeps flow unknown. The source distance orders the flow graph, not
 channel elevation: river surfaces still start from Copernicus DEM values sampled
 onto the hydrology grid, with upstream cells raised as needed to prevent an uphill step along a
 supported edge. These are modeled surfaces, not measured channel levels. Evidence cells conservatively intersect persisted source lines with
-discharge-based widths; see [rivers](rivers.md). The geometry is available for
+discharge-based widths; see [rivers](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/geodata/rivers.md). The geometry is available for
 a separate terrain-composition change; this data stage does not emit fords.
 See the [HydroRIVERS v1 technical
 documentation](https://data.hydrosheds.org/file/technical-documentation/HydroRIVERS_TechDoc_v10.pdf)
@@ -162,9 +162,7 @@ unknown or water-only cell therefore differs from valid historical zero in
 the verified page and terrain sampling. Missing land quantities and outside
 coverage still fail production preparation.
 
-The public `prepare_hyde_600` helper keeps nearest-cell semantics and is not
-the production path. Production source locks
-identify this coverage-aware preparation as `hyde-600ad-area-pages-v3`, so its package
+Source locks identify this coverage-aware preparation as `hyde-600ad-area-pages-v3`, so its package
 identity changes through preprocessing identity and historical page roots. The
 source valid-land denominator retains HYDE's spherical square kilometers;
 WGS84 equal-area overlap fractions distribute those quantities without changing
@@ -189,20 +187,7 @@ history uses the requested overview axis (normally 128). Detailed generation
 prepares history directly from the HYDE archive on an independent
 `min(detailed elevation axis, 1024)` grid; its 128-axis elevation overview
 does not become a claim of 1024-axis source detail. The package records the
-actual historical field axis and provider lookup uses that axis. The older schema-1
-quantity document remains an intermediate format.
-
-`HistoricalCorrectionDocument` is the versioned JSON contract for sparse
-whole-cell corrections. Schema 1 targets 600 CE, accepts grids from 2 through
-1,024 samples per axis, requires unique records in canonical row-major order,
-and is limited to 64 MiB. Each tagged evidence value keeps HYDE's historical
-model, a dated modern observation, a procedural addition, fallback data, or an
-explicit unknown distinct; only HYDE evidence is exposed as historical
-quantity. Complete whole-cell allocations become HYDE evidence, while nodata
-or caller-uncovered area becomes explicit unknown evidence. Serialization and
-deserialization validate the schema, target year, coordinates, quantity
-capacity, ordering, evidence fields, and byte limit before accepting a
-document; versions other than schema 1 fail closed.
+actual historical field axis and provider lookup uses that axis.
 
 The standalone allocation helpers keep `HydrologyPage` and
 `ModernLandCoverPage` as preparation intermediates. Publication

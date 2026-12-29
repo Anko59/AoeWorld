@@ -115,6 +115,17 @@ pub struct ResearchDiscount {
     pub tech: Tech,
     pub percent: u8,
 }
+/// Only the owning slot receives its quote and purchased locations. The
+/// marks are (realm, tile, opacity percent), independent of map visibility.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpiesReport {
+    pub gold: u32,
+    #[serde(deserialize_with = "bounded_targets")]
+    pub targets: Vec<PlayerId>,
+    #[serde(deserialize_with = "bounded_kings")]
+    pub kings: Vec<(PlayerId, aoe_core::TileCoord, u8)>,
+}
+
 /// Every technology has at most one discount.
 pub const MAX_RESEARCH_DISCOUNTS: usize = 127;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -136,7 +147,7 @@ pub struct GameplayPlayerState {
     pub recent_deliveries: [u64; 4],
     /// Authoritative living units by current UnitKind, including cargo/shelters.
     #[serde(with = "census")]
-    pub unit_counts: [u32; UnitKind::ALL.len()],
+    pub unit_counts: [u32; UnitKind::COUNT],
     /// Exact owned map tiles and millionths of total map area.
     pub held_tiles: u64,
     pub held_share_ppm: u32,
@@ -155,6 +166,7 @@ pub struct GameplayPlayerState {
     /// Non-zero diffusion discounts on technologies, in ascending tech order.
     #[serde(deserialize_with = "bounded_research_discounts")]
     pub research_discounts: Vec<ResearchDiscount>,
+    pub spies: SpiesReport,
 }
 /// The most recent damage taken. A client plays a hit reaction when `tick`
 /// is newer than the one it last saw, and a swing for `attacker`.
