@@ -74,12 +74,15 @@ DOCKER_RUN := \
   $(ROOT_MOUNTS) \
   -w $(ROOT) \
   $(TOOL_IMAGE) $(RESOURCE_OBSERVER)
+# After job-bootstrap, hosted jobs already have this tree's executable.
+# Local runs let Cargo recheck even non-Rust inputs embedded by the harness.
+JOB_PROGRAM = $(if $(filter true,$(GITHUB_ACTIONS)),target/debug/aoe-harness,cargo run --locked -p aoe-harness --)
 # The light gates (docs/local-gates.md) run the judge origin/dev built, shared by every worktree, so a
 # change to a game crate rebuilds nothing before format, structure, architecture and documentation are
 # checked. CI, and AOE_BRANCH_GATES=1 for a change to a gate itself, run this checkout's own build.
 ifneq ($(or $(CI),$(AOE_BRANCH_GATES)),)
 LIGHT_FIND =
-LIGHT_PROGRAM = cargo run --locked -p aoe-harness --
+LIGHT_PROGRAM = $(JOB_PROGRAM)
 LIGHT_PREREQ = disk-precheck
 else
 LIGHT_FIND = p=$$(.agents/hooks/harness.sh program) || exit 1;
@@ -219,8 +222,8 @@ workflow-lint: resource-bootstrap
 lint:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- lint
 
-deny: policy-tools
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(POLICY_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- deny
+deny: policy-tools $(if $(filter true,$(GITHUB_ACTIONS)),job-bootstrap)
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(POLICY_IMAGE) $(RESOURCE_OBSERVER) $(JOB_PROGRAM) deny
 
 test-unit: disk-precheck orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-unit -- make --no-print-directory test-unit-steps
@@ -267,7 +270,7 @@ preflight-wasm: build-wasm
 preflight-sdk: sdk-python-bindings
 preflight-lint: disk-precheck
 	@$(MAKE) --no-print-directory deny workflow-lint
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part checks
+	@$(DOCKER_RUN) $(JOB_PROGRAM) preflight --part checks
 
 # The checks that compile nothing: CI's leg for a change without Rust code (docs/ci-selection.md).
 preflight-light: $(LIGHT_PREREQ)
@@ -282,7 +285,7 @@ preflight-unit-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory preflight-unit-steps
 
 preflight-unit-steps: disk-precheck
-	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(DOCKER_RUN)) target/debug/aoe-harness preflight --part unit
+	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(DOCKER_RUN)) $(JOB_PROGRAM) preflight --part unit
 
 # The pre-push hook: skip the preflight `make ship` just passed at this exact
 # commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run the light checks:

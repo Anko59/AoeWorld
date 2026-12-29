@@ -16,18 +16,19 @@ runs:
       run: |
         du -sh target .git/aoe-cargo/registry .git/aoe-cargo/git 2>/dev/null || true
         rm -rf target/*/incremental target/tmp .git/aoe-cargo/registry/src
-        # Warm the builder and unit legs separately. Test and dev profiles
-        # can use different optimizations even for the same package.
+        # Lint produces its own fingerprints. Keep only the clean harness
+        # build for the next warm job, never the workspace Clippy results.
+        if [[ "$LEG" != unit ]]; then
+          find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
+          find target -path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete
+        fi
+        archive="$RUNNER_TEMP/harness-build/harness-build.tar.zst"
+        if [[ "$LEG" == checks && -f "$archive" ]]; then
+          tar --zstd -xf "$archive"
+          test "$(cat target/debug/aoe-harness-tree)" = "$(git rev-parse 'HEAD^{tree}')"
+        fi
         if [[ "$LEG" == checks || "$LEG" == unit ]]; then
           git ls-files -sz | LC_ALL=C sort -z > target/debug/dev-sources
-          if [[ "$LEG" == checks && -d target/wasm32-unknown-unknown ]]; then
-            find target/wasm32-unknown-unknown -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
-          fi
-        else
-          find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
-        fi
-        if [[ "$LEG" != unit ]]; then
-          find target -path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete
         fi
         rm -f target/debug/aoe-harness
         du -sh target .git/aoe-cargo/registry .git/aoe-cargo/git 2>/dev/null || true

@@ -11,16 +11,20 @@ full, so the Rust caches must stay far below the limit.
 
 Validation drops dev debug info. The test profile already does so. Both disable
 incremental compilation. The pinned toolchain supplies the default linker.
-Each leg restores Rust dependencies saved by dev. The key includes the leg,
-profile manifest, lock file, toolchain and Dockerfile. Each of the checks and unit caches also
-holds the workspace debug libraries and the sorted Git index entries of that
-build. The warm job and unit leg reuse their own libraries. It gives an old timestamp to
-files whose mode, object and path match. Cargo sees a fresh timestamp for
-changed files. The binary is rebuilt or relinked through Cargo.
+Each leg restores dependencies from dev, keyed by leg, profile manifest, lock file,
+toolchain and Dockerfile. Dev builds the harness and test profiles from clean
+workspace outputs. The lint job removes all workspace outputs, including Clippy
+fingerprints, before adding the builder's archive to the checks cache. The unit
+cache holds the test binaries and their own profile.
 
-The warm job sends one harness build to the other legs by artifact. The unit cache keeps the test binaries for Cargo to check. The unit leg takes only the tree-verified binary and retains its own test profile. Other consumers
-discard workspace artifacts from their caches before unpacking, check the tree
-ID and only then date the checkout to reuse the compiled files. A missing
+The warm job and unit leg on PRs compare the cached Git index entries with the
+checkout. Only files with matching paths, modes and object IDs receive an old
+timestamp. Cargo checks the changed sources. The warm job shares its build,
+including the current tree ID, with consumers in the same run.
+
+Lint and unit take only the verified executable. Lint keeps all checkout dates
+fresh. Browser and performance jobs remove workspace outputs, unpack the shared
+build, verify the tree ID and date the checkout to reuse the libraries. A missing
 artifact falls back to Cargo. The game stage uses the release profile separately.
 Pull requests never save caches. The cache trim workflow keeps the latest dev
 generation per leg and leaves game inputs alone.

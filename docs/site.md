@@ -113,7 +113,7 @@ token can write contents (to push `site-data`) and read the rest.
 | `ci_jobs` | the stored runs' jobs: median minutes per job and day on pushes | a day computed from runs with jobs replaces the backfill's row of that day |
 | `stage_rows` | the `game-score-*` artifacts (`entry.json`) of new runs on pushes | 30-day artifact retention; the later report of a commit wins |
 | `daily_counts` | the `game-stage-<stage>` artifacts (`outcome.json`) of new scheduled runs | 7-day retention |
-| `client_rows` | CI's performance comments edited since two days before the newest row | `dev`'s commit must be on `origin/dev` |
+| `client_rows` | the browser, WASM and pressure files of each finished dev push's `performance-report` | `dev`'s commit must be on `origin/dev` |
 | `pulls` | pull requests into `dev` merged since a day before the newest row; their merge commit's lines and trailers from `git`; the delivery line of their trusted review-marker comment | one comments call per new pull request |
 | `notes` | pull requests into any branch, changed since a day before the newest row: the part of the description for people, its attachments, and the files of the merge commit | all of them when nothing is stored |
 | `data/stills/` | the first 4 MB of each attached video without a still picture, newest first | no new batch after four minutes; the next run goes on |

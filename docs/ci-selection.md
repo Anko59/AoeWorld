@@ -10,9 +10,9 @@ workflow changes and an empty diff run all ordinary checks.
 |---|---|
 | Markdown under docs, README, license | Light static checks |
 | Harness and agent tooling | Checks and unit tests |
-| Web or browser | Light checks, unit tests, browser tooling and e2e |
+| Web, browser tests or browser/night | Light checks, unit tests, browser tooling and e2e |
 | Server, SDK or AI | Checks, unit tests and e2e |
-| Engine, client, rendering, browser test runners, shared or unknown | Checks, unit tests, browser tooling, WASM and e2e |
+| Engine, client, rendering, browser configuration, test runners, shared or unknown | Checks, unit tests, browser tooling, WASM and e2e |
 
 A mixed change takes the union. Server, engine, SDK, AI and shared changes run the Python
 binding tests against the local server. The optimized WASM build and lint run in parallel

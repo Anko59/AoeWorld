@@ -69,6 +69,11 @@ fn the_aggregate_sees_every_job_and_the_filter_is_not_optional() {
     assert!(make.contains("preflight-sdk: sdk-python-bindings"));
     assert!(workflow.contains("if $server || $engine || $workflows; then static="));
     assert!(workflow.contains(r#"if $wasm; then static='["lint","unit","wasm"]'"#));
+    assert!(
+        workflow_job(&workflow, "release-candidate")
+            .contains("!cancelled() && needs.required.result == 'success'")
+    );
+    assert!(workflow.contains("browser/*) web=true client=true"));
     assert!(required.contains("if: always()"));
     assert!(required.contains(".filter.result == \"success\""));
     assert!(required.contains(r#"$p[$key] == "false" and . == "skipped""#));

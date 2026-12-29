@@ -32,7 +32,13 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        if [[ -f target/debug/dev-sources ]]; then
+        # Dev refreshes both caches from a clean workspace. Only pull requests
+        # reuse the workspace output, so stale variants cannot accumulate.
+        if [[ $GITHUB_EVENT_NAME != pull_request || ! -f target/debug/dev-sources ]]; then
+          if [[ -d target ]]; then
+            find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
+          fi
+        else
           export LC_ALL=C
           git ls-files -sz | sort -z > "$RUNNER_TEMP/sources"
           comm -z -12 target/debug/dev-sources "$RUNNER_TEMP/sources" |
@@ -46,9 +52,9 @@ runs:
       continue-on-error: true
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with: { name: harness-build, path: '${{ runner.temp }}/harness-build' }
-    # The unit job runs the shared binary directly. Leave its test build
-    # records alone, with fresh timestamps on every changed source file.
-    - if: steps.shared.outcome == 'success' && inputs.leg == 'unit'
+    # Lint checks the current checkout. Neither lint nor unit needs a copy
+    # of the builder's Cargo records to execute the harness.
+    - if: steps.shared.outcome == 'success' && (inputs.leg == 'unit' || inputs.leg == 'checks')
       shell: bash
       run: |
         set -euo pipefail
@@ -56,7 +62,7 @@ runs:
           target/debug/aoe-harness-tree target/debug/aoe-harness
         test "$(cat "$RUNNER_TEMP/target/debug/aoe-harness-tree")" = "$(git rev-parse 'HEAD^{tree}')"
         install -D "$RUNNER_TEMP/target/debug/aoe-harness" target/debug/aoe-harness
-    - if: steps.shared.outcome == 'success' && inputs.leg != 'unit'
+    - if: steps.shared.outcome == 'success' && inputs.leg != 'unit' && inputs.leg != 'checks'
       shell: bash
       run: |
         set -euo pipefail

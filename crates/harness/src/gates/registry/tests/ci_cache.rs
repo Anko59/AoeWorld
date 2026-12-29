@@ -151,7 +151,15 @@ fn the_builder_and_unit_caches_carry_a_warm_workspace() {
     let prune = save
         .find("-name 'aoe_*'")
         .expect("workspace artifacts are removed");
-    assert!(prune < save.find("actions/cache/save@").unwrap());
+    let clean_build = save
+        .find("tar --zstd -xf")
+        .expect("restore clean builder output");
+    assert!(prune < clean_build && clean_build < save.find("actions/cache/save@").unwrap());
+    assert!(save.contains("if [[ \"$LEG\" != unit ]]; then"));
+    assert!(restore.contains("inputs.leg != 'unit' && inputs.leg != 'checks'"));
+    assert!(restore.contains("$GITHUB_EVENT_NAME != pull_request"));
+    let binary = restore.find("install -D").expect("binary only");
+    assert!(binary < restore.find("git ls-files -z | xargs").unwrap());
     assert!(save.contains("-name 'libaoe_*'") && save.contains("-name 'aoe-*'"));
     assert!(save.contains("-path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete"));
     assert!(save.contains("github.event_name == 'push' && github.ref == 'refs/heads/dev'"));

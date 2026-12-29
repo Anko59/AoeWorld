@@ -4,10 +4,10 @@
 //! the `dev` log and writes only the files of [`super::store::SOURCES`].
 //!
 //! Every read is bounded: runs already stored with a final result are not read
-//! again, and pull requests and comments are read from a cursor (the newest
+//! again, and pull requests are read from a cursor (the newest
 //! stored time) onwards, so a run after one push makes a handful of calls.
 pub(crate) mod branch;
-mod comments;
+mod client;
 mod nights;
 mod pulls;
 mod runs;
@@ -152,10 +152,12 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
     let artifacts = runs::fetch(reader, &stored_runs).and_then(|new_runs| {
         let stage_rows = stages::rows(reader, &new_runs, &commits, &tracked, &names)?;
         let daily = stages::daily(reader, &new_runs, &names)?;
-        Ok((new_runs, stage_rows, daily))
+        let client = client::rows(reader, &new_runs, &commits)?;
+        Ok((new_runs, stage_rows, daily, client))
     });
     match artifacts {
-        Ok((new_runs, stage_rows, daily)) => {
+        Ok((new_runs, stage_rows, daily, client)) => {
+            save(store::CLIENT_ROWS, Ok(client));
             save(store::STAGE_ROWS, Ok(stage_rows));
             save(store::DAILY_COUNTS, Ok(daily));
             let rows = runs::rows(&new_runs);
@@ -170,11 +172,6 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
             )),
         ),
     }
-    let client = store::read(data, store::CLIENT_ROWS)?;
-    save(
-        store::CLIENT_ROWS,
-        comments::rows(reader, &client, &commits),
-    );
     save(
         store::PULLS,
         pulls::rows(reader, &store::read(data, store::PULLS)?),

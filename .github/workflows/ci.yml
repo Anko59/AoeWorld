@@ -64,7 +64,8 @@ jobs:
                 crates/client/*|crates/rendering/*) client=true ;;
                 crates/server/*|crates/ai/*|crates/sdk/*|crates/sdk-python/*|ai/*) server=true ;;
                 crates/*|fuzz/*|baselines/*|qa/*) engine=true ;;
-                browser/*|web/*) web=true ;;
+                browser/tests/*|browser/night/*|web/*) web=true ;;
+                browser/*) web=true client=true ;;
                 docs/*.md|README.md|LICENSE|THIRD_PARTY.md) docs=true ;;
                 .github/*) workflows=true ;;
                 *) workflows=true ;;
@@ -402,7 +403,8 @@ jobs:
 
   release-candidate:
     if: >-
-      ${{ github.event_name == 'pull_request' && github.base_ref == 'main' &&
+      ${{ !cancelled() && needs.required.result == 'success' &&
+          github.event_name == 'pull_request' && github.base_ref == 'main' &&
           github.event.pull_request.head.repo.full_name == github.repository }}
     needs: required
     runs-on: ubuntu-24.04
