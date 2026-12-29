@@ -398,12 +398,10 @@ impl Ai {
                     tech,
                 };
                 self.send(turn, order, Ask::Study(tech));
-            } else if eco.within_reach(cost)
-                && matches!(
-                    tech,
-                    Tech::Crossbowman | Tech::BodkinArrow | Tech::Arbalester
-                )
-            {
+            } else if matches!(
+                tech,
+                Tech::Crossbowman | Tech::BodkinArrow | Tech::Arbalester
+            ) {
                 turn.save(cost);
             }
         }

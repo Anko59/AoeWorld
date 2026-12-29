@@ -179,7 +179,6 @@ pub fn economy() -> Economy {
         age: Age::Dark,
         researched: Vec::new(),
         research_discounts: Vec::new(),
-        recent_deliveries: [10_000; 4],
         spies: Default::default(),
         wood_price: 100,
         food_price: 100,
@@ -204,7 +203,8 @@ pub fn order_result(sequence: u64, result: CommandResult) -> Event {
     Event::OrderResult { sequence, result }
 }
 
-/// The fake world's stand-ins for `world.land_route` and friends.
+/// The Python tests replace `world.land_route` and friends with a lambda; the
+/// fake world takes the same replacements as closures.
 pub type RouteFn = Box<dyn Fn(Tile, Tile) -> Option<Vec<Tile>>>;
 pub type FrontierFn = Box<dyn Fn(Tile, Tile) -> Option<Tile>>;
 pub type BridgeSiteFn = Box<dyn Fn(Tile, Tile) -> Option<(Tile, Tile)>>;
