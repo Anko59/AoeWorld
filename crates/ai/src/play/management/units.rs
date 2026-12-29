@@ -107,25 +107,25 @@ impl ManagementManager {
             .filter(|b| b.kind == BuildingKind::Castle)
             // Managers on their way. A soldier in training is none.
             .flat_map(|b| &b.queued_units)
-            .filter(|&&kind| matches!(kind, UnitKind::Vassal | UnitKind::General))
+            .filter(|&&kind| matches!(kind, UnitKind::Vassal | UnitKind::Captain))
             .count();
         let frontier_castles = ctx
             .buildings
             .iter()
             .filter(|b| b.kind == BuildingKind::Castle && b.complete && threatened(ctx, b.center()))
             .count();
-        let generals = ctx
+        let captains = ctx
             .units
             .iter()
-            .filter(|u| u.kind == UnitKind::General)
+            .filter(|u| u.kind == UnitKind::Captain)
             .count();
         let castles = ctx.count(BuildingKind::Castle, true);
         if cfg.vassals > 0 && vassals + queued < frontier_castles {
             self.train(ctx, BuildingKind::Castle, UnitKind::Vassal, |ctx, b| {
                 threatened(ctx, b.center()) && !garrisoned(b, UnitKind::Vassal)
             })?;
-        } else if cfg.generals > 0 && generals + queued < (cfg.generals as usize).max(castles) {
-            self.train(ctx, BuildingKind::Castle, UnitKind::General, |_, _| true)?;
+        } else if cfg.captains > 0 && captains + queued < (cfg.captains as usize).max(castles) {
+            self.train(ctx, BuildingKind::Castle, UnitKind::Captain, |_, _| true)?;
         }
         Ok(())
     }

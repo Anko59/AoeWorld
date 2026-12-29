@@ -29,7 +29,7 @@ pub fn unit(id: u32, tile: Tile) -> Unit {
         managed_by: None,
         commanded_by: None,
         army_size: None,
-        general_state: None,
+        captain_state: None,
         idle: true,
         alive: true,
         military: false,

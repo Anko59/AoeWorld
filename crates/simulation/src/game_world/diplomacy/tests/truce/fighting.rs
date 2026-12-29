@@ -183,23 +183,33 @@ fn an_unwatched_battle_stops_before_its_next_round() {
 }
 
 #[test]
-fn a_generals_order_ends_for_the_whole_army_without_dismissing_it() {
+fn a_captains_order_ends_for_the_whole_army_without_dismissing_it() {
     let mut w = world();
     w.set_fog_disabled(true);
     let soldier = w.spawn_militia(FIRST, at(101, 100)).unwrap();
-    let general = w
-        .spawn_kind(FIRST, UnitKind::General, at(100, 100))
+    let captain = w
+        .spawn_kind(FIRST, UnitKind::Captain, at(100, 100))
         .unwrap();
     let enemy = w
         .spawn_kind(SECOND, UnitKind::Knight, at(106, 100))
         .unwrap();
-    assert_eq!(w.general_controller(soldier), Some(general));
-    w.issue_player_attack(FIRST, &[general], enemy).unwrap();
-    w.advance();
-    for id in [soldier, general] {
+    assert_eq!(w.captain_controller(soldier), Some(captain));
+    w.issue_player_attack(FIRST, &[captain], enemy).unwrap();
+    // A Captain now sends a formation to clear the place. Sign only
+    // when the Captain and his soldier are both engaged.
+    for _ in 0..120 {
+        w.advance();
+        if [soldier, captain]
+            .iter()
+            .all(|&id| w.unit(id).unwrap().attack_target == Some(enemy))
+        {
+            break;
+        }
+    }
+    for id in [soldier, captain] {
         assert_eq!(w.unit(id).unwrap().attack_target, Some(enemy));
     }
     sign(&mut w);
-    check_peace(&mut w, &[general, soldier, enemy]);
-    assert_eq!(w.general_controller(soldier), Some(general));
+    check_peace(&mut w, &[captain, soldier, enemy]);
+    assert_eq!(w.captain_controller(soldier), Some(captain));
 }

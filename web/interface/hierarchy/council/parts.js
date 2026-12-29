@@ -7,8 +7,8 @@ import { ownTitle } from '../civ-titles.js';
 export const TRACKS = {
   Chancellor: { role: 'Chancellor', work: 'the economy and building works',
     ranks: [['Governor', 'Town Center or Castle'], ['Steward', 'Town Center'], ['Vassal', 'Castle']] },
-  Marshal: { role: 'Marshal', work: 'the army', ranks: [['General', 'Castle']] },
-  Admiral: { role: 'Admiral', work: 'the navy', ranks: [['Captain', null]] },
+  Marshal: { role: 'Marshal', work: 'the army', ranks: [['Captain', 'Castle']] },
+  HighAdmiral: { role: 'High Admiral', work: 'the navy', ranks: [['Admiral', null]] },
   Spymaster: { role: 'Spymaster', work: 'scouting', ranks: [['Ranger', 'Stable']] },
   HighChaplain: { role: 'High Chaplain', work: 'the monks', ranks: [['Abbot', 'Monastery']] },
   MasterOfCoin: { role: 'Master of Coin', work: 'trade', ranks: [['Merchant', null]] },

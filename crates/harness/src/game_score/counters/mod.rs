@@ -1,5 +1,5 @@
 //! The observer of a run: after every tick it reads the structures the engine
-//! overwrites at the next tick (combat, the Steward's and the General's work,
+//! overwrites at the next tick (combat, the Steward's and the Captain's work,
 //! the deliveries window) and watches every unit's movement order; at sampled
 //! ticks it takes the census and the cumulative counters. It only reads, so a
 //! run's play is the same with or without it. The windows are summed from what
@@ -13,7 +13,7 @@ mod sample;
 mod tests;
 mod turns;
 
-pub(super) use row::{Delay, Events, GeneralTotals, OrderCounts, StewardTotals, TickRow};
+pub(super) use row::{CaptainTotals, Delay, Events, OrderCounts, StewardTotals, TickRow};
 pub(super) use sample::{ISSUERS, IssuerTotals, RouteTotals, Sample};
 pub(super) use turns::TurnBacks;
 
@@ -156,7 +156,7 @@ impl Recorder {
         row.first_blows = u64::from(combat.first_hits);
         row.first_blow_wait_ticks = combat.first_hit_wait_ticks;
         row.steward = world.steward_work().into();
-        row.general = world.general_work().into();
+        row.captain = world.captain_work().into();
         let scouts = world.scout_work();
         row.scouts = [scouts.searching, scouts.regions, scouts.longest];
         let mut recent = [0_u64; 4];

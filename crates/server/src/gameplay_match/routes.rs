@@ -226,7 +226,7 @@ async fn scheduler(
         "reassignment_seconds": 10,
         "sources": world.order_redundancy_sources(),
         "route_failures_by_issuer": world.order_route_failures().into_iter().collect::<BTreeMap<_, _>>(),
-        "issuers": (["player", "python_ai", "auto_scout", "steward", "vassal", "general", "rally_automation", "rust_ai"]
+        "issuers": (["player", "python_ai", "auto_scout", "steward", "vassal", "captain", "rally_automation", "rust_ai"]
             .into_iter().zip(world.order_demand()).collect::<BTreeMap<_, _>>())
     });
     answer["queue"] = queue_json(&world.route_queue_breakdown(), &humans);

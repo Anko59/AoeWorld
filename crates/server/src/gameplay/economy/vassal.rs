@@ -86,7 +86,7 @@ fn wire_abbot(a: aoe_simulation::AbbotStatus) -> aoe_protocol::AbbotStatus {
         carrying: a.carrying,
         held_by_king: a.held_by_king,
         intent: a.goal.map(|goal| match goal {
-            G::General(general) => I::AttachGeneral(general),
+            G::Captain(captain) => I::AttachCaptain(captain),
             G::Town(at) => I::AttachTown(at),
             G::Relics => I::CollectRelics,
         }),

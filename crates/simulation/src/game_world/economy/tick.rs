@@ -113,7 +113,7 @@ impl GameWorld {
             && self.economy.ejections.is_empty()
             && self.economy.buildings.is_empty()
             && self.wildlife.is_idle()
-            && self.economy.generals.armies.is_empty()
+            && self.economy.captains.armies.is_empty()
         {
             self.refill_route_budgets();
             if !changed.is_empty() {
@@ -151,8 +151,8 @@ impl GameWorld {
 
     /// The offices' turn, each under a timer of its own (`STEWARD_SPANS`).
     fn advance_managers(&mut self, changed: &mut Vec<EntityId>) {
-        use crate::OrderIssuer::{General, Steward, Vassal};
-        let span = self.steward_span("generals_look");
+        use crate::OrderIssuer::{Captain, Steward, Vassal};
+        let span = self.steward_span("captains_look");
         let army_turns = self.prepare_army_turns();
         drop(span);
         let span = self.steward_span("office_safety");
@@ -168,8 +168,8 @@ impl GameWorld {
         let span = self.steward_span("stewards");
         self.with_order_issuer(Steward, |w| w.advance_stewards(changed));
         drop(span);
-        let span = self.steward_span("generals_act");
-        self.with_order_issuer(General, |w| w.apply_army_turns(changed, army_turns));
+        let span = self.steward_span("captains_act");
+        self.with_order_issuer(Captain, |w| w.apply_army_turns(changed, army_turns));
         drop(span);
         let _span = self.steward_span("other_offices");
         self.with_order_issuer(Steward, |w| w.advance_main_roads(changed));

@@ -6,7 +6,7 @@ import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { portrait } from './portrait.js';
 import { palaceScreen } from './palace.js';
 
-export const SEATS = ['Chancellor', 'Marshal', 'Admiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
+export const SEATS = ['Chancellor', 'Marshal', 'HighAdmiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
 
 // `seated`: unit codes inside the Palace. `queue`: its production queue, head first.
 export function seatStates(seated, queue, waiting = false) {

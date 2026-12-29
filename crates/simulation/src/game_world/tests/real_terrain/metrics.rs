@@ -92,7 +92,7 @@ fn distance(a: WorldPosition, b: WorldPosition) -> i64 {
     (i64::from(a.x - b.x).pow(2) + i64::from(a.y - b.y).pow(2)).isqrt()
 }
 
-/// Starts before command issue. Unknown General slots remain pending units;
+/// Starts before command issue. Unknown Captain slots remain pending units;
 /// admission and its cadence cannot disappear from the observations.
 pub(super) struct Tracker {
     pub starts: Vec<(EntityId, WorldPosition)>,

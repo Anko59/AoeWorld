@@ -16,7 +16,7 @@ impl GameWorld {
         if unit.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if matches!(unit.kind, UnitKind::Villager | UnitKind::General)
+        if matches!(unit.kind, UnitKind::Villager | UnitKind::Captain)
             || !self.armed(unit.player, unit.kind)
         {
             return Err(EconomyError::WrongUnitKind);
@@ -44,7 +44,7 @@ impl GameWorld {
         at: WorldPosition,
     ) -> bool {
         let patrol = self.combat.patrols.remove(&id);
-        let moving = if self.economy.generals.armies.contains_key(&id)
+        let moving = if self.economy.captains.armies.contains_key(&id)
             && let Some(unit) = self.unit(id)
             && self
                 .direct_blocker(unit.player, unit.position, at)

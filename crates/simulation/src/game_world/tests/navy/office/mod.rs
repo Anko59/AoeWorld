@@ -39,8 +39,8 @@ fn a_dock_admiral_sends_a_warship_on_patrol_and_fishing_stays_with_the_economy()
         },
     ));
     advance(&mut world, 400);
-    let captain = world.office_held_by(OfficeRank::Captain, galley).unwrap();
-    let commodore = world.office(captain.parent.unwrap()).unwrap();
+    let skipper = world.office_held_by(OfficeRank::Skipper, galley).unwrap();
+    let commodore = world.office(skipper.parent.unwrap()).unwrap();
     assert_eq!(commodore.id.rank, OfficeRank::Commodore);
     assert_eq!(commodore.parent, Some(admiral));
     assert_eq!(
@@ -54,41 +54,41 @@ fn a_dock_admiral_sends_a_warship_on_patrol_and_fishing_stays_with_the_economy()
         1
     );
     assert_ne!(world.unit(galley).unwrap().position, at(start));
-    assert!(world.office_held_by(OfficeRank::Captain, boat).is_none());
+    assert!(world.office_held_by(OfficeRank::Skipper, boat).is_none());
     let manual = at(TileCoord::new(water.x + 3, water.y + 16));
     world.with_order_issuer(crate::OrderIssuer::Player, |world| {
         world.issue_move(galley, manual).unwrap();
     });
     advance(&mut world, 400);
-    assert!(world.office_held_by(OfficeRank::Captain, galley).is_none());
+    assert!(world.office_held_by(OfficeRank::Skipper, galley).is_none());
     assert_eq!(world.unit(galley).unwrap().position, manual);
 }
 
 #[test]
-fn a_ferry_lands_the_general_and_soldier_with_the_same_army_intent() {
+fn a_ferry_lands_the_captain_and_soldier_with_the_same_army_intent() {
     let mut world = super::crossing::river();
     let (west, west_water, _, east) = super::crossing::banks(&world);
     let harbor = dock(&mut world, TileCoord::new(west_water.x, west_water.y + 5));
     let transport = ship(&mut world, UnitKind::TransportShip, west_water, 0);
     let soldier = world.spawn_militia(PlayerId(0), at(west)).unwrap();
     let front = TileCoord::new(west.x - 3, west.y + 2);
-    let general = world
-        .spawn_kind(PlayerId(0), UnitKind::General, at(front))
+    let captain = world
+        .spawn_kind(PlayerId(0), UnitKind::Captain, at(front))
         .unwrap();
     advance(&mut world, 60);
-    assert_eq!(world.general_controller(soldier), Some(general));
+    assert_eq!(world.captain_controller(soldier), Some(captain));
     let march = TileCoord::new(east.x + 12, east.y);
     world
         .issue_player_formation_move(
             PlayerId(0),
-            &[general],
+            &[captain],
             aoe_core::Formation::Line,
             at(march),
             false,
             false,
         )
         .unwrap();
-    let army = world.office_held_by(OfficeRank::General, general).unwrap();
+    let army = world.office_held_by(OfficeRank::Captain, captain).unwrap();
     let army_office = army.id;
     let before = army.intent(world.tick().0).unwrap().goal;
     let admiral = world
@@ -129,7 +129,7 @@ fn a_ferry_lands_the_general_and_soldier_with_the_same_army_intent() {
     let mut crossed = false;
     for _ in 0..1_400 {
         world.advance();
-        if [general, soldier].into_iter().all(|id| {
+        if [captain, soldier].into_iter().all(|id| {
             world
                 .unit(id)
                 .is_some_and(|unit| unit.hp > 0 && unit.position.tile_floor().x >= east.x)
@@ -141,7 +141,7 @@ fn a_ferry_lands_the_general_and_soldier_with_the_same_army_intent() {
     }
     assert!(crossed, "the assigned army reached the far bank");
     world.advance();
-    assert_eq!(world.general_controller(soldier), Some(general));
+    assert_eq!(world.captain_controller(soldier), Some(captain));
     assert_eq!(
         world
             .office(army_office)
@@ -158,7 +158,7 @@ fn a_ferry_lands_the_general_and_soldier_with_the_same_army_intent() {
 }
 
 #[test]
-fn a_damaged_captain_pays_for_dock_repairs_and_resumes_patrol() {
+fn a_damaged_skipper_pays_for_dock_repairs_and_resumes_patrol() {
     let mut world = coast();
     world
         .place_town_center(PlayerId(0), TileCoord::new(10, 10))

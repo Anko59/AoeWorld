@@ -10,7 +10,7 @@ A missing stage, map, clearance class or instruction profile is an error.
 
 ## What plays
 
-Today is the shipped General, before the exchangeable Captain is available.
+Today is the shipped Captain, before the exchangeable Captain is available.
 Still issues no orders and never attacks. Nearest takes the common march order,
 then each second attacks the closest visible opponent per unit, resuming the
 march without a target. Both controls keep the same officer without command.
@@ -18,7 +18,7 @@ This tests the yardstick. Neither is a proposed player.
 
 Draw non-overlapping 48 × 24 rectangles within 128 tiles per axis of public
 soldiers. Shuffle that game's priced land fighters without siege and mirror
-the first eight, plus one General. Use the original ground before harvesting,
+the first eight, plus one Captain. Use the original ground before harvesting,
 without buildings, technology bonuses, training or AI economies. These are
 staged encounters, not reconstructions of the original orders.
 
@@ -70,7 +70,7 @@ seconds zero and sixteen plus the seconds of the ambush, diversion and reissue
 where applicable. Include orders and simulation but exclude grading.
 Divide totals by living non-officer soldier-ticks across both armies. Game total
 includes controllers and library work. Routes combines search and serving.
-Mind uses own instructions in General command files (including execution),
+Mind uses own instructions in Captain command files (including execution),
 the controls and the future Captain mind directory, with game-score's inline
 attribution. This is a joint cost against the named opponent, not a per-seat
 counter. Compare against the same opponent. Samples can miss later battles.

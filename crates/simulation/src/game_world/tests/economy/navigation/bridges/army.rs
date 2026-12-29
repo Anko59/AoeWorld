@@ -1,4 +1,4 @@
-//! An army with Engineers crosses rivers on one order of its General (#1642).
+//! An army with Engineers crosses rivers on one order of its Captain (#1642).
 use super::*;
 use aoe_core::Crossing;
 
@@ -8,7 +8,7 @@ fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
-/// Six Militia and their General west of the water, and `engineers` beside them.
+/// Six Militia and their Captain west of the water, and `engineers` beside them.
 fn army(mut world: GameWorld, engineers: usize) -> (GameWorld, EntityId, Vec<EntityId>) {
     world.place_town_center(ME, TileCoord::new(6, 10)).unwrap();
     let player = world.economy.players.get_mut(&ME).unwrap();
@@ -33,19 +33,19 @@ fn army(mut world: GameWorld, engineers: usize) -> (GameWorld, EntityId, Vec<Ent
             .spawn_kind(ME, UnitKind::Engineer, at(18, 16 + n as i32))
             .unwrap();
     }
-    let general = world.spawn_kind(ME, UnitKind::General, at(18, 14)).unwrap();
+    let captain = world.spawn_kind(ME, UnitKind::Captain, at(18, 14)).unwrap();
     world.prepare_navigation(&|| false).unwrap();
-    (world, general, soldiers)
+    (world, captain, soldiers)
 }
 
-fn march(world: &mut GameWorld, general: EntityId, to: WorldPosition) {
+fn march(world: &mut GameWorld, captain: EntityId, to: WorldPosition) {
     world
-        .issue_player_formation_move(ME, &[general], aoe_core::Formation::Line, to, false, false)
+        .issue_player_formation_move(ME, &[captain], aoe_core::Formation::Line, to, false, false)
         .unwrap();
 }
 
-fn crossing(world: &GameWorld, general: EntityId) -> Option<Crossing> {
-    world.general_status(general).unwrap().crossing
+fn crossing(world: &GameWorld, captain: EntityId) -> Option<Crossing> {
+    world.captain_status(captain).unwrap().crossing
 }
 
 fn across(world: &GameWorld, ids: &[EntityId], x: i32) -> usize {
@@ -74,18 +74,18 @@ fn until(world: &mut GameWorld, seconds: usize, done: impl Fn(&GameWorld) -> boo
 
 #[test]
 fn one_order_takes_an_army_with_an_engineer_over_the_river() {
-    let (mut world, general, soldiers) = army(river_width(true, 30..34), 1);
-    march(&mut world, general, at(48, 20));
+    let (mut world, captain, soldiers) = army(river_width(true, 30..34), 1);
+    march(&mut world, captain, at(48, 20));
     assert!(
-        until(&mut world, 60, |w| crossing(w, general)
+        until(&mut world, 60, |w| crossing(w, captain)
             == Some(Crossing::Laying)),
         "the Engineer starts a bridge: {:?}",
-        world.general_status(general)
+        world.captain_status(captain)
     );
     assert!(
         until(&mut world, 180, |w| across(w, &soldiers, 40) == 6),
         "every soldier crosses: {:?}",
-        world.general_status(general)
+        world.captain_status(captain)
     );
     assert_eq!(bridges(&world), 1);
     assert!(
@@ -94,48 +94,48 @@ fn one_order_takes_an_army_with_an_engineer_over_the_river() {
             .any(|b| b.bridge_span.is_some_and(|s| s.wooden))
     );
     assert_eq!(world.counters()["army_bridges"], 1);
-    assert_eq!(crossing(&world, general), None);
+    assert_eq!(crossing(&world, captain), None);
 }
 
 #[test]
 fn two_rivers_take_two_bridges_and_still_one_order() {
     let world = rivers_sized(true, &[28..31, 38..41], 100, None, 3_840);
-    let (mut world, general, soldiers) = army(world, 2);
-    march(&mut world, general, at(52, 20));
+    let (mut world, captain, soldiers) = army(world, 2);
+    march(&mut world, captain, at(52, 20));
     assert!(
         until(&mut world, 400, |w| across(w, &soldiers, 44) == 6),
         "every soldier crosses: {:?}",
-        world.general_status(general)
+        world.captain_status(captain)
     );
     assert_eq!(bridges(&world), 2);
 }
 
 #[test]
-fn a_general_says_why_his_army_stops_at_the_river() {
-    let (mut world, general, soldiers) = army(river_width(true, 30..34), 0);
-    march(&mut world, general, at(48, 20));
-    assert!(until(&mut world, 90, |w| crossing(w, general)
+fn a_captain_says_why_his_army_stops_at_the_river() {
+    let (mut world, captain, soldiers) = army(river_width(true, 30..34), 0);
+    march(&mut world, captain, at(48, 20));
+    assert!(until(&mut world, 90, |w| crossing(w, captain)
         == Some(Crossing::NoEngineer)));
     assert_eq!(bridges(&world), 0);
     assert_eq!(across(&world, &soldiers, 30), 0);
 
-    let (mut world, general, soldiers) = army(river_width(true, 30..34), 1);
+    let (mut world, captain, soldiers) = army(river_width(true, 30..34), 1);
     world.economy.players.get_mut(&ME).unwrap().stockpile.stone = 0;
-    march(&mut world, general, at(48, 20));
-    assert!(until(&mut world, 90, |w| crossing(w, general)
+    march(&mut world, captain, at(48, 20));
+    assert!(until(&mut world, 90, |w| crossing(w, captain)
         == Some(Crossing::NoMaterials)));
     world.economy.players.get_mut(&ME).unwrap().stockpile.stone = 500;
     assert!(
         until(&mut world, 180, |w| across(w, &soldiers, 40) == 6),
         "the army goes on once the stone is there: {:?}",
-        world.general_status(general)
+        world.captain_status(captain)
     );
 }
 
 #[test]
 fn a_bridge_left_half_built_is_finished_not_begun_anew() {
-    let (mut world, general, soldiers) = army(river_width(true, 30..34), 1);
-    march(&mut world, general, at(48, 20));
+    let (mut world, captain, soldiers) = army(river_width(true, 30..34), 1);
+    march(&mut world, captain, at(48, 20));
     assert!(until(&mut world, 60, |w| w
         .buildings()
         .any(|b| b.kind == BuildingKind::Bridge)));
@@ -150,7 +150,7 @@ fn a_bridge_left_half_built_is_finished_not_begun_anew() {
     assert!(
         until(&mut world, 240, |w| across(w, &soldiers, 40) == 6),
         "{:?}",
-        world.general_status(general)
+        world.captain_status(captain)
     );
     let begun = world.buildings().filter(|b| b.kind == BuildingKind::Bridge);
     assert_eq!(begun.count(), 1);
@@ -158,26 +158,26 @@ fn a_bridge_left_half_built_is_finished_not_begun_anew() {
 
 #[test]
 fn enemies_at_the_bank_keep_the_engineers_back() {
-    let (mut world, general, _) = army(river_width(true, 30..34), 1);
+    let (mut world, captain, _) = army(river_width(true, 30..34), 1);
     for y in [16, 20, 24] {
         world
             .spawn_kind(PlayerId(1), UnitKind::Militia, at(36, y))
             .unwrap();
     }
     world.set_fog_disabled(true);
-    march(&mut world, general, at(48, 20));
+    march(&mut world, captain, at(48, 20));
     assert!(
-        until(&mut world, 90, |w| crossing(w, general)
+        until(&mut world, 90, |w| crossing(w, captain)
             == Some(Crossing::Enemies)),
         "{:?}",
-        world.general_status(general)
+        world.captain_status(captain)
     );
     assert_eq!(bridges(&world), 0);
 }
 
 #[test]
-fn engineers_join_a_general_on_the_march_and_ten_are_enough() {
-    let (mut world, general, _) = army(river_width(true, 30..34), 0);
+fn only_one_idle_engineer_joins_each_captain_on_the_march() {
+    let (mut world, captain, _) = army(river_width(true, 30..34), 0);
     let crew: Vec<_> = (0..12)
         .map(|n| {
             world
@@ -187,60 +187,69 @@ fn engineers_join_a_general_on_the_march_and_ten_are_enough() {
         .collect();
     let led = |w: &GameWorld| {
         crew.iter()
-            .filter(|&&id| w.general_controller(id) == Some(general))
+            .filter(|&&id| w.captain_controller(id) == Some(captain))
             .count()
     };
     // One its owner sent somewhere keeps to himself until ordered together.
     world.issue_move(crew[0], at(13, 26)).unwrap();
-    world.general_player_order(ME, &[crew[0]], None);
+    world.captain_player_order(ME, &[crew[0]], None);
     advance(&mut world, 20 * 20);
     assert_eq!(led(&world), 0);
-    march(&mut world, general, at(24, 20));
-    assert_eq!(led(&world), 10);
-    assert_eq!(world.general_controller(crew[0]), None);
-    let squads = world.general_status(general).unwrap().squads;
-    let engineers: Vec<_> = squads
+    march(&mut world, captain, at(24, 20));
+    assert_eq!(led(&world), 1);
+    assert_eq!(world.captain_controller(crew[0]), None);
+    let companies = world.captain_status(captain).unwrap().companies;
+    let engineers: Vec<_> = companies
         .iter()
         .flatten()
-        .filter(|s| s.kind == crate::SquadKind::Engineers)
+        .filter(|s| s.kind == crate::CompanyKind::Engineers)
         .map(|s| s.size)
         .collect();
-    assert_eq!(engineers, [10]);
+    assert_eq!(engineers, [1]);
+    let second = world.spawn_kind(ME, UnitKind::Captain, at(14, 14)).unwrap();
     assert_eq!(
-        world.general_status(general).unwrap().counts,
+        crew.iter()
+            .filter(|&&id| world.captain_controller(id) == Some(second))
+            .count(),
+        1
+    );
+    assert_eq!(led(&world), 1);
+    assert_eq!(world.captain_controller(crew[0]), None);
+    assert_eq!(
+        world.captain_status(captain).unwrap().counts,
         [6, 0, 0, 0, 0],
         "they fill no fighting role"
     );
 
-    let (mut world, general, _) = army(river_width(true, 30..34), 0);
+    let (mut world, captain, _) = army(river_width(true, 30..34), 0);
     let lone = world
         .spawn_kind(ME, UnitKind::Engineer, at(14, 20))
         .unwrap();
     world.issue_move(lone, at(13, 26)).unwrap();
-    world.general_player_order(ME, &[lone], None);
+    world.captain_player_order(ME, &[lone], None);
     world
         .issue_player_formation_move(
             ME,
-            &[lone, general],
+            &[lone, captain],
             aoe_core::Formation::Line,
             at(24, 20),
             false,
             false,
         )
         .unwrap();
-    assert_eq!(world.general_controller(lone), Some(general));
+    assert_eq!(world.captain_controller(lone), Some(captain));
 }
 
 #[test]
 fn a_saved_army_still_waits_for_its_bridge() {
-    let (mut world, general, soldiers) = army(river_width(true, 30..34), 1);
+    let (mut world, captain, soldiers) = army(river_width(true, 30..34), 1);
     world.economy.players.get_mut(&ME).unwrap().stockpile.stone = 0;
-    march(&mut world, general, at(48, 20));
-    assert!(until(&mut world, 90, |w| crossing(w, general)
+    march(&mut world, captain, at(48, 20));
+    assert!(until(&mut world, 90, |w| crossing(w, captain)
         == Some(Crossing::NoMaterials)));
     let (mut restored, _) =
         crate::game_world::tests::snapshot_roundtrip::roundtrip(&world, river_width(true, 30..34));
-    assert_eq!(crossing(&restored, general), Some(Crossing::NoMaterials));
+    assert_eq!(crossing(&restored, captain), Some(Crossing::NoMaterials));
     restored
         .economy
         .players
@@ -251,7 +260,7 @@ fn a_saved_army_still_waits_for_its_bridge() {
     assert!(
         until(&mut restored, 240, |w| across(w, &soldiers, 40) == 6),
         "{:?}",
-        restored.general_status(general)
+        restored.captain_status(captain)
     );
 }
 
@@ -265,16 +274,16 @@ fn engineers(world: &GameWorld) -> Vec<EntityId> {
 
 #[test]
 fn a_new_order_ends_the_wait_for_the_bridge_of_the_old_one() {
-    let (mut world, general, _) = army(river_width(true, 30..34), 1);
-    march(&mut world, general, at(48, 20));
-    assert!(until(&mut world, 60, |w| crossing(w, general)
+    let (mut world, captain, _) = army(river_width(true, 30..34), 1);
+    march(&mut world, captain, at(48, 20));
+    assert!(until(&mut world, 60, |w| crossing(w, captain)
         == Some(Crossing::Laying)));
-    let here = world.unit(general).unwrap().position.tile_floor();
-    march(&mut world, general, at(here.x - 1, here.y));
+    let here = world.unit(captain).unwrap().position.tile_floor();
+    march(&mut world, captain, at(here.x - 1, here.y));
     world
         .issue_player_formation_move(
             ME,
-            &[general],
+            &[captain],
             aoe_core::Formation::Line,
             at(here.x - 2, here.y + 2),
             true,
@@ -291,19 +300,22 @@ fn a_new_order_ends_the_wait_for_the_bridge_of_the_old_one() {
         advance(&mut world, 10);
         world.wake_construction(site);
         world.economy.buildings.get_mut(&site).unwrap().work_done = 0;
-        assert_ne!(crossing(&world, general), Some(Crossing::Laying));
+        assert_ne!(crossing(&world, captain), Some(Crossing::Laying));
     }
     assert_eq!(bridges(&world), 0);
     assert_eq!(
-        world.economy.generals.armies[&general].owner_march, None,
+        world.economy.captains.armies[&captain].owner_march, None,
         "both legs are walked"
     );
 }
 
 #[test]
 fn an_engineer_at_work_elsewhere_keeps_his_job_and_the_other_bridges() {
-    let (mut world, general, soldiers) = army(river_width(true, 30..34), 2);
-    let busy = engineers(&world)[0];
+    let (mut world, captain, soldiers) = army(river_width(true, 30..34), 2);
+    let busy = engineers(&world)
+        .into_iter()
+        .find(|&id| world.captain_of(id).is_none())
+        .unwrap();
     let castle = world
         .issue_build(
             ME,
@@ -313,14 +325,14 @@ fn an_engineer_at_work_elsewhere_keeps_his_job_and_the_other_bridges() {
             false,
         )
         .unwrap();
-    march(&mut world, general, at(48, 20));
-    assert!(until(&mut world, 60, |w| crossing(w, general)
+    march(&mut world, captain, at(48, 20));
+    assert!(until(&mut world, 60, |w| crossing(w, captain)
         == Some(Crossing::Laying)));
     assert_eq!(world.economy.builders[&busy].building, castle);
     assert!(until(&mut world, 180, |w| across(w, &soldiers, 40) == 6));
 
     // Alone and busy he is not free for the river.
-    let (mut world, general, _) = army(river_width(true, 30..34), 1);
+    let (mut world, captain, _) = army(river_width(true, 30..34), 1);
     let busy = engineers(&world)[0];
     let castle = world
         .issue_build(
@@ -331,63 +343,63 @@ fn an_engineer_at_work_elsewhere_keeps_his_job_and_the_other_bridges() {
             false,
         )
         .unwrap();
-    march(&mut world, general, at(48, 20));
-    assert!(until(&mut world, 90, |w| crossing(w, general)
+    march(&mut world, captain, at(48, 20));
+    assert!(until(&mut world, 90, |w| crossing(w, captain)
         == Some(Crossing::NoEngineer)));
     assert_eq!(world.economy.builders[&busy].building, castle);
 }
 
 #[test]
-fn an_army_of_ten_squads_still_takes_its_engineers() {
-    let (mut world, general, _) = army(river_width(true, 30..34), 0);
-    // Six Militia are one squad; nine of five fill the ten.
+fn an_army_of_ten_companies_still_takes_one_engineer() {
+    let (mut world, captain, _) = army(river_width(true, 30..34), 0);
+    // Six Militia are one company; nine of five fill the ten.
     for n in 0..45 {
         let ram = world
             .spawn_kind(ME, UnitKind::BatteringRam, at(14 + n % 9, 23 + n / 9))
             .unwrap();
         let ram = world.unit(ram).unwrap();
-        world.claim_general_unit(general, ram);
+        world.claim_captain_unit(captain, ram);
     }
     let sizes = |w: &GameWorld, kind| -> Vec<_> {
-        let squads = w.general_status(general).unwrap().squads;
-        let of_kind = squads.iter().flatten().filter(|s| s.kind == kind);
+        let companies = w.captain_status(captain).unwrap().companies;
+        let of_kind = companies.iter().flatten().filter(|s| s.kind == kind);
         of_kind.map(|s| s.size).collect()
     };
-    assert_eq!(sizes(&world, crate::SquadKind::Siege), [5; 9]);
+    assert_eq!(sizes(&world, crate::CompanyKind::Siege), [5; 9]);
     for n in 0..2 {
         world
             .spawn_kind(ME, UnitKind::Engineer, at(18 + n, 13))
             .unwrap();
     }
-    march(&mut world, general, at(24, 20));
-    assert_eq!(sizes(&world, crate::SquadKind::Engineers), [2]);
+    march(&mut world, captain, at(24, 20));
+    assert_eq!(sizes(&world, crate::CompanyKind::Engineers), [1]);
     let ram = world
         .spawn_kind(ME, UnitKind::BatteringRam, at(14, 30))
         .unwrap();
     let ram = world.unit(ram).unwrap();
-    world.claim_general_unit(general, ram);
-    assert_eq!(sizes(&world, crate::SquadKind::Siege), [5; 9]);
+    world.claim_captain_unit(captain, ram);
+    assert_eq!(sizes(&world, crate::CompanyKind::Siege), [5; 9]);
 }
 
 #[test]
-fn an_army_of_two_hundred_soldiers_takes_ten_engineers_on_top() {
-    let (mut world, general, _) = army(river_width(true, 30..34), 0);
+fn an_army_of_two_hundred_soldiers_takes_one_engineer_on_top() {
+    let (mut world, captain, _) = army(river_width(true, 30..34), 0);
     let mut claim = |kind, count: i32| {
         for n in 0..count {
             let id = world
                 .spawn_kind(ME, kind, at(12 + n % 17, 9 + n / 17))
                 .unwrap();
             let unit = world.unit(id).unwrap();
-            world.claim_general_unit(general, unit);
+            world.claim_captain_unit(captain, unit);
         }
-        world.economy.generals.armies[&general].members.len()
+        world.economy.captains.armies[&captain].members.len()
     };
     assert_eq!(claim(UnitKind::Militia, 201), 200);
-    assert_eq!(claim(UnitKind::Engineer, 11), 210);
-    // Stop and General only reach every one of them.
-    march(&mut world, general, at(24, 20));
-    world.stop_general(general);
-    let members = &world.economy.generals.armies[&general].members;
+    assert_eq!(claim(UnitKind::Engineer, 11), 201);
+    // Stop and Captain only reach every one of them.
+    march(&mut world, captain, at(24, 20));
+    world.stop_captain(captain);
+    let members = &world.economy.captains.armies[&captain].members;
     assert!(members.iter().all(|&id| world.movement_order(id).is_none()));
 }
 
@@ -395,7 +407,7 @@ fn an_army_of_two_hundred_soldiers_takes_ten_engineers_on_top() {
 fn only_armed_imported_units_guard_a_bank() {
     use crate::civilisation::{CivilisationRules, ImportedUnit};
     for (attack, expected) in [(0, Crossing::Laying), (6, Crossing::Enemies)] {
-        let (mut world, general, _) = army(river_width(true, 30..34), 1);
+        let (mut world, captain, _) = army(river_width(true, 30..34), 1);
         let kind = UnitKind::from_imported_land(0).unwrap();
         let mut combat = *crate::unit_combat(UnitKind::Archer);
         combat.kind = kind;
@@ -421,19 +433,19 @@ fn only_armed_imported_units_guard_a_bank() {
             world.spawn_kind(PlayerId(1), kind, at(36, y)).unwrap();
         }
         world.set_fog_disabled(true);
-        march(&mut world, general, at(48, 20));
+        march(&mut world, captain, at(48, 20));
         assert!(
-            until(&mut world, 90, |w| crossing(w, general).is_some()),
+            until(&mut world, 90, |w| crossing(w, captain).is_some()),
             "{:?}",
-            world.general_status(general)
+            world.captain_status(captain)
         );
-        assert_eq!(crossing(&world, general), Some(expected), "attack {attack}");
+        assert_eq!(crossing(&world, captain), Some(expected), "attack {attack}");
     }
 }
 
 #[test]
 fn a_tower_at_the_bank_keeps_the_engineers_back() {
-    let (mut world, general, _) = army(river_width(true, 30..34), 1);
+    let (mut world, captain, _) = army(river_width(true, 30..34), 1);
     for y in [14, 20, 26] {
         world
             .insert_building(
@@ -445,15 +457,36 @@ fn a_tower_at_the_bank_keeps_the_engineers_back() {
             .unwrap();
     }
     world.set_fog_disabled(true);
-    march(&mut world, general, at(48, 20));
+    march(&mut world, captain, at(48, 20));
     assert!(
-        until(&mut world, 90, |w| crossing(w, general)
+        until(&mut world, 90, |w| crossing(w, captain)
             == Some(Crossing::Enemies)),
         "{:?}",
-        world.general_status(general)
+        world.captain_status(captain)
     );
     assert_eq!(bridges(&world), 0);
 }
 
 #[path = "army/survey.rs"]
 mod survey;
+
+#[test]
+fn a_directly_ordered_engineer_finishes_first_even_if_selected_with_the_captain() {
+    let (mut world, captain, troops) = army(river_width(true, 30..34), 1);
+    let worker = engineers(&world)[0];
+    assert_eq!(world.captain_controller(worker), Some(captain));
+    let order = |w: &mut GameWorld, ids: &[EntityId], goal| {
+        w.issue_player_formation_move(ME, ids, aoe_core::Formation::Line, goal, false, false)
+            .unwrap();
+    };
+    order(&mut world, &[worker], at(13, 29));
+    order(&mut world, &[captain, worker], at(48, 20));
+    assert_eq!(world.captain_controller(worker), None);
+    assert!(until(&mut world, 60, |w| {
+        let tile = w.unit(worker).unwrap().position.tile_floor();
+        tile.x <= 14 && tile.y >= 28
+    }));
+    assert!(until(&mut world, 180, |w| across(w, &troops, 40) == 6));
+    assert_eq!(world.captain_controller(worker), Some(captain));
+    assert_eq!(bridges(&world), 1);
+}

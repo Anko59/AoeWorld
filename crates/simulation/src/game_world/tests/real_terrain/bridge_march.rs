@@ -1,7 +1,7 @@
 //! Single-lane bridge crossings: the straight Paris-like deck reached along
 //! a river strip, a 45-degree deck threaded through forest lanes, and a long
 //! march over a straight, an off-grid and a diagonal bridge between forest
-//! belts; for a General with 100 followers, a 40-unit mixed formation, two
+//! belts; for a Captain with 100 followers, a 40-unit mixed formation, two
 //! formations meeting head-on, and villagers meeting a Knight on the deck.
 //! Every unit reaches its exact slot, no unit stays still for more than 60
 //! ticks, and the last arrival is within 1.3 times the single-file ideal: the

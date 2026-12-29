@@ -6,7 +6,7 @@ impl GameWorld {
     /// In control trials the same officer fights as an ordinary unit without directing the army.
     #[cfg(feature = "bench-fixtures")]
     pub fn stage_without_command(&mut self, officer: EntityId) {
-        self.forget_general(officer);
+        self.forget_captain(officer);
     }
 
     /// Nightly fixture: fill missing seats at an AI frontier. Stage lists omit
@@ -201,8 +201,8 @@ impl GameWorld {
         if kind == UnitKind::Ranger {
             self.register_ranger(id, player);
         }
-        if kind == UnitKind::General {
-            self.register_general(id);
+        if kind == UnitKind::Captain {
+            self.register_captain(id);
         }
         if kind == UnitKind::Steward {
             self.register_steward(id, player, position);

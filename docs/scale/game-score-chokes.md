@@ -17,7 +17,7 @@ residency, prepared navigation, the clock rate; `HeadlessMatch::bare_world`), th
 put on the open ground around two anchors, and each army is sent across as one formation move,
 the order a player gives. Then the world is ticked and read, like any scenario.
 
-**No AI seat, on purpose.** With seats played by the Rust AI the General may redirect an army
+**No AI seat, on purpose.** With seats played by the Rust AI the Captain may redirect an army
 and the Steward may pull villagers into the neck, and the number would measure what the AI
 decided to do that day. The AI is what `natural` and `late` measure. A staged scenario with
 no AI is also simpler and exact: the only input is the layout, and the seed shuffles it.

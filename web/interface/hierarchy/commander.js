@@ -1,12 +1,12 @@
-// Soldiers of one General say whose army they are in (#2018). Rust sends
-// window.aoeCommander.update([general, soldiers, state]), or [] to hide.
+// Soldiers of one Captain say whose army they are in (#2018). Rust sends
+// window.aoeCommander.update([captain, soldiers, state]), or [] to hide.
 import { byId } from '/interface/menu/render.js';
 import { portraitArt } from '/interface/ui-art.js';
 import { goOrder } from './card.js';
 import { ownTitle } from './civ-titles.js';
 import { portrait } from './portrait.js';
 
-const STATES = ['idle', 'marching', 'fighting', 'retreating'];
+const STATES = ['idle', 'marching', 'fighting'];
 
 export function initCommander() {
   const host = Object.assign(document.createElement('button'), {
@@ -16,9 +16,9 @@ export function initCommander() {
   const title = document.createElement('b'), detail = document.createElement('small');
   words.append(title, detail);
   (byId('selection-text') ?? document.body).append(host);
-  let shown = '', general = null;
+  let shown = '', captain = null;
   host.addEventListener('click', () => {
-    if (general != null) window.aoeBuildings?.command?.(...goOrder({ unit: general }));
+    if (captain != null) window.aoeBuildings?.command?.(...goOrder({ unit: captain }));
   });
   window.aoeCommander = {
     update(values) {
@@ -26,15 +26,15 @@ export function initCommander() {
       if (key === shown) return;
       shown = key;
       host.hidden = !key;
-      if (!key) { general = null; return; }
+      if (!key) { captain = null; return; }
       const [id, soldiers, state] = values;
-      if (id !== general) {
-        host.replaceChildren(portrait({ role: 'General', image: portraitArt('General'), size: 34, badge: false }), words);
-        general = id;
+      if (id !== captain) {
+        host.replaceChildren(portrait({ role: 'Captain', image: portraitArt('Captain'), size: 34, badge: false }), words);
+        captain = id;
       }
-      title.textContent = `${ownTitle('General')}'s army`;
+      title.textContent = `${ownTitle('Captain')}'s army`;
       detail.textContent = `${soldiers} soldiers · ${STATES[state] ?? STATES[0]}`;
-      host.title = 'Select their General';
+      host.title = 'Select their Captain';
     },
   };
 }

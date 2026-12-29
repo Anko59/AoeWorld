@@ -56,8 +56,8 @@ impl SceneUnitKind {
                 | Self::BatteringRamDecay
                 | Self::KingDie
                 | Self::KingDecay
-                | Self::GeneralDie
-                | Self::GeneralDecay
+                | Self::CaptainDie
+                | Self::CaptainDecay
                 | Self::FishingShipDie
                 | Self::FishingShipDecay
                 | Self::GalleyDie

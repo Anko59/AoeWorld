@@ -339,13 +339,13 @@ fn projectile_atlas_uses_level_flight_frames_in_each_native_direction() {
 }
 
 #[wasm_bindgen_test]
-fn general_hero_groups_select_bounded_native_facings_and_refuse_partial_art() {
+fn captain_hero_groups_select_bounded_native_facings_and_refuse_partial_art() {
     let poses = [
-        Pose::GeneralStand,
-        Pose::GeneralWalk,
-        Pose::GeneralAttack,
-        Pose::GeneralDie,
-        Pose::GeneralDecay,
+        Pose::CaptainStand,
+        Pose::CaptainWalk,
+        Pose::CaptainAttack,
+        Pose::CaptainDie,
+        Pose::CaptainDecay,
     ];
     let mut value = manifest::fixture();
     let template = value["frames"][0].clone();
@@ -387,7 +387,7 @@ fn general_hero_groups_select_bounded_native_facings_and_refuse_partial_art() {
         assert_eq!(actual, expected);
     }
     let mut extra = value["frames"][0].clone();
-    extra["frame"] = SPRITES[Pose::GeneralStand as usize].frames().into();
+    extra["frame"] = SPRITES[Pose::CaptainStand as usize].frames().into();
     value["frames"].as_array_mut().unwrap().push(extra);
     let unsupported: Manifest = serde_json::from_value(value.clone()).unwrap();
     assert!(actors::select(&unsupported, &mut Vec::new(), &mut Vec::new()).is_err());

@@ -71,12 +71,13 @@ pub use wood::{WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_M
 mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
-mod general;
+mod captain;
+pub(crate) use captain::WaitingArmy;
 pub(crate) mod ranger;
 pub(crate) mod spies;
 mod steward;
 pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
-pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
+pub use captain::{CaptainState, CaptainStatus, CaptainWork, CompanyKind, CompanyStatus};
 pub use ranger::{RangerGoal, RangerOrder, RangerStatus};
 
 pub(crate) use steward::{ERRANDS, ORDER_REFUSALS};
@@ -418,15 +419,15 @@ impl super::GameWorld {
             .iter()
             .map(|(id, task)| (*id, task.kind, task.animal))
     }
-    /// Every unit a command report (General castle, army, controller or Steward
+    /// Every unit a command report (Captain castle, army, controller or Steward
     /// manager) may name, possibly repeated: only these and loaded transports'
     /// reports read more than the unit itself. One pass, not per-unit lookups.
     pub fn command_report_units(&self) -> impl Iterator<Item = EntityId> + '_ {
-        let generals = &self.economy.generals;
-        generals
+        let captains = &self.economy.captains;
+        captains
             .armies
             .keys()
-            .chain(generals.controlled.keys())
+            .chain(captains.controlled.keys())
             .chain(self.economy.stewards.controlled.keys())
             .copied()
     }

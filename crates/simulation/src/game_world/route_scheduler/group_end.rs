@@ -68,9 +68,9 @@ impl GameWorld {
             return;
         }
         // A proven failure stops the carrier as before; the group stays, and
-        // each member's own recovery (a detour to its slot, the General's
+        // each member's own recovery (a detour to its slot, the Captain's
         // next order) takes over. Dissolving the group here stranded
-        // General squads (recovery_recording_has_a_full_army...: 53 of 101).
+        // Captain companies (recovery_recording_has_a_full_army...: 53 of 101).
         self.wake_parked_formation(id);
         let target = self.units[index].order.map(|order| order.target_tile);
         self.route_metrics.attribution.group_carriers_stopped += 1;

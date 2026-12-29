@@ -1,5 +1,5 @@
 //! HUD-cadence summaries of the bounded, authorized client stream. Never a
-//! per-frame scan or a client-side reconstruction of General membership.
+//! per-frame scan or a client-side reconstruction of Captain membership.
 use super::super::{Client, village};
 use crate::strategic::ArmyKinds;
 use aoe_core::{EntityId, PlayerId};
@@ -145,11 +145,11 @@ pub(in super::super) fn army_record(
     report: Option<&ArmyKinds>,
     colour: u32,
 ) -> Option<[f64; 17]> {
-    if u.hp == 0 || u.kind != UnitKind::General {
+    if u.hp == 0 || u.kind != UnitKind::Captain {
         return None;
     }
     let owned = u.player == owner;
-    let g = u.general.filter(|_| owned);
+    let g = u.captain.filter(|_| owned);
     let p = u.position.as_tiles();
     let target = destination.filter(|_| owned).unwrap_or([f64::NAN; 2]);
     let mut v = [0.0; 17];
@@ -159,7 +159,7 @@ pub(in super::super) fn army_record(
         p[1],
         f64::from(u8::from(owned)),
         f64::from(u8::from(selected)),
-        g.map_or(-1.0, |g| f64::from(g.army_size)),
+        g.map_or(-1.0, |g| f64::from(g.soldiers())),
         g.map_or(0.0, |g| g.state as u8 as f64),
         if owned { u.stance as u8 as f64 } else { -1.0 },
         target[0],
@@ -167,7 +167,7 @@ pub(in super::super) fn army_record(
     ]);
     v[15] = g
         .and_then(|g| report?.complete_dominant(g.army_size))
-        .unwrap_or(UnitKind::General) as u16 as f64;
+        .unwrap_or(UnitKind::Captain) as u16 as f64;
     v[16] = f64::from(colour);
     if let Some(g) = g {
         for (out, n) in v[10..15].iter_mut().zip(g.counts) {
@@ -236,7 +236,7 @@ pub(in super::super) fn update(client: &Client) {
     let owner = village::mine(client);
     // Whose sight a watcher borrows: those units are never lost from view.
     let sight = client.watching.spectator.then(|| village::owner(client));
-    let mut generals = Vec::new();
+    let mut captains = Vec::new();
     let mut membership = BTreeMap::<EntityId, ArmyKinds>::new();
     let mut contacts = Vec::new();
     let mut workers = Vec::new();
@@ -285,8 +285,8 @@ pub(in super::super) fn update(client: &Client) {
         if u.hp == 0 {
             continue;
         }
-        if u.kind == UnitKind::General {
-            generals.push(u);
+        if u.kind == UnitKind::Captain {
+            captains.push(u);
         }
         if own
             && (u.kind == UnitKind::Governor
@@ -309,7 +309,7 @@ pub(in super::super) fn update(client: &Client) {
             ]);
         }
     }
-    let armies: Vec<_> = generals
+    let armies: Vec<_> = captains
         .into_iter()
         .filter_map(|u| {
             let [r, g, b] = village::diplomacy::map_colour(client, u.player, owner).map(u32::from);
@@ -423,7 +423,7 @@ pub(in super::super) fn update(client: &Client) {
         client
             .units
             .get(&q.entity_id)
-            .is_some_and(|u| u.kind == UnitKind::General && u.player == owner)
+            .is_some_and(|u| u.kind == UnitKind::Captain && u.player == owner)
     }) {
         if let Some(p) = q.destinations.first() {
             let p = p.as_tiles();

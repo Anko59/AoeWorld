@@ -1,4 +1,4 @@
-//! The scoreboard's cells: every pair with every army, with and without a General.
+//! The scoreboard's cells: every pair with every army, with and without a Captain.
 use super::run::{Army, Pair, march, setup};
 use super::*;
 
@@ -71,11 +71,11 @@ const PYRENEES: Pair = Pair {
     bridges: &[],
 };
 
-fn cell(pair: Pair, army: Army, general: bool) {
+fn cell(pair: Pair, army: Army, captain: bool) {
     if label().is_none() {
         return;
     }
-    let _ = march(pair, army, general, setup(pair));
+    let _ = march(pair, army, captain, setup(pair));
 }
 
 macro_rules! cells {
@@ -83,8 +83,8 @@ macro_rules! cells {
         $(#[test]
         fn $name() {
             for army in [Army::Paladins, Army::Champions, Army::Mixed, Army::Rams] {
-                for general in [false, true] {
-                    cell($pair, army, general);
+                for captain in [false, true] {
+                    cell($pair, army, captain);
                 }
             }
         })*

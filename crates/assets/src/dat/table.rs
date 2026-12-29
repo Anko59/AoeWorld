@@ -14,7 +14,7 @@ pub const DARK_AGE: &[(&str, i32)] = &[
     ("Archer", 4),
     ("Scout Cavalry", 448),
     ("King (Vassal and Steward)", 434),
-    ("Joan of Arc mounted (General)", 629),
+    ("Joan of Arc mounted (Captain)", 629),
     ("Town Center", 109),
     ("Town Center (Dark Age unit)", 618),
     ("House", 70),

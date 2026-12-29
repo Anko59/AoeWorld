@@ -11,7 +11,7 @@ impl GameWorld {
         &self,
         id: EntityId,
     ) -> Vec<(aoe_core::WorldPosition, bool)> {
-        if let Some(army) = self.economy.generals.armies.get(&id)
+        if let Some(army) = self.economy.captains.armies.get(&id)
             && army.owner_march.is_some()
         {
             return army.waypoints.iter().copied().collect();
@@ -174,7 +174,7 @@ impl GameWorld {
             } else if let Some(at) = record.move_to.filter(|_| !grouped.contains(&id))
                 && self
                     .economy
-                    .generals
+                    .captains
                     .armies
                     .get(&id)
                     .is_none_or(|army| army.owner_march.is_none())
@@ -225,7 +225,7 @@ impl GameWorld {
             }
         }
         let posted = snapshot.units.iter().filter(|record| {
-            record.unit.kind == crate::UnitKind::Villager && record.general_order_tick.is_some()
+            record.unit.kind == crate::UnitKind::Villager && record.captain_order_tick.is_some()
         });
         self.recall_restored_villagers(posted.map(|record| record.unit.id));
     }
@@ -305,7 +305,7 @@ impl GameWorld {
             {
                 continue;
             }
-            if let Some(army) = self.economy.generals.armies.get_mut(&id)
+            if let Some(army) = self.economy.captains.armies.get_mut(&id)
                 && army.owner_march.is_some()
             {
                 army.waypoints.extend(
@@ -341,8 +341,8 @@ impl GameWorld {
             self.move_queues.insert(id, queue);
             // Only a refused move or attack needs this recovery: successful
             // attack, gather and other jobs must retain their current intent.
-            // Generals retry their manager's current intent through decisions.
-            if failed_orders.contains(&id) && !self.economy.generals.armies.contains_key(&id) {
+            // Captains retry their manager's current intent through decisions.
+            if failed_orders.contains(&id) && !self.economy.captains.armies.contains_key(&id) {
                 self.resume_queued_moves(&mut [id]);
             }
         }
@@ -394,11 +394,11 @@ impl GameWorld {
                 self.ranks.size = *size;
                 report.units += soldiers.len();
                 self.change_unit_census(u.player, None, Some(u.kind), soldiers.len() as u32);
-                // The validated followers occupy squad places even before
+                // The validated followers occupy company places even before
                 // anyone looks at this file and it deploys.
-                if let Some(general) = self.general_controller(u.id) {
+                if let Some(captain) = self.captain_of(u.id) {
                     for soldier in soldiers.iter() {
-                        self.claim_general_unit(general, soldier.project(u));
+                        self.claim_captain_unit(captain, soldier.project(u));
                     }
                 }
                 self.ranks.put(u.id, take(soldiers));

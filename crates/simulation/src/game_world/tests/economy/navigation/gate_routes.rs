@@ -102,7 +102,7 @@ fn map_fort_site() -> (GameWorld, TileCoord) {
 mod admission;
 
 #[test]
-fn a_general_and_his_squads_march_through_an_initially_closed_owned_gate() {
+fn a_captain_and_his_companies_march_through_an_initially_closed_owned_gate() {
     let (mut world, _, _) = village();
     let owner = PlayerId(0);
     let gate = fort(&mut world, TileCoord::new(100, 100), false)[0];
@@ -119,8 +119,8 @@ fn a_general_and_his_squads_march_through_an_initially_closed_owned_gate() {
                 .unwrap()
         })
         .collect();
-    let general = world
-        .spawn_kind(owner, UnitKind::General, at(105, 104))
+    let captain = world
+        .spawn_kind(owner, UnitKind::Captain, at(105, 104))
         .unwrap();
     advance(&mut world, 2);
     assert!(!world.building(gate).unwrap().gate_open);
@@ -129,21 +129,21 @@ fn a_general_and_his_squads_march_through_an_initially_closed_owned_gate() {
     world
         .issue_formation_move(
             owner,
-            &[general],
+            &[captain],
             aoe_core::Formation::Line,
             at(105, 108),
             false,
             true,
         )
         .unwrap();
-    world.general_player_order(owner, &[general], Some(at(105, 131)));
+    world.captain_player_order(owner, &[captain], Some(at(105, 131)));
     let mut opened = false;
     for _ in 0..1600 {
         world.advance();
         opened |= world.building(gate).unwrap().gate_open;
         if soldiers
             .iter()
-            .chain([&general])
+            .chain([&captain])
             .all(|&id| world.unit(id).unwrap().position.tile_floor().y > 108)
         {
             break;
@@ -151,12 +151,12 @@ fn a_general_and_his_squads_march_through_an_initially_closed_owned_gate() {
     }
     assert!(opened, "the march opens the gate");
     for id in soldiers {
-        assert_eq!(world.general_controller(id), Some(general));
+        assert_eq!(world.captain_controller(id), Some(captain));
         assert!(
             world.unit(id).unwrap().position.tile_floor().y > 108,
             "{:?}",
             world.unit(id)
         );
     }
-    assert!(world.unit(general).unwrap().position.tile_floor().y > 108);
+    assert!(world.unit(captain).unwrap().position.tile_floor().y > 108);
 }

@@ -221,7 +221,7 @@ impl GameWorld {
         );
         bytes.insert(
             "office_managers",
-            e.stewards.storage_bytes() + e.vassals.storage_bytes() + e.generals.storage_bytes(),
+            e.stewards.storage_bytes() + e.vassals.storage_bytes() + e.captains.storage_bytes(),
         );
         bytes.insert(
             "land_control",

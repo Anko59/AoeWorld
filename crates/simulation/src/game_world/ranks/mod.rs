@@ -214,7 +214,7 @@ impl GameWorld {
             && !unit.holds_relic
             && !matches!(
                 k,
-                UnitKind::Spy | UnitKind::Monk | UnitKind::General | UnitKind::Vassal
+                UnitKind::Spy | UnitKind::Monk | UnitKind::Captain | UnitKind::Vassal
             )
             && !self.embarked(unit.id)
             && (k.is_trebuchet() || self.unit_state_stats(unit).attack > 0)
@@ -263,8 +263,8 @@ impl GameWorld {
                 false,
             ));
         }
-        let general = self.general_controller(id);
-        let detached = self.economy.generals.manual.get(&id).copied();
+        let captain = self.captain_of(id);
+        let detached = self.economy.captains.manual.get(&id).copied();
         let mut moving = Vec::new();
         // A blocked place stays blocked throughout deployment. Each member
         // tries its own place, then takes the next opening in a shared spiral.
@@ -317,12 +317,13 @@ impl GameWorld {
             if let Some(until) = transform {
                 self.combat.trebuchets_transforming.insert(u.id, until.0);
             }
-            if let Some(g) = general {
-                self.claim_general_unit(g, u);
-            } else if let Some(tick) = detached {
+            if let Some(g) = captain {
+                self.claim_captain_unit(g, u);
+            }
+            if let Some(tick) = detached {
                 // A manual order follows each soldier when the file opens,
                 // including after restoring the order from its head.
-                self.economy.generals.manual.insert(u.id, tick);
+                self.economy.captains.manual.insert(u.id, tick);
             }
             if let Some(target) = head.attack_target
                 && self

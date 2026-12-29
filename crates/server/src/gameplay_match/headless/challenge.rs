@@ -4,7 +4,7 @@
 //!
 //! Windows are `WINDOW` tiles square on a grid of `STRIDE` tiles, scanned in row-major order; an
 //! equal score keeps the first window, so one list always gives one rectangle. "Army" is every
-//! unit that eats upkeep (`UnitKind::needs_food_upkeep`: soldiers, ships, Scouts, Monks, Generals).
+//! unit that eats upkeep (`UnitKind::needs_food_upkeep`: soldiers, ships, Scouts, Monks, Captains).
 //!
 //! - `battle`: the window where the most army units stand outside the strongest army present,
 //!   with at least two players holding `MIN_ARMY` army units each (the largest contested fight).

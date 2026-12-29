@@ -106,14 +106,14 @@ fn an_order_to_a_goal_behind_him_sends_a_soldier_back_once_however_far_he_goes()
     assert_eq!(man.counts.unwatched, sent_back_by_ai(1));
     assert_eq!(man.counts.marches, 2);
     // Sent forward and back again: each new order that turns him counts.
-    man.order(60, 0, Giver::General);
+    man.order(60, 0, Giver::Captain);
     man.walk(20, 0);
     man.order(0, 0, Giver::Other);
     man.walk(10, 0);
     let expected = Turned {
         sent_back: 3,
         sent_back_by_ai: 1,
-        sent_back_by_general: 1,
+        sent_back_by_captain: 1,
         sent_back_by_other: 1,
         ..Turned::default()
     };
@@ -184,7 +184,7 @@ fn a_soldier_ordered_on_who_first_goes_back_to_his_army_went_back_first() {
 #[test]
 fn an_army_that_gathers_at_its_middle_before_it_sets_off_went_back_first() {
     let mut man = Man::at(20, 0);
-    man.order(60, 0, Giver::General);
+    man.order(60, 0, Giver::Captain);
     man.stand(5);
     man.walk(10, 0);
     man.walk(40, 0);

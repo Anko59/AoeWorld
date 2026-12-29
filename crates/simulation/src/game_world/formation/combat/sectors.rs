@@ -79,12 +79,12 @@ impl GameWorld {
     fn lookout(&self, leader: EntityId) -> Option<Lookout> {
         let group = self.formations.get(&leader)?;
         let player = self.units[self.lookup[&leader]].state.player;
-        let general = self
-            .general_controller(leader)
+        let captain = self
+            .captain_controller(leader)
             .and_then(|id| self.unit(id))
             .and_then(|unit| {
                 let (_, _, sight) = self.unit_observer(&unit)?;
-                Some(GeneralSight {
+                Some(CaptainSight {
                     id: unit.id,
                     position: unit.position,
                     radius: i64::from(sight) * i64::from(FIXED_SUBUNITS_PER_TILE),
@@ -101,14 +101,14 @@ impl GameWorld {
         let soldiers = group
             .members
             .iter()
-            .filter_map(|m| self.looker(m.id, group.resume_at(m.goal), general))
+            .filter_map(|m| self.looker(m.id, group.resume_at(m.goal), captain))
             .collect();
         Some(Lookout {
             player,
             strategic: self.marches_unseen(group, player),
             after_building: group.continuing_after_building,
             marker: group.marker.position,
-            general,
+            captain,
             breach,
             soldiers,
         })
@@ -118,7 +118,7 @@ impl GameWorld {
         &self,
         id: EntityId,
         resume: Resume,
-        general: Option<GeneralSight>,
+        captain: Option<CaptainSight>,
     ) -> Option<Looker> {
         let unit = self.unit(id)?;
         if unit.hp == 0
@@ -130,9 +130,9 @@ impl GameWorld {
             return None;
         }
         let (_, tile, los) = self.unit_observer(&unit)?;
-        let led = general.is_some_and(|g| self.general_controller(id) == Some(g.id));
+        let led = captain.is_some_and(|g| self.captain_controller(id) == Some(g.id));
         let sight = i64::from(los) * i64::from(FIXED_SUBUNITS_PER_TILE);
-        let reach = sight.max(if led { GENERAL_CONTACT_RANGE } else { 0 });
+        let reach = sight.max(if led { CAPTAIN_CONTACT_RANGE } else { 0 });
         Some(Looker {
             id,
             resume,
@@ -371,9 +371,9 @@ impl Lookout {
     fn sees(&self, looker: &Looker, at: WorldPosition, goal: Goal) -> Option<i64> {
         let d = goal.distance_squared(at);
         (d <= looker.sight * looker.sight
-            || self.general.is_some_and(|g| {
+            || self.captain.is_some_and(|g| {
                 looker.led
-                    && d <= GENERAL_CONTACT_RANGE.pow(2)
+                    && d <= CAPTAIN_CONTACT_RANGE.pow(2)
                     && goal.distance_squared(g.position) <= g.radius * g.radius
             }))
         .then_some(d)

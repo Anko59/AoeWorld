@@ -4,11 +4,11 @@ use aoe_protocol::UnitKind;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
-fn generals_can_join_formations_while_patrol_uses_stance_eligibility() {
+fn captains_can_join_formations_while_patrol_uses_stance_eligibility() {
     use super::super::orders::{can_choose_stance, can_form};
 
-    assert!(can_form(UnitKind::General));
-    assert!(!can_choose_stance(UnitKind::General));
+    assert!(can_form(UnitKind::Captain));
+    assert!(!can_choose_stance(UnitKind::Captain));
     assert!(can_choose_stance(UnitKind::Militia));
     assert!(can_choose_stance(UnitKind::Galley));
     assert!(!can_form(UnitKind::Galley));
@@ -264,7 +264,7 @@ fn every_trainable_fighter_gets_stance_and_formation_commands() {
         let combat = &units[kind as usize].combat;
         if combat.training.is_none()
             || combat.attack == 0
-            || matches!(kind, U::Villager | U::General)
+            || matches!(kind, U::Villager | U::Captain)
         {
             continue;
         }

@@ -6,7 +6,7 @@ import { initBuildings } from '/interface/buildings.js';
 import { initArt, playerTint, icon as packIcon } from '/interface/ui-art.js';
 import { actorKind, isBuilding, names } from '/interface/menu/catalog.js';
 import { initSteward, initVassal } from '/interface/steward/panel.js';
-import { initGeneralPanel } from '/interface/general-panel.js';
+import { initCaptainPanel } from '/interface/captain-panel.js';
 import { initGovernor } from '/interface/governor/panel.js';
 import { initManagerCard } from '/interface/hierarchy/mount.js';
 import { initAlerts } from '/interface/alerts/feed.js';
@@ -44,7 +44,7 @@ export function initInterface() {
   initGovernor();
   initAbbot();
   initRanger();
-  initGeneralPanel();
+  initCaptainPanel();
   initArt();
   const scene = () => byId('scene');
   const menu = byId('game-menu');

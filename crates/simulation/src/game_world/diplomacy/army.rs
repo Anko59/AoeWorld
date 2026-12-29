@@ -38,10 +38,10 @@ impl GameWorld {
         }
 
         // Dissolve the command before detaching its soldiers. In particular
-        // never rebuild the same squad once per departing member.
+        // never rebuild the same company once per departing member.
         for &id in units.iter() {
-            if self.units[self.lookup[&id]].state.kind == UnitKind::General {
-                self.forget_general(id);
+            if self.units[self.lookup[&id]].state.kind == UnitKind::Captain {
+                self.forget_captain(id);
             }
         }
         self.leave_groups(&army);
@@ -72,7 +72,7 @@ impl GameWorld {
             }
             self.cancel_garrison_order(id);
             self.move_queues.remove(&id);
-            self.forget_general(id);
+            self.forget_captain(id);
             self.combat.records.retire((id, from), false, now);
             self.combat.target_rounds.remove(&id);
             self.combat.sealed.remove(&id);
@@ -83,7 +83,7 @@ impl GameWorld {
             if number > 0 {
                 let file = self.ranks.take(id);
                 for soldier in &file {
-                    self.forget_general(soldier.id);
+                    self.forget_captain(soldier.id);
                 }
                 self.ranks.put(id, file);
             }

@@ -76,15 +76,12 @@ impl GameWorld {
         counters.insert("upkeep_wood_paid".to_owned(), self.economy.wood.paid);
         counters.insert("members_steered".to_owned(), self.members_steered());
         counters.insert("hidden_cameras".to_owned(), self.vision.hidden_cameras);
-        counters.insert(
-            "general_retreats".to_owned(),
-            self.economy.generals.retreats,
-        );
+        counters.insert("captain_returns".to_owned(), self.economy.captains.returns);
         counters.insert(
             "army_survey_work".to_owned(),
-            self.economy.generals.survey_work,
+            self.economy.captains.survey_work,
         );
-        counters.insert("army_bridges".to_owned(), self.economy.generals.bridges);
+        counters.insert("army_bridges".to_owned(), self.economy.captains.bridges);
         let skipped = self
             .passes
             .visited(crate::game_world::Pass::ClashLooksSkipped);

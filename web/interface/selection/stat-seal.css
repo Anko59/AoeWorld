@@ -2,7 +2,7 @@
 #stat-seal { display:flex; align-items:center; gap:28px; padding-inline:24px; height:100%; min-width:0; color:#2a1c0e; }
 #stat-seal[hidden] { display:none; }
 /* Officer and building panels keep the whole content slot, as in bottom-menu.css. */
-#selection-content:has(>:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel,#building-panel,#production,#training-multi,#garrison-panel):not([hidden])) #stat-seal { display:none; }
+#selection-content:has(>:is(#captain-panel,#steward-controls,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel,#building-panel,#production,#training-multi,#garrison-panel):not([hidden])) #stat-seal { display:none; }
 .seal-wrap { position:relative; flex:none; height:min(156px,calc(100% - 8px)); aspect-ratio:1; min-width:0; }
 .seal-svg { display:block; width:100%; height:100%; }
 .seal-ring { fill:#fbf0d655; stroke:#8c735066; stroke-width:1; }
@@ -38,7 +38,7 @@
 #selection-stats .victims span { display:inline-flex; align-items:center; }
 #selection-stats .victims .art-icon { width:20px; height:20px; }
 @media(max-width:1599px) {
-  #bottom-panel #selection[data-view=details]:has(#stat-seal:not([hidden])):not(:has(#ranger-panel:not([hidden]),#general-panel:not([hidden]),#steward-controls:not([hidden]),#governor-panel:not([hidden]),#abbot-panel:not([hidden]),#vassal-panel:not([hidden]))) {
+  #bottom-panel #selection[data-view=details]:has(#stat-seal:not([hidden])):not(:has(#ranger-panel:not([hidden]),#captain-panel:not([hidden]),#steward-controls:not([hidden]),#governor-panel:not([hidden]),#abbot-panel:not([hidden]),#vassal-panel:not([hidden]))) {
     grid-template-columns:160px minmax(0,1fr);
     #selection-record { grid-template-columns:repeat(2,1fr); }
     #portrait-frame { width:42px; }

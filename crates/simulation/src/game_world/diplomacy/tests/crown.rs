@@ -389,10 +389,10 @@ fn a_save_cannot_invent_a_capital_or_claim_a_missing_transport() {
 #[test]
 fn the_managers_death_is_public_to_both_combatants_but_only_admins_get_the_attacker() {
     let (mut game, attacker, _, _) = raid();
-    let general = game
-        .spawn_kind(SECOND, UnitKind::General, at(130, 120))
+    let captain = game
+        .spawn_kind(SECOND, UnitKind::Captain, at(130, 120))
         .unwrap();
-    strike(&mut game, attacker, general, 10_000);
+    strike(&mut game, attacker, captain, 10_000);
     let [event] = game.conquest_events() else {
         panic!("one manager died")
     };
@@ -404,7 +404,7 @@ fn the_managers_death_is_public_to_both_combatants_but_only_admins_get_the_attac
         let DiplomacyMessage::Conquest(public) = last.message else {
             panic!("missing conquest")
         };
-        assert_eq!(public.entity, general);
+        assert_eq!(public.entity, captain);
         assert!(public.attacker.is_none());
         assert!(last.valid_message());
     }

@@ -351,8 +351,8 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
             }
         }
         (7, _) => super::orders::stance(client, code),
-        (8, _) => arm_move(client, "general-move"),
-        (9 | 10, _) => super::steward::general_command(client, action, code),
+        (8, _) => arm_move(client, "captain-pacify"),
+        (9 | 10, _) => super::steward::captain_command(client, action, code),
         (11, _) => construction::cancel(client),
         (12 | 13, _) => far_commerce_order(client, action, code as usize, target, lots),
         (20, _) => super::relics::menu_action(client, code),
@@ -383,7 +383,6 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
             send(client, message);
         }
         (18, 0..=14) => super::steward::menu_order(client, code, target, None),
-        (30, _) => super::steward::targeting::retreat(client),
         (31, _) => super::steward::targeting::arm(client, code),
         (32, _) => construction::compound::arm_compound(client, code as usize, lots as usize),
         (33, _) => construction::compound::arm_own(client, code as usize),
@@ -404,7 +403,7 @@ fn arm_move(client: &mut Client, mode: &str) {
     client.village.unload_cursor = false;
     client.village.attack_move = mode == "attack-move";
     client.village.patrol_move = mode == "patrol";
-    client.village.general_only = mode == "general-move";
+    client.village.captain_pacify = mode == "captain-pacify";
     client.village.move_cursor = true;
     let _ = client.canvas.set_attribute("data-order-mode", mode);
 }

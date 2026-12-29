@@ -104,18 +104,13 @@ impl GameplayService {
                     .queue_patrol_selection(session_id, sequence, entity_ids, destination)
                     .await
             }
-            GameplayClientMessage::GeneralMoveAloneSelectionOrder {
+            GameplayClientMessage::CaptainPacifySelectionOrder {
                 sequence,
                 entity_ids,
                 destination,
             } => {
                 service
-                    .queue_general_move_alone_selection(
-                        session_id,
-                        sequence,
-                        entity_ids,
-                        destination,
-                    )
+                    .queue_captain_pacify_selection(session_id, sequence, entity_ids, destination)
                     .await
             }
             GameplayClientMessage::FormationOrder {
@@ -167,31 +162,31 @@ impl GameplayService {
                     .queue_patrol(session_id, sequence, entity_id, destination)
                     .await
             }
-            GameplayClientMessage::GeneralOrder {
+            GameplayClientMessage::CaptainOrder {
                 sequence,
                 entity_id,
-                command: aoe_protocol::GeneralCommand::MoveAlone { destination },
+                command: aoe_protocol::CaptainCommand::Pacify { destination },
             } => {
                 service
-                    .queue_general_move_alone(session_id, sequence, entity_id, destination)
+                    .queue_captain_pacify(session_id, sequence, entity_id, destination)
                     .await
             }
-            GameplayClientMessage::GeneralOrder {
+            GameplayClientMessage::CaptainOrder {
                 sequence,
                 entity_id,
-                command: aoe_protocol::GeneralCommand::SetTraining { enabled },
+                command: aoe_protocol::CaptainCommand::SetTraining { enabled },
             } => {
                 service
-                    .queue_general_training(session_id, sequence, entity_id, enabled)
+                    .queue_captain_training(session_id, sequence, entity_id, enabled)
                     .await
             }
-            GameplayClientMessage::GeneralOrder {
+            GameplayClientMessage::CaptainOrder {
                 sequence,
                 entity_id,
-                command: aoe_protocol::GeneralCommand::SetMix { mix },
+                command: aoe_protocol::CaptainCommand::SetMix { mix },
             } => {
                 service
-                    .queue_general_mix(session_id, sequence, entity_id, mix)
+                    .queue_captain_mix(session_id, sequence, entity_id, mix)
                     .await
             }
             GameplayClientMessage::StopOrder { sequence, unit_ids } => {

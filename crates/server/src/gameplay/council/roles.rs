@@ -8,14 +8,14 @@ use aoe_protocol::{
 
 pub(super) fn duties(role: &str) -> Option<&'static str> {
     Some(match role {
-        "Admiral" => {
-            "Read fleets. control_zone, blockade, scout_sea with a named ship. ferry unloads a TransportShip at a named shore. raise_captain at a Dock."
+        "HighAdmiral" => {
+            "Read fleets. control_zone, blockade, scout_sea with a named ship. ferry unloads a TransportShip at a named shore."
         }
         "Spymaster" => {
             "Read threat_map. scout, watch or track using a Ranger at a named place. Build an outpost. raise_ranger at Stable."
         }
         "HighChaplain" => {
-            "Read relics. attach an Abbot to a General or town, relics with Abbot actor collects them, convert with Monk against a visible contact, monastery builds near a place, raise_abbot at Monastery."
+            "Read relics. attach an Abbot to a Captain or town, relics with Abbot actor collects them, convert with Monk against a visible contact, monastery builds near a place, raise_abbot at Monastery."
         }
         "MasterOfCoin" => {
             "Read trade. route sends a cart or cog to an allied trade post. carts at Market. market sells one lot of item Wood, Food or Stone above threshold, or buys if buy=true below threshold. tribute sends amount of item to Realm name in place, always requires the King. raise_merchant at Market."
@@ -85,8 +85,8 @@ pub(super) fn resolve(
                 Church::CollectRelics
             } else {
                 let target = place()?;
-                if target.name.starts_with("General ") {
-                    Church::AttachGeneral { general: target.id }
+                if target.name.starts_with("Captain ") {
+                    Church::AttachCaptain { captain: target.id }
                 } else {
                     Church::AttachTown { at: target.at }
                 }
@@ -106,7 +106,7 @@ pub(super) fn resolve(
                 target_id: target.id,
             }
         }
-        ("Admiral", "control_zone" | "blockade" | "scout_sea")
+        ("HighAdmiral", "control_zone" | "blockade" | "scout_sea")
             if w.unit(id)
                 .is_some_and(|u| u.player == p && u.kind.is_naval() && !u.kind.is_trader()) =>
         {
@@ -123,7 +123,7 @@ pub(super) fn resolve(
                 }
             }
         }
-        ("Admiral", "ferry") if own(U::TransportShip) => A::Unload {
+        ("HighAdmiral", "ferry") if own(U::TransportShip) => A::Unload {
             transport_id: id,
             destination: place()?.at,
         },
@@ -197,7 +197,6 @@ pub(super) fn resolve(
                 ("MasterOfCoin", "carts") => U::TradeCart,
                 ("MasterOfCoin", "raise_merchant") => U::Merchant,
                 ("HighChaplain", "raise_abbot") => U::Abbot,
-                ("Admiral", "raise_captain") => U::Captain,
                 ("Spymaster", "raise_ranger") => U::Ranger,
                 _ => return Err("wrong role, tool or executor"),
             };

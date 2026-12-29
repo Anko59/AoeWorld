@@ -5,7 +5,7 @@
 
 mod buildings;
 mod class;
-pub use class::UnitClass;
+pub use class::{CompanyKind, UnitClass};
 mod units;
 
 // The command slot is a fixed-width integer. Use the discriminant directly in binary
