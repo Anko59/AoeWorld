@@ -88,6 +88,11 @@ fn one_order_takes_an_army_with_an_engineer_over_the_river() {
         world.general_status(general)
     );
     assert_eq!(bridges(&world), 1);
+    assert!(
+        world
+            .buildings()
+            .any(|b| b.bridge_span.is_some_and(|s| s.wooden))
+    );
     assert_eq!(world.counters()["army_bridges"], 1);
     assert_eq!(crossing(&world, general), None);
 }

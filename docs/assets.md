@@ -214,6 +214,12 @@ inside the test container. It fails if the install is missing or no tests match.
 Setting `AOE_DE_DIR` on the host for `make test-unit` does not forward it or mount
 the install; ordinary unit tests use synthetic fixtures and skip real-file checks.
 
+The six bridge recipes (605–610) use alternate state 5 for the wooden deck.
+The importer pairs each stone segment with its DAT graphic named
+`s_bridge_wood_{a,b}_{top,middle,bottom}_x1.sld`. Without a complete set
+the preview and finished deck keep their usual stone art. Both materials
+use the same foundation stages and strategic crossing lines.
+
 The overlay also includes [Feudal building and age-up art](economy/feudal.md).
 The Stable uses the measured 14-byte SLD header; other selected SLDs use 16.
 `make assets-dat-table-de` surveys licensed DE numeric rules into ignored local

@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub struct BridgeSpan {
     pub from: TileCoord,
     pub to: TileCoord,
+    /// Fixed by the founding crew. Does not affect the raster or collision.
+    pub wooden: bool,
 }
 
 impl BridgeSpan {
@@ -23,11 +25,15 @@ impl BridgeSpan {
         } else {
             (to, from)
         };
-        Some(Self { from, to })
+        Some(Self {
+            from,
+            to,
+            wooden: false,
+        })
     }
 
     pub fn valid(self) -> bool {
-        Self::new(self.from, self.to) == Some(self)
+        Self::new(self.from, self.to).is_some_and(|span| span.from == self.from)
     }
 
     pub fn footprint(self) -> TileRect {

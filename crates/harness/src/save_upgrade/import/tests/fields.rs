@@ -103,6 +103,7 @@ fn setting<T: de::DeserializeOwned>(_: fn(&UnitRecord) -> &Option<T>) -> String 
 fn every_listed_field_exists_in_the_saved_types() {
     let saved = [
         shape::<WorldSnapshot>(),
+        shape::<aoe_core::BridgeSpan>(),
         record(|world| &world.players),
         record(|world| &world.buildings),
         record(|world| &world.units),

@@ -40,4 +40,5 @@ Snapshot 97 already has Kings. The converter keeps them and moves only imported
 unit codes. Saves from before 98 start without Ranger patrols or intelligence.
 The converter clears the old one-time Spies research and refunds queued Spies
 orders because they had no target Kings. Order the service again in the loaded
-game. Saves from before 99 have no recorded first meetings.
+game. Bridges founded before snapshot 101 remain stone.
+Saves from before 99 have no recorded first meetings.

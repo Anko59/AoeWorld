@@ -1,8 +1,7 @@
 //! Reads an older snapshot into the current types: fields it lacks take their
 //! empty value, and imported unit codes move up past the kinds added since.
 //!
-//! Postcard stores no names, but every type asks its reader for them, so the
-//! reader below knows where in the world it stands.
+//! Each type supplies its field names to the reader as it decodes Postcard.
 use serde::de::{
     self, DeserializeSeed, Deserializer, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor,
 };
@@ -14,7 +13,7 @@ use aoe_simulation::{Tech, TradeRecord, UnitKind, WorldSnapshot};
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 18] = [
+pub(super) const NEW_FIELDS: [Field; 19] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -43,6 +42,7 @@ pub(super) const NEW_FIELDS: [Field; 18] = [
     (100, "Management", "crossing", &[0]),
     (100, "Management", "crossing_after", &[0]),
     (100, "Management", "bridge", &[0]),
+    (101, "BridgeSpan", "wooden", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];
