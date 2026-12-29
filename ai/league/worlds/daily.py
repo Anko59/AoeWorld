@@ -1,0 +1,249 @@
+"""One scheduled dev nightly, one matching engine and public kit. The service owns the drain."""
+import os
+import re
+import time
+
+from .. import store
+
+
+def target(run, current):
+    if (run.get("event") != "schedule" or run.get("head_branch") != "dev"
+            or run.get("head_repository", {}).get("full_name") != "Anko59/AoeWorld"
+            or run.get("path") != ".github/workflows/nightly.yml"
+            or run.get("status") != "completed" or run.get("conclusion") != "success"):
+        return None
+    sha = run["head_sha"]
+    if re.fullmatch("[0-9a-f]{40}", sha) and sha != current["commit"] and run["created_at"] > current["installed_at"]:
+        return sha
+    return None
+
+
+def draining(service, settings):
+    """The installer renews a lease until the swap. If it disappears the league continues."""
+    lease = store.ROOT / "daily/request.json"
+    job = store.read(lease)
+    if not job:
+        return False
+    if job["expires"] < time.time() or settings["state"] != "run":
+        lease.with_name("idle.json").unlink(missing_ok=True)
+        return False
+    settings["mutators"] = 0  # only this iteration, never change the owner's controls
+    if service.mutators:
+        return False
+    service.width(settings)
+    service.collect()
+    if not (service.games or service.builds or service.looks or service.mutators):
+        ready = lease.with_name("idle.json")
+        if not ready.exists():
+            store.write(ready, {"ticket": job["ticket"], "pid": os.getpid()})
+    return True
+
+
+def latest():
+    import json
+    from .fetch import gh, REPO
+
+    runs = json.loads(gh("api", f"repos/{REPO}/actions/workflows/nightly.yml/runs?branch=dev&event=schedule&per_page=1"))
+    current = store.read(store.ENGINE / "engine.json")
+    return target(next(iter(runs["workflow_runs"]), {}), current)
+
+
+def exact(source):
+    import hashlib
+    from .. import build
+
+    digest = hashlib.sha256()
+    for path in build.sources(source):
+        digest.update(str(path.relative_to(source)).encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def compile_one(name, source, destination):
+    import subprocess
+    from .. import build
+
+    task = build.Build("daily-" + name, source, destination)
+    try:
+        task.process.wait(timeout=build.LIMIT)
+    except subprocess.TimeoutExpired:
+        task.kill()
+        raise
+    problem = task.finish()
+    if problem == build.STOPPED:
+        raise RuntimeError(f"Interrupted while building {name}")
+    return problem
+
+
+def prepare(live, sha):
+    """Run inside a fresh staging directory with the checkout pinned to the nightly."""
+    import shutil
+    from .. import build, engine, games
+    from ..guest import kit
+    from ..league import League
+
+    root = store.ROOT
+    if root != live / "daily" / sha or root.exists() or engine.git("rev-parse", "HEAD").strip() != sha:
+        raise ValueError("Expected a fresh staging directory at the nightly revision")
+    store.RUN.mkdir(parents=True)
+    (root / "maps").symlink_to(live / "maps")
+    for name in ("arenas.json", "civilisations.json", "control.json", "heights.json"):
+        shutil.copy(live / name, root / name)
+    os.environ["AOE_GEODATA_CACHE"] = str(live / "geodata")
+    engine.install(engine.REPOSITORY / "target/release/aoe-harness")
+    if store.read(store.ENGINE / "engine.json")["changed"]:
+        raise ValueError("Uncommitted engine changes")
+    kit.game("HEAD", f"AoeWorld commit {sha}")
+    if store.read(root / "kit/matched.json") != [(root / "kit/engine.txt").read_text().split()[0], sha]:
+        raise ValueError("Unmatched kit")
+    if kit.found(kit.frame(root / "preview")):
+        raise ValueError("Kit failed public file checks")
+    shutil.copytree(live / "engine/probes", store.ENGINE / "probes", copy_function=os.link)
+    league = League()
+    example = store.CANDIDATES / "example"
+    shutil.copytree(build.TEMPLATE / "src", example / "src")
+    error = compile_one("example", example / "src", example / "bot")
+    if error:
+        raise ValueError(error)
+    for name in ("reference", "example"):
+        card = league.cards[name]
+        card["orders_hash"], trouble = engine.answers(card)
+        if trouble:
+            raise ValueError(trouble)
+        if name == "example":
+            card["source_hash"] = build.digest(example / "src")
+        store.save(card)
+    spec = league.spec("duel", ["example", "reference"], 0, "trial", minutes=2)
+    game = games.Game(spec, league.cards)
+    try:
+        game.process.wait(timeout=300)
+    except BaseException:
+        game.kill()
+        raise
+    row = game.record()
+    if not row or row["failed"] or not all(row["realms"]):
+        raise ValueError("Nightly smoke game failed")
+    answers = {}
+    for path in sorted((live / "candidates").glob("*/candidate.json")):
+        card = store.read(path)
+        key = card["id"]
+        if key in ("example", "reference") or card["state"] not in ("active", "trial", "paused"):
+            continue
+        if key != path.parent.name:
+            raise ValueError("Wrong candidate directory")
+        source = path.parent / "src"
+        bot = store.CANDIDATES / key / "bot"
+        identity = exact(source)
+        issue = compile_one(key, source, bot)
+        orders, trouble = (None, issue) if issue else engine.answers(card)
+        answers[key] = {"source": identity, "orders": orders, "error": trouble}
+    store.write(root / "ready.json", answers)
+
+
+def changes(cards, answers, digest):
+    """Only paused programs lose a seat. Their score and previous status survive the next rebuild."""
+    result = {}
+    for key, card in cards.items():
+        if key in ("example", "reference") or card["state"] not in ("active", "trial", "paused"):
+            continue
+        entry = answers[key]
+        if entry["source"] != digest(store.CANDIDATES / key / "src"):
+            raise ValueError("Changed source during staging")
+        saved = card.get("before_pause", [card["state"], card["why"]])
+        if entry["error"]:
+            result[key] = dict(card, state="paused", why="does not build or play on this engine", before_pause=saved)
+        else:
+            result[key] = dict(card, state=saved[0], why=saved[1], orders_hash=entry["orders"])
+            result[key].pop("before_pause", None)
+    if result and not any(card["state"] != "paused" for card in result.values()):
+        raise ValueError("No compatible AI")
+    return result
+
+
+def swap(stage, backup, paths):
+    """Retain the previous installation, reversing every move on a failed handoff."""
+    moved = []
+    backup.mkdir()
+    try:
+        for path in paths:
+            old, new, saved = store.ROOT / path, stage / path, backup / path
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            if old.exists():
+                old.rename(saved)
+                moved.append((old, saved))
+            new.rename(old)
+            moved.append((new, old))
+    except BaseException:
+        for original, temporary in reversed(moved):
+            temporary.rename(original)
+        raise
+
+
+def activate(sha):
+    import secrets
+    import subprocess
+    from .. import finals
+
+    home = store.ROOT / "daily"
+    stage = home / sha
+    answers = store.read(stage / "ready.json")
+    meta = store.read(stage / "engine/engine.json")
+    matched = store.read(stage / "kit/matched.json")
+    if (answers is None or meta["commit"] != sha or meta["changed"]
+            or matched != [(stage / "kit/engine.txt").read_text().split()[0], sha] or latest() != sha or finals.running()):
+        raise ValueError("No current matched handoff outside a final")
+    ticket = secrets.token_hex(16)
+    request, idle = home / "request.json", home / "idle.json"
+    unit = "aoe-league.service"
+    system = ["systemctl", "--user"]
+    pid = int(subprocess.check_output([*system, "show", unit, "-p", "MainPID", "--value"]))
+    idle.unlink(missing_ok=True)
+    try:
+        until = time.monotonic() + 86400
+        while store.read(idle) != {"ticket": ticket, "pid": pid}:
+            if not pid or time.monotonic() > until:
+                raise TimeoutError("League did not drain")
+            os.kill(pid, 0)
+            store.write(request, {"expires": time.time() + 180, "ticket": ticket})
+            time.sleep(10)
+        if latest() != sha or finals.running() or store.control()["state"] != "run":
+            raise ValueError("Nightly or league changed during the drain")
+        if store.read(request)["expires"] <= time.time() + 30:
+            raise TimeoutError("Drain lease expired")
+        if (int(subprocess.check_output([*system, "show", unit, "-p", "MainPID", "--value"])) != pid
+                or store.read(idle) != {"ticket": ticket, "pid": pid}):
+            raise RuntimeError("The service restarted")
+        subprocess.run([*system, "stop", unit], check=True)
+        try:
+            paths = ["engine", "kit", "code", "candidates/example", "candidates/reference"]
+            cards = changes(store.candidates(), answers, exact)
+            for key, card in cards.items():
+                base = f"candidates/{key}"
+                store.write(stage / base / "candidate.json", card)
+                paths.append(base + "/candidate.json")
+                if card["state"] != "paused":
+                    paths.append(base + "/bot")
+            store.write(stage / "engine/engine.json", dict(meta, installed_at=store.now()))
+            swap(stage, home / ("before-" + sha), paths)
+        finally:
+            request.unlink(missing_ok=True)
+            subprocess.run([*system, "start", unit], check=True)
+    finally:
+        request.unlink(missing_ok=True)
+        idle.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    import fcntl
+    import sys
+    from pathlib import Path
+
+    if sys.argv[1:] == ["latest"]:
+        print(latest() or "")
+    elif len(sys.argv) == 4 and sys.argv[1] == "prepare":
+        prepare(Path(sys.argv[2]).resolve(), sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == "activate" and re.fullmatch("[0-9a-f]{40}", sys.argv[2]):
+        with (store.ROOT / "daily/lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            activate(sys.argv[2])
+    else:
+        sys.exit("daily latest | prepare LIVE SHA | activate SHA")

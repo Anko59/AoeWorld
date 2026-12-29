@@ -14,6 +14,7 @@ from .authors import desk, events, lineage, mutators, practice, sittings, study
 from .guest.lending import hosted, intake
 from .league import BUILT_IN, League
 from .store import free_memory, guest
+from .worlds import daily
 
 MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": games.GOES_ON_MB, "build": 4500, "mutator": 3400, "extra": 5000}
 SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
@@ -63,8 +64,6 @@ class Service:
         self.enter(left) if some else self.league.give_back(info)
         self.note(f"{info['id']}: {why}, {'handed in as it was' if some else 'its brief comes again'}")
 
-    # ----- the loop ------------------------------------------------------------------------
-
     def go(self):
         """One step. An error in it must not end the games and the mutators that are at work."""
         try:
@@ -83,13 +82,15 @@ class Service:
         if settings["state"] != "run" or self.short:
             self.halt(settings["state"] == "pause" and not self.short)
             self.collect()  # a spending limit and the owner's switch hold in a pause too
-        else:
+        elif not daily.draining(self, settings):
             self.width(settings)
             self.collect()
             guests.look(self)
             self.admit_new()
             self.serve()
             self.launch(settings)
+        else:
+            return True
         if time.time() - self.refreshed > 20 and worlds.refresh(self.league):
             self.refreshed = time.time()
             events.keep()
@@ -367,8 +368,6 @@ class Service:
             mutator.answer(said * checking + story)
 
         self.start(spec, after, {me: card})
-
-    # ----- starting work --------------------------------------------------------------------
 
     def room(self, kind, practice=False, check=False):
         """Whether one more may start. A build or a check may take one place more; practice leaves the last one."""
