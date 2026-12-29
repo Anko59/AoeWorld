@@ -2,8 +2,8 @@
 //! the computer players play on for some minutes, so that everybody has orders again.
 use super::super::{BoxError, stages::Stored};
 use super::moments::Game;
-use aoe_server::HeadlessMatch;
 use aoe_server::saved_start::{ReadSave, SavedStart};
+use aoe_server::{HeadlessMatch, HeadlessPlan};
 use std::{fs, path::Path};
 
 fn name(path: &Path) -> String {
@@ -61,6 +61,36 @@ pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
     })
 }
 
+/// Every seated player uses the default AI. Placing the list can leave
+/// a realm without units, so let the server seat the players it placed.
+/// Explicit tournament candidates still require an exact slot match.
+pub(super) async fn resume(
+    start: &SavedStart,
+    packages: &Path,
+    seed: u64,
+) -> Result<HeadlessMatch, aoe_server::HeadlessError> {
+    let plan = HeadlessPlan {
+        package_directory: packages.to_owned(),
+        map_hash: start.map_hash.clone(),
+        seats: HeadlessMatch::seat_players(&start.list).len(),
+        seed,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+    };
+    let (game, placed) = HeadlessMatch::from_stage(&plan, &start.list).await?;
+    if placed.units_skipped > 0 {
+        let (_, seats) = game.seats_now().await;
+        println!(
+            "Stage placement skipped {} units, seated {} of {} realms",
+            placed.units_skipped,
+            seats.len(),
+            plan.seats
+        );
+    }
+    Ok(game)
+}
+
 /// The threads a whole game is played on.
 pub(super) fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_multi_thread()
@@ -82,11 +112,11 @@ pub(super) fn stage(
         start,
     } = list(path)?;
     let world = runtime()?.block_on(async {
-        let started = HeadlessMatch::start_saved(&start, None, packages, seed, &[], false).await?;
+        let game = resume(&start, packages, seed).await?;
         for _ in 0..minutes * MINUTE {
-            started.game.tick().await?;
+            game.tick().await?;
         }
-        started.game.snapshot().await
+        game.snapshot().await
     })?;
     Ok(Game {
         name,

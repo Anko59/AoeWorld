@@ -65,6 +65,14 @@ repeat a particular change. Those reports stay in `fidelity-candidate` and
 Only results from dev enter the site. Starts count distinct cuts, runs include
 their repeated nudges.
 
+When an old revision cannot load the game, also set `isolate_simulation`.
+Play ten minutes on the workflow checkout, then undo only the pinned commit’s
+`crates/simulation/src` changes there and repeat. Both reports name the same
+base revision. The run summary records both Git trees in order, and the
+artifacts are `experiment-with` and `experiment-without`. The commit must
+be an ancestor and its patch must reverse cleanly. The loader, AI and
+terrain stay the same.
+
 A seed from the UTC day and run number shuffles eligible places. Draw up to three
 per kind (six on cuts-only dispatches) across snapshot times, sizes, recipes, realms, recorded civilisations
 and regions. At each step prefer the most new categories, with ties in shuffled

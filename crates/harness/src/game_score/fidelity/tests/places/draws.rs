@@ -61,3 +61,30 @@ fn a_completed_night_gives_reproducible_draws_and_rejects_a_replaced_save() {
     std::fs::write(&first.whole[0], b"replaced").unwrap();
     assert!(sample().is_err());
 }
+
+#[test]
+fn the_default_ai_seats_only_realms_with_a_unit_after_placement() {
+    let maps = tempfile::tempdir().unwrap();
+    let (world, content, _) = village(maps.path());
+    let mut list = world.stage_list();
+    let mut extra = list.players[0].clone();
+    extra.player = PlayerId(1);
+    list.players.push(extra);
+    let mut lost = list.units[0].clone();
+    lost.player = PlayerId(1);
+    lost.kind = UnitKind::Villager;
+    lost.position = WorldPosition::new(-1_000_000, -1_000_000);
+    list.units.push(lost);
+    assert_eq!(HeadlessMatch::seat_players(&list).len(), 2);
+    let start = aoe_server::saved_start::SavedStart {
+        list,
+        name: "test".into(),
+        source_hash: String::new(),
+        map_hash: blake3::Hash::from_bytes(content).to_hex().to_string(),
+    };
+    games::runtime().unwrap().block_on(async {
+        let game = games::resume(&start, maps.path(), 42).await.unwrap();
+        assert_eq!(game.seats_now().await.1, [PlayerId(0)]);
+        game.tick().await.unwrap();
+    });
+}
