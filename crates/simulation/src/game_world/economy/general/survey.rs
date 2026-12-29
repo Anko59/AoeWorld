@@ -1,7 +1,9 @@
 use super::*;
 use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
+const SOLDIER_SIGHT_CANDIDATES: usize = 64;
 #[derive(Default)]
 pub(super) struct Visits {
+    pub(super) next: (usize, usize),
     pub(super) units: usize,
     pub(super) tiles: usize,
 }
@@ -77,21 +79,51 @@ impl GameWorld {
             }
         }
         let mut enemies = Vec::new();
-        for (key, observers) in watch {
-            let Some(bucket) = self.chunks.get(&key) else {
-                continue;
+        // Scan only watched chunks. Resume at the next unread entry when
+        // either the visit or the more expensive soldier sight budget runs out.
+        let mut visits = 0;
+        let mut wide = 0;
+        let (mut chunk, mut offset) = self.economy.captains.armies.get(&id)?.scan;
+        let mut chunks = watch.iter().skip(chunk);
+        while chunk < watch.len() && visits < 1024 {
+            let Some((key, observers)) = chunks.next() else {
+                break;
             };
-            for &other in bucket {
+            let bucket = self.chunks.get(key).map_or(&[][..], Vec::as_slice);
+            while offset < bucket.len() && visits < 1024 {
+                let other = bucket[offset];
+                visits += 1;
+                offset += 1;
                 reads.units += 1;
                 if hostile(self.lookup.bucket_owner(other))
                     && let Some(v) = self.unit(other)
                     && v.hp > 0
                     && self.unit_visible_to(u.player, other)
-                    && observers.iter().any(|&(p, r)| distance(p, v.position) <= r)
                 {
-                    enemies.push(v);
+                    if distance(u.position, v.position) <= (12 * 1024_i64).pow(2) {
+                        enemies.push(v);
+                    } else {
+                        wide += 1;
+                        if observers.iter().any(|&(p, r)| distance(p, v.position) <= r) {
+                            enemies.push(v);
+                        }
+                        if wide == SOLDIER_SIGHT_CANDIDATES {
+                            reads.next = (chunk, offset);
+                            break;
+                        }
+                    }
                 }
             }
+            if reads.next != (0, 0) {
+                break;
+            }
+            if offset >= bucket.len() {
+                chunk += 1;
+                offset = 0;
+            }
+        }
+        if chunk < watch.len() {
+            reads.next = (chunk, offset);
         }
         enemies.sort_unstable_by_key(|v| v.id);
         let buildings =

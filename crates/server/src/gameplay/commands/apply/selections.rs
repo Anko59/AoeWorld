@@ -147,10 +147,16 @@ pub(super) fn move_selection(
 /// Moves with an independently selected Engineer still go through army admission.
 pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
     use PendingAction as A;
-    // Loading is one order with a passenger manifest. Keep the company on
-    // board without handing its soldiers a separate player override. A man
-    // already busy on a direct order must finish it first.
-    if let A::Load { unit_ids, .. } = action {
+    // A manifest, shape or stance applies to the selected group as one.
+    // Keep its members together, except those finishing a direct order.
+    if let A::Load { unit_ids, .. }
+    | A::Stance { unit_ids, .. }
+    | A::Formation {
+        unit_ids,
+        destination: None,
+        ..
+    } = action
+    {
         let leaders: std::collections::BTreeSet<_> = unit_ids.iter().copied().collect();
         unit_ids.retain(|&id| {
             world.captain_of(id).is_none_or(|leader| {
@@ -160,13 +166,7 @@ pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
         return;
     }
     let ids = match action {
-        A::Stance { unit_ids, .. }
-        | A::Hunt { unit_ids, .. }
-        | A::Formation {
-            unit_ids,
-            destination: None,
-            ..
-        }
+        A::Hunt { unit_ids, .. }
         | A::Delete {
             entity_ids: unit_ids,
         }

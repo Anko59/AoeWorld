@@ -211,6 +211,9 @@ impl GameWorld {
                     detected,
                     decision,
                 } => {
+                    if let Some(army) = self.economy.captains.armies.get_mut(&unit.id) {
+                        army.scan = visits.next;
+                    }
                     work.unit_visits += visits.units;
                     work.building_visits += visits.tiles;
                     threat = detected;

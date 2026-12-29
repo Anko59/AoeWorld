@@ -194,3 +194,29 @@ fn a_direct_attack_survives_a_new_army_march_and_stop() {
     assert!(w.unit(foe).is_none_or(|u| u.hp == 0));
     assert_eq!(w.captain_controller(knight), Some(g));
 }
+
+#[test]
+fn the_returning_soldier_rejoins_the_company_at_its_post() {
+    let (mut w, _) = setup();
+    let owner = PlayerId(0);
+    let post = soldier(&mut w, UnitKind::Militia, 121, 105);
+    let runner = soldier(&mut w, UnitKind::Militia, 120, 106);
+    let g = soldier(&mut w, UnitKind::Captain, 100, 105);
+    assert_eq!(w.captain_controller(post), Some(g));
+    w.issue_player_formation_move(
+        owner,
+        &[runner],
+        Formation::Line,
+        at(120, 130),
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(w.captain_controller(runner), None);
+    advance(&mut w, 1200);
+    assert_eq!(w.captain_controller(runner), Some(g));
+    for id in [post, runner] {
+        let at = w.unit(id).unwrap().position.tile_floor();
+        assert!(at.x > 115 && at.y < 110, "company left its post: {at:?}");
+    }
+}

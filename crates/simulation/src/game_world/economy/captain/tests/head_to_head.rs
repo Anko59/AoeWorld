@@ -179,3 +179,28 @@ fn a_led_army_fights_at_least_as_well_as_the_same_army_on_attack_move() {
         "{size}: time to win {ticks:?}"
     );
 }
+
+#[test]
+fn dense_contact_resumes_after_the_visit_limit() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(2133)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    let captain = w
+        .spawn_kind(PlayerId(0), UnitKind::Captain, at(60, 60))
+        .unwrap();
+    for _ in 0..1100 {
+        w.spawn_kind(PlayerId(1), UnitKind::Militia, at(61, 60))
+            .unwrap();
+    }
+    let (first, visits) = w.captain_survey(captain).unwrap();
+    assert_eq!(visits.units, 1024);
+    w.economy.captains.armies.get_mut(&captain).unwrap().scan = visits.next;
+    let (second, visits) = w.captain_survey(captain).unwrap();
+    assert_eq!(visits.next, (0, 0));
+    let contacts: BTreeSet<_> = first
+        .enemies
+        .iter()
+        .chain(&second.enemies)
+        .map(|u| u.id)
+        .collect();
+    assert_eq!(contacts.len(), 1100);
+}

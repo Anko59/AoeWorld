@@ -236,8 +236,8 @@ impl GameWorld {
                 }
             }
         }
-        // There may be no next march. Bring the returning companies to
-        // their officer without issuing an order to any individual man.
+        // With no next march, regroup on the first available company
+        // member still in position, or on the Captain if all were away.
         let Some(captain) = self.unit(id) else {
             return;
         };
@@ -257,13 +257,18 @@ impl GameWorld {
                 })
                 .collect();
             if !group.is_empty() {
+                let anchor = group
+                    .iter()
+                    .find(|m| !ready.contains(m))
+                    .and_then(|&m| self.unit(m))
+                    .map_or(captain.position, |u| u.position);
                 let _ = self.issue_formation_move(
                     captain.player,
                     &group,
                     aoe_core::Formation::Line,
-                    captain.position,
+                    anchor,
                     false,
-                    false,
+                    true,
                 );
             }
         }

@@ -24,6 +24,9 @@ Other Captains in the selection each lead their own companies. An independent
 soldier still takes the order. Select a soldier without his Captain to take
 control of him until he finishes the order, including any queued legs. He keeps
 his place and returns to command even if his company has marched far away.
+A mixed Stop ends the Captain's march. Select the soldier separately to
+cancel his own order. Formation and stance settings apply to the selected
+group, leaving soldiers on separate orders alone.
 
 ## Companies and recruitment
 
@@ -34,8 +37,8 @@ When the Captain dies, the army loses its commander.
 
 The **Army** tab shows the company leaders, strengths and orders. Each
 sergeant leads up to 20 infantry, 15 archers, 10 cavalry including scouts,
-or 5 siege engines. A Captain may split a company, with a new sergeant
-leading the second half. Paid recruits keep their places in the ten companies.
+or 5 siege engines. The default Captain keeps each company together.
+Splitting a company is a decision for the Captain, not a player command. Paid recruits keep their places in the ten companies.
 A full infantry army can have 200 soldiers.
 
 Use **Trainer** to set a mix of infantry, archers, heavy cavalry, siege and

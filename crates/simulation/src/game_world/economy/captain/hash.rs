@@ -29,6 +29,9 @@ impl Economy {
             h.update(&a.home.y.to_le_bytes());
             h.update(&[a.state as u8, u8::from(a.solo), u8::from(a.training)]);
             h.update(&a.mix);
+            for n in [a.scan.0, a.scan.1] {
+                h.update(&(n as u64).to_le_bytes());
+            }
             for &n in &a.production_scan {
                 h.update(&(n as u64).to_le_bytes());
             }

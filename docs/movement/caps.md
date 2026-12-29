@@ -50,8 +50,8 @@ Rows 1, 10 and 14 span several constants. The original inventory matched the pla
 | Navigation cache | 8,192 entries, 128 MiB | `navigation_cache.rs:8,11` | capacity | 4 (corridors replace it) |
 | Resource cache | 8,192 entries, 32 MiB | `game_cache/resources.rs:6,7` | capacity | 4 *(assigned)* |
 | Clearance pages | 4,096 | `terrain/clearance.rs:11` | capacity | 4 *(assigned: overlay pages)* |
-| Army size | 200 members (companies of 10) | `economy/captain/mod.rs`, `captain/companies.rs` | game rule | Kept |
-| Army survey | 1,024 visits | `economy/captain/survey.rs:33,39` | world, per decision | 6 |
+| Army size | 10 companies of 20 infantry, 15 archers, 10 cavalry or 5 siege, plus 10 Engineers | `economy/captain/mod.rs`, `captain/companies.rs` | game rule | Kept |
+| Army survey | 1,024 visits, 64 distant contacts | `economy/general/survey.rs` | world, per decision | 6 |
 | Gather approach | 8 failures, 8 candidates | `economy/gathering.rs:11`, `gathering/approach.rs`, `gathering/replacement.rs` | per unit | 4 *(assigned)* |
 | Detach retries | 8, every few ticks | `formation/detach.rs:14` | per unit | 4 |
 | Build groups and queues | 16,384 builder IDs per message and 2,048 queued foundations per villager | `protocol/src/gameplay/economy.rs`, `economy/construction/continuation.rs` | decode and queue storage | Kept |

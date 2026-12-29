@@ -16,6 +16,8 @@ pub use status::{CaptainStatus, CompanyKind, CompanyStatus};
 #[cfg(test)]
 #[path = "tests/head_to_head.rs"]
 mod head_to_head_tests;
+// Preserve the survey file identity used by the movement cap ratchet.
+#[path = "../general/survey.rs"]
 mod survey;
 
 /// Tiles around a Captain within which he picks production buildings.
@@ -51,6 +53,7 @@ pub(crate) struct Army {
     pub owner_march: Option<bool>,
     pub waypoints: VecDeque<(WorldPosition, bool)>,
     pub state: CaptainState,
+    pub scan: (usize, usize),
     /// Next bounded slice of each production-kind index.
     pub production_scan: Vec<usize>,
     /// Objective whose final commander leg is admitted. Company changes do not invalidate it.
@@ -133,6 +136,7 @@ impl GameWorld {
                 owner_march: None,
                 waypoints: VecDeque::new(),
                 state: CaptainState::Idle,
+                scan: (0, 0),
                 production_scan: vec![0; self.military_sites(u.player).len()],
                 routed: None,
                 commander_march: None,

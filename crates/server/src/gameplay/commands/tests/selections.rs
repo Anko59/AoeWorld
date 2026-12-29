@@ -137,3 +137,31 @@ fn deleting_a_mixed_selection_dismisses_the_commander_and_releases_his_company()
     assert!(w.unit(member).is_some_and(|u| u.hp > 0));
     assert_eq!(w.captain_of(member), None);
 }
+
+#[test]
+fn a_mixed_posture_change_keeps_the_company_together() {
+    use aoe_core::CombatStance;
+    let owner = PlayerId(0);
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let member = w.spawn_militia(owner, at(21, 21)).unwrap();
+    let captain = w
+        .spawn_kind(owner, aoe_simulation::UnitKind::Captain, at(22, 23))
+        .unwrap();
+    let unit_ids = vec![member, captain];
+    let shape = PendingAction::Formation {
+        unit_ids: unit_ids.clone(),
+        formation: Formation::Box,
+        destination: None,
+        queued: false,
+        attack_move: false,
+    };
+    assert_eq!(apply(&mut w, owner, shape), CommandResult::Accepted);
+    assert_eq!(w.formation(member), Some(Formation::Box));
+    let stance = PendingAction::Stance {
+        unit_ids,
+        stance: CombatStance::StandGround,
+    };
+    assert_eq!(apply(&mut w, owner, stance), CommandResult::Accepted);
+    assert_eq!(w.unit(member).unwrap().stance, CombatStance::StandGround);
+    assert_eq!(w.captain_controller(member), Some(captain));
+}
