@@ -88,7 +88,7 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
 #[test]
 fn debug_harness_jobs_read_the_checks_cache_without_saving_it() {
     let workflow = read(".github/workflows/ci.yml");
-    for name in ["select", "required", "game-score", "fuzz-smoke"] {
+    for name in ["warm", "game-score", "fuzz-smoke"] {
         let block = job(&workflow, name);
         let restore = block
             .find("rust-cache-restore, with: { leg: checks }")
@@ -96,20 +96,21 @@ fn debug_harness_jobs_read_the_checks_cache_without_saving_it() {
         assert!(restore < block.find("run: make ").expect(name), "{name}");
         assert!(!block.contains("rust-cache-save"), "{name}");
     }
-    assert!(job(&workflow, "static").contains("matrix.part == 'light' && 'checks' || matrix.part"));
+    assert!(job(&workflow, "static").contains(
+        "matrix.part == 'unit' && 'unit' || matrix.part == 'wasm' && 'perf' || 'checks'"
+    ));
 }
 
 #[test]
-fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
+fn the_run_shares_one_harness_build_only_for_the_same_tree() {
     let workflow = read(".github/workflows/ci.yml");
-    let select = job(&workflow, "select");
-    let share = select.find("actions/harness-share").expect("select shares");
-    assert!(select.find("run: make ci-select").unwrap() < share);
+    let select = job(&workflow, "warm");
+    let share = select.find("actions/harness-share").expect("warm shares");
+    assert!(select.find("run: make job-bootstrap").unwrap() < share);
     assert_eq!(workflow.matches("actions/harness-share").count(), 1);
 
     let restore = read(".github/actions/rust-cache-restore/action.yml");
-    // `required` checks the selection with a harness it compiled itself.
-    assert!(restore.contains(r#"["select","required","game-stage"]"#));
+    assert!(restore.contains(r#"["warm","game-stage"]"#));
     // Sources get an old date only once the build is known to be of this very tree, and no
     // workspace artifact of another tree is left beside them.
     let prune = restore.find("-name 'aoe_*'").expect("prune");
@@ -117,7 +118,7 @@ fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
     let tree = restore
         .find(r#""$(git rev-parse 'HEAD^{tree}')" ]"#)
         .expect("tree check");
-    let date = restore.find("touch --no-dereference").expect("dates");
+    let date = restore.rfind("touch --no-dereference").expect("dates");
     assert!(prune < unpack && unpack < tree && tree < date);
     let share = read(".github/actions/harness-share/action.yml");
     assert!(share.contains("git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree"));
@@ -141,8 +142,12 @@ fn the_run_shares_the_harness_build_of_select_only_for_the_same_tree() {
 }
 
 #[test]
-fn the_save_keeps_dependencies_only() {
+fn the_builder_and_unit_caches_carry_a_warm_workspace() {
     let save = read(".github/actions/rust-cache-save/action.yml");
+    let restore = read(".github/actions/rust-cache-restore/action.yml");
+    assert!(restore.contains("comm -z -12 target/debug/dev-sources"));
+    assert!(restore.contains("if: github.job == 'warm'"));
+    assert!(save.contains("git ls-files -sz | LC_ALL=C sort -z > target/debug/dev-sources"));
     let prune = save
         .find("-name 'aoe_*'")
         .expect("workspace artifacts are removed");

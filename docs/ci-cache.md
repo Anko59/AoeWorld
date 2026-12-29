@@ -9,95 +9,35 @@ full, so the Rust caches must stay far below the limit.
 
 ## What is cached
 
-| cache | key | written by | read by |
-|---|---|---|---|
-| Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e-dev`, `perf` (the `game-stage` jobs read it too) | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new | the same job and the readers below. A new lock file falls back to the newest entry of the leg |
-| Docker layers, one scope per Dockerfile | BuildKit `buildkit-blob-…`, `index-<scope>-…` | every job on a push to dev (`DOCKER_BUILD_CACHE_SAVE`) | every job |
-| the nightly benchmark game's lists while it plays | `benchmark-chain-<run>-<plan attempt>-<leg>` | each leg of `benchmark-nightly.yml` | the next leg and the summary job ([stages](scale/benchmark-stages.md)) |
-| the nightly benchmark game's stage lists and the map of their place | `benchmark-stages-<place>-<game key>-<stages>-<run>-<plan attempt>` | the summary job of `benchmark-nightly.yml`, when the game reached its last stage | the stage jobs of `ci.yml`, newest entry first |
+Validation drops dev debug info. The test profile already does so. Both disable
+incremental compilation. The pinned toolchain supplies the default linker.
+Each leg restores Rust dependencies saved by dev. The key includes the leg,
+profile manifest, lock file, toolchain and Dockerfile. Each of the checks and unit caches also
+holds the workspace debug libraries and the sorted Git index entries of that
+build. The warm job and unit leg reuse their own libraries. It gives an old timestamp to
+files whose mode, object and path match. Cargo sees a fresh timestamp for
+changed files. The binary is rebuilt or relinked through Cargo.
 
-Sizes, compressed, measured with `gh cache list` on 2026-11-27 after the first dev push that saved the
-legs and the first `cache-trim` run: `perf` 464 MiB, `e2e` 342, `browser` 279 (saved by the pruning
-save), `unit` 1,182 and `checks` 987 (saved before the pruning, they shrink at their next save), Docker
-layers about 2.4 GB, game map 66 MiB. The repository cache went from 10.13 GB to 4.6 GB.
-
-## The rules that keep it small
-
-- Only a push to dev writes a Rust or Docker cache; a pull request restores and never saves. The nightly benchmark game writes its own lists (table above).
-- A Rust cache holds the dependencies and not the workspace crates: a checkout gives every source
-  file a new modification time, so cargo rebuilds `aoe-*` whatever the cache holds
-  (`rust-cache-save` deletes those artifacts and the test executables before saving).
-- After each validation run on dev, `cache-trim.yml` keeps the newest entry of each leg and deletes
-  the older generations (`.github/actions/cache-trim`). It runs no pull request code; it is the only workflow with `actions: write`, and
-  `ci.yml`, which runs pull request code, has none. It never lists `benchmark-…` entries or the Docker layers.
-- A new leg needs a line in the table above and a measured size. The release builds in
-  `game-stage` share `perf`. On a cache miss, only the dev push builds the release
-  harness to populate that cache. The bundle check always builds the optimized client
-  and measures it with the debug harness. The debug harness builds in `select`, `required`, `static (light)`,
-  `fuzz-smoke` and the `game-score` join share `checks`. A push to dev runs the checks leg,
-  so it never seeds a separate light cache.
-- On 2026-12-15 the checks entry was 370 MB compressed. In ten matched validation runs,
-  the first Cargo build in `static (checks)` compiled 11 workspace packages on a hit.
-  Both `select` and `required` compiled 246 packages without it. Using the cached build time
-  plus the 3–9 s restore for each would have saved a median 47.5 s across those two jobs.
-  `required` still builds the checkout's harness and independently computes the selection.
-
-## One harness build per run
-
-`select` compiles the debug harness (about 100 s on a hosted runner) and every job that starts later in the
-run needs the same program. The action `harness-share` uploads that build as an artifact of the run, kept one
-day, and `rust-cache-restore` unpacks it in the jobs that follow, so cargo finds it up to date.
-
-Cargo compares the date of each source file with its record of the build, and a checkout dates every file
-now. So the archive names the Git tree it was built from; only when it is the tree of the job's own checkout
-are the tracked files given an old date. Before that the job deletes any other workspace artifact.
-The archive also holds blake3. Its build script names its C files in the order the disk lists them, and cargo
-keeps that order in its record, so the record of another leg's cache would make every crate above it compile
-again: the `browser` job lost 91 s that way (run 51722253244). It is dated like the oldest workspace crate, so that
-it is not older than the libraries it is built on, which stay those of the leg's cache.
-Cargo still decides: a dependency, a profile or a feature that differs is compiled as before. If the
-artifact is missing (an old run started again) or is of another tree, the job compiles the harness itself.
-
-`required` does not use it: it checks the selection with a harness it compiled. Nor does `game-stage`, which
-runs a release build.
+The warm job sends one harness build to the other legs by artifact. The unit cache keeps the test binaries for Cargo to check. The unit leg takes only the tree-verified binary and retains its own test profile. Other consumers
+discard workspace artifacts from their caches before unpacking, check the tree
+ID and only then date the checkout to reuse the compiled files. A missing
+artifact falls back to Cargo. The game stage uses the release profile separately.
+Pull requests never save caches. The cache trim workflow keeps the latest dev
+generation per leg and leaves game inputs alone.
 
 ## What one pull request costs
 
-[Run 51975205743](https://github.com/Anko59/AoeWorld/actions/runs/51975205743)
-tested [#2892](https://github.com/Anko59/AoeWorld/pull/2892) at `483c0756a837`.
-Every Rust dependency cache had an exact hit. Each new runner still compiled
-the workspace. The run lasted 104m34s from creation of the selection job to
-completion of the required check. The jobs immediately after selection waited
-between 21m42s and 87m05s for runners.
-
-The table adds job times from start to finish, excluding queueing. Memory
-is the largest individual container peak from the job logs. Concurrent
-containers and the runner itself can use more.
-
-| Work on the same change | Measured runner time | Estimated runner time after | Measured peak GiB | Estimated peak GiB after |
-|---|---:|---:|---:|---:|
-| [Three benchmark stages](scale/benchmark-stages.md#pull-requests) | 52m06s | 42m58s | 4.00 on each of two runners | 4.00 on one |
-| 35 Playwright specs at the time | 27m12s | 21m46s | 3.16 and 2.98 | 3.16 on one |
-| Static checks and unit tests | 24m53s | 24m53s | 6.02 | 6.02 |
-| Browser, performance and fuzz | 24m47s | 24m47s | 3.28 | 3.28 |
-| Selection, score join and required check | 6m36s | 6m36s | 3.32 | 3.32 |
-| **One pull request** | **135m34s** | **121m00s** | **6.02** | **6.02** |
-
-- The benchmark jobs both compiled the branch and its merge base. Subtract
-  the mean time of one such pair (8m32s and 9m44s). When a base reference
-  is available only the branch build repeats. Phase profiles keep two jobs.
-- The server and WebAssembly builds ran in parallel within each browser
-  shard. Subtract the mean time from job start to completion of both
-  builds (5m08s and 5m44s). Keep all test time. With idle runners the
-  sequential tests and games can finish later.
-- Two comparable changes that select exactly the same work would cost
-  an estimated 271m08s separately before, or 121m in [one pull request](planning.md#ship)
-  after. Different scope, a review fix or a rerun changes that comparison.
-
-- The first run with one benchmark job ([run 52026506603](https://github.com/Anko59/AoeWorld/actions/runs/52026506603))
-  made two release builds where two jobs make four. It still took 51m36s, within the
-  48 to 54 minutes of two jobs that evening, since the games themselves ran
-  longer on that machine. The lower total is still an estimate.
+Before the change, [run 52374228140](https://github.com/Anko59/AoeWorld/actions/runs/52374228140)
+spent 15 seconds restoring caches for checks. Image preparation and startup took
+about a minute, the optimized web build 117 seconds and two lint builds 133 and
+22 seconds. The unit leg restored in 10 seconds, reached the shared harness in
+another 35, then spent about 321 building tests and 211 running them.
+[Dev run 52404745054](https://github.com/Anko59/AoeWorld/actions/runs/52404745054)
+compiled the selector in 122 seconds and the aggregate in 88. Its first e2e shard
+built WASM in 155 seconds and the server in 229, partly overlapping. The browser
+job spent 78 seconds on tooling, then 31 building its harness and at least 140
+building release tests. These logs combine compilation and linking. They do
+not isolate linker time. Runner queues are additional.
 
 ### Laptop
 

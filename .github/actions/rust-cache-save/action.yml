@@ -1,9 +1,7 @@
 name: Save the Rust build cache
 description: >-
-  Save the cargo registry and target/ (without the workspace crates' own artifacts,
-  which every checkout invalidates) of a job leg, only on a push to dev (so
-  pull requests never evict it) and only when the restore step did not find
-  this exact key. Run it as the last step of a green job.
+  Save the dependencies of each leg plus the checks and test workspace builds.
+  Only a successful push to dev may refresh them.
 inputs:
   leg:
     description: The same leg name the restore step used.
@@ -13,14 +11,25 @@ runs:
   steps:
     - id: trim
       if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && env.RUST_CACHE_EXACT != 'true' }}
+      env: { LEG: "${{ inputs.leg }}" }
       shell: bash
       run: |
         du -sh target .git/aoe-cargo/registry .git/aoe-cargo/git 2>/dev/null || true
         rm -rf target/*/incremental target/tmp .git/aoe-cargo/registry/src
-        # A checkout gives every source file a new mtime, so cargo rebuilds the workspace crates
-        # whatever the cache holds: save the dependencies only (their fingerprints do not use mtimes).
-        find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
-        find target -path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete
+        # Warm the builder and unit legs separately. Test and dev profiles
+        # can use different optimizations even for the same package.
+        if [[ "$LEG" == checks || "$LEG" == unit ]]; then
+          git ls-files -sz | LC_ALL=C sort -z > target/debug/dev-sources
+          if [[ "$LEG" == checks && -d target/wasm32-unknown-unknown ]]; then
+            find target/wasm32-unknown-unknown -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
+          fi
+        else
+          find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
+        fi
+        if [[ "$LEG" != unit ]]; then
+          find target -path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete
+        fi
+        rm -f target/debug/aoe-harness
         du -sh target .git/aoe-cargo/registry .git/aoe-cargo/git 2>/dev/null || true
     - if: ${{ steps.trim.outcome == 'success' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -29,4 +38,4 @@ runs:
           .git/aoe-cargo/registry
           .git/aoe-cargo/git
           target
-        key: rust-shared-${{ inputs.leg }}-${{ hashFiles('Cargo.toml') }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'docker/rust-tools.Dockerfile') }}
+        key: rust-shared-${{ inputs.leg }}-${{ hashFiles('Cargo.toml') }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'docker/rust-tools.Dockerfile') }}-${{ (inputs.leg == 'checks' || inputs.leg == 'unit') && github.sha || 'deps' }}

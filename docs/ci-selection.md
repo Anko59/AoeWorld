@@ -1,159 +1,54 @@
 # CI selection
 
-A pull request runs the jobs, the unit tests and the static checks its change can break, and the `select` job says why.
-Ordinary pull requests and feature dispatches run static, browser and e2e jobs as selected below.
-The performance bundle and pressure run, game stages and score, and parser fuzz smoke run on the
-batched push to dev and the daily full run. Release checks into main keep their full cadence.
-The selector validates its rules and workflow wiring at the same revision.
-Three [tracks](#tracks) run fewer tests than the crate rule.
-The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push to `dev` runs everything but three slow jobs that feed nothing the dev build reads (see [the safety net](#safety-net)); the nightly runs its own long jobs and does not use the selection. The code is `crates/harness/src/gates/select/`; the data is
-[`gates/ci-rules.json`](../gates/ci-rules.json); `make ci-select` writes the manifest and
-[testing](testing.md) describes the jobs.
+[ci.yml](../.github/workflows/ci.yml) contains the path filters and the result check.
+The filter compares GitHub's test merge with its first parent, the PR base.
+Git lists both sides of renames, including deletions, with NUL separators.
+A failed checkout, wrong parent or failed diff fails the filter. Unknown paths,
+workflow changes and an empty diff run all ordinary checks.
 
-## The rule
+| Change | PR jobs after the shared harness build |
+|---|---|
+| Markdown under docs, README, license | Light static checks |
+| Harness and agent tooling | Checks and unit tests |
+| Web or browser | Light checks, unit tests, browser tooling and e2e |
+| Server, SDK or AI | Checks, unit tests and e2e |
+| Engine, client, rendering, browser test runners, shared or unknown | Checks, unit tests, browser tooling, WASM and e2e |
 
-1. **A changed file maps to a crate.** The crate is the one whose directory holds the file, among the workspace
-   members and the two crates outside the workspace (`crates/sdk-python`, `fuzz`). `cargo metadata` gives the
-   dependency edges; nothing in the rules lists which crate depends on which.
-2. **A job runs when a changed crate is in the build closure of a crate it builds or tests.** The job table in the
-   rules file names those crates: `browser` (wasm tests: `aoe-client`, `aoe-rendering`, dev-dependencies included),
-   `e2e` (`aoe-client`, `aoe-server`), `target-performance` (`aoe-assets`, `aoe-client`, `aoe-protocol`,
-   `aoe-server`, `aoe-simulation`), `fuzz-smoke` (the fuzz targets, the Python bindings and `aoe-server`, which the bindings' tests run),
-   `game-score` (`aoe-server`: the game played on the owner's map, see [below](#the-game-score-job)). A build follows normal
-   and build dependencies only, so a dev-dependency cycle (the SDK's tests use the server) does not make a Rust AI
-   change rebuild the Python bindings.
-3. **Paths outside crates have explicit rules.** The nightly film scripts in `browser/night/**` run
-   `browser-check`, including both Node test suites. A test guards against importing these scripts
-   in Playwright or the client. Other `browser/**` and `web/**` paths run `browser` and `e2e`;
-   `baselines/**` runs `target-performance`; `ai/**` runs the static checks only; `qa/**` and `reports/**` are
-   inputs some tests read; instruction files and skills are inputs of the harness tests; `.github/**`, `.config/**` (how nextest runs every test), `make/**`,
-   `gates/**` (except `gates/movement-caps.json`, which only the architecture lint and its tests read, so it runs the
-   harness tests, and `gates/lanes.json`, `make/ship.mk` and `make/help.mk`, the agents' lane rules and commands, which
-   run the harness tests too), `docker/**` (but the tool images), the Makefile and `.dockerignore` select everything; `deny.toml` runs the static checks that
-   compile. Documentation, dependency files and inert workflows take a [track](#tracks).
-4. **A file some test reads runs that crate's tests.** A crate whose sources name the file (or the directory that
-   holds it, alone or with a dynamic name) runs its unit tests, and nothing else: a golden under `browser/tests/wire`
-   that a protocol test includes runs the protocol's tests and their dependents.
-5. **Harness changes.** A file of `crates/harness` selects the jobs whose code uses it (`harness_modules` in the
-   rules, first match wins): `perf*` selects `target-performance`, `e2e` selects `e2e`, `wasm_test` selects `browser`,
-   `game_score` selects `game-score`, `fuzz` and `sdk_python` select `fuzz-smoke`, and a helper a job module calls
-   (`ship/run.rs` for e2e, `perf_comment` for both performance jobs) selects that job too. The selector itself
-   (`gates/select`, `gates/registry`), the job runner every job goes through (`process`, `jobs/guard.rs`, `resources`,
-   the git and lock helpers of `ship`) and the files they use list every job. Every other
-   file (agent commands, `ship`, planning, review, the CLI wiring, `devserver`, `disk`, ...) selects no job: the static
-   checks and the harness unit tests cover it. The test `harness_reach` reads the `use` graph of the sources and fails
-   when a file that a job's code uses selects less than its user, so the list stays true as code moves; a file nothing
-   names defaults to the narrowed rule, so a new job module needs a rule of its own.
-6. **A path no rule covers selects everything.** A test checks every tracked path against the rules, so a new
-   top-level path fails it until someone writes its rule.
-
-## Job reach before trigger filtering
-
-This table shows which jobs a path can affect. On ordinary PRs, remove `target-performance` and
-`game-score` from every row and read `fuzz-smoke` as `sdk-python-bindings` only. Dev compares
-key rows against the last successful push and reports drops outside the spread on the performance
-page and in a single issue. The performance comment is now limited to release PRs.
-
-Unit scope is the changed crates plus every crate that depends on them, edges of any kind. The tests in
-`gates/select/tests/table.rs` pin each row.
-
-| Change | Jobs that run besides `static` | Jobs skipped | Unit tests | Static legs |
-|---|---|---|---|---|
-| documentation, the roadmap, Markdown anywhere (even a file a test names) | none | all | none | light |
-| `ai/` Python only | none | all | none | light |
-| `crates/client` only | browser, e2e, target-performance (bundle size only) | fuzz-smoke | client | checks, unit |
-| `crates/rendering` only | browser, e2e, target-performance (bundle size only) | fuzz-smoke | rendering, client, harness | checks, unit |
-| `crates/simulation` only | browser, e2e, target-performance, fuzz-smoke, game-score | none | simulation, client, sdk, server, ai, harness | checks, unit |
-| `crates/ai` (the Rust AI), `crates/server` | e2e, target-performance, fuzz-smoke, game-score | browser | ai (server), server, sdk, harness | checks, unit |
-| `crates/protocol` | browser, e2e, target-performance, fuzz-smoke, game-score | none | protocol and every dependent | checks, unit |
-| `crates/map` | browser, e2e, target-performance, fuzz-smoke, game-score | none | map and every dependent | checks, unit |
-| `crates/geodata` | none | all | geodata | checks, unit |
-| `crates/assets` | browser, e2e, target-performance, fuzz-smoke | game-score | assets, client, harness | checks, unit |
-| `crates/sdk-python/src`, `fuzz/fuzz_targets` | fuzz-smoke | browser, e2e, target-performance | none (outside the workspace) | light |
-| `crates/harness/src/perf_comment` (both jobs write the comment) | target-performance, game-score | browser, e2e, fuzz-smoke | harness | checks, unit |
-| `crates/harness/src/game_score` | game-score | browser, e2e, target-performance, fuzz-smoke | harness | checks, unit |
-| `crates/harness/src/review` | none | all | harness | checks, unit |
-| `crates/harness/src/ship` | all | none | whole workspace | checks, unit |
-| `.github/**` but the inert files below, `.config/**`, `make/**`, `gates/**` but the caps file | all | none | whole workspace | checks, unit |
-| `gates/movement-caps.json` | none | all | harness (its sources name the file) | light, unit |
-| a bump of Cargo files, the toolchain or `docker/**` (and nothing else) | none | all | none | checks |
-| a bump of `browser/package*.json` | browser (`browser-check` only) | all others | none | light |
-| a bump of `ai/pyproject.toml` or `.github/dependabot.yml` | none | all | none | light |
-| a bump plus any other file | all | none | whole workspace | checks, unit |
-| `nightly.yml`, `weekly.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `dev-status.yml`, `dev-checks.yml`, `site.yml`, `bumps.yml`, `CODEOWNERS`, the templates | none | all | harness | light, unit |
-| a data file under `docs/` that e2e or harness code reads (`docs/geodata/*.json`) | none | all | the crates whose sources name it | light, unit |
-| `browser/night/**` only | browser (browser-check only) | all others | harness | light, unit |
-| `browser/tests/**` only | browser, e2e | target-performance, fuzz-smoke | harness (its tests read the directory) | light, unit |
-| `deny.toml` | none | all | none | checks |
-
-`native-coverage`, `qualification` and `exhaustive` run on the daily full run, on a run started by hand (`workflow_dispatch` on `dev` or `main`) and on a pull request into `main` (the release candidate), never on a pull request into `dev` and never on a push to `dev` (the skip reason says so).
-
-The **static legs** are the matrix of the `static` job: `light` (`make preflight-light`: format, structure, architecture,
-documentation and workflow (`make workflow-lint`, actionlint) checks, no compile), `checks` (`make preflight-checks`:
-those plus `deny`, the wasm build and clippy) and `unit` (`make preflight-unit`: `test-unit` for the unit scope, then `perf-smoke` when the scope holds the
-simulation, the server or the protocol, or a harness performance module changed). The workflow reads
-`static_parts` and `unit_scope` from the `select` outputs; `AOE_UNIT_SCOPE` carries the scope to the leg.
-
-## Tracks
-
-A track is a change whose every path is of one kind; one other path takes the change back to the crate rule.
-
-- **Documentation** (Markdown under `docs/`, `README.md`, `LICENSE`, `THIRD_PARTY.md`, Markdown anywhere that no instruction or gate rule claims): the `light` leg only (format, structure, architecture, `docs-check`). No unit test runs, even when a harness test names the file. Instruction files (`AGENTS.md`, `docs/agent-*.md`, skills) are inputs of the harness tests and keep running them; a file under `docs/` that is not Markdown is data some code reads (`docs/geodata/*.json` feed the e2e matrix), so it keeps the mention rule.
-- **A dependency bump**: Cargo files (`Cargo.toml`, `Cargo.lock`, `crates/*/Cargo.toml`, the manifests and locks of `fuzz` and `crates/sdk-python`), `rust-toolchain.toml` and the tool images (`docker/*.Dockerfile`) run the `checks` leg: format, clippy on every target, `deny` and the wasm build, so the tree still compiles natively and for the browser and passes the audit. `browser/package.json` and `browser/package-lock.json` run the `light` leg and the `browser` job in its `check` scope: `make browser-check` (the tooling installs and type-checks), no WebAssembly test. `ai/pyproject.toml` and `.github/dependabot.yml` run the `light` leg. No unit, e2e, performance or fuzz job runs.
-- **Inert workflows**: `nightly.yml`, `weekly.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `dev-status.yml`, `dev-checks.yml`, `site.yml`, `bumps.yml`, `CODEOWNERS` and the templates run the `light` leg and the harness unit tests, and no other job. A pull request's CI does not execute them (the schedule, the dispatch or `dev`'s own copy does), but harness tests read them, some as guards (only `cache-trim.yml` may hold `actions: write`; the nightly holds no copy of a push job), so those tests keep running. `ci.yml`, `.github/actions/**`, `docker/**` that is no tool image and any workflow nobody listed select everything.
-
-**What the tracks no longer catch before the merge.** A behaviour change inside a new dependency version (the bump compiles and passes `deny` but no test runs against it); a Markdown file that a test reads (the test fails on the push to `dev` instead). The push to `dev` runs every job but three and the daily full run runs every job, so each of these is caught after the merge, on the next run; when it fails, the tracking issue of CI on `dev` ([issues](issues.md#ci-on-dev-one-tracking-issue)) names the failed job and step and the commits since the last green run.
-
-**Scopes.** The manifest carries what the narrowed jobs run (`scopes`, the `select` output of the same name): `browser` is `check` for the npm bump and for browser jobs triggered solely by `web/**`, `browser/night/**`, `browser/tests/**`, provided no game crate names a changed input. These PRs still run browser-check and the Playwright game flows for web or spec changes. WebAssembly tests use crate-local JavaScript and `browser/webdriver.json`. Changes to those files, shared wire fixtures read by Rust, or other mixed inputs keep the `full` browser scope; `perf` is `size` when `target-performance` runs only because a client crate changed and no simulation, protocol, asset or server crate did (`kernels` of the job in the rules file: the crates whose change runs the pressure step; the instruction kernels it once named were deleted in #1109), `full` otherwise. At `size` the pressure step does not run; `make perf-bundle` (the optimized bundle against its baseline) runs at both scopes. The `e2e` job runs [the browser game flows](testing.md#browser-game-flows) in one invocation. `required` compares the scopes with the rest of the manifest.
-
-## The game score job
-
-`game-score` is a job like the others, with two lists beside its crate that the other jobs do not have
-(`inputs` and `ignore` in its rule, [game score](scale/game-score.md#in-ci)):
-
-- It runs when a changed path is in the build closure of `aoe-server` (the simulation, the Rust AI, the map, the
-  protocol, the SDK, core and scenario crates), or is an input the rule names: `Cargo.toml`, `Cargo.lock`,
-  `rust-toolchain.toml`, `crates/harness/Cargo.toml` and `crates/harness/src/game_score`. The harness modules
-  `game_score` and `perf_comment` select it too, and so does `gates/benchmark/**` (its rows,
-  [benchmark rows](scale/benchmark-rows.md)). A push to `dev` always runs it.
-- A path under `ignore` never runs it: the tests, benchmarks, examples and notes of those crates are not part of
-  any build of the server.
-- The rule's `inputs` and the directories of the closure are also what the results cache hashes, file by file and
-  less the files `ignore` names, so the list that decides whether the game score runs is the list that decides
-  whether a stored result is still true: a change to a test or a note of a game crate neither runs the job nor
-  changes the key.
-
-## See why
-
-The reason of a run-everything path names the glob that matched it (`Makefile`, `make/**`, `gates/**`). The `select` job writes one line per job to its summary, "runs because aoe-client builds on aoe-simulation, which
-changed (crates/simulation/src/lib.rs)" or "skipped because no changed crate is in the build closure of ...", then the
-unit scope line. `make ci-explain` prints the same for the current branch against `origin/dev` (`CI_BASE=<ref>`
-changes the base); it counts commits only, so commit before reading it.
+A mixed change takes the union. Server, engine, SDK, AI and shared changes run the Python
+binding tests against the local server. The optimized WASM build and lint run in parallel
+for engine, client and shared changes. The unit leg uses the same affected-crate calculation
+as local tests with the base SHA. If it cannot narrow the workspace it tests everything.
+See [testing](testing.md) and [cache costs](ci-cache.md).
 
 ## Safety net
 
-The daily full run, a run started by hand on `dev` or `main` and a push to `main` select everything: with no base there is no changed path, and no changed path selects
-everything. A push to `dev` selects everything but `native-coverage`, `qualification` and `exhaustive`
-during routine checks. In one run,
-they were 65 of the 256 runner-minutes of a push (35, 18 and 11.5) and none feeds `dev-artifacts`, which reads the e2e evidence and the performance report of its own revision. A pull request into `main` runs them, with the `ci` cadence narrowed by its changed paths (a release candidate changes most paths), so a release stays as tested as it was when the push to `dev` ran them.
+The required job runs even after failure. The filter, shared build and static matrix
+must succeed. Every conditional job must succeed when selected and report skipped
+when deselected. A missing output, unexpected skip, failure or cancellation fails
+the aggregate. The two decision jobs compile nothing. A manually dispatched
+feature branch runs all ordinary checks and reports the result on that SHA.
 
-**What a push to `dev` no longer catches, and where it is caught instead.** A coverage drop or a failure of the instrumented suite (`native-coverage`), a failure of the slow source-qualification tests (`qualification`) and of the 16-seed and full-axis sweeps (`exhaustive`) appear on the next daily full run, at most 24 hours after the merge, or on the pull request into `main` that promotes the revision. `make dev-ci-status` handles it: a push run whose three jobs are skipped ends in success, so it reads green; a failure of one of the three on the daily run turns the tracking issue red (it names the job) and stays red through green pushes, because a push proves nothing about jobs it left out, until a later daily run passes. The push runs of a busy day replace each other while they wait, so the daily run is the one complete run
-nothing replaces: it has its own concurrency group (a push neither cancels nor waits for it), and `dev-artifacts`,
-`release-candidate` and `main-promotion` never run on it. After a push or the daily run ends, `make dev-ci-status`
-(`dev-status.yml`) rewrites the tracking issue of CI on dev ([issues](issues.md#ci-on-dev-one-tracking-issue)).
-The next merge cancels a push run that waits, so `dev-checks.yml` also runs the `checks` leg (`make preflight-checks`) once for every merge, in a group of its own that nothing cancels. `required` keeps its name and its rule: it recomputes the manifest at the checked-out revision from the event (`GITHUB_EVENT_NAME`, `GITHUB_REF_NAME`, `GITHUB_BASE_REF`), compares
-it field by field (reasons, legs and unit scope included) and accepts a skipped job only when the manifest
-deselected it: the three jobs skipped on a push to `dev`, and demanded (`success`) on the daily run, a run started by hand on `dev` or `main`, a push to `main` and a pull request into `main`. `AOE_TEST_ALL=1` forces the whole workspace in any leg, and an unreadable `AOE_UNIT_SCOPE` is an error.
+A push to dev runs all ordinary checks, the performance and game benchmarks
+and parser fuzz smoke. GitHub keeps the current run and the newest pending push.
+The daily run has its own concurrency group. It adds native coverage, source
+qualification, exhaustive sweeps and the Python SDK tests. Those also run for
+main and manual validation of dev. Only a [release dispatch](release.md) on dev
+publishes a build. The separate per-merge static check still identifies the merge
+that broke dev. [Issue tracking](issues.md) keeps a daily-only failure visible.
 
-`required` always runs: GitHub counts a skipped required check as passed. In a pull request it fails before its checkout
-when a needed job failed or was cancelled; `ci-check` refuses both results as well. A new push cancels the run of the
-previous one and starts only when that run's `required` has ended: 5.7 minutes after the push (median of 51,
-2026-12-24), of which about 2.3 were its checkout and compile.
+## Auto-merge
 
-## Known limits
+Ship posts the review status for the approved head and arms GitHub auto-merge
+with a matching SHA. A replacement head needs its own review. Conflicts require
+a resolution and another ship. A workflow cannot safely resolve an arbitrary
+source conflict on behalf of the reviewer.
 
-- The registry's suite globs still drive the edit, stop, commit and preflight cadences (`make ship`), which hold
-  only the checks that compile nothing; only CI's job selection uses the crate graph. `make ci-explain` is the
-  truth for CI.
-- The mention rule reads source text, so a path built at run time from pieces is invisible to it; the daily full
-  run runs the whole suite and catches that.
+Across 600 merges from 15 to 28 December 2026, 599 final heads had a successful
+PR workflow. For the 591 with that success and a recorded auto-merge timestamp,
+the time from the later of run completion and arming to merge was three seconds
+in the median and seven at most. Run completion is a proxy for the required check.
+Cancelled runs on earlier heads and review time are outside that interval. Among the
+longest waits before arming, [#2099](https://github.com/Anko59/AoeWorld/pull/2099)
+and [#2871](https://github.com/Anko59/AoeWorld/pull/2871) returned to draft for new
+heads. [#2864](https://github.com/Anko59/AoeWorld/pull/2864) spent most of its
+two days in draft. No merged head in the sample lacked a PR run.

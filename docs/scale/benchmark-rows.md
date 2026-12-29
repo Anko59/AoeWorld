@@ -83,11 +83,8 @@ protocol) names the row that shows it works at scale, and adds one if none does
 
 ## When the job runs
 
-The `game-score` job runs when a change touches the crates the server is built
-from (simulation, AI, map, protocol, server and the crates they use), the
-code that plays and compares games (`crates/harness/src/game_score`), or this
-file (`gates/ci-rules.json`). Tests, benches, examples and Markdown inside
-those crates do not run it.
+The [CI workflow](../ci-selection.md) runs the stages on batched pushes to dev
+and on the daily run. Game code and measurement inputs determine cache identity.
 
 ## Browser rows
 

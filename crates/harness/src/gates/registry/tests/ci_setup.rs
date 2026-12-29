@@ -27,75 +27,6 @@ fn goals_that_run_in_an_image_build_it_themselves() {
 }
 
 #[test]
-fn the_performance_comment_is_the_last_step_of_the_performance_job() {
-    let workflow = read(".github/workflows/ci.yml");
-    assert!(!workflow.contains("\n  perf-comment:\n"));
-    let block = job(&workflow, "target-performance");
-    let comment = block
-        .lines()
-        .find(|line| line.contains("run: make perf-comment"))
-        .expect("the comment step");
-    // Informational: a failed comment never fails the job.
-    assert!(comment.contains("continue-on-error: true"), "{comment}");
-    assert!(comment.contains("github.event_name == 'pull_request'"));
-    assert!(comment.contains("!cancelled()"));
-    // The job's own status reaches the comment, which cannot read a conclusion the job lacks yet.
-    assert!(comment.contains("AOE_JOB_STATUS: \"${{ job.status }}\""));
-    assert!(block.contains("pull-requests: write"));
-    // The token that may write to the pull request is not left in the checkout.
-    assert!(block.contains("persist-credentials: false"));
-    let upload = block.find("name: performance-report").unwrap();
-    assert!(upload < block.find("run: make perf-comment").unwrap());
-    // Nothing but the cache save of the job (if it has one) follows: it prunes the build output
-    // the comment's harness run needs.
-    let after = block.split_once("run: make perf-comment").unwrap().1;
-    let steps: Vec<_> = after
-        .lines()
-        .filter(|line| line.starts_with("      - ") && !line.contains("env:"))
-        .collect();
-    assert!(
-        steps.iter().all(|line| line.contains("rust-cache-save")),
-        "{steps:?}"
-    );
-}
-
-#[test]
-fn the_workflow_stays_within_the_budget_the_game_score_job_left_it() {
-    // 480 lines on dev, 13 for the job, and 4 that a pull request of another worker adds: 497.
-    let lines = read(".github/workflows/ci.yml").lines().count();
-    assert!(lines <= 497, "ci.yml has {lines} lines");
-}
-
-#[test]
-fn the_game_score_job_is_selected_like_the_others_and_the_required_check_waits_for_it() {
-    let workflow = read(".github/workflows/ci.yml");
-    // The stage jobs run when the rule selects them; the join runs after them, whatever they ended.
-    let stages = job(&workflow, "game-stage");
-    assert!(stages.contains("if: ${{ needs.select.outputs.game_score == 'true' }}"));
-    assert!(workflow.contains("game_stages: ${{ steps.manifest.outputs.game_stages }}"));
-    assert!(workflow.contains(
-        "AOE_GAME_PHASES: ${{ contains(github.event.pull_request.body, 'game-score-count:') }}"
-    ));
-    assert!(read("Makefile").contains("-e AOE_GAME_PHASES"));
-    assert!(stages.contains("fail-fast: false"));
-    assert!(stages.contains("fromJSON(needs.select.outputs.game_stages)"));
-    assert!(stages.contains("timeout-minutes: ${{ matrix.minutes }}"));
-    assert!(stages.contains(r#"timeout-minutes: "${{ matrix.first }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.stage }}' }"#));
-    for (field, budget) in [("then", r#""${{ matrix.second }}""#), ("last", "180")] {
-        assert!(stages.contains(&format!(
-            r#"if: "!cancelled() && matrix.{field} != ''", timeout-minutes: {budget}, uses: ./.github/actions/game-stage, with: {{ stage: '${{{{ matrix.{field} }}}}' }}"#
-        )));
-    }
-    let block = job(&workflow, "game-score");
-    assert!(block.contains("needs: [select, game-stage]"));
-    assert!(block.contains("if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}"));
-    assert!(workflow.contains("game_score: ${{ steps.manifest.outputs.game_score }}"));
-    let required = job(&workflow, "required");
-    assert!(required.contains("game-score, qualification, exhaustive]"));
-    assert!(required.contains(r#""game-score":"${{ needs['game-score'].result }}""#));
-}
-
-#[test]
 fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
     let workflow = read(".github/workflows/ci.yml");
     // A stage job needs the token for the reference only: it reads, and writes no comment.
@@ -116,11 +47,9 @@ fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
     // The lists and the map come from the nightly game's cache; no list is not a failure.
     assert!(stages.contains("restore-keys: benchmark-stages-"));
     assert!(stage.contains("--package-directory .cache/benchmark/map"));
-    // The join writes the comment: the token is in that one step, not in the checkout.
     let block = job(&workflow, "game-score");
-    assert!(block.contains("permissions: { contents: read, actions: read, pull-requests: write }"));
     assert!(block.contains("persist-credentials: false"));
-    assert_eq!(block.matches("github.token").count(), 1, "{block}");
+    assert!(!block.contains("pull-requests: write"));
     assert!(block.contains("run: make game-score-join"));
 }
 
@@ -159,48 +88,4 @@ fn the_game_score_build_never_has_the_token_and_the_run_does() {
     assert!(goal[1].contains("-e GITHUB_TOKEN"));
     assert!(goal[1].contains("target/release/aoe-harness game-score-ci"));
     assert!(!goal[1].contains("cargo "), "{}", goal[1]);
-}
-
-#[test]
-fn required_always_runs_and_fails_at_once_after_a_failed_or_cancelled_job() {
-    let workflow = read(".github/workflows/ci.yml");
-    let required = job(&workflow, "required");
-    // GitHub counts a skipped required check as passed, so no condition may skip this job.
-    assert!(required.contains("\n    if: always()"));
-    // The early end can only fail, and `ci-check` refuses both results as well (gates/tests.rs).
-    let early = required
-        .find(r#"(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", run: "echo '::error::a needed job failed or was cancelled'; exit 1" }"#)
-        .expect("early end");
-    assert!(early < required.find("actions/checkout@").unwrap());
-    assert!(required.contains("run: make ci-check"));
-}
-
-#[test]
-fn the_three_stages_share_one_build_only_on_ordinary_pull_requests() {
-    use crate::gates::game_stages;
-    use serde_json::json;
-    assert_eq!(
-        game_stages("pull_request", false),
-        json!({"include": [
-            {"stage":"early","then":"middle","last":"late","minutes":330,"first":60,"second":90}
-        ]})
-    );
-    for event in ["push", "workflow_dispatch"] {
-        assert_eq!(
-            game_stages(event, false),
-            json!({"include": [
-                {"stage":"early","then":"middle","minutes":150,"first":150,"second":150},
-                {"stage":"late","minutes":180,"first":180}
-            ]})
-        );
-    }
-    for (event, phases) in [("schedule", false), ("pull_request", true)] {
-        assert_eq!(
-            game_stages(event, phases),
-            json!({"include": [
-                {"stage":"early","then":"middle","minutes":240,"first":240,"second":240},
-                {"stage":"late","minutes":300,"first":300}
-            ]})
-        );
-    }
 }

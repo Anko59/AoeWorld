@@ -4,68 +4,125 @@ on:
   pull_request: { branches: ['**'] }
   push: { branches: [dev, main] }
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a verified release build from dev
+        type: boolean
+        default: false
   schedule:
     - cron: '13 4 * * *'
 
 permissions:
   contents: read
 
+env:
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
 concurrency:
-  group: validation-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  group: validation-${{ github.workflow }}-${{ format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:
-  select:
+  filter:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 3
     outputs:
-      manifest: ${{ steps.manifest.outputs.manifest }}
-      native_coverage: ${{ steps.manifest.outputs.native_coverage }}
-      browser: ${{ steps.manifest.outputs.browser }}
-      e2e: ${{ steps.manifest.outputs.e2e }}
-      target_performance: ${{ steps.manifest.outputs.target_performance }}
-      fuzz_smoke: ${{ steps.manifest.outputs.fuzz_smoke }}
-      game_score: ${{ steps.manifest.outputs.game_score }}
-      game_stages: ${{ steps.manifest.outputs.game_stages }}
-      qualification: ${{ steps.manifest.outputs.qualification }}
-      exhaustive: ${{ steps.manifest.outputs.exhaustive }}
-      static_parts: ${{ steps.manifest.outputs.static_parts }}
-      unit_scope: ${{ steps.manifest.outputs.unit_scope }}
-      scopes: ${{ steps.manifest.outputs.scopes }}
+      harness: ${{ steps.paths.outputs.harness }}
+      engine: ${{ steps.paths.outputs.engine }}
+      server: ${{ steps.paths.outputs.server }}
+      client: ${{ steps.paths.outputs.client }}
+      web: ${{ steps.paths.outputs.web }}
+      docs: ${{ steps.paths.outputs.docs }}
+      workflows: ${{ steps.paths.outputs.workflows }}
+      static: ${{ steps.paths.outputs.static }}
+      browser: ${{ steps.paths.outputs.browser }}
+      wasm: ${{ steps.paths.outputs.wasm }}
+      e2e: ${{ steps.paths.outputs.e2e }}
+      post: ${{ steps.paths.outputs.post }}
+      daily: ${{ steps.paths.outputs.daily }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { fetch-depth: 2, persist-credentials: false }
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          harness=false engine=false server=false client=false web=false docs=false workflows=false
+          post=false daily=false
+          if [[ $GITHUB_EVENT_NAME == pull_request && $GITHUB_BASE_REF != main ]]; then
+            # The checkout is GitHub's merge commit. Both parents are available at depth two.
+            test "$(git rev-parse HEAD^1)" = "$BASE"
+            git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/paths"
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                crates/harness/src/e2e*|crates/harness/src/browser_ports/*|crates/harness/src/wasm_test/*)
+                  harness=true web=true client=true ;;
+                crates/harness/src/sdk_python/*) harness=true server=true ;;
+                crates/harness/src/jobs/*|crates/harness/src/cli/*|crates/harness/src/main.rs) workflows=true ;;
+                crates/harness/*|.agents/*|.claude/*|skills/*) harness=true ;;
+                crates/client/*|crates/rendering/*) client=true ;;
+                crates/server/*|crates/ai/*|crates/sdk/*|crates/sdk-python/*|ai/*) server=true ;;
+                crates/*|fuzz/*|baselines/*|qa/*) engine=true ;;
+                browser/*|web/*) web=true ;;
+                docs/*.md|README.md|LICENSE|THIRD_PARTY.md) docs=true ;;
+                .github/*) workflows=true ;;
+                *) workflows=true ;;
+              esac
+            done < "$RUNNER_TEMP/paths"
+            [[ -s $RUNNER_TEMP/paths ]] || workflows=true
+          else
+            workflows=true
+            if [[ $GITHUB_EVENT_NAME != workflow_dispatch || $GITHUB_REF == refs/heads/dev || $GITHUB_REF == refs/heads/main ]]; then
+              if [[ $GITHUB_EVENT_NAME != pull_request ]]; then post=true; fi
+              if [[ $GITHUB_EVENT_NAME != push || $GITHUB_REF != refs/heads/dev ]]; then daily=true; fi
+            fi
+          fi
+          static='["light"]' browser=false wasm=false e2e=false
+          if $workflows || $engine || $client; then wasm=true; fi
+          if $wasm || $web; then browser=true; fi
+          if $browser || $server; then e2e=true; fi
+          if $web; then static='["light","unit"]'; fi
+          if $wasm || $server || $harness; then static='["lint","unit"]'; fi
+          if $wasm; then static='["lint","unit","wasm"]'; fi
+          if $server || $engine || $workflows; then static=${static%]}',"sdk"]'; fi
+          for key in harness engine server client web docs workflows static browser wasm e2e post daily; do
+            echo "$key=${!key}"
+          done | tee -a "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
+
+  warm:
+    needs: filter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
-      - id: manifest
-        env:
-          AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          AOE_GAME_PHASES: ${{ contains(github.event.pull_request.body, 'game-score-count:') }}
-        run: make ci-select
-      - { uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: ci-selection, path: reports/gates/selection.json, retention-days: 7 } }
+      - run: make job-bootstrap
       - uses: ./.github/actions/harness-share
 
   static:
-    needs: select
+    needs: [filter, warm]
     strategy:
       fail-fast: false
-      matrix: { part: '${{ fromJSON(needs.select.outputs.static_parts) }}' }
+      matrix: { part: '${{ fromJSON(needs.filter.outputs.static) }}' }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
-      - { uses: ./.github/actions/rust-cache-restore, with: { leg: "${{ matrix.part == 'light' && 'checks' || matrix.part }}" } }
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: "${{ matrix.part == 'unit' && 'unit' || matrix.part == 'wasm' && 'perf' || 'checks' }}" } }
       - run: make preflight-${{ matrix.part }}
-        env: { AOE_UNIT_SCOPE: '${{ needs.select.outputs.unit_scope }}' }
+        env: { AOE_TEST_SELECT: "${{ github.base_ref != 'main' && github.event.pull_request.base.sha || '' }}" }
       - uses: ./.github/actions/rust-cache-save
-        with: { leg: '${{ matrix.part }}' }
+        if: matrix.part == 'lint' || matrix.part == 'unit'
+        with: { leg: "${{ matrix.part == 'lint' && 'checks' || 'unit' }}" }
 
-  # 60 min: the instrumented suite outgrew 45 (dev run 43548755725); benchmark and timing tests are skipped under coverage.
   native-coverage:
-    needs: select
-    if: ${{ needs.select.outputs.native_coverage == 'true' }}
+    needs: [filter, warm]
+    if: ${{ needs.filter.outputs.daily == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -77,8 +134,8 @@ jobs:
         with: { name: native-coverage-report, path: reports/coverage/, retention-days: 7, if-no-files-found: ignore }
 
   browser:
-    needs: select
-    if: ${{ needs.select.outputs.browser == 'true' }}
+    needs: [filter, warm]
+    if: ${{ needs.filter.outputs.browser == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -86,7 +143,7 @@ jobs:
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: browser } }
       - run: make browser-check
-      - { if: "fromJSON(needs.select.outputs.scopes).browser == 'full'", run: make test-wasm }
+      - { if: "needs.filter.outputs.wasm == 'true'", run: make test-wasm }
       - { uses: ./.github/actions/rust-cache-save, with: { leg: browser } }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -96,8 +153,8 @@ jobs:
         with: { name: wasm-browser-report, path: reports/wasm/, retention-days: 7, if-no-files-found: ignore }
 
   e2e:
-    needs: select
-    if: ${{ needs.select.outputs.e2e == 'true' }}
+    needs: [filter, warm]
+    if: ${{ needs.filter.outputs.e2e == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -107,15 +164,14 @@ jobs:
       - run: make test-e2e
       - { uses: ./.github/actions/rust-cache-save, with: { leg: e2e-dev } }
       - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: e2e-diagnostics, path: ".cache/playwright-results/\nreports/e2e/\nreports/process/", include-hidden-files: true, retention-days: 7, if-no-files-found: ignore } }
-      - { if: "github.event_name == 'push' && github.ref == 'refs/heads/dev'", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: release-e2e-evidence, path: reports/e2e/pass.json, retention-days: 7, if-no-files-found: error } }
+      - { if: "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.release", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: release-e2e-evidence, path: reports/e2e/pass.json, retention-days: 7, if-no-files-found: error } }
 
   target-performance:
-    needs: select
-    if: ${{ needs.select.outputs.target_performance == 'true' }}
+    needs: [filter, warm]
+    if: ${{ needs.filter.outputs.post == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    # pull-requests: write serves the comment step only; the checkout keeps no token for the code under test.
-    permissions: { contents: read, actions: read, pull-requests: write }
+    permissions: { contents: read, actions: read }
     steps:
       - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }
       - uses: ./.github/actions/docker-setup
@@ -124,92 +180,103 @@ jobs:
       # The browser rows (#1109 step 7): Chromium's work per frame over the nightly game's map, when the cache holds one.
       - { uses: 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: ".cache/benchmark/stages\n.cache/benchmark/map", key: benchmark-stages-, restore-keys: benchmark-stages- } }
       - { if: "hashFiles('.cache/benchmark/map/*.json') != ''", continue-on-error: true, run: 'make client-frame-bench CLIENT_FRAME_BENCH_ARGS="--package-directory .cache/benchmark/map --summary reports/perf/browser.json"' }
-      - { if: "fromJSON(needs.select.outputs.scopes).perf == 'full'", run: make perf-pressure }
+      - run: make perf-pressure
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: performance-report, path: reports/perf/, retention-days: 30, if-no-files-found: ignore }
-      # Item 12 of #388: the measured numbers reach the PR as ONE informational comment, updated in place; never a gate.
-      - { if: "!cancelled() && github.event_name == 'pull_request'", continue-on-error: true, run: make perf-comment, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_JOB_STATUS: "${{ job.status }}" } }
       - { uses: ./.github/actions/rust-cache-save, with: { leg: perf } }
 
   game-stage:
-    needs: select # The stages of the nightly benchmark game against the merge base (docs/scale/benchmark-stages.md); `game-score` joins them. Reads leg perf, saves nothing; the lists and map come from the nightly cache.
-    if: ${{ needs.select.outputs.game_score == 'true' }}
+    needs: filter
+    if: needs.filter.outputs.post == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.minutes }}
-    strategy: { fail-fast: false, matrix: "${{ fromJSON(needs.select.outputs.game_stages) }}" }
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { stage: early, then: middle, minutes: 240 }
+          - { stage: late, minutes: 300 }
     permissions: { contents: read, actions: read }
     steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }, { uses: 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: ".cache/benchmark/stages\n.cache/benchmark/map", key: benchmark-stages-, restore-keys: benchmark-stages- } },
-      { timeout-minutes: "${{ matrix.first }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.stage }}' } },
-      { if: "!cancelled() && matrix.then != ''", timeout-minutes: "${{ matrix.second }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } },
-      { if: "!cancelled() && matrix.last != ''", timeout-minutes: 180, uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.last }}' } }]
+      { timeout-minutes: "${{ matrix.minutes }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.stage }}' } },
+      { if: "!cancelled() && matrix.then != ''", timeout-minutes: "${{ matrix.minutes }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } }]
   game-score:
-    needs: [select, game-stage] # Joins the stages into the performance comment: checks stage faults and explanations of key regressions.
-    if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}
+    needs: [filter, warm, game-stage]
+    if: ${{ !cancelled() && needs.filter.outputs.post == 'true' }}
     runs-on: ubuntu-24.04
-    permissions: { contents: read, actions: read, pull-requests: write }
-    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } }, { run: make benchmark-pool-check }, { run: make game-score-join, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}" } }]
+    permissions: { contents: read, actions: read }
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } }, { run: make benchmark-pool-check }, { run: make game-score-join }]
   fuzz-smoke:
-    name: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.base_ref == 'main' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') && 'fuzz-smoke' || 'sdk-python-bindings' }}
-    needs: select
-    if: ${{ needs.select.outputs.fuzz_smoke == 'true' }}
+    needs: [filter, warm]
+    if: ${{ needs.filter.outputs.post == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
-      - run: make sdk-python-bindings
-      - if: github.event_name == 'push' || github.event_name == 'schedule' || github.base_ref == 'main' || github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
-        run: make fuzz-smoke
+      - run: make fuzz-smoke
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: parser-fuzz-smoke, path: "reports/fuzz/\nfuzz/artifacts/", retention-days: 7, if-no-files-found: ignore }
 
-  # Post-merge tier (75 min covers test-source-qualification's 60 budgeted): the slow offline source-qualification tests plus the full-scale navigation and economy measurements that test-unit excludes. Pull requests into dev and feature-branch dispatches skip it; a pull request into main runs it (since #1217).
   qualification:
-    needs: select
-    if: ${{ needs.select.outputs.qualification == 'true' }}
+    needs: [filter, warm]
+    if: ${{ needs.filter.outputs.daily == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps: [{uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'}, {uses: ./.github/actions/docker-setup}, {run: make test-source-qualification}]
 
-  # Post-merge tier (100 min covers test-exhaustive's 30 and sdk-python-test's 60 budgeted): the 16-seed sweeps and full-axis geodata round-trips that test-unit runs on two seeds or reduced axes, and the Python SDK with a live bot game.
   exhaustive:
-    needs: select
-    if: ${{ needs.select.outputs.exhaustive == 'true' }}
+    needs: [filter, warm]
+    if: ${{ needs.filter.outputs.daily == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps: [{uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'}, {uses: ./.github/actions/docker-setup}, {run: make test-exhaustive}, {run: make sdk-python-test}]
 
   required:
     permissions: { contents: read, statuses: write }
-    if: always() # never skipped: GitHub counts a skipped required check as passed
-    needs: [select, static, native-coverage, browser, e2e, target-performance, fuzz-smoke, game-score, qualification, exhaustive]
+    if: always()
+    needs: [filter, warm, static, native-coverage, browser, e2e, target-performance, fuzz-smoke, game-stage, game-score, qualification, exhaustive]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 3
     steps:
-      - { if: "github.event_name == 'pull_request' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))", run: "echo '::error::a needed job failed or was cancelled'; exit 1" }
-      - { uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262, with: { fetch-depth: 0 } }
-      - uses: ./.github/actions/docker-setup
-      - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
-      - name: Validate selection and selected jobs
+      - name: Require every selected job, including the filter
         env:
-          AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          AOE_SELECTION_JSON: ${{ needs.select.outputs.manifest }}
-          AOE_JOB_RESULTS_JSON: >-
-            {"select":"${{ needs.select.result }}","static":"${{ needs.static.result }}","native-coverage":"${{ needs['native-coverage'].result }}","browser":"${{ needs.browser.result }}","e2e":"${{ needs.e2e.result }}","target-performance":"${{ needs['target-performance'].result }}","fuzz-smoke":"${{ needs['fuzz-smoke'].result }}","game-score":"${{ needs['game-score'].result }}","qualification":"${{ needs.qualification.result }}","exhaustive":"${{ needs.exhaustive.result }}"}
-        run: make ci-check
-      - name: Report dispatched aggregate as a commit status
-        if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref_name != 'dev' && github.ref_name != 'main' }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            def passed:
+            .filter.outputs as $p |
+            def matches_filter($key):
+              ($p[$key] == "true" and . == "success") or
+              ($p[$key] == "false" and . == "skipped");
+            .filter.result == "success" and .warm.result == "success" and .static.result == "success" and
+            (.browser.result | matches_filter("browser")) and (.e2e.result | matches_filter("e2e")) and
+            all((.["game-stage"], .["game-score"], .["target-performance"], .["fuzz-smoke"]).result; matches_filter("post")) and
+            all((.["native-coverage"], .qualification, .exhaustive).result; matches_filter("daily"));
+            # Exercise the same predicate on this run with each failure mode.
+            . as $live |
+            all(keys[] as $job | ("failure", "cancelled") as $bad |
+                $live | .[$job].result = $bad; passed | not) and
+            (.filter.result = "skipped" | passed | not) and
+            (.browser.result = "skipped" | .filter.outputs.browser = "true" | passed | not) and
+            passed
+          ' <<< "$RESULTS"
+      - name: Report a manually dispatched branch run
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'dev' && github.ref_name != 'main' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          JOB_STATUS: ${{ job.status }}
-        run: make ci-dispatch-status
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f context=required -f state="$STATE" -f description="Dispatched validation $GITHUB_RUN_ID" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 
   dev-artifacts:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
-    needs: [required, e2e]
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.release }}
+    needs: required
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -356,34 +423,8 @@ jobs:
         env:
           AOE_RELEASE_BRANCH: ${{ github.head_ref }}
         run: make release-source-check
-      - name: Download the verified dev build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release download "build-${{ steps.source.outputs.source_sha }}"
-          --dir "reports/release/${{ steps.source.outputs.source_sha }}"
-      - id: verified
-        env:
-          AOE_RELEASE_BRANCH: ${{ github.head_ref }}
-          AOE_RELEASE_SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: make release-verify-published
-      - name: Authenticate for attestation verification
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Verify image and file OIDC attestations
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh attestation verify "oci://${{ steps.verified.outputs.server_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci
-          gh attestation verify "oci://${{ steps.verified.outputs.browser_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci
-          gh attestation verify "oci://${{ steps.verified.outputs.server_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci --predicate-type https://spdx.dev/Document/v2.3
-          gh attestation verify "oci://${{ steps.verified.outputs.browser_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci --predicate-type https://spdx.dev/Document/v2.3
-          gh attestation verify "reports/release/${{ steps.source.outputs.source_sha }}/bundle.tar" --repo "$GITHUB_REPOSITORY" --predicate-type https://spdx.dev/Document/v2.3
-          gh attestation verify "reports/release/${{ steps.source.outputs.source_sha }}/published.json" --repo "$GITHUB_REPOSITORY"
+      - uses: ./.github/actions/verify-release
+        with: { source: '${{ steps.source.outputs.source_sha }}', branch: '${{ github.head_ref }}' }
       - id: previous
         name: Download previous promoted release
         continue-on-error: true
@@ -438,34 +479,8 @@ jobs:
           cache: 'false'
       - id: source
         run: make release-main-source-check
-      - name: Download existing verified dev build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release download "build-${{ steps.source.outputs.source_sha }}"
-          --dir "reports/release/${{ steps.source.outputs.source_sha }}"
-      - id: verified
-        env:
-          AOE_RELEASE_BRANCH: release/${{ steps.source.outputs.source_sha }}
-          AOE_RELEASE_SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: make release-verify-published
-      - name: Authenticate for attestation verification
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-      - name: Verify existing build attestations
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh attestation verify "oci://${{ steps.verified.outputs.server_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci
-          gh attestation verify "oci://${{ steps.verified.outputs.browser_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci
-          gh attestation verify "oci://${{ steps.verified.outputs.server_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci --predicate-type https://spdx.dev/Document/v2.3
-          gh attestation verify "oci://${{ steps.verified.outputs.browser_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci --predicate-type https://spdx.dev/Document/v2.3
-          gh attestation verify "reports/release/${{ steps.source.outputs.source_sha }}/bundle.tar" --repo "$GITHUB_REPOSITORY" --predicate-type https://spdx.dev/Document/v2.3
-          gh attestation verify "reports/release/${{ steps.source.outputs.source_sha }}/published.json" --repo "$GITHUB_REPOSITORY"
+      - uses: ./.github/actions/verify-release
+        with: { source: '${{ steps.source.outputs.source_sha }}', branch: 'release/${{ steps.source.outputs.source_sha }}' }
       - name: Promote existing digests without rebuilding
         env:
           GH_TOKEN: ${{ github.token }}
