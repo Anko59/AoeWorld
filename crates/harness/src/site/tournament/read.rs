@@ -49,6 +49,7 @@ pub(crate) struct Candidate {
     pub(crate) parents: Vec<String>,
     pub(crate) author: Option<Author>,
     pub(crate) created: String,
+    pub(crate) written_on: String,
     pub(crate) state: String,
     pub(crate) why: Option<String>,
     pub(crate) cost: Option<Cost>,
@@ -343,6 +344,7 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
             ] {
                 *text = clean(text, user);
             }
+            one.written_on = clean(&one.written_on, user);
             one.created = utc(&clean(&one.created, user));
             one.why = one.why.map(|why| clean(&why, user));
             if let Some(author) = &mut one.author {

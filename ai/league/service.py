@@ -272,15 +272,9 @@ class Service:
             return mutator.answer(sittings.take_source(mutator, words[1:]))
         if desk.read(self.league, mutator, words[0], said, me):
             return
-        if words[0] in ("query", "state"):
+        if words[0] in ("query", "state", "orders"):
             mutator.serving = "asking"
-            asked = (events.answer, *map(str, words))
-
-            def told(text):
-                mutator.serving = None
-                mutator.answer(text)
-
-            self.beside(asked, told)
+            desk.query(self, mutator, words)
             return
         if words[0] not in ("check", "play", "study") or (words[0] == "check" and len(words) != 1):
             return mutator.answer("Invalid request.")
