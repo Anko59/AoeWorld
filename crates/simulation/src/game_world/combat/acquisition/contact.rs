@@ -2,7 +2,11 @@
 //! choice through the front. Explicit attack orders keep their target. The
 //! workers look for that enemy before the fighters take their turns (#2434).
 use crate::GameWorld;
-use crate::game_world::combat::{Attacker, UnitCombat, targeting::TargetArea, tick::Goal};
+use crate::game_world::combat::{
+    Attacker,
+    targeting::TargetArea,
+    tick::{AttackRead, Goal},
+};
 use crate::game_world::movement_step::settling::PASS_AFTER_TICKS;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 
@@ -21,7 +25,7 @@ impl GameWorld {
         index: usize,
         attacker: &Attacker,
         goal: Option<Goal>,
-        stats: &UnitCombat,
+        ranges: (i64, i64),
     ) -> Option<TargetArea> {
         let u = self.units[index].state;
         let id = u.id;
@@ -37,7 +41,7 @@ impl GameWorld {
         {
             return None;
         }
-        let (min, range) = self.native_attack_ranges(u.player, stats);
+        let (min, range) = ranges;
         if goal.is_some_and(|g| {
             let distance = g.distance_squared(u.position);
             distance >= min * min && distance <= range * range
@@ -61,14 +65,10 @@ impl GameWorld {
     /// holds until somebody kills it.
     pub(in crate::game_world::combat) fn look_for_contact(
         &self,
-        id: EntityId,
+        read: &AttackRead,
         attacker: &Attacker,
     ) -> Option<ContactLook> {
-        let index = *self.lookup.get(&id)?;
-        let unit = self.units[index].state;
-        let autonomous = attacker.origin.is_some() || attacker.resume.is_some();
-        let goal = self.attack_order_goal(attacker.target, unit.player, autonomous);
-        let area = self.reach_of_contact(index, attacker, goal, &self.unit_state_stats(&unit))?;
+        let area = self.reach_of_contact(read.index, attacker, read.goal, read.ranges())?;
         Some(self.contact_target(&area))
     }
 
@@ -79,11 +79,11 @@ impl GameWorld {
         index: usize,
         mut attacker: Attacker,
         goal: Option<Goal>,
-        stats: &UnitCombat,
+        ranges: (i64, i64),
         looked: Option<ContactLook>,
         changed: &mut Vec<EntityId>,
     ) -> Attacker {
-        let Some(area) = self.reach_of_contact(index, &attacker, goal, stats) else {
+        let Some(area) = self.reach_of_contact(index, &attacker, goal, ranges) else {
             return attacker;
         };
         let id = area.actor;

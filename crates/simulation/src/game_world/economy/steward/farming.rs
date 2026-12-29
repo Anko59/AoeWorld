@@ -59,22 +59,20 @@ impl GameWorld {
             let Some(stored) = self.economy.buildings.get(&farm) else {
                 continue;
             };
-            if stored.kind != BuildingKind::Farm || !s.home.covers(stored.footprint, 0) {
+            if stored.kind != BuildingKind::Farm {
                 continue;
             }
             let near = farm_centre(stored.footprint);
             if dropoffs.iter().any(|&rect| {
                 super::super::dropoff::ring_distance(rect, near) <= FARM_DROPOFF_DISTANCE_SQUARED
-            }) || self.steward_controller(*worker) != Some(s.steward)
+            }) || !s.home.covers(stored.footprint, 0)
+                || self.steward_controller(*worker) != Some(s.steward)
             {
                 continue;
             }
-            let Some(building) = self.building(farm) else {
-                continue;
-            };
             retained.insert(farm);
             if gathering
-                && building.is_complete()
+                && stored.is_complete()
                 && self.unit(*worker).is_some_and(|u| u.carried.is_none())
             {
                 targets.push((farm, *worker, near));

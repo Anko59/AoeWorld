@@ -5,7 +5,7 @@
 //! Tests also re-check every dozer each tick and fail on a missed wake.
 use super::*;
 use crate::game_world::{IdList, IdTree};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Default)]
 pub(crate) struct Dozes {
@@ -14,7 +14,6 @@ pub(crate) struct Dozes {
     /// `(harvest tick, id)` of every dozing worker.
     until: BTreeSet<(u64, EntityId)>,
     pub(super) walking: super::walking::Walks,
-    by_target: BTreeMap<WorkTarget, IdList>,
     /// While the gathering loop runs: ids whose job began during it. The
     /// ordinary loop visits only the jobs present when it started.
     fresh: Option<IdList>,
@@ -23,7 +22,7 @@ pub(crate) struct Dozes {
 impl Gatherers {
     pub(super) fn on_insert(&mut self, id: EntityId, old: Option<&GatherTask>) {
         match old {
-            Some(old) if !self.dozes.awake.contains(&id) => self.undoze(id, old.clone()),
+            Some(old) if !self.dozes.awake.contains(&id) => self.undoze(id, Some(old)),
             Some(_) => {}
             None => {
                 if let Some(fresh) = &mut self.dozes.fresh {
@@ -36,11 +35,16 @@ impl Gatherers {
 
     pub(super) fn on_remove(&mut self, id: EntityId, task: &GatherTask) {
         if !self.dozes.awake.remove(&id) {
-            self.undoze(id, task.clone());
+            self.undoze(id, Some(task));
         }
     }
 
-    fn undoze(&mut self, id: EntityId, task: GatherTask) {
+    /// On removal or replacement use the former task. A plain wake
+    /// borrows the current job without cloning its route and trip state.
+    fn undoze(&mut self, id: EntityId, old: Option<&GatherTask>) {
+        let Some(task) = old.or_else(|| self.tasks.get(&id)) else {
+            return;
+        };
         if let Some(until) = self.dozes.walking.remove(id) {
             self.dozes.until.remove(&(until, id));
         }
@@ -50,12 +54,8 @@ impl Gatherers {
         if let Some(trip) = task.remote {
             self.dozes.until.remove(&(trip.due, id));
         }
-        let target = task.target();
-        if let Some(ids) = self.dozes.by_target.get_mut(&target) {
-            ids.remove(&id);
-            if ids.is_empty() {
-                self.dozes.by_target.remove(&target);
-            }
+        if let Some(jobs) = self.targets.get_mut(&task.target()) {
+            jobs.asleep.remove(&id);
         }
     }
 
@@ -73,8 +73,10 @@ impl Gatherers {
     pub(super) fn doze_until(&mut self, id: EntityId, until: u64) -> bool {
         if self.dozes.awake.remove(&id) {
             self.dozes.until.insert((until, id));
-            if let Some(target) = self.get(&id).map(GatherTask::target) {
-                self.dozes.by_target.entry(target).or_default().insert(id);
+            if let Some(task) = self.tasks.get(&id)
+                && let Some(jobs) = self.targets.get_mut(&task.target())
+            {
+                jobs.asleep.insert(id);
             }
             return true;
         }
@@ -89,22 +91,16 @@ impl Gatherers {
     }
 
     pub(crate) fn wake(&mut self, id: EntityId) {
-        if self.dozes.awake.contains(&id) {
-            return;
+        if self.contains_key(&id) && self.dozes.awake.insert(id) {
+            self.undoze(id, None);
         }
-        let Some(task) = self.get(&id).cloned() else {
-            return;
-        };
-        self.undoze(id, task);
-        self.dozes.awake.insert(id);
     }
 
     pub(crate) fn wake_target(&mut self, target: WorkTarget) {
         let ids = self
-            .dozes
-            .by_target
+            .targets
             .get(&target)
-            .cloned()
+            .map(|jobs| jobs.asleep.clone())
             .unwrap_or_default();
         for id in ids {
             self.wake(id);
@@ -114,10 +110,9 @@ impl Gatherers {
     /// A target just got crowded: dozers not yet marked must observe it.
     pub(super) fn wake_uncrowded(&mut self, target: WorkTarget) {
         let ids = self
-            .dozes
-            .by_target
+            .targets
             .get(&target)
-            .cloned()
+            .map(|jobs| jobs.asleep.clone())
             .unwrap_or_default();
         for id in ids {
             if self.get(&id).is_some_and(|task| !task.crowded) {
@@ -213,33 +208,7 @@ impl GameWorld {
             self.economy.tick_work.gather_visits += dozing as usize;
             self.economy.tick_work.gather_slept += dozing as usize;
         }
-        for &id in changed {
-            self.wake_gatherer_event(id);
-            if let Some(unit) = self.unit(id) {
-                let (at, before) = (
-                    unit.position.tile_floor(),
-                    unit.previous_position.tile_floor(),
-                );
-                self.economy.gatherers.notify_walkers_at(at);
-                if before != at {
-                    self.economy.gatherers.notify_walkers_at(before);
-                }
-            }
-        }
-        for id in std::mem::take(&mut self.economy.late_changed) {
-            self.wake_gatherer_event(id);
-            if let Some(unit) = self.unit(id) {
-                let (at, before) = (
-                    unit.position.tile_floor(),
-                    unit.previous_position.tile_floor(),
-                );
-                self.economy.gatherers.notify_walkers_at(at);
-                if before != at {
-                    self.economy.gatherers.notify_walkers_at(before);
-                }
-            }
-        }
-        self.wake_walker_contacts();
+        self.wake_changed_gatherers(changed);
         #[cfg(test)]
         self.assert_dozers_hold();
     }
@@ -278,15 +247,8 @@ impl GameWorld {
 
 impl Dozes {
     pub(super) fn storage_bytes(&self) -> usize {
-        use crate::game_world::changes::memory::tree;
         self.awake.storage_bytes()
             + self.walking.storage_bytes()
             + self.until.len() * size_of::<(u64, EntityId)>()
-            + tree(&self.by_target)
-            + self
-                .by_target
-                .values()
-                .map(|ids| ids.len() * size_of::<EntityId>())
-                .sum::<usize>()
     }
 }

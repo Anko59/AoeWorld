@@ -20,7 +20,13 @@ fn a_waiting_soldier_releases_a_target_killed_earlier_in_the_same_tick() {
     w.tick.0 += 1;
     w.set_weapon_cooldown(w.lookup[&first], 0);
     w.units[w.lookup[&target]].state.hp = 1;
-    assert!(w.between_blows(waiting, &w.combat.attackers[&waiting]));
+    assert!(
+        w.between_blows(
+            &w.read_attack(waiting, &w.combat.attackers[&waiting])
+                .unwrap(),
+            &w.combat.attackers[&waiting]
+        )
+    );
     w.advance_combat(&mut Vec::new());
     assert_eq!(w.unit(target).unwrap().hp, 0);
     assert_eq!(w.unit(waiting).unwrap().attack_target, None);
