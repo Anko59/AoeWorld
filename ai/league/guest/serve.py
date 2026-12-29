@@ -21,6 +21,7 @@ from pathlib import Path
 
 from .. import build, games, store
 from ..authors import desk, events
+from ..history import reports
 
 KIT = Path(os.environ.get("AOE_KIT", "/kit"))
 WORK, MINE = KIT / ".work", KIT / "mine"
@@ -30,6 +31,12 @@ HEAVY = 25_000  # microseconds of a decision, as in the league
 CHECK_MINUTES = 10  # of the game a check plays
 RECORDINGS = 10  # the newest games that can be watched; one takes some MB
 FIXED = {"id": "same", "stage": "duel", "purpose": "league", "round": 0, "seats": [TODAY, TODAY], "seed": 7, "minutes": 10}
+
+
+def revision():
+    matched = store.read(KIT / "revision.json", [])
+    image = os.environ.get("AOE_ENGINE")
+    return matched[1] if matched and matched[0] == image else "unknown"
 
 
 def doing(text):
@@ -125,6 +132,10 @@ class Desk:
         name, said = words[0], words[1:]
         if name in ("query", "state"):
             return events.answer(name, *said)
+        if name == "report":
+            return reports.record(said, ME, [*self.games, *self.practice], WORK / "bugs", guest=True, engine=revision())
+        if name == "orders":
+            return (KIT / "ORDERS.md").read_text()
         if name == "notes":
             return (KIT / "NOTEBOOK.md").read_text()
         if name == "losses":
@@ -193,6 +204,8 @@ class Desk:
         began = time.time()
         played, row = self.game(spec)
         if row:
+            if revision() != "unknown":
+                row["engine"] = revision()
             self.practice.append(row)
             won = {name: fitness for name, fitness in zip(row["seats"], row["fitness"])}
             if not checking and won.get(TODAY, 1) < won[ME]:
@@ -264,13 +277,20 @@ class Desk:
             return ("Not sent yet: this version has not beaten the old AI in a whole game. Play ./tool play reference duel, find out from the game why it "
                     "loses, and improve it. If the person wants it sent as it is: ./tool submit anyway")
         files = {str(f.relative_to(TAKEN)): f.read_text() for f in build.sources(TAKEN)}
-        files["card.json"] = json.dumps({key: card[key] for key in ("name", "idea", "assistant", "decision_hz", "parents") if key in card})
+        sent = {key: card[key] for key in ("name", "idea", "assistant", "decision_hz", "parents") if key in card}
+        sent["written_on"] = revision()
+        claims = reports.hand_in(WORK / "bugs")
+        if claims:
+            files["reports.jsonl"] = claims
+        files["card.json"] = json.dumps(sent)
         (BOX / "title").write_text(" ".join(card["name"].split())[:60])
         store.write(BOX / "send.json", {"base_tree": "@BASE@", "tree": [{"path": f"submission/{path}", "mode": "100644", "type": "blob", "content": text} for path, text in files.items()]})
         done, said = self.outside("submit")
         if not done:
             self.pack(files)
             return f"Not sent. GitHub said: {said[-600:]}\nThe AI is packed in mine/submission.tar.gz: the person can send us that file."
+        if claims:
+            reports.sent(WORK / "bugs", claims)
         sent = re.findall(r"^commit ([0-9a-f]{40})$", said, re.M)
         link = re.findall(r"^https://github\.com/\S+$", said, re.M)
         store.write(WORK / "sent.json", [*store.read(WORK / "sent.json", []), {"at": store.now(), "name": card["name"], "commit": (sent or [""])[0], "at_github": (link or [""])[0]}])

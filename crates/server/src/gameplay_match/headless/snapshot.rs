@@ -13,6 +13,32 @@ use std::path::Path;
 use std::sync::{Arc, atomic::AtomicBool};
 
 impl HeadlessMatch {
+    /// Ground for a moment, in the coordinates of the original match.
+    pub async fn bare_region(
+        directory: &Path,
+        hash: &str,
+        cut: Option<TileRect>,
+    ) -> Result<GameWorld, HeadlessError> {
+        if cut.is_none() {
+            return Self::bare_world(directory, hash).await;
+        }
+        Ok(Self::stage_ground(directory, hash, cut).await?.2)
+    }
+
+    pub(super) async fn stage_ground(
+        directory: &Path,
+        hash: &str,
+        cut: Option<TileRect>,
+    ) -> Result<(AppState, MapPackage, GameWorld), HeadlessError> {
+        let (state, package) = open_source(directory, hash, cut.is_none()).await?;
+        let world = if let Some(cut) = cut {
+            cut_world(&state, package.clone(), directory, cut).await?
+        } else {
+            Self::bare_world(directory, hash).await?
+        };
+        Ok((state, package, world))
+    }
+
     /// Resume a whole-map league game. Keep every slot, even a realm that
     /// fell. Only the scripted person in slot zero stays outside the ranking.
     pub async fn resume_night(
@@ -75,8 +101,8 @@ impl HeadlessMatch {
     }
 
     /// The match of a snapshot's `bytes` on the plan's map, or on the part `cut` of it that the
-    /// game was played on. Each player that owns a unit gets a seat, the first a person when the
-    /// plan asks for one. `candidates` has one config a seat; without it all are the default.
+    /// game was played on. Each player that owns a unit gets a seat, and the person of the
+    /// snapshot keeps theirs when the plan asks for one. `candidates` has one config a seat; without it all are the default.
     pub async fn from_snapshot(
         plan: &HeadlessPlan,
         bytes: &[u8],
@@ -86,17 +112,7 @@ impl HeadlessMatch {
         let snapshot: WorldSnapshot =
             postcard::from_bytes(bytes).map_err(|error| HeadlessError(error.to_string()))?;
         let (directory, hash) = (&plan.package_directory, &plan.map_hash);
-        let (state, package, mut world) = match cut {
-            Some(cut) => {
-                let (state, package) = open_source(directory, hash, false).await?;
-                let world = cut_world(&state, package.clone(), directory, cut).await?;
-                (state, package, world)
-            }
-            None => {
-                let (state, package) = open(directory, hash).await?;
-                (state, package, Self::bare_world(directory, hash).await?)
-            }
-        };
+        let (state, package, mut world) = Self::stage_ground(directory, hash, cut).await?;
         if cut.is_some() {
             let owners: BTreeSet<_> = snapshot.units.iter().map(|unit| unit.unit.player).collect();
             world.set_limits(MatchRules::default().limits(owners.len()));
@@ -114,15 +130,17 @@ impl HeadlessMatch {
             let id = primary.entry(unit.player).or_insert(unit.id);
             *id = (*id).min(unit.id);
         }
-        let setups: Vec<SlotSetup> = primary
+        let mut setups: Vec<SlotSetup> = primary
             .into_iter()
-            .enumerate()
-            .map(|(slot, (player, primary_unit_id))| SlotSetup {
+            .map(|(player, primary_unit_id)| SlotSetup {
                 player,
                 primary_unit_id,
-                human: plan.human && slot == 0,
+                human: false,
             })
             .collect();
+        if plan.human {
+            super::stage::seat_person(&world, &mut setups);
+        }
         if setups.is_empty() {
             return Err(HeadlessError(
                 "the snapshot leaves no player a unit".to_owned(),

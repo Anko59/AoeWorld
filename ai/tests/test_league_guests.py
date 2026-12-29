@@ -363,3 +363,67 @@ def test_a_slow_computer_gets_more_time_and_a_stopped_game_says_so(tmp_path, mon
         played.process = subprocess.Popen(["sleep", "60"], start_new_session=True)
         assert played.done() and played.late
     assert "stopped, because it took over 1 minutes of real time" in serve.desk.tell(played, None, "mine", None)
+
+
+def test_kit_order_table_and_engine_on_the_hand_in(kit, monkeypatch):
+    (serve.KIT / "ORDERS.md").write_text("order counts")
+    assert kit.do(["orders"]) == "order counts"
+    monkeypatch.setattr(kit, "outside", lambda what: (True, "commit " + "a" * 40))
+    store.write(serve.MINE / "card.json", dict(name="AI", assistant="model", idea="sea"))
+    monkeypatch.setenv("AOE_ENGINE", "a" * 16)
+    store.write(serve.WORK / "checked.json", dict(digest=build.digest(serve.MINE / "src"), ready=True))
+    for image, expected in [("b" * 16, "unknown"), ("a" * 16, "e" * 40)]:
+        store.write(serve.KIT / "revision.json", [image, "e" * 40])
+        assert kit.submit("anyway").startswith("Sent:")
+        tree = store.read(serve.BOX / "send.json")["tree"]
+        card = next(json.loads(e["content"]) for e in tree if e["path"] == "submission/card.json")
+        assert guests.revision(card) == expected
+
+
+def test_public_report_travels_with_guest_submission_once(kit, tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "GAMES", tmp_path / "games")
+    monkeypatch.setattr(store, "EVENTS", tmp_path / "events")
+    monkeypatch.setenv("AOE_ENGINE", "a" * 16)
+    store.write(tmp_path / "revision.json", ["a" * 16, "e" * 40])
+    store.GAMES.mkdir()
+    store.EVENTS.mkdir()
+    (store.GAMES / "mine-1.json.gz").write_bytes(b"practice notes")
+    (store.EVENTS / "mine-1.tsv.gz").write_bytes(b"practice events")
+    kit.practice = [dict(id="mine-1", seed=3, arena="bay", engine="e" * 40, stage="duel", game_minutes=10,
+                         seats=["mine", "reference"], places=[2, 1], civilisations=[None, None])]
+    assert "public" in kit.do(["report", "bug", "claim", "mine-1", "tick=32", "1", "34"])
+    monkeypatch.setattr(kit, "outside", lambda what: (True, "commit " + "a" * 40))
+    store.write(serve.MINE / "card.json", dict(name="AI", assistant="model", idea="sea"))
+    store.write(serve.WORK / "checked.json", dict(digest=build.digest(serve.MINE / "src"), ready=True))
+    store.write(tmp_path / "revision.json", ["a" * 16, "f" * 40])  # the hand-in may come on a later engine
+    assert kit.submit("anyway").startswith("Sent:")
+    payload = {e["path"]: e["content"] for e in store.read(serve.BOX / "send.json")["tree"]}
+    assert "submission/reports.jsonl" in payload
+    claim = json.loads(payload["submission/reports.jsonl"])
+    payload["submission/reports.jsonl"] = 'null\n' + json.dumps(dict(claim, author="other", evidence=["../x"], closed=True))
+    monkeypatch.setattr(guests, "text", payload.__getitem__)
+    for commit in ["b", "c"]:
+        files = guests.files({"tree": [entry(path) for path in payload]})
+        card = guests.enter(Fake(), "ann", 5, commit * 40, files, None)
+        assert not (store.CANDIDATES / card["id"] / "src/reports.jsonl").exists()
+    row, = store.lines(tmp_path / "bugs/reports.jsonl")
+    assert (row["guest"], row["author"], row["engine"], row["tick"], row["unit"]) == ("ann", "g_ann_bbbbbbbb", "e" * 40, 32, 34)
+    assert row["notes"]["seed"] == 3 and not row["evidence"] and "closed" not in row
+    assert row["notes"]["civilisations"] == [None, None]
+    notes, = (serve.WORK / "bugs/evidence").iterdir()
+    assert notes.read_bytes() == b"practice notes"
+
+
+def test_guest_report_transfer_continues_on_the_next_hand_in(tmp_path, monkeypatch):
+    from league.history import reports
+
+    for text in ["one", "two"]:
+        reports.record(["balance", text], "mine", [], tmp_path, guest=True, engine="a" * 40)
+    first, second = reports.hand_in(tmp_path).splitlines()
+    monkeypatch.setattr(reports, "TRANSFER", len(first) + 1)
+    assert reports.hand_in(tmp_path) == first
+    reports.sent(tmp_path, first)
+    assert reports.hand_in(tmp_path) == second
+    reports.sent(tmp_path, second)
+    assert reports.hand_in(tmp_path) == ""

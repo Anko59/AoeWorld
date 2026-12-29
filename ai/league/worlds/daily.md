@@ -10,7 +10,8 @@ The controller needs an exclusive build turn only for the staging step.
    Only the newest scheduled validation on dev qualifies. Its creation must
    follow the installed revision. A manual rerun of a scene cannot promote it.
 2. Fetch dev. In a clean detached worktree at the returned SHA, verify that
-   commit belongs to dev. During the build turn, run
+   commit belongs to dev. Complete the patch review below before requesting
+   a build turn. During the build turn, run
    `make CARGO_BUILD_JOBS=1 ai-games AI_GAMES_ARGS=--help` and then
    `PYTHONPATH=$PWD/ai AOE_LEAGUE_ROOT=$live/daily/$sha python3 -m league.worlds.daily prepare "$live" "$sha"`.
    Keep the staging area on the same filesystem as the league. Remove the
@@ -25,3 +26,23 @@ The controller needs an exclusive build turn only for the staging step.
 4. Keep one previous installation. The next successful switch removes it.
    A failed stage can be rebuilt in the next turn. Do not start two timer
    instances on the same root.
+
+## Review before installation
+
+In the clean worktree for the new engine, before the build turn, run
+`PYTHONPATH=$PWD/ai AOE_LEAGUE_ROOT=$live python3 -m league.history.patches`.
+The command uses Git and authenticated read access through gh. It writes
+`$live/patches/<sha>.draft.json`. The first run continues the reviewed history
+from 22 December in `history/december.md`. Dates are UTC installation times
+from the engine manifests. A plus suffix identifies a modified build by the
+start of its binary digest. Older author dates are matched to these intervals.
+
+A person or reviewing agent reads every candidate against its changed paths.
+Keep only changes visible in play, orders, values, civilisations, managers or
+the SDK. Delete speed, art, test and harness entries. Replace missing or wrong
+text with one or two plain factual sentences about what changed. Select the
+relevant source path from paths. Fill short with a public summary, including
+when nothing changed in play. Give no advice or hints about usage. Save as
+`<sha>.reviewed.json` beside the draft. Installation checks the revisions and
+paths before copying the engine. Without a review it leaves a draft and stops.
+The live league continues on the previous build.

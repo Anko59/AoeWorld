@@ -70,11 +70,11 @@ fn shoreline_skirts_close_unequal_east_and_south_edges_with_water_on_either_side
             apply_terrain_textures(&mut triangles, &art);
             let skirts = triangles
                 .iter()
-                .filter(|triangle| triangle.skirt)
+                .filter(|triangle| triangle.skirt())
                 .collect::<Vec<_>>();
             assert_eq!(skirts.len(), 2, "edge/water side: {water_on_first}");
             assert!(skirts.iter().all(|triangle| {
-                !triangle.pickable
+                !triangle.pickable()
                     && triangle.material == 4
                     && triangle.tint == 7
                     && triangle.texture_uv.is_some()
@@ -102,7 +102,7 @@ fn coplanar_shore_edges_remain_skirt_free_for_both_directions_and_sides() {
             let samples = pair(edge, water_on_first, 2, 2);
             let triangles = projected_surface_triangles(&samples, camera());
             assert_eq!(triangles.len(), 4);
-            assert!(triangles.iter().all(|triangle| !triangle.skirt));
+            assert!(triangles.iter().all(|triangle| !triangle.skirt()));
         }
     }
 }
@@ -114,7 +114,7 @@ fn one_quantized_height_step_at_a_beach_keeps_a_neutral_sand_closure() {
             for heights in [[2, 3], [3, 2]] {
                 let samples = pair(edge, water_on_first, heights[0], heights[1]);
                 let faces = projected_surface_triangles(&samples, camera());
-                let skirts = faces.iter().filter(|face| face.skirt).collect::<Vec<_>>();
+                let skirts = faces.iter().filter(|face| face.skirt()).collect::<Vec<_>>();
                 assert_eq!(skirts.len(), 2, "unequal tops must stay closed");
                 assert!(
                     skirts
@@ -137,10 +137,10 @@ fn a_real_beach_drop_keeps_skirts_textured_with_the_upper_sand_bank() {
             let samples = pair(edge, water_on_first, heights[0], heights[1]);
             let mut faces = projected_surface_triangles(&samples, camera());
             apply_terrain_textures(&mut faces, &art);
-            let skirts = faces.iter().filter(|face| face.skirt).collect::<Vec<_>>();
+            let skirts = faces.iter().filter(|face| face.skirt()).collect::<Vec<_>>();
             assert_eq!(skirts.len(), 2, "a real height drop must stay closed");
             for face in skirts {
-                assert!(!face.pickable);
+                assert!(!face.pickable());
                 assert_eq!(face.material, 3, "upper sand bank owns the side face");
                 assert_eq!(face.texture_uv, Some(sand));
                 assert_eq!(face.tint, 3, "sand bank shading, without a rock kernel");
@@ -196,7 +196,7 @@ fn shoreline_appearance_keeps_source_water_ownership_picking_and_inland_vertex_c
         },
     );
     assert_eq!(inland.len() * 3, 16 * 6);
-    assert!(inland.iter().all(|face| !face.skirt));
+    assert!(inland.iter().all(|face| !face.skirt()));
 }
 
 #[wasm_bindgen_test]
@@ -217,11 +217,11 @@ fn modeled_water_steps_use_the_shared_water_material_and_are_not_pickable() {
     );
     let skirts = triangles
         .iter()
-        .filter(|triangle| triangle.skirt)
+        .filter(|triangle| triangle.skirt())
         .collect::<Vec<_>>();
     assert_eq!(skirts.len(), 2);
     assert!(skirts.iter().all(|triangle| {
-        !triangle.pickable
+        !triangle.pickable()
             && triangle.material == 5
             && triangle.tint == 0
             && triangle.texture_uv.is_some()
@@ -274,7 +274,7 @@ fn alpha_bearing_diamond_fills_shore_skirts_without_transparent_uv_corners() {
     apply_terrain_textures(&mut triangles, &art);
     let skirts = triangles
         .iter()
-        .filter(|triangle| triangle.skirt)
+        .filter(|triangle| triangle.skirt())
         .collect::<Vec<_>>();
     assert_eq!(skirts.len(), 2);
 
@@ -323,7 +323,7 @@ fn a_one_tile_shallow_band_still_blends_into_sand_with_deeper_water_behind_it() 
         apply_terrain_textures(&mut faces, &mix::fixture::art());
         let shallow = faces
             .iter()
-            .filter(|face| !face.skirt && face.tile == [0, 0])
+            .filter(|face| !face.skirt() && face.tile == [0, 0])
             .collect::<Vec<_>>();
         assert_eq!(shallow.len(), 2);
         for face in shallow {
@@ -430,7 +430,7 @@ fn stepped_shallow_shores_share_their_water_sheet_with_adjoining_depth_faces() {
             }
             let mut shared = 0;
             for face in &faces {
-                if face.skirt
+                if face.skirt()
                     || face.floor_strengths.is_some()
                     || !matches!(face.material, 5 | 10 | 11)
                 {
@@ -451,7 +451,7 @@ fn stepped_shallow_shores_share_their_water_sheet_with_adjoining_depth_faces() {
             }
             assert!(shared > 0, "fixture must cover the shore/depth join");
             assert!(
-                faces.iter().any(|face| !face.skirt
+                faces.iter().any(|face| !face.skirt()
                     && face.material == deeper
                     && face.texture_materials == Some([deeper; 3])),
                 "interior depth art stays intact"

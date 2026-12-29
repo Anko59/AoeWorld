@@ -96,7 +96,12 @@ fn both_ways(directory: &Path, id: &str, found: &Moment) -> [Run; 2] {
             nudge: 0,
             watched,
         };
-        play::play(play::bare(directory, &found.map).unwrap(), found, job).unwrap()
+        play::play(
+            play::bare(directory, &found.map, found.cut).unwrap(),
+            found,
+            job,
+        )
+        .unwrap()
     })
 }
 

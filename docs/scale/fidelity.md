@@ -4,6 +4,7 @@ Where nobody looks, the game plays towns, marches and battles with simpler rules
 ([game score](game-score.md) measures how fast, this page how truly).
 `make fidelity` cuts moments out of real games, plays each watched, every unit in full, and unwatched,
 and says what differs ([#2578](https://github.com/Anko59/AoeWorld/issues/2578)).
+Whole big fights are written out for [models of them](unseen-bench.md).
 
 ```bash
 make fidelity FIDELITY_ARGS="--save path/to/<id>.save --package-directory path/to/map-packages --list"
@@ -57,10 +58,21 @@ snapshot in a temporary directory for the comparison. The cache stays unchanged.
 For a specific league game, dispatch nightly validation with `scene_chain` set
 to the run number and attempt joined by a dash. This plays the cuts alone
 unless you select `compare_whole`. That repeats only the twenty-minute games at
-the selected revision and its first parent. Check the draw fingerprints match.
-The parent report stays in the `fidelity-parent` artifact, outside Pages.
+the selected revision and its first parent on one runner, checking that the
+draw fingerprints match. Before switching revisions, `--prepare-map` verifies
+the named terrain package and builds its province atlas if missing. Set `compare_revision` to a full commit on dev to
+repeat a particular change. Those reports stay in `fidelity-candidate` and
+`fidelity-parent`, outside Pages. Without a pin the current report goes to Pages.
 Only results from dev enter the site. Starts count distinct cuts, runs include
 their repeated nudges.
+
+When an old revision cannot load the game, also set `isolate_simulation`.
+Play ten minutes on the workflow checkout, then undo only the pinned commit’s
+`crates/simulation/src` changes there and repeat. Both reports name the same
+base revision. The run summary records both Git trees in order, and the
+artifacts are `experiment-with` and `experiment-without`. The commit must
+be an ancestor and its patch must reverse cleanly. The loader, AI and
+terrain stay the same.
 
 A seed from the UTC day and run number shuffles eligible places. Draw up to three
 per kind (six on cuts-only dispatches) across snapshot times, sizes, recipes, realms, recorded civilisations

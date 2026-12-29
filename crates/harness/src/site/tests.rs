@@ -121,7 +121,7 @@ fn rows_are_grouped_as_the_ci_comment_groups_them() {
 
 fn stage(when: &str, sha: &str, map: &str, value: f64) -> store::Row {
     row(
-        json!({"when": when, "sha": sha, "stage": "late", "map": map, "place": "", "size.units": value}),
+        json!({"when": when, "sha": sha, "stage": "late", "map": map, "start": map, "place": "", "size.units": value}),
     )
 }
 
@@ -345,8 +345,34 @@ fn a_visit_ends_with_another_map_another_size_or_another_way_of_counting() {
         (Some(0), Some(37_000.0), Some(210)),
         (None, None, None),
     ];
-    let visits = game::visits(games.into_iter());
+    let played = |(map, units, way)| game::Played {
+        map,
+        units,
+        way,
+        start: "",
+    };
+    let visits = game::visits(games.into_iter().map(played));
     assert_eq!(visits, [0, 0, 0, 1, 2, 3, 4, 4, 4, 5]);
+}
+
+#[test]
+fn another_starting_list_on_the_same_map_ends_a_visit_and_a_growing_game_does_not() {
+    let game = |start, units| game::Played {
+        map: Some(0),
+        start,
+        units: Some(units),
+        way: Some(210),
+    };
+    // 29 December: the unnamed list of 88,277 units gave way to one of 74,997.
+    let games = [
+        game("", 88_277.0),
+        game("", 88_766.0),
+        game("", 74_997.0),
+        game("159a", 74_997.0),
+        game("159a", 90_000.0),
+        game("77c0", 90_000.0),
+    ];
+    assert_eq!(game::visits(games.into_iter()), [0, 0, 1, 1, 1, 2]);
 }
 
 #[test]

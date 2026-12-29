@@ -83,8 +83,8 @@ impl GameWorld {
         for &at in &points.inner {
             let held = self.economy.gatherers.parked.load(at);
             if held >= WHOLE
-                || self.point_reserved_by(at, unit.id, |id| !self.shares_a_spot(id))
-                || self.occupied_by(index, at, true, |id| !self.shares_a_spot(id))
+                || self.destination_point_reserved(at, unit.id)
+                || self.position_occupied(index, at, true)
             {
                 continue;
             }

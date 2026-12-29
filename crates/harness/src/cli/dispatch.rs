@@ -141,6 +141,8 @@ pub(super) fn run(
         Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
         Command::Fidelity(options) => game_score::fidelity::run(options)?,
+        Command::UnseenGrade(options) => game_score::fidelity::bench::grade(options)?,
+        Command::CaptainsBench(options) => game_score::fidelity::captains::run(options)?,
         Command::AiGames(options) => ai_games::run(*options)?,
         Command::AiSeat {
             entry: Some(id), ..
@@ -150,8 +152,7 @@ pub(super) fn run(
             entry: None,
         } => ai_games::play_seat(config.as_deref())?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
-        Command::PerfCommentData => crate::perf_comment::prepare()?,
-        Command::PerfComment(options) => crate::perf_comment::publish(Path::new("."), options)?,
+        Command::PerfSummary(options) => crate::perf_comment::summary(Path::new("."), options)?,
         Command::GameScoreJoin(options) => game_score::pr::ci::join::run(options)?,
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,

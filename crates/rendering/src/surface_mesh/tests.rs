@@ -152,8 +152,8 @@ fn flat_zero_height_ground_is_textured_contiguous_and_pickable() {
     );
     assert_eq!(triangles.len(), 2);
     assert!(triangles.iter().all(|triangle| {
-        !triangle.skirt
-            && triangle.pickable
+        !triangle.skirt()
+            && triangle.pickable()
             && triangle.tint == 0
             && triangle.texture_uv.is_some()
             && triangle.points.iter().all(|point| point.world[2] == 0.0)
@@ -313,12 +313,12 @@ fn cliff_adjacency_creates_a_textured_nonpickable_height_transition() {
     );
     let skirts = triangles
         .iter()
-        .filter(|triangle| triangle.skirt)
+        .filter(|triangle| triangle.skirt())
         .collect::<Vec<_>>();
     assert_eq!(triangles.len(), 6);
     assert_eq!(skirts.len(), 2);
     assert!(skirts.iter().all(|triangle| {
-        !triangle.pickable
+        !triangle.pickable()
             && triangle.tint == 7
             && triangle.material == 4
             && triangle.texture_uv.is_some()
@@ -381,8 +381,8 @@ fn adjacent_chunks_share_boundary_geometry_and_deterministic_texture_placement()
                 .any(|triangle| uv_at_world(triangle, boundary).is_some())
         );
     }
-    assert_eq!(left.iter().filter(|triangle| triangle.skirt).count(), 0);
-    assert_eq!(right.iter().filter(|triangle| triangle.skirt).count(), 0);
+    assert_eq!(left.iter().filter(|triangle| triangle.skirt()).count(), 0);
+    assert_eq!(right.iter().filter(|triangle| triangle.skirt()).count(), 0);
 }
 
 #[wasm_bindgen_test]
@@ -419,7 +419,7 @@ fn water_beside_raised_land_shares_a_shore_edge_without_a_cliff_skirt() {
         }),
     );
     assert_eq!(triangles.len(), 4);
-    assert!(triangles.iter().all(|triangle| !triangle.skirt));
+    assert!(triangles.iter().all(|triangle| !triangle.skirt()));
     // Shallow water keeps its own sheet untinted.
     assert!(triangles.iter().all(|triangle| triangle.tint == 0));
     for shore in [[1.0, 0.0, 2.0], [1.0, 1.0, 2.0]] {

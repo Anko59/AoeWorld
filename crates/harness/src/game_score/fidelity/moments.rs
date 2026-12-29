@@ -23,6 +23,7 @@ pub(super) struct Game {
     pub minute: u64,
     /// The map package it is played on.
     pub map: String,
+    pub cut: Option<TileRect>,
     /// Seats of people: what they own takes no part.
     pub people: Vec<PlayerId>,
     pub world: WorldSnapshot,
@@ -57,6 +58,7 @@ pub(super) struct Moment {
     pub game: String,
     pub minute: u64,
     pub map: String,
+    pub cut: Option<TileRect>,
     pub place: TileRect,
     pub cast: Cast,
     pub start: WorldSnapshot,
@@ -129,7 +131,7 @@ impl Game {
 
     /// Places where two armies at war stand in the same square and fight, the smaller of `size`.
     /// The more men fight, the nearer it is to what is wanted.
-    fn battles(&self, men: &[Man], size: Size) -> Vec<Found> {
+    pub(super) fn battles(&self, men: &[Man], size: Size) -> Vec<Found> {
         // Of each realm in a square: its men, and those who fight.
         let mut cells: BTreeMap<(i32, i32), BTreeMap<PlayerId, [usize; 2]>> = BTreeMap::new();
         for man in men {
@@ -325,6 +327,7 @@ impl Game {
             game: self.name.clone(),
             minute: self.minute,
             map: self.map.clone(),
+            cut: self.cut,
             place: found.place,
             cast: found.cast.clone(),
             start: self.world.clone().cut(found.place),

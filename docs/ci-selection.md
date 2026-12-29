@@ -2,6 +2,9 @@
 
 [CI](../.github/workflows/ci.yml) compares GitHub’s test merge with its first parent, the PR base.
 The NUL-separated diff includes both sides of renames. Checkout, parent or diff errors fail the filter.
+Both parents must match the pull request. If the event still names an older base after a
+conflict, the first parent must match the live branch tip. This runs all ordinary checks
+and all native groups without selecting crates. A different head or base fails the filter.
 Mixed changes take the union. Empty diffs, unknown paths and workflow changes run all ordinary checks.
 
 | Change | PR checks |

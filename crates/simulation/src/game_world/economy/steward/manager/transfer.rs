@@ -9,6 +9,7 @@
 use super::*;
 use crate::game_world::IdMap;
 use crate::game_world::economy::placement::perimeter;
+use aoe_core::ChunkCoord;
 use aoe_map::{LandBucket, RegionReachability};
 
 /// Rings of tiles around the arrival point searched for a clear spot.
@@ -352,9 +353,13 @@ impl GameWorld {
     }
 
     /// Sets the unit at `index` down on the first clear spot at or around
-    /// `at`, as a riding group's members are placed on arrival. False: no
-    /// clear spot.
-    fn office_set_down(&mut self, index: usize, at: WorldPosition) -> bool {
+    /// `at`, as a riding group's members are placed on arrival: its position,
+    /// spatial index, chunk bucket and vision follow. False: no clear spot.
+    pub(in crate::game_world::economy) fn office_set_down(
+        &mut self,
+        index: usize,
+        at: WorldPosition,
+    ) -> bool {
         let unit = self.units[index].state;
         let kind = unit.kind;
         let tile = FIXED_SUBUNITS_PER_TILE;
@@ -367,7 +372,7 @@ impl GameWorld {
                 })
             })
             .find(|&p| {
-                self.body_position_clear(kind, p)
+                self.interaction_static_clear(kind, p)
                     && !self.position_occupied(index, p, true)
                     && (p == at
                         || self.steward_domain_walk_reachable(unit.player, kind, unit.position, p))
@@ -375,8 +380,20 @@ impl GameWorld {
         let Some(spot) = spot else {
             return false;
         };
-        self.units[index].state.task = crate::UnitTask::Idle;
-        self.set_down(index, spot);
+        let previous = self.units[index].state.position.tile_floor();
+        let stored = &mut self.units[index];
+        stored.state.previous_position = spot;
+        stored.state.position = spot;
+        stored.state.task = crate::UnitTask::Idle;
+        let after = stored.state;
+        self.track_unit_step(after.id, previous, &after);
+        let bucket = ChunkCoord::from_position(spot);
+        if self.units[index].bucket != bucket {
+            self.move_bucket(index, bucket);
+        }
+        if previous != spot.tile_floor() {
+            self.update_unit_vision(after.id);
+        }
         true
     }
 }

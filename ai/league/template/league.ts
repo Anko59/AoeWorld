@@ -6,7 +6,7 @@ export default function (pi) {
   pi.registerTool({
     name: "league",
     label: "League",
-    description: "The league's tool: take, check, play, study, settings, split, losses, games, query, state, notes, note, wait. `words` is what follows `tool` on a command line.",
+    description: "The league's tool: take, check, play, study, settings, split, losses, games, orders, query, state, notes, note, report, wait. `words` is what follows `tool` on a command line.",
     parameters: Type.Object({ words: Type.Array(Type.String()) }),
     execute(_id, { words }, signal) {
       return new Promise((resolve) => {

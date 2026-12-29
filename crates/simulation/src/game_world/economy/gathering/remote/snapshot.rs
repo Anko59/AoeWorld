@@ -41,11 +41,11 @@ impl GameWorld {
         if trip.dropoff != load.dropoff || trip.unit.id != id {
             return false;
         }
-        let was = trip.visit();
+        let was = trip.due;
         let now = self.tick.0;
         // A later load can still be on its way out of the depot, while
         // the reissued order starts at this worker's parked position.
-        let latest = trip.due.max(now.saturating_add(trip.period));
+        let latest = was.max(now.saturating_add(trip.period));
         trip.due = load.due.min(latest).max(now.saturating_add(1));
         // The stored approach may be different from the reissued order.
         let outward = trip.walk - trip.walk / 2;
@@ -57,16 +57,10 @@ impl GameWorld {
             }
         }
         trip.first_delivery = load.first;
-        // The first delivery includes the remaining approach before its work
-        // and haul. Reissuing the order from the parked body would time the
-        // whole walk again, even if the save was one tick before arrival.
-        if trip.arrives.is_some() {
-            trip.arrives = Some(trip.arrival_tick(now));
-        }
         self.economy
             .gatherers
             .update_progress(&id, |task| task.remote = Some(trip));
-        self.economy.gatherers.retime_doze(id, was, trip.visit());
+        self.economy.gatherers.retime_doze(id, was, trip.due);
         true
     }
 }

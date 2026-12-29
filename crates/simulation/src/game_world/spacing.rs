@@ -151,8 +151,6 @@ impl GameWorld {
             || self.units[index].formation.is_some()
             || u64::from(unit.id.0) % 4 != self.tick.0 % 4
             || self.trebuchet_anchored(&unit)
-            // A nudge would end a gatherer's timed trip.
-            || self.economy.gatherers.get(&unit.id).is_some_and(|t| t.remote.is_some())
         {
             return None;
         }

@@ -11,7 +11,7 @@
 //! nearly always arrives, and a chase ends where the weapon reaches, so both are
 //! counted apart (#2398).
 use super::row::{Delay, Events, OrderCounts, TickRow};
-use std::collections::HashMap;
+use std::collections::{HashMap, hash_map::Entry};
 
 /// Subunits of one tile.
 pub(super) const TILE: i64 = 1024;
@@ -112,6 +112,7 @@ enum End {
     Lost,
 }
 
+#[derive(Clone, Copy)]
 struct Order {
     kind: Kind,
     goal: Point,
@@ -151,10 +152,11 @@ pub(in crate::game_score) struct Orders(HashMap<u32, Order>);
 impl Orders {
     /// One unit after tick `tick`. `row` and `events` take what it shows.
     pub fn watch(&mut self, tick: u64, unit: Seen, row: &mut TickRow, events: &mut Events) {
-        let tracked = self.0.remove(&unit.id);
+        let entry = self.0.entry(unit.id);
         let Some(goal) = unit.goal else {
             // The order ended (or never was): near the goal it arrived.
-            if let Some(order) = tracked {
+            if let Entry::Occupied(old) = entry {
+                let order = old.remove();
                 let how = if unit.fighting {
                     End::IntoFight
                 } else {
@@ -163,6 +165,10 @@ impl Orders {
                 Self::end(order, unit.position, how, tick, row, events);
             }
             return;
+        };
+        let tracked = match &entry {
+            Entry::Occupied(old) => Some(*old.get()),
+            Entry::Vacant(_) => None,
         };
         let mut order = match tracked {
             Some(order) if order.goes_on(&unit, goal) => Order {
@@ -183,6 +189,9 @@ impl Orders {
                 // A soldier that already stands at its place, or was left behind
                 // before the watch began, is not being sent anywhere.
                 if unit.in_group && (!unit.moving || near(unit.position, goal)) {
+                    if let Entry::Occupied(old) = entry {
+                        old.remove();
+                    }
                     return;
                 }
                 let kind = Kind::of(&unit, goal);
@@ -232,7 +241,7 @@ impl Orders {
                 order.closed = false; // set down lately: it may still try again
             }
         }
-        self.0.insert(unit.id, order);
+        entry.insert_entry(order);
     }
 
     /// Ends the orders of units that did not show after tick `tick`: dead,

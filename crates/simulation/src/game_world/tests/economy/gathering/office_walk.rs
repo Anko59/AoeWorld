@@ -1,36 +1,13 @@
 //! Office mode, B2b (#1370): the walks of gatherers no person watches. Sent
-//! to a forest, they wait beside their Town Center while the way there is
-//! timed, then stand at its trees (#2529); a view arriving over them sends
-//! them on from where they stand: nothing a person sees jumps.
+//! to a forest, they stay parked beside their Town Center and bank its wood.
+//! A view that arrives finds them at the trees once the time of their way is
+//! over (#2529); before that they walk on from where they stand.
 use super::office_mode::{FAR, TOWN, VILLAGERS, camp_world, look};
 use super::*;
 use crate::game_world::economy::GOLD_MINERS_PER_TILE;
 
 fn positions(w: &GameWorld, ids: &[EntityId]) -> Vec<WorldPosition> {
     ids.iter().map(|&id| w.unit(id).unwrap().position).collect()
-}
-
-#[test]
-fn an_unwatched_villager_stands_at_its_tree_after_the_way_there_and_asks_for_no_route() {
-    let (mut w, ids) = camp_world(16, false);
-    let sent_from = positions(&w, &ids);
-    let routes = w.route_scheduler_stats().metrics.orders;
-    advance(&mut w, 100);
-    assert_eq!(positions(&w, &ids), sent_from, "still on the way");
-    for &id in &ids {
-        let unit = w.unit(id).unwrap();
-        assert_eq!(unit.task, UnitTask::Moving, "no axe swings here");
-        assert_eq!(w.worker_activity(&unit), UnitTask::Moving, "not idle");
-    }
-    advance(&mut w, 2_900);
-    for &id in &ids {
-        assert!(w.at_work_position(id, w.gather_tile(id).unwrap()));
-    }
-    assert_eq!(w.route_scheduler_stats().metrics.orders, routes);
-    assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.wood > 0);
-    for &id in &ids {
-        assert_eq!(w.unit(id).unwrap().task, UnitTask::Gathering);
-    }
 }
 
 #[test]
@@ -148,7 +125,10 @@ fn crowded_mine(watched: bool, shift: i32, pace: Option<u64>) -> (u32, usize, u6
             .iter()
             .filter(|&&id| {
                 let unit = w.unit(id).unwrap();
-                unit.task == UnitTask::Gathering && !unit.moving
+                unit.task == UnitTask::Gathering && !unit.moving && {
+                    let at = unit.position.tile_floor();
+                    at.x.abs_diff(tile.x).max(at.y.abs_diff(tile.y + 1)) > 3
+                }
             })
             .count();
         parked = parked.max(now);
@@ -222,7 +202,7 @@ fn office_on_against_office_off_wood_banked() {
     }
 }
 
-/// Gold banked over 4,000 ticks and villagers working it at the end, with 16
+/// Gold banked over 4,000 ticks and villagers working it parked at the end, with 16
 /// villagers sent to one gold tile 24 tiles from their Town Center: walking,
 /// each stands on the tile's edge only while it mines.
 fn far_mine(watched: bool) -> (u32, usize) {
@@ -254,7 +234,7 @@ fn far_mine(watched: bool) -> (u32, usize) {
         .iter()
         .filter(|&&id| {
             let unit = w.unit(id).unwrap();
-            unit.task == UnitTask::Gathering && !unit.moving
+            unit.task == UnitTask::Gathering && unit.position.tile_floor().x < TOWN.x + 12
         })
         .count();
     (w.player_economy(player).unwrap().stockpile.gold, parked)
@@ -275,30 +255,6 @@ fn parked_miners_are_capped_per_gold_tile() {
         "gold: unwatched {unwatched} against watched {watched} ({:+.1}%)",
         gap * 100.0
     );
-}
-
-/// The owner saw villagers mining with no mine near them (#2529).
-#[test]
-fn no_unwatched_worker_ever_plays_its_work_away_from_it() {
-    let (mut w, ids) = camp_world(24, false);
-    for _ in 0..3_000 {
-        w.advance();
-        for &id in &ids {
-            let unit = w.unit(id).unwrap();
-            if unit.task != UnitTask::Gathering {
-                continue;
-            }
-            let tree = w.gather_tile(id).unwrap();
-            assert!(
-                w.at_work_position(id, tree),
-                "tick {}: {:?} chops from {:?}, its tree is {tree:?}",
-                w.tick.0,
-                id,
-                unit.position.tile_floor()
-            );
-        }
-    }
-    assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.wood > 0);
 }
 
 #[path = "office_walk/arrival.rs"]

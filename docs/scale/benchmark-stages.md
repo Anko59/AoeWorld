@@ -26,7 +26,8 @@ finished building, each unit, and what was taken from each tree, bush and mine (
 engine's whole state in a format whose version changes with the code. A list
 can be laid on the map again by later code: `GameWorld::apply_stage_list` on
 the bare map, then `HeadlessMatch::from_stage`. That gives one seat to each
-player that still has a unit, and the first seat to the person. The AIs start
+player that still has a unit. The person takes player 0, or once that realm is
+gone the smallest one, so no large realm loses its computer player. The AIs start
 again from what they own; their thinking is not stored. A unit or building
 that finds no room is counted as skipped.
 
@@ -130,12 +131,11 @@ run also [profiles phases and functions](https://github.com/Anko59/AoeWorld/blob
 
 `make game-score-join` requires all three outcomes and checks for
 crashes and different games at two worker counts.
-On a dev push the read-only game-score job collects the stage tables,
-client measurements and job durations under its run ID and attempt.
-The trusted bumps workflow already has pull request write access. It
-reads this report and updates one bot comment per merged pull request,
-with the same full tables on each. It takes the PR numbers from the
-squash commits in the comparison range. A reporting failure cannot block
+On dev the read-only game-score job writes stage tables, client measurements
+and job durations into the run summary. On a push it takes PR numbers from
+the squash commits in the comparison range. It keeps up to 36 recent reports
+in the Actions cache for the instruction range. An expired history starts
+fresh. No results go to pull requests. A reporting failure cannot block
 a merge or change the benchmark verdict.
 
 A stage's seed is the order its units are
@@ -235,7 +235,7 @@ the table before attributing a change to the cost of the same work.
 ## Short comparison of tick workers
 
 For a local comparison (#2437, #2842), use one frozen list and the matching
-map package for both builds. A scripted person takes the first seat. The
+map package for both builds. A scripted person takes one seat as above. The
 other seats use stepped Rust decisions. This exercises the simulation, view
 construction and the in-memory delivery queue. Live decision timers, sockets,
 encoding time and browser rendering are outside the timed interval.

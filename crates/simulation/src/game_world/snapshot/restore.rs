@@ -13,7 +13,9 @@ impl GameWorld {
                     && p.launched.0 <= snapshot.tick
                     && snapshot.tick < p.impact.0
                     && self.config.valid_ground_position(p.from)
-                    && self.config.valid_ground_position(p.to)
+                    // Ballistics and salvo spread can aim at the map edge,
+                    // where a unit centre would lack ground clearance.
+                    && self.config.valid_map_position(p.to)
             })
     }
 

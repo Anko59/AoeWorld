@@ -1,7 +1,34 @@
+//! Whoever looks finds the workers nobody watched at their work (#2529).
 use super::*;
 
+/// Tiles between a unit and the place it works.
+fn away(w: &GameWorld, id: EntityId) -> u32 {
+    let at = w.unit(id).unwrap().position.tile_floor();
+    let work = w.gather_tile(id).unwrap();
+    at.x.abs_diff(work.x).max(at.y.abs_diff(work.y))
+}
+
 #[test]
-fn unwatched_gold_and_farm_work_start_at_the_site_after_travel() {
+fn a_look_finds_woodcutters_at_their_trees_and_costs_nothing_before() {
+    let (mut w, ids) = camp_world(16, false);
+    let sent_from = positions(&w, &ids);
+    let routes = w.route_scheduler_stats().metrics.orders;
+    advance(&mut w, 1_000);
+    assert_eq!(positions(&w, &ids), sent_from, "no body moves unseen");
+    assert_eq!(w.route_scheduler_stats().metrics.orders, routes);
+    assert_eq!(w.route_metrics.arrived_workers, 0);
+    look(&mut w, TOWN);
+    advance(&mut w, 1);
+    for &id in &ids {
+        assert!(away(&w, id) <= 3, "{} tiles from its tree", away(&w, id));
+    }
+    assert_eq!(w.route_metrics.arrived_workers, ids.len() as u64);
+}
+
+/// Miners share the places round one gold tile by the time each works there.
+/// Seen, each has a place of its own, and none is stuck behind another.
+#[test]
+fn a_look_at_a_crowded_mine_and_a_farm_leaves_everybody_able_to_work() {
     let mut w = crate::game_world::tests::far_orders::wide_world();
     let player = PlayerId(0);
     w.set_fog_disabled(true);
@@ -18,78 +45,34 @@ fn unwatched_gold_and_farm_work_start_at_the_site_after_travel() {
     w.prepare_navigation(&|| false).unwrap();
     w.set_human_seats(&[PlayerId(1)]);
     look(&mut w, FAR);
-    let mut spawn = |y| {
-        w.spawn_villager(
-            player,
-            WorldPosition::from_tile_center(TileCoord::new(205, y)).unwrap(),
-        )
-        .unwrap()
-    };
-    let miner = spawn(200);
-    let farmer = spawn(206);
-    w.issue_gather(player, miner, mine.id).unwrap();
+    let ids: Vec<_> = (0..=GOLD_MINERS_PER_TILE as i32)
+        .map(|n| {
+            let at = TileCoord::new(205, 198 + 2 * n);
+            w.spawn_villager(player, WorldPosition::from_tile_center(at).unwrap())
+                .unwrap()
+        })
+        .collect();
+    let (&farmer, miners) = ids.split_last().unwrap();
+    for &id in miners {
+        w.issue_gather(player, id, mine.id).unwrap();
+    }
     w.issue_farm(player, farmer, farm).unwrap();
-    let start = positions(&w, &[miner, farmer]);
-    advance(&mut w, 40);
-    assert_eq!(positions(&w, &[miner, farmer]), start);
-    for id in [miner, farmer] {
-        assert_eq!(w.unit(id).unwrap().task, UnitTask::Moving);
+    advance(&mut w, 800);
+    look(&mut w, TOWN);
+    advance(&mut w, 1);
+    assert!(field.contains(w.unit(farmer).unwrap().position.tile_floor()));
+    let places = positions(&w, miners);
+    for (n, &id) in miners.iter().enumerate() {
+        assert!(away(&w, id) <= 3, "{} tiles from the mine", away(&w, id));
+        assert!(!places[..n].contains(&places[n]), "two bodies on one place");
     }
-    let mut seen = [false; 2];
-    for _ in 0..1_200 {
+    let mut mined = vec![false; miners.len()];
+    for _ in 0..600 {
         w.advance();
-        if w.unit(miner).unwrap().task == UnitTask::Gathering {
-            assert!(w.at_work_position(miner, mine.tile));
-            seen[0] = true;
-        }
-        let unit = w.unit(farmer).unwrap();
-        if unit.task == UnitTask::Farming {
-            assert!(field.contains(unit.position.tile_floor()));
-            seen[1] = true;
+        for (mined, &id) in mined.iter_mut().zip(miners) {
+            *mined |= w.unit(id).unwrap().task == UnitTask::Gathering
+                && w.at_work_position(id, mine.tile);
         }
     }
-    assert_eq!(seen, [true; 2]);
-    let arrived = w.unit(miner).unwrap();
-    let mut facing = arrived;
-    facing.face_tile(mine.tile);
-    assert_eq!(arrived.facing, facing.facing, "faces its mine");
-    // Another worker may still take the place the parked miner shares.
-    let other = w.spawn_villager(player, arrived.position).unwrap();
-    assert!(w.destination_point_reserved(arrived.position, other));
-    assert_eq!(
-        w.resource_work_spot(other, mine.tile),
-        Some(arrived.position)
-    );
-}
-
-#[test]
-fn saving_on_the_way_does_not_restart_the_walk_to_work() {
-    use crate::game_world::tests::{far_orders::wide_world, snapshot_roundtrip::roundtrip};
-
-    let (mut original, ids) = camp_world(16, false);
-    advance(&mut original, 80);
-    let id = ids[0];
-    assert_eq!(original.unit(id).unwrap().task, UnitTask::Moving);
-    let mut fresh = wide_world();
-    fresh.set_unwatched_trips(true);
-    fresh.set_human_seats(&[PlayerId(1)]);
-    look(&mut fresh, FAR);
-    let (mut restored, report) = roundtrip(&original, fresh);
-    assert_eq!(report.units_lost, 0);
-    for _ in 0..1_000 {
-        original.advance();
-        restored.advance();
-        let task = original.unit(id).unwrap().task;
-        assert_eq!(
-            restored.unit(id).unwrap().task,
-            task,
-            "tick {:?}",
-            original.tick
-        );
-        if task == UnitTask::Gathering {
-            assert!(restored.at_work_position(id, restored.gather_tile(id).unwrap()));
-            return;
-        }
-    }
-    panic!("worker never reached the tree");
+    assert_eq!(mined, vec![true; miners.len()]);
 }

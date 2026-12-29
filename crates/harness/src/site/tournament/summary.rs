@@ -38,6 +38,7 @@ pub(crate) struct Results {
     pub(crate) families: Vec<Family>,
     pub(crate) agents: Vec<Agent>,
     pub(crate) games: Vec<PlayedGame>,
+    trends: super::observations::Trends,
     pub(crate) videos: Vec<Video>,
     /// Newest round first.
     pub(crate) finals: Vec<Final>,
@@ -69,6 +70,7 @@ pub(crate) struct Ai {
     seconds: Option<f64>,
     usd: Option<f64>,
     created: String,
+    written_on: String,
     state: String,
     why: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -315,6 +317,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                 seconds: one.author.as_ref().and_then(|a| a.seconds),
                 usd: one.author.as_ref().and_then(|a| a.usd),
                 created: one.created.clone(),
+                written_on: one.written_on.clone(),
                 state: one.state.clone(),
                 by: one.author.as_ref().and_then(|a| a.by.clone()),
                 commit: one.commit.clone(),
@@ -400,6 +403,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         families: families(records, &settled),
         agents: agents(records, &settled),
         games: games(records, &settled),
+        trends: super::observations::trends(&records.games),
         videos,
         finals: records.finals.clone(),
     }

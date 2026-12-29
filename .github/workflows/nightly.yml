@@ -9,8 +9,21 @@ on:
         description: Compare scenes from this completed AI game (run-attempt)
         type: string
         default: ''
+      compare_revision:
+        description: Optional full dev commit for a pinned whole-game comparison
+        type: string
+        default: ''
+      isolate_simulation:
+        description: With compare_whole and compare_revision, undo only that simulation change on the current checkout for ten-minute pairs
+        type: boolean
+        default: false
       compare_whole:
-        description: Compare twenty-minute continuations alone at this revision and its first parent
+        description: Compare twenty-minute continuations alone at the selected revision and its first parent
+        type: boolean
+        default: false
+
+      record_fights:
+        description: With scene_chain alone, write big fights of that game out for the unseen benchmark
         type: boolean
         default: false
 
@@ -18,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nightly-${{ github.workflow }}-${{ github.ref }}-${{ inputs.scene_chain }}
+  group: nightly-${{ github.workflow }}-${{ github.ref }}-${{ inputs.scene_chain }}-${{ inputs.record_fights }}-${{ inputs.compare_revision }}-${{ inputs.isolate_simulation }}
   cancel-in-progress: true
 
 jobs:
@@ -50,10 +63,42 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
+          fetch-depth: 2
+          persist-credentials: false
       - uses: ./.github/actions/docker-setup
       - run: make bootstrap
       - run: make perf-full
       - run: make perf-scale-smoke
+      - id: ranked
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/dev'
+        continue-on-error: true
+        uses: ./.github/actions/ranked-scene
+      # Supplemental measurement only. The previous green kit can lag the stage format.
+      - name: Count the same ranked start on both versions
+        id: paired
+        continue-on-error: true
+        timeout-minutes: 45
+        if: steps.ranked.outputs.stage != ''
+        env:
+          STAGE: ${{ steps.ranked.outputs.stage }}
+          MAP: ${{ steps.ranked.outputs.package }}
+          SEATS: ${{ steps.ranked.outputs.seats }}
+        run: |
+          # A parent from before ranked scenes cannot restore an arena.
+          if ! git cat-file -e HEAD^1:ai/league/guest/lending/draw.py; then exit 0; fi
+          parent=$(git rev-parse HEAD^1)
+          scene=.cache/benchmark/ranked/$STAGE.json
+          summary="$RUNNER_TEMP/ranked-cost"
+          sha256sum "$scene" | cut -d" " -f1 > "$summary"
+          for revision in "$parent" "$GITHUB_SHA"; do
+            git checkout --detach "$revision"
+            out=".cache/ranked-cost/$revision/score.json"
+            make game-score-counted GAME_SCORE_ARGS="--scenario stage-$STAGE --stage-directory .cache/benchmark/ranked --map-hash $MAP --package-directory .cache/benchmark/map --seats $SEATS --workers 1 --count-slice 20 --out $out"
+            jq -er --arg sha "$revision" '.scenarios[0].windows[] | select(.id == "measure") | .cost.counted | select(.slice_ticks == 20 and .per_tick > 0) | "\($sha) · \(.per_tick) instructions/tick · \(.per_tick_per_unit) per unit  "' "$out" >> "$summary"
+          done
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.ranked.outcome == 'failure' || steps.paired.outcome == 'failure'
+        run: echo "::warning::Could not compare the published ranked start on both engines."
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -100,43 +145,111 @@ jobs:
   # What the simpler rules of unwatched play cost in truth (docs/scale/fidelity.md): it reports, no gap fails it.
   # Keep three independent starts and two nudges. Only a pinned comparison runs long.
   fidelity:
-    name: ${{ matrix.version == 'parent' && 'fidelity-parent' || 'fidelity' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ${{ fromJSON(inputs.scene_chain && inputs.compare_whole && '["current","parent"]' || '["current"]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 355 || 60 }}
+    timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 355 || inputs.record_fights && 180 || 60 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ (inputs.scene_chain || github.event_name == 'schedule') && github.sha || 'dev' }}
-          fetch-depth: ${{ matrix.version == 'parent' && 2 || 1 }}
+          fetch-depth: ${{ inputs.compare_revision && '0' || inputs.scene_chain && inputs.compare_whole && 2 || 1 }}
           persist-credentials: false
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
       - id: scenes
         uses: ./.github/actions/night-scenes
         with: { chain: "${{ inputs.scene_chain }}" }
-      - if: steps.scenes.outputs.ready == 'true' && matrix.version == 'parent'
-        run: git checkout --detach HEAD^1
       - if: steps.scenes.outputs.ready == 'true'
         uses: ./.github/actions/place-names
         with: { save: 'true' }
-      - if: steps.scenes.outputs.ready == 'true'
-        timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 330 || 55 }}
+      - id: ranked
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/dev' && steps.scenes.outputs.ready == 'true'
+        continue-on-error: true
+        uses: ./.github/actions/ranked-scene
+      - name: Check that the published arena still loads on this engine
+        id: arena
+        if: steps.ranked.outputs.stage != ''
+        continue-on-error: true
         env:
+          STAGE: ${{ steps.ranked.outputs.stage }}
+        run: make fidelity FIDELITY_ARGS="--stage .cache/benchmark/ranked/$STAGE.json --package-directory .cache/benchmark/map --list --minutes 0 --scenario w1"
+      - if: steps.ranked.outcome == 'failure' || steps.arena.outcome == 'failure'
+        run: echo "::warning::Ranked kit unavailable or incompatible. Drawing from the nightly game alone."
+      # Whole games open a save directly. Prepare its province atlas once
+      # from the cached terrain before either historical engine starts.
+      - if: steps.scenes.outputs.ready == 'true' && inputs.scene_chain && inputs.compare_whole
+        timeout-minutes: 25
+        run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --prepare-map"
+      - if: inputs.compare_revision != '' || inputs.isolate_simulation
+        env:
+          SHA: ${{ inputs.compare_revision }}
+          ISOLATE: ${{ inputs.isolate_simulation }}
+          WHOLE: ${{ inputs.scene_chain != '' && inputs.compare_whole }}
+        run: |
+          [[ "$WHOLE" == true && "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$SHA" origin/dev
+          if [[ "$ISOLATE" == true ]]; then
+            git merge-base --is-ancestor "$SHA" HEAD
+            git diff --binary "$SHA^1" "$SHA" -- crates/simulation/src > "$RUNNER_TEMP/simulation.patch"
+            git apply --index -R --check "$RUNNER_TEMP/simulation.patch"
+            echo "Testing $(git write-tree) with and without simulation changes from $SHA" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git checkout --detach "$SHA"
+          fi
+      # Only public games and the public unit table: no save leaves the cache.
+      - if: steps.scenes.outputs.ready == 'true' && inputs.record_fights
+        timeout-minutes: 150
+        shell: bash
+        run: |
+          make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --record .cache/fights --moments 40 --jobs 4"
+          cp target/release/aoe-harness .cache/fights/
+          target/release/aoe-harness unseen-grade --fights .cache/fights/open | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && inputs.record_fights }}
+        with:
+          name: unseen-fights
+          path: .cache/fights
+          include-hidden-files: true
+          retention-days: 14
+      - if: steps.scenes.outputs.ready == 'true' && !inputs.record_fights
+        id: candidate
+        timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 160 || 55 }}
+        env:
+          RANKED: ${{ steps.arena.outcome == 'success' && format('--ranked .cache/benchmark/ranked/{0}.json', steps.ranked.outputs.stage) || '' }}
           SAMPLE: >-
-            ${{ inputs.scene_chain && inputs.compare_whole && '--scenario w1 --moments 3 --whole-minutes 20'
+            ${{ inputs.isolate_simulation && '--scenario w1 --moments 3 --whole-minutes 10'
+            || inputs.scene_chain && inputs.compare_whole && '--scenario w1 --moments 3 --whole-minutes 20'
             || inputs.scene_chain && '--scenario cuts --moments 6'
             || '--moments 3 --whole-minutes 2' }}
-        run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 $SAMPLE"
+        run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 $SAMPLE $RANKED"
       # Also when the time ran out: every finished moment is in the file.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() && steps.scenes.outputs.ready == 'true' }}
+        if: ${{ !cancelled() && steps.scenes.outputs.ready == 'true' && steps.candidate.outcome != 'skipped' }}
         with:
-          name: ${{ matrix.version == 'parent' && 'fidelity-parent' || 'fidelity' }}
+          name: ${{ inputs.isolate_simulation && 'experiment-with' || inputs.compare_revision && 'fidelity-candidate' || 'fidelity' }}
           path: .cache/fidelity/fidelity.json
+          retention-days: 30
+
+      # Reuse the same private inputs and runner. Keep completed pairs separate.
+      - if: steps.candidate.outcome == 'success' && inputs.scene_chain && inputs.compare_whole
+        timeout-minutes: 160
+        env:
+          ISOLATE: ${{ inputs.isolate_simulation }}
+          MINUTES: ${{ inputs.isolate_simulation && 10 || 20 }}
+        run: |
+          if [[ "$ISOLATE" == true ]]; then
+            git apply --index -R "$RUNNER_TEMP/simulation.patch"
+            git diff --cached --stat
+            echo "Tree without the change $(git write-tree)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git checkout --detach HEAD^1
+          fi
+          make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 --scenario w1 --moments 3 --whole-minutes $MINUTES --out .cache/parent"
+          jq -es 'length == 2 and (.[0].draw | length > 0) and .[0].draw == .[1].draw' .cache/fidelity/fidelity.json .cache/parent/fidelity.json
+      - if: ${{ !cancelled() && inputs.scene_chain && inputs.compare_whole && steps.candidate.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ inputs.isolate_simulation && 'experiment-without' || 'fidelity-parent' }}
+          path: .cache/parent/fidelity.json
           retention-days: 30
 
   # Pushes to dev and the daily full run (04:13 UTC) of ci.yml already run the functional tiers

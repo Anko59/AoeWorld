@@ -151,6 +151,7 @@ pub(crate) fn terrain(case: usize) -> Vec<SceneTerrain> {
                     elevation_meters: 0.0,
                     surface: SceneTerrainSurface::flat(0.0),
                     appearance: Some(SceneTerrainAppearance {
+                        road: 0,
                         canopy_strength: 0,
                         floor_strength: if material == 6 { 1000 } else { 0 },
                         palette: 5,

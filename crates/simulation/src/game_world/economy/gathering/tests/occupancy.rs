@@ -176,37 +176,3 @@ fn six_hunters_cut_one_carcass_beside_a_tree_or_house() {
         }
     }
 }
-
-#[test]
-fn an_unwatched_miner_avoids_a_spot_blocked_during_the_approach() {
-    let (mut w, mine) = replacement::cleared_work_area(ResourceKind::Gold);
-    let player = PlayerId(0);
-    w.set_fog_disabled(true);
-    w.set_unwatched_trips(true);
-    w.set_human_seats(&[PlayerId(1)]);
-    w.insert_building(
-        player,
-        crate::BuildingKind::MiningCamp,
-        TileRect::from_xywh(mine.tile.x - 6, mine.tile.y, 2, 2),
-        true,
-    )
-    .unwrap();
-    w.prepare_navigation(&|| false).unwrap();
-    let id = workers(&mut w, mine.tile, 1)[0];
-    w.issue_gather(player, id, mine.id).unwrap();
-    w.advance();
-    let task = &w.economy.gatherers[&id];
-    assert!(task.remote.is_some());
-    let blocked = task.office_spot.unwrap().0.tile_floor();
-    w.economy.blocked_tiles.insert(blocked);
-    for _ in 0..1_000 {
-        w.advance();
-        let miner = w.unit(id).unwrap();
-        assert_ne!(miner.position.tile_floor(), blocked);
-        if miner.task == UnitTask::Gathering {
-            assert!(w.at_work_position(id, mine.tile));
-            return;
-        }
-    }
-    panic!("worker never reached the open side of the mine");
-}

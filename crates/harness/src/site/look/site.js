@@ -54,7 +54,7 @@ function points(graph, line, scaled) {
     const measured = perUnit ? (raw * 1000) / run[3] : raw;
     const factor = run[1] === null ? null : factors?.[run[1]];
     const value = scaled && factor ? measured * factor[0] : measured;
-    // A line goes on through another place or size of the game only on one scale,
+    // A line goes on through another place or starting game only on one scale,
     // and never through another way of counting instructions.
     const way = graph.c ? `/${run[6]}` : '';
     const visit = `${run[5]}${way}`;
@@ -161,7 +161,7 @@ function draw(figure) {
     before = label;
   }
   if (placed) {
-    // Where the place, the size of the game or the way of counting changed: a
+    // Where the place, the starting game or the way of counting changed: a
     // thin line and the new place's name. The newest is always named, an older one where it fits.
     const visits = [];
     for (const { run, visit } of lines[0].points) {

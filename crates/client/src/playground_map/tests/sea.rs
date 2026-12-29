@@ -49,7 +49,7 @@ fn open_sea_displays_flat_without_skirts_and_preserves_lake_and_gameplay() {
     let mut tops = [0; 3];
     let mut skirts = 0;
     for face in faces {
-        if face.skirt {
+        if face.skirt() {
             assert_eq!(face.tile[0], 1, "only the lake boundary has a step");
             skirts += 1;
         } else {

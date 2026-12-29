@@ -166,6 +166,7 @@ impl Economy {
             hash.update(&[building.farm_reseeds]);
             hash.update(&building.upkeep_from.unwrap_or(u64::MAX).to_le_bytes());
             if let Some(span) = building.bridge_span {
+                hash.update(&[u8::from(span.wooden)]);
                 for c in [span.from.x, span.from.y, span.to.x, span.to.y] {
                     hash.update(&c.to_le_bytes());
                 }
@@ -271,7 +272,6 @@ impl Economy {
             if let Some(trip) = task.remote {
                 hash.update(b"remote trip\0");
                 hash.update(&trip.due.to_le_bytes());
-                hash.update(&trip.arrives.unwrap_or(0).to_le_bytes());
                 hash.update(&[u8::from(trip.first_delivery)]);
                 if trip.short > 0 {
                     hash.update(b"short load\0");

@@ -300,7 +300,7 @@ perf-late-game-steps:
 	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- perf-late-game $(AOE_LATE_GAME_ARGS)
 
 # The performance job's gate: the optimized gzip client bundle against baselines/perf/wasm.json
-# (reports/perf/bundle.json, which the performance comment and release-build read). It compares sizes, so
+# (reports/perf/bundle.json, which the dev run summary and release-build read). It compares sizes, so
 # the debug harness will do. Only a dev push saves the perf leg. On a miss, populate the
 # release dependencies for game-stage in that job alone (rust-cache-save/action.yml).
 perf-bundle: perf-wasm-size job-bootstrap

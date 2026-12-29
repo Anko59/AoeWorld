@@ -9,6 +9,45 @@ use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::VecDeque;
 
 impl GameWorld {
+    /// An expedition pays ordinary upkeep even on a cut without a base.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_expedition(&mut self, player: PlayerId, food: u32) {
+        self.ensure_building_owner(
+            player,
+            Stockpile {
+                food,
+                ..Stockpile::default()
+            },
+        );
+    }
+
+    fn ensure_building_owner(&mut self, player: PlayerId, stockpile: Stockpile) {
+        // Counting a player's units walks every unit: only a new player needs it.
+        let population_used = if self.economy.players.contains_key(&player) {
+            0
+        } else {
+            self.units()
+                .filter(|unit| unit.player == player)
+                .count()
+                .min(u32::MAX as usize) as u32
+        };
+        self.register_load_owner(player);
+        self.economy.players.entry(player).or_insert(PlayerEconomy {
+            player,
+            stockpile,
+            population_used,
+            upkeep_remainder: 0,
+            upkeep_shortage: false,
+            upkeep_slow_ticks: 0,
+            wood_remainder: 0,
+            wood_short_seconds: 0,
+            population_cap: 0,
+            age: crate::Age::Dark,
+            researched: 0,
+            market_prices: MarketPrices::default(),
+        });
+    }
+
     /// Create a building (or foundation) after its footprint was validated.
     /// Nothing is charged here; the caller owns the cost. Foundations reveal
     /// only after a builder contributes construction work.
@@ -69,30 +108,7 @@ impl GameWorld {
             self.install_building_collision(kind, footprint, true, bridge_span)?;
         }
         let id = self.allocate_entity_id()?;
-        // Counting a player's units walks every unit: only a new player needs it.
-        let population_used = if self.economy.players.contains_key(&player) {
-            0
-        } else {
-            self.units()
-                .filter(|unit| unit.player == player)
-                .count()
-                .min(u32::MAX as usize) as u32
-        };
-        self.register_load_owner(player);
-        self.economy.players.entry(player).or_insert(PlayerEconomy {
-            player,
-            stockpile: Stockpile::default(),
-            population_used,
-            upkeep_remainder: 0,
-            upkeep_shortage: false,
-            upkeep_slow_ticks: 0,
-            wood_remainder: 0,
-            wood_short_seconds: 0,
-            population_cap: 0,
-            age: crate::Age::Dark,
-            researched: 0,
-            market_prices: MarketPrices::default(),
-        });
+        self.ensure_building_owner(player, Stockpile::default());
         let seconds = self
             .building_baseline(player, kind)
             .map_or(rules.build_seconds, |base| base.seconds);

@@ -148,7 +148,6 @@ fn triangle(mode: u8, tint: u8, textured: bool, blend: bool) -> ProjectedSurface
         }),
         color: [0.31, 0.77, 0.25],
         tile: [0, 0],
-        skirt: mode % 2 == 0,
         material: 0,
         texture_mode: mode,
         tint,
@@ -168,7 +167,7 @@ fn triangle(mode: u8, tint: u8, textured: bool, blend: bool) -> ProjectedSurface
         ]),
         texture_tile: [0, 0],
         texture_materials: None,
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(mode % 2 == 0, true, 0),
         order: 0,
     }
 }
@@ -410,4 +409,52 @@ fn canvas_invalid_atlas_preserves_zero_alpha_and_untextured_surfaces() {
             parity(&actual, &expected);
         }
     }
+}
+
+#[wasm_bindgen_test]
+fn roads_keep_the_same_width_across_tile_and_diagonal_edges() {
+    let cover =
+        |bits, x, y| filter::road_band(bits, [0.5 + (x - y) * 0.5, 0.5 + (x + y) * 0.5], 0.0).0;
+    for sign in [-1.0, 1.0] {
+        let centre = if sign < 0.0 { 129 } else { 33 };
+        let shoulder = if sign < 0.0 { 256 } else { 64 };
+        for offset in [0.0, 0.15, 0.28, 0.32, 0.36] {
+            let at = 0.5 - offset * std::f64::consts::SQRT_2;
+            let straight = cover(3, 0.5, offset);
+            assert!((cover(centre, 0.5, sign * at) - straight).abs() < 1e-10);
+            assert!((cover(shoulder, -0.5, sign * at) - straight).abs() < 1e-10);
+        }
+    }
+    for (arm, dx, dy) in [(33, 1., 1.), (65, -1., 1.), (129, 1., -1.), (257, -1., -1.)] {
+        for along in [0.2, 0.36, 0.42, 0.49] {
+            for across in [-0.001, 0.0, 0.001] {
+                let expected = cover(3, 0.5, (along - across) * std::f64::consts::FRAC_1_SQRT_2);
+                for (x, y) in [(along, across), (across, along)] {
+                    assert!((cover(arm, dx * x, dy * y) - expected).abs() < 1e-10);
+                    assert!((cover(289, x, y) - expected).abs() < 1e-10);
+                }
+            }
+        }
+        assert_eq!(cover(arm, -dx * 0.36, -dy * 0.36), 0.0);
+    }
+    assert_eq!(cover(1, 0.0, 0.0), 1.0);
+    assert_eq!(cover(1, 0.5, 0.0), 0.0);
+    assert!((0.2..0.8).contains(&cover(1, 0.3, 0.0)));
+    assert_eq!(cover(31, -0.5, 0.0), 1.0);
+    assert_eq!(cover(31, -0.5, 0.5), 0.0);
+}
+
+#[wasm_bindgen_test]
+fn the_verge_and_tracks_match_across_the_diagonal_on_a_chunk_boundary() {
+    for step in 0..=50 {
+        let v = f64::from(step) / 100.0;
+        let a = filter::road_cover(33, [0.5 + v / 2.0, 1.0 - v / 2.0], [31, 8]);
+        let b = filter::road_cover(64, [v / 2.0, 0.5 - v / 2.0], [32, 8]);
+        assert!((a.0 - b.0).abs() < 0.00001);
+        assert!((a.1 - b.1).abs() < 0.00001);
+    }
+    let track = filter::road_band(3, [0.43, 0.57], 0.4);
+    assert_eq!(track.0, 1.0);
+    assert!(track.1 > 0.18);
+    assert_eq!(filter::road_band(31, [0.43, 0.57], 0.4).1, 0.0);
 }

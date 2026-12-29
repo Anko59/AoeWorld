@@ -49,6 +49,7 @@ pub(crate) struct Candidate {
     pub(crate) parents: Vec<String>,
     pub(crate) author: Option<Author>,
     pub(crate) created: String,
+    pub(crate) written_on: String,
     pub(crate) state: String,
     pub(crate) why: Option<String>,
     pub(crate) cost: Option<Cost>,
@@ -89,6 +90,8 @@ pub(crate) struct Game {
     pub(crate) realms: Vec<String>,
     pub(crate) end: String,
     pub(crate) game_minutes: Option<f64>,
+    #[serde(skip)]
+    pub(super) observation: Option<super::observations::Observation>,
     /// The minute of the save it started from; 0 or nothing is a new game.
     #[serde(deserialize_with = "or_none")]
     pub(crate) from_minute: Option<f64>,
@@ -341,6 +344,7 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
             ] {
                 *text = clean(text, user);
             }
+            one.written_on = clean(&one.written_on, user);
             one.created = utc(&clean(&one.created, user));
             one.why = one.why.map(|why| clean(&why, user));
             if let Some(author) = &mut one.author {
@@ -357,6 +361,18 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
             && game.seats.len() == game.places.len()
             && game.seats.iter().all(|id| valid_id(id))
     });
+    // The score sheet stays small for authors. Only join an observation to
+    // the exact game it measured, and before cleaning the name of the map.
+    let mut by_id: BTreeMap<_, _> = games.iter_mut().map(|g| (g.id.clone(), g)).collect();
+    for sample in
+        lines::<super::observations::Observation>(&from.join("observations.jsonl"), &mut skipped)
+    {
+        if let Some(game) = by_id.get_mut(&sample.id)
+            && sample.matches(game)
+        {
+            game.observation = Some(sample);
+        }
+    }
     for game in &mut games {
         for text in [
             &mut game.map.name,

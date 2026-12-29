@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import store, style
 from .authors import cost
+from .history import patches
 
 TICK_HZ = 10
 # Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
@@ -163,6 +164,8 @@ class Game:
             command += ["--save-end", str(self.dir / "end")]
         if spec.get("record"):
             command += ["--record", str(recording(spec["id"]))]
+        if store.ALONE and spec.get("observe"):
+            command += ["--observe-reference", str(spec["seats"].index("reference"))]
         self.log = open(self.dir / "log", "ab")
         self.started, self.began = time.time(), store.now()
         self.limit, self.late = stage["wall"] * PATIENCE, False
@@ -407,9 +410,10 @@ def summary(spec, line, wall, began):
     ]
     begun = spec["arena"].get("save", {}).get("minute", 0)
     standing = sum(place == 1 for place in places(line))
+    meta = store.read(store.ENGINE / "engine.json", {})
     return {
         "id": spec["id"],
-        "engine": store.read(store.ENGINE / "engine.json", {}).get("commit"),
+        "engine": patches.label(meta) if meta.get("changed") else meta.get("commit"),
         "round": spec["round"],
         "stage": spec["stage"],
         "purpose": spec.get("purpose", "league"),

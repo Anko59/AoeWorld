@@ -257,12 +257,13 @@
         <p id="save-status" role="status"></p>
       </form>
       <div class="menu-actions menu-tools" role="group" aria-label="Session controls">
-        <button type="button" disabled>Settings</button>
+        <button type="button" id="sound-toggle" aria-controls="sound-levels" aria-expanded="false" disabled>Settings</button>
         <button id="open-admin" type="button" hidden title="Every realm's figures and the map without fog; your game goes on">Admin panel</button>
         <button id="back-to-game" type="button" hidden>Back to my game</button>
         <button id="reconnect" type="button" aria-label="Reconnect to server">Reconnect</button>
         <button id="quit-game" type="button">Quit to Main Menu</button>
       </div>
+      <fieldset id="sound-levels" hidden><legend>Volume</legend></fieldset>
     </dialog>
     <div class="diagnostics" aria-hidden="true"><span id="unit-state">no unit selected</span><span id="world-position">8192.0, 8192.0</span><span id="terrain-cache"></span><span id="tile-inspection"></span></div>
     <div id="game-paused" role="status" hidden><strong>Game paused</strong><button id="unpause-game" type="button">Resume game</button></div>

@@ -95,10 +95,15 @@ fn bridge_order_has_bounded_builders_and_current_golden_wire() {
 
 #[test]
 fn bridge_endpoint_wire_preserves_negative_slopes_and_rejects_noncanonical_endpoints() {
-    let span = aoe_core::BridgeSpan::new(TileCoord::new(4, 8), TileCoord::new(7, 5)).unwrap();
-    // The current bridge field is Some followed by canonical from/to coordinates.
+    let mut span = aoe_core::BridgeSpan::new(TileCoord::new(4, 8), TileCoord::new(7, 5)).unwrap();
+    assert_eq!(
+        postcard::to_allocvec(&Some(span)).unwrap(),
+        [1, 8, 16, 14, 10, 0]
+    );
+    span.wooden = true;
+    assert!(span.valid());
     let bytes = postcard::to_allocvec(&Some(span)).unwrap();
-    assert_eq!(bytes, [1, 8, 16, 14, 10]);
+    assert_eq!(bytes, [1, 8, 16, 14, 10, 1]);
     assert_eq!(
         postcard::from_bytes::<Option<aoe_core::BridgeSpan>>(&bytes).unwrap(),
         Some(span)
@@ -107,6 +112,7 @@ fn bridge_endpoint_wire_preserves_negative_slopes_and_rejects_noncanonical_endpo
     let reversed = aoe_core::BridgeSpan {
         from: span.to,
         to: span.from,
+        ..span
     };
     assert!(!reversed.valid());
 }

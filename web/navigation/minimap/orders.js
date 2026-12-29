@@ -1,3 +1,4 @@
+import { orderSound } from '/interface/sound/events.js';
 // Orders pressed on the strategic map. The client decides what a press means;
 // the map only tells it the place and marks what was sent.
 import { initOverlay } from '/navigation/minimap/overlay.js';
@@ -43,7 +44,10 @@ export function initMinimapOrders(layer) {
     press(point, event) {
       const [x, y] = point ?? [NaN, NaN];
       const answer = send?.(x, y, event.button === 0, event.shiftKey || event.ctrlKey, event.altKey) ?? 0;
-      if (answer > 1) ping(PINGS[answer - 2], point);
+      if (answer > 1) {
+        orderSound();
+        ping(PINGS[answer - 2], point);
+      }
       return answer > 0;
     },
   };

@@ -7,10 +7,10 @@
 //! its speed, at the pace this game's walking gatherers take (`WalkPace`). Its walks are not
 //! walked either (B2b): sent to work, it stops where it stands and its first
 //! load also waits for the way there; carrying a load home, it banks it
-//! where it stands. Once that way is over it is set down at its work
-//! (`arrival.rs`) and stays there. Watched again (a view at
-//! unit zoom wakes it), given an order or out of resource, it takes the
-//! ordinary step from where it stands and walks to its work. Like the
+//! where it stands. It stays parked at that spot, and nobody sees it there:
+//! when a view at unit zoom reaches it or its site and the way to work is
+//! over, it is set down at its work first (`arrival.rs`). Watched, given an
+//! order or out of resource, it takes the ordinary step. Like the
 //! unwatched tier, nothing changes without a human seat. Not an exact
 //! shortcut: the replay oracle of work sleep turns it off
 //! (`set_unwatched_trips`), as it does with sleep off.
@@ -33,9 +33,6 @@ pub(crate) use spots::ParkedSpots;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RemoteTrip {
     pub(crate) due: u64,
-    /// When its timed way to work is over, while its body is not there yet.
-    /// Never after `due`; what it earns does not depend on it.
-    pub(crate) arrives: Option<u64>,
     period: u64,
     /// Excludes the approach and any work already carried into this trip.
     current_period: u64,
@@ -93,7 +90,7 @@ impl GameWorld {
         else {
             return false;
         };
-        let Some(mut trip) = task.remote else {
+        let Some(trip) = task.remote else {
             return self.start_trips(id, index, 0, 0, false, None);
         };
         // This visit has not changed the world between checking the supply
@@ -102,20 +99,12 @@ impl GameWorld {
         if let Some(left) = remaining
             && self.trip_clock_holds(index, &trip)
         {
-            if trip.arrives.is_some_and(|at| self.tick.0 >= at)
-                && !self.arrive_at_work(id, &mut trip, changed)
-            {
-                // Let the ordinary gathering step find a new approach.
-                self.economy
-                    .gatherers
-                    .update_progress(&id, |task| task.remote = None);
-                return false;
-            }
             self.next_trip(id, trip, left, sink, changed);
             return true;
         }
         if remaining.is_none() {
             self.carry_trip_work(id, index, &trip, sink, changed);
+            self.stand_at_work(id, index, &trip, changed);
         }
         // A technology or a nudge changes only the timing. Keep the part
         // already walked. An order, a viewer or a lost site ends the trip.
@@ -248,7 +237,7 @@ impl GameWorld {
         self.economy
             .gatherers
             .update_progress(&id, |task| task.remote = Some(trip));
-        self.economy.gatherers.doze_until(id, trip.visit());
+        self.economy.gatherers.doze_until(id, trip.due);
     }
 
     /// The first trip of a villager or fishing ship that works a map
@@ -352,6 +341,7 @@ impl GameWorld {
             });
             self.units[index].state.task = at_work;
         }
+        let unit = self.units[index].state;
         // Spread the discrete piece boundaries over the time of one piece.
         let delay = if spread {
             let piece = work / u64::from(load);
@@ -371,15 +361,8 @@ impl GameWorld {
                 .gatherers
                 .update_progress(&id, |task| task.office_spot = Some(spot));
         }
-        let due = self.tick.0 + delay + way_there + current_period.saturating_sub(walked);
-        let approaching = !self.stands_at_work(index);
-        if approaching {
-            self.units[index].state.task = crate::UnitTask::Moving;
-        }
-        let unit = self.units[index].state;
-        let mut trip = RemoteTrip {
-            due,
-            arrives: None,
+        let trip = RemoteTrip {
+            due: self.tick.0 + delay + way_there + current_period.saturating_sub(walked),
             current_period,
             first_delivery,
             period: work + walk,
@@ -391,13 +374,10 @@ impl GameWorld {
             researched: self.player_economy(unit.player).map_or(0, |p| p.researched),
             unit,
         };
-        if approaching {
-            trip.arrives = Some(trip.arrival_tick(self.tick.0));
-        }
         self.economy
             .gatherers
             .update_progress(&id, |task| task.remote = Some(trip));
-        self.economy.gatherers.doze_until(id, trip.visit());
+        self.economy.gatherers.doze_until(id, trip.due);
         true
     }
 

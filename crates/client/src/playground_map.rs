@@ -224,6 +224,7 @@ fn terrain_scene_sample(
         position: [f64::from(position.x) + 0.5, f64::from(position.y) + 0.5],
         material: terrain_material(tile.material),
         appearance: Some(SceneTerrainAppearance {
+            road: 0,
             canopy_strength: appearance.canopy_strength,
             floor_strength: appearance.floor_strength,
             palette: appearance.palette as u8,

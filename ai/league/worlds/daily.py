@@ -104,7 +104,7 @@ def prepare(live, sha):
         if name == "arenas.json" or (live / name).is_file():
             shutil.copy(live / name, root / name)
     os.environ["AOE_GEODATA_CACHE"] = str(live / "geodata")
-    engine.install(engine.REPOSITORY / "target/release/aoe-harness")
+    engine.install(engine.REPOSITORY / "target/release/aoe-harness", live)
     if store.read(store.ENGINE / "engine.json")["changed"]:
         raise ValueError("Uncommitted engine changes")
     kit.game("HEAD", f"AoeWorld commit {sha}")
@@ -300,7 +300,11 @@ def activate(sha):
                     paths.append(base + "/bot")
             current = store.read(store.ENGINE / "engine.json")
             since = current.get("round_started", current["installed_at"])
-            store.write(stage / "engine/engine.json", dict(meta, installed_at=store.now(), round_started=since))
+            installed = store.now()
+            notes = stage / "engine/PATCHNOTES.md"
+            if notes.is_file():
+                notes.write_text(notes.read_text().replace(meta["installed_at"], installed, 1))
+            store.write(stage / "engine/engine.json", dict(meta, installed_at=installed, round_started=since))
             retire = [f"candidates/{key}/bot" for key, card in cards.items()
                       if card["state"] in ("new", "paused") and (store.CANDIDATES / key / "bot").exists()]
             swap(stage, home / ("before-" + sha), paths, retire)

@@ -4,6 +4,7 @@ use super::*;
 #[wasm_bindgen_test]
 fn landscape_metadata_has_neutral_legacy_packets_and_bounded_order_stable_lod() {
     let appearance = crate::SceneTerrainAppearance {
+        road: 0,
         floor_strength: 650,
         canopy_strength: 650,
         palette: 1,
@@ -13,6 +14,7 @@ fn landscape_metadata_has_neutral_legacy_packets_and_bounded_order_stable_lod() 
     assert_eq!(landscape::pack(None), 0);
     assert_eq!(
         landscape::pack(Some(crate::SceneTerrainAppearance {
+            road: 0,
             floor_strength: 0,
             canopy_strength: 0,
             palette: 0,
@@ -65,7 +67,7 @@ fn landscape_metadata_has_neutral_legacy_packets_and_bounded_order_stable_lod() 
     assert_eq!(first.len(), legacy.len());
     for (new, old) in first.iter().zip(legacy) {
         assert_eq!(new.points.map(|p| p.world), old.points.map(|p| p.world));
-        assert_eq!(new.pickable, old.pickable);
+        assert_eq!(new.pickable(), old.pickable());
         assert_eq!(old.appearance, 0);
     }
 }
@@ -89,6 +91,7 @@ fn landscape_dirt_primary_survives_every_palette_and_floor_strength() {
         for floor_strength in [0, 650, 1000] {
             for material in [0, 1, 2, 6] {
                 let metadata = crate::SceneTerrainAppearance {
+                    road: 0,
                     floor_strength,
                     canopy_strength: 650,
                     palette,
@@ -170,6 +173,7 @@ fn landscape_floor_restores_native_soil_and_preserves_metadata_free_and_absent_a
         elevation_meters: 0.0,
         surface: SceneTerrainSurface::flat(0.0),
         appearance: Some(crate::SceneTerrainAppearance {
+            road: 0,
             floor_strength: 650,
             canopy_strength: 650,
             palette: 0,
