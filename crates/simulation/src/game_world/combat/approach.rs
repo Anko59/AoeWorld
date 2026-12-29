@@ -1,6 +1,7 @@
 //! Bounded, canonical search for a firing tile in the attacker's component.
 use super::{MELEE_RANGE_SUBUNITS, tick::Goal};
 mod batch;
+mod closed;
 mod costs;
 use costs::{NEIGHBOURS, step_mask};
 mod crowd;
@@ -177,13 +178,13 @@ impl GameWorld {
         Ok(search)
     }
 
-    /// The search itself, read-only so that several can run side by side.
-    pub(super) fn attack_search_core(
+    fn search_with_proof(
         &self,
         id: EntityId,
         goal: &Goal,
         crowd: &mut Option<Crowd>,
         batch: Option<&mut batch::Blocked>,
+        closed: bool,
     ) -> Result<AttackSearch, GameWorldError> {
         let unit = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
         let stats = self.unit_state_stats(&unit);
@@ -252,6 +253,9 @@ impl GameWorld {
             && self.bends_around_ground(&unit, goal, first)
         {
             return Ok(AttackSearch::to(Some(first), true));
+        }
+        if closed && spots.is_some() && range <= MELEE_RANGE_SUBUNITS {
+            return self.far_search(&unit, goal, min, range, None);
         }
         if let Some(points) = spots {
             free.extend(points.filter(|&at| self.contact_open(&unit, goal, at)));
