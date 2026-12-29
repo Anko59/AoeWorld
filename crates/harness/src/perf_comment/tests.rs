@@ -3,12 +3,20 @@ use super::*;
 mod browser;
 
 #[test]
-fn edit_only_the_bot_comment_even_if_the_marker_is_quoted_on_page_one() {
-    let first = r#"[{"user":{"login":"someone"},"body":"<!-- aoe-perf-comment -->","id":9},{"user":{"login":"github-actions[bot]"},"body":"something else","id":10}]"#;
-    assert_eq!(existing(first).unwrap(), None);
-    let second = r#"[{"user":{"login":"github-actions[bot]"},"body":"<!-- aoe-perf-comment -->\n## Game performance","id":11}]"#;
-    assert_eq!(existing(&format!("{first}\n{second}")).unwrap(), Some(11));
-    assert!(existing("not a page").is_err());
+fn performance_runs_and_reports_only_on_dev_without_a_pr_writer() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let ci = fs::read_to_string(root.join("ci.yml")).unwrap();
+    let bumps = fs::read_to_string(root.join("bumps.yml")).unwrap();
+    assert!(ci.contains(
+        "$GITHUB_EVENT_NAME != pull_request && $GITHUB_REF == refs/heads/dev ]]; then perf=true"
+    ));
+    assert_eq!(ci.matches("needs.filter.outputs.perf == 'true'").count(), 3);
+    assert!(ci.contains("matches_filter(\"perf\")"));
+    assert!(ci.contains("make perf-summary") && !ci.contains("pull-requests: write"));
+    assert!(bumps.contains("make bump-sweep") && !bumps.contains("make perf-"));
+    for workflow in [ci, bumps] {
+        assert!(!workflow.contains("perf-comment") && !workflow.contains("dev-scores-"));
+    }
 }
 
 #[test]
@@ -45,7 +53,7 @@ fn the_batch_is_named_and_only_the_merge_suffix_identifies_a_pull_request() {
         "recent counts",
         "client rows",
     );
-    assert!(comment.starts_with(MARKER));
+    assert!(comment.starts_with(render::HEADER));
     for part in [
         "all merges",
         "#30, #31",
