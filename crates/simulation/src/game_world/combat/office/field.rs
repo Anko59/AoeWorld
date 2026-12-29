@@ -90,7 +90,7 @@ impl GameWorld {
                     (corner, corner, false)
                 },
                 |u| {
-                    let left = member.from.saturating_sub(now);
+                    let left = member.left(now);
                     let strikes = left == 0 && self.strikes_by_hand(&u, member);
                     (self.come_to(&u, member.way, left), u.position, strikes)
                 },

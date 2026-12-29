@@ -15,7 +15,7 @@
 //!
 //! A battle ends when one side is dead or has left (a member with a new move
 //! order leaves), and dissolves at once when any part of it becomes watched.
-//! Survivors resume detail combat where they stand with their orders and
+//! Survivors resume detail combat where they have walked to, with orders and
 //! their weapon cooldowns. Workers read the round together. The main thread
 //! applies target changes and strikes in member ID order.
 use crate::GameWorld;
