@@ -169,8 +169,8 @@ pub(super) fn remember(client: &mut Client, state: &GameplayUnitState, tick: u64
     {
         return false;
     }
-    let owner = village::owner(client);
-    client.village.remember_idle(owner, state);
+    let (owner, mine) = (village::owner(client), village::mine(client));
+    client.village.remember_idle(mine, state);
     client.village.remember_prey(owner, state);
     let Client {
         units,

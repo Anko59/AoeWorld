@@ -40,7 +40,7 @@ fn settle_attributes_preserve_full_frame_integer_and_write_only_on_change() {
         .expect("canvas element")
         .dyn_into()
         .expect("HTML canvas");
-    capture_update(&canvas, 2, 1, u64::MAX, false);
+    capture_update(&canvas, 2, 1, u64::MAX, false, 1, -1.0);
     assert_eq!(
         canvas.get_attribute("data-chunks-pending").as_deref(),
         Some("2")
@@ -64,13 +64,13 @@ fn settle_attributes_preserve_full_frame_integer_and_write_only_on_change() {
     canvas
         .set_attribute("data-chunks-pending", "probe")
         .expect("pending probe");
-    capture_update(&canvas, 2, 1, u64::MAX, false);
+    capture_update(&canvas, 2, 1, u64::MAX, false, 1, -1.0);
     assert_eq!(canvas.get_attribute("data-frame").as_deref(), Some("probe"));
     assert_eq!(
         canvas.get_attribute("data-chunks-pending").as_deref(),
         Some("probe")
     );
-    capture_update(&canvas, 0, 0, 42, true);
+    capture_update(&canvas, 0, 0, 42, true, 2, 40.0);
     assert_eq!(
         canvas.get_attribute("data-chunks-pending").as_deref(),
         Some("0")

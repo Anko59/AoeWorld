@@ -2,7 +2,7 @@
 //! `web/interface/controls/cursors.js` names each code and draws its cursor.
 use super::super::picking::Hover;
 use super::super::{commerce, construction, garrison, navy, orders, rally, relics, selection};
-use super::{Client, owner, passable};
+use super::{Client, mine, passable};
 use aoe_protocol::{AnimalKind, BuildingKind, ConstructionState, GameplayBuildingState, UnitKind};
 
 const NONE: f64 = 0.0;
@@ -99,7 +99,7 @@ fn building(client: &Client, pointer: &Hover<'_>) -> f64 {
         NONE
     } else if orders::building_attack(client, pointer).is_some() {
         ATTACK
-    } else if rally::rally_buildings(&client.village.buildings, &client.selected, owner(client))
+    } else if rally::rally_buildings(&client.village.buildings, &client.selected, mine(client))
         .is_empty()
     {
         NONE

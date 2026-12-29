@@ -137,7 +137,7 @@ window.aoeWaypoints = values => {
 // A brief ring where an attack-move was ordered; it removes itself.
 window.aoeOrderPing = (x, y) => {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-  orderSound();
+  orderSound('attack');
   const ring = document.createElement('div');
   ring.className = 'order-ping';
   ring.dataset.orderPing = 'attack-move';

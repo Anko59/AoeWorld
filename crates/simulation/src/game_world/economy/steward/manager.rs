@@ -15,7 +15,7 @@ pub(crate) use transfers::Transfers;
 
 use super::{Errand, StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::game_world::IdList;
-use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
+use crate::{BuildingKind, GameWorld, UnitKind};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use std::collections::BTreeSet;
 

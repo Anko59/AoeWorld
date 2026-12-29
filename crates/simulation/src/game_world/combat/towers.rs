@@ -1,22 +1,43 @@
 //! Defensive buildings share indexed targeting and the existing arrow system.
 use super::{
-    targeting::{BuildingTargets, TargetArea},
+    targeting::{BuildingTargets, Look, TargetArea},
     tick::Goal,
 };
 use crate::{BuildingKind, EconomyError, GameWorld};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId};
 mod volley;
 
+enum TowerTurn {
+    Gone,
+    Empty,
+    Aim {
+        player: PlayerId,
+        kind: BuildingKind,
+        arrow: super::BuildingAttack,
+        arrows: u8,
+        manual: bool,
+        target: Option<EntityId>,
+        scanned: u32,
+    },
+}
+
 impl GameWorld {
     /// Castle/TC volleys count occupants, bounded by the licensed DAT maximum.
     /// Towers retain their researched garrison-DPS rule.
     pub fn building_arrow_count(&self, id: EntityId) -> u8 {
-        let Some(b) = self.building(id).filter(|b| b.is_complete() && b.hp > 0) else {
+        let Some(b) = self
+            .economy
+            .buildings
+            .get(&id)
+            .filter(|b| b.is_complete() && b.hp > 0)
+        else {
             return 0;
         };
-        let Some(arrow) = self.building_attack(b.player, b.kind) else {
-            return 0;
-        };
+        self.building_attack(b.player, b.kind)
+            .map_or(0, |arrow| self.arrows_from(b, arrow))
+    }
+
+    fn arrows_from(&self, b: &crate::GameBuilding, arrow: super::BuildingAttack) -> u8 {
         let (base, maximum) = match b.kind {
             BuildingKind::TownCenter => (1, 11),
             BuildingKind::WatchTower | BuildingKind::GuardTower | BuildingKind::Keep => (1, 5),
@@ -90,9 +111,7 @@ impl GameWorld {
         let arrow = self
             .building_attack(player, building.kind)
             .ok_or(EconomyError::WrongUnitKind)?;
-        let area = self
-            .building_target_area(id, arrow)
-            .ok_or(EconomyError::UnknownEntity)?;
+        let area = Self::building_target_area(&building, arrow);
         let goal = self
             .attack_goal(target, player)
             .filter(|g| area.accepts(*g) && self.target_visible_to(player, target))
@@ -104,22 +123,65 @@ impl GameWorld {
     }
 
     fn building_target_area(
-        &self,
-        id: EntityId,
+        tower: &crate::GameBuilding,
         arrow: super::BuildingAttack,
-    ) -> Option<TargetArea> {
-        let tower = self.building(id)?;
+    ) -> TargetArea {
         let footprint = tower.footprint;
-        Some(TargetArea {
+        TargetArea {
             player: tower.player,
             // Ranges are measured from the building edge, as in AoE2.
             source: Goal::Building(footprint),
             min: i64::from(arrow.min_range) * i64::from(FIXED_SUBUNITS_PER_TILE),
             max: i64::from(arrow.range) * i64::from(FIXED_SUBUNITS_PER_TILE),
             sight: 0,
-            actor: id,
+            actor: tower.id,
             buildings_only: false,
-        })
+        }
+    }
+
+    /// The projectiles launched by this pass land in later ticks. Every
+    /// building sees the same map, garrisons and targets while it aims.
+    fn aim_tower(&self, id: EntityId) -> TowerTurn {
+        let Some(tower) = self
+            .economy
+            .buildings
+            .get(&id)
+            .filter(|b| b.is_complete() && b.hp > 0)
+        else {
+            return TowerTurn::Gone;
+        };
+        let Some(arrow) = self.building_attack(tower.player, tower.kind) else {
+            return TowerTurn::Empty;
+        };
+        let arrows = self.arrows_from(tower, arrow);
+        if arrows == 0 {
+            return TowerTurn::Empty;
+        }
+        let area = Self::building_target_area(tower, arrow);
+        let manual = self
+            .combat
+            .tower_targets
+            .get(&id)
+            .copied()
+            .filter(|&target| {
+                self.attack_goal(target, area.player)
+                    .is_some_and(|g| area.accepts(g))
+                    && self.target_visible_to(area.player, target)
+            });
+        let mut look = Look::in_place();
+        let target = manual.or_else(|| {
+            self.acquire_target_in(&mut look, &area, BuildingTargets::Ordinary)
+                .target
+        });
+        TowerTurn::Aim {
+            player: tower.player,
+            kind: tower.kind,
+            arrow,
+            arrows,
+            manual: manual.is_some(),
+            target,
+            scanned: look.scanned(),
+        }
     }
 
     pub(super) fn advance_towers(&mut self, _changed: &mut Vec<EntityId>) {
@@ -140,38 +202,30 @@ impl GameWorld {
             })
             .map(|(&id, _)| id)
             .collect();
-        for id in towers {
-            let Some(tower) = self.building(id).filter(|b| b.is_complete() && b.hp > 0) else {
-                self.combat.tower_ready.remove(&id);
-                self.combat.tower_targets.remove(&id);
+        let turns =
+            crate::game_world::parallel::map_with_grain(&towers, 16, |&id| self.aim_tower(id));
+        // Launch in id order, including assignment of the projectile ids.
+        for (id, turn) in towers.into_iter().zip(turns) {
+            let TowerTurn::Aim {
+                player: tower_player,
+                kind: tower_kind,
+                arrow,
+                arrows,
+                manual,
+                target,
+                scanned,
+            } = turn
+            else {
+                if matches!(turn, TowerTurn::Gone) {
+                    self.combat.tower_ready.remove(&id);
+                    self.combat.tower_targets.remove(&id);
+                }
                 continue;
             };
-            let arrows = self.building_arrow_count(id);
-            if arrows == 0 {
-                continue;
-            }
-            let Some(arrow) = self.building_attack(tower.player, tower.kind) else {
-                continue;
-            };
-            let Some(area) = self.building_target_area(id, arrow) else {
-                continue;
-            };
-            let (tower_kind, tower_player) = (tower.kind, tower.player);
-            let manual = self
-                .combat
-                .tower_targets
-                .get(&id)
-                .copied()
-                .filter(|&target| {
-                    self.attack_goal(target, area.player)
-                        .is_some_and(|g| area.accepts(g))
-                        && self.target_visible_to(area.player, target)
-                });
-            if manual.is_none() {
+            self.combat.stats.targeting_scanned += scanned;
+            if !manual {
                 self.combat.tower_targets.remove(&id);
             }
-            let target =
-                manual.or_else(|| self.acquire_target(&area, BuildingTargets::Ordinary).target);
             if let Some(target) = target {
                 self.route_metrics.building_volleys += 1;
                 self.combat.tower_ready.insert(

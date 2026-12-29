@@ -1,3 +1,4 @@
+import { cancelled } from './sound/events.js';
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
@@ -77,7 +78,12 @@ function drawFoundations(positions) {
 let tooltips = [];
 
 export function initBuildings() {
-  const send = (...args) => window.aoeBuildings?.command?.(...args);
+  const send = (...args) => {
+    const [action, low, , high, batch] = args;
+    // A batch leaves the unit in training alone.
+    if (action === 25 && !batch) cancelled(low, high);
+    return window.aoeBuildings?.command?.(...args);
+  };
   const shelter = shelterRows(send);
   const drawSelection = selectionCentre(send);
   for (const [code, kind] of ['villagers', 'military'].entries()) {

@@ -3,6 +3,8 @@ use super::*;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) enum PendingAction {
+    ManagerReserve(Option<u8>),
+    CouncilPurchase(Box<PendingAction>),
     VassalSettings {
         vassal_id: EntityId,
         settings: [u8; 3],

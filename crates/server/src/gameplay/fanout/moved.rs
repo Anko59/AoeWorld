@@ -95,12 +95,13 @@ impl GameplayService {
         world: &GameWorld,
         sessions: &mut BTreeMap<u64, Session>,
     ) {
-        for session in sessions.values_mut() {
+        for (&id, session) in sessions.iter_mut() {
             let Some(asked) = session.asked.filter(|_| !session.asked_whole) else {
                 continue;
             };
             if let Some(view) = self.move_view(world, session, asked) {
                 session.asked = None;
+                self.person_sees(id, session);
                 // The next delivery finds a closed queue.
                 Delivery::offer(&mut session.subscription_delivery, &session.sender, view);
             }
@@ -138,7 +139,7 @@ impl GameplayService {
             // It may have lost resource amounts too.
             session.resource_revision = None;
         }
-        if session.admin_map || view.is_none() {
+        if session.slot.is_none() || view.is_none() {
             self.person_sees(id, session);
         }
         let view = view.unwrap_or_else(|| {

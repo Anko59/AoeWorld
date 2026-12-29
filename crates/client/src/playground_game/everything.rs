@@ -41,6 +41,12 @@ impl Watching {
         }
     }
 
+    /// The colour that swaps places with the own realm's. A watcher has no
+    /// own realm: none of the palette is chosen, so every realm keeps its own.
+    pub(crate) fn team_colour(&self, chosen: [u8; 3]) -> [u8; 3] {
+        if self.spectator { [0; 3] } else { chosen }
+    }
+
     /// The player whose view a spectator chose.
     pub(crate) fn player(&self) -> Option<PlayerId> {
         self.player

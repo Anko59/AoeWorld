@@ -71,7 +71,7 @@ impl GameWorld {
     /// The work the King's own order asks of this Governor.
     pub(super) fn governor_ordered(&self, id: OfficeId) -> Option<GovernorWork> {
         match self.office(id)?.direct_intent(self.tick.0)?.goal {
-            Goal::Governor(GovernorGoal::FoundTown) => Some(GovernorWork::TownCenter),
+            Goal::Governor(GovernorGoal::FoundTown { .. }) => Some(GovernorWork::TownCenter),
             Goal::Governor(GovernorGoal::TrainSteward) => Some(GovernorWork::Steward),
             _ => None,
         }

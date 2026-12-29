@@ -179,5 +179,11 @@ pub(super) fn update(client: &mut Client, counts: ChunkCounts) {
         counts.failed,
         client.capture.frame,
         painted,
+        client.village.tick,
+        if client.capture.current_view && painted {
+            client.last_frame
+        } else {
+            -1.0
+        },
     );
 }

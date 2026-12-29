@@ -6,7 +6,7 @@ use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 38;
+pub(crate) const LEN: usize = 51;
 /// End of the combat details, which start at slot 21.
 const COMBAT_END: usize = 33;
 
@@ -56,6 +56,14 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
     values[11] = flag(client.art.compositions.iter().any(|b| !b.parts.is_empty()));
     if let Some(player) = client.village.players.iter().find(|p| p.player == owner) {
         let s = player.stockpile;
+        let reserve = player.reserve;
+        values[38] = reserve.share.map_or(-1.0, f64::from);
+        // Resource bar order is wood first, unlike the treasury.
+        for (i, j) in [1, 0, 2, 3].into_iter().enumerate() {
+            values[39 + i] = f64::from(reserve.peaks[j]);
+            values[43 + i] = f64::from(reserve.kept[j]);
+            values[47 + i] = flag(reserve.waiting[j]);
+        }
         values[15] = f64::from(player.food_upkeep_per_minute);
         values[16] = flag(player.food_upkeep_shortage);
         values[33] = f64::from(player.wood_upkeep_per_minute);

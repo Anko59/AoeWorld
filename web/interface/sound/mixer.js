@@ -1,15 +1,18 @@
-// One listener per page. Only the optional private catalogue can name clips.
-const levels = { Master: 75, Replies: 90, World: 45, Interface: 60, Alerts: 90 };
+// One listener per page. Only the optional private pack can name clips.
+import { buttonCues } from './buttons.js';
+
+const levels = { Master: 75, Replies: 90, World: 100, Interface: 80, Alerts: 90 };
 const priority = { World: 0, Interface: 1, Replies: 2, Alerts: 3 };
+const CACHE_BYTES = 16 * 1024 * 1024; // decoded: four bytes a sample
+const DECODED_SECONDS = 8; // a longer clip plays while it loads
 const voices = new Set(), cache = new Map(), pending = new Map();
 const buses = {}, last = new Map(), variant = new Map();
-let clips, context, epoch = 0, latestReply = 0, bytes = 0;
+let listName, list, asking, context, epoch = 0, latestReply = 0, bytes = 0;
 
-export function installSounds(sounds) {
-  if (!sounds || !window.AudioContext) return;
-  clips = new Map(Object.entries(sounds).filter(([, ids]) =>
-    Array.isArray(ids) && ids.length && ids.every(id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id))));
-  if (!clips.size) return;
+/** `name` is the pack's sound list; nothing of it loads before the first click. */
+export function installSounds(name) {
+  if (typeof name !== 'string' || !/^sounds-[a-f0-9]{32}\.json$/.test(name) || !window.AudioContext) return;
+  listName = name;
   const toggle = document.getElementById('sound-toggle');
   const panel = document.getElementById('sound-levels');
   toggle.disabled = false;
@@ -39,17 +42,11 @@ export function installSounds(sounds) {
   document.addEventListener('click', event => {
     if (!event.isTrusted || document.hidden) return;
     try {
-      if (!context) {
-        context = new AudioContext();
-        for (const [key, level] of Object.entries(levels)) {
-          const gain = buses[key] = context.createGain();
-          gain.gain.value = level / 100;
-          gain.connect(key === 'Master' ? context.destination : buses.Master);
-        }
-      }
+      if (!context) unlock();
+      if (!list && !asking) askList();
       if (context.state !== 'running') context.resume().catch(() => {});
       const button = event.target.closest?.('button');
-      if (button) cue('Interface', ['click-' + button.id, 'click'], 90);
+      if (button) cue('Interface', buttonCues(button), 90);
     } catch { /* Audio device unavailable. */ }
   }, true);
   document.addEventListener('visibilitychange', () => {
@@ -64,79 +61,131 @@ export function installSounds(sounds) {
   });
 }
 
-async function load(id, bus) {
-  if (cache.has(id)) {
-    const buffer = cache.get(id);
-    cache.delete(id);
-    cache.set(id, buffer);
+function unlock() {
+  context = new AudioContext();
+  for (const [key, level] of Object.entries(levels)) {
+    const gain = buses[key] = context.createGain();
+    gain.gain.value = level / 100;
+    gain.connect(key === 'Master' ? context.destination : buses.Master);
+  }
+}
+
+// A failed answer is asked for again at the next click.
+function askList() {
+  asking = true;
+  fetch('/asset-pack/' + listName).then(response => response.ok ? response.json() : null)
+    .then(data => { if (data?.clips && data.sets && data.cues && data.units) list = data; })
+    .catch(() => {}).finally(() => { asking = false; });
+}
+
+/** The clips of the first key the pack answers. A key is a name or [unit, field];
+ *  spoken sets hold one voice for each civilisation. */
+export function choose(list, keys, civ) {
+  for (const key of keys) {
+    const at = Array.isArray(key)
+      ? (list.units[key[0] + ':' + civ] ?? list.units[key[0]])?.[key[1]] : list.cues[key];
+    const set = list.sets[at];
+    const clips = Array.isArray(set) ? set : set?.[civ] ?? set?.Britons;
+    if (clips?.length) return { id: at + ':' + (Array.isArray(set) ? '' : civ), clips };
+  }
+}
+
+async function load(file, bus) {
+  if (cache.has(file)) {
+    const buffer = cache.get(file);
+    cache.delete(file);
+    cache.set(file, buffer);
     return buffer;
   }
-  if (pending.has(id)) return pending.get(id);
+  if (pending.has(file)) return pending.get(file);
   // Leave one decode each for an incoming reply and an urgent alert.
   if (pending.size >= 3 + priority[bus]) return;
   const request = (async () => {
-    const response = await fetch('/asset-pack/sound-' + id + '.wav', { cache: 'no-store' });
-    if (!response.ok || Number(response.headers.get('Content-Length')) > 384044) return;
-    const data = await response.arrayBuffer();
-    if (data.byteLength > 384044) return;
-    const buffer = await context.decodeAudioData(data);
-    if (buffer.duration > 4.01 || buffer.numberOfChannels !== 1) return;
-    bytes += buffer.length * 4;
-    cache.set(id, buffer);
-    while (bytes > 8 * 1024 * 1024) {
+    const response = await fetch('/asset-pack/' + file);
+    if (!response.ok) return;
+    const buffer = await context.decodeAudioData(await response.arrayBuffer());
+    const size = clip => clip.length * clip.numberOfChannels * 4;
+    bytes += size(buffer);
+    cache.set(file, buffer);
+    while (bytes > CACHE_BYTES && cache.size > 1) {
       const [old, value] = cache.entries().next().value;
       cache.delete(old);
-      bytes -= value.length * 4;
+      bytes -= size(value);
     }
     return buffer;
   })();
-  pending.set(id, request);
-  try { return await request; } finally { pending.delete(id); }
+  pending.set(file, request);
+  try { return await request; } finally { pending.delete(file); }
 }
 
 function stop(voice) {
   voices.delete(voice);
   voice.source.disconnect();
-  voice.source.stop();
+  if (voice.media) voice.media.pause();
+  else voice.source.stop();
 }
 
 export const active = () => !!context && !document.hidden && levels.Master > 0;
+/** Whether the pack has a clip for one of the keys. */
+export const answers = keys => active() && !!list && !!choose(list, keys);
+/** For tests and the memory figure: what is decoded and what sounds now. */
+export const usage = () => ({ bytes, clips: cache.size, voices: voices.size });
 
-export async function cue(bus, keys, cooldown, pan = 0, volume = 1) {
-  if (!active() || !levels[bus]) return;
-  const key = keys.find(k => clips.has(k));
-  if (!key) return;
+function open(file, buffer) {
+  if (buffer) {
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    return { source, ends: source, start: () => source.start() };
+  }
+  const media = new Audio('/asset-pack/' + file);
+  return { source: context.createMediaElementSource(media), media, ends: media, start: () => media.play() };
+}
+
+/** Resolves to true once the sound plays. `place`: a death or a falling building has its own. */
+export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ, place } = {}) {
+  if (!list || !active() || !levels[bus]) return;
+  const chosen = choose(list, keys, civ);
+  if (!chosen) return;
+  const { id: key, clips } = chosen;
   const time = performance.now(), generation = epoch;
   if (time - (last.get(key) ?? -Infinity) < cooldown) return;
   last.set(key, time);
-  const variants = clips.get(key), index = variant.get(key) ?? 0;
-  variant.set(key, (index + 1) % variants.length);
+  const index = variant.get(key) ?? 0;
+  variant.set(key, (index + 1) % clips.length);
+  const [file, loudness, seconds] = list.clips[clips[index]];
   const reply = bus === 'Replies' ? ++latestReply : 0;
   try {
-    const buffer = await load(variants[index], bus);
-    if (!buffer || !active() || generation !== epoch || performance.now() - time > 600 ||
+    const long = seconds > DECODED_SECONDS;
+    const buffer = long ? null : await load(file, bus);
+    if ((!buffer && !long) || !active() || generation !== epoch || performance.now() - time > 600 ||
         (reply && reply !== latestReply)) return;
+    // The world has two places, and one more each for a death and a falling building:
+    // a long cry keeps nobody else out, and a second one waits.
+    const others = () => [...voices].filter(v => v.bus === bus && v.place === place);
+    if (place === 'death' && others().length) return;
     for (const voice of voices) {
-      if (voice.bus === bus && (reply || voice.key === key)) stop(voice);
+      if (voice.bus === bus && (reply || voice.key === key || (place && voice.place === place))) stop(voice);
     }
-    if (bus === 'World' && [...voices].filter(v => v.bus === bus).length >= 2) return;
+    if (bus === 'World' && !place && others().length >= 2) return;
     if (voices.size >= 6) {
-      const lowest = [...voices].sort((a, b) => priority[a.bus] - priority[b.bus])[0];
-      if (priority[lowest.bus] > priority[bus]) return;
+      const rank = v => v.place === 'collapse' ? priority.Replies : priority[v.bus];
+      const lowest = [...voices].sort((a, b) => rank(a) - rank(b))[0];
+      if (rank(lowest) > rank({ bus, place })) return;
       stop(lowest);
     }
-    const source = context.createBufferSource(), gain = context.createGain();
-    source.buffer = buffer;
-    gain.gain.value = volume;
-    source.connect(gain);
+    const { start, ends, ...voice } = open(file, buffer), gain = context.createGain();
+    Object.assign(voice, { bus, key, place });
+    gain.gain.value = volume * loudness;
+    voice.source.connect(gain);
     if (context.createStereoPanner) {
       const stereo = context.createStereoPanner();
       stereo.pan.value = pan;
       gain.connect(stereo).connect(buses[bus]);
     } else gain.connect(buses[bus]);
-    const voice = { source, bus, key };
-    source.onended = () => voices.delete(voice);
-    source.start();
+    const done = () => voices.delete(voice);
+    ends.onended = ends.onerror = done;
     voices.add(voice);
+    try { await start(); } catch { done(); return; }
+    return true;
   } catch { /* Missing or undecodable effects never interrupt play. */ }
 }

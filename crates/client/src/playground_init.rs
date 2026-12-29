@@ -53,7 +53,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         scene_actor_extents: Some((art.scene_actor_extents(), art.pose_extents())),
         art,
         native,
-        team_colour: colour,
+        team_colour: watching.team_colour(colour),
         socket: None,
         connection_callbacks: None,
         connection_id: 0,
@@ -233,7 +233,7 @@ fn install_colour(shared: Rc<RefCell<Client>>, colour: [u8; 3]) -> Result<(), Js
                         client.art = art;
                         client.terrain_scene.get_mut().take();
                         client.native = native;
-                        client.team_colour = colour;
+                        client.team_colour = client.watching.team_colour(colour);
                         client.rendered_frame.clear();
                         loaded.set(colour);
                     }

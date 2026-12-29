@@ -251,6 +251,7 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
     let census = world.unit_census();
     let counts = census.get(&viewer).copied().unwrap_or([0; UnitKind::COUNT]);
     let mut report = player_state(&state, world.recent_deliveries(viewer), counts);
+    report.reserve.waiting = state.reserve_wait(world.tick().0);
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
     (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
     (report.wood_upkeep_per_minute, report.wood_upkeep_shortage) = world.wood_upkeep(viewer);
@@ -268,6 +269,12 @@ fn player_state(
 ) -> GameplayPlayerState {
     GameplayPlayerState {
         player: state.player,
+        reserve: aoe_protocol::ManagerReserve {
+            share: state.reserve_share(),
+            peaks: state.reserve_peaks(),
+            kept: state.manager_reserve(),
+            waiting: [false; 4],
+        },
         stockpile: Stockpile {
             food: state.stockpile.food,
             wood: state.stockpile.wood,

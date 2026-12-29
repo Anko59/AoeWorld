@@ -7,15 +7,17 @@
 //! its speed, at the pace this game's walking gatherers take (`WalkPace`). Its walks are not
 //! walked either (B2b): sent to work, it stops where it stands and its first
 //! load also waits for the way there; carrying a load home, it banks it
-//! where it stands. It stays parked at that spot. Watched again (a view at
-//! unit zoom wakes it), given an order or out of resource, it takes the
-//! ordinary step from where it stands and walks to its work. Like the
+//! where it stands. It stays parked at that spot, and nobody sees it there:
+//! when a view at unit zoom reaches it or its site and the way to work is
+//! over, it is set down at its work first (`arrival.rs`). Watched, given an
+//! order or out of resource, it takes the ordinary step. Like the
 //! unwatched tier, nothing changes without a human seat. Not an exact
 //! shortcut: the replay oracle of work sleep turns it off
 //! (`set_unwatched_trips`), as it does with sleep off.
 use super::*;
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 
+mod arrival;
 mod carried;
 mod destination;
 mod pace;
@@ -102,6 +104,7 @@ impl GameWorld {
         }
         if remaining.is_none() {
             self.carry_trip_work(id, index, &trip, sink, changed);
+            self.stand_at_work(id, index, &trip, changed);
         }
         // A technology or a nudge changes only the timing. Keep the part
         // already walked. An order, a viewer or a lost site ends the trip.

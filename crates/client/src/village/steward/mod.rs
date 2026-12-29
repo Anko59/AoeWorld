@@ -203,7 +203,8 @@ pub(super) fn present(client: &Client, scale: f64) {
     abbot::present(client);
     heroes::present(client);
     present_crews(client);
-    let player = owner(client);
+    // A watcher draws no domain: not one seat's alone.
+    let player = super::mine(client);
     let mut label = String::new();
     let mut settings = Vec::new();
     let building = super::production::selected(client)
