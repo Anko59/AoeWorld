@@ -90,6 +90,38 @@ pub fn unit_building_bonus(attacker: UnitKind, target: BuildingKind) -> u16 {
         .map_or(0, |(a, b)| BONUSES[0][a][b])
 }
 
+/// The damage classes of a plain melee or pierce hit.
+const BASE_PIERCE: i16 = 3;
+const BASE_MELEE: i16 = 4;
+
+impl crate::civilisation::CivilisationRules {
+    /// The class bonus between two units by these rules' damage profiles;
+    /// the compiled table where the attacker has none. Melee and pierce are
+    /// the plain attack, not a bonus.
+    pub fn counter_bonus(&self, attacker: UnitKind, target: UnitKind) -> u16 {
+        let Some(attack) = self.unit_damage(attacker) else {
+            return unit_bonus(attacker, target);
+        };
+        let worn = self.unit_damage(target);
+        let compiled = |id| {
+            unit_armour(target)
+                .iter()
+                .find_map(|&(class, value)| (id == class as i16).then_some(value))
+                .unwrap_or(1_000)
+        };
+        attack
+            .attacks
+            .iter()
+            .filter(|&&(id, _)| !matches!(id, BASE_PIERCE | BASE_MELEE))
+            .map(|&(id, amount)| {
+                let armour = worn.map_or_else(|| compiled(id), |worn| worn.armour(id));
+                (i32::from(amount) - i32::from(armour)).max(0)
+            })
+            .sum::<i32>()
+            .min(i32::from(u16::MAX)) as u16
+    }
+}
+
 pub(super) const fn masonry_kind(kind: BuildingKind) -> bool {
     !matches!(kind, BuildingKind::Farm) && !kind.is_barrier()
 }
