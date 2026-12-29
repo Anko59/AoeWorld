@@ -119,8 +119,13 @@ fn tournament_houses_cannot_stand_on_a_ford() {
         world.find_build_site(BuildingKind::House, dry, 0, 0, &[]),
         Some(dry)
     );
+    let ford = TileCoord::new(18, 10);
     assert_eq!(
-        world.find_build_site(BuildingKind::House, TileCoord::new(18, 10), 0, 0, &[]),
+        world.find_build_site(BuildingKind::House, ford, 0, 0, &[]),
         None
+    );
+    assert_eq!(
+        world.find_build_site(BuildingKind::PalisadeWall, ford, 0, 0, &[]),
+        Some(ford)
     );
 }

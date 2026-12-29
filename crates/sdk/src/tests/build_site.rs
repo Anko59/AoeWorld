@@ -358,3 +358,30 @@ fn a_miss_for_want_of_a_villager_is_retried_once_one_stands_outside() {
     tick(&mut world, 6, |d| d.units.push(outside));
     assert_eq!(site(&world), Some(to));
 }
+
+/// Whether a House is offered across a band from the village's villager, the
+/// band being water or merely unexplored.
+fn offered_across_a_band(water: bool) -> bool {
+    let band = |x: i32| (70..77).contains(&x);
+    let world = super::build_site_scale::map(
+        |x, _| (!(water && band(x)), water && band(x)),
+        |x, _| water || !band(x),
+    );
+    let near = TileCoord::new(40, 40);
+    assert_eq!(
+        world.find_build_site(BuildingKind::House, near, 0, 0, &[]),
+        Some(near)
+    );
+    let beyond = TileCoord::new(96, 96);
+    world.find_build_site(BuildingKind::House, beyond, 0, 0, &[]) == Some(beyond)
+}
+
+#[test]
+fn a_site_cut_off_by_known_water_is_refused() {
+    assert!(!offered_across_a_band(true));
+}
+
+#[test]
+fn a_site_cut_off_only_by_unexplored_land_is_offered() {
+    assert!(offered_across_a_band(false));
+}

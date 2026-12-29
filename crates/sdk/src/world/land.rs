@@ -14,7 +14,7 @@ mod pockets;
 pub(crate) use pockets::Villagers;
 #[cfg(test)]
 mod tests;
-use ground::KnownLand;
+use ground::{KnownLand, MaybeLand};
 
 /// A tile coordinate's two halves, mixed (as `aoe_simulation`'s tile maps do).
 #[derive(Default)]
@@ -45,6 +45,8 @@ type Routes = HashMap<(TileCoord, TileCoord), Vec<TileCoord>, BuildHasherDefault
 #[derive(Debug)]
 pub(super) struct LandIndex {
     regions: Regions,
+    /// The same land with what nobody knows yet taken as walkable.
+    maybe: Regions,
     routes: Routes,
 }
 
@@ -84,6 +86,18 @@ impl World {
                 land.regions
                     .reachable(&KnownLand(self), ANY_PLAYER, from, to)
             })
+    }
+
+    /// Whether no known ground cuts `to` off from `from`: unlike
+    /// [`land_reachable`](Self::land_reachable), unexplored land leads on.
+    pub(crate) fn land_may_reach(&self, from: TileCoord, to: TileCoord) -> bool {
+        self.map_hash.is_none()
+            || self.with_land(|land| land.maybe.reachable(&MaybeLand(self), ANY_PLAYER, from, to))
+    }
+
+    /// Whether this tile is explored land that nobody can stand on.
+    pub(crate) fn known_blocked(&self, tile: TileCoord) -> bool {
+        self.fog.explored_exactly(tile) && self.passable(tile) == Some(false)
     }
 
     /// A route through explored land, ignoring temporary unit/building
@@ -142,6 +156,7 @@ impl World {
         });
         query(cache.get_or_insert_with(|| LandIndex {
             regions: Regions::new(self.width, self.height, LandBucket::Large),
+            maybe: Regions::new(self.width, self.height, LandBucket::Large),
             routes: Routes::default(),
         }))
     }
@@ -183,6 +198,7 @@ impl World {
             land.routes.clear();
             for area in areas {
                 land.regions.invalidate(area.min, area.max);
+                land.maybe.invalidate(area.min, area.max);
             }
         }
     }

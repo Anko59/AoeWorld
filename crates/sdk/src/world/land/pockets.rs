@@ -237,17 +237,20 @@ impl Builders<'_> {
             return known;
         }
         let world = self.footing.world;
-        let walkable = world.land_known(tile) && self.footing.standing(tile).is_none() && {
-            let ground = self.footing.ground(tile);
-            match &self.footing.grounds[ground] {
-                Some(tiles) => self.villagers.closed.contains(&(tiles[0].y, tiles[0].x)),
-                None => self
-                    .villagers
-                    .open
-                    .iter()
-                    .any(|&from| world.land_reachable(from, tile)),
-            }
-        };
+        let walkable = world.in_bounds(tile)
+            && !world.known_blocked(tile)
+            && self.footing.standing(tile).is_none()
+            && {
+                let ground = self.footing.ground(tile);
+                match &self.footing.grounds[ground] {
+                    Some(tiles) => self.villagers.closed.contains(&(tiles[0].y, tiles[0].x)),
+                    None => self
+                        .villagers
+                        .open
+                        .iter()
+                        .any(|&from| world.land_may_reach(from, tile)),
+                }
+            };
         self.tiles.insert(tile, walkable);
         walkable
     }
@@ -276,7 +279,7 @@ impl World {
             } else if !villagers
                 .open
                 .iter()
-                .any(|&from| self.land_reachable(from, tile))
+                .any(|&from| self.land_may_reach(from, tile))
             {
                 villagers.open.push(tile);
             }
@@ -296,7 +299,7 @@ impl World {
                 before
                     .open
                     .iter()
-                    .any(|&from| self.land_reachable(from, to))
+                    .any(|&from| self.land_may_reach(from, to))
             })
     }
 
