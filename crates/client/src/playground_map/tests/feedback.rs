@@ -179,6 +179,7 @@ fn economy_rejections_remain_clear_in_the_existing_client() {
         (CommandResult::RejectedNotOwner, "another player"),
         (CommandResult::RejectedWrongUnitKind, "unit kind"),
         (CommandResult::RejectedInvalidResource, "exhausted"),
+        (CommandResult::RejectedResourceFull, "taken"),
         (CommandResult::RejectedInsufficientFood, "food"),
         (CommandResult::RejectedTrainingQueueFull, "production queue"),
         (CommandResult::RejectedResearchBusy, "technology queued"),

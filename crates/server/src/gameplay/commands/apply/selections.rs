@@ -2,6 +2,35 @@ use super::*;
 use aoe_core::PlayerId;
 use aoe_simulation::{EconomyError, GameWorld, TileVisibility, UnitKind};
 
+/// Accepted overrides apply detachment after the order succeeds. Formation
+/// marches and attacks resolve commandership within their simulation paths.
+pub(super) fn commanded_units(
+    action: &PendingAction,
+) -> Option<(Vec<EntityId>, Option<aoe_core::WorldPosition>)> {
+    match action {
+        PendingAction::Formation {
+            unit_ids,
+            destination: march @ None,
+            ..
+        } => Some((unit_ids.clone(), *march)),
+        PendingAction::StopSelection(ids) => Some((ids.clone(), None)),
+        PendingAction::AutoScout {
+            entity_id,
+            enabled: true,
+        } => Some((vec![*entity_id], None)),
+        PendingAction::GeneralMoveAlone { entity_id, .. } => Some((vec![*entity_id], None)),
+        PendingAction::Load { unit_ids, .. } | PendingAction::Hunt { unit_ids, .. } => {
+            Some((unit_ids.clone(), None))
+        }
+        PendingAction::Patrol(entity_id, _)
+        | PendingAction::Move { entity_id, .. }
+        | PendingAction::Stop { entity_id }
+        | PendingAction::DropOff { entity_id, .. }
+        | PendingAction::Garrison { entity_id, .. } => Some((vec![*entity_id], None)),
+        _ => None,
+    }
+}
+
 /// A player's order takes a Ranger's scouts and Spies out of the crew.
 /// Grouped orders name their units through their members.
 pub(super) fn ordered_units(action: &PendingAction) -> Vec<EntityId> {

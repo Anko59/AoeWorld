@@ -35,6 +35,12 @@ impl Order {
             return None;
         }
         Some(match self.clone() {
+            // Such a list cannot be decoded, and the server drops the seat.
+            Order::TrainBatch { buildings, .. }
+                if !(1..=aoe_protocol::MAX_TRAIN_BATCH).contains(&buildings.len()) =>
+            {
+                return None;
+            }
             Order::Relic(action) => M::RelicOrder { sequence, action },
             Order::Deal { player, action } => {
                 if !action.valid() {
@@ -207,6 +213,12 @@ impl Order {
                 governor(sequence, unit, C::TrainSteward { at })
             }
             Order::GovernorRelease { unit } => governor(sequence, unit, C::Release),
+            Order::ManagerReserve { share } => {
+                if share.is_some_and(|s| s > 100) {
+                    return None;
+                }
+                M::ManagerReserveOrder { sequence, share }
+            }
             Order::VassalSettings { unit, settings } => M::VassalSettingsOrder {
                 sequence,
                 vassal_id: unit,

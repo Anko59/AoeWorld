@@ -18,6 +18,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "arena/camera.rs"]
+mod camera;
+
 /// Orders the sessions have queued since the process started.
 static RECEIVED: AtomicU64 = AtomicU64::new(0);
 /// `RECEIVED` when the last step ended.
@@ -47,12 +50,15 @@ struct StepRequest {
     ticks: u32,
     /// Orders the bots queued since the previous step: the step waits for them.
     orders: u64,
+    camera: Option<camera::Camera>,
 }
 
 #[derive(Serialize)]
 struct StepResponse {
     tick: u64,
     orders_received: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    frame: Option<camera::Frame>,
 }
 
 async fn step(
@@ -78,6 +84,12 @@ async fn step(
             format!("ticks must be 1..={MAX_STEP_TICKS}"),
         ));
     }
+    if request.camera.is_some() && request.ticks != 1 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "a picture measures one tick".to_owned(),
+        ));
+    }
     let wanted = SETTLED.load(Ordering::SeqCst) + request.orders;
     let (mut seen, mut changed) = (RECEIVED.load(Ordering::SeqCst), Instant::now());
     while seen < wanted && changed.elapsed() < QUIET {
@@ -88,13 +100,22 @@ async fn step(
         }
     }
     let gameplay = state.gameplay.read().await.clone();
+    let before = if let Some(camera) = request.camera {
+        let world = gameplay.world.read().await;
+        let old = camera.before(&world);
+        Some((camera, old))
+    } else {
+        None
+    };
     advance_recorded(&state, &gameplay, request.ticks)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error))?;
     let received = RECEIVED.load(Ordering::SeqCst);
     SETTLED.store(received, Ordering::SeqCst);
+    let world = gameplay.world.read().await;
     Ok(Json(StepResponse {
-        tick: gameplay.world.read().await.tick().0,
+        tick: world.tick().0,
+        frame: before.map(|(camera, old)| camera.after(&world, old)),
         orders_received: received,
     }))
 }

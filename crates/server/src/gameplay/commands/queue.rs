@@ -229,6 +229,10 @@ impl GameplayService {
 }
 
 impl PendingAction {
+    pub(in crate::gameplay) fn after_town(&self) -> bool {
+        matches!(self, Self::CouncilPurchase(action) if matches!(action.as_ref(),Self::Train { .. }))
+    }
+
     pub(in crate::gameplay) fn decision_count(&self) -> u64 {
         match self {
             Self::Each(actions) => actions.len() as u64,

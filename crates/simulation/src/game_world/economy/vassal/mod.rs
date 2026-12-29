@@ -211,7 +211,6 @@ impl GameWorld {
 
     pub(crate) fn deactivate_vassal(&mut self, id: EntityId) {
         self.economy.vassals.planning.remove(&id);
-        self.economy.office_income.sites.remove(&id);
         self.economy.vassals.cells = None;
         if let Some(d) = self.economy.vassals.domains.remove(&id) {
             if let Some(seat) = self

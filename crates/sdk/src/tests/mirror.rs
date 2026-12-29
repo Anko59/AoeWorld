@@ -77,6 +77,7 @@ fn unit(id: u32, player: PlayerId, at: TileCoord) -> GameplayUnitState {
 
 fn player() -> GameplayPlayerState {
     GameplayPlayerState {
+        reserve: Default::default(),
         player: ME,
         stockpile: Stockpile {
             food: 200,

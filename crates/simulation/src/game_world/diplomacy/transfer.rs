@@ -117,7 +117,7 @@ impl GameWorld {
         let Some(loser) = self.economy.players.get_mut(&from) else {
             return;
         };
-        let mut stockpile = std::mem::take(&mut loser.stockpile);
+        let mut stockpile = std::mem::take(loser.debit_stock());
         let inhabitants = std::mem::take(&mut loser.population_used);
         let Some(winner) = self.economy.players.get_mut(&to) else {
             return;

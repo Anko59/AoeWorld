@@ -97,6 +97,10 @@ impl GameWorld {
         self.economy.navy.crossings.report(&mut counters);
         counters.insert("naval_weapon_hits".to_owned(), self.naval_weapon_hits());
         counters.insert(
+            "manager_reserve_refusals".to_owned(),
+            self.players().map(|p| p.reserve_refusals()).sum(),
+        );
+        counters.insert(
             "warship_purchases".to_owned(),
             self.economy.warship_purchases,
         );

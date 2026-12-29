@@ -24,8 +24,10 @@ curl -fsS -H "x-aoeworld-admin-token: $AOE_MATCH_TOKEN" "$AOE_ADMIN_URL/admin/pe
 In live games with a human seat, the fog-free map at unit zoom makes the
 visible area watched, within the same 512 × 512 tile limit as a player camera.
 Units there move and work in full detail. Only the admin sees through fog.
-Leaving the area releases it after the usual grace period. The overview,
-player-specific spectator views, AI-only games and replays add no watched area.
+Leaving the area releases it after the usual grace period. In a live AI-only game a spectator's admitted close view also wakes the
+units it sees. The overview and a player-specific admin view add no watched
+area. A replay uses only its recorded views. The nightly film reopens saves
+in a separate arena where the camera can watch the fighting.
 
 *Admin panel* in the game menu or the main menu opens `/admin/` in the same tab,
 in place of the game: a second full game page beside the first would hold the

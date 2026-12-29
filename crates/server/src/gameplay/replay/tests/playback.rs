@@ -60,6 +60,16 @@ async fn a_recorded_game_goes_on_from_a_save_in_its_middle() {
     let played = GameplayService::from_recorded_game(&folder, maps.path())
         .await
         .unwrap();
+    let (sender, _messages) = tokio::sync::mpsc::channel(256);
+    let (id, _) = played
+        .register_access(crate::gameplay::Access::Spectate, sender)
+        .await
+        .unwrap();
+    played
+        .subscribe(id, 1, TileRect::from_xywh(10, 10, 32, 32), true)
+        .await;
+    assert!(!played.human_views.lock().unwrap().contains_key(&id));
+    played.disconnect(id).await;
     play_out(&played).await;
     let state = played.playback().unwrap();
     assert_eq!((state.from_save, state.differs_at), (false, None));

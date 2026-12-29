@@ -328,7 +328,15 @@ fn remote_income_world(kind: ResourceKind, stalled: bool) -> RemoteIncome {
     assert!(w.steward_status(local).is_some());
     // Identical current stocks in every comparison, balanced to the existing
     // 45:30 Food:Wood mix. This does not fabricate production/deposit events.
+    // Warmup peaks differ. Hold identical amounts in the same 45:30 ratio
+    // so the only difference between the two decisions is recent income.
+    reserves(&mut w, 150, 100, 3_000, 3_000);
+    w.issue_manager_reserve(PlayerId(0), None).unwrap();
     reserves(&mut w, 1_500, 1_000, 30_000, 30_000);
+    assert_eq!(
+        w.player_economy(PlayerId(0)).unwrap().manager_funds(),
+        [1350, 900, 27000, 27000]
+    );
     RemoteIncome {
         w,
         local,

@@ -201,6 +201,8 @@ fn busy() -> GameWorld {
     let vassal = world
         .spawn_kind(PlayerId(0), crate::UnitKind::Vassal, at(17, 20))
         .unwrap();
+    // Keep timber for the player-built House while the Vassal starts work.
+    world.issue_manager_reserve(PlayerId(0), Some(50)).unwrap();
     world.issue_garrison(PlayerId(0), vassal, castle).unwrap();
     for _ in 0..40 {
         world.advance();

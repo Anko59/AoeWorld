@@ -126,6 +126,15 @@ pub struct SpiesReport {
     pub kings: Vec<(PlayerId, aoe_core::TileCoord, u8)>,
 }
 
+/// Realm treasury in food, wood, gold, stone order. None holds fixed amounts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManagerReserve {
+    pub share: Option<u8>,
+    pub peaks: [u32; 4],
+    pub kept: [u32; 4],
+    pub waiting: [bool; 4],
+}
+
 /// Every technology has at most one discount.
 pub const MAX_RESEARCH_DISCOUNTS: usize = 127;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -167,6 +176,7 @@ pub struct GameplayPlayerState {
     #[serde(deserialize_with = "bounded_research_discounts")]
     pub research_discounts: Vec<ResearchDiscount>,
     pub spies: SpiesReport,
+    pub reserve: ManagerReserve,
 }
 /// The most recent damage taken. A client plays a hit reaction when `tick`
 /// is newer than the one it last saw, and a swing for `attacker`.

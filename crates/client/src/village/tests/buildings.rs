@@ -132,6 +132,7 @@ fn selected_buildings_are_looked_up_in_list_order() {
 
 fn rich_player(researched: u128) -> aoe_protocol::GameplayPlayerState {
     aoe_protocol::GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         age: aoe_protocol::Age::Castle,
         researched,

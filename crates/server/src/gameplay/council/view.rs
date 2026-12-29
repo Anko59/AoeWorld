@@ -2,6 +2,12 @@
 use super::*;
 use aoe_core::AlertRole;
 
+pub(super) fn funds(w: &GameWorld, p: PlayerId) -> [u32; 4] {
+    w.player_economy(p)
+        .map(|state| state.manager_funds())
+        .unwrap_or_default()
+}
+
 pub(super) fn stock(w: &GameWorld, p: PlayerId) -> [u32; 4] {
     w.player_economy(p)
         .map(|e| {
@@ -193,7 +199,7 @@ impl Seat {
             }
         }
         let messages: Vec<_> = self.inbox.drain(..).collect();
-        json!({"realm":{"tick":w.tick().0,"realms":w.players().filter(|r|r.player!=p).map(|r|format!("Realm {}",r.player.0)).collect::<Vec<_>>(),"prices":w.player_economy(p).map(|r|r.market_prices),"stock_food_wood_gold_stone":stock(w,p),"share_percent":self.share,"spent":self.spent},
+        json!({"realm":{"tick":w.tick().0,"realms":w.players().filter(|r|r.player!=p).map(|r|format!("Realm {}",r.player.0)).collect::<Vec<_>>(),"prices":w.player_economy(p).map(|r|r.market_prices),"stock_food_wood_gold_stone":stock(w,p),"spendable_food_wood_gold_stone":funds(w,p),"share_percent":self.share,"spent":self.spent},
             "events":self.signals,"places":places,"reports":reports,"orders":self.ledger(),"board":realm.board,"notes":self.notes,"history":self.history,"messages":messages})
     }
 }

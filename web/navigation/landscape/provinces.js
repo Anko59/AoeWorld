@@ -215,5 +215,8 @@ export function initProvinces(changed, fog) {
   // Frees the pictures; the next frame paints them again.
   const release = () => { fillPicture.clear(); borderPicture.clear(); };
 
-  return { get vacancies() { return vacancies; }, reset, release, load, retry, buildings, add: count(1), remove: count(-1), revision, fills, borders, labels };
+  // Fills in the strong colours of the page's own realm, governed or not.
+  const own = () => classes?.filter(fill => fill.state !== 'enemy').length ?? 0;
+
+  return { get own() { return own(); }, get vacancies() { return vacancies; }, reset, release, load, retry, buildings, add: count(1), remove: count(-1), revision, fills, borders, labels };
 }
