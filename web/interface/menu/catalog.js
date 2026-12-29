@@ -53,7 +53,7 @@ export const techName = kind => kind === 'WarGalley' ? 'Medium Warships' : names
 export const unitCodes = trainingKinds.length + 320 + 24;
 export const buildingCodes = buildingKinds.length + 16;
 export const wildlife = new Map(animals.map(([kind, , , role]) =>
-  [kind, { herdable: role === "livestock", edible: role !== "predator" && role !== "ambient" }]));
+  [kind, { herdable: role === "livestock", edible: role !== "predator" && role !== "ambient", predator: role === "predator" }]));
 const nonProduction = [...wildlife.keys(), 'Relic'];
 
 export const price = amounts => amounts.map((amount, index) =>

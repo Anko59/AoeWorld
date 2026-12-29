@@ -39,7 +39,7 @@ Cattle and domestic chickens can occur in mixed flocks. Water buffalo
 replace cattle in monsoon and island habitats. The seed selects coat or
 plumage variants. Dire wolves, rabid wolves, brown and polar bears, caimans and elk
 are in the roster, but no habitat places them yet. Non-food grazers can occupy one spare site. They flee,
-provide no meat and never attract food orders or divert a local predator.
+provide no meat, never breed and never attract food orders or divert a local predator.
 
 ## Opening balance
 

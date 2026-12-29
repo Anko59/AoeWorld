@@ -77,20 +77,19 @@ impl HerdRecovery {
 }
 
 impl GameWorld {
+    /// Grazers that give no meat stay out: one that outlives every hunt
+    /// must not keep bringing the game back.
     pub(crate) fn register_herd(&mut self, members: &[EntityId]) {
-        let mut roster: Vec<_> = members
+        let (members, mut roster): (Vec<_>, Vec<_>) = members
             .iter()
-            .filter_map(|&id| self.animal(id))
-            .map(|animal| animal.kind)
-            .collect();
-        if roster.len() < 2
-            || roster.len() != members.len()
-            || roster.iter().any(|&kind| birth_seconds(kind).is_none())
-        {
+            .filter_map(|&id| self.animal(id).map(|animal| (id, animal.kind)))
+            .filter(|&(_, kind)| kind.rules().food != 0)
+            .unzip();
+        if roster.len() < 2 || roster.iter().any(|&kind| birth_seconds(kind).is_none()) {
             return;
         }
         roster.sort_unstable();
-        let members = IdList::from_iter(members.iter().copied());
+        let members = IdList::from_iter(members);
         let Some(&id) = members.first() else {
             return;
         };

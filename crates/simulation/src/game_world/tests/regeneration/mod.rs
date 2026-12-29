@@ -144,3 +144,24 @@ fn a_mixed_flock_breeds_back_each_species_it_lost() {
     start.sort_unstable();
     assert_eq!(living(&w), start);
 }
+
+#[test]
+fn a_grazer_without_meat_does_not_bring_hunted_game_back() {
+    use AnimalKind::{Deer, Monkey};
+    let mut w = world();
+    let herd = [Deer, Deer, Monkey]
+        .into_iter()
+        .zip(100..)
+        .map(|(kind, x)| {
+            let at = WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+            w.spawn_animal(kind, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.register_herd(&herd);
+    for &deer in &herd[..2] {
+        assert!(w.strike_animal(deer, EntityId(u32::MAX), u16::MAX));
+    }
+    advance(&mut w, 600);
+    let living: Vec<_> = w.animals().filter(|a| a.hp > 0).map(|a| a.kind).collect();
+    assert_eq!(living, [Monkey]);
+}

@@ -89,7 +89,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
     combat: !group && !buildings ? 'Attack ' + first.attack + ' · Armour ' + first.melee + ' / ' + first.pierce + ' · Range ' + first.range : '',
     hint: type === 'enemy' ? 'You cannot command this player’s units or buildings'
       : animal?.herdable ? owned ? 'Right-click to herd livestock' : 'Right-click with a villager to lead this animal'
-      : animal?.edible === false ? 'This animal provides no food'
+      : animal?.edible === false && !animal.predator ? 'This animal provides no food'
       : !owned && animal ? 'Select a villager to hunt this animal'
       : group ? moves ? 'Right-click to give this group an order' : ''
       : orderHints[first.kind] ?? (fighters.length ? 'Right-click: attack or move' : moves ? 'Right-click: move' : ''),
