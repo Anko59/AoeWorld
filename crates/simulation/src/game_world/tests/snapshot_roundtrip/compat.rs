@@ -255,6 +255,7 @@ fn the_snapshot_layout_cannot_change_without_a_version_bump() {
     let bytes_path = fixtures().join(format!("v{version}.postcard"));
     if !bytes_path.exists() {
         // A new version: record both files and drop the old ones.
+        let previous = std::fs::read(fixtures().join("v102.postcard")).unwrap_or_default();
         std::fs::create_dir_all(fixtures()).unwrap();
         for entry in std::fs::read_dir(fixtures()).unwrap() {
             std::fs::remove_file(entry.unwrap().path()).unwrap();
@@ -262,17 +263,32 @@ fn the_snapshot_layout_cannot_change_without_a_version_bump() {
         let snapshot = busy().snapshot([0; 32]).expect("snapshot");
         std::fs::write(&bytes_path, postcard::to_allocvec(&snapshot).unwrap()).unwrap();
         std::fs::write(&schema_path, schema()).unwrap();
-        // The draft CI runner discards the synthetic game on failure.
-        // Include the recorded bytes so the next run can test the actual files.
-        for (path, tag) in [(&schema_path, "schema"), (&bytes_path, "postcard")] {
-            for (index, row) in std::fs::read(path).unwrap().chunks(48).enumerate() {
-                eprintln!("recorded-{tag}-{index} {row:02x?}");
+        // The draft runner discards the synthetic game. Report the exact
+        // changes against its predecessor in the bounded panic excerpt.
+        let recorded = std::fs::read(&bytes_path).unwrap();
+        let mut delta = Vec::new();
+        let mut old = 0;
+        for (i, &byte) in recorded.iter().enumerate() {
+            if previous.get(old) != Some(&byte) {
+                if recorded
+                    .get(i + 1..i + 15)
+                    .is_some_and(|next| previous.get(old..old + 14) == Some(next))
+                {
+                    delta.push(format!("+{i}={byte}"));
+                    continue;
+                }
+                delta.push(format!("{i}={byte}"));
             }
+            old += 1;
         }
         panic!(
-            "recorded {} and {} for version {version} and removed older fixtures: commit them",
+            "recorded {} and {} for version {version} and removed older fixtures: commit them\n{} {} {}\n{}",
             shown(&schema_path),
-            shown(&bytes_path)
+            shown(&bytes_path),
+            recorded.len(),
+            schema().trim(),
+            blake3::hash(&recorded),
+            delta.join(" ")
         );
     }
     if !schema_path.exists() {

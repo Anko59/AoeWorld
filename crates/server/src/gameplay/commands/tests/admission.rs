@@ -66,15 +66,25 @@ fn captain_pacify_is_owner_checked_and_leads_the_army() {
     let start = world.unit(soldier).unwrap().position;
     // The Captain matches the militia's 0.9 tiles per second.
     let seconds = world.config().tick_hz;
-    for _ in 0..15 * seconds {
+    let mut progress = Vec::new();
+    for tick in 1..=30 * seconds {
         world.advance();
+        if tick % (5 * seconds) == 0 {
+            let leader = world.unit(captain).unwrap();
+            progress.push((
+                world.unit(soldier).unwrap().position.x,
+                leader.position.x,
+                leader.moving,
+            ));
+        }
     }
-    assert!(world.unit(soldier).unwrap().position.x > start.x + 10 * 1024);
-    assert!(world.unit(captain).unwrap().position.x > at(102).x + 10 * 1024);
-    for _ in 0..15 * seconds {
-        world.advance();
-    }
-    assert!(world.unit(captain).unwrap().position.x > 120 * 1024);
+    let (militia_x, captain_x, _) = progress[2];
+    assert!(militia_x > start.x + 10 * 1024, "{progress:?}");
+    assert!(captain_x > at(102).x + 10 * 1024, "{progress:?}");
+    assert!(
+        world.unit(captain).unwrap().position.x > 120 * 1024,
+        "{progress:?}"
+    );
 }
 
 #[test]

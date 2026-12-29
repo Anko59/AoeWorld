@@ -81,11 +81,23 @@ fn a_captain_starting_ahead_lets_the_company_pass_without_turning_it_back() {
     let goal = at(145, 110);
     w.issue_captain_pacify(PlayerId(0), g, goal).unwrap();
     let start = w.unit(g).unwrap().position;
-    for _ in 0..15 * w.config.tick_hz {
+    let mut progress = Vec::new();
+    for tick in 1..=15 * w.config.tick_hz {
         w.advance();
+        if tick % (3 * w.config.tick_hz) == 0 {
+            let leader = w.unit(g).unwrap();
+            progress.push((
+                w.unit(man).unwrap().position.x,
+                leader.position.x,
+                leader.moving,
+            ));
+        }
         assert_eq!(w.economy.captains.armies[&g].destination, Some(goal));
         assert!(w.unit(g).unwrap().position.x >= start.x);
     }
-    assert!(w.unit(man).unwrap().position.x > w.unit(g).unwrap().position.x);
-    assert!(w.unit(g).unwrap().position.x > start.x);
+    assert!(
+        w.unit(man).unwrap().position.x > w.unit(g).unwrap().position.x,
+        "{progress:?}"
+    );
+    assert!(w.unit(g).unwrap().position.x > start.x, "{progress:?}");
 }
