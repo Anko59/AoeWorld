@@ -398,3 +398,44 @@ def test_a_queued_job_in_a_running_workflow_prevents_dispatch(home, monkeypatch)
     monkeypatch.setattr(worker, "api", lambda url: dict(object=dict(sha="c" * 40)))
     hosted.retry()
     assert not list(hosted.root().glob("*.pending"))
+
+
+def test_current_draw_survives_queue_and_failed_dispatch(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home, 5)
+    store.write(home / "ranked.json", issued)
+    store.write(hosted.root() / "verified.json", plan.identity())
+    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 0)
+    hosted.dispatch(home, issued["commit"])
+    pending = next(hosted.root().glob("*.pending"))
+    monkeypatch.setattr(hosted.time, "time", lambda: pending.stat().st_mtime + 7 * 3600)
+    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 6)
+    monkeypatch.setattr(worker, "api", lambda url: dict(object=dict(sha=issued["commit"]), workflow_runs=[]))
+    sent = []
+
+    def send(*args, **kwargs):
+        sent.append(json.loads(kwargs["input"]))
+        return SimpleNamespace(returncode=int(len(sent) == 1), stderr="unavailable")
+
+    monkeypatch.setattr(hosted.subprocess, "run", send)
+    with pytest.raises(RuntimeError):
+        hosted.retry()
+    assert pending.exists()
+    hosted.retry()
+    assert not pending.exists() and len(sent) == 2
+    assert sent[-1]["inputs"]["lanes"] == "4"
+
+
+def test_collect_only_this_games_observation(home, monkeypatch):
+    from league.guest.lending import ranked
+
+    monkeypatch.chdir(home)
+    source = home / ".work/observation.json"
+    sample = dict(id="one", engine="abc", ticks=41)
+    store.write(source, sample)
+    ranked.collect(home, "two", "abc")
+    ranked.collect(home, "one", "def")
+    assert not (home / "observations").exists()
+    ranked.collect(home, "one", "abc")
+    assert store.read(home / "observations/one.json") == sample

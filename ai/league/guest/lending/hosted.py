@@ -44,12 +44,13 @@ def start(public, commit):
     if pilot and len(names) != 2:
         return "Need two games to verify the runner."
     lanes = min(1 if pilot else len(public["games"]), capacity.allowance())
+    if lanes == 5:
+        lanes = 4
     pending = root() / (batch + ".pending")
     if not lanes:
         if not pending.exists():
             store.write(pending, dict(public=public, commit=commit, identity=identity))
         return "Ranked games stay local while Actions is busy."
-    pending.unlink(missing_ok=True)
     issued = dict(public, identity=identity, commit=commit, pilot=pilot, lanes=lanes)
     # Bind every artifact to the commit we just published, even across a service restart.
     store.write(root() / (batch + ".issued"), issued)
@@ -58,19 +59,26 @@ def start(public, commit):
                             capture_output=True, text=True, timeout=60)
     if result.returncode:
         raise RuntimeError(f"Ranked dispatch failed: {result.stderr[-240:]}")
+    pending.unlink(missing_ok=True)
     return f"Dispatched {batch} on {lanes} runners."
 
 
 def retry():
     for path in root().glob("*.pending"):
         waiting = store.read(path)
-        if waiting["identity"] != plan.identity() or time.time() - path.stat().st_mtime > 6 * 3600:
+        if waiting["identity"] != plan.identity():
             path.unlink(missing_ok=True)
             continue
         head = worker.api(f"repos/{worker.REPO}/git/ref/heads/main")
         if head["object"]["sha"] != waiting["commit"]:
             path.unlink(missing_ok=True)
             continue
+        # A timed-out POST may have reached GitHub. Never dispatch that commit twice.
+        if path.with_suffix(".issued").exists():
+            runs = worker.api(f"{WORKFLOW}/runs?branch=main&event=workflow_dispatch&head_sha={waiting['commit']}")
+            if runs["workflow_runs"]:
+                path.unlink(missing_ok=True)
+                continue
         start(waiting["public"], waiting["commit"])
         break
 

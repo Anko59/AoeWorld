@@ -48,6 +48,20 @@ def assigned(plan, engine, batch, pilot, lane):
     return names[lane::lanes]
 
 
+def collect(folder, name, revision):
+    path = folder / ".work/observation.json"
+    if not path.is_file() or path.is_symlink() or path.stat().st_size > 1024 * 1024:
+        return
+    try:
+        sample = json.loads(path.read_bytes())
+    except ValueError:
+        return
+    if isinstance(sample, dict) and sample.get("id") == name and sample.get("engine") == revision:
+        out = Path("observations")
+        out.mkdir(exist_ok=True)
+        (out / (name + ".json")).write_text(json.dumps(sample))
+
+
 def play(worker, engine):
     plan = json.loads(Path("ranked.json").read_text())
     plan["lanes"] = int(os.environ["LANES"])
@@ -80,6 +94,7 @@ def play(worker, engine):
                     continue
                 if data and len(data) <= worker.LIMIT:
                     (out / name).write_bytes(data)
+                    collect(place[0], name, plan["revision"])
                     print("Finished", name, flush=True)
 
     with concurrent.futures.ThreadPoolExecutor(width) as pool:
