@@ -272,7 +272,11 @@ fn one_scout_riding_about_sends_nobody_inside_but_a_raid_clears_the_field() {
     let worker = working(&w, steward)[0];
     let spot = w.unit(worker).unwrap().position.tile_floor();
     raider(&mut w, spot.x + 3, spot.y);
-    let ticks = seconds(&w, 30);
+    let ticks = seconds(&w, 2);
+    advance(&mut w, ticks);
+    assert!(w.office_danger_at(PlayerId(0), spot));
+    // Time to walk in from the far end of the town.
+    let ticks = seconds(&w, 70) + 7;
     advance(&mut w, ticks);
     assert!(sheltered(&w, town_center) >= 1);
 }
