@@ -69,7 +69,7 @@ pub(super) fn measure(out: &Path, table: &mut String) -> Result<(), BoxError> {
         }
     }
     let mut result = String::from(
-        "## Instructions per living soldier-tick\n\nBoth seats together, first field and draw, both directions, seconds 0 and 16. Delta from Today v Today.\n\n| Kind | Pair | Mind | Game total | Delta | Routes | Movement | Combat |\n|---|---|---:|---:|---:|---:|---:|---:|\n",
+        "## Instructions per living soldier-tick\n\nBoth seats together, first field and draw, both directions, seconds 0 and 16 plus ambush and interruption orders. Delta from Today v Today.\n\n| Kind | Pair | Mind | Game total | Delta | Routes | Movement | Combat |\n|---|---|---:|---:|---:|---:|---:|---:|\n",
     );
     for (k, kind) in KINDS.iter().enumerate() {
         let mut baseline = 0.;

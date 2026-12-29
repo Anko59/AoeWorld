@@ -226,7 +226,11 @@ pub(super) fn fight(
         .collect::<Result<Vec<_>, _>>()?;
     for second in 0..SECONDS {
         // Count matching windows around departure and contact. Native time covers the whole run.
-        let sample = count && matches!(second, 0 | 16);
+        let sample = count
+            && (matches!(second, 0 | 16)
+                || (job.kind == Kind::Ambush && second == 6)
+                || (job.kind == Kind::Interruption
+                    && (second == interrupt || second == interrupt + 4)));
         if count && second > 16 {
             break;
         }

@@ -78,11 +78,18 @@ pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxEr
             let b = sides.iter().map(|s| s[1]).collect::<Vec<_>>();
             line(table, pair, &a, hz)?;
             if pair[0] == pair[1] {
-                if sides.chunks_exact(2).any(|s| s[0] != [s[1][1], s[1][0]]) {
+                if sides
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .any(|s| s[0] != [s[1][1], s[1][0]])
+                {
                     return Err("self replay changed under label swap".into());
                 }
                 let field_scores: Vec<_> = sides
-                    .chunks_exact(6)
+                    .as_chunks::<6>()
+                    .0
+                    .iter()
                     .map(|field| mean(field.iter().map(|g| f64::from(g[0].goal))))
                     .collect();
                 let low = field_scores.iter().copied().fold(1_f64, f64::min);
@@ -98,7 +105,7 @@ pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxEr
                     100. * high
                 )?;
                 let bias = mean(sides.iter().map(|s| f64::from(s[0].goal != s[1].goal)));
-                let noise = mean(sides.chunks_exact(6).map(|s| {
+                let noise = mean(sides.as_chunks::<6>().0.iter().map(|s| {
                     let net = |i: usize| s[i][0].destroyed - s[i][0].lost;
                     (net(0) - net(2))
                         .abs()
@@ -114,7 +121,9 @@ pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxEr
             }
             line(table, [pair[1], pair[0]], &b, hz)?;
             let deltas: Vec<_> = sides
-                .chunks_exact(6)
+                .as_chunks::<6>()
+                .0
+                .iter()
                 .map(|s| {
                     s.iter()
                         .map(|g| i32::from(g[0].goal) - i32::from(g[1].goal))

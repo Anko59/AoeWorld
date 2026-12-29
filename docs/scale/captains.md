@@ -66,7 +66,8 @@ times the planned legs, rounding each GitHub job up to whole minutes.
 ## Separate cost table
 
 Replay the first field and seed in both directions under Callgrind, counting
-seconds zero and sixteen, including orders and simulation but excluding grading.
+seconds zero and sixteen plus the seconds of the ambush, diversion and reissue
+where applicable. Include orders and simulation but exclude grading.
 Divide totals by living non-officer soldier-ticks across both armies. Game total
 includes controllers and library work. Routes combines search and serving.
 Mind uses own instructions in General command files (including execution),
