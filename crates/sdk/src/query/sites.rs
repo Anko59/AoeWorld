@@ -42,6 +42,10 @@ impl SiteSearch {
         if let Ok(last) = self.last.get_mut() {
             *last = None;
         }
+        // Units may have come or gone without a new tick: read them again.
+        if let Ok(Some(turn)) = self.turn.get_mut() {
+            turn.read_again();
+        }
     }
 
     /// The ground or an obstacle changed in `areas`. The walk holds unless

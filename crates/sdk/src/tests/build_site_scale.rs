@@ -11,6 +11,15 @@ pub(super) fn map(
     ground: impl Fn(i32, i32) -> (bool, bool),
     explored: impl Fn(i32, i32) -> bool,
 ) -> World {
+    wooded(ground, explored, &[])
+}
+
+/// The same map with a tree of id `id` at each tile of `trees`.
+fn wooded(
+    ground: impl Fn(i32, i32) -> (bool, bool),
+    explored: impl Fn(i32, i32) -> bool,
+    trees: &[(u64, TileCoord)],
+) -> World {
     let mut world = started();
     world.map_hash = Some([0; 32]);
     let generator = MapChunkGenerator::new([0; 32], 0, 200);
@@ -21,6 +30,20 @@ pub(super) fn map(
                 .unwrap();
             chunk.resources.clear();
             chunk.decorations.clear();
+            let here = |t: &TileCoord| (t.x.div_euclid(32), t.y.div_euclid(32)) == (cx, cy);
+            for &(id, tile) in trees.iter().filter(|(_, t)| here(t)) {
+                chunk.resources.push(aoe_map::LandscapeResource {
+                    node: aoe_map::ResourceNode {
+                        id,
+                        tile,
+                        kind: aoe_map::ResourceKind::Wood,
+                        object: aoe_map::ObjectKind::Tree,
+                        initial_amount: 100,
+                        visual_variant: 0,
+                    },
+                    visual_family: aoe_map::ResourceVisualFamily::Broadleaf,
+                });
+            }
             for sample in &mut chunk.tiles {
                 let (passable, water) = ground(sample.tile.x, sample.tile.y);
                 sample.terrain.passable = passable;
@@ -270,4 +293,113 @@ fn newly_revealed_water_changes_the_answer() {
         overview: Vec::new(),
     }));
     assert_eq!(search(&world), None);
+}
+
+/// A kept walk must answer as one made from nothing does, or a loaded game
+/// would play differently from the running one. Over 200 decisions villagers
+/// move, hidden land and water come to light, trees are felled and houses and
+/// walls go up and come down.
+#[test]
+fn every_answer_of_the_kept_walk_is_the_answer_of_a_fresh_one() {
+    let lake = |x: i32, y: i32| (x - 60).pow(2) + (y - 120).pow(2) < 12 * 12;
+    let hidden = |x: i32, y: i32, shown: i32| (x / 12 + y / 12) % 4 == 3 && x >= shown * 5;
+    // A wood closed round (100, 100), and a belt running down the map.
+    let ring = |x: i32, y: i32| (x - 100).abs().max((y - 100).abs()) == 7;
+    let belt = |x: i32, y: i32| x == 140 && y < 150;
+    let trees: Vec<_> = (0..SIDE * SIDE)
+        .map(|i| (i % SIDE, i / SIDE))
+        .filter(|&(x, y)| ring(x, y) || belt(x, y))
+        .zip(1000_u64..)
+        .map(|((x, y), id)| (id, TileCoord::new(x, y)))
+        .collect();
+    let mut world = wooded(
+        move |x, y| (!lake(x, y), lake(x, y)),
+        move |x, y| !hidden(x, y, 0),
+        &trees,
+    );
+    let villager = |id: i32, step: i32| {
+        let mut worker = unit(100 + id as u32, ME, UnitKind::Villager);
+        // A few stand in the wood's clearing; the rest wander.
+        let tile = if id < 4 {
+            TileCoord::new(98 + id, 100 + step % 3)
+        } else {
+            TileCoord::new(8 + 10 * (id % 15) + step % 4, 8 + 12 * (id / 15))
+        };
+        worker.position = WorldPosition::from_tile_center(tile).unwrap();
+        worker
+    };
+    // Houses and lengths of wall, strewn over the map by their number.
+    let raised = |n: u32| {
+        let at = |m: u32| 6 + (n * m % 170) as i32;
+        let mut building = building(300 + n, ME, ConstructionState::Complete);
+        let (width, height) = if n % 3 == 0 {
+            (1, 14)
+        } else if n % 3 == 1 {
+            (14, 1)
+        } else {
+            (2, 2)
+        };
+        if n % 3 != 2 {
+            building.kind = BuildingKind::PalisadeWall;
+        }
+        building.footprint = TileRect::from_xywh(at(37), at(59), width, height);
+        building
+    };
+    let (mut found, mut refused) = (0, 0);
+    for decision in 1..=200_u64 {
+        let n = decision as u32;
+        tick(&mut world, decision, |d| {
+            d.units
+                .extend((0..60).map(|id| villager(id, decision as i32 / 3)));
+            if n % 3 == 0 {
+                d.buildings.push(raised(n / 3));
+            }
+            if n % 7 == 0 {
+                d.building_removals.push(EntityId(300 + n / 7));
+            }
+        });
+        if n % 9 == 0 {
+            // Every third felling takes from the wood round the clearing.
+            let changes = (0..3)
+                .map(|k| &trees[((n * 13 + k * 101) as usize) % trees.len()])
+                .map(|&(id, _)| aoe_protocol::ResourceAmount { id, remaining: 0 })
+                .collect();
+            world.apply(M::ResourceState(aoe_protocol::ResourceState {
+                subscription_revision: 1,
+                from_revision: Some(0),
+                revision: 1,
+                changes,
+                snapshot_page: None,
+            }));
+        }
+        if n % 5 == 0 {
+            let shown = decision as i32 / 5;
+            world.apply(M::FogState(FogState {
+                revision: 1,
+                tick: Tick(decision),
+                region: TileRect::from_xywh(0, 0, SIDE, SIDE),
+                disabled: false,
+                tiles: (0..SIDE * SIDE)
+                    .map(|i| u8::from(!hidden(i % SIDE, i / SIDE, shown)) * 2)
+                    .collect(),
+                overview: Vec::new(),
+            }));
+        }
+        let turn = (decision as i32 * 23) % 150;
+        for (kind, x, y, radius) in [
+            (BuildingKind::House, 100, 100, 3),
+            (BuildingKind::House, 160, 60, 4),
+            (BuildingKind::Barracks, 20 + turn, 170 - turn, 6),
+        ] {
+            let near = TileCoord::new(x, y);
+            let kept = world.find_build_site(kind, near, radius, 1, &[]);
+            let mut fresh = world.clone();
+            fresh.reset_land_index();
+            let scratch = fresh.find_build_site(kind, near, radius, 1, &[]);
+            assert_eq!(kept, scratch, "decision {decision}: {kind:?} near {near:?}");
+            found += usize::from(kept.is_some());
+            refused += usize::from(kept.is_none());
+        }
+    }
+    assert!(found > 0 && refused > 0, "{found} found, {refused} refused");
 }

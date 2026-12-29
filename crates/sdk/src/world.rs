@@ -292,7 +292,13 @@ impl World {
             M::ResourceState(state) => {
                 // A positive amount still blocks the tile. A cut tree or
                 // replacement of the starting kit can open a site.
-                if state.from_revision.is_none() || state.changes.iter().any(|c| c.remaining == 0) {
+                // So does one that was cut and stands again.
+                if state.from_revision.is_none()
+                    || state
+                        .changes
+                        .iter()
+                        .any(|c| c.remaining == 0 || self.amounts.get(&c.id) == Some(&0))
+                {
                     self.site_search.clear();
                 }
                 if state.from_revision.is_none()

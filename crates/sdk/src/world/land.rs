@@ -205,7 +205,7 @@ impl World {
         }
     }
 
-    pub(super) fn reset_land_index(&mut self) {
+    pub(crate) fn reset_land_index(&mut self) {
         self.site_search.clear();
         self.land_revision += 1;
         self.land_index = SharedLand::default();

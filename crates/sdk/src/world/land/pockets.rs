@@ -35,6 +35,9 @@ enum Step {
 
 struct Footing<'a> {
     world: &'a World,
+    /// How far a walk leads away from its start before the ground counts as
+    /// open. Kept walks use size alone, which no start changes.
+    reach: i32,
     memo: Walked,
 }
 
@@ -64,6 +67,7 @@ impl<'a> Footing<'a> {
         }
         Self {
             world,
+            reach: OPEN_REACH,
             memo: Walked {
                 taken,
                 ..Walked::default()
@@ -118,7 +122,7 @@ impl<'a> Footing<'a> {
         // only a closed one is walked whole.
         let mut edge = BinaryHeap::from([(0, start.y, start.x)]);
         while let Some((away, y, x)) = edge.pop() {
-            if away >= OPEN_REACH || tiles.len() >= OPEN_TILES {
+            if away >= self.reach || tiles.len() >= OPEN_TILES {
                 return own;
             }
             let from = TileCoord::new(x, y);
@@ -140,6 +144,9 @@ impl<'a> Footing<'a> {
                     }
                 }
             }
+        }
+        if tiles.len() >= OPEN_TILES {
+            return own;
         }
         tiles.sort_unstable_by_key(|tile| (tile.y, tile.x));
         self.memo.grounds[own] = Some(tiles);
@@ -251,6 +258,10 @@ fn tiles_of(rect: TileRect) -> impl Iterator<Item = TileCoord> {
 }
 
 impl Turn {
+    pub(crate) fn read_again(&mut self) {
+        self.tick = None;
+    }
+
     /// Whether no tile of `areas`, or beside them, has been walked. The
     /// resources of the chunks they cover are read again when next needed.
     pub(crate) fn keeps(&mut self, areas: &[TileRect]) -> bool {
@@ -277,7 +288,10 @@ impl Turn {
     /// Move a building's tiles in the kept walk.
     pub(crate) fn block(&mut self, id: EntityId, old: Option<TileRect>, new: Option<TileRect>) {
         for tile in old.into_iter().flat_map(tiles_of) {
-            self.walked.taken.remove(&tile);
+            // A wall put up in its place may hold the tile already.
+            if self.walked.taken.get(&tile) == Some(&Some(id)) {
+                self.walked.taken.remove(&tile);
+            }
         }
         for tile in new.into_iter().flat_map(tiles_of) {
             self.walked.taken.insert(tile, Some(id));
@@ -359,6 +373,7 @@ impl World {
                 return Some(Builders {
                     footing: Footing {
                         world: self,
+                        reach: i32::MAX,
                         memo: turn.walked,
                     },
                     villagers: turn.villagers,
@@ -367,9 +382,13 @@ impl World {
             }
             Some(turn) => Footing {
                 world: self,
+                reach: i32::MAX,
                 memo: turn.walked,
             },
-            None => Footing::new(self),
+            None => Footing {
+                reach: i32::MAX,
+                ..Footing::new(self)
+            },
         };
         let mut villagers = Villagers::default();
         // Villagers on one walked ground are asked about once.
