@@ -3,7 +3,11 @@ use aoe_core::Region;
 
 use aoe_protocol::{ClientMessage, ServerMessage, VERSION, decode_server, encode_client};
 use futures_util::{SinkExt, StreamExt};
-use std::{net::SocketAddr, time::Duration};
+use std::{
+    io::{Read, Write},
+    net::{SocketAddr, TcpStream},
+    time::Duration,
+};
 use tokio::time::timeout;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
@@ -70,4 +74,32 @@ async fn stale_version_and_invalid_region_are_rejected() {
         receive(&mut invalid).await,
         ServerMessage::Error { code: 400, .. }
     ));
+}
+
+fn http(address: SocketAddr, method: &str, path: &str) -> String {
+    let mut stream = TcpStream::connect(address).expect("connect HTTP");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("read timeout");
+    write!(stream, "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").expect("request");
+    stream.flush().expect("flush");
+    let mut result = String::new();
+    stream.read_to_string(&mut result).expect("response");
+    result
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn replay_hash_validates_scenario_and_tick_limit() {
+    let server = Server::start(None, None).await;
+    let address = server.address;
+    let replay = http(address, "GET", "/replay-hash?scenario=smoke&ticks=2");
+    assert!(replay.starts_with("HTTP/1.1 200"));
+    assert!(replay.contains("\"ticks\":2"));
+    assert!(replay.contains("\"hash\":\""));
+    assert!(
+        http(address, "GET", "/replay-hash?scenario=missing&ticks=1").starts_with("HTTP/1.1 400")
+    );
+    assert!(
+        http(address, "GET", "/replay-hash?scenario=smoke&ticks=65").starts_with("HTTP/1.1 400")
+    );
 }

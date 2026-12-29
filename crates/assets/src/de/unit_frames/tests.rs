@@ -18,3 +18,23 @@ fn delta_offsets_crop_union_and_player_weights_follow_draw_order() {
     assert_eq!(&out.player[8..12], &[3, 0, 0, 99]);
     assert_eq!(out.shadow[15], 80);
 }
+
+#[test]
+fn real_naval_composites_stream_the_fire_galley_walk_and_catapult_attack() {
+    let Some(install) = std::env::var_os("AOE_DE_DIR") else {
+        return;
+    };
+    use crate::catalog::units::Pose;
+    let install = Path::new(&install);
+    let catalog = super::super::unit_catalog::resolve(install).unwrap();
+    for pose in [Pose::FireGalleyWalk, Pose::CatapultGalleonAttack] {
+        let source = catalog.iter().find(|s| s.pose == pose as usize).unwrap();
+        let mut decoder = Decoder::new(install, source).unwrap();
+        let mut painted = false;
+        for index in 0..decoder.len() {
+            let frame = decoder.frame(index).unwrap();
+            painted |= frame.color.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
+        }
+        assert!(painted, "{pose:?}");
+    }
+}

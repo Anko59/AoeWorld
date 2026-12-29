@@ -100,6 +100,37 @@ fn native_passive_effects_change_recipe_cost_live_attack_hp_and_research_availab
 }
 
 #[test]
+fn native_team_sight_compiles_for_stock_buildings() {
+    use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
+    use aoe_simulation::{BuildingKind, GameWorld};
+    let mut civ = invented(8, "Riverfolk", true);
+    civ.team = vec![(4, 598, -1, 1, 3.0)];
+    let mut rules = aoe_simulation::civilisation::CivilisationRules::new(8);
+    crate::civilisations::imported::compile_sight(&civ, &Default::default(), &mut rules);
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(11)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    world.set_civilisation_rules(player, rules).unwrap();
+    world
+        .initialize_village(player, TileCoord::new(20, 20))
+        .unwrap();
+    let position = WorldPosition::from_tile_center(TileCoord::new(29, 30)).unwrap();
+    let builder = world.spawn_villager(player, position).unwrap();
+    let kind = BuildingKind::Outpost;
+    let site = world
+        .issue_build(player, &[builder], kind, TileCoord::new(30, 30), false)
+        .unwrap();
+    for _ in 0..650 {
+        if world.building(site).unwrap().is_complete() {
+            break;
+        }
+        world.advance();
+    }
+    assert!(world.building(site).unwrap().is_complete());
+    let observed = TileRect::from_xywh(30 + i32::from(kind.rules().los) + 2, 30, 1, 1);
+    assert!(world.building_visible_to(player, observed));
+}
+
+#[test]
 fn transport_capacity_uses_the_native_garrison_and_saracen_multiplier() {
     let mut civ = invented(8, "Riverfolk", true);
     let mut transport = super::imported::row(70);
@@ -120,4 +151,68 @@ fn transport_capacity_uses_the_native_garrison_and_saracen_multiplier() {
             .transport_capacity,
         Some(40)
     );
+}
+
+#[test]
+fn starting_balances_follow_stockpile_order_and_compose_with_direct_grants() {
+    use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig};
+    use aoe_simulation::GameWorld;
+
+    let mut civ = invented(8, "Riverfolk", true);
+    civ.passive = vec![
+        (1, 91, 0, -1, 57.0),
+        (1, 0, 1, -1, 3.0),
+        (1, 92, 0, -1, 38.0),
+        (1, 93, 0, -1, 17.0),
+        (1, 94, 0, -1, 61.0),
+        (1, 94, 1, -1, -3.0),
+    ];
+    let rules = civ.compiled(&Default::default()).unwrap();
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(11)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    world.set_civilisation_rules(player, rules).unwrap();
+    world
+        .initialize_village(player, TileCoord::new(20, 20))
+        .unwrap();
+    assert_eq!(
+        world.player_economy(player).unwrap().stockpile,
+        Stockpile {
+            food: 60,
+            wood: 38,
+            stone: 17,
+            gold: 58
+        }
+    );
+}
+
+#[test]
+fn assigned_yield_and_scaled_carry_compose_in_profession_order() {
+    use aoe_core::ResourceKind;
+    use aoe_simulation::civilisation::{CivilisationRules, GatherSource};
+    let mut civ = invented(8, "Riverfolk", true);
+    civ.passive = vec![
+        (1, 190, 0, -1, 1.25),
+        (6, 190, 0, -1, 1.2),
+        (4, 122, -1, 14, 5.0),
+        (5, 122, -1, 14, 1.5),
+        (5, 216, -1, 14, 1.5),
+        (5, 13, -1, 14, 2.0),
+    ];
+    let mut expected = CivilisationRules::new(8);
+    for source in [
+        GatherSource::Resource(ResourceKind::Food),
+        GatherSource::Farm,
+        GatherSource::Hunt,
+        GatherSource::Herd,
+        GatherSource::ShoreFish,
+        GatherSource::FishingShip,
+    ] {
+        expected.set_gather_yield(source, 15_000);
+        expected.set_gather_source_multiplier(source, 15_000);
+    }
+    expected.set_gather_carry(GatherSource::Hunt, 25);
+    expected.set_gather_carry(GatherSource::FishingShip, 15);
+    let mut rules = CivilisationRules::new(8);
+    civ.apply_passive_economy(&mut rules);
+    assert_eq!(rules, expected);
 }

@@ -139,3 +139,32 @@ fn a_loaded_builder_goes_on_to_the_sites_queued_behind_the_current_one() {
         finish(&mut loaded, site, 6_000);
     }
 }
+
+/// As when his save opens: the site was placed long ago, the villager is idle.
+#[test]
+fn a_lone_foundation_does_not_recruit_an_idle_villager() {
+    for x in [104, 120, 140] {
+        let mut world = seated();
+        let idle = villager_at(&mut world, 99, 100);
+        house(&mut world, x);
+        advance(&mut world, 5);
+        assert_eq!(job(&world, idle), None, "site at {x}");
+    }
+}
+
+/// Seen in the owner's game: three builders finished a mill, and the farm
+/// placed beside them seconds later waited for its sower from far away.
+#[test]
+fn a_builder_at_rest_joins_a_new_foundation_whose_own_builder_is_far_away() {
+    let (mut world, builder) = builder_at_rest();
+    let stander = villager_at(&mut world, 99, 104);
+    advance(&mut world, 200);
+    assert_eq!((job(&world, builder), job(&world, stander)), (None, None));
+    let far = villager_at(&mut world, 150, 100);
+    let near = house(&mut world, 112);
+    world.issue_construct(PlayerId(0), &[far], near).unwrap();
+    advance(&mut world, 5);
+    assert_eq!(job(&world, far), Some(near));
+    assert_eq!(job(&world, builder), Some(near));
+    assert_eq!(job(&world, stander), None, "it was not building before");
+}

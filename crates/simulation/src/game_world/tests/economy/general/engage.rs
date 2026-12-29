@@ -53,28 +53,35 @@ fn engagement(defender_offset: i32) -> f64 {
     mine.push(general);
     w.issue_move(general, at(125, 106)).unwrap();
 
-    let mut streaks = vec![(0u32, 0u32); mine.len()];
+    // No upgrades in this battle. Count soldiers within two tiles of attack range.
+    let mut soldiers: Vec<_> = mine
+        .into_iter()
+        .map(|id| {
+            let reach = crate::game_world::navy::attack_range(&w.unit_stats(id).unwrap())
+                + 2 * i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
+            (id, reach * reach, 0u32, 0u32)
+        })
+        .collect();
+    let mut enemies = Vec::new();
     let (mut in_reach, mut fighting) = (0, 0);
     for _ in 0..1_800 {
         w.advance();
-        let enemies: Vec<_> = w
-            .units()
-            .filter(|u| u.hp > 0 && u.player != PlayerId(0))
-            .map(|u| u.position)
-            .collect();
-        for (&id, (streak, longest)) in mine.iter().zip(&mut streaks) {
-            let Some(u) = w.unit(id).filter(|u| u.hp > 0) else {
+        enemies.clear();
+        enemies.extend(
+            w.units()
+                .filter(|u| u.hp > 0 && u.player != PlayerId(0))
+                .map(|u| u.position),
+        );
+        if enemies.is_empty() {
+            break;
+        }
+        for (id, reach_squared, streak, longest) in &mut soldiers {
+            let Some(u) = w.unit(*id).filter(|u| u.hp > 0) else {
                 continue;
             };
-            let Some(stats) = w.unit_stats(id) else {
-                continue;
-            };
-            // Count a soldier within two tiles of attack range as able to fight.
-            let reach = crate::game_world::navy::attack_range(&stats)
-                + 2 * i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
             if !enemies.iter().any(|e| {
                 i64::from(e.x - u.position.x).pow(2) + i64::from(e.y - u.position.y).pow(2)
-                    <= reach * reach
+                    <= *reach_squared
             }) {
                 *streak = 0;
                 continue;
@@ -99,9 +106,9 @@ fn engagement(defender_offset: i32) -> f64 {
         in_reach > 0,
         "offset {defender_offset}: the armies must meet"
     );
-    let stuck = streaks
+    let stuck = soldiers
         .iter()
-        .filter(|(_, longest)| *longest > 6 * 20)
+        .filter(|(_, _, _, longest)| *longest > 6 * 20)
         .count();
     assert!(
         stuck <= 5,

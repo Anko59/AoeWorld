@@ -268,6 +268,9 @@ pub(super) fn select(
     })
 }
 
+#[cfg(test)]
+mod tests;
+
 impl Sheet {
     pub(crate) fn len(&self) -> usize {
         match &self.source {

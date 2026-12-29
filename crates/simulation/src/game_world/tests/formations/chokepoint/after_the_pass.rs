@@ -18,12 +18,10 @@ enum Place {
 struct Spell {
     /// Ticks in fewer files than the army has at full width.
     narrow: u32,
-    /// The same with nine in ten soldiers, or all of them, past the exit.
+    /// The same with nine in ten soldiers past the exit.
     most_past: u32,
-    all_past: u32,
     /// Tiles between the first soldier and the entrance when files began.
     early: i32,
-    arrived: usize,
 }
 
 fn march(place: Place, count: i32) -> Spell {
@@ -65,10 +63,17 @@ fn march(place: Place, count: i32) -> Spell {
     )
     .unwrap();
     let mut spell = Spell::default();
-    for _ in 0..12_000 {
+    for tick in 1..=12_000 {
         w.advance();
         let (files, full) = w.formation_files(ids[0]).unwrap();
         if files >= full {
+            if tick % 100 == 0
+                && ids.iter().all(|&id| {
+                    w.unit(id).unwrap().position == w.formation_destination_slot(id).unwrap()
+                })
+            {
+                return spell;
+            }
             continue;
         }
         let mut xs: Vec<_> = ids
@@ -81,28 +86,26 @@ fn march(place: Place, count: i32) -> Spell {
         }
         spell.narrow += 1;
         spell.most_past += u32::from(xs[xs.len() / 10] >= EXIT);
-        spell.all_past += u32::from(xs[0] >= EXIT);
     }
-    spell.arrived = ids
-        .iter()
-        .filter(|&&id| w.unit(id).unwrap().position == w.formation_destination_slot(id).unwrap())
-        .count();
-    spell
+    panic!("{place:?}: not all soldiers reached their slots at full width: {spell:?}");
 }
 
 #[test]
 fn an_army_is_in_a_line_only_at_the_narrow_place() {
-    let mut table = Vec::new();
+    // The old lead distance grew with the block's width. Use the widest block.
     for place in [Place::Town, Place::ForestEdge] {
-        for count in [40, 100, 200] {
-            table.push((place, count, march(place, count)));
-        }
-    }
-    for (place, count, spell) in &table {
-        // The street is narrower than any of the armies.
-        assert!(spell.narrow > 0 || *place != Place::Town, "{table:#?}");
-        assert!(spell.most_past <= 100, "in a line long after: {table:#?}");
-        assert!(spell.early <= 24, "in a line far ahead: {table:#?}");
-        assert_eq!(spell.arrived, *count as usize, "{table:#?}");
+        let spell = march(place, 200);
+        assert!(
+            spell.narrow > 0 || place != Place::Town,
+            "{place:?}: {spell:?}"
+        );
+        assert!(
+            spell.most_past <= 100,
+            "in a line long after {place:?}: {spell:?}"
+        );
+        assert!(
+            spell.early <= 24,
+            "in a line far ahead of {place:?}: {spell:?}"
+        );
     }
 }

@@ -111,6 +111,63 @@ fn crossing_with_height(
 }
 
 #[test]
+fn subcell_meandering_river_blocks_water_and_keeps_each_bank_connected() {
+    let generator = crossing();
+    let tiles = composed(&generator);
+    let mut river_columns = std::collections::BTreeSet::new();
+    let mut fords = 0;
+    let mut blocking = 0;
+    for y in 0..WIDTH {
+        let river = (0..WIDTH)
+            .filter(|x| at(&tiles, *x, y).unwrap().terrain.water == WaterKind::River)
+            .collect::<Vec<_>>();
+        assert!(
+            (5..=7).contains(&river.len()),
+            "width at row {y}: {river:?}"
+        );
+        river_columns.insert(river[0]);
+        for x in river {
+            let point = at(&tiles, x, y).unwrap();
+            if point.terrain.material == GroundMaterial::Ford {
+                fords += 1;
+                assert!(point.terrain.passable);
+            } else {
+                blocking += 1;
+                assert!(!point.terrain.passable);
+            }
+        }
+    }
+    assert!(river_columns.len() >= 7, "river follows the source bends");
+    assert!(
+        fords > 100 && blocking > 1000,
+        "fords={fords}, blocking={blocking}"
+    );
+    let mut seen = vec![false; tiles.len()];
+    seen[0] = true;
+    let mut queue = std::collections::VecDeque::from([(0, 0)]);
+    while let Some((x, y)) = queue.pop_front() {
+        for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+            if at(&tiles, nx, ny).is_some_and(|p| p.terrain.passable) {
+                let visited = &mut seen[(ny * WIDTH + nx) as usize];
+                if *visited {
+                    continue;
+                }
+                *visited = true;
+                queue.push_back((nx, ny));
+            }
+        }
+    }
+    for point in tiles.iter().filter(|p| p.terrain.passable) {
+        assert!(
+            seen[(point.tile.y * WIDTH + point.tile.x) as usize],
+            "unreachable {:?}",
+            point.tile
+        );
+    }
+    assert!(seen[tiles.len() - 1]);
+}
+
+#[test]
 fn source_river_water_never_invents_invisible_crossings() {
     let generator = crossing();
     let tiles = composed(&generator);

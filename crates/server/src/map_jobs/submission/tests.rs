@@ -68,3 +68,35 @@ async fn other_journal_schemas_and_duplicate_or_invalid_submission_keys_fail() {
     std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
     assert!(Manager::load(Some(directory.path()), &BTreeMap::new()).is_err());
 }
+
+#[tokio::test]
+async fn reused_key_cannot_change_request_or_preference_and_invalid_keys_are_rejected() {
+    let (state, _, _) = map_jobs::tests::state_with_job();
+    let mut input = CreationRequest {
+        request: MapRequest::default(),
+        preparation: PreparationPreference::Automatic,
+        hydrology_mode: crate::map_jobs::HydrologyMode::None,
+    };
+    let key = "a".repeat(32);
+    map_jobs::start(&state, input, Some(key.clone()))
+        .await
+        .unwrap();
+    input.request.seed += 1;
+    assert!(matches!(
+        map_jobs::start(&state, input, Some(key.clone())).await,
+        Err(StartError::Conflict(_))
+    ));
+    input.request.seed -= 1;
+    input.preparation = PreparationPreference::Overview;
+    assert!(matches!(
+        map_jobs::start(&state, input, Some(key)).await,
+        Err(StartError::Conflict(_))
+    ));
+    for invalid in ["".to_owned(), "a".repeat(33), "G".repeat(32)] {
+        assert!(matches!(
+            map_jobs::start(&state, input, Some(invalid)).await,
+            Err(StartError::Invalid(_))
+        ));
+    }
+    assert_eq!(state.map_jobs.lock().await.jobs.len(), 2);
+}

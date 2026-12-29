@@ -71,3 +71,149 @@ fn building_composition_retains_damage_graphic_stages() {
     );
     assert!(stages.iter().all(|stage| !stage.parts.is_empty()));
 }
+
+#[test]
+fn real_trial_composition_matches_raw_records_and_resolves_tc_annex_graphics() {
+    let Ok(path) = std::env::var("AOE_TRIAL_DAT") else {
+        return;
+    };
+    let compressed = std::fs::read(&path).expect("AOE_TRIAL_DAT");
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(
+        &mut flate2::read::DeflateDecoder::new(&compressed[..]),
+        &mut bytes,
+    )
+    .unwrap();
+    let file = parse(&bytes).unwrap();
+    assert_eq!(file.report.stopped, None);
+    for id in [109, 618, 70, 68, 562, 584, 12, 598] {
+        let unit = file.unit(id).unwrap();
+        let b = unit.building.as_ref().unwrap();
+        let raw = &bytes[b.byte_offset..b.byte_offset + 80];
+        assert_eq!(
+            b.foundation_terrain,
+            i16::from_le_bytes(raw[8..10].try_into().unwrap())
+        );
+        for (slot, annex) in b.annexes.iter().enumerate() {
+            let raw = &raw[15 + slot * 10..25 + slot * 10];
+            assert_eq!(
+                annex.unit_id,
+                i16::from_le_bytes(raw[..2].try_into().unwrap())
+            );
+            assert_eq!(
+                annex.misplacement,
+                [
+                    f32::from_le_bytes(raw[2..6].try_into().unwrap()),
+                    f32::from_le_bytes(raw[6..10].try_into().unwrap())
+                ]
+            );
+        }
+        eprintln!(
+            "unit {id} {} stand={} footprint={:?} building={b:?}",
+            unit.name, unit.standing[0], unit.footprint
+        );
+    }
+    let head = file.unit(109).unwrap().building.as_ref().unwrap();
+    assert_eq!(head.foundation_terrain, 27);
+    assert_eq!(
+        head.annexes.map(|a| (a.unit_id, a.misplacement)),
+        [
+            (618, [1.0, -1.0]),
+            (619, [-0.5, 0.5]),
+            (620, [-1.0, 1.0]),
+            (-1, [0.0, 0.0])
+        ]
+    );
+    assert!(head.annexes.iter().filter(|a| a.unit_id >= 0).count() >= 3);
+    for annex in head.annexes.iter().filter(|a| a.unit_id >= 0) {
+        let annex = file.unit(annex.unit_id.into()).unwrap();
+        assert!(
+            file.graphic(annex.standing[0].into())
+                .unwrap()
+                .name
+                .starts_with("RTWC")
+        );
+    }
+    for id in [433, 434, 435, 3239, 3240, 3241, 5468, 5469, 5470] {
+        let g = file.graphic(id).unwrap();
+        let raw = &bytes[g.byte_offset..];
+        for (slot, d) in g.deltas.iter().enumerate() {
+            let raw = &raw[78 + slot * 16..94 + slot * 16];
+            assert_eq!(
+                (d.offset_x, d.offset_y),
+                (
+                    i16::from_le_bytes(raw[8..10].try_into().unwrap()),
+                    i16::from_le_bytes(raw[10..12].try_into().unwrap())
+                )
+            );
+        }
+        eprintln!("graphic {id}: {g:?}");
+    }
+    let composition = file.building_composition(109).unwrap();
+    // Every wing attachment has its own single-frame, single-angle SLP.
+    // In particular, 4610 belongs to annex 620, not to the head or annex 619.
+    for (unit, stand, body, attachment, displacement) in [
+        (109, 3241, 3596, 4612, [0.0, 0.0]),
+        (619, 3240, 3595, 4611, [-0.5, 0.5]),
+        (620, 3239, 3594, 4610, [-1.0, 1.0]),
+    ] {
+        assert_eq!(file.unit(unit).unwrap().standing[0], stand);
+        let selected = composition
+            .parts
+            .iter()
+            .filter(|p| p.misplacement == displacement && p.layer == 20)
+            .map(|p| (p.slp_id, p.frames, p.angles))
+            .collect::<Vec<_>>();
+        assert_eq!(selected, [(body, 1, 1), (attachment, 1, 1)]);
+    }
+    assert_eq!(composition.foundation_slp, Some(15006));
+    assert_eq!(
+        composition
+            .parts
+            .iter()
+            .map(|p| p.graphic_id)
+            .collect::<Vec<_>>(),
+        [433, 434, 435, 3241, 5470, 3240, 5469, 3239, 5468]
+    );
+    assert!(composition.parts.iter().all(|p| p.offset == [0, 0]));
+    assert!(composition.parts.iter().any(|p| p.slp_id == 891));
+    let archive =
+        std::fs::read(std::path::Path::new(&path).with_file_name("graphics.drs")).unwrap();
+    let pack = table::slp_ids(&archive).unwrap();
+    let entries = crate::drs::parse(&archive).unwrap();
+    for id in [3594, 3595, 3596, 4610, 4611, 4612] {
+        let entry = entries
+            .iter()
+            .find(|e| e.id == id && e.kind == *b" pls")
+            .unwrap();
+        let frames = crate::slp::parse(entry.data).unwrap();
+        assert_eq!(frames.len(), 1, "SLP {id} has no alternate facing");
+        let f = &frames[0];
+        eprintln!(
+            "SLP {id}: {}x{}, anchor ({},{})",
+            f.width, f.height, f.hotspot_x, f.hotspot_y
+        );
+    }
+    assert!(!pack.contains(&890));
+    assert_eq!(
+        composition
+            .parts
+            .iter()
+            .filter(|p| pack.contains(&p.slp_id))
+            .count(),
+        8
+    );
+    eprintln!("TC composition: {composition:?}");
+}
+
+#[test]
+fn real_trial_castle_university_composes_each_native_layer_once() {
+    let Ok(bytes) = std::fs::read("../../local-assets/trial/Data/empires2.dat") else {
+        return;
+    };
+    let file = decode(&bytes).unwrap();
+    let recipe = file.building_composition(209).unwrap();
+    for slp in [1359, 1363, 3835] {
+        assert_eq!(recipe.parts.iter().filter(|p| p.slp_id == slp).count(), 1);
+    }
+}

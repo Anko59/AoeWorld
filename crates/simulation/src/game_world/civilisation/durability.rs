@@ -77,6 +77,16 @@ impl GameWorld {
             .map_or(&[], |rules| rules.building_durability(kind))
     }
 
+    pub(crate) fn native_building_sight_changes(&self, player: PlayerId, tech: Tech) -> bool {
+        self.civilisation_rules(player).is_some_and(|rules| {
+            rules.building_durability.values().any(|row| {
+                row.effects
+                    .iter()
+                    .any(|effect| effect.tech == tech && effect.stat == NativeUnitStat::LineOfSight)
+            })
+        })
+    }
+
     pub(crate) fn native_hp_targets(
         &self,
         player: PlayerId,

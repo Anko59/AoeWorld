@@ -65,14 +65,18 @@ pub(super) fn compile(civ: &Civilisation, rules: &mut CivilisationRules) {
             4
         };
         let carry = &civ.passive;
-        let worker = profession(carry, workers, |op, attr| op == 4 && attr == 14);
+        let applies = |op, attr| matches!(op, 0 | 4 | 5) && attr == 14;
+        let worker = profession(carry, workers, applies);
+        let base = f64::from(source.base_capacity());
         let capacity = carry
             .iter()
             .filter(|&&(op, id, group, attribute, _)| {
-                op == 4 && attribute == 14 && matches_object(worker as u16, class, id, group)
+                applies(op, attribute) && matches_object(worker as u16, class, id, group)
             })
-            .map(|&(_, _, _, _, amount)| f64::from(amount))
-            .sum::<f64>();
+            .fold(base, |current, &(op, _, _, _, amount)| {
+                super::signed(current, op, f64::from(amount))
+            })
+            - base;
         if capacity != 0.0 {
             rules.set_gather_carry(source, capacity.round().clamp(-1000.0, 1000.0) as i16);
         }
@@ -120,9 +124,9 @@ fn resource_amount(commands: &[NativeEffectCommand], resource: i16, base: f64) -
             }
             let amount = f64::from(value);
             match (op, mode) {
-                (1, 0) => amount,
-                (1, 1) => current + amount,
-                (6, _) => current * amount,
+                (1 | 11, 0) => amount,
+                (1 | 11, 1) => current + amount,
+                (6 | 16, _) => current * amount,
                 _ => current,
             }
         })
@@ -165,13 +169,7 @@ pub(super) fn work_rate(
 
 fn yield_factor(commands: &[NativeEffectCommand], resources: &[i16]) -> u32 {
     for &resource in resources {
-        let factor = commands
-            .iter()
-            .filter(|&&(op, id, _, _, factor)| {
-                matches!(op, 6 | 16) && id == resource && factor.is_finite() && factor > 0.0
-            })
-            .map(|row| f64::from(row.4))
-            .product::<f64>();
+        let factor = resource_amount(commands, resource, 1.0);
         if factor != 1.0 {
             return (factor * f64::from(BASE))
                 .round()

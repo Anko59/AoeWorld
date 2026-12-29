@@ -138,3 +138,18 @@ impl Drop for TestArchives {
         let _ = fs::remove_dir_all(&self.root);
     }
 }
+
+#[test]
+fn production_area_path_prepares_a_full_overview_axis() {
+    let archives = test_hyde_archives();
+    let prepared = prepare_hyde_area_600(
+        &archives.baseline,
+        &archives.supplementary,
+        MapRequest::default(),
+        128,
+    )
+    .expect("prepared full overview historical grid");
+
+    assert_eq!(prepared.field.levels[0].samples_per_axis, 128);
+    assert_eq!(prepared.field.levels.last().unwrap().samples_per_axis, 1);
+}

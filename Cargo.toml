@@ -102,3 +102,9 @@ overflow-checks = true
 opt-level = 1
 debug-assertions = true
 overflow-checks = true
+
+# The synthetic DE import streams and verifies over 180,000 native cells.
+[profile.test.package.aoe-assets]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true

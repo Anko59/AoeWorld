@@ -1,19 +1,30 @@
 use super::{
     Civilisation, CivilisationRules, CivilisationTreeNode, Slots, Tech, TreeKind, effects,
 };
-use crate::civilisations::NativeEffectCommand;
+use crate::civilisations::{NativeEffectCommand, NativeObject, compile::building_attack};
 use aoe_simulation::civilisation::{NativeStatChange, NativeUnitEffect, NativeUnitStat};
 
 fn change(
     id: u16,
-    class: i16,
+    row: &NativeObject,
     command: NativeEffectCommand,
 ) -> Option<(NativeUnitStat, NativeStatChange)> {
-    let (stat, value) = effects::attribute_change(id, class, command)?;
+    let (stat, value) = effects::attribute_change(id, row.unit_class, command)?;
+    if matches!(
+        stat,
+        NativeUnitStat::Attack(3) | NativeUnitStat::Reload | NativeUnitStat::Range
+    ) && row.combat.as_ref().and_then(building_attack).is_none()
+    {
+        return None;
+    }
     matches!(
         stat,
         NativeUnitStat::HitPoints
             | NativeUnitStat::Armour(_)
+            | NativeUnitStat::LineOfSight
+            | NativeUnitStat::Attack(3)
+            | NativeUnitStat::Reload
+            | NativeUnitStat::Range
             | NativeUnitStat::Projectiles
             | NativeUnitStat::Regeneration
     )
@@ -23,10 +34,12 @@ fn change(
 fn age_hp_factor(civ: &Civilisation, id: u16, class: i16) -> u32 {
     civ.passive
         .iter()
-        .filter_map(|&command| match change(id, class, command)? {
-            (NativeUnitStat::HitPoints, change) => Some(change),
-            _ => None,
-        })
+        .filter_map(
+            |&command| match effects::attribute_change(id, class, command)? {
+                (NativeUnitStat::HitPoints, change) => Some(change),
+                _ => None,
+            },
+        )
         .fold(10_000, |factor, change| match change {
             // A fixed HP override also replaces the generic age increase.
             NativeStatChange::Set(_) => 0,
@@ -50,7 +63,7 @@ pub(super) fn has_target(
             && civ.objects.get(&node.id).is_some_and(|row| {
                 commands
                     .iter()
-                    .any(|&cmd| change(node.id, row.unit_class, cmd).is_some())
+                    .any(|&cmd| change(node.id, row, cmd).is_some())
             })
     })
 }
@@ -83,7 +96,7 @@ pub(super) fn compile(
             .chain(research_commands)
             .flat_map(|(tech, commands)| {
                 commands.iter().filter_map(move |&cmd| {
-                    let (stat, change) = change(node.id, row.unit_class, cmd)?;
+                    let (stat, change) = change(node.id, row, cmd)?;
                     Some(NativeUnitEffect { tech, stat, change })
                 })
             })

@@ -90,3 +90,32 @@ fn burst_budget_and_deduplication_are_independent_per_seat() {
     assert_eq!(reports.by_session.len(), 1);
     assert_eq!(reports.recent(7), serde_json::json!([]));
 }
+
+#[test]
+fn nonfinite_negative_and_unordered_observations_are_rejected() {
+    for q in [
+        [f64::NAN, 1.0, 2.0],
+        [0.0, 1.0, f64::INFINITY],
+        [-1.0, 1.0, 2.0],
+        [2.0, 1.0, 3.0],
+        [0.0, 1.0, 600_001.0],
+    ] {
+        let mut sample = report();
+        sample.stages_ms.terrain = q;
+        assert!(!sample.valid());
+    }
+    for (card, square_ms) in [
+        ("a\nb".to_owned(), 0.7),
+        ("x".repeat(121), 0.7),
+        (String::new(), f64::NAN),
+        (String::new(), -1.0),
+    ] {
+        let sample = Report {
+            card,
+            square_ms,
+            ..report()
+        };
+        assert!(!sample.valid());
+    }
+    assert!(report().valid());
+}

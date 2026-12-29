@@ -49,3 +49,27 @@ fn truncated_resized_and_outlying_cursors_are_refused() {
         assert!(decode(&wrong).is_err(), "byte {at}");
     }
 }
+
+#[test]
+fn real_de_cursors_decode_in_both_sizes() {
+    let Some(root) = std::env::var_os("AOE_DE_DIR") else {
+        return;
+    };
+    let mut sources = BTreeMap::new();
+    add_sources(&mut sources, Path::new(&root));
+    assert_eq!(sources.len(), NAMES.len() * VARIANTS.len());
+    for source in sources.values() {
+        let planes = decode(&read_bounded(&source.path).unwrap())
+            .unwrap_or_else(|error| panic!("{}: {error}", source.path.display()));
+        assert!(
+            planes
+                .color
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0),
+            "{}",
+            source.id
+        );
+    }
+}

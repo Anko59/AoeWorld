@@ -122,15 +122,14 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         let source = format!("de/interface/{id}.dds");
         assert!(manifest.frames.iter().any(|f| f.source == source));
     }
-    let native: Vec<_> = manifest
+    let native = manifest
         .frames
         .iter()
         .chain(&actors.frames)
         .filter(|f| f.native.is_some())
-        .collect();
+        .count();
     assert_eq!(
-        native.len(),
-        187_650,
+        native, 187_650,
         "every native unit/stone source cell is chunked"
     );
     assert_eq!(
@@ -203,18 +202,12 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
             .count(),
         30
     );
+    use aoe_assets::catalog::units::{Pose, SPRITES};
+    let militia = SPRITES[Pose::MilitiaAttack as usize].manifest_source();
     assert_eq!(
-        actors
-            .frames
-            .iter()
-            .filter(|f| f.source
-                == aoe_assets::catalog::units::SPRITES
-                    [aoe_assets::catalog::units::Pose::MilitiaAttack as usize]
-                    .manifest_source())
-            .count(),
+        actors.frames.iter().filter(|f| f.source == militia).count(),
         481
     );
-    use aoe_assets::catalog::units::{Pose, SPRITES};
     for pose in [
         Pose::GeneralStand,
         Pose::GeneralWalk,
@@ -252,106 +245,59 @@ fn a_directory_that_is_not_an_install_is_rejected() {
 }
 
 #[test]
-fn missing_native_siege_stone_is_rejected_before_pack_creation() {
+fn incomplete_install_is_rejected_before_pack_or_table_creation() {
+    use aoe_assets::catalog::units::{Pose, SPRITES};
     let temporary = tempfile::tempdir().unwrap();
     let original = std::env::current_dir().unwrap();
     std::env::set_current_dir(temporary.path()).unwrap();
     let _restore = CurrentDirectory(original);
-    fixture::actors(Path::new("install"));
-    fs::remove_file("install/resources/_common/drs/graphics/p_mangonel_x1.sld").unwrap();
-    let error = de::import(Path::new("install"), Path::new("local-assets/packs"))
-        .expect_err("native siege art is required");
-    assert!(error.to_string().contains("p_mangonel_x1.sld"), "{error}");
-    assert!(!Path::new("local-assets/packs").exists());
-}
+    let install = Path::new("install");
+    let graphics = install.join("resources/_common/drs/graphics");
+    fixture::actors(install);
+    let rejected = || {
+        let packs = Path::new("local-assets/packs");
+        let error = de::import(install, packs).expect_err("incomplete install");
+        assert!(!packs.exists());
+        assert!(!Path::new("local-assets/de-table.md").exists());
+        error.to_string()
+    };
+    let stone = graphics.join("p_mangonel_x1.sld");
+    let graphic = SPRITES[Pose::GeneralAttack as usize].id - 200_000;
+    let attack = format!("synthetic_{graphic}_x1");
+    for (path, expected) in [
+        (stone.clone(), "p_mangonel_x1.sld"),
+        (
+            install.join("widgetui/textures/ingame/units/432_50730.dds"),
+            "missing sheet index 432",
+        ),
+        (graphics.join(format!("{attack}.sld")), attack.as_str()),
+    ] {
+        fs::rename(&path, "missing").unwrap();
+        let message = rejected();
+        assert!(message.contains(expected), "{message}");
+        fs::rename("missing", path).unwrap();
+    }
 
-#[test]
-fn missing_native_hero_portrait_is_rejected_before_pack_or_table_creation() {
-    let temporary = tempfile::tempdir().unwrap();
-    let original = std::env::current_dir().unwrap();
-    std::env::set_current_dir(temporary.path()).unwrap();
-    let _restore = CurrentDirectory(original);
-    fixture::actors(Path::new("install"));
-    fs::remove_file("install/widgetui/textures/ingame/units/432_50730.dds").unwrap();
-    let error = de::import(Path::new("install"), Path::new("local-assets/packs"))
-        .expect_err("native hero portrait is required");
-    assert!(
-        error.to_string().contains("missing sheet index 432"),
-        "{error}"
-    );
-    assert!(!Path::new("local-assets/packs").exists());
-    assert!(!Path::new("local-assets/de-table.md").exists());
-}
-
-#[test]
-fn partial_native_siege_rotation_is_rejected_before_pack_creation() {
-    let temporary = tempfile::tempdir().unwrap();
-    let original = std::env::current_dir().unwrap();
-    std::env::set_current_dir(temporary.path()).unwrap();
-    let _restore = CurrentDirectory(original);
-    fixture::actors(Path::new("install"));
+    // Only 29 of the 30 siege angles.
     let cell = sld();
     let mut bytes = cell[..16].to_vec();
     bytes[6..8].copy_from_slice(&29_u16.to_le_bytes());
     for _ in 0..29 {
         bytes.extend_from_slice(&cell[16..]);
     }
-    fs::write(
-        "install/resources/_common/drs/graphics/p_mangonel_x1.sld",
-        bytes,
-    )
-    .unwrap();
-    assert!(de::import(Path::new("install"), Path::new("local-assets/packs")).is_err());
-    assert!(!Path::new("local-assets/packs").exists());
-}
+    fs::rename(&stone, "complete").unwrap();
+    fs::write(&stone, bytes).unwrap();
+    rejected();
+    fs::rename("complete", stone).unwrap();
 
-#[test]
-fn missing_native_hero_pose_is_rejected_before_pack_creation() {
-    let temporary = tempfile::tempdir().expect("tempdir");
-    let original = std::env::current_dir().expect("cwd");
-    std::env::set_current_dir(temporary.path()).expect("enter tempdir");
-    let _restore = CurrentDirectory(original);
-    fixture::actors(Path::new("install"));
-    let graphic = aoe_assets::catalog::units::SPRITES
-        [aoe_assets::catalog::units::Pose::GeneralAttack as usize]
-        .id
-        - 200_000;
-    let file = format!("synthetic_{graphic}_x1.sld");
-    fs::remove_file(Path::new("install/resources/_common/drs/graphics").join(&file)).unwrap();
-    let error = de::import(Path::new("install"), Path::new("local-assets/packs"))
-        .expect_err("hero attack is required");
-    assert!(
-        error.to_string().contains(file.trim_end_matches(".sld")),
-        "{error}"
-    );
-    assert!(!Path::new("local-assets/packs").exists());
-}
-
-#[test]
-fn zero_frame_sprite_is_rejected_before_pack_or_table_creation() {
-    let temporary = tempfile::tempdir().expect("tempdir");
-    let original = std::env::current_dir().expect("cwd");
-    std::env::set_current_dir(temporary.path()).expect("enter tempdir");
-    let _restore = CurrentDirectory(original);
-    let graphics = Path::new("install/resources/_common/drs/graphics");
-    fs::create_dir_all(graphics).unwrap();
-    fixture::actors(Path::new("install"));
-    fs::write(
-        graphics.join("b_dark_house_age1_x1.sld"),
-        [
-            0x53, 0x4c, 0x44, 0x58, 4, 0, 0, 0, 0, 0, 0x10, 0, 0xff, 0, 0, 0,
-        ],
-    )
-    .unwrap();
-    let error = de::import(Path::new("install"), Path::new("local-assets/packs"))
-        .expect_err("zero-frame sprite must be rejected");
-    let message = error.to_string();
+    let mut empty = cell[..16].to_vec();
+    empty[6..8].copy_from_slice(&0_u16.to_le_bytes());
+    fs::write(graphics.join("b_dark_house_age1_x1.sld"), empty).unwrap();
+    let message = rejected();
     assert!(
         message.contains("b_dark_house_age1_x1.sld") && message.contains("zero frames"),
         "{message}"
     );
-    assert!(!Path::new("local-assets/packs").exists());
-    assert!(!Path::new("local-assets/de-table.md").exists());
 }
 
 /// Run with `make test-assets-de [DE_DIR=<AoE2DE root>]`. Skipped in ordinary unit tests.

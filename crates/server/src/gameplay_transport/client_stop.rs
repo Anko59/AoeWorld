@@ -164,3 +164,24 @@ async fn receive(
     );
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_stop_detail_is_bounded_and_stays_on_one_log_line() {
+        let overlong = "x".repeat(MAX_DETAIL_CHARS + 500);
+        let bounded = bounded_detail(&overlong);
+        assert_eq!(bounded.chars().count(), MAX_DETAIL_CHARS);
+        assert_eq!(
+            escaped_detail(Some(&overlong)).chars().count(),
+            MAX_DETAIL_CHARS
+        );
+        assert_eq!(
+            escaped_detail(Some("boom\nsecond\\line\rthird")),
+            "boom\\nsecond\\\\line\\rthird"
+        );
+        assert!(!escaped_detail(Some("a\nb\rc")).contains(['\n', '\r']));
+    }
+}

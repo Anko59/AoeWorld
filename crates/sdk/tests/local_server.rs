@@ -198,7 +198,7 @@ async fn two_bots_join_their_slots_and_grow() {
 async fn a_wrong_token_is_refused_and_a_bad_one_is_rejected_locally() {
     let address = server().await;
     let url = format!("http://{address}");
-    let info = start_match(&url, SECRET, &MatchMap::flat(500, 3), &[SlotKind::Ai])
+    let info = start_match(&url, SECRET, &MatchMap::flat(128, 3), &[SlotKind::Ai])
         .await
         .unwrap();
     let mut wrong = info.slots[0].token.clone();
@@ -216,7 +216,7 @@ async fn a_wrong_token_is_refused_and_a_bad_one_is_rejected_locally() {
         start_match(
             &url,
             "wrong-secret",
-            &MatchMap::flat(500, 3),
+            &MatchMap::flat(128, 3),
             &[SlotKind::Ai]
         )
         .await
@@ -231,7 +231,7 @@ async fn a_client_rejoins_its_slot_after_the_connection_is_lost() {
     let address = server().await;
     let (proxy, disconnect) = connection::proxy(address).await;
     let url = format!("http://{address}");
-    let info = start_match(&url, SECRET, &MatchMap::flat(500, 3), &[SlotKind::Ai])
+    let info = start_match(&url, SECRET, &MatchMap::flat(128, 3), &[SlotKind::Ai])
         .await
         .unwrap();
     let token = info.slots[0].token.clone();
@@ -268,7 +268,7 @@ async fn commands_issued_while_rejoining_are_kept_or_reported() {
     let address = server().await;
     let (proxy, disconnect) = connection::proxy(address).await;
     let url = format!("http://{address}");
-    let info = start_match(&url, SECRET, &MatchMap::flat(500, 3), &[SlotKind::Ai])
+    let info = start_match(&url, SECRET, &MatchMap::flat(128, 3), &[SlotKind::Ai])
         .await
         .unwrap();
     let token = info.slots[0].token.clone();

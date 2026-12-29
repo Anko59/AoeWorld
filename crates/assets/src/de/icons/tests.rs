@@ -73,3 +73,54 @@ fn every_manager_and_seat_wears_an_icon_no_other_unit_wears() {
         }
     }
 }
+
+/// Needs the owner's DE install (`AOE_DE_DIR`); skipped without it.
+#[test]
+fn real_naval_and_land_research_and_unit_icons_resolve() {
+    let Some(root) = std::env::var_os("AOE_DE_DIR") else {
+        return;
+    };
+    let root = std::path::Path::new(&root);
+    let dat = read_bounded(&root.join("resources/_common/dat/empires2_x2_p1.dat")).unwrap();
+    let dat = crate::dat::de_survey::inflate(&dat).unwrap();
+    let techs = crate::dat::de_survey::technology_icons(&dat).unwrap();
+    assert_eq!(
+        techs.len(),
+        536,
+        "every researchable DAT technology has art"
+    );
+    assert_eq!(
+        techs
+            .iter()
+            .map(|&(id, _)| id)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        techs.len(),
+        "two technologies must not share a catalog key"
+    );
+    assert!(techs.contains(&(321, 5)), "Sappers");
+    assert!(techs.contains(&(322, 61)), "Murder Holes");
+    let count = |id| techs.iter().filter(|&&(tech, _)| tech == id).count();
+    for id in [
+        906, 65, 374, 375, 373, 908, 907, 909, 910, 35, 905, 244, 376, 47, 218, 236, 239, 320, 321,
+        322,
+    ] {
+        assert_eq!(count(id), 1, "tech {id}");
+    }
+    let selected = unit_catalog::resolve(root).unwrap();
+    let icons = resolve(root, &selected, &mut blake3::Hasher::new()).unwrap();
+    for id in [
+        321, 322, 1173, 64, 1452, 1162, 1165, 1161, 1167, 1013, 1014, 1012,
+    ] {
+        assert!(
+            icons.technologies.iter().any(|&(tech, _)| tech == id),
+            "tech {id} keeps its icon"
+        );
+    }
+    for (role, id) in MANAGER_ICONS {
+        assert!(
+            icons.units.iter().any(|&(unit, _)| unit == id),
+            "{role} has no icon in the install"
+        );
+    }
+}

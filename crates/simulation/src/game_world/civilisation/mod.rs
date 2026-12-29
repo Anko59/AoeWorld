@@ -393,6 +393,10 @@ impl CivilisationRules {
                             effect.stat,
                             NativeUnitStat::HitPoints
                                 | NativeUnitStat::Armour(_)
+                                | NativeUnitStat::LineOfSight
+                                | NativeUnitStat::Attack(3)
+                                | NativeUnitStat::Reload
+                                | NativeUnitStat::Range
                                 | NativeUnitStat::Projectiles
                                 | NativeUnitStat::Regeneration
                         ) && (self.imported_research(effect.tech).is_some()

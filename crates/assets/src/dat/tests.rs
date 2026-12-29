@@ -3,8 +3,14 @@ use super::*;
 use flate2::{Compression, write::DeflateEncoder};
 use std::io::Write;
 
+#[path = "tests/bridges.rs"]
+mod bridges;
 mod composition;
+#[path = "tests/fishing.rs"]
+mod fishing_tests;
 mod interface;
+mod inventory;
+mod release;
 mod trees;
 fn le16(out: &mut Vec<u8>, value: i16) {
     out.extend_from_slice(&value.to_le_bytes());

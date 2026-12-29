@@ -115,3 +115,67 @@ fn native_ui_roles_require_the_exact_normal_frame_and_valid_page_crop() {
     crop.frames[0].width = 0;
     assert!(check(&crop).is_err());
 }
+
+#[test]
+fn real_de_building_icons_and_interface_sources_decode() {
+    let Some(root) = std::env::var_os("AOE_DE_DIR") else {
+        return;
+    };
+    let mut hash = blake3::Hasher::new();
+    let sources = resolve(std::path::Path::new(&root), &mut hash).unwrap();
+    let mut groups = [false; 6];
+    let mut shelter_actions = BTreeMap::new();
+    let mut sliders = BTreeMap::new();
+    for source in &sources {
+        let bytes = read_bounded(&source.path).unwrap();
+        assert_eq!(blake3::hash(&bytes).to_hex().as_str(), source.hash);
+        let planes = frame(source, &bytes)
+            .unwrap_or_else(|error| panic!("{}: {error}", source.path.display()));
+        assert!((1..=2048).contains(&planes.width), "{}", source.id);
+        assert!((1..=2048).contains(&planes.height), "{}", source.id);
+        assert_eq!(
+            planes.color.len(),
+            usize::from(planes.width) * usize::from(planes.height) * 4
+        );
+        for role in &source.roles {
+            match role {
+                Role::Unit(109) => groups[0] = true,
+                Role::Command("stop") => groups[1] = true,
+                Role::Command(name @ ("garrison" | "back-to-work" | "town-bell")) => {
+                    assert!(shelter_actions.insert(*name, source.id.as_str()).is_none());
+                }
+                Role::Resource("food") => groups[2] = true,
+                Role::Panel("western-commands") => groups[3] = true,
+                Role::Panel("menu-background") => groups[4] = true,
+                Role::Unit(199) => groups[5] = true,
+                Role::Panel(name) if name.starts_with("slider-") => {
+                    assert!(
+                        sliders
+                            .insert(*name, (planes.width, planes.height))
+                            .is_none()
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(groups, [true; 6], "real DE UI inventory is incomplete");
+    assert_eq!(
+        sliders,
+        BTreeMap::from([
+            ("slider-track", (386, 15)),
+            ("slider-fill", (386, 15)),
+            ("slider-thumb", (43, 43)),
+            ("slider-thumb-hover", (43, 43)),
+            ("slider-thumb-active", (43, 43)),
+        ])
+    );
+    assert_eq!(
+        shelter_actions,
+        BTreeMap::from([
+            ("garrison", "de/interface/actions/069_.png"),
+            ("back-to-work", "de/interface/actions/064_.png"),
+            ("town-bell", "de/interface/actions/049_.png"),
+        ])
+    );
+}
