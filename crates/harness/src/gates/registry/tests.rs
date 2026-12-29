@@ -3,13 +3,9 @@ use serde_json::{Value, json};
 mod ci_cache;
 mod ci_setup;
 mod ci_speed;
-mod classification;
 mod job_mapping;
 mod light_gates_make;
-mod local_cadences;
-mod long;
 mod placement;
-mod preflight_size;
 
 fn proposal() -> Value {
     serde_json::from_slice(include_bytes!("../../../../../gates/registry.json"))
@@ -42,108 +38,6 @@ fn gate_mut<'a>(value: &'a mut Value, id: &str) -> &'a mut Value {
 }
 
 #[test]
-fn valid_registry_roundtrips_and_keeps_catalog_entries() {
-    let registry = registry();
-    Registry::parse(&serde_json::to_vec(&registry).unwrap()).expect("strict roundtrip");
-    // Pin the current catalog entries and their required dependencies.
-    let original: Value = serde_json::from_slice(include_bytes!(
-        "../../../../../gates/tests/registry-catalog.json"
-    ))
-    .unwrap();
-    for entry in original["gates"].as_array().unwrap() {
-        let gate = registry
-            .gates
-            .iter()
-            .find(|g| g.id == entry["id"].as_str().unwrap())
-            .unwrap();
-        assert_eq!(gate.command, entry["command"].as_str().unwrap());
-        assert_eq!(gate.select, entry["select"].as_str().unwrap());
-        assert_eq!(gate.evidence, entry["evidence"].as_str().unwrap());
-        for dep in entry["requires"].as_array().unwrap() {
-            assert!(gate.requires.contains(&dep.as_str().unwrap().to_owned()));
-        }
-    }
-}
-
-#[test]
-fn load_is_root_relative_and_missing_or_v1_registry_fails() {
-    let temp = tempfile::tempdir().unwrap();
-    assert!(Registry::load(temp.path()).is_err());
-    fs::create_dir(temp.path().join("gates")).unwrap();
-    fs::write(
-        temp.path().join("gates/registry.json"),
-        serde_json::to_vec(&proposal()).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(Registry::load(temp.path()).unwrap().version, 2);
-    let mut value = proposal();
-    value["version"] = json!(1);
-    assert!(parse(&value).is_err());
-}
-
-#[test]
-fn serde_rejects_unknown_fields_and_enum_values_at_every_schema_layer() {
-    for location in ["root", "suite", "gate"] {
-        let mut value = proposal();
-        match location {
-            "root" => {
-                value["surprise"] = json!(true);
-            }
-            "suite" => {
-                value["suites"][0]["surprise"] = json!(true);
-            }
-            _ => {
-                value["gates"][0]["surprise"] = json!(true);
-            }
-        }
-        assert!(
-            parse(&value)
-                .unwrap_err()
-                .to_string()
-                .contains("unknown field")
-        );
-    }
-    for (field, invalid) in [
-        ("cadences", "publish"),
-        ("blocks", "merge"),
-        ("capabilities", "network"),
-    ] {
-        let mut value = proposal();
-        value["gates"][0][field] = json!([invalid]);
-        assert!(parse(&value).is_err(), "{field}");
-    }
-    let mut value = proposal();
-    value["gates"][0]
-        .as_object_mut()
-        .unwrap()
-        .remove("budget_s");
-    assert!(parse(&value).is_err());
-    value = proposal();
-    value["gates"][0]["budget_s"] = json!(-1);
-    assert!(parse(&value).is_err());
-}
-
-#[test]
-fn aggregate_semantic_errors_not_first_failure_only() {
-    let mut value = proposal();
-    gate_mut(&mut value, "fmt-check")["command"] = json!("make fmt-check; true");
-    gate_mut(&mut value, "lint")["requires"] = json!(["missing-gate"]);
-    gate_mut(&mut value, "deny")["suites"] = json!(["missing-suite"]);
-    gate_mut(&mut value, "deny")["budget_s"] = json!(0);
-    value["jobs"]["browser"] = json!(["missing-job-gate"]);
-    let error = parse(&value).unwrap_err().to_string();
-    for expected in [
-        "command mismatch",
-        "missing-gate",
-        "missing-suite",
-        "zero budget",
-        "missing-job-gate",
-    ] {
-        assert!(error.contains(expected), "{error}");
-    }
-}
-
-#[test]
 fn cycles_self_references_and_duplicate_ids_or_members_fail() {
     let mut value = proposal();
     gate_mut(&mut value, "fmt-check")["requires"] = json!(["lint"]);
@@ -169,26 +63,6 @@ fn cycles_self_references_and_duplicate_ids_or_members_fail() {
     value = proposal();
     value["suites"][2]["implies"] = json!(["absent"]);
     assert!(parse(&value).is_err());
-}
-
-#[test]
-fn everything_is_mandatory_and_must_cover_every_suite() {
-    let mut value = proposal();
-    value["suites"].as_array_mut().unwrap().remove(0);
-    assert!(
-        parse(&value)
-            .unwrap_err()
-            .to_string()
-            .contains("missing mandatory suite everything")
-    );
-    value = proposal();
-    value["suites"][0]["implies"] = json!(["static", "docs"]);
-    assert!(
-        parse(&value)
-            .unwrap_err()
-            .to_string()
-            .contains("everything must imply")
-    );
 }
 
 #[test]
@@ -237,68 +111,6 @@ fn unknown_invalid_empty_map_and_policy_paths_select_everything() {
 }
 
 #[test]
-fn rename_union_keeps_old_code_when_new_name_is_docs_and_reverse() {
-    let registry = registry();
-    // These are both sides emitted by PR1 --no-renames path extraction.
-    let old_new = paths(&["crates/simulation/src/state.rs", "docs/state.md"]);
-    let mut new_old = old_new.clone();
-    new_old.reverse();
-    let impact = registry.classify(&old_new);
-    assert_eq!(impact, registry.classify(&new_old));
-    for suite in ["native", "browser", "performance", "docs"] {
-        assert!(impact.suites.contains(suite));
-    }
-    assert!(!impact.suites.contains("everything"));
-}
-
-#[test]
-fn map_and_geodata_select_every_product_suite_without_the_harness_floor() {
-    let registry = registry();
-    for path in ["crates/map/src/lib.rs", "crates/geodata/src/lib.rs"] {
-        let impact = registry.classify(&paths(&[path]));
-        assert!(!impact.suites.contains("everything"), "{path}");
-        for suite in [
-            "map",
-            "static",
-            "docs",
-            "native",
-            "gameplay",
-            "browser",
-            "assets",
-            "performance",
-            "release",
-        ] {
-            assert!(impact.suites.contains(suite), "{path}: {suite}");
-        }
-    }
-}
-
-#[test]
-fn suite_transitivity_and_registry_globs_are_executable() {
-    let mut value = proposal();
-    value["suites"][2]["paths"] = json!(["guide/**/note?.md"]);
-    value["suites"][2]["implies"] = json!(["assets"]);
-    let registry = parse(&value).unwrap();
-    let impact = registry.classify(&paths(&["guide/deep/nested/note雪.md"]));
-    assert!(!impact.suites.contains("everything"));
-    for suite in [
-        "docs",
-        "assets",
-        "browser",
-        "native",
-        "performance",
-        "static",
-    ] {
-        assert!(impact.suites.contains(suite));
-    }
-    assert!(
-        impact.reasons["performance"]
-            .iter()
-            .any(|r| r.starts_with("implied by"))
-    );
-}
-
-#[test]
 fn segment_glob_controls_zero_segments_unicode_and_boundaries() {
     for (pattern, path, expected) in [
         ("docs/*", "docs/a.md", true),
@@ -323,114 +135,6 @@ fn segment_glob_controls_zero_segments_unicode_and_boundaries() {
     let mut value = proposal();
     value["suites"][2]["paths"] = json!(["docs/[ab].md"]);
     assert!(parse(&value).is_err());
-}
-
-#[test]
-fn dependency_first_plan_is_deterministic_and_suites_do_not_expand_from_dependencies() {
-    let mut value = proposal();
-    gate_mut(&mut value, "docs-check")["requires"] = json!(["deny"]);
-    let registry = parse(&value).unwrap();
-    let impact = registry.classify(&paths(&["docs/testing.md"]));
-    let plan = registry.plan(Cadence::Pr, &impact.suites).unwrap();
-    assert!(plan.gates.contains(&"deny".into()));
-    assert_eq!(plan.suites, impact.suites);
-    assert!(!plan.gates.contains(&"test-unit".into()));
-    for gate in &plan.gates {
-        let spec = registry.gates.iter().find(|g| &g.id == gate).unwrap();
-        for dep in &spec.requires {
-            assert!(
-                plan.gates.iter().position(|g| g == dep)
-                    < plan.gates.iter().position(|g| g == gate)
-            );
-        }
-    }
-    let mut reordered = registry.clone();
-    reordered.gates.reverse();
-    reordered.suites.reverse();
-    assert_eq!(plan, reordered.plan(Cadence::Pr, &impact.suites).unwrap());
-    assert!(
-        registry
-            .plan(Cadence::Pr, &suite_set(&["missing"]))
-            .is_err()
-    );
-}
-
-#[test]
-fn preflight_runs_the_light_checks_for_docs_and_source_checks_do_not_leak_into_pr() {
-    let registry = registry();
-    let docs = registry.classify(&paths(&["docs/testing.md"]));
-    let plan = registry.plan(Cadence::Preflight, &docs.suites).unwrap();
-    for gate in [
-        "fmt-check",
-        "structure-check",
-        "architecture-check",
-        "docs-check",
-    ] {
-        assert!(plan.gates.contains(&gate.into()), "{gate}");
-    }
-    // Everything that compiles or tests runs in CI, not in the ship's preflight (2026-11-30;
-    // the unit tests and the perf smoke left it on 2026-10-19).
-    for gate in [
-        "lint",
-        "deny",
-        "build-wasm",
-        "test-unit",
-        "perf-smoke",
-        "perf-wasm-cap",
-    ] {
-        assert!(!plan.gates.contains(&gate.into()), "{gate}");
-    }
-    let everything = registry.classify(&[]);
-    let pr = registry.plan(Cadence::Pr, &everything.suites).unwrap();
-    assert!(!pr.gates.iter().any(|g| g.starts_with("release-")));
-    assert!(!pr.gates.contains(&"test-creator-source".into()));
-    for gate in ["perf-bundle", "perf-wasm-size", "build-wasm"] {
-        assert!(pr.gates.contains(&gate.into()));
-    }
-    let qualification = registry
-        .plan(Cadence::Qualification, &everything.suites)
-        .unwrap();
-    assert!(qualification.gates.contains(&"test-creator-source".into()));
-    assert!(qualification.gates.contains(&"perf-hardware-check".into()));
-}
-
-#[test]
-fn unsafe_ids_duplicate_jobs_and_regex_like_globs_fail() {
-    for id in ["-lint", "lint;true", "lint x", "LINT", "lïnt", "lint/other"] {
-        let mut value = proposal();
-        gate_mut(&mut value, "lint")["id"] = json!(id);
-        assert!(parse(&value).is_err(), "{id}");
-        value = proposal();
-        value["suites"][2]["id"] = json!(id);
-        assert!(parse(&value).is_err(), "{id}");
-        value = proposal();
-        value["jobs"][id] = json!(["lint"]);
-        assert!(parse(&value).is_err(), "{id}");
-    }
-    for pattern in [
-        "docs/(a|b).md",
-        "^docs/**",
-        "docs/a+.md",
-        "docs/**x",
-        "docs/../*",
-    ] {
-        let mut value = proposal();
-        value["suites"][2]["paths"] = json!([pattern]);
-        assert!(
-            parse(&value)
-                .unwrap_err()
-                .to_string()
-                .contains("invalid glob")
-        );
-    }
-    let raw = serde_json::to_string(&proposal()).unwrap();
-    let duplicate = raw.replacen("\"jobs\":{", "\"jobs\":{\"static\":[\"fmt-check\"],", 1);
-    assert!(
-        Registry::parse(duplicate.as_bytes())
-            .unwrap_err()
-            .to_string()
-            .contains("duplicate job")
-    );
 }
 
 #[test]

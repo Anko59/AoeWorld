@@ -1,52 +1,57 @@
-# Shipping a change
+# Shipping
 
-Explain why the change matters, what changed and how you checked it in a
-Markdown file outside Git. The site can highlight `## Why` and `## What` sections. Include any behaviour changes, measurements,
-limits and continuing work. Attach in-game footage of visible changes
-with `SHIP_VIDEO` ([recording guide](showcase.md)).
-
-After the [local checks](agent-engineering.md), commit on a feature branch.
-Use your actual model ID. For example, to finish issue 123, run
+Commit on a clean feature branch. Run the [local checks](agent-engineering.md#workflow)
+and copy [the template](../.github/pull_request_template.md) outside the checkout.
 
 ```sh
-make review-floor
-make ship SHIP_TITLE='Keep scouts moving after a crossing' \
-  SHIP_BODY=/tmp/scouts.md SHIP_MODEL="$model" SHIP_ISSUE=123
+make ship SHIP_TITLE='Describe the change' SHIP_BODY=/tmp/change.md SHIP_MODEL="$MODEL"
 make ship-watch
 ```
 
-`SHIP_ISSUE=12,34` closes both issues on merge. Omit it when the change
-finishes no issue. Use plain references in the description for ongoing work.
-`make describe-check` accepts the same title, body and video for a dry run.
-An existing PR can keep its title.
+- A standalone `Closes #123` or `SHIP_ISSUE=123,456` requests closure on merge.
+  A standalone `Refs #123` keeps that issue open even if also listed for closure.
+  Use ordinary mentions for context. Leave SHIP_ISSUE unset for ongoing work.
+- Add `SHIP_VIDEO=/absolute/path/play.webm` to attach a recording. Use MP4,
+  MOV or WebM, with letters, digits, dots, underscores or hyphens in the filename.
+  Keep private inputs and recordings out of Git.
+- Use `make describe-check` with the same arguments to validate the title,
+  description and video. Use `make review` for [review](review.md) alone.
+- `make ship SHIP_DRAFT=1` publishes a reviewed draft. When changing the
+  publisher itself, use `SHIP_DRAFT=checkout` to try the checkout's build
+  on a branch you trust. To request auto-merge, run
+  `make ship` again without SHIP_DRAFT. The judge from origin/dev reviews
+  the commit, sets `harness/review` and requests squash auto-merge into dev.
+  GitHub also requires `required` to pass.
 
-## Publication
+If a push fails, inspect the remote branch. After a deliberate history
+rewrite, verify the tip of origin/your-branch before using `SHIP_FORCE=1`.
+It leases exactly that tip. Handle conflicts on the branch and ship again.
+See [CI failures](post-push.md).
 
-The harness checks the clean branch against its base, runs the light gates
-and starts CI on a draft. The [code review](review.md) uses the description
-you supplied. `SHIP_TIER` can raise the review above the path minimum.
-`SHIP_RUNTIME` selects the reviewing runtime. A failed review leaves a
-draft. Address confirmed problems, commit and ship again.
+## The pull request description
 
-A passing review publishes the reviewed description and `harness/review`
-status and arms GitHub auto-merge on the reviewed head. `required` must
-also pass. Never push, merge or approve by hand. See [after the push](post-push.md)
-for how a changed head is handled. `make ship-watch` reports the first
-failed CI job or all jobs passing. Check the PR for the actual merge.
+Run `make level-floor` for the minimum level, including uncommitted changes.
+Set the level on the first line. Only added lines count toward size thresholds.
+The [level definitions](../gates/levels.json) also account for the paths changed.
 
-Use `make ship-status` to see the last gate results for HEAD and locks.
-Other worktrees can ship during review. If the branch changes, ship again
-from a clean commit. After a deliberate rebase inspect the remote tip
-before using `SHIP_FORCE=1`, which requests a lease on the feature branch.
+| Level | Optional video | Metrics |
+|---|---|---|
+| low | None | Line changes and totals |
+| medium | Up to 60 seconds | Standard |
+| high | Up to 120 seconds with narration | Extended |
+| max | Up to 300 seconds with narration | Full |
 
-## Stacked pull requests
+- Under `## Why`, give one quote, link, screenshot or measured result and up
+  to two lines explaining the need.
+- Under `## What`, use one or two lines. Ship puts the video here.
+- Under `## For AI`, explain checks, decisions and limits. Include the benchmark
+  row for gameplay and any issue directives. Optional `game-score:` and
+  `game-score-count:` lines pass through to the published description.
 
-Set `SHIP_BASE` to the parent feature branch. A local parent without an open
-PR permits a review ahead of publication. A published parent must have
-an open harness PR. After its merge, restack onto `dev` and ship again.
-
-## Delivery data
-
-`SHIP_MODEL`, `SHIP_SESSION` and `SHIP_AGENT` provide attribution for the
-merge commit. The [site](site.md) reads delivery and review data from
-GitHub. The harness keeps gate reports outside the checkout.
+Ship adds How with the review grade, summary and a table comparing the merge
+base and the reviewed commit. Higher levels add tests by layer, comment
+density, dependencies, unsafe code, files near the line limit and any available
+build or performance measurements. Gate time sums the timed phases of the
+pre-push checks. For AI also shows the level, recent distribution
+(`make level-stats`), gate evidence and the full review.
+See [delivery data](post-push.md#delivery-data) for the site's inputs.

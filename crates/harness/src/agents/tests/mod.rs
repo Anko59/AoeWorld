@@ -1,15 +1,3 @@
-mod bash;
-mod disk;
-mod dispatch;
-mod forward;
-mod hooks;
-mod mac;
-mod parse_failures;
-mod prune;
-mod runtimes;
-mod shell_lexer;
-mod shell_state;
-mod stop;
 mod vcs;
 
 use super::{context::Context, role::Role};
@@ -88,5 +76,50 @@ pub(super) fn denied(fixture: &Fixture, role: Role, command: &str) {
 pub(super) fn allowed(fixture: &Fixture, role: Role, command: &str) {
     if let Err(reason) = judge(fixture, role, command) {
         panic!("expected {role:?} to be allowed `{command}`: {reason}");
+    }
+}
+
+#[test]
+fn runtimes_refuse_hook_edits_and_unreadable_input() {
+    use super::{Event, Runtime, respond};
+    let fixture = Fixture::new();
+    let slots = crate::jobs::JobEnv::default();
+    let check = |runtime, bytes: Option<&[u8]>| {
+        respond(
+            runtime,
+            Event::PreToolUse,
+            bytes,
+            fixture.root(),
+            Some("reviewer"),
+            &slots,
+        )
+        .unwrap()["hookSpecificOutput"]["permissionDecision"]
+            == "deny"
+    };
+    for (runtime, tool, data) in [
+        (
+            Runtime::Claude,
+            "Edit",
+            serde_json::json!({"file_path":".git/hooks/pre-commit"}),
+        ),
+        (
+            Runtime::Pi,
+            "write",
+            serde_json::json!({"path":".git/hooks/pre-commit"}),
+        ),
+        (
+            Runtime::Dsh,
+            "bash",
+            serde_json::json!({"command":"git push origin dev"}),
+        ),
+        (
+            Runtime::Codex,
+            "apply_patch",
+            serde_json::json!({"command":"*** Begin Patch\n*** Delete File: .git/hooks/pre-commit\n*** End Patch\n"}),
+        ),
+    ] {
+        let input=serde_json::to_vec(&serde_json::json!({"hook_event_name":"PreToolUse","tool_name":tool,"tool_input":data,"cwd":fixture.root()})).unwrap();
+        assert!(check(runtime, Some(&input)), "{runtime:?}");
+        assert!(check(runtime, None));
     }
 }

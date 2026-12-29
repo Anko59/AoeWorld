@@ -44,7 +44,7 @@ those categories and do not imply finer water evidence.
 Detailed water preparation also samples every WorldCover 2021 tile intersecting
 the conservative request bounds, plus global HydroLAKES. HydroRIVERS comes from every pinned
 regional release whose extent intersects the footprint, as described in
-[rivers](rivers.md). Those extents set coverage; every explicit hydrology path rejects an uncovered projected
+[rivers](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/geodata/rivers.md). Those extents set coverage; every explicit hydrology path rejects an uncovered projected
 footprint before cache or input access. Automatic overview instead records that
 the area is outside river coverage and omits hydrology before acquiring overview
 inputs. Sampling reuses the bound preflight decision and checks the opened extent
@@ -90,7 +90,7 @@ topology keeps flow unknown. The source distance orders the flow graph, not
 channel elevation: river surfaces still start from Copernicus DEM values sampled
 onto the hydrology grid, with upstream cells raised as needed to prevent an uphill step along a
 supported edge. These are modeled surfaces, not measured channel levels. Evidence cells conservatively intersect persisted source lines with
-discharge-based widths; see [rivers](rivers.md). The geometry is available for
+discharge-based widths; see [rivers](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/geodata/rivers.md). The geometry is available for
 a separate terrain-composition change; this data stage does not emit fords.
 See the [HydroRIVERS v1 technical
 documentation](https://data.hydrosheds.org/file/technical-documentation/HydroRIVERS_TechDoc_v10.pdf)

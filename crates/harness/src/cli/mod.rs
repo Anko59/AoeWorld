@@ -1,8 +1,6 @@
 mod dispatch;
 
-use crate::{
-    agents, ai_games, assets, e2e, game_map, game_score, jobs, native, perf_scale, review, ship,
-};
+use crate::{agents, ai_games, assets, e2e, game_map, game_score, jobs, native, perf_scale, ship};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
 
@@ -242,8 +240,6 @@ enum Command {
     Agents(agents::Commands),
     #[command(flatten)]
     Ship(ship::Commands),
-    #[command(flatten)]
-    Review(review::Commands),
     ReleaseBuild,
     ReleasePublish,
     ReleaseSourceCheck,

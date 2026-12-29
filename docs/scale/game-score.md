@@ -129,7 +129,7 @@ The window then holds:
 - `cost.counted.per_tick`, every thread;
 - `cost.counted.per_tick_main`, the loop's thread only (Callgrind's thread 1);
 - `cost.counted.phases.*`, by phase of the tick, in a build with line tables
-  ([phases](phases.md));
+  ([phases](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/phases.md));
 - `cost.counted.per_tick_per_unit`, per unit alive at the window's end, so
   that a game that does more is not read as a regression;
 - the total, the ticks counted and the ticks they span, hidden.

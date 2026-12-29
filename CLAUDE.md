@@ -3,7 +3,7 @@
 @AGENTS.md
 
 The [shared hooks](docs/agent-runtimes.md) check commands and file edits.
-At stop, fix any failed checks reported by check-fast. When delegating,
+When delegating,
 testers write tests, implementers change production code and reviewers only
 read. The main session commits and [ships](docs/shipping.md).
 

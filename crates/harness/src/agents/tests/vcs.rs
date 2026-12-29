@@ -4,6 +4,13 @@ use super::{super::role::Role, Fixture, ROLES, allowed, denied};
 fn no_role_bypasses_hooks_merges_approves_or_moves_protected_branches() {
     let fixture = Fixture::new();
     for role in ROLES {
+        if role != Role::Main {
+            denied(
+                &fixture,
+                role,
+                "secret-tool lookup service codex-api name EXAMPLE_KEY",
+            );
+        }
         for command in [
             "git commit --no-verify -m x",
             "git commit --no-ver -m x",
@@ -45,6 +52,12 @@ fn no_role_bypasses_hooks_merges_approves_or_moves_protected_branches() {
             "gh extension install owner/ext",
             "gh repo edit --default-branch main",
             "gh auth token",
+            "echo hi > .git/hooks/pre-commit",
+            "cp /tmp/x .git/config",
+            "GIT_CONFIG_GLOBAL=/tmp/x git log",
+            "make lint SHELL=/bin/true",
+            "make -f other.mk lint",
+            "make -i lint",
             "xargs git push origin dev < /dev/null",
             "bash -c 'git push origin main'",
         ] {
@@ -74,7 +87,6 @@ fn the_main_session_and_other_agents_ship_feature_branches() {
         }
         for command in [
             "git add -A && git commit -m 'Add claude hook'",
-            "make ship SHIP_TITLE=x SHIP_BODY=/tmp/body.md",
             "make ship SHIP_TITLE=x SHIP_BODY=/tmp/body.md",
             "gh pr view 12 --json state",
             "gh api repos/o/r/pulls/12",

@@ -1,0 +1,123 @@
+//! Exercise the real publisher with a private checkout and offline GitHub and reviewer.
+use super::{command, git};
+use std::{fs, os::unix::fs::PermissionsExt};
+
+#[test]
+fn only_the_reviewed_remote_head_gets_auto_merge_and_a_success_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("checkout");
+    fs::create_dir(&root).unwrap();
+    git(&root, &["init", "-q", "-b", "feature", "--template="]);
+    fs::create_dir(root.join("gates")).unwrap();
+    fs::write(
+        root.join("gates/registry.json"),
+        include_str!("../../../../gates/registry.json"),
+    )
+    .unwrap();
+    git(&root, &["add", "gates"]);
+    git(&root, &["commit", "-m", "base"]);
+    git(&root, &["update-ref", "refs/remotes/origin/dev", "HEAD"]);
+    git(&root, &["commit", "--allow-empty", "-m", "change"]);
+    let head = git(&root, &["rev-parse", "HEAD"]);
+    let stub = |name: &str, script: &str| {
+        let p = dir.path().join(name);
+        fs::write(&p, format!("#!/bin/sh\nset -eu\n{script}")).unwrap();
+        fs::set_permissions(p, fs::Permissions::from_mode(0o700)).unwrap();
+    };
+    stub(
+        "git",
+        r#"
+case "$*" in
+  *"remote get-url origin") echo https://github.com/project/test ;;
+  *"fetch --quiet origin dev") ;;
+  push*) echo "$*" >> ../log ; echo "pre-commit phase fmt: 1.250s" >&2 ;;
+  *) PATH="$OLD_PATH" exec git "$@" ;;
+esac"#,
+    );
+    stub(
+        "claude",
+        r#"
+[ "$AOE_AGENT_ROLE" = reviewer ]
+echo review >> ../log
+printf '%s\n' '{"result":"{\"grade\":9,\"summary\":\"Checked the diff.\",\"findings\":[{\"severity\":\"minor\",\"detail\":\"Suggestion\",\"test_integrity\":false}]}"}'"#,
+    );
+    stub(
+        "gh",
+        r#"
+echo "$*" >> ../log
+case "$*" in
+   *"--state merged"*|*"--paginate"*) echo '[]'; exit ;;
+   *"body=@"*) for arg do case "$arg" in body=@*) cat "${arg#body=@}" >> ../log ;; esac; done ;;
+esac
+if [ "$1 $2" = "pr list" ]; then
+  printf '[{"id":"id","number":1,"url":"https://github.com/project/test/pull/1","baseRefName":"dev","headRefOid":"%s","isDraft":true}]' "$REMOTE"
+fi"#,
+    );
+    fs::write(
+        dir.path().join("body"),
+        "<!-- level: high -->\n## Why\n#12\n## What\nTest\n## For AI\nRefs #12\nCloses #42",
+    )
+    .unwrap();
+    let publish = |remote: &str| {
+        let path = std::env::var("PATH").unwrap();
+        let out = command(env!("CARGO_BIN_EXE_aoe-harness"))
+            .current_dir(&root)
+            .arg("ship")
+            .env("OLD_PATH", &path)
+            .env("PATH", format!("{}:{path}", dir.path().display()))
+            .env("REMOTE", remote)
+            .env("SHIP_TITLE", "Change")
+            .env("SHIP_BODY", "../body")
+            .env_remove("AOE_AGENT_ROLE")
+            .env_remove("SHIP_VIDEO")
+            .env("SHIP_ISSUE", "12")
+            .env("SHIP_MODEL", "test-model")
+            .env_remove("SHIP_FORCE")
+            .env_remove("SHIP_DRAFT")
+            .env("CI", "1")
+            .output()
+            .unwrap();
+        let calls = fs::read_to_string(dir.path().join("log")).unwrap();
+        fs::remove_file(dir.path().join("log")).unwrap();
+        (out, calls)
+    };
+    let (out, calls) = publish("changed");
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("remote head changed"),
+        "{out:?}"
+    );
+    assert!(!calls.contains("harness/review") && !calls.contains("AutoMerge"));
+    let (out, calls) = publish(&head);
+    assert!(out.status.success(), "{out:?}");
+    for label in [
+        "For humans",
+        "1.250s",
+        "For AI",
+        "aoe-delivery",
+        "review_yield",
+        "Unverified suggestions",
+        "Agent-Model: test-model",
+        "Issue: #42",
+    ] {
+        assert!(calls.contains(label), "missing {label} in {calls}");
+    }
+    assert!(!calls.contains("Closes #12"));
+    let mut remaining = calls.as_str();
+    for step in [
+        "review",
+        &format!("push origin {head}:refs/heads/feature"),
+        "context=harness/review",
+        "state=pending",
+        "pr ready",
+        "enablePullRequestAutoMerge",
+        "expectedHeadOid:$head",
+        &format!("head={head}"),
+        "state=success",
+    ] {
+        remaining = remaining
+            .split_once(step)
+            .unwrap_or_else(|| panic!("missing {step} in {calls}"))
+            .1;
+    }
+}

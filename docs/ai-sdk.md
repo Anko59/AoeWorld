@@ -19,7 +19,7 @@ destinations per unit. Stop and accepted replacement orders clear it.
 remaining in the player's population.
 Python uses `client.garrison(unit, building)` and
 `client.ungarrison(building, unit=None)`; `Building.garrison` contains
-`(id, kind, hp, max_hp)` tuples. The server enforces [shelter rules](garrison.md)
+`(id, kind, hp, max_hp)` tuples. The server enforces [shelter rules](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/garrison.md)
 and ownership through the ordinary command queue.
 `Client.formation_move(units, x, y, Formation.LINE, queued=False,
 attack_move=False)` sends one military group command. `Formation` also offers
@@ -97,7 +97,7 @@ else. Every slot has a 192-bit token (48 hex digits) created with the match.
 * A controller's commands apply to its player only: an order naming another
   player's unit is answered `RejectedNotOwner`. Snapshots, tick deltas, the
   fog state, wildlife, projectiles and resource amounts are computed per
-  slot ([fog of war](fog-of-war.md)); another player's economy never appears.
+  slot ([fog of war](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/fog-of-war.md)); another player's economy never appears.
   Enemy buildings remain in memory. Rust seats refresh fog early when one leaves sight.
 * AI slots get 100 orders per second with a burst of 200 (humans get 10 and 20),
   a half-second heartbeat instead of idle `Tick` messages and normally at most
@@ -119,7 +119,7 @@ Optional `"start_units": {"villagers": n, "militia": m}` adds units beside
 standard kits for tests and [scale proofs](scale/match.md). The sum must be at
 most 65,532 per seat to bound startup allocation; it never limits later
 training. The response reports `seeded_units`. Population has no gameplay cap.
-[Capacities](scale/capacity.md) documents independent storage and view bounds.
+[Capacities](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/capacity.md) documents independent storage and view bounds.
 
 `GET /match/stats?since=n` (same secret) returns the per-tick records of the
 server (`[tick, total_us, sim_us, late_us, orders, units, missed, planning_us]`)
@@ -181,7 +181,7 @@ The arena and headless game score step Rust seats explicitly for repeatable comp
 See [code candidates](../crates/harness/src/ai_games/registry.rs) for registration and JSONL hashes. Keep seats.json outside the map package directory.
 Add `--source-package <hash>.json` with `--cut river20 --seats 20` or `--cut ffa50 --seats 50` on the 10k world, or `--cut x,y,width,height --seats 10` on any prepared package. Cuts require the saved source province atlas. They clip
 it to the selected rectangle and never regenerate the source atlas. JSONL includes the source hash, half-open tile rectangle and river tile count. Saves and stages: [starts](ai-games-starts.md).
-See [decision cost](scale/ai-cost.md) for saved inputs, Callgrind and the seat query limit.
+See [decision cost](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/ai-cost.md) for saved inputs, Callgrind and the seat query limit.
 
 Rust seats check visible threats around their Town Centers on every decision
 and check other occupied sites on a short cadence. A single scout draws a
@@ -342,74 +342,6 @@ and the three cancels). `run_bot(&client, &mut bot, RunLimits)` runs a `Bot`
 (`decide(&Decision, &mut Vec<Order>)`) at the decision rate. `start_match` calls
 `POST /match`. `World` mirrors the Python queries; `rules` holds the cost tables.
 
-## The example AI (`ai/`)
-
-`aoe_ai.Brain` is the player; `Host` runs many in one process. Each decision it
-builds one `Context` (the snapshot, a spending budget, order helpers) and runs
-the managers in priority order, sharing one `Blackboard` (orders in flight and
-their verdicts, refused nodes and sites, planned buildings, scouting progress,
-attack state, counters):
-
-| Module | Job |
-| --- | --- |
-| `play/buildorder.py` | the plan: stage (Dark, advance, Feudal), when to Loom and click Feudal Age, which buildings come next |
-| `play/research.py` | advances ages, then schedules affordable research from the SDK technology tree |
-| `play/economy.py` | villagers without pause, shares of food, wood, gold and stone, sheep then berries then deer and boar, farms when the land runs dry |
-| `play/constructor.py` | Lumber Camp and Mill, camps beside far resources, Barracks, Archery Range, Blacksmith |
-| `play/military.py` | trains a mixed army, reinforced by counters and siege, and rallies it |
-| `play/scouting.py` | surveys home, then scouts across the map and recovers stalled scouts |
-| `play/combat/` | recalls soldiers, reassigns stalled groups, engages nearby enemies, and counterattacks the raider’s known base |
-
-The build order: villagers from the first second, a Lumber Camp and a Mill at 8 villagers (they also satisfy the age's two-kinds
-rule), Loom at 10, and at 21 villagers with those standing it stops training
-villagers, saves 500 food and researches Feudal Age. While the age researches
-it raises the Barracks; in Feudal Age the Archery Range, the Blacksmith, Double-Bit
-Axe, Horse Collar (once farming), Wheelbarrow, Gold Mining and the Blacksmith
-upgrades, and an army from every Barracks and Range. No unit is trained in the
-Dark Age: its food belongs to villagers and the age.
-At the Feudal villager target, farms and reseeds save Barracks and house wood;
-paid foundations release it. Barracks builders precede idle jobs during age-up.
-Failed hunters use berries, paid farms or wood. One rotating woodcutter at its forest
-can fund a nearby camp without route queries, after the age-up Barracks is paid.
-From the start of Feudal, the next unpaid Castle prerequisite keeps its wood
-budget ahead of extra farms, reseeds and army spending. Paid foundations and
-pending build orders do not reserve that cost twice. Existing soldiers rally
-before idle workers use the decision's bounded route-query budget.
-At the configured 28-villager Castle threshold, enough gold shifts allocation toward food;
-empty-handed miners are redirected one per decision, preserving loaded returns. When only gold is
-missing for the age, up to two of the nearest farmers or woodcutters mine, even under a Steward.
-Live resource jobs also rebalance one empty-handed worker per decision toward the target shares.
-Rally orders and resource changes can otherwise keep all workers busy while wood is short.
-Villager queues drain and optional upgrades wait during this preparation;
-military production is funded before extra farms until the configured Feudal
-army minimum is met, then the age receives the food reserve. At 34 workers it
-raises a University and Siege Workshop. With 40 workers and 24 soldiers it saves
-for Imperial Age. Research favours upgrades to fielded lines and new unit unlocks.
-It lets one busy producer drain for funded research and keeps other queues working.
-Training counts living and queued units by line, favours counters to visible armies
-and boosts siege that can damage known targets. A threatened Dock draws from the
-same rules, with a separate fleet cap.
-
-Robustness: every order is remembered until its verdict arrives; a refused
-node, animal or site is never tried again, a refused unit kind is substituted
-until the age changes, a villager that falls idle right after an order waits
-four seconds, and a hunted animal nobody finishes is dropped. Everything is
-read from the fog-filtered world: nothing is assumed about enemy positions
-beyond "villages are spread evenly over the map".
-Workers carrying resources without a gather job are reassigned. The AI links
-automatic farmers to plots by pose and tile, leaves them at work, and cools down
-refused farm orders. Nearby soldiers or scouts protect workers from wolves and
-attacking boars. Workers fight together if no defender is nearby.
-
-Castle Age AIs can fund their first Market while keeping wood for a Lumber Camp.
-Markets buy stone for expansion, and shortages send more workers to known ore.
-
-Idle and marching soldiers engage nearby visible enemies. Stalled marches stop
-after the configured interval and get a fresh route on a later decision. Refused
-attacks cool down for that soldier and target while alternatives are tried. A
-fogged building remains a target until its destruction is observed.
-Tunables are in `config.py`. `python -m aoe_ai --help` lists the launcher modes.
-
 ### The standard start
 
 A standard village has a Town Center, a seated King, three villagers and
@@ -488,4 +420,4 @@ writes a JSON report with per-bot drop and rejoin counters (the scale harness us
 
 ## Scale: one human and 99 AIs
 
-See [session scaling](scale/sdk-sessions.md) (sockets, 99 seats) and [AI runtime](ai-league.md#where-ais-run) (where AIs run: in the server, over the socket, or in the tournament's sandbox).
+See [session scaling](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/sdk-sessions.md) (sockets, 99 seats) and [AI runtime](ai-league.md#where-ais-run) (where AIs run: in the server, over the socket, or in the tournament's sandbox).
