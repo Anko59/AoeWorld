@@ -15,7 +15,7 @@ macro_rules! portable {
             $(if Pose::$animal as usize >= NAMED_SLOTS {
                 let action=action_code!($action);
                 clips[Pose::$animal as usize-NAMED_SLOTS]=ActorSource::animal(
-                    1_000_000 + $id * 10 + action,
+                    216_000 + $id * 6 + action,
                     native::Graphic {
                         stem:concat!("fixture_",stringify!($id),"_",stringify!($action)),
                         cells:64,seconds:0.1,replay_delay:0.0,angles:16,stride:4
