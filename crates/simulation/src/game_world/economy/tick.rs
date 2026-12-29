@@ -138,7 +138,7 @@ impl GameWorld {
             self.start_production_head(building);
         }
         probe(TickPhase::ResearchTraining);
-        self.advance_managers(&mut changed);
+        self.with_manager_funds(|w| w.advance_managers(&mut changed));
         probe(TickPhase::StewardEconomy);
         self.remember_visible_buildings();
         probe(TickPhase::BuildingMemory);
@@ -164,11 +164,12 @@ impl GameWorld {
         let span = self.steward_span("send_builders");
         self.dispatch_construction(changed);
         drop(span);
-        let span = self.steward_span("generals_act");
-        self.with_order_issuer(General, |w| w.apply_army_turns(changed, army_turns));
-        drop(span);
+        // Repairs have run. Give farms and houses first claim before reinforcements.
         let span = self.steward_span("stewards");
         self.with_order_issuer(Steward, |w| w.advance_stewards(changed));
+        drop(span);
+        let span = self.steward_span("generals_act");
+        self.with_order_issuer(General, |w| w.apply_army_turns(changed, army_turns));
         drop(span);
         let _span = self.steward_span("other_offices");
         self.with_order_issuer(Steward, |w| w.advance_main_roads(changed));

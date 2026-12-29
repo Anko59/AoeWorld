@@ -93,7 +93,7 @@ impl GameWorld {
         work: &mut StewardWork,
     ) -> bool {
         let kind = BuildingKind::FishTrap;
-        if !s.complete || !self.steward_has_wood(s.player, kind, budget) {
+        if !s.complete || !self.steward_can_fund(s.player, kind, budget) {
             return false;
         }
         let Some((dock, water)) = self.steward_trap_dock(boat, s) else {
@@ -162,13 +162,15 @@ impl GameWorld {
         }
         self.with_order_issuer(crate::OrderIssuer::Steward, |world| {
             world.record_order_decisions(1);
-            let _ = world.issue_build(
-                player,
-                &[worker],
-                BuildingKind::FishTrap,
-                footprint.min,
-                false,
-            );
+            let _ = world.with_manager_funds(|w| {
+                w.issue_build(
+                    player,
+                    &[worker],
+                    BuildingKind::FishTrap,
+                    footprint.min,
+                    false,
+                )
+            });
         });
     }
 }

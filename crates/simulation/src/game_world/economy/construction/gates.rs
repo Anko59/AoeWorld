@@ -301,6 +301,7 @@ impl GameWorld {
             self.validate_builders_reach(player, &builders, footprint)?;
         }
         let plans = self.plans_under(player, footprint);
+        self.check_foundation_funds(player, kind, origin, cost)?;
         let id = self.insert_building(player, kind, footprint, false)?;
         self.charge(player, cost);
         self.step_builders_aside(&builders, id);

@@ -41,9 +41,6 @@ impl GameWorld {
                 }
                 return;
             }
-            let Some(player) = self.player_economy(s.player) else {
-                return;
-            };
             if !s.home.navy.fish.is_empty()
                 && s.home.settings.training
                 && self
@@ -52,7 +49,8 @@ impl GameWorld {
                 // Boats that cannot fish are no food supply: never add more.
                 && !s.boats.iter().any(|b| self.steward_boat_unproductive(b.id))
                 && dock.production_queue.is_empty()
-                && player.stockpile.wood >= 75
+                && let Some(training) = self.player_unit_training(s.player, UnitKind::FishingShip)
+                && self.check_manager_funds(s.player,training.cost.into()).is_ok()
                 && budget.order(
                     work,
                     Errand::Other,
@@ -74,7 +72,7 @@ impl GameWorld {
         let Some(worker) = self.steward_dock_builder(s, None) else {
             return;
         };
-        if !self.steward_has_wood(s.player, BuildingKind::Dock, budget) {
+        if !self.steward_can_fund(s.player, BuildingKind::Dock, budget) {
             return;
         }
         // A known fish-to-TownCenter ray supplies a bounded shore anchor; ordinary

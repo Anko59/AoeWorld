@@ -225,7 +225,7 @@ pub enum ClientMessage {
         command: GeneralCommand,
     },
     /// Set one owned Steward's resource-mix weights (food, wood, gold, stone),
-    /// villager cap and training switch. Refused values change nothing.
+    /// villager cap and training switch.
     StewardSettingsOrder {
         sequence: u64,
         steward_id: EntityId,
@@ -427,8 +427,7 @@ pub enum ClientMessage {
         sequence: u64,
         order: u32,
     },
-    /// Villagers bring their loads to one drop-off building; those whose load it does not take
-    /// walk beside it.
+    /// Villagers drop off what the building takes. Others walk beside it.
     DropOffSelectionOrder {
         sequence: u64,
         #[serde(deserialize_with = "bounded_members")]
@@ -439,6 +438,10 @@ pub enum ClientMessage {
         sequence: u64,
         player: PlayerId,
         action: DealAction,
+    },
+    ManagerReserveOrder {
+        sequence: u64,
+        share: Option<u8>,
     },
 }
 

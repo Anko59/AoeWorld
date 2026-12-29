@@ -1,5 +1,4 @@
-//! One place where a client's gameplay request enters the match: the socket
-//! reader and an in-process seat both dispatch through it.
+//! Socket and in-process players share this entry point for gameplay orders.
 use crate::gameplay::GameplayService;
 use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 
@@ -281,6 +280,15 @@ impl GameplayService {
             } => {
                 service
                     .queue_set_rally(session_id, sequence, building_id, target)
+                    .await
+            }
+            GameplayClientMessage::ManagerReserveOrder { sequence, share } => {
+                service
+                    .queue_command(
+                        session_id,
+                        sequence,
+                        super::PendingAction::ManagerReserve(share),
+                    )
                     .await
             }
             GameplayClientMessage::VassalSettingsOrder {

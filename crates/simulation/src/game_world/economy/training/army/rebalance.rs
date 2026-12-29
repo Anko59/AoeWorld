@@ -77,6 +77,11 @@ impl GameWorld {
                 let purchases = self.economy.warship_purchases;
                 let moved = self.enqueue_army(order, offers, at, other);
                 self.economy.warship_purchases = purchases;
+                if moved.is_ok()
+                    && let Some(state) = self.economy.players.get_mut(&order.player)
+                {
+                    state.transferred_payment(&balance);
+                }
                 if moved.is_err() && arrival != u64::MAX {
                     // A change in price, food or office eligibility can
                     // refuse the transfer. Restore the exact waiter in place.

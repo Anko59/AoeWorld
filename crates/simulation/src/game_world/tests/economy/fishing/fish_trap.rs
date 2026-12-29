@@ -61,3 +61,21 @@ fn a_fishing_ship_harvests_a_trap_to_the_dock_and_the_spent_trap_collapses() {
         30
     );
 }
+
+#[test]
+fn reserve_covers_steward_trap_renewal_during_delivery() {
+    let (mut w, ship) = GameWorld::steward_spent_fishery_demo(aoe_core::Seed(7)).unwrap();
+    let player = w.unit(ship).unwrap().player;
+    let traps = |w: &GameWorld| {
+        w.player_buildings_of(player, BuildingKind::FishTrap)
+            .count()
+    };
+    assert_eq!(traps(&w), 1);
+    w.issue_manager_reserve(player, None).unwrap();
+    advance(&mut w, 120);
+    assert_eq!(traps(&w), 0);
+    assert!(w.player_economy(player).unwrap().reserve_refusals() > 0);
+    w.issue_manager_reserve(player, Some(0)).unwrap();
+    advance(&mut w, 120);
+    assert!(traps(&w) > 0);
+}

@@ -436,7 +436,7 @@ test("the last realm that stands hears the victory", async ({ page }) => {
         news: number[],
         lost: Set<number>,
         realms: number[],
-        viewer: number,
+        viewer: number | undefined,
       ): string | undefined;
     };
     const realms = [0, 1, 2];
@@ -446,6 +446,7 @@ test("the last realm that stands hears the victory", async ({ page }) => {
       tidings([0], new Set([0, 1]), realms, 0),
       tidings([2], new Set([0, 2]), realms, 0),
       tidings([], new Set([1, 2]), realms, 0) ?? null,
+      tidings([2], new Set([1, 2]), realms, undefined),
     ];
   }, "/interface/diplomacy/scoreboard.js");
   expect(actual).toEqual([
@@ -454,5 +455,6 @@ test("the last realm that stands hears the victory", async ({ page }) => {
     "defeat",
     "player-out",
     null,
+    "player-out",
   ]);
 });

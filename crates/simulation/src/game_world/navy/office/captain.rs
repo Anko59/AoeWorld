@@ -315,11 +315,25 @@ impl GameWorld {
             changed.push(ship.id);
         }
         let period = u64::from(self.config.tick_hz);
-        if self.tick.0 % period == u64::from(ship.id.0) % period
-            && let Some(economy) = self.economy.players.get_mut(&ship.player)
+        if self.tick.0 % period != u64::from(ship.id.0) % period {
+            return true;
+        }
+        let defending = self.office_danger_at(ship.player, harbor);
+        if let Some(economy) = self.economy.players.get_mut(&ship.player)
             && economy.stockpile.wood > 0
+            && (defending
+                || economy
+                    .check_reserve(
+                        crate::Stockpile {
+                            wood: 1,
+                            ..Default::default()
+                        },
+                        self.tick.0,
+                        period,
+                    )
+                    .is_ok())
         {
-            economy.stockpile.wood -= 1;
+            economy.debit_stock().wood -= 1;
             self.units[self.lookup[&ship.id]].state.hp = ship.hp.saturating_add(5).min(ship.max_hp);
             changed.push(ship.id);
         }

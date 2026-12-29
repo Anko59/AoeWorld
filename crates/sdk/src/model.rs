@@ -145,6 +145,9 @@ pub struct Economy {
 }
 
 impl Economy {
+    pub fn manager_reserve(&self) -> aoe_protocol::ManagerReserve {
+        self.state.reserve
+    }
     pub fn stockpile(&self) -> Stockpile {
         self.state.stockpile
     }

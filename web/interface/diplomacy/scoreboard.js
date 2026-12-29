@@ -1,3 +1,4 @@
+import { watching } from '/interface/spectate/request.js';
 import { cue } from '../sound/mixer.js';
 import { actorColour } from '/minimap.js';
 import { playerLabel as renderPlayerLabel } from './civilisations.js';
@@ -12,11 +13,12 @@ export function playerLabel(tag, name, player, colour) {
   return label;
 }
 
-/** What the fall of `news` means to the viewer, who wins when nobody else is left. */
+/** What the fall of `news` means to the viewer, who wins when nobody else is left. A watcher has none. */
 export function tidings(news, lost, realms, viewer) {
   if (!news.length) return;
   if (news.includes(viewer)) return 'defeat';
-  return !lost.has(viewer) && realms.every(id => id === viewer || lost.has(id)) ? 'victory' : 'player-out';
+  const plays = realms.includes(viewer) && !lost.has(viewer);
+  return plays && realms.every(id => id === viewer || lost.has(id)) ? 'victory' : 'player-out';
 }
 
 export function scoreboard() {
@@ -44,9 +46,11 @@ export function scoreboard() {
     }
     line.append(heading);
     const stance = line.insertCell();
-    stance.dataset.stance = player.stance;
-    stance.textContent = surrendered ? 'Defeated' : player.id === viewer ? 'You' : stances[player.stance];
-    if (!surrendered && player.id !== viewer && toward !== player.stance) {
+    // A watcher has no stance toward anybody.
+    const watched = watching();
+    if (!watched) stance.dataset.stance = player.stance;
+    stance.textContent = surrendered ? 'Defeated' : watched ? '—' : player.id === viewer ? 'You' : stances[player.stance];
+    if (!watched && !surrendered && player.id !== viewer && toward !== player.stance) {
       const incoming = document.createElement('small');
       incoming.textContent = `Toward you: ${stances[toward]}`;
       stance.append(incoming);
@@ -83,7 +87,7 @@ export function scoreboard() {
       if (points[i + 3]) lost.add(points[i]);
     }
     const news = known ? [...lost].filter(id => !known.has(id)) : [];
-    const cry = tidings(news, lost, realms, viewer);
+    const cry = tidings(news, lost, realms, watching() ? undefined : viewer);
     if (cry) cue('Alerts', [cry], 3000);
   }
 

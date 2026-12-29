@@ -268,3 +268,21 @@ fn a_free_place_goes_to_an_unplaced_villager_before_one_is_trained() {
     assert_eq!(w.economy.stewards.transfers.to(a).next(), Some(worker));
     assert!(!w.steward_place_wanted(PlayerId(0), a));
 }
+
+#[test]
+fn reserve_stops_and_releases_a_working_steward_without_reissuing_his_orders() {
+    let (mut w, _, steward) = active();
+    let p = PlayerId(0);
+    w.issue_manager_reserve(p, Some(100)).unwrap();
+    super::manager::training_on(&mut w, steward);
+    for _ in 0..3 {
+        pass(&mut w);
+    }
+    assert_eq!(villager_orders(&w), 0);
+    assert!(w.player_economy(p).unwrap().reserve_refusals() > 0);
+    w.issue_manager_reserve(p, Some(0)).unwrap();
+    for _ in 0..3 {
+        pass(&mut w);
+    }
+    assert!(villager_orders(&w) > 0);
+}
