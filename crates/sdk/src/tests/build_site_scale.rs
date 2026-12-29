@@ -185,3 +185,89 @@ fn the_searches_of_one_turn_go_on_from_one_walk() {
     assert_eq!(reuses, 37);
     assert!(walked <= (SIDE * SIDE) as usize, "{walked} tiles walked");
 }
+
+/// Villagers move, a walled-off corner is explored bit by bit and houses rise
+/// in it, over 200 decisions. One house rises beside a villager.
+#[test]
+fn a_live_game_walks_the_ground_again_only_when_walked_land_changes() {
+    let wall = |x: i32, y: i32| {
+        ((168..171).contains(&x) && y >= 168) || ((168..171).contains(&y) && x >= 168)
+    };
+    let corner = |x: i32, y: i32, shown: i32| x >= 176 + shown && y >= 176;
+    let mut world = map(
+        move |x, y| (!wall(x, y), wall(x, y)),
+        move |x, y| !corner(x, y, 0),
+    );
+    let villager = |id: i32, step: i32| {
+        let mut worker = unit(100 + id as u32, ME, UnitKind::Villager);
+        let tile = TileCoord::new(8 + 10 * (id % 15) + step, 8 + 12 * (id / 15));
+        worker.position = WorldPosition::from_tile_center(tile).unwrap();
+        worker
+    };
+    let house = |id: u32, x: i32, y: i32| {
+        let mut house = building(id, ME, ConstructionState::Complete);
+        house.footprint = TileRect::from_xywh(x, y, 2, 2);
+        house
+    };
+    let (mut rebuilds, mut most) = (0, 0);
+    for decision in 1..=200 {
+        tick(&mut world, decision, |d| {
+            d.units
+                .extend((0..150).map(|id| villager(id, decision as i32 % 2)));
+            if decision % 10 == 0 {
+                let n = decision as i32 / 10 - 1;
+                let (x, y) = (172 + 4 * (n % 4), 172 + 4 * (n / 4));
+                d.buildings.push(house(300 + n as u32, x, y));
+            }
+            if decision == 105 {
+                d.buildings.push(house(400, 10, 8));
+            }
+        });
+        if decision % 10 == 5 {
+            let shown = decision as i32 / 10;
+            world.apply(M::FogState(FogState {
+                revision: 1,
+                tick: Tick(decision),
+                region: TileRect::from_xywh(0, 0, SIDE, SIDE),
+                disabled: false,
+                tiles: (0..SIDE * SIDE)
+                    .map(|i| u8::from(!corner(i % SIDE, i / SIDE, shown)) * 2)
+                    .collect(),
+                overview: Vec::new(),
+            }));
+        }
+        let near = TileCoord::new(40, 40);
+        let site = world.find_build_site(BuildingKind::House, near, 10, 1, &[]);
+        assert!(site.is_some(), "decision {decision}");
+        let (tiles, reuses) = world.walked();
+        if reuses == 0 {
+            rebuilds += 1;
+            most = most.max(tiles);
+        }
+    }
+    // The first decision, and the house beside a villager.
+    assert_eq!(rebuilds, 2, "most tiles in one walk: {most}");
+    assert!(most <= 16_384, "{most} tiles in one walk");
+}
+
+#[test]
+fn newly_revealed_water_changes_the_answer() {
+    let beyond = TileCoord::new(96, 96);
+    let ring =
+        move |x: i32, y: i32| (10..14).contains(&(x - beyond.x).abs().max((y - beyond.y).abs()));
+    let mut world = map(
+        move |x, y| (!ring(x, y), ring(x, y)),
+        move |x, y| !ring(x, y),
+    );
+    let search = |world: &World| world.find_build_site(BuildingKind::House, beyond, 0, 0, &[]);
+    assert_eq!(search(&world), Some(beyond));
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(2),
+        region: TileRect::from_xywh(0, 0, SIDE, SIDE),
+        disabled: false,
+        tiles: vec![2; (SIDE * SIDE) as usize],
+        overview: Vec::new(),
+    }));
+    assert_eq!(search(&world), None);
+}

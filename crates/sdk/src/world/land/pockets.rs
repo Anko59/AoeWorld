@@ -7,7 +7,7 @@ use super::{KnownLand, TileHasher};
 use crate::{BuildingKind, UnitKind, World};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::RegionGround;
-use aoe_protocol::ConstructionState;
+use aoe_protocol::{ConstructionState, GameplayBuildingState};
 use std::{
     cmp::Reverse,
     collections::{BTreeSet, BinaryHeap, HashMap, HashSet},
@@ -58,19 +58,8 @@ impl<'a> Footing<'a> {
     fn new(world: &'a World) -> Self {
         let mut taken = ByTile::default();
         for building in world.buildings.values() {
-            // A gate opens for somebody: it never shuts a place for good.
-            if building.kind.is_gate() {
-                continue;
-            }
-            let complete = building.construction == ConstructionState::Complete;
-            let native = crate::rules::native_building(building.kind);
-            let Some(rect) = native.collision_rect(building.footprint, complete) else {
-                continue;
-            };
-            for y in rect.min.y..rect.max.y {
-                for x in rect.min.x..rect.max.x {
-                    taken.insert(TileCoord::new(x, y), Some(building.id));
-                }
+            for tile in blocks(building).into_iter().flat_map(tiles_of) {
+                taken.insert(tile, Some(building.id));
             }
         }
         Self {
@@ -232,14 +221,68 @@ pub(crate) struct Builders<'a> {
     tiles: ByTile<bool>,
 }
 
-/// What the searches of one turn share. Every change of ground or obstacles
-/// drops it with the remembered miss.
+/// The walked ground, which holds until something changes on land it reached,
+/// and what the searches of one turn read on it.
 #[derive(Debug)]
 pub(crate) struct Turn {
-    tick: u64,
+    /// The tick `villagers` and `tiles` were read at; `None` to read again.
+    tick: Option<u64>,
     walked: Walked,
     villagers: Villagers,
     tiles: ByTile<bool>,
+}
+
+/// The tiles a building blocks before and after a change of it.
+pub(crate) type Change = (Option<TileRect>, Option<TileRect>);
+
+/// The tiles `building` shuts, if any.
+pub(crate) fn blocks(building: &GameplayBuildingState) -> Option<TileRect> {
+    // A gate opens for somebody: it never shuts a place for good.
+    if building.kind.is_gate() {
+        return None;
+    }
+    let complete = building.construction == ConstructionState::Complete;
+    crate::rules::native_building(building.kind).collision_rect(building.footprint, complete)
+}
+
+fn tiles_of(rect: TileRect) -> impl Iterator<Item = TileCoord> {
+    (rect.min.y..rect.max.y)
+        .flat_map(move |y| (rect.min.x..rect.max.x).map(move |x| TileCoord::new(x, y)))
+}
+
+impl Turn {
+    /// Whether no tile of `areas`, or beside them, has been walked. The
+    /// resources of the chunks they cover are read again when next needed.
+    pub(crate) fn keeps(&mut self, areas: &[TileRect]) -> bool {
+        let walked = &mut self.walked;
+        let touched = areas.iter().any(|area| {
+            let beside = TileRect::new(
+                TileCoord::new(area.min.x - 1, area.min.y - 1),
+                TileCoord::new(area.max.x + 1, area.max.y + 1),
+            );
+            tiles_of(beside).any(|tile| walked.seen.contains_key(&tile))
+        });
+        walked.chunks.retain(|&(x, y)| {
+            !areas.iter().any(|area| {
+                area.min.x < (x + 1) * CHUNK
+                    && area.max.x > x * CHUNK
+                    && area.min.y < (y + 1) * CHUNK
+                    && area.max.y > y * CHUNK
+            })
+        });
+        self.tick = None;
+        !touched
+    }
+
+    /// Move a building's tiles in the kept walk.
+    pub(crate) fn block(&mut self, id: EntityId, old: Option<TileRect>, new: Option<TileRect>) {
+        for tile in old.into_iter().flat_map(tiles_of) {
+            self.walked.taken.remove(&tile);
+        }
+        for tile in new.into_iter().flat_map(tiles_of) {
+            self.walked.taken.insert(tile, Some(id));
+        }
+    }
 }
 
 impl Drop for Builders<'_> {
@@ -247,7 +290,7 @@ impl Drop for Builders<'_> {
         let world = self.footing.world;
         if let Ok(mut turn) = world.site_search.turn.try_lock() {
             *turn = Some(Turn {
-                tick: world.tick,
+                tick: Some(world.tick),
                 walked: std::mem::take(&mut self.footing.memo),
                 villagers: std::mem::take(&mut self.villagers),
                 tiles: std::mem::take(&mut self.tiles),
@@ -306,24 +349,31 @@ impl World {
             .try_lock()
             .ok()
             .and_then(|mut turn| turn.take());
-        if let Some(turn) = kept.filter(|turn| turn.tick == self.tick) {
-            #[cfg(test)]
-            let turn = {
-                let mut turn = turn;
-                turn.walked.reuses += 1;
-                turn
-            };
-            return Some(Builders {
-                footing: Footing {
-                    world: self,
-                    memo: turn.walked,
-                },
-                villagers: turn.villagers,
-                tiles: turn.tiles,
-            });
-        }
-        let mut footing = Footing::new(self);
+        #[cfg(test)]
+        let kept = kept.map(|mut turn| {
+            turn.walked.reuses += 1;
+            turn
+        });
+        let mut footing = match kept {
+            Some(turn) if turn.tick == Some(self.tick) => {
+                return Some(Builders {
+                    footing: Footing {
+                        world: self,
+                        memo: turn.walked,
+                    },
+                    villagers: turn.villagers,
+                    tiles: turn.tiles,
+                });
+            }
+            Some(turn) => Footing {
+                world: self,
+                memo: turn.walked,
+            },
+            None => Footing::new(self),
+        };
         let mut villagers = Villagers::default();
+        // Villagers on one walked ground are asked about once.
+        let mut met = BTreeSet::new();
         for unit in self.own_units(Some(UnitKind::Villager)) {
             let tile = unit.tile();
             if !self.land_known(tile) || footing.standing(tile).is_some() {
@@ -332,10 +382,11 @@ impl World {
             let ground = footing.ground(tile);
             if let Some(tiles) = &footing.memo.grounds[ground] {
                 villagers.closed.insert((tiles[0].y, tiles[0].x));
-            } else if !villagers
-                .open
-                .iter()
-                .any(|&from| self.land_may_reach(from, tile))
+            } else if met.insert(ground)
+                && !villagers
+                    .open
+                    .iter()
+                    .any(|&from| self.land_may_reach(from, tile))
             {
                 villagers.open.push(tile);
             }

@@ -1,8 +1,8 @@
 //! The build-site search: the nearest free footprint around a tile.
 use crate::catalog::Ground;
 use crate::model::BuildingKind;
-use crate::world::{Turn, Villagers, World};
-use aoe_core::{TileCoord, TileRect};
+use crate::world::{Change, Turn, Villagers, World};
+use aoe_core::{EntityId, TileCoord, TileRect};
 use std::sync::Mutex;
 
 /// One unsuccessful search without exclusions. A narrower search with
@@ -35,6 +35,34 @@ impl Clone for SiteSearch {
 impl SiteSearch {
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
+    }
+
+    /// Something besides the ground changed: the villagers' walk still holds.
+    pub(crate) fn forget_miss(&mut self) {
+        if let Ok(last) = self.last.get_mut() {
+            *last = None;
+        }
+    }
+
+    /// The ground or an obstacle changed in `areas`. The walk holds unless
+    /// one of them touches land it has reached.
+    pub(crate) fn ground_changed(&mut self, areas: &[TileRect]) {
+        self.forget_miss();
+        if let Ok(turn) = self.turn.get_mut()
+            && turn.as_mut().is_some_and(|turn| !turn.keeps(areas))
+        {
+            *turn = None;
+        }
+    }
+
+    /// A building now blocks `new` instead of `old`.
+    pub(crate) fn building_changed(&mut self, id: EntityId, change: Change) {
+        let (old, new) = change;
+        let areas: Vec<_> = old.into_iter().chain(new).collect();
+        self.ground_changed(&areas);
+        if let Ok(Some(turn)) = self.turn.get_mut() {
+            turn.block(id, old, new);
+        }
     }
 
     fn remember_miss(&self, query: Search, villagers: Miss) {

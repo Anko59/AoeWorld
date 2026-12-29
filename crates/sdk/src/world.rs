@@ -17,7 +17,7 @@ use std::{
 mod bridges;
 pub(crate) mod buildings;
 mod land;
-pub(crate) use land::{Turn, Villagers};
+pub(crate) use land::{Change, Turn, Villagers};
 mod units;
 
 /// Bound on remembered dying units (an event dedup set, not game state).
@@ -182,7 +182,7 @@ impl World {
                 left,
             } if self.answers(revision) => {
                 // A new revision can hide the previous view's ground relics.
-                self.site_search.clear();
+                self.site_search.forget_miss();
                 self.subscription = revision;
                 self.tick = tick.0;
                 if let Some(view) = &mut self.diplomacy {
@@ -209,7 +209,7 @@ impl World {
                 building_removals,
             } if revision == self.subscription => {
                 if !changed_buildings.is_empty() || !building_removals.is_empty() {
-                    self.site_search.clear();
+                    self.site_search.forget_miss();
                 }
                 let previous_tick = self.tick;
                 self.tick = tick.0;
@@ -224,10 +224,19 @@ impl World {
                     self.apply_player(player, &mut events);
                 }
                 for building in changed_buildings {
+                    let old = self.buildings.get(&building.id).and_then(land::blocks);
+                    let new = land::blocks(&building);
+                    if old != new {
+                        self.site_search.building_changed(building.id, (old, new));
+                    }
                     self.apply_building(building, &mut events);
                 }
                 for id in building_removals {
                     if let Some(old) = self.buildings.remove(&id) {
+                        let was = land::blocks(&old);
+                        if was.is_some() {
+                            self.site_search.building_changed(id, (was, None));
+                        }
                         self.observe_bridge(Some(&old), None);
                         events.push(Event::BuildingDestroyed {
                             id,
@@ -243,7 +252,7 @@ impl World {
             }
             M::Relics(view) if view.revision == self.subscription => {
                 if self.relics().is_some_and(|held| held.ground != view.ground) {
-                    self.site_search.clear();
+                    self.site_search.forget_miss();
                 }
                 self.relics = Some(view);
             }
@@ -262,7 +271,7 @@ impl World {
                 let toggled = self.fog.disabled() != fog.disabled;
                 let changed = Arc::make_mut(&mut self.fog).apply(fog, size);
                 if toggled || !changed.is_empty() {
-                    self.site_search.clear();
+                    self.site_search.forget_miss();
                 }
                 if toggled {
                     self.reset_land_index();
@@ -274,7 +283,7 @@ impl World {
             M::FogDelta(delta) if delta.revision == self.subscription => {
                 if let Some(changed) = Arc::make_mut(&mut self.fog).apply_delta(&delta) {
                     if !changed.is_empty() {
-                        self.site_search.clear();
+                        self.site_search.forget_miss();
                     }
                     self.invalidate_areas(changed.into_values());
                     self.fog_dirty = true;
@@ -383,7 +392,7 @@ impl World {
 
     fn refresh_observed_land(&mut self, key: (i32, i32)) {
         // A node beyond the explored edge can still be in the requested gap.
-        self.site_search.clear();
+        self.site_search.forget_miss();
         if self.fog.disabled() || self.fog.exact_chunk(key).is_some() {
             self.invalidate_land([key]);
         }
