@@ -2,7 +2,7 @@
 use super::super::{Ai, Ask, HuntParty, Turn, around, near};
 use super::build::available;
 use aoe_sdk::{
-    AnimalKind, Building, Economy, EntityId, Order, ResourceKind, Tech, TileCoord, Unit, UnitTask,
+    Building, Economy, EntityId, Order, ResourceKind, Tech, TileCoord, Unit, UnitTask,
     distance_squared,
 };
 use std::collections::BTreeSet;
@@ -69,7 +69,7 @@ impl Ai {
             .animals()
             .into_iter()
             .filter(|a| {
-                a.kind == AnimalKind::Boar
+                a.kind.is_quarry()
                     && a.hp > 0
                     && a.target.is_none()
                     && !self.bad_target(a.id)
@@ -167,8 +167,8 @@ impl Ai {
             .animals()
             .into_iter()
             .filter(|a| {
-                matches!(a.kind, AnimalKind::Boar | AnimalKind::Deer)
-                    && (a.kind != AnimalKind::Boar
+                a.kind.huntable()
+                    && (!a.kind.is_quarry()
                         || a.hp == 0
                         || villagers
                             .iter()
@@ -200,7 +200,7 @@ impl Ai {
             return;
         };
         let at = prey.position.tile_floor();
-        let size = if prey.kind == AnimalKind::Boar && prey.hp > 0 {
+        let size = if prey.kind.is_quarry() && prey.hp > 0 {
             6
         } else {
             4
@@ -216,7 +216,7 @@ impl Ai {
                         UnitTask::Building | UnitTask::Seeding | UnitTask::Farming
                     )
                     && near(v.tile(), home, 24)
-                    && (prey.kind != AnimalKind::Boar || prey.hp == 0 || near(v.tile(), at, 6))
+                    && (!prey.kind.is_quarry() || prey.hp == 0 || near(v.tile(), at, 6))
             })
             .collect();
         if party.len() < size {

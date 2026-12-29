@@ -50,7 +50,7 @@ impl GameWorld {
         }
         let wolves: Vec<_> = self
             .animals()
-            .filter(|a| a.kind == crate::AnimalKind::Wolf)
+            .filter(|a| a.kind.is_predator())
             .map(|a| a.id)
             .collect();
         for id in wolves {

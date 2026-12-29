@@ -4,7 +4,7 @@ use crate::{
     Error,
     pack::{
         self,
-        atlas::{SpriteRef, write_pack_streamed},
+        atlas::{SpriteRef, Storage, write_pack_streamed},
     },
     sld,
 };
@@ -34,8 +34,7 @@ const MAX_SLD: u64 = 64 * 1024 * 1024;
 const GRAPHICS: &str = "resources/_common/drs/graphics";
 const TEXTURES: &str = "resources/_common/terrain/textures/2x";
 /// Folded into the pack hash so a change of the conversion rules makes a new pack.
-const CONVERSION: &str =
-    "de-sld-rgb565-weighted-player-chunked-dat-categories-shared-recipes-deltas-source-over";
+const CONVERSION: &str = "de-sld-rgb565-weighted-player-chunked-dat-categories-shared-recipes-deltas-source-over-species";
 
 /// What one selected source contributed to the pack.
 #[derive(Clone, Debug)]
@@ -224,8 +223,11 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
             input: Input::Particle(sheet),
         });
     }
-    let unique: std::collections::BTreeMap<_, _> =
-        units.into_iter().map(|u| (u.sprite, u)).collect();
+    let groups = unit_catalog::wildlife::groups(&units);
+    let unique: std::collections::BTreeMap<_, _> = units
+        .into_iter()
+        .map(|u| ((groups.get(&u.sprite).copied().unwrap_or(0), u.sprite), u))
+        .collect();
     for (_, unit) in unique {
         let hash = unit_frames::hash(&install, &unit)?;
         hasher.update(hash.as_bytes());
@@ -342,7 +344,12 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
         &actor_refs,
         fires,
         Vec::new(),
-        |_, _| true,
+        |index, _| {
+            Storage::Stream(match &loaded[actor_indices[index]].input {
+                Input::Unit(unit) => groups.get(&unit.sprite).copied().unwrap_or(0),
+                _ => 0,
+            })
+        },
         |sprite, frame| cache.get(actor_indices[sprite])?[0].frame(frame),
     )?;
     let world_refs: Vec<_> = world_indices.iter().map(|&i| refs[i].clone()).collect();
@@ -354,8 +361,11 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
         terrain.terrains,
         |sprite, _| {
             let sprite = world_indices[sprite];
-            (split..icon_start).contains(&sprite)
-                || (sprite < split && matches!(loaded[sprite].building, "projectile" | "building"))
+            Storage::native(
+                (split..icon_start).contains(&sprite)
+                    || (sprite < split
+                        && matches!(loaded[sprite].building, "projectile" | "building")),
+            )
         },
         |sprite, frame| {
             let sprite = world_indices[sprite];

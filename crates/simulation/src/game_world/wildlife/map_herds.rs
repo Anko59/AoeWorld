@@ -1,5 +1,5 @@
 //! Living prey and birth deadlines for recreation from an immutable map package.
-use super::{AnimalKind, HERD_RECRUIT_ID_START};
+use super::HERD_RECRUIT_ID_START;
 use crate::GameWorld;
 use crate::game_world::snapshot::{AnimalRecord, HerdRecord};
 use aoe_map::ResourceOverlayError;
@@ -51,7 +51,7 @@ impl GameWorld {
             herd.due = herd.due.map(|due| due.saturating_sub(self.tick.0));
         }
         MapHerdSnapshot {
-            animals: self.animal_records_of(|kind| kind != AnimalKind::Wolf),
+            animals: self.animal_records_of(|kind| !kind.is_predator()),
             herds,
             next_recruit: self.wildlife.next_herd_recruit,
             tick_hz: self.config.tick_hz,
@@ -82,7 +82,7 @@ impl GameWorld {
                 .any(|pair| pair[0].id >= pair[1].id)
             || checkpoint.animals.iter().any(|animal| {
                 animal.id.0 >= end
-                    || animal.kind == AnimalKind::Wolf
+                    || animal.kind.is_predator()
                     || !(1..=animal.kind.rules().hp).contains(&animal.hp)
                     || animal.hp_quarters >= 4
                     || animal.food_remaining > animal.kind.rules().food
@@ -91,9 +91,7 @@ impl GameWorld {
             return Err(invalid);
         }
 
-        for kind in [AnimalKind::Sheep, AnimalKind::Deer, AnimalKind::Boar] {
-            self.remove_animals(kind);
-        }
+        self.remove_animals_matching(|kind| !kind.is_predator());
         let mut ids = BTreeMap::new();
         for record in &checkpoint.animals {
             let id = self.restore_map_animal(record).ok_or(invalid)?;

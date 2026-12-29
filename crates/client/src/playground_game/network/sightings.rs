@@ -102,7 +102,7 @@ pub(super) fn sync_animals(
         "data-wolves",
         &animals
             .iter()
-            .filter(|a| a.kind == aoe_protocol::AnimalKind::Wolf)
+            .filter(|a| a.kind.is_predator())
             .count()
             .to_string(),
     );

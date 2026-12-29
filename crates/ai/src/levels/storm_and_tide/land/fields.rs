@@ -2,8 +2,8 @@
 use super::super::{Ai, Ask, Plot, Turn, around, near};
 use super::{approach, towns_of};
 use aoe_sdk::{
-    Age, AnimalKind, Building, BuildingKind as B, EntityId, Order, ResourceKind as R, Stockpile,
-    TileCoord, Unit, UnitTask, distance_squared,
+    Age, Building, BuildingKind as B, EntityId, Order, ResourceKind as R, Stockpile, TileCoord,
+    Unit, UnitTask, distance_squared,
 };
 use std::collections::BTreeSet;
 
@@ -24,7 +24,8 @@ impl Ai {
             }
         }
         for a in world.animals() {
-            if near(a.position.tile_floor(), home, 14) && (a.kind == AnimalKind::Sheep || a.hp == 0)
+            if near(a.position.tile_floor(), home, 14)
+                && (a.kind.is_herdable() || (a.hp == 0 && a.kind.huntable()))
             {
                 land += u32::from(a.food_remaining);
             }

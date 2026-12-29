@@ -301,7 +301,7 @@ pub fn import(
         &sprites,
         Vec::new(),
         Vec::new(),
-        |index, _| index < streamed,
+        |index, _| crate::pack::atlas::Storage::native(index < streamed),
         |index, frame| {
             if index >= streamed {
                 return icons.frame(index - streamed);

@@ -1,6 +1,6 @@
 use super::{
-    AnimalKind, AnimalTask, CELL_TILES, CellUnit, GameAnimal, StoredAnimal, Wildlife, cell,
-    distance, radius, unit_key,
+    AnimalTask, CELL_TILES, CellUnit, GameAnimal, StoredAnimal, Wildlife, cell, distance, radius,
+    unit_key,
 };
 use crate::{DamageKind, GameWorld, HitRecord, UnitKind, damage_dealt};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileCoord, WorldPosition};
@@ -52,12 +52,12 @@ impl<'a> Neighbours<'a> {
 
     fn nearest(&self, animal: &StoredAnimal) -> Option<EntityId> {
         let a = &animal.state;
-        let tiles = match a.kind {
-            AnimalKind::Boar => return None,
-            AnimalKind::Sheep if a.owner.is_some() => return None,
+        let tiles = match a.kind.role() {
+            aoe_core::AnimalRole::Quarry => return None,
+            aoe_core::AnimalRole::Herdable if a.owner.is_some() => return None,
             // Close pressure starts a run. Once running, deer continue
             // while any unit stays within the full sight radius.
-            AnimalKind::Deer if animal.herd.is_none() => FLEE_TILES,
+            aoe_core::AnimalRole::Prey if animal.herd.is_none() => FLEE_TILES,
             _ => a.kind.rules().sight_tiles,
         };
         let reach = i32::from(tiles) * FIXED_SUBUNITS_PER_TILE;
@@ -66,7 +66,7 @@ impl<'a> Neighbours<'a> {
         let span = |p: i32| {
             p.saturating_sub(reach).div_euclid(WIDTH)..=p.saturating_add(reach).div_euclid(WIDTH)
         };
-        let center = if a.kind == AnimalKind::Wolf {
+        let center = if a.kind.is_predator() {
             animal.home
         } else {
             a.position
@@ -79,7 +79,7 @@ impl<'a> Neighbours<'a> {
                 continue;
             }
             for unit in units {
-                if !unit.alive || (a.kind == AnimalKind::Wolf && unit.kind != UnitKind::Villager) {
+                if !unit.alive || (a.kind.is_predator() && unit.kind != UnitKind::Villager) {
                     continue;
                 }
                 let gap = distance(unit.position, a.position);
@@ -126,24 +126,24 @@ impl GameWorld {
                 continue;
             }
             let active = self.wildlife.engaged.contains(&id);
-            let center = if a.kind == AnimalKind::Wolf {
+            let center = if a.kind.is_predator() {
                 animal.home
             } else {
                 a.position
             };
             neighbours.load(&self.wildlife, cell(center));
             let live = neighbours.live > 0;
-            watches.push((id, live && a.owner.is_none() && a.kind != AnimalKind::Boar));
+            watches.push((id, live && a.owner.is_none() && !a.kind.is_quarry()));
             if !live && !active {
                 continue;
             }
             stats.candidate_pairs += neighbours.live as u32;
             stats.cells += 9;
             let mut nearest = neighbours.nearest(animal);
-            if a.kind == AnimalKind::Wolf && (a.target.is_some() || neighbours.watched(center)) {
+            if a.kind.is_predator() && (a.target.is_some() || neighbours.watched(center)) {
                 nearest = self.wolf_target(animal, nearest);
             }
-            if a.kind == AnimalKind::Deer
+            if a.kind.is_prey()
                 && a.task != AnimalTask::Fleeing
                 && let Some(unit) = nearest.and_then(|id| self.unit(id))
             {
@@ -151,7 +151,7 @@ impl GameWorld {
             }
             let goal = if live
                 && a.owner.is_none()
-                && a.kind != AnimalKind::Boar
+                && !a.kind.is_quarry()
                 && !active
                 && !hunted.contains(&id)
                 && nearest.is_none()
@@ -194,8 +194,8 @@ impl GameWorld {
             }
             let old_cell = cell(a.state.position);
             let nearest = target.and_then(|u| self.unit(u)).filter(|u| u.hp > 0);
-            match a.state.kind {
-                AnimalKind::Sheep => {
+            match a.state.kind.role() {
+                aoe_core::AnimalRole::Herdable => {
                     if a.state.owner.is_none() {
                         a.state.owner = nearest.map(|u| u.player);
                     }
@@ -232,7 +232,7 @@ impl GameWorld {
                         }
                     }
                 }
-                AnimalKind::Deer => {
+                aoe_core::AnimalRole::Prey => {
                     a.state.task = AnimalTask::Idle;
                     if !live {
                         a.herd = None;
@@ -254,8 +254,8 @@ impl GameWorld {
                         self.graze(&mut a, goal);
                     }
                 }
-                AnimalKind::Wolf => self.wolf_step(&mut a, target, goal, changed),
-                AnimalKind::Boar => self.animal_attack(&mut a, changed),
+                aoe_core::AnimalRole::Predator => self.wolf_step(&mut a, target, goal, changed),
+                aoe_core::AnimalRole::Quarry => self.animal_attack(&mut a, changed),
             }
             let new_cell = cell(a.state.position);
             if a.graze.is_some()

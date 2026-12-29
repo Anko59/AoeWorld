@@ -227,12 +227,7 @@ pub(super) fn wire_unit(
         commanded_by: None,
         general: None,
         stance: unit.stance,
-        death_hunt: unit.death_hunt.map(|kind| match kind {
-            aoe_simulation::AnimalKind::Sheep => aoe_protocol::AnimalKind::Sheep,
-            aoe_simulation::AnimalKind::Deer => aoe_protocol::AnimalKind::Deer,
-            aoe_simulation::AnimalKind::Boar => aoe_protocol::AnimalKind::Boar,
-            aoe_simulation::AnimalKind::Wolf => aoe_protocol::AnimalKind::Wolf,
-        }),
+        death_hunt: unit.death_hunt,
         carried: unit.carried.map(|load| CarriedResource {
             kind: wire_resource(load.kind),
             amount: load.amount,

@@ -6,12 +6,9 @@ pub(super) fn colour(
     semantic: usize,
     team: [u8; 3],
 ) -> [u8; 3] {
-    use aoe_assets::catalog::units::Pose;
-    if ranges
+    if aoe_assets::catalog::units::wildlife::NEUTRAL
         .iter()
-        .skip(Pose::NeutralSheepStand as usize)
-        .take(4)
-        .flatten()
+        .filter_map(|&i| ranges.get(i)?.as_ref())
         .any(|r| r.contains(&semantic))
     {
         [190, 190, 190]

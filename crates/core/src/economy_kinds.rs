@@ -7,6 +7,8 @@ mod buildings;
 mod class;
 pub use class::UnitClass;
 mod units;
+mod wildlife;
+pub use wildlife::{AnimalKind, AnimalRole, WILDLIFE_RULES, WildlifeRules};
 
 // The command slot is a fixed-width integer. Use the discriminant directly in binary
 // formats and retain the named kind for human-readable formats. The newtype

@@ -7,11 +7,11 @@ use aoe_core::{EntityId, TileCoord, WorldPosition};
 use std::collections::BTreeSet;
 
 fn birth_seconds(kind: AnimalKind) -> Option<u64> {
-    match kind {
-        AnimalKind::Sheep => Some(300),
-        AnimalKind::Deer => Some(240),
-        AnimalKind::Boar => Some(360),
-        AnimalKind::Wolf => None,
+    match kind.role() {
+        aoe_core::AnimalRole::Herdable => Some(300),
+        aoe_core::AnimalRole::Prey => Some(240),
+        aoe_core::AnimalRole::Quarry => Some(360),
+        aoe_core::AnimalRole::Predator => None,
     }
 }
 

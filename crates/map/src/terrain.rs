@@ -338,6 +338,16 @@ impl MapChunkGenerator {
         })
     }
 
+    /// Does this map sample potential natural vegetation, either in memory
+    /// or from the page provider?
+    pub fn has_biome_field(&self) -> bool {
+        self.biome.is_some()
+            || self
+                .provider_environment
+                .as_ref()
+                .is_some_and(|e| e.vegetation.is_some())
+    }
+
     pub fn tile_at(&self, tile: TileCoord) -> Option<Tile> {
         self.tile_at_with_cancel(tile, &|| false).ok().flatten()
     }

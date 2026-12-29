@@ -35,10 +35,7 @@ pub(in super::super) fn commanded(client: &super::Client) -> Vec<EntityId> {
                 .get(id)
                 .is_some_and(|u| u.player == player && u.hp > 0)
                 || client.village.animals.iter().any(|a| {
-                    a.id == *id
-                        && a.kind == aoe_protocol::AnimalKind::Sheep
-                        && a.hp > 0
-                        && a.owner == Some(player)
+                    a.id == *id && a.kind.is_herdable() && a.hp > 0 && a.owner == Some(player)
                 })
         })
         .collect()

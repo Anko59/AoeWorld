@@ -14,6 +14,7 @@ pub struct Unit {
     pub footprint: [f32; 2],
     pub blast_defence_level: u8,
     pub garrison: u8,
+    pub resource_decay: f32,
     pub resource_storage: [(i16, f32, u8); 3],
     pub enabled: u8,
     pub disabled: u8,
@@ -111,7 +112,8 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
     r.skip(3)?;
     let enabled = r.u8()?;
     let disabled = r.u8()?;
-    r.skip(27)?; // placement, terrain restrictions and resource decay
+    r.skip(23)?; // placement and terrain restrictions
+    let resource_decay = finite(r)?;
     let blast_defence_level = r.u8()?;
     r.skip(50)?; // interaction, editor and scenario trigger fields
     let mut resource_storage = [(-1, 0.0, 0); 3];
@@ -177,6 +179,7 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
         footprint,
         blast_defence_level,
         garrison,
+        resource_decay,
         resource_storage,
         enabled,
         disabled,

@@ -14,6 +14,7 @@ fn reads_sparse_civs_techs_and_unknown_effect_commands() {
     assert_eq!((unit.id, unit.class, unit.hp), (1, 6, 80));
     assert_eq!(unit.language_name, 1234);
     assert_eq!(unit.standing, [3, -1]);
+    assert_eq!(unit.resource_decay, 0.125);
     assert_eq!(unit.work_rate, Some(1.5));
     assert_eq!(unit.combat.unwrap().attacks, [(4, 7)]);
     assert_eq!(unit.creatable.unwrap().locations[0].time, 13);
@@ -105,6 +106,7 @@ fn civ(b: &mut Vec<u8>, label: &str, tree: i16, team: i16, unit: bool) {
         base[3..7].copy_from_slice(&1234_i32.to_le_bytes());
         base[11..13].copy_from_slice(&6_i16.to_le_bytes());
         base[13..17].copy_from_slice(&[3, 0, 255, 255]);
+        base[81..85].copy_from_slice(&0.125_f32.to_le_bytes());
         base[22..24].copy_from_slice(&80_i16.to_le_bytes());
         b.extend(base);
         name(b, "Synthetic object");

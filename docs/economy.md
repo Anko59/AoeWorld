@@ -44,3 +44,9 @@ with the building ID and the entry ID from its production queue. Set `batch` to
 Garrison a Vassal in an owned Castle to build defences and roads. Leave
 some soldiers idle if you want the Vassal to recruit them. A General's
 soldiers and manually commanded units keep their orders.
+
+## Wildlife
+
+[Regional wildlife](assets/wildlife.md) varies with the habitat of each herd.
+Lead owned livestock with a move order. Villagers use bows to hunt game.
+The arrow deals damage on impact. Defensive quarry fights back.

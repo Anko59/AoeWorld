@@ -175,3 +175,6 @@ AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepa
 * `make scale-match` runs the [server benchmark](scale/match.md).
   See [session scaling](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/sdk-sessions.md) for socket measurements
   and [where AIs run](ai-league.md#where-ais-run) for tournament isolation.
+
+Use `AnimalKind::role()` for livestock, prey, defensive quarry and predators.
+`huntable()` excludes ambient grazers. See [regional wildlife](assets/wildlife.md).

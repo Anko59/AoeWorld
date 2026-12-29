@@ -29,6 +29,19 @@ impl ActorSource {
             native: native::get(id),
         }
     }
+    pub(super) const fn animal(id: u32, graphic: native::Graphic, terminal: bool) -> Self {
+        Self {
+            id,
+            stride: if terminal { 1 } else { graphic.stride as u8 },
+            millis: if terminal {
+                0
+            } else {
+                (graphic.seconds * 1000.0 + 0.5) as u16
+            },
+            phases: 0,
+            native: Some(graphic),
+        }
+    }
     pub const fn is_native(self) -> bool {
         self.native.is_some() || self.id == 4500 || self.id == BOLT_SPRITE
     }

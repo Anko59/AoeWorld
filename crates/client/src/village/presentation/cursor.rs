@@ -3,7 +3,7 @@
 use super::super::picking::Hover;
 use super::super::{commerce, construction, garrison, navy, orders, rally, relics, selection};
 use super::{Client, owner, passable};
-use aoe_protocol::{AnimalKind, BuildingKind, ConstructionState, GameplayBuildingState, UnitKind};
+use aoe_protocol::{BuildingKind, ConstructionState, GameplayBuildingState, UnitKind};
 
 const NONE: f64 = 0.0;
 const GATHER: f64 = 1.0;
@@ -114,7 +114,7 @@ fn meat(client: &Client, id: aoe_core::EntityId) -> bool {
         .village
         .animals
         .iter()
-        .any(|a| a.id == id && (a.kind == AnimalKind::Sheep || a.hp == 0))
+        .any(|a| a.id == id && (a.kind.is_herdable() || a.hp == 0))
 }
 
 /// The work the selected workers would do on an own building.

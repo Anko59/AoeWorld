@@ -2,7 +2,7 @@ import { installSounds } from './sound/mixer.js';
 import { initThemeArt, isThemeRole } from '/interface/theme/art.js';
 import { frame, FRAME_SPECS, setFrameMode } from '/interface/panel-frame.js';
 import { installCursors } from '/interface/controls/cursors.js';
-import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
+import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit, wildlife } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
 const pageImages = new Map(), sprites = new Map();
@@ -102,7 +102,7 @@ export function entityIcon(kind, tint) {
   if (kind==='Bridge') return icon('commands','build','towncenter');
   if (kind === 'Road') return icon('commands', 'repair', 'build');
   const symbol = kind === 'Villager' ? 'villager' : kind.includes('Ship') || kind.includes('Galley') ? 'ship'
-    : isUnit(kind) ? 'soldier' : ['Sheep', 'Deer', 'Boar', 'Wolf'].includes(kind) ? 'animal' : 'towncenter';
+    : isUnit(kind) ? 'soldier' : wildlife.has(kind) ? 'animal' : 'towncenter';
   return icon('units', portraitIds[kind] ?? -1, symbol, -1, isUnit(kind) ? (tint ?? playerTint()) : '');
 }
 // A manager's hero art, empty until the pack supplies it: nothing stands in.

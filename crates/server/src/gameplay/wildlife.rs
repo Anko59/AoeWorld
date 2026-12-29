@@ -1,7 +1,7 @@
 //! Wildlife subscription replacements, independent of unit delta residents.
 use super::sight::Sight;
 use aoe_core::TileRect;
-use aoe_protocol::{AnimalKind, AnimalState, AnimalTask};
+use aoe_protocol::{AnimalState, AnimalTask};
 use aoe_simulation::GameWorld;
 
 pub(super) fn projectiles(
@@ -88,12 +88,7 @@ pub(super) fn animals_from<'a>(
         .filter(move |a| own(a) || sight.tile(world, a.position.tile_floor()))
         .map(|a| AnimalState {
             id: a.id,
-            kind: match a.kind {
-                aoe_simulation::AnimalKind::Sheep => AnimalKind::Sheep,
-                aoe_simulation::AnimalKind::Deer => AnimalKind::Deer,
-                aoe_simulation::AnimalKind::Boar => AnimalKind::Boar,
-                aoe_simulation::AnimalKind::Wolf => AnimalKind::Wolf,
-            },
+            kind: a.kind,
             owner: a.owner,
             hp: a.hp,
             position: a.position,

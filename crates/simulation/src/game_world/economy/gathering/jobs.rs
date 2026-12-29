@@ -295,10 +295,10 @@ impl GameWorld {
         kind: crate::AnimalKind,
         worker: EntityId,
     ) -> bool {
-        let spots = match kind {
-            crate::AnimalKind::Deer => 4,
-            crate::AnimalKind::Sheep | crate::AnimalKind::Boar => 8,
-            crate::AnimalKind::Wolf => 0,
+        let spots = match kind.role() {
+            aoe_core::AnimalRole::Prey => 4,
+            aoe_core::AnimalRole::Herdable | aoe_core::AnimalRole::Quarry => 8,
+            aoe_core::AnimalRole::Predator => 0,
         };
         self.economy
             .gatherers

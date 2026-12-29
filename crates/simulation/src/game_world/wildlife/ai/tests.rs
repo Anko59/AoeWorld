@@ -1,5 +1,5 @@
 use super::*;
-use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig};
+use aoe_core::{AnimalKind, PlayerId, Seed, TileCoord, WorldConfig};
 
 fn world() -> GameWorld {
     GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap()

@@ -14,7 +14,7 @@ extern "C" {
 }
 
 const BUILDING_OFFSET: usize = UnitKind::COUNT;
-const RELIC_KIND: usize = ANIMAL_OFFSET + aoe_protocol::AnimalKind::Wolf as usize + 1;
+const RELIC_KIND: usize = ANIMAL_OFFSET + aoe_protocol::AnimalKind::ALL.len();
 const ANIMAL_OFFSET: usize = BUILDING_OFFSET + BuildingKind::CODES.len();
 
 #[wasm_bindgen(
@@ -350,12 +350,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             continue;
         }
         values[12] += 1.0;
-        let (hp, attack) = match animal.kind {
-            aoe_protocol::AnimalKind::Sheep => (7, 0),
-            aoe_protocol::AnimalKind::Deer => (5, 0),
-            aoe_protocol::AnimalKind::Boar => (75, 7),
-            aoe_protocol::AnimalKind::Wolf => (25, 3),
-        };
+        let aoe_core::WildlifeRules { hp, attack, .. } = *animal.kind.rules();
         values.extend_from_slice(&[
             f64::from(animal.id.0),
             (ANIMAL_OFFSET + animal.kind as usize) as f64,

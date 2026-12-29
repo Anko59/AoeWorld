@@ -192,9 +192,22 @@ pub(crate) fn write_pack(
         sprites,
         buildings,
         Vec::new(),
-        |_, _| false,
+        |_, _| Storage::Page,
         render,
     )
+}
+
+/// Only cells in the same stream may share chunks or compressed payloads.
+/// A request for an animal must not fetch another region's pixels.
+pub(crate) enum Storage {
+    Page,
+    Stream(u32),
+}
+
+impl Storage {
+    pub fn native(stream: bool) -> Self {
+        if stream { Self::Stream(0) } else { Self::Page }
+    }
 }
 
 /// Static cells use PNG pages; native timelines use independently decoded chunks.
@@ -204,7 +217,7 @@ pub(crate) fn write_pack_streamed(
     sprites: &[SpriteRef],
     buildings: Vec<crate::dat::BuildingComposition>,
     terrains: Vec<super::TerrainSheet>,
-    stream: impl Fn(usize, usize) -> bool,
+    stream: impl Fn(usize, usize) -> Storage,
     mut render: impl FnMut(usize, usize) -> Result<Planes, Error>,
 ) -> Result<PathBuf, Error> {
     let total = sprites.iter().try_fold(0_usize, |sum, sprite| {
@@ -226,10 +239,15 @@ pub(crate) fn write_pack_streamed(
         let mut pages = Vec::new();
         let mut frames = Vec::new();
         let mut chunks = super::frame_chunks::Writer::new(&temporary);
+        let mut group = 0;
         for (sprite_index, sprite) in sprites.iter().enumerate() {
             for frame_index in 0..sprite.frames {
                 let frame = render(sprite_index, frame_index)?;
-                if stream(sprite_index, frame_index) {
+                if let Storage::Stream(next) = stream(sprite_index, frame_index) {
+                    if group != next {
+                        chunks.finish_group()?;
+                        group = next;
+                    }
                     if frame.outline.iter().any(|byte| *byte != 0) {
                         return Err(invalid("atlas", 0, "native outline plane unsupported"));
                     }

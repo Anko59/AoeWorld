@@ -1,3 +1,4 @@
+import animals from './roster/animals.js';
 import units from './units.js';
 import buildings from './buildings.js';
 import classes from './classes.js';
@@ -29,10 +30,7 @@ export const portraitIds = {
   ...Object.fromEntries(units.map(([, kind, , portrait]) => [kind, portrait])),
   ...managerIcons,
   ...Object.fromEntries(buildings.map(([, kind, , portrait]) => [kind, portrait])),
-  Sheep: 594,
-  Deer: 65,
-  Boar: 48,
-  Wolf: 126,
+  ...Object.fromEntries(animals.map(([kind, , object]) => [kind, object])),
 };
 export const techIds = [22,8,101,202,14,55,278,213,222,67,74,81,199,211,102,207,197,100,98,254,249,280,68,76,82,200,212,13,203,182,50,93,322,34,103,217,264,429,237,209,265,428,96,255,257,75,77,80,201,219,12,221,279,215,602,875,437,436,435,39,51,377,380,608,194,140,63,46,45,252,231,441,438,233,230,319,316,439,315,379,321,408,48,15,17,23,54,906,65,374,375,373,908,907,909,910,35,905,244,376,47,218,236,239,320];
 
@@ -43,7 +41,7 @@ export const names = {
   ...Object.fromEntries(buildings.map(([, kind, name]) => [kind, name])),
   ...Object.fromEntries(units.map(([, kind, name]) => [kind, name])),
   Spies: 'Spies/Treason', DoubleBitAxe: 'Double-Bit Axe',
-  Sheep: 'Sheep', Deer: 'Deer', Boar: 'Boar', Wolf: 'Wolf',
+  ...Object.fromEntries(animals.map(([kind, name]) => [kind, name])),
 };
 // What a Trade Cart or Cog needs before it earns anything.
 export const tradeSite = { TradeCart: 'Market', TradeCog: 'Dock' };
@@ -51,10 +49,12 @@ export const FARM_TIP = 'hold Shift over a Town Center or Mill to lay farms arou
 export const buildingNames = buildingKinds.map(kind => names[kind]);
 export const techName = kind => kind === 'WarGalley' ? 'Medium Warships' : names[kind];
 
-// All command codes precede the five non-production actors.
+// All command codes precede wildlife and relics.
 export const unitCodes = trainingKinds.length + 320 + 24;
 export const buildingCodes = buildingKinds.length + 16;
-const wildlife = ['Sheep', 'Deer', 'Boar', 'Wolf', 'Relic'];
+export const wildlife = new Map(animals.map(([kind, , , role]) =>
+  [kind, { herdable: role === "livestock", edible: role !== "predator" && role !== "ambient" }]));
+const nonProduction = [...wildlife.keys(), 'Relic'];
 
 export const price = amounts => amounts.map((amount, index) =>
   amount ? amount + ' ' + ['food', 'wood', 'gold', 'stone'][index] : '').filter(Boolean).join(' · ');
@@ -74,7 +74,7 @@ export const unitKind = code => trainingKinds[code] ?? nativeKind(0, code);
 export const buildingKind = code => buildingKinds[code] ?? nativeKind(1, code);
 export const actorKind = code => code < unitCodes ? unitKind(code)
   : code < unitCodes + buildingCodes ? buildingKind(code - unitCodes)
-  : wildlife[code - unitCodes - buildingCodes];
+  : nonProduction[code - unitCodes - buildingCodes];
 const commandCodes = (count, name) => new Map(Array.from({ length: count }, (_, code) => [name(code), code]));
 const structures = commandCodes(buildingCodes, buildingKind);
 const actors = commandCodes(unitCodes, unitKind);

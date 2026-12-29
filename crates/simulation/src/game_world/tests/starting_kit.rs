@@ -1,6 +1,7 @@
 use super::*;
 
 mod enclosure;
+mod fauna;
 use aoe_map::ResourceKind;
 use std::collections::{BTreeSet, VecDeque};
 

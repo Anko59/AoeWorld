@@ -49,6 +49,51 @@ pub(super) fn write(path: &Path, report: &Report) -> Result<(), Error> {
             let _ = writeln!(text, "- {building} {role}: `{file}`");
         }
     }
+    text.push_str(&wildlife_sizes(&report.pack.join("actors"))?);
     fs::write(path, text)?;
     Ok(())
+}
+
+/// Count each compressed chunk once. A shared clip already required by a
+/// named actor costs no further bytes when another species uses it.
+fn wildlife_sizes(actors: &Path) -> Result<String, Error> {
+    use crate::catalog::units::{NAMED_SLOTS, SPRITES};
+    use std::collections::BTreeSet;
+
+    let bytes = fs::read(actors.join("manifest.json"))?;
+    let manifest = crate::pack::parse_manifest(&bytes)?;
+    let named: BTreeSet<_> = SPRITES[..NAMED_SLOTS]
+        .iter()
+        .map(|s| s.manifest_source())
+        .collect();
+    let animals: BTreeSet<_> = aoe_core::AnimalKind::ALL
+        .iter()
+        .map(|k| k.rules().native_id as i16)
+        .collect();
+    let sources: BTreeSet<_> = super::unit_catalog::BINDINGS
+        .iter()
+        .filter(|b| animals.contains(&b.unit))
+        .map(|b| SPRITES[b.pose as usize].manifest_source())
+        .collect();
+    let mut animal = BTreeSet::new();
+    let mut existing = BTreeSet::new();
+    for frame in &manifest.frames {
+        if let Some(cell) = frame.native {
+            if sources.contains(&frame.source) {
+                animal.insert(cell.chunk);
+            }
+            if named.contains(&frame.source) {
+                existing.insert(cell.chunk);
+            }
+        }
+    }
+    let size = |i: &u16| u64::from(manifest.chunks[usize::from(*i)].bytes);
+    let total = animal.iter().map(size).sum::<u64>();
+    let added = animal.difference(&existing).map(size).sum::<u64>();
+    Ok(format!(
+        "## Native wildlife storage\n\nAll animal chunks use {total} bytes. The regional additions use {added} distinct bytes ({:.2} MB). The full actor manifest uses {} bytes for {} cells. Portraits are on the interface pages.\n",
+        added as f64 / 1e6,
+        bytes.len(),
+        manifest.frames.len()
+    ))
 }

@@ -1,8 +1,8 @@
 # Definitive Edition conversion
 
 Every spawned unit kind, worker role and wildlife pose uses one DAT-driven
-importer. The 164 unit poses resolve to 153 graphics and retain 90,102 native
-source cells. `make assets-unit-table-de` regenerates their numeric metadata,
+importer. The actor table has 734 slots including [regional wildlife](wildlife.md)
+and four hand-bound projectiles. `make assets-unit-table-de` regenerates their numeric metadata,
 while `make assets-import-de` writes the private pixel pack. Semantic bindings
 name unit IDs and actions; image sources, drawable deltas and timings come
 from the DAT. See [the unit contract](units.md) for lifecycle selection.

@@ -103,3 +103,17 @@ fn packed_actor_phase_preserves_scene_size_owner_selection_and_ghost_flags() {
         assert!(!u.visual.ghost() && !u.visual.invalid_ghost());
     }
 }
+
+#[wasm_bindgen_test]
+fn regional_animal_tags_preserve_native_indices_ownership_and_corpse_order() {
+    let flags: &[(bool, bool)] = aoe_core::unit_roster!(animal_flags);
+    for (offset, &(unowned, corpse)) in flags.iter().enumerate() {
+        let slot = 379 + offset;
+        let kind = SceneUnitKind::actor(slot as u16);
+        assert_eq!(kind.actor_slot(), Some(slot));
+        assert_eq!(kind.is_corpse(), corpse);
+        assert_eq!(kind.unowned_wildlife(), unowned);
+        assert!(kind.native_directions());
+        assert!(!kind.is_imported());
+    }
+}

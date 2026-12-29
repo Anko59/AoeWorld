@@ -90,3 +90,69 @@ fn the_whole_largest_worlds_wildlife_fits_a_frame() {
         view
     );
 }
+
+#[test]
+fn each_gaia_species_validates_its_own_limits_and_role() {
+    for kind in AnimalKind::ALL {
+        let rules = kind.rules();
+        let a = AnimalState {
+            kind,
+            owner: kind.is_herdable().then_some(PlayerId(1)),
+            hp: rules.hp,
+            food_remaining: rules.food,
+            task: if rules.attack > 0 {
+                AnimalTask::Attacking
+            } else if kind.is_prey() {
+                AnimalTask::Fleeing
+            } else {
+                AnimalTask::Idle
+            },
+            target: (rules.attack > 0).then_some(EntityId(2)),
+            ..animal()
+        };
+        let frame = |animal| GameplayServerMessage::WildlifeState {
+            revision: 1,
+            tick: Tick(5),
+            animals: vec![animal],
+        };
+        let valid = frame(a);
+        let wire = encode_gameplay_server(&valid).unwrap();
+        assert_eq!(decode_gameplay_server(&wire).unwrap(), valid);
+        assert!(
+            encode_gameplay_server(&frame(AnimalState {
+                hp: rules.hp + 1,
+                ..a
+            }))
+            .is_err()
+        );
+        assert!(
+            encode_gameplay_server(&frame(AnimalState {
+                food_remaining: rules.food + 1,
+                ..a
+            }))
+            .is_err()
+        );
+        assert_eq!(
+            encode_gameplay_server(&frame(AnimalState {
+                owner: Some(PlayerId(1)),
+                ..a
+            }))
+            .is_ok(),
+            kind.is_herdable()
+        );
+    }
+}
+
+#[test]
+fn wildlife_codes_are_in_browser_roster_order() {
+    for (species, code) in [
+        (AnimalKind::Sheep, 0),
+        (AnimalKind::Deer, 1),
+        (AnimalKind::Boar, 2),
+        (AnimalKind::Wolf, 3),
+        (AnimalKind::Zebra, 6),
+        (AnimalKind::Capybara, 69),
+    ] {
+        assert_eq!(postcard::to_allocvec(&species).unwrap(), [code]);
+    }
+}

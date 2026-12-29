@@ -5,8 +5,8 @@
 //! (Survey, refuge and towers descend from Warden of Bad Ground, r2_036.)
 use super::{Ai, Ask, Turn, around, dangerous, gap, near, toward};
 use aoe_sdk::{
-    AnimalKind, Building, BuildingKind as B, Economy, EntityId, Order, ResourceKind, Stockpile,
-    TileCoord, Unit, UnitKind as U, distance_squared,
+    Building, BuildingKind as B, Economy, EntityId, Order, ResourceKind, Stockpile, TileCoord,
+    Unit, UnitKind as U, distance_squared,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -174,8 +174,7 @@ impl Ai {
             }
         }
         for a in world.animals() {
-            if near(a.position.tile_floor(), home, 14) && (a.kind == AnimalKind::Sheep || a.hp == 0)
-            {
+            if near(a.position.tile_floor(), home, 14) && (a.kind.is_herdable() || a.hp == 0) {
                 land += u32::from(a.food_remaining);
             }
         }

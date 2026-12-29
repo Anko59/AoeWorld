@@ -8,6 +8,8 @@ pub use projectile::{
     BOLT_SPRITE, PROJECTILE_PHASES, projectile_arc, projectile_effects, projectile_facing,
     projectile_pose, release_frame,
 };
+macro_rules! poses {
+    ($($extra:ident,)*) => {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u16)]
 pub enum Pose {
@@ -393,7 +395,14 @@ pub enum Pose {
     EngineerWork,
     EngineerDie,
     EngineerDecay,
+    $($extra,)*
 }
+    };
+}
+aoe_core::unit_roster!(additional_poses poses);
+
+pub const NAMED_SLOTS: usize = Pose::EngineerDecay as usize + 1;
+pub mod wildlife;
 
 #[path = "units/source.rs"]
 mod source;
@@ -402,7 +411,25 @@ use source::sprite;
 
 #[path = "units/generated.rs"]
 mod generated;
-pub use generated::SPRITES;
+mod regional {
+    use super::*;
+    include!(concat!(env!("OUT_DIR"), "/regional.rs"));
+}
+
+const COUNT: usize = NAMED_SLOTS + regional::SOURCES.len();
+pub static SPRITES: [ActorSource; COUNT] = {
+    let mut sources = [generated::SPRITES[0]; COUNT];
+    let mut i = 0;
+    while i < COUNT {
+        sources[i] = if i < NAMED_SLOTS {
+            generated::SPRITES[i]
+        } else {
+            regional::SOURCES[i - NAMED_SLOTS]
+        };
+        i += 1;
+    }
+    sources
+};
 
 #[cfg(test)]
 #[path = "tests/units.rs"]

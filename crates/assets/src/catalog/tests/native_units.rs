@@ -2,7 +2,7 @@ use crate::catalog::units::{Pose, SPRITES};
 
 #[test]
 fn every_spawned_unit_pose_uses_all_native_cells_and_dat_timing() {
-    assert_eq!(SPRITES.len(), Pose::EngineerDecay as usize + 1);
+    assert_eq!(SPRITES.len(), Pose::NeutralCapybaraDecay as usize + 1);
     for (pose, source) in SPRITES.iter().copied().enumerate() {
         if matches!(pose, 72 | 73 | 120 | 223) {
             continue;
@@ -78,4 +78,48 @@ fn imperial_unit_bindings_select_each_dat_identity_for_all_actions() {
             assert!(SPRITES[binding.pose as usize].is_native(), "{pose}");
         }
     }
+}
+
+#[test]
+fn the_gaia_roster_binds_every_action_to_its_own_object() {
+    use crate::catalog::units::wildlife::{NEUTRAL, decay_pair, poses};
+    use crate::de::unit_catalog::BINDINGS;
+    use aoe_core::AnimalKind;
+
+    assert!(NEUTRAL.windows(2).all(|p| p[0] < p[1]));
+    let mut seen = std::collections::BTreeSet::new();
+    for species in AnimalKind::ALL {
+        let p = poses(species);
+        let mut clips = vec![p.stand, p.walk, p.die, decay_pair(p.die).unwrap().1];
+        if species.is_predator() {
+            clips.push(p.run);
+        }
+        if species.rules().attack > 0 {
+            clips.push(p.attack);
+        }
+        if species.is_herdable() {
+            let neutral = [
+                p.neutral_stand,
+                p.neutral_walk,
+                p.neutral_die,
+                decay_pair(p.neutral_die).unwrap().1,
+            ];
+            for (owned, wild) in clips.iter().zip(neutral) {
+                assert!(crate::catalog::runtime::actor_maskable(*owned as usize));
+                assert!(!crate::catalog::runtime::actor_maskable(wild as usize));
+                assert_eq!(SPRITES[*owned as usize].id, SPRITES[wild as usize].id);
+            }
+            clips.extend(neutral);
+        }
+        for clip in clips {
+            assert!(seen.insert(clip as usize));
+            let binding = BINDINGS.iter().find(|b| b.pose == clip).unwrap();
+            assert_eq!(binding.unit, species.rules().native_id as i16);
+            let sprite = SPRITES[clip as usize];
+            assert_eq!(sprite.rows(), 16);
+            assert!(sprite.is_native() && sprite.frame_millis() > 0.0);
+        }
+    }
+    assert_eq!(seen.len(), 388);
+    assert_eq!(BINDINGS.len() + 4, SPRITES.len());
 }

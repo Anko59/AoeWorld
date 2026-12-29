@@ -18,13 +18,12 @@ mod navigation;
 mod occupancy;
 mod recovery;
 mod spawning;
-mod table;
+pub use aoe_core::{AnimalKind, WILDLIFE_RULES, WildlifeRules};
 use cells::CellUnits;
 pub(crate) use cells::{CellUnit, Stride};
 pub use map_herds::MapHerdSnapshot;
-pub use table::{AnimalKind, WILDLIFE_RULES, WildlifeRules};
 
-/// Animals per seat: the 16–18 of a village's wildlife kit, with room to spare.
+/// Animals per seat: up to 22 in a full regional kit, with room to spare.
 pub const ANIMALS_PER_PLAYER: usize = 32;
 /// Herd recruitment cannot renumber units or buildings and change their
 /// deterministic scheduling phase.
@@ -408,7 +407,7 @@ impl GameWorld {
             .animals
             .get_mut(&id)
             .ok_or(EconomyError::UnknownEntity)?;
-        if animal.state.kind != AnimalKind::Sheep || animal.state.hp == 0 {
+        if !animal.state.kind.is_herdable() || animal.state.hp == 0 {
             return Err(EconomyError::InvalidTarget);
         }
         if animal.state.owner != Some(player) {
@@ -428,7 +427,7 @@ impl GameWorld {
         destination: WorldPosition,
     ) -> Result<(), EconomyError> {
         let a = self.animal(id).ok_or(EconomyError::UnknownEntity)?;
-        if a.kind != AnimalKind::Sheep || a.hp == 0 {
+        if !a.kind.is_herdable() || a.hp == 0 {
             return Err(EconomyError::InvalidTarget);
         }
         if a.owner != Some(player) {
@@ -482,7 +481,7 @@ impl GameWorld {
         if a.owner.is_some_and(|owner| owner != player) {
             return Err(EconomyError::NotOwner);
         }
-        if a.hp == 0 && a.food_remaining == 0 {
+        if a.food_remaining == 0 && (a.hp == 0 || a.kind.is_prey()) {
             return Err(EconomyError::InvalidResource);
         }
         Ok(a)

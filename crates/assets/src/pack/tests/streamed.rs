@@ -11,7 +11,7 @@ fn mixed_pack(root: &Path) -> PathBuf {
         }],
         Vec::new(),
         Vec::new(),
-        |_, frame| frame != 0,
+        |_, frame| atlas::Storage::native(frame != 0),
         |_, frame| {
             let mut planes = atlas::Planes::blank(2, 1, -8, 30 + frame as i32);
             planes.color = vec![12, 34, 56, 200, 0, 0, 0, 0];
@@ -99,7 +99,7 @@ fn native_building_composite_reads_chunk_pixels_instead_of_the_empty_png_page() 
         }],
         Vec::new(),
         Vec::new(),
-        |_, _| true,
+        |_, _| atlas::Storage::Stream(0),
         |_, _| {
             let mut p = atlas::Planes::blank(1, 1, 0, 0);
             p.color = vec![12, 34, 56, 255];
@@ -120,4 +120,30 @@ fn native_building_composite_reads_chunk_pixels_instead_of_the_empty_png_page() 
         &pixels[(256 * 512 + 256) * 4..(256 * 512 + 256) * 4 + 4],
         &[12, 34, 56, 255]
     );
+}
+
+#[test]
+fn an_animal_stream_fetches_no_unrelated_pixels_even_for_shared_blank_cells() {
+    let root = tempfile::tempdir().unwrap();
+    let sprites = ["temperate", "savanna"].map(|name| SpriteRef {
+        id: name.into(),
+        hash: "a".repeat(64),
+        frames: 2,
+    });
+    let path = atlas::write_pack_streamed(
+        root.path(),
+        "d".repeat(64),
+        &sprites,
+        Vec::new(),
+        Vec::new(),
+        |i, _| atlas::Storage::Stream(i as u32 + 1),
+        |_, _| Ok(atlas::Planes::blank(1, 1, 0, 0)),
+    )
+    .unwrap();
+    let pack = verify(&path).unwrap();
+    let location = |i: usize| pack.frames[i].native.unwrap();
+    assert_eq!(pack.chunks.len(), 2);
+    assert_eq!(location(0), location(1));
+    assert_ne!(location(0).chunk, location(2).chunk);
+    assert_eq!(location(2), location(3));
 }
