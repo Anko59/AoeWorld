@@ -240,3 +240,32 @@ fn terrain_budget_counts_the_padded_colour_plane_of_each_cell() {
     assert_eq!(colour_bytes([60., 60.]), 64 * 64 * 4);
     assert_eq!(colour_bytes([61., 61.]), 80 * 72 * 4);
 }
+
+#[wasm_bindgen_test]
+fn both_road_triangles_send_the_band_and_original_ground_to_the_gpu() {
+    use crate::surface_mesh::mix::fixture;
+    let mut terrain = fixture::terrain(0);
+    let links = 33 | (3 << 9);
+    for tile in &mut terrain {
+        if tile.position == [0.5, 0.5] {
+            tile.material = 18;
+            tile.appearance.as_mut().unwrap().road = links;
+        }
+    }
+    let mut art = fixture::art();
+    art.water_depth[4].0 = art.terrain[2].clone();
+    let mut faces = projected_surface_triangles(&terrain, fixture::camera(0));
+    apply_terrain_textures(&mut faces, &art);
+    let mut count = 0;
+    for face in faces
+        .iter()
+        .filter(|face| face.material == 18 && !face.skirt)
+    {
+        count += 1;
+        assert_eq!(face.texture_materials, Some([18, 3, 18]));
+        assert_eq!(face.texture_blend.unwrap()[0], art.terrain[3][0].atlas);
+        let packet = crate::web::surface_instance(face, [128.0; 2], 0.0);
+        assert_eq!(packet.pages[3], u32::from(links) << 2 | 2);
+    }
+    assert_eq!(count, 2);
+}

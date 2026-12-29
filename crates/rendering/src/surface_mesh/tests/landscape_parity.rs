@@ -35,6 +35,7 @@ pub(crate) fn atlas() -> Vec<u8> {
 
 fn word(palette: u8, floor_strength: u16, canopy_strength: u16) -> u32 {
     pack(Some(SceneTerrainAppearance {
+        road: 0,
         floor_strength,
         canopy_strength,
         palette,

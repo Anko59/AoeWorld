@@ -136,6 +136,7 @@ async fn native_planar_texture_and_residency_directory_match_in_all_three_backen
             .iter()
             .map(|t| crate::SceneTerrain {
                 appearance: Some(crate::SceneTerrainAppearance {
+                    road: 0,
                     canopy_strength: 0,
                     floor_strength: 1000,
                     palette: 5,

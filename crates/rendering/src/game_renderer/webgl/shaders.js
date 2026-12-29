@@ -108,6 +108,7 @@ void main() {
                 }
                 vec3 weights[3] = vec3[3](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1));
                 vWeights = weights[corner];
+                if ((pages.w & 3u) == 2u) vWeights = vec3(local.x + local.y - 1., local.y - local.x, 0.);
                 if ((pages.w & 1u) != 0u) {
                     float floorStrength = float(min((pages.w >> 4u) & 1023u, 1000u)) / 1000.0;
                     if ((pages.w & 536870912u) != 0u) {
@@ -352,6 +353,17 @@ vec4 sampleLayer(Layer layer, bool filtered) {
     return terrainSample(layer.uv, layer.page, layer.rect,
         filtered ? layer.dx : vec2(0), filtered ? layer.dy : vec2(0));
 }
+float roadCover(uint bits, vec2 p) {
+    vec2 a = abs(p);
+    uint sx = p.x < 0. ? 1u : 0u, sy = p.y < 0. ? 1u : 0u;
+    bool centre = (bits & 1u) != 0u;
+    float d = centre ? length(p) : 1.;
+    if ((bits & (2u << sx)) != 0u) d = min(d, a.y);
+    if ((bits & (8u << sy)) != 0u) d = min(d, a.x);
+    if ((bits & (32u << (sx + sy * 2u))) != 0u)
+        d = min(d, .70710678 * (centre ? abs(a.x - a.y) : 1. - a.x - a.y));
+    return 1. - smoothstep(.255, .35, d);
+}
 vec4 terrainColour(vec4 texel) {
     // vTint carries wear and slope shade above its five tint bits.
     vec4 worn = shaded(texel, vColor, vTint % 32u, vPages.w);
@@ -405,6 +417,11 @@ void main() {
     vec3 weights = vec3(1,0,0);
     uint count = 1u;
     if (blend && !single) { weights = vWeights; count = landscape && !mixing ? 2u : 3u; }
+    if (blend && (vPages.w & 3u) == 2u) {
+        float road = roadCover(vPages.w >> 2u, tiled ? vUv - .5 : vWeights.xy);
+        weights = vec3(road, 1. - road, 0.);
+        count = 2u;
+    }
     if (landscape && blend && ((vPages.w >> 1u) & 7u) == 6u) {
         float water = clamp((vWeights.y - .5) * 4.0 + .5, 0.0, 1.0);
         weights = vec3(1.0 - water, water, 0.0);

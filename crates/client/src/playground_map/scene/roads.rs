@@ -1,12 +1,49 @@
-//! Dirt tracks use the pack's native terrain sheet and shared terrain blending.
+//! Mark only the affected ground patch. The rasterizers measure distance to
+//! these centre lines in tile coordinates, before the slope and camera projection.
 use aoe_protocol::{BuildingKind, ConstructionState, GameplayBuildingState};
-use aoe_rendering::SceneTerrain;
+use aoe_rendering::{SceneTerrain, SceneTerrainAppearance};
+use std::collections::{HashMap, HashSet};
+
+type Tile = (i32, i32);
+
+// Bit zero is a built centre. The next four bits face +x, -x, +y, -y.
+// Bits 5..8 address quadrants, with x sign in bit 0 and y sign in bit 1.
+fn corner(dx: i32, dy: i32) -> u16 {
+    32 << (u16::from(dx < 0) + 2 * u16::from(dy < 0))
+}
+
+fn joins(roads: &HashSet<Tile>) -> HashMap<Tile, u16> {
+    let mut marks = HashMap::with_capacity(roads.len());
+    for &(x, y) in roads {
+        let mut arms = 1;
+        for (dx, dy, bit) in [(1, 0, 2), (-1, 0, 4), (0, 1, 8), (0, -1, 16)] {
+            if roads.contains(&(x + dx, y + dy)) {
+                arms |= bit;
+            }
+        }
+        // Never cut across a right angle. Each diagonal passes through
+        // four tiles at the common corner, including two unbuilt shoulders.
+        for dy in [-1, 1] {
+            if roads.contains(&(x + 1, y + dy))
+                && !roads.contains(&(x + 1, y))
+                && !roads.contains(&(x, y + dy))
+            {
+                arms |= corner(1, dy);
+                *marks.entry((x + 1, y + dy)).or_default() |= corner(-1, -dy);
+                *marks.entry((x + 1, y)).or_default() |= corner(-1, dy);
+                *marks.entry((x, y + dy)).or_default() |= corner(1, -dy);
+            }
+        }
+        *marks.entry((x, y)).or_default() |= arms;
+    }
+    marks
+}
 
 pub(super) fn paint<'a>(
     terrain: &mut [SceneTerrain],
     buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
 ) {
-    let mut roads: Vec<_> = buildings
+    let roads: HashSet<_> = buildings
         .into_iter()
         .filter(|b| b.kind == BuildingKind::Road && b.construction == ConstructionState::Complete)
         .map(|b| (b.footprint.min.x, b.footprint.min.y))
@@ -14,21 +51,30 @@ pub(super) fn paint<'a>(
     if roads.is_empty() {
         return;
     }
-    roads.sort_unstable();
+    let marks = joins(&roads);
     for tile in terrain {
-        if tile.surface.water == 0
-            && roads
-                .binary_search(&(
-                    tile.position[0].floor() as i32,
-                    tile.position[1].floor() as i32,
-                ))
-                .is_ok()
-        {
-            tile.material = 18;
-            if let Some(appearance) = &mut tile.appearance {
-                appearance.canopy_strength = 0;
-                appearance.floor_strength = 0;
-            }
+        let [x, y] = tile.position.map(|p| p.floor() as i32);
+        if tile.surface.water != 0 {
+            continue;
         }
+        let Some(&links) = marks.get(&(x, y)) else {
+            continue;
+        };
+        let appearance = tile.appearance.get_or_insert(SceneTerrainAppearance {
+            road: 0,
+            canopy_strength: 0,
+            floor_strength: 0,
+            palette: 0,
+            exposure: 0,
+            height_band: 0,
+        });
+        appearance.road = links | (u16::from(tile.material) << 9);
+        appearance.canopy_strength = 0;
+        appearance.floor_strength = 0;
+        tile.material = 18;
     }
 }
+
+#[path = "roads/tests.rs"]
+#[cfg(test)]
+mod tests;

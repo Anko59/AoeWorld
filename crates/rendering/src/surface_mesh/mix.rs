@@ -8,7 +8,7 @@
 //! band centred on the tile edge, identical from both sides and at every zoom.
 //! Junctions retain every observation and evaluate cumulative weights in that
 //! same order, so omitted zero-share layers cannot change an edge colour.
-//! Displayed vertices only: no resident-world map. Built roads (18) stay hard-edged.
+//! Displayed vertices only: no resident-world map. Roads (18) have their own edge mask.
 use super::{appearance::Palette, *};
 pub(crate) mod support;
 mod thin;

@@ -13,6 +13,7 @@ fn sample(x: i32, y: i32, material: u8) -> SceneTerrain {
         elevation_meters: 0.0,
         surface: SceneTerrainSurface::flat(0.0),
         appearance: Some(crate::SceneTerrainAppearance {
+            road: 0,
             floor_strength: 0,
             canopy_strength: 0,
             palette: 5,

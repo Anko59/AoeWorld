@@ -338,6 +338,7 @@ fn streamed_unit_faces_keep_the_source_river_until_refinement() {
         tile.elevation_meters = 0.0;
         tile.surface = SceneTerrainSurface::flat(0.0);
         tile.appearance = Some(crate::SceneTerrainAppearance {
+            road: 0,
             palette: 5,
             canopy_strength: 0,
             floor_strength: 0,
@@ -428,6 +429,7 @@ fn uniform_ground_pays_for_a_road_without_losing_its_native_tile_frames() {
     let mut terrain = variable_height_map(32);
     for tile in &mut terrain {
         tile.appearance = Some(crate::SceneTerrainAppearance {
+            road: 0,
             palette: 0,
             canopy_strength: 0,
             floor_strength: 0,
@@ -459,4 +461,34 @@ fn grid_index_rejects_neighbours_before_converting_to_unsigned() {
     assert_eq!(grid_index(grid, [4, 6]), None);
     assert_eq!(grid_index(grid, [2, 10]), None);
     assert_eq!(grid_index(grid, [8, 10]), Some(5));
+}
+
+#[wasm_bindgen_test]
+fn a_diagonal_keeps_its_shoulder_and_ground_on_every_sloped_mesh() {
+    let mut terrain = variable_height_map(32);
+    let region = TileRect::from_xywh(0, 0, 32, 32);
+    let links = [33, 64, 128, 257];
+    for (n, &road) in links.iter().enumerate() {
+        let tile = &mut terrain[15 * 32 + 15 + n % 2 + n / 2 * 32];
+        tile.material = 18;
+        tile.appearance = Some(crate::SceneTerrainAppearance {
+            road: road | (13 << 9),
+            canopy_strength: 0,
+            floor_strength: 0,
+            palette: 0,
+            exposure: 0,
+            height_band: 0,
+        });
+    }
+    for size in [1, 2, 4, 8, 16, 32] {
+        let faces = chunk_surface_triangles(&terrain, region, size, true);
+        let mut found = [0; 4];
+        for face in faces.iter().filter(|f| f.material == 18 && !f.skirt) {
+            let [x, y] = face.texture_tile;
+            let i = (x - 15 + 2 * (y - 15)) as usize;
+            assert_eq!(face.road(), Some(u32::from(links[i]) | (13 << 9)));
+            found[i] += 1;
+        }
+        assert_eq!(found, [2; 4]);
+    }
 }

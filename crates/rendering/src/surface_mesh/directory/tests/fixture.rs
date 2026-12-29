@@ -183,6 +183,7 @@ pub(crate) fn scene(case: usize) -> Vec<ProjectedSurfaceTriangle> {
     // Few tiles keep one face per tile; the wide map needs 2×2-tile texture patches.
     let reach = if matches!(case, 0 | 2) { 24 } else { 64 };
     let appearance = (case == 4).then_some(SceneTerrainAppearance {
+        road: 0,
         canopy_strength: 0,
         floor_strength: 1000,
         palette: 5,

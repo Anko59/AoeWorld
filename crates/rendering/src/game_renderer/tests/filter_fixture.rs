@@ -76,6 +76,7 @@ pub(crate) fn case(index: usize) -> ([ProjectedSurfaceTriangle; 2], [u32; 2], [u
         screen: aoe_core::ScreenPoint { x, y },
     });
     face.appearance = crate::surface_mesh::landscape::pack(Some(crate::SceneTerrainAppearance {
+        road: 0,
         palette: 5,
         floor_strength: 0,
         canopy_strength: 0,
@@ -107,6 +108,7 @@ pub(crate) fn case(index: usize) -> ([ProjectedSurfaceTriangle; 2], [u32; 2], [u
     if index == 3 {
         face.appearance =
             crate::surface_mesh::landscape::pack(Some(crate::SceneTerrainAppearance {
+                road: 0,
                 palette: 5,
                 floor_strength: 500,
                 canopy_strength: 0,

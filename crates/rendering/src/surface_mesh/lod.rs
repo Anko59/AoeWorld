@@ -163,7 +163,7 @@ fn mesh_surfaces(
             } else if size > 1 && appearance::has_footprint(sample.material) {
                 sample.material = 2;
             }
-            let appearance = super::landscape::pack(sample.appearance);
+            let appearance = patches.appearance(&sample, texture_tile, size);
             let color = surface_color(sample);
             let x = texture_tile[0] - tile[0];
             let y = texture_tile[1] - tile[1];

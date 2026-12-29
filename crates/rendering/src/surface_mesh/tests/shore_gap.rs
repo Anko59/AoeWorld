@@ -22,6 +22,7 @@ pub(crate) fn scene(halo: bool) -> Vec<ProjectedSurfaceTriangle> {
             material: if wet { 10 } else { 3 },
             elevation_meters: f64::from(height),
             appearance: halo.then_some(SceneTerrainAppearance {
+                road: 0,
                 canopy_strength: 0,
                 floor_strength: 0,
                 palette: 5,

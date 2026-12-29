@@ -8,7 +8,7 @@ use crate::{
 const WATER_TINT: [u8; 3] = [38, 113, 190];
 #[path = "canvas_raster/filter.rs"]
 mod filter;
-use filter::transform_sample;
+use filter::{transform_sample, wear_sample};
 #[path = "canvas_raster/junction.rs"]
 mod junction;
 #[path = "canvas_raster/mixing.rs"]
@@ -169,6 +169,7 @@ pub(super) fn raster_surface_region(
                     })
                 };
                 let mut local = interpolate(local_uv);
+                let diamond = local;
                 let mut blend_locals = [local; 2];
                 let (mut sampler, mut blend) = (sampler, blend);
                 let (mut primary_filter, mut secondary_filter) = (primary_filter, secondary_filter);
@@ -207,7 +208,13 @@ pub(super) fn raster_surface_region(
                         appearance,
                         weights,
                     );
-                    if landscape {
+                    if let Some(links) = triangle.road() {
+                        let road = filter::road_cover(links, diamond);
+                        sample = std::array::from_fn(|i| {
+                            (f64::from(sample[i]) * road + f64::from(samples[1][i]) * (1.0 - road))
+                                .round() as u8
+                        });
+                    } else if landscape {
                         sample = crate::surface_mesh::landscape::texel(
                             samples,
                             floor,
@@ -409,25 +416,6 @@ fn sample_atlas(atlas: &[u8], page: u32, x: f64, y: f64) -> [u8; 4] {
         atlas[start + 2],
         atlas[start + 3],
     ]
-}
-
-/// Footprint wear darkens the sampled ground exactly as the GPU shaders do.
-fn wear_sample(texel: [u8; 4], wear: u8) -> [u8; 4] {
-    if wear == 0 {
-        return texel;
-    }
-    let strength = f32::from(wear) / f32::from(crate::surface_mesh::WEAR_LEVELS);
-    let [red, green, blue] = crate::surface_mesh::WEAR_DARKEN;
-    transform_sample(
-        texel,
-        [
-            1.0 - red * strength,
-            1.0 - green * strength,
-            1.0 - blue * strength,
-            1.0,
-        ],
-        [0.0; 4],
-    )
 }
 
 fn tint_sample(texel: [u8; 4], tint: u8) -> [u8; 4] {

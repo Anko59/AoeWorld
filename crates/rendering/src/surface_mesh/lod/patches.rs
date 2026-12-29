@@ -34,9 +34,27 @@ pub(super) struct Patches {
     footprint_patches: Vec<Footprint>,
     footprint_refinement: i32,
     footprint_tiles: HashMap<[i32; 2], u8>,
+    roads: HashMap<[i32; 2], u16>,
 }
 
 impl Patches {
+    pub(super) fn appearance(&self, sample: &SceneTerrain, at: [i32; 2], size: i32) -> u32 {
+        if sample.material != appearance::ROAD {
+            return super::super::landscape::pack(sample.appearance);
+        }
+        let pattern = if size == 1 {
+            sample.appearance.map_or(0, |a| a.road)
+        } else {
+            self.roads.get(&at).copied().unwrap_or_default()
+        };
+        // A road uses the non-landscape tag 10, never a floor blend.
+        if pattern == 0 {
+            0
+        } else {
+            u32::from(pattern) << 2 | 2
+        }
+    }
+
     pub(super) fn tiles(
         &self,
         tile: [i32; 2],
@@ -116,6 +134,7 @@ pub(super) fn plan(
     let mut masks = vec![0_u32; len];
     let join = region.is_some() && divisions == 2 && patch_grid.size > 1;
     let mut footprint_patches = Vec::new();
+    let mut roads = HashMap::new();
     let mut footprint_tiles = HashMap::new();
     if grid.size > 1 {
         for sample in terrain {
@@ -132,6 +151,14 @@ pub(super) fn plan(
                         footprint_patches.resize(len, Footprint::default());
                     }
                     footprint_patches[index].add(sample.material);
+                    if sample.material == appearance::ROAD
+                        && let Some(a) = sample.appearance
+                        && a.road != 0
+                    {
+                        // Even a full block can have different joins on each square.
+                        footprint_patches[index].material = None;
+                        roads.insert(tile, a.road);
+                    }
                 }
                 continue;
             }
@@ -223,6 +250,7 @@ pub(super) fn plan(
         footprint_patches,
         footprint_refinement,
         footprint_tiles,
+        roads,
     }
 }
 

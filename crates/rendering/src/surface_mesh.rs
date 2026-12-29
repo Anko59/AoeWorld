@@ -104,6 +104,11 @@ impl ProjectedSurfaceTriangle {
             })
     }
 
+    pub(crate) fn road(&self) -> Option<u32> {
+        (self.material == appearance::ROAD && !self.skirt && self.appearance & 3 == 2)
+            .then_some(self.appearance >> 2)
+    }
+
     pub(crate) fn mode(&self) -> u8 {
         self.texture_mode & 7
     }

@@ -18,6 +18,7 @@ pub(crate) fn faces(interpolated: bool) -> [ProjectedSurfaceTriangle; 2] {
         skirt: false,
         material: 2,
         appearance: landscape::pack(Some(crate::SceneTerrainAppearance {
+            road: 0,
             floor_strength: 650,
             canopy_strength: 0,
             palette: 5,
@@ -114,6 +115,7 @@ pub(crate) fn forest_faces(
     for face in &mut faces {
         face.material = material;
         face.appearance = landscape::pack(Some(crate::SceneTerrainAppearance {
+            road: 0,
             floor_strength: floor,
             canopy_strength: 0,
             palette: 5,

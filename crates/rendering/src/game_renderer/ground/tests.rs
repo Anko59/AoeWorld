@@ -39,6 +39,7 @@ fn dock_foundations_and_aprons_paint_land_without_changing_water() {
                         ..SceneTerrainSurface::flat(0.0)
                     };
                     let appearance = Some(SceneTerrainAppearance {
+                        road: 0,
                         canopy_strength: 700,
                         floor_strength: 800,
                         palette: 2,
@@ -151,6 +152,7 @@ fn farm_crop_uvs_keep_both_triangle_halves_when_the_apron_blends() {
                 elevation_meters: 0.0,
                 surface: SceneTerrainSurface::flat(0.0),
                 appearance: Some(SceneTerrainAppearance {
+                    road: 0,
                     canopy_strength: 0,
                     floor_strength: 0,
                     palette: 0,
@@ -346,6 +348,7 @@ fn feudal_and_imperial_buildings_paint_native_foundations_and_aprons_only_on_lan
                             ..SceneTerrainSurface::flat(0.0)
                         };
                         let appearance = Some(SceneTerrainAppearance {
+                            road: 0,
                             canopy_strength: 700,
                             floor_strength: 800,
                             palette: 2,
@@ -425,6 +428,7 @@ fn an_isolated_farm_keeps_its_crops_to_the_far_corner() {
                 elevation_meters: 0.0,
                 surface: SceneTerrainSurface::flat(0.0),
                 appearance: Some(SceneTerrainAppearance {
+                    road: 0,
                     canopy_strength: 0,
                     floor_strength: 0,
                     palette: 0,

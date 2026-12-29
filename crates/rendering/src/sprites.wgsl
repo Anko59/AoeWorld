@@ -130,6 +130,9 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
                 let weights = array<vec3<f32>, 3>(
                     vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0));
                 out.weights = weights[corner];
+                if (sprite.pages.w & 3u) == 2u {
+                    out.weights = vec3<f32>(atlas_uv.x + atlas_uv.y - 1.0, atlas_uv.y - atlas_uv.x, 0.0);
+                }
                 if (sprite.pages.w & 1u) != 0u {
                     var floor_strength = f32(min((sprite.pages.w >> 4u) & 1023u, 1000u)) / 1000.0;
                     if (sprite.pages.w & 536870912u) != 0u {
@@ -341,6 +344,11 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         // #else
         if landscape { count = 2u; }
         // #endif
+    }
+    if blend && (in.pages.w & 3u) == 2u {
+        let road = road_cover(in.pages.w >> 2u, select(in.weights.xy, in.uv - vec2<f32>(0.5), tiled));
+        weights = vec3<f32>(road, 1.0 - road, 0.0);
+        count = 2u;
     }
     if landscape && blend && ((in.pages.w >> 1u) & 7u) == 6u {
         let water = clamp((in.weights.y - 0.5) * 4.0 + 0.5, 0.0, 1.0);

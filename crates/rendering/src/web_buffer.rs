@@ -276,7 +276,9 @@ pub(crate) fn surface_instance(
                 tiled.map_or(uv.page, |packet| packet.2[0]),
                 tiled.map_or(blend.map_or(0, |a| a[0].page), |packet| packet.2[1]),
                 tiled.map_or(blend.map_or(0, |a| a[1].page), |packet| packet.2[2]),
-                if landscape {
+                if triangle.road().is_some() && blend.is_some() {
+                    triangle.appearance
+                } else if landscape {
                     (triangle.appearance & !crate::surface_mesh::landscape::INTERPOLATED_FLOOR)
                         | if floors.is_some() {
                             crate::surface_mesh::landscape::INTERPOLATED_FLOOR

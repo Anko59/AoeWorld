@@ -69,8 +69,8 @@ pub(super) fn is_farm_field(material: u8) -> bool {
 fn blendable(triangle: &ProjectedSurfaceTriangle, wet: bool) -> bool {
     // A farm field is one material to its very edge. Its vertices read the
     // tile half a tile behind each corner, so blending would turn the far
-    // corner of an isolated field into the dirt around it. A built road keeps
-    // its own sheet to the edge for the same reason: it must stay readable.
+    // corner of an isolated field into the dirt around it. Road edges have their own
+    // tile-space coverage and must never leak into a neighbouring blend.
     !has_footprint(triangle.material)
         && !triangle.skirt
         && triangle.texture_materials.is_some()
@@ -297,6 +297,10 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
                 .filter(|(a, b)| distinct(primary, bed, a, b))
                 .map(|(a, b)| [b, a]);
             continue;
+        }
+        if triangle.road().is_some() {
+            let under = (triangle.appearance >> 11) as u8 & 31;
+            triangle.texture_materials = Some([ROAD, under, ROAD]);
         }
         let materials = triangle.texture_materials.unwrap_or([triangle.material; 3]);
         let mut frames = [None; 3];
