@@ -7,7 +7,7 @@ use super::{KnownLand, TileHasher};
 use crate::{BuildingKind, UnitKind, World};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::RegionGround;
-use aoe_protocol::{ConstructionState, GameplayBuildingState};
+use aoe_protocol::ConstructionState;
 use std::{
     cmp::Reverse,
     collections::{BTreeSet, BinaryHeap, HashMap, HashSet},
@@ -61,7 +61,8 @@ impl<'a> Footing<'a> {
     fn new(world: &'a World) -> Self {
         let mut taken = ByTile::default();
         for building in world.buildings.values() {
-            for tile in blocks(building).into_iter().flat_map(tiles_of) {
+            let shut = blocks(building.kind, building.footprint, building.construction);
+            for tile in shut.into_iter().flat_map(tiles_of) {
                 taken.insert(tile, Some(building.id));
             }
         }
@@ -243,13 +244,17 @@ pub(crate) struct Turn {
 pub(crate) type Change = (Option<TileRect>, Option<TileRect>);
 
 /// The tiles `building` shuts, if any.
-pub(crate) fn blocks(building: &GameplayBuildingState) -> Option<TileRect> {
+pub(crate) fn blocks(
+    kind: BuildingKind,
+    footprint: TileRect,
+    construction: ConstructionState,
+) -> Option<TileRect> {
     // A gate opens for somebody: it never shuts a place for good.
-    if building.kind.is_gate() {
+    if kind.is_gate() {
         return None;
     }
-    let complete = building.construction == ConstructionState::Complete;
-    crate::rules::native_building(building.kind).collision_rect(building.footprint, complete)
+    let complete = construction == ConstructionState::Complete;
+    crate::rules::native_building(kind).collision_rect(footprint, complete)
 }
 
 fn tiles_of(rect: TileRect) -> impl Iterator<Item = TileCoord> {

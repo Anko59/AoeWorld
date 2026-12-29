@@ -224,8 +224,10 @@ impl World {
                     self.apply_player(player, &mut events);
                 }
                 for building in changed_buildings {
-                    let old = self.buildings.get(&building.id).and_then(land::blocks);
-                    let new = land::blocks(&building);
+                    let held = self.buildings.get(&building.id);
+                    let old = held.and_then(|b| land::blocks(b.kind, b.footprint, b.construction));
+                    let new =
+                        land::blocks(building.kind, building.footprint, building.construction);
                     if old != new {
                         self.site_search.building_changed(building.id, (old, new));
                     }
@@ -233,7 +235,7 @@ impl World {
                 }
                 for id in building_removals {
                     if let Some(old) = self.buildings.remove(&id) {
-                        let was = land::blocks(&old);
+                        let was = land::blocks(old.kind, old.footprint, old.construction);
                         if was.is_some() {
                             self.site_search.building_changed(id, (was, None));
                         }
@@ -292,12 +294,12 @@ impl World {
             M::ResourceState(state) => {
                 // A positive amount still blocks the tile. A cut tree or
                 // replacement of the starting kit can open a site.
-                // So does one that was cut and stands again.
+                // So does a tree that stands again, or a starting node learned.
                 if state.from_revision.is_none()
                     || state
                         .changes
                         .iter()
-                        .any(|c| c.remaining == 0 || self.amounts.get(&c.id) == Some(&0))
+                        .any(|c| self.opens_or_shuts(c.id, c.remaining))
                 {
                     self.site_search.clear();
                 }
@@ -317,6 +319,17 @@ impl World {
             _ => {}
         }
         events
+    }
+
+    /// Whether `remaining` at resource `id` takes an obstacle away or puts
+    /// one up. A node of the map stands until it is known to be spent; one of
+    /// a starting kit is not there until it is named.
+    pub(crate) fn opens_or_shuts(&self, id: u64, remaining: u16) -> bool {
+        let stood = self
+            .amounts
+            .get(&id)
+            .map_or(id < STARTING_ID_BASE, |&amount| amount > 0);
+        stood != (remaining > 0)
     }
 
     /// Which player is this slot? A fogged snapshot lists only its own
