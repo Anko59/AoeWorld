@@ -193,3 +193,29 @@ fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
     }
     assert!(found > 20, "the layouts must exercise both outcomes");
 }
+
+#[test]
+fn the_searches_of_one_turn_walk_no_tile_twice() {
+    let mut world = map(|_, _| (true, false), |_, _| true);
+    for id in 0..64 {
+        let mut worker = unit(100 + id, ME, UnitKind::Villager);
+        let tile = TileCoord::new(8 + 22 * (id as i32 % 8), 8 + 22 * (id as i32 / 8));
+        worker.position = WorldPosition::from_tile_center(tile).unwrap();
+        tick(&mut world, 1, |d| d.units.push(worker));
+    }
+    let search = |world: &World, x, y| {
+        world.find_build_site(BuildingKind::House, TileCoord::new(x, y), 6, 1, &[])
+    };
+    assert!(search(&world, 40, 40).is_some());
+    let first = world.walked_tiles();
+    assert!(first > 0);
+    for _ in 0..20 {
+        assert!(search(&world, 40, 40).is_some());
+    }
+    assert_eq!(world.walked_tiles(), first);
+    for x in (10..180).step_by(10) {
+        assert!(search(&world, x, 180 - x).is_some());
+    }
+    let walked = world.walked_tiles();
+    assert!(walked <= (SIDE * SIDE) as usize, "{walked} tiles walked");
+}

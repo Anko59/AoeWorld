@@ -1,6 +1,7 @@
 //! The build-site search: the nearest free footprint around a tile.
 use crate::catalog::Ground;
-use crate::{model::BuildingKind, world::Villagers, world::World};
+use crate::model::BuildingKind;
+use crate::world::{Turn, Villagers, World};
 use aoe_core::{TileCoord, TileRect};
 use std::sync::Mutex;
 
@@ -8,7 +9,10 @@ use std::sync::Mutex;
 /// more constraints cannot turn up a site until the slot learns of a
 /// change to the ground or an obstacle. Never keep a caller's avoid list.
 #[derive(Debug, Default)]
-pub(crate) struct SiteSearch(Mutex<Option<(Search, Miss)>>);
+pub(crate) struct SiteSearch {
+    last: Mutex<Option<(Search, Miss)>>,
+    pub(crate) turn: Mutex<Option<Turn>>,
+}
 
 /// How the villagers stood when a miss was theirs; `None` when the ground
 /// alone leaves no site.
@@ -34,7 +38,7 @@ impl SiteSearch {
     }
 
     fn remember_miss(&self, query: Search, villagers: Miss) {
-        if let Ok(mut last) = self.0.try_lock() {
+        if let Ok(mut last) = self.last.try_lock() {
             *last = Some((query, villagers));
         }
     }
@@ -43,7 +47,7 @@ impl SiteSearch {
     fn miss(&self, query: Search) -> Option<Miss> {
         // Queries of the same view can run concurrently. A busy cache
         // just means this reader will do its own search.
-        let last = self.0.try_lock().ok()?;
+        let last = self.last.try_lock().ok()?;
         let (old, villagers) = last.as_ref()?;
         (old.kind == query.kind
             && old.gap <= query.gap
@@ -166,7 +170,7 @@ impl World {
             let villagers = builders
                 .flatten()
                 .filter(|_| unreached)
-                .map(|builders| builders.villagers);
+                .map(|builders| builders.villagers.clone());
             self.site_search.remember_miss(query, villagers);
         }
         None
