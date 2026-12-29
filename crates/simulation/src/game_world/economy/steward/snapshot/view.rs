@@ -237,7 +237,6 @@ impl GameWorld {
             plot_out_of_reach: false,
             offers: Default::default(),
             prospects: Default::default(),
-            attendance: None,
             helpers: None,
             starting_village: None,
             no_way: Default::default(),

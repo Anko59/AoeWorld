@@ -147,3 +147,37 @@ fn kept_work_is_no_burst_of_wood_when_somebody_looks() {
     let cut = in_hand(&w);
     assert!(cut <= 4, "{cut} pieces in five seconds");
 }
+
+#[test]
+fn an_unseen_cutter_skips_a_sealed_spot_on_a_reachable_tree() {
+    let (mut w, tree) = cleared_work_area(ResourceKind::Wood);
+    let player = PlayerId(0);
+    let (x, y) = (tree.tile.x, tree.tile.y);
+    // The first place on the work ring is free, but nobody can enter or
+    // leave its tile. The same tree can be worked from the south.
+    for (dx, dy) in [(-2, -1), (-1, -2), (0, -1), (-1, 0)] {
+        w.insert_building(
+            player,
+            crate::BuildingKind::PalisadeWall,
+            TileRect::from_xywh(x + dx, y + dy, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let camp = TileRect::from_xywh(x - 6, y, 2, 2);
+    w.insert_building(player, crate::BuildingKind::LumberCamp, camp, true)
+        .unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_unwatched_trips(true);
+    let from = position(TileCoord::new(x - 8, y)).unwrap();
+    let id = w.spawn_villager(player, from).unwrap();
+    let sealed = TileCoord::new(x - 1, y - 1);
+    let spots = w.static_work_positions(UnitKind::Villager, tree.tile);
+    assert_eq!(spots.inner[0].tile_floor(), sealed);
+    let mut task = GatherTask::new(tree.id, tree.tile, tree.kind, None);
+    assert!(w.office_approach(id, &mut task));
+    assert_ne!(task.office_contact(), sealed, "parked in a sealed pocket");
+    w.economy.gatherers.insert(id, task);
+    w.advance();
+    assert!(w.economy.gatherers[&id].remote.is_some());
+}

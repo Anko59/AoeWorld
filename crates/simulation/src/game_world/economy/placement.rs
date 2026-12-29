@@ -144,8 +144,7 @@ impl GameWorld {
                 if self.building_at_for(player, tile).is_some()
                     || self.economy.blocked_tiles.contains(&tile)
                     || !self
-                        .terrain
-                        .passable_with_cancel(tile, self.config, &|| false)
+                        .unit_tile_passable(UnitKind::Villager, tile, &|| false)
                         .map_err(GameWorldError::Environment)?
                 {
                     return Err(EconomyError::InvalidFootprint);

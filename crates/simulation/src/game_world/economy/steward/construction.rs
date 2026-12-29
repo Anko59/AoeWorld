@@ -218,6 +218,11 @@ impl GameWorld {
             SiteCursor::Shared => s.home.site_after,
             SiteCursor::Farm(farm) => s.home.repair_sites.get(&farm).copied().unwrap_or(0),
         };
+        let dry = !kind.is_barrier()
+            && kind != BuildingKind::FishTrap
+            && !crate::civilisation::Catalogue(self.civilisation_rules(s.player))
+                .building(kind)
+                .is_some_and(|row| row.shoreline);
         for step in 0..64 {
             let candidate = (start + step) % 64;
             let radius = (candidate / 8) as i32 + 1;
@@ -233,12 +238,14 @@ impl GameWorld {
             ];
             let (dx, dy) = offsets[candidate % 8];
             budget.site(work);
-            self.steward_site_cursor(s, cursor, (candidate + 1) % 64);
             let tile = TileCoord::new(near.x + dx, near.y + dy);
             let rect = TileRect::from_xywh(tile.x, tile.y, side, kind.rules().depth);
             if max_dropoff_distance.is_some_and(|limit| {
                 super::super::dropoff::ring_distance(rect, near) > limit
             }) || !s.home.covers(rect, 0)
+                // A dry foundation must pass the origin tile. Reject an
+                // occupied site before walking the whole street around it.
+                || (dry && (self.building_at_for(s.player, tile).is_some() || !self.cached_tile_passable(tile)))
                 || self.closes_street(s.player, kind, rect)
                 || self.validate_explored_footprint(s.player, rect).is_err()
                 || self.validate_building_placement(s.player, kind, tile).is_err()
@@ -248,6 +255,7 @@ impl GameWorld {
             {
                 continue;
             }
+            self.steward_site_cursor(s, cursor, (candidate + 1) % 64);
             let placed = self.issue_build(s.player, &[worker], kind, tile, false);
             work.founded(&placed);
             budget.order(work, Errand::Build, placed.is_ok());
@@ -259,6 +267,8 @@ impl GameWorld {
                 return true;
             }
         }
+        // Completing a full ring brings the cursor back to its start.
+        self.steward_site_cursor(s, cursor, start);
         false
     }
 

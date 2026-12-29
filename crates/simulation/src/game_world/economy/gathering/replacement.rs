@@ -197,6 +197,7 @@ impl GameWorld {
         let mut candidates = Vec::new();
         let slots = jobs::slot_limit(task.kind, unit.kind);
         if let Terrain::Map { generator, overlay } = &self.terrain {
+            let allowed = self.managed_targets(id);
             let rank = |n: &ResourceNode| {
                 if n.id == task.node
                     || n.kind != task.kind
@@ -213,9 +214,7 @@ impl GameWorld {
                     return None;
                 }
                 let taken = self.other_workers_at(n.id, reserved);
-                if taken >= slots
-                    || !self.managed_target_allowed(id, position(n.tile).unwrap_or(unit.position))
-                {
+                if taken >= slots || !allowed(position(n.tile).unwrap_or(unit.position)) {
                     return None;
                 }
                 Some(Candidate {
@@ -249,26 +248,61 @@ impl GameWorld {
         if candidates.is_empty() {
             return false;
         }
-        let mut choices = candidates
-            .into_iter()
-            .filter(|node| self.walking_resource_in_place_of(id, center, node.tile))
-            // A blocked worker asks again every few seconds: it looks at eight.
-            .take(if direct { 8 } else { usize::MAX })
-            .filter_map(|node| {
-                let (at, points) = self.ranked_work_spots(id, node.tile)?;
+        let mut candidates = candidates.into_iter().peekable();
+        let mut reachable = 0;
+        let mut best = None;
+        let mut tried_park = None;
+        let mut parked = None;
+        let mut choices = std::iter::from_fn(|| {
+            // A blocked worker looks at eight reachable sites.
+            while !direct || reachable < 8 {
+                let node = candidates.next()?;
+                if !self.walking_resource_in_place_of(id, center, node.tile) {
+                    continue;
+                }
+                reachable += 1;
+                let Some((at, clear, points)) = self.ranked_work_spots(id, node.tile) else {
+                    continue;
+                };
                 let key = (
                     node.crowded,
                     if dropoff.is_some() { node.distance } else { 0 },
-                    !self.interaction_line_clear(unit.kind, unit.position, at),
+                    !clear,
                     crate::game_world::movement_step::slots::squared(unit.position, at),
                     node.id,
                 );
-                Some((key, node, points))
-            })
-            // One without a tree tries eight that have a free place: in a
-            // crowd the first ones have none.
-            .take(8)
-            .collect::<Vec<_>>();
+                // With a depot both rankings start with crowding and haul
+                // distance. After the last tie, no later site can win.
+                if !direct && dropoff.is_some() && tried_park.is_none() {
+                    if best.is_none_or(|(k, _)| key < k) {
+                        best = Some((key, node.tile));
+                    }
+                    if candidates
+                        .peek()
+                        .is_some_and(|n| (n.crowded, n.distance) != (key.0, key.1))
+                        && let Some((winner, tile)) = best
+                    {
+                        let mut next = GatherTask::new(winner.4, tile, task.kind, None);
+                        if self.office_approach(id, &mut next) {
+                            parked = Some(next);
+                            return None;
+                        }
+                        // A refusal leaves the worker in place. Finish the
+                        // ranking before issuing any movement order.
+                        tried_park = Some(winner.4);
+                    }
+                }
+                return Some((key, node, points));
+            }
+            None
+        })
+        // A worker without a tree tries eight with a free place.
+        .take(8)
+        .collect::<Vec<_>>();
+        if let Some(next) = parked {
+            self.take_replacement(id, task, next, true);
+            return true;
+        }
         choices.sort_unstable_by_key(|(key, _, _)| *key);
         let mut attempted = false;
         for (key, node, mut points) in choices {
@@ -292,34 +326,46 @@ impl GameWorld {
             // Reserve its spot before sending an unseen worker into a crowd.
             // The first delivery includes the walk from the previous post.
             let mut next = GatherTask::new(node.id, node.tile, task.kind, None);
-            let parked = dropoff.is_some() && self.office_approach(id, &mut next);
+            let parked = dropoff.is_some()
+                && tried_park != Some(node.id)
+                && self.office_approach(id, &mut next);
             if parked || self.approach_work_spots(id, &points, true).is_ok() {
-                task.work_position = self
-                    .movement_order(id)
-                    .map(|o| o.destination)
-                    .or_else(|| self.unit(id).map(|u| u.position));
-                task.office_spot = next.office_spot;
-                if parked {
-                    task.walk_started = None;
-                }
-                task.node = node.id;
-                task.tile = node.tile;
-                task.fish = self.fish_object(node.id);
-                task.phase = GatherPhase::Approaching;
-                task.approach_backoff = 0;
-                task.return_target = None;
-                // Under a piece is the ordinary remainder. More is work done on
-                // an emptied tree, which counts at this one.
-                if task.credits < u64::from(self.config.tick_hz) * 1_000_000 {
-                    task.credits = 0;
-                }
-                task.retry_tick = 0;
-                if let Some(&index) = self.lookup.get(&id) {
-                    self.units[index].state.task = UnitTask::Moving;
-                }
+                self.take_replacement(id, task, next, parked);
                 return true;
             }
         }
         false
+    }
+
+    fn take_replacement(
+        &mut self,
+        id: EntityId,
+        task: &mut GatherTask,
+        next: GatherTask,
+        parked: bool,
+    ) {
+        task.work_position = self
+            .movement_order(id)
+            .map(|o| o.destination)
+            .or_else(|| self.unit(id).map(|u| u.position));
+        task.office_spot = next.office_spot;
+        if parked {
+            task.walk_started = None;
+        }
+        task.node = next.node;
+        task.tile = next.tile;
+        task.fish = self.fish_object(next.node);
+        task.phase = GatherPhase::Approaching;
+        task.approach_backoff = 0;
+        task.return_target = None;
+        // Under a piece is the ordinary remainder. More is work done on
+        // an emptied tree, which counts at this one.
+        if task.credits < u64::from(self.config.tick_hz) * 1_000_000 {
+            task.credits = 0;
+        }
+        task.retry_tick = 0;
+        if let Some(&index) = self.lookup.get(&id) {
+            self.units[index].state.task = UnitTask::Moving;
+        }
     }
 }

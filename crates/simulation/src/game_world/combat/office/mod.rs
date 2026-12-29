@@ -151,19 +151,15 @@ impl GameWorld {
             (mine.is_none() || mine != held.get(&a.target)).then_some((id, a.target))
         });
         self.combat.stats.contact_checks += open.len() as u32;
-        let world = &*self;
-        let mut close = Vec::new();
-        crate::game_world::parallel::par_map_into(open.len(), &mut close, |k| {
-            let (id, target) = open[k];
-            world.in_contact(id, target)
+        // A contact can trace a dozen terrain steps. Split even modest
+        // fights among the workers, then fold only in attacker order.
+        let close = crate::game_world::parallel::map_with_grain(&open, 32, |&(id, target)| {
+            self.in_contact(id, target)
         });
-        let engaged: Vec<_> = open
-            .into_iter()
-            .zip(close)
-            .filter_map(|(pair, close)| close.then_some(pair))
-            .collect();
-        for (id, target) in engaged {
-            self.hold_clash(&[id], &[target]);
+        for ((id, target), met) in open.into_iter().zip(close) {
+            if met {
+                self.hold_clash(&[id], &[target]);
+            }
         }
         self.resolve_due_rounds(changed);
     }
@@ -190,14 +186,14 @@ impl GameWorld {
         if !self.is_enemy(a.player, b.player) {
             return false;
         }
-        let Muster {
+        let Some(Muster {
             side,
             other,
             orders,
-        } = self.muster(side, other);
-        if side.is_empty() || other.is_empty() {
+        }) = self.muster(side, other)
+        else {
             return false;
-        }
+        };
         // A column is placed once a turn: what its men have marched since
         // counts, and their orders end the march.
         let strides: BTreeMap<EntityId, (i64, i64)> = side

@@ -40,3 +40,40 @@ fn private_foundations_stay_private_through_a_rebuild_and_a_fog_cycle() {
     assert_eq!(watchers(&w)[&site], BTreeSet::from([owner, enemy]));
     assert_eq!(w.building_at(tile), Some(site));
 }
+
+#[test]
+fn overlapping_plans_release_only_the_owners_reservation() {
+    let mut w = world();
+    let tile = TileCoord::new(54, 60);
+    let later = house(&mut w, 1, 54, 60, false);
+    let earlier = house(&mut w, 0, 54, 60, false);
+    rebuild(&mut w, true);
+    assert_eq!(w.planned_at(PlayerId(0), tile), Some(earlier));
+    assert_eq!(w.planned_at(PlayerId(1), tile), Some(later));
+    let rect = aoe_core::TileRect::from_xywh(54, 60, 2, 2);
+    w.remove_foundation_reservation(earlier, PlayerId(0), rect, None);
+    assert_eq!(w.planned_at(PlayerId(0), tile), None);
+    assert_eq!(w.planned_at(PlayerId(1), tile), Some(later));
+    assert!(w.tile_has_building_or_foundation(tile));
+    w.remove_foundation_reservation(later, PlayerId(1), rect, None);
+    assert!(!w.tile_has_building_or_foundation(tile));
+}
+
+#[test]
+fn harvest_updates_only_players_with_sight_of_that_tile() {
+    let mut w = world();
+    let near = PlayerId(0);
+    let far = PlayerId(1);
+    let tile = TileCoord::new(64, 64);
+    let id = (64_u64 << 19) | (64 << 1);
+    w.spawn_villager(near, at(63, 64)).unwrap();
+    w.spawn_villager(far, at(90, 90)).unwrap();
+    for amount in [17, 0] {
+        assert_eq!(w.visibility(near, tile), TileVisibility::Visible);
+        assert_ne!(w.visibility(far, tile), TileVisibility::Visible);
+        w.record_observed_resource(id, amount);
+        assert_eq!(w.known_resource_amounts(near), vec![(id, amount)]);
+        assert!(w.known_resource_amounts(far).is_empty());
+        rebuild(&mut w, true);
+    }
+}
