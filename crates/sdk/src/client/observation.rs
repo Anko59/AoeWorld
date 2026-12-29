@@ -191,7 +191,19 @@ impl Mirror {
         }));
         match observation.resources {
             Some(ResourceObservation::Snapshot(snapshot)) => {
-                world.site_search.clear();
+                // A fog-free seat gets the whole list each time: the walked
+                // ground holds while no resource appears or goes.
+                if snapshot
+                    .amounts
+                    .iter()
+                    .any(|(&id, &remaining)| world.opens_or_shuts(id, remaining))
+                    || world
+                        .amounts
+                        .keys()
+                        .any(|id| !snapshot.amounts.contains_key(id))
+                {
+                    world.site_search.clear();
+                }
                 world.amounts = snapshot.amounts;
                 world.starting = snapshot.starting;
             }

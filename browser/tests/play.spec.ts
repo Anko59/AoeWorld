@@ -144,6 +144,12 @@ async function watcherOrdersNothing(page: Page) {
   await page.evaluate((hash) => {
     location.hash = hash;
   }, `x=${town.x}&y=${town.y}&zoom=1`);
+  // The watcher's panel lies over the top of the view, where the seat's
+  // villagers may work: put it aside so the pointer reaches them.
+  const panel = page.locator("#spectator");
+  await panel.evaluate((element: HTMLElement) => {
+    element.hidden = true;
+  });
   // Only a villager the pointer reaches, with room for the order beside it.
   const villagers = async () =>
     page.evaluate(
@@ -174,6 +180,9 @@ async function watcherOrdersNothing(page: Page) {
   expect(selected.map((a) => a.player)).toEqual([viewed]);
   const click = await sentByRightClick(page, at.x + 90, at.y + 60);
   expect(click).toMatchObject({ presses: 1, frames: 0 });
+  await panel.evaluate((element: HTMLElement) => {
+    element.hidden = false;
+  });
 }
 
 /** Another realm's relic victory is nobody's defeat. */
