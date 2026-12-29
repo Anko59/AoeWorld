@@ -82,8 +82,10 @@ fn a_captain_starting_ahead_lets_the_company_pass_without_turning_it_back() {
     w.issue_captain_pacify(PlayerId(0), g, goal).unwrap();
     let start = w.unit(g).unwrap().position;
     let mut progress = Vec::new();
+    let mut clearance = 0;
     for tick in 1..=15 * w.config.tick_hz {
         w.advance();
+        clearance = clearance.max((w.unit(g).unwrap().position.y - start.y).abs());
         if tick % (3 * w.config.tick_hz) == 0 {
             let leader = w.unit(g).unwrap();
             progress.push((
@@ -95,6 +97,10 @@ fn a_captain_starting_ahead_lets_the_company_pass_without_turning_it_back() {
         assert_eq!(w.economy.captains.armies[&g].destination, Some(goal));
         assert!(w.unit(g).unwrap().position.x >= start.x);
     }
+    assert!(
+        clearance >= 1024,
+        "the Captain clears the lane: {progress:?}"
+    );
     assert!(
         w.unit(man).unwrap().position.x > w.unit(g).unwrap().position.x,
         "{progress:?}"

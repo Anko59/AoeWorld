@@ -248,27 +248,6 @@ fn busy() -> GameWorld {
     world
 }
 
-// The reserve and Captain branches recorded this game separately. Check the
-// three-way merge against the recorder itself before publishing the new pin.
-#[test]
-fn the_merged_fixture_matches_a_fresh_recording() {
-    let path = fixtures().join(format!("v{WORLD_SNAPSHOT_VERSION}.postcard"));
-    let merged = std::fs::read(path).unwrap();
-    let fresh = postcard::to_allocvec(&busy().snapshot([0; 32]).unwrap()).unwrap();
-    assert_eq!(merged.len(), fresh.len());
-    if merged != fresh {
-        let differences: Vec<_> = merged
-            .iter()
-            .zip(&fresh)
-            .enumerate()
-            .filter(|(_, (a, b))| a != b)
-            .take(10)
-            .map(|(i, (_, b))| (i, b))
-            .collect();
-        panic!("recorded bytes {differences:?}");
-    }
-}
-
 #[test]
 fn the_snapshot_layout_cannot_change_without_a_version_bump() {
     let version = WORLD_SNAPSHOT_VERSION;

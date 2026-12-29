@@ -324,9 +324,37 @@ impl GameWorld {
             .is_ok_and(|point| point == at)
     }
 
+    /// Leave a lane for the approaching column. An ordinary scalar move
+    /// would replace the army's objective, so move just the officer's formation.
+    fn yield_to_column(&mut self, captain: GameUnit, heading: WorldPosition, len: i64) {
+        let from = captain.position;
+        for side in [2048, -2048] {
+            let to = WorldPosition::new(
+                from.x - (i64::from(heading.y) * side / len) as i32,
+                from.y + (i64::from(heading.x) * side / len) as i32,
+            );
+            if self.config.valid_ground_position(to)
+                && self.straight_walk_clear(captain.kind, from, to, 3).0
+                && self
+                    .issue_formation_move(
+                        captain.player,
+                        &[captain.id],
+                        aoe_core::Formation::Line,
+                        to,
+                        false,
+                        false,
+                    )
+                    .is_ok()
+            {
+                return;
+            }
+        }
+        self.stop_unit_orders(self.lookup[&captain.id]);
+    }
+
     /// The commander is ordered once per objective, as an ordinary one-member
     /// formation at the army's slowest pace, to a point behind where the army
-    /// will stand. A Captain found in the army's front quarter halts and lets
+    /// will stand. A Captain found in the army's front quarter steps aside and lets
     /// it pass; one left behind by a stalled march is ordered on again.
     #[allow(clippy::too_many_arguments)]
     fn follow_army(
@@ -373,16 +401,19 @@ impl GameWorld {
             && travelling
             && at > centre + (front - centre) / 2 + 2048
         {
-            // Let the company pass. A scalar move to its centre would
-            // also replace the player's destination for the whole army.
-            if captain.attack_target.is_none() {
-                self.stop_unit_orders(self.lookup[&captain.id]);
+            // Only interrupt forward travel. Let the sideways step finish.
+            if captain.attack_target.is_none()
+                && self
+                    .movement_goal(captain.id)
+                    .is_some_and(|p| along(p) > at + 512)
+            {
+                self.yield_to_column(captain, heading, len);
                 work.orders += 1;
                 changed.push(captain.id);
             }
             return;
         }
-        let stopped = !travelling && self.formation(captain.id).is_none();
+        let stopped = !self.captain_unit_busy(&captain);
         if !(fresh || (stopped && marching && (troops.is_empty() || at < centre))) {
             return;
         }
