@@ -100,3 +100,7 @@
   #top-bar .population { padding-left:4px; }
   #top-bar :is(.worker-count, #food-upkeep, #wood-upkeep) { display:none; }
 }
+
+#sound-levels { margin:12px 0 0; border:1px solid #93784988; }
+#sound-levels label { display:grid; grid-template-columns:6em 1fr; align-items:center; padding:4px; }
+#sound-levels input { width:100%; min-width:0; accent-color:#d6ae61; }
