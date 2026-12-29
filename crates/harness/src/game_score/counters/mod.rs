@@ -175,7 +175,7 @@ impl Recorder {
         let mut moves = Moves::default();
         let mut necks = Moves::default();
         let ground = MapGround::of(world);
-        for unit in world.units() {
+        for (unit, goal, slot) in world.unit_destinations(self.realm) {
             if self.realm.is_some_and(|id| id != unit.player) {
                 highest = highest.max(unit.id.0);
                 continue;
@@ -184,16 +184,10 @@ impl Recorder {
                 row.units_born += 1;
                 highest = highest.max(unit.id.0);
             }
-            let goal = (unit.hp > 0)
-                .then(|| world.movement_order(unit.id))
-                .flatten()
-                .map(|order| (order.destination.x, order.destination.y));
-            // A soldier in a formation arrives at the slot it was assigned, not at the
-            // destination of the army (twelve tiles wide): the slot is its goal.
-            let slot = (unit.hp > 0)
-                .then(|| world.formation_destination_slot(unit.id))
-                .flatten()
-                .map(|slot| (slot.x, slot.y));
+            let position = |point: aoe_core::WorldPosition| (point.x, point.y);
+            let goal = goal.map(position);
+            // A soldier arrives at its own slot, not the army's centre.
+            let slot = slot.map(position);
             if let Some(watch) = &mut self.choke {
                 watch.see(
                     Walker {
@@ -231,7 +225,7 @@ impl Recorder {
                 stepped: unit.position != unit.previous_position,
                 goal,
                 in_group,
-                ordered: world.last_order_tick(unit.id),
+                ordered: goal.and_then(|_| world.last_order_tick(unit.id)),
                 moving: unit.moving || unit.planning,
                 fighting,
             };
@@ -244,7 +238,9 @@ impl Recorder {
             let step = Step {
                 seen: &seen,
                 began: row.marches.given > marches,
-                giver: world.last_order_issuer(unit.id).map(Into::into),
+                giver: goal
+                    .and_then(|_| world.last_order_issuer(unit.id))
+                    .map(Into::into),
                 watched: world.watched_tile(tile),
             };
             let hard = || {

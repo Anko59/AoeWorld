@@ -3,6 +3,7 @@ import argparse
 import base64
 import concurrent.futures
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -71,7 +72,16 @@ def observation(spec, revision, line, counts):
     ticks = line["result"]["ended_at_tick"]
     if ticks != counts["ticks"] or ticks <= 0 or line["programs"]["civilisations"] != [None] * len(spec["seats"]):
         raise ValueError("Wrong observation")
+    scenes = counts.pop("scenes", [])
+    packed = {}
+    for scene in scenes:
+        data = gzip.compress(json.dumps(scene, separators=(",", ":")).encode(), compresslevel=1, mtime=0)
+        code = base64.b64encode(data).decode()
+        if sum(map(len, packed.values())) + len(code) < 950_000:
+            packed[str(scene["tick"])] = code
+    result = hashlib.sha256(json.dumps(line["result"], sort_keys=True, allow_nan=False).encode()).hexdigest()
     return dict(id=spec["id"], engine=revision, map=spec["arena"]["name"], size=len(spec["seats"]),
+                result=result, scenes=packed,
                 ais=spec["seats"], game_minutes=ticks / games.TICK_HZ / 60, **counts)
 
 
@@ -155,12 +165,7 @@ def play(slot, name, engine, stop, deadline):
                 return None
         if process.returncode:
             raise RuntimeError(f"Unable to play {name}")
-    data = (folder / ".work/return.gz").read_bytes()
-    if "revision" in queue() and len(data) <= LIMIT:
-        out = Path("observations")
-        out.mkdir(exist_ok=True)
-        (out / (name + ".json")).write_bytes((folder / ".work/observation.json").read_bytes())
-    return data
+    return (folder / ".work/return.gz").read_bytes()
 
 
 def upload(branch, name, data, stop, deadline):

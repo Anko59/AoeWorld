@@ -98,9 +98,9 @@ jobs:
           mkdir game
           git archive HEAD crates ai/league gates web fuzz/corpus Cargo.toml Cargo.lock LICENSE | tar xf - -C game
           docker build --target ranked -f game/ai/league/guest/Dockerfile -t "aoeworld-ai-kit:${GITHUB_SHA:0:16}" game
-          cp ai/league/guest/lending/{worker,trial}.py draw/
+          cp ai/league/guest/lending/{worker,trial,ranked}.py draw/
           cd draw
-          python3 trial.py
+          PYTHONPATH=../game/ai AOE_LEAGUE_ROOT="$PWD" python3 trial.py
   league-check:
     if: inputs.league_trial
     runs-on: ubuntu-24.04

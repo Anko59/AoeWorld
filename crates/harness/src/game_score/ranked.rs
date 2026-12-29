@@ -22,6 +22,7 @@ pub(crate) struct Monitor {
     field: Recorder,
     reference: Recorder,
     overhead: Duration,
+    scenes: Vec<aoe_simulation::StageList>,
 }
 
 impl Monitor {
@@ -40,6 +41,7 @@ impl Monitor {
             field,
             reference,
             overhead: start.elapsed(),
+            scenes: Vec::new(),
         }
     }
 
@@ -50,6 +52,9 @@ impl Monitor {
             if world.tick().0.is_multiple_of(TICKS_PER_MINUTE) {
                 recorder.sample(world, 0);
             }
+        }
+        if matches!(world.tick().0, 6_000 | 18_000 | 30_000) {
+            self.scenes.push(world.stage_list());
         }
         self.overhead += start.elapsed();
     }
@@ -73,7 +78,7 @@ impl Monitor {
         let reference = report(&self.reference, Some(self.seat), commands.as_ref())?;
         Ok(json!({
             "ticks": ticks, "rows": rows, "reference": reference,
-            "phase_us": phases,
+            "phase_us": phases, "scenes": self.scenes,
             "observer_seconds": (self.overhead + start.elapsed()).as_secs_f64(),
         }))
     }

@@ -21,6 +21,7 @@ pub(super) fn save(path: &Path) -> Result<Game, BoxError> {
             .map_or_else(|| name(path), |(_, called)| called.to_owned()),
         minute: save.world.tick / (60 * u64::from(aoe_core::REFERENCE_HZ)),
         map: save.map_hash,
+        cut: None,
         people: save.people,
         world: save.world,
         late: false,
@@ -35,6 +36,7 @@ pub(super) struct Stage {
     /// Minutes the game had been played.
     pub minute: u64,
     pub start: SavedStart,
+    pub cut: Option<aoe_core::TileRect>,
 }
 
 /// Ticks of a minute.
@@ -46,7 +48,10 @@ pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
     let public = stored.ai_game;
     Ok(Stage {
         public,
-        name: if public {
+        cut: stored.cut,
+        name: if public && stored.cut.is_some() {
+            format!("ranked game {} at tick {}", stored.place, stored.tick)
+        } else if public {
             format!("nightly game on {}, {} stage", stored.place, stored.stage)
         } else {
             "private stage".to_owned()
@@ -75,27 +80,51 @@ pub(super) fn stage(
     minutes: u64,
     seed: u64,
 ) -> Result<Game, BoxError> {
-    let Stage {
-        public,
-        name,
-        minute,
-        start,
-    } = list(path)?;
+    let stage = list(path)?;
     let world = runtime()?.block_on(async {
-        let started = HeadlessMatch::start_saved(&start, None, packages, seed, &[], false).await?;
+        let game = stage.launch(packages, seed).await?;
         for _ in 0..minutes * MINUTE {
-            started.game.tick().await?;
+            game.tick().await?;
         }
-        started.game.snapshot().await
+        Ok::<_, BoxError>(game.snapshot().await?)
     })?;
     Ok(Game {
-        name,
+        name: stage.name,
         // The clock starts again with a laid match.
-        minute: minute + minutes,
-        map: start.map_hash,
+        minute: stage.minute + minutes,
+        map: stage.start.map_hash,
+        cut: stage.cut,
         people: Vec::new(),
         world,
-        late: start.name == "late",
-        public,
+        late: stage.start.name == "late",
+        public: stage.public,
     })
+}
+
+impl Stage {
+    pub(super) async fn launch(
+        &self,
+        packages: &Path,
+        seed: u64,
+    ) -> Result<HeadlessMatch, BoxError> {
+        if self.cut.is_none() {
+            return Ok(
+                HeadlessMatch::start_saved(&self.start, None, packages, seed, &[], false)
+                    .await?
+                    .game,
+            );
+        }
+        let plan = aoe_server::HeadlessPlan {
+            package_directory: packages.to_owned(),
+            map_hash: self.start.map_hash.clone(),
+            seats: HeadlessMatch::seat_players(&self.start.list).len(),
+            seed,
+            late_game_percent: None,
+            record_orders: false,
+            human: false,
+        };
+        let (game, _) =
+            HeadlessMatch::from_stage_region(&plan, &self.start.list, self.cut, None).await?;
+        Ok(game)
+    }
 }

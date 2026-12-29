@@ -16,7 +16,61 @@ def test_measure_only_a_public_game_with_a_reference_seat():
         worker.check_draw(spec, revision[:16])
     line = dict(result={"ended_at_tick": 750}, programs={"civilisations": [None, None]})
     sample = worker.observation(spec, revision, line, {"ticks": 750, "rows": {"size.units": 30}})
+    assert len(sample.pop("result")) == 64 and sample.pop("scenes") == {}
     assert sample == dict(id="game", size=2, engine=revision, ais=spec["seats"], map="hill",
                           game_minutes=1.25, ticks=750, rows={"size.units": 30})
     with pytest.raises(ValueError):
         worker.observation(spec, revision, line, {"ticks": 751})
+
+
+def test_only_matching_verified_games_reach_the_public_scene_draw(tmp_path, monkeypatch):
+    import io
+    import json
+    import tarfile
+    import zipfile
+    from league import store
+    from league.guest.lending import hosted, observations, draw
+
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    revision = "a" * 40
+    package = "b" * 64
+    arena = dict(name="hill", package=package, cut=[64, 32, 480, 480])
+    spec = dict(id="lend-0123456789abcdef-4-00", seats=["other", "reference"], arena=arena, public=True,
+                final=False, purpose="league", record=True)
+    line = dict(result={"ended_at_tick": 6000}, programs={"civilisations": [None, None]})
+    stage = dict(version=1, tick=6000, resources=None, units=[], buildings=[], players=[{}, {}])
+    sample = worker.observation(spec, revision, line, dict(ticks=6000, scenes=[stage],
+                                rows={"size.units": 30}, reference={"size.units": 7}, phase_us={"movement": 42}))
+    digest = hosted.digest(line["result"])
+    name = spec["id"]
+    for entry in ("../" + name, "wrong", name):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as data:
+            data.writestr(entry + ".json", json.dumps(sample))
+        if entry != name:
+            with pytest.raises(ValueError):
+                observations.samples(archive.getvalue(), [name])
+    saved = observations.samples(archive.getvalue(), [name])[name]
+    for wrong in (dict(ais=spec["seats"][::-1]), dict(engine="c" * 40), dict(result="0" * 64),
+                  dict(map="elsewhere"), dict(reference={"size.units": "text"})):
+        with pytest.raises(ValueError):
+            observations.attach({}, {**saved, **wrong}, spec, revision, line["result"], digest)
+    row = dict(engine=revision)
+    observations.attach(row, saved, spec, revision, line["result"], digest)
+    assert row["observation"]["reference"] == {"size.units": 7}
+    assert observations.recent() == []
+    observations.keep(row, spec)
+    assert "stages" not in row
+    kit = tmp_path / "kit"
+    (kit / "maps").mkdir(parents=True)
+    observations.publish(kit, {"ranked": [dict(arena, save="private")]})
+    assert draw.draw(kit, tmp_path, 1) is None
+    arenas = {"ranked": [arena]}
+    (kit / "arenas.json").write_text(json.dumps(arenas))
+    with tarfile.open(kit / f"maps/{package[:12]}.tar.xz", "w:xz") as archive:
+        archive.addfile(tarfile.TarInfo(package + ".json"))
+    observations.publish(kit, arenas)
+    assert draw.draw(kit, tmp_path, 1) == dict(stage="early", package=package, seats=2)
+    result = json.loads((tmp_path / "ranked/early.json").read_text())
+    assert result["list"] == stage and result["commit"] == revision
+    assert result["cut"] == dict(min=dict(x=64, y=32), max=dict(x=544, y=512))

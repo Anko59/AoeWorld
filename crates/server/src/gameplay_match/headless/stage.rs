@@ -7,7 +7,7 @@
 //! randomness, so without it every seed played the same game and a row had no spread. Another
 //! order gives the units other ids, so the world visits them in another order: the same state,
 //! another game, which shows how far a row moves by chance.
-use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open};
+use super::{HeadlessError, HeadlessMatch, HeadlessPlan};
 use crate::GameplayService;
 use crate::gameplay::SlotSetup;
 use crate::gameplay_match::MatchError;
@@ -32,8 +32,18 @@ impl HeadlessMatch {
         list: &StageList,
         candidates: Option<&[aoe_ai::Config]>,
     ) -> Result<(Self, StageApplied), HeadlessError> {
-        let (state, package) = open(&plan.package_directory, &plan.map_hash).await?;
-        let mut world = Self::bare_world(&plan.package_directory, &plan.map_hash).await?;
+        Self::from_stage_region(plan, list, None, candidates).await
+    }
+
+    /// Restore a stage on the original map or the public arena it was played on.
+    pub async fn from_stage_region(
+        plan: &HeadlessPlan,
+        list: &StageList,
+        cut: Option<aoe_core::TileRect>,
+        candidates: Option<&[aoe_ai::Config]>,
+    ) -> Result<(Self, StageApplied), HeadlessError> {
+        let (state, package, mut world) =
+            Self::stage_ground(&plan.package_directory, &plan.map_hash, cut).await?;
         let list = &in_seed_order(list, plan.seed);
         let applied = world.apply_stage_list(list);
         if applied.resources_skipped > 0 {
@@ -56,7 +66,7 @@ impl HeadlessMatch {
                 config.validate_against_default().map_err(HeadlessError)?;
             }
         }
-        let place = Places::new(&package, None, plan.seed, &state.geodata_cache_directory);
+        let place = Places::new(&package, cut, plan.seed, &state.geodata_cache_directory);
         let names = place.names(&world, &setups);
         let service = GameplayService::from_named_world_slots(
             world,

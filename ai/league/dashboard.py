@@ -41,6 +41,8 @@ def game_row(game):
         "game_minutes": game["game_minutes"], "failed": game["failed"],
         **({"pacts": game["pacts"]} if game.get("pacts") else {}),  # relatives that were allied in it: they do not count there
     }
+    if "observation" in game:
+        row["observation"] = game["observation"]
     if game.get("notable"):
         row["notable"] = game["notable"]
     return row

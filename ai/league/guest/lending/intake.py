@@ -11,7 +11,7 @@ import zipfile
 import zlib
 
 from ... import games, store
-from . import hosted, plan, worker
+from . import hosted, observations, plan, worker
 
 BAD = (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError, RecursionError, EOFError, OSError, zlib.error)
 MAX_REPORT = 8 << 20
@@ -190,6 +190,8 @@ class Batch:
                 service.ranked_until = 0
                 service.checking = None
                 return
+            remote = self.returned[name][2]
+            row.update({key: remote[key] for key in ("engine", "observation", "stages") if key in remote})
             service.note(f"{name} matched GitHub SHA-256 {here}, accepting {len(self.returned)} games.")
         elif row["failed"] or local != expected["result"]:
             path = store.ROOT / "lending" / "stopped.json"
@@ -220,6 +222,8 @@ class Batch:
                     (folder / file).write_bytes(base64.b64decode(value))
                 with gzip.open(store.GAMES / (name + ".json.gz"), "wt") as out:
                     json.dump(dict(line, spec=spec), out)
+            if self.lane is not None:
+                observations.keep(row, spec)
             service.league.add(dict(row, lender=self.login))
 
 

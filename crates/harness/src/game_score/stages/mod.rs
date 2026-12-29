@@ -93,6 +93,9 @@ pub(crate) struct Stored {
     pub(crate) ai_game: bool,
     pub(crate) place: String,
     pub(crate) package_hash: String,
+    /// The public arena. Stage positions are relative to its top-left tile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cut: Option<aoe_core::TileRect>,
     pub(crate) commit: String,
     /// The stage's id, or `checkpoint` for where a job stopped.
     pub(crate) stage: String,
@@ -302,6 +305,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .inspect_scale_world(|world| world.stage_list())
                 .await;
             let stored = |name: &str| Stored {
+                cut: None,
                 ai_game:resumed.as_ref().is_none_or(|checkpoint|checkpoint.ai_game),
                 place: place.clone(),
                 package_hash: package_hash.clone(),
