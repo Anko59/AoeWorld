@@ -22,13 +22,49 @@ pub(super) struct BuildingScan {
     pub zone: Option<std::sync::Arc<super::territory::Regions>>,
 }
 
+/// What the visit needs from a site. Projecting the clocks would change
+/// work, hit points and training progress, none of which enter this list.
+/// Queue length, completion and the number of prepaid fields are live.
+#[derive(Clone, Copy)]
+pub(super) struct Site {
+    pub id: EntityId,
+    pub kind: BuildingKind,
+    pub footprint: aoe_core::TileRect,
+    pub queue_len: usize,
+    pub rally: Option<aoe_core::WorldPosition>,
+    pub food_remaining: Option<u16>,
+    pub farm_reseeds: u8,
+    complete: bool,
+}
+
+impl From<&GameBuilding> for Site {
+    fn from(b: &GameBuilding) -> Self {
+        Self {
+            id: b.id,
+            kind: b.kind,
+            footprint: b.footprint,
+            queue_len: b.production_queue.len(),
+            rally: b.rally_point.map(|r| r.position),
+            food_remaining: b.food_remaining,
+            farm_reseeds: b.farm_reseeds,
+            complete: b.is_complete(),
+        }
+    }
+}
+
+impl Site {
+    pub fn is_complete(&self) -> bool {
+        self.complete
+    }
+}
+
 pub(super) struct Snapshot {
     pub steward: EntityId,
     pub home: Home,
     pub player: PlayerId,
     pub units: Vec<GameUnit>,
     pub boats: Vec<GameUnit>,
-    pub buildings: Vec<GameBuilding>,
+    pub buildings: Vec<Site>,
     pub complete: bool,
     pub villagers: usize,
     pub queued: usize,
@@ -70,6 +106,12 @@ fn coastal(kind: BuildingKind) -> bool {
 }
 
 impl Snapshot {
+    pub fn add_site(&mut self, world: &GameWorld, id: EntityId) {
+        if let Some(b) = world.economy.buildings.get(&id) {
+            self.buildings.push(Site::from(b));
+        }
+    }
+
     /// After a job, read idle helpers and housing again.
     pub fn forget_jobs(&mut self) {
         (self.helpers, self.starting_village) = (None, None);

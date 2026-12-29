@@ -68,7 +68,7 @@ pub(super) fn present(client: &Client) {
     };
     let why = [
         "working",
-        "waiting for economy reserve",
+        "waiting for available funds",
         "waiting for available builders",
         "site blocked or unreachable",
         "development paused",
@@ -79,7 +79,7 @@ pub(super) fn present(client: &Client) {
     .copied()
     .unwrap_or("waiting");
     let alert = if r.alert {
-        format!(" · UNDER ATTACK · {} General(s) responding", r.responding)
+        format!(" · UNDER ATTACK · {} Captain(s) responding", r.responding)
     } else {
         " · holding territory".to_owned()
     };

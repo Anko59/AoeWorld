@@ -29,24 +29,24 @@ fn kill_scenario() -> (GameWorld, EntityId, [EntityId; 3]) {
 fn a_lethal_hit_on_a_file_kills_one_soldier_and_frees_one_place() {
     let (mut w, attacker, _) = kill_scenario();
     let owner = PlayerId(1);
-    // A newly spawned General deploys nearby idle files when recruiting.
+    // A newly spawned Captain deploys nearby idle files when recruiting.
     // Form this file under an existing commander so the hit lands on it.
-    let general = w
-        .spawn_kind(owner, crate::UnitKind::General, at(99, 99))
+    let captain = w
+        .spawn_kind(owner, crate::UnitKind::Captain, at(99, 99))
         .unwrap();
     let head = w.spawn_militia(owner, at(100, 101)).unwrap();
     let hp = w.unit(head).unwrap().hp;
     w.ranks.size = 10;
     w.enlist(head, 3).unwrap();
     let unit = w.unit(head).unwrap();
-    w.claim_general_unit(general, unit);
+    w.claim_captain_unit(captain, unit);
     let members = w.ranks.get(head).to_vec();
     for &soldier in &members {
-        w.claim_general_unit(general, soldier.project(unit));
+        w.claim_captain_unit(captain, soldier.project(unit));
     }
     assert_eq!(w.ranks.count(attacker), 0);
     assert_eq!(w.ranks.count(head), 3);
-    assert_eq!(w.general_status(general).unwrap().army_size, 4);
+    assert_eq!(w.captain_status(captain).unwrap().army_size, 4);
     let ids: Vec<_> = members.iter().map(|s| s.id).collect();
     let population = w.player_economy(owner).unwrap().population_used;
     let soldiers = w.unit_census()[&owner][crate::UnitKind::Militia as usize];
@@ -60,13 +60,13 @@ fn a_lethal_hit_on_a_file_kills_one_soldier_and_frees_one_place() {
         &mut Vec::new(),
     );
     assert_eq!(w.ranks.count(head), 2);
-    let status = w.general_status(general).unwrap();
+    let status = w.captain_status(captain).unwrap();
     assert_eq!(status.army_size, 3);
     assert_eq!(status.counts, [3, 0, 0, 0, 0]);
-    assert_eq!(status.squads[0].unwrap().size, 3);
+    assert_eq!(status.companies[0].unwrap().size, 3);
     for &id in &ids {
         let alive = w.ranks.get(head).iter().any(|s| s.id == id);
-        assert_eq!(w.general_controller(id), alive.then_some(general));
+        assert_eq!(w.captain_controller(id), alive.then_some(captain));
     }
     assert_eq!(w.unit(head).unwrap().hp, hp);
     assert_eq!(w.unit_count(), bodies - 1);

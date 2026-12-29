@@ -104,7 +104,7 @@ pub struct Context<'a> {
     pub villagers: Vec<Unit>,
     pub late_economy: bool,
     pub scouts: Vec<Unit>,
-    /// Soldiers a General leads take his orders, not ours.
+    /// Soldiers a Captain leads take his orders, not ours.
     pub led: Vec<Unit>,
     pub army: Vec<Unit>,
     pub fleet: Vec<Unit>,
@@ -203,14 +203,14 @@ impl<'a> Context<'a> {
                     .flat_map(|b| b.garrison.iter().map(|g| g.0)),
             ),
         );
-        board.generals.retain(|i| managers.contains(*i));
+        board.captains.retain(|i| managers.contains(*i));
         let building_ids = Ids::new(buildings.iter().map(|b| b.id));
         board
             .seated
             .retain(|i, target| managers.contains(*i) && building_ids.contains(*target));
         managers.prune(&mut board.manager_settings);
         managers.prune(&mut board.gather_retries);
-        managers.prune(&mut board.general_training);
+        managers.prune(&mut board.captain_training);
         // Until a Town Center is complete, Vassal workers are free to rebuild one.
         let recovering = centers.is_empty();
         let reserved_workers = if recovering {

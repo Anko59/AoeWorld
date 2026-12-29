@@ -103,18 +103,18 @@ fn managers_use_the_art_of_their_civilisation_and_keep_stock_art_without_it() {
     };
     assert_eq!(idle(6, UnitKind::Governor), Some(Some(10)));
     assert_eq!(idle(6, UnitKind::Steward), Some(Some(12)));
-    assert_eq!(idle(6, UnitKind::General), Some(Some(11)));
+    assert_eq!(idle(6, UnitKind::Captain), Some(Some(11)));
     assert_eq!(idle(6, UnitKind::Vassal), Some(Some(14)));
     assert_eq!(idle(1, UnitKind::Abbot), Some(Some(5)));
     // No art for the role, the civilisation or the kind: the stock pose stays.
-    assert_eq!(idle(6, UnitKind::Captain), None);
+    assert_eq!(idle(6, UnitKind::Admiral), None);
     assert_eq!(idle(1, UnitKind::Governor), None);
-    assert_eq!(idle(1, UnitKind::General), None);
+    assert_eq!(idle(1, UnitKind::Captain), None);
     assert_eq!(idle(1, UnitKind::Ranger), None);
     assert_eq!(idle(6, UnitKind::Ranger), Some(Some(13)));
     assert_eq!(idle(6, UnitKind::Villager), None);
     // A roster that has not loaded names no civilisation: only the shared figures.
-    assert!(manager_art(&rows, 6, "", UnitKind::General).is_none());
+    assert!(manager_art(&rows, 6, "", UnitKind::Captain).is_none());
     assert!(manager_art(&rows, 6, "", UnitKind::Governor).is_some());
 }
 
@@ -173,6 +173,7 @@ async fn placement_uses_the_players_age_and_architecture() {
     let mut client = super::super::review_tests::client(&scene).await;
     client.units.values_mut().next().unwrap().player = PlayerId(0);
     client.village.players.push(GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         age: Age::Feudal,
         researched: 0,
@@ -278,6 +279,7 @@ async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
     let mut client = super::super::review_tests::client(&scene).await;
     client.units.values_mut().next().unwrap().player = PlayerId(0);
     client.village.players.push(GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         age: Age::Feudal,
         researched: 0,

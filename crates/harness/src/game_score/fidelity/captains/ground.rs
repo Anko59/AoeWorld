@@ -38,7 +38,7 @@ pub(super) fn source(world: &GameWorld) -> Result<&MapChunkGenerator, BoxError> 
 }
 
 pub(super) fn price(kind: UnitKind) -> Option<u32> {
-    if kind == UnitKind::General {
+    if kind == UnitKind::Captain {
         return Some(1600);
     }
     let combat = aoe_simulation::civilisation::Catalogue(None)

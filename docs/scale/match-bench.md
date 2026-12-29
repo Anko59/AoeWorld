@@ -17,7 +17,7 @@ or Python hosts, and reports what breaks first as units grow.
 - **Bots** (`match_bench/bots.rs`, closed loop): every second idle villagers return to the nearest
   resource; seats under their starting count train a villager and soldiers every 10 s; each AI seat
   sends its idle land army as one Line attack-move at a neighbouring seat every 60 s; slot 0
-  splits its army into four Line attack-moves 300-700 tiles away every 45 s, and its Generals
+  splits its army into four Line attack-moves 300-700 tiles away every 45 s, and its Captains
   march. Each seat's main Town Center gets a garrisoned Steward. Vassals are not used.
 - **Determinism.** `--threads 1,2,6,12` replays the same match per worker count and compares the
   canonical hash every `--hash-every` ticks; `--compare a.json,b.json` compares saved reports

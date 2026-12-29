@@ -23,37 +23,36 @@ extern "C" {
     fn steward_settings() -> Vec<u8>;
 }
 
-#[wasm_bindgen(inline_js = "export function general_update(v) { window.aoeGeneral?.update(v); }")]
+#[wasm_bindgen(inline_js = "export function captain_update(v) { window.aoeCaptain?.update(v); }")]
 extern "C" {
-    fn general_update(v: &[f64]);
+    fn captain_update(v: &[f64]);
 }
 
-/// `[id, army, state, training, queued, mix * 5, counts * 5, squads,
-/// (leader, kind, size, state) * squads, crossing]`; the panel in
-/// `web/interface/general-panel.js` reads exactly this layout.
-pub(super) fn panel_values(id: EntityId, g: aoe_protocol::GeneralStatus) -> Vec<f64> {
+/// `[id, soldiers, state, training, queued, mix * 5, counts * 5, companies,
+/// (leader, kind, size, state) * companies, crossing]`; the panel in
+/// `web/interface/captain-panel.js` reads exactly this layout.
+pub(super) fn panel_values(id: EntityId, g: aoe_protocol::CaptainStatus) -> Vec<f64> {
     let state = match g.state {
-        aoe_protocol::GeneralState::Idle => 0.0,
-        aoe_protocol::GeneralState::Marching => 1.0,
-        aoe_protocol::GeneralState::Fighting => 2.0,
-        aoe_protocol::GeneralState::Retreating => 3.0,
+        aoe_protocol::CaptainState::Idle => 0.0,
+        aoe_protocol::CaptainState::Marching => 1.0,
+        aoe_protocol::CaptainState::Fighting => 2.0,
     };
     let mut values = vec![
         f64::from(id.0),
-        f64::from(g.army_size),
+        f64::from(g.soldiers()),
         state,
         f64::from(u8::from(g.training)),
         f64::from(g.queued),
     ];
     values.extend(g.mix.iter().map(|&n| f64::from(n)));
     values.extend(g.counts.iter().map(|&n| f64::from(n)));
-    values.push(g.squads.iter().flatten().count() as f64);
-    for squad in g.squads.into_iter().flatten() {
+    values.push(g.companies.iter().flatten().count() as f64);
+    for company in g.companies.into_iter().flatten() {
         values.extend([
-            f64::from(squad.leader.0),
-            squad.kind as u8 as f64,
-            f64::from(squad.size),
-            squad.state as u8 as f64,
+            f64::from(company.leader.0),
+            company.kind as u8 as f64,
+            f64::from(company.size),
+            company.state as u8 as f64,
         ]);
     }
     // Zero: no water stops him.
@@ -68,8 +67,8 @@ extern "C" {
     fn commander_update(v: &[f64]);
 }
 
-/// `[general, army, state]` when the whole selection is soldiers of one of the player's
-/// Generals, else empty; `web/interface/hierarchy/commander.js` reads this layout.
+/// `[captain, soldiers, state]` when the whole selection is soldiers of one of the player's
+/// Captains, else empty; `web/interface/hierarchy/commander.js` reads this layout.
 pub(super) fn commander_values(
     units: &std::collections::BTreeMap<EntityId, GameplayUnitState>,
     selected: &[EntityId],
@@ -81,17 +80,17 @@ pub(super) fn commander_values(
             .filter(|u| u.player == player && u.hp > 0)
             .and_then(|u| u.commanded_by)
     });
-    let Some(Some(general)) = commanders.next() else {
+    let Some(Some(captain)) = commanders.next() else {
         return Vec::new();
     };
-    if commanders.any(|other| other != Some(general)) {
+    if commanders.any(|other| other != Some(captain)) {
         return Vec::new();
     }
     units
-        .get(&general)
-        .and_then(|u| u.general)
+        .get(&captain)
+        .and_then(|u| u.captain)
         .map_or_else(Vec::new, |g| {
-            panel_values(general, g).into_iter().take(3).collect()
+            panel_values(captain, g).into_iter().take(3).collect()
         })
 }
 
@@ -101,20 +100,20 @@ pub(super) fn panel_command(
     action: u32,
     code: u32,
     mix: [u8; 5],
-) -> Option<aoe_protocol::GeneralCommand> {
+) -> Option<aoe_protocol::CaptainCommand> {
     if action == 9 {
-        return Some(aoe_protocol::GeneralCommand::SetTraining { enabled: code != 0 });
+        return Some(aoe_protocol::CaptainCommand::SetTraining { enabled: code != 0 });
     }
     if action != 10 {
         return None;
     }
     let (role, share) = ((code / 128) as usize, (code % 128).min(100) as u8);
     let mix = mix::percentage(mix, role, share)?;
-    Some(aoe_protocol::GeneralCommand::SetMix { mix })
+    Some(aoe_protocol::CaptainCommand::SetMix { mix })
 }
 
-/// Values for the lone selected owned General, or empty (the panel hides).
-fn general_panel(client: &Client, player: PlayerId) -> Vec<f64> {
+/// Values for the lone selected owned Captain, or empty (the panel hides).
+fn captain_panel(client: &Client, player: PlayerId) -> Vec<f64> {
     let mut selected = client.selected.units.iter();
     let (Some(id), None) = (selected.next(), selected.next()) else {
         return Vec::new();
@@ -123,12 +122,12 @@ fn general_panel(client: &Client, player: PlayerId) -> Vec<f64> {
         .units
         .get(id)
         .filter(|u| u.player == player && u.hp > 0)
-        .and_then(|u| u.general)
+        .and_then(|u| u.captain)
         .map_or_else(Vec::new, |g| panel_values(*id, g))
 }
 
-/// The selected General's Train button or a mix slider.
-pub(in super::super) fn general_command(client: &mut Client, action: u32, code: u32) {
+/// The selected Captain's Train button or a mix slider.
+pub(in super::super) fn captain_command(client: &mut Client, action: u32, code: u32) {
     let Some(&id) = client.selected.units.first() else {
         return;
     };
@@ -136,21 +135,21 @@ pub(in super::super) fn general_command(client: &mut Client, action: u32, code: 
         .units
         .get(&id)
         .filter(|u| u.player == owner(client) && u.hp > 0)
-        .and_then(|u| u.general)
+        .and_then(|u| u.captain)
     else {
         return;
     };
     let Some(command) = panel_command(action, code, g.mix) else {
         return;
     };
-    if let aoe_protocol::GeneralCommand::SetMix { mix } = command
-        && let Some(general) = client.units.get_mut(&id).and_then(|u| u.general.as_mut())
+    if let aoe_protocol::CaptainCommand::SetMix { mix } = command
+        && let Some(captain) = client.units.get_mut(&id).and_then(|u| u.captain.as_mut())
     {
         // The sliders are the player's: show the change before the server echoes it.
-        general.mix = mix;
+        captain.mix = mix;
     }
     let sequence = client.next_sequence;
-    let message = aoe_protocol::GameplayClientMessage::GeneralOrder {
+    let message = aoe_protocol::GameplayClientMessage::CaptainOrder {
         sequence,
         entity_id: id,
         command,
@@ -195,7 +194,7 @@ pub(super) fn present(client: &Client, scale: f64) {
         heroes::hide();
         steward_card(&[]);
         steward_update(&[], "", &[]);
-        general_update(&[]);
+        captain_update(&[]);
         return;
     }
     vassal::present(client);
@@ -203,7 +202,8 @@ pub(super) fn present(client: &Client, scale: f64) {
     abbot::present(client);
     heroes::present(client);
     present_crews(client);
-    let player = owner(client);
+    // A watcher draws no domain: not one seat's alone.
+    let player = super::mine(client);
     let mut label = String::new();
     let mut settings = Vec::new();
     let building = super::production::selected(client)
@@ -234,16 +234,15 @@ pub(super) fn present(client: &Client, scale: f64) {
         .iter()
         .find_map(|id| client.units.get(id).filter(|u| u.player == player))
     {
-        if let Some(g) = u.general {
+        if let Some(g) = u.captain {
             let state = match g.state {
-                aoe_protocol::GeneralState::Idle => "idle",
-                aoe_protocol::GeneralState::Marching => "marching",
-                aoe_protocol::GeneralState::Fighting => "fighting",
-                aoe_protocol::GeneralState::Retreating => "retreating",
+                aoe_protocol::CaptainState::Idle => "idle",
+                aoe_protocol::CaptainState::Marching => "marching",
+                aoe_protocol::CaptainState::Fighting => "fighting",
             };
-            label = format!("General · {} soldiers · {state}", g.army_size);
+            label = format!("Captain · {} soldiers · {state}", g.soldiers());
         } else if u.commanded_by.is_some() {
-            label = "Commanded by General".into();
+            label = "Commanded by Captain".into();
         } else if u.managed_by.is_some() {
             label = "Managed by Steward".into();
         } else if u.kind == UnitKind::Vassal {
@@ -257,7 +256,7 @@ pub(super) fn present(client: &Client, scale: f64) {
         }
     }
     steward_update(&points, &label, &settings);
-    general_update(&general_panel(client, player));
+    captain_update(&captain_panel(client, player));
 }
 
 /// The role orders of the command grid; `place` is the clicked ground of an order that asks

@@ -28,6 +28,10 @@ pub(super) fn tell(
     buildings: &[GameplayBuildingState],
     lost: &[EntityId],
 ) {
+    // Alarms tell a player of his own losses; a watcher has none.
+    if client.watching.spectator {
+        return;
+    }
     let owner = village::owner(client);
     let tick_hz = client.config.tick_hz;
     let building = |id: EntityId| {
@@ -98,7 +102,8 @@ pub(super) fn hierarchy(
     revision: u64,
     alerts: &[aoe_protocol::HierarchyAlert],
 ) {
-    if revision != client.revision {
+    // These reports say "your"; a watcher gets none.
+    if revision != client.revision || client.watching.spectator {
         return;
     }
     let seen = client.village.hierarchy_alerts.last().map_or(0, |a| a.id);
@@ -109,14 +114,14 @@ pub(super) fn hierarchy(
     }
     let fresh: Vec<_> = alerts.iter().filter(|alert| alert.id > seen).collect();
     let (tick, hz) = (client.village.tick, u64::from(client.config.tick_hz).max(1));
-    // The far view keeps a dead General's medallion where he fell for a minute.
+    // The far view keeps a dead Captain's medallion where he fell for a minute.
     for alert in &fresh {
         report(alert, tick, hz);
         let age = tick.saturating_sub(alert.tick.0);
         tell_feed(alert, age * 1000 / hz);
         if alert.kind == aoe_protocol::AlertKind::ManagerKilled
             && age <= 60 * hz
-            && alert.role == Some(aoe_protocol::AlertRole::General)
+            && alert.role == Some(aoe_protocol::AlertRole::Captain)
         {
             let [x, y] = [alert.place.tile.x, alert.place.tile.y].map(|n| f64::from(n) + 0.5);
             controls::navigation::navigation_fallen(x, y);

@@ -4,7 +4,7 @@ use crate::WorksGoal;
 impl GameWorld {
     pub(super) fn works_march_destinations(&self) -> BTreeMap<PlayerId, BTreeSet<TileCoord>> {
         let mut destinations = BTreeMap::<_, BTreeSet<_>>::new();
-        for (&id, army) in self.economy.generals.armies.iter() {
+        for (&id, army) in self.economy.captains.armies.iter() {
             if army.owner_march.is_some()
                 && let (Some(at), Some(unit)) = (army.destination, self.unit(id))
             {

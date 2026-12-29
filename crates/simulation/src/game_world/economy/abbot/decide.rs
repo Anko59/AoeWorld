@@ -9,7 +9,7 @@ use crate::{BuildingKind, GameUnit, GameWorld, TileVisibility, UnitKind, UnitTas
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeSet;
 
-/// How near a General the crew stands, so its healing reaches the army.
+/// How near a Captain the crew stands, so its healing reaches the army.
 const FOLLOW_TILES: i32 = 3;
 
 enum Act {
@@ -58,9 +58,9 @@ impl GameWorld {
         );
         let here = unit.position.tile_floor();
         let mut work = 1u64;
-        // A General that is gone ends the order: the Abbot goes back to its own judgement.
-        if let Some(AbbotGoal::General(general)) = goal
-            && self.attachable_general(player, general).is_none()
+        // A Captain that is gone ends the order: the Abbot goes back to its own judgement.
+        if let Some(AbbotGoal::Captain(captain)) = goal
+            && self.attachable_captain(player, captain).is_none()
         {
             goal = None;
             held = false;
@@ -74,13 +74,13 @@ impl GameWorld {
             self.economy.abbots.crewed.insert(monk, id);
         }
         let target = match goal {
-            Some(AbbotGoal::General(general)) => self
-                .attachable_general(player, general)
+            Some(AbbotGoal::Captain(captain)) => self
+                .attachable_captain(player, captain)
                 .map(|g| g.position.tile_floor()),
             Some(AbbotGoal::Town(tile)) => Some(tile),
             _ => None,
         };
-        let keep = if matches!(goal, Some(AbbotGoal::General(_))) {
+        let keep = if matches!(goal, Some(AbbotGoal::Captain(_))) {
             FOLLOW_TILES
         } else {
             KEEP_TILES
@@ -96,7 +96,7 @@ impl GameWorld {
             }
         }
         let settled = target.is_none_or(|at| distance(here, at) <= keep);
-        let fetching = settled && !matches!(goal, Some(AbbotGoal::General(_)));
+        let fetching = settled && !matches!(goal, Some(AbbotGoal::Captain(_)));
         let mut relics = Vec::new();
         let mut store = None;
         if fetching {
@@ -169,14 +169,14 @@ impl GameWorld {
         }
     }
 
-    /// An own, living, free General on the map.
-    pub(super) fn attachable_general(
+    /// An own, living, free Captain on the map.
+    pub(super) fn attachable_captain(
         &self,
         player: PlayerId,
-        general: EntityId,
+        captain: EntityId,
     ) -> Option<GameUnit> {
-        self.unit(general).filter(|u| {
-            u.kind == UnitKind::General && u.player == player && u.hp > 0 && !self.embarked(u.id)
+        self.unit(captain).filter(|u| {
+            u.kind == UnitKind::Captain && u.player == player && u.hp > 0 && !self.embarked(u.id)
         })
     }
 

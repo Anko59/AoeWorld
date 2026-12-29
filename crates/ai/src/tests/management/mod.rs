@@ -1,4 +1,4 @@
-//! The management managers (Steward, Vassal, General, expansion, castles),
+//! The management managers (Steward, Vassal, Captain, expansion, castles),
 //! the navy and the fortifications, called on a `Context` as the Python tests
 //! do (`ai/tests/test_management.py`, `test_naval.py` and
 //! `ai/tests/scaling/test_{kingdom,fortifications,threat_budget}.py`). Only the
@@ -61,8 +61,8 @@ impl Tape {
 pub trait Sent {
     fn builds(&self) -> Vec<(BuildingKind, Tile)>;
     fn trains(&self) -> Vec<(u32, UnitKind)>;
-    fn general_trains(&self) -> Vec<(u32, bool)>;
-    fn general_mixes(&self) -> Vec<u32>;
+    fn captain_trains(&self) -> Vec<(u32, bool)>;
+    fn captain_mixes(&self) -> Vec<u32>;
     /// (unit, weights, cap, training)
     fn steward_settings(&self) -> Vec<(u32, [u8; 4], u8, bool)>;
     fn vassal_settings(&self) -> Vec<(u32, [u8; 3])>;
@@ -96,18 +96,18 @@ impl Sent for [Order] {
             })
             .collect()
     }
-    fn general_trains(&self) -> Vec<(u32, bool)> {
+    fn captain_trains(&self) -> Vec<(u32, bool)> {
         self.iter()
             .filter_map(|o| match o {
-                Order::GeneralTrain { unit, enabled } => Some((unit.0, *enabled)),
+                Order::CaptainTrain { unit, enabled } => Some((unit.0, *enabled)),
                 _ => None,
             })
             .collect()
     }
-    fn general_mixes(&self) -> Vec<u32> {
+    fn captain_mixes(&self) -> Vec<u32> {
         self.iter()
             .filter_map(|o| match o {
-                Order::GeneralMix { unit, .. } => Some(unit.0),
+                Order::CaptainMix { unit, .. } => Some(unit.0),
                 _ => None,
             })
             .collect()

@@ -12,7 +12,7 @@ impl GameWorld {
         period: u64,
     ) {
         // The group belongs to the Dock. Changing a flagship keeps the other
-        // Captains in their original group and leaves its seat available.
+        // Skippers in their original group and leaves its seat available.
         let mut next_slot = 0;
         let mut free: VecDeque<_> = self
             .economy
@@ -34,10 +34,10 @@ impl GameWorld {
             })
             .collect();
         for ship in selected {
-            let captain = OfficeId::new(ship, OfficeRank::Captain);
-            let prior = self.office(captain).and_then(|office| office.parent);
+            let skipper = OfficeId::new(ship, OfficeRank::Skipper);
+            let prior = self.office(skipper).and_then(|office| office.parent);
             let local = self
-                .office(captain)
+                .office(skipper)
                 .filter(|office| office.holder == Some(ship))
                 .and_then(|office| office.parent)
                 .filter(|&group| {
@@ -93,11 +93,11 @@ impl GameWorld {
             self.release_navy_ferry(ship);
             self.economy
                 .offices
-                .found(captain, player, territory, Some(ship), 1);
-            self.economy.offices.relocate(captain, territory);
-            self.economy.offices.appoint(captain, ship);
-            self.economy.offices.link(commodore, captain);
-            self.economy.offices.clear_intent(captain);
+                .found(skipper, player, territory, Some(ship), 1);
+            self.economy.offices.relocate(skipper, territory);
+            self.economy.offices.appoint(skipper, ship);
+            self.economy.offices.link(commodore, skipper);
+            self.economy.offices.clear_intent(skipper);
         }
     }
 }

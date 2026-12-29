@@ -63,11 +63,11 @@
    A province's seat keeps the Governor's board. */
 #selection-content:has(> #governor-panel:not([hidden])) #manager-card:where(:not([data-menu]))[data-role=Steward] { display: none; }
 #bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:not(:has(> #governor-panel:not([hidden]))):has(> #manager-card:where(:not([data-menu]))[data-role=Steward][data-layout=board]:not([hidden])) > :is(#building-panel, #steward-controls) { display: none; }
-/* The native menu's General, Abbot and Ranger panels leave no room for a card below 1600px: there the
-   old lines stay and the card hides. Wider, a General's panel takes the second column and the card the first. */
+/* The native menu's Captain, Abbot and Ranger panels leave no room for a card below 1600px: there the
+   old lines stay and the card hides. Wider, a Captain's panel takes the second column and the card the first. */
 @media (max-width: 1599px) {
   #bottom-panel[data-frame=native] #selection-content:has(> :is(#abbot-panel, #ranger-panel):not([hidden])) #manager-card:where(:not([data-menu])) { display: none; }
-  #selection:not([data-view=details]) #selection-content:not(:has(> #building-panel:not([hidden])), #bottom-panel[data-frame=native] #selection-content:has(> :is(#general-panel, #abbot-panel, #ranger-panel):not([hidden]))) [data-carded=true] { display: none; }
+  #selection:not([data-view=details]) #selection-content:not(:has(> #building-panel:not([hidden])), #bottom-panel[data-frame=native] #selection-content:has(> :is(#captain-panel, #abbot-panel, #ranger-panel):not([hidden]))) [data-carded=true] { display: none; }
 }
 @media (min-width: 1600px) {
   #selection:not([data-view=details], [data-minimized]) #selection-content:not(:has(> #building-panel:not([hidden]))) [data-carded=true] { display: none; }
@@ -77,9 +77,9 @@
 #manager-card:where(:not([data-menu]))[data-role=Governor] { grid-row: auto; }
 #manager-hover { position: fixed; z-index: 30; pointer-events: none; }
 
-/* The board (#2009): a General's Overview is the whole sheet, its panel is Details. */
+/* The board (#2009): a Captain's Overview is the whole sheet, its panel is Details. */
 #selection:not([data-view=details]) #manager-card:where(:not([data-menu]))[data-layout=board] { position: static; width: auto; grid-column: 1 / -1; align-self: stretch; }
-#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card:where(:not([data-menu]))[data-layout=board]:not([hidden])) > #general-panel { display: none; }
+#bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card:where(:not([data-menu]))[data-layout=board]:not([hidden])) > #captain-panel { display: none; }
 #manager-card:where(:not([data-menu])) .manager-card[data-layout=board] { display: flex; flex-direction: column; gap: 3px; border: 0; padding: 0 4px; font-size: 12px; }
 #manager-card:where(:not([data-menu])) .manager-card[data-layout=board] > :is(.mc-header, .mc-area, .mc-rule, .mc-go) { display: none; }
 #manager-card:where(:not([data-menu])) .manager-card[data-layout=board] > * { flex: none; }
@@ -107,9 +107,8 @@ button.mc-link { cursor: pointer; }
 .mc-pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 1px; width: 100%; height: 4px; }
 .mc-pips i { background: #8c735055; }
 .mc-pips i.on { background: var(--player-colour, #3465d9); }
-.mc-tile[data-state=retreating] .mc-pips i.on { background: var(--ink-soft); }
-/* The board already says the command line and the General's state. */
-#bottom-panel #selection:not([data-view=details], [data-minimized]):has(#manager-card:where(:not([data-menu]))[data-layout=board]:not([hidden])) :is(#general-chain, #steward-status) { display: none; }
+/* The board already says the command line and the Captain's state. */
+#bottom-panel #selection:not([data-view=details], [data-minimized]):has(#manager-card:where(:not([data-menu]))[data-layout=board]:not([hidden])) :is(#captain-chain, #steward-status) { display: none; }
 #bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content:has(> #manager-card:where(:not([data-menu]))[data-layout=board]:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 /* A short sheet (below 1600px wide): the report moves to Details and a tile is one row. */
 @media (max-width: 1599px) {
@@ -139,7 +138,7 @@ button.mc-link { cursor: pointer; }
   #manager-card:where(:not([data-menu])) [data-layout=board] .mc-order .mc-text { flex: none; }
 }
 
-/* The managers' bottom menu, from the design boards (H03 for the General): the whole sheet
+/* The managers' bottom menu, from the design boards (H03 for the Captain): the whole sheet
    between the command grid and the minimap. A 258px identity column, then the content to the
    right edge. card.js names the roles that have it; mount.js sets data-menu. */
 #bottom-panel #selection[data-menu][data-view]:not([data-minimized], #_, :has(> #selection-content:is([data-card=building], [data-card=vassal]))) {
@@ -162,7 +161,7 @@ button.mc-link { cursor: pointer; }
   & #selection-identity { display: block; }
   & #selection-identity :is(#selection-portrait, #selection-text > :not(#unit-hp)) { display: none; }
   & #selection-record { display: grid; margin: 0; border: 0; padding: 0; }
-  & #selection-heading > :is(#general-chain, #steward-status) { display: none; }
+  & #selection-heading > :is(#captain-chain, #steward-status) { display: none; }
   & .manager-card > :is(.mc-up, .mc-go) { margin-bottom: 36px; }
 
   /* The command line stands for the old panels in Overview. */
@@ -237,7 +236,6 @@ button.mc-link { cursor: pointer; }
 #manager-card[data-menu] .mc-crew .mc-label { margin: 0; text-transform: uppercase; }
 #manager-card[data-menu] .mc-pips { flex: none; height: 4px; }
 #manager-card[data-menu] .mc-pips i.on { background: var(--board-colour, var(--player-colour, #3f66c8)); }
-#manager-card[data-menu] .mc-tile[data-state=retreating] .mc-pips i.on { background: var(--ink-soft); }
 
 /* A narrower screen: the same layout with a shorter sheet. */
 @media (max-width: 1599px) {
@@ -252,7 +250,7 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-under { gap: 3px; }
   #manager-card[data-menu] .mc-tile { padding: 1px 2px; font-size: 11px; }
   #manager-card[data-menu] .mc-tile .art-icon { width: 22px; height: 22px; }
-  /* A squad in the short sheet: picture and number side by side, so strength and state still show. */
+  /* A company in the short sheet: picture and number side by side, so strength and state still show. */
   #manager-card[data-menu] .mc-tile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; justify-items: center; gap: 1px 2px; }
   #manager-card[data-menu] .mc-tile :is(.mc-pips, small) { grid-column: 1 / -1; }
   #manager-card[data-menu] .mc-tile small { font-size: 9px; }
@@ -260,37 +258,37 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-tile.mc-crew { display: flex; flex-flow: row wrap; align-content: flex-start; align-items: baseline; column-gap: 4px; padding: 1px 4px; }
   #manager-card[data-menu] .mc-tile.mc-crew b { font-size: 14px; }
   #manager-card[data-menu] .mc-tile.mc-crew small { flex-basis: 100%; text-align: left; font-size: 10px; }
-  #manager-card[data-menu]:not([data-role=General]) .mc-role { font-size: 10px; }
-  #manager-card[data-menu]:not([data-role=General]) .mc-words small { display: none; }
-  #manager-card[data-menu]:not([data-role=General]) .mc-chain { padding: 1px 3px; }
-  #manager-card[data-menu]:not([data-role=General]) .mc-chain li + li::before { margin: 0 3px; }
-  #manager-card[data-menu]:not([data-role=General]) .mc-link { gap: 3px; min-height: 0; height: 22px; padding: 0 3px; }
-  #manager-card[data-menu]:not([data-role=General]) .mc-link svg { width: 16px; height: 16px; }
+  #manager-card[data-menu]:not([data-role=Captain]) .mc-role { font-size: 10px; }
+  #manager-card[data-menu]:not([data-role=Captain]) .mc-words small { display: none; }
+  #manager-card[data-menu]:not([data-role=Captain]) .mc-chain { padding: 1px 3px; }
+  #manager-card[data-menu]:not([data-role=Captain]) .mc-chain li + li::before { margin: 0 3px; }
+  #manager-card[data-menu]:not([data-role=Captain]) .mc-link { gap: 3px; min-height: 0; height: 22px; padding: 0 3px; }
+  #manager-card[data-menu]:not([data-role=Captain]) .mc-link svg { width: 16px; height: 16px; }
   /* A warning takes the line the hidden command line leaves free. */
-  #manager-card[data-menu][data-role=General] .mc-chip:not([data-held]) { display: block; position: absolute; top: 34px; left: calc(var(--identity, 258px) + 20px); }
+  #manager-card[data-menu][data-role=Captain] .mc-chip:not([data-held]) { display: block; position: absolute; top: 34px; left: calc(var(--identity, 258px) + 20px); }
   /* The command line repeats the superior at the foot; the report waits in Details. */
-  #manager-card[data-menu][data-role=General] :is(.mc-report, .mc-chain) { display: none; }
-  #manager-card[data-menu][data-role=General] .mc-count { margin-top: 6px; }
+  #manager-card[data-menu][data-role=Captain] :is(.mc-report, .mc-chain) { display: none; }
+  #manager-card[data-menu][data-role=Captain] .mc-count { margin-top: 6px; }
   #manager-card[data-menu] .mc-pips { height: 3px; }
 }
 
 /* A short sheet has no room beside the tabs for an Abbot's or a Ranger's order: it, the command line
-   and the report each move one row down, into the room a General's squads take. */
+   and the report each move one row down, into the room a Captain's companies take. */
 @media (max-width: 1599px) {
   #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-order { grid-area: 2 / 2; flex-wrap: wrap; row-gap: 3px; padding-right: 0; }
   #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-chain { grid-area: 3 / 2; }
   #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-report { grid-area: 4 / 2; align-self: start; }
 }
 
-/* The shortest sheet: ten squads stand in two rows, and the order button takes
+/* The shortest sheet: ten companies stand in two rows, and the order button takes
    the warning's line, so that the order itself can still be read. */
 @media (max-width: 1365px) {
-  #manager-card[data-menu][data-role=General] .mc-under { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
-  #manager-card[data-menu][data-role=General] .mc-tile small { display: none; }
-  #manager-card[data-menu][data-role=General] .mc-give { position: absolute; top: 32px; right: 0; }
+  #manager-card[data-menu][data-role=Captain] .mc-under { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  #manager-card[data-menu][data-role=Captain] .mc-tile small { display: none; }
+  #manager-card[data-menu][data-role=Captain] .mc-give { position: absolute; top: 32px; right: 0; }
 }
 
-/* Soldiers of a General: who they march with, one line under their name. */
+/* Soldiers of a Captain: who they march with, one line under their name. */
 #bottom-panel #selection #selection-commander {
   display:flex; align-items:center; gap:6px; margin-top:3px; padding:2px 6px 2px 2px; max-width:100%;
   background:#8c735014; border:1px solid #8c735066; border-radius:2px; color:var(--ink); text-align:left; cursor:pointer;

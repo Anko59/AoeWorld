@@ -301,6 +301,18 @@ impl GameWorld {
         true
     }
 
+    /// Current battle membership, for camera diagnostics. A file is
+    /// counted separately from a deployed, individually played soldier.
+    pub fn battle_detail(&self, unit: &crate::GameUnit) -> (Option<u64>, bool) {
+        let held = self.combat.held.members.get(&unit.id).copied();
+        let detailed =
+            self.vision.human_seats.is_empty() || self.watched_tile(unit.position.tile_floor());
+        (
+            held,
+            detailed && held.is_none() && self.file_size(unit.id) == 1,
+        )
+    }
+
     /// Held battles folded and groups held through `hold_group_clash` since
     /// the world began, for the game score.
     pub fn held_battle_totals(&self) -> (u64, u64) {

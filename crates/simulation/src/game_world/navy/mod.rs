@@ -129,10 +129,7 @@ impl GameWorld {
         for (id, index, at) in passengers {
             self.deploy_file(id);
             if !self.navy_ferry_boards(transport, id) {
-                self.stop_general(id);
-            }
-            if let Some(g) = self.general_controller(id) {
-                self.restore_general_stance(g, id);
+                self.stop_captain(id);
             }
             self.stop_unit_orders(index);
             self.cancel_hunt(id);

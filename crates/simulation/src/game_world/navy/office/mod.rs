@@ -9,11 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
-mod captain;
 mod checkpoint;
 mod commands;
 mod ferry;
 mod roster;
+mod skipper;
 pub(crate) use checkpoint::FleetCheckpoint;
 use ferry::Ferry;
 
@@ -103,7 +103,7 @@ impl GameWorld {
             }
             Goal::Navy(NavyGoal::Ferry { army, from }) => {
                 id.rank == OfficeRank::Admiral
-                    && army.rank == OfficeRank::General
+                    && army.rank == OfficeRank::Captain
                     && self
                         .office(army)
                         .is_some_and(|office| office.player == player)
@@ -168,7 +168,7 @@ impl GameWorld {
         for &ship in ships {
             self.economy
                 .offices
-                .direct(player, OfficeId::new(ship, OfficeRank::Captain), intent);
+                .direct(player, OfficeId::new(ship, OfficeRank::Skipper), intent);
         }
         true
     }
@@ -204,7 +204,7 @@ impl GameWorld {
     }
 
     pub(crate) fn advance_navy(&mut self, changed: &mut Vec<EntityId>) {
-        if !self.economy.offices.has_rank(OfficeRank::Captain) {
+        if !self.economy.offices.has_rank(OfficeRank::Skipper) {
             return;
         }
         let tick = self.tick.0;
@@ -216,15 +216,15 @@ impl GameWorld {
                 self.relay_navy(id, report);
             }
         }
-        let captains = self.economy.offices.due(OfficeRank::Captain, tick);
+        let skippers = self.economy.offices.due(OfficeRank::Skipper, tick);
         // The parallel helper keeps small fleets local and gives large fleets coarse batches.
-        let mut decisions = Vec::with_capacity(captains.len());
-        par_map_into(captains.len(), &mut decisions, |index| {
-            self.observe_captain(captains[index])
+        let mut decisions = Vec::with_capacity(skippers.len());
+        par_map_into(skippers.len(), &mut decisions, |index| {
+            self.observe_skipper(skippers[index])
         });
-        for (id, decision) in captains.into_iter().zip(decisions) {
+        for (id, decision) in skippers.into_iter().zip(decisions) {
             if let Some(decision) = decision {
-                self.apply_captain(id, decision, changed);
+                self.apply_skipper(id, decision, changed);
             }
         }
         self.economy.navy.automatic = false;
@@ -264,7 +264,7 @@ impl GameWorld {
         self.release_navy_ferry(holder);
         self.economy.navy.orders.remove(&holder);
         for rank in [
-            OfficeRank::Captain,
+            OfficeRank::Skipper,
             OfficeRank::Commodore,
             OfficeRank::Admiral,
         ] {
@@ -284,12 +284,12 @@ impl GameWorld {
         {
             return;
         }
-        if let Some(captain) = self.economy.offices.held_by(OfficeRank::Captain, ship) {
+        if let Some(skipper) = self.economy.offices.held_by(OfficeRank::Skipper, ship) {
             self.release_navy_ferry(ship);
             self.economy.navy.orders.remove(&ship);
-            self.economy.offices.vacate(captain);
+            self.economy.offices.vacate(skipper);
             self.economy.offices.report(
-                captain,
+                skipper,
                 OfficeReport {
                     tick: self.tick.0,
                     ..OfficeReport::default()

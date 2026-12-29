@@ -20,7 +20,7 @@ impl Economy {
             }
         }
         self.hash_steward_manager(hash);
-        self.hash_generals(hash);
+        self.hash_captains(hash);
         self.army_orders.hash(hash);
         self.hash_abbots(hash);
         self.hash_rangers(hash);
@@ -125,6 +125,7 @@ impl Economy {
         hash.update(&(self.players.len() as u64).to_le_bytes());
         for player in self.players.values() {
             hash.update(&player.player.0.to_le_bytes());
+            player.hash_reserve(hash);
             for amount in [
                 player.stockpile.food,
                 player.stockpile.wood,

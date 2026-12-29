@@ -46,9 +46,9 @@ pub(super) fn hold(action: &A, held: &mut std::collections::BTreeSet<EntityId>) 
         A::Move { entity_id, .. }
         | A::Attack { entity_id, .. }
         | A::Stop { entity_id }
-        | A::GeneralMoveAlone { entity_id, .. }
-        | A::GeneralTraining { entity_id, .. }
-        | A::GeneralMix { entity_id, .. }
+        | A::CaptainPacify { entity_id, .. }
+        | A::CaptainTraining { entity_id, .. }
+        | A::CaptainMix { entity_id, .. }
         | A::Patrol(entity_id, _) => std::slice::from_ref(entity_id),
         _ => return,
     };
@@ -92,11 +92,10 @@ fn plan(
     };
     let mut cost = [0; 4];
     let (id, action) = match (role, c.tool.as_str()) {
-        ("Marshal", "march" | "attack" | "defend" | "retreat" | "siege" | "hold")
-        | ("Chancellor", "send_pioneer") => {
+        ("Marshal", "pacify" | "hold") | ("Chancellor", "send_pioneer") => {
             let id = actor()?;
             let kind = if role == "Marshal" {
-                U::General
+                U::Captain
             } else {
                 U::Pioneer
             };
@@ -114,15 +113,15 @@ fn plan(
                         entity_id: id,
                         destination,
                         queued: false,
-                        attack_move: matches!(c.tool.as_str(), "attack" | "defend" | "siege"),
+                        attack_move: role == "Marshal",
                     },
                 )
             }
         }
-        ("Marshal", "recruit" | "raise_general") => {
+        ("Marshal", "recruit" | "raise_captain") => {
             let id = actor()?;
-            let kind = if c.tool == "raise_general" {
-                U::General
+            let kind = if c.tool == "raise_captain" {
+                U::Captain
             } else {
                 match c.item.as_str() {
                     "Militia" => U::Militia,
@@ -309,7 +308,7 @@ impl Seat {
                     && pending.iter().any(|entry| {
                         entry.player == p
                             && matches!(
-                                &entry.command.action,
+                                match &entry.command.action { A::CouncilPurchase(a) => a.as_ref(), a => a },
                                 A::MarketTrade {resource:prior,..} if prior==resource
                             )
                     })
@@ -344,7 +343,7 @@ impl Seat {
             }
             if !o.approved
                 && (o.call.tool == "tribute"
-                    || !within(self.share, self.spent, o.cost, view::stock(w, p)))
+                    || !within(self.share, self.spent, o.cost, view::funds(w, p)))
             {
                 o.status = "asks".into();
                 continue;
@@ -352,11 +351,27 @@ impl Seat {
             if !o.pending.as_ref().is_some_and(QueuedCommand::ready) {
                 continue;
             }
-            let Some(command) = o.pending.take() else {
+            let Some(mut command) = o.pending.take() else {
                 continue;
             };
             for (s, c) in self.spent.iter_mut().zip(o.cost) {
                 *s = s.saturating_add(c);
+            }
+            // The King personally authorizes a request. Automatic purchases
+            // recheck live money at execution, including on replay.
+            if !o.approved
+                && matches!(
+                    &command.action,
+                    A::Governor {
+                        command: GovernorCommand::FoundTown { .. },
+                        ..
+                    } | A::Train { .. }
+                        | A::MarketTrade { .. }
+                        | A::Build { .. }
+                        | A::Research { .. }
+                )
+            {
+                command.action = A::CouncilPurchase(Box::new(command.action));
             }
             o.status = "applying".into();
             pending.push(IntakeOrder {
@@ -386,8 +401,8 @@ pub(super) fn still_held(w: &GameWorld, p: PlayerId, id: EntityId) -> bool {
                 || u.planning
                 || u.attack_target.is_some()
                 || u.task != aoe_simulation::UnitTask::Idle
-                || w.general_status(id)
-                    .is_some_and(|s| s.state != aoe_simulation::GeneralState::Idle))
+                || w.captain_status(id)
+                    .is_some_and(|s| s.state != aoe_simulation::CaptainState::Idle))
     })
 }
 

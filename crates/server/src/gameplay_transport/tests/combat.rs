@@ -94,7 +94,7 @@ async fn ack(service: &GameplayService, socket: &mut Socket, sequence: u64) -> C
 
 #[tokio::test]
 async fn castle_target_commands_and_a_slow_session_do_not_disconnect_other_sockets() {
-    let (mut world, primary) = GameWorld::general_demo(Seed(7)).unwrap();
+    let (mut world, primary) = GameWorld::captain_demo(Seed(7)).unwrap();
     world.set_fog_disabled(true);
     let castle = world
         .buildings()

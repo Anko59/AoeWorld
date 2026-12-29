@@ -80,7 +80,7 @@ pub(super) fn events(
 ) -> Vec<String> {
     let mut signals = Vec::new();
     match role {
-        "Admiral" => {
+        "HighAdmiral" => {
             if w.player_units(p)
                 .any(|u| u.kind.is_naval() && (u.attack_target.is_some() || u.hp < u.max_hp))
             {
@@ -121,7 +121,7 @@ pub(super) fn events(
                 }
             }
             if w.player_units(p)
-                .filter(|u| u.hp > 0 && u.hp < u.max_hp && u.kind.may_lead_squad())
+                .filter(|u| u.hp > 0 && u.hp < u.max_hp && u.kind.may_lead_company())
                 .count()
                 >= 10
             {

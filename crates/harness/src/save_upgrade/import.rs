@@ -3,7 +3,7 @@ use aoe_server::{
     SAVE_VERSION,
     save_upgrade::{MAX_SAVE_BYTES, SaveCard, SaveFile, SaveSeat, valid_id},
 };
-use aoe_simulation::WORLD_SNAPSHOT_VERSION;
+use aoe_simulation::{Tech, TradeRecord, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
 use serde::Deserialize;
 use std::{
@@ -52,7 +52,7 @@ pub(super) fn upgrade(source: &Path, destination: &Path) -> UpgradeResult<PathBu
 }
 
 /// Reads the save as its version wrote it. The current format must need exactly
-/// the bytes the reader accounted for beyond the original's, so nothing was
+/// the bytes accounted for by additions and removals, so nothing was
 /// taken for something else.
 fn convert(bytes: &[u8]) -> UpgradeResult<SaveFile> {
     if !is_source(bytes) {
@@ -66,11 +66,13 @@ fn convert(bytes: &[u8]) -> UpgradeResult<SaveFile> {
     let trailing = reader.finalize()?;
     save.world.version = WORLD_SNAPSHOT_VERSION;
     let current = postcard::to_allocvec(&save)?;
-    if !trailing.is_empty() || current.len() != bytes.len() + changes.added() {
+    if !trailing.is_empty()
+        || current.len() + changes.removed.get() != bytes.len() + changes.added()
+    {
         return Err("the save failed its binary round trip".into());
     }
-    older::start_trades(&mut save.world, version);
-    older::stop_spies(&mut save.world, version);
+    start_trades(&mut save.world, version);
+    stop_spies(&mut save.world, version);
     Ok(save)
 }
 
@@ -187,4 +189,49 @@ fn copy_archive(from: &Path, to: &Path) -> UpgradeResult<()> {
         }
     }
     Ok(())
+}
+
+/// Before 89 a save did not name the trade runs, nor who was stopped: every
+/// trader starts again, from a Market or Dock the game finds for it.
+fn start_trades(world: &mut WorldSnapshot, version: u16) {
+    if version >= 89 {
+        return;
+    }
+    let traders = world.units.iter().map(|u| &u.unit);
+    world.trades = traders
+        .filter(|u| u.hp > 0 && u.kind.is_trader())
+        .map(|u| TradeRecord {
+            unit: u.id,
+            from: u.id,
+            visited: false,
+            to: None,
+        })
+        .collect();
+}
+
+/// Spies became a repeatable service in 98. Forget the one-time research
+/// and refund pending orders, which cannot name any target Kings.
+fn stop_spies(world: &mut WorldSnapshot, version: u16) {
+    if version >= 98 {
+        return;
+    }
+    for player in &mut world.players {
+        player.researched &= !Tech::Spies.bit();
+    }
+    for building in &mut world.buildings {
+        let owner = building.player;
+        building.production_queue.retain(|entry| {
+            if entry.kind.technology() != Some(Tech::Spies) {
+                return true;
+            }
+            if let Some(player) = world.players.iter_mut().find(|p| p.player == owner) {
+                let stock = &mut player.stockpile;
+                stock.food = stock.food.saturating_add(entry.paid.food);
+                stock.wood = stock.wood.saturating_add(entry.paid.wood);
+                stock.gold = stock.gold.saturating_add(entry.paid.gold);
+                stock.stone = stock.stone.saturating_add(entry.paid.stone);
+            }
+            false
+        });
+    }
 }

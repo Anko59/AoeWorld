@@ -8,6 +8,7 @@ async fn remembered_building_art_uses_last_seen_age_instead_of_live_owner_age() 
     let scene = contact_scene();
     let mut client = client(&scene).await;
     client.village.players.push(PlayerReport {
+        reserve: Default::default(),
         player: PlayerId(2),
         stockpile: Default::default(),
         population_used: 0,

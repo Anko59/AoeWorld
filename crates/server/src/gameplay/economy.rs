@@ -91,42 +91,32 @@ pub(super) fn command_state(world: &GameWorld, unit: &GameUnit, state: &mut Game
     if unit.hp == 0 {
         return;
     }
-    state.home_castle = world.general_castle(unit.id);
+    state.home_castle = world.captain_castle(unit.id);
     state.managed_by = world.steward_controller(unit.id);
-    state.commanded_by = world.general_controller(unit.id);
-    state.general = world.general_status(unit.id).map(wire_general);
+    state.commanded_by = world.captain_controller(unit.id);
+    state.captain = world.captain_status(unit.id).map(wire_captain);
 }
-pub(super) fn wire_general(g: aoe_simulation::GeneralStatus) -> aoe_protocol::GeneralStatus {
-    aoe_protocol::GeneralStatus {
+pub(super) fn wire_captain(g: aoe_simulation::CaptainStatus) -> aoe_protocol::CaptainStatus {
+    aoe_protocol::CaptainStatus {
         army_size: g.army_size,
         state: match g.state {
-            aoe_simulation::GeneralState::Idle => aoe_protocol::GeneralState::Idle,
-            aoe_simulation::GeneralState::Marching => aoe_protocol::GeneralState::Marching,
-            aoe_simulation::GeneralState::Fighting => aoe_protocol::GeneralState::Fighting,
-            aoe_simulation::GeneralState::Retreating => aoe_protocol::GeneralState::Retreating,
+            aoe_simulation::CaptainState::Idle => aoe_protocol::CaptainState::Idle,
+            aoe_simulation::CaptainState::Marching => aoe_protocol::CaptainState::Marching,
+            aoe_simulation::CaptainState::Fighting => aoe_protocol::CaptainState::Fighting,
         },
         training: g.training,
         queued: g.queued,
         mix: g.mix,
         counts: g.counts,
-        squads: g.squads.map(|s| {
-            s.map(|s| aoe_protocol::SquadStatus {
+        companies: g.companies.map(|s| {
+            s.map(|s| aoe_protocol::CompanyStatus {
                 leader: s.leader,
-                kind: match s.kind {
-                    aoe_simulation::SquadKind::Infantry => aoe_protocol::SquadKind::Infantry,
-                    aoe_simulation::SquadKind::Archers => aoe_protocol::SquadKind::Archers,
-                    aoe_simulation::SquadKind::Cavalry => aoe_protocol::SquadKind::Cavalry,
-                    aoe_simulation::SquadKind::Siege => aoe_protocol::SquadKind::Siege,
-                    aoe_simulation::SquadKind::Engineers => aoe_protocol::SquadKind::Engineers,
-                },
+                kind: s.kind,
                 size: s.size,
                 state: match s.state {
-                    aoe_simulation::GeneralState::Idle => aoe_protocol::GeneralState::Idle,
-                    aoe_simulation::GeneralState::Marching => aoe_protocol::GeneralState::Marching,
-                    aoe_simulation::GeneralState::Fighting => aoe_protocol::GeneralState::Fighting,
-                    aoe_simulation::GeneralState::Retreating => {
-                        aoe_protocol::GeneralState::Retreating
-                    }
+                    aoe_simulation::CaptainState::Idle => aoe_protocol::CaptainState::Idle,
+                    aoe_simulation::CaptainState::Marching => aoe_protocol::CaptainState::Marching,
+                    aoe_simulation::CaptainState::Fighting => aoe_protocol::CaptainState::Fighting,
                 },
             })
         }),
@@ -225,7 +215,7 @@ pub(super) fn wire_unit(
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        general: None,
+        captain: None,
         stance: unit.stance,
         death_hunt: unit.death_hunt.map(|kind| match kind {
             aoe_simulation::AnimalKind::Sheep => aoe_protocol::AnimalKind::Sheep,
@@ -251,6 +241,7 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
     let census = world.unit_census();
     let counts = census.get(&viewer).copied().unwrap_or([0; UnitKind::COUNT]);
     let mut report = player_state(&state, world.recent_deliveries(viewer), counts);
+    report.reserve.waiting = state.reserve_wait(world.tick().0);
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
     (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
     (report.wood_upkeep_per_minute, report.wood_upkeep_shortage) = world.wood_upkeep(viewer);
@@ -268,6 +259,12 @@ fn player_state(
 ) -> GameplayPlayerState {
     GameplayPlayerState {
         player: state.player,
+        reserve: aoe_protocol::ManagerReserve {
+            share: state.reserve_share(),
+            peaks: state.reserve_peaks(),
+            kept: state.manager_reserve(),
+            waiting: [false; 4],
+        },
         stockpile: Stockpile {
             food: state.stockpile.food,
             wood: state.stockpile.wood,

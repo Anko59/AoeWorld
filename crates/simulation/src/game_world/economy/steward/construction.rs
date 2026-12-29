@@ -40,7 +40,10 @@ impl GameWorld {
         let Some(unit) = self.unit(worker) else {
             return false;
         };
-        let Some((steward, load)) = self.steward_controller(worker).zip(unit.carried) else {
+        let Some(load) = unit.carried else {
+            return false;
+        };
+        let Some(steward) = self.steward_controller(worker) else {
             return false;
         };
         let recovering = self.economy.stewards.ordering == Some(steward)
@@ -154,11 +157,12 @@ impl GameWorld {
     pub(super) fn saving_for_market(&self, s: &Snapshot, purchase: BuildingKind) -> bool {
         self.realm_knows_map(s.player)
             && self.player_economy(s.player).is_some_and(|p| {
+                let stock = p.manager_stock();
                 let cost = crate::TECH_RULES[crate::Tech::CastleAge as usize].cost;
                 p.age == crate::Age::Feudal
-                    && p.stockpile.food >= cost.food
-                    && p.stockpile.gold >= cost.gold
-                    && p.stockpile.wood
+                    && stock.food >= cost.food
+                    && stock.gold >= cost.gold
+                    && stock.wood
                         < self.building_cost(s.player, BuildingKind::Market).wood
                             + self.building_cost(s.player, purchase).wood
             })
@@ -211,7 +215,7 @@ impl GameWorld {
         {
             return false;
         }
-        if !self.steward_has_wood(s.player, kind, budget) {
+        if !self.steward_can_fund(s.player, kind, budget) {
             return false;
         }
         let start = match cursor {
@@ -261,9 +265,7 @@ impl GameWorld {
             budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
                 self.steward_site_cursor(s, cursor, 0);
-                if let Some(b) = self.building(id) {
-                    s.buildings.push(b.into_owned());
-                }
+                s.add_site(self, id);
                 return true;
             }
         }
@@ -274,23 +276,30 @@ impl GameWorld {
 
     /// Whether the store pays for a building the town wants now. If not, the
     /// wood brings the next visit when it comes.
-    pub(super) fn steward_has_wood(
-        &self,
+    pub(super) fn steward_can_fund(
+        &mut self,
         player: PlayerId,
         kind: BuildingKind,
         budget: &mut Budget,
     ) -> bool {
-        let cost = self.building_cost(player, kind).wood;
-        let stored = self.player_economy(player).map(|p| p.stockpile.wood);
-        if stored.is_some_and(|wood| wood < cost) {
-            budget.lacks_wood(cost);
+        let cost = self.building_cost(player, kind);
+        if self.check_manager_funds(player, cost).is_ok() {
+            return true;
         }
-        stored.is_some_and(|wood| wood >= cost)
+        if self
+            .player_economy(player)
+            .is_some_and(|p| p.manager_stock().wood < cost.wood)
+        {
+            budget.lacks_wood(cost.wood);
+        }
+        false
     }
 
     /// The wood a building of this unseen town waited for is in store.
     pub(super) fn wood_has_come(&self, home: &super::Home) -> bool {
-        let stored = self.player_economy(home.player).map(|p| p.stockpile.wood);
+        let stored = self
+            .player_economy(home.player)
+            .map(|p| p.manager_stock().wood);
         home.wood_for
             .is_some_and(|cost| stored.is_some_and(|wood| wood >= cost))
     }
@@ -303,14 +312,10 @@ impl GameWorld {
             return false;
         };
         let from = self.route_origin(unit.kind, unit.position).tile_floor();
-        let contacts: Vec<_> = super::super::placement::perimeter(depot)
-            .into_iter()
-            .filter(|&tile| self.tile_passable(tile) && s.home.connects_contact(from, tile))
-            .collect();
-        !contacts.is_empty()
-            && self
-                .land_reachable_each(s.player, bucket, from, &contacts)
-                .is_ok_and(|reachable| reachable.contains(&true))
+        let contacts = super::super::placement::perimeter_tiles(depot)
+            .filter(|&tile| self.cached_tile_passable(tile) && s.home.connects_contact(from, tile));
+        self.land_reachable_noted(s.player, bucket, from, contacts, &mut Default::default())
+            .unwrap_or(false)
     }
 
     fn steward_site_cursor(&mut self, s: &mut Snapshot, cursor: SiteCursor, next: usize) {
@@ -392,7 +397,7 @@ impl GameWorld {
         let candidates: Vec<_> = camps
             .iter()
             .filter(|b| {
-                b.production_queue.is_empty()
+                b.queue_len == 0
                     && camps.iter().any(|new| {
                         new.id > b.id
                             && s.home.connects(

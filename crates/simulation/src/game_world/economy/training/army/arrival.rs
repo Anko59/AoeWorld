@@ -2,7 +2,7 @@
 //! producers that could win even at road speed need a route.
 use super::super::training_exits;
 use super::*;
-use crate::game_world::economy::road_cost;
+use crate::game_world::economy::{placement::perimeter, road_cost};
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord};
 use aoe_map::LandBucket;
 use std::collections::BTreeSet;
@@ -60,7 +60,7 @@ impl GameWorld {
 
     /// The same region answer selects an exit when quoting and spawning.
     /// A wall can isolate the side facing the army from the other exits.
-    pub(in crate::game_world::economy::training) fn army_can_walk(
+    pub(in crate::game_world::economy) fn army_can_walk(
         &self,
         player: PlayerId,
         kind: UnitKind,
@@ -71,6 +71,78 @@ impl GameWorld {
             regions.reachable(ground, player.0.into(), from, to)
         })
         .unwrap_or(false)
+    }
+
+    /// Where somebody leaving `footprint` is wanted, when that decides his
+    /// side: the free tiles round the building fall into separate runs, and
+    /// only some of them lead there (#3170). Wanted is at the gather point,
+    /// else at the realm's nearest other Town Center. `None` otherwise, and
+    /// then nothing changes; a ring free in one run asks nothing.
+    pub(in crate::game_world::economy) fn wanted_beyond_exits(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        footprint: aoe_core::TileRect,
+        rally: Option<TileCoord>,
+    ) -> Option<TileCoord> {
+        if kind.is_naval() {
+            return None;
+        }
+        let free = |tile: TileCoord| {
+            !self.economy.blocked_tiles.contains(&tile)
+                && self
+                    .unit_tile_passable(kind, tile, &|| false)
+                    .unwrap_or(false)
+        };
+        // The free tiles of the ring, in runs that touch side by side.
+        let mut runs: Vec<Vec<TileCoord>> = Vec::new();
+        for tile in perimeter(footprint).into_iter().filter(|&tile| free(tile)) {
+            let (touching, mut apart): (Vec<_>, Vec<_>) = runs.into_iter().partition(|run| {
+                run.iter().any(|&other| {
+                    (other.x - tile.x).abs() + (other.y - tile.y).abs() == 1
+                        && self.terrain.crossable(other, tile, self.config)
+                })
+            });
+            let mut run = touching.concat();
+            run.push(tile);
+            apart.push(run);
+            runs = apart;
+        }
+        if runs.len() < 2 {
+            return None;
+        }
+        // A gather point on a tree or a building is reached from beside it.
+        let beside = |at: TileCoord| {
+            std::iter::once(at)
+                .chain((1..=3).flat_map(|r| {
+                    perimeter(aoe_core::TileRect::from_xywh(
+                        at.x - r + 1,
+                        at.y - r + 1,
+                        2 * r - 1,
+                        2 * r - 1,
+                    ))
+                }))
+                .find(|&tile| free(tile))
+        };
+        let to = match rally {
+            Some(at) => beside(at),
+            None => self
+                .player_buildings_of(player, crate::BuildingKind::TownCenter)
+                .filter(|b| b.hp > 0 && b.is_complete() && b.footprint != footprint)
+                .min_by_key(|b| {
+                    let (x, y) = (
+                        i64::from(b.footprint.min.x - footprint.min.x),
+                        i64::from(b.footprint.min.y - footprint.min.y),
+                    );
+                    (x * x + y * y, b.id)
+                })
+                .and_then(|b| perimeter(b.footprint).into_iter().find(|&t| free(t))),
+        }?;
+        let reaching = runs
+            .iter()
+            .filter(|run| self.army_can_walk(player, kind, run[0], to))
+            .count();
+        (reaching > 0 && reaching < runs.len()).then_some(to)
     }
 
     /// Time the region walk, including diagonal steps and road pace. The

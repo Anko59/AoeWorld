@@ -86,7 +86,7 @@ fn wire_abbot(a: aoe_simulation::AbbotStatus) -> aoe_protocol::AbbotStatus {
         carrying: a.carrying,
         held_by_king: a.held_by_king,
         intent: a.goal.map(|goal| match goal {
-            G::General(general) => I::AttachGeneral(general),
+            G::Captain(captain) => I::AttachCaptain(captain),
             G::Town(at) => I::AttachTown(at),
             G::Relics => I::CollectRelics,
         }),
@@ -108,7 +108,7 @@ pub(super) fn wire_governor(g: aoe_simulation::GovernorStatus) -> aoe_protocol::
         stops: g.stops,
         intent: g.intent.map(|(goal, at)| match goal {
             G::Focus(weights) => I::Focus(weights),
-            G::FoundTown => I::FoundTown(at),
+            G::FoundTown { .. } => I::FoundTown(at),
             G::TrainSteward => I::TrainSteward(at),
         }),
     }

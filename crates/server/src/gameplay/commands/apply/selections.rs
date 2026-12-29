@@ -84,7 +84,7 @@ pub(super) fn move_selection(
                 && (aoe_simulation::unit_combat(u.kind).attack > 0
                     || matches!(
                         u.kind,
-                        UnitKind::General | UnitKind::Monk | UnitKind::Engineer
+                        UnitKind::Captain | UnitKind::Monk | UnitKind::Engineer
                     ))
         })
     });
@@ -140,5 +140,85 @@ pub(super) fn move_selection(
         result
     } else {
         group.unwrap_or(result)
+    }
+}
+
+/// Reduce the original selection before it can be expanded into individual commands.
+/// Moves with an independently selected Engineer still go through army admission.
+pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
+    use PendingAction as A;
+    // A manifest, shape or stance applies to the selected group as one.
+    // Keep its members together, except those finishing a direct order.
+    if let A::Load { unit_ids, .. }
+    | A::Stance { unit_ids, .. }
+    | A::Formation {
+        unit_ids,
+        destination: None,
+        ..
+    } = action
+    {
+        let leaders: std::collections::BTreeSet<_> = unit_ids.iter().copied().collect();
+        unit_ids.retain(|&id| {
+            world.captain_of(id).is_none_or(|leader| {
+                !leaders.contains(&leader) || world.captain_controller(id).is_some()
+            })
+        });
+        return;
+    }
+    let ids = match action {
+        A::Hunt { unit_ids, .. }
+        | A::Delete {
+            entity_ids: unit_ids,
+        }
+        | A::StopSelection(unit_ids)
+        | A::PatrolSelection(unit_ids, _) => unit_ids,
+        A::Build { builder_ids, .. }
+        | A::BuildWall { builder_ids, .. }
+        | A::BuildGate { builder_ids, .. }
+        | A::BuildBridge { builder_ids, .. }
+        | A::Construct { builder_ids, .. } => builder_ids,
+        A::MoveSelection(order) => &mut order.unit_ids,
+        _ => return,
+    };
+    if ids.len() > 1
+        && ids
+            .iter()
+            .any(|&id| world.unit(id).is_some_and(|u| u.kind == UnitKind::Captain))
+    {
+        *ids = world.captain_selection(ids);
+    }
+}
+
+/// Accepted overrides apply detachment after the order succeeds. Formation
+/// marches and attacks resolve commandership within their simulation paths.
+pub(super) fn commanded_units(
+    action: &PendingAction,
+) -> Option<(Vec<EntityId>, Option<aoe_core::WorldPosition>)> {
+    match action {
+        PendingAction::Formation {
+            unit_ids,
+            destination: march @ None,
+            ..
+        } => Some((unit_ids.clone(), *march)),
+        PendingAction::Build { builder_ids, .. }
+        | PendingAction::BuildWall { builder_ids, .. }
+        | PendingAction::BuildGate { builder_ids, .. }
+        | PendingAction::BuildBridge { builder_ids, .. }
+        | PendingAction::Construct { builder_ids, .. } => Some((builder_ids.clone(), None)),
+        PendingAction::StopSelection(ids) => Some((ids.clone(), None)),
+        PendingAction::AutoScout {
+            entity_id,
+            enabled: true,
+        } => Some((vec![*entity_id], None)),
+        PendingAction::CaptainPacify { entity_id, .. } => Some((vec![*entity_id], None)),
+        PendingAction::Load { unit_ids, .. } | PendingAction::Hunt { unit_ids, .. } => {
+            Some((unit_ids.clone(), None))
+        }
+        PendingAction::Patrol(entity_id, _)
+        | PendingAction::Move { entity_id, .. }
+        | PendingAction::Stop { entity_id }
+        | PendingAction::DropOff { entity_id, .. }
+        | PendingAction::Garrison { entity_id, .. } => Some((vec![*entity_id], None)),
+        _ => None,
     }
 }

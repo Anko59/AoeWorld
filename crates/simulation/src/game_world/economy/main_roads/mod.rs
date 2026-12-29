@@ -14,8 +14,8 @@
 //! Nothing here is saved, like a Vassal's plans: a survey reads only the
 //! world, and the rest of a half-laid way is again the shortest one
 //! (`search.rs`), so a loaded game lays the same road to its end.
+use super::BuildingKind;
 use super::placement::perimeter_tiles;
-use super::{BuildingKind, Stockpile};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::LandBucket;
@@ -59,7 +59,6 @@ impl RoadTile {
 pub(super) struct RoadWorks {
     /// The Vassal; `None` leaves the work to a seated Steward.
     pub(super) holder: Option<EntityId>,
-    pub(super) reserve: Stockpile,
     pub(super) limit: usize,
 }
 

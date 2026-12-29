@@ -94,7 +94,7 @@ pub(super) fn unit(id: u32, player: PlayerId, kind: UnitKind) -> GameplayUnitSta
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        general: None,
+        captain: None,
         stance: Default::default(),
     }
 }
@@ -128,6 +128,7 @@ fn building(id: u32, player: PlayerId, state: ConstructionState) -> GameplayBuil
 }
 fn player(researched: u128, age: aoe_protocol::Age) -> GameplayPlayerState {
     GameplayPlayerState {
+        reserve: Default::default(),
         player: ME,
         stockpile: Stockpile {
             food: 200,

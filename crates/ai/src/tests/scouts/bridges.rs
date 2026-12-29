@@ -124,7 +124,7 @@ fn a_standing_crossing_needs_neither_a_new_bridge_nor_an_engineer() {
 }
 
 #[test]
-fn the_bridge_crew_leaves_another_generals_engineer_in_ranks() {
+fn the_bridge_crew_leaves_another_captains_engineer_in_ranks() {
     let mut world = workshop(2);
     world
         .units

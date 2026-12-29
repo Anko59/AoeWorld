@@ -12,9 +12,9 @@ pub use alerts::{
     MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS,
 };
 mod automation;
-#[path = "gameplay/heroes/general.rs"]
-mod general;
-pub use general::{Crossing, GeneralState, GeneralStatus, SquadKind, SquadStatus};
+#[path = "gameplay/heroes/captain.rs"]
+mod captain;
+pub use captain::{CaptainState, CaptainStatus, CompanyKind, CompanyStatus, Crossing};
 mod diplomacy;
 pub use diplomacy::*;
 mod garrison;
@@ -53,7 +53,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 85;
+pub const VERSION: u16 = 88;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -105,20 +105,20 @@ pub struct UnitState {
     pub auto_scout: bool,
     /// Whether the server lets this unit explore: cavalry by kind or DAT class.
     pub can_auto_scout: bool,
-    /// Public identity of a promoted squad officer, including its corpse.
+    /// Public identity of a promoted company officer, including its corpse.
     pub sergeant: bool,
     /// Low byte is occupancy, high byte is capacity. Postcard uses one byte for non-ships.
     pub cargo: u16,
-    /// Owner-only home of a living General.
+    /// Owner-only home of a living Captain.
     pub home_castle: Option<EntityId>,
     /// Owner-only ID of the Steward currently managing this villager.
     pub managed_by: Option<EntityId>,
     /// Owner-only posture; foreign records use the default.
     pub stance: CombatStance,
-    /// Owner-only General controlling this soldier.
+    /// Owner-only Captain controlling this soldier.
     pub commanded_by: Option<EntityId>,
-    /// Owner-only army summary for a living General.
-    pub general: Option<GeneralStatus>,
+    /// Owner-only army summary for a living Captain.
+    pub captain: Option<CaptainStatus>,
     /// Authority clock for a native action whose timing is visible in play.
     pub native_action: Option<NativeAction>,
 }
@@ -135,7 +135,7 @@ impl UnitState {
             self.home_castle = None;
             self.managed_by = None;
             self.commanded_by = None;
-            self.general = None;
+            self.captain = None;
             self.stance = CombatStance::Aggressive;
         }
         self
@@ -144,7 +144,7 @@ impl UnitState {
 
 mod commands;
 pub use commands::{
-    AbbotCommand, ClientMessage, GeneralCommand, GovernorCommand, MAX_TRAIN_BATCH, RangerCommand,
+    AbbotCommand, CaptainCommand, ClientMessage, GovernorCommand, MAX_TRAIN_BATCH, RangerCommand,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -205,6 +205,8 @@ pub enum CommandResult {
     /// The player already holds, or is training, a council seat of this role.
     RejectedCouncillorExists,
     RejectedUnmetRealm,
+    /// Every place to work at the resource is taken.
+    RejectedResourceFull,
 }
 
 /// Immutable physical properties of the active geographic map. The package

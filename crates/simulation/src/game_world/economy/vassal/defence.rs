@@ -4,7 +4,7 @@ use aoe_map::{LandBucket, RegionReachability};
 
 /// Nearby field commanders are close enough to act as a local reserve.
 const CALL_RADIUS: i32 = 32;
-/// Tiles a threat must move from where a General was sent to redirect him.
+/// Tiles a threat must move from where a Captain was sent to redirect him.
 const THREAT_MOVED_TILES: i64 = 8;
 
 impl GameWorld {
@@ -30,12 +30,12 @@ impl GameWorld {
         squads
     }
 
-    /// A recalled General is walking back to the spot he left.
-    pub(crate) fn general_returning(&self, id: EntityId) -> bool {
+    /// A recalled Captain is walking back to the spot he left.
+    pub(crate) fn captain_returning(&self, id: EntityId) -> bool {
         self.economy.vassals.returns.contains_key(&id)
     }
 
-    pub(crate) fn cancel_general_recall(&mut self, id: EntityId) {
+    pub(crate) fn cancel_captain_recall(&mut self, id: EntityId) {
         self.economy.vassals.recalls.remove(&id);
         self.economy.vassals.returns.remove(&id);
     }
@@ -119,9 +119,9 @@ impl GameWorld {
             d.status.alert = threat.is_some();
         }
         if let Some(enemy) = threat {
-            let generals: Vec<_> = self
+            let captains: Vec<_> = self
                 .economy
-                .generals
+                .captains
                 .armies
                 .keys()
                 .copied()
@@ -132,13 +132,13 @@ impl GameWorld {
                             u.player == player
                                 && u.hp > 0
                                 && within(center, u.position, CALL_RADIUS)
-                                && !self.general_has_owner_order(u)
+                                && !self.captain_has_owner_order(u)
                                 && self.vassal_help_reachable(&u, enemy.1)
                         })
                 })
                 .collect();
-            for g in generals {
-                let Some(a) = self.economy.generals.armies.get(&g) else {
+            for g in captains {
+                let Some(a) = self.economy.captains.armies.get(&g) else {
                     continue;
                 };
                 let Some(u) = self.unit(g) else {
@@ -154,7 +154,7 @@ impl GameWorld {
                 };
                 self.economy.vassals.returns.remove(&g);
                 self.record_vassal_decision();
-                self.general_march(g, enemy.1);
+                self.captain_march(g, enemy.1);
                 self.economy.vassals.recalls.insert(g, saved);
             }
             self.follow_vassal_threat(id, enemy.1);
@@ -172,19 +172,19 @@ impl GameWorld {
             d.status.responding = responding;
         }
     }
-    fn vassal_help_reachable(&self, general: &GameUnit, destination: WorldPosition) -> bool {
-        LandBucket::for_radius(general.kind.collision_radius()).is_some_and(|bucket| {
+    fn vassal_help_reachable(&self, captain: &GameUnit, destination: WorldPosition) -> bool {
+        LandBucket::for_radius(captain.kind.collision_radius()).is_some_and(|bucket| {
             self.land_reachable_bounded(
-                general.player,
+                captain.player,
                 bucket,
-                general.position.tile_floor(),
+                captain.position.tile_floor(),
                 destination.tile_floor(),
             )
             .is_ok_and(RegionReachability::is_reachable)
         })
     }
 
-    /// A recalled General marches to where the threat was seen. Raiders that
+    /// A recalled Captain marches to where the threat was seen. Raiders that
     /// walked on from there left him standing out of sight of them forever,
     /// so the recall never ended: send him on when the threat has moved.
     fn follow_vassal_threat(&mut self, id: EntityId, threat: WorldPosition) {
@@ -195,11 +195,11 @@ impl GameWorld {
             .iter()
             .filter(|(g, recall)| {
                 recall.vassal == id
-                    && super::super::general::distance(recall.called, threat)
+                    && super::super::captain::distance(recall.called, threat)
                         > (THREAT_MOVED_TILES * 1024).pow(2)
                     && self
                         .economy
-                        .generals
+                        .captains
                         .armies
                         .get(g)
                         .is_some_and(|a| a.destination == Some(recall.called) && !a.solo)
@@ -214,14 +214,14 @@ impl GameWorld {
                 continue;
             }
             self.record_vassal_decision();
-            self.general_march(g, threat);
+            self.captain_march(g, threat);
             if let Some(recall) = self.economy.vassals.recalls.get_mut(&g) {
                 recall.called = threat;
             }
         }
     }
     pub(super) fn finish_vassal_recall(&mut self, id: EntityId) {
-        let generals: Vec<_> = self
+        let captains: Vec<_> = self
             .economy
             .vassals
             .recalls
@@ -229,14 +229,14 @@ impl GameWorld {
             .filter(|(_, r)| r.vassal == id)
             .map(|(&g, _)| g)
             .collect();
-        for g in generals {
+        for g in captains {
             let Some(recall) = self.economy.vassals.recalls.remove(&g) else {
                 continue;
             };
             // A later owner march/solo command wins over the automatic return.
             if self
                 .economy
-                .generals
+                .captains
                 .armies
                 .get(&g)
                 .is_some_and(|a| a.destination == Some(recall.called) && !a.solo)
@@ -244,7 +244,7 @@ impl GameWorld {
                 if recall.solo {
                     if let Some(u) = self.unit(g) {
                         self.record_vassal_decision();
-                        let _ = self.issue_general_move(
+                        let _ = self.issue_captain_move(
                             u.player,
                             g,
                             recall.movement.unwrap_or(recall.position),
@@ -252,9 +252,9 @@ impl GameWorld {
                     }
                 } else if let Some(destination) = recall.destination {
                     self.record_vassal_decision();
-                    self.general_march(g, destination);
+                    self.captain_march(g, destination);
                 } else {
-                    self.general_march(g, recall.position);
+                    self.captain_march(g, recall.position);
                     self.economy.vassals.returns.insert(g, recall.position);
                 }
             }
@@ -271,7 +271,7 @@ impl GameWorld {
         for (g, goal) in returns {
             if !self
                 .economy
-                .generals
+                .captains
                 .armies
                 .get(&g)
                 .is_some_and(|a| a.destination == Some(goal) && !a.solo)

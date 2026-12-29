@@ -72,15 +72,15 @@ mod wildlife;
 pub use combat::*;
 pub use economy::{
     AbbotGoal, AbbotOrder, AbbotStatus, BASE_FISH_TRAP_FOOD, BUILDING_RULES, BUILDINGS_PER_PLAYER,
-    BehaviourScene, BuildingKind, BuildingRules, CarriedResource, ConstructionState,
-    ConstructionWork, EconomyError, GameBuilding, GarrisonedUnit, GatherWork, GeneralState,
-    GeneralStatus, GeneralWork, HoldingSpan, LandControl, LateGameSeat, LateGameSeeded,
-    MARKET_RULES, MAX_BUILD_GROUP, MarketPrices, PlayerEconomy, ProductionEntry, ProductionKind,
-    RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus, STEWARD_RULES, STEWARD_SPANS,
-    STEWARD_STALL_SECONDS, ScoutWork, SquadKind, SquadStatus, StewardRules, StewardSettings,
-    StewardStatus, StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask,
-    VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
-    VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
+    BehaviourScene, BuildingKind, BuildingRules, CaptainState, CaptainStatus, CaptainWork,
+    CarriedResource, CompanyKind, CompanyStatus, ConstructionState, ConstructionWork, EconomyError,
+    GameBuilding, GarrisonedUnit, GatherWork, HoldingSpan, LandControl, LateGameSeat,
+    LateGameSeeded, MARKET_RULES, MAX_BUILD_GROUP, MarketPrices, PlayerEconomy, ProductionEntry,
+    ProductionKind, RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus, STEWARD_RULES,
+    STEWARD_SPANS, STEWARD_STALL_SECONDS, ScoutWork, StewardRules, StewardSettings, StewardStatus,
+    StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask, VASSAL_LIMIT,
+    VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings,
+    VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
     WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, trainable_units,
 };
 pub use facing::{Facing, facing_for};
@@ -118,7 +118,7 @@ pub struct GameUnit {
     pub death_hunt: Option<AnimalKind>,
     /// Authoritative cavalry exploration toggle.
     pub auto_scout: bool,
-    /// Promoted squad officer; retained on the corpse for its native hero poses.
+    /// Promoted company officer; retained on the corpse for its native hero poses.
     pub sergeant: bool,
     pub stance: aoe_core::CombatStance,
 }

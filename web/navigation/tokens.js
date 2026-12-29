@@ -9,7 +9,7 @@ import { armyTokenManager, stewardTokenManager } from '/interface/hierarchy/sour
 
 export const ARMY_LAYOUT_FIELDS = 15;
 export const ARMY_FIELDS = ARMY_LAYOUT_FIELDS + 2;
-const states = ['idle', 'marching', 'fighting', 'retreating'];
+const states = ['idle', 'marching', 'fighting'];
 const stances = ['Aggressive', 'Defensive', 'Stand ground', 'No attack'];
 const roles = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
 const waits = ['Training villagers', 'Census busy', 'At capacity', 'No Town Center', 'Food shortage', 'Housing shortage'];
@@ -23,7 +23,7 @@ export const managerRule = {
 };
 // Width and height in CSS px, the only place that sets them. The bar of jobs or
 // income has its own strip below the text.
-const CARDS = { Governor: [148, 46], Steward: [148, 46], General: [84, 38], Vassal: [124, 36] };
+const CARDS = { Governor: [148, 46], Steward: [148, 46], Captain: [84, 38], Vassal: [124, 36] };
 const rolesOf = group => Object.keys(CARDS).map(role => [role, group.members.filter(m => m.role === role).length]).filter(([, n]) => n);
 // What the seated Stewards of a group look after together: men, idle men and their jobs.
 export function crewOf(group) {
@@ -71,7 +71,7 @@ export function initTokens() {
       if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push(x0, y0, x1, y1);
       else bridges.push([x0, y0, x1, y1]);
     }
-    roads.set(tiles); laid++;
+    roads.set(tiles, bridges); laid++;
     return true;
   }
   function button(key, className) {
@@ -172,7 +172,7 @@ export function initTokens() {
     }
     place(node, symbol, seated ? -building - 1 : unit, scale);
   }
-  function drawGeneral(context, key, symbol, r, scale, artFor) {
+  function drawCaptain(context, key, symbol, r, scale, artFor) {
     const [id, wx, wy, , selected, size, state, stance, tx, ty, ...counts] = r;
     const [kind, rgb] = portraits.get(id) ?? [-1, null];
     const colour = rgb === null ? teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue : actorColour(rgb);
@@ -181,7 +181,7 @@ export function initTokens() {
     if (node.dataset.signature !== signature) {
       const total = counts.reduce((a, b) => a + b, 0);
       node.replaceChildren();
-      const glyph = { marching: '➜', fighting: '⚔', retreating: '↩' }[order] ?? '';
+      const glyph = { marching: '➜', fighting: '⚔' }[order] ?? '';
       const title = document.createElement('b'); title.textContent = `${size < 0 ? '?' : size}${glyph ? ' ' + glyph : ''}`;
       const portrait = document.createElement('canvas'); portrait.width = portrait.height = 64;
       portrait.className = 'army-portrait';
@@ -195,8 +195,8 @@ export function initTokens() {
         bar.append(part);
       });
       node.append(portrait, title, bar); node.dataset.signature = signature; node.dataset.reports = '1';
-      node.managerData = armyTokenManager(r); node.dataset.manager = 'General';
-      node.ariaLabel = `General #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click ground to march · Alt: General alone`;
+      node.managerData = armyTokenManager(r); node.dataset.manager = 'Captain';
+      node.ariaLabel = `Captain #${id} · ${order} · ${stances[stance] ?? 'unknown stance'}\n${roles.map((name, i) => `${name}: ${counts[i]}`).join(' · ')}\nClick to select · right-click to clear the route and destination`;
     }
     node.dataset.entity = String(id); node.dataset.owned = 'true'; node.dataset.order = order;
     node.setAttribute('aria-pressed', String(!!selected));
@@ -248,7 +248,7 @@ export function initTokens() {
         ...options.economy ? economy.map(r => item('Steward', r[0], r[2], r[3], r[4], r, r[0])) : [],
         ...options.economy ? afoot.map(r => item('Steward', r[1], r[2], r[3], false, r)) : [],
         ...options.economy ? seats.map(v => item(v.role, v.role === 'Vassal' ? v.building : v.unit, v.x, v.y, false, v, v.building)) : [],
-        ...options.armies ? armies.filter(r => r[3]).map(r => item('General', r[0], r[1], r[2], r[4], r)) : [],
+        ...options.armies ? armies.filter(r => r[3]).map(r => item('Captain', r[0], r[1], r[2], r[4], r)) : [],
       ];
     },
     entity(x, y) {
@@ -288,7 +288,7 @@ export function initTokens() {
         else if (first.role === 'Steward') drawSteward(key, symbol, first.row, scale);
         else if (first.role === 'Governor') drawGovernor(key, symbol, first.row, scale);
         else if (first.role === 'Vassal') drawVassal(key, symbol, first.row, scale);
-        else drawGeneral(context, key, symbol, first.row, scale, artFor);
+        else drawCaptain(context, key, symbol, first.row, scale, artFor);
       }
       for (const [key, node] of nodes) if (!drawn.has(key)) { node.remove(); nodes.delete(key); }
     },

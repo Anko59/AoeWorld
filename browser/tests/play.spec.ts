@@ -7,7 +7,9 @@ import { openTab } from "./rendering/fixtures/cockpit-tabs.js";
 import { completedJob, setup } from "./start/skirmish.js";
 import { saveMatch } from "./start/saves/flow.js";
 import { actors, select } from "./village/fixtures/actors.js";
+import { sentByRightClick } from "./village/fixtures/orders-sent.js";
 import { centerVillage, freshHud } from "./village/fixtures/resources.js";
+import { textFaults } from "./village/fixtures/text-boxes.js";
 
 test.beforeEach(async ({ page }) => {
   await gameAssets(page, true);
@@ -51,6 +53,172 @@ async function painted(page: Page) {
     .toBeGreaterThan(8);
 }
 
+/** A watcher has no realm: none is marked, tinted or addressed as theirs. */
+async function watchedAlike(page: Page) {
+  const state = (await (await page.request.get("/spectate")).json()) as {
+    players: { town_centers: { x: number; y: number }[] }[];
+  };
+  const town = state.players.flatMap((player) => player.town_centers)[0];
+  if (!town) throw new Error("No town to watch");
+  const look = (zoom: string) =>
+    page.evaluate((hash) => {
+      location.hash = hash;
+    }, `x=${town.x}&y=${town.y}&zoom=${zoom}`);
+  // The first seat's row is shown first, in its own blue. A watcher's chosen
+  // colour (blue by default) swaps with nobody's.
+  await expect(
+    page.locator('#spectator tr[data-shown="true"]'),
+  ).toHaveAttribute("style", /rgb\(65,\s*145,\s*245\)/);
+  await expect(page.locator("#kingdom-activity")).toBeHidden();
+  await look(".04");
+  const far = page.locator("#strategic-scene");
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+  await expect(far).toHaveAttribute("data-province-fills", /[1-9]/);
+  await page.screenshot({ path: "../reports/e2e/watched-far.png" });
+  // No province is tinted as anybody's own.
+  await expect(far).toHaveAttribute("data-province-own", "0");
+  // A drag is not a click: it does not zoom in where it ends.
+  await page.mouse.move(600, 300);
+  await page.mouse.down();
+  await page.mouse.move(720, 380, { steps: 4 });
+  await page.mouse.up();
+  const before = Number(await far.getAttribute("data-redraws"));
+  await expect
+    .poll(async () => Number(await far.getAttribute("data-redraws")))
+    .toBeGreaterThan(before);
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+  const places = page.locator("#strategic-settlements .settlement-label");
+  await expect(places).not.toHaveCount(0);
+  await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
+  await expect(page.locator("#top-bar .stockpiles")).toBeHidden();
+  await expect(page.locator("#alert-bell")).toBeHidden();
+  await page.locator("#scoreboard").evaluate((board: HTMLDetailsElement) => {
+    board.hidden = false;
+    board.open = true;
+  });
+  const scores = page.locator("#scoreboard-players tr");
+  await expect(scores).not.toHaveCount(0);
+  await expect(page.locator("#scoreboard-players")).not.toContainText(/you/i);
+  await expect(page.locator("#strategic-map-key")).not.toContainText(
+    /your|no governor/i,
+  );
+  await page.locator("#scoreboard").evaluate((board: HTMLDetailsElement) => {
+    board.open = false;
+  });
+  await expect(page.locator("#strategic-cockpit")).toBeHidden();
+  // Nor in the view of one player alone.
+  await page.locator("#spectator .spectator-name").first().click();
+  await expect(page.locator("#see-everything")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  const drawn = Number(await far.getAttribute("data-redraws"));
+  await expect
+    .poll(async () => Number(await far.getAttribute("data-redraws")))
+    .toBeGreaterThan(drawn);
+  await expect(far).toHaveAttribute("data-province-own", "0");
+  await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
+  await page.locator("#see-everything").click();
+  await expect(page.locator("#see-everything")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await look("1");
+  await expect.poll(async () => (await actors(page)).length).toBeGreaterThan(0);
+  expect((await actors(page)).filter((actor) => actor.owned)).toEqual([]);
+  await watcherOrdersNothing(page);
+  await watcherHearsNoDefeat(page);
+}
+
+/** A villager of the viewed seat can be selected, but not sent anywhere. */
+async function watcherOrdersNothing(page: Page) {
+  // The orders of this one seat are the only ones the client would still send.
+  const viewed = Number(
+    await page.locator("#spectator").getAttribute("data-player"),
+  );
+  const state = (await (await page.request.get("/spectate")).json()) as {
+    players: { id: number; town_centers: { x: number; y: number }[] }[];
+  };
+  const town = state.players.find((p) => p.id === viewed)?.town_centers[0];
+  if (!town) throw new Error("The viewed seat has no town");
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, `x=${town.x}&y=${town.y}&zoom=1`);
+  // The watcher's panel lies over the top of the view, where the seat's
+  // villagers may work: put it aside so the pointer reaches them.
+  const panel = page.locator("#spectator");
+  await panel.evaluate((element: HTMLElement) => {
+    element.hidden = true;
+  });
+  // Only a villager the pointer reaches, with room for the order beside it.
+  const villagers = async () =>
+    page.evaluate(
+      (found) =>
+        found.filter(({ x, y }) => {
+          const reached = (px: number, py: number) =>
+            document.elementFromPoint(px, py)?.id === "scene";
+          return reached(x, y) && reached(x + 90, y + 60);
+        }),
+      (await actors(page)).filter(
+        (a) => a.kind === "Villager" && a.player === viewed,
+      ),
+    );
+  await expect.poll(async () => (await villagers()).length).toBeGreaterThan(0);
+  // They walk: take the next one until a click holds.
+  let attempt = 0;
+  let at = { x: 0, y: 0 };
+  await expect(async () => {
+    const found = await villagers();
+    const next = found[attempt++ % found.length];
+    if (!next) throw new Error("No villager in view");
+    at = next;
+    await page.mouse.click(at.x, at.y);
+    await freshHud(page);
+    expect((await actors(page)).filter((a) => a.selected)).not.toEqual([]);
+  }).toPass({ timeout: 20_000 });
+  const selected = (await actors(page)).filter((a) => a.selected);
+  expect(selected.map((a) => a.player)).toEqual([viewed]);
+  const click = await sentByRightClick(page, at.x + 90, at.y + 60);
+  expect(click).toMatchObject({ presses: 1, frames: 0 });
+  await panel.evaluate((element: HTMLElement) => {
+    element.hidden = false;
+  });
+}
+
+/** Another realm's relic victory is nobody's defeat. */
+async function watcherHearsNoDefeat(page: Page) {
+  const heard = await page.evaluate(() => {
+    const relics = (
+      window as unknown as {
+        aoeRelics: { update(info: number[], marks: number[]): void };
+      }
+    ).aoeRelics;
+    relics.update([0, -1, -1, 0, 65535, 0, 0, 0, 0], []);
+    relics.update([0, -1, 1, 0, 65535, 0, 0, 1, 0], []);
+    return (window as unknown as { heard: string[] }).heard;
+  });
+  await expect(page.locator("#relic-victory")).toContainText(
+    "won a relic victory",
+  );
+  expect(heard.filter((key) => /victory|defeat/.test(key))).toEqual([]);
+}
+
+/** Replaces the sound mixer, which is silent without the private pack. */
+async function listen(page: Page) {
+  await page.route("**/interface/sound/mixer.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `window.heard = [];
+export const installSounds = () => {};
+export const cue = async (bus, keys) => { window.heard.push(...keys); };
+export const choose = () => undefined;
+export const active = () => false;
+export const answers = () => false;
+export const usage = () => ({ bytes: 0, clips: 0, voices: 0 });`,
+    }),
+  );
+}
+
 test("start a game, save it and return as player, spectator and admin", async ({
   page,
   request,
@@ -86,7 +254,24 @@ test("start a game, save it and return as player, spectator and admin", async ({
       .toBe(true);
     await painted(page);
   });
+  await test.step("picture the player's own far view", async () => {
+    await page.evaluate(() => {
+      location.hash = "x=128&y=128&zoom=.04";
+    });
+    await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+    await expect(page.locator("#strategic-scene")).toHaveAttribute(
+      "data-province-fills",
+      /[1-9]/,
+    );
+    // Its player sees a province of their own, a watcher none.
+    await expect(page.locator("#strategic-scene")).toHaveAttribute(
+      "data-province-own",
+      /[1-9]/,
+    );
+    await page.screenshot({ path: "../reports/e2e/own-far.png" });
+  });
   await test.step("watch the running match without fog", async () => {
+    await listen(page);
     await administer(page);
     await page.goto("/?skipIntro=1&menu=1");
     await page.getByRole("button", { name: "Watch Game" }).click();
@@ -96,6 +281,8 @@ test("start a game, save it and return as player, spectator and admin", async ({
       "true",
     );
   });
+  await test.step("no watched realm is the watcher's own", () =>
+    watchedAlike(page));
   await test.step("read the live admin dashboard", async () => {
     await page.goto("/admin/");
     await expect(
@@ -236,6 +423,12 @@ test("train, move and seat a Steward in a Castle Age town", async ({
   await expect(page.locator("#manager-card .mc-chain")).toContainText(
     "Steward",
   );
+  // The seated Town Center's panel: no two texts overlap, none is cut.
+  await expect(page.locator("#manager-card")).toBeVisible();
+  for (const width of [1920, 1280]) {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    await expect.poll(() => page.evaluate(textFaults)).toEqual([]);
+  }
 });
 
 test("turn an enemy into an ally through diplomacy", async ({

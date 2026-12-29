@@ -74,8 +74,8 @@ pub(crate) struct Village {
     pub formation: aoe_core::Formation,
     pub attack_move: bool,
     pub patrol_move: bool,
-    /// The next order walks the selected General alone (his army holds).
-    pub general_only: bool,
+    /// The next click sets the selected Captain’s objective.
+    pub captain_pacify: bool,
     /// A manager's order waiting for its place to be clicked (`steward/targeting.rs`).
     pub role_order: Option<(u32, (Vec<aoe_core::EntityId>, Option<aoe_core::EntityId>))>,
     pub hovered_resource: std::cell::Cell<Option<u64>>,
@@ -96,6 +96,8 @@ pub(crate) struct Village {
     pub wall_start: Option<aoe_core::TileCoord>,
     /// Last known state and the ticks from destruction to expiry (exclusive).
     pub rubble: Vec<(GameplayBuildingState, std::ops::Range<u64>)>,
+    /// When the last fallen building fell that the page was told of.
+    pub collapses_told: std::cell::Cell<u64>,
     pub relics: Option<aoe_protocol::RelicView>,
     diplomacy: diplomacy::Diplomacy,
     pub animals: Vec<aoe_protocol::AnimalState>,
@@ -142,7 +144,7 @@ impl Village {
         self.move_cursor = false;
         self.attack_move = false;
         self.patrol_move = false;
-        self.general_only = false;
+        self.captain_pacify = false;
         self.role_order = None;
     }
 
@@ -197,6 +199,8 @@ pub(super) fn own_buildings(
     let known = client.village.buildings.as_slice();
     let mut kept = client.village.own_rows.borrow_mut();
     let rows = match &*kept {
+        // Nobody owns none, and leaves a player's kept places as they are.
+        _ if player == NOBODY => Default::default(),
         Some((of, length, rows)) if *of == player && *length == known.len() => rows.clone(),
         _ => {
             let own = known.iter().enumerate().filter(|(_, b)| b.player == player);
@@ -223,6 +227,19 @@ pub(super) fn owner(client: &Client) -> PlayerId {
     player
         .or_else(|| client.village.viewer.get())
         .unwrap_or(PlayerId(0))
+}
+
+pub(super) const NOBODY: PlayerId = PlayerId(u16::MAX);
+
+/// The player this page marks, tints and addresses as its own. A page that
+/// only watches (spectator, recording, film) has none, so all realms look
+/// alike; `owner` still names whose view and figures it receives.
+pub(super) fn mine(client: &Client) -> PlayerId {
+    if client.watching.spectator {
+        NOBODY
+    } else {
+        owner(client)
+    }
 }
 
 pub(super) fn building_center(building: &GameplayBuildingState) -> [f64; 2] {

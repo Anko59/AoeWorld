@@ -34,3 +34,23 @@ fn a_town_ordered_behind_a_wall_is_founded_on_the_open_side() {
     );
     assert!(w.economy.builders.assigned_count(town.id) > 0);
 }
+
+#[test]
+fn reserve_allows_the_players_town_but_not_an_automatic_council_request() {
+    let (mut w, first) = world_with_provinces([21, 22]);
+    let governor = governor_at(&mut w, first);
+    let at = TileCoord::new(60, 170);
+    fixture::survey(&mut w, P0, at, 40);
+    let hz = tick_hz(&w);
+    let towns = |w: &GameWorld| w.player_buildings_of(P0, TOWN).count();
+    let before = towns(&w);
+    w.issue_manager_reserve(P0, Some(100)).unwrap();
+    w.with_manager_funds(|w| w.issue_governor_order(P0, governor, GovernorOrder::FoundTown(at)))
+        .unwrap();
+    advance(&mut w, 10 * hz);
+    assert_eq!(towns(&w), before);
+    w.issue_governor_order(P0, governor, GovernorOrder::FoundTown(at))
+        .unwrap();
+    advance(&mut w, 10 * hz);
+    assert_eq!(towns(&w), before + 1);
+}

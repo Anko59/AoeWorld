@@ -7,9 +7,9 @@
 //! kept); search frontiers restart (`RestoreReport`).
 mod capture;
 pub use capture::Captured;
+mod captain;
 mod civilisation_balances;
 mod cut;
-mod general;
 mod harvest;
 mod orders;
 mod phase;
@@ -99,7 +99,12 @@ impl GameWorld {
         {
             return Err(SnapshotError::Diplomacy);
         }
-        if !snapshot.civilisation_balances_are_valid(&players) {
+        if snapshot
+            .players
+            .iter()
+            .any(|p| p.reserve_share().is_some_and(|s| s > 100))
+            || !snapshot.civilisation_balances_are_valid(&players)
+        {
             return Err(SnapshotError::Civilisation);
         }
         let mut snapshot = snapshot
@@ -201,7 +206,7 @@ impl GameWorld {
         }
         self.economy.dispatch.cursor = snapshot.dispatch_cursor;
         self.economy.office_income = take(&mut snapshot.office_income);
-        self.restore_general_ownership(&snapshot.units);
+        self.restore_captain_ownership(&snapshot.units);
         for record in &snapshot.units {
             if let Some(transport) = record.embarked_in {
                 self.restore_embarked(record.unit.id, transport);
@@ -228,7 +233,15 @@ impl GameWorld {
         self.next_entity_id = snapshot.next_entity_id;
         self.restore_relics(take(&mut snapshot.relics))?;
         self.restore_combatants(&mut snapshot, &mut report)?;
-        self.restore_general_recruits(&snapshot.buildings, &snapshot.units);
+        for record in &snapshot.units {
+            if let Some(Management::Captain { companies, .. }) = &record.management {
+                self.restore_companies(record.unit.id, companies);
+            }
+        }
+        if !self.restore_waiting_armies(take(&mut snapshot.waiting_armies), &snapshot.units) {
+            return Err(SnapshotError::ArmyOrders);
+        }
+        self.restore_captain_recruits(&snapshot.buildings, &snapshot.units);
         if !self.restore_army_orders(take(&mut snapshot.army_orders)) {
             return Err(SnapshotError::ArmyOrders);
         }

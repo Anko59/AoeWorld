@@ -7,13 +7,13 @@ use serde::de::{
 };
 use std::{cell::Cell, fmt};
 
-use aoe_simulation::{Tech, TradeRecord, UnitKind, WorldSnapshot};
+use aoe_simulation::UnitKind;
 
 /// `(first version that has it, type, field, its empty value as bytes)`. A
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 19] = [
+pub(super) const NEW_FIELDS: [Field; 23] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -27,7 +27,6 @@ pub(super) const NEW_FIELDS: [Field; 19] = [
     // Nothing known of the work behind the current one, nor of meat on the ground.
     (89, "UnitRecord", "build_queue", &[0]),
     (89, "WorldSnapshot", "carcasses", &[0]),
-    // Filled by `start_trades`.
     (89, "WorldSnapshot", "trades", &[0]),
     (89, "WorldSnapshot", "vassal_released", &[0]),
     // No released workers or scouts, patrols, loans or hires.
@@ -37,67 +36,32 @@ pub(super) const NEW_FIELDS: [Field; 19] = [
     // No Ranger watches a realm yet, and no King was found.
     (98, "SavedLabour", "patrols", &[0]),
     (98, "WorldSnapshot", "intelligence", &[0, 0, 0, 0]),
-    // Earlier saves kept no record of first contact.
     (99, "WorldSnapshot", "meetings", &[0]),
     (100, "Management", "crossing", &[0]),
     (100, "Management", "crossing_after", &[0]),
     (100, "Management", "bridge", &[0]),
     (101, "BridgeSpan", "wooden", &[0]),
+    // Current stock supplies each peak. Start at Some(10), with no refusals.
+    (
+        102,
+        "PlayerEconomy",
+        "reserve",
+        &[0, 0, 0, 0, 1, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    ),
+    (102, "GovernorGoal", "managed", &[0]),
+    (103, "Management", "companies", &[0]),
+    (103, "WorldSnapshot", "waiting_armies", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];
 /// Tables with one row per built-in unit kind, and their row for a new kind.
 const UNIT_TABLES: [(&str, &str, &[u8]); 1] = [("CivilisationRules", "units", &[0])];
 
-/// Before 89 a save did not name the trade runs, nor who was stopped: every
-/// trader starts again, from a Market or Dock the game finds for it.
-pub(super) fn start_trades(world: &mut WorldSnapshot, version: u16) {
-    if version >= 89 {
-        return;
-    }
-    let traders = world.units.iter().map(|u| &u.unit);
-    world.trades = traders
-        .filter(|u| u.hp > 0 && u.kind.is_trader())
-        .map(|u| TradeRecord {
-            unit: u.id,
-            from: u.id,
-            visited: false,
-            to: None,
-        })
-        .collect();
-}
-
-/// Spies became a repeatable service in 98. Forget the one-time research
-/// and refund pending orders, which cannot name any target Kings.
-pub(super) fn stop_spies(world: &mut WorldSnapshot, version: u16) {
-    if version >= 98 {
-        return;
-    }
-    for player in &mut world.players {
-        player.researched &= !Tech::Spies.bit();
-    }
-    for building in &mut world.buildings {
-        let owner = building.player;
-        building.production_queue.retain(|entry| {
-            if entry.kind.technology() != Some(Tech::Spies) {
-                return true;
-            }
-            if let Some(player) = world.players.iter_mut().find(|p| p.player == owner) {
-                let stock = &mut player.stockpile;
-                stock.food = stock.food.saturating_add(entry.paid.food);
-                stock.wood = stock.wood.saturating_add(entry.paid.wood);
-                stock.gold = stock.gold.saturating_add(entry.paid.gold);
-                stock.stone = stock.stone.saturating_add(entry.paid.stone);
-            }
-            false
-        });
-    }
-}
-
 /// What has to change in a save of one version, and the bytes that adds.
 pub(super) struct Changes {
     version: u16,
     added: Cell<usize>,
+    pub(super) removed: Cell<usize>,
 }
 
 impl Changes {
@@ -105,6 +69,7 @@ impl Changes {
         Self {
             version,
             added: Cell::new(0),
+            removed: Cell::new(0),
         }
     }
 
@@ -243,6 +208,9 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Older<'_, D> {
         visitor: V,
     ) -> Result<V::Value, D::Error> {
         let visitor = self.fields(visitor, name, fields);
+        if name == "OfficeIncome" && self.changes.version < 102 {
+            return self.inner.deserialize_tuple(fields.len() + 1, visitor);
+        }
         self.inner.deserialize_struct(name, fields, visitor)
     }
 
@@ -457,7 +425,19 @@ impl<'de, V: Visitor<'de>> Visitor<'de> for Fields<'_, V> {
         self.inner.expecting(f)
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, items: A) -> Result<V::Value, A::Error> {
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<V::Value, A::Error> {
+        if self.owner == "OfficeIncome" && self.changes.version < 102 {
+            // The former Works policy recorded twelve buckets per site before
+            // the district ledger. Consume those alone, including the map length.
+            type Sites =
+                std::collections::BTreeMap<aoe_core::EntityId, [(Option<u64>, [u64; 4]); 12]>;
+            let sites = items
+                .next_element::<Sites>()?
+                .ok_or_else(|| de::Error::custom("missing site income"))?;
+            let bytes =
+                postcard::experimental::serialized_size(&sites).map_err(de::Error::custom)?;
+            self.changes.removed.set(self.changes.removed.get() + bytes);
+        }
         self.inner.visit_seq(Fields {
             inner: items,
             changes: self.changes,

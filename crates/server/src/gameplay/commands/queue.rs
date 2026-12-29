@@ -186,7 +186,7 @@ impl GameplayService {
         .await;
     }
 
-    pub(crate) async fn queue_general_move_alone_selection(
+    pub(crate) async fn queue_captain_pacify_selection(
         &self,
         session_id: u64,
         sequence: u64,
@@ -195,7 +195,7 @@ impl GameplayService {
     ) {
         let actions = entity_ids
             .into_iter()
-            .map(|entity_id| PendingAction::GeneralMoveAlone {
+            .map(|entity_id| PendingAction::CaptainPacify {
                 entity_id,
                 destination,
             })
@@ -229,6 +229,10 @@ impl GameplayService {
 }
 
 impl PendingAction {
+    pub(in crate::gameplay) fn after_town(&self) -> bool {
+        matches!(self, Self::CouncilPurchase(action) if matches!(action.as_ref(),Self::Train { .. }))
+    }
+
     pub(in crate::gameplay) fn decision_count(&self) -> u64 {
         match self {
             Self::Each(actions) => actions.len() as u64,

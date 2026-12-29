@@ -4,6 +4,7 @@ Where nobody looks, the game plays towns, marches and battles with simpler rules
 ([game score](game-score.md) measures how fast, this page how truly).
 `make fidelity` cuts moments out of real games, plays each watched, every unit in full, and unwatched,
 and says what differs ([#2578](https://github.com/Anko59/AoeWorld/issues/2578)).
+Whole big fights are written out for [models of them](unseen-bench.md).
 
 ```bash
 make fidelity FIDELITY_ARGS="--save path/to/<id>.save --package-directory path/to/map-packages --list"
@@ -126,7 +127,7 @@ This is a screening rule, not a significance test or a speed qualification.
 
 ## Limits
 
-- No computer player thinks while a moment is played (`w1` aside), so both ways follow the same orders; Generals and Stewards
+- No computer player thinks while a moment is played (`w1` aside), so both ways follow the same orders; Captains and Stewards
   go on leading. A town is therefore led by its Steward alone.
 - A cut keeps no orders of a fleet: the ships of `n1` go on with the target each had, and in `n2` every ship lands
   at the nearest shore to the goal on the water it floats on.

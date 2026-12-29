@@ -123,7 +123,7 @@ impl GameWorld {
             let mut economy = self
                 .player_economy(player)
                 .ok_or(EconomyError::InvalidDiplomaticSeat)?;
-            economy.stockpile = settle_stock(economy.stockpile, debit, credit)?;
+            *economy.debit_stock() = settle_stock(economy.stockpile, debit, credit)?;
             economy.clear_funded_shortage();
             Ok::<_, EconomyError>(economy)
         };

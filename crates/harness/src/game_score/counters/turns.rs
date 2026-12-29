@@ -34,7 +34,7 @@ const CROSSED: u8 = 3;
 pub(in crate::game_score) enum Giver {
     Person,
     Ai,
-    General,
+    Captain,
     Other,
 }
 
@@ -43,7 +43,7 @@ impl From<OrderIssuer> for Giver {
         match issuer {
             OrderIssuer::Player => Self::Person,
             OrderIssuer::ExternalAi | OrderIssuer::RustAi => Self::Ai,
-            OrderIssuer::General => Self::General,
+            OrderIssuer::Captain => Self::Captain,
             OrderIssuer::AutoScout
             | OrderIssuer::Steward
             | OrderIssuer::Vassal
@@ -61,7 +61,7 @@ pub(in crate::game_score) struct Turned {
     pub sent_back_late: u64,
     pub sent_back_by_person: u64,
     pub sent_back_by_ai: u64,
-    pub sent_back_by_general: u64,
+    pub sent_back_by_captain: u64,
     pub sent_back_by_other: u64,
     /// A new order led him on, and he walked back first.
     pub went_back_first: u64,
@@ -80,7 +80,7 @@ impl Turned {
                 *match giver {
                     Giver::Person => &mut self.sent_back_by_person,
                     Giver::Ai => &mut self.sent_back_by_ai,
-                    Giver::General => &mut self.sent_back_by_general,
+                    Giver::Captain => &mut self.sent_back_by_captain,
                     Giver::Other => &mut self.sent_back_by_other,
                 } += 1;
             }
@@ -100,7 +100,7 @@ impl AddAssign<&Turned> for Turned {
         self.sent_back_late += other.sent_back_late;
         self.sent_back_by_person += other.sent_back_by_person;
         self.sent_back_by_ai += other.sent_back_by_ai;
-        self.sent_back_by_general += other.sent_back_by_general;
+        self.sent_back_by_captain += other.sent_back_by_captain;
         self.sent_back_by_other += other.sent_back_by_other;
         self.went_back_first += other.went_back_first;
         self.without_order += other.without_order;

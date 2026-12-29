@@ -34,12 +34,28 @@ fn publishes_variants_together_and_preserves_art_on_error() {
     fs::write(&path, r#"{"art":true}"#).unwrap();
     fs::write(src.path().join("select.1.wav"), wave()).unwrap();
     fs::write(src.path().join("select.2.wav"), wave()).unwrap();
-    import(src.path(), dst.path()).unwrap();
+    fs::write(src.path().join("order.wav"), wave()).unwrap();
+    attach(dst.path(), &own(src.path(), dst.path()).unwrap()).unwrap();
     let before = fs::read(&path).unwrap();
     let data: Value = serde_json::from_slice(&before).unwrap();
     assert_eq!(data["art"], true);
-    assert_eq!(data["sounds"]["select"].as_array().unwrap().len(), 2);
+    let list = fs::read(dst.path().join(data["sounds"].as_str().unwrap())).unwrap();
+    let list: Value = serde_json::from_slice(&list).unwrap();
+    let select = list["cues"]["select"].as_u64().unwrap() as usize;
+    assert_eq!(list["sets"][select].as_array().unwrap().len(), 2);
+    for clip in list["clips"].as_array().unwrap() {
+        assert!(dst.path().join(clip[0].as_str().unwrap()).is_file());
+        assert_eq!(clip[1], 1.0);
+    }
     fs::write(src.path().join("order.wav"), []).unwrap();
-    assert!(import(src.path(), dst.path()).is_err());
-    assert_eq!(fs::read(path).unwrap(), before);
+    assert!(own(src.path(), dst.path()).is_err());
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let empty = tempfile::tempdir().unwrap();
+    attach(dst.path(), &own(empty.path(), dst.path()).unwrap()).unwrap();
+    let data: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        data,
+        serde_json::json!({"art": true}),
+        "sounds are off again"
+    );
 }

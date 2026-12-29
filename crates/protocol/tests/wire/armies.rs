@@ -19,7 +19,7 @@ fn report() -> ArmyReport {
         }],
         waits: ArmyWait::Gold,
         arrival_seconds: Some([28, 99]),
-        generals: 1,
+        captains: 1,
     }
 }
 

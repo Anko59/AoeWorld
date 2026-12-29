@@ -16,8 +16,8 @@ const command = (id, label, art, order, key, props) => action(id, label, ['comma
 const entity = (id, label, kind, order, key, props) => action(id, label, ['entity', kind], order, key, props);
 const withCode = code => ({ disabled: code !== 1, reason: disabledReasons[code] });
 // Managers are trained one at a time: Shift must never queue five Vassals.
-const singles = ['Vassal', 'General', 'Steward', 'Governor', 'Abbot', 'Ranger', 'Captain', 'Merchant', 'Pioneer',
-  'Chancellor', 'Marshal', 'Admiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
+const singles = ['Vassal', 'Captain', 'Steward', 'Governor', 'Abbot', 'Ranger', 'Admiral', 'Merchant', 'Pioneer',
+  'Chancellor', 'Marshal', 'HighAdmiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
 const formations = ['Line', 'Box', 'Staggered', 'Flank'];
 const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
@@ -72,7 +72,7 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     'delete-units': [deleteCommand(second ? '1C' : 'B')],
     'attack-move-units': [command('attack-move-units', 'Attack move', ['attack-move', 'soldier'], [6, 0], 'R')],
     'patrol-units': [command('patrol-units', 'Patrol between this position and the destination', ['patrol', 'move'], [6, 1], card.villagers ? '1Q' : 'Q')],
-    'general-only-move': [entity('general-only-move', 'General only · move without the army', 'General', [8, 0], 'E')],
+    'captain-pacify': [entity('captain-pacify', 'Pacify · destroy enemies on the way and at the destination', 'Captain', [8, 0], 'E')],
     formation: formations.map((name, index) =>
       command('formation-' + id(name), name + ' formation', ['formation-' + id(name), 'soldier'],
         [5, index], 'ZXCV'[index], { pressed: String(formation === index), className: 'formation-command' })),

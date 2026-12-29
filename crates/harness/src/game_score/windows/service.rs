@@ -1,7 +1,7 @@
 //! Worker-independent integer counts for a tick window. See `cost` for time and memory.
 use super::size::Size;
 use crate::game_score::counters::{
-    Delay, Events, GeneralTotals, ISSUERS, IssuerTotals, OrderCounts, RouteTotals, Sample,
+    CaptainTotals, Delay, Events, ISSUERS, IssuerTotals, OrderCounts, RouteTotals, Sample,
     StewardTotals, TickRow, TurnBacks,
 };
 use serde::{Deserialize, Serialize};
@@ -98,9 +98,9 @@ impl From<[u64; 4]> for ByKind {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub(in crate::game_score) struct Management {
-    /// The Steward's and the General's work, summed over the ticks.
+    /// The Steward's and the Captain's work, summed over the ticks.
     pub steward: StewardTotals,
-    pub general: GeneralTotals,
+    pub captain: CaptainTotals,
     /// Orders by who issued them (the Vassal keeps no per-tick work counter:
     /// its orders are its work).
     pub orders_by_issuer: BTreeMap<String, IssuerTotals>,
@@ -313,7 +313,7 @@ pub(in crate::game_score) fn service(
         .collect();
     let peak = |value: fn(&Sample) -> u64| inside.iter().map(|s| value(s)).max().unwrap_or(0);
     let mut row = TickRow::default();
-    let (mut steward, mut general) = (StewardTotals::default(), GeneralTotals::default());
+    let (mut steward, mut captain) = (StewardTotals::default(), CaptainTotals::default());
     let mut delivered = [0_u64; 4];
     for tick in rows {
         row.hits += tick.hits;
@@ -331,7 +331,7 @@ pub(in crate::game_score) fn service(
         row.viewer_messages += tick.viewer_messages;
         row.viewer_bytes += tick.viewer_bytes;
         steward += &tick.steward;
-        general += &tick.general;
+        captain += &tick.captain;
         for (sum, amount) in delivered.iter_mut().zip(tick.delivered) {
             *sum += amount;
         }
@@ -438,7 +438,7 @@ pub(in crate::game_score) fn service(
         terrain_compositions: grew(first.terrain_compositions, last.terrain_compositions),
         management: Management {
             steward,
-            general,
+            captain,
             orders_by_issuer,
         },
         realm_meetings: grew(first.realm_meetings, last.realm_meetings),

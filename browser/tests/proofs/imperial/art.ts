@@ -241,7 +241,7 @@ export async function imperialArtProof(
     await capture(`age3-${kind}`, kind, 0.8);
   await select("Castle");
   await page.locator("#train-vassal").click();
-  await page.locator("#train-general").click();
+  await page.locator("#train-captain").click();
   await select("TownCenter");
   await page.locator("#train-steward").click();
   await expect(page.locator("#research-imperial-age")).toBeEnabled({
@@ -302,7 +302,7 @@ export async function imperialArtProof(
     if (!site || !tech || !kind) throw new Error("Incomplete research capture");
     await research(site, tech, kind);
   }
-  for (const kind of ["Vassal", "Steward", "General"])
+  for (const kind of ["Vassal", "Steward", "Captain"])
     await capture(kind, kind);
   await writeFile(
     "../.cache/imperial-art/art-console.json",

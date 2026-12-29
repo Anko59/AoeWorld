@@ -413,7 +413,8 @@ fn canvas_invalid_atlas_preserves_zero_alpha_and_untextured_surfaces() {
 
 #[wasm_bindgen_test]
 fn roads_keep_the_same_width_across_tile_and_diagonal_edges() {
-    let cover = |bits, x, y| filter::road_cover(bits, [0.5 + (x - y) * 0.5, 0.5 + (x + y) * 0.5]);
+    let cover =
+        |bits, x, y| filter::road_band(bits, [0.5 + (x - y) * 0.5, 0.5 + (x + y) * 0.5], 0.0).0;
     for sign in [-1.0, 1.0] {
         let centre = if sign < 0.0 { 129 } else { 33 };
         let shoulder = if sign < 0.0 { 256 } else { 64 };
@@ -441,4 +442,19 @@ fn roads_keep_the_same_width_across_tile_and_diagonal_edges() {
     assert!((0.2..0.8).contains(&cover(1, 0.3, 0.0)));
     assert_eq!(cover(31, -0.5, 0.0), 1.0);
     assert_eq!(cover(31, -0.5, 0.5), 0.0);
+}
+
+#[wasm_bindgen_test]
+fn the_verge_and_tracks_match_across_the_diagonal_on_a_chunk_boundary() {
+    for step in 0..=50 {
+        let v = f64::from(step) / 100.0;
+        let a = filter::road_cover(33, [0.5 + v / 2.0, 1.0 - v / 2.0], [31, 8]);
+        let b = filter::road_cover(64, [v / 2.0, 0.5 - v / 2.0], [32, 8]);
+        assert!((a.0 - b.0).abs() < 0.00001);
+        assert!((a.1 - b.1).abs() < 0.00001);
+    }
+    let track = filter::road_band(3, [0.43, 0.57], 0.4);
+    assert_eq!(track.0, 1.0);
+    assert!(track.1 > 0.18);
+    assert_eq!(filter::road_band(31, [0.43, 0.57], 0.4).1, 0.0);
 }

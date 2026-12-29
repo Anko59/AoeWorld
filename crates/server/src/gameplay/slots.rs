@@ -404,13 +404,21 @@ impl GameplayService {
     /// The next tick uses the same admitted rectangle as delivery. An admin
     /// looking through a seat no longer has the fog-free map open.
     pub(crate) fn person_sees(&self, id: u64, session: &Session) {
-        if session.ai || (session.slot.is_none() && !session.admin_map) {
+        // Exact playback supplies its own views. A game among computers
+        // has no player's view, so a spectator can wake the admitted area.
+        let spectator = session.slot.is_none() && !session.admin_map;
+        if session.ai
+            || (spectator
+                && (self.playback().is_some() || self.slots.iter().any(|slot| slot.human)))
+        {
             return;
         }
         let mut views = self.human_views.lock().unwrap_or_else(|e| e.into_inner());
         // A pending admin request may still fail the unit limit, including
         // when a previously fogged rectangle is reopened without fog.
-        let seen = if session.admin_map {
+        let seen = if spectator {
+            session.subscription.filter(|view| view.unit_zoom)
+        } else if session.admin_map {
             session.subscription.filter(|_| session.everything)
         } else {
             session.asked.or(session.subscription)

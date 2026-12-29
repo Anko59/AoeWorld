@@ -45,6 +45,18 @@ impl GameWorld {
         total_ticks: u64,
         paid: UnitCost,
     ) -> Result<(), EconomyError> {
+        if self.economy.managed {
+            let defending = kind.unit().is_some_and(|unit| {
+                self.base_unit_stats(player, unit).attack > 0 && unit != UnitKind::Villager
+            }) && self
+                .economy
+                .buildings
+                .get(&building)
+                .is_some_and(|b| self.office_danger_at(player, b.footprint.min));
+            if !defending {
+                self.check_manager_funds(player, paid.into())?;
+            }
+        }
         let site = self
             .economy
             .buildings
@@ -54,12 +66,12 @@ impl GameWorld {
             .last_production_id
             .checked_add(1)
             .ok_or(EconomyError::Capacity)?;
-        let stockpile = &mut self
+        let stockpile = self
             .economy
             .players
             .get_mut(&player)
             .ok_or(EconomyError::NotOwner)?
-            .stockpile;
+            .debit_stock();
         Self::pay_production_cost(stockpile, paid)?;
         site.last_production_id = id;
         site.production_queue.push_back(ProductionEntry {
@@ -155,7 +167,7 @@ impl GameWorld {
         self.refund_production_cost(player, entry.paid);
         if index == 0 {
             self.stop_production_head(building);
-            self.cancel_general_recruit(building);
+            self.cancel_captain_recruit(building);
             self.start_production_head(building);
         }
         self.mark_building_changed(building);

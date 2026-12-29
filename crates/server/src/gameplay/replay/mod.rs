@@ -278,8 +278,10 @@ impl GameplayService {
                 .map(|command| (command.player, &command.action)),
         );
         probe.record("order_prepare", probe.sample()? - prepare_started);
-        for command in &tick.commands {
-            let prepared = prepared.next().flatten();
+        let mut apply = |world: &mut aoe_simulation::GameWorld,
+                         command: &RecordedCommand,
+                         prepared|
+         -> Result<()> {
             let issuer = if self
                 .slots
                 .iter()
@@ -295,6 +297,17 @@ impl GameplayService {
                 commands::apply_prepared(w, command.player, command.action.clone(), prepared)
             });
             raw.push((issuer, result, probe.read()?.saturating_sub(before)));
+            Ok(())
+        };
+        let late = tick
+            .commands
+            .iter()
+            .rev()
+            .take_while(|c| c.action.after_town())
+            .count();
+        let (early, recruits) = tick.commands.split_at(tick.commands.len() - late);
+        for command in early {
+            apply(&mut world, command, prepared.next().flatten())?;
         }
         probe.record("orders", probe.sample()? - started);
         let mut last = probe.sample()?;
@@ -313,6 +326,9 @@ impl GameplayService {
                 Err(_) => probe.fail(),
             },
         );
+        for command in recruits {
+            apply(&mut world, command, None)?;
+        }
         let total = probe.sample()? - started;
         let wall_ns = u64::try_from(wall.elapsed().as_nanos()).unwrap_or(u64::MAX);
         drop(meter);
@@ -342,6 +358,9 @@ impl GameplayService {
 mod tests;
 
 fn command_name(action: &PendingAction) -> String {
+    if let PendingAction::CouncilPurchase(inner) = action {
+        return command_name(inner);
+    }
     match serde_json::to_value(action) {
         Ok(serde_json::Value::Object(o)) => o.keys().next().cloned().unwrap_or_default(),
         Ok(serde_json::Value::String(s)) => s,

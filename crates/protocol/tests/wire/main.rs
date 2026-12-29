@@ -18,6 +18,7 @@ mod wildlife;
 
 fn player() -> GameplayPlayerState {
     GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         stockpile: Stockpile {
             food: 200,
@@ -95,7 +96,7 @@ fn villager(id: u32) -> GameplayUnitState {
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        general: None,
+        captain: None,
         stance: Default::default(),
     }
 }

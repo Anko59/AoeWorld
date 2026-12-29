@@ -1,6 +1,6 @@
 //! The Abbot (#1972, docs/hierarchy/spec.md sections 3 and 4): a field hero trained at a
 //! Monastery. It leads a crew of about ten monks, which are never units of its own: the crew
-//! is a set of ids the Abbot adopts from idle monks near it. It either follows a General so
+//! is a set of ids the Abbot adopts from idle monks near it. It either follows a Captain so
 //! the crew heals the army, or serves a town by sending the crew for relics and into a
 //! Monastery the monks can walk to. A player's order replaces its intent and is held by the
 //! King until released. Its death leaves the monks where they stand.
@@ -31,8 +31,8 @@ const LEASH_TILES: i32 = RELIC_TILES + 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum AbbotGoal {
-    /// Follow a General so the crew heals its army.
-    General(EntityId),
+    /// Follow a Captain so the crew heals its army.
+    Captain(EntityId),
     /// Stand in a town and fetch relics for its Monastery.
     Town(TileCoord),
     /// Fetch relics around where the Abbot stands.

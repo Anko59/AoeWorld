@@ -94,7 +94,7 @@ impl GameWorld {
     }
     /// Require a witness to the exact arrival tile. An unknown result
     /// leaves the worker eligible for a later management pass.
-    pub(super) fn steward_domain_walk_reachable(
+    pub(in crate::game_world::economy) fn steward_domain_walk_reachable(
         &self,
         player: PlayerId,
         kind: UnitKind,
@@ -355,7 +355,11 @@ impl GameWorld {
     /// Sets the unit at `index` down on the first clear spot at or around
     /// `at`, as a riding group's members are placed on arrival: its position,
     /// spatial index, chunk bucket and vision follow. False: no clear spot.
-    fn office_set_down(&mut self, index: usize, at: WorldPosition) -> bool {
+    pub(in crate::game_world::economy) fn office_set_down(
+        &mut self,
+        index: usize,
+        at: WorldPosition,
+    ) -> bool {
         let unit = self.units[index].state;
         let kind = unit.kind;
         let tile = FIXED_SUBUNITS_PER_TILE;
@@ -368,10 +372,9 @@ impl GameWorld {
                 })
             })
             .find(|&p| {
-                self.body_position_clear(kind, p)
+                self.interaction_static_clear(kind, p)
                     && !self.position_occupied(index, p, true)
-                    && (p == at
-                        || self.steward_domain_walk_reachable(unit.player, kind, unit.position, p))
+                    && (p == at || self.steward_domain_walk_reachable(unit.player, kind, at, p))
             });
         let Some(spot) = spot else {
             return false;

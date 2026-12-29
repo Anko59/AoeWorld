@@ -4,6 +4,8 @@ use crate::TerrainTopology;
 /// Optional nonblocking scenery; an empty group means the pack has no such art.
 #[derive(Default)]
 pub struct SceneryArt {
+    /// Worn paving for a Feudal realm.
+    pub worn_road: (Vec<GameFrame>, Option<TerrainTopology>),
     /// Native bare furrows under a Farm that is still being seeded.
     pub farm_seedbed: (Vec<GameFrame>, Option<TerrainTopology>),
     /// Native DAT gather-point flag (ten cells).

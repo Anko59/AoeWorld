@@ -1,0 +1,432 @@
+//! An army at water no road crosses: its Engineer lays a bridge and the march
+//! goes on (#1642). One order of the Captain is enough, however many rivers
+//! lie in the way.
+mod bearings;
+mod route;
+use super::*;
+use crate::{BuildingKind, EconomyError, Terrain};
+use aoe_core::{BridgeSpan, Crossing, TileCoord, TileRect};
+use aoe_map::WaterKind;
+
+// Reserve a bounded pass each for route search and frontier fallback.
+// A placement can inspect up to 42 cells several times and query units.
+const PASS_WORK: u64 = 65_536;
+const PLACEMENT_WORK: u64 = 128;
+
+/// Tiles around the bank an army reached in which a bridge is looked for.
+const SEARCH_TILES: i32 = 24;
+/// Armed enemies this close to either end keep the Engineer back.
+const GUARD_TILES: i32 = 8;
+/// Seconds between two looks while an army waits at the bank.
+const RETRY_SECONDS: u64 = 3;
+/// A Captain can enlist an idle Engineer within this distance.
+const ENLIST_TILES: i32 = 24;
+/// Straight and diagonal, as roads look for theirs.
+const DIRECTIONS: [(i32, i32); 8] = [
+    (1, 0),
+    (0, 1),
+    (-1, 0),
+    (0, -1),
+    (1, 1),
+    (1, -1),
+    (-1, 1),
+    (-1, -1),
+];
+
+/// What the water near the bank allows.
+enum Site {
+    /// No water lies toward the goal: a wall or a cliff ends this march.
+    Dry,
+    /// Water, and no known place that takes a bridge.
+    Closed,
+    At(TileCoord, TileCoord),
+}
+
+impl GameWorld {
+    /// The army stands as near `goal` as its legs carry it. True while the
+    /// march is not over: a bridge is being laid, or the army waits to lay one.
+    pub(super) fn bridge_the_way(
+        &mut self,
+        captain: GameUnit,
+        goal: WorldPosition,
+        changed: &mut Vec<EntityId>,
+        work: &mut CaptainWork,
+    ) -> bool {
+        let army = &self.economy.captains.armies[&captain.id];
+        let told = army.crossing;
+        let staged = army.routed.is_some_and(|leg| leg != goal);
+        let assigned = army.engineer();
+        let pending = assigned.is_none() && army.engineer_pending();
+        let engineer = assigned.filter(|&id| {
+            self.captain_controller(id) == Some(captain.id)
+                && self.unit(id).is_some_and(|u| u.hp > 0)
+                && !self.embarked(id)
+        });
+        let Some(bucket) = aoe_map::LandBucket::for_radius(captain.kind.collision_radius()) else {
+            return false;
+        };
+        let from = self
+            .route_origin(captain.kind, captain.position)
+            .tile_floor();
+        let to = goal.tile_floor();
+        let connected = !self.has_route_navigation()
+            || self
+                .land_reachable(captain.player, bucket, from, to)
+                .unwrap_or(true);
+        let begun = army.bridge.and_then(|id| {
+            let building = self.building(id)?;
+            let span = building.bridge_span?;
+            if building.is_complete() || building.player != captain.player {
+                return None;
+            }
+            // A retarget can still need the bridge paid for on the last
+            // order. A destination on this bank releases the wait.
+            let useful = !connected
+                && [(span.from, span.to), (span.to, span.from)]
+                    .into_iter()
+                    .any(|(bank, far)| {
+                        self.land_reachable(captain.player, bucket, from, bank) == Ok(true)
+                            && (self.land_reachable(captain.player, bucket, far, to) == Ok(true)
+                                || apart(far, to) < apart(bank, to))
+                    });
+            (told == Some(Crossing::Laying) || useful).then_some((id, [span.from, span.to]))
+        });
+        if let Some((site, _)) = begun {
+            if engineer
+                .and_then(|id| self.economy.builders.get(&id))
+                .is_some_and(|task| task.building == site)
+            {
+                return self.wait_for_bridge(captain.id, site);
+            }
+        } else if told == Some(Crossing::Laying) {
+            return self.resume_march(captain.id, goal);
+        }
+        if self.tick.0 < army.crossing_after {
+            return told.is_some();
+        }
+        // A builder on another job keeps the player's order.
+        let free = engineer.filter(|id| !self.economy.builders.contains_key(id));
+        if let (Some((site, ends)), Some(builder)) = (begun, free) {
+            if ends
+                .iter()
+                .any(|&end| self.bank_guarded(captain.player, end))
+            {
+                if connected {
+                    return self.walk_around(captain.id, goal);
+                }
+                return self.wait_at_bank(captain.id, Crossing::Enemies);
+            }
+            work.orders += 1;
+            if self
+                .issue_construct(captain.player, &[builder], site)
+                .is_ok()
+            {
+                changed.push(builder);
+                return self.wait_for_bridge(captain.id, site);
+            }
+        }
+        // A winding river can have a land route around its end. Only a
+        // previously surveyed shortcut justifies building on connected land.
+        let shortcut = if connected {
+            if !staged || free.is_none() || !self.water_ahead(captain.player, from, to) {
+                return (staged || told.is_some()) && self.walk_around(captain.id, goal);
+            }
+            let Some(span) = self.shortcut_span(captain.player, from, to) else {
+                return self.walk_around(captain.id, goal);
+            };
+            Some(span)
+        } else {
+            None
+        };
+        let site = shortcut.map_or_else(
+            || self.crossing_site(captain.player, bucket, from, to),
+            |(bank, far)| Site::At(bank, far),
+        );
+        let (bank, far) = match site {
+            Site::Dry => {
+                self.tell_crossing(captain.id, None);
+                return false;
+            }
+            Site::Closed => {
+                self.tell_crossing(captain.id, Some(Crossing::NoPlace));
+                return false;
+            }
+            Site::At(bank, far) => (bank, far),
+        };
+        let Some(builder) = free else {
+            if pending || assigned.is_some_and(|id| self.economy.captains.manual.contains_key(&id))
+            {
+                return self.wait_at_bank(captain.id, Crossing::NoEngineer);
+            }
+            self.tell_crossing(captain.id, Some(Crossing::NoEngineer));
+            return false;
+        };
+        if self.bank_guarded(captain.player, bank) || self.bank_guarded(captain.player, far) {
+            if connected {
+                return self.walk_around(captain.id, goal);
+            }
+            return self.wait_at_bank(captain.id, Crossing::Enemies);
+        }
+        work.orders += 1;
+        match self.issue_build_bridge(captain.player, &[builder], bank, far, false) {
+            Ok(site) => {
+                self.economy.captains.bridges += 1;
+                changed.push(builder);
+                self.wait_for_bridge(captain.id, site)
+            }
+            Err(_) if connected => self.walk_around(captain.id, goal),
+            Err(EconomyError::InsufficientResources) => {
+                self.wait_at_bank(captain.id, Crossing::NoMaterials)
+            }
+            Err(_) => {
+                self.tell_crossing(captain.id, Some(Crossing::NoPlace));
+                false
+            }
+        }
+    }
+
+    /// The army waits for this bridge and for no other.
+    fn wait_for_bridge(&mut self, captain: EntityId, site: EntityId) -> bool {
+        if let Some(army) = self.economy.captains.armies.get_mut(&captain) {
+            army.bridge = Some(site);
+        }
+        self.tell_crossing(captain, Some(Crossing::Laying))
+    }
+
+    /// Always true, so a caller that waits can end on it.
+    fn tell_crossing(&mut self, captain: EntityId, crossing: Option<Crossing>) -> bool {
+        if let Some(army) = self.economy.captains.armies.get_mut(&captain) {
+            army.crossing = crossing;
+            army.crossing_after = 0;
+        }
+        true
+    }
+
+    fn wait_at_bank(&mut self, captain: EntityId, why: Crossing) -> bool {
+        let next = self.tick.0 + RETRY_SECONDS * u64::from(self.config.tick_hz);
+        self.tell_crossing(captain, Some(why));
+        if let Some(army) = self.economy.captains.armies.get_mut(&captain) {
+            army.crossing_after = next;
+        }
+        true
+    }
+
+    /// Commit this leg to the existing road so the next tick cannot
+    /// divert the army back to the same optional construction site.
+    fn walk_around(&mut self, captain: EntityId, goal: WorldPosition) -> bool {
+        if !self.resume_march(captain, goal) {
+            return false;
+        }
+        if let Some(army) = self.economy.captains.armies.get_mut(&captain) {
+            army.routed = Some(goal);
+        }
+        true
+    }
+
+    fn resume_march(&mut self, captain: EntityId, goal: WorldPosition) -> bool {
+        let Some(army) = self.economy.captains.armies.get_mut(&captain) else {
+            return false;
+        };
+        // The same goal is a new order: the ground behind it has changed.
+        army.bridge = None;
+        army.destination = None;
+        self.start_owner_captain_move(captain, goal).is_ok()
+    }
+
+    /// The shortest good place near the bank: one that opens the way to the
+    /// goal before one that only leads closer, over the next river.
+    fn crossing_site(
+        &mut self,
+        player: PlayerId,
+        bucket: aoe_map::LandBucket,
+        from: TileCoord,
+        goal: TileCoord,
+    ) -> Site {
+        if let Some((bank, far)) = self.first_span(player, from, goal) {
+            return Site::At(bank, far);
+        }
+        let front = self
+            .land_frontier(player, bucket, from, goal)
+            .ok()
+            .flatten()
+            .unwrap_or(from);
+        let mut spans = Vec::new();
+        let mut water = false;
+        let finish = self.economy.captains.survey_work + PASS_WORK;
+        // Reserve the last quarter for checking the most promising sites.
+        let limit = finish - PASS_WORK / 4;
+        let mut banks = Vec::new();
+        for y in front.y - SEARCH_TILES..=front.y + SEARCH_TILES {
+            for x in front.x - SEARCH_TILES..=front.x + SEARCH_TILES {
+                banks.push(TileCoord::new(x, y));
+            }
+        }
+        banks.sort_unstable_by_key(|&bank| (apart(bank, front), bank));
+        for bank in banks {
+            if self.economy.captains.survey_work >= limit {
+                break;
+            }
+            if !self.tile_on_map(bank) || !self.tile_passable(bank) {
+                continue;
+            }
+            let (wet, ends) = self.far_banks(bank, limit);
+            water |= wet;
+            for far in ends {
+                if (far.x - bank.x) * (goal.x - bank.x) + (far.y - bank.y) * (goal.y - bank.y) > 0 {
+                    spans.push((bank, far));
+                }
+            }
+        }
+        if spans.is_empty() {
+            return if water { Site::Closed } else { Site::Dry };
+        }
+        let banks: Vec<_> = spans.iter().map(|&(bank, _)| bank).collect();
+        let fars: Vec<_> = spans.iter().map(|&(_, far)| far).collect();
+        let (Ok(near), Ok(known), Ok(open)) = (
+            self.land_reachable_each(player, bucket, from, &banks),
+            self.land_reachable_each(player, bucket, from, &fars),
+            self.land_reachable_from_each(player, bucket, &fars, goal),
+        ) else {
+            return Site::Closed;
+        };
+        let mut sites: Vec<_> = spans
+            .into_iter()
+            .enumerate()
+            .filter(|&(n, (bank, far))| {
+                near[n] && !known[n] && (open[n] || apart(far, goal) < apart(bank, goal))
+            })
+            .map(|(n, (bank, far))| {
+                let walk = apart(front, bank) + apart(far, goal);
+                (!open[n], 3 * apart(bank, far) + walk, bank, far)
+            })
+            .collect();
+        sites.sort_unstable_by_key(|&(closed, cost, bank, far)| {
+            (closed, cost, bank.y, bank.x, far.y, far.x)
+        });
+        for (_, _, bank, far) in sites {
+            if self.economy.captains.survey_work >= finish {
+                break;
+            }
+            if self.known_bridge_site(player, bank, far) {
+                return Site::At(bank, far);
+            }
+        }
+        Site::Closed
+    }
+
+    fn known_bridge_site(&mut self, player: PlayerId, bank: TileCoord, far: TileCoord) -> bool {
+        self.economy.captains.survey_work += PLACEMENT_WORK;
+        self.bridge_site_valid(player, bank, far)
+            && BridgeSpan::new(bank, far).is_some_and(|span| {
+                span.tiles()
+                    .into_iter()
+                    .all(|tile| self.visibility(player, tile) != crate::TileVisibility::Unexplored)
+            })
+    }
+
+    fn tile_on_map(&self, tile: TileCoord) -> bool {
+        TileRect::from_xywh(tile.x, tile.y, 1, 1)
+            .valid(self.config.width_tiles, self.config.height_tiles)
+    }
+
+    /// An armed enemy the player sees, a soldier or a tower, stands at this
+    /// end of the bridge.
+    fn bank_guarded(&self, player: PlayerId, tile: TileCoord) -> bool {
+        let rect = TileRect::from_xywh(
+            tile.x - GUARD_TILES,
+            tile.y - GUARD_TILES,
+            2 * GUARD_TILES + 1,
+            2 * GUARD_TILES + 1,
+        )
+        .clamp(self.config.width_tiles, self.config.height_tiles);
+        self.query(rect).0.into_iter().any(|u| {
+            u.hp > 0
+                && u.kind != UnitKind::Villager
+                && self.is_enemy(player, u.player)
+                && self.unit_state_stats(&u).attack > 0
+                && self.unit_visible_to(player, u.id)
+        }) || self.enemy_buildings_near(rect, player) && self.tower_in(rect, player)
+    }
+
+    fn tower_in(&self, rect: TileRect, player: PlayerId) -> bool {
+        (rect.min.y..rect.max.y)
+            .flat_map(|y| (rect.min.x..rect.max.x).map(move |x| TileCoord::new(x, y)))
+            .filter_map(|tile| self.building(self.building_at_tile(tile)?))
+            .any(|b| {
+                b.is_complete()
+                    && self.is_enemy(player, b.player)
+                    && self.building_attack(b.player, b.kind).is_some()
+                    && self.building_entity_visible_to(player, b.id)
+            })
+    }
+
+    /// Fill a vacancy from nearby idle Engineers, respecting direct orders.
+    pub(super) fn enlist_engineers(&mut self, captain: EntityId) {
+        if !self
+            .economy
+            .captains
+            .armies
+            .get(&captain)
+            .is_some_and(Army::engineer_vacancy)
+        {
+            return;
+        }
+        let Some(commander) = self.unit(captain) else {
+            return;
+        };
+        let centre = commander.position.tile_floor();
+        let rect = TileRect::from_xywh(
+            centre.x - ENLIST_TILES,
+            centre.y - ENLIST_TILES,
+            2 * ENLIST_TILES + 1,
+            2 * ENLIST_TILES + 1,
+        )
+        .clamp(self.config.width_tiles, self.config.height_tiles);
+        for unit in self.query(rect).0 {
+            if unit.kind == UnitKind::Engineer
+                && unit.player == commander.player
+                && !unit.moving
+                && !unit.planning
+                && !self.economy.builders.contains_key(&unit.id)
+                && !self.economy.captains.manual.contains_key(&unit.id)
+            {
+                self.claim_captain_unit(captain, unit);
+                if self.captain_of(unit.id) == Some(captain) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// A selected Engineer gets the vacancy before nearby idle ones.
+    pub(super) fn engineers_follow_order(
+        &mut self,
+        player: PlayerId,
+        captain: EntityId,
+        ids: &[EntityId],
+    ) {
+        for &id in ids {
+            if let Some(unit) = self
+                .unit(id)
+                .filter(|u| u.kind == UnitKind::Engineer && u.player == player)
+                && self.captain_of(id).is_none()
+            {
+                self.claim_captain_unit(captain, unit);
+                if self.captain_of(id) == Some(captain) {
+                    self.economy.captains.manual.remove(&id);
+                    // A repeated objective must replace any independent walk
+                    // the newly selected Engineer still has in progress.
+                    if let Some(army) = self.economy.captains.armies.get_mut(&captain) {
+                        army.commander_march = None;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// Tiles between two places when diagonals count as one.
+fn apart(a: TileCoord, b: TileCoord) -> i32 {
+    (a.x - b.x).abs().max((a.y - b.y).abs())
+}

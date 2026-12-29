@@ -37,22 +37,22 @@ async fn shared_pages_cannot_expand_the_match_command_storage_budget() {
 }
 
 #[test]
-fn general_only_move_is_owner_checked_and_leaves_the_army_in_place() {
+fn captain_pacify_is_owner_checked_and_leads_the_army() {
     use aoe_core::PlayerId;
     let (mut world, _) = aoe_simulation::GameWorld::default_with_village(Seed(7));
     let at = |x: i32| WorldPosition::new(x * 1024 + 512, 100 * 1024 + 512);
     let soldier = world
         .spawn_kind(PlayerId(0), aoe_simulation::UnitKind::Militia, at(100))
         .unwrap();
-    let general = world
-        .spawn_kind(PlayerId(0), aoe_simulation::UnitKind::General, at(102))
+    let captain = world
+        .spawn_kind(PlayerId(0), aoe_simulation::UnitKind::Captain, at(102))
         .unwrap();
-    let action = |entity_id| PendingAction::GeneralMoveAlone {
+    let action = |entity_id| PendingAction::CaptainPacify {
         entity_id,
         destination: at(140),
     };
     assert_eq!(
-        apply(&mut world, PlayerId(1), action(general)),
+        apply(&mut world, PlayerId(1), action(captain)),
         CommandResult::RejectedNotOwner
     );
     assert!(matches!(
@@ -60,31 +60,47 @@ fn general_only_move_is_owner_checked_and_leaves_the_army_in_place() {
         CommandResult::RejectedWrongUnitKind
     ));
     assert_eq!(
-        apply(&mut world, PlayerId(0), action(general)),
+        apply(&mut world, PlayerId(0), action(captain)),
         CommandResult::Accepted
     );
     let start = world.unit(soldier).unwrap().position;
-    for _ in 0..300 {
+    // The Captain matches the militia's 0.9 tiles per second.
+    let seconds = world.config().tick_hz;
+    let mut progress = Vec::new();
+    for tick in 1..=30 * seconds {
         world.advance();
+        if tick % (5 * seconds) == 0 {
+            let leader = world.unit(captain).unwrap();
+            progress.push((
+                world.unit(soldier).unwrap().position.x,
+                leader.position.x,
+                leader.moving,
+            ));
+        }
     }
-    assert_eq!(world.unit(soldier).unwrap().position, start);
-    assert!(world.unit(general).unwrap().position.x > 120 * 1024);
+    let (militia_x, captain_x, _) = progress[2];
+    assert!(militia_x > start.x + 10 * 1024, "{progress:?}");
+    assert!(captain_x > at(102).x + 10 * 1024, "{progress:?}");
+    assert!(
+        world.unit(captain).unwrap().position.x > 120 * 1024,
+        "{progress:?}"
+    );
 }
 
 #[test]
-fn general_train_and_mix_are_owner_checked_and_gate_recruiting() {
+fn captain_train_and_mix_are_owner_checked_and_gate_recruiting() {
     use aoe_core::PlayerId;
     let (mut world, _) = aoe_simulation::GameWorld::default_with_village(Seed(7));
     let at = |x: i32| WorldPosition::new(x * 1024 + 512, 100 * 1024 + 512);
-    let general = world
-        .spawn_kind(PlayerId(0), aoe_simulation::UnitKind::General, at(102))
+    let captain = world
+        .spawn_kind(PlayerId(0), aoe_simulation::UnitKind::Captain, at(102))
         .unwrap();
-    let train = |enabled| PendingAction::GeneralTraining {
-        entity_id: general,
+    let train = |enabled| PendingAction::CaptainTraining {
+        entity_id: captain,
         enabled,
     };
-    let mix = |mix| PendingAction::GeneralMix {
-        entity_id: general,
+    let mix = |mix| PendingAction::CaptainMix {
+        entity_id: captain,
         mix,
     };
     assert_eq!(
@@ -95,13 +111,13 @@ fn general_train_and_mix_are_owner_checked_and_gate_recruiting() {
         apply(&mut world, PlayerId(0), train(true)),
         CommandResult::Accepted
     );
-    assert!(world.general_status(general).unwrap().training);
+    assert!(world.captain_status(captain).unwrap().training);
     assert_eq!(
         apply(&mut world, PlayerId(0), mix([0, 100, 0, 0, 0])),
         CommandResult::Accepted
     );
     assert_eq!(
-        world.general_status(general).unwrap().mix,
+        world.captain_status(captain).unwrap().mix,
         [0, 100, 0, 0, 0]
     );
     assert_ne!(

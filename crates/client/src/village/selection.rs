@@ -3,7 +3,7 @@ use aoe_protocol::{GameplayUnitState, UnitKind, UnitTask};
 use std::{collections::BTreeSet, ops::Bound};
 
 pub(super) fn owned_units(client: &super::Client) -> impl Iterator<Item = &GameplayUnitState> {
-    let player = super::owner(client);
+    let player = super::mine(client);
     client
         .selected
         .units
@@ -12,18 +12,18 @@ pub(super) fn owned_units(client: &super::Client) -> impl Iterator<Item = &Gamep
         .filter(move |unit| unit.player == player && unit.hp > 0)
 }
 
-/// One own General is the whole selection: the command grid then shows his orders (#2012).
-pub(in super::super) fn lone_general(client: &super::Client) -> bool {
+/// One own Captain is the whole selection: the command grid then shows his orders (#2012).
+pub(in super::super) fn lone_captain(client: &super::Client) -> bool {
     let mut units = owned_units(client);
     units
         .next()
-        .is_some_and(|u| u.kind == aoe_protocol::UnitKind::General)
+        .is_some_and(|u| u.kind == aoe_protocol::UnitKind::Captain)
         && client.selected.units.len() == 1
 }
 
 /// The selected living units and sheep this player can order.
 pub(in super::super) fn commanded(client: &super::Client) -> Vec<EntityId> {
-    let player = super::owner(client);
+    let player = super::mine(client);
     client
         .selected
         .units

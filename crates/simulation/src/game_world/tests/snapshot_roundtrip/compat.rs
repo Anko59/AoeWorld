@@ -175,14 +175,14 @@ fn busy() -> GameWorld {
         .unwrap();
     world.issue_move(scout, at(40, 36)).unwrap();
     world.issue_queued_move(scout, at(46, 40)).unwrap();
-    let general = world
-        .spawn_kind(PlayerId(0), crate::UnitKind::General, at(30, 65))
+    let captain = world
+        .spawn_kind(PlayerId(0), crate::UnitKind::Captain, at(30, 65))
         .unwrap();
     for (goal, queued, attack_move) in [(at(43, 65), false, false), (at(50, 72), true, true)] {
         world
             .issue_player_formation_move(
                 PlayerId(0),
-                &[general],
+                &[captain],
                 Formation::Line,
                 goal,
                 queued,
@@ -201,6 +201,8 @@ fn busy() -> GameWorld {
     let vassal = world
         .spawn_kind(PlayerId(0), crate::UnitKind::Vassal, at(17, 20))
         .unwrap();
+    // Keep timber for the player-built House while the Vassal starts work.
+    world.issue_manager_reserve(PlayerId(0), Some(50)).unwrap();
     world.issue_garrison(PlayerId(0), vassal, castle).unwrap();
     for _ in 0..40 {
         world.advance();

@@ -30,6 +30,9 @@ impl GameWorld {
         if !building.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
+        if kind == UnitKind::Captain && building.kind != crate::BuildingKind::Castle {
+            return Err(EconomyError::WrongUnitKind);
+        }
         let entry = crate::civilisation::Catalogue(self.civilisation_rules(player))
             .unit(kind)
             .ok_or(EconomyError::WrongUnitKind)?;
@@ -144,6 +147,7 @@ impl GameWorld {
             let rally = building.rally_point;
             let footprint = building.footprint;
             let player = building.player;
+            let castle = building.kind == crate::BuildingKind::Castle;
             let army = self.army_place(player, id, entry);
             // The isometric screen's bottom tip is max/max (screen y grows
             // with world x+y). A rally point takes priority over that exit.
@@ -162,9 +166,20 @@ impl GameWorld {
             let mut environment_pending = false;
             // A seat never walks out: it is created inside the Palace, so no exit is needed.
             let seat_tile = kind.is_councillor().then_some(footprint.min);
+            // Without an army to join, a building between two areas lets the
+            // recruit out on the side he is wanted (#3170).
+            let wanted = goal
+                .is_none()
+                .then(|| {
+                    let rally = rally.map(|r| r.position.tile_floor());
+                    self.wanted_beyond_exits(player, kind, footprint, rally)
+                })
+                .flatten();
+            let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {
-                exits.into_iter().find(|tile| {
-                    self.unit_tile_passable(kind, *tile, &|| false)
+                let found = exits.into_iter().find(|tile| {
+                    let free = self
+                        .unit_tile_passable(kind, *tile, &|| false)
                         .unwrap_or_else(|_| {
                             environment_pending = true;
                             false
@@ -192,8 +207,17 @@ impl GameWorld {
                                     && self
                                         .unit(*id)
                                         .is_some_and(|u| u.position.tile_floor() == *tile)
-                            })
-                })
+                            });
+                    if !free {
+                        return false;
+                    }
+                    let leads = wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to));
+                    if !leads {
+                        elsewhere.get_or_insert(*tile);
+                    }
+                    leads
+                });
+                found.or(elsewhere)
             });
             #[cfg(test)]
             {
@@ -218,8 +242,8 @@ impl GameWorld {
                 self.spawn_kind(player, kind, position)
             };
             if let Ok(unit) = spawned {
-                if kind == UnitKind::General {
-                    self.bind_general_castle(unit, id);
+                if kind == UnitKind::Captain {
+                    self.bind_captain_castle(unit, id);
                 }
                 self.stop_production_head(id);
                 if let Some(building) = self.economy.buildings.get_mut(&id) {
@@ -227,14 +251,15 @@ impl GameWorld {
                     self.release_queued_units(player, 1);
                 }
                 self.start_production_head(id);
-                self.finish_general_recruit(id, unit);
+                self.finish_captain_recruit(id, unit);
                 self.governor_places_trained(player, unit, kind, id);
                 if kind.is_councillor() {
                     self.seat_councillor(unit, id);
                 }
                 let joined = (kind == UnitKind::Spy
                     && self.ranger_recruit(player, id, entry, unit))
-                    || self.join_army(player, id, entry, unit);
+                    || self.join_army(player, id, entry, unit)
+                    || (kind == UnitKind::Captain && castle && self.send_replacement(unit, id));
                 if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if joined {

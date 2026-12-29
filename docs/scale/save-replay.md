@@ -129,7 +129,7 @@ Recording is armed before the restored service is installed. The restored clock
 stays paused until every ordinary skirmish AI seat connects, then resumes once.
 The human socket sends no orders. Every applied `PendingAction`, including
 rejected actions, retains its player, tick and actual application order.
-Current `Move.attack_move`, queue flags and external Steward, Vassal, General,
+Current `Move.attack_move`, queue flags and external Steward, Vassal, Captain,
 rally and other settings in this path are captured. Their internal deterministic
 decisions remain simulation work. Unrelated admin/scenario mutations are outside
 the stream's contract; the observer fog toggle was confined to the earlier

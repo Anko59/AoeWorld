@@ -15,7 +15,7 @@ pub(super) fn offered(f: &Fixture) -> Vec<Option<WorldPosition>> {
     f.ids
         .iter()
         .map(|&id| {
-            if let Some(army) = f.world.economy.generals.armies.get(&id)
+            if let Some(army) = f.world.economy.captains.armies.get(&id)
                 && army.destination.is_some()
                 && army.routed != army.destination
             {
@@ -24,10 +24,10 @@ pub(super) fn offered(f: &Fixture) -> Vec<Option<WorldPosition>> {
             // A completed checkpoint is not arrival at the retained objective.
             // Continue measuring every unit from command issue, but only pin
             // its destination slot once the final ordinary leg is admitted.
-            if let Some(g) = f.world.general_controller(id)
-                && let Some(army) = f.world.economy.generals.armies.get(&g)
+            if let Some(g) = f.world.captain_controller(id)
+                && let Some(army) = f.world.economy.captains.armies.get(&g)
                 && army
-                    .squads
+                    .companies
                     .iter()
                     .any(|s| s.members.contains(&id) && !s.final_leg)
             {
@@ -66,7 +66,7 @@ fn run(case: &str, count: usize, limit: u32) {
     // First terrain milestone: protect full arrival, <=1.3x time, physical
     // speed, membership, exact slots and bounded work. Pin the two known
     // recovery/oscillation deficits explicitly until the next small commit.
-    // Independent typed squads intentionally change the current-output pins.
+    // Independent typed companies intentionally change the current-output pins.
     // Keep all arrival, work, speed, membership and 60-tick acceptance bounds.
     // The audit reports increased long-march work/reversals, not just gains.
     // Pre-existing building-overlap recovery adds collision checks only; these
@@ -88,7 +88,7 @@ fn run(case: &str, count: usize, limit: u32) {
         }
         "long" => {
             result.assert_arrival_and_work(count);
-            // Ordinary offensive squads and ownership-neutral selection slots
+            // Ordinary offensive companies and ownership-neutral selection slots
             // intentionally change this current-output pin, within the same
             // arrival, speed, membership, exact-slot and bounded-work limits.
             assert_eq!((result.max_stuck_ticks, result.oscillations), (29, 12));

@@ -5,7 +5,7 @@
 //! mesh LOD. The packer never allocates rows 0–1 of a page (frames start at
 //! texel 2), so those rows of page 0 hold a small RGBA8 table read per fragment
 //! by WGSL, GLSL and the Canvas rasterizer. Entry `i` is texel `(i % 2048,
-//! i / 2048)`; entry 0 stays the white origin. Entries 1..=40 are two header
+//! i / 2048)`; entry 0 stays the white origin. Entries 1..=50 are two header
 //! texels per scene material (first frame entry, frame count; sheet columns,
 //! rows, zero for coordinate-stable accents), followed by two texels per frame
 //! (origin; extent and page). No extra texture, binding or upload exists.
@@ -23,7 +23,7 @@ mod tests;
 pub(crate) const TILED: u8 = 6;
 const SIDE: usize = GAME_ATLAS_SIDE as usize;
 const ENTRIES: usize = 2 * SIDE;
-pub(super) const MATERIALS: usize = 24;
+pub(super) const MATERIALS: usize = 25;
 const FIRST_FRAME: usize = 1 + 2 * MATERIALS;
 pub(super) const MAX_CELLS: usize = (ENTRIES - FIRST_FRAME) / 2;
 

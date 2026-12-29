@@ -1,6 +1,6 @@
 //! One run: a moment put back on a freshly loaded map, watched or not, ticked to its end on one
 //! thread, whose instructions and time are counted. No computer player thinks meanwhile: the
-//! units follow the orders they had, their Generals and Stewards go on leading.
+//! units follow the orders they had, their Captains and Stewards go on leading.
 use super::super::BoxError;
 use super::moments::Moment;
 use super::scenarios::SCENARIOS;
@@ -108,7 +108,7 @@ pub(super) fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
 
 /// The person who looks, or does not: a seat above everybody's. One that owned an army would have
 /// that army played in full, watched or not.
-fn onlooker(start: &WorldSnapshot) -> PlayerId {
+pub(super) fn onlooker(start: &WorldSnapshot) -> PlayerId {
     let seats = start.players.iter().map(|player| player.player.0);
     let units = start.units.iter().map(|unit| unit.unit.player.0);
     let last = seats.chain(units).max();

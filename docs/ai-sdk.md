@@ -40,6 +40,11 @@ The server enforces [shelter rules](https://github.com/Anko59/AoeWorld/blob/d360
 A Steward in a completed Town Center activates its [domain economy](economy/steward.md).
 Manual worker orders release management until the worker becomes idle.
 
+Read `Economy::manager_reserve()` for the realm’s reserve. Its `peaks`, `kept` and
+`waiting` arrays use food, wood, gold, stone order. Send
+`Order::ManagerReserve { share: Some(10) }` for ten percent of each peak or
+use `share: None` to hold today’s amounts. A bot’s own orders can use the reserve.
+
 Spies is a repeatable Imperial Age Castle purchase. Check `economy.state.spies`
 for the current price and targets before sending `Order::Research { building, tech: Tech::Spies }`.
 Locations grant no sight or targeting rights. After three game minutes the
@@ -175,3 +180,11 @@ AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepa
 * `make scale-match` runs the [server benchmark](scale/match.md).
   See [session scaling](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/sdk-sessions.md) for socket measurements
   and [where AIs run](ai-league.md#where-ais-run) for tournament isolation.
+
+### Army command
+
+Send `Order::CaptainPacify { unit, to }` or use `CaptainPacifySelection` for several
+Captains. A normal ground order to a Captain also clears enemies along the
+route and at the destination. A selection containing one of his soldiers and
+the Captain orders only the Captain. Separately ordered soldiers finish their
+queue and then rejoin. See [companies and recruitment](gameplay/captain.md).

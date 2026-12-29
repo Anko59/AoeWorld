@@ -415,3 +415,49 @@ fn a_new_barracks_beats_one_working_every_other_tick() {
 }
 
 mod changes;
+#[test]
+fn reserve_ignores_temporary_refunds_while_moving_paid_recruits() {
+    let mut w = plain();
+    let old = build(&mut w, BuildingKind::Barracks, 20, 40);
+    w.issue_train(PLAYER, old, UnitKind::Militia).unwrap();
+    w.issue_raise_army(PLAYER, at(810, 51), &ArmyMix(vec![(MILITIA, 6)]))
+        .unwrap();
+    let next = build(&mut w, BuildingKind::Barracks, 800, 40);
+    w.economy.players.get_mut(&PLAYER).unwrap().stockpile.gold = 200_000;
+    let second = w.config().tick_hz;
+    advance(&mut w, second);
+    assert_eq!((queued(&w, old), queued(&w, next)), (1, 5));
+    assert_eq!(
+        w.player_economy(PLAYER).unwrap().reserve_peaks()[2],
+        200_000
+    );
+}
+
+#[test]
+fn reserve_keeps_recruits_for_local_defence_or_a_players_own_army() {
+    let (mut w, start, [near, far]) = town(4);
+    w.issue_manager_reserve(PLAYER, None).unwrap();
+    let recruit = |w: &mut GameWorld, site| {
+        w.with_manager_funds(|w| w.issue_train(PLAYER, site, UnitKind::Militia))
+    };
+    assert_eq!(
+        recruit(&mut w, near),
+        Err(EconomyError::InsufficientResources)
+    );
+    let state = w.player_economy(PLAYER).unwrap();
+    assert_eq!(state.reserve_wait(w.tick().0), [true, false, true, false]);
+    let tile = w.building(near).unwrap().footprint.min;
+    w.economy
+        .safety
+        .restore(&[(PLAYER, vec![(tile.x / 8, tile.y / 8)])], &[]);
+    assert_eq!(recruit(&mut w, near), Ok(()));
+    assert_eq!(
+        recruit(&mut w, far),
+        Err(EconomyError::InsufficientResources)
+    );
+    let mix = ArmyMix::split(2, &[(MILITIA, 1)]);
+    w.issue_raise_army(PLAYER, at(start.x + 14, start.y + 14), &mix)
+        .unwrap();
+    assert_eq!(w.army_orders(PLAYER).0[0].lines[0].queued, 2);
+    assert_eq!(w.player_economy(PLAYER).unwrap().manager_funds(), [0; 4]);
+}

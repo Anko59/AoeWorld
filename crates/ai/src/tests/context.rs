@@ -6,7 +6,7 @@ use crate::blackboard::Blackboard;
 use crate::config::Config;
 
 #[test]
-fn soldiers_a_general_leads_take_his_orders_not_ours() {
+fn soldiers_a_captain_leads_take_his_orders_not_ours() {
     let (mut units, buildings) = base(2);
     let mut led = soldier(302, (55, 55));
     led.commanded_by = Some(900);

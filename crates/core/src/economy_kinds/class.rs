@@ -1,5 +1,5 @@
 //! Gameplay grouping of object classes. One classifier for command validation,
-//! squad composition, statistics and both clients.
+//! company composition, statistics and both clients.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UnitClass {
     Infantry,
@@ -16,7 +16,7 @@ pub enum UnitClass {
 }
 
 impl UnitClass {
-    /// The five General sliders, in order. Scouts ride in cavalry squads.
+    /// The five Captain sliders, in order. Scouts ride in cavalry companies.
     pub const fn soldier_role(self) -> Option<usize> {
         match self {
             Self::Infantry => Some(0),
@@ -28,7 +28,7 @@ impl UnitClass {
         }
     }
 
-    pub const fn squad(self) -> Option<usize> {
+    pub const fn company(self) -> Option<usize> {
         match self {
             Self::Scout => Some(2),
             _ => self.soldier_role(),
@@ -37,3 +37,32 @@ impl UnitClass {
 }
 
 include!(concat!(env!("OUT_DIR"), "/class.rs"));
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum CompanyKind {
+    Infantry,
+    Archers,
+    Cavalry,
+    Siege,
+    Engineers,
+}
+
+impl CompanyKind {
+    /// The Captain's ten fighting companies and one Engineer beside them.
+    pub const fn roster_fits(fighting: usize, crews: usize) -> bool {
+        fighting <= 10 && crews <= 1
+    }
+
+    pub const fn capacity(self) -> u8 {
+        [20, 15, 10, 5, 1][self as usize]
+    }
+    pub const fn for_class(class: UnitClass) -> Option<Self> {
+        match class.company() {
+            Some(0) => Some(Self::Infantry),
+            Some(1) => Some(Self::Archers),
+            Some(2) => Some(Self::Cavalry),
+            Some(3) => Some(Self::Siege),
+            _ => None,
+        }
+    }
+}

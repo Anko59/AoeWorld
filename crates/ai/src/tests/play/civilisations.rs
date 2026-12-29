@@ -76,7 +76,7 @@ fn scouts_army_and_fleet_are_what_the_rules_say_of_every_single_unit() {
         U::Monk,
         U::Spearman,
         U::Scout,
-        U::General,
+        U::Captain,
         U::Steward,
     ];
     let mut world = town(Age::Castle, &[Tech::Loom], &[]);

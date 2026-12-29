@@ -57,7 +57,7 @@ fn pick_box(client: &Client, start: ScreenPoint, end: ScreenPoint) -> Vec<aoe_co
                 map::screen_position(client, position_at(client, u.id)),
             )
         }),
-        super::village::owner(client),
+        super::village::mine(client),
         start,
         end,
     )
@@ -135,12 +135,6 @@ pub(super) fn edge_pan(client: &mut Client, delta_ms: f64, pixel_scale: f64) {
     pan(client, [edge[0] * scale, edge[1] * scale]);
 }
 
-/// Alt moves a selected General alone, leaving his army in place.
-fn general_alone(client: &mut Client, alt: bool) {
-    let village = &mut client.village;
-    village.general_only = alt && !village.attack_move && !village.patrol_move;
-}
-
 pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
     navigation::install(shared.clone());
     super::village::diplomacy::install_chat(shared.clone());
@@ -183,7 +177,6 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         }
         if event.button() == 2 {
             // Ctrl also queues: Firefox opens its menu on Shift+right-click.
-            general_alone(&mut client, event.alt_key());
             super::village::orders::at_pointer(
                 &mut client,
                 target,
@@ -197,8 +190,8 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             return;
         }
         if event.button() == 0 && client.village.move_cursor {
-            // A General's Attack order is confirmed with the left button (#2012).
-            if client.village.attack_move && !super::village::selection::lone_general(&client) {
+            // A Captain's Attack order is confirmed with the left button (#2012).
+            if client.village.attack_move && !super::village::selection::lone_captain(&client) {
                 super::village::orders::cancel_move_mode(&mut client);
             } else {
                 send_order(&mut client, target, event.shift_key() || event.ctrl_key());
@@ -287,8 +280,11 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         {
             drag.update(target);
             if drag.moved {
-                let units = pick_box(&client, drag.start, target);
-                client.selected.units(units);
+                // A watcher has no units of its own to drag over: nothing happens.
+                if !client.watching.spectator {
+                    let units = pick_box(&client, drag.start, target);
+                    client.selected.units(units);
+                }
             } else if !super::village::diplomacy::deals::pick_land(&client, target)
                 && !super::strategic::focus(&mut client, target)
             {
@@ -386,7 +382,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 // Esc while an order waits for its place only drops the order.
                 let targeting = client.village.role_order.is_some()
                     || (client.village.move_cursor
-                        && super::village::selection::lone_general(&client));
+                        && super::village::selection::lone_captain(&client));
                 if client.village.placement.is_some() || client.village.garrison_cursor {
                     super::village::construction::cancel(&mut client);
                 } else if !client.village.attack_move && !targeting {

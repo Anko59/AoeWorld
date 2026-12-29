@@ -4,6 +4,10 @@ use aoe_core::{FIXED_SUBUNITS_PER_TILE, ScreenPoint, WorldPosition};
 use aoe_protocol::{GameplayClientMessage as Message, UnitKind, encode_gameplay_client};
 
 pub(super) fn send(client: &mut Client, message: Message) -> bool {
+    // A watcher gives no orders; the server would refuse them.
+    if client.watching.spectator {
+        return false;
+    }
     client.last_error = None;
     let sequence = client.next_sequence;
     client.next_sequence = sequence.saturating_add(1);
@@ -49,9 +53,9 @@ pub(in super::super) fn at_pointer(client: &mut Client, point: ScreenPoint, queu
         && ((contextual && building_attack_at_pointer(client, point))
             || (client.selected.building_id.is_some() && super::rally::at_pointer(client, point)))
     {
-        // A building took the press: it must not leave a General to walk alone.
-        client.village.general_only = false;
-        if shows(client, "general-move") {
+        // A rally consumes the press and clears the Captain’s cursor.
+        client.village.captain_pacify = false;
+        if shows(client, "captain-pacify") {
             cancel_move_mode(client);
         }
         return;
@@ -143,22 +147,22 @@ fn give(
     enemy: Option<aoe_core::EntityId>,
     resource: Option<u64>,
 ) -> bool {
-    if std::mem::take(&mut client.village.general_only) && !queued {
-        let generals: Vec<_> = super::selection::owned_units(client)
-            .filter(|unit| unit.kind == UnitKind::General)
+    if std::mem::take(&mut client.village.captain_pacify) && !queued {
+        let captains: Vec<_> = super::selection::owned_units(client)
+            .filter(|unit| unit.kind == UnitKind::Captain)
             .map(|unit| unit.id)
             .collect();
         let mut sent = false;
-        for entity_ids in generals.chunks(aoe_core::MAX_FORMATION_MEMBERS) {
+        for entity_ids in captains.chunks(aoe_core::MAX_FORMATION_MEMBERS) {
             let sequence = client.next_sequence;
             let message = if let [entity_id] = entity_ids {
-                Message::GeneralOrder {
+                Message::CaptainOrder {
                     sequence,
                     entity_id: *entity_id,
-                    command: aoe_protocol::GeneralCommand::MoveAlone { destination },
+                    command: aoe_protocol::CaptainCommand::Pacify { destination },
                 }
             } else {
-                Message::GeneralMoveAloneSelectionOrder {
+                Message::CaptainPacifySelectionOrder {
                     sequence,
                     entity_ids: entity_ids.to_vec(),
                     destination,
@@ -301,7 +305,7 @@ pub(super) fn building_attack(
         .iter()
         .filter(|b| {
             client.selected.has_building(b.id)
-                && b.player == owner(client)
+                && b.player == super::mine(client)
                 && matches!(
                     b.kind,
                     aoe_protocol::BuildingKind::Castle
@@ -364,11 +368,14 @@ pub(in super::super) fn focus_town_center(client: &mut Client, select: bool) {
         .village
         .buildings
         .iter()
-        .find(|b| b.player == owner(client) && b.kind == aoe_protocol::BuildingKind::TownCenter)
+        .find(|b| {
+            b.player == super::owner(client) && b.kind == aoe_protocol::BuildingKind::TownCenter
+        })
         .map(|b| (b.id, super::building_center(b)))
     {
+        // A watcher's camera may start at a town; the town is not theirs to select.
         map::center_on_world(client, position);
-        if select {
+        if select && !client.watching.spectator {
             client.selected.building(id);
         }
     }
@@ -379,12 +386,12 @@ pub(super) fn can_form(kind: UnitKind) -> bool {
         && (can_choose_stance(kind)
             || matches!(
                 kind,
-                UnitKind::General | UnitKind::Monk | UnitKind::Engineer
+                UnitKind::Captain | UnitKind::Monk | UnitKind::Engineer
             ))
 }
 
 pub(super) fn can_choose_stance(kind: UnitKind) -> bool {
-    !matches!(kind, UnitKind::Villager | UnitKind::General) && can_attack_move(kind)
+    !matches!(kind, UnitKind::Villager | UnitKind::Captain) && can_attack_move(kind)
 }
 
 pub(crate) fn can_attack_move(kind: UnitKind) -> bool {

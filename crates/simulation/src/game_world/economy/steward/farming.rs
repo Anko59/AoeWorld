@@ -59,22 +59,20 @@ impl GameWorld {
             let Some(stored) = self.economy.buildings.get(&farm) else {
                 continue;
             };
-            if stored.kind != BuildingKind::Farm || !s.home.covers(stored.footprint, 0) {
+            if stored.kind != BuildingKind::Farm {
                 continue;
             }
             let near = farm_centre(stored.footprint);
             if dropoffs.iter().any(|&rect| {
                 super::super::dropoff::ring_distance(rect, near) <= FARM_DROPOFF_DISTANCE_SQUARED
-            }) || self.steward_controller(*worker) != Some(s.steward)
+            }) || !s.home.covers(stored.footprint, 0)
+                || self.steward_controller(*worker) != Some(s.steward)
             {
                 continue;
             }
-            let Some(building) = self.building(farm) else {
-                continue;
-            };
             retained.insert(farm);
             if gathering
-                && building.is_complete()
+                && stored.is_complete()
                 && self.unit(*worker).is_some_and(|u| u.carried.is_none())
             {
                 targets.push((farm, *worker, near));
@@ -198,10 +196,8 @@ impl GameWorld {
     ) -> bool {
         // A shortage rebalance already tried this before looking for forage.
         !s.farm_first
-            && self.player_economy(s.player).is_some_and(|p| {
-                p.stockpile.wood >= self.building_cost(s.player, BuildingKind::Farm).wood
-            })
             && s.buildings.iter().any(|b| b.kind == BuildingKind::Mill)
+            && self.steward_can_fund(s.player, BuildingKind::Farm, budget)
             && self.steward_food(worker, s, budget, work)
     }
 
@@ -299,11 +295,20 @@ impl GameWorld {
         // building, checking another hundred plots cannot help.
         // Nor can a worker who first has to deliver its load.
         let orders = |kind| {
-            self.check_buildable(s.player, kind, 1).is_ok()
-                && !self.steward_protects_builder_load(worker, kind)
+            !self.steward_protects_builder_load(worker, kind)
+                && self.check_buildable(s.player, kind, 1).is_ok()
         };
-        let can_farm = orders(BuildingKind::Farm);
-        let can_mill = !pending_mill && orders(BuildingKind::Mill);
+        let farm = orders(BuildingKind::Farm);
+        let mill = !pending_mill && orders(BuildingKind::Mill);
+        let can_farm = farm && self.steward_can_fund(s.player, BuildingKind::Farm, budget);
+        // An optional expansion is not a blocked purchase while farms fit.
+        let can_mill = mill
+            && self.player_economy(s.player).is_some_and(|p| {
+                super::super::construction::affordable(
+                    p.manager_stock(),
+                    self.building_cost(s.player, BuildingKind::Mill),
+                )
+            });
         if !can_farm && !can_mill {
             return false;
         }

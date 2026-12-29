@@ -1,7 +1,7 @@
 //! What the observer keeps of every tick: the numbers that add up over a
 //! window (`TickRow`) and the observations that do not (`Events`).
 use super::turns::TurnBacks;
-use aoe_simulation::{GeneralWork, StewardWork};
+use aoe_simulation::{CaptainWork, StewardWork};
 use serde::{Deserialize, Serialize};
 use std::ops::AddAssign;
 
@@ -17,10 +17,10 @@ pub(in crate::game_score) struct StewardTotals {
     pub site_checks: u64,
 }
 
-/// The General's work, summed over ticks (`GeneralWork` is for one tick).
+/// The Captain's work, summed over ticks (`CaptainWork` is for one tick).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct GeneralTotals {
-    pub generals: u64,
+pub(in crate::game_score) struct CaptainTotals {
+    pub captains: u64,
     pub unit_visits: u64,
     pub building_visits: u64,
     pub orders: u64,
@@ -40,10 +40,10 @@ impl From<StewardWork> for StewardTotals {
     }
 }
 
-impl From<GeneralWork> for GeneralTotals {
-    fn from(work: GeneralWork) -> Self {
+impl From<CaptainWork> for CaptainTotals {
+    fn from(work: CaptainWork) -> Self {
         Self {
-            generals: work.generals as u64,
+            captains: work.captains as u64,
             unit_visits: work.unit_visits as u64,
             building_visits: work.building_visits as u64,
             orders: work.orders as u64,
@@ -63,9 +63,9 @@ impl AddAssign<&StewardTotals> for StewardTotals {
     }
 }
 
-impl AddAssign<&GeneralTotals> for GeneralTotals {
+impl AddAssign<&CaptainTotals> for CaptainTotals {
     fn add_assign(&mut self, other: &Self) {
-        self.generals += other.generals;
+        self.captains += other.captains;
         self.unit_visits += other.unit_visits;
         self.building_visits += other.building_visits;
         self.orders += other.orders;
@@ -141,7 +141,7 @@ pub(in crate::game_score) struct TickRow {
     /// amount): 0 when the reading of `recent_deliveries` is sound.
     pub income_faults: u64,
     pub steward: StewardTotals,
-    pub general: GeneralTotals,
+    pub captain: CaptainTotals,
     /// Scouts that searched for a goal, the regions they read, and the ticks the longest of these
     /// searches has taken (a window takes the highest of each).
     pub scouts: [u64; 3],

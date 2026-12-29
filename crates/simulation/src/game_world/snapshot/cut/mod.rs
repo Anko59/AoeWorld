@@ -78,6 +78,13 @@ impl WorldSnapshot {
             group.members.retain(|id| units.contains(id));
         }
         self.formations.retain(|group| !group.members.is_empty());
+        if !self.waiting_armies.is_empty() {
+            // A company can still include the men behind a file head.
+            // Its key is the fallen Captain, who need not be in the cut.
+            let people = self.units.iter().flat_map(UnitRecord::file_ids).collect();
+            self.waiting_armies
+                .retain(|_, army| army.cut(&people, &buildings));
+        }
 
         // A Steward's district hangs on no building or man, only on its ground.
         self.offices.retain(|office| {

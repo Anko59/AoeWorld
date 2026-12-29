@@ -1,5 +1,5 @@
 //! A player's orders to an Abbot. Each replaces its intent and is held by the King: nothing
-//! else replaces it until the player releases it or it is done (the General it follows is gone).
+//! else replaces it until the player releases it or it is done (the Captain it follows is gone).
 use super::{AbbotGoal, distance};
 use crate::{BuildingKind, EconomyError, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord};
@@ -9,8 +9,8 @@ const TOWN_TILES: i32 = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AbbotOrder {
-    /// Follow a General: the crew heals its army.
-    AttachGeneral(EntityId),
+    /// Follow a Captain: the crew heals its army.
+    AttachCaptain(EntityId),
     /// Stand in the town at a place and fetch relics for its Monastery.
     AttachTown(TileCoord),
     /// Fetch relics around where the Abbot stands now.
@@ -41,13 +41,13 @@ impl GameWorld {
         let goal = match order {
             AbbotOrder::Release => None,
             AbbotOrder::CollectRelics => Some(AbbotGoal::Relics),
-            AbbotOrder::AttachGeneral(general) => {
-                if self.unit(general).is_none_or(|g| g.hp == 0) {
+            AbbotOrder::AttachCaptain(captain) => {
+                if self.unit(captain).is_none_or(|g| g.hp == 0) {
                     return Err(EconomyError::UnknownEntity);
                 }
-                self.attachable_general(player, general)
+                self.attachable_captain(player, captain)
                     .ok_or(EconomyError::InvalidTarget)?;
-                Some(AbbotGoal::General(general))
+                Some(AbbotGoal::Captain(captain))
             }
             AbbotOrder::AttachTown(at) => {
                 if !self.town_at(player, at) {

@@ -68,6 +68,7 @@ Run these from this folder, exactly as written. They need no network and no cont
   done, garrison, queue) and `seen` (minute, player, owner, kind, count, x, y); `fights` (fight, start, end, x, y, reach, player,
   soldiers, lost, kinds); `refused` (player, name, result, orders, first_minute, last_minute). Do this after every game.
 - `./tool state <game> <minute> <realm>` shows one realm at one minute.
+- Optional `./tool report bug|tournament|balance "<text>" [game [minute|tick=N [realm [unit|x,y]]]]` goes with your public hand-in, tells the makers about a game bug, tournament idea or balance suggestion and counts neither for nor against you.
 - `./tool submit` sends the version that `check` last called READY to the league. It must have beaten the old AI in a
   whole game first (`./tool play reference duel`); `./tool submit anyway` only if the person says so. `./tool status` tells how your AIs do there.
 

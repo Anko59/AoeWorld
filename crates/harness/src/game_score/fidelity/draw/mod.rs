@@ -100,6 +100,46 @@ pub(super) fn prepare_map(dir: &Path, packages: &Path) -> Result<(), BoxError> {
     crate::game_score::stages::notes::moments::prepare_map(packages, &night.map)
 }
 
+/// The path of one snapshot of the night, its digest verified, in today's format.
+fn checked(
+    dir: &Path,
+    file: &str,
+    hash: &str,
+    tick: u64,
+    copies: &Path,
+) -> Result<PathBuf, BoxError> {
+    if !Path::new(file)
+        .components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err("bad moment path".into());
+    }
+    let path = dir.join(file);
+    let bytes = fs::read(&path)?;
+    if blake3::hash(&bytes).to_hex().as_str() != hash {
+        return Err("night snapshot changed".into());
+    }
+    #[cfg(any(test, feature = "save-upgrade"))]
+    let path = crate::save_upgrade::league_copy(path, &bytes, copies.join(tick.to_string()))?;
+    #[cfg(not(any(test, feature = "save-upgrade")))]
+    let _ = (tick, copies);
+    Ok(path)
+}
+
+/// Hands every snapshot of the night to `each`, one at a time: a large one takes gigabytes.
+pub(super) fn each_snapshot(
+    dir: &Path,
+    mut each: impl FnMut(Game) -> Result<(), BoxError>,
+) -> Result<(), BoxError> {
+    let night: Night = serde_json::from_slice(&fs::read(dir.join("night.json"))?)?;
+    let copies = tempfile::tempdir()?;
+    for (tick, (file, hash)) in &night.files {
+        let path = checked(dir, file, hash, *tick, copies.path())?;
+        each(load(&path, *tick, &night.map)?)?;
+    }
+    Ok(())
+}
+
 pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<Draw, BoxError> {
     let night: Night = serde_json::from_slice(&fs::read(dir.join("night.json"))?)?;
     let date = blake3::hash(night.night.as_bytes());
@@ -111,21 +151,7 @@ pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<D
     let mut paths = Vec::new();
     let copies = tempfile::tempdir()?;
     for (tick, (file, hash)) in sources {
-        if !Path::new(&file)
-            .components()
-            .all(|c| matches!(c, std::path::Component::Normal(_)))
-        {
-            return Err("bad moment path".into());
-        }
-        let path = dir.join(file);
-        let bytes = fs::read(&path)?;
-        if blake3::hash(&bytes).to_hex().as_str() != hash {
-            return Err("night snapshot changed".into());
-        }
-        #[cfg(any(test, feature = "save-upgrade"))]
-        let path =
-            crate::save_upgrade::league_copy(path, &bytes, copies.path().join(tick.to_string()))?;
-        drop(bytes);
+        let path = checked(dir, &file, &hash, tick, copies.path())?;
         let game = load(&path, tick, &night.map)?;
         pool.add(&game, paths.len(), packages, options)?;
         paths.push((tick, path));

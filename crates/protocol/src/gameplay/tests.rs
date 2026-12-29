@@ -44,7 +44,7 @@ fn gameplay_collections_are_bounded() {
             home_castle: None,
             managed_by: None,
             commanded_by: None,
-            general: None,
+            captain: None,
             stance: Default::default(),
         };
         MAX_SUBSCRIBED_UNITS + 1

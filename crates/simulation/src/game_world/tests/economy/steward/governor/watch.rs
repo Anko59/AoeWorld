@@ -25,8 +25,11 @@ fn border(crossing: Option<TileCoord>) -> (GameWorld, EntityId) {
 fn one_post(w: &mut GameWorld) {
     let cost = w.building_cost(P0, POST);
     let p = w.economy.players.get_mut(&P0).unwrap();
-    p.stockpile.wood = cost.wood;
-    p.stockpile.stone = cost.stone;
+    let [_, wood, _, stone] = p.manager_reserve();
+    p.stockpile.wood = wood + cost.wood;
+    p.stockpile.stone = stone + cost.stone;
+    assert_eq!(p.manager_stock().wood, cost.wood);
+    assert_eq!(p.manager_stock().stone, cost.stone);
 }
 
 fn first_post(w: &mut GameWorld) -> (EntityId, TileCoord) {
@@ -40,6 +43,20 @@ fn first_post(w: &mut GameWorld) -> (EntityId, TileCoord) {
     assert!(!b.is_complete());
     assert!(w.economy.builders.assigned_count(b.id) > 0);
     (b.id, b.footprint.min)
+}
+
+#[test]
+fn reserve_reports_a_governor_waiting_to_pay_for_a_lookout() {
+    let (mut w, town) = border(Some(TileCoord::new(127, 90)));
+    governor_at(&mut w, town);
+    one_post(&mut w);
+    w.issue_manager_reserve(P0, Some(100)).unwrap();
+    let hz = tick_hz(&w);
+    advance(&mut w, 6 * hz);
+    assert_eq!(w.governor_outposts_funded(), 0);
+    let player = w.player_economy(P0).unwrap();
+    assert!(player.reserve_wait(w.tick.0)[1]);
+    assert!(player.reserve_refusals() > 0);
 }
 
 #[test]

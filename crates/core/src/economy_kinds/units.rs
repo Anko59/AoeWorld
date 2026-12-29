@@ -70,10 +70,10 @@ macro_rules! define_unit_kinds {
 
             /// A peer without the seat data checks the domain. The authority
             /// checks the actual class before granting the command.
-            pub const fn may_lead_squad(self) -> bool {
+            pub const fn may_lead_company(self) -> bool {
                 match self {
                     $(Self::$land => true,)*
-                    _ => self.class(self.default_class()).squad().is_some(),
+                    _ => self.class(self.default_class()).company().is_some(),
                 }
             }
 
@@ -81,9 +81,9 @@ macro_rules! define_unit_kinds {
                 match self {
                     Self::LightCavalry | Self::Hussar => $crate::UnitClass::Scout,
                     Self::Abbot => $crate::UnitClass::Monk,
-                    Self::King | Self::Vassal | Self::General | Self::Steward | Self::Governor
-                    | Self::Ranger | Self::Captain | Self::Merchant | Self::Pioneer
-                    | Self::Spy | Self::Chancellor | Self::Marshal | Self::Admiral
+                    Self::King | Self::Vassal | Self::Captain | Self::Steward | Self::Governor
+                    | Self::Ranger | Self::Admiral | Self::Merchant | Self::Pioneer
+                    | Self::Spy | Self::Chancellor | Self::Marshal | Self::HighAdmiral
                     | Self::Spymaster | Self::HighChaplain | Self::MasterOfCoin
                     | Self::Engineer => $crate::UnitClass::Officer,
                     _ => match dat {
@@ -108,7 +108,7 @@ macro_rules! define_unit_kinds {
             }
 
             /// Units supplied at their food weight per game minute, including Scouts,
-            /// Monks and Generals. Garrisoning and embarking leave the bill unchanged.
+            /// Monks and Captains. Garrisoning and embarking leave the bill unchanged.
             pub const fn needs_food_upkeep(self) -> bool {
                 !matches!(
                     self,
@@ -120,12 +120,12 @@ macro_rules! define_unit_kinds {
                         | Self::King
                         | Self::Abbot
                         | Self::Ranger
-                        | Self::Captain
+                        | Self::Admiral
                         | Self::Merchant
                         | Self::Pioneer
                         | Self::Chancellor
                         | Self::Marshal
-                        | Self::Admiral
+                        | Self::HighAdmiral
                         | Self::Spymaster
                         | Self::HighChaplain
                         | Self::MasterOfCoin
@@ -141,7 +141,7 @@ macro_rules! define_unit_kinds {
                     self,
                     Self::Chancellor
                         | Self::Marshal
-                        | Self::Admiral
+                        | Self::HighAdmiral
                         | Self::Spymaster
                         | Self::HighChaplain
                         | Self::MasterOfCoin

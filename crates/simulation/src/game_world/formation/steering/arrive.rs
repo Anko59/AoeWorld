@@ -30,6 +30,7 @@ impl GameWorld {
         let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         let mut moves = Vec::with_capacity(group.members.len());
         let mut taken = Taken::default();
+        let mut reserved = false;
         // Terrain and building landings, counted once the group has landed.
         let mut beside = [0_u64; 2];
         for (at, member) in group.members.iter().enumerate() {
@@ -50,41 +51,34 @@ impl GameWorld {
             } else {
                 None
             };
-            // A final slot in a wood or a building: the member stands beside
-            // it (`landing`), as steering would leave it after a long stall,
-            // or as far towards it as open ground lets it walk.
-            let stands = self.units[index].state.position;
-            match reason {
-                Some(reason @ (Refusal::Terrain | Refusal::Building)) => {
+            if let Some(reason) = reason {
+                let column = group.column_since.is_some();
+                if column && !reserved {
+                    // A displaced flank cannot take the open slots of the
+                    // ranks still to land. File them once, only on refusal.
+                    for other in &group.members[at + 1..] {
+                        taken.push(other.goal);
+                    }
+                    reserved = true;
+                }
+                let adjacent = if matches!(reason, Refusal::Terrain | Refusal::Building) {
                     beside[reason as usize - Refusal::Terrain as usize] += 1;
-                    // A member with no landing at all is not left idle where
-                    // it stands, far from its slot: the group steers, and
-                    // detour and detach route it round (#1789).
-                    let landing = self
-                        .beside_final_slot(kind, goal, group.destination, &taken)
-                        .or_else(|| {
-                            let way = (stands, goal);
-                            let walk = self.partway_landing(kind, way, i64::MAX, &taken);
-                            walk.map(|(to, _)| to)
-                        });
-                    // An unseen march leaves it where it stands, on open ground.
-                    let landing = landing.or(group.column_since.map(|_| stands));
-                    let Some(landing) = landing else {
-                        self.ride_refusals[reason as usize] += 1;
-                        return false;
-                    };
-                    goal = landing;
-                }
-                Some(_) if group.column_since.is_some() => {
-                    goal = self
-                        .partway_landing(kind, (stands, goal), i64::MAX, &taken)
-                        .map_or(stands, |(to, _)| to);
-                }
-                Some(reason) => {
+                    self.beside_final_slot(kind, goal, group.destination, &taken)
+                } else if column {
+                    None
+                } else {
                     self.ride_refusals[reason as usize] += 1;
                     return false;
-                }
-                None => {}
+                };
+                let centre = column.then_some(group.destination);
+                let Some(place) =
+                    adjacent.or_else(|| self.blocked_flank(index, goal, centre, &taken))
+                else {
+                    // Tactical members still have detour and detach (#1789).
+                    self.ride_refusals[reason as usize] += 1;
+                    return false;
+                };
+                goal = place;
             }
             include_tile(&mut landing, self.units[index].state.position.tile_floor());
             include_tile(&mut landing, goal.tile_floor());
@@ -142,5 +136,43 @@ impl GameWorld {
             changed.push(after.id);
         }
         true
+    }
+
+    /// The straight line from a member's old position can end at a wall
+    /// far back along the road. A column has also paid the march to its
+    /// centre. Take the better of the two approaches to its blocked flank.
+    fn blocked_flank(
+        &self,
+        index: usize,
+        goal: WorldPosition,
+        centre: Option<WorldPosition>,
+        taken: &Taken,
+    ) -> Option<WorldPosition> {
+        let unit = self.units[index].state;
+        let toward = |from| {
+            self.partway_landing(unit.kind, (from, goal), i64::MAX, taken)
+                .map(|(to, _)| to)
+        };
+        let direct = toward(unit.position);
+        let Some(centre) = centre else {
+            return direct;
+        };
+        let best = direct.unwrap_or(unit.position);
+        if self.near_deck(centre) || !self.interaction_static_clear(unit.kind, centre) {
+            return Some(best);
+        }
+        let nearer = |&at: &WorldPosition| {
+            path::squared(at, goal) < path::squared(best, goal)
+                && !self.position_occupied(index, at, false)
+        };
+        Some(
+            toward(centre)
+                .filter(nearer)
+                .or_else(|| {
+                    self.beside_final_slot(unit.kind, centre, centre, taken)
+                        .filter(nearer)
+                })
+                .unwrap_or(best),
+        )
     }
 }

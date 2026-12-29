@@ -84,13 +84,13 @@ const MANAGER_ICONS: [(&str, i16); 15] = [
     ("Vassal", 1037),
     ("Ranger", 686),
     ("Abbot", 1183),
-    ("General", 165),
-    ("Captain", 203),
+    ("Captain", 165),
+    ("Admiral", 203),
     ("Pioneer", 171),
     ("Merchant", 706),
     ("Chancellor", 167),
     ("Marshal", 1269),
-    ("Admiral", 844),
+    ("HighAdmiral", 844),
     ("Spymaster", 430),
     ("HighChaplain", 781),
     ("MasterOfCoin", 439),
@@ -114,7 +114,7 @@ pub(super) fn resolve(
     let files = inventory(&install.join("widgetui/textures/ingame/units"))?;
     let dat = read_bounded(&install.join("resources/_common/dat/empires2_x2_p1.dat"))?;
     let dat = crate::dat::de_survey::inflate(&dat)?;
-    // Squad cards and managers need hero portraits without loading unused actor timelines.
+    // Company cards and managers need hero portraits without loading unused actor timelines.
     let mut heroes = vec![432, 200, 198, 170];
     heroes.extend(MANAGER_ICONS.map(|(_, unit)| unit));
     units.extend(
