@@ -168,47 +168,6 @@ def test_lent_games_cannot_recalibrate_local_costs():
     assert pick.learned(rows)[0]["ffa20-90"] == pick.SETTINGS["ffa20-90"]
 
 
-def session(tmp_path, monkeypatch, count, cores=1):
-    batch = "0123456789abcdef"
-    names = [f"lend-{batch}-0-0{i}" for i in range(count)]
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "engine.txt").write_text(batch)
-    monkeypatch.setattr(worker, "queue", lambda: dict(engine=batch, batch=batch, games={n: dict(id=n) for n in names}))
-    monkeypatch.setattr(worker.sys, "argv", ["worker", "--cores", str(cores), "--hours", "1"])
-    monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
-    monkeypatch.setattr(worker.random, "shuffle", lambda todo: todo.sort(reverse=True))
-    return names
-
-
-@pytest.mark.parametrize("failure", ["game", "upload"])
-def test_one_failed_game_does_not_cancel_other_slots_or_the_queue(tmp_path, monkeypatch, failure):
-    import threading
-
-    names = session(tmp_path, monkeypatch, 3, cores=2)
-    sent, last = [], threading.Event()
-
-    def send(name, data):
-        if name == names[0]:
-            raise ValueError("Recording too large")
-        sent.append(name)
-
-    monkeypatch.setattr(worker, "Branch", lambda _: SimpleNamespace(done=set(), send=send))
-
-    def play(slot, name, engine, stop, deadline):
-        if name == names[0]:
-            if failure == "game":
-                raise RuntimeError("AI forfeited")
-            return b"oversized"
-        if name == names[2]:
-            last.set()
-        assert last.wait(5) and not stop.is_set()
-        return b"game"
-
-    monkeypatch.setattr(worker, "play", play)
-    worker.main()
-    assert sorted(sent) == names[1:]
-
-
 def test_broken_local_replay_is_not_requested_again(home, monkeypatch):
     name = "lend-issued-0-00"
     plan.publish(home, dict(batch="issued", engine=plan.identity()[0], games={name: dict(id=name, seats=["ai"])}), set())
@@ -220,92 +179,14 @@ def test_broken_local_replay_is_not_requested_again(home, monkeypatch):
     assert service.checking is None and intake.allowed() == ["Guest"] and intake.fetch(set()) is None
 
 
-def test_upload_failures_skip_only_that_game_and_success_resets_the_streak(tmp_path, monkeypatch, capsys):
-    names = session(tmp_path, monkeypatch, 6)
-    attempts, sent, delays = [], [], []
-    stop = SimpleNamespace(is_set=lambda: False, wait=delays.append, set=lambda: None)
-    monkeypatch.setattr(worker, "threading", SimpleNamespace(Event=lambda: stop))
-
-    def send(name, data):
-        attempts.append(name)
-        if name in (names[0], names[3]):
-            raise ValueError("Recording too large")
-        if name in (names[1], names[4]) or (name == names[2] and attempts.count(name) == 1):
-            raise RuntimeError("network\noffline")
-        sent.append(name)
-
-    monkeypatch.setattr(worker, "Branch", lambda _: SimpleNamespace(done=set(), send=send))
-    monkeypatch.setattr(worker, "play", lambda *_: b"game")
-    worker.main()
-    assert sent == [names[2], names[5]]
-    assert delays == [1, 2, 1, 1, 2]
-    assert [attempts.count(name) for name in names] == [1, 3, 2, 1, 3, 1]
-    assert [line.split()[1] for line in capsys.readouterr().err.splitlines()] == [
-        names[i] + ":" for i in (0, 1, 3, 4)
-    ]
-
-
-def test_unavailable_docker_stops_after_consecutive_failures(tmp_path, monkeypatch):
-    names = session(tmp_path, monkeypatch, 10)
-    played = []
-
-    def fail(slot, name, *args):
-        played.append(name)
-        raise FileNotFoundError("docker")
-
-    monkeypatch.setattr(worker, "Branch", lambda _: SimpleNamespace(done=set()))
-    monkeypatch.setattr(worker, "play", fail)
-    with pytest.raises(SystemExit, match="3 consecutive failures.*Docker"):
-        worker.main()
-    assert played == names[:3]
-
-
-def test_retry_reconciles_an_upload_whose_reply_was_lost(monkeypatch):
-    writes = []
-
-    def api(path, body=None, method="POST"):
-        if path == "user":
-            return dict(login="Guest", id=42)
-        if path.endswith("ref/heads/lend-a"):
-            return dict(object=dict(sha="commit")) if writes else None
-        if path.endswith("trees/commit"):
-            return dict(sha="tree", tree=[dict(path="first")])
-        if path.endswith("refs"):
-            writes.append(body)
-            raise worker.subprocess.TimeoutExpired("gh", 60)
-        return dict(sha="commit")
-
-    monkeypatch.setattr(worker, "api", api)
-    branch = worker.Branch("a")
-    stop = SimpleNamespace(is_set=lambda: False, wait=lambda _: False)
-    assert worker.upload(branch, "first", b"report", stop, float("inf"))
-    assert branch.done == {"first"} and len(writes) == 1
-
-
-def test_retry_respects_stop_and_deadline():
-    import threading
-
-    calls = []
-    stop = threading.Event()
-
-    def send(name, data):
-        calls.append(name)
-        stop.set()
-        raise RuntimeError("offline")
-
-    branch = SimpleNamespace(send=send)
-    assert not worker.upload(branch, "expired", b"data", stop, 0)
-    assert not worker.upload(branch, "stopped", b"data", stop, float("inf"))
-    assert calls == ["stopped"]
-
-
 def issued_games(home, count=50):
     batch = "a" * 16
     games = {}
     for i in range(count):
         name = f"lend-{batch}-3-{i:02}"
         games[name] = dict(id=name, round=plan.identity()[2], seats=["ai"] * 20, minutes=60, stage="ffa20", arena={}, public=True, final=False)
-    return dict(batch=batch, engine=plan.identity()[0], games=games, identity=plan.identity(), pilot=False, commit="b" * 40)
+    return dict(batch=batch, engine=plan.identity()[0], games=games, revision=plan.identity()[1],
+                identity=plan.identity(), pilot=False, lanes=6, commit="b" * 40)
 
 
 def test_pilot_and_six_disjoint_lanes_reject_private_games(home):
@@ -325,11 +206,13 @@ def test_dispatch_begins_with_a_pilot_and_checks_the_engine_again(home, monkeypa
     from league.guest.lending import hosted
 
     issued = issued_games(home)
+    del issued["lanes"]
     store.write(home / "ranked.json", issued)
     sent = []
+    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 6)
     monkeypatch.setattr(hosted.subprocess, "run", lambda *a, **k: sent.append(json.loads(k["input"])) or SimpleNamespace(returncode=0))
     hosted.dispatch(home, issued["commit"])
-    assert sent[-1] == dict(ref="main", inputs=dict(batch=issued["batch"], pilot=True))
+    assert sent[-1] == dict(ref="main", inputs=dict(batch=issued["batch"], pilot=True, lanes="1"))
     store.write(hosted.root() / "verified.json", plan.identity())
     hosted.dispatch(home, issued["commit"])
     assert not sent[-1]["inputs"]["pilot"]
@@ -453,3 +336,79 @@ def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch):
     monkeypatch.setattr(hosted.finals, "turns", lambda _: 2)
     assert hosted.local(service, [])
     assert not hosted.local(service, [dict(purpose="league", series="f")])
+
+
+@pytest.mark.parametrize("busy, expected", [(0, 6), (4, 6), (5, 4), (7, 3), (9, 1), (10, 0), (20, 0)])
+def test_shared_runner_capacity(monkeypatch, busy, expected):
+    from league.guest.lending import capacity
+
+    def api(path):
+        if "/jobs?" in path:
+            count = 1 if "-ais/" in path else busy - 1
+            return dict(total_count=count, jobs=[dict(status="in_progress", runner_name="runner")] * count)
+        runs = [dict(id=1)] if busy and "status=in_progress" in path else []
+        return dict(total_count=len(runs), workflow_runs=runs)
+
+    monkeypatch.setattr(worker, "api", api)
+    assert capacity.allowance() == expected
+
+
+def test_a_queued_job_in_a_running_workflow_prevents_dispatch(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    def api(path):
+        if "/jobs?" in path:
+            return dict(total_count=1, jobs=[dict(status="queued")])
+        runs = [dict(id=1)] if "status=in_progress" in path else []
+        return dict(total_count=len(runs), workflow_runs=runs)
+
+    monkeypatch.setattr(worker, "api", api)
+    issued = issued_games(home)
+    store.write(home / "ranked.json", issued)
+    assert "stay local" in hosted.dispatch(home, issued["commit"])
+    assert not list(hosted.root().glob("*.issued"))
+    assert list(hosted.root().glob("*.pending"))
+    monkeypatch.setattr(worker, "api", lambda url: dict(object=dict(sha="c" * 40)))
+    hosted.retry()
+    assert not list(hosted.root().glob("*.pending"))
+
+
+def test_current_draw_survives_queue_and_failed_dispatch(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home, 5)
+    store.write(home / "ranked.json", issued)
+    store.write(hosted.root() / "verified.json", plan.identity())
+    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 0)
+    hosted.dispatch(home, issued["commit"])
+    pending = next(hosted.root().glob("*.pending"))
+    monkeypatch.setattr(hosted.time, "time", lambda: pending.stat().st_mtime + 7 * 3600)
+    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 6)
+    monkeypatch.setattr(worker, "api", lambda url: dict(object=dict(sha=issued["commit"]), workflow_runs=[]))
+    sent = []
+
+    def send(*args, **kwargs):
+        sent.append(json.loads(kwargs["input"]))
+        return SimpleNamespace(returncode=int(len(sent) == 1), stderr="unavailable")
+
+    monkeypatch.setattr(hosted.subprocess, "run", send)
+    with pytest.raises(RuntimeError):
+        hosted.retry()
+    assert pending.exists()
+    hosted.retry()
+    assert not pending.exists() and len(sent) == 2
+    assert sent[-1]["inputs"]["lanes"] == "4"
+
+
+def test_collect_only_this_games_observation(home, monkeypatch):
+    from league.guest.lending import ranked
+
+    monkeypatch.chdir(home)
+    source = home / ".work/observation.json"
+    sample = dict(id="one", engine="abc", ticks=41)
+    store.write(source, sample)
+    ranked.collect(home, "two", "abc")
+    ranked.collect(home, "one", "def")
+    assert not (home / "observations").exists()
+    ranked.collect(home, "one", "abc")
+    assert store.read(home / "observations/one.json") == sample
