@@ -10,7 +10,7 @@ macro_rules! action_code {
 }
 macro_rules! portable {
     ($(($animal:ident, $id:literal, $action:ident),)*) => {
-        pub(super) const SOURCES: [ActorSource; COUNT] = {
+        const PORTABLE: [ActorSource; COUNT] = {
             let mut clips=[generated::SPRITES[0];COUNT];
             $(if Pose::$animal as usize >= NAMED_SLOTS {
                 let action=action_code!($action);

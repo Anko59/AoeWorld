@@ -421,11 +421,13 @@ pub static SPRITES: [ActorSource; COUNT] = {
     let mut sources = [generated::SPRITES[0]; COUNT];
     let mut i = 0;
     while i < COUNT {
-        sources[i] = if i < NAMED_SLOTS {
-            generated::SPRITES[i]
-        } else {
-            regional::SOURCES[i - NAMED_SLOTS]
-        };
+        // A new pose has no generated entry until the generator, which is
+        // built from this crate, has run.
+        if i >= NAMED_SLOTS {
+            sources[i] = regional::SOURCES[i - NAMED_SLOTS];
+        } else if i < generated::SPRITES.len() {
+            sources[i] = generated::SPRITES[i];
+        }
         i += 1;
     }
     sources

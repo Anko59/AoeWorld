@@ -21,34 +21,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e.into()),
     };
-    let mut source = String::new();
-    if rows.is_empty() {
-        if PathBuf::from("../../local-assets").is_dir() {
-            println!("cargo:warning=no local animal descriptors, regional animals use test sheets");
-        }
-        source.push_str(include_str!("src/catalog/units/portable.rs"));
-    } else {
-        source.push_str("pub(super) const SOURCES:[ActorSource;Pose::NeutralCapybaraDecay as usize+1-NAMED_SLOTS]=[");
-        for (i, (pose, unit, id, cells, frames, angles, seconds, replay, terminal)) in
-            rows.into_iter().enumerate()
-        {
-            let graphic = id.checked_sub(200_000).ok_or("invalid animal graphic")?;
-            if frames == 0
-                || angles != 16
-                || u16::from(frames) * angles > cells
-                || seconds <= 0.0
-                || replay < 0.0
-            {
-                return Err("invalid animal clip".into());
-            }
-            source.push_str(&format!(r#"{{
-                assert!(NAMED_SLOTS+{i}=={pose});
-                assert!(crate::de::unit_catalog::BINDINGS[crate::de::unit_catalog::BINDINGS.len()-(Pose::NeutralCapybaraDecay as usize+1-{pose})].unit=={unit});
-                ActorSource::animal({id},native::Graphic{{stem:"dat_{graphic}",cells:{cells},stride:{frames},angles:{angles},seconds:{seconds:?},replay_delay:{replay:?}}},{terminal})
-            }},"#));
-        }
-        source.push_str("];");
+    // A table made before the last pose or species change must not stop the
+    // build that regenerates it: each row is used only where it still fits.
+    let mut source = include_str!("src/catalog/units/portable.rs").to_string();
+    if rows.is_empty() && PathBuf::from("../../local-assets").is_dir() {
+        println!("cargo:warning=no local animal descriptors, regional animals use test sheets");
     }
+    source.push_str("pub(super) const SOURCES:[ActorSource;COUNT]={let mut clips=PORTABLE;");
+    for (i, (pose, unit, id, cells, frames, angles, seconds, replay, terminal)) in
+        rows.into_iter().enumerate()
+    {
+        let graphic = id.checked_sub(200_000).ok_or("invalid animal graphic")?;
+        if frames == 0
+            || angles != 16
+            || u16::from(frames) * angles > cells
+            || seconds <= 0.0
+            || replay < 0.0
+        {
+            return Err("invalid animal clip".into());
+        }
+        source.push_str(&format!(r#"
+            if {i}<COUNT && NAMED_SLOTS+{i}=={pose} && crate::de::unit_catalog::BINDINGS[crate::de::unit_catalog::BINDINGS.len()-(Pose::NeutralCapybaraDecay as usize+1-{pose})].unit=={unit} {{
+                clips[{i}]=ActorSource::animal({id},native::Graphic{{stem:"dat_{graphic}",cells:{cells},stride:{frames},angles:{angles},seconds:{seconds:?},replay_delay:{replay:?}}},{terminal});
+            }}"#));
+    }
+    source.push_str("clips};");
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").ok_or("missing output directory")?)
             .join("regional.rs"),

@@ -256,11 +256,7 @@ impl GameWorld {
     }
 
     /// Drop the animals of one kind from the village kit and their indices.
-    pub(crate) fn remove_animals(&mut self, kind: AnimalKind) {
-        self.remove_animals_matching(|candidate| candidate == kind);
-    }
-
-    pub(super) fn remove_animals_matching(&mut self, matches: impl Fn(AnimalKind) -> bool) {
+    pub(crate) fn remove_animals_matching(&mut self, matches: impl Fn(AnimalKind) -> bool) {
         let found: Vec<_> = self
             .wildlife
             .animals
