@@ -243,6 +243,12 @@ fn write(
     if let Some((id, told)) = whole
         && let Some(row) = rows.iter_mut().find(|row| row.kind == id)
     {
+        // The site compares totals by id. Do not mix the nightly short
+        // continuations with twenty-minute losses and end stores.
+        if options.nightly.is_some() && options.whole_minutes == 2 {
+            row.id = "whole-2m";
+            row.name = "Whole games (2 minutes)";
+        }
         row.moments = told.to_vec();
     }
     let table = report::table(&rows);

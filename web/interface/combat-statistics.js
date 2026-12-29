@@ -105,20 +105,21 @@ async function refresh() {
     world = cursor = selectionHandle = undefined;
     draw(null);
   }
-  const request = new AbortController();
+  const request = { stale: false };
   active = request;
   try {
     const headers = { 'Content-Type': 'application/json', 'X-AoeWorld-Controller-Token': token };
     if (cursor) headers['X-AoeWorld-Stats-Cursor'] = cursor;
     const response = await fetch('/match/combat-statistics', {
-      method: 'POST', headers, signal: request.signal,
+      method: 'POST', headers, signal: AbortSignal.timeout(6000),
       body: JSON.stringify({
         selected: selectionHandle ? undefined : selection,
         selection: selectionHandle, fallen: fallen.size ? [...fallen.keys()] : undefined,
         alert: alertPlace, world,
       }),
     });
-    if (active !== request || token !== localStorage.getItem('aoeworld.resume-token')) return;
+    const data = response.status === 200 ? await response.json() : null;
+    if (request.stale || token !== localStorage.getItem('aoeworld.resume-token')) return;
     if (response.status === 409 || response.status === 401) {
       combatStatistics.reset();
       return;
@@ -128,23 +129,20 @@ async function refresh() {
     if (!response.ok) return;
     selectionHandle = response.headers.get('x-aoeworld-selection') ?? undefined;
     if (response.status === 204) return;
-    const data = await response.json();
-    if (active !== request || token !== localStorage.getItem('aoeworld.resume-token')) return;
     world = data.world;
     cursor = response.headers.get('etag');
     retainFallen(data);
     draw(data);
     if (alertPlace && !data.alert_battle) alertPlace = undefined;
   } catch (error) {
-    if (active === request && !request.signal.aborted) {
+    if (!request.stale) {
       draw(null);
       cursor = undefined;
     }
   } finally {
-    if (active === request) {
-      active = undefined;
-      schedule();
-    }
+    active = undefined;
+    if (request.stale) void refresh();
+    else schedule();
   }
 }
 
@@ -155,11 +153,12 @@ function schedule() {
 
 function restart() {
   clearTimeout(timer);
-  active?.abort();
-  active = cursor = undefined;
+  cursor = undefined;
   draw(null);
-  void refresh();
-  schedule();
+  // Keep one read in flight. A selection change can arrive after HTTP 200
+  // but before the body, when aborting would turn success into a failed POST.
+  if (active) active.stale = true;
+  else void refresh();
 }
 
 export const combatStatistics = {

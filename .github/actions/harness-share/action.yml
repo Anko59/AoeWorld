@@ -1,37 +1,17 @@
-name: Share the harness build with the run
-description: >-
-  Upload the debug harness this job compiled, with cargo's records of it, for the other jobs of the same
-  run (docs/ci-cache.md). `rust-cache-restore` unpacks it. The workspace crates' own artifacts go in, and
-  blake3; the other dependencies come from the leg's cache.
+name: Share the harness executable
+description: Consumers install only the binary compiled from their exact Git tree.
 runs:
   using: composite
   steps:
-    - id: pack
-      continue-on-error: true
-      shell: bash
-      run: |
-        set -euo pipefail
-        git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree
-        # blake3 too: its build script lists its C files in the order the disk gives them, cargo records that
-        # order, and the crates built on another leg's record would all compile again. It takes the date of the
-        # oldest workspace crate: newer than the libraries of any leg's cache, which it is built on, and not
-        # newer than the crates built on it. Otherwise cargo calls one of them stale.
-        oldest=$(find target/debug/deps -name 'libaoe_*' -printf '%T@ %p\n' | sort -n | sed -n '1s/^[^ ]* //p')
-        find target/debug/{.fingerprint,build,deps} \( -path '*/blake3-*' -o -path '*/libblake3-*' \) \
-          -exec touch --no-dereference --reference="$oldest" {} +
-        find target/debug/aoe-* target/debug/.fingerprint/aoe-* target/debug/build/aoe-* \
-          target/debug/deps/aoe_* target/debug/deps/libaoe_* target/debug/.fingerprint/blake3-* \
-          target/debug/build/blake3-* target/debug/deps/blake3-* target/debug/deps/libblake3-* -prune -print0 |
-          tar --null --files-from=- --create --file - | zstd -q -T0 -3 -o "$RUNNER_TEMP/harness-build.tar.zst"
-        du -h "$RUNNER_TEMP/harness-build.tar.zst"
-    - if: steps.pack.outcome == 'success'
-      continue-on-error: true
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+    - shell: bash
+      run: git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
-        # One name, so a run started again replaces its build: two archives must never be unpacked together.
         name: harness-build
         overwrite: true
-        path: ${{ runner.temp }}/harness-build.tar.zst
+        path: |
+          target/debug/aoe-harness
+          target/debug/aoe-harness-tree
         retention-days: 1
-        compression-level: 0
+        compression-level: 1
         if-no-files-found: error

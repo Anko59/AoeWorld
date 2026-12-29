@@ -1,47 +1,38 @@
 # CI caches and their budget
 
-The repository's Actions cache holds 10 GB; GitHub evicts the least recently used entry when it is
-full. On 2026-11-26 it held 10.13 GB in 4,864 entries: Rust caches 7.64 GB (6 entries, three of them
-older generations nobody read), Docker layers 2.41 GB, and 4,002 entries (87 MB) written by pull
-request runs. The Actions cache is also where the nightly benchmark game keeps its stage lists and
-the map of their place: an entry that is not read for days is the first to go when the cache is
-full, so the Rust caches must stay far below the limit.
+Only push jobs on dev save Rust outputs. A PR can read the newest dev entry
+for its job even after the manifest changes. The key contains the leg and
+revision. Cargo decides which profiles, features and dependencies still match.
+On a miss the job can start from the checks cache, or the end-to-end server
+build for SDK bindings. The 10 GB cache also holds Docker layers and the
+private league snapshots. Cache trim keeps one dev generation per Rust leg.
 
-## What is cached
+Dev discards old workspace builds before compiling. Each successful job
+stores the Git index entries with its own Cargo records. On a PR the restore
+step backdates only paths with identical mode and blob ID. Added and changed
+files keep their checkout dates. Cargo checks dependencies and missing files.
+The warm job builds the harness once in parallel with path selection.
+Consumers verify its Git tree before installing the executable. They keep
+their own fingerprints, libraries and test binaries.
 
-Validation drops dev debug info. The test profile already does so. Both disable
-incremental compilation. The pinned toolchain supplies the default linker.
-Each leg restores dependencies from dev, keyed by leg, profile manifest, lock file,
-toolchain and Dockerfile. Dev builds the harness and test profiles from clean
-workspace outputs. The lint job removes all workspace outputs, including Clippy
-fingerprints, before adding the builder's archive to the checks cache. The unit
-cache holds the test binaries and their own profile.
+## Measurements before splitting native tests
 
-The warm job and unit leg on PRs compare the cached Git index entries with the
-checkout. Only files with matching paths, modes and object IDs receive an old
-timestamp. Cargo checks the changed sources. The warm job shares its build,
-including the current tree ID, with consumers in the same run.
+| PR run | Cache | Wall time | Native build | Native execution |
+|---|---|---:|---:|---:|
+| [#3132](https://github.com/Anko59/AoeWorld/actions/runs/52446273767) | miss | 20m29s | ~509s | 468s |
+| [#3133](https://github.com/Anko59/AoeWorld/actions/runs/52449735578) | miss | 20m39s | 399s | 517s |
+| [#3134](https://github.com/Anko59/AoeWorld/actions/runs/52453272745) | miss | 11m15s | 266s | 165s |
+| [#3135](https://github.com/Anko59/AoeWorld/actions/runs/52460285342/attempts/1) | dev | 9m23s (failed) | 64s | 117s |
 
-Lint and unit take only the verified executable. Lint keeps all checkout dates
-fresh. Browser and performance jobs remove workspace outputs, unpack the shared
-build, verify the tree ID and date the checkout to reuse the libraries. A missing
-artifact falls back to Cargo. The game stage uses the release profile separately.
-Pull requests never save caches. The cache trim workflow keeps the latest dev
-generation per leg and leaves game inputs alone.
-
-## What one pull request costs
-
-Before the change, [run 52374228140](https://github.com/Anko59/AoeWorld/actions/runs/52374228140)
-spent 15 seconds restoring caches for checks. Image preparation and startup took
-about a minute, the optimized web build 117 seconds and two lint builds 133 and
-22 seconds. The unit leg restored in 10 seconds, reached the shared harness in
-another 35, then spent about 321 building tests and 211 running them.
-[Dev run 52404745054](https://github.com/Anko59/AoeWorld/actions/runs/52404745054)
-compiled the selector in 122 seconds and the aggregate in 88. Its first e2e shard
-built WASM in 155 seconds and the server in 229, partly overlapping. The browser
-job spent 78 seconds on tooling, then 31 building its harness and at least 140
-building release tests. These logs combine compilation and linking. They do
-not isolate linker time. Runner queues are additional.
+Native tests finished last on the three cold runs. The first build is estimated from
+elapsed time minus test execution. #3134 selected only the harness. A change
+to Cargo.toml twice invalidated the entire cache prefix. #3135 also selected
+only the harness. Even with the checks cache the builder compiled 217 crates
+in 125s. The browser games finished last, with builds of 72s and 117s in
+parallel, then 150s of play including a screenshot timeout. For comparison,
+[the preceding workflow](https://github.com/Anko59/AoeWorld/actions/runs/52442428556)
+hit the dependencies cache, yet took 15m20s for six native crates, including
+387s in tests. It used the previous profile and selector.
 
 ### Laptop
 
