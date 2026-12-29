@@ -102,6 +102,10 @@ impl GameWorld {
             1
         };
         let closed = world.closed_approaches(&picked);
+        if !closed.is_empty() {
+            self.combat.region_answers = Some(Default::default());
+        }
+        let world = &*self;
         let mut chunks = picked.chunks_mut(width).collect::<Vec<_>>();
         crate::game_world::parallel::par_each_mut(&mut chunks, |chunk| {
             let mut batch = (width > 1).then(super::batch::Blocked::default);
@@ -135,6 +139,7 @@ impl GameWorld {
                 }
             }
         });
+        self.combat.region_answers = None;
         for (id, goal, result) in picked {
             if let Some((search, crowd, route)) = result {
                 if let Some(route) = route {
