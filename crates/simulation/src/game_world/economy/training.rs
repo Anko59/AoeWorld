@@ -58,27 +58,13 @@ impl GameWorld {
         let training = self
             .player_unit_training(player, kind)
             .ok_or(EconomyError::WrongUnitKind)?;
-        let seconds = if entry.sites.len() > 1 {
-            site.seconds
-        } else {
-            training.seconds
-        };
-        let percent = crate::training_speed_percent(building.kind, researched);
-        let total_ticks =
-            (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
-        let total_ticks = self
-            .economy
-            .team_bonuses
-            .get(&player)
-            .map_or(total_ticks, |team| {
-                team.training_ticks(kind, building.kind, total_ticks)
-            });
-        let total_ticks = self.scale_personal_queue_time(
+        let total_ticks = self.training_duration(
             player,
             building.kind,
-            Some(kind),
+            kind,
             researched,
-            total_ticks,
+            training.seconds,
+            (entry.sites.len() > 1).then_some(site.seconds),
         );
         self.enqueue_production(
             center,
@@ -91,6 +77,29 @@ impl GameWorld {
             self.economy.warship_purchases += 1;
         }
         Ok(())
+    }
+
+    fn training_duration(
+        &self,
+        player: PlayerId,
+        building: super::BuildingKind,
+        kind: UnitKind,
+        researched: u128,
+        base_seconds: u32,
+        site_seconds: Option<u32>,
+    ) -> u64 {
+        let seconds = site_seconds.unwrap_or(base_seconds);
+        let percent = crate::training_speed_percent(building, researched);
+        let total_ticks =
+            (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
+        let total_ticks = self
+            .economy
+            .team_bonuses
+            .get(&player)
+            .map_or(total_ticks, |team| {
+                team.training_ticks(kind, building, total_ticks)
+            });
+        self.scale_personal_queue_time(player, building, Some(kind), researched, total_ticks)
     }
 
     pub(super) fn advance_training(&mut self, changed: &mut Vec<EntityId>) {
@@ -142,15 +151,7 @@ impl GameWorld {
             let toward = army
                 .or(rally.map(|rally| rally.position))
                 .map_or(front, |at| at.tile_floor());
-            let mut exits = perimeter(footprint);
-            exits.sort_by_key(|tile| {
-                (
-                    distance_squared(*tile, toward),
-                    distance_squared(*tile, front),
-                    tile.y,
-                    tile.x,
-                )
-            });
+            let exits = training_exits(footprint, toward);
             #[cfg(test)]
             let mut inspected = 0;
             let mut environment_pending = false;
@@ -236,4 +237,21 @@ impl GameWorld {
         self.economy.queues.cursor = None;
         self.economy.queues.training.tick = self.tick.0;
     }
+}
+
+fn training_exits(
+    footprint: aoe_core::TileRect,
+    toward: aoe_core::TileCoord,
+) -> Vec<aoe_core::TileCoord> {
+    let front = footprint.max;
+    let mut exits = perimeter(footprint);
+    exits.sort_by_key(|tile| {
+        (
+            distance_squared(*tile, toward),
+            distance_squared(*tile, front),
+            tile.y,
+            tile.x,
+        )
+    });
+    exits
 }

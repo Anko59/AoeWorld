@@ -78,6 +78,11 @@ pub struct RouteMetrics {
     pub(crate) fighters_turned: u64,
     /// Soldiers trained by orders to raise an army.
     pub(crate) army_soldiers: u64,
+    pub(crate) army_route_queries: u64,
+    pub(crate) army_arrivals: u64,
+    pub(crate) army_arrival_ticks: u64,
+    pub(crate) gathering:
+        std::collections::BTreeMap<aoe_core::EntityId, (u64, aoe_core::TileCoord)>,
     pub(crate) town_recesses: u64,
     pub(crate) woodlot_returns: u64,
     pub(crate) distant_timber: u64,

@@ -1,9 +1,6 @@
 //! The men of an army order as they leave the building: their General and their
 //! place around the point where the army gathers.
-use super::super::super::{
-    general::{GeneralState, distance},
-    placement::position,
-};
+use super::super::super::{general::GeneralState, placement::position};
 use super::ArmyOrder;
 use crate::{GameWorld, UnitKind};
 use aoe_core::{ArmyLine, EntityId, PlayerId, TileCoord, WorldPosition};
@@ -57,7 +54,11 @@ impl GameWorld {
         if marches {
             self.lead_army_soldier(&mut order, unit);
             let destination = self.army_slot(&mut order, unit);
-            let _ = self.issue_move(unit, destination);
+            if self.issue_move(unit, destination).is_ok() {
+                self.route_metrics
+                    .gathering
+                    .insert(unit, (order.issued, destination.tile_floor()));
+            }
         }
         let done = |line: &ArmyLine| line.trained >= line.wanted;
         if order.lines.iter().all(done) {
@@ -66,6 +67,27 @@ impl GameWorld {
             self.economy.army_orders.open.insert(id, order);
         }
         marches
+    }
+
+    /// Sample only the men walking to their own slots. A cancelled march,
+    /// death or diversion does not count as an arrival.
+    pub(super) fn observe_army_arrivals(&mut self) {
+        let mut gathering = std::mem::take(&mut self.route_metrics.gathering);
+        gathering.retain(|&id, &mut (start, slot)| {
+            let Some(unit) = self.unit(id).filter(|unit| unit.hp > 0) else {
+                return false;
+            };
+            if unit.moving || unit.planning {
+                return true;
+            }
+            let tile = unit.position.tile_floor();
+            if tile.x.abs_diff(slot.x).max(tile.y.abs_diff(slot.y)) <= 1 {
+                self.route_metrics.army_arrivals += 1;
+                self.route_metrics.army_arrival_ticks += self.tick.0.saturating_sub(start);
+            }
+            false
+        });
+        self.route_metrics.gathering = gathering;
     }
 
     /// The next free tile around the place of the army.
@@ -137,8 +159,17 @@ impl GameWorld {
         let nearest = free
             .filter_map(|(&id, _)| self.unit(id))
             .filter(|g| g.player == u.player && g.hp > 0)
-            .min_by_key(|g| (distance(g.position, order.place), g.id));
-        let Some(general) = nearest.map(|g| g.id) else {
+            .filter_map(|g| {
+                let length = self.army_walk_length(
+                    g.player,
+                    g.kind,
+                    g.position.tile_floor(),
+                    order.place.tile_floor(),
+                )?;
+                Some((length, g.id))
+            })
+            .min();
+        let Some(general) = nearest.map(|(_, id)| id) else {
             return;
         };
         self.claim_general_unit(general, u);

@@ -1,11 +1,9 @@
 //! Orders to raise an army: any number of men of several kinds, trained at the
-//! producers nearest to a place, where they gather. An order goes on by itself
+//! producers that can deliver them soonest, where they gather. An order goes on by itself
 //! until all its men are trained or its player cancels it. Its men stand in the
 //! ordinary queues; the order knows which entries are its own, so neither the
 //! rally points nor anybody else's entries change.
-use super::super::{
-    BuildingKind, EconomyError, VILLAGE_RULES, general::distance, placement::position,
-};
+use super::super::{BuildingKind, EconomyError, VILLAGE_RULES};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{
     ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyWait, EntityId, PlayerId, WorldPosition,
@@ -15,9 +13,9 @@ use std::collections::BTreeMap;
 
 mod gathering;
 
-/// Places an order fills in one queue. It returns every second, so more would
-/// only tie up resources and keep the player's own units waiting.
-const DEPTH: usize = 5;
+mod arrival;
+mod rebalance;
+use arrival::{Offers, Trips};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ArmyOrder {
@@ -26,6 +24,8 @@ pub(crate) struct ArmyOrder {
     place: WorldPosition,
     lines: Vec<ArmyLine>,
     waits: ArmyWait,
+    arrival_seconds: Option<[u64; 2]>,
+    issued: u64,
     /// The Generals who came to lead the men.
     generals: Vec<EntityId>,
     /// The line of each queue entry of this order, by building and entry.
@@ -111,6 +111,7 @@ impl GameWorld {
                 place: order.place,
                 lines: order.lines.clone(),
                 waits: order.waits,
+                arrival_seconds: order.arrival_seconds,
                 generals: order
                     .generals
                     .iter()
@@ -140,10 +141,7 @@ impl GameWorld {
             return Err(EconomyError::InvalidTarget);
         }
         for &(code, _) in &mix.0 {
-            let kind = UnitKind::from_code(code).ok_or(EconomyError::WrongUnitKind)?;
-            if self.army_producers(player, kind, place).is_empty() {
-                return Err(EconomyError::RequirementMissing);
-            }
+            UnitKind::from_code(code).ok_or(EconomyError::WrongUnitKind)?;
         }
         let id = self
             .economy
@@ -162,14 +160,20 @@ impl GameWorld {
             place: self.config.snap_ground_position(place),
             lines: mix.0.iter().map(line).collect(),
             waits: ArmyWait::Nothing,
+            arrival_seconds: None,
+            issued: self.tick.0,
             generals: Vec::new(),
             entries: BTreeMap::new(),
             stood: 0,
         };
+        let offers = self.army_sites(&order);
+        if offers.iter().any(Offers::empty) {
+            return Err(EconomyError::RequirementMissing);
+        }
         self.economy.army_orders.last = id;
         self.economy.armies_by_player.insert((player, id));
         self.economy.army_orders.open.insert(id, order);
-        if !self.fill_army_order(id) {
+        if !self.fill_army_order(id, Some(offers)) {
             self.issue_cancel_army(player, id)?;
             return Err(EconomyError::RequirementMissing);
         }
@@ -196,50 +200,38 @@ impl GameWorld {
 
     /// Fills the queues of every open order once a second.
     pub(in crate::game_world::economy) fn advance_army_orders(&mut self) {
-        if self.economy.army_orders.open.is_empty()
-            || !self.tick.0.is_multiple_of(u64::from(self.config.tick_hz))
-        {
+        if !self.tick.0.is_multiple_of(u64::from(self.config.tick_hz)) {
+            return;
+        }
+        if !self.route_metrics.gathering.is_empty() {
+            self.observe_army_arrivals();
+        }
+        if self.economy.army_orders.open.is_empty() {
             return;
         }
         let open: Vec<_> = self.economy.army_orders.open.keys().copied().collect();
         for id in open {
-            self.fill_army_order(id);
+            self.fill_army_order(id, None);
         }
     }
 
-    /// The buildings of `player` that train `kind`, the nearest to `place` first.
-    fn army_producers(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        place: WorldPosition,
-    ) -> Vec<EntityId> {
-        let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let kind = self.upgrade_unit_kind(player, kind, researched);
-        let trains = |building: BuildingKind| self.training_queue(player, building).contains(&kind);
-        let owned = self
-            .economy
-            .dropoffs
-            .range((player, BuildingKind::TownCenter)..);
-        let mut producers: Vec<_> = owned
-            .take_while(|((owner, _), _)| *owner == player)
-            .filter(|((_, building), _)| trains(*building))
-            .flat_map(|(_, ids)| ids)
-            .filter_map(|id| {
-                let b = self.economy.buildings.get(id)?;
-                let at = position(b.footprint.min).ok()?;
-                (b.hp > 0 && b.is_complete()).then(|| (distance(at, place), *id))
+    fn army_sites(&self, order: &ArmyOrder) -> Vec<Offers> {
+        order
+            .lines
+            .iter()
+            .map(|line| {
+                UnitKind::from_code(line.kind)
+                    .filter(|_| line.trained < line.wanted)
+                    .map_or_else(Offers::default, |kind| self.army_offers(order, kind))
             })
-            .collect();
-        producers.sort_unstable();
-        producers.into_iter().map(|(_, id)| id).collect()
+            .collect()
     }
 
     /// Puts as many men of an order into the queues as there are room, housing
     /// and resources for, each time of the kind the army lacks most. False when
     /// every producer refuses a kind of which not a single man is under way; a
     /// kind of which a building holds only one (a Steward) waits with the rest.
-    fn fill_army_order(&mut self, id: u32) -> bool {
+    fn fill_army_order(&mut self, id: u32, initial: Option<Vec<Offers>>) -> bool {
         let Some(mut order) = self.economy.army_orders.open.remove(&id) else {
             return true;
         };
@@ -253,30 +245,15 @@ impl GameWorld {
             })
         });
         order.waits = ArmyWait::Nothing;
-        let mut room = BTreeMap::new();
-        for (building, _) in order.entries.keys() {
-            let left = room.entry(*building).or_insert(DEPTH);
-            *left = left.saturating_sub(1);
-        }
         for (at, line) in order.lines.iter_mut().enumerate() {
             let own = order.entries.values().filter(|l| usize::from(**l) == at);
             line.queued = own.count() as u32;
         }
-        let mut producers = Vec::with_capacity(order.lines.len());
-        for line in &order.lines {
-            let kind = UnitKind::from_code(line.kind).filter(|_| line.left() > 0);
-            producers.push(kind.map_or_else(Vec::new, |kind| {
-                self.army_producers(player, kind, order.place)
-            }));
-        }
-        let mut stopped = vec![false; order.lines.len()];
-        for (at, line) in order.lines.iter().enumerate() {
-            stopped[at] = line.left() == 0;
-            if !stopped[at] && producers[at].is_empty() {
-                stopped[at] = true;
-                order.waits = ArmyWait::Producer;
-            }
-        }
+        let mut offers = initial.unwrap_or_else(|| self.army_sites(&order));
+        let mut trips = Trips::default();
+        let had_sites: Vec<_> = offers.iter().map(|sites| !sites.empty()).collect();
+        let mut no_way = self.reconsider_army(&mut order, &mut offers, &mut trips);
+        let mut stopped: Vec<_> = order.lines.iter().map(|line| line.left() == 0).collect();
         let homes = self.player_economy(player).map_or(0, |p| {
             p.population_cap.saturating_sub(p.population_used) as usize
         });
@@ -300,27 +277,22 @@ impl GameWorld {
                 order.waits = ArmyWait::Houses;
                 break;
             }
-            let free = |id: &EntityId| {
-                *room.get(id).unwrap_or(&DEPTH) > 0
-                    && self.economy.buildings.get(id).is_some_and(|b| {
-                        b.production_queue.len() < VILLAGE_RULES.production_queue_limit
-                    })
-            };
-            let Some(building) = producers[at].iter().copied().find(free) else {
+            let Some((_, building)) = offers[at].first(self, &order, &mut trips) else {
                 stopped[at] = true;
+                no_way |= had_sites[at];
+                order.waits = ArmyWait::Producer;
                 continue;
             };
+            // If even waiting for a slot wins, don't spill to a slower site.
+            if self.army_queue_full(building) {
+                stopped[at] = true;
+                continue;
+            }
             let Some(kind) = UnitKind::from_code(order.lines[at].kind) else {
                 break;
             };
-            match self.issue_train(player, building, kind) {
+            match self.enqueue_army(&mut order, &mut offers, at, building) {
                 Ok(()) => {
-                    let queued = self.economy.buildings.get(&building);
-                    if let Some(entry) = queued.and_then(|b| b.production_queue.back()) {
-                        order.entries.insert((building, entry.id), at as u8);
-                    }
-                    *room.entry(building).or_insert(DEPTH) -= 1;
-                    order.lines[at].queued += 1;
                     stopped[at] = order.lines[at].left() == 0;
                 }
                 Err(EconomyError::InsufficientResources | EconomyError::InsufficientFood) => {
@@ -329,8 +301,9 @@ impl GameWorld {
                 }
                 // The next producer may still do: this one lacks something.
                 Err(_) => {
-                    producers[at].retain(|id| *id != building);
-                    if producers[at].is_empty() {
+                    offers[at].remove(building);
+                    if offers[at].empty() {
+                        stopped[at] = true;
                         order.waits = ArmyWait::Producer;
                         let line = &order.lines[at];
                         possible &= line.queued + line.trained > 0;
@@ -342,6 +315,11 @@ impl GameWorld {
         if order.waits == ArmyWait::Nothing && order.entries.len() > homes {
             order.waits = ArmyWait::Houses;
         }
+        if no_way {
+            order.waits = ArmyWait::NoRoute;
+        }
+        order.arrival_seconds = self.army_estimate(&order, &mut offers, &mut trips);
+        self.route_metrics.army_route_queries += trips.searches;
         let done = |line: &ArmyLine| line.trained >= line.wanted;
         if order.lines.iter().all(done) {
             self.economy.armies_by_player.remove(&(order.player, id));

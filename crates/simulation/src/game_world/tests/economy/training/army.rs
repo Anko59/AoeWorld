@@ -169,3 +169,158 @@ fn impossible_orders_are_refused_and_change_nothing() {
     assert!(world.issue_raise_army(PlayerId(9), place, &mix).is_err());
     assert!(world.army_orders(PLAYER).0.is_empty());
 }
+
+fn rich(world: &mut GameWorld, player: PlayerId, x: i32, y: i32) {
+    world
+        .place_town_center(player, TileCoord::new(x, y))
+        .unwrap();
+    let state = world.economy.players.get_mut(&player).unwrap();
+    state.age = Age::Feudal;
+    state.stockpile.food = 100_000;
+    state.stockpile.gold = 100_000;
+    state.population_cap = 100;
+}
+
+fn plain() -> GameWorld {
+    let mut world =
+        GameWorld::new(aoe_core::WorldConfig::new(1024, 1024, aoe_core::Seed(7)).unwrap()).unwrap();
+    rich(&mut world, PLAYER, 10, 10);
+    world
+}
+
+fn queued(world: &GameWorld, id: EntityId) -> usize {
+    world.building(id).unwrap().production_queue.len()
+}
+
+#[test]
+fn twelve_men_wait_nearby_instead_of_crossing_the_realm() {
+    let mut world = plain();
+    let near = [40, 60].map(|y| build(&mut world, BuildingKind::Barracks, 800, y));
+    let far = [40, 60].map(|y| build(&mut world, BuildingKind::Barracks, 20, y));
+    world
+        .issue_raise_army(PLAYER, at(810, 51), &ArmyMix(vec![(MILITIA, 12)]))
+        .unwrap();
+    assert_eq!(near.map(|id| queued(&world, id)), [6, 6]);
+    assert_eq!(far.map(|id| queued(&world, id)), [0, 0]);
+    assert_eq!(world.route_metrics.army_route_queries, 2);
+    let [first, last] = world.army_orders(PLAYER).0[0].arrival_seconds.unwrap();
+    assert!(first > 0 && last > first);
+}
+
+#[test]
+fn new_barracks_takes_waiters_without_changing_the_payment_or_the_head() {
+    let mut world = plain();
+    let old = build(&mut world, BuildingKind::Barracks, 20, 40);
+    world.issue_train(PLAYER, old, UnitKind::Militia).unwrap();
+    let head = world.building(old).unwrap().production_queue[0];
+    let stock = world.player_economy(PLAYER).unwrap().stockpile;
+    let id = world
+        .issue_raise_army(PLAYER, at(810, 51), &ArmyMix(vec![(MILITIA, 6)]))
+        .unwrap();
+    let paid = world.player_economy(PLAYER).unwrap().stockpile;
+    let new = build(&mut world, BuildingKind::Barracks, 800, 40);
+    advance(&mut world, 10);
+    assert_eq!((queued(&world, old), queued(&world, new)), (1, 6));
+    let current = world.building(old).unwrap().production_queue[0];
+    assert_eq!(head.id, current.id);
+    assert!(current.progress_ticks > 0);
+    assert_eq!(world.player_economy(PLAYER).unwrap().stockpile, paid);
+    world.issue_cancel_army(PLAYER, id).unwrap();
+    assert_eq!(world.player_economy(PLAYER).unwrap().stockpile, stock);
+}
+
+#[test]
+fn a_river_rules_out_the_closest_barracks_until_a_way_opens() {
+    let mut world = super::super::bridges::river_fixture::river_width(true, 30..34);
+    rich(&mut world, PLAYER, 10, 10);
+    let across = build(&mut world, BuildingKind::Barracks, 26, 20);
+    let stock = world.player_economy(PLAYER).unwrap().stockpile;
+    world
+        .issue_raise_army(PLAYER, at(36, 20), &ArmyMix(vec![(MILITIA, 2)]))
+        .unwrap();
+    assert_eq!(
+        world.army_orders(PLAYER).0[0].waits,
+        aoe_core::ArmyWait::NoRoute
+    );
+    assert_eq!(world.player_economy(PLAYER).unwrap().stockpile, stock);
+    let same = build(&mut world, BuildingKind::Barracks, 52, 20);
+    advance(&mut world, 10);
+    assert_eq!((queued(&world, across), queued(&world, same)), (0, 2));
+    assert_eq!(
+        world.army_orders(PLAYER).0[0].waits,
+        aoe_core::ArmyWait::Nothing
+    );
+}
+
+#[test]
+fn road_pace_can_beat_the_shorter_walk() {
+    let mut world = plain();
+    let road = build(&mut world, BuildingKind::Barracks, 10, 49);
+    let field = build(&mut world, BuildingKind::Barracks, 80, 49);
+    for x in 13..50 {
+        world.road_finished(TileCoord::new(x, 50));
+    }
+    world
+        .issue_raise_army(PLAYER, at(50, 50), &ArmyMix(vec![(MILITIA, 1)]))
+        .unwrap();
+    assert_eq!((queued(&world, road), queued(&world, field)), (1, 0));
+}
+
+#[test]
+fn a_hundred_realms_price_one_walk_each_for_a_thousand_men() {
+    let mut world = plain();
+    for seat in 0..100 {
+        let player = PlayerId(seat);
+        let y = 10 + i32::from(seat) * 10;
+        if seat > 0 {
+            rich(&mut world, player, 10, y)
+        }
+        for x in [20, 900] {
+            world
+                .insert_building(
+                    player,
+                    BuildingKind::Barracks,
+                    TileRect::from_xywh(x, y, 3, 3),
+                    true,
+                )
+                .unwrap();
+        }
+        world
+            .issue_raise_army(player, at(910, y), &ArmyMix(vec![(MILITIA, 10)]))
+            .unwrap();
+        assert_eq!(world.army_orders(player).0[0].lines[0].queued, 10);
+    }
+    assert_eq!(world.route_metrics.army_route_queries, 100);
+}
+
+#[test]
+fn a_full_near_queue_is_worth_waiting_for_but_a_shorter_queue_can_win() {
+    let mut world = plain();
+    let near = build(&mut world, BuildingKind::Barracks, 800, 50);
+    let far = build(&mut world, BuildingKind::Barracks, 20, 50);
+    for _ in 0..VILLAGE_RULES.production_queue_limit {
+        world.issue_train(PLAYER, near, UnitKind::Militia).unwrap();
+    }
+    world
+        .issue_raise_army(PLAYER, at(810, 51), &ArmyMix(vec![(MILITIA, 1)]))
+        .unwrap();
+    assert_eq!(queued(&world, far), 0);
+    assert_eq!(world.army_orders(PLAYER).0[0].lines[0].left(), 1);
+    let middle = build(&mut world, BuildingKind::Barracks, 760, 50);
+    advance(&mut world, 10);
+    assert_eq!(queued(&world, middle), 1);
+    assert_eq!(queued(&world, near), VILLAGE_RULES.production_queue_limit);
+}
+
+#[test]
+fn arrival_samples_include_the_wait_and_outlive_the_order() {
+    let mut world = plain();
+    let id = build(&mut world, BuildingKind::Barracks, 40, 50);
+    world
+        .issue_raise_army(PLAYER, at(60, 51), &ArmyMix(vec![(MILITIA, 1)]))
+        .unwrap();
+    let training = world.building(id).unwrap().production_queue[0].total_ticks;
+    finish(&mut world);
+    assert_eq!(world.route_metrics.army_arrivals, 1);
+    assert!(world.route_metrics.army_arrival_ticks > training);
+}

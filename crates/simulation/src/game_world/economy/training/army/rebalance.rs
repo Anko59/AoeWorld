@@ -1,0 +1,138 @@
+//! Only move a waiter if joining another queue beats its present position.
+//! Keep stable entry IDs on ties, including when a player has queued behind us.
+use super::*;
+
+impl GameWorld {
+    pub(super) fn reconsider_army(
+        &mut self,
+        order: &mut ArmyOrder,
+        offers: &mut [Offers],
+        trips: &mut Trips,
+    ) -> bool {
+        let mut no_way = false;
+        let mut waiting = Vec::new();
+        let mut last = None;
+        for &(id, _) in order.entries.keys() {
+            if last == Some(id) {
+                continue;
+            }
+            last = Some(id);
+            let Some(b) = self.building(id) else { continue };
+            let mut end = 0;
+            for (index, e) in b.production_queue.iter().enumerate() {
+                end += e.total_ticks.saturating_sub(e.progress_ticks);
+                if index == 0 || e.progress_ticks != 0 {
+                    continue;
+                }
+                let Some(&line) = order.entries.get(&(id, e.id)) else {
+                    continue;
+                };
+                let walk = offers[usize::from(line)].walk(self, order, trips, id);
+                let arrival = walk.map_or(u64::MAX, |walk| end + walk);
+                waiting.push((arrival, id, e.id, line, e.total_ticks));
+            }
+        }
+        waiting.sort_unstable();
+        for (arrival, id, entry, line, duration) in waiting.into_iter().rev() {
+            let at = usize::from(line);
+            let next = offers[at].first(self, order, trips);
+            if arrival != u64::MAX
+                && next.is_none_or(|(time, other)| {
+                    time >= arrival || id == other || self.army_queue_full(other)
+                })
+            {
+                continue;
+            }
+            // The order is detached during the refill. Cancellation refunds
+            // the stored payment without shrinking the number wanted.
+            if self
+                .issue_cancel_production(order.player, id, entry, false)
+                .is_err()
+            {
+                continue;
+            }
+            order.entries.remove(&(id, entry));
+            order.lines[at].queued -= 1;
+            for line in &mut *offers {
+                line.changed(id, duration, 0)
+            }
+            if let Some((_, other)) = next {
+                if !self.army_queue_full(other) {
+                    let _ = self.enqueue_army(order, offers, at, other);
+                }
+            } else {
+                no_way = true
+            }
+        }
+        no_way
+    }
+
+    pub(super) fn army_queue_full(&self, id: EntityId) -> bool {
+        self.economy
+            .buildings
+            .get(&id)
+            .is_none_or(|b| b.production_queue.len() >= VILLAGE_RULES.production_queue_limit)
+    }
+
+    pub(super) fn enqueue_army(
+        &mut self,
+        order: &mut ArmyOrder,
+        offers: &mut [Offers],
+        at: usize,
+        id: EntityId,
+    ) -> Result<(), EconomyError> {
+        let kind = UnitKind::from_code(order.lines[at].kind).ok_or(EconomyError::WrongUnitKind)?;
+        self.issue_train(order.player, id, kind)?;
+        let b = self
+            .economy
+            .buildings
+            .get(&id)
+            .ok_or(EconomyError::UnknownEntity)?;
+        let entry = b
+            .production_queue
+            .back()
+            .ok_or(EconomyError::UnknownEntity)?;
+        order.entries.insert((id, entry.id), at as u8);
+        order.lines[at].queued += 1;
+        for line in offers {
+            line.changed(id, 0, entry.total_ticks);
+        }
+        Ok(())
+    }
+
+    /// The next and last arrivals in the paid queues. An unplaced remainder
+    /// has no honest finish time, since payment and housing can stall it.
+    pub(super) fn army_estimate(
+        &self,
+        order: &ArmyOrder,
+        offers: &mut [Offers],
+        trips: &mut Trips,
+    ) -> Option<[u64; 2]> {
+        if order.entries.is_empty()
+            || order.lines.iter().any(|line| line.left() > 0)
+            || order.waits != ArmyWait::Nothing
+        {
+            return None;
+        }
+        let mut first = u64::MAX;
+        let mut last = 0;
+        let mut previous = None;
+        for &(id, _) in order.entries.keys() {
+            if previous == Some(id) {
+                continue;
+            }
+            previous = Some(id);
+            let b = self.building(id)?;
+            let mut end = 0;
+            for e in &b.production_queue {
+                end += e.total_ticks.saturating_sub(e.progress_ticks);
+                if let Some(&line) = order.entries.get(&(id, e.id)) {
+                    let arrival = end + offers[usize::from(line)].walk(self, order, trips, id)?;
+                    first = first.min(arrival);
+                    last = last.max(arrival);
+                }
+            }
+        }
+        Some([first, last].map(|ticks| ticks.div_ceil(self.config.tick_hz.into())))
+    }
+}

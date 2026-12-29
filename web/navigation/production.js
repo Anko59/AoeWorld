@@ -6,7 +6,7 @@ import { drawPlaces } from '/navigation/cockpit/places.js';
 
 // "Units here" raises an army: a number of men, the mix they are made of and
 // the place where they gather. Rust names the men of each kind, the price and
-// the food; the server trains them at the producers nearest to the place, goes
+// the food; the server trains them where they can arrive soonest, goes
 // on until the order is complete and reports every open order. The units come
 // from Rust under the headings it names: all that an owned building trains, of
 // every civilisation alike. What an upgrade replaced does not come.
@@ -14,7 +14,7 @@ export const reasons = ['', '', 'Feudal Age', '', 'Already queued', 'Food', 'Woo
 // What an order waits for by itself is no reason to refuse it.
 const trainable = new Set([1, 5, 6, 7, 8, 9]);
 const nameOf = code => names[unitKind(code)] ?? 'Units';
-const waits = ['', 'waits for food', 'waits for wood', 'waits for gold', 'waits for stone', 'waits for houses', 'no building can train the rest now'];
+const waits = ['', 'waits for food', 'waits for wood', 'waits for gold', 'waits for stone', 'waits for houses', 'no building can train the rest now', 'no route to the gathering place'];
 const resources = ['food', 'wood', 'gold', 'stone'];
 const KEEP = 'aoeworld.army';
 const MOST = 1_000_000;
@@ -208,6 +208,7 @@ export function initProduction(changed = () => {}) {
 
   const sum = (order, field) => order.lines.reduce((all, line) => all + line[field], 0);
   const say = order => [`${number(sum(order, 'queued'))} in training`, waits[order.waits],
+    order.first >= 0 ? `Queued arrivals · first in ~${number(order.first)}s · last in ~${number(order.last)}s` : '',
     order.generals ? `under ${order.generals === 1 ? 'a General' : `${order.generals} Generals`}` : ''].filter(Boolean).join(' · ');
   function drawOrders() {
     orderList.hidden = !open.length;
@@ -283,10 +284,10 @@ export function initProduction(changed = () => {}) {
     },
     orders(rows) {
       const before = open;
-      open = rows.map(([id, x, y, wait, generals, ...rest]) => {
+      open = rows.map(([id, x, y, wait, generals, first, last, ...rest]) => {
         const lines = [];
         for (let at = 0; at + 3 < rest.length; at += 4) lines.push({ kind: rest[at], wanted: rest[at + 1], trained: rest[at + 2], queued: rest[at + 3] });
-        return { id, x, y, waits: wait, generals, lines, ended: before.find(old => old.id === id)?.ended };
+        return { id, x, y, waits: wait, generals, first, last, lines, ended: before.find(old => old.id === id)?.ended };
       });
       for (const order of before) {
         if (open.some(({ id }) => id === order.id)) continue;

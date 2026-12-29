@@ -447,3 +447,38 @@ impl GameWorld {
         }
     }
 }
+
+impl GameWorld {
+    /// Ask the march planner for a faster road. The caller must still check
+    /// the walk to the first road tile and from the last one.
+    pub(super) fn army_road(
+        &self,
+        player: aoe_core::PlayerId,
+        from: TileCoord,
+        to: TileCoord,
+        walk: u64,
+    ) -> Option<aoe_map::RoadWay> {
+        if !roads::roads_near(&self.economy.roads, from, to, roads::DETOUR) {
+            return None;
+        }
+        let edges = self.route_edges(player);
+        roads::RoadSearch {
+            roads: &self.economy.roads,
+            from,
+            to,
+            clear: &|a, b| {
+                edges.as_ref().map_or_else(
+                    || {
+                        self.route_tile_admitted(player, a)
+                            && self.route_tile_admitted(player, b)
+                            && self.route_tile_admitted(player, TileCoord::new(a.x, b.y))
+                            && self.route_tile_admitted(player, TileCoord::new(b.x, a.y))
+                    },
+                    |step| step(a, (b.x - a.x, b.y - a.y)),
+                )
+            },
+        }
+        .way(walk)
+        .0
+    }
+}
