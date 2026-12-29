@@ -68,8 +68,10 @@ impl GameWorld {
             queued,
             attack_move,
         } = request;
+        // A held man is placed by the order itself, so it is planned then.
         if ids.iter().any(|id| {
-            self.economy.generals.armies.contains_key(id)
+            self.is_held(*id)
+                || self.economy.generals.armies.contains_key(id)
                 || (attack_move && self.general_controller(*id).is_some())
                 || self.unit(*id).is_some_and(|unit| {
                     matches!(unit.kind, UnitKind::Trebuchet | UnitKind::TrebuchetUnpacked)

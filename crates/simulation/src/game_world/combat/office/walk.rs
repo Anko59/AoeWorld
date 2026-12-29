@@ -111,6 +111,10 @@ impl GameWorld {
         }
     }
 
+    pub(in crate::game_world) fn is_held(&self, id: EntityId) -> bool {
+        self.combat.held.members.contains_key(&id)
+    }
+
     /// A held man's walk ends before his battle does: he loses his attack, is
     /// ordered away, dies, or the house he walks at falls. He is put where he
     /// has walked to, and walks anew from there.

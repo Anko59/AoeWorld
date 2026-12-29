@@ -296,3 +296,26 @@ fn a_man_ordered_to_shelter_from_a_held_fight_gets_inside() {
     assert!(sheltered(true));
     assert!(sheltered(false));
 }
+
+#[test]
+fn a_march_of_held_men_is_planned_when_it_is_applied() {
+    let mut world = field(false);
+    let champion = world
+        .spawn_kind(US, UnitKind::Champion, at(96, 100))
+        .unwrap();
+    let villager = world
+        .spawn_kind(THEM, UnitKind::Villager, at(106, 100))
+        .unwrap();
+    world.issue_attack(US, champion, villager).unwrap();
+    let march = [Some(crate::FormationMoveRequest {
+        player: US,
+        ids: &[champion],
+        form: aoe_core::Formation::Line,
+        destination: at(80, 100),
+        queued: false,
+        attack_move: false,
+    })];
+    assert!(world.prepare_formation_moves(&march)[0].is_some());
+    assert!(world.hold_clash(&[champion], &[villager]));
+    assert!(world.prepare_formation_moves(&march)[0].is_none());
+}
