@@ -1,6 +1,6 @@
 //! The build-site search: the nearest free footprint around a tile.
 use crate::catalog::Ground;
-use crate::{model::BuildingKind, world::World};
+use crate::{model::BuildingKind, world::Villagers, world::World};
 use aoe_core::{TileCoord, TileRect};
 use std::sync::Mutex;
 
@@ -8,7 +8,11 @@ use std::sync::Mutex;
 /// more constraints cannot turn up a site until the slot learns of a
 /// change to the ground or an obstacle. Never keep a caller's avoid list.
 #[derive(Debug, Default)]
-pub(crate) struct SiteSearch(Mutex<Option<Search>>);
+pub(crate) struct SiteSearch(Mutex<Option<(Search, Miss)>>);
+
+/// How the villagers stood when a miss was theirs; `None` when the ground
+/// alone leaves no site.
+type Miss = Option<Villagers>;
 
 #[derive(Debug, Clone, Copy)]
 struct Search {
@@ -29,25 +33,25 @@ impl SiteSearch {
         *self = Self::default();
     }
 
-    fn remember_miss(&self, query: Search) {
+    fn remember_miss(&self, query: Search, villagers: Miss) {
         if let Ok(mut last) = self.0.try_lock() {
-            *last = Some(query);
+            *last = Some((query, villagers));
         }
     }
 
-    fn rules_out(&self, query: Search) -> bool {
+    /// The remembered miss that covers `query`.
+    fn miss(&self, query: Search) -> Option<Miss> {
         // Queries of the same view can run concurrently. A busy cache
         // just means this reader will do its own search.
-        self.0.try_lock().is_ok_and(|last| {
-            last.is_some_and(|old| {
-                old.kind == query.kind
-                    && old.gap <= query.gap
-                    && old.origins.min.x <= query.origins.min.x
-                    && old.origins.min.y <= query.origins.min.y
-                    && old.origins.max.x >= query.origins.max.x
-                    && old.origins.max.y >= query.origins.max.y
-            })
-        })
+        let last = self.0.try_lock().ok()?;
+        let (old, villagers) = last.as_ref()?;
+        (old.kind == query.kind
+            && old.gap <= query.gap
+            && old.origins.min.x <= query.origins.min.x
+            && old.origins.min.y <= query.origins.min.y
+            && old.origins.max.x >= query.origins.max.x
+            && old.origins.max.y >= query.origins.max.y)
+            .then(|| villagers.clone())
     }
 }
 
@@ -92,8 +96,20 @@ impl World {
             return None;
         }
         let query = Search { kind, origins, gap };
-        if self.site_search.rules_out(query) {
-            return None;
+        // Read the villagers only once some place passes the cheaper tests.
+        let mut builders = None;
+        match self.site_search.miss(query) {
+            Some(None) => return None,
+            Some(Some(before)) => {
+                let now = builders.get_or_insert_with(|| self.builders());
+                if now
+                    .as_ref()
+                    .is_some_and(|now| self.reach_no_more(&before, &now.villagers))
+                {
+                    return None;
+                }
+            }
+            None => {}
         }
         // Obstacles in the gap still count, including those outside the fog bounds.
         let pad = gap.max(0);
@@ -115,8 +131,7 @@ impl World {
         // Keep the square ring order. Skip whole rings and rows that
         // cannot contain an explored footprint.
         let mut chunks = SiteChunks::new(self, area);
-        // Read the villagers only once some place passes the cheaper tests.
-        let mut builders = None;
+        let mut unreached = false;
         let (left, right) = (origins.min.x - near.x, origins.max.x - 1 - near.x);
         let (top, bottom) = (origins.min.y - near.y, origins.max.y - 1 - near.y);
         let first = 0.max(left).max(-right).max(top).max(-bottom);
@@ -140,15 +155,18 @@ impl World {
                         if reached {
                             return Some(origin);
                         }
-                        // Villagers move: such a miss must not be remembered.
-                        excluded = true;
+                        unreached = true;
                     }
                     dx += if full { 1 } else { 2 * radius };
                 }
             }
         }
         if !excluded {
-            self.site_search.remember_miss(query);
+            let villagers = builders
+                .flatten()
+                .filter(|_| unreached)
+                .map(|builders| builders.villagers);
+            self.site_search.remember_miss(query, villagers);
         }
         None
     }

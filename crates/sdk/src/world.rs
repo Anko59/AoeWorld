@@ -17,6 +17,7 @@ use std::{
 mod bridges;
 pub(crate) mod buildings;
 mod land;
+pub(crate) use land::Villagers;
 mod units;
 
 /// Bound on remembered dying units (an event dedup set, not game state).

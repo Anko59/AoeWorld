@@ -334,3 +334,27 @@ fn tournament_walled_in_worker_cannot_reach_a_site() {
         None
     );
 }
+
+#[test]
+fn a_miss_for_want_of_a_villager_is_retried_once_one_stands_outside() {
+    let mut world = flat_with_trees(&[]);
+    let (yard, to) = (TileCoord::new(80, 80), TileCoord::new(90, 80));
+    let mut worker = unit(2, ME, UnitKind::Villager);
+    worker.position = WorldPosition::from_tile_center(yard).unwrap();
+    tick(&mut world, 1, |d| d.units.push(worker));
+    for (id, (x, y)) in [(79, 80), (81, 80), (80, 79), (80, 81)]
+        .into_iter()
+        .enumerate()
+    {
+        let mut wall = building(100 + id as u32, ME, ConstructionState::Complete);
+        wall.kind = BuildingKind::PalisadeWall;
+        wall.footprint = TileRect::from_xywh(x, y, 1, 1);
+        tick(&mut world, 2 + id as u64, |d| d.buildings.push(wall));
+    }
+    let site = |world: &crate::World| world.find_build_site(BuildingKind::House, to, 0, 0, &[]);
+    assert_eq!(site(&world), None);
+    let mut outside = unit(3, ME, UnitKind::Villager);
+    outside.position = WorldPosition::from_tile_center(TileCoord::new(70, 80)).unwrap();
+    tick(&mut world, 6, |d| d.units.push(outside));
+    assert_eq!(site(&world), Some(to));
+}

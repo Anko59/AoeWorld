@@ -11,6 +11,7 @@ use std::{
 
 mod ground;
 mod pockets;
+pub(crate) use pockets::Villagers;
 #[cfg(test)]
 mod tests;
 use ground::KnownLand;

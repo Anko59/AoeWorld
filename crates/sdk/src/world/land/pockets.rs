@@ -206,13 +206,20 @@ impl<'a> Footing<'a> {
     }
 }
 
+/// What the villagers of a slot can walk to, small enough to keep: one tile of
+/// each part of the open land and the first tile of each closed ground.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Villagers {
+    open: Vec<TileCoord>,
+    closed: BTreeSet<(i32, i32)>,
+}
+
 /// Where this slot's villagers can walk to, for judging building places.
 pub(crate) struct Builders<'a> {
     footing: Footing<'a>,
-    /// The closed grounds that hold a villager.
-    closed: BTreeSet<usize>,
-    /// One villager for each part of the open land.
-    open: Vec<TileCoord>,
+    pub(crate) villagers: Villagers,
+    /// Each tile beside a site is judged once: neighbouring sites share them.
+    tiles: ByTile<bool>,
 }
 
 impl Builders<'_> {
@@ -220,20 +227,29 @@ impl Builders<'_> {
     pub(crate) fn reach(&mut self, rect: TileRect) -> bool {
         let across = (rect.min.x..rect.max.x).flat_map(|x| [(x, rect.min.y - 1), (x, rect.max.y)]);
         let along = (rect.min.y..rect.max.y).flat_map(|y| [(rect.min.x - 1, y), (rect.max.x, y)]);
+        across
+            .chain(along)
+            .any(|(x, y)| self.walkable(TileCoord::new(x, y)))
+    }
+
+    fn walkable(&mut self, tile: TileCoord) -> bool {
+        if let Some(&known) = self.tiles.get(&tile) {
+            return known;
+        }
         let world = self.footing.world;
-        across.chain(along).any(|(x, y)| {
-            let tile = TileCoord::new(x, y);
-            if !world.land_known(tile) || self.footing.standing(tile).is_some() {
-                return false;
-            }
+        let walkable = world.land_known(tile) && self.footing.standing(tile).is_none() && {
             let ground = self.footing.ground(tile);
-            if self.footing.grounds[ground].is_some() {
-                return self.closed.contains(&ground);
+            match &self.footing.grounds[ground] {
+                Some(tiles) => self.villagers.closed.contains(&(tiles[0].y, tiles[0].x)),
+                None => self
+                    .villagers
+                    .open
+                    .iter()
+                    .any(|&from| world.land_reachable(from, tile)),
             }
-            self.open
-                .iter()
-                .any(|&from| world.land_reachable(from, tile))
-        })
+        };
+        self.tiles.insert(tile, walkable);
+        walkable
     }
 }
 
@@ -248,27 +264,40 @@ impl World {
     /// is nothing to judge a building place by.
     pub(crate) fn builders(&self) -> Option<Builders<'_>> {
         let mut footing = Footing::new(self);
-        let (mut closed, mut open) = (BTreeSet::new(), Vec::<TileCoord>::new());
-        for unit in self.units.values() {
-            if Some(unit.player) != self.me || unit.kind != UnitKind::Villager {
-                continue;
-            }
-            let tile = unit.position.tile_floor();
+        let mut villagers = Villagers::default();
+        for unit in self.own_units(Some(UnitKind::Villager)) {
+            let tile = unit.tile();
             if !self.land_known(tile) || footing.standing(tile).is_some() {
                 continue;
             }
             let ground = footing.ground(tile);
-            if footing.grounds[ground].is_some() {
-                closed.insert(ground);
-            } else if !open.iter().any(|&from| self.land_reachable(from, tile)) {
-                open.push(tile);
+            if let Some(tiles) = &footing.grounds[ground] {
+                villagers.closed.insert((tiles[0].y, tiles[0].x));
+            } else if !villagers
+                .open
+                .iter()
+                .any(|&from| self.land_reachable(from, tile))
+            {
+                villagers.open.push(tile);
             }
         }
-        (!closed.is_empty() || !open.is_empty()).then_some(Builders {
+        (!villagers.open.is_empty() || !villagers.closed.is_empty()).then(|| Builders {
             footing,
-            closed,
-            open,
+            villagers,
+            tiles: ByTile::default(),
         })
+    }
+
+    /// Whether villagers standing as `now` reach nothing that they did not
+    /// reach standing as `before`.
+    pub(crate) fn reach_no_more(&self, before: &Villagers, now: &Villagers) -> bool {
+        now.closed.is_subset(&before.closed)
+            && now.open.iter().all(|&to| {
+                before
+                    .open
+                    .iter()
+                    .any(|&from| self.land_reachable(from, to))
+            })
     }
 
     /// The closed grounds among those the tiles of `stand` lie on: all the

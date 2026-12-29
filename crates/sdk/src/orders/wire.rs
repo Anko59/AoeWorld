@@ -35,9 +35,9 @@ impl Order {
             return None;
         }
         Some(match self.clone() {
-            // A longer list cannot be decoded, and the server drops the seat.
+            // Such a list cannot be decoded, and the server drops the seat.
             Order::TrainBatch { buildings, .. }
-                if buildings.len() > aoe_protocol::MAX_TRAIN_BATCH =>
+                if !(1..=aoe_protocol::MAX_TRAIN_BATCH).contains(&buildings.len()) =>
             {
                 return None;
             }
