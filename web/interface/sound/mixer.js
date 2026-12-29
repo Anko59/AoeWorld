@@ -7,7 +7,7 @@ const CACHE_BYTES = 16 * 1024 * 1024; // decoded: four bytes a sample
 const DECODED_SECONDS = 8; // a longer clip plays while it loads
 const voices = new Set(), cache = new Map(), pending = new Map();
 const buses = {}, last = new Map(), variant = new Map();
-let listName, list, context, epoch = 0, latestReply = 0, bytes = 0;
+let listName, list, asking, context, epoch = 0, latestReply = 0, bytes = 0;
 
 /** `name` is the pack's sound list; nothing of it loads before the first click. */
 export function installSounds(name) {
@@ -43,6 +43,7 @@ export function installSounds(name) {
     if (!event.isTrusted || document.hidden) return;
     try {
       if (!context) unlock();
+      if (!list && !asking) askList();
       if (context.state !== 'running') context.resume().catch(() => {});
       const button = event.target.closest?.('button');
       if (button) cue('Interface', buttonCues(button), 90);
@@ -67,9 +68,14 @@ function unlock() {
     gain.gain.value = level / 100;
     gain.connect(key === 'Master' ? context.destination : buses.Master);
   }
+}
+
+// A failed answer is asked for again at the next click.
+function askList() {
+  asking = true;
   fetch('/asset-pack/' + listName).then(response => response.ok ? response.json() : null)
     .then(data => { if (data?.clips && data.sets && data.cues && data.units) list = data; })
-    .catch(() => {});
+    .catch(() => {}).finally(() => { asking = false; });
 }
 
 /** The clips of the first key the pack answers. A key is a name or [DE unit, field];

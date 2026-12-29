@@ -259,7 +259,11 @@ impl<R: Read + Seek> Builder<'_, R> {
                     self.out.skipped.push(format!("recording {id}: {error}"));
                     None
                 }
-                None => None,
+                None => {
+                    let line = format!("recording {id} is in no package");
+                    self.out.skipped.push(line);
+                    None
+                }
             };
             self.files.insert(id, file);
         }

@@ -170,8 +170,10 @@ fn units_get_their_sounds_and_an_odd_recording_costs_only_itself() {
         action(104, 4, 500),
         sound(500, 4, 0, -6.0),
         event(105, 106),
-        action(106, 4, 501),
-        sound(501, 5, 0, 0.0),
+        action(106, 4, 510),
+        random(510, 0, &[501, 502]),
+        sound(501, 5, 510, 0.0),
+        sound(502, 99, 510, 0.0), // in no package
     ]);
     let mut effect = sound(600, 4, 0, 0.0);
     effect.1[23] = 1;
@@ -207,6 +209,6 @@ fn units_get_their_sounds_and_an_odd_recording_costs_only_itself() {
     let (file, gain, seconds) = &list.clips[clips[0]];
     assert!(pack.path().join(file).is_file());
     assert_eq!((*gain, *seconds), (0.501, 1.0));
-    assert_eq!(list.skipped.len(), 2, "{:?}", list.skipped);
+    assert_eq!(list.skipped.len(), 3, "{:?}", list.skipped);
     assert!(build(&mut library, &graph, &dat, &voices[..1], pack.path()).is_err());
 }
