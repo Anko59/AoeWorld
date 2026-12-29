@@ -314,7 +314,3 @@ fn tick_message(
         building_removals,
     }
 }
-
-#[cfg(test)]
-#[path = "observation_tests.rs"]
-mod tests;

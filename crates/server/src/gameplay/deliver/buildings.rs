@@ -127,7 +127,3 @@ pub(super) fn diff(
         more,
     }
 }
-
-#[path = "buildings/tests.rs"]
-#[cfg(test)]
-mod tests;

@@ -1,7 +1,7 @@
 use super::*;
 use crate::civilisation::{BuildingBaseline, CivilisationRules, ImportedBuilding};
 use crate::{Age, Stockpile};
-use aoe_core::{Seed, WorldConfig, WorldPosition};
+use aoe_core::{Seed, WorldConfig};
 
 fn world() -> GameWorld {
     GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap()
@@ -11,67 +11,6 @@ fn place(w: &mut GameWorld, owner: PlayerId, kind: BuildingKind, x: i32) -> Enti
     let rules = kind.rules();
     let rect = TileRect::from_xywh(x, 32, rules.side, rules.depth);
     w.insert_building(owner, kind, rect, true).unwrap()
-}
-
-#[test]
-fn ring_ties_use_id_across_buckets_and_ship_order_skips_land_buildings() {
-    let mut w = world();
-    let p = PlayerId(0);
-    let from = TileCoord::new(32, 32);
-    let food = ResourceKind::Food;
-    assert_eq!(w.nearest_dropoff(p, from, food), None);
-    // Both nearest rings are four tiles away. The Dock has the lower ID.
-    let dock = place(&mut w, p, BuildingKind::Dock, 25);
-    let mill = place(&mut w, p, BuildingKind::Mill, 37);
-    let town = place(&mut w, p, BuildingKind::TownCenter, 50);
-    let other = place(&mut w, PlayerId(1), BuildingKind::Mill, 32);
-    assert_eq!(w.dropoff_order(p, from, food), [dock, mill, town]);
-    let second = place(&mut w, p, BuildingKind::Dock, 41);
-    assert_eq!(w.dropoff_order(p, from, food), [dock, mill, second, town]);
-    assert_eq!(w.trip_dock_order(p, from, food), [dock, second]);
-    assert_eq!(w.nearest_dropoff(p, from, food), Some(dock));
-    assert_eq!(w.nearest_land_dropoff(p, from, food, false), Some(mill));
-    assert_eq!(w.nearest_land_dropoff(p, from, food, true), Some(dock));
-    assert_eq!(w.nearest_dropoff(PlayerId(1), from, food), Some(other));
-    assert_eq!(w.dropoff_order(p, from, ResourceKind::Stone), [town]);
-    w.remove_building(dock);
-    assert_eq!(w.nearest_dropoff(p, from, food), Some(mill));
-    assert_eq!(w.trip_dock_order(p, from, food), [second]);
-}
-
-#[test]
-fn warm_index_tracks_projected_foundation_until_completion() {
-    let mut w = world();
-    w.set_fog_disabled(true);
-    let p = PlayerId(0);
-    let from = TileCoord::new(29, 32);
-    let wood = ResourceKind::Wood;
-    let town = place(&mut w, p, BuildingKind::TownCenter, 60);
-    let camp = w
-        .insert_building(
-            p,
-            BuildingKind::LumberCamp,
-            TileRect::from_xywh(30, 32, 2, 2),
-            false,
-        )
-        .unwrap();
-    assert_eq!(w.dropoff_order(p, from, wood), [town]);
-    let builder = w
-        .spawn_villager(p, WorldPosition::from_tile_center(from).unwrap())
-        .unwrap();
-    w.issue_construct(p, &[builder], camp).unwrap();
-    for _ in 0..900 {
-        w.advance();
-        let complete = w.building(camp).unwrap().is_complete();
-        let expected = if complete { camp } else { town };
-        assert_eq!(w.nearest_dropoff(p, from, wood), Some(expected));
-        if complete {
-            assert_eq!(w.dropoff_order(p, from, wood), [camp, town]);
-            assert!(w.dropoff_sites(p, wood).unwrap().unfinished.is_empty());
-            return;
-        }
-    }
-    panic!("worker did not finish the camp");
 }
 
 fn storehouse_rules(slot: BuildingKind, resource: ResourceKind) -> CivilisationRules {

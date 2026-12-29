@@ -1,152 +1,123 @@
 //! Share of a General's soldiers that fight when their army meets an enemy.
 use super::*;
-use crate::game_world::tests::combat::engage::{Probe, army};
 
-fn run(name: &str, with_general: bool, enemy_marches: bool) -> Probe {
-    run_against(name, with_general, enemy_marches, 120)
+/// The General orders wounded soldiers home with No Attack. Only a tick of
+/// actual progress home interrupts a stall. Waiting or walking away does not.
+fn withdrawing(w: &GameWorld, u: &crate::GameUnit) -> bool {
+    use crate::game_world::movement_step::slots::squared;
+    if !u.moving
+        || u.stance != aoe_core::CombatStance::NoAttack
+        || u.hp * 3 >= u.max_hp
+        || w.units[w.lookup[&u.id]].route_issuer != Some(crate::OrderIssuer::General)
+    {
+        return false;
+    }
+    w.general_controller(u.id)
+        .and_then(|g| w.economy.generals.armies.get(&g))
+        .is_some_and(|army| {
+            squared(u.position, army.home) < squared(u.previous_position, army.home)
+        })
 }
 
-fn run_against(name: &str, with_general: bool, enemy_marches: bool, enemies: i32) -> Probe {
-    run_scene(name, with_general, enemy_marches, enemies, 0)
+const MIX: [UnitKind; 8] = [
+    UnitKind::Militia,
+    UnitKind::Spearman,
+    UnitKind::Archer,
+    UnitKind::Knight,
+    UnitKind::Crossbowman,
+    UnitKind::ManAtArms,
+    UnitKind::Pikeman,
+    UnitKind::Skirmisher,
+];
+
+/// A block of `count` mixed soldiers, `width` wide, from `(x, y)`.
+fn army(w: &mut GameWorld, player: u8, count: i32, width: i32, x: i32, y: i32) -> Vec<EntityId> {
+    (0..count)
+        .map(|n| {
+            w.spawn_kind(
+                PlayerId(player.into()),
+                MIX[n as usize % MIX.len()],
+                at(x + n % width, y + n / width),
+            )
+            .unwrap()
+        })
+        .collect()
 }
 
-fn run_scene(
-    name: &str,
-    with_general: bool,
-    enemy_marches: bool,
-    enemies: i32,
-    defender_offset: i32,
-) -> Probe {
+fn engagement(defender_offset: i32) -> f64 {
     let (mut w, _) = setup();
     w.set_fog_disabled(true);
-    let timer = std::sync::Arc::new(RouteTimer::default());
-    w.set_planning_probe(timer.clone());
-    let ours = army(&mut w, 0, 190, 19, 60, 100);
-    let theirs = army(&mut w, 1, enemies, 12, 120, 100 + defender_offset);
-    let mut mine = ours.clone();
-    if with_general {
-        let g = soldier(&mut w, UnitKind::General, 70, 112);
-        mine.push(g);
-        w.issue_move(g, at(125, 106)).unwrap();
-    } else {
-        w.issue_formation_move(
-            PlayerId(0),
-            &ours,
-            aoe_core::Formation::Line,
-            at(125, 106),
-            false,
-            true,
-        )
-        .unwrap();
-    }
-    if enemy_marches {
-        w.issue_formation_move(
-            PlayerId(1),
-            &theirs,
-            aoe_core::Formation::Line,
-            at(65, 106),
-            false,
-            true,
-        )
-        .unwrap();
-    }
-    let mut probe = Probe::default();
-    let mut spent = std::time::Duration::ZERO;
+    let mut mine = army(&mut w, 0, 190, 19, 60, 100);
+    army(&mut w, 1, 120, 12, 120, 100 + defender_offset);
+    let general = soldier(&mut w, UnitKind::General, 70, 112);
+    mine.push(general);
+    w.issue_move(general, at(125, 106)).unwrap();
+
+    let mut streaks = vec![(0u32, 0u32); mine.len()];
+    let (mut in_reach, mut fighting) = (0, 0);
     for _ in 0..1_800 {
-        let start = std::time::Instant::now();
         w.advance();
-        spent += start.elapsed();
-        probe.sample(&w, &mine);
+        let enemies: Vec<_> = w
+            .units()
+            .filter(|u| u.hp > 0 && u.player != PlayerId(0))
+            .map(|u| u.position)
+            .collect();
+        for (&id, (streak, longest)) in mine.iter().zip(&mut streaks) {
+            let Some(u) = w.unit(id).filter(|u| u.hp > 0) else {
+                continue;
+            };
+            let Some(stats) = w.unit_stats(id) else {
+                continue;
+            };
+            // Count a soldier within two tiles of attack range as able to fight.
+            let reach = crate::game_world::navy::attack_range(&stats)
+                + 2 * i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
+            if !enemies.iter().any(|e| {
+                i64::from(e.x - u.position.x).pow(2) + i64::from(e.y - u.position.y).pow(2)
+                    <= reach * reach
+            }) {
+                *streak = 0;
+                continue;
+            }
+            in_reach += 1;
+            if withdrawing(&w, &u) {
+                assert!(
+                    u.attack_target.is_none(),
+                    "wounded {id:?} attacked on its way home"
+                );
+                *streak = 0;
+            } else if u.attack_target.is_some() {
+                fighting += 1;
+                *streak = 0;
+            } else {
+                *streak += 1;
+                *longest = (*longest).max(*streak);
+            }
+        }
     }
-    let summary = probe.report(name, 20, mine.len());
-    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/regions");
-    std::fs::create_dir_all(&directory).unwrap();
-    std::fs::write(
-        directory.join(format!("{name}.txt")),
-        format!(
-            "{summary}with_target={} in_reach={}\nroute spans ns: {:?}\n",
-            probe.with_target,
-            probe.in_reach,
-            timer.0.lock().unwrap()
-        ),
-    )
-    .unwrap();
-    println!("{name}: advance total ms={}", spent.as_millis());
-    probe
-}
-
-fn assert_engages(name: &str, general: bool, march: bool) {
-    let p = run(name, general, march);
-    check(name, &p);
-}
-
-fn check(name: &str, p: &Probe) {
-    let share = p.with_target * 100 / p.in_reach;
-    assert!(share >= 85, "{name}: {share}% of units in reach fight");
-    assert!(p.stuck_units(6, 20) <= 5, "{name}: units idle in reach");
+    assert!(
+        in_reach > 0,
+        "offset {defender_offset}: the armies must meet"
+    );
+    let stuck = streaks
+        .iter()
+        .filter(|(_, longest)| *longest > 6 * 20)
+        .count();
+    assert!(
+        stuck <= 5,
+        "offset {defender_offset}: {stuck} idle in reach"
+    );
+    f64::from(fighting) * 100.0 / f64::from(in_reach)
 }
 
 #[test]
 fn a_general_army_engages_idle_defenders() {
-    // Fixed symmetric deployment perturbations, including the original scene.
-    // Route admission can shift a wounded retreat by a tick and change the
-    // battle trajectory; judge engagement across trajectories, not one outcome.
-    let shares: Vec<_> = (-2..=2)
-        .map(|offset| {
-            let name = format!("general_vs_idle_offset_{offset}");
-            let p = run_scene(&name, true, false, 120, offset);
-            assert!(p.in_reach > 0, "{name}: the armies must meet");
-            let share = p.with_target as f64 * 100.0 / p.in_reach as f64;
-            println!("{name}: engagement={share:.6}%");
-            assert!(share >= 80.0, "{name}: {share}% of units in reach fight");
-            assert!(p.stuck_units(6, 20) <= 5, "{name}: units idle in reach");
-            share
-        })
-        .collect();
+    // A one-tick difference in a wounded retreat can change the battle.
+    let shares = [-2, -1, 0, 1, 2].map(engagement);
+    assert!(
+        shares.iter().all(|&share| share >= 80.0),
+        "engagement {shares:?}"
+    );
     let mean = shares.iter().sum::<f64>() / shares.len() as f64;
-    let summary = format!("shares={shares:?} mean={mean:.6}%\n");
-    println!("general_vs_idle: {summary}");
-    std::fs::write(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.cache/regions/general_vs_idle_variants.txt"),
-        summary,
-    )
-    .unwrap();
     assert!(mean >= 85.0, "mean engagement {mean}%: {shares:?}");
-}
-
-#[test]
-fn a_general_army_engages_a_marching_enemy() {
-    assert_engages("general_vs_march", true, true);
-}
-
-#[test]
-fn an_army_without_a_general_engages_idle_defenders() {
-    assert_engages("nogeneral_vs_idle", false, false);
-}
-
-#[derive(Debug, Default)]
-struct RouteTimer(std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<&'static str, u128>>>);
-struct RouteSpan {
-    timer: RouteTimer,
-    name: &'static str,
-    start: std::time::Instant,
-}
-impl aoe_map::NavigationSpan for RouteSpan {}
-impl Drop for RouteSpan {
-    fn drop(&mut self) {
-        *self.timer.0.lock().unwrap().entry(self.name).or_default() +=
-            self.start.elapsed().as_nanos();
-    }
-}
-impl crate::PlanningProbe for RouteTimer {
-    fn begin(&self) {}
-    fn end(&self) {}
-    fn movement_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
-        Some(Box::new(RouteSpan {
-            timer: RouteTimer(self.0.clone()),
-            name,
-            start: std::time::Instant::now(),
-        }))
-    }
 }

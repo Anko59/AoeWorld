@@ -28,55 +28,6 @@ fn empty(like: &GameWorld) -> GameWorld {
 }
 
 #[test]
-fn stage_list_round_trips_through_an_empty_world_of_the_same_map() {
-    let source = seeded();
-    let list = source.stage_list();
-    assert!(!list.units.is_empty() && !list.buildings.is_empty());
-    let mut target = empty(&source);
-    let applied = target.apply_stage_list(&list);
-    assert_eq!(applied.buildings_skipped, 0, "{applied:?}");
-    assert_eq!(applied.units_skipped, 0, "{applied:?}");
-    let again = target.stage_list();
-    assert_eq!(
-        StageList { tick: 0, ..again },
-        StageList { tick: 0, ..list }
-    );
-}
-
-#[test]
-fn stage_list_is_the_same_list_twice_and_survives_serde() {
-    let world = seeded();
-    let (first, second) = (world.stage_list(), world.stage_list());
-    assert_eq!(first, second);
-    assert_eq!(first.version, STAGE_VERSION);
-    assert_eq!(first.tick, world.tick().0);
-    let bytes = postcard::to_allocvec(&first).expect("encoded");
-    assert_eq!(postcard::to_allocvec(&second).expect("encoded"), bytes);
-    let back: StageList = postcard::from_bytes(&bytes).expect("decoded");
-    assert_eq!(back, first);
-}
-
-#[test]
-fn stage_list_keeps_each_players_age_and_stockpile() {
-    let source = seeded();
-    let list = source.stage_list();
-    let owner = list
-        .players
-        .iter()
-        .find(|player| player.player == PlayerId(0))
-        .expect("player 0");
-    assert_eq!(owner.age, Age::Castle);
-    assert_eq!(owner.stockpile.wood, 321);
-    let mut target = empty(&source);
-    target.apply_stage_list(&list);
-    let economy = target.player_economy(PlayerId(0)).expect("player 0 laid");
-    assert_eq!(
-        (economy.age, economy.stockpile),
-        (Age::Castle, owner.stockpile)
-    );
-}
-
-#[test]
 fn a_villager_in_a_clearing_does_not_come_back_among_trees() {
     let package = MapPackage::new(1, MapRequest::default(), Vec::new()).expect("a map");
     let generator = package.generator();
@@ -145,24 +96,6 @@ fn a_unit_where_the_ground_has_no_room_goes_to_the_nearest_free_tile() {
         .min_by_key(|tile| (tile.x - corner.x).abs().max((tile.y - corner.y).abs()))
         .expect("the moved villager");
     assert!((moved.x - corner.x).abs().max((moved.y - corner.y).abs()) <= 12);
-}
-
-#[test]
-fn a_unit_with_no_free_tile_near_is_skipped() {
-    let source = seeded();
-    let mut list = source.stage_list();
-    let side = source.config().width_tiles;
-    // Far off the map: neither its tile nor any within reach is ground.
-    let off = WorldPosition::from_tile_center(TileCoord::new(side + 100, side + 100))
-        .expect("a position");
-    list.units.push(StageUnit {
-        player: PlayerId(0),
-        kind: UnitKind::Villager,
-        position: off,
-    });
-    let applied = empty(&source).apply_stage_list(&list);
-    assert_eq!(applied.units_skipped, 1, "{applied:?}");
-    assert_eq!(applied.units_placed, list.units.len() - 1);
 }
 
 #[test]

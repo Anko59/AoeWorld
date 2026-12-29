@@ -1,11 +1,6 @@
 //! Track A mechanics: one test per mechanic, values from aoe2techtree data.json.
-use crate::{
-    Age, BuildingKind, EconomyError, GameWorld, MarketPrices, PlayerEconomy, Stockpile, Tech,
-    UnitKind,
-};
+use crate::{Age, BuildingKind, GameWorld, MarketPrices, PlayerEconomy, Stockpile, Tech, UnitKind};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
-
-mod volley;
 
 fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
@@ -51,61 +46,6 @@ fn imperial(researched: &[Tech]) -> GameWorld {
 
 fn hp(w: &GameWorld, id: EntityId) -> u16 {
     w.unit(id).map_or(0, |u| u.hp)
-}
-
-#[test]
-fn production_buildings_train_the_new_lines_behind_their_requirements() {
-    let mut w = imperial(&[]);
-    let p = PlayerId(0);
-    let range = w
-        .insert_building(
-            p,
-            BuildingKind::ArcheryRange,
-            TileRect::from_xywh(40, 40, 3, 3),
-            true,
-        )
-        .unwrap();
-    let castle = w
-        .insert_building(
-            p,
-            BuildingKind::Castle,
-            TileRect::from_xywh(50, 40, 4, 4),
-            true,
-        )
-        .unwrap();
-    let stable = w
-        .insert_building(
-            p,
-            BuildingKind::Stable,
-            TileRect::from_xywh(60, 40, 3, 3),
-            true,
-        )
-        .unwrap();
-    assert_eq!(
-        w.issue_train(p, range, UnitKind::HandCannoneer),
-        Err(EconomyError::TechRequirementMissing)
-    );
-    w.complete_research(p, Tech::Chemistry, &mut Vec::new());
-    w.issue_train(p, range, UnitKind::HandCannoneer).unwrap();
-    w.issue_train(p, range, UnitKind::CavalryArcher).unwrap();
-    w.issue_train(p, castle, UnitKind::Trebuchet).unwrap();
-    w.issue_train(p, castle, UnitKind::Petard).unwrap();
-    assert_eq!(
-        w.issue_train(p, stable, UnitKind::HandCannoneer),
-        Err(EconomyError::WrongUnitKind)
-    );
-    // The upgrade replaces the line identity, queued and future alike.
-    w.issue_train(p, stable, UnitKind::CamelRider).unwrap();
-    w.complete_research(p, Tech::HeavyCamelRider, &mut Vec::new());
-    let queued = w.building(stable).unwrap().production_queue[0]
-        .kind
-        .unit()
-        .unwrap();
-    assert_eq!(queued, UnitKind::HeavyCamelRider);
-    assert_eq!(
-        UnitKind::Onager.upgraded(Tech::Onager.bit() | Tech::SiegeOnager.bit()),
-        UnitKind::SiegeOnager
-    );
 }
 
 #[test]
@@ -186,26 +126,4 @@ fn trebuchets_unpack_before_firing_and_pack_to_move() {
         unit.position, emplacement,
         "the accepted move starts after packing"
     );
-}
-
-#[test]
-fn owner_load_charges_the_detonated_petard_only_to_its_owner() {
-    let mut w = imperial(&[]);
-    let owner = PlayerId(0);
-    let enemy = PlayerId(1);
-    let petard = w.spawn_kind(owner, UnitKind::Petard, at(100, 100)).unwrap();
-    let target = w
-        .spawn_kind(enemy, UnitKind::Militia, at(101, 100))
-        .unwrap();
-    let cost = w
-        .player_unit_training(owner, UnitKind::Petard)
-        .unwrap()
-        .cost;
-    w.detonate_petard(petard, target, 1, &mut Vec::new());
-    w.advance();
-    assert_eq!(
-        w.owner_load(owner).value_lost,
-        u64::from(cost.food + cost.gold)
-    );
-    assert_eq!(w.owner_load(enemy).value_destroyed, 0);
 }

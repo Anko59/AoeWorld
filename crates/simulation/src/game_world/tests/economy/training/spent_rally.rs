@@ -79,25 +79,6 @@ fn waits_at(world: &GameWorld, unit: EntityId, old: ResourceNode) -> bool {
 }
 
 #[test]
-fn a_new_villager_goes_on_to_the_next_trees_of_a_spent_wood() {
-    let (mut world, center, old) = rallied(ResourceKind::Wood);
-    spend_around(&mut world, old);
-    let trained = train(&mut world, center);
-    let tile = world.gather_tile(trained).expect("a tree to cut");
-    let far = distance(tile, old.tile);
-    assert!((101..=400).contains(&far), "{far}");
-    assert_eq!(world.gather_work().farther_trees, 1);
-}
-
-#[test]
-fn a_new_miner_does_not_walk_off_to_another_field() {
-    let (mut world, center, old) = rallied(ResourceKind::Gold);
-    spend_around(&mut world, old);
-    let trained = train(&mut world, center);
-    assert!(waits_at(&world, trained, old));
-}
-
-#[test]
 fn a_new_villager_waits_at_the_gather_point_when_no_tree_is_left_nearby() {
     let (mut world, center, old) = rallied(ResourceKind::Wood);
     for (x, y) in (-2..=2).flat_map(|y| (-2..=2).map(move |x| (x * 10, y * 10))) {

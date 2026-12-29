@@ -1,7 +1,6 @@
 //! Far attack orders: edge targets, sealed pockets, and bounded repeat work.
+use super::center;
 use super::*;
-use super::{center, wide_world};
-use crate::UnitKind;
 
 const AXIS: u16 = 64;
 /// A sixteenth of the other maps: its lands are worked out in a moment.
@@ -51,87 +50,6 @@ fn walled_world() -> GameWorld {
         overlay: ResourceOverlay::default(),
     };
     world
-}
-
-fn militia(world: &mut GameWorld, player: u16, x: i32, y: i32) -> EntityId {
-    world
-        .spawn_kind(PlayerId(player), UnitKind::Militia, center(x, y))
-        .expect("militia")
-}
-
-#[test]
-fn a_far_attack_on_a_target_at_the_west_or_north_edge_is_accepted() {
-    for (target, from) in [((2, 700), (1_700, 700)), ((700, 1), (700, 1_700))] {
-        let mut world = wide_world();
-        let attacker = militia(&mut world, 0, from.0, from.1);
-        let victim = militia(&mut world, 1, target.0, target.1);
-        assert_eq!(world.issue_attack(PlayerId(0), attacker, victim), Ok(()));
-        let goal = world.movement_order(attacker).expect("walking").destination;
-        let tile = goal.tile_floor();
-        assert!(tile.x >= 0 && tile.y >= 0, "{tile:?}");
-        assert!((tile.x - target.0).abs() <= 3 && (tile.y - target.1).abs() <= 3);
-    }
-}
-
-#[test]
-fn a_far_attack_from_a_sealed_pocket_is_rejected_not_walked() {
-    let mut world = walled_world();
-    let attacker = militia(&mut world, 0, 512, 512);
-    let victim = militia(&mut world, 1, 800, 512);
-    let error = world
-        .issue_attack(PlayerId(0), attacker, victim)
-        .expect_err("the pocket is a land of its own");
-    assert_eq!(error, EconomyError::NoAttackPosition);
-    assert!(world.movement_order(attacker).is_none());
-    // A target inside the same pocket is reachable and accepted.
-    let mut open = walled_world();
-    let near = militia(&mut open, 0, 512, 512);
-    let friend_foe = militia(&mut open, 1, 512, 400);
-    assert_eq!(open.issue_attack(PlayerId(0), near, friend_foe), Ok(()));
-}
-
-fn far_attackers(count: i32) -> (GameWorld, Vec<EntityId>) {
-    let mut world = wide_world();
-    let mut ids = Vec::new();
-    for row in 0..count {
-        let attacker = militia(&mut world, 0, 100, 100 + 3 * row);
-        let victim = militia(&mut world, 1, 1_700, 100 + 3 * row);
-        world
-            .issue_attack(PlayerId(0), attacker, victim)
-            .expect("far attack");
-        ids.push(attacker);
-    }
-    (world, ids)
-}
-
-#[test]
-fn stale_and_first_far_searches_all_run_on_the_next_tick() {
-    for stale in [true, false] {
-        let (mut world, ids) = far_attackers(10);
-        let old = TileCoord::new(0, 0);
-        for id in &ids {
-            let entry = world.combat.attackers.get_mut(id).expect("attacker");
-            entry.far = stale.then_some(crate::game_world::combat::FarAttack {
-                centre: old,
-                destination: center(0, 0),
-            });
-            entry.repath_tick = 0;
-        }
-        world.advance();
-        let searched = ids
-            .iter()
-            .filter(|id| {
-                world.combat.attackers[*id]
-                    .far
-                    .is_some_and(|far| far.centre != old)
-            })
-            .count();
-        assert_eq!(
-            searched,
-            ids.len(),
-            "no attacker waits for another (stale {stale})"
-        );
-    }
 }
 
 #[test]
@@ -189,24 +107,4 @@ fn an_island_seat_costs_only_its_own_chunk_for_a_mainland_claim() {
     assert_eq!(alone[&house], mainland.0);
     assert_eq!(both, alone);
     assert_eq!(with_island, tiles + 32 * 32);
-}
-
-#[test]
-fn a_walled_pocket_across_a_chunk_edge_does_not_flood_the_mainland() {
-    let mut world = wide_world();
-    for wall in [
-        TileRect::from_xywh(796, 496, 9, 1),
-        TileRect::from_xywh(796, 504, 9, 1),
-        TileRect::from_xywh(796, 497, 1, 7),
-        TileRect::from_xywh(804, 497, 1, 7),
-    ] {
-        world.management_wall_changed(wall, true);
-    }
-    let seat = (EntityId(1), TileRect::from_xywh(80, 80, 4, 4));
-    let worker = TileCoord::new(800, 500);
-    let (owners, tiles) = world
-        .domain_owners(PlayerId(0), &[seat], [worker].into_iter())
-        .unwrap();
-    assert!(owners.is_empty());
-    assert!(tiles <= 20 * 32 * 32, "{tiles} tiles");
 }

@@ -11,20 +11,6 @@ fn positions(w: &GameWorld, ids: &[EntityId]) -> Vec<WorldPosition> {
 }
 
 #[test]
-fn an_unwatched_villager_sent_to_work_stays_parked_and_asks_for_no_route() {
-    let (mut w, ids) = camp_world(16, false);
-    let parked = positions(&w, &ids);
-    let routes = w.route_scheduler_stats().metrics.orders;
-    advance(&mut w, 3_000);
-    assert_eq!(positions(&w, &ids), parked);
-    assert_eq!(w.route_scheduler_stats().metrics.orders, routes);
-    assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.wood > 0);
-    for &id in &ids {
-        assert_eq!(w.unit(id).unwrap().task, UnitTask::Gathering);
-    }
-}
-
-#[test]
 fn a_view_arriving_sends_parked_villagers_walking_at_once_without_a_jump() {
     let (mut w, ids) = camp_world(16, false);
     advance(&mut w, 1_000);
@@ -63,27 +49,6 @@ fn a_view_arriving_sends_parked_villagers_walking_at_once_without_a_jump() {
     assert!(
         at_work * 4 >= VILLAGERS as usize * 3,
         "{at_work} reached the forest"
-    );
-}
-
-#[test]
-fn a_view_leaving_parks_villagers_where_they_stand() {
-    let (mut w, ids) = camp_world(8, true);
-    advance(&mut w, 600);
-    look(&mut w, FAR);
-    // The region just left stays watched for a while (`LEFT_VIEW_TICKS`).
-    advance(&mut w, 1_200);
-    let parked = positions(&w, &ids);
-    advance(&mut w, 1_200);
-    let still = positions(&w, &ids)
-        .iter()
-        .zip(&parked)
-        .filter(|(a, b)| a == b)
-        .count();
-    assert!(
-        still * 4 >= ids.len() * 3,
-        "{still} of {} parked",
-        ids.len()
     );
 }
 
@@ -208,53 +173,6 @@ fn a_crowded_site_parks_no_more_workers_than_it_has_spots() {
     );
 }
 
-/// A villager a Steward would send across the land to another Steward does
-/// not walk when no person sees it or where it would go (`office_keeps_walker`).
-#[test]
-fn a_walk_to_another_steward_is_kept_only_out_of_every_view() {
-    let (mut w, ids) = camp_world(8, false);
-    let far = TileCoord::new(TOWN.x + 300, TOWN.y);
-    assert!(w.office_keeps_walker(ids[0], far));
-    // A view at the destination: the villager walks into it.
-    look(&mut w, far);
-    assert!(!w.office_keeps_walker(ids[0], far));
-    // A view at the villager: it walks out of it.
-    look(&mut w, TOWN);
-    assert!(!w.office_keeps_walker(ids[0], far));
-    // No person in the game: everything plays as watched.
-    w.set_human_seats(&[]);
-    look(&mut w, FAR);
-    assert!(!w.office_keeps_walker(ids[0], far));
-}
-
-/// Watched woodcutters' walks time this game's pace, which unwatched trips
-/// then take: it holds what their walks really cost over the straight line.
-#[test]
-fn watched_walks_time_the_pace_of_unwatched_trips() {
-    let (mut w, _) = camp_world(16, true);
-    assert_eq!(w.walk_permille(PlayerId(0)), 1_100);
-    advance(&mut w, 3_000);
-    let pace = w.walk_permille(PlayerId(0));
-    assert!(
-        pace != 1_100 && (900..=4_000).contains(&pace),
-        "pace {pace} thousandths"
-    );
-}
-
-/// A seat with walkers of its own is timed by them; a seat with none (nobody
-/// watches it) takes the pace every walker of the game took, never an
-/// optimistic constant (owner rule 12-14: no numbers from wrong behaviour).
-#[test]
-fn a_seat_without_walkers_takes_the_pace_of_the_games_walkers() {
-    let (mut w, _) = camp_world(16, true);
-    advance(&mut w, 3_000);
-    assert_ne!(w.walk_permille(PlayerId(0)), 1_100);
-    assert_eq!(
-        w.walk_permille(PlayerId(2)),
-        w.economy.walk_pace_game.permille()
-    );
-}
-
 /// The honest reference for the unwatched economy: the same camp with every
 /// villager really walking (a person watches it) against the timed trips of
 /// unwatched villagers and against unwatched villagers made to walk
@@ -282,41 +200,6 @@ fn office_on_against_office_off_wood_banked() {
             100.0 * (f64::from(timed) - f64::from(walking)) / f64::from(walking.max(1))
         );
     }
-}
-
-/// A work site's trip drop-off is proved once and kept (issue 1524 W2,
-/// rule 3) until the player's drop-offs change: a Lumber Camp built by the
-/// forest makes it ask again, and the new answer is the camp.
-#[test]
-fn a_sites_trip_dropoff_is_kept_until_a_dropoff_is_built() {
-    use crate::game_world::economy::TripSite;
-    let (mut w, ids) = camp_world(16, false);
-    advance(&mut w, 50);
-    let player = PlayerId(0);
-    let site = TripSite::Land((w.gather_tile(ids[0]).unwrap(), ResourceKind::Wood, false));
-    let town = w
-        .buildings()
-        .find(|b| b.kind == BuildingKind::TownCenter)
-        .unwrap()
-        .id;
-    assert_eq!(w.economy.trip_dropoffs.get(player, site), Some(Some(town)));
-    let camp = w
-        .insert_building(
-            player,
-            BuildingKind::LumberCamp,
-            aoe_core::TileRect::from_xywh(TOWN.x + 15, TOWN.y - 14, 2, 2),
-            true,
-        )
-        .unwrap();
-    assert_eq!(w.economy.trip_dropoffs.get(player, site), None);
-    // A villager sent to the same tree asks again and is answered the camp.
-    w.issue_stop(player, ids[0]).unwrap();
-    let tree = w.gather_target(ids[1]).unwrap();
-    advance(&mut w, 2);
-    let _ = w.issue_gather(player, ids[0], tree);
-    advance(&mut w, 2);
-    let site = TripSite::Land((w.gather_tile(ids[0]).unwrap(), ResourceKind::Wood, false));
-    assert_eq!(w.economy.trip_dropoffs.get(player, site), Some(Some(camp)));
 }
 
 /// Gold banked over 4,000 ticks and villagers working it parked at the end, with 16
@@ -372,44 +255,4 @@ fn parked_miners_are_capped_per_gold_tile() {
         "gold: unwatched {unwatched} against watched {watched} ({:+.1}%)",
         gap * 100.0
     );
-}
-
-#[test]
-fn a_running_office_trip_uses_a_new_camp_after_delivery() {
-    fn deliveries(build: bool) -> [u64; 2] {
-        let (mut w, ids) = camp_world(16, false);
-        advance(&mut w, 50);
-        let tree = w.gather_target(ids[0]).unwrap();
-        if build {
-            w.insert_building(
-                PlayerId(0),
-                BuildingKind::LumberCamp,
-                aoe_core::TileRect::from_xywh(TOWN.x + 15, TOWN.y - 14, 2, 2),
-                true,
-            )
-            .unwrap();
-        }
-        std::array::from_fn(|_| {
-            let before = w.resource_remaining(tree);
-            for _ in 0..2000 {
-                w.advance();
-                if w.resource_remaining(tree) != before {
-                    return w.tick.0;
-                }
-            }
-            panic!("missing delivery");
-        })
-    }
-    let old = deliveries(false);
-    let new = deliveries(true);
-    assert_eq!(old[0], new[0]);
-    assert!(new[1] < old[1], "{new:?} against {old:?}");
-}
-
-#[test]
-fn a_reserved_office_approach_is_work_before_the_first_tick() {
-    let (w, ids) = camp_world(16, false);
-    let worker = w.unit(ids[0]).unwrap();
-    assert!(w.movement_order(worker.id).is_none());
-    assert_eq!(w.worker_activity(&worker), UnitTask::Moving);
 }

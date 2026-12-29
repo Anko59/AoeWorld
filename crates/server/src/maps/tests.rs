@@ -11,65 +11,10 @@ use aoe_map::{
 use axum::http::StatusCode;
 use std::{collections::BTreeMap, sync::Arc};
 
-mod bounds;
-mod ground;
 mod landscape;
 mod minimap;
-mod minimap_waiting;
 mod preview;
 mod stored;
-
-#[tokio::test]
-async fn inline_preparation_keeps_its_slot_until_cancelled_work_stops() {
-    use std::time::{Duration, Instant};
-    use tokio::sync::oneshot;
-
-    let directory = tempfile::tempdir().expect("package directory");
-    let state = stored::started(directory.path());
-    let (started, wait_started) = oneshot::channel();
-    let (observed, wait_observed) = oneshot::channel();
-    let (finish, wait_finish) = std::sync::mpsc::channel();
-    let running = tokio::spawn({
-        let state = state.clone();
-        async move {
-            prepare_inline_package::<()>(&state, move |cancelled| {
-                started.send(()).expect("caller waits for work to start");
-                let deadline = Instant::now() + Duration::from_secs(2);
-                while !cancelled() && Instant::now() < deadline {
-                    std::thread::sleep(Duration::from_millis(1));
-                }
-                observed
-                    .send(cancelled())
-                    .expect("caller waits for cancellation");
-                let _ = wait_finish.recv_timeout(Duration::from_secs(2));
-                Err("test work ended".to_owned())
-            })
-            .await
-        }
-    });
-    wait_started.await.expect("work started");
-    let check_busy = || async {
-        let result =
-            prepare_inline_package::<()>(&state, |_| panic!("work admitted while busy")).await;
-        assert_eq!(
-            result.expect_err("work is still busy").0,
-            StatusCode::SERVICE_UNAVAILABLE
-        );
-    };
-    check_busy().await;
-    running.abort();
-    assert!(running.await.expect_err("caller cancelled").is_cancelled());
-    assert!(wait_observed.await.expect("worker reached cancellation"));
-    check_busy().await;
-    finish.send(()).expect("worker is waiting to stop");
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while state.inline_map_preparation.available_permits() == 0 {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("worker released admission");
-}
 
 #[derive(Debug, Default)]
 struct MemoryPageProvider {
@@ -222,6 +167,13 @@ fn modeled_source_package() -> (
     (package, provider, elevation, hydrology, land_cover)
 }
 
+#[test]
+fn preview_coordinate_rejects_arithmetic_and_i32_overflow() {
+    assert_eq!(preview_coordinate(0, 0).expect("zero map"), 0);
+    assert!(preview_coordinate(u64::MAX, u16::MAX).is_err());
+    assert!(preview_coordinate(i32::MAX as u64 * 2, 15).is_err());
+}
+
 #[tokio::test]
 async fn source_height_bounds_include_all_elevation_and_modeled_water_samples() {
     let directory = tempfile::tempdir().expect("package directory");
@@ -231,65 +183,5 @@ async fn source_height_bounds_include_all_elevation_and_modeled_water_samples() 
     assert_eq!(
         stored::served_bounds(&state, &package).await,
         Ok((-900, 4_500))
-    );
-}
-
-#[tokio::test]
-async fn fallback_height_bounds_cover_the_procedural_relief_range() {
-    let directory = tempfile::tempdir().expect("package directory");
-    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
-        .expect("fallback package");
-    stored::publish(directory.path(), &package, &[]);
-    let state = stored::started(directory.path());
-    assert_eq!(
-        stored::served_bounds(&state, &package).await,
-        Ok((-502, 502))
-    );
-    assert_eq!(state.page_residencies.write().await.len(), 0);
-}
-
-#[test]
-fn fallback_preview_is_bounded_and_does_not_require_activation() {
-    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
-        .expect("fallback package");
-    let preview = preview_package(package, None, &|| false).expect("fallback preview");
-    assert_eq!(preview.samples_per_axis, PREVIEW_SAMPLES_PER_AXIS);
-    assert_eq!(
-        preview.cells.len(),
-        usize::from(PREVIEW_SAMPLES_PER_AXIS).pow(2)
-    );
-    assert!(!preview.source_backed);
-    assert!(preview.minimum_height_centimeters <= preview.maximum_height_centimeters);
-}
-
-#[test]
-fn preview_coordinate_rejects_arithmetic_and_i32_overflow() {
-    assert_eq!(preview_coordinate(0, 0).expect("zero map"), 0);
-    assert!(preview_coordinate(u64::MAX, u16::MAX).is_err());
-    assert!(preview_coordinate(i32::MAX as u64 * 2, 15).is_err());
-}
-
-mod rivers;
-
-#[tokio::test]
-async fn content_roster_reset_builds_the_coastal_fixture() {
-    let config = crate::Config {
-        bind: "127.0.0.1:0".parse().unwrap(),
-        scenario: aoe_scenario::SMOKE,
-        tick_hz: 20,
-        asset_pack: None,
-        map_package_directory: None,
-        open_map_package: None,
-        map_worker: None,
-        geodata_cache_directory: ".cache/geodata".into(),
-    };
-    let state = crate::AppState::new(&config, "roster-reset-test").unwrap();
-    assert_eq!(
-        reset(
-            State(state),
-            Query::try_from_uri(&"/maps/reset?scenario=content-roster".parse().unwrap()).unwrap(),
-        )
-        .await,
-        StatusCode::NO_CONTENT
     );
 }

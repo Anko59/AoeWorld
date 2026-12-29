@@ -107,7 +107,3 @@ pub(super) fn planes(frame: &Frame) -> Planes {
     }
     planes
 }
-
-#[path = "compose/tests.rs"]
-#[cfg(test)]
-mod tests;

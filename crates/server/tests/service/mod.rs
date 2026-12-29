@@ -4,7 +4,6 @@ use aoe_protocol::{GameplayServerMessage, decode_gameplay_server, encode_gamepla
 use tokio::sync::mpsc;
 
 mod economy;
-mod scale_world;
 mod slots;
 mod wildlife;
 

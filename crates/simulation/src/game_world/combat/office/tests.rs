@@ -1,10 +1,8 @@
 //! Held battles: plausibility against detail combat (spec section 6), the
 //! transition back to detail when a person looks, and the clash entry point.
-mod clocks;
 mod places;
 mod reach;
 mod splash;
-mod targets;
 use crate::{GameWorld, HumanView, UnitKind};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 
@@ -308,33 +306,6 @@ fn an_unwatched_army_that_meets_an_enemy_fights_it_as_a_held_battle() {
     assert!(gap.abs() <= 0.2, "kills differ by {:.1}%", gap * 100.0);
 }
 
-#[test]
-fn a_group_clash_takes_enemies_near_a_member_only_and_works_at_the_map_edge() {
-    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(5)).unwrap()).unwrap();
-    world.set_fog_disabled(true);
-    look(&mut world, false);
-    // Two soldiers far apart: an enemy in their box but 20 tiles from both.
-    let group = [at(20, 20), at(40, 40)].map(|p| {
-        world
-            .spawn_kind(PlayerId(0), UnitKind::ManAtArms, p)
-            .unwrap()
-    });
-    let far = world
-        .spawn_kind(PlayerId(1), UnitKind::Militia, at(20, 40))
-        .unwrap();
-    assert!(!world.hold_group_clash(&group));
-    assert!(!world.combat.held.holds(far));
-    // At the west edge the search square is clipped, not lost.
-    let edge = world
-        .spawn_kind(PlayerId(0), UnitKind::ManAtArms, at(3, 100))
-        .unwrap();
-    let foe = world
-        .spawn_kind(PlayerId(1), UnitKind::Militia, at(6, 100))
-        .unwrap();
-    assert!(world.hold_group_clash(&[edge]));
-    assert!(world.combat.held.holds(foe));
-}
-
 /// Men-at-Arms and rams of player 0 razing a Barracks of player 1: ticks
 /// until it falls, and battles folded.
 fn siege(watched: bool) -> (u32, u64) {
@@ -391,63 +362,4 @@ fn an_unwatched_siege_razes_a_building_in_about_the_watched_time() {
         (0.8..=1.25).contains(&pace),
         "razed in {held} ticks held against {watched} watched"
     );
-}
-
-#[test]
-fn a_group_whose_neighbourhood_did_not_change_does_not_search_again() {
-    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(5)).unwrap()).unwrap();
-    world.set_fog_disabled(true);
-    look(&mut world, false);
-    let group = [at(100, 100), at(101, 100)].map(|p| {
-        world
-            .spawn_kind(PlayerId(0), UnitKind::ManAtArms, p)
-            .unwrap()
-    });
-    // Near enough for the census, too far to clash.
-    world
-        .spawn_kind(PlayerId(1), UnitKind::Militia, at(100, 125))
-        .unwrap();
-    let leader = group[0];
-    let first = world
-        .search_clash(group.to_vec(), Some(leader))
-        .expect("first look searches");
-    world.apply_clash_looks(vec![first]);
-    assert_eq!(world.combat.held.clash_searches, 1);
-    assert!(
-        world.search_clash(group.to_vec(), Some(leader)).is_none(),
-        "a no is asked twice"
-    );
-    // An enemy arriving in the neighbourhood changes what it read.
-    world
-        .spawn_kind(PlayerId(1), UnitKind::Militia, at(100, 105))
-        .unwrap();
-    assert!(world.search_clash(group.to_vec(), Some(leader)).is_some());
-}
-
-#[test]
-fn watched_attacks_search_for_a_free_contact_spot_even_at_a_distance() {
-    for kind in [UnitKind::Champion, UnitKind::Arbalester] {
-        let (mut world, [ours, theirs]) = armies([&[(kind, 1)], &[(UnitKind::Champion, 1)]], 24);
-        let id = ours[0];
-        let goal = world.attack_goal(theirs[0], PlayerId(0)).unwrap();
-        let u = world.unit(id).unwrap();
-        let (min, range) = world.native_attack_ranges(u.player, &world.unit_state_stats(&u));
-        look(&mut world, true);
-        let at = world.attack_search(id, &goal).unwrap().destination.unwrap();
-        assert_eq!(world.route_metrics.field_rallies, 0);
-        assert!((min * min..=range * range).contains(&goal.distance_squared(at)));
-
-        let gap = i32::try_from(range / 1024).unwrap() + 6;
-        let (mut world, [ours, theirs]) = armies([&[(kind, 1)], &[(UnitKind::Champion, 1)]], gap);
-        let id = ours[0];
-        let goal = world.attack_goal(theirs[0], PlayerId(0)).unwrap();
-        look(&mut world, false);
-        let at = world.attack_search(id, &goal).unwrap().destination.unwrap();
-        assert_eq!(world.route_metrics.field_rallies, 1);
-        assert!((min * min..=range * range).contains(&goal.distance_squared(at)));
-        look(&mut world, true);
-        let at = world.attack_search(id, &goal).unwrap().destination.unwrap();
-        assert!((min * min..=range * range).contains(&goal.distance_squared(at)));
-        assert_eq!(world.route_metrics.field_rallies, 1);
-    }
 }

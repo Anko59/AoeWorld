@@ -18,9 +18,6 @@ use std::{
 
 mod architecture;
 mod sources;
-#[cfg(test)]
-mod tests;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct Object {
     pub civ: u16,

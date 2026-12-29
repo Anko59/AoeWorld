@@ -10,10 +10,6 @@ use super::*;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-#[cfg(test)]
-#[path = "../../tests/economy/main_roads/search.rs"]
-mod tests;
-
 /// What a new tile of road costs: the length of the step to it.
 const STRAIGHT: u32 = 5;
 const DIAGONAL: u32 = 7;

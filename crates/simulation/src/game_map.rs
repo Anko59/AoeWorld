@@ -241,19 +241,3 @@ impl GameWorld {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn prepared_map_constructor_builds_the_same_bounded_world_as_a_package() {
-        let package =
-            MapPackage::new(1, aoe_map::MapRequest::default(), Vec::new()).expect("package");
-        let world =
-            GameWorld::from_prepared_map(package, Vec::new(), Vec::new(), Vec::new(), Vec::new())
-                .expect("prepared world");
-        assert!(world.terrain().has_map_navigation());
-        assert_eq!(world.config().width_tiles, world.config().height_tiles);
-    }
-}

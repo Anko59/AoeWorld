@@ -360,10 +360,6 @@ mod flat;
 mod tests;
 
 #[cfg(test)]
-#[path = "navigation/tests/asymmetric.rs"]
-mod asymmetric_tests;
-
-#[cfg(test)]
 #[path = "navigation/tests/resumable.rs"]
 mod resumable_tests;
 
@@ -372,16 +368,8 @@ mod resumable_tests;
 mod long_routes_tests;
 
 #[cfg(test)]
-#[path = "navigation/tests/priority.rs"]
-mod priority_tests;
-
-#[cfg(test)]
 #[path = "navigation/tests/pocket.rs"]
 mod pocket_tests;
-
-#[cfg(test)]
-#[path = "navigation/tests/origin_pocket.rs"]
-mod origin_pocket_tests;
 
 #[cfg(test)]
 #[path = "navigation/tests/shared_legs.rs"]

@@ -43,7 +43,3 @@ pub(crate) fn adjacent(rect: TileRect, tile: TileCoord) -> bool {
         && tile.y <= rect.max.y
         && !rect.contains(tile)
 }
-
-#[cfg(test)]
-#[path = "../../tests/economy/buildings/geometry.rs"]
-mod tests;

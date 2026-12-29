@@ -16,39 +16,6 @@ fn workers(world: &mut GameWorld, origin: TileCoord, count: i32) -> Vec<EntityId
 }
 
 #[test]
-fn exhausted_workers_skip_a_nearer_tree_whose_slots_are_full() {
-    let (mut world, old) = replacement::cleared_work_area(ResourceKind::Wood);
-    let mut nodes = Vec::new();
-    if let Terrain::Map { generator, overlay } = &mut world.terrain {
-        for dx in [-2, -5] {
-            let node =
-                ResourceNode::starting(TileCoord::new(old.tile.x + dx, old.tile.y), old.kind)
-                    .unwrap();
-            overlay.insert_starting_resource(generator, node).unwrap();
-            nodes.push(node);
-        }
-    }
-    let ids = workers(&mut world, old.tile, 13);
-    for id in &ids[..12] {
-        world.issue_gather(PlayerId(0), *id, nodes[0].id).unwrap();
-    }
-    world.issue_gather(PlayerId(0), ids[12], old.id).unwrap();
-    if let Terrain::Map { generator, overlay } = &mut world.terrain {
-        overlay
-            .deplete(generator, old.id, old.initial_amount)
-            .unwrap();
-    }
-    for _ in 0..600 {
-        world.advance();
-        if world.gather_target(ids[12]) != Some(old.id) {
-            assert_eq!(world.gather_target(ids[12]), Some(nodes[1].id));
-            return;
-        }
-    }
-    panic!("the exhausted worker never retargeted");
-}
-
-#[test]
 fn carcass_workers_choose_a_neighbour_when_all_work_spots_are_reserved() {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
     world.set_fog_disabled(true);

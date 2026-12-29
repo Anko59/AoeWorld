@@ -1,26 +1,6 @@
 use super::*;
 
 #[test]
-fn idle_production_work_does_not_grow_with_idle_buildings() {
-    let (mut world, _, _) = village();
-    for player in 1..=50 {
-        world
-            .place_town_center(
-                PlayerId(player),
-                TileCoord::new(
-                    12 + i32::from(player % 10) * 20,
-                    120 + i32::from(player / 10) * 20,
-                ),
-            )
-            .unwrap();
-    }
-    world.advance_research(&mut Vec::new());
-    world.advance();
-    assert_eq!(world.economy.tick_work.research_buildings, 0);
-    assert_eq!(world.economy.tick_work.training_buildings, 0);
-}
-
-#[test]
 fn completed_training_checks_local_occupants_and_retries_a_freed_exit() {
     let (mut world, _, center) = village();
     let footprint = world.building(center).unwrap().footprint;

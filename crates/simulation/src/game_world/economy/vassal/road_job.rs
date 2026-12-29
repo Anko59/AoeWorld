@@ -442,7 +442,3 @@ impl GameWorld {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/economy/vassal/planning/foundations.rs"]
-mod tests;

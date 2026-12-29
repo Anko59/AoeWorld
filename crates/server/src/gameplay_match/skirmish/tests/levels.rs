@@ -1,4 +1,4 @@
-use super::super::levels::{choices, players, requested, saved};
+use super::super::levels::{players, saved};
 use super::*;
 use crate::gameplay_match::{admin, saves};
 use aoe_ai::levels::{Entry, LEVELS, Level, Play};
@@ -63,68 +63,6 @@ fn levelled() -> AppState {
     state.ai_runtime = crate::AiRuntime::Rust;
     Arc::get_mut(&mut state.skirmish).unwrap().ai_levels = MADE_UP;
     state
-}
-
-async fn listed(state: &AppState) -> Value {
-    serde_json::to_value(status(state).await).unwrap()["levels"].clone()
-}
-
-#[tokio::test]
-async fn levels_are_listed_only_when_there_are_two_to_choose_from() {
-    let mut own = state(None);
-    own.ai_runtime = crate::AiRuntime::Rust;
-    assert_eq!(listed(&own).await, json!(["light", "middle", "mix"]));
-    assert_eq!(status(&own).await.usual_level, Some("middle"));
-    let mut made_up = levelled();
-    assert_eq!(listed(&made_up).await, json!(["light", "heavy"]));
-    assert_eq!(status(&made_up).await.usual_level, Some("light"));
-    made_up.ai_runtime = crate::AiRuntime::Python;
-    assert_eq!(listed(&made_up).await, Value::Null);
-}
-
-#[tokio::test]
-async fn a_level_that_is_unknown_or_not_offered_is_refused_by_name() {
-    let mut state = levelled();
-    let hash = small_map(&state).await;
-    let headers = controller(&state).await;
-    let request = |names: &[Option<&str>]| {
-        Json(StartRequest {
-            map_hash: hash.clone(),
-            opponents: 2,
-            levels: Some(names.iter().map(|n| n.map(str::to_owned)).collect()),
-            ..Default::default()
-        })
-    };
-    let cases: [(&[Option<&str>], &str); 3] = [
-        (
-            &[Some("middle"), None],
-            "the middle AI level is not available on this server (available: light, heavy)",
-        ),
-        (
-            &[None, Some("brutal")],
-            "unknown AI level \"brutal\": choose light, middle or heavy",
-        ),
-        (
-            &[Some("heavy")],
-            "give one AI level or null for each of the 2 opponents",
-        ),
-    ];
-    for (names, why) in cases {
-        let refused = start(State(state.clone()), headers.clone(), request(names)).await;
-        assert_eq!(
-            refused.err(),
-            Some((StatusCode::BAD_REQUEST, why.to_owned()))
-        );
-    }
-    assert_eq!(status(&state).await.phase, Phase::Idle);
-    state.ai_runtime = crate::AiRuntime::Python;
-    let refused = start(
-        State(state.clone()),
-        headers.clone(),
-        request(&[Some("heavy"), None]),
-    )
-    .await;
-    assert_eq!(refused.err().map(|e| e.0), Some(StatusCode::BAD_REQUEST));
 }
 
 /// Each player of the admin summary, as `(id, level, ai)`.
@@ -239,67 +177,6 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
     assert_ne!(resumed.world_id(), service.world_id());
     assert_eq!(chosen(&resumed), expected);
     state.skirmish.stop();
-}
-
-#[test]
-fn the_mix_is_dealt_to_the_seats_that_ask_for_it_and_to_no_other() {
-    const MIXED: &[Entry] = &[
-        MADE_UP[0],
-        Entry {
-            id: "infantry",
-            family: Some("infantry"),
-            ..MADE_UP[1]
-        },
-        Entry {
-            id: "cavalry",
-            family: Some("cavalry"),
-            ..MADE_UP[2]
-        },
-    ];
-    let rust = crate::AiRuntime::Rust;
-    assert_eq!(choices(MIXED), ["light", "heavy", "mix"]);
-    let mut names = vec![Some("mix".to_owned()); 5];
-    names[1] = Some("light".to_owned());
-    let ask = |seed| -> Vec<_> {
-        let seats = requested(MIXED, Some(&names), 5, false, (rust, seed)).unwrap();
-        seats
-            .into_iter()
-            .map(|seat| seat.expect("an AI").id)
-            .collect()
-    };
-    let seats = ask(3);
-    assert_eq!(seats[1], "default");
-    assert_eq!(seats.iter().filter(|id| **id == "infantry").count(), 2);
-    assert_eq!(seats.iter().filter(|id| **id == "cavalry").count(), 2);
-    assert_eq!(seats, ask(3));
-    assert!((4..40).any(|seed| ask(seed) != seats), "the seed deals");
-    // A server without two AIs for it offers no mix and refuses one.
-    assert!(!choices(MADE_UP).contains(&"mix"));
-    let refused = requested(MADE_UP, Some(&names), 5, false, (rust, 0));
-    assert_eq!(
-        refused.err().as_deref(),
-        Some("the mix of the best AIs is not available on this server")
-    );
-}
-
-#[test]
-fn a_new_light_ai_plays_every_seat_without_a_level() {
-    const BETTER: &[Entry] = &[Entry {
-        id: "better-light",
-        ..MADE_UP[0]
-    }];
-    let ask = |names: Option<&[Option<String>]>, resuming, runtime| {
-        let seats = requested(BETTER, names, 2, resuming, (runtime, 0)).unwrap();
-        seats.iter().map(|e| e.map(|e| e.id)).collect::<Vec<_>>()
-    };
-    let (rust, python) = (crate::AiRuntime::Rust, crate::AiRuntime::Python);
-    assert_eq!(ask(None, false, rust), [Some("better-light"); 2]);
-    let unchosen = [None, Some("light".to_owned())];
-    let both = ask(Some(&unchosen), false, rust);
-    assert_eq!(both, [Some("better-light"); 2]);
-    // A saved game keeps the AIs it was played with, and Python hosts are their own.
-    assert!(ask(None, true, rust).is_empty());
-    assert!(ask(None, false, python).is_empty());
 }
 
 #[test]

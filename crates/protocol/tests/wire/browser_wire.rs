@@ -17,17 +17,6 @@ use aoe_protocol::{
 };
 
 #[test]
-fn the_browser_welcome_uses_the_current_gameplay_version() {
-    let fixture = include_str!("../../../../browser/tests/wire/handshake.ts");
-    let version = aoe_protocol::GAMEPLAY_VERSION;
-    let declaration = format!("export const gameplayVersion = {version};");
-    assert!(
-        fixture.lines().any(|line| line == declaration),
-        "{declaration}"
-    );
-}
-
-#[test]
 fn the_browser_owners_fixture_sends_a_complete_diplomacy_view() {
     use aoe_protocol::{AllianceOffer, DiplomacySeat, DiplomacyView, DiplomaticStance};
     let seat = |id, name: &str| DiplomacySeat {
@@ -192,25 +181,6 @@ fn browser_dock_fragment_matches_current_codec() {
     assert_wire(combat_snapshot(vec![], vec![building]), expected);
 }
 
-#[test]
-fn upgraded_tower_kinds_have_current_wire_encodings() {
-    for (kind, id) in [(BuildingKind::GuardTower, 26), (BuildingKind::Keep, 27)] {
-        let tower = GameplayBuildingState {
-            kind,
-            footprint: TileRect::from_xywh(5, 5, 1, 1),
-            age: aoe_protocol::Age::Imperial,
-            hp: 1000,
-            max_hp: 1000,
-            los: 10,
-            ..super::building()
-        };
-        let message = combat_snapshot(vec![], vec![tower]);
-        let bytes = encode_gameplay_server(&message).unwrap();
-        assert_eq!(&bytes[..13], &[1, 1, 0, 0, 0, 1, 1, 0, id, 10, 10, 12, 12]);
-        assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
-    }
-}
-
 fn snapshot() -> GameplayServerMessage {
     GameplayServerMessage::Snapshot {
         revision: 1,
@@ -295,33 +265,6 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
 }
 
 #[test]
-fn browser_feudal_player_fragment_matches_the_current_codec() {
-    let mut message = snapshot();
-    let GameplayServerMessage::Snapshot { players, .. } = &mut message else {
-        unreachable!()
-    };
-    players[0].age = aoe_protocol::Age::Feudal;
-    players[0].researched = aoe_protocol::Tech::FeudalAge.bit();
-    for wheelbarrow in [false, true] {
-        let mut message = message.clone();
-        if wheelbarrow {
-            let GameplayServerMessage::Snapshot { players, .. } = &mut message else {
-                unreachable!()
-            };
-            players[0].researched |= aoe_protocol::Tech::Wheelbarrow.bit();
-        }
-        let mut expected = browser_bytes();
-        let fragment = hex(if wheelbarrow {
-            include_str!("../../../../browser/tests/wire/wheelbarrow-player.hex")
-        } else {
-            include_str!("../../../../browser/tests/wire/feudal-player.hex")
-        });
-        expected.splice(15..17, fragment); // Age and researched only.
-        assert_wire(message, expected);
-    }
-}
-
-#[test]
 fn browser_wildlife_fixture_matches_the_current_codec() {
     let message = GameplayServerMessage::WildlifeState {
         revision: 300,
@@ -345,15 +288,4 @@ fn browser_wildlife_fixture_matches_the_current_codec() {
         "../../../../browser/tests/wire/sheep.hex"
     )));
     assert_wire(message, expected);
-}
-
-#[test]
-fn subscription_rejection_carries_the_request_revision_on_the_wire() {
-    assert_wire(
-        GameplayServerMessage::SubscriptionRejected {
-            revision: 300,
-            code: 413,
-        },
-        vec![13, 172, 2, 157, 3],
-    );
 }

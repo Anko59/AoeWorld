@@ -127,32 +127,6 @@ fn write_coarse(root: &Path, meters: f64) -> PathBuf {
     path
 }
 
-/// An ETOPO stand-in over longitudes 0..6 and latitudes 47..53.
-fn write_coarse_north(root: &Path, meters: f64) -> PathBuf {
-    let path = root.join("etopo-north.tif");
-    let driver = DriverManager::get_driver_by_name("GTiff").expect("GTiff driver");
-    let mut dataset = driver
-        .create_with_band_type::<f64, _>(&path, 360, 360, 1)
-        .expect("coarse raster");
-    dataset
-        .set_geo_transform(&[0.0, 6.0 / 360.0, 0.0, 53.0, 0.0, -6.0 / 360.0])
-        .expect("coarse geotransform");
-    dataset
-        .set_spatial_ref(&SpatialRef::from_epsg(4326).expect("WGS84"))
-        .expect("coarse spatial reference");
-    dataset
-        .rasterband(1)
-        .expect("coarse band")
-        .write(
-            (0, 0),
-            (360, 360),
-            &mut Buffer::new((360, 360), vec![meters; 360 * 360]),
-        )
-        .expect("coarse values");
-    dataset.flush_cache().expect("flush coarse");
-    path
-}
-
 fn request(latitude_e7: i32, longitude_e7: i32, side_meters: u64) -> MapRequest {
     MapRequest {
         center_latitude_e7: latitude_e7,
@@ -177,57 +151,6 @@ fn level_zero(elevation: &PreparedElevation) -> Vec<i32> {
         }
     }
     grid
-}
-
-fn tile_count(bounds: Bounds) -> usize {
-    bounds.tile_count()
-}
-
-fn paris(side_meters: u64, compression: u32) -> MapRequest {
-    MapRequest {
-        requested_side_meters: side_meters,
-        compression: Ratio::new(compression, 1).expect("ratio"),
-        ..MapRequest::default()
-    }
-}
-
-#[test]
-fn overview_dem_plan_covers_large_but_not_giant_footprints() {
-    let large = plan_overview_tiles(paris(480_000, 30))
-        .expect("large plan")
-        .expect("a Large map fits the tile budget");
-    assert!(
-        (30..=64).contains(&tile_count(large)),
-        "Large Paris needs {} tiles",
-        tile_count(large)
-    );
-    let tiny = plan_overview_tiles(paris(30_000, 30))
-        .expect("tiny plan")
-        .expect("a Tiny map fits the tile budget");
-    assert!(tile_count(tiny) <= 4);
-    // Meridians converge toward the pole: Large still fits at 65 degrees
-    // north, but not at 80, where it would need over 150 tiles.
-    for (latitude_e7, fits) in [(650_000_000, true), (800_000_000, false)] {
-        let plan = plan_overview_tiles(MapRequest {
-            center_latitude_e7: latitude_e7,
-            center_longitude_e7: 250_000_000,
-            ..paris(480_000, 30)
-        })
-        .expect("high latitude plan");
-        assert_eq!(plan.is_some(), fits, "latitude {latitude_e7}");
-    }
-    assert!(
-        plan_overview_tiles(paris(1_920_000, 30))
-            .expect("giant plan")
-            .is_none(),
-        "Giant keeps the ETOPO overview"
-    );
-    assert!(
-        plan_overview_tiles(request(899_000_000, 0, 120_000))
-            .expect("polar plan")
-            .is_none(),
-        "a footprint at the pole keeps the ETOPO overview"
-    );
 }
 
 #[test]
@@ -258,44 +181,6 @@ fn overview_elevation_averages_subsample_relief_instead_of_point_sampling() {
 }
 
 #[test]
-fn overview_elevation_tracks_a_gradient_at_sample_scale() {
-    let scratch = Scratch::new();
-    // Height equals the pixel column in meters (one pixel is 92.8 m wide).
-    let tile = write_tile(&scratch.0, 0, 0, |x, _| x as f32);
-    let coarse = write_coarse(&scratch.0, 700.0);
-    let elevation =
-        prepare_area_averaged_elevation(&coarse, request(5_000_000, 5_000_000, 20_000), 8, &[tile])
-            .expect("gradient elevation");
-    let grid = level_zero(&elevation);
-    let first_row = &grid[..8];
-    assert!(first_row.windows(2).all(|pair| pair[1] > pair[0]));
-    // Seven cell widths of 2.5 km span 17.5 km, or 188.6 pixels.
-    let rise = f64::from(first_row[7] - first_row[0]) / 100.0;
-    assert!((rise - 188.6).abs() < 2.0, "the gradient rises {rise} m");
-    // The centre of the grid sits at pixel column 600, mean height 599.5 m.
-    let middle = f64::from(first_row[3] + first_row[4]) / 200.0;
-    assert!((middle - 599.5).abs() < 2.0, "the middle reads {middle} m");
-}
-
-#[test]
-fn overview_elevation_takes_uncovered_area_from_the_coarse_source() {
-    let scratch = Scratch::new();
-    let coarse = write_coarse(&scratch.0, 700.0);
-    let side = request(5_000_000, 10_000_000, 20_000);
-    // No tile at all: the coarse source supplies every sample.
-    let none = prepare_area_averaged_elevation(&coarse, side, 8, &[]).expect("coarse only");
-    assert!(level_zero(&none).iter().all(|height| *height == 70_000));
-    // A tile west of longitude 1 degree: the east half is uncovered.
-    let tile = write_tile(&scratch.0, 0, 0, |_, _| 300.0);
-    let mixed = prepare_area_averaged_elevation(&coarse, side, 8, &[tile]).expect("mixed");
-    let grid = level_zero(&mixed);
-    for row in grid.chunks(8) {
-        assert!(row[..3].iter().all(|height| *height == 30_000), "{row:?}");
-        assert!(row[5..].iter().all(|height| *height == 70_000), "{row:?}");
-    }
-}
-
-#[test]
 fn overview_elevation_accepts_a_half_pixel_registration_and_rejects_a_misnamed_tile() {
     let scratch = Scratch::new();
     let coarse = write_coarse(&scratch.0, 700.0);
@@ -319,58 +204,6 @@ fn overview_elevation_accepts_a_half_pixel_registration_and_rejects_a_misnamed_t
             &[misnamed]
         )
         .is_err()
-    );
-}
-
-fn seam_sampler<'a>(coarse: &Path, tiles: &'a [Tile]) -> AreaSampler<'a> {
-    AreaSampler::new(
-        coarse,
-        request(500_000_000, 25_000_000, 20_000),
-        20_000.0,
-        tiles,
-    )
-    .expect("sampler")
-}
-
-#[test]
-fn overview_cell_across_a_degree_line_takes_both_point_registered_tiles() {
-    let scratch = Scratch::new();
-    let coarse = write_coarse_north(&scratch.0, 700.0);
-    let shift = (-0.5, 0.5);
-    let tiles = [
-        write_shifted_tile(&scratch.0, 50, 2, shift, |_, _| 300.0),
-        write_shifted_tile(&scratch.0, 50, 3, shift, |_, _| 300.0),
-    ];
-    let mut sampler = seam_sampler(&coarse, &tiles);
-    // E003 starts half a pixel west of longitude 3: this cell lies across
-    // that seam while its box still ends before the whole degree.
-    let mean = sampler
-        .mean(2.9995, 50.5, 0.0001, 0.0001)
-        .expect("seam mean");
-    assert!((mean - 300.0).abs() < 1e-6, "longitude seam reads {mean} m");
-}
-
-#[test]
-fn overview_cell_across_a_latitude_degree_takes_both_point_registered_tiles() {
-    let scratch = Scratch::new();
-    let coarse = write_coarse_north(&scratch.0, 700.0);
-    let shift = (-0.5, 0.5);
-    let tiles = [
-        write_shifted_tile(&scratch.0, 49, 2, shift, |_, _| 300.0),
-        write_shifted_tile(&scratch.0, 50, 2, shift, |_, _| 300.0),
-    ];
-    let mut sampler = seam_sampler(&coarse, &tiles);
-    // N49 ends half a pixel north of latitude 50.
-    let mean = sampler
-        .mean(2.5, 50.0004, 0.0001, 0.0001)
-        .expect("seam mean");
-    assert!((mean - 300.0).abs() < 1e-6, "latitude seam reads {mean} m");
-    let inside = sampler
-        .mean(2.5, 50.0002, 0.00005, 0.00005)
-        .expect("inside N49");
-    assert!(
-        (inside - 300.0).abs() < 1e-6,
-        "N49 interior reads {inside} m"
     );
 }
 

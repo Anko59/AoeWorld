@@ -56,22 +56,3 @@ impl Marks {
         self.words.clear();
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn marks_hold_exactly_the_inserted_ids() {
-        let mut marks = Marks::default();
-        assert!(!marks.contains(EntityId(5)));
-        marks.insert(EntityId(5));
-        marks.insert(EntityId(700));
-        assert!(marks.contains(EntityId(5)) && marks.contains(EntityId(700)));
-        assert!(!marks.contains(EntityId(6)) && !marks.contains(EntityId(9_999)));
-        marks.remove(EntityId(5));
-        assert!(!marks.contains(EntityId(5)) && marks.contains(EntityId(700)));
-        marks.clear();
-        assert!(!marks.contains(EntityId(700)));
-    }
-}

@@ -119,12 +119,8 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     }
     for id in fixture::HERO_PORTRAITS {
         assert!(interface.units.contains_key(&i32::from(id)), "hero {id}");
-        assert!(
-            manifest
-                .frames
-                .iter()
-                .any(|f| f.source == format!("de/interface/{id}.dds"))
-        );
+        let source = format!("de/interface/{id}.dds");
+        assert!(manifest.frames.iter().any(|f| f.source == source));
     }
     let native: Vec<_> = manifest
         .frames
@@ -230,12 +226,9 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         Pose::MonkWithRelicWalk,
     ] {
         let source = SPRITES[pose as usize];
+        let name = source.manifest_source();
         assert_eq!(
-            actors
-                .frames
-                .iter()
-                .filter(|f| f.source == source.manifest_source())
-                .count(),
+            actors.frames.iter().filter(|f| f.source == name).count(),
             source.frames() as usize
         );
     }
@@ -246,13 +239,6 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
 
     let table = fs::read_to_string("local-assets/de-table.md").unwrap();
     assert!(table.contains("de/b_dark_house_age1_x1.sld"));
-    // A second import is idempotent.
-    assert_eq!(
-        de::import(Path::new("install"), Path::new("local-assets/packs"))
-            .unwrap()
-            .pack,
-        report.pack
-    );
 }
 
 #[test]

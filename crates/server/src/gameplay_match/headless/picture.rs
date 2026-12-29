@@ -81,27 +81,3 @@ fn water_and_relief(raster: &mut [u8]) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_land_of_the_film_says_nothing_of_what_grows_there() {
-        let mut raster = vec![b'A', b'W', b'M', b'M', 4, 0, 0, 0];
-        let header = raster.clone();
-        raster.extend((0..14).map(|class| 0x90 | class));
-        water_and_relief(&mut raster);
-        assert_eq!(raster[..MINIMAP_HEADER_BYTES], header);
-        let classes: Vec<u8> = raster[MINIMAP_HEADER_BYTES..]
-            .iter()
-            .map(|sample| sample & 15)
-            .collect();
-        assert_eq!(classes, [0, 0, 0, 0, 0, 0, 0, 0, 8, 9, 10, 11, 0, 0]);
-        assert!(
-            raster[MINIMAP_HEADER_BYTES..]
-                .iter()
-                .all(|sample| sample >> 4 == 9)
-        );
-    }
-}

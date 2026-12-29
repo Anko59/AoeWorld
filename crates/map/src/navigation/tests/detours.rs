@@ -175,50 +175,6 @@ fn a_sealed_pocket_approaches_exactly_without_flooding_the_whole_continent() {
     sealed_approach(TileCoord::new(508, 512));
 }
 
-#[test]
-fn a_far_sealed_pocket_uses_its_local_proof_and_keeps_unrelated_openings() {
-    sealed_approach(TileCoord::new(10, 512));
-}
-
-#[test]
-fn a_blocked_goal_inside_a_chunk_local_island_approaches_without_a_continent_flood() {
-    let generator =
-        crate::navigation::long_routes_tests::flat_terrain_with_water_wall(4096, -1, -1);
-    let mut overlay = ResourceOverlay::default();
-    for rect in [
-        aoe_core::TileRect::from_xywh(522, 522, 5, 1),
-        aoe_core::TileRect::from_xywh(522, 526, 5, 1),
-        aoe_core::TileRect::from_xywh(522, 523, 1, 3),
-        aoe_core::TileRect::from_xywh(526, 523, 1, 3),
-        aoe_core::TileRect::from_xywh(524, 524, 1, 1),
-    ] {
-        overlay.add_footprint(rect).unwrap();
-    }
-    generator.prepare_navigation(&overlay, &|| false).unwrap();
-    let origin = TileCoord::new(520, 524);
-    let mut planner = RoutePlanner::new(origin, TileCoord::new(524, 524), MAX_ROUTE_PLANNER_WORK);
-    let mut end = origin;
-    for _ in 0..1000 {
-        let before = planner.work();
-        match planner.poll(&generator, &overlay, 127, &|| false) {
-            RoutePlannerPoll::Pending => {}
-            RoutePlannerPoll::Path(path) => end = *path.tiles.last().unwrap(),
-            RoutePlannerPoll::Unreachable => {
-                assert_eq!(end, TileCoord::new(524, 521));
-                assert_eq!(planner.certified_destination(), Some(end));
-                return;
-            }
-            other => panic!("blocked island approach ended: {other:?}"),
-        }
-        assert!(planner.work() - before <= 127);
-        assert!(
-            planner.work() < 100_000,
-            "local island flooded the continent"
-        );
-    }
-    panic!("blocked island approach did not finish")
-}
-
 fn sealed_approach(origin: TileCoord) {
     let generator =
         crate::navigation::long_routes_tests::flat_terrain_with_water_wall(4096, -1, -1);

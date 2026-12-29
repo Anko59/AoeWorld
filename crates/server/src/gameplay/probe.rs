@@ -80,15 +80,6 @@ impl FanoutProbe {
         (last, self.generations.fetch_add(1, Ordering::Relaxed) + 1)
     }
 
-    #[cfg(test)]
-    pub(super) fn last_generation(&self) -> Option<u64> {
-        let last = self
-            .last_frame
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        last.as_ref().map(|frame| frame.generation())
-    }
-
     pub(super) fn keep_frame(&self, frame: std::sync::Arc<super::frame::UnitFrame>) {
         *self
             .last_frame

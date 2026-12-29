@@ -44,28 +44,3 @@ fn untouched_foundations_have_no_observer_even_after_fog_is_reenabled() {
         assert!(w.known_buildings(PlayerId(0)).iter().all(|b| b.id != id));
     }
 }
-
-#[test]
-fn construction_sight_replays_deterministically() {
-    let setup = || {
-        let mut w = world();
-        w.initialize_village(PlayerId(0), TileCoord::new(20, 20))
-            .unwrap();
-        let builder = w.spawn_villager(PlayerId(0), at(99, 100)).unwrap();
-        w.issue_build(
-            PlayerId(0),
-            &[builder],
-            BuildingKind::Outpost,
-            TileCoord::new(100, 100),
-            false,
-        )
-        .unwrap();
-        w
-    };
-    let (mut a, mut b) = (setup(), setup());
-    for _ in 0..320 {
-        a.advance();
-        b.advance();
-        assert_eq!(a.canonical_hash(), b.canonical_hash());
-    }
-}

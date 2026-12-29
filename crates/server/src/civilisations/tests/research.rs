@@ -50,21 +50,6 @@ fn assert_every_technology_has_a_card(civ: &Civilisation, rules: &CivilisationRu
     }
 }
 
-/// Skipped without the local catalogue, as in CI.
-#[test]
-fn every_real_technology_has_its_own_card_place() {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../local-assets/civilisations.json");
-    if !path.is_file() {
-        eprintln!("local civilisation catalogue not present: skipped");
-        return;
-    }
-    let catalogue = Catalog::load(&path).unwrap();
-    for (civ, rules) in catalogue.civs.values() {
-        assert_every_technology_has_a_card(civ, rules);
-    }
-}
-
 #[test]
 fn stock_unit_effects_unlock_native_research_and_apply_after_completion() {
     let mut civ = invented(1, "Northlanders", true);

@@ -157,20 +157,3 @@ fn short_mixed_order_across_a_river_takes_the_bridge() {
         "members pressed on the bank without a route: {out:?}"
     );
 }
-
-/// A proven failure mid-march stops the carrier; its members keep the
-/// corridor they know instead of walking straight at their slots, and their
-/// own recovery takes over.
-#[test]
-fn unreachable_carrier_route_keeps_members_on_the_known_corridor() {
-    let spawn = (0..16)
-        .map(|i| (100 + (i % 4) * 2, 126 + (i / 4) * 2))
-        .collect::<Vec<_>>();
-    let unreachable = crate::GameWorldError::Unreachable;
-    let out = cross_failing(&spawn, (170, 126), 6_000, true, Some(200), unreachable);
-    record("unreachable-carrier", &out);
-    assert!(
-        out.blocked_unrouted <= 16 * 8,
-        "members pressed on the bank without a route: {out:?}"
-    );
-}

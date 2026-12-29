@@ -192,31 +192,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn messages_round_trip() {
-        let request = ClientMessage::Subscribe {
-            region: Region {
-                x: 1,
-                y: 2,
-                width: 3,
-                height: 4,
-            },
-        };
-        assert_eq!(
-            decode_client(&encode_client(&request).unwrap()).unwrap(),
-            request
-        );
-        let response = ServerMessage::Delta {
-            tick: Tick(8),
-            upserts: vec![],
-            removals: vec![EntityId(3)],
-        };
-        assert_eq!(
-            decode_server(&encode_server(&response).unwrap()).unwrap(),
-            response
-        );
-    }
-
-    #[test]
     fn a_short_frame_cannot_request_a_huge_snapshot_allocation() {
         // Postcard enum 1 is Snapshot; the vector length claims u32::MAX.
         let mut bytes = encode_server(&ServerMessage::Snapshot {

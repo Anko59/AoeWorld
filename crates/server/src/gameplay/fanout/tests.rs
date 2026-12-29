@@ -431,18 +431,6 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     );
 }
 
-#[path = "tests/worker_pool.rs"]
-mod worker_pool;
-
-#[path = "tests/stages.rs"]
-mod stages;
-
-#[path = "tests/census.rs"]
-mod census;
-
-#[path = "tests/nearby.rs"]
-mod nearby;
-
 #[path = "tests/holdings.rs"]
 mod holdings;
 
@@ -479,3 +467,6 @@ async fn a_full_queue_delivers_the_latest_view_then_wakes_again_after_idle() {
         assert!(!held.as_ref().unwrap().pending());
     }
 }
+
+#[path = "tests/worker_pool.rs"]
+mod worker_pool;

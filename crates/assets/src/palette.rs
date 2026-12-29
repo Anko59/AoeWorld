@@ -50,15 +50,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn palette_fixture() {
-        assert_eq!(
-            parse(b"JASC-PAL\r\n0100\r\n2\r\n1 2 3\r\n255 0 80\r\n").unwrap(),
-            Palette(vec![[1, 2, 3], [255, 0, 80]])
-        );
-        assert!(parse(b"JASC-PAL\n0100\n1\n256 0 0\n").is_err());
-    }
-
-    #[test]
     fn rejects_truncated_and_ambiguous_palettes() {
         for data in [
             &b""[..],

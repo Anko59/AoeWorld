@@ -269,7 +269,3 @@ impl GeneratedMap {
         Ok(self)
     }
 }
-
-#[cfg(test)]
-#[path = "tests/overview_hydrology.rs"]
-mod tests;

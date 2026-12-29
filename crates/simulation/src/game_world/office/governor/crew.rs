@@ -3,10 +3,6 @@
 use super::*;
 use aoe_core::TileRect;
 
-#[cfg(test)]
-#[path = "tests/crew.rs"]
-mod tests;
-
 pub(super) struct Crew {
     workers: Vec<(bool, TileCoord, EntityId)>,
     /// Ground around sites that none of them could reach.

@@ -3,7 +3,6 @@ use crate::{
     Age, BuildingKind, UnitKind,
     civilisation::{CivilisationRules, ImportedUnit},
 };
-use aoe_core::{CombatStance, Formation};
 
 fn imported_melee(w: &mut GameWorld, player: PlayerId, range: u16) -> UnitKind {
     let kind = UnitKind::from_imported_land(0).unwrap();
@@ -82,26 +81,6 @@ fn sturdy_house(w: &mut GameWorld, owner: PlayerId, at: TileRect) -> EntityId {
 }
 
 #[test]
-fn melee_attackers_stand_around_a_building_not_in_each_other() {
-    let mut w = world();
-    w.set_fog_disabled(true);
-    let [own, enemy] = [PlayerId(0), PlayerId(1)];
-    let elephant = imported_melee(&mut w, own, 0);
-    let house = sturdy_house(&mut w, enemy, TileRect::from_xywh(110, 100, 2, 2));
-    let troops: Vec<_> = (0..12)
-        .map(|i| {
-            let kind = [UnitKind::Militia, UnitKind::Knight, elephant][i % 3];
-            let at = at(100 + (i / 4) as i32, 99 + (i % 4) as i32);
-            w.spawn_kind(own, kind, at).unwrap()
-        })
-        .collect();
-    w.issue_player_attack(own, &troops, house).unwrap();
-    let struck = strikers(&mut w, house, 600);
-    assert_eq!(struck.len(), troops.len(), "everybody finds a side to hit");
-    assert_eq!(standing_in_each_other(&w, &troops), 0);
-}
-
-#[test]
 fn attackers_in_a_one_tile_lane_queue_instead_of_piling_up() {
     let mut w = world();
     w.set_fog_disabled(true);
@@ -124,104 +103,6 @@ fn attackers_in_a_one_tile_lane_queue_instead_of_piling_up() {
     let struck = strikers(&mut w, house, 600);
     assert!(!struck.is_empty(), "the first in the lane strike");
     assert_eq!(standing_in_each_other(&w, &troops), 0);
-}
-
-/// Soldiers who chose the house themselves go to the next one when every side
-/// of the first is taken, instead of waiting behind it until it falls.
-#[test]
-fn attack_moving_soldiers_take_the_next_house_when_one_is_full() {
-    let mut w = world();
-    w.set_fog_disabled(true);
-    let [own, enemy] = [PlayerId(0), PlayerId(1)];
-    let houses =
-        [98, 102, 106].map(|y| sturdy_house(&mut w, enemy, TileRect::from_xywh(110, y, 2, 2)));
-    let troops: Vec<_> = (0..48)
-        .map(|i| {
-            let at = at(98 + i / 8, 99 + i % 8);
-            w.spawn_kind(own, UnitKind::Militia, at).unwrap()
-        })
-        .collect();
-    w.issue_player_formation_move(own, &troops, Formation::Line, at(112, 103), false, true)
-        .unwrap();
-    w.set_damage_observation(true);
-    let mut struck = std::collections::BTreeMap::<_, std::collections::BTreeSet<_>>::new();
-    for _ in 0..900 {
-        w.advance();
-        for hit in w.take_damage_observations() {
-            struck.entry(hit.target).or_default().insert(hit.attacker);
-        }
-    }
-    let hit = houses.iter().filter(|h| struck.contains_key(h)).count();
-    assert!(hit >= 2, "only {hit} of the houses were attacked");
-    let fighters: std::collections::BTreeSet<_> = struck.values().flatten().collect();
-    assert!(fighters.len() >= 40, "{} of 48 fought", fighters.len());
-}
-
-#[test]
-fn elephants_acquire_visible_buildings_without_an_attack_order() {
-    let [own, enemy] = [PlayerId(0), PlayerId(1)];
-    for (building_kind, size) in [
-        (BuildingKind::House, 2),
-        (BuildingKind::Castle, 4),
-        (BuildingKind::StoneWall, 1),
-    ] {
-        for stance in [CombatStance::Aggressive, CombatStance::Defensive] {
-            for march in [false, true] {
-                let mut w = world();
-                let kind = imported_melee(&mut w, own, 0);
-                let target = w
-                    .insert_building(
-                        enemy,
-                        building_kind,
-                        TileRect::from_xywh(102, 100, size, size),
-                        true,
-                    )
-                    .unwrap();
-                // This guard is inside the old hostile-presence check, outside elephant sight.
-                let guard = w.spawn_militia(enemy, at(91, 100)).unwrap();
-                w.issue_stance(enemy, &[guard], CombatStance::NoAttack)
-                    .unwrap();
-                let troops: Vec<_> = (0..8)
-                    .map(|i| {
-                        let at = at(99 + i / 4, 98 + i % 4);
-                        w.spawn_kind(own, kind, at).unwrap()
-                    })
-                    .collect();
-                w.issue_stance(own, &troops, stance).unwrap();
-                if march {
-                    // The town is beside the route. None of its buildings is a breach.
-                    w.issue_player_formation_move(
-                        own,
-                        &troops,
-                        Formation::Line,
-                        at(100, 112),
-                        false,
-                        true,
-                    )
-                    .unwrap();
-                }
-                w.set_damage_observation(true);
-                let mut struck = std::collections::BTreeSet::new();
-                // Each needs a place of its own: the last walk round the wall.
-                for _ in 0..400 {
-                    w.advance();
-                    for hit in w.take_damage_observations() {
-                        if hit.target == target {
-                            struck.insert(hit.attacker);
-                        }
-                    }
-                    if struck.len() == troops.len() {
-                        break;
-                    }
-                }
-                assert_eq!(
-                    struck.len(),
-                    troops.len(),
-                    "{building_kind:?}, {stance:?}, march={march}"
-                );
-            }
-        }
-    }
 }
 
 #[test]

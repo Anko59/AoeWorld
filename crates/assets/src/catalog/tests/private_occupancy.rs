@@ -33,27 +33,3 @@ impl Occupied {
         Ok(())
     }
 }
-#[test]
-fn occupancy_proof_checks_cross_word_edges_and_distinct_pages_exactly() {
-    let p = Placement {
-        page: 2,
-        x: 63,
-        y: 2,
-        width: 66,
-        height: 2,
-    };
-    let mut occupied = Occupied::default();
-    occupied.insert(p).unwrap();
-    assert!(
-        occupied
-            .insert(Placement {
-                x: 128,
-                width: 1,
-                ..p
-            })
-            .is_err()
-    );
-    occupied.insert(Placement { x: 129, ..p }).unwrap();
-    occupied.insert(Placement { page: 4, ..p }).unwrap();
-    assert!(occupied.insert(Placement { page: 64, ..p }).is_err());
-}

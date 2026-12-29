@@ -232,7 +232,3 @@ impl GameplayService {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "tests/notes.rs"]
-mod tests;

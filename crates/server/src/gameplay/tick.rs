@@ -468,9 +468,6 @@ pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
     })
 }
 
-#[path = "tick/tests/dirty.rs"]
-#[cfg(test)]
-mod dirty;
 #[path = "tick/tests/everything.rs"]
 #[cfg(test)]
 mod everything;

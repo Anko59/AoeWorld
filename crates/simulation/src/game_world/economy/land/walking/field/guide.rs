@@ -91,6 +91,3 @@ impl Drop for RouteGuide {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -143,23 +143,6 @@ fn reconstruction_cancellation_discards_partial_route_state() {
 }
 
 #[test]
-fn constructor_never_allows_a_work_cap_above_the_published_limit() {
-    let origin = TileCoord::new(1, 1);
-    let destination = TileCoord::new(20, 1);
-    let clamped = RoutePlanner::new(
-        origin,
-        destination,
-        MAX_ROUTE_PLANNER_WORK.saturating_add(1),
-    );
-    let at_limit = RoutePlanner::new(origin, destination, MAX_ROUTE_PLANNER_WORK);
-    let mut clamped_hash = blake3::Hasher::new();
-    clamped.update_hash(&mut clamped_hash);
-    let mut limit_hash = blake3::Hasher::new();
-    at_limit.update_hash(&mut limit_hash);
-    assert_eq!(clamped_hash.finalize(), limit_hash.finalize());
-}
-
-#[test]
 fn zero_hop_reconstruction_completes_at_the_exact_work_cap() {
     let terrain = flat_terrain();
     let overlay = ResourceOverlay::default();

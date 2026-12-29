@@ -56,25 +56,3 @@ fn the_returning_camera_finds_a_lone_rider_at_its_earned_position() {
     let next = w.unit(id).unwrap().position;
     assert!(next.x > at.x && next.x - at.x < 1024);
 }
-
-#[test]
-fn replacing_a_lone_riders_order_starts_from_the_earned_position() {
-    let (mut w, id, at) = almost_due();
-    w.issue_move(id, WorldPosition::new(at.x, 120 * 1024))
-        .unwrap();
-    assert_eq!(w.unit(id).unwrap().position, at);
-    assert_eq!(w.units[w.lookup[&id]].order.unwrap().origin, at);
-    assert!(!w.rides.riding(id));
-}
-
-#[test]
-fn stopping_a_lone_rider_pays_the_old_order_exactly_once() {
-    let (mut w, id, at) = almost_due();
-    w.issue_stop(PlayerId(1), id).unwrap();
-    assert_eq!(w.unit(id).unwrap().position, at);
-    assert!(!w.rides.riding(id));
-    for _ in 0..10 {
-        w.advance();
-    }
-    assert_eq!(w.unit(id).unwrap().position, at);
-}

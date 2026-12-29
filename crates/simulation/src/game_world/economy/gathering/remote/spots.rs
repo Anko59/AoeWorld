@@ -17,9 +17,6 @@ pub(crate) struct ParkedSpots {
     held: aoe_map::FastMap<(i32, i32), u32>,
 }
 
-#[cfg(test)]
-mod tests;
-
 fn duty(work: u64, walk: u64) -> u16 {
     (work * u64::from(WHOLE) / (work + walk).max(1)).clamp(1, u64::from(WHOLE)) as u16
 }

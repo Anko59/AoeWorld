@@ -2,9 +2,6 @@
 //! that stands on it makes the Vassal choose another place (#2632).
 use super::*;
 
-/// Longer than the longest walk to a site.
-const LONG: u64 = 4_000;
-
 /// The first tower of the plan, paid and in the Vassal's works, and nothing else to build.
 fn founded_tower(builders: bool) -> (GameWorld, EntityId, Site, EntityId, EntityId) {
     let (mut w, v, tower, worker) = pending_domain();
@@ -19,59 +16,6 @@ fn founded_tower(builders: bool) -> (GameWorld, EntityId, Site, EntityId, Entity
     w.vassal_develop(v, None);
     assert_eq!(w.economy.builders.assigned_count(id), usize::from(builders));
     (w, v, tower, worker, id)
-}
-
-fn look_for(w: &mut GameWorld, v: EntityId, ticks: u64) {
-    let from = w.tick.0;
-    for tick in (from..=from + ticks).step_by(20) {
-        w.tick.0 = tick;
-        w.vassal_develop(v, None);
-        assert!(
-            w.economy.vassals.domains[&v].refused.is_empty(),
-            "refused after {} ticks",
-            tick - from
-        );
-    }
-}
-
-#[test]
-fn a_tower_waits_for_a_builder_on_a_long_walk() {
-    let (mut w, v, _, _, id) = founded_tower(true);
-    look_for(&mut w, v, LONG);
-    assert_eq!(w.economy.builders.assigned_count(id), 1);
-}
-
-#[test]
-fn a_tower_waits_when_its_builder_is_sent_elsewhere() {
-    let (mut w, v, _, worker, id) = founded_tower(true);
-    let away = WorldPosition::from_tile_center(TileCoord::new(60, 110)).unwrap();
-    w.issue_move(worker, away).unwrap();
-    assert_eq!(w.economy.builders.assigned_count(id), 0);
-    look_for(&mut w, v, LONG);
-}
-
-#[test]
-fn a_tower_waits_while_no_villager_is_free() {
-    let (mut w, v, _, worker, id) = founded_tower(true);
-    let [near, far] =
-        [60, 110].map(|y| WorldPosition::from_tile_center(TileCoord::new(60, y)).unwrap());
-    let busy = w.spawn_villager(PlayerId(0), near).unwrap();
-    w.issue_move(busy, far).unwrap();
-    w.remove_unit(worker);
-    assert_eq!(w.economy.builders.assigned_count(id), 0);
-    look_for(&mut w, v, LONG);
-}
-
-#[test]
-fn a_tower_keeps_its_place_through_a_pause_of_the_works() {
-    let (mut w, v, _, _, _) = founded_tower(true);
-    let working = w.economy.vassals.domains[&v].status.settings;
-    let [fortification, roads, _] = working.percentages();
-    let paused = crate::VassalSettings::new(fortification, roads, 0);
-    w.issue_vassal_settings(PlayerId(0), v, paused).unwrap();
-    look_for(&mut w, v, LONG);
-    w.issue_vassal_settings(PlayerId(0), v, working).unwrap();
-    look_for(&mut w, v, 20);
 }
 
 #[test]

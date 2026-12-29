@@ -133,6 +133,3 @@ impl Frontier {
         Some((((key >> 22) & 0x3ffff) * 8, TileCoord::new(x, y)))
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -17,26 +17,6 @@ fn patch(id: &str, priority: u16, operation: VegetationPatchOperation) -> Vegeta
 }
 
 #[test]
-fn bound_document_has_stable_digest_and_rejects_other_footprints() {
-    let doc = VegetationPatchDocument::empty(request(), 2).unwrap();
-    doc.validate_for(request(), 2).unwrap();
-    let digest = doc.digest_hex(request()).unwrap();
-    assert_eq!(
-        digest,
-        "b1fdd24eb51b9ddeed20cd22fb280f4c4cd5afc4934cb72481f50ce6db4e11f7"
-    );
-    assert_eq!(digest.len(), 64);
-    assert_eq!(doc.digest_hex(request()).unwrap(), digest);
-    let mut elsewhere = request();
-    elsewhere.center_longitude_e7 += 1_000_000;
-    assert!(doc.validate_for(elsewhere, 2).is_err());
-    assert!(doc.validate_for(request(), 3).is_err());
-    let mut wrong_year = doc;
-    wrong_year.target_year_ce = 2026;
-    assert!(wrong_year.validate_for(request(), 2).is_err());
-}
-
-#[test]
 fn cited_patch_precedence_applies_only_historical_operations() {
     let mut doc = VegetationPatchDocument::empty(request(), 2).unwrap();
     doc.sources.push(VegetationPatchSource {

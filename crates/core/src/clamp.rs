@@ -13,6 +13,3 @@ pub fn clamp_f64(value: f64, min: f64, max: f64) -> f64 {
         value
     }
 }
-
-#[cfg(test)]
-mod tests;

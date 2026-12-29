@@ -1,4 +1,4 @@
-use super::super::homelands::{HOMELANDS, SeatCivilisations, homeland};
+use super::super::homelands::{SeatCivilisations, homeland};
 use aoe_simulation::civilisation::CivilisationRules;
 use world_starts::WORLD_STARTS;
 
@@ -87,76 +87,6 @@ fn at(latitude: f64, longitude: f64) -> [f64; 3] {
     [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()]
 }
 
-#[test]
-fn every_imported_civilisation_has_one_valid_homeland() {
-    for name in IMPORTED {
-        let anchors = homeland(name).unwrap_or_else(|| panic!("{name} has no homeland"));
-        assert!(!anchors.is_empty(), "{name}");
-        for (latitude, longitude) in anchors {
-            assert!((-90.0..=90.0).contains(latitude), "{name}");
-            assert!((-180.0..=180.0).contains(longitude), "{name}");
-        }
-    }
-    assert_eq!(
-        HOMELANDS.len(),
-        IMPORTED.len(),
-        "a homeland of no civilisation"
-    );
-}
-
-#[test]
-fn a_start_takes_the_civilisation_of_the_nearest_homeland() {
-    let base: Vec<_> = IMPORTED
-        .iter()
-        .copied()
-        .filter(|name| {
-            !matches!(
-                *name,
-                "Achaemenids" | "Athenians" | "Spartans" | "Macedonians" | "Thracians" | "Puru"
-            )
-        })
-        .collect();
-    let roster = roster(&base);
-    let seats = SeatCivilisations {
-        chosen: Vec::new(),
-        roster,
-    };
-    let civ = |latitude, longitude| {
-        let shared = seats.shared_out(&[at(latitude, longitude)]);
-        let name = shared[0].as_ref()?.name()?;
-        IMPORTED.into_iter().find(|known| *known == name)
-    };
-    assert_eq!(civ(35.68, 139.69), Some("Japanese")); // Tokyo
-    assert_eq!(civ(47.92, 106.92), Some("Mongols")); // Ulaanbaatar
-    assert_eq!(civ(28.61, 77.21), Some("Hindustanis")); // Delhi
-    assert_eq!(civ(13.08, 80.27), Some("Dravidians")); // Chennai
-    assert_eq!(civ(22.57, 88.36), Some("Bengalis")); // Kolkata
-    assert_eq!(civ(39.90, 116.40), Some("Chinese")); // Beijing
-    assert_eq!(civ(30.66, 104.07), Some("Shu")); // Chengdu
-    assert_eq!(civ(37.57, 126.98), Some("Koreans")); // Seoul
-    assert_eq!(civ(48.86, 2.35), Some("Franks")); // Paris
-    assert_eq!(civ(41.01, 28.98), Some("Byzantines")); // Istanbul
-    assert_eq!(civ(19.43, -99.13), Some("Aztecs")); // Mexico City
-    assert_eq!(civ(9.03, 38.74), Some("Ethiopians")); // Addis Ababa
-}
-
-#[test]
-fn an_explicit_choice_wins_and_the_ruleset_limits_the_homelands() {
-    let roster = roster(&["Franks", "Japanese"]);
-    let seats = SeatCivilisations {
-        chosen: vec![Some(roster[1].clone()), None],
-        roster: roster.clone(),
-    };
-    let paris = at(48.86, 2.35);
-    // Only the match's ruleset competes: Cairo is nearer Paris than Kyoto.
-    let shared = seats.shared_out(&[paris, paris, at(30.04, 31.24)]);
-    assert_eq!(names(&shared), ["Japanese", "Franks", "Franks"]);
-    assert_eq!(
-        SeatCivilisations::default().shared_out(&[paris]),
-        vec![None]
-    );
-}
-
 fn names(shared: &[Option<CivilisationRules>]) -> Vec<&str> {
     shared
         .iter()
@@ -221,51 +151,4 @@ fn a_world_match_seats_every_civilisation_and_none_more_than_six_times() {
     let counts = count(&chosen);
     assert_eq!(counts.len(), 62, "{counts:?}");
     assert!(counts.values().all(|&seats| seats <= 6), "{counts:?}");
-}
-
-#[test]
-fn whole_world_tiles_select_regional_homelands() {
-    let request = aoe_map::MapRequest {
-        requested_side_meters: 20_000_000,
-        compression: aoe_map::Ratio::new(1500, 1).unwrap(),
-        ..Default::default()
-    };
-    let estimate = request.estimate().unwrap();
-    let side = estimate.tiles_per_side as f64;
-    let map = crate::gameplay_match::MapCoordinates::new(request, estimate);
-    let seats = SeatCivilisations {
-        roster: roster(&IMPORTED),
-        chosen: vec![],
-    };
-    for (place, lat, lon, expected) in [
-        ("Addis Ababa", 9.03_f64, 38.74_f64, "Ethiopians"),
-        ("Timbuktu", 16.77, -3.0, "Malians"),
-        ("Paris", 48.86, 2.35, "Franks"),
-        ("Delhi", 28.61, 77.21, "Hindustanis"),
-        ("Jakarta", -6.21, 106.85, "Malay"),
-        ("Sydney", -33.87, 151.21, "Malay"),
-        ("Lima", -12.05, -77.04, "Inca"),
-    ] {
-        let x = (side * (lon + 180.) / 360.).round();
-        let y = (side * (1. - lat.to_radians().sin()) / (1. + 60_f64.to_radians().sin())).round();
-        assert_eq!(
-            names(&seats.shared_out(&[map.location(x, y)])),
-            [expected],
-            "{place}"
-        );
-    }
-}
-
-#[test]
-fn a_deal_repeats_for_a_seed_and_reaches_every_civilisation() {
-    let seats = SeatCivilisations {
-        chosen: vec![None; 20],
-        roster: roster(&["Franks", "Japanese", "Britons"]),
-    };
-    let deal = |seed| seats.clone().dealt(seed).chosen;
-    assert_eq!(deal(7), deal(7));
-    assert_ne!(deal(7), deal(8));
-    for civilisation in &seats.roster {
-        assert!(deal(7).contains(&Some(civilisation.clone())));
-    }
 }

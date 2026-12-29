@@ -278,28 +278,6 @@ impl GameWorld {
         self.clear_of_contact(group, landing, player).map(|_| ())
     }
 
-    /// One group's placement now, as `place_riding_groups` makes it.
-    #[cfg(test)]
-    pub(crate) fn place_riding_group(
-        &mut self,
-        leader: EntityId,
-        changed: &mut Vec<EntityId>,
-    ) -> bool {
-        match self
-            .riding_moves(leader)
-            .and_then(|moves| self.landing_clear(leader, &moves).map(|()| moves))
-        {
-            Ok(moves) => {
-                self.apply_riding_moves(leader, moves, changed);
-                true
-            }
-            Err(reason) => {
-                self.ride_refusals[reason as usize] += 1;
-                false
-            }
-        }
-    }
-
     /// Where each member of `leader`'s riding group lands, or the first
     /// check its landing fails.
     fn riding_moves(&self, leader: EntityId) -> Result<Vec<RideMove>, Refusal> {

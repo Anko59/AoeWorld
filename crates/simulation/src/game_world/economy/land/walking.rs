@@ -369,13 +369,6 @@ impl ZoneCache {
     }
 }
 
-#[cfg(test)]
-impl GameWorld {
-    pub(crate) fn steward_zone_pending(&self, player: PlayerId) -> bool {
-        self.economy.walking.stewards.awaiting_first_look(player)
-    }
-}
-
 impl GameWorld {
     /// A restore left every group without a zone: spread their first looks.
     pub(in crate::game_world) fn stagger_steward_looks(&mut self, tick: u64) {

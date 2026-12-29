@@ -42,8 +42,6 @@ pub use telemetry::{CombatTelemetry, DamageObservation, OwnerLoad};
 pub use tick::COMBAT_SPANS;
 mod towers;
 
-#[cfg(test)]
-pub(crate) use approach::FarAttack;
 pub(crate) use approach::SearchWait;
 pub use classes::unit_building_bonus;
 pub use conversion::{conversion_chance, convertible_building, convertible_unit};

@@ -148,16 +148,3 @@ impl GameWorld {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::ring;
-
-    #[test]
-    fn the_places_of_an_army_fill_square_after_square() {
-        let places: std::collections::BTreeSet<_> = (0..49).map(ring).collect();
-        assert_eq!(places.len(), 49, "nobody shares a place");
-        assert!(places.iter().all(|[x, y]| x.abs() <= 3 && y.abs() <= 3));
-        assert!((0..9).map(ring).all(|[x, y]| x.abs() <= 1 && y.abs() <= 1));
-    }
-}

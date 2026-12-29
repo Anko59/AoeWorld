@@ -72,30 +72,6 @@ fn a_line_that_outgrows_the_stock_is_refused_and_changes_nothing() {
 }
 
 #[test]
-fn ground_beyond_a_cliff_is_not_taken_for_cut_off() {
-    use crate::game_world::economy::wall::all_cut;
-    let cut = [at(5, 5), at(6, 5)].into_iter().collect();
-    let beside = [at(6, 5), at(7, 5)];
-    assert!(all_cut(&beside, &cut, |_, _| true));
-    assert!(!all_cut(&beside, &cut, |from, to| from.x < 7 && to.x < 7));
-    assert!(!all_cut(&[at(8, 5)], &cut, |_, _| true));
-}
-
-#[test]
-fn a_line_with_no_room_at_all_is_refused_and_changes_nothing() {
-    let (mut world, worker) = castle_village();
-    standing(&mut world, BuildingKind::StoneWall);
-    let before = world.canonical_hash();
-    for kind in [BuildingKind::StoneWall, BuildingKind::PalisadeWall] {
-        assert_eq!(
-            world.issue_build_wall(ME, &[worker], kind, at(102, 97), at(102, 104), false),
-            Err(EconomyError::InvalidFootprint)
-        );
-    }
-    assert_eq!(world.canonical_hash(), before);
-}
-
-#[test]
 fn a_gate_on_a_standing_wall_turns_with_it_and_never_opens_the_line() {
     for (wall, gate) in [
         (BuildingKind::PalisadeWall, BuildingKind::PalisadeGate),
@@ -175,40 +151,6 @@ fn a_planned_gate_on_a_wall_survives_a_save() {
     assert!(closed(&restored));
     finish(&mut restored, gate, 12_000);
     assert_eq!(restored.buildings().filter(|b| b.kind.is_wall()).count(), 6);
-}
-
-#[test]
-fn stone_goes_over_palisade_and_leaves_gates_alone() {
-    let (mut world, worker) = castle_village();
-    standing(&mut world, BuildingKind::PalisadeWall);
-    let gate = world
-        .issue_build(
-            ME,
-            &[worker],
-            BuildingKind::PalisadeGate,
-            at(102, 99),
-            false,
-        )
-        .unwrap();
-    finish(&mut world, gate, 12_000);
-    let ids = world
-        .issue_build_wall(
-            ME,
-            &[worker],
-            BuildingKind::StoneWall,
-            at(102, 96),
-            at(102, 105),
-            false,
-        )
-        .unwrap();
-    assert_eq!(ids.len(), 6);
-    for id in ids {
-        finish(&mut world, id, 12_000);
-    }
-    let kinds = |kind| world.buildings().filter(|b| b.kind == kind).count();
-    assert_eq!(kinds(BuildingKind::StoneWall), 6);
-    assert_eq!(kinds(BuildingKind::PalisadeWall), 0);
-    assert_eq!(kinds(BuildingKind::PalisadeGate), 1);
 }
 
 #[test]

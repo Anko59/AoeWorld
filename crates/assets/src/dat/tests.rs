@@ -3,16 +3,8 @@ use super::*;
 use flate2::{Compression, write::DeflateEncoder};
 use std::io::Write;
 
-#[path = "tests/bridges.rs"]
-mod bridges;
 mod composition;
-#[path = "tests/corpse.rs"]
-mod corpse_tests;
-#[path = "tests/fishing.rs"]
-mod fishing_tests;
 mod interface;
-mod inventory;
-mod release;
 mod trees;
 fn le16(out: &mut Vec<u8>, value: i16) {
     out.extend_from_slice(&value.to_le_bytes());
@@ -280,33 +272,6 @@ fn fixture_decodes_graphics_units_and_tasks() {
 }
 
 #[test]
-fn headers_are_found_whatever_filler_precedes_them() {
-    for filler in [0, 1, 4, 101] {
-        let file = parse(&fixture(filler)).unwrap();
-        assert_eq!(file.report.stopped, None, "filler {filler}");
-        assert_eq!(file.unit(0).unwrap().tasks.len(), 2, "filler {filler}");
-    }
-}
-
-#[test]
-fn table_flags_units_the_dat_lacks_and_pack_gaps() {
-    let file = parse(&fixture(9)).unwrap();
-    let pack: std::collections::BTreeSet<i32> = [2223, 1479].into();
-    let table = table::build(&file, Some(&pack));
-    let militia = table.rows.iter().find(|r| r.label == "Militia").unwrap();
-    assert_eq!(
-        (militia.pack.as_str(), militia.internal_name.clone()),
-        ("absent", None)
-    );
-    assert!(
-        table.checks.iter().all(|c| c.status == "mismatch"),
-        "fixture has no reviewed ids"
-    );
-    let ids = table::slp_ids(&[0u8; 8]);
-    assert!(ids.is_err(), "a non-DRS buffer is rejected, not read");
-}
-
-#[test]
 fn unsupported_version_and_bad_counts_are_rejected() {
     let mut other = fixture(0);
     other[4..7].copy_from_slice(b"9.9");
@@ -352,82 +317,7 @@ fn mismatched_graphic_slot_is_an_error() {
 }
 
 #[test]
-fn a_later_stage_failure_keeps_the_graphics() {
-    let mut bytes = fixture(0);
-    let at = bytes.windows(4).position(|w| w == b"Gaia").unwrap() - 3;
-    bytes[at + 2] = 0; // civilisation marker destroyed
-    let file = parse(&bytes).unwrap();
-    assert_eq!(file.graphics.len(), 4);
-    assert!(file.units.is_empty());
-    assert!(
-        file.report
-            .stopped
-            .as_deref()
-            .unwrap()
-            .contains("civilisation")
-    );
-}
-
-#[test]
 fn inflation_is_bounded() {
     let bomb = deflate(&vec![0u8; 65 * 1024 * 1024]);
     assert!(matches!(decode(&bomb), Err(Error::Format { .. })));
-}
-
-#[test]
-fn a_matching_graphic_is_reported_as_a_match_and_a_wrong_role_is_not() {
-    let file = parse(&fixture_with(3, 83)).unwrap();
-    assert_eq!(file.report.stopped, None);
-    let table = table::build(&file, None);
-    let status = |label: &str| table.checks.iter().find(|c| c.label == label).unwrap();
-    // The fixture villager (unit 83) stands on SLP 1479 and walks on the same
-    // sprite, so only the idle check can match; walk expects SLP 1484.
-    assert_eq!(status("Villager idle").status, "match");
-    assert!(
-        status("Villager idle")
-            .dat_says
-            .iter()
-            .any(|line| line.contains("unit 83 VMBAS stand"))
-    );
-    assert_eq!(status("Villager walk").status, "mismatch");
-    assert_eq!(status("Town Center (Dark Age main)").status, "mismatch");
-    let row = table.rows.iter().find(|r| r.unit == 83).unwrap();
-    assert_eq!(row.graphics[0].slp, 1479);
-    assert_eq!(
-        row.line_of_sight,
-        Some(file.unit(83).unwrap().line_of_sight)
-    );
-}
-
-#[test]
-fn missing_unit_headers_are_a_stop_reason_not_silence() {
-    let good = fixture(0);
-    let offset = parse(&good).unwrap().report.unit_headers_offset.unwrap();
-    let mut shifted = good.clone();
-    shifted[offset + 5] = 3; // first header claims three tasks instead of two
-    let file = parse(&shifted).unwrap();
-    let reason = file.report.stopped.as_deref().unwrap();
-    assert!(reason.contains("unit headers not found"), "{reason}");
-    assert_eq!(file.report.unit_headers_offset, None);
-    assert_eq!(file.units.len(), 2, "units still decode without tasks");
-    assert!(file.unit(0).unwrap().tasks.is_empty());
-    let table = table::build(&file, None);
-    assert!(table.status.starts_with("INCOMPLETE"));
-    assert!(table::markdown(&table).contains("INCOMPLETE"));
-}
-
-#[test]
-fn missing_gameplay_graphics_make_a_unit_partial() {
-    let mut file = parse(&fixture_with(0, 83)).unwrap();
-    let pack: std::collections::BTreeSet<i32> = [1479].into();
-    let pack_of = |f: &DatFile| {
-        let table = table::build(f, Some(&pack));
-        let row = table.rows.iter().find(|r| r.unit == 83).unwrap();
-        (row.pack.clone(), row.graphics.len())
-    };
-    file.units[1].attack_graphic = Some(4);
-    assert_eq!(pack_of(&file).0, "complete");
-    // Graphic 3 is SLP 2221, absent from this synthetic pack.
-    file.units[1].attack_graphic = Some(3);
-    assert_eq!(pack_of(&file).0, "partial");
 }

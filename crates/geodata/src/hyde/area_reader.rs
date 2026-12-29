@@ -1,6 +1,5 @@
 pub(super) use self::values::validate_polar_footprint;
-#[cfg(test)]
-pub(super) use self::values::validate_target_geography;
+
 use super::HydeAreaAllocation;
 use super::{
     HYDE_600_MEMBERS, HYDE_AREA_PREPROCESSING_IDENTITY, HydeAreaState, HydeGeographicPoint,
@@ -435,51 +434,4 @@ fn place_child_values<T: Copy>(
         parent_values[target_start..target_start + usize::from(child.width)]
             .copy_from_slice(&child_values[source_start..source_start + usize::from(child.width)]);
     }
-}
-
-#[cfg(test)]
-pub(super) type ArchivePageForTest = (
-    Vec<HydeSourceAreaCell>,
-    Vec<HydeTargetAreaCell>,
-    Vec<HydeAreaAllocation>,
-);
-
-#[cfg(test)]
-pub(super) fn allocate_archive_page_for_test(
-    baseline_archive: &Path,
-    supplementary_archive: &Path,
-    request: MapRequest,
-    samples_per_axis: u16,
-) -> Result<ArchivePageForTest, GeodataError> {
-    if samples_per_axis > PAGE_SAMPLES {
-        return Err(GeodataError::Preparation("test grid exceeds one page"));
-    }
-    let request = request
-        .normalized()
-        .map_err(|_| GeodataError::Preparation("invalid request"))?;
-    let estimate = request
-        .estimate()
-        .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
-    let reader = ArchiveReader::open(baseline_archive, supplementary_archive)?;
-    let transform = target_to_wgs84(request)?;
-    let (targets, _) = target_page(
-        &transform,
-        estimate.effective_side_meters,
-        samples_per_axis,
-        PageBounds {
-            x: 0,
-            y: 0,
-            width: samples_per_axis,
-            height: samples_per_axis,
-        },
-        request,
-    )?;
-    let sources = reader.source_cells(&targets)?;
-    let allocations = allocate_hyde_area_window(
-        &sources,
-        &targets,
-        request.center_latitude_e7,
-        request.center_longitude_e7,
-    )?;
-    Ok((sources, targets, allocations))
 }

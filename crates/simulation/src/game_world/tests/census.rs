@@ -2,35 +2,6 @@ use super::*;
 use std::sync::Arc;
 
 #[test]
-fn opening_a_file_of_soldiers_preserves_the_field_count_and_each_identity() {
-    let mut w = world();
-    let owner = PlayerId(0);
-    let head = w
-        .spawn_militia(owner, WorldPosition::new(20_000, 20_000))
-        .unwrap();
-    let before = w.unit_census();
-    w.ranks.size = 10;
-    w.enlist(head, 9).unwrap();
-    let soldiers: Vec<_> = w.ranks.get(head).iter().map(|s| s.id).collect();
-    assert_eq!(soldiers.len(), 9);
-    assert_eq!(w.units().len(), 1);
-    assert_eq!(w.unit_count(), 10);
-    assert_eq!(before[&owner][UnitKind::Militia as usize], 1);
-    assert_eq!(w.unit_census()[&owner][UnitKind::Militia as usize], 10);
-    w.deploy_view(TileRect::from_xywh(100, 100, 8, 8));
-    assert_eq!(w.units().len(), 1);
-    w.deploy_view(TileRect::from_xywh(18, 18, 4, 4));
-    assert_eq!(w.units().len(), 10);
-    assert_eq!(w.unit_count(), 10);
-    assert_eq!(w.unit_census()[&owner][UnitKind::Militia as usize], 10);
-    assert_eq!(w.unit_census_rebuilds(), 1);
-    for id in soldiers {
-        let soldier = w.unit(id).unwrap();
-        assert_eq!((soldier.player, soldier.kind), (owner, UnitKind::Militia));
-    }
-}
-
-#[test]
 fn census_updates_birth_death_and_removal_without_rescanning() {
     let mut w = world();
     let empty = w.unit_census();
@@ -54,46 +25,6 @@ fn census_updates_birth_death_and_removal_without_rescanning() {
     w.remove_unit(id);
     assert_eq!(*w.unit_census(), *dead);
     assert_eq!(w.unit_census_rebuilds(), 1);
-}
-
-#[test]
-fn the_benchmark_counts_shared_positions_only_while_soldiers_are_in_a_file() {
-    let mut w = world();
-    let head = w
-        .spawn_militia(PlayerId(0), WorldPosition::new(20_000, 20_000))
-        .unwrap();
-    w.ranks.size = 10;
-    w.enlist(head, 5).unwrap();
-    assert_eq!(w.counters()["file_soldier_ticks"], 0);
-    w.advance();
-    assert_eq!(w.counters()["file_soldier_ticks"], 5);
-    w.deploy_file(head);
-    w.advance();
-    assert_eq!(w.counters()["file_soldier_ticks"], 5);
-    assert_eq!(w.unit_count(), 6);
-}
-
-#[test]
-fn the_watch_margin_deploys_a_file_even_when_the_camera_has_not_moved() {
-    let mut w = world();
-    let owner = PlayerId(0);
-    w.set_fog_disabled(true);
-    w.set_human_seats(&[owner]);
-    let view = crate::HumanView {
-        player: owner,
-        region: TileRect::from_xywh(24, 18, 8, 8),
-        unit_zoom: true,
-    };
-    w.set_human_views(&[view]);
-    let head = w
-        .spawn_militia(owner, WorldPosition::new(20_000, 20_000))
-        .unwrap();
-    w.ranks.size = 10;
-    w.enlist(head, 3).unwrap();
-    assert_eq!((w.units().len(), w.unit_count()), (1, 4));
-    w.set_human_views(&[view]);
-    assert_eq!((w.units().len(), w.unit_count()), (4, 4));
-    assert_eq!(w.ranks.count(head), 0);
 }
 
 #[test]

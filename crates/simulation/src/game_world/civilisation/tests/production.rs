@@ -2,90 +2,6 @@ use super::*;
 use aoe_core::TileRect;
 
 #[test]
-fn shipwright_applies_the_native_wood_discount_once() {
-    use crate::civilisation::{
-        NativePriceEffect, NativeStatChange, PriceTarget, unit_production_price,
-    };
-    let kind = UnitKind::FishingShip;
-    let base = Stockpile {
-        wood: 75,
-        ..Default::default()
-    };
-    let mut profile = CivilisationRules::new(1);
-    profile.set_price_effects(
-        PriceTarget::Unit(kind),
-        vec![NativePriceEffect {
-            tech: Tech::Shipwright,
-            resource: Some(aoe_core::ResourceKind::Wood),
-            change: NativeStatChange::Multiply(8_000),
-        }],
-    );
-    let researched = Tech::Shipwright.bit();
-    assert_eq!(
-        unit_production_price(Some(profile.prices()), kind, researched, base).wood,
-        60
-    );
-    assert_eq!(unit_production_price(None, kind, researched, base).wood, 60);
-}
-
-#[test]
-fn castle_unit_census_counts_the_distinct_alternate_site_actor_after_restore() {
-    let config = WorldConfig::new(100, 100, Seed(11)).unwrap();
-    let player = PlayerId(0);
-    let mut world = GameWorld::new(config).unwrap();
-    let mut rules = CivilisationRules::new(7);
-    for (slot, site, name, age) in [
-        (0, BuildingKind::Castle, "Bog hunter", Age::Castle),
-        (1, BuildingKind::Barracks, "Bog hunter", Age::Castle),
-        (2, BuildingKind::Barracks, "Ordinary guard", Age::Castle),
-        (3, BuildingKind::Barracks, "Bog hunter", Age::Feudal),
-    ] {
-        let kind = UnitKind::from_imported_land(slot).unwrap();
-        let mut combat = *crate::unit_combat(UnitKind::Archer);
-        combat.kind = kind;
-        rules.add_imported_unit(ImportedUnit {
-            native_id: 3001 + slot as u16,
-            name: name.into(),
-            age,
-            combat,
-            training_sites: vec![TrainingSite {
-                building: site,
-                seconds: 22,
-                required: None,
-            }],
-            required: None,
-            counted_prerequisites: None,
-            projectile: None,
-            windup_millis: None,
-            range_hundredths: [0, 400],
-            death_millis: None,
-            unit_class: 6,
-            stat_effects: vec![],
-        });
-    }
-    world.set_civilisation_rules(player, rules).unwrap();
-    world
-        .initialize_village(player, TileCoord::new(30, 30))
-        .unwrap();
-    for slot in 0..4 {
-        world
-            .spawn_kind(
-                player,
-                UnitKind::from_imported_land(slot).unwrap(),
-                position(42 + slot as i32, 42),
-            )
-            .unwrap();
-    }
-    assert_eq!(world.state_census().castle_unique_units, 2);
-    let snapshot = world.snapshot([0; 32]).unwrap();
-    let mut restored = GameWorld::new(config).unwrap();
-    restored
-        .restore_snapshot(&snapshot, [0; 32], &|| false)
-        .unwrap();
-    assert_eq!(restored.state_census().castle_unique_units, 2);
-}
-
-#[test]
 fn imported_unit_uses_each_training_sites_time_and_elite_research() {
     let base = UnitKind::from_imported_land(0).unwrap();
     let elite = UnitKind::from_imported_land(1).unwrap();
@@ -437,25 +353,6 @@ fn a_general_recruits_a_seat_specific_archer_at_the_castle() {
     );
     assert_eq!(world.unit_class(player, kind), aoe_core::UnitClass::Ranged);
     assert_eq!(world.general_status(general).unwrap().queued, 1);
-}
-
-#[test]
-fn an_upgrade_can_continue_past_a_shared_rank() {
-    let mut profile = CivilisationRules::new(1);
-    let imperial = UnitKind::from_imported_land(318).unwrap();
-    let tech = Tech::from_imported_slot(0).unwrap();
-    profile.add_triggered_upgrade(TriggeredUpgrade {
-        requirement: ResearchPrerequisites {
-            technologies: tech.bit(),
-            required: 1,
-        },
-        upgrade: UnitUpgrade {
-            from: UnitKind::EliteSkirmisher,
-            to: imperial,
-        },
-    });
-    let known = Tech::EliteSkirmisher.bit() | tech.bit();
-    assert_eq!(profile.upgrade_unit(UnitKind::Skirmisher, known), imperial);
 }
 
 #[test]

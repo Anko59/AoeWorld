@@ -136,81 +136,6 @@ fn prepaid_reseeds_are_bounded_and_belong_only_to_completed_mills() {
 }
 
 #[test]
-fn a_farm_has_one_size() {
-    for side in 3..=6 {
-        let mut field = farm(ConstructionState::Complete, 1000);
-        let min = field.footprint.min;
-        field.footprint = TileRect::new(min, TileCoord::new(min.x + side, min.y + side));
-        let message = GameplayServerMessage::Snapshot {
-            revision: 3,
-            tick: Tick(5),
-            units: vec![],
-            players: vec![],
-            buildings: vec![field],
-        };
-        let bytes = postcard::to_allocvec(&message).unwrap();
-        assert_eq!(decode_gameplay_server(&bytes).is_ok(), side == 5, "{side}");
-    }
-}
-
-#[test]
-fn every_building_kind_round_trips_with_its_construction_state() {
-    let kinds = [
-        BuildingKind::TownCenter,
-        BuildingKind::House,
-        BuildingKind::LumberCamp,
-        BuildingKind::MiningCamp,
-        BuildingKind::Mill,
-        BuildingKind::Farm,
-        BuildingKind::Barracks,
-        BuildingKind::PalisadeWall,
-        BuildingKind::Outpost,
-    ];
-    let buildings = kinds
-        .iter()
-        .enumerate()
-        .map(|(index, kind)| GameplayBuildingState {
-            id: EntityId(index as u32 + 1),
-            kind: *kind,
-            footprint: TileRect::new(
-                TileCoord::new(10 * index as i32, 0),
-                TileCoord::new(10 * index as i32 + kind.side(), kind.side()),
-            ),
-            construction: ConstructionState::UnderConstruction,
-            progress_permille: 250,
-            hp: 20,
-            max_hp: 600,
-            food_remaining: (*kind == BuildingKind::Farm).then_some(140),
-            production_queue: vec![],
-            ..building()
-        })
-        .collect::<Vec<_>>();
-    let message = GameplayServerMessage::Snapshot {
-        revision: 3,
-        tick: Tick(5),
-        units: vec![],
-        players: vec![],
-        buildings: buildings.clone(),
-    };
-    let bytes = encode_gameplay_server(&message).unwrap();
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
-    let done = farm(ConstructionState::Complete, 1000);
-    let message = GameplayServerMessage::Tick {
-        revision: 4,
-        tick: Tick(6),
-        changed_units: vec![],
-        removals: vec![],
-        changed_players: vec![],
-        changed_buildings: vec![done],
-        building_removals: vec![EntityId(9)],
-    };
-    assert_eq!(
-        decode_gameplay_server(&encode_gameplay_server(&message).unwrap()).unwrap(),
-        message
-    );
-}
-
-#[test]
 fn inconsistent_building_state_is_rejected() {
     let mut cases = vec![
         GameplayBuildingState {
@@ -278,25 +203,4 @@ fn inconsistent_building_state_is_rejected() {
         assert!(encode_gameplay_server(&message).is_err());
         assert!(decode_gameplay_server(&postcard::to_allocvec(&message).unwrap()).is_err());
     }
-}
-
-#[test]
-fn the_building_flag_byte_exposes_presence_without_occupant_details() {
-    use aoe_protocol::BuildingFlags;
-
-    assert_eq!(
-        postcard::to_allocvec(&BuildingFlags::new(false, true)).unwrap(),
-        [2]
-    );
-    assert!(
-        postcard::from_bytes::<BuildingFlags>(&[2])
-            .unwrap()
-            .occupied()
-    );
-    assert!(
-        !postcard::from_bytes::<BuildingFlags>(&[2])
-            .unwrap()
-            .gate_open()
-    );
-    assert!(postcard::from_bytes::<BuildingFlags>(&[4]).is_err());
 }

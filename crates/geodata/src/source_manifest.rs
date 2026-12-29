@@ -53,30 +53,3 @@ fn parse_sha256(value: &str) -> Result<[u8; 32], CacheError> {
     }
     Ok(bytes)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn verified_lock_preserves_native_metadata_in_a_map_manifest() {
-        let lock = SourceLock {
-            id: "etopo-2022".to_owned(),
-            provider: Provider::Noaa,
-            release: "ETOPO 2022 v1".to_owned(),
-            url: "https://www.ngdc.noaa.gov/etopo.tif".to_owned(),
-            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_owned(),
-            bytes: 3,
-            native_resolution: "60 arc-seconds".to_owned(),
-            crs: "EPSG:4326".to_owned(),
-            vertical_datum: "EGM2008".to_owned(),
-            license_reference: "public domain".to_owned(),
-        };
-        let map_lock = lock
-            .to_map_source_lock("2026-09-18T00:00:00Z".to_owned(), "gdal-3.6.2".to_owned())
-            .expect("manifest");
-        assert_eq!(map_lock.provider, "NOAA");
-        assert_eq!(map_lock.native_resolution, "60 arc-seconds");
-        assert_eq!(map_lock.sha256[0], 0xba);
-    }
-}

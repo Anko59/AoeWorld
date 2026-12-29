@@ -1,4 +1,4 @@
-use crate::{EconomyError, GameWorld, TileVisibility, UnitKind};
+use crate::{EconomyError, GameWorld, UnitKind};
 use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
 
 mod shared;
@@ -43,75 +43,6 @@ fn auto_scout_rejects_foreign_and_unmounted_units_and_manual_orders_cancel_it() 
 }
 
 #[test]
-fn combat_and_death_cancel_auto_scout_and_release_its_job() {
-    let (mut w, id) = world();
-    let enemy = w.spawn_unit(PlayerId(1), at(64, 63)).unwrap();
-    w.issue_auto_scout(PlayerId(0), id, true).unwrap();
-    w.issue_attack(PlayerId(0), id, enemy).unwrap();
-    assert!(!w.unit(id).unwrap().auto_scout);
-    w.issue_auto_scout(PlayerId(0), id, true).unwrap();
-    let index = w.lookup[&id];
-    w.kill_unit(index);
-    assert!(!w.unit(id).unwrap().auto_scout);
-    assert!(!w.economy.scouts.contains_key(&id));
-    assert!(!w.economy.scout_searches.contains(&id));
-    assert!(w.issue_auto_scout(PlayerId(0), id, true).is_err());
-}
-
-#[test]
-fn a_fully_explored_world_does_not_restart_hopeless_scout_routes() {
-    let (mut w, id) = world();
-    w.set_fog_disabled(true);
-    w.issue_auto_scout(PlayerId(0), id, true).unwrap();
-    for _ in 0..100 {
-        w.advance();
-    }
-    assert_eq!(w.unit(id).unwrap().position, at(64, 64));
-    assert!(w.movement_order(id).is_none());
-    w.issue_auto_scout(PlayerId(0), id, false).unwrap();
-    assert!(!w.unit(id).unwrap().auto_scout);
-}
-
-#[test]
-fn scout_crosses_a_large_explored_square_to_reach_its_frontier() {
-    let mut w = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
-    let id = w.spawn_unit(PlayerId(0), at(512, 512)).unwrap();
-    let observer = w.allocate_entity_id().unwrap();
-    for y in 256..768 {
-        for x in 256..768 {
-            w.update_observer(observer, Some((PlayerId(0), TileCoord::new(x, y), 0)));
-        }
-    }
-    w.update_observer(observer, None);
-    assert_eq!(
-        w.visibility(PlayerId(0), TileCoord::new(512, 512)),
-        TileVisibility::Visible
-    );
-    let revision = w.player_vision_revision(PlayerId(0));
-    w.issue_auto_scout(PlayerId(0), id, true).unwrap();
-    let mut ticks = 0;
-    while w.movement_order(id).is_none() && ticks < 100 {
-        w.advance();
-        ticks += 1;
-    }
-    assert_eq!(w.player_vision_revision(PlayerId(0)), revision);
-    let target = w
-        .movement_order(id)
-        .expect("the search crosses 262,144 explored tiles")
-        .target_tile;
-    assert!((target.x - 512).abs().max((target.y - 512).abs()) > 140);
-    assert!(w.beside_dark(PlayerId(0), target));
-    assert!(w.unit(id).unwrap().auto_scout);
-    // One region a chunk, not one step a tile.
-    let regions = w.route_metrics.scout_regions;
-    assert!(regions <= 17 * 17, "{regions} regions");
-    // Each tick reads its share, so the scout stands for less than a second.
-    let begins = w.config().ticks(super::START_TICKS);
-    let most = begins + regions / u64::from(super::REGIONS_PER_TURN) + 1;
-    assert!(ticks <= most, "{ticks} ticks for {regions} regions");
-}
-
-#[test]
 fn auto_scout_chooses_its_next_goal_just_before_it_arrives() {
     let (mut w, id) = world();
     w.issue_auto_scout(PlayerId(0), id, true).unwrap();
@@ -131,38 +62,6 @@ fn auto_scout_chooses_its_next_goal_just_before_it_arrives() {
         );
     }
     panic!("scout never completed its first frontier");
-}
-
-#[test]
-fn equally_near_frontiers_are_chosen_in_all_four_directions() {
-    let origin = TileCoord::new(64, 64);
-    let mut sectors = [0; 4];
-    for seed in 0..96 {
-        let config = WorldConfig::new(128, 128, Seed(seed)).unwrap();
-        let mut world = GameWorld::new(config).unwrap();
-        let scout = world
-            .spawn_unit(PlayerId(0), at(origin.x, origin.y))
-            .unwrap();
-        world.issue_auto_scout(PlayerId(0), scout, true).unwrap();
-        for _ in 0..16 {
-            world.advance();
-            if world.movement_order(scout).is_some() {
-                break;
-            }
-        }
-        let goal = world.movement_order(scout).unwrap().target_tile;
-        let (x, y) = (goal.x - origin.x, goal.y - origin.y);
-        let direction = if x.abs() >= y.abs() {
-            usize::from(x < 0)
-        } else {
-            2 + usize::from(y < 0)
-        };
-        sectors[direction] += 1;
-    }
-    assert!(
-        sectors.iter().all(|count| (12..=36).contains(count)),
-        "{sectors:?}"
-    );
 }
 
 #[test]

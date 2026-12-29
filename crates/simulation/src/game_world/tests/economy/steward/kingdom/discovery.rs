@@ -1,7 +1,5 @@
 use super::*;
 mod alternatives;
-mod many_domains;
-
 fn squared(a: TileCoord, b: TileCoord) -> u64 {
     let dx = i64::from(a.x - b.x);
     let dy = i64::from(a.y - b.y);

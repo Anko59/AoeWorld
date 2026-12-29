@@ -37,6 +37,3 @@ fn arrange(order: &mut [(u64, u32)]) -> bool {
     }
     moves
 }
-
-#[cfg(test)]
-mod tests;

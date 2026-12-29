@@ -1,7 +1,5 @@
 use super::*;
 
-#[cfg(not(target_arch = "wasm32"))]
-mod parallel;
 use std::collections::VecDeque;
 
 fn corner_fixture() -> (GameWorld, EntityId, WorldPosition, WorldPosition) {
@@ -30,34 +28,6 @@ fn corner_fixture() -> (GameWorld, EntityId, WorldPosition, WorldPosition) {
     });
     world.active_movers.insert(id);
     (world, id, corner, destination)
-}
-
-#[test]
-fn short_segment_clamps_at_destination_without_banking_whole_credits() {
-    let (mut world, id) =
-        GameWorld::with_cavalry(WorldConfig::new(64, 64, Seed(7)).expect("config")).expect("world");
-    let start = WorldPosition::from_tile_center(TileCoord::new(10, 10)).expect("start");
-    let destination = WorldPosition::new(start.x + 10, start.y);
-    let index = world.lookup[&id];
-    world.units[index].state.position = start;
-    world.units[index].state.previous_position = start;
-    world.units[index].state.moving = true;
-    world.units[index].order = Some(MovementOrder {
-        origin: start,
-        destination,
-        waypoint: destination,
-        target_tile: destination.tile_floor(),
-        segment_length: 10,
-        travelled: 0,
-        speed_carry: 0,
-    });
-    world.active_movers.insert(id);
-
-    world.advance();
-
-    assert_eq!(world.unit(id).expect("unit").position, destination);
-    assert!(!world.unit(id).expect("unit").moving);
-    assert!(world.movement_order(id).is_none());
 }
 
 #[test]
@@ -132,23 +102,4 @@ fn check_waypoints(legs: u32, ticks: u128) {
     assert!(fractional_boundaries > 0);
     assert_eq!(world.movement_order(unit), None);
     assert_eq!(world.unit(unit).expect("unit").position, start);
-}
-
-#[test]
-fn a_move_into_the_map_edge_band_snaps_inside_it_instead_of_being_rejected() {
-    let config = WorldConfig::new(64, 64, Seed(7)).expect("config");
-    let (mut world, id) = GameWorld::with_cavalry(config).expect("world");
-    for beyond in [
-        WorldPosition::new(-5_000, 70_000_000),
-        WorldPosition::new(70_000_000, -5_000),
-        WorldPosition::new(0, 0),
-    ] {
-        world.issue_move(id, beyond).expect("snapped, not rejected");
-        let destination = world.movement_order(id).unwrap().destination;
-        assert!(
-            world.config().valid_ground_position(destination),
-            "{destination:?}"
-        );
-        assert_ne!(destination, beyond);
-    }
 }

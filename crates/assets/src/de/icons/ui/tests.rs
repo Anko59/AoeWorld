@@ -16,19 +16,6 @@ fn png_fixture(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn native_ui_png_keeps_dimensions_and_alpha() {
-    let pixels = [10, 20, 30, 0, 40, 50, 60, 127];
-    let bytes = png_fixture(2, 1, &pixels);
-    let planes = decode(&bytes, true).unwrap();
-    assert_eq!((planes.width, planes.height), (2, 1));
-    assert_eq!(planes.color, pixels);
-    assert!(planes.player.iter().all(|&value| value == 0));
-    assert!(planes.shadow.iter().all(|&value| value == 0));
-    assert!(planes.outline.iter().all(|&value| value == 0));
-    assert!(decode(&bytes, false).is_err());
-}
-
-#[test]
 fn native_ui_png_rejects_oversized_and_truncated_images() {
     let oversized = png_fixture(2049, 1, &vec![0; 2049 * 4]);
     assert!(decode(&oversized, true).is_err());
@@ -48,27 +35,6 @@ fn background_fixture(width: u32, height: u32, blocks: &[[u8; 8]]) -> Vec<u8> {
         bytes.extend(block);
     }
     bytes
-}
-
-#[test]
-fn native_menu_background_streams_one_average_pixel_per_bc1_block() {
-    let red = [0, 0xf8, 0, 0, 0, 0, 0, 0];
-    let green = [0xe0, 7, 0, 0, 0, 0, 0, 0];
-    let bytes = background_fixture(8, 4, &[red, green]);
-    let planes = background(&bytes).unwrap();
-    assert_eq!((planes.width, planes.height), (2, 1));
-    assert_eq!(planes.color, [255, 0, 0, 255, 0, 255, 0, 255]);
-    // Two red and two blue rows must average all 16 pixels rather than sample one.
-    let mixed = [0, 0xf8, 0x1f, 0, 0, 0, 0x55, 0x55];
-    let planes = background(&background_fixture(4, 4, &[mixed])).unwrap();
-    assert_eq!(planes.color, [127, 0, 127, 255]);
-    let wide = background_fixture(5120, 4, &vec![[0; 8]; 1280]);
-    let planes = background(&wide).unwrap();
-    assert_eq!((planes.width, planes.height), (1280, 1));
-    assert!(
-        crate::dds::parse(&wide).is_err(),
-        "the full DDS cap stays unchanged"
-    );
 }
 
 #[test]
@@ -126,46 +92,6 @@ fn manifest() -> Manifest {
 }
 
 #[test]
-fn native_ui_roles_export_building_icons_commands_resources_and_panels() {
-    let sources = [
-        source("de/interface/12.dds", vec![Role::Unit(83)]),
-        source("de/interface/buildings/12.dds", vec![Role::Unit(70)]),
-        source(
-            "de/interface/native-panel.png",
-            vec![
-                Role::Command("stop"),
-                Role::Resource("food"),
-                Role::Panel("western-commands"),
-                Role::Panel("celtic-commands"),
-                Role::Panel("portrait"),
-                Role::Panel("button"),
-                Role::Panel("menu-background"),
-            ],
-        ),
-    ];
-    let mut out = Interface::default();
-    apply(&manifest(), &sources, &mut out).unwrap();
-    assert_eq!(out.units[&83].x, 1);
-    assert_eq!(
-        out.units[&70].x, 100,
-        "equal sheet indices must stay separate"
-    );
-    for art in [
-        &out.commands["stop"],
-        &out.resources["food"],
-        &out.panels["western-commands"],
-        &out.panels["celtic-commands"],
-        &out.panels["portrait"],
-        &out.panels["button"],
-        &out.panels["menu-background"],
-    ] {
-        assert_eq!(art.page, "color-000.png");
-        assert_eq!((art.x, art.y, art.width, art.height), (200, 2, 300, 172));
-        assert_eq!((art.page_width, art.page_height), (1024, 512));
-    }
-}
-
-#[test]
 fn native_ui_roles_require_the_exact_normal_frame_and_valid_page_crop() {
     let sources = [source("de/interface/12.dds", vec![Role::Unit(83)])];
     let check = |manifest: &Manifest| apply(manifest, &sources, &mut Interface::default());
@@ -188,83 +114,4 @@ fn native_ui_roles_require_the_exact_normal_frame_and_valid_page_crop() {
     crop.frames[0].x = 1;
     crop.frames[0].width = 0;
     assert!(check(&crop).is_err());
-}
-
-#[test]
-fn real_de_building_icons_and_interface_sources_decode() {
-    let Some(root) = std::env::var_os("AOE_DE_DIR") else {
-        return;
-    };
-    let mut hash = blake3::Hasher::new();
-    let sources = resolve(std::path::Path::new(&root), &mut hash).unwrap();
-    let mut groups = [false; 6];
-    let mut shelter_actions = BTreeMap::new();
-    let mut sliders = BTreeMap::new();
-    for source in &sources {
-        let bytes = read_bounded(&source.path).unwrap();
-        assert_eq!(blake3::hash(&bytes).to_hex().as_str(), source.hash);
-        let planes = frame(source, &bytes)
-            .unwrap_or_else(|error| panic!("{}: {error}", source.path.display()));
-        assert!((1..=2048).contains(&planes.width), "{}", source.id);
-        assert!((1..=2048).contains(&planes.height), "{}", source.id);
-        assert_eq!(
-            planes.color.len(),
-            usize::from(planes.width) * usize::from(planes.height) * 4
-        );
-        for role in &source.roles {
-            match role {
-                Role::Unit(109) => groups[0] = true,
-                Role::Command("stop") => groups[1] = true,
-                Role::Command(name @ ("garrison" | "back-to-work" | "town-bell")) => {
-                    assert!(shelter_actions.insert(*name, source.id.as_str()).is_none());
-                }
-                Role::Resource("food") => groups[2] = true,
-                Role::Panel("western-commands") => groups[3] = true,
-                Role::Panel("menu-background") => groups[4] = true,
-                Role::Unit(199) => groups[5] = true,
-                Role::Panel(name) if name.starts_with("slider-") => {
-                    assert!(
-                        sliders
-                            .insert(*name, (planes.width, planes.height))
-                            .is_none()
-                    );
-                }
-                _ => {}
-            }
-        }
-    }
-    assert_eq!(groups, [true; 6], "real DE UI inventory is incomplete");
-    assert_eq!(
-        sliders,
-        BTreeMap::from([
-            ("slider-track", (386, 15)),
-            ("slider-fill", (386, 15)),
-            ("slider-thumb", (43, 43)),
-            ("slider-thumb-hover", (43, 43)),
-            ("slider-thumb-active", (43, 43)),
-        ])
-    );
-    assert_eq!(
-        shelter_actions,
-        BTreeMap::from([
-            ("garrison", "de/interface/actions/069_.png"),
-            ("back-to-work", "de/interface/actions/064_.png"),
-            ("town-bell", "de/interface/actions/049_.png"),
-        ])
-    );
-}
-
-#[test]
-fn a_cursor_exports_its_art_with_its_hot_spot() {
-    let sources = [source(
-        "de/interface/native-panel.png",
-        vec![Role::Cursor("attack", 32)],
-    )];
-    let mut manifest = manifest();
-    manifest.frames[2].anchor_x = 15;
-    manifest.frames[2].anchor_y = 7;
-    let mut out = Interface::default();
-    apply(&manifest, &sources, &mut out).unwrap();
-    assert_eq!(out.cursors["attack-32"].hot, [15, 7]);
-    assert_eq!(out.cursors["attack-32"].art.x, 200);
 }

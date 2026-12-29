@@ -54,11 +54,6 @@ impl Refusals {
         self.asker = None;
         self.at_ease = None;
     }
-
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.known.len()
-    }
 }
 
 impl GameWorld {

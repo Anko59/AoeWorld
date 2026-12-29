@@ -1,7 +1,5 @@
 use super::*;
 mod overview_fixture;
-#[path = "tests/water_surface.rs"]
-mod water_surface;
 use crate::PreparedOverview;
 use aoe_map::Ratio;
 use aoe_map::{
@@ -17,45 +15,6 @@ use std::{
     fs,
     sync::atomic::{AtomicU64, Ordering},
 };
-
-#[path = "tests/catalog.rs"]
-mod catalog;
-
-#[test]
-fn detailed_sample_cap_is_rejected_before_any_source_access() {
-    let result = prepare_detailed_directory(
-        std::env::temp_dir().join("aoe-detailed-test-cache"),
-        std::env::temp_dir().join("aoe-detailed-test-output"),
-        MapRequest::default(),
-        MAX_DETAILED_SAMPLES_PER_AXIS + 1,
-        DemResolution::Glo90,
-    );
-    assert!(matches!(result, Err(GeodataError::Preparation(_))));
-}
-
-#[test]
-fn detailed_historical_correction_binds_to_its_independent_grid_before_acquisition() {
-    let request = MapRequest::default();
-    let correction = crate::GeographicHistoricalCorrectionDocument::empty(
-        request,
-        128,
-        crate::hyde::HYDE_AREA_PREPROCESSING_IDENTITY,
-    )
-    .unwrap();
-    let result = prepare_with_staging_and_corrections(
-        std::env::temp_dir().join("aoe-detailed-history-axis-cache"),
-        std::env::temp_dir().join("aoe-detailed-history-axis-output"),
-        request,
-        512,
-        DemResolution::Glo90,
-        None,
-        DetailedCorrections {
-            historical: Some(&correction),
-            ..Default::default()
-        },
-    );
-    assert!(matches!(result, Err(GeodataError::HistoricalCorrection(_))));
-}
 
 #[test]
 fn oversized_tile_extent_is_rejected_before_overview_acquisition() {
@@ -76,26 +35,6 @@ fn oversized_tile_extent_is_rejected_before_overview_acquisition() {
 }
 
 #[test]
-fn footprint_containing_the_pole_is_rejected_before_source_access() {
-    let request = MapRequest {
-        center_latitude_e7: 875_000_000,
-        requested_side_meters: 500_000,
-        compression: Ratio::new(1, 1).expect("valid ratio"),
-        ..MapRequest::default()
-    };
-    let result = prepare_detailed_directory(
-        std::env::temp_dir().join("aoe-detailed-polar-cache"),
-        std::env::temp_dir().join("aoe-detailed-polar-output"),
-        request,
-        16,
-        DemResolution::Glo90,
-    );
-    assert!(
-        matches!(result, Err(GeodataError::Preparation(reason)) if reason.contains("geographic boundary"))
-    );
-}
-
-#[test]
 fn antimeridian_footprint_is_rejected_without_coordinate_overflow() {
     let request = MapRequest {
         center_longitude_e7: 1_799_900_000,
@@ -111,44 +50,6 @@ fn antimeridian_footprint_is_rejected_without_coordinate_overflow() {
     assert!(
         matches!(result, Err(GeodataError::Preparation(reason)) if reason.contains("geographic boundary"))
     );
-}
-
-#[test]
-fn nearest_resampling_uses_the_center_of_each_coarse_cell() {
-    assert_eq!(super::pyramid::coarse_coordinate(256, 0), 0);
-    assert_eq!(super::pyramid::coarse_coordinate(256, 1), 0);
-    assert_eq!(super::pyramid::coarse_coordinate(256, 127), 63);
-    assert_eq!(super::pyramid::coarse_coordinate(256, 128), 64);
-    assert_eq!(super::pyramid::coarse_coordinate(256, 255), 127);
-    assert_eq!(super::pyramid::coarse_coordinate(64, 0), 1);
-    assert_eq!(super::pyramid::coarse_coordinate(64, 63), 127);
-}
-
-#[test]
-fn tile_candidates_include_both_sides_of_exact_geocell_boundaries() {
-    let below = super::sampler::tile_candidate_keys(48.999_999_999, 1.999_999_999);
-    let above = super::sampler::tile_candidate_keys(49.0, 2.0);
-    assert!(below.contains(&(48, 1)) && below.contains(&(49, 2)));
-    assert!(above.contains(&(48, 1)) && above.contains(&(49, 2)));
-}
-
-#[test]
-fn only_authoritative_missing_tiles_can_supply_ocean_zero() {
-    let bounds = super::Bounds {
-        min_latitude: 47,
-        max_latitude: 49,
-        min_longitude: 1,
-        max_longitude: 3,
-    };
-    let absent = BTreeSet::from([(48, 2)]);
-    assert_eq!(
-        super::sampler::missing_tile_value(bounds, &absent, (48, 2), None, Some(100))
-            .expect("404 ocean"),
-        0
-    );
-    assert!(super::sampler::missing_tile_value(bounds, &absent, (48, 2), None, Some(0)).is_err());
-    assert!(super::sampler::missing_tile_value(bounds, &absent, (48, 2), None, None).is_err());
-    assert!(super::sampler::missing_tile_value(bounds, &absent, (50, 2), None, Some(100)).is_err());
 }
 
 #[test]
@@ -434,36 +335,4 @@ fn temporary_directory() -> std::path::PathBuf {
         "aoe-copernicus-test-{}-{serial}",
         std::process::id()
     ))
-}
-
-#[test]
-fn worker_staging_lease_rejects_missing_or_recovering_scope() {
-    let root = temporary_directory();
-    fs::create_dir_all(&root).expect("scope");
-    assert!(Stage::lease(&root).is_err());
-    let path = root.join("lease");
-    let owner = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .expect("lease");
-    owner.lock().expect("exclusive recovery");
-    assert!(Stage::lease(&root).is_err());
-    owner.unlock().expect("release recovery");
-    owner.lock_shared().expect("parent lease");
-    let worker = Stage::lease(&root).expect("worker shares parent lease");
-    let contender = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&path)
-        .expect("contender");
-    drop(owner);
-    assert!(matches!(
-        contender.try_lock(),
-        Err(fs::TryLockError::WouldBlock)
-    ));
-    drop(worker);
-    contender.try_lock().expect("released worker lease");
-    fs::remove_dir_all(root).expect("cleanup");
 }

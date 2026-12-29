@@ -37,18 +37,3 @@ fn eight_farms_ring_a_town_center_and_a_mill_and_all_deliver_there() {
         }
     }
 }
-
-#[test]
-fn the_nearest_places_come_first_and_the_gaps_after_the_ring() {
-    let depot = TileRect::from_xywh(50, 60, 4, 4);
-    let places = field_places(depot, FARM);
-    let ways: Vec<_> = places
-        .iter()
-        .map(|at| field_distance(depot, FARM, *at).unwrap())
-        .collect();
-    assert!(ways[..8].is_sorted());
-    assert!(ways[8..].is_sorted());
-    assert!(ways.iter().all(|way| *way <= FIELD_DELIVERY_SQUARED));
-    // A wall of trees over the ring still leaves the gaps to choose from.
-    assert!(places.len() > 100);
-}

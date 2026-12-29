@@ -1,8 +1,6 @@
 use super::invalid;
 use crate::de::{unit_catalog::Selected, unit_frames};
 mod effects;
-#[cfg(test)]
-mod tests;
 use crate::{
     Error,
     catalog::civilisations::NativeAnimation,

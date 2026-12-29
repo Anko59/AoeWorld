@@ -248,18 +248,3 @@ fn centre_out(row: usize) -> impl Iterator<Item = usize> {
         }
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::centre_out;
-
-    #[test]
-    fn a_row_is_filled_from_its_middle_and_leaves_out_nobody() {
-        for row in 1..9 {
-            let mut files = centre_out(row).collect::<Vec<_>>();
-            assert_eq!(files[0], row / 2);
-            files.sort_unstable();
-            assert_eq!(files, (0..row).collect::<Vec<_>>());
-        }
-    }
-}

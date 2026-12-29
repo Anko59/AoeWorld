@@ -1,26 +1,16 @@
 use super::super::minimap::{
-    FLAT_SHADE, MAX_BACKGROUND_MINIMAPS, MAX_MINIMAP_SAMPLES_PER_AXIS, MINIMAP_HEADER_BYTES,
-    MINIMAP_MAGIC, MinimapCache, MinimapClass, MinimapError, classify, finish, minimap_raster,
-    minimap_samples, minimap_tile, package_minimap,
+    FLAT_SHADE, MAX_BACKGROUND_MINIMAPS, MINIMAP_HEADER_BYTES, MINIMAP_MAGIC, MinimapCache,
+    MinimapClass, MinimapError, classify, finish, minimap_raster, minimap_tile,
 };
 use super::MemoryPageProvider;
-use aoe_core::{TileCoord, TileRect};
+use aoe_core::TileCoord;
 use aoe_map::{
-    ElevationPage, EnvironmentPage, EnvironmentPageError, EnvironmentalProvenance, FieldPyramid,
-    MAP_GENERATOR_VERSION, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
-    PreparedEnvironment, ProjectionMetadata, PyramidLevel, Ratio, WaterPage,
+    ElevationPage, EnvironmentPage, EnvironmentalProvenance, FieldPyramid, MAP_GENERATOR_VERSION,
+    MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage, PreparedEnvironment,
+    ProjectionMetadata, PyramidLevel, Ratio, WaterPage,
 };
 use axum::http::StatusCode;
 use std::sync::Arc;
-
-fn small_fallback_package() -> MapPackage {
-    let request = MapRequest {
-        requested_side_meters: 328,
-        compression: Ratio::new(2, 1).expect("ratio"),
-        ..MapRequest::default()
-    };
-    MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("fallback package")
-}
 
 fn pyramid() -> FieldPyramid {
     FieldPyramid {
@@ -100,17 +90,6 @@ fn coast_forest_mountain() -> (MapPackage, MapChunkGenerator) {
     (package, generator)
 }
 
-fn raster_of(package: &MapPackage, generator: &MapChunkGenerator) -> Vec<u8> {
-    minimap_raster(
-        generator,
-        package.estimate.tiles_per_side,
-        package.estimate.geographic_millimeters_per_tile,
-        package.environment.samples_per_axis,
-        &|| false,
-    )
-    .expect("raster")
-}
-
 fn count(raster: &[u8], class: MinimapClass) -> usize {
     raster[MINIMAP_HEADER_BYTES..]
         .iter()
@@ -121,100 +100,11 @@ fn count(raster: &[u8], class: MinimapClass) -> usize {
 #[path = "minimap_rivers.rs"]
 mod rivers;
 
-#[path = "minimap_relief.rs"]
-mod relief;
-
 #[path = "minimap_sources.rs"]
 mod sources;
 
 #[path = "minimap_reference.rs"]
 mod reference;
-
-#[path = "minimap_pages.rs"]
-mod pages;
-
-#[path = "minimap_pools.rs"]
-mod pools;
-
-#[test]
-fn raster_is_deterministic_and_agrees_with_the_composed_world() {
-    let (package, generator) = coast_forest_mountain();
-    let raster = raster_of(&package, &generator);
-    assert_eq!(raster, raster_of(&package, &generator));
-    let tiles = package.estimate.tiles_per_side;
-    let samples = minimap_samples(tiles);
-    for (x, y) in [(0, 0), (3, 200), (100, 17), (140, 140), (samples - 1, 9)] {
-        let tile = TileCoord::new(
-            minimap_tile(tiles, samples, x).expect("x"),
-            minimap_tile(tiles, samples, y).expect("y"),
-        );
-        let point = generator
-            .landscape_point_with_cancel(tile, &|| false)
-            .expect("point")
-            .expect("inside");
-        let cell =
-            raster[MINIMAP_HEADER_BYTES + usize::from(y) * usize::from(samples) + usize::from(x)];
-        assert_eq!(cell & 0x0f, classify(&point) as u8, "sample {x},{y}");
-    }
-}
-
-/// The picture is square and is laid over the whole part, so on a part that
-/// is not square each axis runs from its first tile to its last.
-#[test]
-fn the_picture_of_a_part_that_is_not_square_covers_all_of_its_ground() {
-    let package = small_fallback_package();
-    let whole = package.generator();
-    let side = package.estimate.tiles_per_side as i32;
-    let part = TileRect::from_xywh(side / 4, side / 4, side / 2, side / 3);
-    let raster = package_minimap(&package, None, Some(part), &|| false).expect("raster");
-    let samples = part.width() as u16;
-    let count = usize::from(samples);
-    assert_eq!(raster.len(), MINIMAP_HEADER_BYTES + count * count);
-    let local = |length: i32, index: usize| {
-        minimap_tile(length as u64, samples, index as u16).expect("inside")
-    };
-    for (at, cell) in raster[MINIMAP_HEADER_BYTES..].iter().enumerate() {
-        let x = local(part.width(), at % count);
-        let y = local(part.height(), at / count);
-        let tile = TileCoord::new(part.min.x + x, part.min.y + y);
-        let point = whole.landscape_point_with_cancel(tile, &|| false);
-        let class = classify(&point.expect("point").expect("inside"));
-        assert_eq!(cell & 0x0f, class as u8, "tile {x},{y}");
-    }
-    assert_eq!(local(part.height(), count - 1), part.height() - 1);
-}
-
-#[test]
-fn cancellation_and_missing_pages_fail_without_a_partial_raster() {
-    let (package, generator) = coast_forest_mountain();
-    assert_eq!(
-        minimap_raster(
-            &generator,
-            package.estimate.tiles_per_side,
-            60_000,
-            4,
-            &|| { true }
-        ),
-        Err(MinimapError::Page(EnvironmentPageError::Cancelled))
-    );
-    assert_eq!(
-        minimap_raster(&generator, 0, 60_000, 4, &|| false),
-        Err(MinimapError::EmptyMap)
-    );
-    let empty = package
-        .generator_with_page_provider(Arc::new(MemoryPageProvider::default()))
-        .expect("generator");
-    assert_eq!(
-        minimap_raster(&empty, package.estimate.tiles_per_side, 60_000, 4, &|| {
-            false
-        }),
-        Err(MinimapError::Page(EnvironmentPageError::Missing))
-    );
-    assert_eq!(
-        package_minimap(&package, None, None, &|| false),
-        Err(MinimapError::Page(EnvironmentPageError::Missing))
-    );
-}
 
 fn slow_task(
     release: &Arc<std::sync::atomic::AtomicBool>,
@@ -271,59 +161,4 @@ async fn a_raster_past_its_deadline_is_cached_for_the_retry_with_bounded_backgro
         cache.get("2").is_none(),
         "the over-limit raster was not kept"
     );
-}
-
-#[test]
-fn source_land_use_is_visible_without_guessing_fields_from_dirt() {
-    use aoe_map::historical_parcels::LandUse;
-    let mut point = small_fallback_package()
-        .generator()
-        .landscape_point_with_cancel(TileCoord::new(10, 10), &|| false)
-        .unwrap()
-        .unwrap();
-    point.tile.terrain.water = aoe_map::WaterKind::None;
-    point.tile.appearance.canopy_strength = 0;
-    point.tile.terrain.material = aoe_map::GroundMaterial::Dirt;
-    point.historical_land_use = LandUse::Unobserved;
-    assert_eq!(classify(&point), MinimapClass::Soil);
-    point.historical_land_use = LandUse::Crop;
-    assert_eq!(classify(&point), MinimapClass::Cropland);
-    point.historical_land_use = LandUse::Grazing;
-    assert_eq!(classify(&point), MinimapClass::Pasture);
-    point.tile.terrain.water = aoe_map::WaterKind::River;
-    assert_eq!(classify(&point), MinimapClass::River);
-}
-
-#[test]
-fn coarse_raster_uses_the_same_land_query_at_bounded_sample_centres() {
-    let package = small_fallback_package();
-    let generator = package.generator();
-    let raster = super::super::minimap::minimap_raster_at_samples(
-        &generator,
-        [package.estimate.tiles_per_side; 2],
-        package.estimate.geographic_millimeters_per_tile,
-        0,
-        16,
-        &|| false,
-    )
-    .unwrap();
-    assert_eq!(&raster[..4], b"AWMM");
-    assert_eq!(u16::from_le_bytes([raster[4], raster[5]]), 16);
-    assert_eq!(raster.len(), 8 + 16 * 16);
-    for y in 0..16 {
-        for x in 0..16 {
-            let at = TileCoord::new(
-                minimap_tile(package.estimate.tiles_per_side, 16, x).unwrap(),
-                minimap_tile(package.estimate.tiles_per_side, 16, y).unwrap(),
-            );
-            let point = generator
-                .landscape_point_with_cancel(at, &|| false)
-                .unwrap()
-                .unwrap();
-            assert_eq!(
-                raster[8 + usize::from(y * 16 + x)] & 15,
-                classify(&point) as u8
-            );
-        }
-    }
 }

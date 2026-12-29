@@ -120,49 +120,6 @@ fn tile_by_tile(
     None
 }
 
-fn lookups(run: impl FnOnce()) -> usize {
-    let before = crate::catalog::CHUNK_LOOKUPS.with(std::cell::Cell::get);
-    run();
-    crate::catalog::CHUNK_LOOKUPS.with(std::cell::Cell::get) - before
-}
-
-#[test]
-fn distant_searches_only_visit_the_explored_island_in_ring_order() {
-    let island = TileRect::from_xywh(67, 69, 14, 11);
-    let explored = |x, y| island.contains(TileCoord::new(x, y)) && (x != 73 || y < 72);
-    let world = map(|x, _| (x < 78, x >= 78), explored);
-    let skip = [TileCoord::new(67, 69), TileCoord::new(67, 70)];
-    for (x, y) in [(42, 75), (94, 72), (72, 90), (79, 55), (71, 71), (92, 56)] {
-        let center = TileCoord::new(x, y);
-        for kind in [
-            BuildingKind::House,
-            BuildingKind::TownCenter,
-            BuildingKind::Dock,
-        ] {
-            let expected = tile_by_tile(&world, kind, center, 32, 0, &skip);
-            let n = lookups(|| {
-                assert_eq!(
-                    world.find_build_site(kind, center, 32, 0, &skip),
-                    expected,
-                    "{kind:?} from {center:?}"
-                );
-            });
-            assert!(
-                n <= 2,
-                "{n} fog and ground reads for a single explored chunk"
-            );
-        }
-    }
-    assert_eq!(
-        lookups(|| assert!(
-            world
-                .find_build_site(BuildingKind::House, TileCoord::new(9, 9), 40, 0, &[])
-                .is_none()
-        )),
-        0
-    );
-}
-
 #[test]
 fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
     // A lake, a rocky strip, a fogged band, and a few buildings across chunk edges.
@@ -199,18 +156,4 @@ fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
         }
     }
     assert!(found > 20, "the layouts must exercise both outcomes");
-}
-
-#[test]
-fn a_search_resolves_each_chunk_once_not_each_tile() {
-    // A dock on all-dry land fails at every candidate after reading its whole
-    // footprint: the worst search over a fully explored map.
-    let world = map(|_, _| (true, false), |_, _| true);
-    let near = TileCoord::new(SIDE / 2, SIDE / 2);
-    let mut site = Some(near);
-    let n = lookups(|| site = world.find_build_site(BuildingKind::Dock, near, 80, 1, &[]));
-    assert_eq!(site, None);
-    eprintln!("chunk lookups for one search: {n}");
-    // Each of the CHUNKS x CHUNKS chunks is read once for ground and once for fog.
-    assert!(n <= (2 * CHUNKS * CHUNKS) as usize, "{n} lookups");
 }

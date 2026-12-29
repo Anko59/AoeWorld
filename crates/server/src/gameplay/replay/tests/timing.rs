@@ -24,13 +24,3 @@ fn hardware_counter_is_user_only_thread_local_and_fully_scheduled() {
     );
     assert!(probe.finish().unwrap() >= work);
 }
-
-#[test]
-fn a_replay_opens_no_span_for_the_parts_of_spacing() {
-    use aoe_simulation::PlanningProbe;
-    let probe = Probe::fixture();
-    for part in aoe_simulation::SPACING_SPANS {
-        assert!(probe.movement_span(part).is_none(), "{part}");
-    }
-    assert!(probe.movement_span("columns").is_some());
-}

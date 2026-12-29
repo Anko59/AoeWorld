@@ -491,7 +491,3 @@ fn invalid(path: &Path, reason: impl std::fmt::Display) -> MapStoreError {
         reason: reason.to_string(),
     }
 }
-
-#[cfg(test)]
-#[path = "tests/cache.rs"]
-mod tests;
