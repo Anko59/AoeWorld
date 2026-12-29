@@ -24,7 +24,9 @@ experiments. Before adding a rule, explain the harm and where it happened.
 - Commit on a feature branch. Before committing run `make hooks-install`,
   `make hooks-check`, `make fmt-check`, `make structure-check` and focused tests.
   Publish only with [make ship](docs/shipping.md), setting `SHIP_MODEL` to
-  your model ID and `SHIP_ISSUE` to the issues the merge finishes.
+  your model ID. Fill in [the PR template](.github/pull_request_template.md).
+  Use `SHIP_ISSUE` or a line `Closes #N` for completed work.
+  A line `Refs #N` keeps that issue open.
   GitHub merges after review and CI. Never merge, approve, or push protected branches.
 - Report the exact revision, commands, results, dirty files and limits of the
   evidence. Keep the working tree clean.

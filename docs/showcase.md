@@ -315,7 +315,7 @@ intentional screen time and are always honored. Scene holds still begin after
 the steps; settling does not consume the hold or shorten narration. Phase
 lines on stdout/stderr identify page loading, settling, narration, image and
 dependency preparation, recording and ffmpeg. See the measured costs and
-limits in [showcase speed](showcase-speed.md).
+limits in [showcase speed](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/showcase-speed.md).
 
 ## Network
 
@@ -376,33 +376,6 @@ speech); a malformed cached file fails with a regeneration hint.
 
 `make showcase-narrate` voices a video made outside `make showcase` (own
 Playwright script, ffmpeg cut): see [showcase-narrate.md](showcase-narrate.md).
-
-## How it is made
-
-`crates/harness/src/ship/showcase/`: the storyboard must be a regular file no
-larger than 256 KiB and is parsed strictly; each
-narration is voiced and measured, then one Playwright take in the pinned
-browser image (`record.mjs`) plays every scene for its
-planned length and records the actual timings. A browser scene's plan is its
-steps (waits and typing, counted once) plus its hold; the hold starts after the
-page has loaded and the steps ran, while the recorded scene length includes
-the page load, so the voice-over stays aligned with what was on screen. The ship-tools image (`docker/ship-tools.Dockerfile`,
-ffmpeg) pads each voice to its scene's measured length and muxes the track into
-the WebM. Narration can stretch a scene; plans over 5 minutes are rejected
-before image builds. A take whose
-measured duration exceeds 5 minutes is rejected. The final WebM is written to
-a temporary file beside the destination and atomically renamed into place.
-Existing multiply linked output files are refused. `make ship`
-then checks the level's limit and the sound track.
-
-Showcase reuses installed browser dependencies when the root manifest, lockfile,
-npm's installed lock metadata and every installed package version agree.
-Missing packages or drift rerun `make browser-deps`; image builds still use
-Docker's layer cache each take. This is dependency-graph reuse, not an integrity
-scan of every installed file. `make browser-check` continues to install and
-check dependencies through its full path. `make test-showcase` runs focused
-Rust regressions, and `make test-showcase-browser` runs injected readiness hooks
-in Chromium without an app server or game assets.
 
 ## Compare
 

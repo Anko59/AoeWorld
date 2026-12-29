@@ -2,7 +2,7 @@
 
 ## Play and watch
 
-- [Start a game](../README.md#start-a-game) and [import the art](assets.md)
+- [Start a game](../README.md) and [import the art](assets.md)
 - [Run a town, choose a civilisation and save](village-interface.md)
 - [Find a province](strategic-view.md), [defend a capital](hierarchy/conquest.md)
   or [offer land for peace](hierarchy/deals.md)
@@ -16,7 +16,7 @@
 - [Agent runtimes](agent-runtimes.md)
 - [Shipping](shipping.md)
 - [After the push](post-push.md)
-- [Adversarial review](review.md)
+- [Independent review](review.md)
 - [Credentials (keyring)](credentials.md)
 - [Issues](issues.md)
 - [Choose work and run experiments](planning.md)
@@ -42,9 +42,4 @@
 - [Release](release.md)
 - [Troubleshooting](troubleshooting.md)
 - [ADRs](adr/index.md)
-- Movement rework plan (v4):
-  [plan](movement/pathfinding-rework.md),
-  [delivery](movement/pathfinding-rework-delivery.md),
-  [scale](movement/pathfinding-rework-scale.md),
-  [evidence](movement/pathfinding-rework-evidence.md),
-  [cap inventory](movement/caps.md)
+- [Movement limits](movement/caps.md)

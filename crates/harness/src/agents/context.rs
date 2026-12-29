@@ -13,9 +13,8 @@ use std::{
 
 pub(crate) type Verdict = Result<(), String>;
 
-/// Records only the hook itself writes; agents may add `BLOCKED.md` there.
+/// Session notes for context compaction.
 pub(crate) const RECORDS: &str = ".cache/agent-hook";
-pub(crate) const BLOCKED: &str = ".cache/agent-hook/BLOCKED.md";
 const WALK_LIMIT: usize = 20_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,15 +238,7 @@ impl Context {
         }
         let records = self.root.join(RECORDS);
         if paths::within(landing, &records) {
-            let blocked = paths::relative_to(landing, &self.root).as_deref()
-                == Some(&BLOCKED.to_ascii_lowercase());
-            return if blocked && self.agent() {
-                Ok(())
-            } else {
-                Err(format!(
-                    "{RECORDS} holds the harness's own records; only the hook writes them (agents may write {BLOCKED})"
-                ))
-            };
+            return Err(format!("{RECORDS} holds the hook's session notes"));
         }
         if access == Access::Tree && paths::within(&records, landing) {
             return Err(format!(
@@ -265,10 +256,6 @@ impl Context {
                 "`{relative}` is in the protected {} class: only the main session edits it. {}",
                 class.name, class.remedy
             ));
-        }
-        // The way out of the red-round rule that every agent role may write (see `never`).
-        if relative == BLOCKED.to_ascii_lowercase() && self.agent() {
-            return Ok(());
         }
         match self.role {
             Role::Reviewer => {

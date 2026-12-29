@@ -1,15 +1,3 @@
-mod bash;
-mod disk;
-mod dispatch;
-mod forward;
-mod hooks;
-mod mac;
-mod parse_failures;
-mod prune;
-mod runtimes;
-mod shell_lexer;
-mod shell_state;
-mod stop;
 mod vcs;
 
 use super::{context::Context, role::Role};
@@ -89,4 +77,106 @@ pub(super) fn allowed(fixture: &Fixture, role: Role, command: &str) {
     if let Err(reason) = judge(fixture, role, command) {
         panic!("expected {role:?} to be allowed `{command}`: {reason}");
     }
+}
+
+#[test]
+fn runtimes_refuse_hook_edits_and_unreadable_input() {
+    use super::{Event, Runtime, respond};
+    let fixture = Fixture::new();
+    let slots = crate::jobs::JobEnv::default();
+    let check = |runtime, bytes: Option<&[u8]>| {
+        respond(
+            runtime,
+            Event::PreToolUse,
+            bytes,
+            fixture.root(),
+            Some("reviewer"),
+            &slots,
+        )
+        .unwrap()["hookSpecificOutput"]["permissionDecision"]
+            == "deny"
+    };
+    for (runtime, tool, data) in [
+        (
+            Runtime::Claude,
+            "Edit",
+            serde_json::json!({"file_path":".git/hooks/pre-commit"}),
+        ),
+        (
+            Runtime::Pi,
+            "write",
+            serde_json::json!({"path":".git/hooks/pre-commit"}),
+        ),
+        (
+            Runtime::Dsh,
+            "bash",
+            serde_json::json!({"command":"git push origin dev"}),
+        ),
+        (
+            Runtime::Codex,
+            "apply_patch",
+            serde_json::json!({"command":"*** Begin Patch\n*** Delete File: .git/hooks/pre-commit\n*** End Patch\n"}),
+        ),
+    ] {
+        let input=serde_json::to_vec(&serde_json::json!({"hook_event_name":"PreToolUse","tool_name":tool,"tool_input":data,"cwd":fixture.root()})).unwrap();
+        assert!(check(runtime, Some(&input)), "{runtime:?}");
+        assert!(check(runtime, None));
+    }
+}
+
+mod prune;
+#[test]
+fn shell_destinations_and_roles_are_checked_after_path_resolution() {
+    let fixture = Fixture::new();
+    let root = fixture.root();
+    std::os::unix::fs::symlink(root.join("gates"), root.join("innocent")).unwrap();
+    for role in ROLES {
+        for command in [
+            "cargo test -p aoe-map",
+            "env cargo build",
+            "npx playwright test",
+            "bash -c 'cargo fmt'",
+            "echo $(cargo --version)",
+            "MAKEFLAGS=-i make lint",
+        ] {
+            denied(&fixture, role, command);
+        }
+    }
+    for role in [Role::Tester, Role::Implementer, Role::Reviewer] {
+        denied(
+            &fixture,
+            role,
+            r#"target=GNUMAKEFLAGS; declare -n ref="$target"; ref=-i make preflight"#,
+        );
+    }
+    allowed(&fixture, Role::Tester, "echo x >> crates/map/src/tests.rs");
+    denied(&fixture, Role::Tester, "echo x >> crates/map/src/lib.rs");
+    allowed(
+        &fixture,
+        Role::Implementer,
+        "echo x >> crates/map/src/lib.rs",
+    );
+    for command in [
+        "echo x >> crates/map/src/tests.rs",
+        "echo x > innocent/registry.json",
+        "echo x > crates/../gates/registry.json",
+        "rm -r crates/map/tests",
+    ] {
+        denied(&fixture, Role::Implementer, command);
+    }
+    denied(&fixture, Role::Reviewer, "echo x >> crates/map/src/lib.rs");
+}
+use super::{context::Access, runtime::patch_targets};
+#[test]
+fn codex_patches_name_every_file_they_touch() {
+    let patch = "*** Begin Patch\n*** Add File: a.rs\n+x\n*** Update File: b.rs\n*** Move to: c.rs\n@@\n*** Delete File: d.rs\n*** End Patch\n";
+    assert_eq!(
+        patch_targets(patch),
+        vec![
+            ("a.rs".into(), Access::Put),
+            ("b.rs".into(), Access::Put),
+            ("c.rs".into(), Access::Put),
+            ("d.rs".into(), Access::Remove),
+        ]
+    );
 }

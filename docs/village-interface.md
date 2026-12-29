@@ -215,7 +215,7 @@ a continuous constant-pixel stroke across all renderers and zoom levels.
 
 Select villagers and press Q for economic buildings or W for military buildings.
 Press V to switch build pages and B or Escape to return to the villager card.
-The [DE command grid](ui/de-command-card.md) lists the fixed cells. Commands
+The [DE command grid](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/ui/de-command-card.md) lists the fixed cells. Commands
 show their costs and availability. Feudal entries are grey with a "requires
 Feudal Age" tooltip in Dark Age. Farms require a completed Mill.
 Choose a building and click a green footprint to place it. Drag a palisade or stone wall

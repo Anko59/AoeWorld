@@ -14,7 +14,6 @@ const BASE: &str = "origin/dev";
 /// so a worktree just created from `origin/dev` is not mistaken for a finished one.
 pub(crate) const IDLE: Duration = Duration::from_secs(3 * 24 * 3600);
 pub(crate) const GRACE: Duration = Duration::from_secs(3600);
-const HINT_BELOW: u64 = 50 * GIB;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(crate) enum Class {
@@ -50,16 +49,6 @@ pub(crate) fn run(apply: bool) -> Result<()> {
         freed as f64 / GIB as f64
     );
     Ok(())
-}
-
-/// The line `make ship` ends with when the disk runs low.
-pub(crate) fn hint(free: u64) -> Option<String> {
-    (free < HINT_BELOW).then(|| {
-        format!(
-            "disk: {} GiB free; run `make clean-stale` (dry run) / `make clean-stale APPLY=1`",
-            free / GIB
-        )
-    })
 }
 
 pub(crate) fn clean(

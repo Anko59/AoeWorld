@@ -1,4 +1,4 @@
-use crate::disk::stale::{Class, Row, clean, hint, merged_head};
+use crate::disk::stale::{Class, Row, clean, merged_head};
 use crate::ship::git::git;
 use std::{
     fs,
@@ -159,16 +159,6 @@ fn squash_merge_needs_a_merged_pull_request_with_this_head() {
     assert!(!merged_head(json, "def"));
     assert!(!merged_head("[]", "abc"));
     assert!(!merged_head("not json", "abc"));
-}
-
-#[test]
-fn ship_hint_appears_only_below_fifty_gib() {
-    let gib = 1024 * 1024 * 1024;
-    assert_eq!(
-        hint(12 * gib).unwrap(),
-        "disk: 12 GiB free; run `make clean-stale` (dry run) / `make clean-stale APPLY=1`"
-    );
-    assert!(hint(50 * gib).is_none());
 }
 
 #[test]
