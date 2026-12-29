@@ -172,7 +172,10 @@ pub(crate) fn surface_instance(
         depths[index] = (crate::surface_mesh::surface_render_depth(point.world, triangle.skirt)
             - depth_origin) as f32;
     }
-    let landscape = triangle.vegetated()
+    let cliff_blend = matches!(triangle.material, 4 | 7)
+        && triangle.floor_strengths.is_some()
+        && triangle.texture_materials.is_none();
+    let landscape = (triangle.vegetated() || cliff_blend)
         && triangle.tint <= 3
         && !triangle.skirt
         && triangle.appearance & 1 != 0;
@@ -273,7 +276,7 @@ pub(crate) fn surface_instance(
                 tiled.map_or(uv.page, |packet| packet.2[0]),
                 tiled.map_or(blend.map_or(0, |a| a[0].page), |packet| packet.2[1]),
                 tiled.map_or(blend.map_or(0, |a| a[1].page), |packet| packet.2[2]),
-                if triangle.vegetated() && triangle.tint <= 3 && !triangle.skirt {
+                if landscape {
                     (triangle.appearance & !crate::surface_mesh::landscape::INTERPOLATED_FLOOR)
                         | if floors.is_some() {
                             crate::surface_mesh::landscape::INTERPOLATED_FLOOR

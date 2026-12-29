@@ -69,7 +69,7 @@ pub struct ProjectedSurfaceTriangle {
     /// Overlay then middle shares per corner (`mix`); all zero means unmixed.
     pub(crate) mix: [u8; 6],
     /// Bits 0-2 pick the texture mode; bits 3-6 hold footprint wear (`wear`). Read
-    /// them through `mode`/`wear`: the packed size is pinned, so no spare byte exists.
+    /// them through `mode`/`wear`. Bit 7 marks a pending cliff crop (`cliff_art`).
     pub(crate) texture_mode: u8,
     pub(crate) tint: u8,
     pub(crate) texture_uv: Option<AtlasAddress>,

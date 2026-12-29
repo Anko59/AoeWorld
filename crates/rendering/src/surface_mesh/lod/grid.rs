@@ -148,3 +148,21 @@ pub(super) fn grid_neighbor(
     let index = grid_index(grid, tile)?;
     cells[index].as_ref().map(|cell| &cell.sample)
 }
+
+/// Ground shows through at the margins. An isolated step gets barely any
+/// rock, while consecutive downhill steps expose a continuous face. The
+/// halo includes all four cells even at the edge of a mesh chunk.
+pub(super) fn cliff_ground(cells: &[Option<CellSample>], grid: CellGrid, [x, y]: [i32; 2]) -> u8 {
+    let count = [[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]]
+        .into_iter()
+        .filter(|&tile| {
+            grid_neighbor(cells, grid, tile).is_some_and(|cell| {
+                cell.surface.water == 0
+                    && cell.surface.kind == SceneTerrainSurface::RAMP
+                    && matches!(cell.material, 4 | 7)
+                    && cliff_art::steep(corner_heights(cell.surface.corner_game_height_levels))
+            })
+        })
+        .count();
+    [255, 240, 118, 71, 48][count]
+}

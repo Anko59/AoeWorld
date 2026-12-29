@@ -193,6 +193,21 @@ fn mesh_surfaces(
                     *code = relief::quantize((1.0 - fy) * top + fy * bottom);
                 }
             }
+            let ramp =
+                sample.surface.water == 0 && sample.surface.kind == SceneTerrainSurface::RAMP;
+            let mut ground = None;
+            if size == 1
+                && sample.surface.water == 0
+                && matches!(sample.material, 4 | 7)
+                && (ramp || sample.surface.kind == SceneTerrainSurface::PLATEAU)
+            {
+                let weights = local_corners
+                    .map(|[x, y]| cliff_ground(&cells, grid, [tile[0] + x, tile[1] + y]));
+                // Fade the last row of exposed rock onto the adjoining top.
+                if weights.iter().any(|&w| w < 240) || (ramp && cliff_art::steep(patch_heights)) {
+                    ground = Some(weights);
+                }
+            }
             for (order, indices) in indices.into_iter().enumerate() {
                 let mut face = ProjectedSurfaceTriangle {
                     points: [
@@ -215,14 +230,7 @@ fn mesh_surfaces(
                     } else {
                         texture_mode(sample.surface.triangulation, order as u8)
                     },
-                    tint: if sample.surface.water != 0 {
-                        0
-                    } else {
-                        match sample.surface.kind {
-                            SceneTerrainSurface::RAMP => 1,
-                            _ => 0,
-                        }
-                    },
+                    tint: u8::from(ramp),
                     texture_uv: None,
                     texture_blend: None,
                     texture_tile,
@@ -232,6 +240,12 @@ fn mesh_surfaces(
                     pickable: !sample.surface.is_cliff(),
                     order: order as u8,
                 };
+                if let Some(weights) = ground {
+                    face.mark_slope(
+                        indices.map(|i| weights[i]),
+                        patch_heights[1] < patch_heights[3],
+                    );
+                }
                 let relief = indices.map(|index| codes[index]);
                 // Flat ground keeps its colour bits and order untouched.
                 if relief != [0; 3] {
