@@ -1,26 +1,34 @@
 use super::*;
 
-/// Made-up art: a flat deck one tile square around the anchor, and for timber
-/// a grey post at each place the importer cuts one out.
+/// Made-up art: a flat deck one tile square around the anchor, for stone a pale
+/// rail above its far edge, and for timber a grey post at each place the
+/// importer cuts one out.
 fn art(piece: Piece) -> Planes {
-    let mut art = Planes::blank(220, 160, 110, 80);
+    let mut art = Planes::blank(300, 200, 150, 100);
     let ground = Ground {
         unit: if piece.wooden { 64.0 } else { 192.0 },
         along_x: piece.along_x,
         slope: 0.0,
     };
-    for y in 0..160_i32 {
-        for x in 0..220_i32 {
-            let p = [f64::from(x - 110) + 0.5, f64::from(y - 80) + 0.5];
+    for y in 0..200_i32 {
+        for x in 0..300_i32 {
+            let p = [f64::from(x - 150) + 0.5, f64::from(y - 100) + 0.5];
             let lift = if piece.wooden { LIFT } else { 0.0 };
             let [t, w] = ground.tile([p[0], p[1] + lift]);
-            let at = (y * 220 + x) as usize * 4;
+            let at = (y * 300 + x) as usize * 4;
             if t.abs() <= 0.6 && w.abs() <= 0.4 {
                 art.color[at..at + 4].copy_from_slice(&[140, 100, 60, 255]);
             }
+            let rail = (5..=11).any(|up| {
+                let [t, w] = ground.tile([p[0], p[1] + f64::from(up)]);
+                t.abs() <= 0.6 && (w - RAIL).abs() < 0.03
+            });
+            if !piece.wooden && rail {
+                art.color[at..at + 4].copy_from_slice(&[200, 190, 150, 255]);
+            }
             if piece.wooden
                 && piece.posts(piece.end).iter().any(|([x0, y0, x1, y1], _)| {
-                    x - 110 >= *x0 && x - 110 < *x1 && y - 80 >= *y0 && y - 80 < *y1
+                    x - 150 >= *x0 && x - 150 < *x1 && y - 100 >= *y0 && y - 100 < *y1
                 })
             {
                 art.color[at..at + 4].copy_from_slice(&[90, 90, 90, 255]);
@@ -103,8 +111,26 @@ fn timber_posts_stay_upright() {
     let mut columns = grey.clone();
     columns.sort_unstable();
     columns.dedup();
-    // Two posts no wider than cut: a leaning post would smear over more.
-    assert!(!grey.is_empty() && columns.len() <= 14 + 11, "{columns:?}");
+    // Both edges take the near post: a leaning one would smear over more.
+    assert!(!grey.is_empty() && columns.len() <= 2 * 11, "{columns:?}");
+}
+
+#[test]
+fn walls_seen_edge_on_keep_a_rail_along_both_edges() {
+    let baker = baker("s_bridge_b_middle_x1");
+    let cell = baker.frame(CELLS - 1).unwrap();
+    let ground = Ground {
+        unit: 192.0,
+        along_x: true,
+        slope: 1.0,
+    };
+    for w in [-0.62, 0.62] {
+        assert_eq!(
+            colour(&cell, ground.turned([0.0, w])),
+            Some([200, 190, 150, 255]),
+            "rail at {w}"
+        );
+    }
 }
 
 #[test]

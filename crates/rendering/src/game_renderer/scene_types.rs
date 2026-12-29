@@ -135,9 +135,9 @@ pub use crate::player::SceneUnitVisual;
 
 impl SceneUnit {
     pub(super) const WOODEN_DECK: u8 = 128;
-    /// Deck pieces are baked for slopes in steps of one sixteenth; the low six
-    /// bits keep that signed step.
-    const SLANT_STEPS: i8 = 16;
+    /// Deck pieces are baked for slopes in steps of 1/32; the low seven bits
+    /// keep that signed step.
+    const SLANT_STEPS: i8 = 32;
     /// Bridge direction is already in the piece kind. The high bit picks its
     /// alternate DAT state, leaving the low bits alone.
     pub fn with_bridge_material(mut self, wooden: bool) -> Self {
@@ -165,7 +165,7 @@ impl SceneUnit {
             let major = usize::from(!along_x);
             let slope = f64::from(delta[1 - major]) / f64::from(delta[major]);
             let step = (slope * f64::from(Self::SLANT_STEPS)).round() as i8;
-            self.facing = step as u8 & 63;
+            self.facing = step as u8 & 127;
             let t = index as f64 / (tiles.len() - 1) as f64;
             let cells = [tile.x, tile.y];
             let starts = [first.x, first.y];
@@ -181,7 +181,7 @@ impl SceneUnit {
 
     /// The cell of a part with `angles` of them that holds this deck's slope.
     pub(super) fn slant_cell(self, angles: usize) -> usize {
-        let step = ((self.facing << 2) as i8) >> 2;
+        let step = ((self.facing << 1) as i8) >> 1;
         if angles == 2 * Self::SLANT_STEPS as usize + 1 {
             (Self::SLANT_STEPS + step.clamp(-Self::SLANT_STEPS, Self::SLANT_STEPS)) as usize
         } else {
