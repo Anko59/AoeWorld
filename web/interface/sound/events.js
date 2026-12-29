@@ -169,7 +169,7 @@ export function soundUpdate(state, bottom) {
     // A blow carries further than other sounds of the world.
     const near = key === 'battle' ? 1 + distance / 2 : 1 + distance;
     cue('World', [key + '-' + kind, ...rows, key], cooldown, { pan, civ: civOf(player), place: death ? 'death' : undefined,
-      volume: Math.min(1, zoom * 2) * (death ? 0.7 : 1) / near }).then(played => {
+      volume: Math.min(1, zoom * 2) / near }).then(played => {
       if (played && key === 'battle') blows++;
       if (played && death) [blows, lastCry] = [0, performance.now()];
     });
