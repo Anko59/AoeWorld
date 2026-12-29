@@ -92,27 +92,47 @@ impl GameWorld {
         self.economy.army_marches = gathering;
     }
 
-    /// The next free tile around the place of the army.
+    /// The flag may be on a building or a shoreline. Use the first open
+    /// gathering slot for this kind, including separate land and water slots.
+    /// The ring budget is the same one used when placing the men.
+    pub(in crate::game_world::economy::training) fn army_ground(
+        &self,
+        kind: UnitKind,
+        place: WorldPosition,
+    ) -> Option<TileCoord> {
+        let middle = place.tile_floor();
+        (0..256).find_map(|n| self.army_tile(kind, middle, n))
+    }
+
+    fn army_tile(&self, kind: UnitKind, middle: TileCoord, n: u32) -> Option<TileCoord> {
+        let [x, y] = ring(n);
+        let tile = TileCoord::new(middle.x.saturating_add(x), middle.y.saturating_add(y));
+        (!self.economy.blocked_tiles.contains(&tile)
+            && self.config.valid_map_position(position(tile).ok()?)
+            && self
+                .unit_tile_passable(kind, tile, &|| false)
+                .unwrap_or(false))
+        .then_some(tile)
+    }
+
     fn army_slot(&self, order: &mut ArmyOrder, unit: EntityId) -> WorldPosition {
-        let kind = self.unit(unit).map(|u| u.kind);
-        let middle = order.place.tile_floor();
+        let Some(u) = self.unit(unit) else {
+            return order.place;
+        };
+        let Some(ground) = self.army_ground(u.kind, order.place) else {
+            return u.position;
+        };
         for _ in 0..256 {
-            let [x, y] = ring(order.stood);
+            let at = order.stood;
             order.stood += 1;
-            let tile = TileCoord::new(middle.x.saturating_add(x), middle.y.saturating_add(y));
-            if !self.economy.blocked_tiles.contains(&tile)
-                && kind.is_some_and(|kind| {
-                    self.unit_tile_passable(kind, tile, &|| false)
-                        .unwrap_or(false)
-                })
-                && kind.is_some_and(|kind| self.army_can_walk(order.player, kind, middle, tile))
+            if let Some(tile) = self.army_tile(u.kind, order.place.tile_floor(), at)
+                && self.army_can_walk(order.player, u.kind, ground, tile)
                 && let Ok(at) = position(tile)
-                && self.config.valid_map_position(at)
             {
                 return at;
             }
         }
-        order.place
+        position(ground).unwrap_or(u.position)
     }
 
     /// Puts the man under a General of this army. When theirs are full, the
@@ -159,33 +179,27 @@ impl GameWorld {
                     .any(|other| other.generals.contains(id))
                 && self.vassal_controller(**id).is_none()
         });
+        let Some(goal) = self.army_ground(UnitKind::General, order.place) else {
+            return;
+        };
         let nearest = free
             .filter_map(|(&id, _)| self.unit(id))
             .filter(|g| g.player == u.player && g.hp > 0)
-            .filter(|g| {
-                self.army_can_walk(
-                    g.player,
-                    g.kind,
-                    g.position.tile_floor(),
-                    order.place.tile_floor(),
-                )
-            })
+            .filter(|g| self.army_can_walk(g.player, g.kind, g.position.tile_floor(), goal))
             .filter_map(|g| {
-                let length = self.army_walk_length(
-                    g.player,
-                    g.kind,
-                    g.position.tile_floor(),
-                    order.place.tile_floor(),
-                )?;
+                let length =
+                    self.army_walk_length(g.player, g.kind, g.position.tile_floor(), goal)?;
                 Some((length, g.id))
             })
             .min();
-        let Some(general) = nearest.map(|(_, id)| id) else {
-            return;
-        };
+        let Some((_, general)) = nearest else { return };
         self.claim_general_unit(general, u);
         if self.economy.generals.controlled.contains_key(&unit) {
-            let _ = self.issue_general_move(order.player, general, order.place);
+            let _ = self.issue_general_move(
+                order.player,
+                general,
+                position(goal).unwrap_or(order.place),
+            );
             order.generals.push(general);
         }
     }

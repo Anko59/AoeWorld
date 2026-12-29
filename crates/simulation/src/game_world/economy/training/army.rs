@@ -281,17 +281,15 @@ impl GameWorld {
                 order.waits = ArmyWait::Houses;
                 break;
             }
-            let Some((_, building)) = offers[at].first(self, &order, &mut trips) else {
+            let left = order.lines[at].left();
+            let Some(building) = offers[at].next_slot(self, &order, &mut trips, left) else {
                 stopped[at] = true;
-                no_way |= had_sites[at];
-                order.waits = ArmyWait::Producer;
+                if offers[at].empty() {
+                    no_way |= had_sites[at];
+                    order.waits = ArmyWait::Producer;
+                }
                 continue;
             };
-            // If even waiting for a slot wins, don't spill to a slower site.
-            if self.army_queue_full(building) {
-                stopped[at] = true;
-                continue;
-            }
             let Some(kind) = UnitKind::from_code(order.lines[at].kind) else {
                 break;
             };
@@ -362,6 +360,24 @@ impl GameWorld {
         let orders = &self.economy.army_orders;
         let id = orders.of(player, building, entry)?;
         orders.open.get(&id).map(|order| order.place)
+    }
+
+    /// A crossing vanished while the recruit was training. Pay back a
+    /// completed head that cannot leave for the army, without reducing demand
+    /// or blocking the player's own queue behind it.
+    pub(super) fn retry_army_head(&mut self, player: PlayerId, id: EntityId, entry: u64) {
+        let orders = &mut self.economy.army_orders;
+        if let Some(order) = orders
+            .of(player, id, entry)
+            .and_then(|n| orders.open.get_mut(&n))
+            && let Some(at) = order.entries.remove(&(id, entry))
+        {
+            let line = &mut order.lines[usize::from(at)];
+            line.queued = line.queued.saturating_sub(1);
+            order.waits = ArmyWait::NoRoute;
+            order.arrival_seconds = None;
+            let _ = self.issue_cancel_production(player, id, entry, false);
+        }
     }
 
     /// A player who takes a man out of a queue wants one man fewer.

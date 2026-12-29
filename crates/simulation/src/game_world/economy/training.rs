@@ -148,10 +148,15 @@ impl GameWorld {
             // The isometric screen's bottom tip is max/max (screen y grows
             // with world x+y). A rally point takes priority over that exit.
             let front = footprint.max;
-            let toward = army
-                .or(rally.map(|rally| rally.position))
-                .map_or(front, |at| at.tile_floor());
+            let march = army.filter(|_| kind != UnitKind::Governor && !kind.is_councillor());
+            let goal = march.and_then(|place| self.army_ground(kind, place));
+            if march.is_some() && goal.is_none() {
+                self.retry_army_head(player, id, entry);
+                continue;
+            }
+            let toward = goal.unwrap_or_else(|| rally.map_or(front, |r| r.position.tile_floor()));
             let exits = training_exits(footprint, toward);
+            let mut connected = goal.is_none();
             #[cfg(test)]
             let mut inspected = 0;
             let mut environment_pending = false;
@@ -165,6 +170,11 @@ impl GameWorld {
                             false
                         })
                         && !self.economy.blocked_tiles.contains(tile)
+                        && goal.is_none_or(|to| {
+                            let joined = self.army_can_walk(player, kind, *tile, to);
+                            connected |= joined;
+                            joined
+                        })
                         && !self
                             .chunks
                             .get(&ChunkCoord {
@@ -183,13 +193,6 @@ impl GameWorld {
                                         .unit(*id)
                                         .is_some_and(|u| u.position.tile_floor() == *tile)
                             })
-                        && (army.is_none() || kind == UnitKind::Governor || {
-                            let joined = self.army_can_walk(player, kind, *tile, toward);
-                            // A bridge can reconnect a finished head without
-                            // any change at this building's perimeter.
-                            environment_pending |= !joined;
-                            joined
-                        })
                 })
             });
             #[cfg(test)]
@@ -197,7 +200,9 @@ impl GameWorld {
                 self.economy.tick_work.spawn_units += inspected;
             }
             let Some(tile) = spawn else {
-                if !environment_pending {
+                if !connected && !environment_pending {
+                    self.retry_army_head(player, id, entry);
+                } else if !environment_pending {
                     self.sleep_training(id, true);
                 }
                 continue;

@@ -15,6 +15,7 @@ pub(super) struct Offers {
 
 struct Site {
     kind: UnitKind,
+    goal: Option<TileCoord>,
     train: u64,
     rate: u64,
     walk: Option<u64>,
@@ -106,6 +107,7 @@ impl GameWorld {
         let Some(training) = self.player_unit_training(player, kind) else {
             return offers;
         };
+        let goal = self.army_ground(kind, order.place);
         let owned = self
             .economy
             .dropoffs
@@ -134,7 +136,7 @@ impl GameWorld {
                     .iter()
                     .map(|e| e.total_ticks.saturating_sub(e.progress_ticks))
                     .sum::<u64>();
-                let to = order.place.tile_floor();
+                let to = goal.unwrap_or(order.place.tile_floor());
                 let rect = b.footprint;
                 let dx = to.x.abs_diff(to.x.clamp(rect.min.x - 1, rect.max.x));
                 let dy = to.y.abs_diff(to.y.clamp(rect.min.y - 1, rect.max.y));
@@ -150,6 +152,7 @@ impl GameWorld {
                     id,
                     Site {
                         kind,
+                        goal,
                         train,
                         rate: if self.queue_is_slow(&b) { 2 } else { 1 },
                         walk: seated.then_some(0),
@@ -198,7 +201,7 @@ impl Offers {
             .then(|| LandBucket::for_radius(kind.collision_radius()).unwrap_or(LandBucket::Large));
         let length = *trips.lengths.entry((id, bucket)).or_insert_with(|| {
             let b = world.economy.buildings.get(&id)?;
-            let to = order.place.tile_floor();
+            let to = site.goal?;
             let exits = training_exits(b.footprint, to);
             let from = exits.into_iter().find(|tile| {
                 !world.economy.blocked_tiles.contains(tile)
@@ -226,6 +229,46 @@ impl Offers {
         site.walk = Some(walk);
         self.by_time.insert((site.arrival, id));
         Some(walk)
+    }
+
+    /// Look past full queues only if there are enough men left to use
+    /// every earlier slot there. Count those future starts arithmetically
+    /// so a million-man order costs no more to plan than a small one.
+    pub(super) fn next_slot(
+        &mut self,
+        world: &GameWorld,
+        order: &ArmyOrder,
+        trips: &mut Trips,
+        left: u32,
+    ) -> Option<EntityId> {
+        let mut reserved: Vec<(u64, EntityId)> = Vec::new();
+        let choice = loop {
+            let Some(&(time, id)) = self.by_time.first() else {
+                break None;
+            };
+            let mut remaining = u64::from(left);
+            for &(start, other) in &reserved {
+                let site = &self.sites[&other];
+                let earlier = time - start + u64::from(other < id);
+                remaining = remaining.saturating_sub(earlier.div_ceil(site.train * site.rate));
+                if remaining == 0 {
+                    break;
+                }
+            }
+            if remaining == 0 {
+                break None;
+            }
+            if self.sites[&id].walk.is_none() {
+                self.walk(world, order, trips, id);
+            } else if world.army_queue_full(order, id) {
+                reserved.push((time, id));
+                self.by_time.remove(&(time, id));
+            } else {
+                break Some(id);
+            }
+        };
+        self.by_time.extend(reserved);
+        choice
     }
 
     pub(super) fn first(

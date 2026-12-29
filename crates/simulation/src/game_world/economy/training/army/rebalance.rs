@@ -2,6 +2,10 @@
 //! Keep stable entry IDs on ties, including when a player has queued behind us.
 use super::*;
 
+// Leave room and resources for personal orders. A reserved queue still
+// competes on time, so further men can wait outside it without paying.
+const DEPTH: usize = 5;
+
 impl GameWorld {
     pub(super) fn reconsider_army(
         &mut self,
@@ -39,40 +43,62 @@ impl GameWorld {
             let next = offers[at].first(self, order, trips);
             if arrival != u64::MAX
                 && next.is_none_or(|(time, other)| {
-                    time >= arrival || id == other || self.army_queue_full(other)
+                    time >= arrival || id == other || self.army_queue_full(order, other)
                 })
             {
                 continue;
             }
-            // The order is detached during the refill. Cancellation refunds
-            // the stored payment without shrinking the number wanted.
+            let Some(b) = self.economy.buildings.get(&id) else {
+                continue;
+            };
+            let Some(index) = b.production_queue.iter().position(|e| e.id == entry) else {
+                continue;
+            };
+            let old = b.production_queue[index];
+            let Some(balance) = self.economy.players.get(&order.player).copied() else {
+                continue;
+            };
+            // While the order is detached, ordinary cancellation releases
+            // the reservation and payment without shrinking demand.
             if self
                 .issue_cancel_production(order.player, id, entry, false)
                 .is_err()
             {
                 continue;
             }
-            order.entries.remove(&(id, entry));
-            order.lines[at].queued -= 1;
-            for line in &mut *offers {
-                line.changed(id, duration, 0)
-            }
             if let Some((_, other)) = next {
-                if !self.army_queue_full(other) {
-                    let _ = self.enqueue_army(order, offers, at, other);
+                if !self.army_queue_full(order, other)
+                    && self.enqueue_army(order, offers, at, other).is_err()
+                    && arrival != u64::MAX
+                {
+                    // A change in price, food or office eligibility can
+                    // refuse the transfer. Restore the exact waiter in place.
+                    self.economy.players.insert(order.player, balance);
+                    if let Some(b) = self.economy.buildings.get_mut(&id) {
+                        b.production_queue.insert(index, old);
+                    }
+                    self.reserve_production(order.player, old.kind);
+                    continue;
                 }
             } else {
                 no_way = true;
+            }
+            order.entries.remove(&(id, entry));
+            order.lines[at].queued -= 1;
+            for line in &mut *offers {
+                line.changed(id, duration, 0);
             }
         }
         no_way
     }
 
-    pub(super) fn army_queue_full(&self, id: EntityId) -> bool {
-        self.economy
-            .buildings
-            .get(&id)
-            .is_none_or(|b| b.production_queue.len() >= VILLAGE_RULES.production_queue_limit)
+    pub(super) fn army_queue_full(&self, order: &ArmyOrder, id: EntityId) -> bool {
+        order.entries.range((id, 0)..=(id, u64::MAX)).count() >= DEPTH
+            || self
+                .economy
+                .buildings
+                .get(&id)
+                .is_none_or(|b| b.production_queue.len() >= VILLAGE_RULES.production_queue_limit)
     }
 
     pub(super) fn enqueue_army(

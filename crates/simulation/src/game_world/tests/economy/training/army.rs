@@ -202,9 +202,22 @@ fn twelve_men_wait_nearby_instead_of_crossing_the_realm() {
     world
         .issue_raise_army(PLAYER, at(810, 51), &ArmyMix(vec![(MILITIA, 12)]))
         .unwrap();
-    assert_eq!(near.map(|id| queued(&world, id)), [6, 6]);
+    assert_eq!(near.map(|id| queued(&world, id)), [5, 5]);
     assert_eq!(far.map(|id| queued(&world, id)), [0, 0]);
     assert_eq!(world.route_metrics.army_route_queries, 2);
+    assert_eq!(world.army_orders(PLAYER).0[0].lines[0].left(), 2);
+    let ticks = world.building(near[0]).unwrap().production_queue[0].total_ticks;
+    let second = world.config().tick_hz;
+    advance(&mut world, ticks as u32 + second);
+    assert_eq!(
+        near.map(|id| world.building(id).unwrap().last_production_id),
+        [6, 6]
+    );
+    assert_eq!(
+        far.map(|id| world.building(id).unwrap().last_production_id),
+        [0, 0]
+    );
+    assert_eq!(world.army_orders(PLAYER).0[0].lines[0].left(), 0);
     let [first, last] = world.army_orders(PLAYER).0[0].arrival_seconds.unwrap();
     assert!(first > 0 && last > first);
 }
@@ -225,7 +238,16 @@ fn new_barracks_takes_waiters_without_changing_the_payment_or_the_head() {
     advance(&mut world, second - 1);
     assert_eq!(queued(&world, new), 0);
     advance(&mut world, 1);
-    assert_eq!((queued(&world, old), queued(&world, new)), (1, 6));
+    assert_eq!((queued(&world, old), queued(&world, new)), (1, 5));
+    assert_eq!(world.army_orders(PLAYER).0[0].lines[0].left(), 1);
+    // A personal order can still join the new queue.
+    world.issue_train(PLAYER, new, UnitKind::Militia).unwrap();
+    assert_eq!(queued(&world, new), 6);
+    let personal = world.building(new).unwrap().production_queue[5].id;
+    world
+        .issue_cancel_production(PLAYER, new, personal, false)
+        .unwrap();
+    assert_eq!(world.army_orders(PLAYER).0[0].lines[0].wanted, 6);
     let current = world.building(old).unwrap().production_queue[0];
     assert_eq!(head.id, current.id);
     assert!(current.progress_ticks > 0);
@@ -296,9 +318,17 @@ fn a_hundred_realms_price_one_walk_each_for_a_thousand_men() {
         world
             .issue_raise_army(player, at(910, y), &ArmyMix(vec![(MILITIA, 10)]))
             .unwrap();
-        assert_eq!(world.army_orders(player).0[0].lines[0].queued, 10);
+        let line = world.army_orders(player).0[0].lines[0];
+        assert_eq!((line.queued, line.left()), (5, 5));
     }
     assert_eq!(world.route_metrics.army_route_queries, 100);
+    let second = world.config().tick_hz;
+    advance(&mut world, second);
+    assert_eq!(world.route_metrics.army_route_queries, 200);
+    for seat in 0..100 {
+        let line = world.army_orders(PlayerId(seat)).0[0].lines[0];
+        assert_eq!((line.queued, line.left()), (5, 5));
+    }
 }
 
 #[test]
@@ -375,4 +405,76 @@ fn a_new_barracks_beats_one_working_every_other_tick() {
         .issue_raise_army(PLAYER, at(47, 51), &ArmyMix(vec![(MILITIA, 1)]))
         .unwrap();
     assert_eq!((queued(&world, slow), queued(&world, fast)), (0, 1));
+}
+
+#[test]
+fn an_army_can_stand_beside_a_flag_on_a_building() {
+    let mut world = plain();
+    build(&mut world, BuildingKind::Barracks, 40, 50);
+    build(&mut world, BuildingKind::House, 60, 50);
+    world
+        .issue_raise_army(PLAYER, at(60, 50), &ArmyMix(vec![(MILITIA, 2)]))
+        .unwrap();
+    finish(&mut world);
+    let men = soldiers(&world, UnitKind::Militia);
+    assert_eq!(men.len(), 2);
+    for man in men {
+        let tile = man.position.tile_floor();
+        assert!(!world.economy.blocked_tiles.contains(&tile));
+        assert!(tile.x.abs_diff(60).max(tile.y.abs_diff(50)) <= 3);
+    }
+}
+
+#[test]
+fn a_cut_crossing_refunds_a_finished_head_and_frees_the_personal_queue() {
+    let mut world = plain();
+    let barracks = build(&mut world, BuildingKind::Barracks, 40, 50);
+    let stock = world.player_economy(PLAYER).unwrap().stockpile;
+    world
+        .issue_raise_army(PLAYER, at(60, 51), &ArmyMix(vec![(MILITIA, 1)]))
+        .unwrap();
+    world
+        .issue_train(PLAYER, barracks, UnitKind::Militia)
+        .unwrap();
+    let personal = world.building(barracks).unwrap().production_queue[1];
+    let head = &mut world.building_mut(barracks).unwrap().production_queue[0];
+    head.progress_ticks = head.total_ticks - 1;
+    for x in 59..=61 {
+        for y in 50..=52 {
+            if (x, y) != (60, 51) {
+                world
+                    .insert_building(
+                        PLAYER,
+                        BuildingKind::PalisadeWall,
+                        TileRect::from_xywh(x, y, 1, 1),
+                        true,
+                    )
+                    .unwrap();
+            }
+        }
+    }
+    advance(&mut world, 2);
+    let b = world.building(barracks).unwrap();
+    assert_eq!(b.production_queue.len(), 1);
+    assert_eq!(b.production_queue[0].id, personal.id);
+    assert!(b.production_queue[0].progress_ticks > 0);
+    let report = &world.army_orders(PLAYER).0[0];
+    assert_eq!(report.lines[0].left(), 1);
+    assert_eq!(report.waits, aoe_core::ArmyWait::NoRoute);
+    assert_eq!(
+        world.player_economy(PLAYER).unwrap().stockpile.gold,
+        stock.gold - personal.paid.gold
+    );
+}
+
+#[test]
+fn a_long_order_uses_a_distant_site_when_it_beats_the_later_starts() {
+    let mut world = plain();
+    let near = build(&mut world, BuildingKind::Barracks, 800, 50);
+    let far = build(&mut world, BuildingKind::Barracks, 500, 50);
+    world
+        .issue_raise_army(PLAYER, at(810, 51), &ArmyMix(vec![(MILITIA, 100)]))
+        .unwrap();
+    assert_eq!((queued(&world, near), queued(&world, far)), (5, 5));
+    assert_eq!(world.army_orders(PLAYER).0[0].lines[0].left(), 90);
 }
