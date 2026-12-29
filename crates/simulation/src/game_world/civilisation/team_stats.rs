@@ -29,7 +29,12 @@ impl CivilisationRules {
             && self.team_unit_stats.values().all(|changes| {
                 changes.len() <= 64
                     && changes.iter().all(|(stat, _)| {
-                        matches!(stat, NativeUnitStat::Attack(_) | NativeUnitStat::Armour(_))
+                        matches!(
+                            stat,
+                            NativeUnitStat::Attack(_)
+                                | NativeUnitStat::Armour(_)
+                                | NativeUnitStat::Range
+                        )
                     })
             })
     }

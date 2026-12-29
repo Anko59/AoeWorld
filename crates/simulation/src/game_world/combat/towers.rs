@@ -67,8 +67,8 @@ impl GameWorld {
                 _ => 0,
             })
             .sum();
-        (base + bonus + power / (u32::from(arrow.attack) * 600 / arrow.period_centiseconds))
-            .min(maximum) as u8
+        let arrow_power = u32::from(arrow.attack) * 600 / arrow.period_centiseconds;
+        (base + bonus + power / arrow_power.max(1)).min(maximum) as u8
     }
 
     pub(super) fn issue_building_attack(

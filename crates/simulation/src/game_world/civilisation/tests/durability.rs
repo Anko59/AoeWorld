@@ -124,3 +124,56 @@ fn native_building_durability_updates_existing_and_new_structures() {
     }
     assert_eq!(restored.building(later).unwrap().hp, 138);
 }
+
+#[test]
+fn native_fortification_research_extends_live_sight_and_modifies_only_own_weapons() {
+    let cfg = WorldConfig::new(100, 100, Seed(19)).unwrap();
+    let mut world = GameWorld::new(cfg).unwrap();
+    let owner = PlayerId(0);
+    let kind = BuildingKind::WatchTower;
+    let mut rules = CivilisationRules::new(1);
+    let tech = Tech::from_imported_slot(0).unwrap();
+    rules.add_imported_research(
+        tech,
+        ImportedResearch {
+            native_id: 1401,
+            name: "Hill sentinels".to_owned(),
+            site: BuildingKind::Castle,
+            age: Age::Feudal,
+            baseline: ResearchBaseline {
+                cost: Stockpile::default(),
+                seconds: 1,
+                requirement: None,
+            },
+            upgrades: vec![],
+        },
+    );
+    let effect = |stat, change| NativeUnitEffect { tech, stat, change };
+    rules.set_building_durability(
+        kind,
+        vec![
+            effect(NativeUnitStat::Range, NativeStatChange::Add(200)),
+            effect(NativeUnitStat::LineOfSight, NativeStatChange::Add(400)),
+            effect(NativeUnitStat::Attack(3), NativeStatChange::Add(300)),
+            effect(NativeUnitStat::Reload, NativeStatChange::Multiply(7500)),
+        ],
+    );
+    world.set_civilisation_rules(owner, rules).unwrap();
+    let tower = world
+        .insert_building(owner, kind, TileRect::from_xywh(30, 30, 1, 1), true)
+        .unwrap();
+    let x = 32 + i32::from(world.building(tower).unwrap().los);
+    let edge = TileRect::from_xywh(x, 30, 1, 1);
+    assert!(!world.building_visible_to(owner, edge));
+    let before = world.building_attack(owner, kind).unwrap();
+    world.complete_research(owner, tech, &mut Vec::new());
+    assert!(world.building_visible_to(owner, edge));
+    let after = world.building_attack(owner, kind).unwrap();
+    assert_eq!(after.range, before.range + 2);
+    assert_eq!(after.attack, before.attack + 3);
+    assert_eq!(
+        after.period_centiseconds,
+        before.period_centiseconds * 3 / 4
+    );
+    assert_eq!(world.building_attack(PlayerId(1), kind), Some(before));
+}

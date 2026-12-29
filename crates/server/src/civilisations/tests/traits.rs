@@ -129,16 +129,8 @@ fn team_attack_commands_become_team_unit_stats() {
 /// game does not have yet, by DE name, with the reason.
 const WITHOUT_CARD: &[(&str, &str)] = &[
     (
-        "Teutons: Crenellations",
-        "Castle range and garrisoned infantry fire (130)",
-    ),
-    (
         "Japanese: Kataparuto",
         "Trebuchet pack speed; unpacked reload not bound",
-    ),
-    (
-        "Persians: Citadels",
-        "Castle attack classes and structure substitution",
     ),
     (
         "Saracens: Bimaristan",
@@ -149,16 +141,8 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "House replacement keeps population (op 3)",
     ),
     (
-        "Celts: Stronghold",
-        "Castle reload and engine flag 8 healing aura",
-    ),
-    (
         "Huns: Atheism",
         "engine flag 56: victory timers and Spies price",
-    ),
-    (
-        "Koreans: Eupseong",
-        "tower range: no structure range effect",
     ),
     (
         "Italians: Pirotechnia",
@@ -185,10 +169,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "engine flag 53: free allied Kipchaks",
     ),
     (
-        "Lithuanians: Hill Forts",
-        "Town Center range: no structure range effect",
-    ),
-    (
         "Burgundians: Burgundian Vineyards",
         "engine flag 14: farm gold",
     ),
@@ -201,10 +181,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "engine flag 54: Serjeant spawn per Town Center",
     ),
     ("Bengalis: Mahayana", "fractional population (110)"),
-    (
-        "Georgians: Svan Towers",
-        "tower attack and pass-through on structures",
-    ),
     ("Georgians: Aznauri Cavalry", "fractional population (110)"),
     (
         "Achaemenids: Scythed Chariots",
@@ -254,14 +230,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
     (
         "Spartans: Agoge",
         "engine flags 522 and 523: proximity bonus",
-    ),
-    (
-        "Spartans: Xyphos",
-        "ability flags on unbound Chronicles navy",
-    ),
-    (
-        "Spartans: Peloponnesian League",
-        "Fort gold flag; Chronicles navy unbound",
     ),
     ("Shu: Coiled Serpent Array", "engine flag 6: proximity HP"),
     (

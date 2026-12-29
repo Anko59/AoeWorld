@@ -18,6 +18,7 @@ mod rewards;
 mod roster;
 mod slots;
 mod team;
+pub(super) use team::compile_sight;
 mod throughput;
 pub(super) use slots::Slots;
 use slots::{imported_building, imported_unit};
@@ -50,6 +51,7 @@ impl Civilisation {
             ));
         }
         team::compile_creation(self, slots, rules);
+        compile_sight(self, slots, rules);
         team::compile_stats(self, slots, rules);
         rewards::compile(self, slots, rules);
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();

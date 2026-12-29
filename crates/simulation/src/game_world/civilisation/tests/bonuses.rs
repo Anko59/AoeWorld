@@ -269,3 +269,39 @@ fn team_outpost_sight_refreshes_existing_buildings_and_restores() {
         .unwrap();
     assert!(!test_tile(&restored, a, 30 + distance));
 }
+
+#[test]
+fn allied_range_follows_mutual_diplomacy_on_existing_units() {
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(18)).unwrap()).unwrap();
+    let [a, b] = [PlayerId(0), PlayerId(1)];
+    let mut provider = CivilisationRules::new(8);
+    let kind = UnitKind::Archer;
+    provider.set_team_unit_stats(
+        kind,
+        vec![(NativeUnitStat::Range, NativeStatChange::Add(200))],
+    );
+    world.set_civilisation_rules(b, provider).unwrap();
+    for (player, x) in [(a, 20), (b, 70)] {
+        world
+            .insert_building(
+                player,
+                BuildingKind::TownCenter,
+                TileRect::from_xywh(x, 30, 4, 4),
+                true,
+            )
+            .unwrap();
+    }
+    let archer = world.spawn_kind(a, kind, position(40, 40)).unwrap();
+    let base = world.unit_stats(archer).unwrap().range;
+    world
+        .set_diplomatic_stance(a, b, DiplomaticStance::Ally)
+        .unwrap();
+    world
+        .set_diplomatic_stance(b, a, DiplomaticStance::Ally)
+        .unwrap();
+    assert_eq!(world.unit_stats(archer).unwrap().range, base + 2);
+    world
+        .set_diplomatic_stance(a, b, DiplomaticStance::Enemy)
+        .unwrap();
+    assert_eq!(world.unit_stats(archer).unwrap().range, base);
+}

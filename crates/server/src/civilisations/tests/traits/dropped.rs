@@ -277,41 +277,77 @@ fn the_records_of_one_building_or_villager_are_one_thing() {
     assert_eq!(rows[1].kind, lost);
 }
 
-/// Fails when an effect on the list has been repaired: delete its entry then.
+fn example(kind: Kind) -> Vec<Dropped> {
+    use What::*;
+    let mut command = match (kind.source, kind.what) {
+        // Profession and construction records do not have their own combat
+        // or construction baselines.
+        (Source::Start, UnitAttribute(10)) => (4, 118, -1, 10, 4.0),
+        (Source::Start, UnitAttribute(9)) => (5, ANIMAL, -1, 9, 142.0),
+        (Source::Start, Resource(85)) => (1, 85, 0, -1, 1.0),
+        (Source::Start, Resource(291)) => (6, 291, -1, -1, 1.2),
+        (_, BuildingAttribute(id @ (0 | 1 | 12 | 104 | 106))) => (
+            4,
+            crate::civilisations::bindings::TOWN_CENTER_CONSTRUCTION as i16,
+            -1,
+            id,
+            4.0,
+        ),
+        (_, UnitAttribute(id)) => (4, ANIMAL, -1, id, 4.0),
+        (_, BuildingAttribute(id)) => (4, CASTLE, -1, id, 4.0),
+        (_, Resource(id)) => (1, id, 1, -1, 4.0),
+        (_, Operation(2)) => (2, ANIMAL, 0, -1, 0.0),
+        (_, Operation(3)) => (3, HOUSE, CASTLE, -1, 0.0),
+        (_, Operation(102)) => (102, -1, -1, -1, 22.0),
+        (_, Operation(op @ (8 | 101 | 103))) => (op, 22, 0, -1, 4.0),
+        (_, Operation(op)) => (op, ANIMAL, CASTLE, 1, 4.0),
+    };
+    command.0 += match kind.side {
+        Side::Own => 0,
+        Side::Allies => 10,
+        Side::Enemies => 20,
+        Side::Neutral => 30,
+    };
+    let mut civ = civilisation();
+    match kind.source {
+        Source::Start => civ.passive = vec![command],
+        Source::Age => civ.age_passive[0] = vec![command],
+        Source::Team => civ.team = vec![command],
+        Source::Technology => {
+            civ = researching(vec![(4, ANIMAL, -1, 109, 15.0), command]);
+            // Some otherwise supported changes are on an ordinary research
+            // row without a card or a trigger in the playable tree.
+            if matches!(
+                kind.what,
+                UnitAttribute(1 | 5 | 8..=12 | 22 | 23 | 44 | 103..=105 | 115)
+            ) {
+                civ.tree.last_mut().unwrap().node_type = Some("Research".into());
+            }
+        }
+        Source::Waiting => return dropped_with(civ, &[(1, 812, vec![command])]),
+    }
+    dropped(civ)
+}
+
 #[test]
 fn every_listed_kind_is_really_dropped() {
+    let mut applied = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
     for entry in KNOWN {
         assert!(!entry.reason.is_empty());
-        assert_eq!(entry.side, Side::Own, "no example for another side yet");
-        let command = match entry.what {
-            What::UnitAttribute(id) => (4, ANIMAL, -1, id, 4.0),
-            What::BuildingAttribute(id) => (4, CASTLE, -1, id, 4.0),
-            What::Resource(id) => (1, id, 1, -1, 4.0),
-            What::Operation(3) => (3, HOUSE, CASTLE, -1, 0.0),
-            What::Operation(102) => (102, -1, -1, -1, 22.0),
-            What::Operation(op @ (8 | 101 | 103)) => (op, 22, 0, -1, 4.0),
-            What::Operation(op) => (op, ANIMAL, CASTLE, 1, 4.0),
-        };
         for &source in entry.sources {
-            let mut civ = civilisation();
-            let mut waiting = Vec::new();
-            match source {
-                Source::Start => civ.passive = vec![command],
-                Source::Age => civ.age_passive[0] = vec![command],
-                Source::Team => civ.team = vec![command],
-                // With an effect the game has, so that it gets its card.
-                Source::Technology => {
-                    civ = researching(vec![(4, ANIMAL, -1, 109, 15.0), command]);
-                }
-                Source::Waiting => waiting.push((civ.id, 812, vec![command])),
+            let kind = Kind {
+                source,
+                side: entry.side,
+                what: entry.what,
+            };
+            assert!(seen.insert(kind), "duplicate reason for {kind}");
+            if !example(kind).iter().any(|row| row.kind == Some(kind)) {
+                applied.push(kind);
             }
-            let rows = dropped_with(civ, &waiting);
-            let found = rows
-                .iter()
-                .any(|row| row.kind.is_some_and(|kind| entry.covers(kind)));
-            assert!(found, "{:?} is applied now: {rows:?}", entry.what);
         }
     }
+    assert!(applied.is_empty(), "no longer dropped: {applied:#?}");
 }
 
 #[test]
@@ -358,4 +394,81 @@ fn every_effect_the_real_catalogue_loses_has_a_reason() {
         missing.join("\n"),
         unused.join("\n")
     );
+}
+
+#[test]
+fn fortification_research_gets_a_card_for_each_weapon_change() {
+    for command in [
+        (4, CASTLE, -1, 9, 770.0),
+        (5, CASTLE, -1, 10, 0.75),
+        (4, CASTLE, -1, 12, 2.0),
+        (4, CASTLE, -1, 1, 2.0),
+    ] {
+        let mut civ = researching(vec![command]);
+        let castle = civ.objects.get_mut(&(CASTLE as u16)).unwrap();
+        castle.combat.as_mut().unwrap().attacks = vec![(3, 6)];
+        assert_eq!(dropped(civ), [], "{command:?}");
+    }
+}
+
+#[test]
+fn allied_sight_and_range_reach_another_rosters_imported_actors() {
+    let mut provider = invented(2, "Riverfolk", true);
+    provider.team = vec![
+        (4, ANIMAL, -1, 1, 3.0),
+        (4, ANIMAL, -1, 12, 1.0),
+        (4, -1, 37, 1, 2.0),
+    ];
+    let mut ally = civilisation();
+    let mut post = unit(3100, "Sentinel post", 1, None, None);
+    post.kind = TreeKind::Building;
+    post.node_type = Some("Building".into());
+    ally.tree.push(post);
+    ally.objects.insert(
+        3100,
+        NativeObject {
+            unit_class: 37,
+            ..row(100)
+        },
+    );
+    let pack = CivilisationPack {
+        dat_blake3: "a".repeat(64),
+        civilisations: vec![provider, ally],
+    };
+    assert_eq!(pack.dropped_effects(&[]).unwrap(), []);
+}
+
+#[test]
+fn team_sight_uses_the_deployed_units_class() {
+    let mut civ = civilisation();
+    civ.tree.push(unit(331, "Siege wagon", 4, None, None));
+    civ.objects.insert(331, row(90));
+    civ.objects.insert(
+        42,
+        NativeObject {
+            unit_class: 37,
+            ..row(90)
+        },
+    );
+    civ.team = vec![(4, -1, 37, 1, 3.0)];
+    assert!(dropped(civ).is_empty());
+}
+
+#[test]
+fn invented_losses_have_reasons_across_scopes_and_events() {
+    let mut civ = researching(vec![
+        (4, ANIMAL, -1, 109, 12.0),
+        (4, ANIMAL, -1, 110, -0.5),
+        (14, CASTLE, -1, 13, 1.0),
+        (26, 191, -1, -1, 0.7),
+        (36, 191, -1, -1, 0.7),
+    ]);
+    civ.passive = vec![(4, CASTLE, -1, 2, 3.0)];
+    civ.team = vec![(4, ANIMAL, -1, 5, 1.0)];
+    civ.age_passive[0] = vec![(1, 218, 1, -1, 2.0)];
+    let waiting = [(1, 811, vec![(4, ANIMAL, -1, 0, 8.0), (1, 3, 1, -1, 6.0)])];
+    let rows = dropped_with(civ, &waiting);
+    assert_eq!(rows.len(), 9);
+    assert!(rows.iter().all(|row| row.kind.is_some()));
+    assert!(unlisted(&rows).is_empty());
 }
