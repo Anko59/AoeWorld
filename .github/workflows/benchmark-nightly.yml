@@ -20,6 +20,10 @@ on:
         description: Short unranked game on this branch with a forced handoff, no shared stage publication
         type: boolean
         default: false
+      film_chain:
+        description: Film only the cached moments of this nightly game (run-attempt, dev only)
+        type: string
+        default: ''
       film_trial:
         description: Only try the film of the game on this branch, with made-up art and a short game
         type: boolean
@@ -29,12 +33,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ inputs.league_trial && format('league-trial-{0}', github.ref) || inputs.film_trial && format('film-trial-{0}', github.ref) || inputs.freeze_reference && 'benchmark-reference-freeze' || 'benchmark-nightly' }}
+  group: ${{ inputs.film_chain && 'night-film-only' || inputs.league_trial && format('league-trial-{0}', github.ref) || inputs.film_trial && format('film-trial-{0}', github.ref) || inputs.freeze_reference && 'benchmark-reference-freeze' || 'benchmark-nightly' }}
   cancel-in-progress: false
 
 jobs:
   freeze-reference:
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'dev' && inputs.freeze_reference
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'dev' && inputs.freeze_reference && !inputs.film_chain
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: { contents: write }
@@ -52,7 +56,7 @@ jobs:
       - run: make benchmark-reference-data BENCHMARK_REFERENCE_DATA_ARGS="--place pannonia --freeze"
         env: { GH_TOKEN: "${{ github.token }}" }
   plan:
-    if: ${{ !inputs.freeze_reference && !inputs.film_trial && (github.ref == 'refs/heads/dev' || inputs.league_trial) }}
+    if: ${{ !inputs.film_chain && !inputs.freeze_reference && !inputs.film_trial && (github.ref == 'refs/heads/dev' || inputs.league_trial) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -78,7 +82,7 @@ jobs:
           sparse-checkout: ranking.json
           sparse-checkout-cone-mode: false
   league-check:
-    if: inputs.league_trial
+    if: inputs.league_trial && !inputs.film_chain
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -189,7 +193,7 @@ jobs:
   # picture, no art, no save, and a log of counts and times.
   game-film:
     needs: [plan, summary, film]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && needs.summary.result == 'success' && needs.film.result != 'skipped' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && ((github.event_name == 'workflow_dispatch' && inputs.film_chain != '') || (needs.summary.result == 'success' && needs.film.result != 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     environment: night-art
@@ -197,20 +201,42 @@ jobs:
       # The filming ends by this, long before the job is ended.
       - run: echo "NIGHT_FILM_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
-      - uses: ./.github/actions/docker-setup
-      - uses: ./.github/actions/place-names
+        with: { ref: "${{ github.sha }}", persist-credentials: false }
+      - id: source
+        env:
+          PIN: ${{ inputs.film_chain }}
+          PLAN: ${{ needs.plan.outputs.chain }}
+        run: |
+          chain=${PIN:-$PLAN}
+          [[ "$chain" =~ ^[0-9]+-[0-9]+$ ]]
+          echo "chain=$chain" >> "$GITHUB_OUTPUT"
+          echo "run=${chain%-*}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/map
-          key: night-map-${{ github.run_id }}
+          key: night-map-${{ steps.source.outputs.run }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
-          key: benchmark-chain-${{ needs.plan.outputs.chain }}-4
-          restore-keys: benchmark-chain-${{ needs.plan.outputs.chain }}-
+          key: benchmark-chain-${{ steps.source.outputs.chain }}-4
+          restore-keys: benchmark-chain-${{ steps.source.outputs.chain }}-
           fail-on-cache-miss: true
+      - name: Check that the saved moments name this map
+        run: |
+          cd .cache/benchmark
+          shopt -s nullglob
+          saves=(stages/moments/*/*.save)
+          echo "Film inputs · ${#saves[@]} saves · art pending download"
+          (( ${#saves[@]} >= 3 ))
+          map=$(jq -er .map_hash "${saves[0]%.save}.json")
+          [[ "$map" =~ ^[0-9a-f]{64}$ && -s "map/$map.json" ]]
+          for save in "${saves[@]}"; do
+            [[ -s "$save" && $(jq -er .map_hash "${save%.save}.json") == "$map" ]]
+          done
+          echo "All saves match .cache/benchmark/map/$map.json"
+      - uses: ./.github/actions/docker-setup
+      - uses: ./.github/actions/place-names
       # Built before the key is there: the one step that has it only downloads.
       - run: make night-game-film-build
       - run: make night-disk
@@ -231,7 +257,7 @@ jobs:
   # By hand on any branch: the same steps without the key, on a short game from the newest stored list, drawn with
   # the made-up art of the browser tests. It shows what the film takes in time, memory and disk.
   film-trial:
-    if: ${{ inputs.film_trial }}
+    if: ${{ inputs.film_trial && !inputs.film_chain }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
@@ -314,7 +340,7 @@ jobs:
         run: make client-frame-bench CLIENT_FRAME_BENCH_ARGS="--browser ${{ matrix.browser }} --package-directory .cache/benchmark/map --summary reports/browser-nightly/${{ matrix.browser }}.json"
   reference:
     needs: [browser, spread, freeze-reference]
-    if: ${{ !cancelled() && !inputs.league_trial && !inputs.film_trial && (!inputs.freeze_reference || needs.freeze-reference.result == 'success') }}
+    if: ${{ !cancelled() && !inputs.league_trial && !inputs.film_trial && !inputs.film_chain && (!inputs.freeze_reference || needs.freeze-reference.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ (inputs.reference_probes || vars.AOE_REFERENCE_PROBES == 'true') && 350 || 120 }}
     strategy:
