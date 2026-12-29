@@ -44,8 +44,7 @@ fn staged(windows: &[BTreeMap<&str, &Row>]) -> bool {
         .any(|rows| rows.keys().any(|path| path.starts_with("choke.")))
 }
 
-/// `wall`: the cost rows are shown (they are the first to go when the comment is too long).
-pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> String {
+pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts) -> String {
     let compared = diff.status == Status::Compared;
     let windows: Vec<BTreeMap<&str, &Row>> = diff
         .windows
@@ -86,8 +85,7 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
     let mut timings = false;
     for known in numbers::known() {
         let path = known.path.as_str();
-        if (!wall && known.kind == numbers::Kind::Timing)
-            || (staged && VILLAGE.iter().any(|prefix| path.starts_with(prefix)))
+        if (staged && VILLAGE.iter().any(|prefix| path.starts_with(prefix)))
             || windows.iter().all(|rows| !rows.contains_key(path))
         {
             continue;

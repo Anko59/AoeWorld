@@ -10,8 +10,7 @@ use aoe_simulation::UnitKind;
 pub(super) const MAP: &str = "0464a7e02907aac3da178dae959d2cff1d23ca145152287f6faa15d4541a6fd0";
 
 /// A ford over a river: five tiles of shallows in a river that otherwise blocks, with open land on
-/// both banks. Found by `--survey-chokes` and measured in full with `--survey-at 1213,1395`; see
-/// docs/scale/game-score-chokes.md.
+/// both banks. See docs/scale/game-score-chokes.md.
 pub(super) const CHOKE: Choke = Choke {
     name: "the ford at 1213,1395",
     saddle: (1213, 1395),

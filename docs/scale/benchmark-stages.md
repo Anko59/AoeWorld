@@ -15,6 +15,96 @@ locations file. The game is kept at the ticks named in
 | middle | 72,000 |
 | late | 216,000 |
 
+A pull request plays from a stage (step 6): 1,200 ticks to settle, then 600
+measured.
+
+## A stage is a list, not a save
+
+A stage is a list of what is on the map: each player's age and stockpile, each
+finished building, each unit, and what was taken from each tree, bush and mine (`StageList`,
+`crates/simulation/src/game_world/snapshot/stage.rs`). A save holds the
+engine's whole state in a format whose version changes with the code. A list
+can be laid on the map again by later code: `GameWorld::apply_stage_list` on
+the bare map, then `HeadlessMatch::from_stage`. That gives one seat to each
+player that still has a unit, and the first seat to the person. The AIs start
+again from what they own; their thinking is not stored. A unit or building
+that finds no room is counted as skipped.
+
+## The chain of jobs
+
+A GitHub job lasts six hours at most. `make benchmark-tournament` plays until the
+last stage, or until its budget runs out (`job_minutes`, 320: the build, the map and the caches take the rest of six hours). In that case it
+writes `checkpoint.json`, the drawn field, scores so far and a save of this
+job's game in the private chain cache. The next leg restores the full save,
+keeping the original seat numbers and defeated players. Programs start again
+with no private memory. A forfeit stays out. There are four jobs at most.
+The lists go to `.cache/benchmark/stages`.
+Each one records the place, the map's hash, the commit and the game's tick.
+They lie on a map that carries a CC BY-SA 4.0 layer, so they stay as private
+as the maps ([licences](../geodata/licences.md)).
+
+Measured on the owner's Mac (OrbStack, release build) on Anatolia:
+
+- **From the start:** 15 minutes reached tick 42,446. It took the early stage
+  at tick 18,000 (5,073 units, a 589 KB list) and a checkpoint at 42,446
+  (9,284 units, 1.3 MB).
+- **Resumed from that checkpoint:** 3 more minutes reached tick 49,280 (9,119
+  units).
+
+That is about 40 ticks a second at this size, so the 216,000 ticks need hours,
+not days.
+
+A standalone `make benchmark-stages` exercise with `--from <checkpoint.json>`
+says how many buildings and units of the checkpoint found no
+room. A unit sheltered in a building is one of them. A checkpoint of another
+list version, or one played on another map than the pool's, is refused: the
+game is played again from the start.
+
+## Every night
+
+[`benchmark-nightly.yml`](../../.github/workflows/benchmark-nightly.yml) runs
+as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
+
+- **The plan job** (`make benchmark-nightly-plan`) names the place of the day,
+  its map and the exact commits of `dev` and the public AI repository.
+  The game runs every night. The key of each completed game includes the
+  run and attempt, even if the place, game code and stages are unchanged.
+  Pull requests restore the newest completed `benchmark-stages-` entry.
+- **Up to four legs**
+  ([`benchmark-leg.yml`](../../.github/workflows/benchmark-leg.yml), six hours
+  each) chain the game. Each leg does the following:
+  - fetches the map from the private draft release `benchmark-pool`
+    (`make benchmark-nightly-fetch`), and refuses it if the release is not a
+    draft;
+  - checks out public AI sources without retaining credentials, restores
+    the preceding leg by its exact key and plays with `--resume` in a
+    networkless container. The fetch token belongs to the map step alone.
+  - leaves its lists in the cache. Only the completed league score sheet
+    leaves the job as the `nightly-league` artifact.
+- **The summary job** writes the morning summary to the run's page: the place,
+  the map, the commit, and each stage's tick, players, buildings and units
+  (`make benchmark-nightly-summary`). When the game reached its last stage, it
+  stores the lists under the key, where pull requests find them (step 6).
+
+- **The film job** draws the [film of the night](nightly-film.md) from the notes the legs left.
+
+The lists stay in the Actions cache, never in an artifact. For a branch check,
+dispatch with `league_trial=true`. The legs hand off at tick 900 and end at
+1,800. The trial film and scores have separate names and publish no PR lists.
+
+Start with 100 on the rotating map. The summary gives peak container memory
+across legs (including AI builds) and wall minutes of play per game hour.
+On the four-core, 16 GB runner the ordinary container cap is 4 GiB without
+swap. Four legs allow 320 minutes of play each for six game hours. A short trial cannot establish
+the late peak. Moving to 200 requires a whole-world package in the pool and
+evidence that the larger field fits both limits.
+
+A leg's log gives the wall time of each phase over the last `measure` ticks before a stage, and
+how many units overlap there, standing and marching. A list keeps no orders, so all of them stand
+once it is laid: set these lines beside those of `make game-score` on the same list to tell what a
+phase costs in the game that never stopped. A leg that restarted too recently to settle and measure
+prints `not measured: restarted N ticks before` instead of the times.
+
 ## Playing from a stage
 
 `make game-score` plays a stage by name: `--scenario stage-early`, `stage-middle` or `stage-late`,
@@ -29,6 +119,92 @@ the pool (`choke::neck_lines`) gives the cross-section of each, and a line acros
 the choke of `march` is (`choke::traffic`, each unit shown only to the necks near it). The rows
 `necks.*` say how many necks were watched, how many times a unit crossed one, the most crossings in
 a game minute, and the longest a unit stood still inside a neck: where armies queue at a river.
+
+## Comparing dev pushes
+
+The stage jobs restore the latest `benchmark-stages-…` lists and map.
+`make game-score-ci` plays each list on the current code and on the
+last green push. It reuses results keyed by game code, map, scenario
+and list hash. Every stage counts instructions with Callgrind. The daily
+run also [profiles phases and functions](https://github.com/Anko59/AoeWorld/blob/7185549df0c353d40faf0d92d5cb9afa199e70d7/docs/scale/phases.md).
+
+`make game-score-join` requires all three outcomes and checks for
+crashes and different games at two worker counts.
+On a dev push the read-only game-score job collects the stage tables,
+client measurements and job durations under its run ID and attempt.
+The trusted bumps workflow already has pull request write access. It
+reads this report and updates one bot comment per merged pull request,
+with the same full tables on each. It takes the PR numbers from the
+squash commits in the comparison range. A reporting failure cannot block
+a merge or change the benchmark verdict.
+
+A stage's seed is the order its units are
+laid in (#1109 step 11): until 2026-12-03 a stage game used no randomness and every seed played
+the same game. Five seeds of england's early list (laid locally, 4,282 units) now spread: share
+of orders arrived 83.4% to 85.5%, resources delivered 44,314 to 45,591, route orders stuck 5,450
+to 6,129, wait for a route at the worst sample 572 to 593 ticks. A stage is judged with the spread
+of its very list when the night measured one (#1109 step 11b): after the summary and the browser
+jobs, the `spread` job of `benchmark-nightly.yml` plays every stage at six seeds on the night's
+commit (`make benchmark-spread`, one worker each). The first seed of each stage runs alone. The
+largest peak observed so far sizes the remaining batches against the container's memory cap and
+available cores. The job writes `spread.json` beside the lists with the hash of each list and saves a newer
+`benchmark-stages-…-spread` entry, which the stage jobs restore. A stage job uses it only for the
+list it was measured on, and its report says which spread it used; otherwise a number is judged at
+the unmeasured 25%.
+
+## The frozen late games
+
+The nightly game changes its field and place every day and starts from what the code of
+that day made of it, so its cost says little from one night to the next: on
+26 December 2026 the owner's game of 300,000 units cost four times what it did
+four days before, and the counts of the pull requests between them had shown
+8 % at most. So late games are also kept as they stood and replayed every night. Only the code changes.
+
+| Place | Units | Played on | Rows a night |
+|---|---|---|---|
+| england | 67,658 | [2 December](https://github.com/Anko59/AoeWorld/actions/runs/46920042827) | 1 and 2 |
+| pannonia | 179,432 | [23 December](https://github.com/Anko59/AoeWorld/actions/runs/51277381301) | 1 |
+
+`gates/benchmark/reference.json` pins each one's source revision, map hash and
+unit count. The lists and their maps lie in the private draft release
+`benchmark-pool`.
+
+The `reference` job of the nightly workflow plays them on `dev`, one after the
+other, independently of the rotating game. Row 1 uses the
+scripted person's normal view. Row 2 tells the simulation the person watches
+the whole map while keeping the same camera, orders and delivery. A manual run
+can request rows 3 and 4 with `reference_probes`. For scheduled runs, set the
+`AOE_REFERENCE_PROBES` repository variable to `true`. Those rows keep
+unwatched units still, then also stop the economy of unwatched land.
+
+Each row plays the same list at one and four workers for determinism and
+counts the measure window at one worker. The run summary contains phase and
+function costs from the line-table build. The reference reports an error if
+that profile is missing.
+
+Every night adds a comment for each game to #978. A hidden line in it keeps
+the numbers; the [site](../site.md) draws them. **When row 1 costs a tenth more
+than on the cheapest of the seven nights before, the job fails** and the
+comment names the two commits to look between. Slow growth is caught the same
+way. A cost that was meant becomes the normal one after seven nights: there is
+no baseline to edit.
+
+To freeze another game, add its pin, give the key of its cache entry to the
+`freeze-reference` job and dispatch `benchmark-nightly.yml` on `dev` with
+`freeze_reference=true` while the cache still holds the game (seven days).
+That run verifies the list against the pin and its draft map before uploading,
+and refuses to replace an uploaded list. The capture has its own workflow
+group and one runner. Then add the place to the matrix of the `reference` job.
+
+When a map package version changes, rebuild the place from its original map
+recipe with `make benchmark-pool`. Check that the tile grid and positions
+match, update the list's package hash and the pin, and replace the list in
+the draft with the matching map beside it. When a named unit or building is
+removed, replace that name in the list with its current equivalent and
+verify the resulting placement. Record either prerequisite change in the
+reference pin's pull request so the run history identifies the change. A
+reference that requires a different map layout or a material composition
+change needs a new measurement baseline.
 
 ## A real game as a stage
 
@@ -47,6 +223,14 @@ current format), writes the list to a directory of its own per game, and prints 
 command in full. The list keeps players,
 finished buildings, units and what was taken from trees, bushes and mines, not the AIs' thinking, so the AIs start again from what they own,
 as in every stage game. Lists stay outside Git: they lie on a map that is never public.
+
+## The cost against the merge base
+
+Each stage opens with the change in instructions per tick for its measurement
+window on the same saved position. With phase counts on both sides, the
+comment identifies the phase whose instruction count rose most. The cost
+is shown even if the games diverged. Check units, fights and arrivals in
+the table before attributing a change to the cost of the same work.
 
 ## Short comparison of tick workers
 
@@ -68,18 +252,56 @@ the later checkout. Run this once in the later checkout on an idle machine.
 make thread-stage THREAD_STAGE_TICKS=160
 ```
 
-## Pull requests
+The command has an 890-second limit. Each pair gets its own two processes,
+adjacent in time. The order alternates across widths of 12, 1, 4 and 2.
+Each process settles for 32 ticks, times the requested ticks, then counts
+dispatches for 32 more. It compares all eight runs against the first on
+three world hashes, the ordered AI command log, and the number, encoded
+size and digest of messages to the person each tick. The digest excludes
+the welcome, which contains a fresh token and a clock-based world ID.
+Both paths use the socket writer's encoder. The command also compares
+`wire_violations`, counts by message and rule of repairs or omissions
+before encoding. Use the same toolchain for both builds. A mismatch,
+rejected frame or skipped tick fails the command.
 
-Use the [game score instructions](game-score.md) to reproduce a result.
-Record the map, stage list and worker count alongside each comparison.
+Each `.cache/thread-stage/{before,after}-{width}.json` contains the following.
 
-## The cost against recent pull requests
+- `per_tick` gives mean, median and p95 wall time, process CPU time in
+  microseconds, inherited user instructions and instructions per unit.
+  An unavailable or multiplexed counter yields `null`.
+- `timed_us` gives individual tick times. `phases_us` gives phase totals.
+  The fan-out wait includes work that overlaps between branches.
+- On Linux, `switches` reports voluntary and involuntary context switches
+  in that order, grouped by pool, across the measured ticks. For the same
+  interval, `run_ns` gives time on CPU and time runnable on a run queue,
+  in nanoseconds from each thread's `schedstat`. This includes inspection
+  between ticks. A blocked worker is off the run queue. A zero wait can
+  also mean the kernel does not track it. `available_parallelism` is the
+  operating system's estimate of the number of usable CPUs.
+- `hand_off` gives the number of blocking jobs and their item counts
+  during the census. Times in nanoseconds separate waiting to start,
+  execution and waiting to resume the async caller. The queue times of
+  `intake_lock`, `views_lock` and `delivery_lock` measure the wait for the
+  sessions at those steps. The census spans the 30-tick camera cycle.
+  `camera` includes the scripted subscription until its return.
+  Only in this untimed interval,
+  the scripted person's queue feeds the real socket writer on a Tokio
+  task with an always-ready in-memory sink. `socket_flush` counts flushes
+  and frames. `writer_wakes` counts ticks and wake requests from the writer
+  future, excluding the control signals. `writer_poll` includes the initial
+  and final polls and time spent encoding and hashing. These are queue
+  measurements. There is no network, socket backpressure or browser.
+- At width one, `serial_work` reports the simulation instruction meter's
+  totals per call site for the same 32 ticks. `largest_parts` sums each
+  call's most expensive part. The readings include the cost of the meter,
+  especially for many cheap items. Metered loops bypass normal dispatch.
+- `dispatch` groups batches by source line. `helpers` counts jobs submitted
+  to the sleeping workers, excluding the caller. Each job already owns a
+  part of the batch. A worker can take a job without sleeping first, so
+  the job count is an upper bound on wakeups. `inline` counts batches that
+  requested no helper or found all helpers occupied. Nested batches have
+  their own records.
 
-Compare instructions per tick only between runs of the same stage and a
-similar number of living units. A new nightly draw changes the workload.
-
-## The frozen late games
-
-For a fixed comparison, look up the map hash, revision and unit count in
-`gates/benchmark/reference.json`. The stage lists and maps live in the
-private draft release `benchmark-pool`. Keep them outside Git.
+A short stage is useful for comparing scheduling costs. Use the longer
+benchmark above for the nightly game and a separate live profile to
+measure real socket and decision traffic.

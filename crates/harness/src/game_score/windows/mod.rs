@@ -1,5 +1,5 @@
 //! From what the observer kept to the numbers of a scenario: one report per
-//! window the scenario names, and one per game minute (`series`).
+//! window the scenario names.
 pub(super) mod commands;
 mod cost;
 mod service;
@@ -33,16 +33,6 @@ pub(super) struct WindowReport {
     pub efficiency: Efficiency,
 }
 
-/// One game minute (the last may be shorter).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct Minute {
-    pub minute: u64,
-    pub from_tick: u64,
-    pub to_tick: u64,
-    pub service: Service,
-    pub cost: Cost,
-}
-
 pub(super) fn window(record: Record<'_>, span: &Span) -> Result<WindowReport, String> {
     let service = service::service(record, span.from, span.to)?;
     let cost = cost::cost(record, span.from, span.to);
@@ -60,23 +50,4 @@ pub(super) fn window(record: Record<'_>, span: &Span) -> Result<WindowReport, St
 /// The windows a scenario names, over a run of `ticks` ticks.
 pub(super) fn windows(record: Record<'_>, spans: &[Span]) -> Result<Vec<WindowReport>, String> {
     spans.iter().map(|span| window(record, span)).collect()
-}
-
-/// One entry per game minute of a run of `ticks` ticks.
-pub(super) fn series(record: Record<'_>, ticks: u64) -> Result<Vec<Minute>, String> {
-    (0..ticks.div_ceil(TICKS_PER_MINUTE))
-        .map(|index| {
-            let (from, to) = (
-                index * TICKS_PER_MINUTE,
-                ((index + 1) * TICKS_PER_MINUTE).min(ticks),
-            );
-            Ok(Minute {
-                minute: index + 1,
-                from_tick: from,
-                to_tick: to,
-                service: service::service(record, from, to)?,
-                cost: cost::cost(record, from, to),
-            })
-        })
-        .collect()
 }

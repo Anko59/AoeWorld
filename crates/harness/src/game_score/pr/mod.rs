@@ -1,21 +1,10 @@
-//! The game score of a pull request, against its merge base: what the `game-score` job of CI runs
-//! on batched pushes to dev, and what an agent
-//! runs by hand with `make game-score-pr` to see the same table before it ships.
-//!
-//! The `service` numbers of a game are a function of the game's code, the map and the scenarios
-//! (`key`), so the merge base is never played twice for the same game state: its report is kept
-//! in the shared home (`home`, `cache`), and only a miss builds and plays it, in one persistent
-//! scratch worktree (`base`). The branch is played every time its state is new, as the game
-//! score plays it (`launch`, `real`). The two reports are compared number by number (`compare`),
-//! judged, when the game differs, only for the numbers that moved beyond what they do across
-//! seeds on the same code (`spread`, `declare`, `verdict`), and
-//! written as the game section of the performance comment and as terminal text (`render`).
-//! The PR join checks explanations of key regressions. See docs/scale/game-score.md.
+//! Each CI job compares one saved stage with the merge base. Cache entries
+//! are keyed by game inputs and the stage list. Only deterministic runs
+//! enter the cache. The bumps workflow reports the measured batch to each merged PR.
 mod base;
 mod cache;
 pub(crate) mod ci;
 mod compare;
-mod declare;
 pub(crate) mod home;
 pub(crate) use home::stale_schema;
 mod key;
@@ -29,13 +18,11 @@ pub(crate) mod spread;
 mod verdict;
 
 use super::BoxError;
-use clap::Args;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    fs,
     path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 // Include every workspace crate so a new server dependency cannot reuse a stale result.
@@ -56,34 +43,7 @@ fn ignored(path: &str) -> bool {
             && path != "crates/harness/Cargo.toml"
             && !path.starts_with("crates/harness/src/game_score/"))
 }
-/// How long a merge base waits for the scratch worktree another ship is using: about the time that
-/// ship needs for its own merge base.
-const WAIT: Duration = if cfg!(test) {
-    Duration::from_millis(400)
-} else {
-    Duration::from_secs(15 * 60)
-};
 const SCHEMA: u32 = 1;
-
-#[derive(Args, Debug, Clone)]
-pub struct Options {
-    /// The branch the pull request goes into: its merge base with HEAD is what HEAD is compared with.
-    #[arg(long, default_value = "origin/dev")]
-    base: String,
-    /// The pull request description: its `game-score:` lines declare the numbers that got worse
-    /// on purpose.
-    #[arg(long)]
-    description: Option<PathBuf>,
-    /// Where the result is written: the comment, the summary and the terminal text.
-    #[arg(long, default_value = ".cache/game-score/pr.json")]
-    out: PathBuf,
-    /// The directory that holds the map package. Omitted: `packages` of the shared home.
-    #[arg(long)]
-    package_directory: Option<PathBuf>,
-    /// The package to play on. Omitted: the only package of the directory.
-    #[arg(long)]
-    map_hash: Option<String>,
-}
 
 /// The result file. `ran` false means nothing was measured and `summary` says why.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -95,17 +55,50 @@ pub(crate) struct Outcome {
     pub base: Option<String>,
     /// One line: why nothing ran, or what the numbers say (at most 140 characters).
     pub summary: String,
-    /// The game section of the performance comment; empty when nothing ran.
+    /// The job summary and every merged PR in the batch share this complete table.
     pub section: String,
-    /// The same, for the terminal.
-    pub terminal: String,
-    /// Why the run is a fault: the game crashed, two runs of one game differed, or a number crossed
-    /// a limit of `rows.json` (or a limit stands without seven days of still `dev` numbers). Never
-    /// a number that moved without a limit.
+    pub daily: Option<serde_json::Value>,
+    /// A crash or worker disagreement fails the job.
     pub fault: Option<String>,
-    /// The fault is a crash.
-    pub crashed: bool,
-    pub regressions: Vec<declare::Declaration>,
+    pub regressions: Vec<Regression>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub(crate) struct Regression {
+    pub scenario: String,
+    pub window: String,
+    pub number: String,
+    pub percent: f64,
+}
+
+/// Counts from the measured window, independent of how the job summary
+/// formats values and whether there was a base to compare with.
+pub(crate) fn daily_counts(report: &Value) -> Option<Value> {
+    let measure = report
+        .pointer("/scenarios/0/windows")?
+        .as_array()?
+        .iter()
+        .find(|w| w["id"] == "measure")?;
+    let counted = measure.pointer("/cost/counted")?;
+    let phases = counted.get("phases")?.as_object()?;
+    let mut parts = vec![("all parts", counted["per_tick"].as_u64()?)];
+    for row in numbers::known() {
+        if let Some(key) = row.path.strip_prefix("cost.counted.phases.")
+            && let Some(n) = phases.get(key).and_then(Value::as_u64)
+        {
+            let name = row
+                .label
+                .strip_prefix("instructions per tick: ")
+                .unwrap_or(key);
+            parts.push((name.split('(').next()?.trim(), n));
+        }
+    }
+    Some(serde_json::json!({
+        "map": report.pointer("/header/map_hash")?,
+        "units": measure.pointer("/service/size/units")?,
+        "over": counted["over_ticks"],
+        "parts": parts,
+    }))
 }
 
 impl Outcome {
@@ -114,7 +107,7 @@ impl Outcome {
         self.regressions
             .iter()
             .map(|r| {
-                let window = r.window.as_deref().unwrap_or("all");
+                let window = &r.window;
                 format!("{}/{} {} {:+.1}%", r.scenario, window, r.number, r.percent)
             })
             .collect::<Vec<_>>()
@@ -137,13 +130,11 @@ pub(super) struct Run {
     /// The working tree differs from HEAD in the game's inputs: the result is not the commit's,
     /// so it is not stored.
     pub dirty: bool,
-    pub description: String,
     /// A link to the CI run that plays this, for the section's first line.
     pub run_link: Option<String>,
     /// Lines worth saying beside the numbers, before the run adds its own.
     pub notes: Vec<String>,
-    /// The stage of the nightly benchmark game played alone; `None`: the scenarios of the map.
-    pub stage: Option<ci::staged::Staged>,
+    pub stage: ci::staged::Staged,
 }
 
 pub(super) enum Plan {
@@ -157,14 +148,6 @@ pub(super) struct BranchPlayed {
     /// `None` when the run crashed before it wrote its report.
     pub report: Option<Value>,
     pub crash: Option<String>,
-    pub build_seconds: f64,
-    pub play_seconds: f64,
-}
-
-pub(super) struct BasePlayed {
-    pub report: Value,
-    pub build_seconds: f64,
-    pub play_seconds: f64,
 }
 
 /// The two ways to produce a report, injected so the flow is tested without a build.
@@ -175,60 +158,33 @@ pub(super) trait Runner {
     fn look_again(&self, _: &Run, _base: &str, _key: &str) -> bool {
         false
     }
-    /// Builds and plays the merge base at one worker, the scenarios of `scenarios`.
-    fn play_base(&self, run: &Run, scenarios: &[String]) -> Result<BasePlayed, BoxError>;
+    /// Plays the same stage on the merge base at one worker.
+    fn play_base(&self, run: &Run) -> Result<Value, BoxError>;
     /// Plays the stage of `run` at `seeds`, on the branch and on the merge base.
     fn play_seeds(&self, _: &Run, _: &[u64]) -> Result<ci::seeds::Played, BoxError> {
         Err("this runner plays one seed".into())
     }
 }
 
-/// What to run on: the branch is HEAD, `base` the ref whose merge base with HEAD it is compared
-/// with (`None`: nothing to compare with).
-pub(super) struct Request<'a> {
-    pub base: Option<&'a str>,
-    pub description: Option<&'a Path>,
-    pub package_directory: Option<&'a Path>,
-    pub map_hash: Option<&'a str>,
-    /// A stage of the nightly benchmark game to play alone: its list names the map.
-    pub stage: Option<&'a ci::staged::Staged>,
-}
-
-/// Decides from the repository what to play and the keys of both sides. Nothing is played when
-/// the map is not there.
-pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError> {
+fn plan(
+    root: &Path,
+    base: Option<&str>,
+    packages: Option<&Path>,
+    stage: ci::staged::Staged,
+) -> Result<Plan, BoxError> {
     let inputs = game_inputs();
     let home = home::directory(root)?;
     // Absolute: the merge base's games run in the scratch worktree, another current directory.
-    let package_directory = root.join(
-        request
-            .package_directory
-            .map_or_else(home::default_packages, Path::to_owned),
-    );
-    let wanted = request.stage.map(|stage| stage.map_hash.as_str());
-    let map_hash = match super::resolve_hash(&package_directory, wanted.or(request.map_hash)) {
-        Ok(hash) => hash,
-        Err(error) => return Ok(Plan::Skip(format!("map unavailable: {error}"))),
-    };
+    let package_directory = root.join(packages.map_or_else(home::default_packages, Path::to_owned));
+    let map_hash = &stage.map_hash;
     if let Some(stale) = stale_schema(&package_directory.join(format!("{map_hash}.json"))) {
         return Ok(Plan::Skip(format!("map unavailable: {stale}")));
     }
     let head = git(root, &["rev-parse", "HEAD"])?;
-    let base = request
-        .base
-        .map(|base| merge_base(root, base))
-        .transpose()?;
+    let base = base.map(|base| merge_base(root, base)).transpose()?;
+    let played = stage.keyed_map();
     let keyed = |rev: &str| -> Result<String, BoxError> {
-        // A stage is another game than the map's scenarios: its scenario and list join the key.
-        let played = request
-            .stage
-            .map_or_else(|| map_hash.clone(), |stage| stage.keyed_map());
         Ok(key::Inputs::read(root, rev, &played, &inputs, &ignored)?.key())
-    };
-    let description = match request.description {
-        Some(path) => fs::read_to_string(path)
-            .map_err(|error| format!("description {}: {error}", path.display()))?,
-        None => String::new(),
     };
     Ok(Plan::Run(Box::new(Run {
         root: root.to_owned(),
@@ -238,12 +194,11 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         dirty: key::dirty(root, &inputs, &ignored)?,
         head,
         base,
-        map_hash,
+        map_hash: map_hash.clone(),
         package_directory,
-        description,
         run_link: None,
         notes: Vec::new(),
-        stage: request.stage.cloned(),
+        stage,
     })))
 }
 
@@ -260,44 +215,44 @@ fn unix_now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-fn worker_counts(report: &Value) -> Vec<usize> {
-    report["scenarios"][0]["determinism"]["runs"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|run| run["workers"].as_u64().map(|count| count as usize))
-        .collect()
+fn timing(side: &str, report: &Value, key: &str, notes: &mut Vec<String>) {
+    if let (Some(build), Some(play)) = (
+        report["build_seconds"].as_f64(),
+        report["play_seconds"].as_f64(),
+    ) {
+        notes.push(format!(
+            "{side}: built in {build:.1} s, played in {play:.1} s, entry {}",
+            short(key)
+        ));
+    }
 }
 
-fn scenario_ids(report: &Value) -> Vec<String> {
-    report["scenarios"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|scenario| scenario["id"].as_str().map(str::to_owned))
-        .collect()
+fn cached(
+    side: &str,
+    entry: cache::Entry,
+    notes: &mut Vec<String>,
+    started: std::time::Instant,
+) -> Value {
+    let age = unix_now().saturating_sub(entry.stored_at);
+    let elapsed = started.elapsed().as_secs_f64();
+    let played = entry.report["play_seconds"]
+        .as_f64()
+        .map(|s| format!(", originally played in {s:.1} s"))
+        .unwrap_or_default();
+    notes.push(format!(
+        "{side}: cache hit (entry {}, made from {}), {age} s old, found in {elapsed:.2} s{played}",
+        short(&entry.key),
+        short(&entry.revision)
+    ));
+    entry.report
 }
 
-fn cached(entry: cache::Entry, lookup_seconds: f64) -> (Value, render::Source) {
-    let source = render::Source::Cached {
-        key: entry.key.clone(),
-        age_seconds: unix_now().saturating_sub(entry.stored_at),
-        revision: entry.revision.clone(),
-        play_seconds: entry.build_seconds + entry.play_seconds,
-        lookup_seconds,
-    };
-    (entry.report, source)
-}
-
-fn store(run: &Run, key: &str, revision: &str, report: &Value, seconds: (f64, f64)) {
+fn store(run: &Run, key: &str, revision: &str, report: &Value) {
     let entry = cache::Entry {
         key: key.to_owned(),
         revision: revision.to_owned(),
         stored_at: unix_now(),
-        workers: worker_counts(report),
-        build_seconds: seconds.0,
-        play_seconds: seconds.1,
-        report: cache::slim(report),
+        report: report.clone(),
     };
     if let Err(error) = cache::store(&home::results(&run.home), &entry) {
         eprintln!("game score: the result was not stored ({error})");
@@ -309,14 +264,16 @@ fn branch_side(
     run: &Run,
     runner: &dyn Runner,
     notes: &mut Vec<String>,
-) -> Result<(Option<Value>, Option<String>, render::Source), BoxError> {
+) -> Result<BranchPlayed, BoxError> {
+    let started = std::time::Instant::now();
     let results = home::results(&run.home);
-    let started = Instant::now();
     if !run.dirty
         && let Some(entry) = cache::load(&results, &run.branch_key)
     {
-        let (report, source) = cached(entry, started.elapsed().as_secs_f64());
-        return Ok((Some(report), None, source));
+        return Ok(BranchPlayed {
+            report: Some(cached("this branch", entry, notes, started)),
+            crash: None,
+        });
     }
     let played = runner.play_branch(run)?;
     let holds = played.report.as_ref().is_some_and(|report| {
@@ -332,20 +289,10 @@ fn branch_side(
                 .to_owned(),
         );
     } else if let Some(report) = played.report.as_ref().filter(|_| holds) {
-        store(
-            run,
-            &run.branch_key,
-            &run.head,
-            report,
-            (played.build_seconds, played.play_seconds),
-        );
+        timing("this branch", report, &run.branch_key, notes);
+        store(run, &run.branch_key, &run.head, report);
     }
-    let source = render::Source::Played {
-        build_seconds: played.build_seconds,
-        play_seconds: played.play_seconds,
-        key: (!run.dirty && holds).then(|| run.branch_key.clone()),
-    };
-    Ok((played.report, played.crash, source))
+    Ok(played)
 }
 
 fn short(sha: &str) -> &str {
@@ -365,25 +312,19 @@ fn fault(verdicts: &verdict::Verdicts, crash: Option<&str>) -> Option<String> {
 /// Runs the plan: the branch, the merge base, then the comparison, the verdicts and the text.
 fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Outcome, BoxError> {
     let mut notes = run.notes.clone();
-    let (branch, crash, branch_source) = branch_side(run, runner, &mut notes)?;
-    let scenarios = branch.as_ref().map(scenario_ids).unwrap_or_default();
-    let (base, base_source) = match (&branch, &run.base, &run.base_key) {
-        (Some(_), Some(base), Some(key)) => {
-            base::side(run, runner, (base.as_str(), key.as_str()), &scenarios)
+    let BranchPlayed {
+        report: branch,
+        crash,
+    } = branch_side(run, runner, &mut notes)?;
+    let base = match (&branch, &run.base, &run.base_key) {
+        (Some(_), Some(base), Some(key)) => base::side(run, runner, base, key, &mut notes),
+        (Some(_), ..) => {
+            notes.push("merge base: not available (nothing to compare with: this run is the reference for pull requests)".to_owned());
+            None
         }
-        (Some(_), ..) => (
-            None,
-            render::Source::Unavailable(
-                "nothing to compare with: this run is the reference for pull requests".to_owned(),
-            ),
-        ),
-        (None, ..) => (
-            None,
-            render::Source::Unavailable("the branch crashed".to_owned()),
-        ),
+        (None, ..) => None,
     };
     notes.push(rows::counted_note(base.as_ref(), branch.as_ref()));
-    let (declarations, unreadable) = declare::parse(&run.description);
     let judge =
         |base: Option<&Value>, played: Option<&Value>, seeds: &str, spread: &spread::Spread| {
             let diffs = played.map_or_else(Vec::new, |played| compare::compare(base, played));
@@ -391,8 +332,6 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
                 branch: played,
                 crash: crash.as_deref(),
                 diffs: &diffs,
-                declarations: &declarations,
-                unreadable: &unreadable,
                 spread,
                 seeds,
             });
@@ -400,7 +339,7 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         };
     let (mut diffs, mut verdicts) = judge(base.as_ref(), branch.as_ref(), "one seed", spread);
     if let (Some(first_base), Some(first)) = (&base, &branch)
-        && ci::seeds::wanted(run, &verdicts)
+        && ci::seeds::wanted(&verdicts)
     {
         match ci::seeds::replay(run, runner, (first_base, first), spread) {
             Ok((base, branch, spread)) => {
@@ -414,14 +353,12 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         head: &run.head,
         base: run.base.as_deref(),
         map_hash: &run.map_hash,
-        position: run.stage.as_ref().map(|stage| stage.list_hash.as_str()),
+        position: Some(&run.stage.list_hash),
         run_link: run.run_link.as_deref(),
         branch: branch.as_ref(),
         diffs: &diffs,
         verdicts: &verdicts,
         notes: &notes,
-        branch_source: &branch_source,
-        base_source: &base_source,
     };
     Ok(Outcome {
         schema: SCHEMA,
@@ -430,46 +367,10 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         base: run.base.clone(),
         summary: verdicts.summary.clone(),
         section: render::section(&page),
-        terminal: render::terminal(&page),
         fault: fault(&verdicts, crash.as_deref()),
-        crashed: crash.is_some(),
+        daily: branch.as_ref().and_then(daily_counts),
         regressions: verdicts.regressions,
     })
-}
-
-fn skipped(root: &Path, reason: &str) -> Result<Outcome, BoxError> {
-    Ok(Outcome {
-        schema: SCHEMA,
-        ran: false,
-        head: git(root, &["rev-parse", "HEAD"])?,
-        summary: reason.chars().take(140).collect(),
-        ..Outcome::default()
-    })
-}
-
-/// `make game-score-pr`: the branch against its merge base with `--base`, printed.
-pub fn run(options: Options) -> Result<(), BoxError> {
-    let root = PathBuf::from(git(Path::new("."), &["rev-parse", "--show-toplevel"])?);
-    let request = Request {
-        base: Some(&options.base),
-        description: options.description.as_deref(),
-        package_directory: options.package_directory.as_deref(),
-        map_hash: options.map_hash.as_deref(),
-        stage: None,
-    };
-    let outcome = match plan(&root, &request)? {
-        Plan::Skip(reason) => skipped(&root, &reason)?,
-        Plan::Run(run) => execute(&run, &real::Real::LOCAL, spread::Spread::committed()?)?,
-    };
-    if let Some(parent) = options.out.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(&options.out, serde_json::to_string(&outcome)? + "\n")?;
-    if outcome.ran {
-        eprint!("{}", outcome.terminal);
-    }
-    eprintln!("game score: {}", outcome.summary);
-    Ok(())
 }
 
 #[cfg(test)]

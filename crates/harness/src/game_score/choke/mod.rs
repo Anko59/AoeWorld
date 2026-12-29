@@ -11,11 +11,9 @@ mod traffic;
 mod watch;
 
 pub(super) use ground::MapGround;
-#[cfg(test)]
-pub(super) use report::survey;
-pub(super) use report::{neck_lines, necks, survey_map};
+pub(super) use report::{neck_lines, necks};
 pub(super) use survey::{
-    Corridor, Grid, Ground, Saddle, across, anchors, clearance, corridor, flanks, saddles, steps,
+    Corridor, Grid, Ground, Saddle, across, anchors, clearance, corridor, saddles, steps,
 };
 pub(super) use traffic::Traffic;
 pub(super) use watch::{ChokeTotals, ChokeWatch, Moves, Walker};

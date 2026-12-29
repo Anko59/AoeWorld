@@ -110,7 +110,7 @@ every agent hook there, so Claude Code and the other runtimes are judged on a
 Mac exactly as on Linux. Both go through `.agents/hooks/colima.sh`, which runs
 one command in the VM in the current directory and returns its output and exit
 status. It forwards the harness's variables (`AOE_*`, `HARNESS_*`, `SHIP_*`,
-`REVIEW_*`, `PERF_*`, `SHOWCASE_*`, `DEV_PORT`, `GAME_SCORE_PR_ARGS` and the
+`REVIEW_*`, `PERF_*`, `SHOWCASE_*`, `DEV_PORT`, `GAME_SCORE_ARGS` and the
 test-thread settings), Git's hook context and your Git identity. `COLIMA_PROFILE`
 selects a VM other than `default`.
 

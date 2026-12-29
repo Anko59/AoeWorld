@@ -100,7 +100,7 @@ impl Spread {
         Ok(serde_json::from_str(text)?)
     }
 
-    /// Every judged effect in a scenario of the pull request set needs a measured spread.
+    /// Every judged effect in a scenario of the calibration set needs a measured spread.
     pub(super) fn check_rows(&self, rows: &[numbers::Known]) -> Result<(), BoxError> {
         use crate::game_score::scenarios::ALL;
         for scenario in ALL.iter().filter(|s| !s.by_name()) {
@@ -350,7 +350,7 @@ pub(crate) fn table(spread: &Spread) -> String {
 #[derive(Args, Debug, Clone)]
 pub struct Options {
     /// The directory of the reports, one per seed, named `seed-<n>.json` (`make game-score
-    /// GAME_SCORE_ARGS='--seed <n> --workers 1 --parallel --out <directory>/seed-<n>.json'`).
+    /// GAME_SCORE_ARGS='--seed <n> --workers 1 --out <directory>/seed-<n>.json'`).
     #[arg(long)]
     reports: PathBuf,
     /// The commit the reports were measured on.

@@ -1,8 +1,8 @@
 use super::{Command, DevCommand};
 use crate::{
     agents, ai_games, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map,
-    game_score, gates, hooks, jobs, native, perf, perf_comment, perf_hardware, perf_pressure,
-    perf_scale, perf_size, perf_soak, perf_stress, policy, process, release, release_promotion,
+    game_score, gates, hooks, jobs, native, perf, perf_hardware, perf_pressure, perf_scale,
+    perf_size, perf_soak, perf_stress, policy, process, release, release_promotion,
     release_publish, ship, wasm_test,
 };
 use std::{
@@ -135,14 +135,11 @@ pub(super) fn run(
         Command::PerfPressure => perf_pressure::run()?,
         Command::PerfStress => perf_stress::run()?,
         Command::PerfScale(options) => perf_scale::run(options)?,
-        Command::PerfGroups(options) => perf_scale::groups::run(options)?,
-        Command::PerfStageCounters(options) => perf_scale::stages::run(options)?,
         Command::ScaleMatch(options) => perf_scale::scale_match::run(options)?,
         Command::SaveReplay(options) => perf_scale::save_replay::run(options)?,
         Command::Measure => perf_scale::measure::run()?,
         #[cfg(any(test, feature = "save-upgrade"))]
         Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
-        Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
         Command::Fidelity(options) => game_score::fidelity::run(options)?,
         Command::AiGames(options) => ai_games::run(*options)?,
@@ -153,17 +150,15 @@ pub(super) fn run(
             config,
             entry: None,
         } => ai_games::play_seat(config.as_deref())?,
-        Command::BalanceMatch(options) => game_score::balance::run(options)?,
-        Command::GameScorePr(options) => game_score::pr::run(options)?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
+        Command::PerfCommentData => crate::perf_comment::prepare()?,
+        Command::PerfComment(options) => crate::perf_comment::publish(Path::new("."), options)?,
         Command::GameScoreJoin(options) => game_score::pr::ci::join::run(options)?,
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,
         Command::PerfSoak30 => perf_soak::run(1_800, "soak-30")?,
-        Command::PerfSoakGame(options) => perf_soak::game::run(options)?,
         Command::PerfBaselinePropose => perf_size::propose()?,
         Command::PerfWasmSizeCheck => perf_size::check()?,
-        Command::PerfComment => perf_comment::run()?,
         Command::PerfHardwareCheck {
             environment,
             samples,

@@ -7,7 +7,6 @@ private: they are never part of it.
 ```sh
 make site                                         # pages of .cache/site-data into reports/site
 make site SITE_DATA=<dir> SITE_OUT=<dir>          # another history or output
-make site-backfill SITE_FROM=<dir>                # add the first metrics page's files to the history
 ```
 
 The logic is the `site` module of `aoe-harness`; one style
@@ -94,7 +93,7 @@ kept in time order. The tracked rows and the places are derived at build time
 from `gates/benchmark/rows.json` and `gates/benchmark/pool.json`.
 
 The history starts with the data behind the owner's first metrics page,
-collected from 3 December 2026 (`make site-backfill`).
+collected from 3 December 2026.
 
 ## The collector
 
@@ -120,10 +119,7 @@ token can write contents (to push `site-data`) and read the rest.
 | `unseen` | the artifacts named `fidelity` (`fidelity.json`) of any workflow's run on `dev`, never of a pull request or a fork | created since a day before the newest row; a scenario that breaks a bound is said and left out |
 | `nights` | the nightly workflow's own comments on [#978](https://github.com/Anko59/AoeWorld/issues/978) with a hidden `late-game-night` line ([the frozen late games](scale/benchmark-stages.md#the-frozen-late-games)) | updated since two days before the newest row |
 
-An empty history is seeded once from the assets of the draft release
-`site-backfill` (the first metrics page's files); a published release of that
-name is refused, and without it the history starts from what GitHub still
-keeps. A failed read fails its source, which stores nothing, so the next
+An empty history starts with what GitHub still keeps. A failed read fails its source, which stores nothing, so the next
 collection reads it again; new runs are stored only once their artifacts were
 read. The other sources are still written, and the job then fails.
 

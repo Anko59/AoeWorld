@@ -1,16 +1,11 @@
 //! `perf-scale`: headless authoritative-tick benchmark at the promised scale
 //! (100 players, about 100,000 units, a 16,000-tile France-sized map).
-pub(crate) mod callgrind;
 mod driver;
-pub(crate) mod groups;
-mod groups_workload;
-pub(crate) mod match_bench;
 pub(crate) mod measure;
 mod movement;
 pub(crate) mod save_replay;
 pub(crate) mod scale_match;
 mod server;
-pub(crate) mod stages;
 pub(crate) mod stats;
 #[cfg(test)]
 mod tests;

@@ -22,8 +22,8 @@ pub(super) fn check(options: &Options) -> Result<(), BoxError> {
     let Some(folder) = &options.record else {
         return Ok(());
     };
-    if options.games != 1 || options.rotate || options.corpus.is_some() {
-        return Err("--record takes one game: --games 1, no --rotate, no --corpus".into());
+    if options.games != 1 {
+        return Err("--record takes one game: --games 1".into());
     }
     if folder.join("orders.jsonl").exists() {
         return Err(format!("{} already holds a recorded game", folder.display()).into());

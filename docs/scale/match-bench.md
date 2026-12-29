@@ -1,5 +1,7 @@
 # match-bench: the closed-loop in-process match (rung 0)
 
+These measurements are historical. The profiling commands below have been retired.
+
 Movement rework phase 0 ([delivery plan](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/movement/pathfinding-rework-delivery.md) §2, §5).
 `make match-bench` plays the owner's late game of 2026-11-06 in one process, without a server
 or Python hosts, and reports what breaks first as units grow.

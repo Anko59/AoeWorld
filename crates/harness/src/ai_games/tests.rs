@@ -1,14 +1,9 @@
 mod corpus;
-
 use super::{Options, run};
 
 pub(super) fn options(games: u32, seats: usize) -> Options {
     Options {
         build_pool: false,
-        cost: None,
-        save_probes: false,
-        probe_dir: std::path::PathBuf::new(),
-        replay_probe: None,
         games,
         source_package: None,
         cut: None,
@@ -19,8 +14,6 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         seat_civilisations: Vec::new(),
         study_trees: None,
         answer_seconds: 5.0,
-        corpus: None,
-        rotate: false,
         seats,
         side_tiles: 64,
         ticks: 10,
@@ -37,10 +30,6 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         save_end: None,
         from_end: None,
         packages: std::env::temp_dir().join("ai-games-unused"),
-        save: None,
-        stage_list: None,
-        challenge: None,
-        budgets: Default::default(),
     }
 }
 
@@ -51,14 +40,13 @@ fn a_game_needs_two_seats_and_at_least_one_game() {
 }
 
 #[test]
-fn paired_games_repeat_across_worker_counts() {
+fn seeded_games_repeat_across_worker_counts() {
     // Each run owns its process-wide Rayon pool.
     const CHILD: &str = "AOE_AI_GAMES_TEST_DIR";
     if let Some(dir) = std::env::var_os(CHILD) {
         let dir = std::path::PathBuf::from(dir);
-        let mut batch = options(1, 2);
+        let mut batch = options(2, 2);
         batch.candidates = Some(dir.join("seats.json"));
-        batch.rotate = true;
         batch.workers = std::env::var("AOE_TEST_THREADS").unwrap().parse().unwrap();
         batch.out = dir.join(format!("{}.jsonl", batch.workers));
         batch.packages = dir.join("maps");
@@ -79,7 +67,7 @@ fn paired_games_repeat_across_worker_counts() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "ai_games::tests::paired_games_repeat_across_worker_counts",
+                "ai_games::tests::seeded_games_repeat_across_worker_counts",
             ])
             .env(CHILD, dir)
             .env("AOE_TEST_THREADS", workers)
@@ -95,15 +83,15 @@ fn paired_games_repeat_across_worker_counts() {
         .collect();
     assert_eq!(games.len(), 2);
     assert_eq!(games[0]["seed"], 3);
-    assert_eq!(games[1]["seed"], 3);
-    assert_eq!(games[0]["map_hash"], games[1]["map_hash"]);
+    assert_eq!(games[1]["seed"], 4);
+    assert_ne!(games[0]["map_hash"], games[1]["map_hash"]);
     let seats = &games[0]["candidates"];
     assert_eq!(seats[0]["decision_hz"], 2.0);
     assert_eq!(seats[1]["decision_hz"], 1.0);
     assert_ne!(seats[0]["hash"], seats[1]["hash"]);
     for i in 0..2 {
         assert_eq!(seats[i]["hash"].as_str().unwrap().len(), 64);
-        assert_eq!(seats[i], games[1]["candidates"][1 - i]);
+        assert_eq!(seats[i], games[1]["candidates"][i]);
     }
 }
 
@@ -238,7 +226,6 @@ struct Cli {
 fn cut_options_validate_source_and_bounds() {
     use clap::Parser;
     assert!(Cli::try_parse_from(["test", "--cut", "river20"]).is_err());
-    assert!(Cli::try_parse_from(["test", "--cost", "reference", "--unwatched"]).is_err());
     let dir = tempfile::tempdir().unwrap();
     let hash = aoe_server::HeadlessMatch::store_square_package(dir.path(), 128, 3).unwrap();
     let path = dir.path().join(format!("{hash}.json"));
@@ -374,91 +361,6 @@ fn compare_cuts(real: bool) {
             "{seats} seats, identical JSONL {}",
             blake3::hash(line.as_bytes())
         );
-    }
-}
-
-/// A stage list taken from a short game, stored as `game-score` writes it beside `maps`
-/// (the package directory holds packages only).
-async fn stored_stage(dir: &std::path::Path) -> std::path::PathBuf {
-    let maps = dir.join("maps");
-    std::fs::create_dir_all(&maps).unwrap();
-    let hash = aoe_server::HeadlessMatch::store_square_package(&maps, 128, 5).unwrap();
-    let plan = aoe_server::HeadlessPlan {
-        package_directory: maps,
-        map_hash: hash.clone(),
-        seats: 4,
-        seed: 5,
-        late_game_percent: None,
-        record_orders: false,
-        human: false,
-    };
-    let game = aoe_server::HeadlessMatch::start_on_region(&plan, None, None)
-        .await
-        .unwrap();
-    let list = game
-        .gameplay()
-        .inspect_scale_world(|world| world.stage_list())
-        .await;
-    let stored = crate::game_score::stages::Stored {
-        ai_game: true,
-        place: "square".to_owned(),
-        package_hash: hash,
-        commit: "test".to_owned(),
-        stage: "early".to_owned(),
-        tick: list.tick,
-        list,
-    };
-    let path = dir.join("early.json");
-    std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
-    path
-}
-
-#[tokio::test]
-async fn stage_list_starts_repeat_and_name_their_candidate_seats() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("seats.json"), r#"[{"decision_hz":1}]"#).unwrap();
-    let mut batch = options(1, 2);
-    batch.stage_list = Some(stored_stage(dir.path()).await);
-    batch.packages = dir.path().join("maps");
-    batch.candidates = Some(dir.path().join("seats.json"));
-    batch.rotate = true;
-    let played = super::play_all(&batch).await.unwrap();
-    assert_eq!(super::play_all(&batch).await.unwrap(), played);
-    assert_eq!(played.lines.len(), 2);
-    assert_eq!(played.places[0].realm_names.len(), 4);
-    assert_eq!(played.places[0].realm_names, played.places[1].realm_names);
-    let seats: Vec<serde_json::Value> = played
-        .lines
-        .iter()
-        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["start"].clone())
-        .collect();
-    assert_eq!(seats[0]["kind"], "stage");
-    assert_eq!(seats[0]["name"], "early");
-    assert_eq!(seats[0]["candidate_seats"], serde_json::json!([0, 2]));
-    assert_eq!(seats[1]["candidate_seats"], serde_json::json!([1, 3]));
-}
-
-/// A real save (`AOE_AI_GAMES_SAVE`) on the local packages, whole and cut to each challenge,
-/// twice each: `make test-ai-games-saves`.
-#[tokio::test]
-#[ignore = "requires a local save and its map package"]
-async fn real_saved_starts_repeat() {
-    let save = std::env::var("AOE_AI_GAMES_SAVE").expect("AOE_AI_GAMES_SAVE names a save");
-    let mut batch = options(1, 2);
-    batch.save = Some(save.into());
-    batch.packages = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../local-assets/map-packages");
-    batch.ticks = 20;
-    for challenge in [None, Some("battle"), Some("river"), Some("economy")] {
-        batch.challenge = challenge.map(|c| c.parse().unwrap());
-        let lines = super::play_all(&batch).await.unwrap();
-        assert_eq!(
-            super::play_all(&batch).await.unwrap(),
-            lines,
-            "{challenge:?}"
-        );
-        let lines = lines.lines;
-        eprintln!("{challenge:?}: {}", &lines[0][..lines[0].len().min(400)]);
     }
 }
 

@@ -159,3 +159,14 @@ fn duty_bound_agents_only_read_git_and_github() {
         }
     }
 }
+
+#[test]
+fn only_main_may_post_automated_pr_comments() {
+    let fixture = Fixture::new();
+    for target in ["make bump-sweep", "make perf-comment"] {
+        allowed(&fixture, Role::Main, target);
+        for role in [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other] {
+            denied(&fixture, role, target);
+        }
+    }
+}

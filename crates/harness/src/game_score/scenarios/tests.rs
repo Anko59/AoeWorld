@@ -1,6 +1,6 @@
 use super::{
-    ALL, BATTLE, LATE, MARCH, NATURAL, STAGE_EARLY, STAGE_LATE, STAGE_MIDDLE, Start, find,
-    pull_request_set,
+    ALL, BATTLE, LATE, MARCH, NATURAL, STAGE_EARLY, STAGE_LATE, STAGE_MIDDLE, Start,
+    calibration_set, find,
 };
 use std::collections::BTreeSet;
 
@@ -9,7 +9,7 @@ fn every_scenario_has_a_name_and_windows_that_fit_and_are_sampled_at_their_edges
     let ids: BTreeSet<_> = ALL.iter().map(|scenario| scenario.id).collect();
     assert_eq!(ids.len(), ALL.len(), "two scenarios share an id");
     for scenario in ALL {
-        assert!(!scenario.id.is_empty() && !scenario.what.is_empty());
+        assert!(!scenario.id.is_empty());
         assert!(scenario.hash_every > 0 && scenario.sample_every > 0);
         let named: BTreeSet<_> = scenario.spans.iter().map(|span| span.id).collect();
         assert_eq!(
@@ -55,9 +55,9 @@ fn late_seeds_the_recipe_and_measures_after_a_warm_up() {
 }
 
 #[test]
-fn the_pull_request_set_is_what_make_game_score_plays_by_default() {
+fn the_calibration_set_is_what_make_game_score_plays_by_default() {
     let ids = |map: &str| -> Vec<_> {
-        pull_request_set(map)
+        calibration_set(map)
             .iter()
             .map(|scenario| scenario.id)
             .collect()
@@ -161,7 +161,7 @@ fn a_stage_scenario_settles_then_measures_each_stage_of_the_nightly_game() {
         assert_eq!((window.from, window.to), (stages.settle, scenario.ticks));
         assert!(find(scenario.id).is_ok());
         assert!(
-            !pull_request_set("any map")
+            !calibration_set("any map")
                 .iter()
                 .any(|kept| kept.id == scenario.id),
             "{}: played only by name, with the nightly lists",

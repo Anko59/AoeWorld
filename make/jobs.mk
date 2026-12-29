@@ -74,19 +74,6 @@ perf-scale-smoke-steps:
 	@$(MAKE) --no-print-directory tools
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-scale --players 4 --units-per-player 500 --side-tiles 4000 --ticks 50 --fog-off-ticks 10 --server-ticks 5 --subscribers 4 --out reports/perf/perf-scale-smoke.json
 
-# About 11,000 military movers in 200 armies on open ground: the movement span split
-# (docs/movement/group-movement-rewrite.md section 5.2). PERF_GROUPS_ARGS passes harness flags.
-perf-groups: resource-bootstrap
-	@$(RESOURCE_LONG) perf-groups -- $(MAKE) --no-print-directory perf-groups-admitted
-
-.PHONY: perf-groups-admitted
-perf-groups-admitted: job-bootstrap
-	@$(MAKE) --no-print-directory perf-groups-steps
-
-perf-groups-steps:
-	@$(MAKE) --no-print-directory tools
-	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-groups $(PERF_GROUPS_ARGS)
-
 # Players download the client without its function names, a quarter of the file. The
 # same code with them is target/named-client: put it in place of web/pkg's file to
 # read a CPU profile, or look up a crash's address in it.
@@ -243,7 +230,7 @@ geodata-test: resource-bootstrap
 
 test-geographic-visuals-unit: orchestrator-tools
 	@$(DOCKER_RUN) cargo test --jobs 1 --locked -p aoe-harness e2e::visual::packages
-	@$(DOCKER_RUN) cargo test --locked -p aoe-server explicit_map_package_directory_is_canonical_and_must_be_a_directory
+	@$(DOCKER_RUN) cargo test --jobs 1 --locked -p aoe-server explicit_map_package_directory_is_canonical_and_must_be_a_directory
 
 .PHONY: test-native-focused
 # A developer-selected Nextest filter keeps iteration under the normal resource caps.
@@ -376,17 +363,6 @@ perf-soak-30-steps:
 	@$(MAKE) --no-print-directory orchestrator-tools
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-soak-30
 
-perf-soak-game: resource-bootstrap
-	@$(RESOURCE_LONG) perf-soak-game -- $(MAKE) --no-print-directory perf-soak-game-admitted
-
-.PHONY: perf-soak-game-admitted
-perf-soak-game-admitted: job-bootstrap
-	@$(MAKE) --no-print-directory perf-soak-game-steps
-
-perf-soak-game-steps:
-	@$(MAKE) --no-print-directory orchestrator-tools
-	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-soak-game $(PERF_SOAK_GAME_ARGS)
-
 # Map, perf and fuzz targets, one per line so two branches adding different ones do not conflict.
 .PHONY: \
   geodata-bootstrap \
@@ -409,14 +385,10 @@ perf-soak-game-steps:
   perf-stress \
   perf-soak-10 \
   perf-soak-30 \
-  perf-soak-game \
-  perf-soak-game-steps \
   perf-scale \
   perf-scale-smoke \
-  perf-groups \
   perf-wasm-size \
   perf-baseline-propose \
-  perf-comment \
   perf-hardware-check
 
 .PHONY: test-economy-automation test-economy-automation-steps
@@ -428,4 +400,4 @@ test-economy-automation-steps: disk-precheck
 
 .PHONY: test-navigation-perf
 test-navigation-perf: resource-bootstrap
-	@$(RESOURCE_LONG) test-navigation-perf -- $(DOCKER_RUN) cargo test --release --locked -p aoe-server --lib large_navigation_ -- --nocapture --test-threads=1
+	@$(RESOURCE_LONG) test-navigation-perf -- $(DOCKER_RUN) cargo test --jobs 1 --release --locked -p aoe-server --lib large_navigation_ -- --nocapture --test-threads=1

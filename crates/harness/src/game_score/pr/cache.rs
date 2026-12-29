@@ -20,12 +20,7 @@ pub(super) struct Entry {
     pub revision: String,
     /// Seconds since the epoch.
     pub stored_at: u64,
-    /// The worker counts the report was played at.
-    pub workers: Vec<usize>,
-    /// What producing it took: building the code (merge base only) and playing the games.
-    pub build_seconds: f64,
-    pub play_seconds: f64,
-    /// The game score report (`schema` 1) without its table.
+    /// The game score report (`schema` 1).
     pub report: Value,
 }
 
@@ -77,15 +72,6 @@ pub(super) fn prune(directory: &Path, keep: usize) {
     for (_, old) in entries.into_iter().take(excess) {
         let _ = fs::remove_file(old);
     }
-}
-
-/// The report as it is kept: the table is a rendering of the numbers and takes room.
-pub(super) fn slim(report: &Value) -> Value {
-    let mut slim = report.clone();
-    if let Some(object) = slim.as_object_mut() {
-        object.remove("table");
-    }
-    slim
 }
 
 #[cfg(test)]
