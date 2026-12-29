@@ -30,6 +30,8 @@ pub(crate) struct ArmyOrder {
     arrival_seconds: Option<[u64; 2]>,
     #[serde(skip)]
     issued: Option<u64>,
+    #[serde(skip)]
+    trips: Trips,
     /// The Generals who came to lead the men.
     generals: Vec<EntityId>,
     /// The line of each queue entry of this order, by building and entry.
@@ -166,6 +168,7 @@ impl GameWorld {
             waits: ArmyWait::Nothing,
             arrival_seconds: None,
             issued: Some(self.tick.0),
+            trips: Trips::default(),
             generals: Vec::new(),
             entries: BTreeMap::new(),
             stood: 0,
@@ -204,16 +207,24 @@ impl GameWorld {
 
     /// Fills the queues of every open order once a second.
     pub(in crate::game_world::economy) fn advance_army_orders(&mut self) {
-        if !self.tick.0.is_multiple_of(u64::from(self.config.tick_hz)) {
-            return;
-        }
-        if !self.economy.army_marches.is_empty() {
+        let second = u64::from(self.config.tick_hz);
+        let phase = self.tick.0 % second;
+        if phase == 0 && !self.economy.army_marches.is_empty() {
             self.observe_army_arrivals();
         }
         if self.economy.army_orders.open.is_empty() {
             return;
         }
-        let open: Vec<_> = self.economy.army_orders.open.keys().copied().collect();
+        // The saved order number fixes the phase across worker counts and
+        // reloads. Spread route work across the second even after a map edit.
+        let open: Vec<_> = self
+            .economy
+            .army_orders
+            .open
+            .keys()
+            .copied()
+            .filter(|&id| u64::from(id.wrapping_sub(1)) % second == phase)
+            .collect();
         for id in open {
             self.fill_army_order(id, None);
         }
@@ -254,7 +265,8 @@ impl GameWorld {
             line.queued = own.count() as u32;
         }
         let mut offers = initial.unwrap_or_else(|| self.army_sites(&order));
-        let mut trips = Trips::default();
+        let mut trips = std::mem::take(&mut order.trips);
+        trips.begin(self.economy.army_ground_version);
         let had_sites: Vec<_> = offers.iter().map(|sites| !sites.empty()).collect();
         let mut no_way = self.reconsider_army(&mut order, &mut offers, &mut trips);
         let mut stopped: Vec<_> = order.lines.iter().map(|line| line.left() == 0).collect();
@@ -322,6 +334,7 @@ impl GameWorld {
         }
         order.arrival_seconds = self.army_estimate(&order, &mut offers, &mut trips);
         self.route_metrics.army_route_queries += trips.searches;
+        order.trips = trips;
         let done = |line: &ArmyLine| line.trained >= line.wanted;
         if order.lines.iter().all(done) {
             self.economy.armies_by_player.remove(&(order.player, id));
@@ -418,6 +431,7 @@ impl GameWorld {
         }
         for order in orders.open.values_mut() {
             order.issued = None;
+            order.trips = Trips::default();
             let mut sites = self.army_sites(order);
             order.arrival_seconds = self.army_estimate(order, &mut sites, &mut Trips::default());
         }

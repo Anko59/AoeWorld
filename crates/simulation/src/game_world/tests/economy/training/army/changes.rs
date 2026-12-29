@@ -116,3 +116,26 @@ fn one_house_does_not_make_a_short_march_longer_than_a_distant_clear_one() {
         .unwrap();
     assert_eq!((queued(&world, west), queued(&world, diagonal)), (1, 0));
 }
+
+#[test]
+fn one_large_realm_prices_each_barracks_once_even_after_queues_fill() {
+    let mut world = plain();
+    let sites: Vec<_> = (0..100)
+        .map(|i| build(&mut world, BuildingKind::Barracks, 400, 100 + 6 * i))
+        .collect();
+    world
+        .economy
+        .players
+        .get_mut(&PLAYER)
+        .unwrap()
+        .population_cap = 1000;
+    world
+        .issue_raise_army(PLAYER, at(500, 400), &ArmyMix(vec![(MILITIA, 1_000_000)]))
+        .unwrap();
+    assert!(sites.iter().all(|&id| queued(&world, id) == 5));
+    assert_eq!(world.army_orders(PLAYER).0[0].lines[0].left(), 999_500);
+    assert_eq!(world.route_metrics.army_route_queries, 100);
+    let second = world.config().tick_hz;
+    advance(&mut world, second);
+    assert_eq!(world.route_metrics.army_route_queries, 100);
+}

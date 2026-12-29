@@ -48,6 +48,8 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 pub(crate) struct Economy {
     pub(crate) camps: super::SavedCamps,
     pub(crate) army_orders: super::ArmyOrders,
+    /// Invalidate cached march prices when access or road pace changes.
+    pub(crate) army_ground_version: u64,
     /// Observation only. Retained until a recruit stops marching, never
     /// cloned into a route report or included in a save.
     pub(crate) army_marches: BTreeMap<EntityId, (u64, TileCoord)>,

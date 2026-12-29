@@ -212,6 +212,7 @@ impl GameWorld {
     /// planned again where it could now save time.
     pub(crate) fn road_finished(&mut self, tile: TileCoord) {
         if self.economy.roads.insert(tile) {
+            self.economy.army_ground_version += 1;
             self.navigation_cache
                 .forget(|from, to| roads::near_enough(tile, from, to));
         }

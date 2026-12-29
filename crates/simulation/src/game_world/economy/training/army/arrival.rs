@@ -11,6 +11,10 @@ use std::collections::BTreeSet;
 pub(super) struct Offers {
     sites: BTreeMap<EntityId, Site>,
     by_time: BTreeSet<(u64, EntityId)>,
+    // During admission queues only grow. Remove full producers once,
+    // keeping their next starts in time order for this entire line.
+    reserved: Vec<(u64, EntityId, u64)>,
+    fastest: u64,
 }
 
 struct Site {
@@ -22,10 +26,24 @@ struct Site {
     arrival: u64,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Trips {
+    version: u64,
     lengths: BTreeMap<(EntityId, Option<LandBucket>), Option<u64>>,
     pub(super) searches: u64,
+}
+
+impl Trips {
+    pub(super) fn begin(&mut self, version: u64) {
+        self.searches = 0;
+        if self.version != version {
+            self.version = version;
+            self.lengths.clear();
+        } else {
+            // An unavailable terrain page can make a route temporarily unknown.
+            self.lengths.retain(|_, length| length.is_some());
+        }
+    }
 }
 
 fn travel(world: &GameWorld, player: PlayerId, kind: UnitKind, length: u64) -> u64 {
@@ -156,7 +174,7 @@ impl GameWorld {
 
 impl Offers {
     pub(super) fn empty(&self) -> bool {
-        self.by_time.is_empty()
+        self.by_time.is_empty() && self.reserved.is_empty()
     }
 
     pub(super) fn remove(&mut self, id: EntityId) {
@@ -219,9 +237,31 @@ impl Offers {
         Some(walk)
     }
 
-    /// Look past full queues only if there are enough men left to use
-    /// every earlier slot there. Count those future starts arithmetically
-    /// so a million-man order costs no more to plan than a small one.
+    /// Are all remaining men better off waiting for earlier starts at
+    /// already full sites? Bound the count first. Only near the cutoff do
+    /// we need the individual training periods, never one step per man.
+    fn covered(&self, time: u64, id: EntityId, left: u64) -> bool {
+        let Some(&(first, _, _)) = self.reserved.first() else {
+            return false;
+        };
+        let count = self.reserved.len() as u64;
+        if count >= left {
+            return true;
+        }
+        if (time - first) / self.fastest + 1 < left.div_ceil(count) {
+            return false;
+        }
+        let mut remaining = left;
+        for &(start, other, period) in &self.reserved {
+            let earlier = time - start + u64::from(other < id);
+            remaining = remaining.saturating_sub(earlier.div_ceil(period));
+            if remaining == 0 {
+                return true;
+            }
+        }
+        false
+    }
+
     pub(super) fn next_slot(
         &mut self,
         world: &GameWorld,
@@ -229,34 +269,27 @@ impl Offers {
         trips: &mut Trips,
         left: u32,
     ) -> Option<EntityId> {
-        let mut reserved: Vec<(u64, EntityId)> = Vec::new();
-        let choice = loop {
-            let Some(&(time, id)) = self.by_time.first() else {
-                break None;
-            };
-            let mut remaining = u64::from(left);
-            for &(start, other) in &reserved {
-                let site = &self.sites[&other];
-                let earlier = time - start + u64::from(other < id);
-                remaining = remaining.saturating_sub(earlier.div_ceil(site.train * site.rate));
-                if remaining == 0 {
-                    break;
-                }
+        loop {
+            let &(time, id) = self.by_time.first()?;
+            if self.covered(time, id, u64::from(left)) {
+                return None;
             }
-            if remaining == 0 {
-                break None;
-            }
-            if self.sites[&id].walk.is_none() {
+            let site = &self.sites[&id];
+            if site.walk.is_none() {
                 self.walk(world, order, trips, id);
             } else if world.army_queue_full(order, id) {
-                reserved.push((time, id));
+                let period = site.train * site.rate;
+                self.fastest = if self.reserved.is_empty() {
+                    period
+                } else {
+                    self.fastest.min(period)
+                };
+                self.reserved.push((time, id, period));
                 self.by_time.remove(&(time, id));
             } else {
-                break Some(id);
+                return Some(id);
             }
-        };
-        self.by_time.extend(reserved);
-        choice
+        }
     }
 
     /// A paid waiter needs a real slot now. A faster site with no room

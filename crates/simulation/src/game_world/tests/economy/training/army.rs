@@ -322,7 +322,14 @@ fn a_hundred_realms_price_one_walk_each_for_a_thousand_men() {
         assert_eq!((line.queued, line.left()), (5, 5));
     }
     assert_eq!(world.route_metrics.army_route_queries, 100);
+    // A ground edit invalidates every quote, but the refreshes are spread
+    // over the second. Stable ground then costs no further route searches.
+    build(&mut world, BuildingKind::House, 907, 10);
     let second = world.config().tick_hz;
+    advance(&mut world, 1);
+    assert!((101..200).contains(&world.route_metrics.army_route_queries));
+    advance(&mut world, second - 1);
+    assert_eq!(world.route_metrics.army_route_queries, 200);
     advance(&mut world, second);
     assert_eq!(world.route_metrics.army_route_queries, 200);
     for seat in 0..100 {
