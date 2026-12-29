@@ -41,12 +41,15 @@ def attach(row, sample, spec, revision, result, digest):
                 or not math.isfinite(n) or not 0 <= n < 2**64 for key, n in values.items()):
             raise ValueError("Invalid counters")
     row["stages"] = {t: sample["scenes"][str(t)] for t in MOMENTS if t <= tick and str(t) in sample["scenes"]}
-    row["observation"] = dict(numbers, ticks=tick)
+    row["observation"] = dict(numbers, ticks=tick, engine=revision, id=spec["id"], map=spec["arena"]["name"],
+                              ais=spec["seats"], size=len(spec["seats"]), game_minutes=sample["game_minutes"])
 
 
 def keep(row, spec):
     """Only after the group's replay has matched. Store bounded lists away from scores."""
     stages = row.pop("stages", {})
+    if counters := row.pop("observation", None):
+        store.append("observations.jsonl", counters)
     if not stages:
         return
     folder = store.ROOT / "ranked-scenes"

@@ -1,0 +1,29 @@
+name: Draw a public tournament stage
+description: Pick one compact start from recent ranked games in the published kit.
+outputs:
+  stage:
+    description: Name of the selected stage, empty until there are ranked stages
+    value: ${{ steps.draw.outputs.stage }}
+  package:
+    description: Full map hash
+    value: ${{ steps.draw.outputs.package }}
+  seats:
+    description: Number of realms
+    value: ${{ steps.draw.outputs.seats }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: Anko59/AoeWorld-ais
+        ref: main
+        persist-credentials: false
+        path: .cache/ranked-kit
+        sparse-checkout: |
+          scenes
+          maps
+    - id: draw
+      shell: bash
+      run: |
+        git -C .cache/ranked-kit rev-parse HEAD
+        python3 ai/league/guest/lending/draw.py .cache/ranked-kit .cache/benchmark "$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"

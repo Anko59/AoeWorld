@@ -2,10 +2,10 @@
 # code. It runs without network on his computer (README.md); only the game's own server, which shows him a game, gets a port. Built by kit.yml in the guests' repository.
 FROM rust:1.99.1-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS built
 # Game headers need Clang and the map worker links against GDAL.
-RUN apt-get update && apt-get install -y --no-install-recommends libclang-dev libgdal-dev pkg-config && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libclang-dev valgrind libgdal-dev pkg-config && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
-RUN cargo build --release --locked -p aoe-harness --bin aoe-harness && mkdir -p /league/code /league/engine \
+RUN VALGRIND_REQUESTS_VALGRIND_INCLUDE=/usr/include VALGRIND_REQUESTS_STRATEGY=strict cargo build --release --locked -p aoe-harness --bin aoe-harness && mkdir -p /league/code /league/engine \
  && strip -o /league/engine/aoe-harness target/release/aoe-harness && cp -r ai/league /league/code/
 # Cache the public GeoNames extracts before the guest goes offline.
 RUN cargo build --release --locked -p aoe-geodata --bin aoe-map-worker \
@@ -39,6 +39,9 @@ COPY --from=built /league /league
 ENV AOE_GEODATA_CACHE=/league/geodata AOE_LEAGUE_ROOT=/league AOE_LEAGUE_ALONE=1 PYTHONPATH=/league/code PYTHONDONTWRITEBYTECODE=1 HOME=/tmp
 WORKDIR /kit
 CMD ["python3", "-m", "league.guest.serve"]
+
+FROM ranked AS scene
+RUN apt-get update && apt-get install -y --no-install-recommends valgrind libc6-dbg && rm -rf /var/lib/apt/lists/*
 
 FROM ranked
 COPY --from=page /watch /league/watch

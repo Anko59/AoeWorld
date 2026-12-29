@@ -226,7 +226,7 @@ class Batch:
                 try:
                     observations.keep(row, spec)
                 except BAD:
-                    service.note(f"Discarded invalid scenes for {name}.")
+                    service.note(f"Could not save all measurements for {name}.")
             service.league.add(dict(row, lender=self.login))
 
 

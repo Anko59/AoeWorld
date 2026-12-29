@@ -33,6 +33,7 @@ def test_only_matching_verified_games_reach_the_public_scene_draw(tmp_path, monk
     from league.guest.lending import hosted, observations, draw
 
     monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "RESULTS", tmp_path / "results")
     revision = "a" * 40
     package = "b" * 64
     arena = dict(name="hill", package=package, cut=[64, 32, 480, 480])
@@ -61,7 +62,9 @@ def test_only_matching_verified_games_reach_the_public_scene_draw(tmp_path, monk
     assert row["observation"]["reference"] == {"size.units": 7}
     assert observations.recent() == []
     observations.keep(row, spec)
-    assert "stages" not in row
+    assert row == {"engine": revision}
+    counters, = store.lines(store.RESULTS / "observations.jsonl")
+    assert counters["id"] == name and counters["reference"] == {"size.units": 7}
     kit = tmp_path / "kit"
     (kit / "maps").mkdir(parents=True)
     observations.publish(kit, {"ranked": [dict(arena, save="private")]})

@@ -50,10 +50,33 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
+          fetch-depth: 2
+          persist-credentials: false
       - uses: ./.github/actions/docker-setup
       - run: make bootstrap
       - run: make perf-full
       - run: make perf-scale-smoke
+      - id: ranked
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/dev'
+        uses: ./.github/actions/ranked-scene
+      - name: Count the same ranked start on both versions
+        if: steps.ranked.outputs.stage != ''
+        env:
+          STAGE: ${{ steps.ranked.outputs.stage }}
+          MAP: ${{ steps.ranked.outputs.package }}
+          SEATS: ${{ steps.ranked.outputs.seats }}
+        run: |
+          # A parent from before ranked scenes cannot restore an arena.
+          if ! git cat-file -e HEAD^1:ai/league/guest/lending/draw.py; then exit 0; fi
+          parent=$(git rev-parse HEAD^1)
+          scene=.cache/benchmark/ranked/$STAGE.json
+          sha256sum "$scene" | cut -d" " -f1 >> "$GITHUB_STEP_SUMMARY"
+          for revision in "$parent" "$GITHUB_SHA"; do
+            git checkout --detach "$revision"
+            out=".cache/ranked-cost/$revision/score.json"
+            make game-score-counted GAME_SCORE_ARGS="--scenario stage-$STAGE --stage-directory .cache/benchmark/ranked --map-hash $MAP --package-directory .cache/benchmark/map --seats $SEATS --workers 1 --count-slice 20 --out $out"
+            jq -er --arg sha "$revision" '.scenarios[0].windows[] | select(.id == "measure") | .cost.counted | select(.slice_ticks == 20 and .per_tick > 0) | "\($sha) · \(.per_tick) instructions/tick · \(.per_tick_per_unit) per unit  "' "$out" >> "$GITHUB_STEP_SUMMARY"
+          done
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -123,14 +146,18 @@ jobs:
       - if: steps.scenes.outputs.ready == 'true'
         uses: ./.github/actions/place-names
         with: { save: 'true' }
+      - id: ranked
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/dev' && steps.scenes.outputs.ready == 'true'
+        uses: ./.github/actions/ranked-scene
       - if: steps.scenes.outputs.ready == 'true'
         timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 330 || 55 }}
         env:
+          RANKED: ${{ steps.ranked.outputs.stage && format('--ranked .cache/benchmark/ranked/{0}.json', steps.ranked.outputs.stage) || '' }}
           SAMPLE: >-
             ${{ inputs.scene_chain && inputs.compare_whole && '--scenario w1 --moments 3 --whole-minutes 20'
             || inputs.scene_chain && '--scenario cuts --moments 6'
             || '--moments 3 --whole-minutes 2' }}
-        run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 $SAMPLE"
+        run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 $SAMPLE $RANKED"
       # Also when the time ran out: every finished moment is in the file.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() && steps.scenes.outputs.ready == 'true' }}

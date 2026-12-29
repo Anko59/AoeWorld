@@ -298,10 +298,10 @@ impl GameWorld {
     /// Where the member's slot lies once the group has reached its destination.
     pub fn formation_destination_slot(&self, id: EntityId) -> Option<WorldPosition> {
         let leader = self.units[*self.lookup.get(&id)?].formation?;
-        self.destination_slot(id, leader)
+        self.member_goal_for_leader(id, leader)
     }
 
-    fn destination_slot(&self, id: EntityId, leader: EntityId) -> Option<WorldPosition> {
+    fn member_goal_for_leader(&self, id: EntityId, leader: EntityId) -> Option<WorldPosition> {
         let group = self.formations.get(&leader)?;
         Some(group.members[group.member_index(id)?].goal)
     }
@@ -320,7 +320,7 @@ impl GameWorld {
             let order = stored.order.as_ref().map(|order| order.destination);
             let slot = stored
                 .formation
-                .and_then(|leader| self.destination_slot(unit.id, leader));
+                .and_then(|leader| self.member_goal_for_leader(unit.id, leader));
             (unit, order, slot)
         })
     }

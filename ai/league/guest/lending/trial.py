@@ -1,6 +1,5 @@
-"""One manual, unranked rehearsal on six maps from the published draw."""
+"""One manual, unranked rehearsal on two maps from the published draw."""
 import concurrent.futures
-import gzip
 import hashlib
 import json
 import os
@@ -13,7 +12,8 @@ from pathlib import Path
 
 import worker
 import ranked
-from league.guest.lending import observations, draw
+from league.guest.lending import observations, draw, intake
+from league import dashboard, store
 
 plan = json.loads(Path("ranked.json").read_text())
 draws = {}
@@ -22,7 +22,7 @@ for name, spec in plan["games"].items():
         draws.setdefault(spec["arena"]["name"], name)
 names = list(draws.values())[:2]
 if len(names) != 2:
-    raise ValueError("This draw needs six public maps")
+    raise ValueError("This draw needs two public maps")
 revision = os.environ["GITHUB_SHA"]
 engine = revision[:16]
 queue = Path("upcoming.json")
@@ -33,7 +33,9 @@ def play(name):
         slot = (Path(folder), "aoe-trial-" + secrets.token_hex(8))
         data = worker.play(slot, name, engine, threading.Event(), time.monotonic() + 3600)
         ranked.collect(slot[0],name,revision)
-        report, _ = json.loads(gzip.decompress(data))
+        report, row, _, _ = intake.unpack(data, plan["games"][name])
+        if Path(slot[0], ".work/observation.json").exists():
+            store.append("games.jsonl", dashboard.game_row(dict(row,engine=revision)))
         result = hashlib.sha256(json.dumps(report["result"], sort_keys=True).encode()).hexdigest()
         print(name, result, flush=True)
         return result
@@ -52,6 +54,7 @@ for name in names:
     row = dict(engine=revision)
     observations.attach(row, sample, spec, revision, {"ended_at_tick":sample["ticks"]}, results[names.index(name)])
     observations.keep(row, spec)
+    print("OBSERVATION_BYTES", Path("observations", name + ".json").stat().st_size, flush=True)
     sample.pop("scenes")
     print("OBSERVATION", json.dumps(sample, separators=(",", ":"), allow_nan=False), flush=True)
 kit = Path.cwd()
@@ -59,13 +62,22 @@ observations.publish(kit, json.loads(Path("arenas.json").read_text()))
 out = kit / "bench"
 scene = draw.draw(kit, out, 44)
 stage = scene["stage"]
+store.RESULTS.rename(out / "results")
 print("SCENE", scene, flush=True)
 command = ["docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-           "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{out}:/kit", "aoeworld-ai-kit:"+engine,"/league/engine/aoe-harness"]
+           "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{out}:/kit", "aoeworld-scene:"+engine,"/league/engine/aoe-harness"]
+subprocess.run([*command, "site", "tournament", "--from","results","--out","results.json"],check=True)
+versions = json.loads((out / "results.json").read_text())["trends"]["versions"]
+if len(versions)!=1 or versions[0]["games"]!=2 or versions[0]["maps"]!=2 or not versions[0]["reference"]:
+    raise ValueError("Missing version group")
+print("TREND",versions[0]["engine"],versions[0]["rows"]["size.units_produced"],flush=True)
 subprocess.run(command + ["game-score", "--scenario", "stage-"+stage, "--package-directory", "map",
-                          "--stage-directory","ranked", "--workers","1", "--seats",str(scene["seats"])], check=True)
+                          "--stage-directory","ranked", "--workers","1", "--count-slice", "20", "--seats",str(scene["seats"])], check=True)
 subprocess.run(command + ["fidelity", "--stage", "ranked/"+stage+".json", "--package-directory", "map",
                           "--list", "--minutes", "1"], check=True)
+score = json.loads((out / ".cache/game-score/game-score.json").read_text())
+cost, = [w["cost"]["counted"] for w in score["scenarios"][0]["windows"] if w["id"]=="measure"]
+print("COUNTED",cost["slice_ticks"],cost["per_tick"],cost["per_tick_per_unit"],flush=True)
 queue.write_text(json.dumps(dict(plan, engine=engine)))
 if play(names[0]) != results[0]:
     raise ValueError("Observation changed the result")
