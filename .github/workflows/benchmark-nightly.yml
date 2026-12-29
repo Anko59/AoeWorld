@@ -218,6 +218,13 @@ jobs:
         run: |
           echo "::error::Film inputs expired. Rerun the league and summary to regenerate them before filming."
           exit 1
+      - run: |
+          for moment in .cache/benchmark/stages/moments/*; do
+            if [[ -d "$moment" && ! -s "$moment/about.json" ]]; then
+              echo "::error::Missing camera notes. Rerun the league before filming."
+              exit 1
+            fi
+          done
       # Built before the key is there: the one step that has it only downloads.
       - run: make night-game-film-build
       - run: make night-disk

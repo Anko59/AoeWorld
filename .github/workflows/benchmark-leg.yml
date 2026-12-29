@@ -1,7 +1,7 @@
 name: AoeWorld benchmark game leg
 
-# A run passes its AI game saves through short-lived artifacts. Only the private
-# stage lists and the film's land picture use the cache. The map is fetched per leg.
+# A run passes its AI game saves through encrypted artifacts. The ephemeral key,
+# stage lists and film notes use the cache. The map is fetched per leg.
 on:
   workflow_call:
     inputs:

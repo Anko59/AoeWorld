@@ -26,6 +26,9 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: clock
+      shell: bash
+      run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
     - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
     - uses: ./.github/actions/place-names
       with: { save: 'true' }
@@ -80,12 +83,16 @@ runs:
     - id: play
       shell: bash
       env:
+        START: ${{ steps.clock.outputs.start }}
         LEG: ${{ inputs.leg }}
         KIT: ${{ steps.ais.outputs.commit }}
         PLACE: ${{ steps.map.outputs.place }}
       run: |
         echo "Playing league recovery leg $LEG for run $GITHUB_RUN_ID on $PLACE ($KIT)." >> "$GITHUB_STEP_SUMMARY"
-        make benchmark-tournament BENCHMARK_STAGES_ARGS="--league $KIT --run-id $GITHUB_RUN_ID --place $PLACE --package-directory .cache/benchmark/map --resume"
+        # Leave time for building the kit and sealing the save even on a cold map.
+        minutes=$(( $(jq -er .job_minutes gates/benchmark/stages.json) - ($(date +%s) - START) / 60 ))
+        (( minutes > 0 ))
+        make benchmark-tournament BENCHMARK_STAGES_ARGS="--league $KIT --run-id $GITHUB_RUN_ID --place $PLACE --package-directory .cache/benchmark/map --resume --budget-minutes $minutes"
         if [[ -d .cache/benchmark/stages/league/resume ]]; then
           if [[ "$LEG" == 4 ]]; then
             echo "::error::The replay reached its time budget before the late stage."

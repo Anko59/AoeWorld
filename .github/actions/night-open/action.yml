@@ -1,0 +1,46 @@
+name: Open an encrypted night handoff
+description: Match only this run's artifact. Absence allows recovery. A broken download or failed integrity check stops play.
+inputs:
+  name: { description: Exact name from the producer, required: true }
+outputs:
+  found:
+    description: The original handoff was available
+    value: ${{ steps.open.outputs.found }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env: { HANDOFF: "${{ inputs.name }}" }
+      run: '[[ "$HANDOFF" =~ ^(night-play-[0-9]+-[0-9]+-[1-4]-[0-9]+|fidelity-input-[0-9]+-[0-9]+)$ ]]'
+    - id: seal
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/night.key
+        key: seal-${{ inputs.name }}
+    # An exact pattern returns an empty result on expiry, unlike a named download.
+    - if: steps.seal.outputs.cache-hit == 'true'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: ${{ inputs.name }}
+        merge-multiple: true
+        path: ${{ runner.temp }}/sealed
+    - id: open
+      shell: bash
+      env: { HANDOFF: "${{ inputs.name }}" }
+      run: |
+        umask 077
+        if [[ ! -f "$RUNNER_TEMP/sealed/night.gpg" ]]; then
+          echo "::warning::The encrypted handoff or its one-game key has expired."
+          exit 0
+        fi
+        dest=.cache/benchmark/stages
+        if [[ "$HANDOFF" == fidelity-input-* ]]; then dest=.cache/benchmark/draws; fi
+        mkdir -p "$dest"
+        # Finish verification before extracting a single member.
+        gpg --no-options --batch --pinentry-mode loopback --no-symkey-cache --passphrase-fd 3 \
+          --output "$RUNNER_TEMP/night.tar" --decrypt "$RUNNER_TEMP/sealed/night.gpg" 3< "$RUNNER_TEMP/night.key"
+        tar -xf "$RUNNER_TEMP/night.tar" -C "$dest"
+        echo 'found=true' >> "$GITHUB_OUTPUT"
+    - if: always()
+      shell: bash
+      run: rm -f "$RUNNER_TEMP/night.key" "$RUNNER_TEMP/night.tar"

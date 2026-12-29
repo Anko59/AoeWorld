@@ -212,11 +212,16 @@ fn a_cold_draw_plays_again_but_a_broken_hit_or_missing_pin_still_fails() {
     assert!(after[..replay].contains("steps.scenes.outputs.ready != 'true'"));
     assert!(after[replay..].contains("run: make benchmark-nightly-summary"));
     assert!(after[replay..].contains("test -s .cache/benchmark/draws/night.json"));
-    let (_, upload) = prepare.split_once("uses: actions/upload-artifact").unwrap();
-    assert!(upload.contains(".cache/benchmark/draws\n"));
-    assert!(upload.contains("retention-days: 2") && !upload.contains("benchmark/map"));
+    let (_, upload) = prepare
+        .split_once("uses: ./.github/actions/night-seal")
+        .unwrap();
+    assert!(upload.contains("name: ${{ steps.draw.outputs.name }}"));
+    assert!(!prepare.contains("upload-artifact"));
+    assert!(upload.contains("key: night-scenes-${{ github.run_id }}-${{ github.run_attempt }}"));
     let measure = job(&workflow, "fidelity");
     assert!(measure.contains("name: ${{ env.DRAW }}"));
+    assert!(measure.contains("uses: ./.github/actions/night-open"));
+    assert!(measure.contains("sha256sum --check --status"));
     assert!(measure.contains("make fidelity "));
     assert!(measure.contains("!cancelled() && steps.scenes.outputs.ready == 'true'"));
     for action in [
@@ -224,6 +229,8 @@ fn a_cold_draw_plays_again_but_a_broken_hit_or_missing_pin_still_fails() {
         "night-replay",
         "night-handoff",
         "night-save",
+        "night-seal",
+        "night-open",
     ] {
         let action = read(&format!(".github/actions/{action}/action.yml"));
         for forbidden in [

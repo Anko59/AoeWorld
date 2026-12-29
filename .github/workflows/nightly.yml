@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
       - uses: ./.github/actions/docker-setup
       - run: make fuzz-nightly
       - if: always()
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
       - uses: ./.github/actions/docker-setup
       - run: make bootstrap
       - run: make perf-full
@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
       - uses: ./.github/actions/docker-setup
       - run: make bootstrap
       - run: make perf-soak-10
@@ -96,13 +96,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
       - uses: ./.github/actions/docker-setup
       - run: make bootstrap
       - run: make deny
 
-  # Both sides of a comparison must play the very same saves. The map
-  # alone stays private. A replay has its own six-hour runner budget.
+  # Both sides of a comparison must play the very same encrypted saves.
+  # A replay has its own six-hour runner budget.
   prepare-scenes:
     uses: ./.github/workflows/prepare-scenes.yml
     with:
@@ -145,6 +145,7 @@ jobs:
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     env:
       DRAW: ${{ needs.prepare-scenes.outputs.draw || needs.replay-2.outputs.draw || needs.replay-3.outputs.draw || needs.replay-4.outputs.draw }}
+      MANIFEST: ${{ needs.prepare-scenes.outputs.manifest || needs.replay-2.outputs.manifest || needs.replay-3.outputs.manifest || needs.replay-4.outputs.manifest }}
     name: ${{ matrix.version == 'parent' && 'fidelity-parent' || 'fidelity' }}
     strategy:
       fail-fast: false
@@ -161,11 +162,20 @@ jobs:
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
       - run: test -n "$DRAW"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: ${{ env.DRAW }}
-          path: .cache/benchmark/draws
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - id: game
+        uses: ./.github/actions/night-open
+        with: { name: "${{ env.DRAW }}" }
+      # A late rerun can still use the original draw if the key expired.
+      - if: steps.game.outputs.found != 'true'
+        uses: ./.github/actions/night-scenes
+        with: { chain: "${{ inputs.scene_chain || '' }}" }
+      - run: |
+          if ! echo "$MANIFEST  .cache/benchmark/draws/night.json" | sha256sum --check --status; then
+            echo "::error::Prepared draw expired. Rerun preparation to play again."
+            exit 1
+          fi
+      - if: steps.game.outputs.found == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: map-${{ env.DRAW }}
           path: .cache/benchmark/map
@@ -225,7 +235,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
           fetch-depth: 0
       - uses: ./.github/actions/docker-setup
       - run: make tools

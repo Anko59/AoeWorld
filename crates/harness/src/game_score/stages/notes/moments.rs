@@ -1,6 +1,7 @@
 //! Saves of the night's game for its film (docs/scale/nightly-film.md): some at fixed times, and
 //! its largest battles. Only these AI snapshots and the league checkpoint enter the temporary
-//! handoff. A save names its map and holds neither the map nor any art.
+//! encrypted handoff. A save holds neither the map nor art, but its resource changes
+//! identify tiles. Keep it as private as a stage list.
 use super::{
     SQUARE, Seen,
     battles::{Battles, near},

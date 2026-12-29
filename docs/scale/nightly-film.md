@@ -53,7 +53,7 @@ films of the tournament. The drawn film above goes away when the first one is up
 1. **The moments.** With the switch `NIGHT_ART` on, `benchmark-stages --moments`
    saves the game at its start, every hour, before its end and at its five largest
    battles (`notes/moments.rs`, `notes/battles.rs`). A battle counts by its second
-   side. The [two-day handoff](benchmark-stages.md#the-chain-of-jobs)
+   side. The [encrypted two-day handoff](benchmark-stages.md#the-chain-of-jobs)
    carries the saves. They name their map and hold neither the map nor any art. A battle is kept once, at its height.
 2. **The choice.** `browser/night/game/plan.js` takes up to seven of them: the start,
    up to three battles, the winner on its way up, and the end. For one that cannot be

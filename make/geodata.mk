@@ -89,9 +89,11 @@ benchmark-stages: job-bootstrap
 # Only the repository harness sees the build network. Compile the public programs
 # offline and play in the isolated container, with no credential environment.
 .PHONY: benchmark-tournament
+# The offline kit can write its builds and game, never the actions that follow it.
+NIGHT_MOUNTS = $(GIT_MOUNT) $(LONG_DIR_MOUNT) $(call BIND_MOUNT,$(ROOT),$(ROOT),1) $(call BIND_MOUNT,$(ROOT)/.cache,$(ROOT)/.cache) $(call BIND_MOUNT,$(HARNESS_TARGET_CACHE),$(ROOT)/target) $(if $(filter-out $(ROOT)/.cache/cargo,$(HARNESS_CARGO_CACHE)),$(call BIND_MOUNT,$(HARNESS_CARGO_CACHE),$(HARNESS_CARGO_CACHE)))
 benchmark-tournament: job-bootstrap
 	@$(DOCKER_RUN) cargo build --release --locked -p aoe-harness
-	@$(RESOURCE_RUN) docker run --network none $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness benchmark-stages $(BENCHMARK_STAGES_ARGS)
+	@$(RESOURCE_RUN) docker run --network none $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(NIGHT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness benchmark-stages $(BENCHMARK_STAGES_ARGS)
 
 # A save of a real game as a stage list (docs/scale/benchmark-stages.md). BENCHMARK_STAGE_FROM_SAVE_ARGS:
 # --save <dir>/<id>.save --package-directory <dir> --stage early|middle|late --place <name> [--out <dir>].

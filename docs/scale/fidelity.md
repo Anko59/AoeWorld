@@ -51,8 +51,11 @@ a cached map or regenerates one from the pool recipe. The public AI kit is pinne
 before play. The game runs without network access for up to four legs of 320 minutes each.
 Only the benchmark game supplies official rankings. A corrupt draw still fails.
 
-Both comparison jobs download one two-day artifact containing the AI saves and
-manifest. The map stays in a separate private cache. A new play never substitutes
+Both comparison jobs download the same [encrypted handoff](benchmark-stages.md#every-night)
+of AI saves and their manifest. The map stays in a separate cache. If the key
+or artifact has expired, a cached draw can take its place only if its manifest
+matches the digest recorded by the producer. A replay on dev also keeps the
+completed draw for the next night. A new play never substitutes
 for an explicitly requested historical attempt. An unavailable pin fails with
 the requested run and attempt in the log.
 

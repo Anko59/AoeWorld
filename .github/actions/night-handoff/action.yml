@@ -26,14 +26,9 @@ runs:
           .cache/benchmark/stages/late.json
           .cache/benchmark/stages/notes.jsonl
           .cache/benchmark/stages/moments/*/about.json
-    # An exact pattern gives an empty result on expiry. A broken download
-    # remains a real error. No prefix, token or cross-run lookup.
     - if: inputs.notes-only != 'true'
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-      with:
-        pattern: ${{ inputs.name }}
-        merge-multiple: true
-        path: .cache/benchmark/stages
+      uses: ./.github/actions/night-open
+      with: { name: "${{ inputs.name }}" }
     - id: check
       if: inputs.notes-only != 'true'
       shell: bash

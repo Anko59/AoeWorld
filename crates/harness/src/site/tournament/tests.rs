@@ -58,6 +58,7 @@ fn tournament(root: &Path) {
     )
     .unwrap();
     let mut g1 = game("g1", &["old", "child"], &[2, 1]);
+    g1["engine"] = json!("a".repeat(40));
     g1["realms"] = json!(["Cologne", "Düsseldorf"]);
     lines(
         root,
@@ -151,6 +152,7 @@ fn places_against_each_opponent_are_counted_from_the_games() {
     };
     assert_eq!(child.against, [row("old", 2, 1, 1), row("strong", 1, 1, 0)]);
     let g1 = all.games.iter().find(|g| g.id == "g1").unwrap();
+    assert_eq!(g1.engine, Some("a".repeat(40)));
     assert_eq!(g1.realms, ["Düsseldorf", "Cologne"]);
     let g3 = all.games.iter().find(|g| g.id == "g3").unwrap();
     assert_eq!(g3.places, [("old".to_owned(), 1), ("strong".to_owned(), 2)]);

@@ -1,0 +1,44 @@
+name: Encrypt a night handoff
+description: Publish only ciphertext. Keep each random passphrase within the game's Actions cache scope.
+inputs:
+  name: { description: Run and producing attempt, required: true }
+runs:
+  using: composite
+  steps:
+    - id: seal
+      shell: bash
+      env: { HANDOFF: "${{ inputs.name }}" }
+      run: |
+        umask 077
+        shopt -s nullglob
+        if [[ "$HANDOFF" =~ ^night-play-[0-9]+-[0-9]+-[1-4]-[0-9]+$ ]]; then
+          cd .cache/benchmark/stages
+          files=(league/night.json league/result.json league/resume/*.save moments/*/*.save)
+          if [[ -d league/resume ]]; then compgen -G 'league/resume/*.save' >/dev/null; fi
+        elif [[ "$HANDOFF" =~ ^fidelity-input-[0-9]+-[0-9]+$ ]]; then
+          cd .cache/benchmark/draws
+          files=(night.json */*.save)
+        else
+          exit 1
+        fi
+        for file in "${files[@]}"; do
+          [[ -s "$file" && -f "$file" && "$(realpath "$file")" == "$PWD/$file" ]]
+        done
+        openssl rand -hex 32 > "$RUNNER_TEMP/night.key"
+        tar -cf - -- "${files[@]}" | gpg --no-options --batch --pinentry-mode loopback \
+          --no-symkey-cache --passphrase-fd 3 --cipher-algo AES256 --symmetric \
+          --output "$RUNNER_TEMP/night.gpg" 3< "$RUNNER_TEMP/night.key"
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/night.key
+        key: seal-${{ inputs.name }}
+    - if: always()
+      shell: bash
+      run: rm -f "$RUNNER_TEMP/night.key"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/night.gpg
+        compression-level: 0
+        if-no-files-found: error
+        retention-days: 2

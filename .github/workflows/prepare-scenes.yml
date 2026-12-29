@@ -10,6 +10,7 @@ on:
       kit: { type: string, default: main }
       place: { type: string, default: '' }
     outputs:
+      manifest: { value: "${{ jobs.prepare.outputs.manifest }}" }
       draw: { value: "${{ jobs.prepare.outputs.draw }}" }
       handoff: { value: "${{ jobs.prepare.outputs.handoff }}" }
       kit: { value: "${{ jobs.prepare.outputs.kit }}" }
@@ -23,6 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 358
     outputs:
+      manifest: ${{ steps.draw.outputs.manifest }}
       draw: ${{ steps.draw.outputs.name }}
       handoff: ${{ steps.save.outputs.handoff }}
       place: ${{ steps.replay.outputs.place }}
@@ -64,18 +66,20 @@ jobs:
         if: steps.save.outcome == 'skipped'
         run: |
           test -s .cache/benchmark/draws/night.json
+          echo "manifest=$(sha256sum .cache/benchmark/draws/night.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "name=fidelity-input-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: map-${{ steps.draw.outputs.name || steps.save.outputs.handoff }}
           path: .cache/benchmark/map
       - if: steps.draw.outputs.name != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/night-seal
+        with: { name: "${{ steps.draw.outputs.name }}" }
+      # Keep a completed recovery for later nights, just like a benchmark draw.
+      - if: steps.draw.outputs.name != '' && steps.replay.outcome == 'success' && github.ref == 'refs/heads/dev'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          name: ${{ steps.draw.outputs.name }}
+          key: night-scenes-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .cache/benchmark/draws
-            !.cache/benchmark/draws/*/about.json
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 2
+            .cache/benchmark/map

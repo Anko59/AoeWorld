@@ -80,10 +80,10 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
   - checks out public AI sources without retaining credentials, restores
     the preceding leg by its exact key and plays with `--resume` in a
     networkless container. The fetch token belongs to the map step alone.
-  - uploads the AI game's saves, score sheet and UTC night for two days. The
+  - encrypts the AI game's saves, score sheet and UTC night for two days. The
     handoff name includes the run, plan attempt, leg and producing attempt.
-    A retry uses the exact name from its predecessor. If that artifact has
-    expired, the job starts play again. Only the separate completed
+    A retry uses the exact name from its predecessor. If the artifact or
+    its key has expired, the job starts play again. Only the separate completed
     `nightly-league` score sheet counts for ranking.
 - **The summary job** writes the morning summary to the run's page: the place,
   the map, the commit, and each stage's tick, players, buildings and units
@@ -97,6 +97,9 @@ The notes contain a land picture. The handoff contains the same game state
 that the server saves, including resource changes bound to the map hash.
 It contains no map package, owner input or original art. It comes from
 headless play, before the separate film job has any access to art.
+Only the GnuPG ciphertext is downloadable. Each transfer uses 32 fresh
+random bytes in the [Actions cache](../ci-cache.md). The runner removes its
+copy after use. The key never appears in an artifact, log or job output.
 
 For a branch check,
 dispatch with `league_trial=true`. The legs hand off at tick 900 and end at

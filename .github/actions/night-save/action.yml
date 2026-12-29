@@ -19,20 +19,8 @@ runs:
         fi
         echo "done=$([ -d league/resume ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
         echo "handoff=night-play-${{ inputs.chain }}-${{ inputs.leg }}-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-    # Only the headless game's own state. The map, notes, PR lists and
-    # film workspace must never be in a public artifact.
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: ${{ steps.done.outputs.handoff }}
-        path: |
-          .cache/benchmark/stages/league/night.json
-          .cache/benchmark/stages/league/result.json
-          .cache/benchmark/stages/league/resume
-          .cache/benchmark/stages/moments
-          !.cache/benchmark/stages/moments/*/about.json
-        retention-days: 2
-        include-hidden-files: true
-        if-no-files-found: error
+    - uses: ./.github/actions/night-seal
+      with: { name: "${{ steps.done.outputs.handoff }}" }
     - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         key: private-${{ steps.done.outputs.handoff }}

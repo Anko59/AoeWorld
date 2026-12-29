@@ -41,6 +41,10 @@ The server fetches the GeoNames cities15000 extract into the local geodata cache
   sources are never uploaded anywhere. A package carries data derived from the CC BY-SA 4.0 layer,
   so handing it to anyone (a published release, an artifact that every reader of the repository can
   download) is a redistribution with share-alike and attribution duties.
+- League saves include resource changes that identify tiles. Their two-day
+  [handoff](../scale/benchmark-stages.md#every-night) contains only ciphertext.
+  Keys stay within the same Actions cache scope as the benchmark data. No map
+  package, source data or original art enters this handoff.
 - **Publishing a package or the sources needs the owner's decision.** No agent, workflow or
   pull request makes it. If the owner decides to publish, this page is where the attribution text
   and the licence of the published package are written first.

@@ -100,6 +100,7 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
     // The drawn film is there first; this one takes its place only when it is finished.
     assert!(job.contains("overwrite: true"));
     let ready = job.find("steps.game.outputs.found").unwrap();
+    assert!(job.find("$moment/about.json").unwrap() < job.find("run: make night-art").unwrap());
     assert!(ready < job.find("run: make night-art").unwrap());
     let path = root().join(".github/workflows/benchmark-nightly.yml");
     let text = fs::read_to_string(path).unwrap();
@@ -239,6 +240,8 @@ fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_enters_the_lea
         .lines()
         .find(|line| line.contains("target/release/aoe-harness benchmark-stages"))
         .unwrap();
+    assert!(runner.contains("$(NIGHT_MOUNTS)") && !runner.contains("$(ROOT_MOUNTS)"));
+    assert!(make.contains("$(call BIND_MOUNT,$(ROOT),$(ROOT),1)"));
     assert!(runner.contains("docker run --network none") && !runner.contains("TOKEN"));
 }
 
@@ -248,24 +251,44 @@ fn the_handoff_contains_ai_game_state_without_maps_lists_notes_or_art() {
         fs::read_to_string(root().join(format!(".github/actions/{name}/action.yml"))).unwrap()
     };
     let save = action("night-save");
-    let (upload, cache) = save.split_once("uses: actions/cache/save").unwrap();
+    let (send, cache) = save.split_once("uses: actions/cache/save").unwrap();
+    assert!(send.contains("uses: ./.github/actions/night-seal"));
+    let seal = action("night-seal");
+    let (pack, upload) = seal.split_once("uses: actions/upload-artifact@").unwrap();
+    let files: Vec<_> = pack
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("files=("))
+        .collect();
     assert_eq!(
-        sent(upload),
+        files,
         [
-            ".cache/benchmark/stages/league/night.json",
-            ".cache/benchmark/stages/league/result.json",
-            ".cache/benchmark/stages/league/resume",
-            ".cache/benchmark/stages/moments",
-            "!.cache/benchmark/stages/moments/*/about.json",
+            "files=(league/night.json league/result.json league/resume/*.save moments/*/*.save)",
+            "files=(night.json */*.save)",
         ]
     );
+    assert!(
+        pack.contains("openssl rand -hex 32") && pack.contains("--cipher-algo AES256 --symmetric")
+    );
+    assert!(pack.contains("tar -cf - -- \"${files[@]}\""));
     assert!(upload.contains("retention-days: 2") && upload.contains("if-no-files-found: error"));
+    assert_eq!(upload.matches("path:").count(), 1);
+    assert!(upload.contains("path: ${{ runner.temp }}/night.gpg\n"));
+    assert!(!upload.contains(".key") && !upload.contains("benchmark/"));
     assert!(!cache.contains(".save") && !cache.contains("resume"));
     assert_eq!(cache.matches("moments").count(), 1);
     assert!(cache.contains("moments/*/about.json"));
     let download = action("night-handoff");
-    assert!(download.contains("actions/download-artifact@"));
-    assert!(download.contains("pattern: ${{ inputs.name }}"));
+    assert!(download.contains("uses: ./.github/actions/night-open"));
+    let open = action("night-open");
+    assert!(open.contains("actions/download-artifact@"));
+    assert!(open.contains("pattern: ${{ inputs.name }}"));
+    assert!(open.find("--decrypt").unwrap() < open.find("tar -xf").unwrap());
+    for half in [pack, open.as_str()] {
+        assert!(half.contains("key: seal-${{ inputs.name }}"));
+        assert!(half.contains("path: ${{ runner.temp }}/night.key"));
+        assert!(!half.contains("run-id:") && !half.contains("restore-keys:"));
+    }
     assert!(!download.contains("run-id:") && !download.contains("restore-keys:"));
     for private in ["notes.jsonl", "early.json", "middle.json", "late.json"] {
         assert!(cache.contains(private) && download.contains(private));

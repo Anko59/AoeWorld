@@ -47,7 +47,11 @@ At those sizes a full refresh could add 3,927 MiB before trimming. With
 existing profiles, the four frequent builds plus one group add at most
 2,224 MiB per push. Overlapping builds and new profiles can still fill the
 cache. [Fidelity can rebuild a lost draw](scale/fidelity.md#every-night)
-from surviving private data or play again. In-run saves travel in short-lived artifacts.
+from surviving private data or play again. In-run saves travel in encrypted two-day artifacts.
+Each handoff uses a fresh random key in its own small `seal-` cache entry.
+It is never reused across handoffs. Normal cache expiry applies to that entry.
+As with the map itself, workflows able to restore the cache can read it.
+This protects public downloads and grants no repository access.
 
 ## Timings
 
