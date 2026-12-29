@@ -223,7 +223,10 @@ class Batch:
                 with gzip.open(store.GAMES / (name + ".json.gz"), "wt") as out:
                     json.dump(dict(line, spec=spec), out)
             if self.lane is not None:
-                observations.keep(row, spec)
+                try:
+                    observations.keep(row, spec)
+                except BAD:
+                    service.note(f"Discarded invalid scenes for {name}.")
             service.league.add(dict(row, lender=self.login))
 
 

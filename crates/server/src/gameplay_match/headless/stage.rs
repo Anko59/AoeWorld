@@ -44,6 +44,11 @@ impl HeadlessMatch {
     ) -> Result<(Self, StageApplied), HeadlessError> {
         let (state, package, mut world) =
             Self::stage_ground(&plan.package_directory, &plan.map_hash, cut).await?;
+        if cut.is_some() {
+            world.set_limits(
+                crate::gameplay_match::MatchRules::default().limits(Self::seat_players(list).len()),
+            );
+        }
         let list = &in_seed_order(list, plan.seed);
         let applied = world.apply_stage_list(list);
         if applied.resources_skipped > 0 {

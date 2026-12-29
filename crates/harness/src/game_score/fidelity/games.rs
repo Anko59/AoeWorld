@@ -43,9 +43,22 @@ pub(super) struct Stage {
 pub(super) const MINUTE: u64 = 60 * aoe_server::Config::DEFAULT_SIM_HZ as u64;
 
 pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
+    read(path, false)
+}
+
+fn read(path: &Path, ranked: bool) -> Result<Stage, BoxError> {
     let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let stored: Stored = serde_json::from_slice(&bytes)?;
     let public = stored.ai_game;
+    if ranked
+        && (!public
+            || stored.cut.is_none()
+            || !stored.place.starts_with("lend-")
+            || !matches!(stored.tick, 6000 | 18000 | 30000)
+            || stored.tick != stored.list.tick)
+    {
+        return Err("expected a public ranked arena".into());
+    }
     Ok(Stage {
         public,
         cut: stored.cut,
@@ -80,7 +93,19 @@ pub(super) fn stage(
     minutes: u64,
     seed: u64,
 ) -> Result<Game, BoxError> {
-    let stage = list(path)?;
+    play(list(path)?, packages, minutes, seed)
+}
+
+pub(super) fn ranked(
+    path: &Path,
+    packages: &Path,
+    minutes: u64,
+    seed: u64,
+) -> Result<Game, BoxError> {
+    play(read(path, true)?, packages, minutes, seed)
+}
+
+fn play(stage: Stage, packages: &Path, minutes: u64, seed: u64) -> Result<Game, BoxError> {
     let world = runtime()?.block_on(async {
         let game = stage.launch(packages, seed).await?;
         for _ in 0..minutes * MINUTE {

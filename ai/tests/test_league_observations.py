@@ -8,6 +8,7 @@ def test_measure_only_a_public_game_with_a_reference_seat():
     spec = dict(id="game", seats=["reference", "other"], arena={"name": "hill"}, public=True,
                 final=False, purpose="league", record=True)
     worker.check_draw(spec, revision)
+    worker.check_draw(dict(spec, seats=["reference", "other", "reference"]), revision)
     for change in (dict(final=True), dict(public=False), dict(purpose="practice"), dict(arena={"save": "old"}),
                    dict(seats=["other"]), dict(seat_civilisations=[1])):
         with pytest.raises(ValueError):
@@ -74,3 +75,29 @@ def test_only_matching_verified_games_reach_the_public_scene_draw(tmp_path, monk
     result = json.loads((tmp_path / "ranked/early.json").read_text())
     assert result["list"] == stage and result["commit"] == revision
     assert result["cut"] == dict(min=dict(x=64, y=32), max=dict(x=544, y=512))
+
+
+def test_bad_counters_do_not_cost_a_valid_ranked_score():
+    import io
+    import zipfile
+    from league.guest.lending import hosted
+
+    def bundle(file, contents):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr(file, contents)
+        return data.getvalue()
+
+    batch = "a" * 16
+    name = f"lend-{batch}-3-00"
+    game = dict(id=name, seats=["reference"] * 20, stage="ffa20", arena={"name": "hill"}, public=True,
+                final=False, purpose="league", record=True)
+    issued = dict(batch=batch, engine="e", revision="a" * 40, games={name: game}, lanes=1, pilot=False)
+
+    def unpack(data, spec):
+        assert data == b"score" and spec == game
+        return dict(result={"ended_at_tick": 40}), dict(id=name), {}, None
+
+    for bad in (b"bad zip", bundle(name + ".json", b"{}"), bundle("../wrong.json", b"{}")):
+        group = hosted.read_group(bundle(name, b"score"), issued, 0, set(), unpack, bad)
+        assert group[name][2] == dict(engine=issued["revision"], id=name)

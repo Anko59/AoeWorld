@@ -40,8 +40,8 @@ def attach(row, sample, spec, revision, result, digest):
                 not re.fullmatch(r"[a-z0-9_.]{1,120}", key) or type(n) not in (int, float)
                 or not math.isfinite(n) or not 0 <= n < 2**64 for key, n in values.items()):
             raise ValueError("Invalid counters")
-    row["observation"] = numbers
     row["stages"] = {t: sample["scenes"][str(t)] for t in MOMENTS if t <= tick and str(t) in sample["scenes"]}
+    row["observation"] = dict(numbers, ticks=tick)
 
 
 def keep(row, spec):
@@ -67,8 +67,8 @@ def keep(row, spec):
     arena = spec["arena"]
     document = dict(id=name, package=arena["package"], cut=arena["cut"], engine=row["engine"], stages=saved)
     temp = folder / (name + ".new")
-    with gzip.open(temp, "wt", compresslevel=1) as out:
-        json.dump(document, out, allow_nan=False, separators=(",", ":"))
+    data = json.dumps(document, allow_nan=False, separators=(",", ":")).encode()
+    temp.write_bytes(gzip.compress(data, compresslevel=1, mtime=0))
     temp.replace(folder / (name + ".json.gz"))
     for old in recent()[50:]:
         old.unlink(missing_ok=True)

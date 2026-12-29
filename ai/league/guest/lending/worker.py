@@ -45,9 +45,12 @@ def inside(name):
         raise RuntimeError("Game did not finish cleanly")
     line = games.stored(name)
     if spec.get("observe"):
-        counts = store.read(played.dir / "game.metrics.json")
-        sample = observation(spec, plan["revision"], line, counts)
-        store.write(serve.WORK / "observation.json", sample)
+        try:
+            counts = store.read(played.dir / "game.metrics.json")
+            sample = observation(spec, plan["revision"], line, counts)
+            store.write(serve.WORK / "observation.json", sample)
+        except (OSError, KeyError, TypeError, ValueError):
+            print(f"No usable observation for {name}", file=sys.stderr)
     folder, = (store.ROOT / "recordings").glob(f"*/{name}")
     files = {p.name: base64.b64encode(p.read_bytes()).decode() for p in folder.iterdir()
              if p.is_file() and (p.name == "orders.jsonl" or SAVE.fullmatch(p.name))}
@@ -62,8 +65,8 @@ def inside(name):
 def check_draw(spec, revision):
     if (not re.fullmatch("[0-9a-f]{40}", revision) or not spec["public"] or spec["final"]
             or spec["purpose"] != "league" or not spec["record"] or spec["arena"].get("save")
-            or spec["seats"].count("reference") != 1 or spec.get("seat_civilisations")):
-        raise ValueError("Expected a complete public draw with one reference seat")
+            or "reference" not in spec["seats"] or spec.get("seat_civilisations")):
+        raise ValueError("Expected a complete public draw with a reference seat")
 
 
 def observation(spec, revision, line, counts):

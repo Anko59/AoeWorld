@@ -128,10 +128,7 @@ pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<D
     let mut ranked = None;
     let mut extra = None;
     if let Some(path) = &options.ranked {
-        let game = games::stage(path, packages, options.minutes, seed)?;
-        if !game.public || game.cut.is_none() || !game.name.starts_with("ranked game lend-") {
-            return Err("expected a public ranked arena".into());
-        }
+        let game = games::ranked(path, packages, options.minutes, seed)?;
         println!("Adding {} to the draw", game.name);
         pool.add(&game, paths.len(), packages, options)?;
         ranked = Some(blake3::hash(&fs::read(path)?));

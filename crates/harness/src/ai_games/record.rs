@@ -121,11 +121,17 @@ pub(super) async fn play(
         )
         .await?;
     if let Some(monitor) = monitor {
-        let report = monitor.finish(game).await?;
-        std::fs::write(
-            options.out.with_extension("metrics.json"),
-            serde_json::to_vec(&report)?,
-        )?;
+        let publish = async {
+            let report = monitor.finish(game).await?;
+            std::fs::write(
+                options.out.with_extension("metrics.json"),
+                serde_json::to_vec(&report)?,
+            )?;
+            Ok::<_, BoxError>(())
+        };
+        if let Err(error) = publish.await {
+            eprintln!("Could not record game metrics: {error}");
+        }
     }
     Ok(result)
 }
