@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub struct BridgeSpan {
     pub from: TileCoord,
     pub to: TileCoord,
+    /// Fixed by the founding crew. Does not affect the raster or collision.
+    pub wooden: bool,
 }
 
 impl BridgeSpan {
@@ -23,11 +25,15 @@ impl BridgeSpan {
         } else {
             (to, from)
         };
-        Some(Self { from, to })
+        Some(Self {
+            from,
+            to,
+            wooden: false,
+        })
     }
 
     pub fn valid(self) -> bool {
-        Self::new(self.from, self.to) == Some(self)
+        Self::new(self.from, self.to).is_some_and(|span| span.from == self.from)
     }
 
     pub fn footprint(self) -> TileRect {
@@ -93,6 +99,22 @@ pub fn raster_bridge_line(from: TileCoord, to: TileCoord) -> Option<Vec<TileCoor
             })
             .collect(),
     )
+}
+
+/// What a General does about the water between his army and its goal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Crossing {
+    /// His Engineers are laying a bridge; the army waits for it.
+    Laying,
+    /// A bridge would do it, but no Engineer marches with him.
+    NoEngineer,
+    /// No explored place near the army takes a bridge toward the goal.
+    NoPlace,
+    /// The place is known; the wood or stone is short, so the army waits.
+    NoMaterials,
+    /// Enemies stand at the bank, so the Engineers wait.
+    Enemies,
 }
 
 #[cfg(test)]

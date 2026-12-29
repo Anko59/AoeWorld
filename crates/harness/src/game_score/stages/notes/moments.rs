@@ -255,16 +255,73 @@ impl Moments {
     }
 }
 
+/// The pool archive carries the source terrain pages. A normal server builds
+/// their province layer on opening the store. A replay opens just the one map.
+pub(in crate::game_score) fn prepare_map(packages: &Path, hash: &str) -> Result<()> {
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("invalid replay map digest".into());
+    }
+    let path = packages.join(format!("{hash}.json"));
+    let package = aoe_server::read_package(&path)?;
+    if package.content_hash_hex() != hash {
+        return Err("the replay map differs from the saved game".into());
+    }
+    let atlas = aoe_map::ProvinceAtlas::file_name(hash);
+    if !packages.join(&atlas).is_file() {
+        println!("replay: rebuilding missing {atlas} from the cached terrain");
+        aoe_server::bake_package_provinces(packages, &package)?;
+    }
+    aoe_server::verify_package(&path)?;
+    println!("replay: verified {hash}.json, terrain and {atlas}");
+    Ok(())
+}
+
+fn save_in(folder: &Path) -> Result<PathBuf> {
+    fs::read_dir(folder)?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "save"))
+        .ok_or_else(|| "no save in the film moment".into())
+}
+
+/// Only the runner's disposable copy changes. The nightly cache stays untouched.
+#[cfg(any(test, feature = "save-upgrade"))]
+fn current_copy(folder: &Path) -> Result<()> {
+    let save = save_in(folder)?;
+    let temp = tempfile::tempdir_in(folder)?;
+    let copy = crate::save_upgrade::league_copy(
+        save.clone(),
+        &fs::read(&save)?,
+        temp.path().join("converted"),
+    )?;
+    if copy != save {
+        fs::rename(copy.with_extension("json"), save.with_extension("json"))?;
+        fs::rename(copy, save)?;
+    }
+    Ok(())
+}
+
 /// `night-moments`: every kept moment becomes a recording a server can show. One that cannot be
 /// restored is taken out, and the film goes on without it.
 pub(crate) fn run(directory: &Path, packages: &Path) -> Result<()> {
     let folder = directory.join(FOLDER);
+    let moments = kept_in(&folder);
+    let first = moments.first().ok_or("night-moments: no saved moments")?;
+    let save = save_in(&folder.join(first.name()))?;
+    let card: Value = serde_json::from_slice(&fs::read(save.with_extension("json"))?)?;
+    prepare_map(
+        packages,
+        card["map_hash"].as_str().ok_or("missing film map digest")?,
+    )?;
+    println!("night-moments: {} saved moments", moments.len());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
     let mut ready = 0;
-    for moment in kept_in(&folder) {
+    for moment in moments {
         let own = folder.join(moment.name());
+        #[cfg(any(test, feature = "save-upgrade"))]
+        current_copy(&own)?;
         let hz = Config::DEFAULT_SIM_HZ;
         let made = runtime.block_on(GameplayService::record_moment(&own, packages, hz, TICKS));
         match made.map_err(|error| error.to_string()) {
@@ -279,12 +336,39 @@ pub(crate) fn run(directory: &Path, packages: &Path) -> Result<()> {
         }
     }
     println!("night-moments: {ready} moments can be filmed");
+    if ready == 0 {
+        return Err("night-moments: no playable save".into());
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn film_restores_a_missing_province_layer_only_for_the_saved_map() {
+        use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, ProvinceAtlas};
+        let temp = tempfile::tempdir().unwrap();
+        let package =
+            MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), vec![]).unwrap();
+        let hash = package.content_hash_hex();
+        let manifest = temp.path().join(format!("{hash}.json"));
+        let atlas = temp.path().join(ProvinceAtlas::file_name(&hash));
+        fs::write(&manifest, serde_json::to_vec(&package).unwrap()).unwrap();
+        fs::copy(
+            &manifest,
+            temp.path().join(format!("{}.json", "a".repeat(64))),
+        )
+        .unwrap();
+        assert!(prepare_map(temp.path(), &"a".repeat(64)).is_err());
+        assert!(!atlas.exists());
+        assert!(aoe_server::verify_package(&manifest).is_err());
+        prepare_map(temp.path(), &hash).unwrap();
+        aoe_server::verify_package(&manifest).unwrap();
+        fs::write(&atlas, "damaged").unwrap();
+        assert!(prepare_map(temp.path(), &hash).is_err());
+    }
 
     fn moment(tick: u64, square: i32, size: usize) -> Moment {
         Moment { tick, square, size }

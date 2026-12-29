@@ -18,7 +18,7 @@ pub use camp::{
     MAX_CAMP_NAME_BYTES, MAX_CAMP_SITES, MAX_CAMPS, camp_gaps, camp_orders,
 };
 mod bridge;
-pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
+pub use bridge::{BridgeSpan, Crossing, raster_bridge_line, snap_bridge_start};
 mod clamp;
 mod colours;
 mod combat;

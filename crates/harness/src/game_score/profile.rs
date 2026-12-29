@@ -225,6 +225,24 @@ impl Costs {
 
     /// Own instructions by phase and by function when line tables give enough source files.
     pub(super) fn profile(&self) -> Option<Profile> {
+        self.classified(phase_of)
+    }
+
+    /// Keep the contest's controller attribution out of the game-score baselines.
+    pub(super) fn contest(&self) -> Option<Profile> {
+        self.classified(|path| {
+            if path.contains("/captains/controls.rs")
+                || path.contains("/economy/general/")
+                || path.contains("/economy/captain/mind/")
+            {
+                "mind"
+            } else {
+                phase_of(path)
+            }
+        })
+    }
+
+    fn classified(&self, classify: fn(&str) -> &'static str) -> Option<Profile> {
         let mut phases: BTreeMap<String, u64> = PHASES
             .iter()
             .map(|(phase, _)| *phase)
@@ -236,9 +254,9 @@ impl Costs {
             let home = home(name, files);
             for (file, cost) in files {
                 let phase = if ours(file) {
-                    phase_of(file)
+                    classify(file)
                 } else {
-                    home.map_or(LIBRARY, phase_of)
+                    home.map_or(LIBRARY, classify)
                 };
                 *phases.entry(phase.to_owned()).or_default() += cost;
             }

@@ -1,3 +1,4 @@
+import { alertSound } from '../sound/events.js';
 // Herald slips, the chronicle and its bell (#2025). The client hands each new alert of the
 // viewer's hierarchy to window.aoeAlerts; Go moves the camera to its place.
 import { provinceNamesVersion, provinceWords } from '/navigation/landscape/provinces/names.js';
@@ -123,6 +124,10 @@ export function initAlerts(go) {
     paint();
   };
   window.aoeAlerts = (alert, ageMs) => {
-    if (model.add(alert, ageMs, performance.now())) { shown = ''; paint(); }
+    const entry = model.add(alert, ageMs, performance.now());
+    if (!entry) return;
+    if (entry.slip && playing()) alertSound(alert);
+    shown = '';
+    paint();
   };
 }

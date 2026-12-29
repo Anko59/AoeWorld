@@ -41,6 +41,7 @@ Copies of known AIs and pure number changes are thrown away.
   `docs/economy.md` and `docs/military.md` are the rules of the game. Ten ticks are a second.
   Trade Carts and Cogs earn gold only between your own Market or Dock and an ally's, never between two of your own.
 - `ais/<id>/`: all AIs so far, `src/` and `candidate.json`. All code is open: take what is good. `ranking.json` says how strong they are.
+- `PATCHNOTES.md` lists changes by engine. `./tool orders` counts games, realms and refusals per order and engine in the published league sample.
 - `NOTEBOOK.md`: what all authors have learnt. Read it first.
 
 ## The tool

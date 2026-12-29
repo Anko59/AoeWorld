@@ -363,3 +363,18 @@ def test_a_slow_computer_gets_more_time_and_a_stopped_game_says_so(tmp_path, mon
         played.process = subprocess.Popen(["sleep", "60"], start_new_session=True)
         assert played.done() and played.late
     assert "stopped, because it took over 1 minutes of real time" in serve.desk.tell(played, None, "mine", None)
+
+
+def test_kit_order_table_and_engine_on_the_hand_in(kit, monkeypatch):
+    (serve.KIT / "ORDERS.md").write_text("order counts")
+    assert kit.do(["orders"]) == "order counts"
+    monkeypatch.setattr(kit, "outside", lambda what: (True, "commit " + "a" * 40))
+    store.write(serve.MINE / "card.json", dict(name="AI", assistant="model", idea="sea"))
+    monkeypatch.setenv("AOE_ENGINE", "a" * 16)
+    store.write(serve.WORK / "checked.json", dict(digest=build.digest(serve.MINE / "src"), ready=True))
+    for image, expected in [("b" * 16, "unknown"), ("a" * 16, "e" * 40)]:
+        store.write(serve.KIT / "revision.json", [image, "e" * 40])
+        assert kit.submit("anyway").startswith("Sent:")
+        tree = store.read(serve.BOX / "send.json")["tree"]
+        card = next(json.loads(e["content"]) for e in tree if e["path"] == "submission/card.json")
+        assert guests.revision(card) == expected

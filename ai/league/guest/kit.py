@@ -19,10 +19,11 @@ import tarfile
 from pathlib import Path
 
 from .. import engine, games, store
+from ..history import orders, patches
 from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
-from .lending import hosted, plan
+from .lending import hosted, observations, plan
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
@@ -90,12 +91,17 @@ def frame(folder):
 
 def make(folder, there=None):
     folder = frame(folder)
-    shutil.copy(store.ROOT / "notebook.md", folder / "NOTEBOOK.md")
+    there = there or shown(League())
+    (folder / "NOTEBOOK.md").write_text(League.notebook())
+    (folder / "PATCHNOTES.md").write_text(patches.notes())
+    (folder / "ORDERS.md").write_text(orders.table(there["games"]))
+    store.write(folder / "revision.json", store.read(GAME / "matched.json", []))
     arenas = {size: rows for size, rows in games.maps().items() if size != "final"}
     store.write(folder / "arenas.json", arenas)  # the final's maps stay unknown to all authors
     for package in sorted({arena["package"] for rows in arenas.values() for arena in rows}):
         pack(package, folder / "maps")
-    return ais(there or shown(League()), folder)
+    observations.publish(folder, arenas)
+    return ais(there, folder)
 
 
 def pack(package, target):
@@ -119,7 +125,7 @@ def shown(league):
         "living": living,
         "upcoming": plan.upcoming(league),
         "ranked": plan.upcoming(league, ranked=True),
-        "rated": [{"id": n, "name": league.cards[n]["name"], "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
+        "rated": [{"id": n, "name": league.cards[n]["name"], "written_on": patches.written(league.cards[n]), "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
         "games": [*league.games],
     }
 

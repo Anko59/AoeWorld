@@ -12,34 +12,28 @@ use aoe_protocol::{BuildingKind, ConstructionState, GameplayClientMessage as Mes
 
 #[inline(never)]
 pub(super) fn builders(client: &Client) -> Vec<EntityId> {
-    selected_of(client, UnitKind::builds)
+    selected_of(client, UnitKind::builds).collect()
 }
 
 /// Selected own villagers, who also hunt and farm.
 #[inline(never)]
 pub(super) fn villagers(client: &Client) -> Vec<EntityId> {
-    selected_of(client, |kind| kind == UnitKind::Villager)
+    selected_of(client, |kind| kind == UnitKind::Villager).collect()
 }
 
 /// Selected own Fishing Ships, the builders of Fish Traps.
 #[inline(never)]
 pub(super) fn ship_builders(client: &Client) -> Vec<EntityId> {
-    selected_of(client, |kind| kind == UnitKind::FishingShip)
+    selected_of(client, |kind| kind == UnitKind::FishingShip).collect()
 }
 
-fn selected_of(client: &Client, fits: fn(UnitKind) -> bool) -> Vec<EntityId> {
-    client
-        .selected
-        .units
-        .iter()
-        .copied()
-        .filter(|id| {
-            client
-                .units
-                .get(id)
-                .is_some_and(|u| u.player == owner(client) && u.hp > 0 && fits(u.kind))
-        })
-        .collect()
+fn selected_of(client: &Client, fits: fn(UnitKind) -> bool) -> impl Iterator<Item = EntityId> {
+    client.selected.units.iter().copied().filter(move |id| {
+        client
+            .units
+            .get(id)
+            .is_some_and(|u| u.player == owner(client) && u.hp > 0 && fits(u.kind))
+    })
 }
 
 #[inline(never)]

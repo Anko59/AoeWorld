@@ -124,6 +124,8 @@
   {"path": "counters.governor_vassals_garrisoned", "label": "Vassals a Governor sent into a Castle of its province", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_training_enabled", "label": "Stewards whose villager training a Governor switched on", "kind": "effect", "better": "neither"},
   {"path": "counters.governor_training_stopped", "label": "Stewards whose villager training a Governor switched off, as the province had no place or work for one more", "kind": "effect", "better": "neither"},
+  {"path": "counters.army_bridges", "label": "bridges an army's Engineers laid on its way (#1642)", "kind": "effect", "better": "neither"},
+  {"path": "counters.army_survey_work", "label": "army crossing probes plus 128 per placement validation (#2618)", "kind": "effect", "better": "neither"},
   {"path": "counters.general_retreats", "label": "armies a General sent home (a led army fights as one and leaves only when beaten; #1934)", "kind": "effect", "better": "neither"},
   {"path": "counters.ai_march_reversals", "label": "moves reversing more than half a march", "kind": "effect", "better": "neither"},
   {"path": "counters.ai_army_idle_minutes", "label": "idle military unit minutes with a known enemy", "kind": "effect", "better": "neither"},
@@ -277,6 +279,9 @@
   {"path": "counters.war_camps", "label": "war camps players laid out themselves and keep", "kind": "effect", "better": "neither"},
   {"path": "counters.column_proposals", "label": "Columns deciding together before movement", "kind": "effect", "better": "neither"},
   {"path": "counters.radial_visits", "label": "AI town visits using nearest centre jurisdiction", "kind": "effect", "better": "neither"},
+  {"path": "counters.army_route_queries", "label": "army producer routes priced across all realms", "kind": "effect", "better": "neither"},
+  {"path": "counters.army_arrivals", "label": "soldiers observed standing at their army slots", "kind": "effect", "better": "neither"},
+  {"path": "arrival.army_mean_ticks", "label": "mean ticks from army order to standing at the gathering place", "kind": "effect", "better": "neither"},
   {"path": "counters.army_soldiers", "label": "soldiers trained by orders to raise an army", "kind": "effect", "better": "neither"},
   {"path": "counters.ai_plans", "label": "AI Vassal plans completed with weighted road search", "kind": "effect", "better": "neither"},
   {"path": "counters.scout_reports_shared", "label": "AI sight changes covered by an occupied sector", "kind": "effect", "better": "neither"},
@@ -387,6 +392,7 @@
   {"path": "cost.viewer_ms.delivery", "label": "viewers: handing views to sockets (ms)", "kind": "timing", "better": "lower"}
  ],
  "hidden": [
+  {"path": "counters.army_arrival_ticks", "why": "total ticks for the recruits in arrival.army_mean_ticks"},
   {"path": "counters.seats_razed", "why": "the remaining fallen seats in fights.capture_percent, also available in the window JSON"},
   {"path": "counters.buildings_begun_*", "why": "the other kinds of building, available in the window JSON; those of the economy are shown"},
   {"path": "counters.spacing_tries_gatherer", "why": "three steps a turn at most; the turns are shown"},

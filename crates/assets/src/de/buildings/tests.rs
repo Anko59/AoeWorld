@@ -124,3 +124,57 @@ fn later_age_heads_replace_shared_dark_age_annexes_at_the_origin() {
         assert_eq!(parts, expected, "age {age}");
     }
 }
+
+#[test]
+fn wooden_bridges_require_both_complete_axes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut graphics = BTreeMap::new();
+    let pieces = [
+        "a_top", "a_middle", "a_bottom", "b_top", "b_middle", "b_bottom",
+    ];
+    for (i, piece) in pieces.iter().enumerate() {
+        for (prefix, base) in [("", 10), ("wood_", 20)] {
+            let file = format!("s_bridge_{prefix}{piece}_x1");
+            let (id, g) = graphic(base + i as i16, &file, 20);
+            graphics.insert(id, g);
+            if id != 25 {
+                std::fs::write(dir.path().join(format!("{file}.sld")), []).unwrap();
+            }
+        }
+    }
+    let mut resolver = Resolver {
+        install: dir.path(),
+        graphics: &graphics,
+        units: &BTreeMap::new(),
+        directory: dir.path().to_owned(),
+        disabled: BTreeSet::new(),
+        sources: BTreeSet::new(),
+        fires: BTreeMap::new(),
+    };
+    let mut recipes: Vec<_> = (0..6)
+        .map(|i| dat::BuildingComposition {
+            unit_id: 605 + i,
+            footprint: [1.0; 2],
+            foundation_terrain: -1,
+            foundation_slp: None,
+            foundation_size: [0; 2],
+            parts: resolver.parts(10 + i as i16, [0.0; 2]).unwrap(),
+            construction: vec![],
+            states: vec![],
+            damage: vec![],
+        })
+        .collect();
+    resolver.wooden_bridges(&mut recipes).unwrap();
+    assert!(recipes.iter().all(|b| b.states.is_empty()));
+    assert_eq!(resolver.sources.len(), 6);
+    std::fs::write(dir.path().join("s_bridge_wood_b_bottom_x1.sld"), []).unwrap();
+    resolver.wooden_bridges(&mut recipes).unwrap();
+    assert_eq!(resolver.sources.len(), 12);
+    for (recipe, piece) in recipes.iter().zip(pieces) {
+        assert_eq!(recipe.states[0].role, 5);
+        assert_eq!(
+            recipe.states[0].parts[0].source,
+            format!("de/s_bridge_wood_{piece}_x1.sld")
+        );
+    }
+}

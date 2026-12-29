@@ -2,7 +2,7 @@
 use super::manifest::{BuildingComposition, BuildingPart};
 use super::*;
 
-// The renderer consumes destruction, rubble and open gates. Other DAT states
+// The renderer consumes destruction, rubble and alternates (open gates and wooden bridges). Other DAT states
 // stay in the verified source pack and are validated here without GPU residency.
 fn runtime_state(role: u8) -> bool {
     matches!(role, 0 | 1 | 5)
@@ -141,17 +141,12 @@ pub(super) fn select(
 
 #[inline(never)]
 fn parts(
-    unit_id: i32,
+    scale: f32,
     parts: &[BuildingPart],
     manifest: &Manifest,
     slots: &[Option<usize>],
     records: &[GameFrame],
 ) -> Vec<aoe_rendering::BuildingPart> {
-    let scale = if (605..=610).contains(&unit_id) {
-        0.5
-    } else {
-        1.0
-    };
     let scaled = |mut f: GameFrame| {
         f.size = f.size.map(|v| v * scale);
         f.anchor = f.anchor.map(|v| v * scale);
@@ -301,6 +296,10 @@ fn resolve_building(
     slots: &[Option<usize>],
     records: &[GameFrame],
 ) -> aoe_rendering::BuildingArt {
+    // Stone spans several native tiles. Timber is a single 96px diamond,
+    // with an overlap to join the planks across diagonal raster steps.
+    let bridge = (605..=610).contains(&b.unit_id);
+    let scale = if bridge { 0.5 } else { 1.0 };
     aoe_rendering::BuildingArt {
         unit_id,
         footprint: b.footprint,
@@ -309,13 +308,16 @@ fn resolve_building(
         } else {
             material(b)
         },
-        parts: parts(b.unit_id, &b.parts, manifest, slots, records),
-        construction: parts(b.unit_id, &b.construction, manifest, slots, records),
+        parts: parts(scale, &b.parts, manifest, slots, records),
+        construction: parts(scale, &b.construction, manifest, slots, records),
         states: b
             .states
             .iter()
             .filter(|(role, _)| runtime_state(*role))
-            .map(|(role, p)| (*role, parts(b.unit_id, p, manifest, slots, records)))
+            .map(|(role, p)| {
+                let scale = if bridge && *role == 5 { 1.5 } else { scale };
+                (*role, parts(scale, p, manifest, slots, records))
+            })
             .collect(),
         damage: b
             .damage
@@ -323,7 +325,7 @@ fn resolve_building(
             .map(|d| aoe_rendering::BuildingDamage {
                 damage_percent: d.damage_percent as u8,
                 apply_mode: d.apply_mode,
-                parts: parts(-1, &d.parts, manifest, slots, records),
+                parts: parts(1.0, &d.parts, manifest, slots, records),
             })
             .collect(),
     }

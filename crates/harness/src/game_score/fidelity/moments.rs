@@ -23,6 +23,7 @@ pub(super) struct Game {
     pub minute: u64,
     /// The map package it is played on.
     pub map: String,
+    pub cut: Option<TileRect>,
     /// Seats of people: what they own takes no part.
     pub people: Vec<PlayerId>,
     pub world: WorldSnapshot,
@@ -57,6 +58,7 @@ pub(super) struct Moment {
     pub game: String,
     pub minute: u64,
     pub map: String,
+    pub cut: Option<TileRect>,
     pub place: TileRect,
     pub cast: Cast,
     pub start: WorldSnapshot,
@@ -325,6 +327,7 @@ impl Game {
             game: self.name.clone(),
             minute: self.minute,
             map: self.map.clone(),
+            cut: self.cut,
             place: found.place,
             cast: found.cast.clone(),
             start: self.world.clone().cut(found.place),

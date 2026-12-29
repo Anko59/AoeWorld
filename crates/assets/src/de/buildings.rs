@@ -96,6 +96,43 @@ impl Resolver<'_> {
         }
         Ok(out)
     }
+    // A partial set would mix stone and timber along a single deck.
+    // Use the same alternate state as open gates, on bridge recipes only.
+    fn wooden_bridges(&mut self, recipes: &mut [dat::BuildingComposition]) -> Result<(), Error> {
+        let mut pieces = Vec::new();
+        for recipe in recipes
+            .iter_mut()
+            .filter(|b| (605..=610).contains(&b.unit_id))
+        {
+            let Some(name) = recipe
+                .parts
+                .iter()
+                .find_map(|p| p.source.strip_prefix("de/s_bridge_"))
+            else {
+                return Ok(());
+            };
+            let file = format!("s_bridge_wood_{}", name.trim_end_matches(".sld"));
+            let Some((&id, _)) = self.graphics.iter().find(|(id, g)| {
+                g.parts
+                    .iter()
+                    .any(|p| p.graphic == **id && p.animation.file == file)
+            }) else {
+                return Ok(());
+            };
+            if !self.directory.join(format!("{file}.sld")).is_file() {
+                return Ok(());
+            }
+            pieces.push((recipe, id));
+        }
+        for (recipe, id) in pieces {
+            recipe.states.push(dat::BuildingState {
+                role: 5,
+                parts: self.parts(id, [0.0; 2])?,
+            });
+        }
+        Ok(())
+    }
+
     fn damage_parts(&mut self, id: i16) -> Result<Vec<dat::BuildingPart>, Error> {
         let mut parts = self.parts(id, [0.0; 2])?;
         let Some(graphic) = self.graphics.get(&id) else {
@@ -336,6 +373,7 @@ pub fn resolve(install: &Path) -> Result<Catalog, Error> {
             damage,
         });
     }
+    r.wooden_bridges(&mut recipes)?;
     Ok(Catalog {
         recipes,
         sources: r.sources,

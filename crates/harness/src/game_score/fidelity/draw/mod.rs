@@ -89,7 +89,15 @@ pub(super) struct Draw {
     pub moments: Vec<Vec<Moment>>,
     pub whole: Vec<PathBuf>,
     pub ticks: Vec<u64>,
+    ranked: Option<blake3::Hash>,
     pub copies: tempfile::TempDir,
+}
+
+/// Whole games skip the scene search that normally opens the terrain
+/// store. A historical engine may need the atlas before it can load a save.
+pub(super) fn prepare_map(dir: &Path, packages: &Path) -> Result<(), BoxError> {
+    let night: Night = serde_json::from_slice(&fs::read(dir.join("night.json"))?)?;
+    crate::game_score::stages::notes::moments::prepare_map(packages, &night.map)
 }
 
 pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<Draw, BoxError> {
@@ -122,17 +130,33 @@ pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<D
         pool.add(&game, paths.len(), packages, options)?;
         paths.push((tick, path));
     }
-    let indices = shuffled(paths.len(), seed);
+    // Keep the game that supplied the cuts. It has already played on
+    // from a stage list, so its orders are ready when it wins a draw.
+    let mut ranked = None;
+    let mut extra = None;
+    if let Some(path) = &options.ranked {
+        let game = games::ranked(path, packages, options.minutes, seed)?;
+        println!("Adding {} to the draw", game.name);
+        pool.add(&game, paths.len(), packages, options)?;
+        ranked = Some(blake3::hash(&fs::read(path)?));
+        extra = Some(game);
+    }
+    let indices = shuffled(paths.len() + usize::from(extra.is_some()), seed);
     let whole = indices
         .into_iter()
         .take(3.min(options.moments))
-        .map(|i| paths[i].1.clone())
+        .map(|i| match paths.get(i) {
+            Some((_, path)) => path.clone(),
+            None => options.ranked.clone().expect("ranked draw"),
+        })
         .collect();
     let chosen = pool.choose(options.moments, seed);
     let mut moments: Vec<Vec<Moment>> = SCENARIOS.iter().map(|_| Vec::new()).collect();
     for (i, found) in chosen {
-        let (tick, path) = &paths[i];
-        let game = load(path, *tick, &night.map)?;
+        let game = match paths.get(i) {
+            Some((tick, path)) => load(path, *tick, &night.map)?,
+            None => extra.take().ok_or("missing ranked draw")?,
+        };
         for (scenario, place) in found {
             moments[scenario].push(game.cut(&place));
         }
@@ -145,6 +169,7 @@ pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<D
         moments,
         whole,
         ticks,
+        ranked,
         copies,
     })
 }
@@ -187,6 +212,9 @@ impl Draw {
         hash.update(&self.run.to_le_bytes());
         hash.update(&self.seed.to_le_bytes());
         hash.update(&serde_json::to_vec(&self.ticks)?);
+        if let Some(ranked) = self.ranked {
+            hash.update(ranked.as_bytes());
+        }
         for (scenario, starts) in SCENARIOS.iter().zip(&self.moments) {
             hash.update(scenario.id.as_bytes());
             for m in starts {

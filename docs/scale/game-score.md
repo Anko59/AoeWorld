@@ -103,10 +103,10 @@ The reference is the preceding green dev push run. Each stage compares against
 that revision on the same map, using the results cache or building the base when
 needed. The joined result reports stage faults. Drops on key rows beyond the
 measured spread appear on the game metrics page and in one tracking issue.
-Each merged PR gets the full verdict and all stage tables, including the
-instruction cost per tick and per unit alive. The same comment names all
-the PRs in the batch, so a change cannot be attributed to just one of them.
-The recent range counts each batch once. An author can add a `game-score:`
+The dev run summary holds the full verdict and all stage tables, including the
+instruction cost per tick and per unit alive. The same summary names the PRs
+measured together. The public pages keep the game and client rows.
+The range uses recent dev reports and counts each batch once. An author can add a `game-score:`
 line to the PR description to explain an expected change. It is optional.
 Dev repeats the instruction count to show how closely it agrees. The daily
 run also counts instructions by phase.
@@ -138,3 +138,36 @@ make game-score-spread GAME_SCORE_SPREAD_ARGS="--reports <directory> --commit <s
 
 The nightly workflow measures the spread for each saved stage separately.
 It applies only to the same stage list.
+
+## Ranked starts
+
+A ranked runner records one window from the start to the final tick, including a partial
+last minute. The stage recorder observes the whole game and the first reference seat.
+Peak memory includes the observer and its stored stages. The viewer clock and built-in
+AI retaliation count do not apply to these external programs.
+The separate observations artifact carries registered numeric rows, phase microseconds,
+engine, map, AIs in seat order, size, duration and the result digest. The league matches
+these to the issued main-branch draw and its score. A lane still has to pass the usual
+replay check. Bad measurements never replace a score or count as another game.
+
+After verification the league keeps compact stage lists at minutes 10, 30 and 50 when
+reached. Only public map cuts in the kit qualify. Of the most recent 50 games, the kit
+takes the newest on each of up to six cuts. Each scheduled draw samples a game and then
+one of its moments. The lists contain what remains on the map. Standard benchmark AIs
+take over, so these short runs and the [Unseen land](fidelity.md) probes never rank.
+The night of 100 realms and pinned comparisons keep their original inputs.
+
+Nightly performance counts one saved arena on dev and its first parent, after both
+support ranked starts. For a trend worth checking, take the published kit at the
+revision printed in the draw step, the workflow run ID and the two engine versions.
+Use the same kit and ID in both checkouts. Compare the printed scene SHA-256 first.
+
+```sh
+python3 ai/league/guest/lending/draw.py "$KIT" .cache/benchmark "$RUN_ID" > .cache/ranked.env
+. .cache/ranked.env
+make game-score-counted GAME_SCORE_ARGS="--scenario stage-$stage --stage-directory .cache/benchmark/ranked --map-hash $package --package-directory .cache/benchmark/map --seats $seats --workers 1 --count-slice 20"
+```
+
+Compare `cost.counted.per_tick` and `cost.counted.per_tick_per_unit` in the
+`measure` window of `.cache/game-score/game-score.json`. Shared machine time over
+different games cannot tell which merge changed the cost.

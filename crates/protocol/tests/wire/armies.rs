@@ -18,6 +18,7 @@ fn report() -> ArmyReport {
             queued: 10,
         }],
         waits: ArmyWait::Gold,
+        arrival_seconds: Some([28, 99]),
         generals: 1,
     }
 }
@@ -41,7 +42,7 @@ fn army_orders_pin_the_current_wire() {
         assert_eq!(decode_gameplay_client(&bytes).unwrap(), message);
     }
     let armies = Server::Armies(ArmyReports(vec![report()]));
-    let bytes = [21, 1, 3, 2, 1, 1, 5, 40, 2, 10, 3, 1];
+    let bytes = [21, 1, 3, 2, 1, 1, 5, 40, 2, 10, 3, 1, 28, 99, 1];
     assert_eq!(encode_gameplay_server(&armies).unwrap(), bytes);
     assert_eq!(decode_gameplay_server(&bytes).unwrap(), armies);
 }

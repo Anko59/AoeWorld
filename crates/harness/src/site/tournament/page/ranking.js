@@ -79,7 +79,10 @@ function overTime(data, rated) {
   const leaders = new Set(rated);
   const rows = [...rated, ...data.ais.filter((ai) => !leaders.has(ai))];
   const charts = historyChart(data, 'Rating of every AI over time', rows, NAMED, { perPeriod: 3 });
-  return charts && section('Ratings over time', null, charts);
+  const changes = data.status.patches ?? [];
+  const notes = changes.length && h('details', {}, h('summary', {}, 'Engine changes · UTC'),
+    h('ul', { class: 'limits' }, changes.map((text) => h('li', {}, text))));
+  return (charts || notes) && section('Ratings over time', null, notes || null, charts);
 }
 
 function ranking(data, rated) {
@@ -94,6 +97,7 @@ function ranking(data, rated) {
       as: 'who',
       cell: (ai) => [
         aiLink(ai),
+        h('small', {}, `Written on ${ai.written_on || 'unknown'}`),
         h('small', {}, byline(ai), stateName(ai) && h('em', {}, ` ${stateName(ai)}`)),
       ],
     },

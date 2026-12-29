@@ -2,6 +2,7 @@
 //! cut out of real games, and each is played watched, every unit in full, and unwatched. Several
 //! moments and several nudges of each make the runs: a nudge moves everybody by a hair, so two
 //! watched runs of one moment show how much chance alone changes. See docs/scale/fidelity.md.
+pub(crate) mod captains;
 mod draw;
 pub(crate) use draw::keep_night;
 mod encounters;
@@ -31,6 +32,12 @@ pub struct Options {
     /// Private cache of a completed night, including its manifest.
     #[arg(long,conflicts_with_all=["save","stage","whole"])]
     nightly: Option<PathBuf>,
+    /// A public tournament stage drawn from the published kit for this night.
+    #[arg(long, requires="nightly", conflicts_with_all=["candidate","split"])]
+    ranked: Option<PathBuf>,
+    /// Build and verify the league map alone, before checking out the engines to compare.
+    #[arg(long, requires = "nightly", conflicts_with_all = ["candidate", "list"])]
+    prepare_map: bool,
     /// Compare a prebuilt candidate harness to this one, screening and then confirming.
     #[arg(long, requires="nightly", conflicts_with_all=["list","split","holdout"])]
     candidate: Option<PathBuf>,
@@ -167,6 +174,12 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
     // Keep converted inputs alive through whole-game playback.
     let _copies;
     let moments = if let Some(dir) = &options.nightly {
+        if options.prepare_map || matches!(options.scenario.as_str(), "w1" | "whole") {
+            draw::prepare_map(dir, &directory)?;
+            if options.prepare_map {
+                return Ok(());
+            }
+        }
         let drawn = draw::select(&options, dir, &directory)?;
         options.plan = drawn.fingerprint()?;
         _copies = drawn.copies;
@@ -290,7 +303,7 @@ fn play_all(
             let id = SCENARIOS[job.scenario].id;
             let moment = &moments[job.scenario][job.moment];
             let told = |error: BoxError| format!("{id} {job:?}: {error}");
-            let world = play::bare(directory, &moment.map).map_err(told)?;
+            let world = play::bare(directory, &moment.map, moment.cut).map_err(told)?;
             let run = pool.install(|| {
                 play::play(world, moment, job).map_err(|error| format!("{id} {job:?}: {error}"))
             })?;

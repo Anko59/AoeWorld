@@ -106,6 +106,25 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
 }
 
 #[test]
+fn filming_an_existing_game_uses_its_chain_and_never_starts_another_game() {
+    for name in [
+        "plan",
+        "reference",
+        "league-check",
+        "film-trial",
+        "freeze-reference",
+    ] {
+        assert!(nightly_job(name).contains("!inputs.film_chain"), "{name}");
+    }
+    let job = nightly_job("game-film");
+    assert!(job.contains("github.event_name == 'workflow_dispatch' && inputs.film_chain != ''"));
+    assert!(job.contains("key: night-map-${{ steps.source.outputs.run }}"));
+    assert!(job.contains("restore-keys: benchmark-chain-${{ steps.source.outputs.chain }}-"));
+    assert!(job.contains(r#"ref: "${{ github.sha }}""#));
+    assert!(job.find("All saves match").unwrap() < job.find("make night-art").unwrap());
+}
+
+#[test]
 fn stages_out_of_order_are_refused() {
     let text = r#"{"doc": "", "stages": [{"id": "b", "tick": 2}, {"id": "a", "tick": 1}],
         "settle": 1, "measure": 1, "seats": 2, "jobs": 1, "job_minutes": 1}"#;
@@ -184,6 +203,7 @@ fn an_archive_is_named_from_its_place_and_hash() {
 #[test]
 fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() {
     let stored = |stage: &str, tick: u64| Stored {
+        cut: None,
         ai_game: true,
         place: "levant".to_owned(),
         package_hash: "cd".repeat(32),

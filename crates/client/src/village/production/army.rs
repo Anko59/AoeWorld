@@ -175,7 +175,7 @@ pub(in super::super::super) fn acknowledge(sequence: u64, result: CommandResult)
 }
 
 /// Hands the open orders to the page: number, place in tiles, what they wait
-/// for and their Generals, then kind, wanted, trained and queued per line.
+/// for, their Generals and arrival times, then kind, wanted, trained and queued per line.
 pub(in super::super::super) fn sync(armies: &ArmyReports) {
     let orders = js_sys::Array::new();
     for army in &armies.0 {
@@ -186,6 +186,8 @@ pub(in super::super::super) fn sync(armies: &ArmyReports) {
             y,
             f64::from(army.waits as u8),
             f64::from(army.generals),
+            army.arrival_seconds.map_or(-1., |range| range[0] as f64),
+            army.arrival_seconds.map_or(-1., |range| range[1] as f64),
         ];
         for line in &army.lines {
             row.extend([

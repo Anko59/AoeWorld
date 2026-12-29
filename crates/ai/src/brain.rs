@@ -130,7 +130,8 @@ fn run_managers(ctx: &mut Context<'_>) {
     let remaining_combat = 14_u32.saturating_sub(ctx.orders);
     // Before the rest, so the busier managers do not spend the decision's
     // orders first: an army stopped by water waits for this one (#1928).
-    run(ctx, 1, |c| config.strategy.bridges(c));
+    // Two orders: the bridge, and an Engineer for the next one.
+    run(ctx, 2, |c| config.strategy.bridges(c));
     run(ctx, 1, |c| {
         diplomacy::seek_support(c);
         Ok(())

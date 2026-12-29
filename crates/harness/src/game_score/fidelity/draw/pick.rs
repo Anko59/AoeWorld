@@ -40,7 +40,7 @@ impl Pool {
             }
             let places = game.on_map(s.kind, packages)?;
             let world = if s.kind == Kind::Passage && !places.is_empty() {
-                let mut world = play::bare(packages, &game.map)?;
+                let mut world = play::bare(packages, &game.map, game.cut)?;
                 play::lay(&mut world, &game.map, Cow::Borrowed(&game.world))?;
                 Some(world)
             } else {

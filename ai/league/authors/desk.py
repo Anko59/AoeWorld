@@ -71,3 +71,27 @@ def read(league, mutator, command, said, me):
     else:
         return False
     return True
+
+
+def query(service, mutator, words):
+    """Readers share one outstanding scan so another worker stays free for games."""
+    from . import events
+    from ..history import orders
+
+    readers = [mutator]
+    if words[0] == "orders":
+        if getattr(service, "order_readers", None):
+            service.order_readers.append(mutator)
+            return
+        service.order_readers = readers
+        work = (orders.answer, list(service.league.games))
+    else:
+        work = (events.answer, *map(str, words))
+
+    def told(text):
+        for reader in readers:
+            reader.serving = None
+            reader.answer(text)
+        readers.clear()
+
+    service.beside(work, told)

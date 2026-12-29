@@ -42,6 +42,7 @@ impl GameWorld {
             self.remove_bridge_deck(span);
         }
         if building.kind == BuildingKind::Road && building.is_complete() {
+            self.economy.army_ground_version += 1;
             self.economy.roads.remove(&building.footprint.min);
         }
         if building.kind.is_gate()

@@ -3,8 +3,41 @@ use super::{AppliedOrder, Out};
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 use serde_json::Value;
 
-pub(super) fn write(out: &mut Out, order: &AppliedOrder) -> std::io::Result<()> {
-    let mut action: Value = serde_json::from_str(&order.order).unwrap_or_default();
+impl super::HeadlessMatch {
+    /// The kind of one queued action: its variant, or its first member's for a batch (`Each`).
+    pub fn command_kind(action: &serde_json::Value) -> &'static str {
+        let name = match action {
+            serde_json::Value::Object(map) => match map.iter().next() {
+                Some((name, inner)) if name == "Each" => {
+                    return inner
+                        .as_array()
+                        .and_then(|a| a.first())
+                        .map_or("other", Self::command_kind);
+                }
+                Some((name, _)) => name.as_str(),
+                None => "",
+            },
+            serde_json::Value::String(name) => name.as_str(),
+            _ => "",
+        };
+        match name {
+            "Formation" | "MoveSelection" | "AttackSelection" => "formation",
+            "Gather" => "gather",
+            "Farm" | "FarmReseed" => "farm",
+            "Hunt" => "hunt",
+            "Move" | "GeneralMoveAlone" => "move",
+            "Stop" | "StopSelection" => "stop",
+            "Build" | "BuildBridge" | "BuildWall" => "build",
+            "Construct" => "construct",
+            "Train" | "TrainBatch" | "Research" => "train",
+            "StewardSettings" | "VassalSettings" | "GeneralMix" | "GeneralTraining" => "settings",
+            "Attack" => "attack",
+            _ => "other",
+        }
+    }
+}
+
+pub(super) fn write(out: &mut Out, order: &AppliedOrder, mut action: Value) -> std::io::Result<()> {
     let Some((mut name, body)) = split(&mut action) else {
         return Ok(());
     };

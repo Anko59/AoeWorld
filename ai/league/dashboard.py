@@ -4,6 +4,7 @@ import calendar
 import time
 
 from . import finals, games, pick, rating, store
+from .history import patches
 from .authors import cost, mutators
 
 
@@ -11,6 +12,7 @@ def shown(card, champion):
     """A candidate as the page shows it: no paths, no source."""
     state = {"trial": "active", "new": "building"}.get(card["state"], card["state"])
     row = {key: card[key] for key in ("id", "name", "family", "idea", "kind", "parents", "created", "why")}
+    row["written_on"] = patches.written(card)
     row["state"] = "champion" if card["id"] == champion else state
     author = card["author"]
     if card["kind"] != "reference":
@@ -225,6 +227,7 @@ def report(service, settings):
         "waiting": [{"id": c["id"], "state": c["state"], "why": c["why"]} for c in service.league.cards.values()
                     if c["state"] in ("new", "building", "trial")],
         "limits": limits(service.league) + ([] if getattr(service, "big", True) else ["Games of 50 realms are off at the moment: too little memory is free, or the machine has other work soon."]),
+        "patches": patches.summaries(),
         "settings": settings_told(service.league),
         "postponed": postponed(service.league),
         "costs": [{"name": m["name"], "on": m["on"], "jobs": m["jobs"], "usd": round(spent.get(m["name"], 0), 2), "cap_usd": m.get("cap_usd")}

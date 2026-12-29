@@ -62,12 +62,16 @@ pub(super) struct Run {
 }
 
 /// The map as a match loads it, with nobody on it.
-pub(super) fn bare(directory: &Path, hash: &str) -> Result<GameWorld, BoxError> {
+pub(super) fn bare(
+    directory: &Path,
+    hash: &str,
+    cut: Option<aoe_core::TileRect>,
+) -> Result<GameWorld, BoxError> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
         .build()?;
-    Ok(runtime.block_on(HeadlessMatch::bare_world(directory, hash))?)
+    Ok(runtime.block_on(HeadlessMatch::bare_region(directory, hash, cut))?)
 }
 
 /// Lays `start` on the bare `world`, which is the `map` of that hash.
@@ -82,13 +86,13 @@ pub(super) fn lay(
 }
 
 /// Processor time of this thread.
-fn cpu() -> Result<u64, BoxError> {
+pub(super) fn cpu() -> Result<u64, BoxError> {
     let time = nix::time::clock_gettime(nix::time::ClockId::CLOCK_THREAD_CPUTIME_ID)?;
     Ok(time.tv_sec() as u64 * 1_000_000_000 + time.tv_nsec() as u64)
 }
 
 /// What the person looks at: the whole map, single units drawn, or nothing.
-fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
+pub(super) fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
     let config = world.config();
     let everything = TileRect::new(
         TileCoord::new(0, 0),

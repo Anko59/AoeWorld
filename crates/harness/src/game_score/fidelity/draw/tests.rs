@@ -143,3 +143,34 @@ fn a_new_seed_can_select_another_town_and_a_draw_never_repeats_ground() {
     assert_eq!(draw(1), draw(1));
     assert!((2..10).any(|seed| draw(seed) != draw(1)));
 }
+
+#[test]
+fn the_map_can_be_prepared_before_either_engine_reads_the_saves() {
+    use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, ProvinceAtlas};
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), vec![]).unwrap();
+    let hash = package.content_hash_hex();
+    let atlas = dir.join(ProvinceAtlas::file_name(&hash));
+    let manifest = json!({"night": "2026-12-29", "run": 1, "map": hash, "files": {}});
+    fs::write(dir.join("night.json"), manifest.to_string()).unwrap();
+    fs::write(
+        dir.join(format!("{hash}.json")),
+        serde_json::to_vec(&package).unwrap(),
+    )
+    .unwrap();
+    assert!(!atlas.exists());
+    let path = dir.to_str().unwrap();
+    let flags = Cli::try_parse_from([
+        "test",
+        "--nightly",
+        path,
+        "--package-directory",
+        path,
+        "--prepare-map",
+    ])
+    .unwrap();
+    super::super::run(flags.options).unwrap();
+    assert!(atlas.is_file());
+    assert!(Cli::try_parse_from(["test", "--prepare-map"]).is_err());
+}

@@ -80,6 +80,11 @@ impl GameWorld {
             "general_retreats".to_owned(),
             self.economy.generals.retreats,
         );
+        counters.insert(
+            "army_survey_work".to_owned(),
+            self.economy.generals.survey_work,
+        );
+        counters.insert("army_bridges".to_owned(), self.economy.generals.bridges);
         let skipped = self
             .passes
             .visited(crate::game_world::Pass::ClashLooksSkipped);
@@ -165,6 +170,9 @@ impl GameWorld {
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("file_soldier_ticks".to_owned(), self.ranks.soldier_ticks);
         counters.insert("army_soldiers".to_owned(), routes.army_soldiers);
+        counters.insert("army_route_queries".to_owned(), routes.army_route_queries);
+        counters.insert("army_arrivals".to_owned(), routes.army_arrivals);
+        counters.insert("army_arrival_ticks".to_owned(), routes.army_arrival_ticks);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
         counters.insert("fighters_turned".to_owned(), routes.fighters_turned);

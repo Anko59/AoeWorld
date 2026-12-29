@@ -33,7 +33,7 @@ pub(crate) struct WorkClock {
 
 impl WorkClock {
     /// The tick at which `work` more ticks of progress are done.
-    fn finish(now: u64, work: u64, slow: bool) -> u64 {
+    pub(super) fn finish(now: u64, work: u64, slow: bool) -> u64 {
         if slow {
             (now / 2).saturating_add(work).saturating_mul(2)
         } else {

@@ -31,13 +31,24 @@ pub(in crate::game_world::tests::economy) fn river_sized(
     cross: Option<usize>,
     side_meters: u64,
 ) -> GameWorld {
+    rivers_sized(horizontal, &[span], coverage, cross, side_meters)
+}
+
+/// Rivers side by side, each across the whole map.
+pub(super) fn rivers_sized(
+    horizontal: bool,
+    spans: &[std::ops::Range<usize>],
+    coverage: u8,
+    cross: Option<usize>,
+    side_meters: u64,
+) -> GameWorld {
     let (mut package, _, _) = fixture::flat_fixture(true);
     package.request.requested_side_meters = side_meters;
     let mut ocean = vec![0; 64 * 64];
     for (i, sample) in ocean.iter_mut().enumerate() {
         let (x, y) = (i % 64, i / 64);
         let (along, across) = if horizontal { (x, y) } else { (y, x) };
-        if span.contains(&along) && cross.is_none_or(|row| row == across) {
+        if spans.iter().any(|span| span.contains(&along)) && cross.is_none_or(|row| row == across) {
             *sample = coverage;
         }
     }

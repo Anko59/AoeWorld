@@ -166,6 +166,7 @@ impl Economy {
             hash.update(&[building.farm_reseeds]);
             hash.update(&building.upkeep_from.unwrap_or(u64::MAX).to_le_bytes());
             if let Some(span) = building.bridge_span {
+                hash.update(&[u8::from(span.wooden)]);
                 for c in [span.from.x, span.from.y, span.to.x, span.to.y] {
                     hash.update(&c.to_le_bytes());
                 }

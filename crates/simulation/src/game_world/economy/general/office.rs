@@ -112,7 +112,12 @@ impl GameWorld {
                 destination,
                 attack_move,
             }) => {
-                let _ = self.issue_owner_general_move(holder, destination, false, attack_move);
+                if self
+                    .issue_owner_general_move(holder, destination, false, attack_move)
+                    .is_ok()
+                {
+                    self.enlist_engineers(holder);
+                }
             }
             Goal::Army(ArmyGoal::Defend(destination)) => self.general_march(holder, destination),
             Goal::Army(ArmyGoal::Hold) => self.hold_general_army(holder),
