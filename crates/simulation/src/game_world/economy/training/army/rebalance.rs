@@ -40,12 +40,8 @@ impl GameWorld {
         waiting.sort_unstable();
         for (arrival, id, entry, line, duration) in waiting.into_iter().rev() {
             let at = usize::from(line);
-            let next = offers[at].first(self, order, trips);
-            if arrival != u64::MAX
-                && next.is_none_or(|(time, other)| {
-                    time >= arrival || id == other || self.army_queue_full(order, other)
-                })
-            {
+            let next = offers[at].earlier_open(self, order, trips, arrival);
+            if arrival != u64::MAX && next.is_none() {
                 continue;
             }
             let Some(b) = self.economy.buildings.get(&id) else {
@@ -66,11 +62,11 @@ impl GameWorld {
             {
                 continue;
             }
-            if let Some((_, other)) = next {
-                if !self.army_queue_full(order, other)
-                    && self.enqueue_army(order, offers, at, other).is_err()
-                    && arrival != u64::MAX
-                {
+            if let Some(other) = next {
+                let purchases = self.economy.warship_purchases;
+                let moved = self.enqueue_army(order, offers, at, other);
+                self.economy.warship_purchases = purchases;
+                if moved.is_err() && arrival != u64::MAX {
                     // A change in price, food or office eligibility can
                     // refuse the transfer. Restore the exact waiter in place.
                     self.economy.players.insert(order.player, balance);
@@ -81,7 +77,7 @@ impl GameWorld {
                     continue;
                 }
             } else {
-                no_way = true;
+                no_way |= offers[at].empty();
             }
             order.entries.remove(&(id, entry));
             order.lines[at].queued -= 1;

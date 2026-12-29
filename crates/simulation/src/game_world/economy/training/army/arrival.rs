@@ -271,16 +271,22 @@ impl Offers {
         choice
     }
 
-    pub(super) fn first(
+    /// A paid waiter needs a real slot now. A faster site with no room
+    /// must not conceal the next open one, even for a fully funded order.
+    pub(super) fn earlier_open(
         &mut self,
         world: &GameWorld,
         order: &ArmyOrder,
         trips: &mut Trips,
-    ) -> Option<(u64, EntityId)> {
+        before: u64,
+    ) -> Option<EntityId> {
         loop {
-            let &(arrival, id) = self.by_time.first()?;
+            let &(_, id) = self
+                .by_time
+                .range(..(before, EntityId(0)))
+                .find(|&&(_, id)| !world.army_queue_full(order, id))?;
             if self.sites[&id].walk.is_some() {
-                return Some((arrival, id));
+                return Some(id);
             }
             self.walk(world, order, trips, id);
         }
