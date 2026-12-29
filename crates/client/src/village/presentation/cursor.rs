@@ -65,6 +65,8 @@ pub(super) fn contextual(client: &Client, pointer: Option<&Hover<'_>>, resource:
             ATTACK
         } else if meat(client, id) {
             MEAT
+        } else if barren(client, id) {
+            order
         } else {
             HUNT
         }
@@ -115,6 +117,15 @@ fn meat(client: &Client, id: aoe_core::EntityId) -> bool {
         .animals
         .iter()
         .any(|a| a.id == id && (a.kind.is_herdable() || a.hp == 0))
+}
+
+/// A grazer that gives no food cannot be hunted.
+fn barren(client: &Client, id: aoe_core::EntityId) -> bool {
+    client
+        .village
+        .animals
+        .iter()
+        .any(|a| a.id == id && a.kind.rules().food == 0 && !a.kind.is_predator())
 }
 
 /// The work the selected workers would do on an own building.

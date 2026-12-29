@@ -61,7 +61,9 @@ before gathering or decay.
 Extra prey use free, reachable game sites and recruit IDs. If a group
 cannot fit or the game sites lie in different regions, the corresponding
 exchange is skipped. A mixed patch
-breeds as one herd and each birth brings back a species it lost. The same number of animals retaliate when struck (75 HP, 7 damage,
+breeds as one herd and each birth brings back a species it lost. A birth takes
+time in proportion to its food, so every patch regrows the same food per hour.
+The same number of animals retaliate when struck (75 HP, 7 damage,
 eight-tile chase) and the original patrol site still holds at most one
 predator (25 HP, 3 damage, six-tile acquisition). Both attack every two
 seconds. Native movement and sight vary. The food and combat totals do not

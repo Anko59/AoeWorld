@@ -7,13 +7,17 @@ use crate::game_world::{IdList, IdMap};
 use aoe_core::{EntityId, TileCoord, WorldPosition};
 use std::collections::BTreeSet;
 
+/// A birth takes time in proportion to its food, so a patch regrows the same
+/// food per hour whichever species its region or its losses call for.
 fn birth_seconds(kind: AnimalKind) -> Option<u64> {
-    match kind.role() {
-        aoe_core::AnimalRole::Herdable => Some(300),
-        aoe_core::AnimalRole::Prey => Some(240),
-        aoe_core::AnimalRole::Quarry => Some(360),
-        aoe_core::AnimalRole::Predator => None,
-    }
+    let (seconds, meat) = match kind.role() {
+        aoe_core::AnimalRole::Herdable => (300, 100),
+        aoe_core::AnimalRole::Prey => (240, 140),
+        aoe_core::AnimalRole::Quarry => (360, 340),
+        aoe_core::AnimalRole::Predator => return None,
+    };
+    let food = u64::from(kind.rules().food);
+    (food > 0).then(|| seconds * food / meat)
 }
 
 #[derive(Debug, Default)]
@@ -132,8 +136,8 @@ impl GameWorld {
                 recovery.due.remove(&(due, id));
             }
             recovery.herds.remove(&id);
-        } else if let Some(seconds) = herd.roster.first().copied().and_then(birth_seconds) {
-            recovery.schedule(
+        } else if let Some(seconds) = self.missing_kind(id).and_then(birth_seconds) {
+            self.wildlife.recovery.schedule(
                 id,
                 self.tick
                     .0
@@ -186,11 +190,11 @@ impl GameWorld {
                     recovery.membership.insert(born, id);
                 }
             }
-            let recovery = &mut self.wildlife.recovery;
-            let herd = &recovery.herds[&id];
-            if herd.members.len() < herd.roster.len() {
-                let delay = seconds * u64::from(self.config.tick_hz);
-                recovery.schedule(id, self.tick.0.saturating_add(delay));
+            if let Some(next) = self.missing_kind(id) {
+                let delay = birth_seconds(next).unwrap_or(seconds) * u64::from(self.config.tick_hz);
+                self.wildlife
+                    .recovery
+                    .schedule(id, self.tick.0.saturating_add(delay));
             }
         }
     }

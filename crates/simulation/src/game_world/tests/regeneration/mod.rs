@@ -139,7 +139,10 @@ fn a_mixed_flock_breeds_back_each_species_it_lost() {
     let snapshot = w.snapshot([0; 32]).unwrap();
     let mut w = world();
     w.restore_snapshot(&snapshot, [0; 32], &|| false).unwrap();
-    advance(&mut w, 600);
+    // The cow died first and set the clock: 150 food take 450 s, twice.
+    advance(&mut w, 449);
+    assert_eq!(living(&w).len(), 2);
+    advance(&mut w, 451);
     let mut start = vec![CowA, ChickenA, ChickenA, Sheep];
     start.sort_unstable();
     assert_eq!(living(&w), start);
