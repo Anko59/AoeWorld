@@ -368,7 +368,8 @@ vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
     if (slope || ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u)) {
         uint bits = slope ? uint(-vRect3.w) : (vPages.x >> 19u) & 2047u;
         if (slope) { tile = ivec2(vRect3.xy); local = vUv3; }
-        vec2 p = vec2(local.x + local.y - 1., local.y - local.x);
+        // A rounded shore can extend past its tile. Only texture coordinates wrap.
+        vec2 p = slope ? vec2(local.x + local.y - 1., local.y - local.x) : vUv - .5;
         float cover = roadCover(bits, p);
         if (cover > 0.) worn = mix(worn, sampleLayer(tiledLayer(sheet(18u), tile, local, gx, gy), true), cover);
     }
