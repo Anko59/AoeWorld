@@ -242,8 +242,7 @@ fn imported_building_respects_native_placement_cost_housing_and_age() {
     );
 }
 
-#[test]
-fn the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
+fn native_scout_start() -> (GameWorld, aoe_core::EntityId, UnitKind, UnitKind) {
     let player = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(81)).unwrap()).unwrap();
     let scout = UnitKind::from_imported_land(0).unwrap();
@@ -284,6 +283,21 @@ fn the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
     let primary = world
         .initialize_village(player, TileCoord::new(35, 35))
         .unwrap();
+    (world, primary, scout, successor)
+}
+
+#[test]
+fn tournament_native_infantry_scout_can_explore() {
+    let (mut world, primary, scout, _) = native_scout_start();
+    assert_eq!(world.unit(primary).unwrap().kind, scout);
+    world.issue_auto_scout(PlayerId(0), primary, true).unwrap();
+    assert!(world.unit(primary).unwrap().auto_scout);
+}
+
+#[test]
+fn the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
+    let player = PlayerId(0);
+    let (mut world, primary, scout, successor) = native_scout_start();
     assert_eq!(world.unit(primary).unwrap().kind, scout);
     world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
     assert_eq!(world.unit(primary).unwrap().kind, scout);

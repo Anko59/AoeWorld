@@ -1,0 +1,37 @@
+#manager-reserve {
+  width:min(600px,95vw); max-height:90vh; padding:22px 26px; border:2px solid #aa915d;
+  background:linear-gradient(145deg,#343a2e,#191e19); color:var(--text); box-shadow:0 12px 64px #000b;
+  font:15px/1.45 var(--font-body); font-variant-numeric:tabular-nums;
+}
+#manager-reserve::backdrop { background:#080b09a6; }
+#manager-reserve :is(header,footer,label) { display:flex; gap:16px; align-items:center; }
+#manager-reserve header { justify-content:space-between; }
+#manager-reserve h2 { font-size:23px; margin:0; color:#f8df9f; }
+#manager-reserve p { margin:14px 0; }
+#manager-reserve label { font-weight:650; }
+#manager-reserve input { flex:1; accent-color:#e7c479; cursor:pointer; }
+#manager-reserve output { min-width:52px; text-align:right; color:#f8df9f; }
+#manager-reserve table { width:100%; margin:16px 0; border-collapse:collapse; text-align:right; }
+#manager-reserve :is(th,td) { padding:8px 5px; border-bottom:1px solid var(--edge); }
+#manager-reserve th:first-child { text-align:left; }
+#manager-reserve thead { font-size:13px; color:#d5c9ab; background:#0003; }
+#manager-reserve .icon { width:23px; height:23px; margin-right:8px; vertical-align:middle; }
+#manager-reserve td:nth-child(4) { color:#f8df9f; }
+#manager-reserve .waiting { background:#77371955; color:#ffb18a; }
+#manager-reserve footer { color:#d5c9ab; font-size:13px; }
+#manager-reserve footer button { white-space:nowrap; }
+#manager-reserve p:last-child { margin-bottom:0; color:#d5c9ab; font-size:14px; }
+#top-bar [data-open-reserve] { cursor:pointer; pointer-events:auto; }
+#top-bar #reserve-wait {
+  position:absolute; top:calc(100% + 6px); left:50%; transform:translateX(-50%);
+  background:#2b2116; color:#ffdb91; padding:4px 12px; font-size:13px; border:1px solid #ad8b53;
+}
+.steward-actions { display:flex; gap:4px; }
+.steward-actions button:last-child { flex:1; }
+#vassal-heading [data-open-reserve] { --button-height:22px; font-size:12px; padding:2px 6px; }
+/* Leave the full first row of the manager sheet visible in a short Castle frame. */
+@media(max-width:1599px) {
+  #bottom-panel[data-frame=native] #selection:has(#vassal-panel:not([hidden])) {
+    padding-block:14px 6px;
+  }
+}

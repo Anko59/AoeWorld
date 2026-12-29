@@ -57,6 +57,16 @@ pub(crate) const UNSEEDED_FARM_FIELD: u8 = 19;
 pub(crate) const REGIONAL_GROUND: u8 = 20;
 
 pub(super) const ROAD: u8 = 18;
+const WORN: u8 = 24;
+
+/// The age at the last sighting, including in remembered territory.
+pub(crate) fn road_sheet(pattern: u16) -> u8 {
+    match pattern >> 9 {
+        1 => 2,
+        2 => WORN,
+        _ => ROAD,
+    }
+}
 
 pub(super) fn has_footprint(material: u8) -> bool {
     material == ROAD || is_farm_field(material)
@@ -365,6 +375,13 @@ fn terrain_group_all(
     art: &GameArt,
     material: u8,
 ) -> Option<(usize, &[GameFrame], Option<crate::TerrainTopology>)> {
+    if material == WORN {
+        let (frames, topology) = &art.scenery.worn_road;
+        if frames.is_empty() {
+            return terrain_group_all(art, 2);
+        }
+        return Some((usize::from(WORN), frames, *topology));
+    }
     if is_farm_field(material) {
         let (frames, topology) = &art.scenery.farm_seedbed;
         if material == UNSEEDED_FARM_FIELD && !frames.is_empty() {

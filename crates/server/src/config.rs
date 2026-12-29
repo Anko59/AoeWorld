@@ -183,6 +183,13 @@ impl Config {
         Ok(config)
     }
 
+    /// A film is a continuation of one saved AI game in a stepped arena.
+    pub fn film_moment_from_env() -> Option<PathBuf> {
+        env::var_os("AOE_FILM_MOMENT")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    }
+
     /// `AOE_WATCH_GAME`: the folder of a recorded game, running or finished,
     /// this server shows from its start (docs/spectator.md).
     pub fn watched_game_from_env() -> Option<PathBuf> {

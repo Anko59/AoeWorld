@@ -49,6 +49,7 @@ fn shortest_queue_counts_burst_clicks_and_ignores_ineligible_selected_buildings(
     buildings[3].player = PlayerId(1);
     buildings[4].construction = ConstructionState::UnderConstruction;
     let player = GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         stockpile: Stockpile {
             food: 10000,
@@ -163,6 +164,7 @@ fn pending_training_is_bounded_and_reconciles_acknowledgements_with_authoritativ
 fn full_queues_do_not_reintroduce_locked_or_superseded_training_buttons() {
     let mut building = barracks(1, 15);
     let mut player = GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         stockpile: Stockpile {
             food: 10000,
@@ -255,6 +257,7 @@ fn grouped_steward_training_skips_town_centers_with_an_occupant_or_pending_unit(
         b.kind = BuildingKind::TownCenter;
     }
     let player = GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         stockpile: Stockpile {
             food: 10000,

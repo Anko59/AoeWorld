@@ -1,3 +1,5 @@
+import { watching } from '/interface/spectate/request.js';
+import { cue } from '../sound/mixer.js';
 import { actorColour } from '/minimap.js';
 import { playerLabel as renderPlayerLabel } from './civilisations.js';
 
@@ -11,10 +13,19 @@ export function playerLabel(tag, name, player, colour) {
   return label;
 }
 
+/** What the fall of `news` means to the viewer, who wins when nobody else is left. A watcher has none. */
+export function tidings(news, lost, realms, viewer) {
+  if (!news.length) return;
+  if (news.includes(viewer)) return 'defeat';
+  const plays = realms.includes(viewer) && !lost.has(viewer);
+  return plays && realms.every(id => id === viewer || lost.has(id)) ? 'victory' : 'player-out';
+}
+
 export function scoreboard() {
   const panel = document.getElementById('scoreboard');
   const body = document.getElementById('scoreboard-players');
   const grouping = document.getElementById('scoreboard-teams');
+  let lost;
   let viewer, players = new Map(), renderedPlayers, points = [], last = '', sort = 0, sign = -1;
   // Which AI plays each realm, asked anew each time the scoreboard opens: another match may have begun.
   let playedBy = new Map(), question = 0;
@@ -35,9 +46,11 @@ export function scoreboard() {
     }
     line.append(heading);
     const stance = line.insertCell();
-    stance.dataset.stance = player.stance;
-    stance.textContent = surrendered ? 'Defeated' : player.id === viewer ? 'You' : stances[player.stance];
-    if (!surrendered && player.id !== viewer && toward !== player.stance) {
+    // A watcher has no stance toward anybody.
+    const watched = watching();
+    if (!watched) stance.dataset.stance = player.stance;
+    stance.textContent = surrendered ? 'Defeated' : watched ? '—' : player.id === viewer ? 'You' : stances[player.stance];
+    if (!watched && !surrendered && player.id !== viewer && toward !== player.stance) {
       const incoming = document.createElement('small');
       incoming.textContent = `Toward you: ${stances[toward]}`;
       stance.append(incoming);
@@ -58,6 +71,24 @@ export function scoreboard() {
     } catch {
       // Without the answer the realms stand there without their AIs until the next opening.
     }
+  }
+
+  // Each realm falls once; those that had fallen when the board first came are old news.
+  function announceLosses() {
+    if (!points.length) {
+      lost = undefined;
+      return;
+    }
+    const known = lost;
+    lost = new Set();
+    const realms = [];
+    for (let i = 0; i + 7 < points.length; i += 8) {
+      realms.push(points[i]);
+      if (points[i + 3]) lost.add(points[i]);
+    }
+    const news = known ? [...lost].filter(id => !known.has(id)) : [];
+    const cry = tidings(news, lost, realms, watching() ? undefined : viewer);
+    if (cry) cue('Alerts', [cry], 3000);
   }
 
   function render() {
@@ -121,6 +152,7 @@ export function scoreboard() {
       if (players.size) return;
       panel.open = false;
       playedBy = new Map();
+      lost = undefined;
       question++;
     },
     update(values) {
@@ -131,6 +163,7 @@ export function scoreboard() {
       if (!seatsChanged && key === last) return;
       last = key;
       points = Array.from(values);
+      announceLosses();
       render();
     },
   };

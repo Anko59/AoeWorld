@@ -6,8 +6,7 @@ use super::*;
 impl GameWorld {
     /// Who lays a main road at `at`, or `None` where the Vassals' settings
     /// want no roads: the nearest Vassal at work who lays roads. A player
-    /// without one, or whose Vassals rest, leaves it to a Steward, who keeps
-    /// back what a Vassal keeps by default.
+    /// without one, or whose Vassals rest, leaves it to a Steward.
     pub(in super::super::super) fn road_works(
         &self,
         player: PlayerId,
@@ -33,12 +32,10 @@ impl GameWorld {
         }
         let holder = nearest.map(|((_, id), _)| id);
         let settings = nearest.map_or_else(VassalSettings::default, |(_, settings)| settings);
-        let income = holder.map_or([0; 4], |id| self.works_income(id, settings));
         // The Vassal's own land keeps the other half of his foundations.
         let share = if holder.is_some() { 2 } else { 1 };
         Some(RoadWorks {
             holder,
-            reserve: settings.reserve(income),
             limit: settings.foundation_limit().div_ceil(share),
         })
     }

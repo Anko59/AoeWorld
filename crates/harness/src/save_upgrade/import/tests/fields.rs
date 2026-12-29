@@ -4,7 +4,7 @@ use aoe_simulation::UnitRecord;
 use serde::de::{self, Visitor};
 
 /// Answers a struct with its name and fields, as an error; an enum with its name
-/// and the fields of its case General.
+/// and the fields of its General or FoundTown case.
 struct Shape;
 impl<'de> serde::Deserializer<'de> for Shape {
     type Error = serde::de::value::Error;
@@ -32,8 +32,13 @@ impl<'de> serde::Deserializer<'de> for Shape {
         cases: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Self::Error> {
-        let general = cases.iter().position(|case| *case == "General").unwrap();
-        visitor.visit_enum(Case(name, general as u32))
+        let variant = if name == "GovernorGoal" {
+            "FoundTown"
+        } else {
+            "General"
+        };
+        let index = cases.iter().position(|case| *case == variant).unwrap();
+        visitor.visit_enum(Case(name, index as u32))
     }
 
     serde::forward_to_deserialize_any! {
@@ -104,6 +109,7 @@ fn every_listed_field_exists_in_the_saved_types() {
     let saved = [
         shape::<WorldSnapshot>(),
         shape::<aoe_core::BridgeSpan>(),
+        shape::<aoe_simulation::GovernorGoal>(),
         record(|world| &world.players),
         record(|world| &world.buildings),
         record(|world| &world.units),

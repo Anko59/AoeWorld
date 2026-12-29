@@ -53,7 +53,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 85;
+pub const VERSION: u16 = 87;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -205,6 +205,8 @@ pub enum CommandResult {
     /// The player already holds, or is training, a council seat of this role.
     RejectedCouncillorExists,
     RejectedUnmetRealm,
+    /// Every place to work at the resource is taken.
+    RejectedResourceFull,
 }
 
 /// Immutable physical properties of the active geographic map. The package

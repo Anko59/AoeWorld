@@ -128,6 +128,7 @@ fn building(id: u32, player: PlayerId, state: ConstructionState) -> GameplayBuil
 }
 fn player(researched: u128, age: aoe_protocol::Age) -> GameplayPlayerState {
     GameplayPlayerState {
+        reserve: Default::default(),
         player: ME,
         stockpile: Stockpile {
             food: 200,

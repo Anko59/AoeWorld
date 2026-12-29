@@ -5,7 +5,7 @@ use aoe_core::{Camera, ScreenPoint};
 #[cfg(test)]
 use web_sys::CanvasRenderingContext2d;
 
-mod appearance;
+pub(crate) mod appearance;
 mod cliff_art;
 pub use cliff_art::scene_cliff_native_frames;
 pub(crate) mod directory;

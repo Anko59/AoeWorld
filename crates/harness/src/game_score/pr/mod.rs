@@ -73,7 +73,7 @@ pub(crate) struct Regression {
 
 /// Counts from the measured window, independent of how the job summary
 /// formats values and whether there was a base to compare with.
-pub(crate) fn daily_counts(report: &Value) -> Option<Value> {
+pub(crate) fn daily_counts(report: &Value, start: &str) -> Option<Value> {
     let measure = report
         .pointer("/scenarios/0/windows")?
         .as_array()?
@@ -95,6 +95,7 @@ pub(crate) fn daily_counts(report: &Value) -> Option<Value> {
     }
     Some(serde_json::json!({
         "map": report.pointer("/header/map_hash")?,
+        "start": start,
         "units": measure.pointer("/service/size/units")?,
         "over": counted["over_ticks"],
         "parts": parts,
@@ -368,7 +369,9 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         summary: verdicts.summary.clone(),
         section: render::section(&page),
         fault: fault(&verdicts, crash.as_deref()),
-        daily: branch.as_ref().and_then(daily_counts),
+        daily: branch
+            .as_ref()
+            .and_then(|report| daily_counts(report, &run.stage.list_hash)),
         regressions: verdicts.regressions,
     })
 }

@@ -8,6 +8,8 @@ use super::de_survey::{Effect, debug, inflate, read_effect};
 use super::reader::Reader;
 use crate::Error;
 use serde::Serialize;
+#[cfg(test)]
+pub(crate) use tests::fixture;
 pub use units::{Combat, Unit};
 
 pub const DAT_PATH: &str = "resources/_common/dat/empires2_x2_p1.dat";
@@ -70,6 +72,9 @@ pub struct Graphic {
     pub replay_delay: f32,
     pub mirror_mode: u8,
     pub deltas: Vec<super::GraphicDelta>,
+    /// Wwise events of its cues, at any frame or angle.
+    #[serde(skip)]
+    pub sounds: std::collections::BTreeSet<u32>,
 }
 
 pub struct Dat<B> {

@@ -1,4 +1,5 @@
 import { set } from '/interface/dom/update.js';
+import { watching } from '/interface/spectate/request.js';
 import { names } from '/interface/menu/catalog.js';
 
 const HUD_MS = 1000;
@@ -96,7 +97,8 @@ function retainFallen(data) {
 }
 
 async function refresh() {
-  if (active || !hasInterest() || document.hidden) return;
+  // A watcher has no seat: a token this browser holds is the player's, not theirs.
+  if (active || !hasInterest() || document.hidden || watching()) return;
   const token = localStorage.getItem('aoeworld.resume-token');
   if (!token) return;
   if (token !== previousToken) {

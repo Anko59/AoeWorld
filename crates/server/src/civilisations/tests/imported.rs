@@ -199,3 +199,9 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
     assert_eq!(barracks.training_sites[0].building, BuildingKind::Barracks);
     assert_eq!(barracks.training_sites[0].required, Some(tech));
 }
+
+#[test]
+fn a_civilisation_without_a_farm_in_its_tree_may_still_farm() {
+    let catalog = catalog_for(vec![invented(1, "Northlanders", true)]);
+    assert!(catalog.chosen(&[1])[0].building_available(BuildingKind::Farm));
+}

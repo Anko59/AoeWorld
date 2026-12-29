@@ -4,7 +4,7 @@ use aoe_core::EntityId;
 
 #[inline(never)]
 fn positions(client: &Client) -> Vec<f64> {
-    let owner = crate::playground::game::village::owner(client);
+    let owner = crate::playground::game::village::mine(client);
     let mut values = Vec::new();
     for u in client.units.values() {
         let p = if u.player == owner && u.hp > 0 {
@@ -23,7 +23,7 @@ pub(in super::super) fn held(client: &Client, seat: (u64, EntityId)) -> Option<V
     if client.village.sightings_owner != Some(seat) {
         return None;
     }
-    let owner = crate::playground::game::village::owner(client);
+    let owner = crate::playground::game::village::mine(client);
     let units = client.units.values();
     Some(
         units

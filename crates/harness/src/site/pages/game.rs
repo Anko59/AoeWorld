@@ -91,6 +91,7 @@ pub(crate) fn runs(rows: &[&Row]) -> Vec<Run> {
             place: number(r, "list").and_then(|list| (list as usize).checked_sub(1)),
             sha: text(r, "sha").to_owned(),
             units: number(r, "size.units"),
+            start: text(r, "start").to_owned(),
             way: game::way(r),
             note: text(r, "drops").to_owned(),
         })

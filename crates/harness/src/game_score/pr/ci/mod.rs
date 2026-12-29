@@ -286,6 +286,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
                     let mut artifact = serde_json::to_value(&entry)?;
                     artifact["revision"] = run.head.clone().into();
                     artifact["drops"] = outcome.drops().into();
+                    artifact["start"] = run.stage.list_hash.clone().into();
                     fs::write(
                         options.out.join(reference::FILE),
                         serde_json::to_vec(&artifact)?,

@@ -16,3 +16,13 @@ fn a_full_cooldown_table_drops_expired_entries_so_it_stays_bounded() {
     );
     assert!(board.cooling("live", 100) && board.cooling("new", 100));
 }
+
+#[test]
+fn a_civilisation_kind_that_may_explore_is_still_an_army() {
+    use crate::view::early_rider;
+    use aoe_sdk::UnitKind;
+    let eagle = UnitKind::from_imported_land(0).unwrap();
+    assert!(!early_rider(eagle, true));
+    assert!(early_rider(UnitKind::Scout, true));
+    assert!(!early_rider(UnitKind::Spearman, false));
+}

@@ -138,3 +138,45 @@ fn bridge_combat_collapse_kills_deck_occupants_and_notifies_the_tick() {
     );
     assert!(!world.tile_passable(TileCoord::new(31, 20)));
 }
+
+#[test]
+fn tournament_bridge_builder_on_near_bank() {
+    let (mut w, _) = setup();
+    let bank = TileCoord::new(29, 20);
+    let worker = w
+        .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(bank).unwrap())
+        .unwrap();
+    let bridge = build_crossing(&mut w, worker);
+    advance(&mut w, 2000);
+    assert!(w.building(bridge).unwrap().is_complete());
+}
+
+#[test]
+fn tournament_hunt_across_unbridged_river() {
+    let (mut w, worker) = setup();
+    let sheep = w
+        .spawn_animal(
+            crate::AnimalKind::Sheep,
+            WorldPosition::from_tile_center(TileCoord::new(36, 20)).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        w.issue_hunt(PlayerId(0), &[worker], sheep),
+        Err(EconomyError::Movement(crate::GameWorldError::Unreachable))
+    );
+}
+
+#[test]
+fn tournament_bridge_stays_refused_for_a_stranger_on_the_bank() {
+    let (mut w, worker) = setup();
+    let bank = WorldPosition::from_tile_center(TileCoord::new(34, 20)).unwrap();
+    w.spawn_villager(PlayerId(1), bank).unwrap();
+    let refused = w.issue_build_bridge(
+        PlayerId(0),
+        &[worker],
+        TileCoord::new(29, 20),
+        TileCoord::new(34, 20),
+        false,
+    );
+    assert!(refused.is_err());
+}

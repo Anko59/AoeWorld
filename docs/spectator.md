@@ -1,11 +1,14 @@
 # Watching games
 
-A spectator holds no seat and can give no orders. In a live game with a human
+A spectator holds no seat and can give no orders. No realm is the watcher's own:
+all are coloured and tinted alike and named, none is "you", the top bar
+shows no stock, and one thing is selected at a time. Films are watched games. In a live game with a human
 seat, the admin’s fog-free map runs the area shown at unit zoom in full detail.
 This can change how units move and work. No player gains sight. Switching to
 a player’s view, zooming out, moving away or disconnecting releases the area
-after the usual short grace period. Tournament, playback and headless cameras
-remain observers.
+after the usual short grace period. In an AI-only game a spectator's close camera
+also wakes its admitted view. A film continues a kept save in a separate
+arena. Replaying a recording always uses its recorded camera inputs.
 
 Anybody may watch a match nobody plays: AIs among themselves, or a recorded
 game. *Watch Game* on the main menu opens it, `/?play=1&spectate=1`. Where a

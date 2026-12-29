@@ -108,7 +108,9 @@ export function initHoldings() {
         context.font = `bold ${font * u}px Georgia,serif`;
         const wide = context.measureText(text).width * scale;
         // Area on screen: 4096 x zoom² px² per tile on the isometric plane.
-        if (wide > Math.sqrt(len * 4096 * zoom * zoom) * 1.6) continue;
+        // On a new map even the largest towns may be smaller than a
+        // word. Keep the leader legible until the first borders expand.
+        if (drawn && wide > Math.sqrt(len * 4096 * zoom * zoom) * 1.6) continue;
         const [x, y] = project(at);
         const half = wide / 2 + 5, tall = font * 1.4 / 2;
         const shift = [0, -28, 28, -56, 56].find(dy => {

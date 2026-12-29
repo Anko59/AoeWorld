@@ -21,6 +21,7 @@ export function parts(scenes) {
   for (const [scene, { ground }] of scenes.entries()) {
     const end = scene === scenes.length - 1 ? LAST : 0;
     all.push({ kind: "map", scene, long: MAP });
+    if (!ground.length) continue;
     all.push({ kind: "down", scene, long: DOWN });
     all.push({ kind: "ground", scene, long: ground.at(-1).at, still: end });
   }
@@ -170,14 +171,15 @@ export async function draw(n) {
   const { part, t } = find(all, n);
   const at = part.scene;
   if (part.kind === "title") {
-    await over(at, "map.jpg", 1);
+    pen.globalAlpha = 1;
+    const scale = 1 + 0.1 * (1 - ease(t / part.long));
+    put(await image(at, "whole.jpg"), { scale, x: 0, y: 0 });
     title(t / part.long);
   } else if (part.kind === "map") {
     await over(at, "whole.jpg", 1);
-    await over(at, "map.jpg", (part.long - t) / FADE);
     if (at && t < FADE) {
       const { ground } = film.scenes[at - 1];
-      await over(at - 1, ground.at(-1).file, 1 - t / FADE);
+      await over(at - 1, ground.at(-1)?.file ?? "whole.jpg", 1 - t / FADE);
     }
     sentence(film.scenes[at].say, t / FADE);
   } else if (part.kind === "down") {
@@ -247,8 +249,13 @@ export async function start() {
     throw new Error(`only ${good.length} scenes without an empty picture`);
   all = parts(film.scenes);
   const battle = film.scenes.findIndex((scene) => scene.kind === "battle");
+  const featured =
+    battle >= 0
+      ? battle
+      : film.scenes.findIndex((scene) => scene.ground.length);
+  if (featured < 0) throw new Error("no moving scene survived the cut");
   const still = all.findIndex(
-    ({ kind, scene }) => kind === "ground" && scene === Math.max(0, battle),
+    ({ kind, scene }) => kind === "ground" && scene === featured,
   );
   const { name, day, under } = film;
   return {

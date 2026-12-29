@@ -51,12 +51,16 @@ function installClientHealth() {
     event.preventDefault();
     location.reload();
   });
+  // A slow frame can finish after the worker has sounded the alarm. Keep
+  // measuring real time even when a recording advances its own clock.
+  const realTime = performance.now.bind(performance);
   let worker, timer, reveal, lastBeat = -Infinity, active = false;
+  let heartbeat = 0;
   let away = false, firstFrame = false, fatal = false, lostCanvas = null;
   let reconnecting = false;
   try {
     worker = new Worker('/health/watchdog.js', { type: 'module' });
-    worker.onmessage = () => fail('frame-timeout', undefined, true);
+    worker.onmessage = event => stalled(event.data);
     worker.onerror = event => {
       event.preventDefault();
       worker.terminate();
@@ -74,7 +78,13 @@ function installClientHealth() {
     return { token, renderer: playground.dataset.renderer };
   }
 
+  function stalled(beat) {
+    if (beat !== heartbeat || fatal || away || document.hidden || lostCanvas || reconnecting) return;
+    show('frame-timeout');
+  }
+
   function disarm() {
+    heartbeat++;
     worker?.postMessage(null);
     clearTimeout(timer);
     reveal?.cancel();
@@ -83,15 +93,18 @@ function installClientHealth() {
 
   function renew(force = false) {
     if (!active || fatal || away || document.hidden) return;
-    const now = performance.now();
+    const now = realTime();
     if (!force && now - lastBeat < 1000) return;
     lastBeat = now;
     const delay = firstFrame ? 15_000 : 60_000;
-    const next = { ...identity(), delay };
+    const next = { ...identity(), delay, beat: ++heartbeat };
     if (worker) worker.postMessage(next);
     else {
       clearTimeout(timer);
-      timer = setTimeout(() => fail('frame-timeout'), delay);
+      timer = setTimeout(() => {
+        stalled(next.beat);
+        void reportStop({ reason: 'frame-timeout', ...identity() });
+      }, delay);
     }
     // Keep an already-painted opacity animation on the compositor. It can
     // reveal the warning even when the game cannot execute another JS task.
@@ -168,6 +181,11 @@ function installClientHealth() {
     },
     frame() {
       if (fatal) return false;
+      if (banner.dataset.clientStop === 'frame-timeout') {
+        delete banner.dataset.clientStop;
+        banner.hidden = true;
+        renew(true);
+      }
       if (!firstFrame) {
         firstFrame = true;
         renew(true);

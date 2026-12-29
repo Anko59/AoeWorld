@@ -92,6 +92,7 @@ pub(crate) fn entry_rows(
                 "deterministic": u8::from(scenario.pointer("/determinism/holds").and_then(Value::as_bool).unwrap_or(false)),
                 "stored_at": stored,
                 "drops": entry.get("drops").and_then(Value::as_str).unwrap_or(""),
+                "start": entry.get("start").and_then(Value::as_str).unwrap_or(""),
             });
             let fields = row.as_object_mut()?;
             for item in tracked {
@@ -186,6 +187,7 @@ pub(crate) fn daily_rows(
                 "day": day,
                 "sha": sha,
                 "place": place,
+                "start": daily["start"].as_str().unwrap_or(""),
                 "stage": stage,
                 "units": units,
                 "over": over,

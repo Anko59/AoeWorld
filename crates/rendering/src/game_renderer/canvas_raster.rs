@@ -107,7 +107,12 @@ pub(super) fn raster_surface_region(
         None
     };
     let road = (triangle.road() != 0)
-        .then(|| directory::sheet(atlas, 18))
+        .then(|| {
+            directory::sheet(
+                atlas,
+                crate::surface_mesh::appearance::road_sheet(triangle.road()),
+            )
+        })
         .flatten();
     let shade = triangle.relief();
     let mut vertex_depths = [0.0; 3];
