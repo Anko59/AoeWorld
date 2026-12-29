@@ -325,7 +325,7 @@ pub(crate) fn today(site: &Site, sheet: &mut Sheet) -> (String, String) {
     let mut speed = hero(
         "speed",
         "Speed: server work for one unit",
-        "late game, as measured; the line breaks where the place, the size of the game or the way of counting changes",
+        "late game, as measured; the line breaks where another game is played or the way of counting changes",
         "instructions a tick",
         Some("lower"),
         "late",

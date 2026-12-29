@@ -446,12 +446,14 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
             local = in.uv3;
             p = vec2<f32>(local.x + local.y - 1.0, local.y - local.x);
         }
-        let cover = road_cover(bits, p);
-        let material = 18u;
+        let origin = select(tile - vec2<i32>(floor(in.uv)), tile, slope);
+        let band = road_cover(bits, p, origin);
+        let cover = band.x;
+        let material = select(select(18u, 24u, bits >> 9u == 2u), 2u, bits >> 9u == 1u);
         if cover > 0.0 {
             let layer = tiled_layer(sheet(material), tile, local, gx, gy);
             let road = terrain_sample(layer.uv, layer.page, layer.rect, layer.dx, layer.dy);
-            worn = mix(worn, road, cover);
+            worn = mix(worn, vec4<f32>(road.rgb * (1.0 - band.y), road.a), cover);
         }
     }
     let darken = vec3<f32>(0.20, 0.32, 0.38) * (f32((in.tint_kind / 32u) % 16u) / 15.0);

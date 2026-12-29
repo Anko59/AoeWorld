@@ -218,7 +218,17 @@ impl GameWorld {
             if let Some(b) = existing.filter(|b| b.player == player && b.is_complete() && b.hp > 0)
             {
                 if b.hp < b.max_hp {
-                    self.queue_works_repair(b.id, holder);
+                    let site = b.id;
+                    let tile = b.footprint.min;
+                    self.queue_works_repair(site, holder);
+                    if !self.economy.managed {
+                        // Carry the direct order to the site for each later HP payment.
+                        self.economy.offices.direct(
+                            player,
+                            OfficeId::master_builder(site),
+                            Intent::ongoing(Goal::WorksOrder(WorksGoal::Repair), tile),
+                        );
+                    }
                 }
                 return true;
             }

@@ -32,11 +32,15 @@ impl GameWorld {
                     .is_some_and(|t| t.works_repair)
             })
         });
+        let personal = self
+            .office(crate::OfficeId::master_builder(id))
+            .is_some_and(|o| o.personal_works(o.works_order(self.tick.0)));
         let defend = self.office_danger_at(b.player, b.footprint.min);
         let Some(player) = self.economy.players.get_mut(&b.player) else {
             return;
         };
         if managed
+            && !personal
             && !defend
             && player
                 .check_reserve(bill, self.tick.0, u64::from(self.config.tick_hz))

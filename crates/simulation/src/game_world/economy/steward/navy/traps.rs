@@ -162,13 +162,15 @@ impl GameWorld {
         }
         self.with_order_issuer(crate::OrderIssuer::Steward, |world| {
             world.record_order_decisions(1);
-            let _ = world.issue_build(
-                player,
-                &[worker],
-                BuildingKind::FishTrap,
-                footprint.min,
-                false,
-            );
+            let _ = world.with_manager_funds(|w| {
+                w.issue_build(
+                    player,
+                    &[worker],
+                    BuildingKind::FishTrap,
+                    footprint.min,
+                    false,
+                )
+            });
         });
     }
 }

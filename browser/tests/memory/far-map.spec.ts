@@ -280,8 +280,8 @@ test("far roads join across blocks and a new bend removes the shortcut", async (
     if (!context) throw new Error("Road test needs a 2D context");
     // Centre a block corner on pixel 40,40 at twenty pixels per tile.
     const matrix = new DOMMatrix([20, 0, 0, 20, -5080, -5080]);
-    const probe = (tiles: [number, number][]) => {
-      roads.set([tiles.flatMap(([x, y]) => [x, y, x + 1, y + 1]), []]);
+    const probe = (tiles: [number, number][], bridges: number[][] = []) => {
+      roads.set([tiles.flatMap(([x, y]) => [x, y, x + 1, y + 1]), []], bridges);
       context.clearRect(0, 0, 80, 80);
       roads.draw(context, matrix);
       const ink = (x: number, y: number) =>
@@ -297,6 +297,8 @@ test("far roads join across blocks and a new bend removes the shortcut", async (
       probe(pair),
       probe([...pair, [256, 255]]),
       probe(pair),
+      probe(pair.slice(0, 1)),
+      probe(pair.slice(0, 1), [[256.5, 256.5, 259.5, 256.5]]),
       probe(pair.slice(0, 1)),
     ];
     // Check the last internal block boundary on a 262144-square map.
@@ -316,6 +318,8 @@ test("far roads join across blocks and a new bend removes the shortcut", async (
     joined,
     joined,
     [true, false, false, true],
+    joined,
+    [true, false, false, false],
     joined,
     [true, false, false, false],
     joined,

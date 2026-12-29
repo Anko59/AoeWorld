@@ -142,6 +142,42 @@ async fn building_hud_uses_the_camera_strips_and_keeps_remote_selection() {
 }
 
 #[wasm_bindgen_test]
+fn paving_uses_the_observed_age_and_reaches_only_finished_entrances() {
+    let mut road = building(77, 99, 99);
+    road.kind = BuildingKind::Road;
+    road.footprint = TileRect::from_xywh(99, 99, 1, 1);
+    let mut gate = building(78, 100, 98);
+    gate.kind = BuildingKind::PalisadeGate;
+    gate.footprint = TileRect::from_xywh(100, 98, 1, 4);
+    let paint = |buildings: &[GameplayBuildingState]| {
+        let mut terrain = [SceneTerrain {
+            position: [99.5, 99.5],
+            material: 2,
+            elevation_meters: 0.0,
+            surface: aoe_rendering::SceneTerrainSurface::flat(0.0),
+            appearance: None,
+        }];
+        roads::paint(&mut terrain, buildings);
+        terrain[0].appearance.unwrap().road
+    };
+    for (age, style) in [
+        (Age::Dark, 1u16),
+        (Age::Feudal, 2),
+        (Age::Castle, 0),
+        (Age::Imperial, 0),
+    ] {
+        road.age = age;
+        let base = style << 9 | 1;
+        assert_eq!(paint(std::slice::from_ref(&road)), base);
+        assert_eq!(paint(&[road.clone(), building(79, 100, 99)]), base | 2);
+        gate.construction = ConstructionState::UnderConstruction;
+        assert_eq!(paint(&[gate.clone(), road.clone()]), base);
+        gate.construction = ConstructionState::Complete;
+        assert_eq!(paint(&[gate.clone(), road.clone()]), base | 2);
+    }
+}
+
+#[wasm_bindgen_test]
 fn a_road_meets_the_finished_bridge_at_the_bank() {
     let mut road = building(77, 99, 99);
     road.kind = BuildingKind::Road;

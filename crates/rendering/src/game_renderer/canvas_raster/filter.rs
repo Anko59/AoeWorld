@@ -190,7 +190,16 @@ pub(super) fn wear_sample(texel: [u8; 4], wear: u8) -> [u8; 4] {
 
 /// Same tile-space metric as the two fragment shaders. The caller supplies
 /// the diamond UV before any native frame or mip transform.
-pub(super) fn road_cover(bits: u32, [u, v]: [f64; 2]) -> f64 {
+pub(super) fn road_cover(bits: u32, [u, v]: [f64; 2], tile: [i32; 2]) -> (f64, f64) {
+    // Same 16-tile phase and coefficients as both GPU programs.
+    let x = (f64::from(tile[0] & 15) + u + v - 0.5) / 16.0;
+    let y = (f64::from(tile[1] & 15) + v - u + 0.5) / 16.0;
+    let wave = |a: f64, b: f64| ((a * x + b * y).rem_euclid(1.0) - 0.5).abs();
+    let verge = wave(59.0, 21.0) + 0.6 * wave(-35.0, 69.0) + 0.4 * wave(29.0, -51.0);
+    road_band(bits, [u, v], verge)
+}
+
+pub(super) fn road_band(bits: u32, [u, v]: [f64; 2], verge: f64) -> (f64, f64) {
     let (x, y) = (u + v - 1.0, v - u);
     let (sx, sy) = (u32::from(x < 0.0), u32::from(y < 0.0));
     let centre = bits & 1 != 0;
@@ -214,8 +223,21 @@ pub(super) fn road_cover(bits: u32, [u, v]: [f64; 2]) -> f64 {
     } else if bits & (32 << (sx + 2 * sy)) != 0 {
         d = scale * (1.0 - x.abs() - y.abs());
     }
-    let t = ((d - 0.255) / 0.095).clamp(0.0, 1.0);
-    1.0 - t * t * (3.0 - 2.0 * t)
+    let square = bits & 31 == 31;
+    if square {
+        d = d.min(x.hypot(y) - 0.14);
+    }
+    let fade = |t: f64| {
+        let t = t.clamp(0.0, 1.0);
+        1.0 - t * t * (3.0 - 2.0 * t)
+    };
+    let cover = fade((d + 0.095 * verge * verge - 0.255) / 0.095);
+    let rut = if square {
+        0.0
+    } else {
+        0.21 * fade(((d - 0.14).abs() - 0.012) / 0.05)
+    };
+    (cover, rut)
 }
 
 pub(super) fn paint_road(
@@ -225,14 +247,14 @@ pub(super) fn paint_road(
     uv: [f64; 2],
     ground: [u8; 4],
 ) -> [u8; 4] {
-    let cover = road_cover(u32::from(face.road()), uv);
+    let (cover, rut) = road_cover(u32::from(face.road()), uv, face.texture_tile);
     if cover == 0.0 {
         return ground;
     }
     let (frame, local, _) = sheet.sample(atlas, face.texture_tile, uv, [[0.0; 2]; 2]);
     let road = wear_sample(sample(atlas, frame, local, None), face.wear());
     std::array::from_fn(|i| {
-        let paving = f64::from(road[i]);
+        let paving = f64::from(road[i]) * if i == 3 { 1.0 } else { 1.0 - rut };
         (paving * cover + f64::from(ground[i]) * (1.0 - cover)).round() as u8
     })
 }

@@ -13,6 +13,7 @@ fn level(art: &mut GameArt, value: u8) {
         .chain(art.water_depth.iter_mut().map(|s| &mut s.1))
         .chain(std::iter::once(&mut art.foundation.1))
         .chain(std::iter::once(&mut art.scenery.farm_seedbed.1))
+        .chain(std::iter::once(&mut art.scenery.worn_road.1))
     {
         if let Some(TerrainTopology::Dds { size, level, .. }) = topology {
             *level = value.min((size[0].max(size[1]).ilog2().saturating_sub(4)) as u8);
@@ -60,7 +61,7 @@ fn scan<'t>(
         let road = tile
             .appearance
             .filter(|a| a.road != 0)
-            .map(|_| appearance::ROAD);
+            .map(|a| appearance::road_sheet(a.road));
         for material in [tile.material, 0, 2, 6].into_iter().chain(road) {
             let Some((_, frames, Some(t @ TerrainTopology::Dds { .. }))) =
                 groups.get(usize::from(material)).copied().flatten()

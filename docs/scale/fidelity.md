@@ -4,6 +4,7 @@ Where nobody looks, the game plays towns, marches and battles with simpler rules
 ([game score](game-score.md) measures how fast, this page how truly).
 `make fidelity` cuts moments out of real games, plays each watched, every unit in full, and unwatched,
 and says what differs ([#2578](https://github.com/Anko59/AoeWorld/issues/2578)).
+Whole big fights are written out for [models of them](unseen-bench.md).
 
 ```bash
 make fidelity FIDELITY_ARGS="--save path/to/<id>.save --package-directory path/to/map-packages --list"
