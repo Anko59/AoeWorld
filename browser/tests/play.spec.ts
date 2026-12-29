@@ -147,14 +147,11 @@ async function watcherOrdersNothing(page: Page) {
   const villagers = async () =>
     page.evaluate(
       (found) =>
-        found.filter(({ x, y }) =>
-          [
-            [x, y],
-            [x + 90, y + 60],
-          ].every(
-            ([px, py]) => document.elementFromPoint(px!, py!)?.id === "scene",
-          ),
-        ),
+        found.filter(({ x, y }) => {
+          const reached = (px: number, py: number) =>
+            document.elementFromPoint(px, py)?.id === "scene";
+          return reached(x, y) && reached(x + 90, y + 60);
+        }),
       (await actors(page)).filter(
         (a) => a.kind === "Villager" && a.player === viewed,
       ),
