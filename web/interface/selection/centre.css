@@ -81,6 +81,8 @@
   box-shadow:inset 0 -2px var(--accent);
 }
 #bottom-panel #selection:not([data-count="1"]) #unit-record { display:none; }
+/* A building's kills and razes stand in its record already. */
+#bottom-panel #selection[data-type=building] #unit-record { display:none; }
 #bottom-panel #selection #unit-record { font-size:11px; }
 #bottom-panel #selection:has(#general-panel:not([hidden])) #general-squads { grid-template-rows:repeat(5,minmax(0,1fr)); }
 #bottom-panel #selection:has(#general-panel:not([hidden])) #general-squads li { height:auto; }
