@@ -138,7 +138,10 @@ export function soundUpdate(state, bottom) {
   const before = previous;
   selected = first;
   previous = state.selected;
-  if (!active() || document.body.dataset.startState !== 'game' || document.body.dataset.paused === 'true') return;
+  if (!active() || document.body.dataset.startState !== 'game' || document.body.dataset.paused === 'true') {
+    standing = new Map(); // what falls unheard is old news later
+    return;
+  }
   if (first && addedMember(before, previous)) reply('select', first, [native(first.kind, SELECT)]);
   trained(state.queue);
   const now = performance.now();
