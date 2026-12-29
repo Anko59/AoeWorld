@@ -275,10 +275,25 @@ fn one_scout_riding_about_sends_nobody_inside_but_a_raid_clears_the_field() {
     let ticks = seconds(&w, 2);
     advance(&mut w, ticks);
     assert!(w.office_danger_at(PlayerId(0), spot));
-    // Time to walk in from the far end of the town.
-    let ticks = seconds(&w, 70) + 7;
-    advance(&mut w, ticks);
-    assert!(sheltered(&w, town_center) >= 1);
+    // Time to walk in from the far end of the town. A town that outnumbers
+    // the raiders comes out again, so anybody inside at any moment counts.
+    let went_in = (0..seconds(&w, 70)).any(|_| {
+        w.advance();
+        sheltered(&w, town_center) >= 1
+    });
+    let villagers: Vec<_> = w
+        .units()
+        .filter(|u| u.kind == UnitKind::Villager)
+        .map(|u| (u.position.tile_floor(), u.task, w.steward_controller(u.id)))
+        .collect();
+    let (sorties, intents) = (
+        w.counters()["office_sorties"],
+        w.economy.shelter_intents.len(),
+    );
+    assert!(
+        went_in,
+        "raid at {spot:?}, {sorties} sorties, {intents} on the way, villagers {villagers:?}"
+    );
 }
 
 #[test]
