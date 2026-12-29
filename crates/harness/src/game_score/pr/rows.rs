@@ -121,24 +121,63 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts) -> String {
     out
 }
 
-/// What part of the window was counted, if any.
-pub(super) fn counted_note(branch: Option<&serde_json::Value>) -> String {
-    let Some(report) = branch else {
-        return "instructions: not counted (this branch left no report)".to_owned();
-    };
-    let Some(first) = report["scenarios"]
+/// The `cost.counted` blocks of every window of `report`.
+fn counted(report: &serde_json::Value) -> Vec<&serde_json::Value> {
+    report["scenarios"]
         .as_array()
         .into_iter()
         .flatten()
         .flat_map(|scenario| scenario["windows"].as_array().into_iter().flatten())
-        .map(|w| &w["cost"]["counted"])
-        .find(|c| c.is_object())
-    else {
-        return "instructions: not counted (no Valgrind where this ran, or the counted play failed: its log says why)".to_owned();
+        .map(|window| &window["cost"]["counted"])
+        .filter(|counted| counted.is_object())
+        .collect()
+}
+
+/// One line on the instruction rows: the slice they count, and whether a count repeats (a push to
+/// `dev` counts twice, so the merge base says it).
+pub(super) fn counted_note(
+    base: Option<&serde_json::Value>,
+    branch: Option<&serde_json::Value>,
+) -> String {
+    let Some(branch) = branch else {
+        return "instructions: not counted (this branch left no report)".to_owned();
     };
-    let slice = first["slice_ticks"].as_u64().unwrap_or(0);
-    let over = first["over_ticks"].as_u64().unwrap_or(slice);
-    format!(
-        "instructions: Callgrind counts {slice} ticks spread over the first {over} of each window at one worker"
-    )
+    if counted(branch).is_empty() {
+        return "instructions: not counted (no Valgrind where this ran, or the counted play \
+                failed: its log says why)"
+            .to_owned();
+    }
+    let first = |key: &str| {
+        let counted = counted(branch);
+        counted.first().and_then(|counted| counted[key].as_u64())
+    };
+    let slice = first("slice_ticks").unwrap_or(0);
+    let over = first("over_ticks").unwrap_or(slice);
+    let mut line = format!(
+        "instructions: Callgrind counts {slice} ticks spread over the first {over} of each window at \
+         one worker, the ticks alone; they are the cost rows that compare"
+    );
+    let twice: Vec<(u64, u64)> = [Some(branch), base]
+        .into_iter()
+        .flatten()
+        .flat_map(counted)
+        .filter_map(|counted| {
+            Some((
+                counted["instructions"].as_u64()?,
+                counted["again"].as_u64()?,
+            ))
+        })
+        .collect();
+    if !twice.is_empty() {
+        let same = twice.iter().filter(|(a, b)| a == b).count();
+        let worst = twice
+            .iter()
+            .map(|&(a, b)| a.abs_diff(b) as f64 / a.max(1) as f64 * 100.0)
+            .fold(0.0, f64::max);
+        line.push_str(&format!(
+            "; counted twice, {same} of {} windows gave the same count (largest difference {worst:.3}%)",
+            twice.len()
+        ));
+    }
+    line
 }

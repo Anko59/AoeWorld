@@ -55,11 +55,9 @@ pub(crate) struct Outcome {
     pub base: Option<String>,
     /// One line: why nothing ran, or what the numbers say (at most 140 characters).
     pub summary: String,
-    /// Only the job summary needs Markdown. Artifact readers use the numbers.
-    #[serde(skip)]
+    /// The job summary and every merged PR in the batch share this complete table.
     pub section: String,
     pub daily: Option<serde_json::Value>,
-    pub tick_cost: Option<String>,
     /// A crash or worker disagreement fails the job.
     pub fault: Option<String>,
     pub regressions: Vec<Regression>,
@@ -217,9 +215,32 @@ fn unix_now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-fn cached(side: &str, entry: cache::Entry, notes: &mut Vec<String>) -> Value {
+fn timing(side: &str, report: &Value, key: &str, notes: &mut Vec<String>) {
+    if let (Some(build), Some(play)) = (
+        report["build_seconds"].as_f64(),
+        report["play_seconds"].as_f64(),
+    ) {
+        notes.push(format!(
+            "{side}: built in {build:.1} s, played in {play:.1} s, entry {}",
+            short(key)
+        ));
+    }
+}
+
+fn cached(
+    side: &str,
+    entry: cache::Entry,
+    notes: &mut Vec<String>,
+    started: std::time::Instant,
+) -> Value {
+    let age = unix_now().saturating_sub(entry.stored_at);
+    let elapsed = started.elapsed().as_secs_f64();
+    let played = entry.report["play_seconds"]
+        .as_f64()
+        .map(|s| format!(", originally played in {s:.1} s"))
+        .unwrap_or_default();
     notes.push(format!(
-        "{side}: cache hit (entry {}, made from {})",
+        "{side}: cache hit (entry {}, made from {}), {age} s old, found in {elapsed:.2} s{played}",
         short(&entry.key),
         short(&entry.revision)
     ));
@@ -244,12 +265,13 @@ fn branch_side(
     runner: &dyn Runner,
     notes: &mut Vec<String>,
 ) -> Result<BranchPlayed, BoxError> {
+    let started = std::time::Instant::now();
     let results = home::results(&run.home);
     if !run.dirty
         && let Some(entry) = cache::load(&results, &run.branch_key)
     {
         return Ok(BranchPlayed {
-            report: Some(cached("this branch", entry, notes)),
+            report: Some(cached("this branch", entry, notes, started)),
             crash: None,
         });
     }
@@ -267,6 +289,7 @@ fn branch_side(
                 .to_owned(),
         );
     } else if let Some(report) = played.report.as_ref().filter(|_| holds) {
+        timing("this branch", report, &run.branch_key, notes);
         store(run, &run.branch_key, &run.head, report);
     }
     Ok(played)
@@ -301,7 +324,7 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         }
         (None, ..) => None,
     };
-    notes.push(rows::counted_note(branch.as_ref()));
+    notes.push(rows::counted_note(base.as_ref(), branch.as_ref()));
     let judge =
         |base: Option<&Value>, played: Option<&Value>, seeds: &str, spread: &spread::Spread| {
             let diffs = played.map_or_else(Vec::new, |played| compare::compare(base, played));
@@ -344,7 +367,6 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         base: run.base.clone(),
         summary: verdicts.summary.clone(),
         section: render::section(&page),
-        tick_cost: diffs.iter().find_map(render::tick_cost),
         fault: fault(&verdicts, crash.as_deref()),
         daily: branch.as_ref().and_then(daily_counts),
         regressions: verdicts.regressions,

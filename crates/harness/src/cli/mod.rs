@@ -176,6 +176,8 @@ enum Command {
     ScaleMatch(perf_scale::scale_match::Options),
     /// Replay recorded owner-save commands without AIs, measuring instructions and thread CPU time.
     SaveReplay(perf_scale::save_replay::Options),
+    /// The save replay at the merge base and the head, one table posted on the issue (`make measure ISSUE=N`).
+    Measure,
     #[cfg(any(test, feature = "save-upgrade"))]
     /// Convert a save from snapshot 77 to 78 offline.
     SaveUpgrade(crate::save_upgrade::Options),
@@ -199,6 +201,8 @@ enum Command {
     GameScoreJoin(game_score::pr::ci::join::Options),
     /// Post the merged PR reports in the trusted bumps workflow.
     PerfComment(game_score::pr::ci::join::Options),
+    /// Read client artifacts and job times in the dev validation job.
+    PerfCommentData,
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
     #[command(name = "perf-soak-10")]

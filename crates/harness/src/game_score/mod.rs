@@ -100,6 +100,9 @@ pub struct Options {
     /// of each scenario under Callgrind at one worker (`valgrind` must be installed); 0: none.
     #[arg(long, default_value_t = 0)]
     count_slice: u64,
+    /// Compare the instruction count with a second play of the same slices on dev.
+    #[arg(long)]
+    count_twice: bool,
     /// Internal: write the world at each counted window's first tick beside the child's report.
     #[arg(long, hide = true)]
     snapshot_out: bool,
@@ -340,7 +343,12 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
     }
     // A failed count costs the instruction rows, never the numbers already played.
     if options.count_slice > 0
-        && let Err(error) = counted::count(&mut played, options.count_slice, &directory)
+        && let Err(error) = counted::count(
+            &mut played,
+            options.count_slice,
+            options.count_twice,
+            &directory,
+        )
     {
         eprintln!("game score: instructions not counted: {error}");
     }

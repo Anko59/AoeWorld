@@ -99,6 +99,7 @@ fn exposed() -> Vec<String> {
         .insert("returning.rs:85:64".to_owned(), 0);
     let counted = crate::game_score::counted::Counted {
         per_tick_main: Some(0),
+        again: Some(0),
         phases: Some(
             crate::game_score::profile::PHASES
                 .iter()

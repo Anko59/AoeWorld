@@ -367,9 +367,12 @@ The batched dev run publishes the optimized WASM size, browser counters and
 protocol pressure measurements in `performance-report`. [The site](site.md)
 reads them by commit. The [game score](scale/game-score.md#in-ci) compares
 each batch against the last successful push and reports drops outside the
-measured spread. Dev status updates one performance comment on each
-merged PR in the batch. It names the comparison range, instructions per
-tick and per unit, and the key rows that got worse. Browser work on a hosted runner does not qualify hardware.
+measured spread. The trusted bumps job posts the results on every
+merged PR in the batch. Each comment names all the PRs measured together,
+gives the verdict and every row for each stage, and compares client download
+size and browser work against earlier dev runs. It includes timing outliers
+and CI job durations available when the game-score job collects the report.
+The browser runs in software and cannot establish a hardware frame rate.
 
 `AOE_MAP_SAMPLES=15 make map-perf` benchmarks a fixed synthetic chunk in release
 mode; adding `AOE_MAP_PACKAGE=/path/to/hash.json` selects its prepared center

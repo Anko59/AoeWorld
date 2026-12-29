@@ -137,6 +137,7 @@ pub(super) fn run(
         Command::PerfScale(options) => perf_scale::run(options)?,
         Command::ScaleMatch(options) => perf_scale::scale_match::run(options)?,
         Command::SaveReplay(options) => perf_scale::save_replay::run(options)?,
+        Command::Measure => perf_scale::measure::run()?,
         #[cfg(any(test, feature = "save-upgrade"))]
         Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
@@ -150,6 +151,7 @@ pub(super) fn run(
             entry: None,
         } => ai_games::play_seat(config.as_deref())?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
+        Command::PerfCommentData => crate::perf_comment::prepare()?,
         Command::PerfComment(options) => crate::perf_comment::publish(Path::new("."), options)?,
         Command::GameScoreJoin(options) => game_score::pr::ci::join::run(options)?,
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,

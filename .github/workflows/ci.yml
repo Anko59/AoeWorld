@@ -202,12 +202,13 @@ jobs:
       { timeout-minutes: "${{ matrix.minutes }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.stage }}' } },
       { if: "!cancelled() && matrix.then != ''", timeout-minutes: "${{ matrix.minutes }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } }]
   game-score:
-    needs: [filter, warm, game-stage]
+    needs: [filter, warm, game-stage, target-performance]
     if: ${{ !cancelled() && needs.filter.outputs.post == 'true' }}
     runs-on: ubuntu-24.04
     permissions: { contents: read, actions: read }
     steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } },
-      { if: "github.event_name == 'push' && github.ref == 'refs/heads/dev'", uses: 'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: "reports/game-stages/game-stage-*/outcome.json", key: 'dev-scores-${{ github.run_id }}-${{ github.run_attempt }}' } }, { run: make benchmark-pool-check }, { run: make game-score-join }]
+      { run: make benchmark-pool-check }, { run: make game-score-join }, { if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev'", continue-on-error: true, timeout-minutes: 5, run: make perf-comment-data, env: { GH_TOKEN: "${{ github.token }}", AOE_JOB_STATUS: "${{ job.status }}" } },
+      { if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev'", continue-on-error: true, uses: 'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: "reports/game-stages", key: 'dev-scores-${{ github.run_id }}-${{ github.run_attempt }}' } }]
   fuzz-smoke:
     needs: [filter, warm]
     if: ${{ needs.filter.outputs.post == 'true' }}

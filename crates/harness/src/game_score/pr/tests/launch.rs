@@ -93,6 +93,7 @@ fn a_game_score_child_never_sees_the_token_that_reads_github() {
 #[test]
 fn the_fault_text_says_each_error_once_and_never_more_than_a_comment_line() {
     let finished = Finished {
+        seconds: 1.0,
         success: false,
         tail: vec![
             "game score: late, 100 seats".to_owned(),
@@ -106,11 +107,13 @@ fn the_fault_text_says_each_error_once_and_never_more_than_a_comment_line() {
         "error: headless match: invalid stored map package | error: game-score: the child at 1 workers failed"
     );
     let quiet = Finished {
+        seconds: 1.0,
         success: false,
         tail: vec!["killed after 1200 s".to_owned()],
     };
     assert_eq!(quiet.fault_text(), "killed after 1200 s");
     let long = Finished {
+        seconds: 1.0,
         success: false,
         tail: vec![format!("error: {}", "x".repeat(2_000))],
     };

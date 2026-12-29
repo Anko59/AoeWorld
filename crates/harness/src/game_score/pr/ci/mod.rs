@@ -1,5 +1,6 @@
 //! Play a saved nightly stage and check its workers. The last green
-//! dev push supplies the base. Dev status consumes the stage outcome.
+//! dev push supplies the base. The stage outcome also feeds the PR comment.
+pub(crate) mod cost_range;
 pub(crate) mod join;
 mod reference;
 pub(super) mod seeds;
@@ -228,6 +229,8 @@ pub fn run(options: Options) -> Result<(), BoxError> {
                 &reason
             };
             Outcome {
+                head: git(&root, &["rev-parse", "HEAD"])?,
+                base,
                 ran: false,
                 summary: format!("informational: not played ({why})")
                     .chars()
@@ -240,17 +243,25 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         Plan::Run(mut run) => {
             run.run_link = link.clone();
             let results = home::results(&run.home);
-            let have = |key: &str| cache::load(&results, key).is_some();
-            let look = |key: &str| {
-                repository
+            let mut lookup = |side: &str, key: &str| {
+                if cache::load(&results, key).is_some() {
+                    return true;
+                }
+                let started = std::time::Instant::now();
+                let found = repository
                     .as_deref()
-                    .is_some_and(|repository| find(&root, repository, (key, None), &results))
+                    .is_some_and(|repository| find(&root, repository, (key, None), &results));
+                if found {
+                    run.notes.push(format!(
+                        "{side}: downloaded the reference in {:.2} s",
+                        started.elapsed().as_secs_f64()
+                    ));
+                }
+                found
             };
-            let known = have(&run.branch_key) || look(&run.branch_key);
-            if let Some(base_key) = run.base_key.as_deref()
-                && !have(base_key)
-            {
-                look(base_key);
+            let known = lookup("this branch", &run.branch_key);
+            if let Some(base_key) = run.base_key.as_deref() {
+                lookup("merge base", base_key);
             }
             // A stage is judged with the spread the night measured on its very list, if any.
             let stage = &run.stage;

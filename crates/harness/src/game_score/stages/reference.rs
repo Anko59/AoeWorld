@@ -179,6 +179,7 @@ fn play(pin: &Pin, row: &Row) -> Result<Value, BoxError> {
         stage_directory: work.join("stages"),
         child: None,
         count_slice: 20,
+        count_twice: false,
         snapshot_out: false,
         snapshot_in: None,
         unwatched: row.unwatched,

@@ -130,10 +130,13 @@ run also [profiles phases and functions](phases.md).
 
 `make game-score-join` requires all three outcomes and checks for
 crashes and different games at two worker counts.
-The game-score job saves only the stage outcomes under its dev run ID and attempt.
-The trusted bumps workflow already has pull request write access. It reads those
-outcomes and reports tick costs and key regressions in one comment per
-merged pull request. The comparison covers the entire batch.
+On a dev push the read-only game-score job collects the stage tables,
+client measurements and job durations under its run ID and attempt.
+The trusted bumps workflow already has pull request write access. It
+reads this report and updates one bot comment per merged pull request,
+with the same full tables on each. It takes the PR numbers from the
+squash commits in the comparison range. A reporting failure cannot block
+a merge or change the benchmark verdict.
 
 A stage's seed is the order its units are
 laid in (#1109 step 11): until 2026-12-03 a stage game used no randomness and every seed played

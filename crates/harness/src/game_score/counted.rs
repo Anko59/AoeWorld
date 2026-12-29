@@ -44,6 +44,9 @@ pub(super) struct Counted {
     pub per_tick_main: Option<u64>,
     /// Per tick and per unit alive when the slice began: "the game does more" divided out.
     pub per_tick_per_unit: Option<u64>,
+    /// The same slice counted in a second, separate play, when the run asked for one: the proof
+    /// that a count repeats.
+    pub again: Option<u64>,
     /// Instructions per tick by phase, every thread (`profile`), when the build had line tables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phases: Option<BTreeMap<String, u64>>,
@@ -286,16 +289,27 @@ pub(super) fn run(
     Ok(counts)
 }
 
-/// Counts every scenario of `played` and keeps the counts in the windows of
+/// Counts every scenario of `played` (twice when `twice`) and keeps the counts in the windows of
 /// its first run, which the report reads.
 pub(super) fn count(
     played: &mut [super::report::Played],
     slice: u64,
+    twice: bool,
     directory: &Path,
 ) -> Result<(), BoxError> {
     for one in played.iter_mut() {
         let prefix = format!("{}-", one.scenario.id);
         let counts = run(&one.plan, slice, directory, &prefix)?;
+        let again = if twice {
+            Some(run(
+                &one.plan,
+                slice,
+                directory,
+                &format!("{prefix}again-"),
+            )?)
+        } else {
+            None
+        };
         for entry in fs::read_dir(directory)? {
             let path = entry?.path();
             if path
@@ -329,6 +343,9 @@ pub(super) fn count(
                 per_tick_per_unit: per_tick.checked_div(counted.units),
                 phases,
                 functions,
+                again: again
+                    .as_ref()
+                    .and_then(|again| again.get(&window.from_tick).map(|counted| counted.all)),
             });
         }
     }

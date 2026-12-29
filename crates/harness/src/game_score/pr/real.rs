@@ -67,13 +67,19 @@ fn map_flags(run: &Run) -> Vec<String> {
 fn flags(run: &Run, out: &Path, workers: &str) -> Vec<String> {
     let mut flags = map_flags(run);
     flags.extend(["--count-slice".to_owned(), COUNT_SLICE.to_string()]);
+    if std::env::var("GITHUB_EVENT_NAME").as_deref() == Ok("push") {
+        flags.push("--count-twice".into());
+    }
     flags.extend(["--workers".to_owned(), workers.to_owned()]);
     flags.extend(["--out".to_owned(), out.display().to_string()]);
     flags
 }
 
-fn read(path: &Path) -> Option<Value> {
-    serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+fn read(path: &Path, build: f64, play: f64) -> Option<Value> {
+    let mut report: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    report["build_seconds"] = build.into();
+    report["play_seconds"] = play.into();
+    Some(report)
 }
 
 /// A directory the run writes its reports and order logs into, emptied first so an old file is
@@ -103,7 +109,7 @@ fn play_side(
         let flags = seed_flags(run, *seed, &out);
         let command = launch::game_score(&binary, root, target, &flags);
         let played = launch::run(command, launch::deadline(&flags))?;
-        read(&out).ok_or_else(|| {
+        read(&out, built.seconds, played.seconds).ok_or_else(|| {
             format!(
                 "the {side} at seed {seed} did not finish: {}",
                 played.fault_text()
@@ -145,7 +151,7 @@ impl Runner for Real {
         let deadline = launch::deadline(&flags);
         let command = launch::game_score(&binary, &run.root, &target, &flags);
         let played = launch::run(command, deadline)?;
-        let report = read(&out);
+        let report = read(&out, built.seconds, played.seconds);
         // A run that differs between worker counts still writes its report and says so in it.
         let crash = report.is_none().then(|| {
             format!(
@@ -177,8 +183,8 @@ impl Runner for Real {
         let flags = flags(run, &out, "1");
         let command = launch::game_score(&binary, checkout, &target, &flags);
         let finished = launch::run(command, launch::deadline(&flags))?;
-        let report =
-            read(&out).ok_or_else(|| format!("playing it failed: {}", finished.tail_text()))?;
+        let report = read(&out, built.seconds, finished.seconds)
+            .ok_or_else(|| format!("playing it failed: {}", finished.tail_text()))?;
         Ok(report)
     }
 

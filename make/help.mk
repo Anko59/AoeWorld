@@ -95,6 +95,7 @@ help:
 	@echo '  make scale-match     Real server at scale: 1 human + 99 AIs (Rust by default) on a France-sized map (docs/scale/match.md)'
 	@echo '  make scale-match-smoke  The same path with 4 players for one minute'
 	@echo '  make save-replay     Repeat local recorded save commands, thread instruction phases and hashes (AOE_SAVE_REPLAY_ARGS)'
+	@echo '  make measure ISSUE=N  Save replay at the merge base and the head; before/after table posted on issue N (AOE_MEASURE_INPUTS)'
 	@echo '  make save-upgrade    Convert a saved game from snapshot 82 to 83 (SAVE_UPGRADE_ARGS)'
 	@echo '  make save-replay-counter-check  Check Docker access to the thread instruction PMU'
 	@echo '  make check-fixtures  Load documented local packages/saves; missing inputs are skipped'

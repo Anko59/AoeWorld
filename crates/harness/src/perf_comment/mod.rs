@@ -1,18 +1,27 @@
 //! One comment per merged pull request from the trusted dev push.
 //! The trusted bumps job already has permission to write on pull requests.
 pub(crate) mod browser;
+mod collect;
+mod render;
 pub(crate) mod reports;
 #[cfg(test)]
 mod tests;
 
 use crate::{
-    game_score::pr::{Outcome, ci::join},
+    game_score::{
+        pr::ci::{cost_range, join},
+        stages::Stages,
+    },
     ship::{gh, git::git},
 };
 use serde::Deserialize;
 use std::{fs, path::Path};
 
-const MARKER: &str = "<!-- aoe-perf-comment -->";
+use render::MARKER;
+pub(crate) const GAME_BEGIN: &str = "<!-- aoe-game-score -->";
+pub(crate) const GAME_END: &str = "<!-- /aoe-game-score -->";
+pub(crate) use collect::prepare;
+use collect::{Job, format_duration};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Whole seconds between two RFC 3339 timestamps (`…Z`).
@@ -78,6 +87,9 @@ fn upsert(root: &Path, repo: &str, pr: u64, body: &str) -> Result<()> {
         Some(id) => ("PATCH", format!("repos/{repo}/issues/comments/{id}")),
         None => ("POST", path),
     };
+    // Keep the full tables out of argv even when most of the rows changed.
+    let file = tempfile::NamedTempFile::new()?;
+    fs::write(file.path(), body)?;
     gh(
         root,
         &[
@@ -85,8 +97,8 @@ fn upsert(root: &Path, repo: &str, pr: u64, body: &str) -> Result<()> {
             "--method",
             method,
             &endpoint,
-            "-f",
-            &format!("body={body}"),
+            "-F",
+            &format!("body=@{}", file.path().display()),
         ],
     )?;
     Ok(())
@@ -103,40 +115,103 @@ fn merged(subject: &str) -> Option<u64> {
         .ok()
 }
 
-fn body(
-    repo: &str,
-    id: u64,
-    base: &str,
-    head: &str,
-    stages: &[(String, Option<Outcome>)],
-) -> String {
-    let mut text = format!(
-        "{MARKER}\n## Game performance\n\n[Dev batch](https://github.com/{repo}/compare/{base}...{head}) · [stage reports](https://github.com/{repo}/actions/runs/{id})\n\nChanges include **all merges** in this batch. Positive instruction changes mean more work per tick.\n"
-    );
-    for (stage, result) in stages {
-        let Some(result) = result else {
-            text.push_str(&format!(
-                "\n- **{stage}** · Stage left no outcome, see the run."
-            ));
-            continue;
-        };
-        let cost = result
-            .tick_cost
-            .as_deref()
-            .unwrap_or("No comparable tick count.");
-        text.push_str(&format!("\n- **{stage}** · {cost}"));
-        let drops = result.drops();
-        if !drops.is_empty() {
-            text.push_str(&format!(" Worse beyond spread — {drops}."));
-        }
-        if result.fault.is_some() {
-            text.push_str(" Stage failed, see the run.");
+/// Keep the authors' notes beside the measurements, without requiring a
+/// particular syntax or allowing Markdown from a PR to act as the bot.
+fn notes(description: &str) -> String {
+    description
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("game-score:"))
+        .map(|line| {
+            line.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn annotations(root: &Path, repo: &str, prs: &[u64]) -> String {
+    let mut text = String::new();
+    for pr in prs {
+        match gh(
+            root,
+            &[
+                "api",
+                &format!("repos/{repo}/pulls/{pr}"),
+                "--jq",
+                ".body // empty",
+            ],
+        ) {
+            Ok(body) => {
+                let lines = notes(&body);
+                if !lines.is_empty() {
+                    text.push_str(&format!("\n#{pr}\n<pre>{lines}</pre>\n"));
+                }
+            }
+            Err(error) => eprintln!("Cannot read notes for #{pr}: {error}"),
         }
     }
     text
 }
 
+fn parts(stages: &Stages, outcomes: &join::Outcomes) -> Vec<(String, String)> {
+    stages
+        .stages
+        .iter()
+        .zip(outcomes)
+        .map(|(stage, (name, result))| {
+            let heading = format!("#### The {name} stage (game tick {})", stage.tick);
+            let section = match result {
+                Some(outcome) => outcome
+                    .section
+                    .trim_start_matches("### Real-map games")
+                    .trim(),
+                None => "Stage left no outcome. The job failed or was cancelled.",
+            };
+            (name.clone(), format!("{heading}\n\n{section}"))
+        })
+        .collect()
+}
+
+struct Batch<'a> {
+    repo: &'a str,
+    id: u64,
+    base: &'a str,
+    head: &'a str,
+    prs: &'a [u64],
+}
+
+fn body(batch: Batch<'_>, parts: &[(&str, &str)], range: &str, client: &str) -> String {
+    let Batch {
+        repo,
+        id,
+        base,
+        head,
+        prs,
+    } = batch;
+    let numbers = prs
+        .iter()
+        .map(|pr| format!("#{pr}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut text = format!(
+        "{}<!-- aoe-dev-batch {head} -->\n[Dev batch](https://github.com/{repo}/compare/{base}...{head}) · [run {id}](https://github.com/{repo}/actions/runs/{id})\n\nMeasured together · {numbers}\n\nThe numbers cover all merges in this batch. Each stage compares the same saved position on dev before and after the batch.\n\n{GAME_BEGIN}\n### Real-map games\n\n{range}\n",
+        render::HEADER
+    );
+    for (_, section) in parts {
+        text.push('\n');
+        text.push_str(section);
+        text.push('\n');
+    }
+    text.push_str(&format!("{GAME_END}\n\n{client}"));
+    text
+}
+
 pub(crate) fn publish(root: &Path, options: join::Options) -> Result<()> {
+    let client = fs::read_to_string(options.directory.join("client.md")).unwrap_or_else(|_| {
+        "Client measurements and job durations unavailable. See the run.".to_owned()
+    });
     let stages = join::read(options)?;
     let outcomes = || stages.iter().filter_map(|(_, o)| o.as_ref());
     let base = outcomes()
@@ -168,9 +243,31 @@ pub(crate) fn publish(root: &Path, options: join::Options) -> Result<()> {
             &format!("{base}..{head}"),
         ],
     )?;
-    let text = body(&repo, id, base, head, &stages);
+    let prs: Vec<_> = subjects.lines().filter_map(merged).collect();
+    if prs.is_empty() {
+        return Ok(());
+    }
+    let sections = parts(&Stages::read(root)?, &stages);
+    let views: Vec<_> = sections
+        .iter()
+        .map(|(name, section)| (name.as_str(), section.as_str()))
+        .collect();
+    let range = cost_range::of_batch(root, &repo, &prs, &views);
+    let mut text = body(
+        Batch {
+            repo: &repo,
+            id,
+            base,
+            head,
+            prs: &prs,
+        },
+        &views,
+        &range,
+        &client,
+    );
+    text.push_str(&annotations(root, &repo, &prs));
     let mut failed = Vec::new();
-    for pr in subjects.lines().filter_map(merged) {
+    for pr in prs {
         if let Err(error) = upsert(root, &repo, pr, &text) {
             failed.push(format!("performance comment on #{pr}: {error}"));
         }

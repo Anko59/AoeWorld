@@ -70,7 +70,7 @@ fn title(page: &Page<'_>) -> String {
     }
     match page.base {
         Some(base) => format!(
-            "merge base {} against this branch {} on map {map}",
+            "dev before {} against dev after {} on map {map}",
             short(base),
             short(page.head)
         ),
@@ -125,8 +125,8 @@ fn beyond_table(verdicts: &Verdicts) -> Table {
         header: vec![
             "scenario/window",
             "number",
-            "merge base",
-            "this branch",
+            "dev before",
+            "dev after",
             "change",
             "",
         ],
@@ -197,7 +197,12 @@ pub(super) fn section(page: &Page<'_>) -> String {
     for line in &page.verdicts.lines {
         out.push_str(&format!("- {line}\n"));
     }
-    for note in page.notes {
+    let timing = |note: &&String| {
+        note.contains(": built in ")
+            || note.contains(": cache hit (")
+            || note.contains(": downloaded the reference in ")
+    };
+    for note in page.notes.iter().filter(|note| !timing(note)) {
         out.push_str(&format!("- note: {note}\n"));
     }
     let beyond = beyond_table(page.verdicts);
@@ -206,7 +211,7 @@ pub(super) fn section(page: &Page<'_>) -> String {
         out.push_str(&beyond.markdown());
     }
     out.push_str(&format!(
-        "\n**Every row** (merge base → branch, **bold** beyond the usual spread)\n{}",
+        "\n**Every row** (dev before → after, one value when equal, **bold** beyond the usual spread)\n{}",
         full_table(page)
     ));
     out.push_str(&format!(
@@ -214,7 +219,13 @@ pub(super) fn section(page: &Page<'_>) -> String {
          in the file.\n",
         rows::RECIPE
     ));
-    out.push('\n');
+    let mut times = page.notes.iter().filter(timing).peekable();
+    if times.peek().is_some() {
+        out.push_str("\n**How long it took**\n\n");
+    }
+    for note in times {
+        out.push_str(&format!("- {note}\n"));
+    }
     out
 }
 

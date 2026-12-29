@@ -330,3 +330,28 @@ fn a_stored_map_of_another_package_schema_is_unavailable_not_a_crash() {
     assert_eq!(stale_schema(&package), None);
     assert_eq!(stale_schema(&dir.path().join("missing.json")), None);
 }
+
+#[test]
+fn the_stage_artifact_keeps_every_row_and_the_time_to_play_even_after_a_cache_hit() {
+    let home = tempfile::tempdir().expect("home");
+    let run = run_for(home.path());
+    let mut branch = standard();
+    branch["build_seconds"] = json!(17);
+    branch["play_seconds"] = json!(208);
+    let runner = Scripted::new(branch, standard());
+    let first = execute(&run, &runner, &spread(1.0)).unwrap();
+    let data = serde_json::to_string(&first).unwrap();
+    let artifact: Outcome = serde_json::from_str(&data).unwrap();
+    assert_eq!(artifact.section, first.section);
+    for line in [
+        "**Verdict**",
+        "**Every row**",
+        "**How long it took**",
+        "built in 17.0 s, played in 208.0 s",
+    ] {
+        assert!(artifact.section.contains(line), "missing {line}");
+    }
+    let cached = execute(&run, &runner, &spread(1.0)).unwrap();
+    assert!(cached.section.contains("originally played in 208.0 s"));
+    assert_eq!(runner.branch_calls.get(), 1);
+}

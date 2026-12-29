@@ -79,10 +79,8 @@ pub(super) fn rows(
                 add("Pressure max response backlog", p.max_response_backlog);
                 add("Pressure missed offer deadlines", p.missed_offer_deadlines);
             }
-            if let Some(measured) = report.browser {
-                for (label, value) in browser::lines(&measured)? {
-                    add(&label, Some(value));
-                }
+            for line in browser::lines(&[], report.browser.as_ref()) {
+                add(&line.label, line.pr);
             }
         }
     }

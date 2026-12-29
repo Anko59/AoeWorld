@@ -63,6 +63,7 @@ pub(super) fn side(
     key: &str,
     notes: &mut Vec<String>,
 ) -> Option<Value> {
+    let started = std::time::Instant::now();
     let results = home::results(&run.home);
     let entry = cache::load(&results, key).or_else(|| {
         if runner.look_again(run, base, key) {
@@ -72,10 +73,11 @@ pub(super) fn side(
         }
     });
     if let Some(entry) = entry {
-        return Some(cached("merge base", entry, notes));
+        return Some(cached("merge base", entry, notes, started));
     }
     match runner.play_base(run) {
         Ok(report) => {
+            super::timing("merge base", &report, key, notes);
             store(run, key, base, &report);
             notes.push(format!("merge base: cache miss, played {}", short(base)));
             Some(report)

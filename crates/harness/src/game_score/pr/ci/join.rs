@@ -9,7 +9,7 @@ pub struct Options {
     /// The directory with one directory per stage, `game-stage-<stage>` (the stage job's artifact),
     /// each holding that job's `outcome.json`.
     #[arg(long, default_value = "reports/game-stages")]
-    directory: PathBuf,
+    pub(crate) directory: PathBuf,
 }
 
 /// The faults of the stages, one line each: a stage's own fault, or no outcome at all.

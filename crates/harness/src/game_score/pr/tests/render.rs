@@ -56,7 +56,7 @@ fn the_report_names_its_run_and_both_commits() {
     assert!(section.starts_with("### Real-map games\n"));
     assert!(
         section.contains(&format!(
-            "The real-map games of {LINK}: merge base bbbbbbbbbbbb against this branch aaaaaaaaaaaa on map ce1c8d7e."
+            "The real-map games of {LINK}: dev before bbbbbbbbbbbb against dev after aaaaaaaaaaaa on map ce1c8d7e."
         )),
         "{section}"
     );
@@ -159,12 +159,12 @@ fn the_total_of_another_game_is_not_the_cost_of_the_change() {
 
 #[test]
 fn the_instruction_note_says_which_ticks_were_counted() {
-    assert!(rows::counted_note(None).contains("left no report"));
-    assert!(rows::counted_note(Some(&json!({"scenarios": []}))).contains("no Valgrind"));
+    assert!(rows::counted_note(None, None).contains("left no report"));
+    assert!(rows::counted_note(None, Some(&json!({"scenarios": []}))).contains("no Valgrind"));
     let report = json!({"scenarios": [{"windows": [{"cost": {"counted": {
         "slice_ticks": 20, "over_ticks": 210, "instructions": 1000, "per_tick": 50
     }}}]}]});
-    assert!(rows::counted_note(Some(&report)).contains("20 ticks spread over the first 210"));
+    assert!(rows::counted_note(None, Some(&report)).contains("20 ticks spread over the first 210"));
 }
 
 #[test]
