@@ -1,6 +1,5 @@
 //! What a held battle may hold: units, and buildings as targets (sieges).
 use super::CONTACT_TILES;
-use super::walk::Way;
 use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileCoord, TileRect, WorldPosition};

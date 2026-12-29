@@ -428,7 +428,7 @@ impl GameWorld {
             way: Way {
                 out: unit.position,
                 stands: goal.map_or(unit.position, |goal| {
-                    members::towards(unit.position, goal.centre(), own)
+                    walk::towards(unit.position, goal.centre(), own)
                 }),
             },
         };
