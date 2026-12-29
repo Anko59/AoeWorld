@@ -1,5 +1,5 @@
 //! A fresh snapshot has caps before workspace compilation, independent of long ownership.
-mod make_fixture;
+use super::make_fixture;
 use std::process::Command;
 
 #[test]
@@ -87,7 +87,7 @@ fn snapshot_containers_always_have_memory_swap_and_cpu_shares_without_quotas() {
             );
             let text = String::from_utf8(output.stdout).unwrap();
             assert!(
-                text.contains(include_str!("../../../gates/container.args").trim()),
+                text.contains(include_str!("../../../../gates/container.args").trim()),
                 "{target}: {text}"
             );
             assert!(text.contains("resource-runner' --run"), "{target}: {text}");

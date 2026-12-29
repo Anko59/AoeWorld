@@ -24,14 +24,7 @@ fn the_land_refund_task_uses_the_imported_class_and_cost() {
     civ.objects.insert(83, villager);
     civ.passive = vec![(1, 295, 0, -1, 0.15)];
 
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let player = PlayerId(0);
     let config = WorldConfig::new(64, 64, Seed(1)).unwrap();
     let mut world = aoe_simulation::GameWorld::new(config).unwrap();
@@ -77,14 +70,7 @@ fn the_raze_task_uses_the_class_and_price_of_the_defenders_building() {
             ..row(1)
         },
     );
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![attacker, defender],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![attacker, defender]);
     let players = [PlayerId(0), PlayerId(1)];
     let config = WorldConfig::new(100, 100, Seed(1)).unwrap();
     let mut world = aoe_simulation::GameWorld::new(config).unwrap();

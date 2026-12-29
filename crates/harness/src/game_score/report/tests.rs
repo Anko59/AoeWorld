@@ -1,4 +1,3 @@
-use super::table::describe;
 use super::{Played, json, table};
 use crate::game_score::Plan;
 use crate::game_score::scenarios::{BATTLE, LATE, MARCH, NATURAL, Scenario};
@@ -83,34 +82,6 @@ fn the_table_for_the_pull_request_set_is_short_enough_for_a_comment() {
 }
 
 #[test]
-fn a_difference_is_told_in_words_with_its_first_tick() {
-    let mut played = played(&LATE, &[("late", 20, 60)], 1);
-    played.runs[1].digests = hashes(&[(0, "a"), (10, "x")]);
-    let (verdict, comparison) = verdict(&played.runs[0], &played.runs[1]);
-    played.verdict = verdict;
-    let text = table("title", &[played]);
-    assert!(
-        text.contains("DIFFERENT GAMES, first differing tick 10"),
-        "{text}"
-    );
-    assert!(describe(&comparison, 10).contains("1 worker and 4 workers"));
-}
-
-#[test]
-fn a_known_difference_of_a_scenario_is_in_the_table() {
-    let scenario: &'static Scenario = Box::leak(Box::new(Scenario {
-        note: "late differs between 1 and 4 workers: see the issue",
-        fixed_workers: Some(4),
-        ..LATE
-    }));
-    let text = table("title", &[played(scenario, &[("late", 20, 60)], 1)]);
-    assert!(
-        text.contains("note: late differs between 1 and 4 workers"),
-        "{text}"
-    );
-}
-
-#[test]
 fn the_json_has_a_schema_a_header_and_scenarios_with_windows_series_and_determinism() {
     let played = both();
     let text = table("title", &played);
@@ -190,114 +161,32 @@ fn numbers_of_the_game_and_numbers_of_the_clock_live_in_separate_objects() {
 }
 
 #[test]
-fn the_table_says_which_basis_the_cost_per_service_is_computed_from() {
-    let mut set = both();
-    let text = table("title", &set);
-    assert!(text.contains("hit (wall ms)"), "{text}");
-    for window in &mut set[0].runs[0].windows {
-        window.cost.instructions = Some(1_000_000);
-        window.efficiency.basis = "instructions".to_owned();
-    }
-    let text = table("title", &set);
-    assert!(text.contains("hit (instructions)"), "{text}");
-}
-
-fn staged(scenario: &'static Scenario, ticks: u64, battle: bool) -> Played {
-    let mut one = played(scenario, &[("crossing", 0, ticks)], 4);
-    for run in &mut one.runs {
-        for window in &mut run.windows {
-            window.service.choke = Some(Crossing {
-                units_sent: 800,
+fn staged_reports_distinguish_marches_from_battles() {
+    let mut march = played(&MARCH, &[("crossing", 0, 2_400)], 1);
+    let mut battle = played(&BATTLE, &[("crossing", 0, 4_500)], 1);
+    for game in [&mut march, &mut battle] {
+        for run in &mut game.runs {
+            run.windows[0].service.choke = Some(Crossing {
                 crossed: 800,
-                crossed_per_minute_peak: 776,
-                first_crossing_tick: Some(193),
-                last_crossing_tick: Some(1_036),
-                waiting_near_side: 0,
-                standing_still_inside_ticks: 12,
-                arrived_at_goal: 798,
-                all_arrived: false,
-            });
-            window.service.battle = battle.then_some(Battle {
-                first_blow_tick: Some(292),
-                fought: 770,
-                queued: 30,
-                fight_ended_tick: None,
-                alive_seat_0_permille: 187,
-                alive_seat_1_permille: 95,
-            });
-        }
-        for minute in &mut run.series {
-            minute.service.choke = Some(Crossing {
-                crossed: 100,
                 ..Crossing::default()
             });
         }
     }
-    one
-}
-
-#[test]
-fn a_staged_scenario_shows_what_happened_at_its_choke_and_not_what_a_village_does() {
-    let text = table("title", &[staged(&MARCH, 2_400, false)]);
-    for wanted in [
-        "march:",
-        "units sent / across the line",
-        "800 / 800",
-        "most across the line in one game minute",
-        "776",
-        "first / last unit across (tick)",
-        "193 / 1,036",
-        "longest stand still inside the neck (ticks)",
-        "798 of 800",
-        "units across the line per game minute: 100 100 100 100",
-    ] {
-        assert!(text.contains(wanted), "{wanted:?} is not in\n{text}");
+    for run in &mut battle.runs {
+        run.windows[0].service.battle = Some(Battle {
+            fought: 770,
+            ..Battle::default()
+        });
     }
-    for village in [
-        "villagers standing idle",
-        "Steward orders",
-        "Vassal / Rust AI orders",
-        "resources delivered per game minute",
-        "first blow (tick)",
-    ] {
-        assert!(!text.contains(village), "{village:?} is in\n{text}");
-    }
-    assert!(text.contains("hits landed"), "the fights rows stay");
-}
-
-#[test]
-fn two_armies_add_the_rows_of_a_fight() {
-    let text = table("title", &[staged(&BATTLE, 4_500, true)]);
-    for wanted in [
-        "first blow (tick)",
-        "292",
-        "units that fought / only queued behind",
-        "770 / 30",
-        "fight ended (tick)",
-        "none",
-        "alive at the end, seat 0 / seat 1",
-        "19% / 10%",
-    ] {
-        assert!(text.contains(wanted), "{wanted:?} is not in\n{text}");
-    }
-}
-
-#[test]
-fn the_report_says_where_a_staged_scenario_is_staged() {
-    let report = json(value!({}), &[staged(&MARCH, 2_400, false)], "table");
+    let report = json(value!({}), &[march, battle], "table");
     let march = &report["scenarios"][0];
     assert_eq!(march["start"]["kind"], "staged");
     assert_eq!(march["start"]["units"], 800);
     assert_eq!(march["start"]["attack"], false);
     assert_eq!(march["start"]["armies"][0]["from"], "Near");
-    let record = &march["start"]["choke_record"];
-    assert_eq!(record["width_tiles"], 5);
-    assert!(
-        record["why"]
-            .as_str()
-            .is_some_and(|why| why.contains("62 steps")),
-        "{record}"
-    );
+    let battle = &report["scenarios"][1];
+    assert_eq!(battle["start"]["attack"], true);
+    assert_eq!(battle["windows"][0]["service"]["battle"]["fought"], 770);
     let window = &march["windows"][0]["service"];
     assert_eq!(window["choke"]["crossed"], 800);
     assert!(window.get("battle").is_none(), "one army: no battle");

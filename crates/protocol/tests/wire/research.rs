@@ -1,57 +1,26 @@
 //! Current building wire includes prepaid Mill reseeds.
 //! Research wire state: the research orders, the player's age and researched
 //! bitset, and a building's research progress.
-use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect};
+use aoe_core::{Tick, TileCoord, TileRect};
 use aoe_protocol::{
     Age, BuildingKind, ConstructionState, GameplayBuildingState, GameplayError,
-    GameplayPlayerState, GameplayServerMessage, MarketPrices, ProductionKind, ProductionState,
-    Stockpile, Tech, UnitKind, decode_gameplay_server, encode_gameplay_server,
+    GameplayPlayerState, GameplayServerMessage, ProductionKind, ProductionState, Stockpile, Tech,
+    UnitKind, decode_gameplay_server, encode_gameplay_server,
 };
 
 fn player(age: Age, researched: u128) -> GameplayPlayerState {
     GameplayPlayerState {
-        player: PlayerId(0),
         stockpile: Stockpile::default(),
-        population_used: 4,
-        population_cap: 5,
         age,
         researched,
-        recent_deliveries: [0; 4],
-        unit_counts: [0; aoe_protocol::UnitKind::COUNT],
-        held_tiles: 0,
-        held_share_ppm: 0,
-        food_upkeep_per_minute: 0,
-        food_upkeep_shortage: false,
-        wood_upkeep_per_minute: 0,
-        wood_upkeep_shortage: false,
-        field_heroes: Vec::new(),
-        research_discounts: Vec::new(),
-        spies: Default::default(),
-        market_prices: MarketPrices::default(),
+        ..super::player()
     }
 }
 
 fn center(research: Option<ProductionState>) -> GameplayBuildingState {
     GameplayBuildingState {
-        id: EntityId(1),
-        player: PlayerId(0),
-        kind: BuildingKind::TownCenter,
-        footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(9, 9)),
-        construction: ConstructionState::Complete,
-        progress_permille: 1000,
-        hp: 2400,
-        max_hp: 2400,
-        los: 8,
-        food_remaining: None,
         production_queue: research.into_iter().collect(),
-        last_hit: None,
-        flags: Default::default(),
-        rally_point: None,
-        farm_reseeds: 0,
-        upkeep: None,
-        garrison: Vec::new(),
-        bridge_span: None,
-        age: aoe_protocol::Age::Dark,
+        ..super::building()
     }
 }
 

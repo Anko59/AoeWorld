@@ -109,14 +109,7 @@ fn stock_unit_effects_unlock_native_research_and_apply_after_completion() {
             ],
         },
     );
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let rules = &catalog.civs[&1].1;
     let (tech, _) = rules
         .imported_technologies()

@@ -41,14 +41,7 @@ fn compiles_structure_durability_by_class_and_exact_object() {
         },
     );
 
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let profiles = catalog.chosen(&[1]);
     let unique = profiles[0]
         .imported_technologies()
@@ -177,14 +170,7 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
     b.objects.insert(2990, row(80));
     b.objects.insert(base, row(70));
 
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![b, a],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![b, a]);
     let profiles = catalog.chosen(&[1, 2]);
     let kind = UnitKind::from_imported_land(1).unwrap();
     let elite_kind = UnitKind::from_imported_land(2).unwrap();
@@ -217,14 +203,7 @@ fn homeland_seats_use_the_named_civilisations_era() {
     let standard = invented(1, "Northlanders", true);
     let mut chronicles = invented(2, "Riverfolk", true);
     chronicles.era = "antiquity".into();
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![standard, chronicles],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![standard, chronicles]);
     assert!(catalog.validate(Some(&[Some(1), Some(2)]), 2).is_err());
     let second = |seats: SeatCivilisations| {
         let shared = seats.shared_out(&[[1.0, 0.0, 0.0]; 2]);
@@ -243,14 +222,7 @@ fn age_triggered_native_replacements_use_the_age_unlock_without_a_queue() {
     civ.objects.insert(2902, row(82));
     civ.age_passive[1].push((3, 2901, 2902, -1, 0.0));
 
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let profile = &catalog.civs[&1].1;
     let early = UnitKind::from_imported_land(0).unwrap();
     let ram = UnitKind::from_imported_land(1).unwrap();
@@ -286,14 +258,7 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
             required_count: 0,
         },
     );
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let profiles = catalog.chosen(&[1]);
     let profile = &profiles[0];
     let (tech, _) = profile.imported_technologies().next().unwrap();
@@ -359,14 +324,7 @@ fn compiles_stat_research_for_native_object_ids_and_classes() {
         );
     }
 
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let profiles = catalog.chosen(&[1]);
     let effects = |slot| {
         profiles[0]
@@ -434,14 +392,7 @@ fn castle_unique_research_carries_its_supported_native_stat_effect() {
             required_count: 1,
         },
     );
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let rules = &catalog.chosen(&[1])[0];
     let (tech, research) = rules.imported_technologies().next().unwrap();
     assert_eq!(research.native_id, technology);

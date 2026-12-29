@@ -1,22 +1,17 @@
 //! Combat wire state: hit points, attack target, last hit and the attack order.
-use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect, WorldPosition};
+use aoe_core::{EntityId, PlayerId, Tick, WorldPosition};
 use aoe_protocol::{
-    BuildingKind, GameplayBuildingState, GameplayError, GameplayServerMessage, GameplayUnitState,
-    HitState, UnitKind, UnitTask, decode_gameplay_server, encode_gameplay_server,
+    GameplayBuildingState, GameplayError, GameplayServerMessage, GameplayUnitState, HitState,
+    UnitKind, UnitTask, decode_gameplay_server, encode_gameplay_server,
 };
 
 fn unit(hp: u16, task: UnitTask, target: Option<EntityId>) -> GameplayUnitState {
     GameplayUnitState {
-        id: EntityId(7),
         player: PlayerId(1),
         position: WorldPosition::new(2_048, 4_096),
-        moving: false,
-        planning: false,
         facing: 2,
         kind: UnitKind::Militia,
         task,
-        carried: None,
-        gathering: None,
         hp,
         max_hp: 40,
         attack_target: target,
@@ -24,19 +19,7 @@ fn unit(hp: u16, task: UnitTask, target: Option<EntityId>) -> GameplayUnitState 
             attacker: EntityId(3),
             tick: Tick(41),
         }),
-        death_tick: None,
-        hunt_target: None,
-        death_hunt: None,
-        auto_scout: false,
-        can_auto_scout: false,
-        sergeant: false,
-        cargo: 0,
-        native_action: None,
-        home_castle: None,
-        managed_by: None,
-        commanded_by: None,
-        general: None,
-        stance: Default::default(),
+        ..super::villager(7)
     }
 }
 
@@ -65,26 +48,8 @@ fn trebuchet_native_transition_is_bounded_to_a_live_stationary_trebuchet() {
 
 fn center(hp: u16) -> GameplayBuildingState {
     GameplayBuildingState {
-        id: EntityId(1),
-        player: PlayerId(0),
-        kind: BuildingKind::TownCenter,
-        footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(9, 9)),
-        production_queue: vec![],
-        construction: aoe_protocol::ConstructionState::Complete,
-        progress_permille: 1000,
-        los: 8,
-        food_remaining: None,
-
         hp,
-        max_hp: 2400,
-        last_hit: None,
-        flags: Default::default(),
-        rally_point: None,
-        farm_reseeds: 0,
-        upkeep: None,
-        garrison: Vec::new(),
-        bridge_span: None,
-        age: aoe_protocol::Age::Dark,
+        ..super::building()
     }
 }
 

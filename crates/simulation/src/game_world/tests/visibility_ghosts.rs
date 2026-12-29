@@ -28,45 +28,23 @@ fn remembered_then_unwatched() -> (GameWorld, EntityId) {
 }
 
 #[test]
-fn a_ghost_stays_while_fogged_and_vanishes_when_the_empty_site_is_seen() {
-    let (mut w, id) = remembered_then_unwatched();
-    w.remove_building(id);
-    w.advance();
-    assert!(
-        remembers(&w, PlayerId(0), id),
-        "destroyed unseen: last sighting stays"
-    );
-    w.spawn_unit(PlayerId(0), at(64, 64)).unwrap();
-    w.advance();
-    assert!(
-        !remembers(&w, PlayerId(0), id),
-        "the empty site was revisited"
-    );
-}
-
-#[test]
-fn the_owner_forgets_its_destroyed_building_immediately() {
-    let (mut w, id) = remembered_then_unwatched();
-    w.remove_building(id);
-    assert!(!remembers(&w, PlayerId(1), id));
-    w.advance();
-    assert!(!remembers(&w, PlayerId(1), id));
-}
-
-#[test]
-fn a_ghost_survives_a_fog_cycle_until_its_site_is_seen() {
-    let (mut w, id) = remembered_then_unwatched();
-    w.remove_building(id);
-    w.set_fog_disabled(true);
-    w.set_fog_disabled(false);
-    w.advance();
-    assert!(
-        remembers(&w, PlayerId(0), id),
-        "fog toggling is not a sighting"
-    );
-    w.spawn_unit(PlayerId(0), at(65, 65)).unwrap();
-    w.advance();
-    assert!(!remembers(&w, PlayerId(0), id));
+fn a_destroyed_building_is_forgotten_by_its_owner_then_by_witnesses_on_revisiting() {
+    for toggle_fog in [false, true] {
+        let (mut w, id) = remembered_then_unwatched();
+        w.remove_building(id);
+        assert!(!remembers(&w, PlayerId(1), id));
+        if toggle_fog {
+            w.set_fog_disabled(true);
+            w.set_fog_disabled(false);
+        }
+        w.advance();
+        assert!(!remembers(&w, PlayerId(1), id));
+        assert!(remembers(&w, PlayerId(0), id), "last sighting stays");
+        let tile = if toggle_fog { 65 } else { 64 };
+        w.spawn_unit(PlayerId(0), at(tile, tile)).unwrap();
+        w.advance();
+        assert!(!remembers(&w, PlayerId(0), id));
+    }
 }
 
 #[test]

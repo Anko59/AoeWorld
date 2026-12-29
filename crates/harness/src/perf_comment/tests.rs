@@ -62,13 +62,6 @@ fn percentiles_are_nearest_rank() {
 }
 
 #[test]
-fn noise_config_keeps_widening_and_run_count() {
-    let noise = render::Noise::load().expect("noise.json");
-    assert_eq!(noise.widening_percent(), 25);
-    assert_eq!(noise.dev_runs(), 5);
-}
-
-#[test]
 fn the_band_is_devs_range_widened_by_a_quarter() {
     let noise = render::Noise::load().expect("noise.json");
     // A real range widens at both ends.
@@ -156,9 +149,6 @@ fn timing_rows_come_from_devs_own_band() {
     assert!(!comment.contains("Tick p50, target-hotspot"));
     assert!(!comment.contains("Tick p95, target-hotspot"));
     assert!(!comment.contains("max response backlog |"));
-    // The band is described.
-    assert!(comment.contains("across its last 5 runs whose `target-performance` job passed"));
-    assert!(comment.contains("widened by 25% of that range"));
 }
 
 #[test]

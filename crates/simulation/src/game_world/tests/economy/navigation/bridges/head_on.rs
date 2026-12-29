@@ -87,15 +87,7 @@ fn tile(x: i32, y: i32) -> WorldPosition {
 #[test]
 fn two_players_meeting_on_a_one_tile_bridge() {
     let (mut world, worker) = setup();
-    let bridge = world
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(34, 20),
-            false,
-        )
-        .unwrap();
+    let bridge = build_crossing(&mut world, worker);
     advance(&mut world, 20 * 100);
     assert!(world.building(bridge).unwrap().is_complete());
     let west = (0..3)

@@ -67,19 +67,14 @@ debug = 0
 [profile.test.package."*"]
 debug = 0
 
-# Full-distance movement/replay regressions exercise millions of terrain
-# queries. Optimize their hot crates while retaining test safety checks.
+# Reduce map and server rebuild time. Simulation stays at level 2 because
+# its level 1 test build exceeded the 4 GiB container limit.
 [profile.test.package.aoe-map]
-opt-level = 2
+opt-level = 1
 debug-assertions = true
 overflow-checks = true
 
 [profile.test.package.aoe-simulation]
-opt-level = 2
-debug-assertions = true
-overflow-checks = true
-
-[profile.test.package.aoe-server]
 opt-level = 2
 debug-assertions = true
 overflow-checks = true

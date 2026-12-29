@@ -2,11 +2,6 @@
 use super::*;
 use super::{center, wide_world};
 use crate::UnitKind;
-use aoe_map::{
-    ENVIRONMENT_PAGE_SAMPLES, ElevationPage, FieldPyramid, PotentialBiomePage, PreparedEnvironment,
-    PyramidLevel, Ratio, WaterPage, ordered_biome_page_root, ordered_page_root,
-    ordered_water_page_root,
-};
 
 const AXIS: u16 = 64;
 /// A sixteenth of the other maps: its lands are worked out in a moment.
@@ -19,82 +14,19 @@ const RING: std::ops::RangeInclusive<usize> = 20..=43;
 /// Flat barren ground with a sealed pocket enclosed by water, and its lands
 /// as the server prepares them for every map.
 fn walled_world() -> GameWorld {
-    let (mut elevations, mut waters, mut biomes) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut e_levels, mut w_levels, mut b_levels) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut axis, mut level) = (AXIS, 0_u8);
-    loop {
-        let side = axis as u8;
-        let count = usize::from(axis) * usize::from(axis);
-        let elevation = ElevationPage {
-            level,
-            x: 0,
-            y: 0,
-            width: side,
-            height: side,
-            geographic_height_centimeters: vec![0; count],
-        };
-        let mut ocean = vec![0; count];
-        if level == 0 {
-            for row in RING {
-                for column in RING {
-                    let edge = [row, column]
-                        .iter()
-                        .any(|&n| n < RING.start() + 2 || n > RING.end() - 2);
-                    if edge {
-                        ocean[row * usize::from(axis) + column] = 100;
-                    }
-                }
+    let axis = usize::from(AXIS);
+    let mut ocean = vec![0; axis * axis];
+    for row in RING {
+        for column in RING {
+            if [row, column]
+                .iter()
+                .any(|&n| n < RING.start() + 2 || n > RING.end() - 2)
+            {
+                ocean[row * axis + column] = 100;
             }
         }
-        let water = WaterPage {
-            level,
-            x: 0,
-            y: 0,
-            width: side,
-            height: side,
-            ocean_coverage_percent: ocean,
-            inland_coverage_percent: vec![0; count],
-        };
-        let biome = PotentialBiomePage {
-            level,
-            x: 0,
-            y: 0,
-            width: side,
-            height: side,
-            potential_biome_class: vec![28; count],
-        };
-        let level_of = |root| PyramidLevel {
-            samples_per_axis: axis,
-            ordered_page_root: root,
-        };
-        e_levels.push(level_of(
-            ordered_page_root(std::slice::from_ref(&elevation)).expect("elevation root"),
-        ));
-        w_levels.push(level_of(
-            ordered_water_page_root(std::slice::from_ref(&water)).expect("water root"),
-        ));
-        b_levels.push(level_of(
-            ordered_biome_page_root(std::slice::from_ref(&biome)).expect("biome root"),
-        ));
-        elevations.push(elevation);
-        waters.push(water);
-        biomes.push(biome);
-        if axis == 1 {
-            break;
-        }
-        axis = axis.div_ceil(2);
-        level += 1;
     }
-    let environment = PreparedEnvironment {
-        samples_per_axis: AXIS,
-        geographic_millimeters_per_sample: 1_000,
-        page_samples: ENVIRONMENT_PAGE_SAMPLES,
-        elevation: FieldPyramid { levels: e_levels },
-        water: Some(FieldPyramid { levels: w_levels }),
-        vegetation: Some(FieldPyramid { levels: b_levels }),
-        historical_land_use: None,
-        hydrology_evidence: None,
-    };
+    let (environment, elevations, waters, biomes) = flat_pages(ocean, 0, vec![BARREN; axis * axis]);
     let generator = MapChunkGenerator::new([0; 32], 0, SMALL)
         .with_prepared_elevation(
             Ratio::new(1, 1).expect("compression"),

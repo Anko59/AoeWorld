@@ -13,11 +13,11 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll, Wake, Waker},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::{
     sync::mpsc::{self},
-    time::timeout,
+    time::{Instant, timeout},
 };
 
 /// The capacity `handle_socket` gives a session's queue.
@@ -238,8 +238,8 @@ async fn a_socket_that_refuses_a_frame_or_a_flush_ends_the_writer_with_a_write_f
     assert!(matches!(outcome, Err(SendFailure::Write)), "{outcome:?}");
 }
 
-/// Takes `SEND_TIMEOUT` of real time: this crate's tokio has no paused clock.
-#[tokio::test]
+/// Advance the socket and its watchdog on the same paused Tokio clock.
+#[tokio::test(start_paused = true)]
 async fn a_stalled_socket_ends_the_writer_at_the_send_timeout_and_an_idle_queue_does_not() {
     let stalled = |trouble: Trouble| async move {
         let (_sender, mut receiver) = queue((1..=3).map(ack));

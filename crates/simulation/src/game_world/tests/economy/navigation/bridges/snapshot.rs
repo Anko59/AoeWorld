@@ -5,15 +5,7 @@ use aoe_core::BridgeSpan;
 #[test]
 fn a_completed_bridge_and_a_unit_on_its_deck_survive_a_save() {
     let (mut world, worker) = setup();
-    let bridge = world
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(34, 20),
-            false,
-        )
-        .unwrap();
+    let bridge = build_crossing(&mut world, worker);
     advance(&mut world, 20 * 100);
     assert!(world.building(bridge).unwrap().is_complete());
     let deck = TileCoord::new(31, 20);

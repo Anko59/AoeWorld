@@ -80,37 +80,22 @@ fn arrive(world: &mut GameWorld, origin: TileCoord, destination: TileCoord) -> V
 }
 
 #[test]
-fn a_near_order_crosses_a_long_forest_wall_at_its_distant_gap() {
-    let mut world = wide_world();
-    forest(
-        &mut world,
-        (0..4_096)
-            .filter(|y| *y != 64)
-            .map(|y| TileCoord::new(512, y)),
-    );
-    let visited = arrive(
-        &mut world,
-        TileCoord::new(510, 400),
-        TileCoord::new(514, 400),
-    );
-    assert!(visited.contains(&TileCoord::new(512, 64)));
-}
-
-#[test]
-fn a_far_order_crosses_a_long_forest_wall_at_its_distant_gap() {
-    let mut world = wide_world();
-    forest(
-        &mut world,
-        (0..4_096)
-            .filter(|y| *y != 64)
-            .map(|y| TileCoord::new(512, y)),
-    );
-    let visited = arrive(
-        &mut world,
-        TileCoord::new(462, 400),
-        TileCoord::new(562, 400),
-    );
-    assert!(visited.contains(&TileCoord::new(512, 64)));
+fn near_and_far_orders_cross_a_long_forest_wall_at_its_distant_gap() {
+    for (from, to) in [(510, 514), (462, 562)] {
+        let mut world = wide_world();
+        forest(
+            &mut world,
+            (0..4_096)
+                .filter(|y| *y != 64)
+                .map(|y| TileCoord::new(512, y)),
+        );
+        let visited = arrive(
+            &mut world,
+            TileCoord::new(from, 400),
+            TileCoord::new(to, 400),
+        );
+        assert!(visited.contains(&TileCoord::new(512, 64)));
+    }
 }
 
 #[test]

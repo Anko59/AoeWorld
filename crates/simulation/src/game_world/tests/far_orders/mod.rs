@@ -1,6 +1,5 @@
 //! Orders hundreds or thousands of tiles away must start on the tick they are
 //! issued and keep moving: planning is never a precondition for the first step.
-#[path = "../far_orders/attack.rs"]
 mod attack;
 use super::*;
 use aoe_map::{
@@ -18,6 +17,38 @@ fn wide_barren_terrain() -> Terrain {
 }
 
 pub(super) fn prepared_terrain(water_samples: Vec<u8>, biome_samples: Vec<u8>) -> Terrain {
+    let overview = water_samples.iter().copied().max().unwrap();
+    let (environment, elevations, waters, biomes) =
+        flat_pages(water_samples, overview, biome_samples);
+    let generator = MapChunkGenerator::new([0; 32], 0, WIDTH)
+        .with_prepared_elevation(
+            Ratio::new(1, 1).expect("compression"),
+            &environment,
+            elevations,
+        )
+        .expect("elevation")
+        .with_prepared_water(&environment, waters)
+        .expect("water")
+        .with_prepared_biomes(&environment, biomes)
+        .expect("biome");
+    Terrain::Map {
+        generator,
+        overlay: ResourceOverlay::default(),
+    }
+}
+
+/// Uniform elevation with a single page per level. Bridges and sealed
+/// pockets put water only at full resolution, long river orders at every level.
+pub(super) fn flat_pages(
+    water_samples: Vec<u8>,
+    overview: u8,
+    biome_samples: Vec<u8>,
+) -> (
+    PreparedEnvironment,
+    Vec<ElevationPage>,
+    Vec<WaterPage>,
+    Vec<PotentialBiomePage>,
+) {
     let axis = water_samples.len().isqrt() as u8;
     assert_eq!(usize::from(axis).pow(2), water_samples.len());
     assert_eq!(water_samples.len(), biome_samples.len());
@@ -44,7 +75,7 @@ pub(super) fn prepared_terrain(water_samples: Vec<u8>, biome_samples: Vec<u8>) -
             ocean_coverage_percent: if level == 0 {
                 water_samples.clone()
             } else {
-                vec![water_samples.iter().copied().max().unwrap(); count]
+                vec![overview; count]
             },
             inland_coverage_percent: vec![0; count],
         });
@@ -101,21 +132,7 @@ pub(super) fn prepared_terrain(water_samples: Vec<u8>, biome_samples: Vec<u8>) -
         historical_land_use: None,
         hydrology_evidence: None,
     };
-    let generator = MapChunkGenerator::new([0; 32], 0, WIDTH)
-        .with_prepared_elevation(
-            Ratio::new(1, 1).expect("compression"),
-            &environment,
-            elevations,
-        )
-        .expect("elevation")
-        .with_prepared_water(&environment, waters)
-        .expect("water")
-        .with_prepared_biomes(&environment, biomes)
-        .expect("biome");
-    Terrain::Map {
-        generator,
-        overlay: ResourceOverlay::default(),
-    }
+    (environment, elevations, waters, biomes)
 }
 
 pub(super) fn wide_world() -> GameWorld {

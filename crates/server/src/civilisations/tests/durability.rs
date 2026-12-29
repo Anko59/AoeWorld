@@ -38,11 +38,7 @@ fn native_starting_hp_scaling_applies_to_the_new_age_base() {
     );
     civ.passive = vec![(5, 70, -1, 0, 1.1)];
     civ.age_passive[0] = vec![(5, 70, -1, 0, 1.0909)];
-    let pack = CivilisationPack {
-        dat_blake3: "a".repeat(64),
-        civilisations: vec![civ],
-    };
-    let catalog = Catalog::from_pack(pack, Default::default()).unwrap();
+    let catalog = catalog_for(vec![civ]);
     let config = WorldConfig::new(100, 100, Seed(1)).unwrap();
     let mut world = aoe_simulation::GameWorld::new(config).unwrap();
     let player = PlayerId(0);

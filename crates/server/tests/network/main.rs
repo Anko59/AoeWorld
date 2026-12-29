@@ -8,6 +8,10 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 mod gameplay;
 mod match_http;
+mod open_map;
+#[path = "../service/mod.rs"]
+mod service;
+mod static_files;
 mod websocket;
 
 type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;

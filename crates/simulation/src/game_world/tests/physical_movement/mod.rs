@@ -1,7 +1,6 @@
 use super::*;
 
 #[cfg(not(target_arch = "wasm32"))]
-#[path = "../physical_movement/parallel.rs"]
 mod parallel;
 use std::collections::VecDeque;
 
@@ -81,12 +80,21 @@ fn physical_corner_replay_has_the_same_canonical_hash() {
 
 #[test]
 fn multi_waypoint_hundred_kilometers_finishes_in_666667_fractional_ticks() {
+    check_waypoints(25_000, 666_667);
+}
+
+#[test]
+fn fractional_speed_carries_across_waypoints() {
+    check_waypoints(10, 267);
+}
+
+fn check_waypoints(legs: u32, ticks: u128) {
     let config = WorldConfig::new(64, 64, Seed(11)).expect("config");
     let (mut world, unit) = GameWorld::with_cavalry(config).expect("world");
     let start = world.unit(unit).expect("unit").position;
     let east = WorldPosition::from_tile_center(TileCoord::new(34, 32)).expect("east");
     let west = WorldPosition::from_tile_center(TileCoord::new(32, 32)).expect("west");
-    let waypoints = (0..25_000)
+    let waypoints = (0..legs)
         .map(|leg| if leg % 2 == 0 { east } else { west })
         .collect::<Vec<_>>();
     assert!(
@@ -95,11 +103,11 @@ fn multi_waypoint_hundred_kilometers_finishes_in_666667_fractional_ticks() {
             .expect("predetermined route")
     );
 
-    let distance_subunits = 25_000_u128 * 2_048;
+    let distance_subunits = u128::from(legs) * 2_048;
     let expected_ticks = (distance_subunits
         * u128::from(world.config().move_speed_subunits_per_tick_denominator))
     .div_ceil(u128::try_from(world.config().move_speed_subunits_per_tick).expect("positive speed"));
-    assert_eq!(expected_ticks, 666_667);
+    assert_eq!(expected_ticks, ticks);
     let denominator = world.config().move_speed_subunits_per_tick_denominator;
     let mut previous_origin = start;
     let mut fractional_boundaries = 0_u64;

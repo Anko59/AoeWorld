@@ -1,5 +1,5 @@
 //! Busy long jobs must stop before image work or harness compilation.
-mod make_fixture;
+use super::make_fixture;
 use std::{fs, io::Write, process::Command};
 
 #[test]

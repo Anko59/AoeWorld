@@ -1,5 +1,16 @@
+#[path = "cli/ai_programs.rs"]
+mod ai_programs;
+#[path = "cli/cache_mounts.rs"]
+mod cache_mounts;
 mod ci;
+#[path = "cli/game_score.rs"]
+mod game_score;
+#[path = "cli/long_admission.rs"]
+mod long_admission;
+mod make_fixture;
 mod repositories;
+#[path = "cli/resource_cap_make.rs"]
+mod resource_cap_make;
 
 use std::{path::PathBuf, process::Command};
 

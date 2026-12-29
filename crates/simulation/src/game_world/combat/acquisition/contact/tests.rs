@@ -90,11 +90,10 @@ fn held_up(ticks: u16, ordered: bool, shut: bool) -> (GameWorld, EntityId, [Enti
 fn a_fighter_held_up_takes_the_enemy_he_can_walk_up_to() {
     let target_of = |ticks, ordered, shut| {
         let (mut w, actor, enemies) = held_up(ticks, ordered, shut);
-        let attacker = w.combat.attackers[&actor];
-        let index = w.lookup[&actor];
-        let turned = w.turn_to_reachable_enemy(index, attacker, &mut Vec::new());
-        assert_eq!(w.unit(actor).unwrap().attack_target, Some(turned.target));
-        enemies.iter().position(|&id| id == turned.target)
+        w.advance_combat(&mut Vec::new());
+        let target = w.combat.attackers[&actor].target;
+        assert_eq!(w.unit(actor).unwrap().attack_target, Some(target));
+        enemies.iter().position(|&id| id == target)
     };
     let step = GameWorld::new(WorldConfig::default())
         .unwrap()
