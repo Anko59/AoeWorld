@@ -2,7 +2,7 @@
 //! producers that could win even at road speed need a route.
 use super::super::training_exits;
 use super::*;
-use crate::game_world::economy::road_cost;
+use crate::game_world::economy::{placement::perimeter, road_cost};
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord};
 use aoe_map::LandBucket;
 use std::collections::BTreeSet;
@@ -60,7 +60,7 @@ impl GameWorld {
 
     /// The same region answer selects an exit when quoting and spawning.
     /// A wall can isolate the side facing the army from the other exits.
-    pub(in crate::game_world::economy::training) fn army_can_walk(
+    pub(in crate::game_world::economy) fn army_can_walk(
         &self,
         player: PlayerId,
         kind: UnitKind,
@@ -71,6 +71,43 @@ impl GameWorld {
             regions.reachable(ground, player.0.into(), from, to)
         })
         .unwrap_or(false)
+    }
+
+    /// A tile of the ground most of a building's exits share, for telling a
+    /// closed pocket behind it from the way out. `None` where all exits join.
+    /// Asks only about the ring round the building, never once per unit of
+    /// the map.
+    pub(in crate::game_world::economy) fn open_ground(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        footprint: aoe_core::TileRect,
+    ) -> Option<TileCoord> {
+        let mut sides: Vec<(TileCoord, usize)> = Vec::new();
+        for tile in perimeter(footprint) {
+            if self.economy.blocked_tiles.contains(&tile)
+                || !self
+                    .unit_tile_passable(kind, tile, &|| false)
+                    .unwrap_or(false)
+            {
+                continue;
+            }
+            let joined = sides
+                .iter_mut()
+                .find(|side| self.army_can_walk(player, kind, side.0, tile));
+            match joined {
+                Some(side) => side.1 += 1,
+                None => sides.push((tile, 1)),
+            }
+        }
+        if sides.len() < 2 {
+            return None;
+        }
+        sides
+            .into_iter()
+            .enumerate()
+            .max_by_key(|&(order, (_, exits))| (exits, std::cmp::Reverse(order)))
+            .map(|(_, (tile, _))| tile)
     }
 
     /// Time the region walk, including diagonal steps and road pace. The

@@ -194,6 +194,7 @@ impl GameWorld {
             }
             let old_cell = cell(a.state.position);
             let nearest = target.and_then(|u| self.unit(u)).filter(|u| u.hp > 0);
+            let mut bitten = None;
             match a.state.kind {
                 AnimalKind::Sheep => {
                     if a.state.owner.is_none() {
@@ -254,8 +255,8 @@ impl GameWorld {
                         self.graze(&mut a, goal);
                     }
                 }
-                AnimalKind::Wolf => self.wolf_step(&mut a, target, goal, changed),
-                AnimalKind::Boar => self.animal_attack(&mut a, changed),
+                AnimalKind::Wolf => bitten = self.wolf_step(&mut a, target, goal, changed),
+                AnimalKind::Boar => bitten = self.animal_attack(&mut a, changed),
             }
             let new_cell = cell(a.state.position);
             if a.graze.is_some()
@@ -276,6 +277,9 @@ impl GameWorld {
             }
             self.wildlife.animals.insert(id, a);
             self.update_observer(id, observer(&a.state));
+            if let Some(victim) = bitten {
+                self.villager_defends(victim, id);
+            }
         }
         self.advance_carcasses();
     }
@@ -298,7 +302,12 @@ impl GameWorld {
         }
         true
     }
-    pub(super) fn animal_attack(&mut self, a: &mut StoredAnimal, changed: &mut Vec<EntityId>) {
+    /// Bites or gores the animal's target; the unit that was hurt.
+    pub(super) fn animal_attack(
+        &mut self,
+        a: &mut StoredAnimal,
+        changed: &mut Vec<EntityId>,
+    ) -> Option<EntityId> {
         let rules = a.state.kind.rules();
         a.cooldown = a.cooldown.saturating_sub(1);
         let target = a.state.target.and_then(|id| self.unit(id)).filter(|u| {
@@ -310,14 +319,12 @@ impl GameWorld {
         let Some(target) = target else {
             a.state.target = None;
             a.state.task = AnimalTask::Idle;
-            return;
+            return None;
         };
         if !self.close_for_attack(a, target.position) {
-            return;
+            return None;
         }
-        let Some(&index) = self.lookup.get(&target.id) else {
-            return;
-        };
+        let &index = self.lookup.get(&target.id)?;
         let (melee, pierce) = self.unit_armour(target.id).unwrap_or_default();
         let unit = &mut self.units[index].state;
         unit.hp =
@@ -338,6 +345,7 @@ impl GameWorld {
         }
         changed.push(self.units[index].state.id);
         a.cooldown = (self.config.tick_hz * rules.attack_period_centiseconds / 100).max(1);
+        (!killed).then_some(target.id)
     }
 
     pub(super) fn move_animal(&self, a: &mut StoredAnimal, dx: i64, dy: i64) {

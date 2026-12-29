@@ -1,10 +1,10 @@
-use super::{AnimalKind, AnimalTask, HuntJob, HuntStage, distance, radius};
+use super::{AnimalKind, AnimalTask, GameAnimal, HuntJob, HuntStage, distance, radius};
 use crate::game_world::IdList;
 use crate::game_world::combat::{HUNTER_WINDUP_MILLIS, swing};
 use crate::{
     EconomyError, GameWorld, GameWorldError, ProjectileKind, UnitKind, UnitTask, unit_combat,
 };
-use aoe_core::{EntityId, PlayerId};
+use aoe_core::{EntityId, PlayerId, TileCoord};
 
 impl GameWorld {
     /// Validates the whole group before replacing any jobs. Reissuing the
@@ -40,6 +40,9 @@ impl GameWorld {
             if u.kind != UnitKind::Villager {
                 return Err(EconomyError::WrongUnitKind);
             }
+        }
+        if group.iter().all(|&id| self.hunt_cut_off(id, &a)) {
+            return Err(EconomyError::Movement(GameWorldError::Unreachable));
         }
         for id in group {
             if self
@@ -100,6 +103,67 @@ impl GameWorld {
         Ok(())
     }
 
+    /// A villager bitten at its work or standing about turns on the animal,
+    /// as in DE. One on an order to walk goes on walking, and one luring a
+    /// boar goes on with that.
+    pub(super) fn villager_defends(&mut self, victim: EntityId, animal: EntityId) {
+        let Some(u) = self
+            .unit(victim)
+            .filter(|u| u.hp > 0 && u.kind == UnitKind::Villager)
+        else {
+            return;
+        };
+        if self.combat.attackers.contains_key(&victim) {
+            return;
+        }
+        let free = match self.wildlife.hunts.get(&victim) {
+            Some(job) => {
+                job.animal != animal
+                    && self
+                        .animal(job.animal)
+                        .is_none_or(|prey| prey.kind != AnimalKind::Boar)
+            }
+            None => {
+                self.economy.gatherers.contains_key(&victim)
+                    || self.economy.builders.contains_key(&victim)
+                    || matches!(u.task, UnitTask::Idle | UnitTask::Carrying)
+            }
+        };
+        if free {
+            // Refused when the hunters are too many: it stays as it was.
+            let _ = self.issue_hunt(u.player, &[victim], animal);
+        }
+    }
+
+    /// Whether `id` has no way to stand within reach of the animal; a way not
+    /// worked out yet counts as one.
+    fn hunt_cut_off(&self, id: EntityId, a: &GameAnimal) -> bool {
+        let at = a.position.tile_floor();
+        if !self.walking_resource_refused(id, at) {
+            return false;
+        }
+        // A bow reaches over a stream.
+        let reach = hunt_reach(a.kind) as i32 - 1;
+        let Some(u) = self.unit(id) else {
+            return false;
+        };
+        let Some(bucket) = aoe_map::LandBucket::for_radius(u.kind.collision_radius()) else {
+            return true;
+        };
+        let from = u.position.tile_floor();
+        !(-reach..=reach)
+            .flat_map(|dy| (-reach..=reach).map(move |dx| (dx, dy)))
+            .filter(|&(dx, dy)| dx * dx + dy * dy <= reach * reach && (dx, dy) != (0, 0))
+            .map(|(dx, dy)| TileCoord::new(at.x + dx, at.y + dy))
+            .filter(|&tile| self.tile_passable(tile))
+            .any(|tile| {
+                !matches!(
+                    self.land_reachable_bounded(u.player, bucket, from, tile),
+                    Ok(aoe_map::RegionReachability::Unreachable)
+                )
+            })
+    }
+
     /// Animals under an active hunt can still flee or charge, but do not
     /// start another grazing walk while their shepherd or hunter approaches.
     pub(super) fn advance_hunters(&mut self, changed: &mut Vec<EntityId>) -> IdList {
@@ -145,7 +209,10 @@ impl GameWorld {
         let a = match self.huntable(u.player, job.animal) {
             Ok(a) => a,
             Err(EconomyError::InvalidResource | EconomyError::InvalidTarget) => {
-                if let Some(patch) = self.prey_patch(job.animal)
+                // A wolf is no food: whoever fought one off goes on to nothing.
+                if let Some(patch) = self
+                    .prey_patch(job.animal)
+                    .filter(|p| p.kind != AnimalKind::Wolf)
                     && let Some(next) =
                         self.next_food_animal(u.player, patch.tile, patch.kind, job.animal, id)
                 {

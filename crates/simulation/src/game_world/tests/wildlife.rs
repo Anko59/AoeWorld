@@ -106,3 +106,26 @@ fn tournament_bitten_villager_fights_the_wolf() {
     assert!(w.unit(v).is_none_or(|u| u.last_hit.is_some()));
     assert!(w.animal(wolf).is_none_or(|a| a.hp < hp));
 }
+
+#[test]
+fn tournament_gored_villager_turns_on_the_boar() {
+    let mut w = world();
+    let v = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
+    let boar = w.spawn_animal(AnimalKind::Boar, at(101, 100)).unwrap();
+    // One blow that is no hunt order: the boar turns on who struck it.
+    w.strike_animal(boar, v, 1);
+    let hp = w.animal(boar).unwrap().hp;
+    run(&mut w, 100);
+    assert!(w.animal(boar).is_none_or(|a| a.hp < hp));
+}
+
+#[test]
+fn a_villager_ordered_to_walk_keeps_walking_past_a_wolf() {
+    let mut w = world();
+    let v = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
+    let wolf = w.spawn_animal(AnimalKind::Wolf, at(101, 100)).unwrap();
+    let hp = w.animal(wolf).unwrap().hp;
+    w.issue_move(v, at(130, 100)).unwrap();
+    run(&mut w, 30);
+    assert_eq!(w.animal(wolf).unwrap().hp, hp);
+}

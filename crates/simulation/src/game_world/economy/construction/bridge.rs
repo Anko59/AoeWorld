@@ -83,6 +83,17 @@ impl GameWorld {
         let id =
             self.insert_building_shape(player, BuildingKind::Bridge, rect, false, Some(span))?;
         self.charge(player, cost);
+        let on_banks: Vec<_> = self
+            .query(rect)
+            .0
+            .into_iter()
+            .filter(|u| {
+                let tile = u.position.tile_floor();
+                u.hp > 0 && !self.embarked(u.id) && (tile == span.from || tile == span.to)
+            })
+            .map(|u| u.id)
+            .collect();
+        self.step_builders_aside(&on_banks, id);
         if builders.is_empty() {
             self.queue_foundations(&[id], None);
         } else if !self.assign_build_orders(&builders, &[id], queued) {
@@ -145,14 +156,18 @@ impl GameWorld {
                 return Err(EconomyError::InvalidFootprint);
             }
         }
-        if self
-            .query(span.footprint())
-            .0
-            .iter()
-            .any(|u| u.hp > 0 && !self.embarked(u.id) && span.contains(u.position.tile_floor()))
-            || self
-                .ground_relics()
-                .any(|(_, at)| span.contains(at.tile_floor()))
+        // Whoever stands on a bank is moved aside; the water under the deck
+        // must be free.
+        if self.query(span.footprint()).0.iter().any(|u| {
+            let tile = u.position.tile_floor();
+            u.hp > 0
+                && !self.embarked(u.id)
+                && tile != span.from
+                && tile != span.to
+                && span.contains(tile)
+        }) || self
+            .ground_relics()
+            .any(|(_, at)| span.contains(at.tile_floor()))
         {
             return Err(EconomyError::InvalidFootprint);
         }
