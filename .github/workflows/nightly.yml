@@ -22,11 +22,16 @@ on:
         type: boolean
         default: false
 
+      record_fights:
+        description: With scene_chain alone, write big fights of that game out for the unseen benchmark
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
 concurrency:
-  group: nightly-${{ github.workflow }}-${{ github.ref }}-${{ inputs.scene_chain }}-${{ inputs.compare_revision }}-${{ inputs.isolate_simulation }}
+  group: nightly-${{ github.workflow }}-${{ github.ref }}-${{ inputs.scene_chain }}-${{ inputs.record_fights }}-${{ inputs.compare_revision }}-${{ inputs.isolate_simulation }}
   cancel-in-progress: true
 
 jobs:
@@ -141,7 +146,7 @@ jobs:
   # Keep three independent starts and two nudges. Only a pinned comparison runs long.
   fidelity:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 355 || 60 }}
+    timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 355 || inputs.record_fights && 180 || 60 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -190,7 +195,22 @@ jobs:
           else
             git checkout --detach "$SHA"
           fi
-      - if: steps.scenes.outputs.ready == 'true'
+      # Only public games and the public unit table: no save leaves the cache.
+      - if: steps.scenes.outputs.ready == 'true' && inputs.record_fights
+        timeout-minutes: 150
+        shell: bash
+        run: |
+          make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --record .cache/fights --moments 40 --jobs 4"
+          cp target/release/aoe-harness .cache/fights/
+          target/release/aoe-harness unseen-grade --fights .cache/fights/open | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && inputs.record_fights }}
+        with:
+          name: unseen-fights
+          path: .cache/fights
+          include-hidden-files: true
+          retention-days: 14
+      - if: steps.scenes.outputs.ready == 'true' && !inputs.record_fights
         id: candidate
         timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 160 || 55 }}
         env:

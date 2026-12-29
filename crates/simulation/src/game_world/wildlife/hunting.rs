@@ -1,10 +1,10 @@
-use super::{AnimalKind, AnimalTask, HuntJob, HuntStage, distance, radius};
+use super::{AnimalKind, AnimalTask, GameAnimal, HuntJob, HuntStage, distance, radius};
 use crate::game_world::IdList;
 use crate::game_world::combat::{HUNTER_WINDUP_MILLIS, swing};
 use crate::{
     EconomyError, GameWorld, GameWorldError, ProjectileKind, UnitKind, UnitTask, unit_combat,
 };
-use aoe_core::{EntityId, PlayerId};
+use aoe_core::{EntityId, PlayerId, TileCoord};
 
 impl GameWorld {
     /// Validates the whole group before replacing any jobs. Reissuing the
@@ -40,6 +40,12 @@ impl GameWorld {
             if u.kind != UnitKind::Villager {
                 return Err(EconomyError::WrongUnitKind);
             }
+        }
+        // A saved hunt is taken up as it was, whatever the ground does now.
+        if !self.order_diagnostics.restoring_jobs
+            && group.iter().all(|&id| self.hunt_cut_off(id, &a))
+        {
+            return Err(EconomyError::Movement(GameWorldError::Unreachable));
         }
         for id in group {
             if self
@@ -98,6 +104,66 @@ impl GameWorld {
             );
         }
         Ok(())
+    }
+
+    /// A villager bitten where it stands hits back, a blow for a bite. Its
+    /// job, its load and whose it is stay as they were (#3170). One on the
+    /// move goes on: it was told to walk, or lures the animal.
+    pub(super) fn villager_strikes_back(&mut self, victim: EntityId, animal: EntityId) {
+        let Some(u) = self.unit(victim).filter(|u| {
+            u.hp > 0 && u.kind == UnitKind::Villager && !u.moving && u.task != UnitTask::Moving
+        }) else {
+            return;
+        };
+        // One that hunts this animal fights it already.
+        if self
+            .wildlife
+            .hunts
+            .get(&victim)
+            .is_some_and(|job| job.animal == animal)
+        {
+            return;
+        }
+        let Some(&index) = self.lookup.get(&victim) else {
+            return;
+        };
+        let Some(target) = self.wildlife.animals.get_mut(&animal) else {
+            return;
+        };
+        self.units[index].state.face_towards(target.state.position);
+        target.state.hp = target.state.hp.saturating_sub(unit_combat(u.kind).attack);
+        if target.state.hp == 0 {
+            self.kill_animal(animal);
+        }
+    }
+
+    /// Whether `id` has no way to stand within reach of the animal; a way not
+    /// worked out yet counts as one.
+    fn hunt_cut_off(&self, id: EntityId, a: &GameAnimal) -> bool {
+        let at = a.position.tile_floor();
+        if !self.walking_resource_refused(id, at) {
+            return false;
+        }
+        // A bow reaches over a stream.
+        let reach = hunt_reach(a.kind) as i32 - 1;
+        let Some(u) = self.unit(id) else {
+            return false;
+        };
+        let Some(bucket) = aoe_map::LandBucket::for_radius(u.kind.collision_radius()) else {
+            return true;
+        };
+        let from = u.position.tile_floor();
+        !(-reach..=reach)
+            .flat_map(|dy| (-reach..=reach).map(move |dx| (dx, dy)))
+            .filter(|&(dx, dy)| dx * dx + dy * dy <= reach * reach && (dx, dy) != (0, 0))
+            .map(|(dx, dy)| TileCoord::new(at.x + dx, at.y + dy))
+            .filter(|&tile| self.tile_passable(tile))
+            .any(|tile| {
+                !matches!(
+                    self.land_reachable_bounded(u.player, bucket, from, tile),
+                    Ok(aoe_map::RegionReachability::Unreachable)
+                )
+            })
     }
 
     /// Animals under an active hunt can still flee or charge, but do not

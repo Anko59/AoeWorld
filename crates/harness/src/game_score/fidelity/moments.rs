@@ -131,7 +131,7 @@ impl Game {
 
     /// Places where two armies at war stand in the same square and fight, the smaller of `size`.
     /// The more men fight, the nearer it is to what is wanted.
-    fn battles(&self, men: &[Man], size: Size) -> Vec<Found> {
+    pub(super) fn battles(&self, men: &[Man], size: Size) -> Vec<Found> {
         // Of each realm in a square: its men, and those who fight.
         let mut cells: BTreeMap<(i32, i32), BTreeMap<PlayerId, [usize; 2]>> = BTreeMap::new();
         for man in men {

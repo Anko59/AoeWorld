@@ -1,4 +1,4 @@
-// The same centre lines as the close view. Cache one path per block and
+// The same centre lines as the close view. Cache two paths per block and
 // ownership class. Panning reuses the picture and never searches for joins.
 import { createPicture, touches } from '/navigation/landscape/layout/picture.js';
 
@@ -23,7 +23,8 @@ function sorted(values, tiles, own) {
 }
 
 function block(id, row, own, tiles) {
-  const path = new Path2D(), box = [Infinity, Infinity, -Infinity, -Infinity];
+  const side = new Path2D(), main = new Path2D(), box = [Infinity, Infinity, -Infinity, -Infinity];
+  const bank = (x, y) => tiles.get(key(x, y)) === 2;
   const has = (x, y) => tiles.has(key(x, y));
   // A diagonal can only span an empty corner. Never shortcut a bend.
   const link = (x, y, dx, dy) => has(x + dx, y + dy) &&
@@ -42,15 +43,22 @@ function block(id, row, own, tiles) {
       // Coalesce straight runs. Adjacent blocks meet at the midpoint.
       let end = 0;
       while (link(x + end * dx, y + end * dy, dx, dy)) {
-        if (!here(x + (end + 1) * dx, y + (end + 1) * dy)) { end += .5; break; }
+        if (!here(x + (end + 1) * dx, y + (end + 1) * dy)) { end += bank(x + (end + 1) * dx, y + (end + 1) * dy) ? 1 : .5; break; }
         end++;
       }
-      path.moveTo(x + .5 - (back ? dx / 2 : 0), y + .5 - (back ? dy / 2 : 0));
+      // A run of six or more tiles reads as a main road. Include
+      // neighbours beyond the block, for the same width on both sides.
+      let first = 0, last = Math.floor(end);
+      while (last - first < 5 && link(x + first * dx, y + first * dy, -dx, -dy)) first--;
+      while (last - first < 5 && link(x + last * dx, y + last * dy, dx, dy)) last++;
+      const path = last - first >= 5 ? main : side;
+      const start = !back ? 0 : bank(x - dx, y - dy) ? 1 : .5;
+      path.moveTo(x + .5 - start * dx, y + .5 - start * dy);
       path.lineTo(x + .5 + end * dx, y + .5 + end * dy);
     }
-    if (!linked) { path.moveTo(x + .5, y + .5); path.lineTo(x + .5, y + .5); }
+    if (!linked) { side.moveTo(x + .5, y + .5); side.lineTo(x + .5, y + .5); }
   }
-  return { path, box };
+  return { side, main, box };
 }
 
 
@@ -58,9 +66,18 @@ export function createRoads() {
   const picture = createPicture();
   const owners = [new Map(), new Map()];
   let previous = new Map();
-  function set(rows) {
+  function set(rows, bridges = []) {
     const tiles = new Map(), changed = new Map(), dirty = new Set();
     const groups = rows.map((values, own) => sorted(values, tiles, own));
+    // Bridge runs share their interior endpoints. Only join a road to
+    // either bank, and end at the deck centre, not at a block boundary.
+    const banks = new Set();
+    for (const [x0, y0, x1, y1] of bridges) {
+      for (const end of [key(Math.floor(x0), Math.floor(y0)), key(Math.floor(x1), Math.floor(y1))]) {
+        if (!banks.delete(end)) banks.add(end);
+      }
+    }
+    for (const end of banks) if (!tiles.has(end)) tiles.set(end, 2);
     // A changed endpoint can also change the last join in an adjoining
     // block, even if it belongs to a different realm.
     function spoil(from, to) {
@@ -69,10 +86,10 @@ export function createRoads() {
         const y = Math.floor(at / STRIDE), x = at % STRIDE;
         // Rebuild paths by block, but only repaint the changed joins.
         const id = group(x, y), box = changed.get(id) ?? [x, y, x, y];
-        box[0] = Math.min(box[0], x - 1); box[1] = Math.min(box[1], y - 1);
-        box[2] = Math.max(box[2], x + 2); box[3] = Math.max(box[3], y + 2);
+        box[0] = Math.min(box[0], x - 6); box[1] = Math.min(box[1], y - 6);
+        box[2] = Math.max(box[2], x + 7); box[3] = Math.max(box[3], y + 7);
         changed.set(id, box);
-        for (const dy of [-1, 1]) for (const dx of [-1, 1]) dirty.add(group(x + dx, y + dy));
+        for (const dy of [-6, 6]) for (const dx of [-6, 6]) dirty.add(group(x + dx, y + dy));
       }
     }
     spoil(tiles, previous);
@@ -89,16 +106,19 @@ export function createRoads() {
   }
   function paint(context, matrix, part) {
     owners.forEach((parts, own) => {
-      const path = new Path2D(), shown = [...parts.values()].filter(({ box }) => touches(matrix, box, context.canvas, 1, part));
+      const shown = [...parts.values()].filter(({ box }) => touches(matrix, box, context.canvas, 1, part));
       if (!shown.length) return;
-      for (const part of shown) path.addPath(part.path);
       context.save();
       context.setTransform(matrix);
       context.globalAlpha = own ? .25 : 1;
       context.strokeStyle = COLOUR;
       context.lineCap = 'round';
-      context.lineWidth = .61;
-      context.stroke(path);
+      for (const name of ['side', 'main']) {
+        const path = new Path2D();
+        for (const part of shown) path.addPath(part[name]);
+        context.lineWidth = name === 'main' ? .85 : .55;
+        context.stroke(path);
+      }
       context.restore();
     });
   }

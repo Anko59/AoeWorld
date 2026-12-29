@@ -2,6 +2,7 @@
 //! cut out of real games, and each is played watched, every unit in full, and unwatched. Several
 //! moments and several nudges of each make the runs: a nudge moves everybody by a hair, so two
 //! watched runs of one moment show how much chance alone changes. See docs/scale/fidelity.md.
+pub(crate) mod bench;
 pub(crate) mod captains;
 mod draw;
 pub(crate) use draw::keep_night;
@@ -87,6 +88,9 @@ pub struct Options {
     list: bool,
     #[arg(long, default_value = ".cache/fidelity")]
     out: PathBuf,
+    /// Write big fights and attacks on towns out whole, each played both ways, to this folder.
+    #[arg(long, requires = "nightly", conflicts_with_all = ["candidate", "list"])]
+    record: Option<PathBuf>,
 }
 
 /// The moments of every scenario asked for, by its number in `SCENARIOS`; the games take turns.
@@ -170,6 +174,9 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
         .package_directory
         .clone()
         .unwrap_or_else(default_packages);
+    if let (Some(night), Some(out)) = (&options.nightly, &options.record) {
+        return bench::record(&options, night, &directory, out);
+    }
     let started = std::time::Instant::now();
     // Keep converted inputs alive through whole-game playback.
     let _copies;

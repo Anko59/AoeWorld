@@ -1,5 +1,5 @@
 //! Offices keep their villagers out of a fight (#2283). Once a second the
-//! offices' domains are read for armed enemies they can see, from the chunk
+//! offices' domains are read for armed enemies they can see (`threat.rs`), from the chunk
 //! presence counts (no per-villager scan of enemies): the 8-tile cells within
 //! reach of one are the player's danger cells. A villager an office put to
 //! work (Steward worker, or builder hired by a Vassal's works) standing in a
@@ -14,6 +14,7 @@ use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod retreat;
+mod threat;
 
 /// Side of a danger cell, in tiles.
 const CELL_TILES: i32 = 8;
@@ -303,16 +304,18 @@ impl GameWorld {
         let read = read.concat();
         let marked =
             parallel::par_map_each(&read, |&(player, chunk)| world.enemy_cells(player, chunk));
+        let found = threat::gather(read, marked);
         let mut danger = std::mem::take(&mut self.economy.safety.danger);
         let previous: Vec<_> = danger
             .extract_if(.., |&player, _| self.safety_turn(player))
             .collect();
-        for ((player, _), marked) in read.into_iter().zip(marked) {
-            if marked.is_empty() {
+        for (player, seen) in found {
+            let armed = seen.armed();
+            if armed.is_empty() {
                 continue;
             }
             let cells = danger.entry(player).or_default();
-            for (cx, cy) in marked {
+            for (cx, cy) in armed {
                 for dx in -REACH_CELLS..=REACH_CELLS {
                     for dy in -REACH_CELLS..=REACH_CELLS {
                         cells.insert((cx + dx, cy + dy));
@@ -336,38 +339,6 @@ impl GameWorld {
             self.sortie(&seats);
             self.release_calm(&seats);
         }
-    }
-
-    /// The cells of `chunk` where `player` sees an armed enemy.
-    fn enemy_cells(&self, player: PlayerId, chunk: ChunkCoord) -> BTreeSet<Cell> {
-        let mut marked = BTreeSet::new();
-        let ids = self.chunks.get(&chunk).map_or(&[][..], |ids| &ids[..]);
-        // Few owners share a chunk: ask once for each run of them.
-        let mut last = None;
-        for id in ids {
-            let owner = self.lookup.bucket_owner(*id);
-            let hostile = match last {
-                Some((known, hostile)) if known == owner => hostile,
-                _ => self.is_enemy(player, owner),
-            };
-            last = Some((owner, hostile));
-            if !hostile {
-                continue;
-            }
-            let Some(&index) = self.lookup.get(id) else {
-                continue;
-            };
-            let u = &self.units[index].state;
-            let here = cell(u.position.tile_floor());
-            if u.hp > 0
-                && self.soldier_role(u.player, u.kind).is_some()
-                && !marked.contains(&here)
-                && self.unit_visible_to(player, *id)
-            {
-                marked.insert(here);
-            }
-        }
-        marked
     }
 
     /// Lets the pulled-back villagers of a shelter go back to work once no

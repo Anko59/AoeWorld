@@ -396,3 +396,10 @@ pub trait View {
         None
     }
 }
+
+/// Whether a unit that may explore on its own is one of the early lone riders
+/// an AI need not reckon with. The kinds a realm has from its civilisation
+/// carry no built-in class: Eagles among them scout on foot and are an army.
+pub fn early_rider(kind: UnitKind, can_auto_scout: bool) -> bool {
+    can_auto_scout && kind.default_class().is_some()
+}

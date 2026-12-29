@@ -43,31 +43,69 @@ pub(super) fn paint<'a>(
     terrain: &mut [SceneTerrain],
     buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
 ) {
-    let mut roads = HashSet::new();
-    let mut banks = Vec::new();
+    let mut surfaces = HashMap::<Tile, u16>::new();
+    let mut entrances = Vec::new();
     for b in buildings
         .into_iter()
         .filter(|b| b.construction == ConstructionState::Complete)
     {
         if b.kind == BuildingKind::Road {
-            roads.insert((b.footprint.min.x, b.footprint.min.y));
-        } else if let Some(span) = b.bridge_span {
-            banks.extend([span.from, span.to]);
+            let surface = match b.age {
+                aoe_protocol::Age::Dark => 1,
+                aoe_protocol::Age::Feudal => 2,
+                _ => 0,
+            };
+            surfaces.insert((b.footprint.min.x, b.footprint.min.y), surface);
+        } else if b.kind.is_gate()
+            || matches!(b.kind, BuildingKind::TownCenter | BuildingKind::Bridge)
+        {
+            entrances.push(b);
         }
     }
-    if roads.is_empty() {
+    if surfaces.is_empty() {
         return;
     }
+    // A bridge bank is a visual endpoint only. Use the same corner and
+    // shoulder rule as a road, including for a diagonal approach.
+    let mut banks = Vec::new();
+    for span in entrances.iter().filter_map(|b| b.bridge_span) {
+        for p in [span.from, span.to] {
+            for (dx, dy) in [
+                (-1, 0),
+                (1, 0),
+                (0, -1),
+                (0, 1),
+                (-1, -1),
+                (1, -1),
+                (-1, 1),
+                (1, 1),
+            ] {
+                if let Some(&style) = surfaces.get(&(p.x + dx, p.y + dy)) {
+                    banks.push(((p.x, p.y), style));
+                    break;
+                }
+            }
+        }
+    }
+    surfaces.extend(banks);
+    let roads = surfaces.keys().copied().collect();
     let mut marks = joins(&roads);
-    for p in banks {
-        for (x, y, bit) in [
-            (p.x - 1, p.y, 2),
-            (p.x + 1, p.y, 4),
-            (p.x, p.y - 1, 8),
-            (p.x, p.y + 1, 16),
-        ] {
+    // Stop at the threshold. Only extend a real road that faces the building.
+    for b in entrances {
+        let r = b.footprint;
+        let mut connect = |(x, y): Tile, bit: u16| {
             if roads.contains(&(x, y)) {
                 *marks.entry((x, y)).or_default() |= bit;
+            }
+        };
+        if b.bridge_span.is_none() {
+            for x in r.min.x..r.max.x {
+                connect((x, r.min.y - 1), 8);
+                connect((x, r.max.y), 16);
+            }
+            for y in r.min.y..r.max.y {
+                connect((r.min.x - 1, y), 2);
+                connect((r.max.x, y), 4);
             }
         }
     }
@@ -87,7 +125,22 @@ pub(super) fn paint<'a>(
             exposure: 0,
             height_band: 0,
         });
-        appearance.road = links;
+        // A shoulder is between the same two road surfaces. Choose
+        // the western end of its diagonal deterministically at a border.
+        let surface = surfaces
+            .get(&(x, y))
+            .or_else(|| {
+                if links & (64 | 256) != 0 {
+                    surfaces.get(&(x - 1, y))
+                } else if links & 32 != 0 {
+                    surfaces.get(&(x, y + 1))
+                } else {
+                    surfaces.get(&(x, y - 1))
+                }
+            })
+            .copied()
+            .unwrap_or_default();
+        appearance.road = links | (surface << 9);
     }
 }
 

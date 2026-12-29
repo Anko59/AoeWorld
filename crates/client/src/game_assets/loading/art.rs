@@ -8,7 +8,7 @@ pub(super) struct Input<'a> {
     pub ranges: &'a RoleRanges,
     pub actor_ranges: &'a [Option<Range<usize>>],
     pub rally_range: Option<Range<usize>>,
-    pub farm_sheets: super::terrain::FarmSheets,
+    pub extra_sheets: super::terrain::ExtraSheets,
     pub terrain_topology: [Option<TerrainTopology>; 16],
     pub depth_topology: [Option<TerrainTopology>; 5],
     pub residents: usize,
@@ -22,7 +22,7 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
         ranges,
         actor_ranges,
         rally_range,
-        farm_sheets: [planted, unseeded],
+        extra_sheets: [planted, unseeded, worn],
         terrain_topology,
         depth_topology,
         residents,
@@ -94,6 +94,7 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
         tree_shadows: group(AssetRole::WoodTreeShadow),
         tree_families: [group(AssetRole::TreeConifer), group(AssetRole::TreePalm)],
         scenery: aoe_rendering::SceneryArt {
+            worn_road: worn.map_or_else(Default::default, |(r, t)| (records[r].to_vec(), Some(t))),
             farm_seedbed: unseeded
                 .map_or_else(Default::default, |(r, t)| (records[r].to_vec(), Some(t))),
             rally_flags: building_sprites::rally_frames(

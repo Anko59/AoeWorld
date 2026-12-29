@@ -285,6 +285,26 @@ fn road_packets_leave_dry_grass_canopy_and_mixed_ground_intact() {
         assert_eq!(count, 2);
     }
 }
+#[wasm_bindgen_test]
+fn paving_uses_dirt_then_the_worn_sheet_then_the_original_paving() {
+    use crate::surface_mesh::{appearance::road_sheet, mix::fixture};
+    let mut art = fixture::art();
+    let mut road = art.terrain[2][0];
+    road.atlas.page = 1;
+    art.water_depth[4].0.push(road);
+    let frame = |pattern, art: &GameArt| {
+        terrain_texture_frame(art, road_sheet(pattern), [0, 0])
+            .unwrap()
+            .atlas
+            .page
+    };
+    assert_eq!(frame(1 << 9, &art), 0);
+    assert_eq!(frame(2 << 9, &art), 0);
+    road.atlas.page = 2;
+    art.scenery.worn_road.0.push(road);
+    assert_eq!(frame(2 << 9, &art), 2);
+    assert_eq!(frame(0, &art), 1);
+}
 
 #[wasm_bindgen_test]
 fn per_tile_road_links_survive_sparse_and_fully_paved_chunks() {

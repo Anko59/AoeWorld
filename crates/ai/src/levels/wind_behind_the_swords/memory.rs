@@ -130,7 +130,12 @@ impl Ai {
             Ask::Node(node) => {
                 // Mostly a full tile or a busy pathfinder, not a bad node.
                 let mut retry = 120;
-                if result == CommandResult::RejectedInvalidResource {
+                if matches!(
+                    result,
+                    CommandResult::RejectedInvalidResource
+                        | CommandResult::RejectedResourceFull
+                        | CommandResult::RejectedUnreachable
+                ) {
                     let strikes = self.stumps.entry(node).or_insert(0);
                     *strikes = strikes.saturating_add(1);
                     retry = if *strikes >= 3 { 900 } else { 45 };

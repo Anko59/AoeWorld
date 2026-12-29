@@ -31,7 +31,7 @@ fn tracked() -> Vec<crate::site::game::Tracked> {
 
 #[test]
 fn an_entry_gives_one_row_per_measured_stage_with_tracked_values_and_its_place() {
-    let entry = json!({"revision": "200b5a49aaaabbbbccccddddeeeeffff00001111", "stored_at": 1_764_727_963, "drops": "late/measure arrived -8.1%",
+    let entry = json!({"revision": "200b5a49aaaabbbbccccddddeeeeffff00001111", "stored_at": 1_764_727_963, "drops": "late/measure arrived -8.1%", "start": "159a2268",
         "report": {"header": {"map_hash": "12d6a125ffff"}, "scenarios": [
             {"id": "stage-late", "determinism": {"holds": true}, "windows": [{"id": "warm"},
                 {"id": "measure", "size": {"units": 66450}, "service": {"viewer": {"bytes_per_tick": 1800}},
@@ -47,6 +47,7 @@ fn an_entry_gives_one_row_per_measured_stage_with_tracked_values_and_its_place()
     let row = &rows[0];
     assert_eq!(row["id"], json!("200b5a49|late"));
     assert_eq!(row["drops"], "late/measure arrived -8.1%");
+    assert_eq!(row["start"], "159a2268");
     assert_eq!(
         (row["when"].clone(), row["place"].clone()),
         (json!("2026-12-03T02:12:43Z"), json!("England"))
@@ -70,8 +71,7 @@ fn the_daily_report_splits_instructions_by_part_with_shares() {
             "phases":{"movement":600000,"economy":250000}
         }}}
     ]}]});
-    let outcome =
-        json!({"daily":crate::game_score::pr::daily_counts(&report), "head":"629334d3ffff"});
+    let outcome = json!({"daily":crate::game_score::pr::daily_counts(&report, "159a2268"), "head":"629334d3ffff"});
     let rows = stages::daily_rows("2026-12-05", "late", &outcome, &BTreeMap::new());
     let parts: Vec<_> = rows
         .iter()
@@ -87,6 +87,7 @@ fn the_daily_report_splits_instructions_by_part_with_shares() {
     );
     assert_eq!(rows[1]["id"], json!("2026-12-05|late|movement"));
     assert_eq!(rows[1]["place"], json!("12d6a125"));
+    assert_eq!(rows[1]["start"], json!("159a2268"));
     assert_eq!(rows[0]["units"], json!(69230));
     assert_eq!(rows[0]["over"], json!(210));
     assert!(

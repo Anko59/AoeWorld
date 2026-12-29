@@ -5,13 +5,13 @@ use std::ops::Range;
 
 /// DAT terrain per renderer slot: twelve base grounds, then the regional DE
 /// grounds (savannah 41, cracked desert 45, jungle grass 60, flower grass 122)
-/// and last the water depth sheets, ending with 24 (g_rd1), the dirt road.
+/// and last the water depth sheets, ending with 24 (g_rd1), clean paving.
 const IDS: [u16; 21] = [
     12, 100, 6, 14, 40, 1, 10, 11, 9, 0, 2, 124, 41, 45, 60, 122, 23, 22, 26, 4, 24,
 ];
 const GROUNDS: usize = 16;
 type SelectedSheet = (Range<usize>, TerrainTopology);
-pub(super) type FarmSheets = [Option<SelectedSheet>; 2];
+pub(super) type ExtraSheets = [Option<SelectedSheet>; 3];
 
 pub(super) fn selection(
     manifest: &Manifest,
@@ -20,9 +20,9 @@ pub(super) fn selection(
     ranges: &mut RoleRanges,
     topologies: &mut [Option<TerrainTopology>; 16],
     depths: &mut [Option<TerrainTopology>; 5],
-) -> Result<FarmSheets, JsValue> {
+) -> Result<ExtraSheets, JsValue> {
     if manifest.terrains.is_empty() {
-        return Ok([None, None]);
+        return Ok([None, None, None]);
     }
     let mut select = |sheet: &TerrainSheet| -> Result<SelectedSheet, JsValue> {
         let topology = TerrainTopology::Dds {
@@ -66,8 +66,9 @@ pub(super) fn selection(
         }
     }
     // DAT 7 is the planted surface (g_fm1). DAT 29 is Farm, 0% (g_fc1).
-    let mut farms = [None, None];
-    for (id, target) in [7, 29].into_iter().zip(&mut farms) {
+    // DAT 78 is the worn road (g_rd5). Older packs can lack it.
+    let mut extra = [None, None, None];
+    for (id, target) in [7, 29, 78].into_iter().zip(&mut extra) {
         *target = manifest
             .terrains
             .iter()
@@ -75,5 +76,5 @@ pub(super) fn selection(
             .map(&mut select)
             .transpose()?;
     }
-    Ok(farms)
+    Ok(extra)
 }
