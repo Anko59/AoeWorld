@@ -137,10 +137,12 @@ impl Ai {
                 self.send(turn, order, Ask::Study(tech));
                 break;
             }
-            if matches!(
-                tech,
-                Tech::Crossbowman | Tech::Cavalier | Tech::Fletching | Tech::Arbalester
-            ) {
+            if eco.within_reach(cost)
+                && matches!(
+                    tech,
+                    Tech::Crossbowman | Tech::Cavalier | Tech::Fletching | Tech::Arbalester
+                )
+            {
                 turn.save(cost);
                 break;
             }
