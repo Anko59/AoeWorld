@@ -89,6 +89,7 @@
   {"path": "counters.upkeep_food_paid", "label": "food paid to standing armies for upkeep", "kind": "effect", "better": "neither"},
   {"path": "counters.upkeep_wood_paid", "label": "wood paid for buildings older than an hour", "kind": "effect", "better": "neither"},
   {"path": "counters.naval_weapon_hits", "label": "damaging naval weapon impacts", "kind": "effect", "better": "neither"},
+  {"path": "counters.manager_reserve_refusals", "label": "Manager purchases stopped by the reserve", "kind": "effect", "better": "neither"},
   {"path": "counters.warship_purchases", "label": "accepted warship purchases", "kind": "effect", "better": "neither"},
   {"path": "counters.groups_visited", "label": "groups the movement phase visited", "kind": "effect", "better": "neither"},
   {"path": "counters.members_steered", "label": "group members steered (proposed a step)", "kind": "effect", "better": "neither"},

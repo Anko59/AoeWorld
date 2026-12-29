@@ -196,8 +196,7 @@ impl GameWorld {
         if domain.status.settings.speed == 0 || matches!(goal, WorksGoal::Fortify { .. }) {
             return;
         }
-        let settings = domain.status.settings;
-        if self.execute_works_order(player, holder, intent.at, goal, settings) {
+        if self.execute_works_order(player, holder, intent.at, goal) {
             self.economy.offices.finish_works_order(office, intent);
         }
     }
@@ -208,7 +207,6 @@ impl GameWorld {
         holder: EntityId,
         at: TileCoord,
         goal: WorksGoal,
-        settings: VassalSettings,
     ) -> bool {
         let existing = self
             .building_at_for(player, at)
@@ -223,7 +221,6 @@ impl GameWorld {
             }
             return false;
         }
-        let reserve = settings.reserve([0; 4]);
         let result = match goal {
             WorksGoal::Build(kind) => {
                 if let Some(b) = existing
@@ -234,38 +231,14 @@ impl GameWorld {
                     }
                     return true;
                 }
-                if !self.vassal_can_spend(player, reserve, self.building_cost(player, kind), 1) {
-                    return false;
-                }
                 self.issue_build(player, &[], kind, at, false)
                     .map(|id| vec![id])
             }
             WorksGoal::Road { from } => {
-                let Some(line) = TileLine::new(from, at) else {
-                    return false;
-                };
-                if !self.vassal_can_spend(
-                    player,
-                    reserve,
-                    BuildingKind::Road.rules().cost,
-                    line.count() as u32,
-                ) {
-                    return false;
-                }
                 self.issue_build_wall(player, &[], BuildingKind::Road, from, at, false)
             }
             WorksGoal::Bridge { from } => {
-                let Some(span) = BridgeSpan::new(from, at) else {
-                    return false;
-                };
-                if !self.bridge_site_valid(player, from, at)
-                    || !self.vassal_can_spend(
-                        player,
-                        reserve,
-                        BuildingKind::Bridge.rules().cost,
-                        span.tiles().len() as u32 - 2,
-                    )
-                {
+                if !self.bridge_site_valid(player, from, at) {
                     return false;
                 }
                 self.issue_build_bridge(player, &[], from, at, false)

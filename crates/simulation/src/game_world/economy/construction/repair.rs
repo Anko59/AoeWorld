@@ -18,16 +18,33 @@ impl GameWorld {
         let charge = |amount| {
             ((u64::from(amount) * next / (2 * max)) - (u64::from(amount) * hp / (2 * max))) as u32
         };
-        let Some(player) = self.economy.players.get_mut(&b.player) else {
-            return;
-        };
-        let s = &mut player.stockpile;
         let bill = Stockpile {
             food: charge(cost.food),
             wood: charge(cost.wood),
             gold: charge(cost.gold),
             stone: charge(cost.stone),
         };
+        let managed = self.economy.builders.members.get(&id).is_some_and(|crew| {
+            crew.iter().all(|worker| {
+                self.economy
+                    .builders
+                    .get(worker)
+                    .is_some_and(|t| t.works_repair)
+            })
+        });
+        let defend = self.office_danger_at(b.player, b.footprint.min);
+        let Some(player) = self.economy.players.get_mut(&b.player) else {
+            return;
+        };
+        if managed
+            && !defend
+            && player
+                .check_reserve(bill, self.tick.0, u64::from(self.config.tick_hz))
+                .is_err()
+        {
+            return;
+        }
+        let s = player.debit_stock();
         if s.food < bill.food || s.wood < bill.wood || s.gold < bill.gold || s.stone < bill.stone {
             return;
         }

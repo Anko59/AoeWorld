@@ -95,6 +95,7 @@ fn maximum_combined_frame_fits_and_rejects_one_more_building_removal() {
         removals: vec![EntityId(u32::MAX); MAX_SUBSCRIBED_UNITS],
         changed_players: (0..MAX_ECONOMY_PLAYERS)
             .map(|i| GameplayPlayerState {
+                reserve: Default::default(),
                 player: PlayerId(i as u16),
                 ..player()
             })

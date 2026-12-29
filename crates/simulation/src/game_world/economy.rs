@@ -177,6 +177,7 @@ impl Stockpile {
 pub struct PlayerEconomy {
     pub player: PlayerId,
     pub stockpile: Stockpile,
+    pub(crate) reserve: state::reserve::Reserve,
     pub population_used: u32,
     pub(crate) upkeep_remainder: u32,
     pub(crate) upkeep_shortage: bool,
@@ -262,6 +263,8 @@ pub enum EconomyError {
     InvalidStewardSettings,
     #[error("Vassal slider values must be between 0 and 100")]
     InvalidVassalSettings,
+    #[error("the reserve share must be between 0 and 100")]
+    InvalidReserve,
     #[error("entity does not exist")]
     UnknownEntity,
     #[error("the building garrison is full")]

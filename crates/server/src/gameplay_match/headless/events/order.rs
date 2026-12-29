@@ -30,7 +30,8 @@ impl super::HeadlessMatch {
             "Build" | "BuildBridge" | "BuildWall" => "build",
             "Construct" => "construct",
             "Train" | "TrainBatch" | "Research" => "train",
-            "StewardSettings" | "VassalSettings" | "GeneralMix" | "GeneralTraining" => "settings",
+            "ManagerReserve" | "StewardSettings" | "VassalSettings" | "GeneralMix"
+            | "GeneralTraining" => "settings",
             "Attack" => "attack",
             _ => "other",
         }

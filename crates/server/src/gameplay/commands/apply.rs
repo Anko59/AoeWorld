@@ -3,35 +3,6 @@ use super::*;
 #[path = "apply/selections.rs"]
 mod selections;
 
-/// Accepted overrides apply detachment after the order succeeds. Formation
-/// marches and attacks resolve commandership within their simulation paths.
-fn commanded_units(
-    action: &PendingAction,
-) -> Option<(Vec<EntityId>, Option<aoe_core::WorldPosition>)> {
-    match action {
-        PendingAction::Formation {
-            unit_ids,
-            destination: march @ None,
-            ..
-        } => Some((unit_ids.clone(), *march)),
-        PendingAction::StopSelection(ids) => Some((ids.clone(), None)),
-        PendingAction::AutoScout {
-            entity_id,
-            enabled: true,
-        } => Some((vec![*entity_id], None)),
-        PendingAction::GeneralMoveAlone { entity_id, .. } => Some((vec![*entity_id], None)),
-        PendingAction::Load { unit_ids, .. } | PendingAction::Hunt { unit_ids, .. } => {
-            Some((unit_ids.clone(), None))
-        }
-        PendingAction::Patrol(entity_id, _)
-        | PendingAction::Move { entity_id, .. }
-        | PendingAction::Stop { entity_id }
-        | PendingAction::DropOff { entity_id, .. }
-        | PendingAction::Garrison { entity_id, .. } => Some((vec![*entity_id], None)),
-        _ => None,
-    }
-}
-
 pub(in crate::gameplay) fn apply(
     world: &mut aoe_simulation::GameWorld,
     player: aoe_core::PlayerId,
@@ -63,10 +34,15 @@ fn apply_with_slots(
     if world.defeated(player) && !matches!(&action, PendingAction::MatchChat { .. }) {
         return CommandResult::RejectedNotOwner;
     }
-    let commanded = commanded_units(&action);
+    let commanded = selections::commanded_units(&action);
     let ordered = selections::ordered_units(&action);
     let result = match action {
         PendingAction::Deal(other, action) => world.deal_order(player, other, action),
+        PendingAction::ManagerReserve(share) => world.issue_manager_reserve(player, share),
+        PendingAction::CouncilPurchase(action) => {
+            return world
+                .with_manager_funds(|w| apply_with_slots(w, player, *action, prepared, slots));
+        }
         PendingAction::CouncilShare { .. } => Ok(()),
         PendingAction::Diplomacy {
             player: other,
@@ -460,6 +436,7 @@ fn apply_with_slots(
         Err(E::GarrisonFull) => CommandResult::RejectedGarrisonFull,
         Err(
             E::InvalidTarget
+            | E::InvalidReserve
             | E::InvalidVassalSettings
             | E::InvalidDiplomaticSeat
             | E::DiplomacyAtWar
