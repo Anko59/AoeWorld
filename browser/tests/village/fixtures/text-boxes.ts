@@ -40,8 +40,7 @@ export function textFaults(): string[] {
         const frame = parent.getBoundingClientRect();
         const below = box.bottom > frame.bottom + 1;
         const above = box.top < frame.top - 1;
-        const beside =
-          box.left < frame.left - 1 || box.right > frame.right + 1;
+        const beside = box.left < frame.left - 1 || box.right > frame.right + 1;
         if (!below && !above && !beside) continue;
         scrolled =
           !beside &&

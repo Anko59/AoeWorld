@@ -328,7 +328,7 @@ test("train, move and seat a Steward in a Castle Age town", async ({
     "Steward",
   );
   // The seated Town Center's panel: no two texts overlap, none is cut.
-  await expect(page.locator("#steward-controls")).toBeVisible();
+  await expect(page.locator("#manager-card")).toBeVisible();
   for (const width of [1920, 1280]) {
     await page.setViewportSize({ width, height: (width * 9) / 16 });
     await expect.poll(() => page.evaluate(textFaults)).toEqual([]);
