@@ -1,10 +1,10 @@
-use super::{Client, owner};
+use super::{Client, mine};
 use aoe_protocol::UnitKind;
 
 /// Villagers and fishing ships work resources, and so do the villagers a
 /// selected own building rallies to a resource.
 pub(super) fn selected(client: &Client) -> bool {
-    let player = owner(client);
+    let player = mine(client);
     let rallying = client.selected.units.is_empty()
         && client
             .village
