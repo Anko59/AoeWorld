@@ -101,6 +101,9 @@ async function watchedAlike(page: Page) {
   await expect(page.locator("#strategic-map-key")).not.toContainText(
     /your|no governor/i,
   );
+  await page.locator("#scoreboard").evaluate((board: HTMLDetailsElement) => {
+    board.open = false;
+  });
   await expect(page.locator("#strategic-cockpit")).toBeHidden();
   // Nor in the view of one player alone.
   await page.locator("#spectator .spectator-name").first().click();
@@ -140,15 +143,24 @@ async function watcherOrdersNothing(page: Page) {
   await page.evaluate((hash) => {
     location.hash = hash;
   }, `x=${town.x}&y=${town.y}&zoom=1`);
+  // Only a villager the pointer reaches, with room for the order beside it.
   const villagers = async () =>
-    (await actors(page))
-      .filter((a) => a.kind === "Villager" && a.player === viewed)
-      .sort(
-        (a, b) =>
-          Math.hypot(a.x - 640, a.y - 300) - Math.hypot(b.x - 640, b.y - 300),
-      );
+    page.evaluate(
+      (found) =>
+        found.filter(({ x, y }) =>
+          [
+            [x, y],
+            [x + 90, y + 60],
+          ].every(
+            ([px, py]) => document.elementFromPoint(px!, py!)?.id === "scene",
+          ),
+        ),
+      (await actors(page)).filter(
+        (a) => a.kind === "Villager" && a.player === viewed,
+      ),
+    );
   await expect.poll(async () => (await villagers()).length).toBeGreaterThan(0);
-  // They walk, and some stand under a panel: take the next one until a click holds.
+  // They walk: take the next one until a click holds.
   let attempt = 0;
   let at = { x: 0, y: 0 };
   await expect(async () => {
@@ -158,8 +170,10 @@ async function watcherOrdersNothing(page: Page) {
     at = next;
     await page.mouse.click(at.x, at.y);
     await freshHud(page);
-    expect((await actors(page)).some((a) => a.selected)).toBe(true);
+    expect((await actors(page)).filter((a) => a.selected)).not.toEqual([]);
   }).toPass({ timeout: 20_000 });
+  const selected = (await actors(page)).filter((a) => a.selected);
+  expect(selected.map((a) => a.player)).toEqual([viewed]);
   const click = await sentByRightClick(page, at.x + 90, at.y + 60);
   expect(click).toMatchObject({ presses: 1, frames: 0 });
 }
