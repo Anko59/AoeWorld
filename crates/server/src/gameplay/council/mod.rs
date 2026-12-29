@@ -118,6 +118,7 @@ impl Council {
         if game.playback().is_some() {
             return;
         }
+        let first = pending.len();
         let tick = w.tick().0;
         let hz = u64::from(w.config().tick_hz.max(1));
         let mut state = self.lock();
@@ -206,6 +207,9 @@ impl Council {
                 realm.seats.insert(role, seat);
             }
         }
+        // Keep the recorded order identical to execution, including the
+        // recruits that wait for farms, houses and repairs this tick.
+        pending[first..].sort_by_key(|entry| entry.command.action.after_town());
     }
 
     pub(super) fn verdict(&self, id: u64, result: CommandResult) {

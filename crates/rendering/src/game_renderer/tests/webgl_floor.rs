@@ -113,6 +113,7 @@ fn webgl_v2_floor_pixels_match_canvas_kernel_and_preserve_three_page_abi() {
     for palette in 0..6 {
         face.appearance =
             crate::surface_mesh::landscape::pack(Some(crate::SceneTerrainAppearance {
+                road: 0,
                 floor_strength: 650,
                 canopy_strength: 650,
                 palette,
@@ -137,6 +138,7 @@ fn webgl_v2_floor_pixels_match_canvas_kernel_and_preserve_three_page_abi() {
             dirt.material = 2;
             dirt.appearance =
                 crate::surface_mesh::landscape::pack(Some(crate::SceneTerrainAppearance {
+                    road: 0,
                     floor_strength,
                     canopy_strength: 650,
                     palette,

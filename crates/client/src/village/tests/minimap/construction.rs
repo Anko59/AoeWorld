@@ -45,6 +45,7 @@ async fn a_war_camp_close_up_loses_only_the_site_a_bush_stands_on() {
     let player = client.units[&crew[0]].player;
     client.village.viewer.set(Some(player));
     client.village.players = vec![GameplayPlayerState {
+        reserve: Default::default(),
         player,
         age: Age::Dark,
         researched: 0,

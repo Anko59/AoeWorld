@@ -100,7 +100,7 @@ pub(super) fn prepare(
             ranges[selection.role as usize] = Some(start..selected.len());
         }
     }
-    let farm_sheets = terrain::selection(
+    let extra_sheets = terrain::selection(
         &manifest,
         &mut selected,
         &mut domains,
@@ -168,7 +168,7 @@ pub(super) fn prepare(
         ranges: &ranges,
         actor_ranges: &actor_ranges,
         rally_range,
-        farm_sheets,
+        extra_sheets,
         terrain_topology,
         depth_topology,
         residents: native.as_ref().map_or(0, NativeFrames::len),

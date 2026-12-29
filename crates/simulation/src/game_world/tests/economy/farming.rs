@@ -208,3 +208,25 @@ fn a_prepaid_field_that_runs_empty_during_a_raid_is_sown_again() {
     assert!(farming, "the same farmer works the field again");
     assert_eq!(world.building(mill).unwrap().farm_reseeds, 0);
 }
+
+#[test]
+fn reserve_keeps_today_through_a_refund_a_reseed_and_a_save() {
+    let (mut w, _, mill, _) = mill_and_farm();
+    let p = PlayerId(0);
+    w.issue_farm_reseed(p, mill, true).unwrap();
+    let today = w.player_economy(p).unwrap().stockpile.amounts();
+    w.issue_manager_reserve(p, None).unwrap();
+    w.issue_farm_reseed(p, mill, false).unwrap();
+    let (mut w, _) = crate::game_world::tests::snapshot_roundtrip::roundtrip(&w, world());
+    assert_eq!(w.player_economy(p).unwrap().manager_reserve(), today);
+    let reseed = |w: &mut GameWorld| w.with_manager_funds(|w| w.issue_farm_reseed(p, mill, true));
+    reseed(&mut w).unwrap();
+    assert_eq!(reseed(&mut w), Err(EconomyError::InsufficientResources));
+    let state = w.player_economy(p).unwrap();
+    assert_eq!(state.stockpile.amounts(), today);
+    assert_eq!(state.reserve_wait(w.tick().0), [false, true, false, false]);
+    w.issue_farm_reseed(p, mill, true).unwrap();
+    w.issue_manager_reserve(p, Some(10)).unwrap();
+    assert_eq!(w.player_economy(p).unwrap().manager_reserve()[1], 100);
+    reseed(&mut w).unwrap();
+}

@@ -57,6 +57,16 @@ pub(crate) const UNSEEDED_FARM_FIELD: u8 = 19;
 pub(crate) const REGIONAL_GROUND: u8 = 20;
 
 pub(super) const ROAD: u8 = 18;
+const WORN: u8 = 24;
+
+/// The age at the last sighting, including in remembered territory.
+pub(crate) fn road_sheet(pattern: u16) -> u8 {
+    match pattern >> 9 {
+        1 => 2,
+        2 => WORN,
+        _ => ROAD,
+    }
+}
 
 pub(super) fn has_footprint(material: u8) -> bool {
     material == ROAD || is_farm_field(material)
@@ -69,10 +79,10 @@ pub(super) fn is_farm_field(material: u8) -> bool {
 fn blendable(triangle: &ProjectedSurfaceTriangle, wet: bool) -> bool {
     // A farm field is one material to its very edge. Its vertices read the
     // tile half a tile behind each corner, so blending would turn the far
-    // corner of an isolated field into the dirt around it. A built road keeps
-    // its own sheet to the edge for the same reason: it must stay readable.
+    // corner of an isolated field into the dirt around it. Road edges have their own
+    // tile-space coverage and must never leak into a neighbouring blend.
     !has_footprint(triangle.material)
-        && !triangle.skirt
+        && !triangle.skirt()
         && triangle.texture_materials.is_some()
         && water_material(triangle.material) == wet
 }
@@ -183,12 +193,12 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         if super::cliff_art::apply(triangle, art) {
             continue;
         }
-        if planar {
+        if planar || triangle.road() != 0 {
             triangle.texture_mode = (triangle.texture_mode & !7) | directory::TILED;
         }
         // If the bank sheet is only the pack's generic grass placeholder,
         // use neutral rock detail rather than a green vertical beach face.
-        if triangle.skirt && !water_material(triangle.material) {
+        if triangle.skirt() && !water_material(triangle.material) {
             let bank = sheets.frame(triangle.material, triangle.texture_tile);
             let grass = sheets.frame(0, triangle.texture_tile);
             if bank
@@ -200,7 +210,7 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         }
         // Physical cliff ledges keep surrounding ground. A pack with
         // absent/incomplete face art still needs visible impassable rock.
-        if !triangle.pickable && !triangle.skirt && !super::cliff_art::available(art) {
+        if !triangle.pickable() && !triangle.skirt() && !super::cliff_art::available(art) {
             triangle.material = 4;
             triangle.tint = 2;
             triangle.appearance = 0;
@@ -211,7 +221,8 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         }
         // Native mountain art already carries its relief. A coarse cell's
         // ramp/cliff marker must not paint a flat polygon over that art.
-        let native_top = !triangle.skirt && (triangle.pickable || super::cliff_art::available(art));
+        let native_top =
+            !triangle.skirt() && (triangle.pickable() || super::cliff_art::available(art));
         if native_top
             && matches!(triangle.material, 4 | 7)
             && triangle.mix == [0; 6]
@@ -228,7 +239,7 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         }
         // Rock and snow draw native ground colours on pure and mixed faces.
         // Vertical closures and missing cliff art retain their stone kernel.
-        let cliff = triangle.skirt || (!triangle.pickable && !super::cliff_art::available(art));
+        let cliff = triangle.skirt() || (!triangle.pickable() && !super::cliff_art::available(art));
         let procedural = |material: u8| {
             (material == 4 && cliff)
                 || material == 9
@@ -241,7 +252,7 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
                 7 => 6,
                 8 => 8,
                 9 => 9,
-                _ if triangle.skirt || matches!(triangle.tint, 7 | 23) => 7,
+                _ if triangle.skirt() || matches!(triangle.tint, 7 | 23) => 7,
                 _ if matches!(triangle.tint, 2 | 12) => 12,
                 _ => 5,
             };
@@ -270,7 +281,7 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         if triangle.appearance & 1 != 0
             && matches!(triangle.material, 0 | 1 | 2 | 6)
             && triangle.tint <= 3
-            && !triangle.skirt
+            && !triangle.skirt()
         {
             let palette = (triangle.appearance >> 1) & 7;
             let dry = triangle.material == 1 || matches!(palette, 3 | 4);
@@ -364,6 +375,13 @@ fn terrain_group_all(
     art: &GameArt,
     material: u8,
 ) -> Option<(usize, &[GameFrame], Option<crate::TerrainTopology>)> {
+    if material == WORN {
+        let (frames, topology) = &art.scenery.worn_road;
+        if frames.is_empty() {
+            return terrain_group_all(art, 2);
+        }
+        return Some((usize::from(WORN), frames, *topology));
+    }
     if is_farm_field(material) {
         let (frames, topology) = &art.scenery.farm_seedbed;
         if material == UNSEEDED_FARM_FIELD && !frames.is_empty() {

@@ -1,7 +1,6 @@
 //! Bounded, versioned binary WebSocket contract.
 mod gameplay;
 pub use gameplay::HUMAN_COMMAND_BURST;
-pub use gameplay::MoveQueue;
 pub use gameplay::NativeAction;
 pub use gameplay::{
     ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
@@ -20,6 +19,7 @@ pub use gameplay::{
     GroundRelic, MAX_RELICS, MonasteryRelics, RelicAction, RelicVictory, RelicView,
 };
 pub use gameplay::{HoldingSpan, MAX_HOLDING_SPANS, MAX_OFFICE_ZONE_CHUNKS, OfficeZoneChunk};
+pub use gameplay::{ManagerReserve, MoveQueue};
 pub use gameplay::{MatchChatAudience, MatchChatBody, MatchChatEntry};
 pub use gameplay::{ProjectileKind, ProjectileState};
 

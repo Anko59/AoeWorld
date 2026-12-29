@@ -1,4 +1,4 @@
-//! Public spectators observe only. The live admin map watches its close view (#2433).
+//! Spectator views in live matches and the live admin map (#2433).
 use super::scenario::{SEATS, start_with};
 use crate::gameplay::Access;
 use aoe_core::{PlayerId, TileRect, WorldPosition};
@@ -182,5 +182,55 @@ async fn returning_to_an_unexplored_town_sends_the_same_sites_live_and_paused() 
         }
         service.disconnect(id).await;
         service.set_paused(false);
+    }
+}
+
+#[tokio::test]
+async fn a_spectators_close_camera_keeps_a_clash_in_individual_combat() {
+    use crate::gameplay::{GameplayService, SlotSetup};
+    use aoe_core::{Seed, TileCoord, WorldConfig};
+    use aoe_simulation::GameWorld;
+
+    for close in [false, true] {
+        let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+        let mut slots = Vec::new();
+        for row in 0..8 {
+            let [a, b] = [0, 1].map(|side| {
+                let tile = TileCoord::new(99 + side * 2, 96 + row);
+                let player = PlayerId(side as u16);
+                let pos = WorldPosition::from_tile_center(tile).unwrap();
+                let id = world.spawn_militia(player, pos).unwrap();
+                if row == 0 {
+                    slots.push(SlotSetup {
+                        player,
+                        primary_unit_id: id,
+                        human: false,
+                    });
+                }
+                id
+            });
+            world.issue_attack(PlayerId(0), a, b).unwrap();
+            world.issue_attack(PlayerId(1), b, a).unwrap();
+        }
+        let service = GameplayService::from_world_slots(world, slots, None, None);
+        service.play_unwatched().await;
+        let (sender, _messages) = mpsc::channel(4096);
+        let (id, _) = service
+            .register_access(Access::Spectate, sender)
+            .await
+            .unwrap();
+        service
+            .subscribe(id, 1, TileRect::from_xywh(84, 90, 32, 20), close)
+            .await;
+        for _ in 0..100 {
+            service.tick().await;
+        }
+        let world = service.world.read().await;
+        assert_eq!(
+            world.held_battle_totals().0 > 0,
+            !close,
+            "unit zoom = {close}"
+        );
+        assert_eq!(world.watched_tile(TileCoord::new(100, 100)), close);
     }
 }

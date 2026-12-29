@@ -308,7 +308,7 @@ impl Seat {
                     && pending.iter().any(|entry| {
                         entry.player == p
                             && matches!(
-                                &entry.command.action,
+                                match &entry.command.action { A::CouncilPurchase(a) => a.as_ref(), a => a },
                                 A::MarketTrade {resource:prior,..} if prior==resource
                             )
                     })
@@ -343,7 +343,7 @@ impl Seat {
             }
             if !o.approved
                 && (o.call.tool == "tribute"
-                    || !within(self.share, self.spent, o.cost, view::stock(w, p)))
+                    || !within(self.share, self.spent, o.cost, view::funds(w, p)))
             {
                 o.status = "asks".into();
                 continue;
@@ -351,11 +351,27 @@ impl Seat {
             if !o.pending.as_ref().is_some_and(QueuedCommand::ready) {
                 continue;
             }
-            let Some(command) = o.pending.take() else {
+            let Some(mut command) = o.pending.take() else {
                 continue;
             };
             for (s, c) in self.spent.iter_mut().zip(o.cost) {
                 *s = s.saturating_add(c);
+            }
+            // The King personally authorizes a request. Automatic purchases
+            // recheck live money at execution, including on replay.
+            if !o.approved
+                && matches!(
+                    &command.action,
+                    A::Governor {
+                        command: GovernorCommand::FoundTown { .. },
+                        ..
+                    } | A::Train { .. }
+                        | A::MarketTrade { .. }
+                        | A::Build { .. }
+                        | A::Research { .. }
+                )
+            {
+                command.action = A::CouncilPurchase(Box::new(command.action));
             }
             o.status = "applying".into();
             pending.push(IntakeOrder {

@@ -35,7 +35,7 @@ fn crossing_ground_edges_do_not_make_an_unsupported_rock_wedge() {
         focus_elevation_meters: 2.0,
     };
     let faces = projected_surface_triangles(&terrain, camera);
-    let walls = faces.iter().filter(|f| f.skirt).collect::<Vec<_>>();
+    let walls = faces.iter().filter(|f| f.skirt()).collect::<Vec<_>>();
     assert_eq!(
         walls.len(),
         2,

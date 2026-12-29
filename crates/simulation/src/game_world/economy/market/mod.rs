@@ -175,36 +175,8 @@ impl GameWorld {
         market: EntityId,
         kind: ResourceKind,
     ) -> Result<(), EconomyError> {
-        let market_kind = self.market_kind(player, market)?;
-        if market_kind != BuildingKind::Market {
-            return Err(EconomyError::NoMarket);
-        }
-        let price = self
-            .economy
-            .players
-            .get(&player)
-            .and_then(|state| state.market_prices.price(kind))
-            .ok_or(EconomyError::InvalidResource)?;
-        let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let cost = MARKET_RULES.buy_cost_with(price, researched);
-        let interval = self.market_recovery_interval();
-        let Some(state) = self.economy.players.get_mut(&player) else {
-            return Err(EconomyError::NotOwner);
-        };
-        if state.stockpile.gold < cost {
-            return Err(EconomyError::InsufficientResources);
-        }
-        // No fallible work follows these mutations.
-        state.stockpile.gold -= cost;
-        state.stockpile.market_add(kind, MARKET_RULES.trade_amount);
-        state.clear_funded_shortage();
-        let price = MARKET_RULES.raise(price);
-        state.market_prices.set(kind, price);
-        self.economy.market_lots_traded += 1;
-        self.economy
-            .market_recovery
-            .after_trade(player, kind, price, self.tick.0, interval);
-        Ok(())
+        self.issue_market_trade(player, market, kind, true, 1)
+            .map(|_| ())
     }
 
     /// Sell 100 units of `kind` for gold at the player's current price minus
@@ -215,35 +187,10 @@ impl GameWorld {
         market: EntityId,
         kind: ResourceKind,
     ) -> Result<(), EconomyError> {
-        let market_kind = self.market_kind(player, market)?;
-        if market_kind != BuildingKind::Market {
-            return Err(EconomyError::NoMarket);
-        }
-        let price = self
-            .economy
-            .players
-            .get(&player)
-            .and_then(|state| state.market_prices.price(kind))
-            .ok_or(EconomyError::InvalidResource)?;
-        let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let proceeds = MARKET_RULES.sell_proceeds_with(price, researched);
-        let interval = self.market_recovery_interval();
-        let Some(state) = self.economy.players.get_mut(&player) else {
-            return Err(EconomyError::NotOwner);
-        };
-        if !state.stockpile.market_take(kind, MARKET_RULES.trade_amount) {
-            return Err(EconomyError::InsufficientResources);
-        }
-        // No fallible work follows these mutations.
-        state.stockpile.gold = state.stockpile.gold.saturating_add(proceeds);
-        let price = MARKET_RULES.lower(price);
-        state.market_prices.set(kind, price);
-        self.economy.market_lots_traded += 1;
-        self.economy
-            .market_recovery
-            .after_trade(player, kind, price, self.tick.0, interval);
-        Ok(())
+        self.issue_market_trade(player, market, kind, false, 1)
+            .map(|_| ())
     }
+
     /// Up to `lots` consecutive 100-unit trades. This is exactly what pressing
     /// the single-trade button `lots` times would do: every lot is priced at
     /// the price the previous lot left (so a large order walks the price down
@@ -273,16 +220,33 @@ impl GameWorld {
             .ok_or(EconomyError::InvalidResource)?;
         let mut done = 0;
         while done < lots {
+            let cost = MARKET_RULES.buy_cost_with(price, researched);
+            if self.economy.managed {
+                let mut bill = crate::Stockpile::default();
+                if buy {
+                    bill.gold = cost;
+                } else {
+                    bill.market_add(kind, MARKET_RULES.trade_amount);
+                }
+                if state
+                    .check_reserve(bill, self.tick.0, u64::from(self.config.tick_hz))
+                    .is_err()
+                {
+                    break;
+                }
+            }
             if buy {
-                let cost = MARKET_RULES.buy_cost_with(price, researched);
                 if state.stockpile.gold < cost {
                     break;
                 }
-                state.stockpile.gold -= cost;
+                state.debit_stock().gold -= cost;
                 state.stockpile.market_add(kind, MARKET_RULES.trade_amount);
                 price = MARKET_RULES.raise(price);
             } else {
-                if !state.stockpile.market_take(kind, MARKET_RULES.trade_amount) {
+                if !state
+                    .debit_stock()
+                    .market_take(kind, MARKET_RULES.trade_amount)
+                {
                     break;
                 }
                 let proceeds = MARKET_RULES.sell_proceeds_with(price, researched);

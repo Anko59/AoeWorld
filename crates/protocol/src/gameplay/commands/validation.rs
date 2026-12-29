@@ -16,6 +16,15 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
     {
         return Err(Error::InvalidEconomyState);
     }
+    if matches!(
+        message,
+        ClientMessage::ManagerReserveOrder {
+            share: Some(101..),
+            ..
+        }
+    ) {
+        return Err(Error::InvalidEconomyState);
+    }
     if let ClientMessage::VassalSettingsOrder { settings, .. } = message
         && settings.iter().any(|&value| value > 100)
     {

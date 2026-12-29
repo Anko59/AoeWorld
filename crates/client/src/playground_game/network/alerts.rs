@@ -28,6 +28,10 @@ pub(super) fn tell(
     buildings: &[GameplayBuildingState],
     lost: &[EntityId],
 ) {
+    // Alarms tell a player of his own losses; a watcher has none.
+    if client.watching.spectator {
+        return;
+    }
     let owner = village::owner(client);
     let tick_hz = client.config.tick_hz;
     let building = |id: EntityId| {
@@ -98,7 +102,8 @@ pub(super) fn hierarchy(
     revision: u64,
     alerts: &[aoe_protocol::HierarchyAlert],
 ) {
-    if revision != client.revision {
+    // These reports say "your"; a watcher gets none.
+    if revision != client.revision || client.watching.spectator {
         return;
     }
     let seen = client.village.hierarchy_alerts.last().map_or(0, |a| a.id);

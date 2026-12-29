@@ -25,6 +25,7 @@ fn hopeless(result: CommandResult) -> bool {
     matches!(
         result,
         CommandResult::RejectedInvalidResource
+            | CommandResult::RejectedResourceFull
             | CommandResult::RejectedWrongUnitKind
             | CommandResult::RejectedUnreachable
             | CommandResult::RejectedResourceUnavailable

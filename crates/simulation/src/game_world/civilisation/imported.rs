@@ -165,7 +165,9 @@ impl crate::GameWorld {
         )
     }
 
-    pub(crate) fn melee_attack_positions(&self, unit: &crate::GameUnit) -> bool {
+    /// Whether this weapon needs a place beside its victim, including
+    /// the imported weapon's actual reach and projectile.
+    pub fn melee_attack_positions(&self, unit: &crate::GameUnit) -> bool {
         self.imported_unit_stats(unit.player, unit.kind)
             .map_or_else(
                 || Self::uses_melee_position(unit.kind),

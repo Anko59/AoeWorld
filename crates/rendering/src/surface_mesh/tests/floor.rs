@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 fn metadata(floor_strength: u16) -> crate::SceneTerrainAppearance {
     crate::SceneTerrainAppearance {
+        road: 0,
         floor_strength,
         canopy_strength: 0,
         palette: 5,

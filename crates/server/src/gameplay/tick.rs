@@ -126,6 +126,7 @@ impl GameplayService {
             world.set_human_views(&views);
             let all = everything || world.fog_disabled();
             world.track_all_buildings(all);
+            let recruits = intake::take_recruits(&mut pending);
             let orders = pending.iter().map(|o| (o.player, &o.command.action));
             let mut prepared = super::commands::prepare_batch(&world, orders);
             for IntakeOrder {
@@ -171,6 +172,7 @@ impl GameplayService {
             probe.phase("orders", started.elapsed());
             let advance_started = std::time::Instant::now();
             advance(&mut world);
+            intake::train(&mut world, recruits, &council);
             probe.record(advance_started.elapsed(), order_count);
             (world, acknowledgements)
         })

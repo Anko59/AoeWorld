@@ -1,5 +1,4 @@
-// Direct GLSL ES 3.00 translation of sprites.wgsl. Six generated vertices keep
-// quads and surfaces in one ordered draw; a surface's second triangle degenerates.
+// GLSL ES 3.00 counterpart of sprites.wgsl, six vertices per packet.
 const VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
@@ -13,8 +12,7 @@ layout(location=6) in uvec4 pages;
 uniform highp sampler2DArray atlas;
 out vec4 vColor;
 out vec2 vUv;
-out vec2 vUv2;
-out vec2 vUv3;
+out vec2 vUv2, vUv3;
 out vec3 vWeights;
 flat out uint vSolid;
 flat out uint vTint;
@@ -64,8 +62,7 @@ void main() {
     vShade = 0.0;
     vFog = 1.0;
     if (color.w < 0.0) {
-        // The second triangle of a surface packet is degenerate. Skip its
-        // atlas directory and varyings before they reach the software driver.
+        // Skip the degenerate second triangle before any atlas fetch.
         if (vertex >= 3u) { gl_Position = vec4(2,2,2,1); return; }
         uint corner = vertex;
         if ((pages.z & 2147483648u) != 0u) {
@@ -104,7 +101,7 @@ void main() {
                     if ((uint(terrainBlend0.z) & 3u) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
                 } else {
                     vUv2 = terrainAtlasUv(terrainBlend0, local);
-                    vUv3 = terrainAtlasUv(terrainBlend1, local);
+                    vUv3 = vRect3.w < 0. ? local : terrainAtlasUv(terrainBlend1, local);
                 }
                 vec3 weights[3] = vec3[3](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1));
                 vWeights = weights[corner];
@@ -142,15 +139,13 @@ void main() {
         vTint = 0u;
     }
 }`;
-
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp sampler2DArray atlas;
 in vec4 vColor;
 in vec2 vUv;
-in vec2 vUv2;
-in vec2 vUv3;
+in vec2 vUv2, vUv3;
 in vec3 vWeights;
 flat in uint vSolid;
 flat in uint vTint;
@@ -227,7 +222,6 @@ vec4 sheet(uint material) {
     vec4 a = directory(1u + 2u * material), b = directory(2u + 2u * material);
     return vec4(a.x + a.y * 256.0, a.z + a.w * 256.0, b.x + b.y * 256.0, b.z + b.w * 256.0);
 }
-
 // Euclidean remainder over the whole signed range, in defined unsigned arithmetic.
 uint wrap(int value, uint period) {
     if (value >= 0) return uint(value) % period;
@@ -352,10 +346,39 @@ vec4 sampleLayer(Layer layer, bool filtered) {
     return terrainSample(layer.uv, layer.page, layer.rect,
         filtered ? layer.dx : vec2(0), filtered ? layer.dy : vec2(0));
 }
-vec4 terrainColour(vec4 texel) {
-    // vTint carries wear and slope shade above its five tint bits.
+vec2 roadCover(uint bits, vec2 p, ivec2 tile) {
+    vec2 a = abs(p);
+    uint sx = p.x < 0. ? 1u : 0u, sy = p.y < 0. ? 1u : 0u;
+    bool centre = (bits & 1u) != 0u;
+    float d = centre ? length(p) : 1.;
+    if ((bits & (2u << sx)) != 0u) d = min(d, a.y);
+    if ((bits & (8u << sy)) != 0u) d = min(d, a.x);
+    if (centre && (bits & (p.x + p.y < 0. ? 256u : 32u)) != 0u) d = min(d, .70710678 * abs(p.x - p.y));
+    if (centre && (bits & (p.x - p.y < 0. ? 64u : 128u)) != 0u) d = min(d, .70710678 * abs(p.x + p.y));
+    if (!centre && (bits & (32u << (sx + sy * 2u))) != 0u) d = .70710678 * (1. - a.x - a.y);
+    vec2 q = (vec2(tile & ivec2(15)) + p + .5) / 16.;
+    vec3 phase = q.x * vec3(59., -35., 29.) + q.y * vec3(21., 69., -51.);
+    float verge = dot(abs(fract(phase) - .5), vec3(1., .6, .4));
+    if ((bits & 31u) == 31u) d = min(d, length(p) - .14);
+    float cover = 1. - smoothstep(.255, .35, d + .095 * verge * verge);
+    return vec2(cover, (bits & 31u) == 31u ? 0. : .21 * (1. - smoothstep(.012, .062, abs(d - .14))));
+}
+vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
     vec4 worn = shaded(texel, vColor, vTint % 32u, vPages.w);
     if (coverageOnly) return worn;
+    bool slope = vSolid == 3u && (vPages.w & 1u) != 0u && vRect3.w < 0.;
+    if (slope || ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u)) {
+        uint bits = slope ? uint(-vRect3.w) : (vPages.x >> 19u) & 2047u;
+        if (slope) { tile = ivec2(vRect3.xy); local = vUv3; }
+        // A rounded shore can extend past its tile. Only texture coordinates wrap.
+        vec2 p = slope ? vec2(local.x + local.y - 1., local.y - local.x) : vUv - .5;
+        vec2 band = roadCover(bits, p, slope ? tile : tile - ivec2(floor(vUv)));
+        uint material = bits >> 9u == 1u ? 2u : bits >> 9u == 2u ? 24u : 18u;
+        if (band.x > 0.) {
+            vec4 road = sampleLayer(tiledLayer(sheet(material), tile, local, gx, gy), true);
+            worn = mix(worn, vec4(road.rgb * (1. - band.y), road.a), band.x);
+        }
+    }
     float lit = 1.0 + vShade * .04;
     return vec4(worn.rgb * (vec3(1) - vec3(.20, .32, .38) * (float((vTint / 32u) % 16u) / 15.0)) * lit * vFog, worn.a);
 }
@@ -389,7 +412,8 @@ void main() {
         if (!junction && vRect.y < 1.0) discard;
         vec2 cell = floor(vUv);
         inside = vUv - cell;
-        tile = ivec2(int(vPages.x), int(vPages.y)) + ivec2(cell);
+        int x = int(vPages.x);
+        tile = ivec2(vPages.x >> 30u == 1u ? (x << 13) >> 13 : x, int(vPages.y)) + ivec2(cell);
         local = vec2(.5 + .5 * (inside.x - inside.y), .5 * (inside.x + inside.y));
         gx = vec2(.5 * (dx.x - dx.y), .5 * (dx.x + dx.y));
         gy = vec2(.5 * (dy.x - dy.y), .5 * (dy.x + dy.y));
@@ -397,7 +421,7 @@ void main() {
     if (!blend && !mixing) {
         Layer layer = Layer(vUv, vPages.x, vRect, dx, dy);
         if (tiled) layer = tiledLayer(vRect, tile, local, gx, gy);
-        result = terrainColour(sampleLayer(layer, landscape));
+        result = terrainColour(sampleLayer(layer, landscape), tile, local, gx, gy);
         return;
     }
     bool single = !blend || (landscape && !mixing && (vWeights.y <= 0.0 || vWeights.y >= 1.0));
@@ -469,10 +493,8 @@ void main() {
         if (mixing && !coverageOnly) sampled = mixed(sampled, material, vPages.w, vTint % 32u);
         if (single) texel = sampled; else texel += sampled * weight;
     }
-    result = terrainColour(texel);
+    result = terrainColour(texel, tile, local, gx, gy);
 }`;
-
-// Registered directly with wasm-bindgen so both local modules are packaged.
 export function terrainShaders() {
     return [VERTEX, FRAGMENT];
 }

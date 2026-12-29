@@ -153,16 +153,7 @@ fn mesh_surfaces(
             {
                 shore.preserve(texture_tile, &mut sample);
             }
-            if let Some(material) = footprint {
-                sample.material = material;
-                sample.appearance = None;
-                sample.surface.water = 0;
-                if sample.surface.is_cliff() {
-                    sample.surface.kind = SceneTerrainSurface::PLATEAU;
-                }
-            } else if size > 1 && appearance::has_footprint(sample.material) {
-                sample.material = 2;
-            }
+            let road = patches.surface(&mut sample, texture_tile, size, step, footprint);
             let appearance = super::landscape::pack(sample.appearance);
             let color = surface_color(sample);
             let x = texture_tile[0] - tile[0];
@@ -220,7 +211,6 @@ fn mesh_surfaces(
                     floor_strengths: None,
                     mix: [0; 6],
                     tile,
-                    skirt: false,
                     // Physical cliff ledges keep their surrounding ground;
                     // closed vertical edges supply the native rock face.
                     material: sample.material,
@@ -237,7 +227,11 @@ fn mesh_surfaces(
                     texture_materials: (sample.surface.water == 0
                         || appearance::water_material(sample.material))
                     .then_some([sample.material; 3]),
-                    pickable: !sample.surface.is_cliff(),
+                    flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(
+                        false,
+                        !sample.surface.is_cliff(),
+                        road,
+                    ),
                     order: order as u8,
                 };
                 if let Some(weights) = ground {
@@ -291,7 +285,7 @@ fn mesh_surfaces(
     // Material support belongs to the original integer vertices. Bevel their
     // presentation only after the ground and water sheets have been assigned.
     if !bank_cells.is_empty() {
-        for triangle in result.iter_mut().filter(|t| !t.skirt) {
+        for triangle in result.iter_mut().filter(|t| !t.skirt()) {
             banks::round(&mut triangle.points, &bank_cells, grid, camera);
         }
     }
@@ -302,7 +296,7 @@ fn mesh_surfaces(
         average_depth(left)
             .total_cmp(&average_depth(right))
             .then(left.tile.cmp(&right.tile))
-            .then(left.skirt.cmp(&right.skirt))
+            .then(left.skirt().cmp(&right.skirt()))
             .then(left.draw_order().cmp(&right.draw_order()))
     });
     result

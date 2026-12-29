@@ -68,7 +68,7 @@ fn water_classes_blend_at_their_borders_but_never_with_land() {
     let mut triangles = projected_surface_triangles(&terrain, camera);
     apply_terrain_textures(&mut triangles, &fixture::art(true));
     let (mut border, mut wet, mut dry) = (0, 0, 0);
-    for triangle in triangles.iter().filter(|triangle| !triangle.skirt) {
+    for triangle in triangles.iter().filter(|triangle| !triangle.skirt()) {
         let materials = triangle
             .texture_materials
             .expect("flat faces carry materials");

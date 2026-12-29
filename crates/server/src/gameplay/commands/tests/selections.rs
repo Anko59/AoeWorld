@@ -89,11 +89,19 @@ fn a_mixed_stop_cancels_the_army_order_but_not_a_soldiers_own_order() {
     assert_eq!(w.movement_order(runner).unwrap().destination, target);
     assert_eq!(w.captain_status(g).unwrap().army_size, 2);
     let mut reached = false;
-    for _ in 0..1200 {
+    // A 54-tile outward ride at 1.35 tiles per second takes 40 seconds.
+    // Check both the handover and the ride back after the mixed stop.
+    let seconds = w.config().tick_hz;
+    for _ in 0..60 * seconds {
         w.advance();
         reached |= w.unit(runner).unwrap().position == target;
     }
     assert!(reached, "his own order must finish before he returns");
+    assert_eq!(w.captain_controller(runner), Some(g));
+    assert!(w.unit(runner).unwrap().position.x < target.x);
+    for _ in 0..30 * seconds {
+        w.advance();
+    }
     assert!(w.unit(runner).unwrap().position.tile_floor().x < 30);
     assert_eq!(w.captain_controller(runner), Some(g));
 }

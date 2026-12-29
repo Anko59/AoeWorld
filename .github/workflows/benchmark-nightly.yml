@@ -24,6 +24,10 @@ on:
         description: Film only the cached moments of this nightly game (run-attempt, dev only)
         type: string
         default: ''
+      trial_chain:
+        description: With film_trial, use this cached run-attempt instead of playing a short game
+        type: string
+        default: ''
       film_trial:
         description: Only try the film of the game on this branch, with made-up art and a short game
         type: boolean
@@ -267,17 +271,41 @@ jobs:
         with: { persist-credentials: false }
       - uses: ./.github/actions/docker-setup
       - uses: ./.github/actions/place-names
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - id: trial
+        if: inputs.trial_chain
+        env: { CHAIN: "${{ inputs.trial_chain }}" }
+        run: |
+          [[ "$CHAIN" =~ ^[0-9]+-[0-9]+$ ]]
+          echo "run=${CHAIN%-*}" >> "$GITHUB_OUTPUT"
+      - if: inputs.trial_chain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/benchmark/map
+          key: night-map-${{ steps.trial.outputs.run }}
+          fail-on-cache-miss: true
+      - if: inputs.trial_chain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/benchmark/stages
+          key: benchmark-chain-${{ inputs.trial_chain }}-4
+          restore-keys: benchmark-chain-${{ inputs.trial_chain }}-
+          fail-on-cache-miss: true
+      - if: ${{ !inputs.trial_chain }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             .cache/benchmark/stages
             .cache/benchmark/map
           key: benchmark-stages-
           restore-keys: benchmark-stages-
-      - run: make benchmark-stages BENCHMARK_STAGES_ARGS="--from .cache/benchmark/stages/middle.json --package-directory .cache/benchmark/map --out .cache/film-trial --budget-minutes 12 --moments 3000"
+      - if: ${{ !inputs.trial_chain }}
+        run: make benchmark-stages BENCHMARK_STAGES_ARGS="--from .cache/benchmark/stages/middle.json --package-directory .cache/benchmark/map --out .cache/film-trial --budget-minutes 12 --moments 3000"
       - run: make night-game-film-build
       - run: make night-disk
-      - run: make night-game-film NIGHT_STAGES="$PWD/.cache/film-trial"
+      - if: inputs.trial_chain
+        run: make night-game-film
+      - if: ${{ !inputs.trial_chain }}
+        run: make night-game-film NIGHT_STAGES="$PWD/.cache/film-trial"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: film-trial

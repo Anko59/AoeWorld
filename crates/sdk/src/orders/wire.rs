@@ -207,6 +207,12 @@ impl Order {
                 governor(sequence, unit, C::TrainSteward { at })
             }
             Order::GovernorRelease { unit } => governor(sequence, unit, C::Release),
+            Order::ManagerReserve { share } => {
+                if share.is_some_and(|s| s > 100) {
+                    return None;
+                }
+                M::ManagerReserveOrder { sequence, share }
+            }
             Order::VassalSettings { unit, settings } => M::VassalSettingsOrder {
                 sequence,
                 vassal_id: unit,

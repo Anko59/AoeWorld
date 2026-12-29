@@ -32,7 +32,7 @@ pub use sleep::ConstructionWork;
 #[cfg(test)]
 mod tests;
 
-fn affordable(have: Stockpile, need: Stockpile) -> bool {
+pub(super) fn affordable(have: Stockpile, need: Stockpile) -> bool {
     have.food >= need.food
         && have.wood >= need.wood
         && have.gold >= need.gold
@@ -144,10 +144,11 @@ impl GameWorld {
 
     pub(super) fn charge(&mut self, player: PlayerId, cost: Stockpile) {
         if let Some(state) = self.economy.players.get_mut(&player) {
-            state.stockpile.food -= cost.food;
-            state.stockpile.wood -= cost.wood;
-            state.stockpile.gold -= cost.gold;
-            state.stockpile.stone -= cost.stone;
+            let stock = state.debit_stock();
+            stock.food -= cost.food;
+            stock.wood -= cost.wood;
+            stock.gold -= cost.gold;
+            stock.stone -= cost.stone;
         }
     }
 
@@ -185,6 +186,7 @@ impl GameWorld {
                 self.validate_builders_reach(player, &builders, footprint)?;
             }
         }
+        self.check_foundation_funds(player, kind, origin, cost)?;
         let id = self.found_building(player, kind, footprint, cost)?;
         self.step_builders_aside(&builders, id);
         if builders.is_empty() || self.foreign_foundation_blocker(id) {

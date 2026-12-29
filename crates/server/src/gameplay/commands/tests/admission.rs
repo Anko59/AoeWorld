@@ -64,10 +64,16 @@ fn captain_pacify_is_owner_checked_and_leads_the_army() {
         CommandResult::Accepted
     );
     let start = world.unit(soldier).unwrap().position;
-    for _ in 0..300 {
+    // The Captain matches the militia's 0.9 tiles per second.
+    let seconds = world.config().tick_hz;
+    for _ in 0..15 * seconds {
         world.advance();
     }
     assert!(world.unit(soldier).unwrap().position.x > start.x + 10 * 1024);
+    assert!(world.unit(captain).unwrap().position.x > at(102).x + 10 * 1024);
+    for _ in 0..15 * seconds {
+        world.advance();
+    }
     assert!(world.unit(captain).unwrap().position.x > 120 * 1024);
 }
 

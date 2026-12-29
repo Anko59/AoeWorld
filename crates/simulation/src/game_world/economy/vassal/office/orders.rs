@@ -172,6 +172,7 @@ impl GameWorld {
         let player = record.player;
         let territory = record.territory;
         let order = order.filter(|&order| self.works_order_in_area(player, territory, order));
+        let personal = record.personal_works(order);
         let border = record.fortification_order(self.tick.0).and_then(|intent| {
             let WorksGoal::Fortify { toward } = works_goal(intent)? else {
                 return None;
@@ -196,8 +197,9 @@ impl GameWorld {
         if domain.status.settings.speed == 0 || matches!(goal, WorksGoal::Fortify { .. }) {
             return;
         }
-        let settings = domain.status.settings;
-        if self.execute_works_order(player, holder, intent.at, goal, settings) {
+        if self.with_spending_authority(!personal, |w| {
+            w.execute_works_order(player, holder, intent.at, goal)
+        }) {
             self.economy.offices.finish_works_order(office, intent);
         }
     }
@@ -208,7 +210,6 @@ impl GameWorld {
         holder: EntityId,
         at: TileCoord,
         goal: WorksGoal,
-        settings: VassalSettings,
     ) -> bool {
         let existing = self
             .building_at_for(player, at)
@@ -217,13 +218,22 @@ impl GameWorld {
             if let Some(b) = existing.filter(|b| b.player == player && b.is_complete() && b.hp > 0)
             {
                 if b.hp < b.max_hp {
-                    self.queue_works_repair(b.id, holder);
+                    let site = b.id;
+                    let tile = b.footprint.min;
+                    self.queue_works_repair(site, holder);
+                    if !self.economy.managed {
+                        // Carry the direct order to the site for each later HP payment.
+                        self.economy.offices.direct(
+                            player,
+                            OfficeId::master_builder(site),
+                            Intent::ongoing(Goal::WorksOrder(WorksGoal::Repair), tile),
+                        );
+                    }
                 }
                 return true;
             }
             return false;
         }
-        let reserve = settings.reserve([0; 4]);
         let result = match goal {
             WorksGoal::Build(kind) => {
                 if let Some(b) = existing
@@ -234,38 +244,14 @@ impl GameWorld {
                     }
                     return true;
                 }
-                if !self.vassal_can_spend(player, reserve, self.building_cost(player, kind), 1) {
-                    return false;
-                }
                 self.issue_build(player, &[], kind, at, false)
                     .map(|id| vec![id])
             }
             WorksGoal::Road { from } => {
-                let Some(line) = TileLine::new(from, at) else {
-                    return false;
-                };
-                if !self.vassal_can_spend(
-                    player,
-                    reserve,
-                    BuildingKind::Road.rules().cost,
-                    line.count() as u32,
-                ) {
-                    return false;
-                }
                 self.issue_build_wall(player, &[], BuildingKind::Road, from, at, false)
             }
             WorksGoal::Bridge { from } => {
-                let Some(span) = BridgeSpan::new(from, at) else {
-                    return false;
-                };
-                if !self.bridge_site_valid(player, from, at)
-                    || !self.vassal_can_spend(
-                        player,
-                        reserve,
-                        BuildingKind::Bridge.rules().cost,
-                        span.tiles().len() as u32 - 2,
-                    )
-                {
+                if !self.bridge_site_valid(player, from, at) {
                     return false;
                 }
                 self.issue_build_bridge(player, &[], from, at, false)

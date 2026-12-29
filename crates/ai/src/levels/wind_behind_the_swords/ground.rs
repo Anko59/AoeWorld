@@ -43,7 +43,8 @@ impl Ai {
 /// An enemy to reckon with. `can_auto_scout` is true for every rider, Knights too: only in the
 /// first quarter hour, before anybody has a Knight, does a lone rider mean a scout.
 pub fn dangerous(world: &World, e: &aoe_sdk::Unit) -> bool {
-    e.is_military() && !(e.state.can_auto_scout && world.seconds() < 900)
+    let rider = crate::view::early_rider(e.state.kind, e.state.can_auto_scout);
+    e.is_military() && !(rider && world.seconds() < 900)
 }
 
 /// The public table is built anew on every question.

@@ -117,8 +117,12 @@ impl GameWorld {
                     // The last load can be en route after the tree, mine
                     // or food source is exhausted. Preserve the refusal
                     // and let this villager finish the paid-for trip home.
-                    if matches!(&job, Err(crate::EconomyError::InvalidResource))
-                        && record.unit.carried.is_some()
+                    if matches!(
+                        &job,
+                        Err(crate::EconomyError::InvalidResource
+                            | crate::EconomyError::ResourceFull
+                            | crate::EconomyError::Movement(crate::GameWorldError::Unreachable))
+                    ) && record.unit.carried.is_some()
                     {
                         let _ = self.issue_cargo_return(id);
                     }

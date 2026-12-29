@@ -85,6 +85,6 @@ pub(crate) async fn audience(
         );
     }
     Ok(Json(
-        json!({"available":true,"stock":view::stock(&w,player),"seats":seats}),
+        json!({"available":true,"stock":view::funds(&w,player),"seats":seats}),
     ))
 }

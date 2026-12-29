@@ -125,9 +125,17 @@ impl UnitKind {
 }
 
 impl GameWorld {
-    /// A mounted unit uses the same class after conversion.
+    /// A mounted unit uses the same class after conversion. A realm whose
+    /// starting scout goes on foot (the Eagle civilisations) scouts with it
+    /// too, and with what it becomes.
     pub fn can_auto_scout(&self, player: PlayerId, kind: UnitKind) -> bool {
-        kind.can_auto_scout() || matches!(self.dat_class(player, kind), Some(12 | 36 | 47))
+        kind.can_auto_scout()
+            || matches!(self.dat_class(player, kind), Some(12 | 36 | 47))
+            || self.civilisation_rules(player).is_some_and(|rules| {
+                let scout = rules.starting_scout();
+                let researched = self.player_economy(player).map_or(0, |p| p.researched);
+                kind == scout || kind == self.upgrade_unit_kind(player, scout, researched)
+            })
     }
 
     /// Toggle one living cavalry unit. Manual movement, combat and Stop cancel it.

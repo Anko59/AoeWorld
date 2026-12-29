@@ -108,7 +108,7 @@ pub(super) fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
 
 /// The person who looks, or does not: a seat above everybody's. One that owned an army would have
 /// that army played in full, watched or not.
-fn onlooker(start: &WorldSnapshot) -> PlayerId {
+pub(super) fn onlooker(start: &WorldSnapshot) -> PlayerId {
     let seats = start.players.iter().map(|player| player.player.0);
     let units = start.units.iter().map(|unit| unit.unit.player.0);
     let last = seats.chain(units).max();

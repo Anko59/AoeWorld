@@ -267,10 +267,9 @@ class Service:
 
     def answer(self, mutator, words):
         source, me = mutator.dir / "src", mutator.job["id"]
-        said = str(words[1]) if len(words) > 1 else ""
         if words[0] == "take":
             return mutator.answer(sittings.take_source(mutator, words[1:]))
-        if desk.read(self.league, mutator, words[0], said, me):
+        if desk.read(self.league, mutator, words[0], words[1:], me):
             return
         if words[0] in ("query", "state", "orders"):
             mutator.serving = "asking"

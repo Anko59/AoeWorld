@@ -1,4 +1,6 @@
 use super::{HeadlessMatch, HeadlessPlan};
+use aoe_core::{PlayerId, TileCoord, WorldPosition};
+use aoe_simulation::{Age, STAGE_VERSION, StageList, StagePlayer, StageUnit, Stockpile, UnitKind};
 
 fn two_seats() -> (tempfile::TempDir, HeadlessPlan) {
     let directory = tempfile::tempdir().unwrap();
@@ -138,4 +140,58 @@ async fn a_seat_with_no_orders_whose_realm_keeps_working_is_not_idle() {
     assert!(delivered > 0, "the realm gathered nothing: {delivered}");
     let outcome = result.map(|r| r.ended_at_tick);
     assert!(outcome.is_ok(), "a working realm was failed: {outcome:?}");
+}
+
+/// A list of realms of so many villagers each, as `(player, villagers)`.
+fn realms(sizes: &[(u16, i32)]) -> StageList {
+    let players = sizes.iter().map(|&(player, _)| StagePlayer {
+        player: PlayerId(player),
+        age: Age::Dark,
+        stockpile: Stockpile::default(),
+    });
+    let units = sizes.iter().flat_map(|&(player, villagers)| {
+        (0..villagers).map(move |n| StageUnit {
+            player: PlayerId(player),
+            kind: UnitKind::Villager,
+            position: WorldPosition::from_tile_center(TileCoord::new(
+                40 + n,
+                40 + 8 * i32::from(player),
+            ))
+            .unwrap(),
+        })
+    });
+    StageList {
+        version: STAGE_VERSION,
+        tick: 0,
+        resources: None,
+        players: players.collect(),
+        buildings: Vec::new(),
+        units: units.collect(),
+    }
+}
+
+async fn people(game: &HeadlessMatch) -> Vec<(u16, bool)> {
+    let slots = game.gameplay().slot_infos().await;
+    slots.iter().map(|s| (s.player.0, s.human)).collect()
+}
+
+#[tokio::test]
+async fn the_person_of_a_stage_takes_player_zero_or_the_smallest_realm() {
+    let (_directory, mut plan) = two_seats();
+    plan.human = true;
+    for (sizes, seats) in [
+        (&[(1, 20), (2, 3)], [(1, false), (2, true)]),
+        (&[(0, 20), (2, 3)], [(0, true), (2, false)]),
+    ] {
+        let (game, _) = HeadlessMatch::from_stage(&plan, &realms(sizes))
+            .await
+            .unwrap();
+        assert_eq!(people(&game).await, seats);
+        // The counted slices play on from a snapshot: the same seat stays the person's.
+        let bytes = game.snapshot_bytes().await.unwrap();
+        let again = HeadlessMatch::from_snapshot(&plan, &bytes, None, None)
+            .await
+            .unwrap();
+        assert_eq!(people(&again).await, seats);
+    }
 }

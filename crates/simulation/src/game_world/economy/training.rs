@@ -166,9 +166,20 @@ impl GameWorld {
             let mut environment_pending = false;
             // A seat never walks out: it is created inside the Palace, so no exit is needed.
             let seat_tile = kind.is_councillor().then_some(footprint.min);
+            // Without an army to join, a building between two areas lets the
+            // recruit out on the side he is wanted (#3170).
+            let wanted = goal
+                .is_none()
+                .then(|| {
+                    let rally = rally.map(|r| r.position.tile_floor());
+                    self.wanted_beyond_exits(player, kind, footprint, rally)
+                })
+                .flatten();
+            let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {
-                exits.into_iter().find(|tile| {
-                    self.unit_tile_passable(kind, *tile, &|| false)
+                let found = exits.into_iter().find(|tile| {
+                    let free = self
+                        .unit_tile_passable(kind, *tile, &|| false)
                         .unwrap_or_else(|_| {
                             environment_pending = true;
                             false
@@ -196,8 +207,17 @@ impl GameWorld {
                                     && self
                                         .unit(*id)
                                         .is_some_and(|u| u.position.tile_floor() == *tile)
-                            })
-                })
+                            });
+                    if !free {
+                        return false;
+                    }
+                    let leads = wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to));
+                    if !leads {
+                        elsewhere.get_or_insert(*tile);
+                    }
+                    leads
+                });
+                found.or(elsewhere)
             });
             #[cfg(test)]
             {

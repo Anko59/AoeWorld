@@ -57,7 +57,7 @@ fn pick_box(client: &Client, start: ScreenPoint, end: ScreenPoint) -> Vec<aoe_co
                 map::screen_position(client, position_at(client, u.id)),
             )
         }),
-        super::village::owner(client),
+        super::village::mine(client),
         start,
         end,
     )
@@ -280,8 +280,11 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         {
             drag.update(target);
             if drag.moved {
-                let units = pick_box(&client, drag.start, target);
-                client.selected.units(units);
+                // A watcher has no units of its own to drag over: nothing happens.
+                if !client.watching.spectator {
+                    let units = pick_box(&client, drag.start, target);
+                    client.selected.units(units);
+                }
             } else if !super::village::diplomacy::deals::pick_land(&client, target)
                 && !super::strategic::focus(&mut client, target)
             {

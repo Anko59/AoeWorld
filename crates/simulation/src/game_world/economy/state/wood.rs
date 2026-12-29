@@ -184,7 +184,9 @@ impl GameWorld {
                 state.wood_remainder = (owed % SECONDS_PER_PRICE) as u32;
                 let spare = state.stockpile.wood.saturating_sub(WOOD_UPKEEP_LEAVES);
                 self.economy.wood.paid += u64::from(bill.min(spare));
-                state.stockpile.wood -= bill.min(spare);
+                if bill > 0 {
+                    state.debit_stock().wood -= bill.min(spare);
+                }
                 if bill > spare {
                     state.wood_short_seconds = PAID_SECONDS;
                 } else if spare > 0 {

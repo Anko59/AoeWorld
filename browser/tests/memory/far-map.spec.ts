@@ -266,3 +266,62 @@ test("a tree overlay gives back blocks after the last tree leaves", async ({
   });
   expect(kept).toEqual({ one: 2048, boxes: 1, empty: 0 });
 });
+
+test("far roads join across blocks and a new bend removes the shortcut", async ({
+  page,
+}) => {
+  const painted = await page.evaluate(async () => {
+    const module = "/navigation/roads.js";
+    const { createRoads } = await import(module);
+    const roads = createRoads();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 80;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Road test needs a 2D context");
+    // Centre a block corner on pixel 40,40 at twenty pixels per tile.
+    const matrix = new DOMMatrix([20, 0, 0, 20, -5080, -5080]);
+    const probe = (tiles: [number, number][], bridges: number[][] = []) => {
+      roads.set([tiles.flatMap(([x, y]) => [x, y, x + 1, y + 1]), []], bridges);
+      context.clearRect(0, 0, 80, 80);
+      roads.draw(context, matrix);
+      const ink = (x: number, y: number) =>
+        (context.getImageData(x, y, 1, 1).data[3] ?? 0) > 128;
+      return [ink(30, 30), ink(42, 38), ink(29, 39), ink(50, 30)];
+    };
+    const pair: [number, number][] = [
+      [255, 255],
+      [256, 256],
+    ];
+    const result = [
+      probe(pair),
+      probe(pair),
+      probe([...pair, [256, 255]]),
+      probe(pair),
+      probe(pair.slice(0, 1)),
+      probe(pair.slice(0, 1), [[256.5, 256.5, 259.5, 256.5]]),
+      probe(pair.slice(0, 1)),
+    ];
+    // Check the last internal block boundary on a 262144-square map.
+    const edge = 262144 - 256;
+    matrix.e = matrix.f = 40 - 20 * edge;
+    result.push(
+      probe([
+        [edge - 1, edge - 1],
+        [edge, edge],
+      ]),
+    );
+    roads.release();
+    return result;
+  });
+  const joined = [true, true, false, false];
+  expect(painted).toEqual([
+    joined,
+    joined,
+    [true, false, false, true],
+    joined,
+    [true, false, false, false],
+    joined,
+    [true, false, false, false],
+    joined,
+  ]);
+});

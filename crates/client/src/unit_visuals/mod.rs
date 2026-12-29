@@ -141,8 +141,8 @@ pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> 
     }
 }
 
-/// A soldier waiting beyond its reach stands. Reach includes the base
-/// range (one tile for melee) plus one for research and interpolation.
+/// A melee soldier waiting outside contact stands. Only ranged weapons
+/// need an allowance for range research.
 /// Only stationary attackers need the distance in subunits to the target
 /// unit's centre or building's footprint. Unknown targets count as in reach.
 pub(crate) fn scene_pose(
@@ -154,8 +154,12 @@ pub(crate) fn scene_pose(
     if u.moving || u.task != UnitTask::Attacking || u.hp == 0 {
         return pose;
     }
-    let range = display_combat(u.player, u.kind, 0).range;
-    let reach = (i64::from(range).max(1) + 1) * i64::from(FIXED_SUBUNITS_PER_TILE);
+    let stats = display_combat(u.player, u.kind, 0);
+    let reach = if stats.attack_kind == aoe_simulation::DamageKind::Melee && stats.range <= 1 {
+        i64::from(FIXED_SUBUNITS_PER_TILE)
+    } else {
+        (i64::from(stats.range).max(1) + 1) * i64::from(FIXED_SUBUNITS_PER_TILE)
+    };
     if target_distance().is_none_or(|d| d <= reach) {
         return pose;
     }

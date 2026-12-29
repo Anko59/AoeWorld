@@ -40,6 +40,11 @@ fn apply_with_slots(
     let ordered = selections::ordered_units(&action);
     let result = match action {
         PendingAction::Deal(other, action) => world.deal_order(player, other, action),
+        PendingAction::ManagerReserve(share) => world.issue_manager_reserve(player, share),
+        PendingAction::CouncilPurchase(action) => {
+            return world
+                .with_manager_funds(|w| apply_with_slots(w, player, *action, prepared, slots));
+        }
         PendingAction::CouncilShare { .. } => Ok(()),
         PendingAction::Diplomacy {
             player: other,
@@ -433,16 +438,17 @@ fn apply_with_slots(
         Err(E::GarrisonFull) => CommandResult::RejectedGarrisonFull,
         Err(
             E::InvalidTarget
+            | E::InvalidReserve
             | E::InvalidVassalSettings
             | E::InvalidDiplomaticSeat
             | E::DiplomacyAtWar
             | E::DiplomacyTruce,
         ) => CommandResult::RejectedInvalidTarget,
-        Err(E::InvalidTributeAmount) => CommandResult::RejectedInvalidResource,
+        Err(E::InvalidTributeAmount | E::InvalidResource) => CommandResult::RejectedInvalidResource,
         Err(E::InsufficientResources) => CommandResult::RejectedInsufficientResources,
         Err(E::NotOwner) => CommandResult::RejectedNotOwner,
         Err(E::WrongUnitKind) => CommandResult::RejectedWrongUnitKind,
-        Err(E::InvalidResource) => CommandResult::RejectedInvalidResource,
+        Err(E::ResourceFull) => CommandResult::RejectedResourceFull,
         Err(E::InsufficientFood) => CommandResult::RejectedInsufficientFood,
         Err(E::PopulationCap) => CommandResult::RejectedPopulationCap,
         Err(E::TrainingQueueFull) => CommandResult::RejectedTrainingQueueFull,

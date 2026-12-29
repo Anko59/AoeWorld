@@ -8,6 +8,9 @@ impl super::HeadlessMatch {
     pub fn command_kind(action: &serde_json::Value) -> &'static str {
         let name = match action {
             serde_json::Value::Object(map) => match map.iter().next() {
+                Some((name, inner)) if name == "CouncilPurchase" => {
+                    return Self::command_kind(inner);
+                }
                 Some((name, inner)) if name == "Each" => {
                     return inner
                         .as_array()
@@ -30,7 +33,8 @@ impl super::HeadlessMatch {
             "Build" | "BuildBridge" | "BuildWall" => "build",
             "Construct" => "construct",
             "Train" | "TrainBatch" | "Research" => "train",
-            "StewardSettings" | "VassalSettings" | "CaptainMix" | "CaptainTraining" => "settings",
+            "ManagerReserve" | "StewardSettings" | "VassalSettings" | "CaptainMix"
+            | "CaptainTraining" => "settings",
             "Attack" => "attack",
             _ => "other",
         }

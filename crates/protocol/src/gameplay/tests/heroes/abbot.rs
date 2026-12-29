@@ -48,6 +48,7 @@ pub(super) fn state(heroes: Vec<FieldHero>) -> ServerMessage {
         units: vec![],
         buildings: vec![],
         players: vec![GameplayPlayerState {
+            reserve: Default::default(),
             player: PlayerId(0),
             stockpile: Stockpile::default(),
             population_used: 0,

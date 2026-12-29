@@ -88,7 +88,9 @@ pub(in super::super::super) fn gather(
         && camera.zoom > 0.0
         && camera.viewport.iter().all(|v| v.is_finite() && *v > 0.0);
     let mut ahead = Vec::new();
-    let player = super::super::super::village::owner(client);
+    // The viewer's units show through fog; `player` is who rings and colours call own.
+    let viewer = super::super::super::village::owner(client);
+    let player = super::super::super::village::mine(client);
     // Selection order matters to commands. Borrow an ordered selection
     // directly and sort a temporary copy only for out-of-order clicks.
     let mut selected = std::borrow::Cow::Borrowed(client.selected.units.as_slice());
@@ -116,7 +118,7 @@ pub(in super::super::super) fn gather(
     let mut units = nearby
         .chain(all)
         .filter(|u| {
-            u.player == player
+            u.player == viewer
                 || client
                     .fog
                     .state([u.position.tile_floor().x, u.position.tile_floor().y])

@@ -68,7 +68,7 @@ pub(super) fn present(client: &Client) {
     };
     let why = [
         "working",
-        "waiting for economy reserve",
+        "waiting for available funds",
         "waiting for available builders",
         "site blocked or unreachable",
         "development paused",

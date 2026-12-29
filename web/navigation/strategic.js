@@ -221,6 +221,7 @@ export function initStrategic(fog, actors) {
       canvas.dataset.holdingRuns = String(holdingsLayer.draw(context, plane, zoom, layers.enabled.ownership, level, scale, land));
       context.setTransform(1, 0, 0, 1, 0, 0);
       canvas.dataset.provinceFills = String(showProvinces ? provinces.fills(context, state) : 0);
+      canvas.dataset.provinceOwn = String(showProvinces ? provinces.own : 0);
       // A layer that is off lets go of its pictures, and of what changes meanwhile.
       if (!showProvinces) provinces.release();
       if (layers.enabled.roads) tokens.drawRoads(context, project, plane); else tokens.release();

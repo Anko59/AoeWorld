@@ -173,6 +173,7 @@ async fn placement_uses_the_players_age_and_architecture() {
     let mut client = super::super::review_tests::client(&scene).await;
     client.units.values_mut().next().unwrap().player = PlayerId(0);
     client.village.players.push(GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         age: Age::Feudal,
         researched: 0,
@@ -278,6 +279,7 @@ async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
     let mut client = super::super::review_tests::client(&scene).await;
     client.units.values_mut().next().unwrap().player = PlayerId(0);
     client.village.players.push(GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         age: Age::Feudal,
         researched: 0,

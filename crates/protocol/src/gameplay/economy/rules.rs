@@ -42,6 +42,9 @@ fn upkeep_bound(player: &GameplayPlayerState) -> u32 {
 
 /// The first rule `player` breaks.
 pub(crate) fn player_rule(player: &GameplayPlayerState) -> Option<&'static str> {
+    if player.reserve.share.is_some_and(|s| s > 100) {
+        return Some("player.reserve_share");
+    }
     if player.food_upkeep_per_minute > 0 && player.food_upkeep_per_minute > upkeep_bound(player) {
         return Some("player.food_upkeep_per_minute");
     }

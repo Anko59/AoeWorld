@@ -30,7 +30,10 @@ export function camera_fragment(state) {
   if (values) state.set(values);
 }
 const presentations = new WeakMap();
-export function capture_update(canvas, pending, failed, frame, painted) {
+export function capture_update(canvas, pending, failed, frame, painted, tick, presented) {
+  // A skipped frame still has the preceding picture. A camera stepping a
+  // paused game needs to know which update actually reached the canvas.
+  if (presented >= 0 && window.aoePresented) window.aoePresented(Number(tick), presented);
   const previous = presentations.get(canvas) ?? [];
   const values = [pending, failed, frame, painted];
   const names = ['data-chunks-pending', 'data-chunks-failed', 'data-frame', 'data-view-painted'];
@@ -106,6 +109,8 @@ extern "C" {
         failed: usize,
         frame: u64,
         painted: bool,
+        tick: u64,
+        presented: f64,
     );
     fn navigation_map(hash: &[u8], keep_groups: bool);
     pub(super) fn control_group(

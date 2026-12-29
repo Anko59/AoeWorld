@@ -43,7 +43,7 @@ impl GameWorld {
         self.governor_can_pay(player, &action, &plan.stops)?;
         match action {
             Action::Train(site, kind, order) => {
-                self.issue_train(player, site, kind)
+                self.with_spending_authority(!order, |w| w.issue_train(player, site, kind))
                     .map_err(|error| self.training_stop(player, kind, error))?;
                 if order {
                     self.alert_governor_done(id);
@@ -55,8 +55,22 @@ impl GameWorld {
                 if builder.is_some_and(|id| self.economy.builders.contains_key(&id)) {
                     return Err((funds::site_of(kind), GovernorStop::NoBuilder));
                 }
-                self.issue_build(player, builder.as_slice(), kind, at, false)
-                    .map_err(|error| self.building_stop(player, kind, error))?;
+                // A Council request can outlive its dispatch tick. Only a
+                // personal order (including a royal approval) may draw below the floor.
+                let personal = order
+                    && self
+                        .office(id)
+                        .and_then(|o| o.direct_intent(self.tick.0))
+                        .is_some_and(|i| {
+                            matches!(
+                                i.goal,
+                                Goal::Governor(GovernorGoal::FoundTown { managed: false })
+                            )
+                        });
+                self.with_spending_authority(!personal, |w| {
+                    w.issue_build(player, builder.as_slice(), kind, at, false)
+                })
+                .map_err(|error| self.building_stop(player, kind, error))?;
                 self.economy
                     .offices
                     .governor_acted(if kind == BuildingKind::Outpost {
