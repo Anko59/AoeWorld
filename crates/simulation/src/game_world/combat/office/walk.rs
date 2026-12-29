@@ -130,10 +130,12 @@ impl GameWorld {
         if !self.combat.attackers.contains_key(&id) {
             return;
         }
-        // His weapon keeps the time it has banked.
+        // His weapon keeps the time it has banked, and what has passed since
+        // the last round.
         if member.from <= self.tick.0 {
             let period = self.strike_period(&self.units[index].state);
-            self.set_weapon_cooldown(index, period.saturating_sub(member.charge));
+            let banked = member.charge + (self.tick.0 - member.from);
+            self.set_weapon_cooldown(index, period.saturating_sub(banked));
         }
         self.stand_where_come(index, &member, self.tick.0);
         let at = self.units[index].state.position;

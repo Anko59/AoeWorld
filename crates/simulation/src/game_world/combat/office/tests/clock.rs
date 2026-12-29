@@ -375,3 +375,31 @@ fn a_shift_queued_march_leaves_a_held_man_to_his_fight() {
     world.halt_held(marksman);
     assert_eq!(world.unit(marksman).unwrap().position, come);
 }
+
+#[test]
+fn a_halt_between_rounds_keeps_the_weapon_time_since_the_last() {
+    let mut world = field(false);
+    let champion = world
+        .spawn_kind(US, UnitKind::Champion, at(100, 100))
+        .unwrap();
+    let villager = world
+        .spawn_kind(THEM, UnitKind::Villager, at(101, 100))
+        .unwrap();
+    world.issue_attack(US, champion, villager).unwrap();
+    assert!(world.hold_clash(&[champion], &[villager]));
+    let battle = world.combat.held.members[&champion];
+    let (from, charge) = loop {
+        world.advance();
+        let member = world.combat.held.battles[&battle].members[&champion];
+        if member.from < world.tick.0 {
+            break (member.from, member.charge);
+        }
+    };
+    let now = world.tick.0;
+    let index = world.lookup[&champion];
+    let stats = world.unit_stats(champion).unwrap();
+    let period = u64::from(world.attack_period_ticks(stats.attack_period_centiseconds));
+    world.halt_held(champion);
+    let left = world.weapon_ready_tick(index).saturating_sub(now);
+    assert_eq!(left, period.saturating_sub(charge + now - from));
+}
