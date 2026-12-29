@@ -190,7 +190,8 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
         height: number,
         zoom: number,
         known?: Set<number>,
-      ): { key: string; rows: Key[] }[];
+        blows?: Map<string, number>,
+      ): { key: string; kind: string; rows: Key[] }[];
       orderRows(kind: string, target: string): Key[];
       fell(
         before: Map<number, Building>,
@@ -234,6 +235,9 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
     const later = [2, 0, 0, 20];
     const queue = { id: 5, elapsed: 19, total: 20, entries: [head, later] };
     const alone = { ...queue, entries: [head] };
+    const fighter = { ...dying, kind: "Knight", task: "Attacking", hp: 9 };
+    const fight = [fighter, { ...fighter, kind: "Archer", x: 10 }];
+    const blows = new Map<string, number>();
     const button = document.createElement("button");
     button.id = "market-buy-wood";
     return {
@@ -246,6 +250,12 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
       ],
       death: nearest([dying], 100, 200, 1).map((a) => a.key),
       heard: nearest([dying], 100, 200, 1, new Set([7])).length,
+      turns: [1, 2, 3].map(() =>
+        nearest(fight, 100, 200, 1, new Set(), blows).map((a) => [
+          a.key,
+          a.kind,
+        ]),
+      ),
       wood: nearest([chopper], 100, 200, 1)[0]?.rows[0],
       chop: orderRows("Villager", "chop")[0],
       attack: orderRows("Archer", "attack")[0],
@@ -269,6 +279,7 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
     voices: [1, 2, 0, 2, null],
     death: ["death"],
     heard: 0,
+    turns: ["Knight", "Archer", "Knight"].map((kind) => [["battle", kind]]),
     wood: [123, 6],
     chop: [123, 2],
     attack: [4, 2],

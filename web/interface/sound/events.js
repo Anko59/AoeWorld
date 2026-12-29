@@ -12,6 +12,7 @@ const work = new Set(['Gathering', 'Farming', 'Seeding', 'Hunting', 'Shepherding
 const JINGLE_SECONDS = 20; // later the match is loaded, not new
 let selected, previous = [], nextWorld = 0, queue, greeted;
 let fallen = new Set(), standing = new Map();
+const heard = new Map(); // fighters by kind: when their blow was last chosen
 
 const civOf = player => window.aoeCivilisations?.nameOf?.(player)?.replace(/[^a-z0-9]/gi, '');
 const native = (kind, field) => [portraitIds[kind] ?? -1, field];
@@ -62,7 +63,8 @@ export function alertSound(alert) {
 }
 
 // A crowd contributes at most one work sound, one impact and one death per sample.
-export function nearest(actors, width, height, zoom, known = new Set()) {
+// The four nearest kinds of fighters take turns, so a mixed battle has several weapons.
+export function nearest(actors, width, height, zoom, known = new Set(), blows = new Map()) {
   const points = {};
   if (zoom < 0.15) return [];
   for (const actor of actors) {
@@ -76,14 +78,18 @@ export function nearest(actors, width, height, zoom, known = new Set()) {
     if (!combat && zoom < 0.5) continue;
     const pan = 2 * x / width - 1;
     const distance = pan ** 2 + (2 * (y - 54) / (height - 54) - 1) ** 2;
-    const slot = death ? 'death' : combat ? 'battle' : 'job';
+    const slot = death ? 'death' : combat ? kind : 'job';
     if (distance >= (points[slot]?.distance ?? Infinity)) continue;
-    const key = death || combat ? slot : task === 'Building' ? 'build' : task === 'Fishing' ? 'water'
+    const key = death ? 'death' : combat ? 'battle' : task === 'Building' ? 'build' : task === 'Fishing' ? 'water'
       : work.has(task) ? 'work' : wildlife.has(kind) ? 'animal' : null;
     if (!key) continue;
     points[slot] = { key, kind, distance, pan, player, rows: rowsOf(key, actor) };
   }
-  return Object.values(points).sort((a, b) => a.distance - b.distance);
+  const sorted = Object.values(points).sort((a, b) => a.distance - b.distance);
+  const turn = point => blows.get(point.kind) ?? 0;
+  const [blow] = sorted.filter(p => p.key === 'battle').slice(0, 4).sort((a, b) => turn(a) - turn(b));
+  if (blow) blows.set(blow.kind, Math.max(0, ...blows.values()) + 1);
+  return sorted.filter(p => p.key !== 'battle' || p === blow);
 }
 
 function rowsOf(key, { kind, task, load }) {
@@ -145,7 +151,7 @@ export function soundUpdate(state, bottom) {
   } else if (state.seconds >= JINGLE_SECONDS) greeted = false;
   const zoom = Number(document.getElementById('minimap').dataset.zoom ?? 1);
   const width = innerWidth, height = innerHeight - bottom;
-  for (const { key, kind, distance, pan, player, rows } of nearest(state.actors, width, height, zoom, fallen)) {
+  for (const { key, kind, distance, pan, player, rows } of nearest(state.actors, width, height, zoom, fallen, heard)) {
     const cooldown = key === 'animal' ? 8000 : key === 'battle' ? 700 : key === 'death' ? 400 : 1300;
     cue('World', [key + '-' + kind, ...rows, key], cooldown,
       { pan, volume: Math.min(1, zoom * 2) / (1 + distance), civ: civOf(player) });
