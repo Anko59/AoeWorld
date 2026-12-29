@@ -298,8 +298,9 @@ test("neither early paint nor a late stop can pass a whole-map exposure", async 
     "#strategic-scene": { dataset: map },
     "#game-error": error,
   };
-  const check = () =>
-    runInNewContext(`(${ready})(true)`, {
+  const check = (loading = false) =>
+    runInNewContext(`(${ready})({whole:true, loading})`, {
+      loading,
       document: { querySelector: (id) => nodes[id] },
       getComputedStyle: (node) => node,
     });
@@ -310,9 +311,16 @@ test("neither early paint nor a late stop can pass a whole-map exposure", async 
   assert.equal(check(), true);
   error.dataset.clientStop = "frame-timeout";
   assert.equal(check(), "stopped");
+  assert.equal(check(true), false);
   delete error.dataset.clientStop;
   nodes["#game-frame-timeout"] = { opacity: "1" };
   assert.equal(check(), "stopped");
+  assert.equal(check(true), false);
+  nodes["#game-frame-timeout"].opacity = "0";
+  assert.equal(check(true), true);
+  error.dataset.clientStop = "panic";
+  error.dataset.clientFatal = "true";
+  assert.equal(check(true), "stopped");
 });
 
 test("a delayed heartbeat may recover but a crash still stops the game", async () => {

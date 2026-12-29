@@ -147,7 +147,8 @@ impl SceneUnitVisual {
     ) -> Self {
         self.with_index(
             player.map(|p| player_index(p, local, chosen)),
-            player.is_some_and(|p| p != local),
+            // A watcher (nobody) has no enemies.
+            player.is_some_and(|p| p != local && local.0 != u16::MAX),
             contour,
         )
     }

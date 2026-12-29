@@ -46,7 +46,9 @@ impl GameWorld {
             paid_now += u64::from(bill.min(food));
             // Forgive the unpaid whole portion. Fresh food lifts the shortage
             // immediately, and each subsequent tick collects only its own bill.
-            state.stockpile.food = food.saturating_sub(bill);
+            if bill > 0 {
+                state.debit_stock().food = food.saturating_sub(bill);
+            }
             state.upkeep_shortage = bill > food || (food == 0 && state.upkeep_shortage);
             state.upkeep_slow_ticks += u64::from(state.upkeep_shortage);
         }

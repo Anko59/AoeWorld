@@ -47,7 +47,7 @@ impl GameWorld {
         let Some(state) = self.player_economy(player) else {
             return Stockpile::default();
         };
-        let mut free = state.stockpile;
+        let mut free = state.manager_stock();
         let offices = &self.economy.offices;
         let first = OfficeId::new(EntityId(0), OfficeRank::General);
         for &(owner, id) in offices.bills.range((player, first)..) {
@@ -63,7 +63,7 @@ impl GameWorld {
                 continue;
             };
             let (kind, count) = match intent.goal {
-                Goal::Governor(GovernorGoal::FoundTown) => (BuildingKind::TownCenter, 1),
+                Goal::Governor(GovernorGoal::FoundTown { .. }) => (BuildingKind::TownCenter, 1),
                 Goal::Governor(GovernorGoal::TrainSteward) => {
                     if let Some(training) = self.player_unit_training(player, UnitKind::Steward) {
                         keep(&mut free, training.cost.into(), 1);
@@ -110,6 +110,25 @@ impl GameWorld {
             }
         }
         free
+    }
+
+    /// Plans can stop before they reach a debit. Report only prices that
+    /// stock would cover without the reserve, ignoring unrelated unpaid bills.
+    pub(super) fn note_governor_reserve(&mut self, player: PlayerId, stops: GovernorStops) {
+        for work in GovernorWork::ALL {
+            if !matches!(stops[work as usize], Some(GovernorStop::Kept(_))) {
+                continue;
+            }
+            let cost = match work {
+                GovernorWork::Steward => self.appointment(player, UnitKind::Steward),
+                GovernorWork::Vassal => self.appointment(player, UnitKind::Vassal),
+                GovernorWork::TownCenter => self.town_price(player),
+                GovernorWork::Outpost => self.site_price(player, BuildingKind::Outpost),
+            };
+            if let Ok(cost) = cost {
+                let _ = self.check_manager_funds(player, cost);
+            }
+        }
     }
 
     /// What `cost` lacks: money the realm has not got, or money kept for earlier bills.

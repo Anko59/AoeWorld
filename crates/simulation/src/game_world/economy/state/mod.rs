@@ -13,6 +13,7 @@ mod income;
 mod land;
 pub(crate) use income::Income;
 mod query;
+pub(super) mod reserve;
 pub(crate) mod roads;
 use blocked::BlockedTiles;
 
@@ -46,6 +47,7 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 
 #[derive(Debug, Default)]
 pub(crate) struct Economy {
+    pub(crate) managed: bool,
     pub(crate) camps: super::SavedCamps,
     pub(crate) army_orders: super::ArmyOrders,
     /// Invalidate cached march prices when access or road pace changes.

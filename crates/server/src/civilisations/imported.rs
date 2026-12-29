@@ -153,6 +153,9 @@ impl Civilisation {
                     | BuildingKind::LumberCamp
                     | BuildingKind::MiningCamp
                     | BuildingKind::Mill
+                    // Every realm needs lasting food. Only the Khitans' tree
+                    // lacks the Farm, for the Pasture nobody can work yet (#3171).
+                    | BuildingKind::Farm
                     | BuildingKind::Monastery
             );
             rules.set_building_available(kind, essential || node.is_some());

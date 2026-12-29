@@ -69,22 +69,27 @@ async function woods() {
   return new Map();
 }
 
-async function check(page, whole) {
-  const status = await page.evaluate(ready, whole);
-  if (status !== true) throw new Error(STOPPED);
+async function waitForView(page, whole) {
+  const result = await page.waitForFunction(ready, { whole, loading: true });
+  if ((await result.jsonValue()) !== true) throw new Error(STOPPED);
 }
 
 async function picture(page, folder, name) {
   const whole = name === "whole";
-  await check(page, whole);
-  const bytes = await page.screenshot({ type: "jpeg", quality: 90 });
-  await check(page, whole);
-  await fs.writeFile(path.join(folder, name + ".jpg"), bytes);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) await waitForView(page, whole);
+    if ((await page.evaluate(ready, { whole })) !== true) continue;
+    const bytes = await page.screenshot({ type: "jpeg", quality: 90 });
+    if ((await page.evaluate(ready, { whole })) !== true) continue;
+    await fs.writeFile(path.join(folder, name + ".jpg"), bytes);
+    return;
+  }
+  throw new Error(STOPPED);
 }
 
 async function open(browser, { x, y, zoom, name }, pack) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
-  page.setDefaultTimeout(180_000);
+  page.setDefaultTimeout(300_000);
   try {
     const login = await page.request.post(HOST + "/admin/session", {
       data: { secret: token },
@@ -115,10 +120,9 @@ async function open(browser, { x, y, zoom, name }, pack) {
       `${HOST}/?play=1&spectate=1#x=${x}&y=${y}&zoom=${zoom}&renderer=webgl2`,
     );
     await page.addStyleTag({ content: HIDE });
-    const waiting = await page.waitForFunction(ready, name === "whole");
-    if ((await waiting.jsonValue()) !== true) throw new Error(STOPPED);
+    await waitForView(page, name === "whole");
     await sleep(2500);
-    await check(page, name === "whole");
+    await waitForView(page, name === "whole");
     return page;
   } catch (error) {
     // Whitelist diagnostic fields. Never print a request, console message,
@@ -152,7 +156,7 @@ async function open(browser, { x, y, zoom, name }, pack) {
         };
       })
       .catch(() => null);
-    say("page unavailable " + JSON.stringify(why));
+    say("page unavailable " + name + " " + JSON.stringify(why));
     await page.close();
     throw error;
   }
@@ -226,23 +230,31 @@ async function shootGround(
   whole,
 ) {
   const view = { x: place.x, y: place.y, zoom: GROUND, name: "ground" };
-  const page = await open(browser, view, pack);
+  const warm = await open(browser, view, pack);
   try {
-    const before = await glance(page);
+    const before = await glance(warm);
     for (let i = 0; i < 6 * hz; i++) await advance(place, "settle");
     await sleep(1000);
-    const moves = moved(before, await glance(page));
-    const fighting = scene.kind === "battle";
+    const moves = moved(before, await glance(warm));
     if (moves < STILLEST) throw new Error("an empty field");
-    // Take the approach while the actors are still at the start of
-    // the shot. Leave the close camera in place throughout.
-    const way = [];
-    for (let zoom = GROUND / 2; zoom > whole * 1.5; zoom /= 2) {
-      const view = { ...place, zoom, name: "z" + zoom };
-      await still(browser, view, folder, pack);
-      way.unshift(view);
+  } finally {
+    await warm.close();
+  }
+  // The arena is paused. Use one renderer at a time and interpolate
+  // across any missing intermediate zoom in the cut.
+  const way = [];
+  for (let zoom = GROUND / 2; zoom > whole * 1.5; zoom /= 2) {
+    const angle = { ...place, zoom, name: "z" + zoom };
+    try {
+      await still(browser, angle, folder, pack);
+      way.unshift(angle);
+    } catch (error) {
+      say("intermediate view left out: " + reason(error));
     }
-    await page.bringToFront();
+  }
+  const page = await open(browser, view, pack);
+  try {
+    const fighting = scene.kind === "battle";
     await page.evaluate(installClock);
     const ground = [];
     let first,
@@ -323,7 +335,10 @@ async function shoot(browser, scene, folder, pack) {
         };
       } catch (error) {
         if (error.name === "TimeoutError" || error.message === STOPPED) {
-          if (retried) throw error;
+          if (retried) {
+            if (!fighting) return map;
+            throw error;
+          }
           retried = true;
         }
         say("another angle needed: " + reason(error));

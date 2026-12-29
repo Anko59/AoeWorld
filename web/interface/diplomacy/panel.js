@@ -1,3 +1,4 @@
+import { watching } from '/interface/spectate/request.js';
 import { diplomacyMessages } from './messages.js';
 import { initMatchChat } from './chat.js';
 import { initDeals } from './deals.js';
@@ -182,8 +183,8 @@ export function initDiplomacy() {
       victory.disabled = !mayChoose || names.length < 2;
       this.viewer = viewer;
       const key = `${info.join(',')}/${JSON.stringify(Array.from(names))}`;
-      toggle.disabled = names.length < 2;
-      chatToggle.disabled = names.length < 2;
+      toggle.disabled = names.length < 2 || watching();
+      chatToggle.disabled = names.length < 2 || watching();
       if (!names.length) {
         panel.close();
         chat.close();

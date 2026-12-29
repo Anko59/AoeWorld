@@ -1,0 +1,47 @@
+import { expect, type Page } from "@playwright/test";
+import { test } from "../../../server.js";
+import { gameAssets } from "../../game-assets.js";
+import { actors, select } from "../fixtures/actors.js";
+import { textFaults } from "../fixtures/text-boxes.js";
+
+async function open(page: Page, scenario: string, at: string) {
+  await gameAssets(page);
+  const reset = await page.request.post(`/maps/reset?scenario=${scenario}`);
+  expect(reset.status()).toBe(204);
+  await page.goto(`/?play=1&skipIntro=1#${at}`);
+  await expect(page.locator("#connection")).toHaveText("connected");
+}
+
+async function appears(page: Page, kind: string) {
+  await expect
+    .poll(async () => (await actors(page)).map((actor) => actor.kind))
+    .toContain(kind);
+}
+
+async function readable(page: Page) {
+  for (const width of [1920, 1280]) {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    await expect.poll(() => page.evaluate(textFaults)).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+}
+
+test("the Castle panel's texts neither overlap nor end in its edge", async ({
+  page,
+}) => {
+  await open(page, "vassal-defense", "x=92&y=92&zoom=.8");
+  await appears(page, "Castle");
+  await select(page, "Castle");
+  await expect(page.locator("#vassal-panel")).toBeVisible();
+  await readable(page);
+});
+
+test("the Barracks panel's texts neither overlap nor are cut", async ({
+  page,
+}) => {
+  await open(page, "feudal-economy", "x=124&y=128&zoom=.8");
+  await appears(page, "Barracks");
+  await select(page, "Barracks");
+  await expect(page.locator("#building-panel")).toBeVisible();
+  await readable(page);
+});

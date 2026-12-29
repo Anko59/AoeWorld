@@ -1,5 +1,5 @@
 //! Bounded HUD extras: authoritative resource selection and strategic markers.
-use super::{Client, building_center, owner};
+use super::{Client, building_center, mine, owner};
 use crate::playground::game::map;
 use crate::resource_state::ResourceStateCache;
 use aoe_core::{ScreenPoint, TileCoord};
@@ -14,7 +14,7 @@ pub(in super::super) use forces::*;
 
 pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     super::rally::present(client);
-    let owner = owner(client);
+    let (owner, mine) = (owner(client), mine(client));
     let mut palette = [None; 256];
     let buildings = if minimap_wants_buildings() {
         client.village.buildings.as_slice()
@@ -66,7 +66,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
                 &mut values,
                 f64::from(
                     ((u.kind as u16 + 1) << 4)
-                        | (u16::from(u.player == owner) << 3)
+                        | (u16::from(u.player == mine) << 3)
                         | (u16::from(u.kind.is_naval()) << 2)
                         | (u16::from(u.kind.is_civilian()) << 1),
                 ) + if blows {
@@ -83,7 +83,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     for b in buildings {
         values[6] += 1.0;
         // The building bit, with the same local ownership bit as a unit's.
-        let kind = if b.player == owner { 9.0 } else { 1.0 };
+        let kind = if b.player == mine { 9.0 } else { 1.0 };
         actor_marker(
             client,
             &mut palette,
@@ -389,13 +389,13 @@ pub(in super::super) fn minimap(
     units: Vec<(u16, aoe_core::PlayerId, u32)>,
     buildings: Vec<(u16, aoe_core::PlayerId, u32)>,
 ) {
-    let viewer = owner(client);
+    let (viewer, mine) = (owner(client), mine(client));
     let mut palette = [None; 256];
     let size = [client.config.width_tiles, client.config.height_tiles];
     let mut values = Vec::with_capacity((units.len() + buildings.len()) * 6);
     for (building, layer) in [(0, units), (1, buildings)] {
         for (cell, player, count) in layer {
-            let kind = building | (u8::from(player == viewer) << 3);
+            let kind = building | (u8::from(player == mine) << 3);
             let position = crate::strategic::minimap_position(cell, size);
             actor_marker(
                 client,

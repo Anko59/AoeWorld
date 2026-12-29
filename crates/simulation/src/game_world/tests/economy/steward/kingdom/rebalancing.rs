@@ -54,3 +54,14 @@ fn moderate_shortage_preserves_farmers_and_assigns_new_idle_workers() {
         "new idle workers still respond within two game seconds"
     );
 }
+
+#[test]
+fn reserve_sends_idle_workers_for_wood_when_all_the_timber_is_kept() {
+    let (mut w, steward, _, node) = productive_farmers();
+    reserves(&mut w, 10, 50_000, 10, 10);
+    w.issue_manager_reserve(PlayerId(0), None).unwrap();
+    reserves(&mut w, 1_800, 50_000, 30_000, 30_000);
+    let idle = workers_near(&mut w, node.tile, 2);
+    advance(&mut w, 40);
+    assert_eq!(assigned(&w, steward, &idle, ResourceKind::Wood), 2);
+}

@@ -97,6 +97,10 @@ impl GameWorld {
         self.economy.navy.crossings.report(&mut counters);
         counters.insert("naval_weapon_hits".to_owned(), self.naval_weapon_hits());
         counters.insert(
+            "manager_reserve_refusals".to_owned(),
+            self.players().map(|p| p.reserve_refusals()).sum(),
+        );
+        counters.insert(
             "warship_purchases".to_owned(),
             self.economy.warship_purchases,
         );
@@ -302,6 +306,7 @@ impl GameWorld {
         counters.insert("ai_road_sites".to_owned(), routes.ai_road_sites);
         counters.insert("main_road_tiles".to_owned(), routes.main_road_tiles);
         counters.insert("restored_trips".to_owned(), routes.restored_trips);
+        counters.insert("arrived_workers".to_owned(), routes.arrived_workers);
         counters.insert("town_recalls".to_owned(), routes.town_recalls);
         counters.insert("scout_regions".to_owned(), routes.scout_regions);
         counters.insert("scout_rides".to_owned(), routes.scout_rides);

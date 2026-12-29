@@ -28,6 +28,10 @@ impl OfficeId {
 }
 
 impl Office {
+    pub(crate) fn personal_works(&self, order: Option<Intent>) -> bool {
+        order.is_some() && self.direct[1] == order
+    }
+
     pub fn works_order(&self, tick: u64) -> Option<Intent> {
         [self.direct[1], self.standing_request, self.delegated[1]]
             .into_iter()

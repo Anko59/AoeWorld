@@ -230,12 +230,14 @@ fn an_unserved_woodlot_gets_a_camp_when_the_next_hire_can_pay_for_it() {
     let audit = w.economy.steward_homes[&steward].visit_by;
     assert!(audit > w.tick.0 + 2 * u64::from(period));
     let cost = BuildingKind::LumberCamp.rules().cost.wood;
-    w.economy
-        .players
-        .get_mut(&PlayerId(0))
-        .unwrap()
-        .stockpile
-        .wood = cost;
+    // A camp's price becomes available above a fixed personal balance.
+    let p = PlayerId(0);
+    let held = cost / 2;
+    let stock = w.player_economy(p).unwrap().stockpile;
+    reserves(&mut w, 0, held, 0, 0);
+    w.issue_manager_reserve(p, None).unwrap();
+    reserves(&mut w, stock.food, held + cost, stock.gold, stock.stone);
+    assert_eq!(w.player_economy(p).unwrap().manager_stock().wood, cost);
     workers_near(&mut w, tree.tile, 1);
     for _ in 0..2 * period {
         w.advance();
@@ -253,4 +255,5 @@ fn an_unserved_woodlot_gets_a_camp_when_the_next_hire_can_pay_for_it() {
         1
     );
     assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.wood < cost);
+    assert_eq!(w.player_economy(p).unwrap().stockpile.wood, held);
 }

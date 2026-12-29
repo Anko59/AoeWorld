@@ -235,3 +235,26 @@ fn every_field_a_steward_sows_is_within_the_delivery_distance() {
         );
     }
 }
+
+#[test]
+fn reserve_delays_a_farm_without_writing_off_its_plot() {
+    let (mut w, steward, _) = farmland(2);
+    let p = PlayerId(0);
+    w.issue_steward_settings(
+        p,
+        steward,
+        super::settings::settings([100, 0, 0, 0], 10, false),
+    )
+    .unwrap();
+    w.issue_manager_reserve(p, None).unwrap();
+    advance(&mut w, 400);
+    assert_eq!(w.player_buildings_of(p, BuildingKind::Farm).count(), 0);
+    assert!(w.player_economy(p).unwrap().reserve_refusals() > 0);
+    w.economy.players.get_mut(&p).unwrap().stockpile.wood += 100;
+    advance(&mut w, 600);
+    assert!(
+        w.player_buildings_of(p, BuildingKind::Farm)
+            .next()
+            .is_some()
+    );
+}

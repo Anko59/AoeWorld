@@ -4,7 +4,7 @@
 //! goes round them. Here they count: a yard between houses, or between a house
 //! and a wood, keeps whoever stands in it.
 use super::{KnownLand, TileHasher};
-use crate::{BuildingKind, World};
+use crate::{BuildingKind, UnitKind, World};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::RegionGround;
 use aoe_protocol::ConstructionState;
@@ -35,6 +35,12 @@ enum Step {
 
 struct Footing<'a> {
     world: &'a World,
+    memo: Walked,
+}
+
+/// What has been walked. No tile is walked twice.
+#[derive(Debug, Default)]
+struct Walked {
     /// The building on a tile, or `None` for a tree or another resource.
     taken: ByTile<Option<EntityId>>,
     /// Map chunks whose resources are in `taken`.
@@ -43,6 +49,9 @@ struct Footing<'a> {
     seen: ByTile<usize>,
     /// The tiles of a closed ground, or `None` for an open one.
     grounds: Vec<Option<Vec<TileCoord>>>,
+    /// The searches that took this walk over from an earlier one.
+    #[cfg(test)]
+    reuses: usize,
 }
 
 impl<'a> Footing<'a> {
@@ -66,25 +75,26 @@ impl<'a> Footing<'a> {
         }
         Self {
             world,
-            taken,
-            chunks: BTreeSet::new(),
-            seen: ByTile::default(),
-            grounds: Vec::new(),
+            memo: Walked {
+                taken,
+                ..Walked::default()
+            },
         }
     }
 
     fn standing(&mut self, tile: TileCoord) -> Option<Option<EntityId>> {
         let chunk = (tile.x.div_euclid(CHUNK), tile.y.div_euclid(CHUNK));
-        if self.chunks.insert(chunk) {
+        if self.memo.chunks.insert(chunk) {
             let area = TileRect::from_xywh(chunk.0 * CHUNK, chunk.1 * CHUNK, CHUNK, CHUNK);
-            for node in self.world.nodes(None, Some(area)) {
-                let left = self.world.amounts.get(&node.id).copied();
+            let world = self.world;
+            for node in world.nodes(None, Some(area)) {
+                let left = world.amounts.get(&node.id).copied();
                 if node.blocks_walk && left.unwrap_or(node.initial) > 0 {
-                    self.taken.entry(node.tile).or_insert(None);
+                    self.memo.taken.entry(node.tile).or_insert(None);
                 }
             }
         }
-        self.taken.get(&tile).copied()
+        self.memo.taken.get(&tile).copied()
     }
 
     fn step(&mut self, from: TileCoord, to: TileCoord) -> Step {
@@ -108,12 +118,12 @@ impl<'a> Footing<'a> {
 
     /// The ground `start` lies on, by its place in `grounds`.
     fn ground(&mut self, start: TileCoord) -> usize {
-        if let Some(&known) = self.seen.get(&start) {
+        if let Some(&known) = self.memo.seen.get(&start) {
             return known;
         }
-        let own = self.grounds.len();
-        self.grounds.push(None);
-        self.seen.insert(start, own);
+        let own = self.memo.grounds.len();
+        self.memo.grounds.push(None);
+        self.memo.seen.insert(start, own);
         let mut tiles = vec![start];
         // The farthest tile first: open ground leads away in a few steps, and
         // only a closed one is walked whole.
@@ -129,12 +139,12 @@ impl<'a> Footing<'a> {
                     Step::Shut | Step::Into(_) => continue,
                     Step::Clear => {}
                 }
-                match self.seen.get(&to) {
+                match self.memo.seen.get(&to) {
                     Some(&known) if known == own => {}
                     // Only an open ground is left before all of it is seen.
                     Some(_) => return own,
                     None => {
-                        self.seen.insert(to, own);
+                        self.memo.seen.insert(to, own);
                         tiles.push(to);
                         let away = (to.x - start.x).abs().max((to.y - start.y).abs());
                         edge.push((away, to.y, to.x));
@@ -143,13 +153,13 @@ impl<'a> Footing<'a> {
             }
         }
         tiles.sort_unstable_by_key(|tile| (tile.y, tile.x));
-        self.grounds[own] = Some(tiles);
+        self.memo.grounds[own] = Some(tiles);
         own
     }
 
     fn open(&mut self, tile: TileCoord) -> bool {
         let ground = self.ground(tile);
-        self.grounds[ground].is_none()
+        self.memo.grounds[ground].is_none()
     }
 
     /// The cheapest way from a closed ground into the open for no more than
@@ -206,6 +216,80 @@ impl<'a> Footing<'a> {
     }
 }
 
+/// What the villagers of a slot can walk to, small enough to keep: one tile of
+/// each part of the open land and the first tile of each closed ground.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Villagers {
+    open: Vec<TileCoord>,
+    closed: BTreeSet<(i32, i32)>,
+}
+
+/// Where this slot's villagers can walk to, for judging building places.
+pub(crate) struct Builders<'a> {
+    footing: Footing<'a>,
+    pub(crate) villagers: Villagers,
+    /// Each tile beside a site is judged once: neighbouring sites share them.
+    tiles: ByTile<bool>,
+}
+
+/// What the searches of one turn share. Every change of ground or obstacles
+/// drops it with the remembered miss.
+#[derive(Debug)]
+pub(crate) struct Turn {
+    tick: u64,
+    walked: Walked,
+    villagers: Villagers,
+    tiles: ByTile<bool>,
+}
+
+impl Drop for Builders<'_> {
+    fn drop(&mut self) {
+        let world = self.footing.world;
+        if let Ok(mut turn) = world.site_search.turn.try_lock() {
+            *turn = Some(Turn {
+                tick: world.tick,
+                walked: std::mem::take(&mut self.footing.memo),
+                villagers: std::mem::take(&mut self.villagers),
+                tiles: std::mem::take(&mut self.tiles),
+            });
+        }
+    }
+}
+
+impl Builders<'_> {
+    /// Whether some villager can walk to a tile beside `rect`.
+    pub(crate) fn reach(&mut self, rect: TileRect) -> bool {
+        let across = (rect.min.x..rect.max.x).flat_map(|x| [(x, rect.min.y - 1), (x, rect.max.y)]);
+        let along = (rect.min.y..rect.max.y).flat_map(|y| [(rect.min.x - 1, y), (rect.max.x, y)]);
+        across
+            .chain(along)
+            .any(|(x, y)| self.walkable(TileCoord::new(x, y)))
+    }
+
+    fn walkable(&mut self, tile: TileCoord) -> bool {
+        if let Some(&known) = self.tiles.get(&tile) {
+            return known;
+        }
+        let world = self.footing.world;
+        let walkable = world.in_bounds(tile)
+            && !world.known_blocked(tile)
+            && self.footing.standing(tile).is_none()
+            && {
+                let ground = self.footing.ground(tile);
+                match &self.footing.memo.grounds[ground] {
+                    Some(tiles) => self.villagers.closed.contains(&(tiles[0].y, tiles[0].x)),
+                    None => self
+                        .villagers
+                        .open
+                        .iter()
+                        .any(|&from| world.land_may_reach(from, tile)),
+                }
+            };
+        self.tiles.insert(tile, walkable);
+        walkable
+    }
+}
+
 fn sides(at: TileCoord) -> impl Iterator<Item = TileCoord> {
     SIDES
         .into_iter()
@@ -213,6 +297,80 @@ fn sides(at: TileCoord) -> impl Iterator<Item = TileCoord> {
 }
 
 impl World {
+    /// `None` when no villager of this slot stands on known land: then there
+    /// is nothing to judge a building place by.
+    pub(crate) fn builders(&self) -> Option<Builders<'_>> {
+        let kept = self
+            .site_search
+            .turn
+            .try_lock()
+            .ok()
+            .and_then(|mut turn| turn.take());
+        if let Some(turn) = kept.filter(|turn| turn.tick == self.tick) {
+            #[cfg(test)]
+            let turn = {
+                let mut turn = turn;
+                turn.walked.reuses += 1;
+                turn
+            };
+            return Some(Builders {
+                footing: Footing {
+                    world: self,
+                    memo: turn.walked,
+                },
+                villagers: turn.villagers,
+                tiles: turn.tiles,
+            });
+        }
+        let mut footing = Footing::new(self);
+        let mut villagers = Villagers::default();
+        for unit in self.own_units(Some(UnitKind::Villager)) {
+            let tile = unit.tile();
+            if !self.land_known(tile) || footing.standing(tile).is_some() {
+                continue;
+            }
+            let ground = footing.ground(tile);
+            if let Some(tiles) = &footing.memo.grounds[ground] {
+                villagers.closed.insert((tiles[0].y, tiles[0].x));
+            } else if !villagers
+                .open
+                .iter()
+                .any(|&from| self.land_may_reach(from, tile))
+            {
+                villagers.open.push(tile);
+            }
+        }
+        (!villagers.open.is_empty() || !villagers.closed.is_empty()).then(|| Builders {
+            footing,
+            villagers,
+            tiles: ByTile::default(),
+        })
+    }
+
+    /// The tiles the build-site searches of this turn have walked, and how
+    /// many of those searches went on from an earlier one's walk.
+    #[cfg(test)]
+    pub(crate) fn walked(&self) -> (usize, usize) {
+        let turn = self.site_search.turn.lock().ok();
+        turn.and_then(|turn| {
+            let walked = &turn.as_ref()?.walked;
+            Some((walked.seen.len(), walked.reuses))
+        })
+        .unwrap_or_default()
+    }
+
+    /// Whether villagers standing as `now` reach nothing that they did not
+    /// reach standing as `before`.
+    pub(crate) fn reach_no_more(&self, before: &Villagers, now: &Villagers) -> bool {
+        now.closed.is_subset(&before.closed)
+            && now.open.iter().all(|&to| {
+                before
+                    .open
+                    .iter()
+                    .any(|&from| self.land_may_reach(from, to))
+            })
+    }
+
     /// The closed grounds among those the tiles of `stand` lie on: all the
     /// tiles of each, from the top left. Buildings, trees and other resources
     /// shut a ground in; one that reaches unexplored land counts as open.
@@ -223,7 +381,7 @@ impl World {
                 footing.ground(tile);
             }
         }
-        footing.grounds.into_iter().flatten().collect()
+        footing.memo.grounds.into_iter().flatten().collect()
     }
 
     /// The first of `places`, each a tile of a closed ground and what the

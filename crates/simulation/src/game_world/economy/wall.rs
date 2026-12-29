@@ -116,6 +116,7 @@ impl GameWorld {
         let laid = self.fitting_segments(player, &builders, kind, line, queued)?;
         let tiles = laid.iter().map(|&i| line.tile(i)).collect::<Vec<_>>();
         let cost = self.check_buildable(player, kind, tiles.len() as u32)?;
+        self.check_foundation_funds(player, kind, from, cost)?;
         if self.next_entity_id.saturating_add(tiles.len() as u64) > u64::from(u32::MAX) + 1 {
             return Err(GameWorldError::EntityIdExhausted.into());
         }

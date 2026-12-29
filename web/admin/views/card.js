@@ -24,7 +24,7 @@ function seal(match, realm, at) {
 const spaced = name => name.replace(/([a-z])([A-Z])/g, '$1 $2');
 const standing = realm => [realm.civ, realm.alive ? `${realm.age} Age` : 'fallen', plural(realm.tcs.length, 'town'), realm.castles && plural(realm.castles, 'castle')].filter(Boolean).join(', ');
 /** People and computer players side by side: who, or which AI, plays this realm. */
-const player = realm => (realm.plays ? `played by ${realm.plays}` : realm.you ? 'played by you' : 'a computer player');
+const player = realm => (realm.plays ? `played by ${realm.plays}` : realm.you ? 'played by you' : realm.person ? 'played by a person' : 'a computer player');
 
 export function realmCard(match, realm, at, { close, units = 5 }) {
   const army = Object.entries(realm.units).filter(([name]) => name !== 'Villager').sort((a, b) => b[1] - a[1]).slice(0, units);
