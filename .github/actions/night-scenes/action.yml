@@ -1,0 +1,126 @@
+name: Restore the completed league game
+description: Rebuild evicted draws from the film's private chain and the matching map.
+inputs:
+  chain:
+    description: Exact run-attempt, or empty for the latest completed night
+    default: ''
+outputs:
+  ready:
+    description: A complete game and its map are available
+    value: ${{ steps.check.outputs.ready }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env: { CHAIN: "${{ inputs.chain }}" }
+      run: '[[ -z "$CHAIN" || "$CHAIN" =~ ^[0-9]+-[0-9]+$ ]] || { echo "::error::Expected run-attempt"; exit 1; }'
+    - id: scenes
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          .cache/benchmark/draws
+          .cache/benchmark/map
+        key: night-scenes-${{ inputs.chain }}
+        restore-keys: ${{ !inputs.chain && 'night-scenes-' || '' }}
+
+    # The stage cache names the last completed game even while tonight's
+    # legs are playing. Its map is useful, but the lists contain no saves.
+    - id: lists
+      if: steps.scenes.outputs.cache-matched-key == ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          .cache/benchmark/stages
+          .cache/benchmark/map
+        key: benchmark-stages-
+        restore-keys: benchmark-stages-
+    - id: source
+      if: steps.scenes.outputs.cache-matched-key == ''
+      shell: bash
+      env:
+        CHAIN: ${{ inputs.chain }}
+        LISTS: ${{ steps.lists.outputs.cache-matched-key }}
+      run: |
+        if [[ -d .cache/benchmark/stages ]]; then
+          mv .cache/benchmark/stages .cache/benchmark/lists
+        fi
+        if [[ -z "$CHAIN" && "$LISTS" =~ -([0-9]+-[0-9]+)(-spread)?$ ]]; then
+          CHAIN=${BASH_REMATCH[1]}
+        fi
+        echo "prefix=benchmark-chain-${CHAIN:+$CHAIN-}" >> "$GITHUB_OUTPUT"
+    - id: leg
+      if: steps.source.outputs.prefix != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .cache/benchmark/stages
+        key: ${{ steps.source.outputs.prefix }}last
+        restore-keys: |
+            ${{ steps.source.outputs.prefix }}
+            ${{ !inputs.chain && steps.lists.outputs.cache-matched-key && 'benchmark-chain-' || '' }}
+    - id: game
+      if: steps.leg.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        KEY: ${{ steps.leg.outputs.cache-matched-key }}
+        PIN: ${{ inputs.chain }}
+      run: |
+        cd .cache/benchmark
+        [[ "$KEY" =~ ^benchmark-chain-([0-9]+)-([0-9]+)-[1-4]$ ]]
+        run=${BASH_REMATCH[1]}
+        chain=$run-${BASH_REMATCH[2]}
+        [[ -z "$PIN" || "$PIN" == "$chain" ]]
+        if [[ -f stages/checkpoint.json || ! -f stages/league/result.json || ! -f stages/late.json ]]; then exit 0; fi
+        # Short league trials also hand off between legs. Never sample one.
+        tick=$(jq -er '.stages[] | select(.id == "late") | .tick' ../../gates/benchmark/stages.json)
+        reached=$(jq -er .tick stages/late.json)
+        [[ "$reached" == "$tick" ]] || exit 0
+        [[ $(jq -er .run stages/league/result.json) == "$run" ]]
+        map=$(jq -er .map_hash stages/league/result.json)
+        [[ "$map" =~ ^[0-9a-f]{64}$ ]]
+        echo "chain=$chain" >> "$GITHUB_OUTPUT"
+        if [[ ! -f map/$map.json ]]; then
+          if [[ -d map ]]; then mv map list-map; fi
+          echo "film_map=night-map-$run" >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.game.outputs.film_map != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .cache/benchmark/map
+        key: ${{ steps.game.outputs.film_map }}
+    - id: rebuild
+      if: steps.game.outputs.chain != '' && hashFiles('.cache/benchmark/map/*.json') != ''
+      shell: bash
+      run: make benchmark-nightly-summary
+    - id: check
+      shell: bash
+      env:
+        CHAIN: ${{ inputs.chain }}
+        MATCH: ${{ steps.scenes.outputs.cache-matched-key }}
+        BUILT: ${{ steps.rebuild.outcome }}
+      run: |
+        cd "$GITHUB_WORKSPACE"
+        night=.cache/benchmark/draws/night.json
+        if [[ ! -f "$night" ]]; then
+          if [[ -n "$MATCH" || "$BUILT" == success ]]; then
+            echo "::error::Missing manifest in the completed game"
+            exit 1
+          fi
+          echo "::warning::No complete cached league game and map for ${CHAIN:-the latest night}. No fidelity measurement."
+          echo "Fidelity unavailable for ${CHAIN:-the latest night}. The next complete league game supplies fresh scenes." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        if [[ -n "$CHAIN" ]]; then
+          [[ -z "$MATCH" || "$MATCH" == "night-scenes-$CHAIN" ]]
+          [[ $(jq -er .run "$night") == "${CHAIN%-*}" ]]
+        fi
+        map=$(jq -er .map "$night")
+        [[ "$map" =~ ^[0-9a-f]{64}$ && -f .cache/benchmark/map/$map.json ]]
+        echo "ready=true" >> "$GITHUB_OUTPUT"
+    # Republishing an older pinned draw would make it the newest prefix hit.
+    - if: steps.check.outputs.ready == 'true' && steps.game.outputs.chain != '' && !inputs.chain && github.ref == 'refs/heads/dev'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key: night-scenes-${{ steps.game.outputs.chain }}
+        path: |
+          .cache/benchmark/draws
+          .cache/benchmark/map
