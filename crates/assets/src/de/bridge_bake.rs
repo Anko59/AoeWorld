@@ -8,8 +8,9 @@
 //! and two posts cut out of the middle piece stand upright along the edges.
 use crate::{Error, dat, invalid, pack::atlas::Planes};
 
-/// Slopes are baked in steps of one eighth of a tile per tile.
-pub(super) const STEPS: i8 = 8;
+/// Slopes are baked in steps of one sixteenth of a tile per tile, so that two
+/// pieces never meet more than a pixel or two apart.
+pub(super) const STEPS: i8 = 16;
 /// One cell for every slope from -1 to 1. The middle one is the straight art.
 pub(super) const CELLS: usize = 2 * STEPS as usize + 1;
 const BRIDGES: std::ops::RangeInclusive<i32> = 605..=610;
@@ -275,7 +276,7 @@ impl Baker {
         })
     }
 
-    /// Cell `STEPS + k` runs at a slope of `k` eighths.
+    /// Cell `STEPS + k` runs at a slope of `k` sixteenths.
     pub fn frame(&self, index: usize) -> Result<Planes, Error> {
         if index >= CELLS {
             return Err(invalid("DE bridge", index, "no such slope"));

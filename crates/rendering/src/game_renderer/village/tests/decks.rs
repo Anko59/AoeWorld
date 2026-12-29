@@ -102,13 +102,13 @@ fn wooden_deck_and_ghost_share_the_alternate_and_fall_back_to_stone() {
 fn slanted_decks_sit_on_the_bank_line_and_pick_the_baked_slope() {
     use aoe_core::{BridgeSpan, TileCoord};
     for (dx, dy, step) in [
-        (8, 4, 4),
-        (8, -4, -4),
-        (4, 8, 4),
-        (4, -8, -4),
-        (8, 8, 8),
-        (8, -8, -8),
-        (10, 3, 2),
+        (8, 4, 8),
+        (8, -4, -8),
+        (4, 8, 8),
+        (4, -8, -8),
+        (8, 8, 16),
+        (8, -8, -16),
+        (10, 3, 5),
         (8, 0, 0),
     ] {
         let span = BridgeSpan::new(TileCoord::new(0, 10), TileCoord::new(dx, 10 + dy)).unwrap();
@@ -119,7 +119,7 @@ fn slanted_decks_sit_on_the_bank_line_and_pick_the_baked_slope() {
             let [x, y] = deck.position;
             let off = (x - 0.5) * f64::from(dy) - (y - 10.5) * f64::from(dx);
             assert!(off.abs() < 1e-5, "{dx},{dy} tile {i}");
-            assert_eq!(deck.slant_cell(17) as i32, 8 + step, "{dx},{dy}");
+            assert_eq!(deck.slant_cell(33) as i32, 16 + step, "{dx},{dy}");
             assert_eq!(deck.slant_cell(1), 0);
             assert_ne!(deck.facing & SceneUnit::WOODEN_DECK, 0);
         }
