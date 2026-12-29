@@ -170,7 +170,13 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
         let hash = blake3::hash(&bytes);
         hasher.update(file.as_bytes());
         hasher.update(hash.as_bytes());
+        // Without its middle piece a bridge keeps the straight art.
         let bridge = bridge_bake::Piece::parse(&stem)
+            .filter(|piece| {
+                graphics
+                    .join(format!("{}.sld", piece.middle_stem()))
+                    .is_file()
+            })
             .map(|piece| {
                 let middle = graphics.join(format!("{}.sld", piece.middle_stem()));
                 let lent = read_bounded(&middle)?;

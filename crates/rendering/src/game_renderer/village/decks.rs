@@ -1,15 +1,30 @@
 //! Actors on a bridge stay in front of the flat deck pieces beneath them.
 use super::*;
 
-/// Depth of a deck piece above the ground at its place on the bridge's centre
-/// line, at most half a unit beyond its tile centre.
-pub(super) const DECK_CLEARANCE: f64 = 0.75;
+/// Depth of a deck piece above the ground at its tile centre.
+const DECK_CLEARANCE: f64 = 1.25;
+/// Orders two pieces at the same tile depth along their bridge.
+const DECK_ORDER: f64 = 0.001;
 /// Extra depth for an actor standing on a deck tile. A piece is one flat depth
 /// while an actor's depth follows its position inside the tile: in the far half
 /// the unit was shallower than the deck it stands on, and the deck hid its feet.
 /// Half a tile of travel is one depth unit, so one unit more clears every corner
-/// (`1.5 - 1.0 + 1.0` against the deck's `1.25` at most).
+/// (`1.5 - 1.0 + 1.0` against the deck's `1.25`).
 const DECK_LIFT: f64 = 1.0;
+
+/// The depth of the deck piece at `position`. A piece on its bridge's centre
+/// line stands at the middle of its tile along the bridge, and sorts by that
+/// tile's centre: it covers its own tile's water and hides no actor there.
+pub(super) fn depth(position: [f64; 2], elevation: f64) -> f64 {
+    let on_line = position.iter().any(|p| p.fract() == 0.5);
+    let centre = if on_line {
+        position.map(|p| p.floor() + 0.5)
+    } else {
+        position
+    };
+    let past_centre = position[0] + position[1] - centre[0] - centre[1];
+    crate::ground_contact::depth(centre, elevation) + DECK_CLEARANCE + DECK_ORDER * past_centre
+}
 
 /// The sorted tiles of the bridge pieces in a scene.
 pub(super) struct Decks(Vec<[i32; 2]>);

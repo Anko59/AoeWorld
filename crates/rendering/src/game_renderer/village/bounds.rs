@@ -209,15 +209,10 @@ pub(super) fn building_sprite_depth(unit: SceneUnit) -> Option<f64> {
 
 pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) -> f64 {
     let elevation = f64::from(unit.elevation_meters);
-    if unit.visual.ghost() || bridge_deck(unit) {
-        let clearance = if unit.visual.ghost() {
-            32.0
-        } else {
-            super::decks::DECK_CLEARANCE
-        };
-        // A deck piece sorts by its place on the centre line, so the pieces
-        // of a slanted bridge overlap in their order along it.
-        crate::ground_contact::depth(unit.position, elevation) + clearance
+    if unit.visual.ghost() {
+        crate::ground_contact::depth(unit.position, elevation) + 32.0
+    } else if bridge_deck(unit) {
+        super::decks::depth(unit.position, elevation)
     } else {
         footprint_depth(unit.position, elevation, building_half_extent(unit, art))
     }

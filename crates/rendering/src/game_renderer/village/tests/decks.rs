@@ -142,6 +142,12 @@ fn slanted_decks_are_drawn_in_their_order_along_the_line() {
                 super::super::scene_unit_depth(&art, deck)
             })
             .collect();
+        // Each piece stays in front of its own tile's water and behind an
+        // actor at that tile's far corner.
+        for (tile, depth) in tiles.iter().zip(&depths) {
+            let corner = f64::from(tile.x + tile.y);
+            assert!(*depth > corner + 2.0 && *depth < corner + 2.5, "{dx},{dy}");
+        }
         let rising = depths.windows(2).all(|d| d[0] < d[1]);
         let falling = depths.windows(2).all(|d| d[0] > d[1]);
         assert!(rising || falling, "{dx},{dy}: {depths:?}");
