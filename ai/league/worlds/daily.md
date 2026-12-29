@@ -19,8 +19,8 @@ The controller needs an exclusive build turn only for the staging step.
    `python3 -m league.worlds.daily activate "$sha"`. The controller holds the
    lock until all hand-ins, games and background checks finish. It checks the
    nightly again before stopping the user service. It leaves controls, roster,
-   games and standings in place. A final defers the update. A changed roster
-   of playing programs requires staging again. The next normal publication
+   games and standings in place. A final defers the update. Late hand-ins
+   use the league compiler before taking their next seat. The next normal publication
    supplies the public kit and a new two-game pilot.
 4. Keep one previous installation. The next successful switch removes it.
    A failed stage can be rebuilt in the next turn. Do not start two timer

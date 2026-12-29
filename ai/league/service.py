@@ -449,7 +449,7 @@ class Service:
 
     def admit_new(self):
         for card in [c for c in self.league.cards.values() if c["state"] == "new"] if self.basics() else ():
-            self.admit(card)
+            daily.rejoin(self, card) if "before_pause" in card else self.admit(card)
 
     def admit(self, card):
         """A new candidate: refused source, copies and broken builds never reach a game."""

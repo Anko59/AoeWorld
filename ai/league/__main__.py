@@ -74,6 +74,7 @@ UNIT = """[Unit]
 Description=AoeWorld AI league
 
 [Service]
+ExecStartPre=/usr/bin/python3 -B -m league.worlds.daily recover
 ExecStart=/usr/bin/python3 -u -m league run
 WorkingDirectory={code}
 Environment=PATH={path} AOE_LEAGUE_ROOT={root}

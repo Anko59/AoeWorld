@@ -92,3 +92,34 @@ def test_prestart_reverses_partial_switch(tmp_path, monkeypatch):
     for path in ("engine", "kit"):
         assert (tmp_path / path).read_text() == "live"
         assert (stage / path).read_text() == "next"
+
+
+def test_late_hand_in_uses_new_compiler_before_its_next_game():
+    cards = {"late": dict(state="trial", why="trial duel")}
+    row = daily.changes(cards, {}, lambda _: None)["late"]
+    assert row["state"] == "new" and row["before_pause"] == ["trial", "trial duel"]
+
+
+def test_a_recovered_bot_can_be_added_back_after_retirement(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    stage = tmp_path / "stage"
+    path = "candidates/one/bot"
+    (stage / path).parent.mkdir(parents=True)
+    (tmp_path / path).parent.mkdir(parents=True)
+    (stage / path).write_text("works")
+    daily.swap(stage, tmp_path / "backup", [path])
+    assert (tmp_path / path).read_text() == "works"
+
+
+def test_mid_swap_error_rolls_back_and_permits_retry(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    for path in ["engine", "kit"]:
+        (tmp_path / path).write_text("live")
+        (stage / path).write_text("next")
+    with pytest.raises(FileNotFoundError):
+        daily.swap(stage, tmp_path / "backup", ["engine", "kit"], ["missing"])
+    assert (tmp_path / "engine").read_text() == "live"
+    daily.swap(stage, tmp_path / "backup", ["engine", "kit"])
+    assert (tmp_path / "kit").read_text() == "next"

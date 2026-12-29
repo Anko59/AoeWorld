@@ -104,7 +104,8 @@ def prepare(live, sha):
         raise ValueError("Unmatched kit")
     if kit.found(kit.frame(root / "preview")):
         raise ValueError("Kit failed public file checks")
-    shutil.copytree(live / "engine/probes", store.ENGINE / "probes", copy_function=os.link)
+    if len(engine.probes()) != 2:
+        raise ValueError("Missing new-engine order probes")
     league = League()
     example = store.CANDIDATES / "example"
     shutil.copytree(build.TEMPLATE / "src", example / "src")
@@ -154,6 +155,12 @@ def changes(cards, answers, digest):
     for key, card in cards.items():
         if key in ("example", "reference") or card["state"] not in ("active", "trial", "paused"):
             continue
+        if key not in answers:
+            # Handed in after the staging snapshot. The normal single compiler
+            # slot rebuilds it after the switch, before it takes a seat.
+            result[key] = dict(card, state="new", why="waiting for the new engine",
+                               before_pause=card.get("before_pause", [card["state"], card["why"]]))
+            continue
         entry = answers[key]
         if entry["source"] != digest(store.CANDIDATES / key / "src"):
             raise ValueError("Changed source during staging")
@@ -168,6 +175,24 @@ def changes(cards, answers, digest):
     return result
 
 
+def rejoin(service, card):
+    from .. import build
+
+    def finished(orders, trouble):
+        card["orders_hash"] = orders
+        if trouble:
+            service.league.set(card, "paused", "does not build or play on this engine")
+        else:
+            state, reason = card.pop("before_pause")
+            service.league.set(card, state, reason)
+
+    if service.room("build"):
+        home = store.CANDIDATES / card["id"]
+        service.league.set(card, "building", "being compiled for this engine")
+        service.builds.append((build.Build(card["id"], home / "src", home / "bot"),
+                               lambda error: finished(None, error) if error else service.look(card, finished)))
+
+
 def recover(home):
     journal = home / "switch.json"
     job = store.read(journal)
@@ -176,7 +201,7 @@ def recover(home):
     stage, backup = home / job["stage"], home / job["backup"]
     for path in reversed(job["paths"]):
         old, new, saved = store.ROOT / path, stage / path, backup / path
-        if not new.exists() and old.exists() and saved.exists():
+        if not new.exists() and old.exists() and (saved.exists() or path in job.get("added", [])):
             old.rename(new)
         if saved.exists():
             saved.rename(old)
@@ -188,15 +213,17 @@ def swap(stage, backup, paths, retire=()):
     """The service pre-start also recovers a handoff interrupted by power loss."""
     home = stage.parent
     journal = home / "switch.json"
-    if journal.exists() or not all((stage / p).exists() and (store.ROOT / p).exists() for p in paths):
+    added = [p for p in paths if not (store.ROOT / p).exists()]
+    if journal.exists() or not all((stage / p).exists() for p in paths) or any(not p.endswith("/bot") for p in added):
         raise FileNotFoundError("Incomplete installation")
     backup.mkdir()
-    store.write(journal, dict(stage=stage.name, backup=backup.name, paths=[*paths, *retire]))
+    store.write(journal, dict(stage=stage.name, backup=backup.name, paths=[*paths, *retire], added=added))
     try:
         for path in paths:
             old, new, saved = store.ROOT / path, stage / path, backup / path
             saved.parent.mkdir(parents=True, exist_ok=True)
-            old.rename(saved)
+            if path not in added:
+                old.rename(saved)
             new.rename(old)
         for path in retire:
             saved = backup / path
@@ -261,13 +288,13 @@ def activate(sha):
                 base = f"candidates/{key}"
                 store.write(stage / base / "candidate.json", card)
                 paths.append(base + "/candidate.json")
-                if card["state"] != "paused":
+                if card["state"] not in ("new", "paused"):
                     paths.append(base + "/bot")
             current = store.read(store.ENGINE / "engine.json")
             since = current.get("round_started", current["installed_at"])
             store.write(stage / "engine/engine.json", dict(meta, installed_at=store.now(), round_started=since))
             retire = [f"candidates/{key}/bot" for key, card in cards.items()
-                      if card["state"] == "paused" and (store.CANDIDATES / key / "bot").exists()]
+                      if card["state"] in ("new", "paused") and (store.CANDIDATES / key / "bot").exists()]
             swap(stage, home / ("before-" + sha), paths, retire)
         finally:
             request.unlink(missing_ok=True)
