@@ -35,6 +35,12 @@ impl Order {
             return None;
         }
         Some(match self.clone() {
+            // A longer list cannot be decoded, and the server drops the seat.
+            Order::TrainBatch { buildings, .. }
+                if buildings.len() > aoe_protocol::MAX_TRAIN_BATCH =>
+            {
+                return None;
+            }
             Order::Relic(action) => M::RelicOrder { sequence, action },
             Order::Deal { player, action } => {
                 if !action.valid() {

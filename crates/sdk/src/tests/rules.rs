@@ -94,10 +94,10 @@ fn tournament_imported_class_bonus_matches_native_damage() {
     let expected = attack.damage_against(&armour);
     rules.set_unit_damage(kind, attack);
     rules.set_unit_damage(aoe_simulation::UnitKind::Knight, armour);
-    let _civ = rules::Civilisation::from_rules(rules);
+    let civ = rules::Civilisation::from_rules(rules);
     let imported = crate::UnitKind::CODES[kind as usize];
     assert_eq!(
-        rules::unit_counter_bonus(imported, crate::UnitKind::Knight),
+        civ.unit_counter_bonus(imported, crate::UnitKind::Knight),
         expected
     );
 }

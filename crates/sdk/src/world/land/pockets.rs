@@ -4,7 +4,7 @@
 //! goes round them. Here they count: a yard between houses, or between a house
 //! and a wood, keeps whoever stands in it.
 use super::{KnownLand, TileHasher};
-use crate::{BuildingKind, World};
+use crate::{BuildingKind, UnitKind, World};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::RegionGround;
 use aoe_protocol::ConstructionState;
@@ -206,6 +206,37 @@ impl<'a> Footing<'a> {
     }
 }
 
+/// Where this slot's villagers can walk to, for judging building places.
+pub(crate) struct Builders<'a> {
+    footing: Footing<'a>,
+    /// The closed grounds that hold a villager.
+    closed: BTreeSet<usize>,
+    /// One villager for each part of the open land.
+    open: Vec<TileCoord>,
+}
+
+impl Builders<'_> {
+    /// Whether some villager can walk to a tile beside `rect`.
+    pub(crate) fn reach(&mut self, rect: TileRect) -> bool {
+        let across = (rect.min.x..rect.max.x).flat_map(|x| [(x, rect.min.y - 1), (x, rect.max.y)]);
+        let along = (rect.min.y..rect.max.y).flat_map(|y| [(rect.min.x - 1, y), (rect.max.x, y)]);
+        let world = self.footing.world;
+        across.chain(along).any(|(x, y)| {
+            let tile = TileCoord::new(x, y);
+            if !world.land_known(tile) || self.footing.standing(tile).is_some() {
+                return false;
+            }
+            let ground = self.footing.ground(tile);
+            if self.footing.grounds[ground].is_some() {
+                return self.closed.contains(&ground);
+            }
+            self.open
+                .iter()
+                .any(|&from| world.land_reachable(from, tile))
+        })
+    }
+}
+
 fn sides(at: TileCoord) -> impl Iterator<Item = TileCoord> {
     SIDES
         .into_iter()
@@ -213,6 +244,33 @@ fn sides(at: TileCoord) -> impl Iterator<Item = TileCoord> {
 }
 
 impl World {
+    /// `None` when no villager of this slot stands on known land: then there
+    /// is nothing to judge a building place by.
+    pub(crate) fn builders(&self) -> Option<Builders<'_>> {
+        let mut footing = Footing::new(self);
+        let (mut closed, mut open) = (BTreeSet::new(), Vec::<TileCoord>::new());
+        for unit in self.units.values() {
+            if Some(unit.player) != self.me || unit.kind != UnitKind::Villager {
+                continue;
+            }
+            let tile = unit.position.tile_floor();
+            if !self.land_known(tile) || footing.standing(tile).is_some() {
+                continue;
+            }
+            let ground = footing.ground(tile);
+            if footing.grounds[ground].is_some() {
+                closed.insert(ground);
+            } else if !open.iter().any(|&from| self.land_reachable(from, tile)) {
+                open.push(tile);
+            }
+        }
+        (!closed.is_empty() || !open.is_empty()).then_some(Builders {
+            footing,
+            closed,
+            open,
+        })
+    }
+
     /// The closed grounds among those the tiles of `stand` lie on: all the
     /// tiles of each, from the top left. Buildings, trees and other resources
     /// shut a ground in; one that reaches unexplored land counts as open.

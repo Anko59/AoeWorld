@@ -60,6 +60,8 @@ impl World {
     /// fills its streets shuts in the soldiers standing there. A top-left tile in
     /// `avoid` is never returned: a caller whose nearest site was refused asks
     /// again without it and gets the next one, not the same one forever.
+    /// Ordinary buildings stand on dry ground, and some villager of the slot
+    /// can walk to a tile beside the site.
     pub fn find_build_site(
         &self,
         kind: BuildingKind,
@@ -113,6 +115,8 @@ impl World {
         // Keep the square ring order. Skip whole rings and rows that
         // cannot contain an explored footprint.
         let mut chunks = SiteChunks::new(self, area);
+        // Read the villagers only once some place passes the cheaper tests.
+        let mut builders = None;
         let (left, right) = (origins.min.x - near.x, origins.max.x - 1 - near.x);
         let (top, bottom) = (origins.min.y - near.y, origins.max.y - 1 - near.y);
         let first = 0.max(left).max(-right).max(top).max(-bottom);
@@ -124,15 +128,20 @@ impl World {
                 let mut dx = if full { left.max(-radius) } else { -radius };
                 while dx <= right.min(radius) {
                     let origin = TileCoord::new(near.x + dx, near.y + dy);
+                    let rect = TileRect::from_xywh(origin.x, origin.y, side, depth);
                     if dx >= left
                         && !blocked.contains(origin)
-                        && Self::suitable_ground(
-                            kind,
-                            TileRect::from_xywh(origin.x, origin.y, side, depth),
-                            &mut chunks,
-                        )
+                        && Self::suitable_ground(kind, rect, &mut chunks)
                     {
-                        return Some(origin);
+                        let reached = builders
+                            .get_or_insert_with(|| self.builders())
+                            .as_mut()
+                            .is_none_or(|builders| builders.reach(rect));
+                        if reached {
+                            return Some(origin);
+                        }
+                        // Villagers move: such a miss must not be remembered.
+                        excluded = true;
                     }
                     dx += if full { 1 } else { 2 * radius };
                 }
@@ -190,7 +199,10 @@ impl World {
                     }
                     dry |= land;
                     wet |= water;
-                } else if !ground.passable() {
+                } else if !ground.passable()
+                    // No building but a wall, gate or road stands on shallows.
+                    || ground.water() && !(kind.is_line() || kind.is_gate())
+                {
                     return false;
                 }
             }
