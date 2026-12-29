@@ -75,6 +75,16 @@ async function watchedAlike(page: Page) {
   await page.screenshot({ path: "../reports/e2e/watched-far.png" });
   // No province is tinted as anybody's own.
   await expect(far).toHaveAttribute("data-province-own", "0");
+  // A drag is not a click: it does not zoom in where it ends.
+  await page.mouse.move(600, 300);
+  await page.mouse.down();
+  await page.mouse.move(720, 380, { steps: 4 });
+  await page.mouse.up();
+  const before = Number(await far.getAttribute("data-redraws"));
+  await expect
+    .poll(async () => Number(await far.getAttribute("data-redraws")))
+    .toBeGreaterThan(before);
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
   const places = page.locator("#strategic-settlements .settlement-label");
   await expect(places).not.toHaveCount(0);
   await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
