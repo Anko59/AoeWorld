@@ -319,3 +319,42 @@ fn a_march_of_held_men_is_planned_when_it_is_applied() {
     assert!(world.hold_clash(&[champion], &[villager]));
     assert!(world.prepare_formation_moves(&march)[0].is_none());
 }
+
+/// An Arbalester held on his way to a far man, four seconds along.
+fn marksman_on_his_way() -> (GameWorld, aoe_core::EntityId) {
+    let mut world = field(false);
+    let marksman = world
+        .spawn_kind(US, UnitKind::Arbalester, at(96, 100))
+        .unwrap();
+    let villager = world
+        .spawn_kind(THEM, UnitKind::Villager, at(108, 100))
+        .unwrap();
+    world.issue_attack(US, marksman, villager).unwrap();
+    assert!(world.hold_clash(&[marksman], &[villager]));
+    for _ in 0..4 * u64::from(world.config().tick_hz) {
+        world.advance();
+    }
+    (world, marksman)
+}
+
+#[test]
+fn an_attack_order_places_a_walking_man_first() {
+    let (mut probe, marksman) = marksman_on_his_way();
+    probe.halt_held(marksman);
+    let come = probe.unit(marksman).unwrap().position;
+
+    // Out of range of where he joined, in range of where he has walked to.
+    let (mut world, marksman) = marksman_on_his_way();
+    let stats = world.unit_stats(marksman).unwrap();
+    let range = crate::game_world::navy::attack_range(&stats);
+    let joined = world.unit(marksman).unwrap().position;
+    let tile = i64::from(aoe_core::FIXED_SUBUNITS_PER_TILE);
+    let x = joined.x + i32::try_from(range + tile).unwrap();
+    assert!(i64::from(x - come.x) < range, "walked only to {come:?}");
+    let near = aoe_core::WorldPosition::new(x, joined.y);
+    let second = world.spawn_kind(THEM, UnitKind::Villager, near).unwrap();
+    world.issue_attack(US, marksman, second).unwrap();
+    let unit = world.unit(marksman).unwrap();
+    assert_eq!(unit.position, come);
+    assert!(!unit.moving && !unit.planning, "he set out again");
+}
