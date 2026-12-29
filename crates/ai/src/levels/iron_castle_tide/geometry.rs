@@ -4,7 +4,9 @@ use aoe_sdk::{BuildingKind, TileCoord, TileRect, World, distance_squared};
 /// An enemy to reckon with. `can_auto_scout` is true for every rider, Knights too: only in the
 /// first quarter hour, before anybody has a Knight, does a lone rider mean a scout.
 pub(super) fn dangerous(world: &World, e: &aoe_sdk::Unit) -> bool {
-    e.is_military() && !(e.state.can_auto_scout && world.seconds() < 900)
+    // Eagles scout on foot (class 6) and are an army like any other.
+    let rider = e.state.can_auto_scout && e.state.kind.default_class() != Some(6);
+    e.is_military() && !(rider && world.seconds() < 900)
 }
 
 /// The public table is built anew on every question.

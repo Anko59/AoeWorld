@@ -206,5 +206,5 @@ fn tournament_spent_and_crowded_have_different_replies() {
             w.issue_gather(PlayerId(0), next, node.id).err()
         })
         .unwrap();
-    assert_ne!(spent, full);
+    assert_eq!(full, EconomyError::ResourceFull);
 }

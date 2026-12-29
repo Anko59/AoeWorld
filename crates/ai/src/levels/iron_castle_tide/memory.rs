@@ -134,7 +134,9 @@ impl Ai {
                 let mut retry = 120;
                 if matches!(
                     result,
-                    CommandResult::RejectedInvalidResource | CommandResult::RejectedResourceFull
+                    CommandResult::RejectedInvalidResource
+                        | CommandResult::RejectedResourceFull
+                        | CommandResult::RejectedUnreachable
                 ) {
                     let strikes = self.stumps.entry(node).or_insert(0);
                     *strikes = strikes.saturating_add(1);

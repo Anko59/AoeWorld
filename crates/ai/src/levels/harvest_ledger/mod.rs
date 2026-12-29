@@ -278,7 +278,9 @@ impl Ai {
                 // gold tiles near home once left five miners in a town of 250.
                 let retry = if matches!(
                     result,
-                    CommandResult::RejectedInvalidResource | CommandResult::RejectedResourceFull
+                    CommandResult::RejectedInvalidResource
+                        | CommandResult::RejectedResourceFull
+                        | CommandResult::RejectedUnreachable
                 ) {
                     45
                 } else {
@@ -374,7 +376,9 @@ impl Ai {
 /// `can_auto_scout` is true for every rider, Knights too: only in the first quarter hour, before
 /// anybody has a Knight, does a lone rider mean a scout.
 pub fn dangerous(world: &World, e: &aoe_sdk::Unit) -> bool {
-    e.is_military() && !(e.state.can_auto_scout && world.seconds() < 900)
+    // Eagles scout on foot (class 6) and are an army like any other.
+    let rider = e.state.can_auto_scout && e.state.kind.default_class() != Some(6);
+    e.is_military() && !(rider && world.seconds() < 900)
 }
 
 pub fn around(tile: TileCoord, radius: i32) -> TileRect {
