@@ -9,15 +9,6 @@ const REGISTRY: &[u8] = include_bytes!("../../../../../gates/registry.json");
 const RULES: &str = include_str!("../../../../../gates/ci-rules.json");
 const CI_WORKFLOW: &str = include_str!("../../../../../.github/workflows/ci.yml");
 const NIGHTLY_WORKFLOW: &str = include_str!("../../../../../.github/workflows/nightly.yml");
-const TIERS: &str = r#"{
-    "version": 1,
-    "shards": { "min": 2, "full": 4, "target_seconds": 600 },
-    "client_paths": ["browser/**"],
-    "areas": [],
-    "pull_request": ["tests/play.spec.ts"],
-    "post_merge": []
-}"#;
-
 fn put(root: &Path, name: &str, text: impl AsRef<[u8]>) {
     let path = root.join(name);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -41,7 +32,6 @@ fn checkout() -> TempDir {
     put(root, "Cargo.toml", "[workspace]\nmembers = []\n");
     put(root, "gates/registry.json", REGISTRY);
     put(root, "gates/ci-rules.json", RULES);
-    put(root, "gates/e2e-tiers.json", TIERS);
     put(root, ".github/workflows/ci.yml", CI_WORKFLOW);
     put(root, ".github/workflows/nightly.yml", NIGHTLY_WORKFLOW);
     put(root, "browser/tests/play.spec.ts", "");
@@ -104,48 +94,6 @@ fn a_crate_of_the_workspace_owns_its_files_without_a_rule() {
     git(root, &["add", "."]);
     // A crate path is owned by its crate, so no rule has to name it.
     assert_eq!(unruled_paths(root).unwrap(), Vec::<String>::new());
-}
-
-#[test]
-fn a_spec_in_no_tier_is_refused_with_the_entry_to_add() {
-    let temp = checkout();
-    let root = temp.path();
-    put(root, "browser/tests/new.spec.ts", "");
-    git(root, &["add", "."]);
-    let error = check(root).unwrap_err().to_string();
-    assert!(
-        error.contains("browser/tests/new.spec.ts has no e2e tier: add \"tests/new.spec.ts\""),
-        "{error}"
-    );
-    put(
-        root,
-        "gates/e2e-tiers.json",
-        TIERS.replace(
-            "\"post_merge\": []",
-            "\"post_merge\": [\"tests/new.spec.ts\"]",
-        ),
-    );
-    check(root).expect("the branch listed the spec in a tier");
-}
-
-#[test]
-fn a_listed_spec_that_does_not_exist_is_refused() {
-    let temp = checkout();
-    let root = temp.path();
-    put(
-        root,
-        "gates/e2e-tiers.json",
-        TIERS.replace(
-            "\"post_merge\": []",
-            "\"post_merge\": [\"tests/gone.spec.ts\"]",
-        ),
-    );
-    let error = check(root).unwrap_err().to_string();
-    assert!(
-        error.contains(
-            "lists \"tests/gone.spec.ts\", but browser/tests/gone.spec.ts does not exist"
-        )
-    );
 }
 
 #[test]

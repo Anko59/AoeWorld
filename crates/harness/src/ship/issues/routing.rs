@@ -1,5 +1,5 @@
 //! Labels and duplicate detection for automated reports.
-use super::{Issue, Result, Target, duplicate_index};
+use super::{Result, Target};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -58,15 +58,6 @@ impl Config {
     }
 }
 
-/// The open issue a new one would duplicate: the one with the same flaky `key` marker, or
-/// else the one with the same title fingerprint.
-pub(super) fn existing(issues: &[Issue], title: &str, key: Option<&str>) -> Option<usize> {
-    match key {
-        Some(key) => issues.iter().position(|i| i.flaky.as_deref() == Some(key)),
-        None => duplicate_index(issues, title),
-    }
-}
-
 pub(super) fn warn(what: &str, error: &dyn std::fmt::Display) {
     eprintln!("warning: could not file {what} ({error}); file it by hand with `make issue`");
 }
@@ -79,7 +70,6 @@ pub(super) fn task(root: &Path, area: &str, title: &str, body: &str) {
             &["next".into(), format!("area:{area}")],
             body,
             body,
-            None,
         )
     });
     match result {

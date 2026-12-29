@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 export type Actor = {
   id: number;
@@ -22,17 +22,4 @@ export async function select(page: Page, kind: string) {
   const actor = (await actors(page)).find((a) => a.kind === kind);
   if (!actor) throw new Error(`${kind} missing`);
   await page.mouse.click(actor.x, actor.y);
-}
-
-export async function selectBuilders(page: Page) {
-  const workers = (await actors(page)).filter(
-    (a) => a.owned && a.kind === "Villager",
-  );
-  const first = workers[0];
-  if (!first) throw new Error("Starting villager missing");
-  await page.mouse.dblclick(first.x, first.y);
-  await expect(page.locator("#selection")).toHaveAttribute(
-    "data-count",
-    String(workers.length),
-  );
 }

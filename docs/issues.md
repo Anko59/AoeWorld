@@ -17,7 +17,7 @@ fingerprint, the harness comments there instead of creating a duplicate.
 
 Ship groups serious findings by PR and area. Unverified suggestions go in
 one PR comment. Nightly failures get an issue with the failing steps and
-links to logs. Repeated flaky tests are matched by the marker in the body.
+links to logs.
 If automatic filing fails, the warning names what to file with `make issue`.
 
 ### Workflow failures

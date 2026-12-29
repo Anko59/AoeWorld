@@ -1,29 +1,23 @@
 import { expect } from "@playwright/test";
-import { isolatedTest as test } from "../../../server.js";
-import { building, inputFixture, selectWorker } from "../input/fixture.js";
+import { test } from "../../../server.js";
+import { gameAssets } from "../../game-assets.js";
+import { select } from "../fixtures/actors.js";
+import { freshHud } from "../fixtures/resources.js";
 
 for (const selection of ["Villager", "TownCenter"]) {
   test(`${selection} HUD reuses frame geometry throughout the UI stage, including after resize`, async ({
     page,
-  }, info) => {
-    await inputFixture(
-      page,
-      info.project.name === "webgpu" ? "webgpu" : "webgl2",
-      [building(20, 0, 8184, 8184, 4)],
-    );
-    if (selection === "Villager") await selectWorker(page);
-    else {
-      const actor = await page.locator("#scene").evaluate((node) => {
-        const actors = JSON.parse(node.getAttribute("data-actors") ?? "[]") as {
-          kind: string;
-          x: number;
-          y: number;
-        }[];
-        return actors.find((actor) => actor.kind === "TownCenter");
-      });
-      if (!actor) throw new Error("Town Center missing");
-      await page.mouse.click(actor.x, actor.y);
-    }
+    request,
+  }) => {
+    await gameAssets(page, true);
+    expect(
+      (await request.post("/maps/reset?scenario=feudal-economy")).status(),
+    ).toBe(204);
+    await page.goto("/?play=1#x=128&y=128&zoom=.8");
+    await expect(page.locator("#connection")).toHaveText("connected");
+    await freshHud(page);
+    if (selection === "TownCenter") await page.keyboard.press("h");
+    else await select(page, selection);
     await expect(page.locator("#selection")).toHaveAttribute(
       "data-kind",
       selection,

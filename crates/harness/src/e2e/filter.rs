@@ -90,10 +90,7 @@ fn collect(directory: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The reports a finished run must have left behind. A filtered run keeps only
-/// its own report: release evidence and the renderer evidence of the three
-/// projects need the whole suite, so the full-suite checks in `run_specs` decide
-/// an unfiltered run and this returns `None` for it.
+/// A filtered run writes its own report, never release evidence.
 pub(super) fn expected_report(specs: &[String]) -> Option<&'static str> {
     (!specs.is_empty()).then_some(FILTERED_REPORT)
 }

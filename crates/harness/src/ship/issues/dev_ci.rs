@@ -372,7 +372,7 @@ fn drops(root: &Path) -> Result<()> {
     if !notes.is_empty() {
         let title = "Game performance on dev dropped beyond the measured spread";
         let body = notes.join("\n");
-        Target::load(root)?.file(root, title, &["next".to_owned()], &body, &body, None)?;
+        Target::load(root)?.file(root, title, &["next".to_owned()], &body, &body)?;
     }
     Ok(())
 }

@@ -10,7 +10,6 @@ use std::{
     sync::OnceLock,
 };
 
-mod e2e;
 mod harness_reach;
 mod harness_surface;
 mod inputs;
@@ -180,7 +179,7 @@ fn the_narrowed_jobs_take_the_cheap_scope_only_when_nothing_needs_more() {
     // The npm bump type-checks the browser tooling and runs no WebAssembly test.
     assert_eq!(scopes(&["browser/package-lock.json"]), (B::Check, P::Full));
     let spec = "browser/tests/play.spec.ts";
-    assert_eq!(scopes(&[spec, "gates/e2e-tiers.json"]).0, B::Check);
+    assert_eq!(scopes(&[spec]).0, B::Check);
     assert_eq!(scopes(&["web/index.html"]).0, B::Check);
     assert_eq!(scopes(&["browser/tests/wire/villager.hex"]).0, B::Full);
     for input in [
@@ -206,9 +205,12 @@ fn the_summary_names_the_scopes_that_are_not_full() {
     for path in ["browser/package.json", "web/index.html"] {
         assert!(line(path).contains("browser-check only"), "{path}");
     }
-    let simulation = line("crates/simulation/src/lib.rs");
-    assert!(simulation.contains("e2e: the pull-request tier"));
-    assert!(!simulation.contains("bundle size"));
+    assert_eq!(
+        pull_request(&["crates/simulation/src/lib.rs"])
+            .scopes
+            .line(),
+        None
+    );
     assert_eq!(pull_request(&["docs/new-guide.md"]).scopes.line(), None);
 }
 

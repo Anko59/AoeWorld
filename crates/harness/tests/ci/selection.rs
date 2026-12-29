@@ -31,16 +31,6 @@ fn dispatch_base_and_cadence_are_recomputed_by_both_cli_commands() {
         )
         .unwrap();
     }
-    fs::write(
-        root.join("gates/e2e-tiers.json"),
-        json!({
-            "version": 1, "shards": {"min": 1, "full": 4, "target_seconds": 600},
-            "client_paths": ["browser/**"], "areas": [],
-            "pull_request": ["tests/play.spec.ts"], "post_merge": []
-        })
-        .to_string(),
-    )
-    .unwrap();
     fs::create_dir_all(root.join("browser/tests")).unwrap();
     fs::write(root.join("browser/tests/play.spec.ts"), "").unwrap();
     // The selection reads the crate graph: a one-crate workspace is enough.

@@ -126,7 +126,7 @@ jobs:
           retention-days: 30
 
   # Pushes to dev and the daily full run (04:13 UTC) of ci.yml already run the functional tiers
-  # (coverage, exhaustive, qualification, the Python AI games, the sharded e2e); the nightly
+  # (coverage, exhaustive, qualification, the Python AI games, the browser games); the nightly
   # keeps what neither runs (the long fuzz, scaling and soak) and the advisory audit.
   # File one comment for the run’s failures.
   triage:
@@ -140,8 +140,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-      # The run's jobs and their logs name the failing step and tests in the comment;
-      # the e2e-flaky-* artifacts of the last seven days count flaky tests (docs/flaky-tests.md).
+      # The run's jobs and their logs name the failing step and tests in the comment.
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

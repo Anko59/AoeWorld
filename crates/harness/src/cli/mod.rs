@@ -153,10 +153,6 @@ enum Command {
     TestE2e,
     /// Repeat chosen specs on chosen projects and tally passes against failures per test.
     E2eRepeat,
-    /// Regenerate duration-balanced E2E shard weights from Playwright JSON reports.
-    E2eDurations(e2e::shard::DurationsArgs),
-    /// Join the shards' evidence into `reports/e2e/pass.json`.
-    E2eEvidence,
     /// Deterministic frame work counters on a current map package.
     ClientFrameBench(e2e::client_frame::Options),
     TestCreatorSource,

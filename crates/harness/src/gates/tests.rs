@@ -283,7 +283,7 @@ fn the_e2e_job_is_selected_exactly_when_test_e2e_is() {
 }
 
 #[test]
-fn the_aggregate_requires_the_e2e_job_and_all_its_shards_to_succeed() {
+fn the_aggregate_requires_the_e2e_job_to_succeed() {
     let selected = selection("a".repeat(40), None, vec!["web/index.html".into()]);
     assert!(selected.jobs["e2e"]);
     let manifest = serde_json::to_string(&selected).expect("manifest");
@@ -299,7 +299,7 @@ fn the_aggregate_requires_the_e2e_job_and_all_its_shards_to_succeed() {
             &selected,
         )
     };
-    accepted(&results).expect("every shard passed");
+    accepted(&results).expect("every selected job passed");
     for outcome in ["failure", "cancelled", "skipped"] {
         let mut broken = results.clone();
         broken.insert("e2e".to_owned(), outcome.to_owned());

@@ -146,20 +146,25 @@ test-e2e-repeat-admitted: job-bootstrap
 E2E_PACKAGES := $(if $(strip $(AOE_MAP_PACKAGE_DIRECTORY)),$(realpath $(AOE_MAP_PACKAGE_DIRECTORY)))
 E2E_PACKAGES_ENV := $(if $(E2E_PACKAGES),$(call BIND_MOUNT,$(E2E_PACKAGES),$(E2E_PACKAGES)) -e $(call MOUNT_QUOTE,AOE_MAP_PACKAGE_DIRECTORY=$(E2E_PACKAGES)))
 E2E_HARNESS_COMMAND ?= test-e2e
-# Hosted shards fetch the browser image and compile the client and the server side by side: each has a
-# target directory of its own, and either alone leaves cores idle.
+# Share the harness's native development artifacts. Browser checks do not need
+# release LTO, the named profiling copy, or a second optimized server build.
 test-e2e-steps: disk-precheck
-	@$(MAKE) --no-print-directory $(if $(filter true,$(GITHUB_ACTIONS)),-j3) build-wasm e2e-server browser-deps orchestrator-tools
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_ASSET_PACK -e AOE_E2E_SHARD -e AOE_E2E_SCOPE -e AOE_E2E_WORKERS -e AOE_E2E_PORT_RANGE -e AOE_E2E_SPECS -e AOE_E2E_REPEAT_SPECS -e AOE_E2E_REPEAT_PROJECTS -e AOE_E2E_REPEAT -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(E2E_PACKAGES_ENV) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- $(E2E_HARNESS_COMMAND)
+	@$(MAKE) --no-print-directory $(if $(filter true,$(GITHUB_ACTIONS)),-j3) e2e-client e2e-server browser-deps orchestrator-tools
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_ASSET_PACK -e GITHUB_EVENT_NAME -e AOE_E2E_PORT_RANGE -e AOE_E2E_SPECS -e AOE_E2E_REPEAT_SPECS -e AOE_E2E_REPEAT_PROJECTS -e AOE_E2E_REPEAT -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(E2E_PACKAGES_ENV) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- $(E2E_HARNESS_COMMAND)
 
-.PHONY: e2e-server
+.PHONY: e2e-server e2e-client
 e2e-server: job-bootstrap
-	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
+	@$(DOCKER_RUN) cargo build --locked -p aoe-server
+
+e2e-client: job-bootstrap
+	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- assets browser-shaders
+	@$(DOCKER_RUN) cargo build --locked --target wasm32-unknown-unknown -p aoe-client
+	@$(DOCKER_RUN) wasm-bindgen --target web --remove-name-section --out-dir web/pkg --out-name aoe_client target/wasm32-unknown-unknown/debug/aoe_client.wasm
+	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir web/diagnostics-pkg --out-name aoe_client target/wasm32-unknown-unknown/debug/aoe_diagnostics.wasm
 
 # Keep the focused memory investigation serial within this command, including nested builds.
 # Every child keeps its normal resource admission and checks.
 .PHONY: test-client-memory
-test-client-memory: export AOE_E2E_WORKERS := 1
 test-client-memory: disk-precheck job-bootstrap
 	$(if $(strip $(AOE_E2E_SPECS)),,$(error test-client-memory requires focused AOE_E2E_SPECS))
 	@$(JOB_RUN) test-client-memory -- make --no-print-directory -j1 test-unit test-wasm test-e2e

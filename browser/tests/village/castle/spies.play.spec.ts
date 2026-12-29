@@ -1,11 +1,8 @@
 import { expect } from "@playwright/test";
-import { isolatedTest as test } from "../../../server.js";
+import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { openTab } from "../../rendering/fixtures/cockpit-tabs.js";
 import { actors, select } from "../fixtures/actors.js";
-
-// CI keeps this game's footage with the browser diagnostics.
-test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
 
 test("the Castle sells a moving King mark on both maps and in far view", async ({
   page,

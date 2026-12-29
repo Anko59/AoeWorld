@@ -20,20 +20,16 @@ const ISSUE_CAP: usize = 10_000;
 
 mod dev_checks;
 pub(super) mod dev_ci;
-mod flaky;
 pub(super) mod followups;
 mod routing;
-mod workflows;
-use routing::existing;
 pub(super) mod triage;
+mod workflows;
 
 #[derive(Clone, Debug)]
 struct Issue {
     number: u64,
     title: String,
     fingerprint_marker: Option<String>,
-    /// The key of a `<!-- flaky: KEY -->` marker (the flaky-test report's own dedupe).
-    flaky: Option<String>,
     labels: Vec<Label>,
     url: String,
 }
@@ -79,18 +75,6 @@ fn fingerprint_marker(body: &str) -> Option<String> {
     let marker = body.rsplit_once(MARKER)?.1.split_once(" -->")?.0;
     (marker.len() == 16 && marker.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .then(|| marker.to_owned())
-}
-
-const FLAKY_MARKER: &str = "<!-- flaky: ";
-
-fn flaky_marker(body: &str) -> Option<String> {
-    Some(
-        body.rsplit_once(FLAKY_MARKER)?
-            .1
-            .split_once(" -->")?
-            .0
-            .to_owned(),
-    )
 }
 
 fn contains_marker_prefix(value: &str) -> bool {
@@ -222,7 +206,6 @@ fn parse_issue_pages<R: Read>(reader: R) -> Result<Vec<Issue>> {
     for page in serde_json::Deserializer::from_reader(reader).into_iter::<Vec<IssueResponse>>() {
         for response in page? {
             let fingerprint_marker = response.body.as_deref().and_then(fingerprint_marker);
-            let flaky = response.body.as_deref().and_then(flaky_marker);
             if response.pull_request.is_some() {
                 continue;
             }
@@ -236,7 +219,6 @@ fn parse_issue_pages<R: Read>(reader: R) -> Result<Vec<Issue>> {
                 number: response.number,
                 title: response.title,
                 fingerprint_marker,
-                flaky,
                 labels: response.labels,
                 url: response.url,
             });
@@ -291,10 +273,7 @@ impl Target {
         gh_call(root, &self.host, &full, input)
     }
 
-    /// Comment `note` on the duplicate of `title` (or, with a
-    /// `key`, on the open issue whose `<!-- flaky: key -->` marker matches),
-    /// or open a new issue with `labels` and `body` (marked here, sent on
-    /// standard input).
+    /// Comment on a duplicate or open a new issue.
     fn file(
         &self,
         root: &Path,
@@ -302,10 +281,9 @@ impl Target {
         labels: &[String],
         body: &str,
         note: &str,
-        key: Option<&str>,
     ) -> Result<String> {
         marked_body(body, title)?;
-        if let Some(index) = existing(&self.issues, title, key) {
+        if let Some(index) = duplicate_index(&self.issues, title) {
             let number = self.issues[index].number.to_string();
             self.gh(
                 root,
@@ -366,7 +344,6 @@ fn issue_with_input(root: &Path, input: impl Read) -> Result<()> {
         &labels,
         &body,
         "Duplicate request filed; keeping this issue as the shared task.",
-        None,
     )?;
     println!("issue: {outcome}");
     Ok(())

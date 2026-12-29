@@ -1,16 +1,15 @@
 use super::{Run, container_name, docker_args};
-use crate::e2e::shard::Shard;
 
-fn args(specs: &[String], shard: Option<Shard>) -> Vec<String> {
+fn args(specs: &[String], nightly: bool) -> Vec<String> {
     let root = tempfile::tempdir().expect("root");
     std::fs::create_dir_all(root.path().join("browser/node_modules")).expect("modules");
     let run = Run {
         root: root.path(),
-        base_urls: "http://127.0.0.1:4000".into(),
+        base_url: "http://127.0.0.1:4000".into(),
         container: "name".into(),
         landscape_hash: "hash",
+        nightly,
         specs,
-        shard,
     };
     docker_args(&run).expect("arguments")
 }
@@ -24,7 +23,7 @@ fn tail(args: &[String], count: usize) -> Vec<&str> {
 
 #[test]
 fn the_container_carries_the_boot_gap_it_started_at() {
-    let args = args(&[], None);
+    let args = args(&[], false);
     let label = args
         .windows(2)
         .find(|pair| pair[0] == "--label")
@@ -35,7 +34,7 @@ fn the_container_carries_the_boot_gap_it_started_at() {
 
 #[test]
 fn every_option_keeps_its_own_value_and_the_image_follows_them() {
-    let args = args(&[], None);
+    let args = args(&[], false);
     for (index, arg) in args.iter().enumerate() {
         if arg == "-e" {
             let value = args.get(index + 1).map_or("", String::as_str);
@@ -54,79 +53,35 @@ fn every_option_keeps_its_own_value_and_the_image_follows_them() {
 }
 
 #[test]
-fn a_shard_reaches_playwright_as_a_test_list_after_the_npm_separator() {
-    let args = args(&[], Some(Shard { index: 2, count: 3 }));
-    let selection = args.last().unwrap();
-    assert!(selection.starts_with("--test-list="), "{args:?}");
-    assert!(selection.ends_with("/reports/e2e/tests-shard-2-of-3.txt"));
-    assert_eq!(
-        args[args.len() - 2],
-        "--reporter=./quarantine-reporter.ts,json"
+fn one_server_and_the_game_flow_run_without_shards_or_retries() {
+    let args = args(&[], false);
+    assert!(args.contains(&"AOE_BASE_URL=http://127.0.0.1:4000".to_owned()));
+    assert!(args.contains(&r"/tests/play\.spec\.ts$".to_owned()));
+    assert!(
+        !args
+            .iter()
+            .any(|arg| arg.starts_with("--shard") || arg.starts_with("--retries"))
     );
-    assert!(args.iter().all(|arg| !arg.starts_with("--shard")));
-}
-
-#[test]
-fn the_whole_suite_and_focused_runs_carry_no_shard() {
-    assert_eq!(
-        tail(&args(&[], None), 6),
-        [
-            "npm",
-            "--silent",
-            "run",
-            "test:e2e",
-            "--",
-            "--reporter=./quarantine-reporter.ts,json"
-        ]
-    );
-    let focused = args(
-        &["tests/a.spec.ts".into()],
-        Some(Shard { index: 1, count: 3 }),
-    );
-    assert!(focused.iter().all(|arg| !arg.starts_with("--test-list")));
-    assert_eq!(
-        tail(&focused, 7),
-        [
-            "npm",
-            "--silent",
-            "run",
-            "test:e2e",
-            "--",
-            "--reporter=./quarantine-reporter.ts,json",
-            "tests/a.spec.ts"
-        ]
-    );
-}
-
-#[test]
-fn a_shard_names_its_container() {
-    assert_eq!(container_name(7, 9, None), "aoeworld-e2e-7-9");
-    assert_eq!(
-        container_name(7, 9, Some(Shard { index: 2, count: 3 })),
-        "aoeworld-e2e-shard-2-of-3-7-9"
-    );
-}
-
-#[test]
-fn the_container_gets_every_server_url_and_no_single_base_url() {
-    let args = args(&[], None);
-    assert!(args.contains(&"AOE_BASE_URLS=http://127.0.0.1:4000".to_owned()));
-    assert!(args.iter().all(|arg| !arg.starts_with("AOE_BASE_URL=")));
+    assert_eq!(container_name(7, 9), "aoeworld-e2e-7-9");
 }
 
 #[test]
 fn a_filtered_run_passes_its_resolved_specs_after_the_json_reporter() {
-    let specs = ["tests/village/selection-density.play.spec.ts".to_owned()];
+    let specs = ["tests/play.spec.ts".to_owned()];
     assert_eq!(
-        tail(&args(&specs, None), 7),
+        tail(&args(&specs, false), 3),
+        ["--", "--reporter=json", "tests/play.spec.ts"]
+    );
+}
+
+#[test]
+fn the_daily_run_includes_the_game_and_the_regressions() {
+    let daily = args(&[], true);
+    assert_eq!(
+        tail(&daily, 2),
         [
-            "npm",
-            "--silent",
-            "run",
-            "test:e2e",
-            "--",
-            "--reporter=./quarantine-reporter.ts,json",
-            "tests/village/selection-density.play.spec.ts"
+            r"/tests/play\.spec\.ts$",
+            r"/tests/village/(castle/spies|hud/layout)\.play\.spec\.ts$"
         ]
     );
 }

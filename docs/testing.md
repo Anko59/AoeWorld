@@ -176,49 +176,14 @@ still caught per PR. Measured under load (12 cores, load 11-16):
 
 **Expiring flaky-test quarantine (#391).** [gates/flaky.json](../gates/flaky.json)
 is a strict array of `{test, gate, issue, added, reason}` entries. `gate` is
-`test-wasm` or `test-e2e`, `issue` is a tracking issue such as `#391`, and
+`test-wasm`, `issue` is a tracking issue such as `#391`, and
 `added` is a UTC `YYYY-MM-DD` date. Unknown/missing fields, duplicate gate/test
 pairs, empty metadata, invalid dates and future dates fail validation.
-`make docs-check` and both browser gates reject entries older than 14 days:
+`make docs-check` and the WASM gate reject entries older than 14 days:
 remove fixed entries or resolve the tracking issue before expiry.
 
-Nothing is skipped. After an ordinary completed failure, Rust retries the
-named quarantined case at most twice per gate run (WASM: only those). A recovery prints
-`flaky: <test> passed on attempt N (quarantined, #391)`; three failures still
-fail the gate. For `test-e2e`, an unlisted case gets one immediate retry, and
-a pass there is recorded as flaky ([flaky tests](flaky-tests.md#count-flakiness)).
-WASM entries use the full runner name; E2E entries use the spec path relative
-to `browser/tests`, without `.spec.ts` (for example `memory.shared-surfaces`).
-E2E retries select one failed case by file, line, column, project and escaped title.
-Case tracking, recovery and retry validation compare the file, line, column,
-project and title path as a list; flattened titles are for display and selection
-only. Playwright's global retry count stays zero. The initial shard applies once,
-so retry selection cannot move a case into another shard. Filtered local
-`make test-e2e` runs use quarantine too.
-The reporter supplies the selected test IDs, full-run status and raw step/error
-evidence. Every selected case must have a completed result; a runnable case
-reported as skipped fails the gate. Only assertion errors in `expect` steps
-outside setup/teardown qualify. Hook or fixture failures, worker exits, test
-timeouts, whole-run timeouts and interruptions fail without recovery.
-
-Each recovered pass appends one JSON object with `test`, `gate`, `issue` and
-`attempt` to the run's fresh JSON-lines report: `reports/wasm/quarantine.jsonl`,
-`reports/e2e/playwright.quarantine.jsonl`,
-`reports/e2e/playwright-shard-i-of-n.quarantine.jsonl`, or
-`reports/e2e/filtered.quarantine.jsonl`. These countable records survive a later
-failure in the same run; CI uploads them with the browser reports. E2E keeps
-the original Playwright JSON plus separate retry JSON files. Incomplete reports,
-compile errors, cancellations and runner failures do not earn quarantine retries.
-
-Completed E2E failures name each unresolved case's spec location, project and
-full title path, actual `failed` or `timedOut` status, duration in milliseconds,
-and first error line (up to 200 characters). Diagnostics show at most 40 cases,
-name the omitted count, and retain the report's expected/unexpected/skipped/flaky
-counts. A completed timeout never earns a quarantine retry. `interrupted` means
-a selected case lacks a final result, has status `interrupted`, or the report
-contains global errors; those diagnostics name the affected cases and global
-error lines too. A retry error retains unresolved initial-run failures alongside
-the retry diagnostics. Original JSON reports retain the complete evidence.
+The WASM runner records recoveries in `reports/wasm/quarantine.jsonl`.
+Playwright runs each selected test once and fails on the first failed attempt.
 
 The proof that a flaky browser test is fixed is `make test-e2e-repeat`, run by the
 `e2e-repeat` workflow ([flaky tests](flaky-tests.md)).
@@ -244,18 +209,9 @@ suites do not retry. Browser-only regressions
 must use `#[wasm_bindgen_test]`; native `#[test]` cases in WASM-only modules do
 not run in this gate. It writes
 `reports/wasm/browser.json`; a successful WASM compilation alone does not pass
-this gate. `make test-e2e` runs both an explicit WebGPU project under Xvfb with Vulkan
-SwiftShader and a game-only project with default browser launch settings. It first validates the stored packages in `local-assets/map-packages`;
+this gate. `make test-e2e` validates the stored packages in `local-assets/map-packages`;
 packages from before a format change fail with an "invalid stored map package"
 error, which names the files and says to regenerate them or move the directory aside.
-Game checks cover rendered pixels, movement, resize, and compatibility startup
-after a missing WebGPU API, null WebGPU context, or unavailable adapter. WebGL2
-checks require real shader pixels, depth/material parity, moving units, bound-
-context startup failure, and idle/interactive context restoration. Explicit
-software compatibility checks deny both WebGPU and WebGL2, keeping Canvas 2D
-coverage rather than silently testing the accelerated tier.
-The WebGPU project also checks actual canvas background and four sprite colors in a full-page
-screenshot, along with reconnect and independent subscriptions.
 `make test-memory-source` requires an already activated real-pack source map,
 `AOE_POLISH_SOURCE_URL`, and `AOE_POLISH_SOURCE_HASH`. It checks a bounded camera
 route on WebGPU, forced Canvas and default Chromium; missing inputs fail this
@@ -307,42 +263,24 @@ recomputes the selection at the checked-out revision and requires success for
 each selected job; only unselected jobs may be skipped. `make ci-check` validates
 that contract locally when supplied the manifest and job results.
 
-**Sharded browser suite (#388).** The Playwright suite ran on one serial worker
-and took 19.5 of 20 minutes on the 4-core runner, behind `browser-check` and
-`test-wasm` in the same job. CI now runs it as the `e2e` job, a matrix of
-parallel jobs, `AOE_E2E_SHARD=i/n`, beside the `browser` job (`browser-check`, `test-wasm`).
-A push to `dev` and the daily run run every test on four shards; a pull request runs the tier
-`select` chose on two to four ([e2e tiers](ci-selection.md#the-e2e-tiers), handed over as
-`AOE_E2E_SCOPE`: the harness drops the tests of every other spec from the shard plan). The registry's `e2e` job holds `test-e2e`, so it
-is selected exactly when that gate is, and `required` takes the matrix result,
-which is success only when every shard passed. Each shard builds its own server
-and WASM bundle, then runs `make test-e2e`. The harness discovers the tests,
-assigns longest-duration tests first to the least-loaded shard (stable title
-and shard-index ties), and passes `--test-list` to Playwright. Unknown tests
-weigh the median committed duration. The filtered discovery and execution
-must both match the assignment exactly. Its container is named
-`aoeworld-e2e-shard-i-of-n-…`, it writes `reports/e2e/shard-i-of-n.json` (the
-release evidence's fields plus its shard) instead of `reports/e2e/pass.json`,
-and CI uploads `e2e-i-diagnostics`. On a `dev` push each shard also uploads
-`e2e-evidence-i`, and the `e2e-evidence` job runs `make e2e-evidence`, which
-refuses unless every shard 1..n is present, passed and names one revision, then
-writes `pass.json` and uploads `release-e2e-evidence`. The shards together run
-every identity of their scope once. `make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
-`pass.json`. `make coverage` is native-only and runs no browser suite. `AOE_E2E_SHARD` must be
-`i/n` with `1 <= i <= n <= 16` (and n is the scope's count).
+## Browser game flows
 
-Regenerate `crates/harness/src/e2e/shard/durations.json` with
-`make e2e-durations E2E_DURATION_ARGS='path/to/shard-1.json path/to/shard-2.json path/to/shard-3.json path/to/shard-4.json'`
-using disjoint Playwright JSON reports from one complete run. Weights are
-summed attempt milliseconds rounded to seconds (minimum one); the command
-prints simulated shard minutes using the original measurements. To refresh
-the real discovery partition fixture too, run `make e2e-list` and append
-`--list .cache/e2e-list.json` to `E2E_DURATION_ARGS`. The list format
-`[project] › file › suite › test` follows Playwright 1.64.1's `loadTestList`;
-line numbers are deliberately omitted so source edits preserve weights.
+`make test-e2e` builds the development client and server once, starts one disposable
+server and runs `browser/tests/play.spec.ts` with one Chromium worker under Xvfb
+and SwiftShader. One page starts, saves and reloads a match on the prepared map,
+watches it and reads the admin dashboard. Another defends and expands a Feudal
+village. The remaining scenarios seat a Steward and negotiate with Lyon. Each scenario resets the server.
+The game fixture records page errors and failed requests. The game flows also
+sample the rendered canvas. Scheduled validation adds the Spies and HUD resize
+regressions. Local art proofs and source qualification have separate commands.
+
+CI uploads traces and screenshots on failure in `e2e-diagnostics`. A successful
+unfiltered run writes `reports/e2e/pass.json` for the tested revision. The
+development build measures functionality only. Optimized size and performance
+checks use the release builds.
 
 **Focused runs (`AOE_E2E_SPECS`).** To reproduce one spec through the
-slot-managed command, name it: `make test-e2e AOE_E2E_SPECS=tests/village/selection-density.play.spec.ts`.
+slot-managed command, name it: `make test-e2e AOE_E2E_SPECS=tests/play.spec.ts`.
 The value is a space- or comma-separated list of paths or globs under
 `browser/tests` (`*` stays in one directory, `**` crosses directories); each
 must select at least one `*.spec.ts`, or the run fails at once and names the
@@ -351,29 +289,13 @@ writes its JSON report to `reports/e2e/filtered.json` (recreated each run). A fi
 selected test fails it; it expects no release evidence (`pass.json`), which
 only the whole suite writes. The harness creates
 `reports/e2e/` itself. `AOE_E2E_SPECS` is refused when `GITHUB_ACTIONS` or `CI`
-is set, so a filtered run can never count as the CI e2e, and it cannot be
-combined with `AOE_E2E_SHARD`.
+is set, so a filtered run can never count as the CI e2e.
 
-**One server per worker (#388).** `make test-e2e` starts `AOE_E2E_WORKERS`
-disposable game servers (`1..=8`, default 3), each on its own free port and
-with its own copy of the map store, and gives the browser container their URLs
-in `AOE_BASE_URLS`. Set `AOE_E2E_PORT_RANGE=8200-8209` to restrict those host
+Set `AOE_E2E_PORT_RANGE=8200-8209` to restrict those host
 listeners to an inclusive range; occupied ports are skipped, and exhaustion
 fails without falling back to another port. Unset, the OS chooses free ports.
 The same setting bounds the WASM test HTTP server and WebDriver; browser
 debugging uses a pipe.
-Playwright runs that many workers; the fixture in
-`browser/server.ts` points a test at the server of its `parallelIndex`, so no
-two workers share server-wide state. Every spec imports
-`test` from that file, not from `@playwright/test`. `--shard` and workers
-combine: each shard runs its tests on all workers. The coverage run keeps one
-instrumented server and one worker (`AOE_E2E_WORKERS` above 1 is refused with
-it). Each worker also runs a software
-WebGPU browser, so a loaded host can push a heavy test past its 30 s timeout;
-lower `AOE_E2E_WORKERS` there. CI sets it to 1: on GitHub's 4-core runner three
-servers per shard timed out heavy rendering and memory specs (#457's first run), so
-the parallel workers serve local machines with more cores.
-Do not claim a complete gate until they exist and pass at the exact revision.
 
 ## Failure output
 

@@ -28,6 +28,7 @@ fn flaky_schema_is_strict_and_requires_tracking_metadata() {
     for (field, invalid) in [
         ("extra", "x"),
         ("gate", "test-unit"),
+        ("gate", "test-e2e"),
         ("test", ""),
         ("issue", "391"),
         ("issue", "#0"),
