@@ -327,7 +327,7 @@ class League:
         out = {
             "id": f"{stage}-{len(self.games):05}-{chance.randrange(16**5):05x}",
             "round": store.control()["round"], "stage": stage, "purpose": purpose,
-            "arena": chance.choice(self.arenas[stage]), "seats": seats, "seed": chance.randrange(1, 10**6),
+            "arena": pick.in_turn(self.arenas[stage], chance.randrange(10**6)), "seats": seats, "seed": chance.randrange(1, 10**6),
         }
         return {**out, "minutes": minutes} if minutes else out
 
