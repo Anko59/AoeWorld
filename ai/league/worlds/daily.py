@@ -75,6 +75,13 @@ def compile_one(name, source, destination):
     return problem
 
 
+def needs_bot(key, card, home):
+    # Authors may name any compiled opponent. A proven duplicate can play in a final.
+    return key not in ("example", "reference") and (
+        card["state"] in ("active", "trial", "paused") or (home / "bot").is_file()
+    )
+
+
 def prepare(live, sha):
     """Run inside a fresh staging directory with the checkout pinned to the nightly."""
     from .. import build, engine, games
@@ -94,7 +101,8 @@ def prepare(live, sha):
     store.RUN.mkdir(parents=True)
     (root / "maps").symlink_to(live / "maps")
     for name in ("arenas.json", "civilisations.json", "control.json", "heights.json"):
-        shutil.copy(live / name, root / name)
+        if name == "arenas.json" or (live / name).is_file():
+            shutil.copy(live / name, root / name)
     os.environ["AOE_GEODATA_CACHE"] = str(live / "geodata")
     engine.install(engine.REPOSITORY / "target/release/aoe-harness")
     if store.read(store.ENGINE / "engine.json")["changed"]:
@@ -134,7 +142,7 @@ def prepare(live, sha):
     for path in sorted((live / "candidates").glob("*/candidate.json")):
         card = store.read(path)
         key = card["id"]
-        if key in ("example", "reference") or card["state"] not in ("active", "trial", "paused"):
+        if not needs_bot(key, card, path.parent):
             continue
         if key != path.parent.name:
             raise ValueError("Wrong candidate directory")
@@ -153,7 +161,7 @@ def changes(cards, answers, digest):
     """Only paused programs lose a seat. Their score and previous status survive the next rebuild."""
     result = {}
     for key, card in cards.items():
-        if key in ("example", "reference") or card["state"] not in ("active", "trial", "paused"):
+        if not needs_bot(key, card, store.CANDIDATES / key):
             continue
         if key not in answers:
             # Handed in after the staging snapshot. The normal single compiler
@@ -170,7 +178,7 @@ def changes(cards, answers, digest):
         else:
             result[key] = dict(card, state=saved[0], why=saved[1], orders_hash=entry["orders"])
             result[key].pop("before_pause", None)
-    if result and not any(card["state"] != "paused" for card in result.values()):
+    if result and not any(card["state"] in ("active", "trial", "new") for card in result.values()):
         raise ValueError("No compatible AI")
     return result
 
@@ -288,7 +296,7 @@ def activate(sha):
                 base = f"candidates/{key}"
                 store.write(stage / base / "candidate.json", card)
                 paths.append(base + "/candidate.json")
-                if card["state"] not in ("new", "paused"):
+                if card["state"] != "paused" and not (card["state"] == "new" and "before_pause" in card):
                     paths.append(base + "/bot")
             current = store.read(store.ENGINE / "engine.json")
             since = current.get("round_started", current["installed_at"])

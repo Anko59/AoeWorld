@@ -90,6 +90,8 @@ class Service:
             self.serve()
             self.launch(settings)
         else:
+            if time.time() - self.reported > 10:
+                dashboard.report(self, settings)
             return True
         if time.time() - self.refreshed > 20 and worlds.refresh(self.league):
             self.refreshed = time.time()

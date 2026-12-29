@@ -123,3 +123,56 @@ def test_mid_swap_error_rolls_back_and_permits_retry(tmp_path, monkeypatch):
     assert (tmp_path / "engine").read_text() == "live"
     daily.swap(stage, tmp_path / "backup", ["engine", "kit"])
     assert (tmp_path / "kit").read_text() == "next"
+
+
+def test_every_playable_program_switches_even_an_old_opponent(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path)
+    cards = {key: dict(state=key, why="reason") for key in ["active", "duplicate", "dropped", "replaced", "failed"]}
+    for key in cards:
+        (tmp_path / key).mkdir()
+        (tmp_path / key / "bot").touch()
+    answers = {key: dict(source="same", orders="next", error=None) for key in cards}
+    rows = daily.changes(cards, answers, lambda _: "same")
+    assert set(rows) == set(cards)
+    assert all(row["state"] == key and row["orders_hash"] == "next" for key, row in rows.items())
+
+
+def test_activate_after_idle_keeps_round_and_retires_broken_bot(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    sha = "b" * 40
+    home = tmp_path / "daily"
+    stage = home / sha
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
+    monkeypatch.setattr(store, "ENGINE", tmp_path / "engine")
+    monkeypatch.setattr(daily, "latest", lambda: sha)
+    monkeypatch.setattr(daily, "exact", lambda _: "src")
+    monkeypatch.setattr(store, "control", lambda: {"state": "run"})
+    for root in (tmp_path, stage):
+        for path in ["kit", "code", "candidates/example", "candidates/reference", "candidates/a", "candidates/b"]:
+            (root / path).mkdir(parents=True)
+    store.write(tmp_path / "engine/engine.json", dict(installed_at="start"))
+    store.write(stage / "engine/engine.json", dict(commit=sha, changed=False))
+    store.write(stage / "kit/matched.json", ["kit", sha])
+    (stage / "kit/engine.txt").write_text("kit")
+    for key in ("a", "b"):
+        store.save(dict(id=key, state="active", why="ready"))
+        (store.CANDIDATES / key / "bot").write_text("old")
+    (stage / "candidates/a/bot").write_text("new")
+    store.write(stage / "ready.json", {key: dict(source="src", error=key == "b", orders="next") for key in ("a", "b")})
+    calls = []
+
+    def respond(_):
+        store.write(home / "idle.json", dict(ticket=store.read(home / "request.json")["ticket"], pid=os.getpid()))
+
+    monkeypatch.setattr(daily.time, "sleep", respond)
+    monkeypatch.setattr(subprocess, "check_output", lambda _: str(os.getpid()))
+    monkeypatch.setattr(subprocess, "run", lambda args, **kw: calls.append(args[-2]))
+    daily.activate(sha)
+    assert calls == ["stop", "start"]
+    assert store.read(tmp_path / "engine/engine.json")["round_started"] == "start"
+    assert (store.CANDIDATES / "a/bot").read_text() == "new"
+    assert not (store.CANDIDATES / "b/bot").exists()
+    assert store.candidates()["b"]["state"] == "paused"
