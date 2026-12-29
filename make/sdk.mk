@@ -73,9 +73,7 @@ ai-compare-steps:
 # The real server at its promised scale (docs/scale/match.md): one human, 99 AIs (the server's Rust seats by default), a
 # France-sized map, with the server's tick records and, with
 # `--browser`, the human's frame rate. SCALE_MATCH_ARGS passes harness flags, for example
-# `make scale-match SCALE_MATCH_ARGS="--players 4 --tiles 500 --map flat --minutes 1 --out reports/scale/x.json --no-summary"`.
-# The harness runs in the orchestrator image (it starts sibling bot and browser containers);
-# the wheel is built by the same target, and `--browser` needs `make build-wasm` first.
+# `make scale-match SCALE_MATCH_ARGS="--players 4 --tiles 500 --map flat --minutes 1 --out reports/scale/x.json"`.
 .PHONY: scale-match scale-match-steps scale-match-smoke scale-match-smoke-steps
 scale-match: resource-bootstrap
 	@$(RESOURCE_LONG) scale-match -- $(MAKE) --no-print-directory scale-match-admitted
@@ -84,9 +82,8 @@ scale-match: resource-bootstrap
 scale-match-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory scale-match-steps
 
-# One slot for the wheel and the run: the wheel is built inside the held slot.
-scale-match-steps: sdk-python-steps
-	@$(MAKE) --no-print-directory orchestrator-tools sdk-python-tools browser-deps
+scale-match-steps:
+	@$(MAKE) --no-print-directory orchestrator-tools browser-deps
 	@$(DEV_ORCH_RUN) cargo run --release --locked -p aoe-harness -- scale-match $(SCALE_MATCH_ARGS)
 
 # Four players for one minute on a flat 500-tile map: the whole path, none of the scale.
@@ -97,9 +94,9 @@ scale-match-smoke: resource-bootstrap
 scale-match-smoke-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory scale-match-smoke-steps
 
-scale-match-smoke-steps: sdk-python-steps
-	@$(MAKE) --no-print-directory orchestrator-tools sdk-python-tools
-	@$(DEV_ORCH_RUN) cargo run --release --locked -p aoe-harness -- scale-match --players 4 --humans 1 --tiles 500 --map flat --start-villagers 20 --hosts 1 --minutes 1 --label smoke --out reports/scale/match/match-smoke.json --no-summary
+scale-match-smoke-steps:
+	@$(MAKE) --no-print-directory orchestrator-tools
+	@$(DEV_ORCH_RUN) cargo run --release --locked -p aoe-harness -- scale-match --players 4 --humans 1 --tiles 500 --map flat --start-villagers 20 --minutes 1 --label smoke --out reports/scale/match/match-smoke.json
 
 # Source-backed 30/60/120-minute AI development (docs/ai-scaling.md).
 export AI_BENCHMARK_ARGS

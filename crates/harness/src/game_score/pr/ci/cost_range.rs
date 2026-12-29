@@ -1,5 +1,5 @@
 //! The head of the game section (#2941): each stage's instructions per tick against the range of
-//! the recent pull requests and their merge bases from the same saved position (the stage list of
+//! the recent batches and their bases from the same saved position (the stage list of
 //! one night, #2996) at the same size. The verdict below it cannot say this: in a different game it
 //! judges no cost. Information, never a fault.
 //!
@@ -7,8 +7,9 @@
 //! counts and those of the `dev` commit it was compared with. A pull request that stood outside
 //! is marked in its own comment and does not widen the range of the next one; once merged, it
 //! comes back as the merge base of others.
-use super::super::{BoxError, render::POSITION};
-use crate::{game_score::stages::RESIZED, perf_comment::blocks::GAME_END};
+use super::super::BoxError;
+const POSITION: &str = ", saved position ";
+use crate::{game_score::stages::RESIZED, perf_comment::GAME_END};
 use serde_json::Value;
 use std::{fmt::Write as _, path::Path};
 
@@ -170,7 +171,7 @@ fn millions(count: f64) -> String {
 }
 
 /// Where the cost comes from: the merge base, then the phase that rose most.
-fn origin(stage: &str, now: &Costs) -> String {
+fn origin(now: &Costs) -> String {
     let Some(base) = now.base else {
         return "Its merge base was not counted.".to_owned();
     };
@@ -196,11 +197,7 @@ fn origin(stage: &str, now: &Costs) -> String {
             millions(base),
             millions(branch)
         ),
-        None => write!(
-            text,
-            " Not counted by phase: the line `{} {stage}` in the description names the phase.",
-            super::staged::ASK
-        ),
+        None => write!(text, " The daily run breaks down the cost by phase."),
     };
     text
 }
@@ -276,12 +273,12 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
             dearer |= above;
             outside.push(format!(
                 "> - **The {stage} stage costs {cost} million instructions per tick, {} its \
-                 recent range of {range} million** ({} pull requests and their merge bases on \
+                 recent range of {range} million** ({} batches and their bases on \
                  {} at this size). {} {}",
                 if above { "above" } else { "below" },
                 games.len(),
                 now.start.name(),
-                origin(stage, &now),
+                origin(&now),
                 mark(stage)
             ));
         } else {
@@ -304,7 +301,7 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
     if !others.is_empty() {
         let _ = write!(
             text,
-            "Instructions per tick against recent pull requests: {}.",
+            "Instructions per tick against recent batches: {}.",
             others.join("; ")
         );
     }
@@ -313,26 +310,26 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
 
 /// The workflow's own performance comments in one page of the repository's comments, without the
 /// one of pull request `own`. Anyone can write a comment that looks like one: only the bot's count.
-fn of_others(page: &str, own: u64) -> Result<Vec<String>, BoxError> {
+fn of_others(page: &str, own: &[u64]) -> Result<Vec<String>, BoxError> {
     let page: Vec<Value> = serde_json::from_str(page)?;
-    let own = format!("/{own}");
     Ok(page
         .iter()
         .filter(|comment| {
             comment.pointer("/user/login").and_then(Value::as_str) == Some("github-actions[bot]")
                 && comment["issue_url"]
                     .as_str()
-                    .is_some_and(|url| !url.ends_with(&own))
+                    .and_then(|url| url.rsplit('/').next()?.parse().ok())
+                    .is_some_and(|number| !own.contains(&number))
         })
         .filter_map(|comment| comment["body"].as_str())
-        .filter(|body| body.contains(crate::perf_comment::blocks::GAME_BEGIN))
+        .filter(|body| body.contains(crate::perf_comment::GAME_BEGIN))
         .map(str::to_owned)
         .collect())
 }
 
 /// The performance comments of other pull requests among the repository's last 300 comments (about
 /// a day), last edited first.
-fn recent(root: &Path, repository: &str, own: u64) -> Result<Vec<String>, BoxError> {
+fn recent(root: &Path, repository: &str, own: &[u64]) -> Result<Vec<String>, BoxError> {
     let mut found = Vec::new();
     for page in 1..=3 {
         let path = format!(
@@ -340,21 +337,30 @@ fn recent(root: &Path, repository: &str, own: u64) -> Result<Vec<String>, BoxErr
         );
         found.extend(of_others(&crate::ship::gh(root, &["api", &path])?, own)?);
     }
+    unique_batches(&mut found);
     Ok(found)
+}
+
+/// Every PR in a batch receives the same comment. Count the measurement once.
+fn unique_batches(found: &mut Vec<String>) {
+    let mut seen = std::collections::BTreeSet::new();
+    found.retain(|body| {
+        let Some((_, rest)) = body.split_once("<!-- aoe-dev-batch ") else {
+            return true;
+        };
+        seen.insert(rest.lines().next().unwrap_or_default().to_owned())
+    });
 }
 
 /// The head of pull request `own`'s section. When the comments cannot be read it says so: silence
 /// would read as "nothing stands out".
-pub(super) fn of_pull_request(
+pub(crate) fn of_batch(
     root: &Path,
-    repository: Option<&str>,
-    own: u64,
+    repository: &str,
+    own: &[u64],
     parts: &[(&str, &str)],
 ) -> String {
-    let read = repository
-        .ok_or_else(|| "no repository".into())
-        .and_then(|repository| recent(root, repository, own));
-    match read {
+    match recent(root, repository, own) {
         Ok(comments) => head(parts, &comments),
         Err(error) => {
             eprintln!("game score: the recent comments could not be read ({error})");

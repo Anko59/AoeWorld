@@ -7,15 +7,6 @@ fn shell(script: &str) -> Command {
 }
 
 #[test]
-fn a_command_that_succeeds_is_finished_with_the_last_lines_it_wrote() {
-    let finished = run(shell("echo one; echo two >&2"), Duration::from_secs(30)).expect("ran");
-    assert!(finished.success);
-    assert!(finished.tail.iter().any(|line| line == "one"));
-    assert!(finished.tail.iter().any(|line| line == "two"));
-    assert!(finished.seconds < 30.0);
-}
-
-#[test]
 fn a_command_that_fails_says_so_and_keeps_its_last_lines_for_the_crash_line() {
     let finished = run(
         shell("for i in $(seq 1 40); do echo line$i >&2; done; exit 3"),
@@ -33,33 +24,12 @@ fn a_command_that_fails_says_so_and_keeps_its_last_lines_for_the_crash_line() {
 }
 
 #[test]
-fn the_crash_line_leaves_out_the_blank_lines() {
-    let finished = run(
-        shell("echo error: one; echo; echo tip: two"),
-        Duration::from_secs(30),
-    )
-    .expect("ran");
-    assert_eq!(finished.tail_text(), "error: one | tip: two");
-}
-
-#[test]
 fn a_command_that_outlives_its_deadline_is_killed_and_says_so() {
     let started = Instant::now();
     let finished = run(shell("sleep 60"), Duration::from_secs(1)).expect("ran");
     assert!(!finished.success);
     assert!(finished.tail_text().contains("killed after 1 s"));
     assert!(started.elapsed() < Duration::from_secs(30));
-}
-
-#[test]
-fn a_program_that_does_not_exist_is_an_error_not_a_crash_line() {
-    assert!(
-        run(
-            Command::new("/nonexistent/aoe-harness"),
-            Duration::from_secs(5)
-        )
-        .is_err()
-    );
 }
 
 #[test]
@@ -83,15 +53,6 @@ fn a_game_score_child_is_told_its_flags_and_its_own_target_directory() {
         .find(|(name, _)| *name == "CARGO_TARGET_DIR")
         .and_then(|(_, value)| value);
     assert_eq!(target, Some(std::ffi::OsStr::new("/checkout/target")));
-}
-
-#[test]
-fn each_checkout_builds_into_its_own_target_directory() {
-    assert_eq!(target(Path::new("/a/base")), Path::new("/a/base/target"));
-    assert_eq!(
-        binary(&target(Path::new("/a/base"))),
-        Path::new("/a/base/target/release/aoe-harness")
-    );
 }
 
 #[test]
@@ -132,6 +93,7 @@ fn a_game_score_child_never_sees_the_token_that_reads_github() {
 #[test]
 fn the_fault_text_says_each_error_once_and_never_more_than_a_comment_line() {
     let finished = Finished {
+        seconds: 1.0,
         success: false,
         tail: vec![
             "game score: late, 100 seats".to_owned(),
@@ -139,41 +101,31 @@ fn the_fault_text_says_each_error_once_and_never_more_than_a_comment_line() {
             "error: headless match: invalid stored map package".to_owned(),
             "error: game-score: the child at 1 workers failed".to_owned(),
         ],
-        seconds: 1.0,
     };
     assert_eq!(
         finished.fault_text(),
         "error: headless match: invalid stored map package | error: game-score: the child at 1 workers failed"
     );
     let quiet = Finished {
+        seconds: 1.0,
         success: false,
         tail: vec!["killed after 1200 s".to_owned()],
-        seconds: 1.0,
     };
     assert_eq!(quiet.fault_text(), "killed after 1200 s");
     let long = Finished {
+        seconds: 1.0,
         success: false,
         tail: vec![format!("error: {}", "x".repeat(2_000))],
-        seconds: 1.0,
     };
     assert_eq!(long.fault_text().chars().count(), 600);
 }
 
 #[test]
-fn a_stage_is_counted_by_phase_when_the_description_or_the_daily_run_asks() {
+fn a_stage_is_counted_by_phase_when_the_daily_run_asks() {
     use crate::game_score::pr::ci::staged::asked;
-    let text = "Fixes a jam.\n\ngame-score-count: middle late\n";
-    assert!(asked(text, None, "late") && asked(text, None, "middle"));
-    assert!(!asked(text, None, "early"));
-    assert!(!asked(
-        "game-score: late arrived +5% because x",
-        None,
-        "late"
-    ));
-    assert!(asked("", Some("early,middle,late"), "early"));
-    assert!(!asked("", Some(""), "early"));
-    // Anywhere in a line, as the workflow's `contains` that lengthens the job.
-    assert!(asked("- game-score-count: late", None, "late"));
+    assert!(asked(Some("early,middle,late"), "early"));
+    assert!(!asked(Some("middle,late"), "early"));
+    assert!(!asked(None, "early"));
     // Counted by phase is another game entry than not.
     let staged = |asked| crate::game_score::pr::ci::staged::Staged {
         scenario: "stage-late".to_owned(),

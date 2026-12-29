@@ -49,26 +49,6 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Vec<Config>, BoxError> {
         .collect()
 }
 
-/// The corpus entries named by `which` ("all" or one name), each as seat 0 of a game of
-/// `seats` seats whose other seats run today's AI.
-pub(super) fn corpus_seats(which: &str, seats: usize) -> Result<Vec<Vec<Config>>, BoxError> {
-    let entries: Vec<Config> = aoe_ai::corpus::configs()?
-        .into_iter()
-        .filter(|config| which == "all" || config.name == which)
-        .collect();
-    if entries.is_empty() {
-        return Err(format!("no corpus entry {which:?}").into());
-    }
-    Ok(entries
-        .into_iter()
-        .map(|entry| {
-            let mut game = vec![Config::default(); seats];
-            game[0] = entry;
-            game
-        })
-        .collect())
-}
-
 /// Stream the actual local build once, including uncommitted candidate edits.
 pub(super) fn build_id() -> Result<blake3::Hash, BoxError> {
     static ID: std::sync::LazyLock<std::io::Result<blake3::Hash>> =

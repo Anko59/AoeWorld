@@ -1,26 +1,13 @@
-//! `make game-score-ci`: one `game-stage` job of CI. It plays this commit from one stage of the
-//! nightly benchmark game against the pull request's merge base (a build and a run of the base only
-//! when no run of `dev` has played the same game state, see `reference`), writes its part of the
-//! game section for `game-score-join`, and on a push to `dev` leaves the entry of its game state
-//! for pull requests to compare with. The stage list and its map come from the Actions cache that
-//! the nightly game fills: without them the part says the game was not played and the job passes.
-//!
-//! Informational. The job fails only on a fault: the game crashed, or two runs of one game played
-//! different games. A number that moved never fails it. Everything around the game (the reference,
-//! the comment) is soft: a failure there is one line in the log.
-mod by_function;
-mod cost_range;
+//! Play a saved nightly stage and check its workers. The last green
+//! dev push supplies the base. The stage outcome also feeds the PR comment.
+pub(crate) mod cost_range;
 pub(crate) mod join;
-mod limits;
 mod reference;
 pub(super) mod seeds;
 pub(crate) mod staged;
 
-use super::{
-    BoxError, Outcome, Plan, Request, cache, execute, git, home, real::Real, spread::Spread,
-};
+use super::{BoxError, Outcome, Plan, cache, execute, git, home, real::Real, spread::Spread};
 use crate::game_score::profile::FunctionCost;
-use crate::perf_comment::blocks::{GAME_BEGIN, GAME_END};
 use clap::Args;
 use serde::Deserialize;
 use serde_json::Value;
@@ -37,26 +24,25 @@ pub struct Options {
     /// pull request's base), else the merge base with `origin/dev`; a dev push uses the last green push as its base.
     #[arg(long)]
     base: Option<String>,
-    /// Where the section, the summary and the entry for pull requests are written.
+    /// Where the outcome and reference are written.
     #[arg(long, default_value = "reports/game-score")]
     out: PathBuf,
     /// The directory that holds the map package of the stage lists.
     #[arg(long)]
     package_directory: Option<PathBuf>,
     /// The stage of the nightly benchmark game to play (`early`, `middle`, `late`), from the lists
-    /// of `--stage-directory`; `game-score-join` writes the comment.
+    /// of `--stage-directory`.
     #[arg(long)]
     stage: String,
     #[arg(long, default_value = ".cache/benchmark/stages")]
     stage_directory: PathBuf,
 }
 
-/// What the workflow tells: the event, the pull request, the base, the run.
+/// What the workflow tells: the event, the base, the run.
 #[derive(Debug, Default, PartialEq)]
 struct Context {
     event: String,
     branch: String,
-    pull_request: Option<u64>,
     base_sha: Option<String>,
     run_id: Option<u64>,
 }
@@ -70,14 +56,12 @@ impl Context {
         Self {
             event: variable("GITHUB_EVENT_NAME").unwrap_or_default(),
             branch: variable("GITHUB_REF_NAME").unwrap_or_default(),
-            pull_request: variable("AOE_PR_NUMBER").and_then(|number| number.parse().ok()),
             base_sha: variable("AOE_BASE_SHA"),
             run_id: variable("GITHUB_RUN_ID").and_then(|id| id.parse().ok()),
         }
     }
 
-    /// A push to `dev` or `main`: the game state it plays is the reference of the pull requests
-    /// that follow. Dev also compares with the last green push.
+    /// A push to `dev` or `main`: the game state it plays is a reference for later comparisons. Dev also compares with the last green push.
     fn is_reference(&self) -> bool {
         self.event == "push" && (self.branch == "dev" || self.branch == "main")
     }
@@ -109,8 +93,8 @@ impl Context {
 fn unavailable(link: Option<&str>, reason: &str) -> String {
     let job = link.map_or_else(String::new, |link| format!(" of {link}"));
     format!(
-        "{GAME_BEGIN}\n### Real-map games\n\nThe real-map games{job}: **not played**, \
-         so there are no game numbers for this change ({reason}).\n{GAME_END}\n"
+        "### Real-map games\n\nThe real-map games{job}: **not played**, \
+         so there are no game numbers for this change ({reason}).\n"
     )
 }
 
@@ -163,15 +147,12 @@ pub(in crate::game_score) fn function_summary(report: &Value) -> String {
     text
 }
 
-/// The stage section, terminal table and any function profiles in the job summary.
+/// The stage section and any function profiles in the job summary.
 fn write_summary(outcome: &Outcome, functions: &str) {
     let Some(path) = variable("GITHUB_STEP_SUMMARY") else {
         return;
     };
-    let text = format!(
-        "{}\n<details><summary>As the terminal prints it</summary>\n\n```text\n{}```\n\n</details>\n\n{functions}",
-        outcome.section, outcome.terminal
-    );
+    let text = format!("{}\n{functions}", outcome.section);
     if let Ok(mut file) = fs::OpenOptions::new().append(true).open(path) {
         let _ = file.write_all(text.as_bytes());
     }
@@ -212,7 +193,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     let root = PathBuf::from(git(Path::new("."), &["rev-parse", "--show-toplevel"])?);
     let context = Context::from_environment();
     // The workflow names the repository; by hand, origin does when it is a GitHub URL. Without one
-    // there is no reference to look for, no run to link and no description to read.
+    // there is no reference to look for, no run to link.
     let repository =
         variable("GITHUB_REPOSITORY").or_else(|| crate::ship::git::origin_repository(&root).ok());
     let link = repository
@@ -220,32 +201,19 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         .and_then(|repository| context.run_link(repository));
     fs::create_dir_all(&options.out)?;
     let base = context.base(options.base.as_deref());
-    let description = repository
-        .as_deref()
-        .map_or_else(String::new, |repository| {
-            pull_request_text(&root, repository, &context).unwrap_or_default()
-        });
     // Asked before the keys: a game counted by phase is another entry than one that was not.
     let staged = staged::Staged::read(&root.join(&options.stage_directory), &options.stage).map(
         |mut stage| {
-            stage.asked = staged::asked(
-                &description,
-                variable("AOE_COUNT_STAGES").as_deref(),
-                &options.stage,
-            );
+            stage.asked = staged::asked(variable("AOE_COUNT_STAGES").as_deref(), &options.stage);
             stage
         },
     );
-    let planned = match &staged {
+    let planned = match staged {
         Ok(stage) => super::plan(
             &root,
-            &Request {
-                base: base.as_deref(),
-                description: None,
-                package_directory: options.package_directory.as_deref(),
-                map_hash: None,
-                stage: Some(stage),
-            },
+            base.as_deref(),
+            options.package_directory.as_deref(),
+            stage,
         )?,
         Err(reason) => Plan::Skip(format!("{}: {reason}", staged::UNAVAILABLE)),
     };
@@ -261,6 +229,8 @@ pub fn run(options: Options) -> Result<(), BoxError> {
                 &reason
             };
             Outcome {
+                head: git(&root, &["rev-parse", "HEAD"])?,
+                base,
                 ran: false,
                 summary: format!("informational: not played ({why})")
                     .chars()
@@ -272,57 +242,44 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         }
         Plan::Run(mut run) => {
             run.run_link = link.clone();
-            // A pull request is checked out as GitHub's merge of its branch into its base: the
-            // commit readers know is the second parent. The keys were computed from the merge.
-            if context.event == "pull_request"
-                && let Ok(head) = git(&root, &["rev-parse", "--verify", "HEAD^2"])
-            {
-                run.head = head;
-            }
-            run.description = description;
             let results = home::results(&run.home);
-            let have = |key: &str| cache::load(&results, key).is_some();
-            let look = |key: &str| {
-                repository
+            let mut lookup = |side: &str, key: &str| {
+                if cache::load(&results, key).is_some() {
+                    return true;
+                }
+                let started = std::time::Instant::now();
+                let found = repository
                     .as_deref()
-                    .is_some_and(|repository| find(&root, repository, (key, None), &results))
+                    .is_some_and(|repository| find(&root, repository, (key, None), &results));
+                if found {
+                    run.notes.push(format!(
+                        "{side}: downloaded the reference in {:.2} s",
+                        started.elapsed().as_secs_f64()
+                    ));
+                }
+                found
             };
-            let known = have(&run.branch_key) || look(&run.branch_key);
-            if let Some(base_key) = run.base_key.as_deref()
-                && !have(base_key)
-            {
-                look(base_key);
+            let known = lookup("this branch", &run.branch_key);
+            if let Some(base_key) = run.base_key.as_deref() {
+                lookup("merge base", base_key);
             }
             // A stage is judged with the spread the night measured on its very list, if any.
-            let (spread, line) = match &run.stage {
-                Some(stage) => Spread::committed()?.with_stage(
-                    &stage
-                        .directory
-                        .join(crate::game_score::stages::spread::FILE),
-                    &stage.scenario,
-                    &stage.list_hash,
-                ),
-                None => (Spread::committed()?.clone(), String::new()),
-            };
+            let stage = &run.stage;
+            let (spread, line) = Spread::committed()?.with_stage(
+                &stage
+                    .directory
+                    .join(crate::game_score::stages::spread::FILE),
+                &stage.scenario,
+                &stage.list_hash,
+            );
             if !line.is_empty() {
                 run.notes.push(line);
             }
-            let real = Real {
-                repository: repository.clone(),
-                ..Real::CI
-            };
-            let mut outcome = execute(&run, &real, &spread)?;
+            let real = Real::new(repository.clone());
+            let outcome = execute(&run, &real, &spread)?;
             if let Some(entry) = cache::load(&results, &run.branch_key) {
-                if outcome.fault.is_none() {
-                    outcome.fault =
-                        limit_faults(&root, repository.as_deref(), &options.stage, &entry.report);
-                }
-                if run.stage.as_ref().is_some_and(|stage| stage.asked) {
+                if run.stage.asked {
                     functions = function_summary(&entry.report);
-                    let base = run.base_key.as_deref();
-                    if let Some(base) = base.and_then(|key| cache::load(&results, key)) {
-                        eprint!("{}", by_function::changes(&base.report, &entry.report));
-                    }
                 }
                 // The entry a push to `dev` leaves is the one it played itself, not one it found.
                 if context.is_reference() && (!known || !outcome.regressions.is_empty()) {
@@ -339,91 +296,19 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             outcome
         }
     };
-    fs::write(options.out.join("section.md"), &outcome.section)?;
-    fs::write(
-        options.out.join("summary.txt"),
-        format!("{}\n", outcome.summary),
-    )?;
     fs::write(
         options.out.join("outcome.json"),
         serde_json::to_string(&outcome)? + "\n",
     )?;
     if outcome.ran {
-        eprint!("{}", outcome.terminal);
+        eprint!("{}", outcome.section);
     }
     eprintln!("game score: {}", outcome.summary);
     write_summary(&outcome, &functions);
-    // The section is one part of the game section: `game-score-join` writes the comment.
     match outcome.fault {
         Some(fault) => Err(fault.into()),
         None => Ok(()),
     }
-}
-
-/// The limits of the stage's scenario that this commit crosses, or that stand without seven days
-/// of still `dev` numbers (`limits`): one fault for all of them, or `None`.
-fn limit_faults(
-    root: &Path,
-    repository: Option<&str>,
-    stage: &str,
-    report: &serde_json::Value,
-) -> Option<String> {
-    let bounds = limits::of(&format!("stage-{stage}"));
-    if bounds.is_empty() {
-        return None;
-    }
-    let mut faults = limits::crossed(report, &bounds);
-    let history = match repository.map(|repository| reference::history(root, repository)) {
-        Some(Ok(entries)) => entries,
-        Some(Err(error)) => {
-            faults.push(format!(
-                "dev's reports, which a limit stands on, could not be read: {error}"
-            ));
-            Vec::new()
-        }
-        None => {
-            faults.push(
-                "no repository to read dev's reports from, which a limit stands on".to_owned(),
-            );
-            Vec::new()
-        }
-    };
-    let history: Vec<(u64, serde_json::Value)> = history
-        .into_iter()
-        .map(|entry| (entry.stored_at, entry.report))
-        .collect();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    match Spread::committed() {
-        Ok(spread) => faults.extend(
-            bounds
-                .iter()
-                .filter_map(|bound| limits::earned(bound, &history, spread, now).err()),
-        ),
-        Err(error) => faults.push(error.to_string()),
-    }
-    (!faults.is_empty()).then(|| faults.join("; "))
-}
-
-/// The description of the pull request: its `game-score:` lines explain the moves that were meant.
-/// The stage can proceed without it. The PR join needs it when key rows got worse.
-fn pull_request_text(root: &Path, repository: &str, context: &Context) -> Result<String, BoxError> {
-    let Some(number) = context.pull_request else {
-        return Ok(String::new());
-    };
-    crate::ship::gh(
-        root,
-        &[
-            "api",
-            &format!("repos/{repository}/pulls/{number}"),
-            "--jq",
-            ".body // \"\"",
-        ],
-    )
-    .map_err(|error| {
-        format!("cannot read PR #{number} for game-score explanations: {error}").into()
-    })
 }
 
 #[cfg(test)]

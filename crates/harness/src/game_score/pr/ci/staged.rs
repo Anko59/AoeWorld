@@ -25,23 +25,9 @@ pub(crate) struct Staged {
     pub asked: bool,
 }
 
-/// The line of a pull request description that asks for counts by phase on some stages
-/// (#1109 step 12b): `game-score-count: middle late`. Its own prefix: `game-score:` lines explain a
-/// move and would read this as a broken declaration.
-pub(crate) const ASK: &str = "game-score-count:";
-
-/// Whether `stage` is counted on request: named by `AOE_COUNT_STAGES` (the daily run on `dev`,
-/// comma-separated) or by a line of the pull request description.
-pub(crate) fn asked(description: &str, environment: Option<&str>, stage: &str) -> bool {
-    let named = |text: &str| {
-        text.split(|c: char| c == ',' || c.is_whitespace())
-            .any(|word| word == stage)
-    };
-    environment.is_some_and(named)
-        || description
-            .lines()
-            .filter_map(|line| line.split_once(ASK).map(|(_, stages)| stages))
-            .any(named)
+/// The daily run asks for phase and function counts on these stages.
+pub(crate) fn asked(environment: Option<&str>, stage: &str) -> bool {
+    environment.is_some_and(|text| text.split(',').any(|name| name.trim() == stage))
 }
 
 impl Staged {

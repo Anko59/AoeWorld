@@ -1,5 +1,8 @@
 # PR 6 movement profiling
 
+These measurements are historical. The profiling commands below have been retired.
+
+
 The comparison starts at PR 6, `1b5a3aa6a67a`. Its parent PR 5 is
 `fe8586ee3ed2`. No arrival/combat assertion or canonical replay pin changes in
 the optimization. The measurements below use the working source committed

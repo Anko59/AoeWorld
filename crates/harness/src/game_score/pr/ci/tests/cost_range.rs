@@ -1,5 +1,5 @@
 use super::{costs, head, mark, of_others};
-use crate::perf_comment::blocks::{GAME_BEGIN, GAME_END};
+use crate::perf_comment::{GAME_BEGIN, GAME_END};
 
 /// The map and the saved position most parts of these tests start from.
 const HERE: &str = "e5207581, saved position ed315617";
@@ -44,11 +44,10 @@ fn a_stage_dearer_than_every_recent_game_stands_first_with_both_figures_and_the_
         text,
         "> [!WARNING]\n> Worth a look, not yet a finding: only a few ticks are counted, and one short \
          burst in them moves the number.\n>\n> - **The early stage costs 25.0 million \
-         instructions per tick, above its recent range of 21.3 to 21.5 million** (5 pull requests \
-         and their merge bases on map e5207581, saved position ed315617 at this size). Its merge base costs 21.3 million \
-         (+17.1%). Not counted by phase: the line `game-score-count: early` in the description \
-         names the phase. <!-- aoe-cost-outside early -->\n\n\
-         Instructions per tick against recent pull requests: late 331.0 million, inside 330.0 to \
+         instructions per tick, above its recent range of 21.3 to 21.5 million** (5 batches \
+         and their bases on map e5207581, saved position ed315617 at this size). Its merge base costs 21.3 million \
+         (+17.1%). The daily run breaks down the cost by phase. <!-- aoe-cost-outside early -->\n\n\
+         Instructions per tick against recent batches: late 331.0 million, inside 330.0 to \
          330.0."
     );
 }
@@ -70,7 +69,7 @@ fn a_count_within_two_percent_of_the_range_does_not_stand_out() {
     let text = head(&[("early", &early("21,300,000 → 21,900,000"))], &recent(4));
     assert_eq!(
         text,
-        "Instructions per tick against recent pull requests: early 21.9 million, inside 21.3 to 21.5."
+        "Instructions per tick against recent batches: early 21.9 million, inside 21.3 to 21.5."
     );
 }
 
@@ -115,7 +114,10 @@ fn only_the_newest_twelve_games_make_the_range() {
     let mut comments = recent(12);
     comments.push(comment(&[old]));
     let text = head(&[("early", &early("21,300,000 → 25,000,000"))], &comments);
-    assert!(text.contains("21.3 to 21.5 million** (12 pull"), "{text}");
+    assert!(
+        text.contains("21.3 to 21.5 million** (12 batches and their bases"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -126,7 +128,9 @@ fn the_range_starts_after_the_last_big_saving() {
     comments.extend(vec![at("330,000,000 → 339,000,000"); 8]);
     let text = head(&[("late", &now)], &comments);
     assert!(
-        text.contains("above its recent range of 233.0 to 244.0 million** (4 pull"),
+        text.contains(
+            "above its recent range of 233.0 to 244.0 million** (4 batches and their bases"
+        ),
         "{text}"
     );
     let few = head(&[("late", &now)], &comments[1..]);
@@ -182,9 +186,9 @@ fn only_the_workflows_comments_of_other_pull_requests_count() {
         entry("someone", 922, &game),
         entry("github-actions[bot]", 923, "a review"),
     ]);
-    let read = of_others(&page.to_string(), 21).expect("page");
+    let read = of_others(&page.to_string(), &[21]).expect("page");
     assert_eq!(read, [game]);
-    assert!(of_others("not json", 21).is_err());
+    assert!(of_others("not json", &[21]).is_err());
 }
 
 #[test]
@@ -203,7 +207,7 @@ fn a_game_from_another_saved_position_stays_out_of_the_range_and_the_head_says_i
         "{text}"
     );
     assert!(
-        text.contains("recent range of 21.3 to 21.5 million** (4 pull"),
+        text.contains("recent range of 21.3 to 21.5 million** (4 batches and their bases"),
         "{text}"
     );
     let new = head(
@@ -256,4 +260,14 @@ fn a_comment_that_names_no_saved_position_is_unknown_and_never_taken_for_the_sam
             "{text}"
         );
     }
+}
+
+#[test]
+fn the_same_dev_report_on_three_merged_prs_counts_as_one_game() {
+    let a = "<!-- aoe-dev-batch abc -->\nfirst".to_owned();
+    let b = "<!-- aoe-dev-batch def -->\nsecond".to_owned();
+    let older = comment(&[early("21,300,000")]);
+    let mut history = vec![a.clone(), b.clone(), a.clone(), a.clone(), older.clone()];
+    super::unique_batches(&mut history);
+    assert_eq!(history, [a, b, older]);
 }

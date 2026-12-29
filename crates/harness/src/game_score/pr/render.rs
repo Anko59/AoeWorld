@@ -1,89 +1,10 @@
-//! The game section of the performance comment and the terminal text: the same tables, in Markdown
-//! between the two markers of `perf_comment::blocks`, in aligned plain text for the agent.
+//! One Markdown report for the stage log, job summary and PR comment.
 use super::{
-    compare::{Direction, ScenarioDiff, Status, WindowDiff},
-    numbers, rows,
-    verdict::{self, Beyond, Verdicts},
+    compare::{Direction, ScenarioDiff, Status},
+    rows,
+    verdict::{Beyond, Verdicts},
 };
-use crate::perf_comment::blocks::{GAME_BEGIN as MARKER, GAME_END};
 use serde_json::Value;
-
-/// The characters the block may take of the comment: GitHub refuses 65,536, and the performance
-/// numbers share the comment.
-const SECTION_LIMIT: usize = 40_000;
-
-/// Where one side's numbers came from, and what that cost.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) enum Source {
-    /// An entry of the results cache.
-    Cached {
-        key: String,
-        age_seconds: u64,
-        revision: String,
-        /// What producing the entry cost when it was made.
-        play_seconds: f64,
-        /// What finding it cost now.
-        lookup_seconds: f64,
-    },
-    Played {
-        build_seconds: f64,
-        play_seconds: f64,
-        key: Option<String>,
-    },
-    Unavailable(String),
-}
-
-impl Source {
-    /// One line about this side. `miss`: a played result is a miss of the results cache (the
-    /// merge base's), and building it is part of what the miss cost.
-    fn line(&self, what: &str, miss: bool) -> String {
-        match self {
-            Source::Cached {
-                key,
-                age_seconds,
-                revision,
-                play_seconds,
-                lookup_seconds,
-            } => format!(
-                "{what}: cache hit in {lookup_seconds:.1} s (entry {}, made from {} {} ago; it \
-                 took {play_seconds:.0} s to play)",
-                &key[..12.min(key.len())],
-                &revision[..12.min(revision.len())],
-                age(*age_seconds)
-            ),
-            Source::Played {
-                build_seconds,
-                play_seconds,
-                key,
-            } => format!(
-                "{what}: {}{}played in {play_seconds:.0} s{}",
-                if miss { "cache miss, " } else { "" },
-                if *build_seconds > 0.0 {
-                    format!("built in {build_seconds:.0} s, ")
-                } else {
-                    String::new()
-                },
-                key.as_deref().map_or(String::new(), |key| format!(
-                    ", stored as entry {}",
-                    &key[..12.min(key.len())]
-                ))
-            ),
-            Source::Unavailable(why) => format!("{what}: not available ({why})"),
-        }
-    }
-}
-
-fn age(seconds: u64) -> String {
-    match seconds {
-        0..=119 => format!("{seconds} s"),
-        120..=7199 => format!("{} min", seconds / 60),
-        _ => format!("{} h", seconds / 3600),
-    }
-}
-
-/// What stands between the map and the saved position in a section's first line: the range of the
-/// recent pull requests (`ci/cost_range.rs`) reads the position back from there.
-pub(super) const POSITION: &str = ", saved position ";
 
 pub(super) struct Page<'a> {
     pub head: &'a str,
@@ -98,8 +19,6 @@ pub(super) struct Page<'a> {
     pub verdicts: &'a Verdicts,
     /// Things worth a line that no number says (an uncommitted tree, a result not stored).
     pub notes: &'a [String],
-    pub branch_source: &'a Source,
-    pub base_source: &'a Source,
 }
 
 struct Table {
@@ -124,123 +43,6 @@ impl Table {
         }
         out
     }
-
-    /// Aligned columns; the three last (numbers) to the right.
-    fn text(&self) -> String {
-        let columns = self.header.len();
-        let width = |index: usize| {
-            self.rows
-                .iter()
-                .map(|row| row[index].chars().count())
-                .chain([self.header[index].chars().count()])
-                .max()
-                .unwrap_or(0)
-        };
-        let widths: Vec<usize> = (0..columns).map(width).collect();
-        let line = |cells: Vec<&str>| {
-            let parts: Vec<String> = cells
-                .iter()
-                .enumerate()
-                .map(|(index, text)| {
-                    if index + 3 >= columns {
-                        format!("{text:>width$}", width = widths[index])
-                    } else {
-                        format!("{text:<width$}", width = widths[index])
-                    }
-                })
-                .collect();
-            format!("  {}\n", parts.join("  ").trim_end())
-        };
-        let mut out = line(self.header.clone());
-        for row in &self.rows {
-            out.push_str(&line(row.iter().map(String::as_str).collect()));
-        }
-        out
-    }
-}
-
-/// The rows of the numbers that changed, for the terminal.
-fn changed_table(diff: &ScenarioDiff) -> Table {
-    let mut rows = Vec::new();
-    for window in &diff.windows {
-        for row in &window.changed {
-            // With nothing to compare with, the merge base's column is empty, not "none".
-            let base = if diff.status == Status::Compared {
-                numbers::show(&row.path, row.base)
-            } else {
-                "-".to_owned()
-            };
-            rows.push(vec![
-                window.id.clone(),
-                row.label(),
-                base,
-                numbers::show(&row.path, row.branch),
-                verdict::change(row),
-            ]);
-        }
-    }
-    Table {
-        header: vec!["window", "number", "merge base", "this branch", "change"],
-        rows,
-    }
-}
-
-fn noisy_label(path: &str) -> String {
-    match path {
-        "cost.tick_seconds" => "seconds inside the ticks".to_owned(),
-        "cost.tick_ms.p95" => "tick p95 (ms)".to_owned(),
-        "cost.peak_memory_mib" => "peak memory (MiB)".to_owned(),
-        "cost.instructions" => "instructions".to_owned(),
-        other => numbers::label(other),
-    }
-}
-
-fn noisy_table(diff: &ScenarioDiff) -> Table {
-    let mut rows = Vec::new();
-    for window in &diff.windows {
-        for row in &window.noisy {
-            let change = row
-                .percent()
-                .map_or_else(|| "-".to_owned(), |percent| format!("{percent:+.0}%"));
-            let show = |value: Option<f64>| {
-                value.map_or("-".to_owned(), |v| {
-                    if v.fract() == 0.0 {
-                        format!("{v:.0}")
-                    } else {
-                        format!("{v:.1}")
-                    }
-                })
-            };
-            rows.push(vec![
-                window.id.clone(),
-                noisy_label(&row.path),
-                show(row.base),
-                show(row.branch),
-                change,
-            ]);
-        }
-    }
-    Table {
-        header: vec!["window", "cost", "merge base", "this branch", "change"],
-        rows,
-    }
-}
-
-fn unchanged_line(diff: &ScenarioDiff) -> String {
-    let total: usize = diff.windows.iter().map(|window| window.unchanged).sum();
-    let parts: Vec<String> = diff
-        .windows
-        .iter()
-        .map(|window: &WindowDiff| format!("{} {}", window.id, window.unchanged))
-        .collect();
-    match diff.status {
-        Status::Compared if diff.windows.iter().all(|w| w.changed.is_empty()) => format!(
-            "no number changed: this branch plays the same game as the merge base ({total} numbers unchanged: {})",
-            parts.join(", ")
-        ),
-        Status::Compared => format!("{total} numbers unchanged ({}).", parts.join(", ")),
-        _ => String::new(),
-    }
 }
 
 fn scenario_heading(diff: &ScenarioDiff, branch: Option<&Value>) -> String {
@@ -256,13 +58,6 @@ fn scenario_heading(diff: &ScenarioDiff, branch: Option<&Value>) -> String {
     format!("{}{detail}", diff.id)
 }
 
-fn timing_lines(page: &Page<'_>) -> Vec<String> {
-    vec![
-        page.base_source.line("merge base", true),
-        page.branch_source.line("this branch", false),
-    ]
-}
-
 fn short(sha: &str) -> &str {
     &sha[..12.min(sha.len())]
 }
@@ -271,11 +66,11 @@ fn title(page: &Page<'_>) -> String {
     let digits = |hash: &str| hash[..8.min(hash.len())].to_owned();
     let mut map = digits(page.map_hash);
     if let Some(position) = page.position {
-        map = format!("{map}{POSITION}{}", digits(position));
+        map = format!("{map}, saved position {}", digits(position));
     }
     match page.base {
         Some(base) => format!(
-            "merge base {} against this branch {} on map {map}",
+            "dev before {} against dev after {} on map {map}",
             short(base),
             short(page.head)
         ),
@@ -286,53 +81,7 @@ fn title(page: &Page<'_>) -> String {
     }
 }
 
-/// The text the agent reads in the terminal.
-pub(super) fn terminal(page: &Page<'_>) -> String {
-    let mut out = format!("game score: {}\n\n", title(page));
-    for line in &page.verdicts.lines {
-        out.push_str(&format!("  {}\n", line.replace("**", "")));
-    }
-    for note in page.notes {
-        out.push_str(&format!("  note: {note}\n"));
-    }
-    for diff in page.diffs {
-        out.push_str(&format!("\n{}\n", scenario_heading(diff, page.branch)));
-        if let Status::NoBase(why) | Status::NotComparable(why) = &diff.status {
-            out.push_str(&format!("  not compared ({why}); this branch alone:\n"));
-        }
-        let changed = changed_table(diff);
-        if !changed.rows.is_empty() {
-            out.push_str(&changed.text());
-        }
-        let unchanged = unchanged_line(diff);
-        if !unchanged.is_empty() {
-            out.push_str(&format!("  {unchanged}\n"));
-        }
-        let noisy = noisy_table(diff);
-        if !noisy.rows.is_empty() {
-            out.push_str("  wall time and memory (noisy, never judged):\n");
-            out.push_str(&noisy.text());
-        }
-    }
-    out.push('\n');
-    for line in timing_lines(page) {
-        out.push_str(&format!("{line}\n"));
-    }
-    out
-}
-
-/// How much of the full table the section keeps: the comment is limited to 65,536 characters and
-/// shares them with the performance numbers.
-#[derive(Clone, Copy, PartialEq)]
-enum Fold {
-    Everything,
-    WithoutCosts,
-    Nothing,
-}
-
-/// The table of every scenario: every row of `gates/benchmark/rows.json` its windows hold, always
-/// visible; the cost rows go first when the comment is too long.
-fn full_table(page: &Page<'_>, fold: Fold) -> String {
+fn full_table(page: &Page<'_>) -> String {
     let mut out = String::new();
     for diff in page.diffs {
         out.push_str(&format!(
@@ -344,7 +93,7 @@ fn full_table(page: &Page<'_>, fold: Fold) -> String {
                 "Not compared ({why}); the numbers of this branch alone:\n\n"
             ));
         }
-        out.push_str(&rows::table(diff, page.verdicts, fold == Fold::Everything));
+        out.push_str(&rows::table(diff, page.verdicts));
     }
     out
 }
@@ -356,12 +105,12 @@ fn beyond_table(verdicts: &Verdicts) -> Table {
     let rows = moves
         .into_iter()
         .map(|row| {
-            let what = match (row.direction, &row.explanation) {
-                (Direction::Worse, Some(why)) => format!("worse, {why}"),
-                (Direction::Worse, None) => "worse".to_owned(),
-                (_, Some(why)) => format!("better, {why}"),
-                (_, None) => "better".to_owned(),
-            };
+            let what = if row.direction == Direction::Worse {
+                "worse"
+            } else {
+                "better"
+            }
+            .to_owned();
             vec![
                 format!("{}/{}", row.scenario, row.window),
                 row.number.clone(),
@@ -376,8 +125,8 @@ fn beyond_table(verdicts: &Verdicts) -> Table {
         header: vec![
             "scenario/window",
             "number",
-            "merge base",
-            "this branch",
+            "dev before",
+            "dev after",
             "change",
             "",
         ],
@@ -385,24 +134,75 @@ fn beyond_table(verdicts: &Verdicts) -> Table {
     }
 }
 
-fn body(page: &Page<'_>, fold: Fold) -> String {
+/// Compare only the two builds that replayed this saved position.
+/// History of other PRs can mix positions, builds and game sizes.
+pub(super) fn tick_cost(diff: &ScenarioDiff) -> Option<String> {
+    if diff.status != Status::Compared {
+        return None;
+    }
+    let costs = &diff.windows.iter().find(|w| w.id == "measure")?.noisy;
+    let tick = costs
+        .iter()
+        .find(|row| row.path == "cost.counted.per_tick")?;
+    let (base, branch, change) = (tick.base?, tick.branch?, tick.percent()?);
+    let mut line = format!(
+        "**Instructions per tick {change:+.1}%** ({:.2}M → {:.2}M).",
+        base / 1e6,
+        branch / 1e6
+    );
+    if let Some(per_unit) = costs
+        .iter()
+        .find(|row| row.path == "cost.counted.per_tick_per_unit")
+        .and_then(|row| row.percent())
+    {
+        line.push_str(&format!(" Per unit alive {per_unit:+.1}%."));
+    }
+    if diff
+        .windows
+        .iter()
+        .flat_map(|w| &w.changed)
+        .any(|r| !super::verdict::is_efficiency(r))
+    {
+        line.push_str(" Gameplay also changed, so the two runs did different work.");
+    }
+    if change > 0.0 {
+        let rise = costs
+            .iter()
+            .filter_map(|row| {
+                let phase = row.path.strip_prefix("cost.counted.phases.")?;
+                let increase = row.branch? - row.base?;
+                (increase > 0.0).then_some((phase, increase))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((phase, more)) = rise {
+            line.push_str(&format!(
+                " Largest increase in {phase} (+{more:.0} instructions per tick)."
+            ));
+        }
+    }
+    Some(line)
+}
+
+pub(super) fn section(page: &Page<'_>) -> String {
     let job = page.run_link.map_or_else(String::new, |link| {
         format!("The real-map games of {link}: ")
     });
     let mut out = format!(
-        "{MARKER}\n### Real-map games\n\n{job}{}. Explain each worse key row beyond its spread \
-         in the PR description with a `game-score:` line.\n\n**Verdict**\n\n",
+        "### Real-map games\n\n{job}{}.\n\n**Verdict**\n\n",
         title(page)
     );
-    for line in page
-        .verdicts
-        .lines
-        .iter()
-        .filter(|line| !page.verdicts.moves.contains(line))
-    {
+    for cost in page.diffs.iter().filter_map(tick_cost) {
+        out.push_str(&format!("- {cost}\n"));
+    }
+    for line in &page.verdicts.lines {
         out.push_str(&format!("- {line}\n"));
     }
-    for note in page.notes {
+    let timing = |note: &&String| {
+        note.contains(": built in ")
+            || note.contains(": cache hit (")
+            || note.contains(": downloaded the reference in ")
+    };
+    for note in page.notes.iter().filter(|note| !timing(note)) {
         out.push_str(&format!("- note: {note}\n"));
     }
     let beyond = beyond_table(page.verdicts);
@@ -410,42 +210,23 @@ fn body(page: &Page<'_>, fold: Fold) -> String {
         out.push_str("\n**Moved beyond their usual spread**\n\n");
         out.push_str(&beyond.markdown());
     }
-    if fold == Fold::Nothing {
-        out.push_str(
-            "\nThe full table is too long for a comment: `make game-score-pr` prints it.\n",
-        );
-    } else {
-        out.push_str(&format!(
-            "\n**Every row** (each cell: `dev` → this pull request, one value when they are the \
-             same, **bold** beyond the row's usual spread)\n{}",
-            full_table(page, fold)
-        ));
-    }
+    out.push_str(&format!(
+        "\n**Every row** (dev before → after, one value when equal, **bold** beyond the usual spread)\n{}",
+        full_table(page)
+    ));
     out.push_str(&format!(
         "\nRows: `gates/benchmark/rows.json`. [Add a row]({}): one counter in the game, one line \
          in the file.\n",
         rows::RECIPE
     ));
-    out.push_str("\n**How long it took**\n\n");
-    for line in timing_lines(page) {
-        out.push_str(&format!("- {line}\n"));
+    let mut times = page.notes.iter().filter(timing).peekable();
+    if times.peek().is_some() {
+        out.push_str("\n**How long it took**\n\n");
     }
-    out.push_str(GAME_END);
-    out.push('\n');
+    for note in times {
+        out.push_str(&format!("- {note}\n"));
+    }
     out
-}
-
-/// The block of the performance comment: the marker, the verdict, the numbers that moved beyond
-/// their usual spread, the full table folded, what it cost, and the closing marker. The table loses
-/// its wall times, then itself, when the block would be too long.
-pub(super) fn section(page: &Page<'_>) -> String {
-    for fold in [Fold::Everything, Fold::WithoutCosts] {
-        let text = body(page, fold);
-        if text.chars().count() <= SECTION_LIMIT {
-            return text;
-        }
-    }
-    body(page, Fold::Nothing)
 }
 
 #[cfg(test)]

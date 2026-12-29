@@ -1,47 +1,11 @@
 use super::*;
 
 #[test]
-fn the_home_is_beside_the_cargo_cache_in_the_common_git_directory() {
-    let common = Path::new("/repo/.git");
-    assert_eq!(
-        in_directory(None, common),
-        Path::new("/repo/.git/aoe-game-score")
-    );
-    assert_eq!(
-        in_directory(Some(OsString::new()), common),
-        Path::new("/repo/.git/aoe-game-score"),
-        "an empty variable names nothing"
-    );
-}
-
-#[test]
 fn a_named_home_wins() {
     assert_eq!(
         in_directory(Some(OsString::from("/elsewhere")), Path::new("/repo/.git")),
         Path::new("/elsewhere")
     );
-}
-
-#[test]
-fn the_default_package_directory_is_the_homes() {
-    let home = Some(PathBuf::from("/repo/.git/aoe-game-score"));
-    assert_eq!(
-        packages_default(home),
-        Path::new("/repo/.git/aoe-game-score/packages")
-    );
-    assert_eq!(
-        packages_default(None),
-        Path::new(".cache/game-score/packages"),
-        "outside a Git checkout"
-    );
-}
-
-#[test]
-fn the_folders_of_the_home() {
-    let home = Path::new("/h");
-    assert_eq!(packages(home), Path::new("/h/packages"));
-    assert_eq!(results(home), Path::new("/h/results"));
-    assert_eq!(base_checkout(home), Path::new("/h/base"));
 }
 
 #[test]

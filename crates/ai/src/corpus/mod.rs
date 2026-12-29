@@ -3,13 +3,11 @@
 //!
 //! Corpus-only: nothing in `Brain`, the server or a live match refers to this module. A canary
 //! is reached only when the headless runner resolves its `canary-` name from a seat's `code`
-//! field, and `corpus.json` is only read by `configs`. Each canary plays one known style badly
+//! field, and the nightly games read `corpus.json`. Each canary plays one known style badly
 //! and counts the decisions that style changed in `Blackboard::stats` (`canary_*`).
 //!
-//! Play the whole corpus once on the river cut, one entry per game against today's AI:
-//! `make ai-games AI_GAMES_ARGS='--corpus all --source-package <world hash>.json --cut river20
-//! --seats 20 --games 1 --out .cache/ai-games/corpus.jsonl'` (one entry by name:
-//! `--corpus canary-hoarder`). Each line's `candidates[0]` holds the entry's name and hash.
+//! To play one entry against today's AI, put the entry and an empty object in a JSON array
+//! and run `make ai-games AI_GAMES_ARGS='--candidates seats.json --seats 2 --games 1'`.
 use crate::candidate::{Candidate, Decision, Reference};
 use crate::config::Config;
 use crate::context::Context;

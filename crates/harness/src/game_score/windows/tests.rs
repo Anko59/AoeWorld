@@ -2,7 +2,7 @@ mod combat_rewards;
 mod engine_counters;
 
 use super::service::service;
-use super::{Record, TICKS_PER_MINUTE, series, window};
+use super::{Record, window};
 use crate::game_score::choke::ChokeTotals;
 use crate::game_score::counters::{
     Delay, Events, ISSUERS, IssuerTotals, RouteTotals, Sample, TickRow,
@@ -323,24 +323,6 @@ fn cost_per_service_uses_wall_time_until_instructions_exist_and_says_which() {
     let efficiency = super::cost::efficiency(&counted.cost, &counted.service);
     assert_eq!(efficiency.basis, "instructions");
     assert_eq!(efficiency.per_arrival, Some(20_000.0));
-}
-
-#[test]
-fn the_series_has_one_entry_per_game_minute_and_a_shorter_last_one() {
-    let ticks = 2 * TICKS_PER_MINUTE + 250;
-    let run = Run::new(ticks, 50, |_, row| row.delivered = [1, 1, 0, 0]);
-    let minutes = series(run.record(), ticks).expect("a series");
-    let edges: Vec<_> = minutes
-        .iter()
-        .map(|minute| (minute.minute, minute.from_tick, minute.to_tick))
-        .collect();
-    assert_eq!(edges, [(1, 0, 600), (2, 600, 1200), (3, 1200, 1450)]);
-    let totals: Vec<_> = minutes
-        .iter()
-        .map(|minute| minute.service.economy.delivered_total)
-        .collect();
-    assert_eq!(totals, [1200, 1200, 500]);
-    assert!(series(run.record(), 0).expect("no ticks").is_empty());
 }
 
 // The numbers at a choke (`Crossing`, `Battle`), from rows and the census the watch keeps.

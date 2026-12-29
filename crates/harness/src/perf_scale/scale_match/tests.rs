@@ -1,7 +1,7 @@
 use super::{
     MapSource, Options, browser, http, procs,
     report::{self, Sample, TickRow},
-    run, setup,
+    setup,
 };
 use clap::Parser;
 use serde_json::json;
@@ -96,11 +96,7 @@ fn http_responses_parse_plain_and_chunked() {
 }
 
 #[test]
-fn docker_stats_lines_become_cores_and_mebibytes() {
-    let sample = procs::parse_stats_line("187.50% 1.5GiB / 14GiB").unwrap();
-    assert!((sample.cores - 1.875).abs() < 1e-9);
-    assert!((sample.rss_mib - 1536.0).abs() < 1e-9);
-    assert!(procs::parse_stats_line("garbage").is_none());
+fn reads_the_server_process_counters() {
     assert!(procs::process(std::process::id()).is_some());
 }
 
@@ -164,104 +160,6 @@ fn tick_rows_parse_and_summarise() {
 }
 
 #[test]
-fn bot_reports_add_up() {
-    let totals = report::bot_totals(&[
-        json!([{"decisions": 4, "villagers": 10, "accepted": 3, "closed": false, "age": "FEUDAL",
-                "stats": {"build_orders": 7, "buildings_completed": 5,
-                          "rejected:build:REJECTED_WORLD_LIMIT": 2}}]),
-        json!([{"decisions": 6, "villagers": 5, "rejected": 1, "closed": true, "errors": 2,
-                "drops": 2, "rejoins": 1, "reconnect_seconds": 1.5}]),
-    ]);
-    assert_eq!(totals["drops"], 2);
-    assert_eq!(totals["feudal"], 1);
-    assert_eq!(totals["build_orders"], 7);
-    assert_eq!(totals["buildings_completed"], 5);
-    assert_eq!(totals["build_rejections"]["REJECTED_WORLD_LIMIT"], 2);
-    assert_eq!(totals["rejoins"], 1);
-    assert_eq!(totals["sessions_dropped"], 1);
-    assert_eq!(totals["reconnect_seconds"], 1.5);
-    assert_eq!(totals["bots"], 2);
-    assert_eq!(totals["decisions"], 10);
-    assert_eq!(totals["villagers"], 15);
-    assert_eq!(totals["closed"], 1);
-    assert_eq!(totals["errors"], 2);
-}
-
-fn finished_report() -> serde_json::Value {
-    let rows = vec![
-        row(1, 40_000, 30_000, 1_000, false),
-        row(2, 60_000, 50_000, 1_100, true),
-    ];
-    let mut run = report::window(&rows, 0.1, 20.0);
-    run["wall_seconds"] = json!(60.0);
-    let mut minutes = report::Minutes::at(20);
-    minutes.record(&rows, 60.0);
-    json!({
-        "label": "smoke", "revision": "abc", "dirty": false,
-        "config": {"players": 4, "humans": 1, "tiles": 500, "hosts": 1},
-        "setup": {"map_kind": "flat", "seeded_units": 60, "partial_starting_kits": 0, "match_create_seconds": 1.5, "bots_connect_seconds": 5.0},
-        "run": run,
-        "machine": {},
-        "bots": report::bot_totals(&[]),
-        "browser": {"phases": [{"name": "village", "fps_mean": 31.5, "frame_ms_p50": 30.0, "frame_ms_p95": 41.0, "frames": 900}]},
-        "per_minute": minutes.windows,
-    })
-}
-
-#[test]
-fn the_summary_block_replaces_only_what_follows_the_marker() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("match.md");
-    std::fs::write(
-        &path,
-        "# Hand written\n\ntext\n<!-- scale-match:latest -->\nold block",
-    )
-    .unwrap();
-    run::write_summary(&path, &finished_report()).unwrap();
-    let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.starts_with("# Hand written\n\ntext\n<!-- scale-match:latest -->"));
-    assert!(!text.contains("old block"));
-    assert!(text.contains("Latest run: smoke"));
-    assert!(text.contains("village 31.5 fps mean"));
-    // Writing again does not stack blocks.
-    run::write_summary(&path, &finished_report()).unwrap();
-    let again = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(again.matches("Latest run").count(), 1);
-}
-
-#[test]
-fn a_rust_run_summary_names_the_server_seats_and_their_cost() {
-    let mut report = finished_report();
-    report["config"]["ai"] = json!("rust");
-    let wait = |us: f64| json!({"calls": 10, "wall_us_per_tick": us});
-    let seats = json!({"decisions": 400, "cpu_ms": 100.0, "tick_thread": {
-        "ticks": 10, "cpu_us_per_tick": 3.0, "instructions_per_tick": null,
-        "feed": wait(2.5), "chunk_waits": wait(1.0), "join": wait(40.0), "settle": wait(7.5)}});
-    let early = report::phase_minute(Some(json!({"rust_ai": {"decisions": 1}})), None, 60.0);
-    let last = report::phase_minute(Some(json!({"rust_ai": seats})), None, 120.0);
-    report["phases_per_minute"] = json!([early, last]);
-    let text = report::markdown(&report);
-    assert!(text.contains("the server's Rust AI seats"), "{text}");
-    assert!(!text.contains("Python host"), "{text}");
-    assert!(
-        text.contains("400 decisions, 0.25 ms CPU per decision"),
-        "{text}"
-    );
-    assert!(
-        text.contains("feed 2.5, chunks 1.0, join 40.0, settle 7.5"),
-        "{text}"
-    );
-    assert!(!text.contains("reporting"), "{text}");
-}
-
-#[test]
-fn a_python_run_summary_keeps_its_hosts_and_bot_totals() {
-    let text = report::markdown(&finished_report());
-    assert!(text.contains("1 Python host process(es)"), "{text}");
-    assert!(text.contains("Bots at the end: 0 reporting"), "{text}");
-}
-
-#[test]
 fn the_timeline_keeps_every_sample() {
     let sample = Sample {
         seconds: 5.0,
@@ -269,8 +167,6 @@ fn the_timeline_keeps_every_sample() {
         units: 2_000,
         server_cpu_cores: 1.5,
         server_rss_mib: 900,
-        bots_cpu_cores: 3.0,
-        bots_rss_mib: 4_000.0,
     };
     let line = report::timeline(&[sample, sample]);
     assert_eq!(line.len(), 2);

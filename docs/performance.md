@@ -41,13 +41,6 @@ They check every cycle's snapshots and deltas, report cumulative encoded
 traffic and retained process RSS, and fail if retained RSS exceeds 1 GiB.
 Nightly and weekly workflows dispatch the respective durations after the
 workflow reaches the default branch.
-`make perf-soak-game` keeps one game server up for 10 minutes while its 64 clients
-connect to `/game/ws`, look at the 128,000-unit game and leave, wave after wave.
-It fails when a client misses its view or ticks, or when the server still holds a
-session after everybody left. It records the memory of the process and the sizes the
-server reports about itself after every wave in `reports/perf/soak-game.json`. The
-clients run in the same process, and no growth limit is set yet.
-`PERF_SOAK_GAME_ARGS="--seconds 60 --scenario smoke"` makes a short run. No workflow runs it.
 `make perf-stress` starts the 256,000-entity, 128-client beyond-target
 scenario. It requires 127 subscribed clients to receive snapshots and deltas,
 and the 20,000-entity hotspot client to receive an explicit protocol-limit
@@ -65,13 +58,6 @@ fail the workload.
 `make perf-scale` is the headless 100-player, 100,000-unit tick and server
 fan-out measurement; its numbers and hot spots are in
 [scale measurements](scale/measurements.md).
-
-`make perf-groups` places about 11,000 militia in 200 armies on open procedural
-ground, sends neighbouring armies through each other and reports the movement
-phase and the movement span split (`PERF_GROUPS_ARGS` passes flags;
-`PERF_GROUPS_ARGS=--attack-move` makes the crossing armies attack-move, so the
-run also prices the attack-move look and the fights). It is the
-baseline for the [group movement rewrite](movement/group-movement-rewrite.md).
 
 The Playwright hotspot camera test uses a 1920×1080 browser viewport and
 collects bounded frame-interval, client decode/update, and CPU render-submit
@@ -381,7 +367,12 @@ The batched dev run publishes the optimized WASM size, browser counters and
 protocol pressure measurements in `performance-report`. [The site](site.md)
 reads them by commit. The [game score](scale/game-score.md#in-ci) compares
 each batch against the last successful push and reports drops outside the
-measured spread. Browser work on a hosted runner does not qualify hardware.
+measured spread. The trusted bumps job posts the results on every
+merged PR in the batch. Each comment names all the PRs measured together,
+gives the verdict and every row for each stage, and compares client download
+size and browser work against earlier dev runs. It includes timing outliers
+and CI job durations available when the game-score job collects the report.
+The browser runs in software and cannot establish a hardware frame rate.
 
 `AOE_MAP_SAMPLES=15 make map-perf` benchmarks a fixed synthetic chunk in release
 mode; adding `AOE_MAP_PACKAGE=/path/to/hash.json` selects its prepared center

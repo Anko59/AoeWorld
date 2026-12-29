@@ -6,7 +6,6 @@
 //! aoe-game-score/
 //!   packages/          the map package (`make game-map`, `make game-score`)
 //!   results/<key>.json one entry of the results cache per game state (see `key`)
-//!   base/              the scratch worktree the merge base is built and played in
 //! ```
 use std::{
     ffi::OsString,
@@ -43,10 +42,6 @@ pub(crate) fn packages(home: &Path) -> PathBuf {
 
 pub(super) fn results(home: &Path) -> PathBuf {
     home.join("results")
-}
-
-pub(super) fn base_checkout(home: &Path) -> PathBuf {
-    home.join("base")
 }
 
 /// The package directory when no flag names one: the home's, and outside a Git checkout a folder

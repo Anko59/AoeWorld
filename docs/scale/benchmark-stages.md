@@ -120,26 +120,25 @@ the choke of `march` is (`choke::traffic`, each unit shown only to the necks nea
 `necks.*` say how many necks were watched, how many times a unit crossed one, the most crossings in
 a game minute, and the longest a unit stood still inside a neck: where armies queue at a river.
 
-## Pull requests
+## Comparing dev pushes
 
-On a pull request without phase profiling the `game-score` rule runs early, middle and
-late on one runner, with 60, 90 and 180 minutes respectively. They share the release
-build of the branch and, on a reference miss, of its merge base. The runner restores
-the same lists for all three and still attempts later stages if a stage fails.
-This saves one setup and up to two release builds at the cost of serial play.
-The join still requires all three outcomes.
+The stage jobs restore the latest `benchmark-stages-…` lists and map.
+`make game-score-ci` plays each list on the current code and on the
+last green push. It reuses results keyed by game code, map, scenario
+and list hash. Every stage counts instructions with Callgrind. The daily
+run also [profiles phases and functions](phases.md).
 
-Push and dispatch runs keep two jobs (150 minutes for early and middle together,
-180 for late). A request for phase profiles or the daily run keeps two jobs with
-240 and 300 minutes because it also needs builds with line tables.
-Every stage counts instructions with Callgrind: Valgrind replays a stage at about 3.7 times its native pace, which cost 35 minutes a side on the late stage (137k units, 12-08), twice on a push to `dev`. A description line `game-score-count:` or the daily run adds the phases and the functions (a build with line tables, [phases](phases.md)). Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
-lists and their place's map: a job that runs pull request code gets no token that lists the draft
-release), and runs `make game-score-ci GAME_SCORE_CI_ARGS="--stage <id> …"`: its stage against
-the merge base, keyed by the game code, the map, the scenario and the list's hash, so another
-night's list is another game state and a push to `dev` leaves the reference of each. The
-`game-score` job then joins the three sections into the performance comment
-(`make game-score-join`) and fails when a stage crashed, played two different games at two worker
-counts, breached a limit, left no outcome or has an [unexplained key regression](game-score.md#explaining-a-move-that-was-intended). A stage's seed is the order its units are
+`make game-score-join` requires all three outcomes and checks for
+crashes and different games at two worker counts.
+On a dev push the read-only game-score job collects the stage tables,
+client measurements and job durations under its run ID and attempt.
+The trusted bumps workflow already has pull request write access. It
+reads this report and updates one bot comment per merged pull request,
+with the same full tables on each. It takes the PR numbers from the
+squash commits in the comparison range. A reporting failure cannot block
+a merge or change the benchmark verdict.
+
+A stage's seed is the order its units are
 laid in (#1109 step 11): until 2026-12-03 a stage game used no randomness and every seed played
 the same game. Five seeds of england's early list (laid locally, 4,282 units) now spread: share
 of orders arrived 83.4% to 85.5%, resources delivered 44,314 to 45,591, route orders stuck 5,450
@@ -150,7 +149,7 @@ commit (`make benchmark-spread`, one worker each). The first seed of each stage 
 largest peak observed so far sizes the remaining batches against the container's memory cap and
 available cores. The job writes `spread.json` beside the lists with the hash of each list and saves a newer
 `benchmark-stages-…-spread` entry, which the stage jobs restore. A stage job uses it only for the
-list it was measured on, and its comment says which spread it used; otherwise a number is judged at
+list it was measured on, and its report says which spread it used; otherwise a number is judged at
 the unmeasured 25%.
 
 ## The frozen late games
@@ -225,28 +224,13 @@ command in full. The list keeps players,
 finished buildings, units and what was taken from trees, bushes and mines, not the AIs' thinking, so the AIs start again from what they own,
 as in every stage game. Lists stay outside Git: they lie on a map that is never public.
 
-## The cost against recent pull requests
+## The cost against the merge base
 
-The verdict judges no cost when the game is a different one, so a dearer stage could pass unsaid. The
-section therefore opens with each stage's instructions per tick against a range
-(`crates/harness/src/game_score/pr/ci/cost_range.rs`): the counts of the last 12 pull requests that played
-the stage from the same saved position (the stage list of one night, by its hash) at the same size (units alive within a factor of 1.5), and of the `dev` commits
-they were compared with. They are read from the performance comments among the repository's last 300 comments.
-
-- A count more than 2 percent outside the range stands first, with the range, the merge base's count and,
-  when the stage was counted by phase on both sides, the phase that rose most.
-- Such a pull request is marked in its comment and does not widen the range of the next ones. Once merged it
-  returns as their merge base: the first pull request on it reads "`dev` had moved before this change".
-- The range starts after the last big saving, where a merge base is more than 15 percent cheaper than the one
-  before it: beside the old level a stage that lost the saving again would look normal.
-- Counts compare only under the same row label, which says which ticks are counted: a new way of counting starts
-  a new range, so change the label with it. A few ticks are counted and a short burst in them moves the
-  number, so a stage outside is worth a look and not yet a finding.
-- With fewer than four such games the stage is "too new to compare".
-- Each stage's part names its map and saved position, and the head says when the position differs from the newest
-  earlier comment's. A comment that names none (written before #2996) counts as unknown: it enters no range.
-
-It is information: it fails nothing and needs no explanation.
+Each stage opens with the change in instructions per tick for its measurement
+window on the same saved position. With phase counts on both sides, the
+comment identifies the phase whose instruction count rose most. The cost
+is shown even if the games diverged. Check units, fights and arrivals in
+the table before attributing a change to the cost of the same work.
 
 ## Short comparison of tick workers
 

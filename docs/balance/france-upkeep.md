@@ -1,5 +1,8 @@
 # Military food upkeep on France
 
+The balance runner used for these historical measurements has been retired.
+
+
 The trial charges one food per living military unit per game minute. The
 rate sits between the 0.73 and 1.25 food per unit per minute needed to
 absorb a quarter of late deliveries in the [France baseline](france-baseline.md).

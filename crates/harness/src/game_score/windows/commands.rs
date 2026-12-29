@@ -3,7 +3,7 @@
 //! order`, the order as the server's queued action in JSON.
 use std::collections::BTreeMap;
 
-use super::{Minute, WindowReport};
+use super::WindowReport;
 
 /// The kinds the comment shows, in this order; every other kind counts as `other`.
 pub(in crate::game_score) const KINDS: [&str; 13] = [
@@ -80,19 +80,11 @@ fn between(orders: &[(u64, &'static str)], from: u64, to: u64) -> BTreeMap<Strin
     counts
 }
 
-/// Fill `service.ai_commands` of every window and minute from the order log.
-pub(in crate::game_score) fn fill(
-    windows: &mut [WindowReport],
-    series: &mut [Minute],
-    lines: &[String],
-    start: u64,
-) {
+/// Fill `service.ai_commands` of every window from the order log.
+pub(in crate::game_score) fn fill(windows: &mut [WindowReport], lines: &[String], start: u64) {
     let orders = counted(lines, start);
     for window in windows {
         window.service.ai_commands = between(&orders, window.from_tick, window.to_tick);
-    }
-    for minute in series {
-        minute.service.ai_commands = between(&orders, minute.from_tick, minute.to_tick);
     }
 }
 

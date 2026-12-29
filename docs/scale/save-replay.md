@@ -66,7 +66,7 @@ mkdir -p .cache/dev-replay/work target
 ln -s ../.cache/dev-replay/work target/scale-match
 make build-wasm
 make save-replay-counter-check
-make scale-match SCALE_MATCH_ARGS='--players 100 --humans 1 --tiles 2000 --map package --map-hash 4d9cb16c1c286a5b29ba1d94e70371af966ac7a130a1c3c0f6bcbe95f3b5b683 --package-directory .cache/dev-replay/packages --asset-pack local-assets/packs/8f7abe8c330d7fd710daa076c8ef07de65f8973feed59b99f4d01f9cbc9c4530 --hosts 8 --minutes 150 --port 9288 --label rerecord-mekong --no-summary --out .cache/dev-replay/growth.json'
+make scale-match SCALE_MATCH_ARGS='--players 100 --humans 1 --tiles 2000 --map package --map-hash 4d9cb16c1c286a5b29ba1d94e70371af966ac7a130a1c3c0f6bcbe95f3b5b683 --package-directory .cache/dev-replay/packages --asset-pack local-assets/packs/8f7abe8c330d7fd710daa076c8ef07de65f8973feed59b99f4d01f9cbc9c4530 --minutes 150 --port 9288 --label rerecord-mekong --out .cache/dev-replay/growth.json'
 ```
 
 Do not replace an existing scratch directory or symlink. The 150-minute value
@@ -112,7 +112,7 @@ mkdir .cache/dev-replay/work
 ## Capture and replay the reference
 
 ```sh
-make scale-match SCALE_MATCH_ARGS='--save .cache/dev-replay/packages/saves/1794634126-mekong-dev-late-v6.save --package-directory .cache/dev-replay/packages --asset-pack local-assets/packs/8f7abe8c330d7fd710daa076c8ef07de65f8973feed59b99f4d01f9cbc9c4530 --record-commands .cache/dev-replay/commands.jsonl --record-ticks 1500 --minutes 30 --port 9288 --no-summary --out .cache/dev-replay/record.json'
+make scale-match SCALE_MATCH_ARGS='--save .cache/dev-replay/packages/saves/1794634126-mekong-dev-late-v6.save --package-directory .cache/dev-replay/packages --asset-pack local-assets/packs/8f7abe8c330d7fd710daa076c8ef07de65f8973feed59b99f4d01f9cbc9c4530 --record-commands .cache/dev-replay/commands.jsonl --record-ticks 1500 --minutes 30 --port 9288 --out .cache/dev-replay/record.json'
 make save-replay AOE_SAVE_REPLAY_ARGS='--save .cache/dev-replay/packages/saves/1794634126-mekong-dev-late-v6.save --package-directory .cache/dev-replay/packages --recording .cache/dev-replay/commands.jsonl --runs 3 --out .cache/dev-replay/replay.json'
 ```
 

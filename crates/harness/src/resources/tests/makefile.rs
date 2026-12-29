@@ -248,6 +248,7 @@ fn every_make_test_build_of_a_heavy_crate_compiles_one_crate_at_a_time() {
             (line.contains("cargo test ") || line.contains("cargo nextest run "))
                 && [
                     "-p aoe-simulation",
+                    "-p aoe-server",
                     "-p aoe-harness",
                     "$$AOE_NATIVE_TEST_PACKAGE",
                 ]

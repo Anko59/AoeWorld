@@ -168,8 +168,8 @@ clean-stale: job-bootstrap
 # The public site (docs/site.md): pages of the site-data history in SITE_DATA
 # (default .cache/site-data) into SITE_OUT (default reports/site). Paths reach
 # the harness through the environment, never shell text.
-export SITE_DATA SITE_OUT SITE_FROM
-.PHONY: site site-collect site-backfill site-pages
+export SITE_DATA SITE_OUT
+.PHONY: site site-collect site-pages
 site: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site build
 
@@ -177,10 +177,6 @@ site: job-bootstrap
 # collector job of site.yml commits and pushes it.
 site-collect: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site collect
-
-# Adds the first metrics page's files in SITE_FROM to the history in SITE_DATA.
-site-backfill: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site backfill
 
 # The AI tournament's results for ai.html, from the tournament's directory AI_RESULTS to the
 # ai-results branch. AI_DASHBOARD_EVERY=<seconds> keeps publishing (docs/site.md).
@@ -204,3 +200,7 @@ site-pictures: browser-deps
 .PHONY: bump-sweep
 bump-sweep: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' bump-sweep
+
+.PHONY: perf-comment perf-comment-data
+perf-comment perf-comment-data: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' $@
