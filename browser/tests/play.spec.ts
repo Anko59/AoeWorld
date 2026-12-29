@@ -7,6 +7,7 @@ import { openTab } from "./rendering/fixtures/cockpit-tabs.js";
 import { completedJob, setup } from "./start/skirmish.js";
 import { saveMatch } from "./start/saves/flow.js";
 import { actors, select } from "./village/fixtures/actors.js";
+import { sentByRightClick } from "./village/fixtures/orders-sent.js";
 import { centerVillage, freshHud } from "./village/fixtures/resources.js";
 
 test.beforeEach(async ({ page }) => {
@@ -125,22 +126,42 @@ async function watchedAlike(page: Page) {
   await watcherHearsNoDefeat(page);
 }
 
-/** A first-seat villager can be selected, but not sent anywhere. */
+/** A villager of the viewed seat can be selected, but not sent anywhere. */
 async function watcherOrdersNothing(page: Page) {
-  const villager = async () =>
-    (await actors(page)).find((actor) => actor.kind === "Villager");
-  await expect.poll(villager).toBeDefined();
-  await select(page, "Villager");
-  await expect
-    .poll(async () => (await actors(page)).some((actor) => actor.selected))
-    .toBe(true);
-  const at = await villager();
-  if (!at) throw new Error("Villager missing");
-  await page.mouse.click(at.x + 90, at.y + 60, { button: "right" });
-  // An order sent would be refused by the server before the clock moves on.
-  const clock = await page.locator("#game-clock").innerText();
-  await expect(page.locator("#game-clock")).not.toHaveText(clock);
-  await expect(page.locator("#game-error")).toBeHidden();
+  // The orders of this one seat are the only ones the client would still send.
+  const viewed = Number(
+    await page.locator("#spectator").getAttribute("data-player"),
+  );
+  const state = (await (await page.request.get("/spectate")).json()) as {
+    players: { id: number; town_centers: { x: number; y: number }[] }[];
+  };
+  const town = state.players.find((p) => p.id === viewed)?.town_centers[0];
+  if (!town) throw new Error("The viewed seat has no town");
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, `x=${town.x}&y=${town.y}&zoom=1`);
+  const villagers = async () =>
+    (await actors(page))
+      .filter((a) => a.kind === "Villager" && a.player === viewed)
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - 640, a.y - 300) - Math.hypot(b.x - 640, b.y - 300),
+      );
+  await expect.poll(async () => (await villagers()).length).toBeGreaterThan(0);
+  // They walk, and some stand under a panel: take the next one until a click holds.
+  let attempt = 0;
+  let at = { x: 0, y: 0 };
+  await expect(async () => {
+    const found = await villagers();
+    const next = found[attempt++ % found.length];
+    if (!next) throw new Error("No villager in view");
+    at = next;
+    await page.mouse.click(at.x, at.y);
+    await freshHud(page);
+    expect((await actors(page)).some((a) => a.selected)).toBe(true);
+  }).toPass({ timeout: 20_000 });
+  const click = await sentByRightClick(page, at.x + 90, at.y + 60);
+  expect(click).toMatchObject({ presses: 1, frames: 0 });
 }
 
 /** Another realm's relic victory is nobody's defeat. */

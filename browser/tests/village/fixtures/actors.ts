@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 export type Actor = {
   id: number;
+  player: number;
   owned: boolean;
   selected: boolean;
   kind: string;
