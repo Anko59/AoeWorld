@@ -248,7 +248,7 @@ fn every_real_unique_technology_has_a_card_or_a_reason() {
         }) {
             if !rules
                 .imported_technologies()
-                .any(|(_, row)| row.native_id == node.id)
+                .any(|(tech, row)| row.native_id == node.id && rules.tech_available(tech))
             {
                 missing.push(format!("{}: {}", civ.name, node.name));
             }

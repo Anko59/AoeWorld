@@ -3,6 +3,7 @@
 //! never promises it; a technology with no text does nothing here.
 use super::*;
 use crate::civilisation::{CivilisationRules, CreationTarget, NativePriceEffect, PriceTarget};
+use crate::game_world::civilisation::bonuses::multiply;
 use crate::{DamageKind, UnitCombat};
 use aoe_core::UnitClass;
 
@@ -167,11 +168,13 @@ impl CivilisationRules {
     }
 
     fn speed_change(&self, target: CreationTarget, tech: Tech, verb: &str) -> Option<String> {
-        let &(_, factor) = self
+        let factor = self
             .creation_effects
             .get(&target)?
             .iter()
-            .find(|row| row.0 == Some(tech))?;
+            .filter(|row| row.0 == Some(tech))
+            .map(|row| row.1)
+            .reduce(multiply)?;
         // The factor multiplies the time: 8,000 is a quarter faster.
         let rate = (100_000_000_u64 + u64::from(factor) / 2) / u64::from(factor.max(1));
         Some(if rate >= 10_000 {

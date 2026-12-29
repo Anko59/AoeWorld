@@ -189,17 +189,18 @@ fn a_civilisations_own_technology_costs_by_its_age_and_says_what_it_does() {
 #[test]
 fn a_technology_that_would_do_nothing_is_not_offered() {
     let mut civ = invented(1, "Northlanders", true);
-    civ.objects.insert(4, row(45));
-    civ.tree.push(unit(4, "Archer", 2, None, None));
-    // Its one change is to a unit this civilisation does not have.
-    research(&mut civ, vec![(4, 9000, -1, 0, 10.0)]);
+    let mut trader = row(70);
+    trader.cost = prices(0, 100, 50, 0);
+    civ.objects.insert(2999, trader);
+    civ.tree.push(unit(2999, "Trader", 3, None, None));
+    // It has a card, for an upgrade to a unit that does not exist.
+    research(&mut civ, vec![(3, 2999, 8888, -1, 0.0)]);
     let catalog = catalog_for(vec![civ]);
     let rules = &catalog.civs[&1].1;
-    for (tech, row) in rules.imported_technologies() {
-        assert!(
-            !rules.tech_available(tech) || !rules.research_effect(tech).is_empty(),
-            "{}",
-            row.name
-        );
-    }
+    let (tech, _) = rules
+        .imported_technologies()
+        .find(|(_, row)| row.native_id == TECH)
+        .expect("the technology has a card");
+    assert_eq!(rules.research_effect(tech), "");
+    assert!(!rules.tech_available(tech));
 }
