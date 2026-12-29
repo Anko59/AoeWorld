@@ -104,3 +104,15 @@ fn eighty_tiles_east_beats_sixty_five_diagonals_on_open_ground() {
         .unwrap();
     assert_eq!((queued(&world, west), queued(&world, diagonal)), (1, 0));
 }
+
+#[test]
+fn one_house_does_not_make_a_short_march_longer_than_a_distant_clear_one() {
+    let mut world = plain();
+    let diagonal = build(&mut world, BuildingKind::Barracks, 132, 132);
+    let west = build(&mut world, BuildingKind::Barracks, 117, 199);
+    build(&mut world, BuildingKind::House, 150, 200);
+    world
+        .issue_raise_army(PLAYER, at(200, 200), &ArmyMix(vec![(MILITIA, 1)]))
+        .unwrap();
+    assert_eq!((queued(&world, west), queued(&world, diagonal)), (1, 0));
+}

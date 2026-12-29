@@ -35,7 +35,7 @@ impl Regions {
 
     /// Whether a straight walk respects the player's gates, terrain and
     /// clearance. A blocked ray can still have a route around the obstacle.
-    pub fn clear_ray(
+    pub(super) fn clear_ray(
         &self,
         ground: &dyn RegionGround,
         player: u32,
