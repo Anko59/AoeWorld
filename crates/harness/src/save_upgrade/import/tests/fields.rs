@@ -126,3 +126,30 @@ fn every_listed_field_exists_in_the_saved_types() {
         );
     }
 }
+
+#[test]
+fn an_earlier_herd_reads_as_one_of_a_single_species() {
+    #[derive(serde::Serialize)]
+    struct Old(u32, u8, u16, Vec<u32>, Option<u64>);
+    #[derive(serde::Deserialize)]
+    struct HerdRecord {
+        id: u32,
+        kind: u8,
+        capacity: u16,
+        members: Vec<u32>,
+        due: Option<u64>,
+        others: Vec<u8>,
+    }
+    let bytes = postcard::to_allocvec(&Old(7, 1, 3, vec![7, 8], Some(9))).unwrap();
+    let changes = super::super::older::Changes::since(101);
+    let mut reader = postcard::Deserializer::from_bytes(&bytes);
+    let herd = <HerdRecord as serde::Deserialize>::deserialize(super::super::older::Older::new(
+        &mut reader,
+        &changes,
+    ))
+    .unwrap();
+    assert_eq!((herd.id, herd.kind, herd.capacity), (7, 1, 3));
+    assert_eq!((herd.members, herd.due), (vec![7, 8], Some(9)));
+    assert!(herd.others.is_empty());
+    assert_eq!(changes.added(), 1);
+}

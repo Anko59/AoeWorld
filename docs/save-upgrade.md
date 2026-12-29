@@ -42,3 +42,6 @@ The converter clears the old one-time Spies research and refunds queued Spies
 orders because they had no target Kings. Order the service again in the loaded
 game. Bridges founded before snapshot 101 remain stone.
 Saves from before 99 have no recorded first meetings.
+Herds from before snapshot 104 are of one species. A carcass keeps its
+started fraction of food, now counted in thousandths, which loses under one
+food.
