@@ -1,8 +1,8 @@
-use super::{Client, actor, building_target, owner, resource};
+use super::{Client, actor, building_target, mine, resource};
 use aoe_core::{EntityId, ScreenPoint};
 
 pub(super) fn click(client: &mut Client, point: ScreenPoint, unit: Option<EntityId>, add: bool) {
-    let player = owner(client);
+    let player = mine(client);
     if let Some((id, true, _)) = actor(client, point) {
         // A ground carcass must not hide a living unit standing on it.
         let living = client

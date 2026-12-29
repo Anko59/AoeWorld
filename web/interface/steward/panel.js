@@ -31,7 +31,8 @@ export function initSteward() {
   mountPanel('steward-status');
   const controls = mountPanel('steward-controls', `
     <label><input id="steward-training" type="checkbox">Train villagers and fishing ships</label>
-    <button id="steward-dismiss" type="button" title="Kill idle own villagers in this territory that no Steward manages">Dismiss idle villagers</button>
+    <div class="steward-actions"><button type="button" data-open-reserve>Reserve</button>
+    <button id="steward-dismiss" type="button" title="Kill idle own villagers in this territory that no Steward manages">Dismiss idle villagers</button></div>
   `);
   const fields = ['Food weight', 'Wood weight', 'Gold weight', 'Stone weight', 'Villager cap']
     .map((label, i) => ({ label, id: `steward-setting-${i}` }));
@@ -119,6 +120,7 @@ export function initVassal() {
   const panel = mountPanel('vassal-panel', `
     <div id="vassal-heading">
       <strong class="vassal-title">Vassal</strong>
+      <button type="button" data-open-reserve>Reserve</button>
       <p id="vassal-status" role="status"></p>
       <label id="vassal-chooser" hidden>Vassal <select aria-label="Vassal"></select></label>
     </div>
@@ -132,7 +134,7 @@ export function initVassal() {
   const controls = sliders(byId('vassal-controls'), [
     ['Fortification strength', 'Plan more towers, wall tiles and gates and extend the wall ring farther from the Castle. Age, terrain and exploration affect where defences fit.', 'Fortification'],
     ['Road density', 'Connect more gates and work sites to the Castle. Above 50%, add secondary roads along building entrances. Terrain controls where routes fit.'],
-    ['Building speed', 'Raise the limits on shared builders and open foundations and keep less of the stockpile and the last minute of local gathered income in reserve. At 0%, no new foundations start and paid work can still finish.'],
+    ['Building speed', 'Raise the limits on shared builders and open foundations. All offices share the realm’s reserve. At 0%, no new foundations start and paid work can still finish.'],
   ].map(([name, hint, label = name], i) => ({ label, name, hint, id: `vassal-setting-${i}`, suffix: '%' })));
   const hints = controls.map(({ input }) => input.getAttribute('aria-description'));
   const effects = controls.map((control, i) => {

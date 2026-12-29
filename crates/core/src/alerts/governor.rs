@@ -63,7 +63,11 @@ impl std::fmt::Display for GovernorStop {
         f.write_str(match self {
             Self::Short(kind) => return write!(f, "not enough {}", name(*kind)),
             Self::Kept(kind) => {
-                return write!(f, "the {} is set aside for earlier orders", name(*kind));
+                return write!(
+                    f,
+                    "the {} is set aside for the reserve or earlier orders",
+                    name(*kind)
+                );
             }
             Self::Locked => "a later age or another building is needed first",
             Self::Population => "the population limit is reached, houses are needed",

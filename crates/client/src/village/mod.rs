@@ -195,6 +195,8 @@ pub(super) fn own_buildings(
     let known = client.village.buildings.as_slice();
     let mut kept = client.village.own_rows.borrow_mut();
     let rows = match &*kept {
+        // Nobody owns none, and leaves a player's kept places as they are.
+        _ if player == NOBODY => Default::default(),
         Some((of, length, rows)) if *of == player && *length == known.len() => rows.clone(),
         _ => {
             let own = known.iter().enumerate().filter(|(_, b)| b.player == player);
@@ -221,6 +223,19 @@ pub(super) fn owner(client: &Client) -> PlayerId {
     player
         .or_else(|| client.village.viewer.get())
         .unwrap_or(PlayerId(0))
+}
+
+pub(super) const NOBODY: PlayerId = PlayerId(u16::MAX);
+
+/// The player this page marks, tints and addresses as its own. A page that
+/// only watches (spectator, recording, film) has none, so all realms look
+/// alike; `owner` still names whose view and figures it receives.
+pub(super) fn mine(client: &Client) -> PlayerId {
+    if client.watching.spectator {
+        NOBODY
+    } else {
+        owner(client)
+    }
 }
 
 pub(super) fn building_center(building: &GameplayBuildingState) -> [f64; 2] {

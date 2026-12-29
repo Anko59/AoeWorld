@@ -26,7 +26,7 @@ lists the missing fields. Imported units follow the last built-in kind in
 the source and move to the end of the current built-in roster. Snapshot 83 only added cases after what 82
 could hold and needs none. Farms keep the size they were laid in.
 The command checks that the converted save is exactly as long as the original
-plus what it added, its listing counts and its statistics segments before
+plus additions and minus removals, its listing counts and its statistics segments before
 publishing the new directory.
 In a snapshot 82 save a worker or fighter starts its current trip or approach
 again, as on every load before snapshot 83.
@@ -42,6 +42,10 @@ The converter clears the old one-time Spies research and refunds queued Spies
 orders because they had no target Kings. Order the service again in the loaded
 game. Bridges founded before snapshot 101 remain stone.
 Saves from before 99 have no recorded first meetings.
+Before snapshot 102, each resource starts at a peak of its saved balance with
+a 10% reserve. Existing town orders keep player authority. The converter drops
+the Vassal’s obsolete local delivery counts and keeps the district ledger.
+
 Herds from before snapshot 104 are of one species. A carcass keeps its
 started fraction of food, now counted in thousandths, which loses under one
 food.

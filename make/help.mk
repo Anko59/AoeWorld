@@ -67,6 +67,7 @@ help:
 	@echo '  make assets-import   Import ignored local-assets/trial'
 	@echo '  make assets-import-de  Import village buildings from a Definitive Edition install (DE_DIR)'
 	@echo '  make assets-de-civilisations  Import private skirmish rules and emblems (DE_DIR)'
+	@echo '  make assets-import-de-sounds  Attach the installed sounds for private play (DE_DIR, AOE_ASSET_PACK)'
 	@echo '  make assets-de-civilisations-art  Attach private animations (DE_DIR, AOE_ASSET_PACK)'
 	@echo '  make test-assets-de  Test real DE houses, native actors and masks (DE_DIR, read-only)'
 	@echo '  make assets-verify   Verify all ignored local packs'

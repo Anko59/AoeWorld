@@ -1,13 +1,10 @@
-//! Credited deliveries belong to the Economy track. Works reads a local share
-//! to protect its existing builders' reserve policy.
+//! Credited deliveries by Steward district.
 use super::economy::District;
 use super::*;
-use crate::game_world::IdMap;
 use crate::game_world::economy::{Economy, Income};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct OfficeIncome {
-    pub(crate) sites: IdMap<Income>,
     pub(super) districts: BTreeMap<OfficeId, Income>,
 }
 
@@ -20,7 +17,7 @@ impl OfficeIncome {
     }
 
     pub(crate) fn hash(&self, hash: &mut blake3::Hasher) {
-        if (!self.sites.is_empty() || !self.districts.is_empty())
+        if !self.districts.is_empty()
             && let Ok(bytes) = postcard::to_allocvec(self)
         {
             hash.update(b"office income\0");
@@ -41,13 +38,6 @@ impl Economy {
     ) {
         let (source, local) = source;
         let works = local.and_then(|holder| self.offices.held_by(OfficeRank::Castellan, holder));
-        if let Some(site) = local.filter(|_| works.is_some()) {
-            self.office_income
-                .sites
-                .entry(site)
-                .or_default()
-                .record(tick, hz, kind, amount);
-        }
         let district = self
             .provinces
             .at(source)
@@ -71,6 +61,6 @@ impl Economy {
 
 impl OfficeIncome {
     pub(crate) fn storage_bytes(&self) -> usize {
-        self.sites.storage_bytes() + crate::game_world::changes::memory::tree(&self.districts)
+        crate::game_world::changes::memory::tree(&self.districts)
     }
 }

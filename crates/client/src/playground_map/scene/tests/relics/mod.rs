@@ -51,6 +51,7 @@ async fn placement_preview_rejects_a_relic_on_the_interior_tile() {
     builder.player = PlayerId(0);
     client.selected.units(vec![id]);
     client.village.players.push(GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         age: Age::Dark,
         researched: 0,

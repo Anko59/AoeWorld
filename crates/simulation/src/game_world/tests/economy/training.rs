@@ -44,6 +44,7 @@ fn rally_to_an_exhausted_node_assigns_new_villagers_the_nearest_same_kind() {
 
 mod army;
 mod camp_rally;
+mod exits;
 mod farm_rally;
 mod farm_shelter;
 mod housing_cap;

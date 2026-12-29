@@ -80,6 +80,7 @@ impl GameWorld {
             self.unit(id)
                 .is_some_and(|unit| unit.kind == crate::UnitKind::Engineer)
         });
+        self.check_foundation_funds(player, BuildingKind::Bridge, from, cost)?;
         let id =
             self.insert_building_shape(player, BuildingKind::Bridge, rect, false, Some(span))?;
         self.charge(player, cost);

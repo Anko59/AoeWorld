@@ -1,4 +1,4 @@
-use super::*;
+use super::{units::Sounds, *};
 
 #[test]
 fn reads_sparse_civs_techs_and_unknown_effect_commands() {
@@ -16,6 +16,13 @@ fn reads_sparse_civs_techs_and_unknown_effect_commands() {
     assert_eq!(unit.standing, [3, -1]);
     assert_eq!(unit.resource_decay, 0.125);
     assert_eq!(unit.work_rate, Some(1.5));
+    let sounds = Sounds {
+        created: 100,
+        selected: 103,
+        attack: 105,
+        moving: 100,
+    };
+    assert_eq!(unit.sounds, sounds);
     assert_eq!(unit.combat.unwrap().attacks, [(4, 7)]);
     assert_eq!(unit.creatable.unwrap().locations[0].time, 13);
     let graphic = dat.graphics[3].as_ref().unwrap();
@@ -23,6 +30,7 @@ fn reads_sparse_civs_techs_and_unknown_effect_commands() {
         (graphic.frames, graphic.angles, graphic.mirror_mode),
         (10, 16, 6)
     );
+    assert_eq!(graphic.sounds, [103].into());
     assert_eq!(dat.techs[0].civ, 1);
     assert_eq!(dat.techs[0].effect, 1);
     assert_eq!(dat.effects[1].commands, [(199, -1, 6, 77, 2.5)]);
@@ -46,7 +54,7 @@ fn rejects_bad_version_counts_references_and_trailing_or_truncated_data() {
     assert!(parse(&bytes).is_err());
 }
 
-fn fixture() -> Vec<u8> {
+pub(crate) fn fixture() -> Vec<u8> {
     let mut b = b"VER 8.9\0".to_vec();
     // Empty restrictions, colours and sounds, followed by a sparse graphic table.
     zeros(&mut b, 8);
@@ -107,13 +115,19 @@ fn civ(b: &mut Vec<u8>, label: &str, tree: i16, team: i16, unit: bool) {
         base[11..13].copy_from_slice(&6_i16.to_le_bytes());
         base[13..17].copy_from_slice(&[3, 0, 255, 255]);
         base[81..85].copy_from_slice(&0.125_f32.to_le_bytes());
+        base[17..19].copy_from_slice(&3_i16.to_le_bytes()); // dying graphic
         base[22..24].copy_from_slice(&80_i16.to_le_bytes());
+        base[162..166].copy_from_slice(&100_u32.to_le_bytes()); // created
+        base[170..174].copy_from_slice(&103_u32.to_le_bytes()); // selected
         b.extend(base);
         name(b, "Synthetic object");
         b.extend([1, 0, 1, 0]); // copy and base IDs
         zeros(b, 4 + 41 + 6); // speed, movement and default task settings
         b.extend(1.5_f32.to_le_bytes());
-        zeros(b, 2 + 14 + 2); // drop sites and tasks
+        zeros(b, 2 + 1 + 4); // drop sites, swap group, legacy sounds
+        b.extend(105_u32.to_le_bytes()); // attack
+        b.extend(100_u32.to_le_bytes()); // move
+        zeros(b, 1 + 2); // run pattern, tasks
         zeros(b, 2); // base armour
         for field in [1_i16, 4, 7, 0] {
             // one attack and no armour entries
@@ -130,7 +144,9 @@ fn graphic(b: &mut Vec<u8>) {
     name(b, "Synthetic graphic");
     name(b, "synthetic_x1");
     name(b, "");
-    zeros(b, 4 + 14 + 2 + 6 + 1);
+    zeros(b, 4 + 14 + 2 + 2);
+    b.extend(103_u32.to_le_bytes()); // sound event
+    b.push(0);
     b.extend([10, 0, 16, 0]);
     zeros(b, 4 + 4 + 4 + 1);
     b.extend([3, 0, 6, 0]); // graphic ID, mirroring, editor flag

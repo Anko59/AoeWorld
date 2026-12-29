@@ -1,3 +1,4 @@
+import { answers, cue } from '../sound/mixer.js';
 import { tauntLabel, tauntOptions } from './taunts.js';
 
 export function initMatchChat(dialog, notify) {
@@ -26,8 +27,11 @@ export function initMatchChat(dialog, notify) {
 
   function name(id) { return roster.get(id)?.name ?? 'Unknown realm'; }
   function speak(code) {
+    if (!voices.checked || !code) return;
+    const recorded = ['taunt-' + code];
+    if (answers(recorded)) return void cue('Replies', recorded, 300);
     const speaker = window.speechSynthesis;
-    if (!voices.checked || !code || !speaker) return;
+    if (!speaker) return;
     const voice = speaker.getVoices().find(voice => voice.localService && voice.lang.startsWith('en'));
     if (!voice) return;
     const line = new SpeechSynthesisUtterance(tauntLabel(code));

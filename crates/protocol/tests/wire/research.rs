@@ -10,6 +10,7 @@ use aoe_protocol::{
 
 fn player(age: Age, researched: u128) -> GameplayPlayerState {
     GameplayPlayerState {
+        reserve: Default::default(),
         stockpile: Stockpile::default(),
         age,
         researched,

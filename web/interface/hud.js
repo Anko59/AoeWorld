@@ -1,4 +1,5 @@
 import { initOrderSounds, soundUpdate } from './sound/events.js';
+import { initReserve } from '/interface/steward/reserve.js';
 import { actorLabels } from '/interface/dom/actors.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { initBuildings } from '/interface/buildings.js';
@@ -72,6 +73,7 @@ export function initInterface() {
   new ResizeObserver(() => {
     bottom = panel.getBoundingClientRect().height || 208;
   }).observe(panel);
+  const treasury = initReserve();
   const labels = actorLabels(icon, playerTint);
   initOrderSounds(scene);
   const update = state => {
@@ -84,6 +86,7 @@ export function initInterface() {
       const name = resource[0].toUpperCase() + resource.slice(1);
       const income = state.income?.[resource];
       const parts = [`${name}: ${amount(state.stockpile[index])}`, `${amount(state.workers[index])} ${gathererWord(resource)}`];
+      if (state.kept) parts.push(amount(state.kept[index]) + ' in reserve · Click to manage');
       if (income !== undefined) parts.push(`+${amount(income)}/min`);
       if (resource === 'wood' && state.woodUpkeep) parts.push(`Upkeep of old buildings −${amount(state.woodUpkeep)}/min`);
       if (resource === 'wood' && state.woodUpkeepShortage) parts.push('Too little wood for upkeep, which leaves the last 100: these buildings, except Town Centers, train and research at half speed');
@@ -142,7 +145,9 @@ export function initInterface() {
     // The selected building's own: minutes it is still free, then wood a minute (0 = never costs).
     state.upkeep = { free: values[35], wood: values[36] };
     state.foodLasts=values[37];
-    const headerLength = 38;
+    treasury(values[38], values.slice(39,43), values.slice(43,47), values.slice(47,51), state.stockpile);
+    state.kept = values.slice(43,47);
+    const headerLength = 51;
     const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,33));
     const details={speed,tickHz,baseAttack,reload,sight,bonuses};
     let at=headerLength;

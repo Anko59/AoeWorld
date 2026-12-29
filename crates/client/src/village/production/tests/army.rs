@@ -3,6 +3,7 @@ use super::*;
 
 fn player() -> GameplayPlayerState {
     GameplayPlayerState {
+        reserve: Default::default(),
         player: PlayerId(0),
         stockpile: Stockpile {
             food: 10_000,

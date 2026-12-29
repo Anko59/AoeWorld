@@ -33,6 +33,18 @@ pub struct Unit {
     pub projectile_arc: Option<f32>,
     pub creatable: Option<Creatable>,
     pub building: Option<Building>,
+    #[serde(skip)]
+    pub sounds: Sounds,
+}
+
+/// Wwise event numbers; zero means silent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sounds {
+    pub created: u32,
+    pub selected: u32,
+    /// Replies to an order to attack or work, and to an order to walk.
+    pub attack: u32,
+    pub moving: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -134,7 +146,14 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
         r.skip(n * 5)?;
         Vec::new()
     };
-    r.skip(22)?; // sounds and legacy fields
+    r.skip(4)?; // legacy sound groups
+    let mut sounds = Sounds {
+        created: event(r)?,
+        ..Sounds::default()
+    };
+    r.skip(4)?; // damage
+    sounds.selected = event(r)?;
+    r.skip(6)?; // death, which the dying graphic carries, and legacy fields
     let name = debug(r)?;
     r.skip(4)?; // copy and base identities can differ from slot
     let moving = (20..90).contains(&kind);
@@ -152,7 +171,10 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
         r.skip(6)?;
         work_rate = Some(finite(r)?);
         let drops = count16(r, 256, "drop sites")?;
-        r.skip(drops * 2 + 14)?;
+        r.skip(drops * 2 + 1 + 4)?; // swap group and legacy sound groups
+        sounds.attack = event(r)?;
+        sounds.moving = event(r)?;
+        r.skip(1)?; // run pattern
         local_tasks = tasks(r, keep)?;
     }
     let combat = (moving && kind >= 50)
@@ -198,7 +220,12 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
         projectile_arc,
         creatable,
         building,
+        sounds,
     })
+}
+
+fn event(r: &mut Reader<'_>) -> Result<u32, Error> {
+    Ok(r.i32()?.cast_unsigned())
 }
 
 pub(super) fn tasks(r: &mut Reader<'_>, keep: bool) -> Result<Vec<Task>, Error> {

@@ -13,7 +13,7 @@ function fragment(name: string): number[] {
 export const townCenterState = fragment("town-center.hex");
 // After population_cap: age (Dark), researched (empty bitset).
 export const darkAgeState = fragment("player.hex");
-// After researched: three Market prices, then Food/Wood/Gold/Stone credited deliveries.
+// After researched: three Market prices, deliveries, census, upkeep, reports and reserve.
 export const playerEconomyTail = fragment("player-economy-tail.hex");
 export const dockState = fragment("dock.hex");
 export const fishingShipState = fragment("fishing-ship.hex");

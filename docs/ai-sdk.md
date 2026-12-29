@@ -40,6 +40,11 @@ The server enforces [shelter rules](https://github.com/Anko59/AoeWorld/blob/d360
 A Steward in a completed Town Center activates its [domain economy](economy/steward.md).
 Manual worker orders release management until the worker becomes idle.
 
+Read `Economy::manager_reserve()` for the realm’s reserve. Its `peaks`, `kept` and
+`waiting` arrays use food, wood, gold, stone order. Send
+`Order::ManagerReserve { share: Some(10) }` for ten percent of each peak or
+use `share: None` to hold today’s amounts. A bot’s own orders can use the reserve.
+
 Spies is a repeatable Imperial Age Castle purchase. Check `economy.state.spies`
 for the current price and targets before sending `Order::Research { building, tech: Tech::Spies }`.
 Locations grant no sight or targeting rights. After three game minutes the

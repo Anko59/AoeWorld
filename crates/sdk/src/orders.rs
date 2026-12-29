@@ -111,6 +111,10 @@ pub enum Order {
     StewardDismiss {
         unit: EntityId,
     },
+    /// Protect this percentage of each resource peak, or None to keep today's stocks.
+    ManagerReserve {
+        share: Option<u8>,
+    },
     /// Set an owned Vassal's fortification strength, road density and building speed (0–100).
     VassalSettings {
         unit: EntityId,

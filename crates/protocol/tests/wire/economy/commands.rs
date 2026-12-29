@@ -113,3 +113,17 @@ fn economy_commands_have_current_golden_wire_and_roundtrip() {
     };
     assert!(decode_gameplay_client(&postcard::to_allocvec(&crowd).unwrap()).is_err());
 }
+
+#[test]
+fn manager_reserve_accepts_only_percentages_or_hold_today() {
+    for share in [None, Some(0), Some(10), Some(100)] {
+        let msg = GameplayClientMessage::ManagerReserveOrder { sequence: 3, share };
+        let bytes = encode_gameplay_client(&msg).unwrap();
+        assert_eq!(decode_gameplay_client(&bytes).unwrap(), msg);
+    }
+    let bad = GameplayClientMessage::ManagerReserveOrder {
+        sequence: 4,
+        share: Some(101),
+    };
+    assert!(decode_gameplay_client(&postcard::to_allocvec(&bad).unwrap()).is_err());
+}

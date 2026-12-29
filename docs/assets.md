@@ -259,6 +259,28 @@ The game cycles variants in content hash order. Missing cues are silent.
   `click-diplomacy-toggle`. New herald slips try `alert-KingdomTaken` or
   the corresponding alert kind, then `urgent` for urgent alerts, then `alert`.
 
-The first click enables playback. Menu → Sound controls five local levels.
-Import an empty directory to disable the catalogue. Previous content-addressed
-sound-*.wav files remain in the private pack until removed.
+- Other names: `click-tab`, `appoint`, `tribute`, `jingle`, `victory`,
+  `defeat`, `player-out`, `death`, `collapse` and `taunt-` with its number.
+  A button tries its whole ID, then drops the last part until `click` is left.
+
+The first click enables playback and loads the sound list; a clip loads when it is
+first needed. Menu → Sound controls five local levels. Import an empty directory to
+disable the catalogue. Previous content-addressed `sound-*` and `sounds-*.json` files
+remain in the private pack until removed.
+
+## Sounds of the installed DE
+
+`make assets-import-de-sounds AOE_ASSET_PACK=local-assets/packs/<pack-hash>` replaces
+the sound list of that pack with the sounds of your own installation. This is for
+private play only: the files stay in the ignored pack and are never published.
+
+`local-assets/sound-names.json` says which installed sound each of our cues borrows. It
+is private like the pack, and Git ignores it. Without it the import stops and prints its
+[form](../crates/assets/src/wwise/names.rs) with an invented example.
+
+The [reader](../crates/assets/src/wwise.rs) follows a unit's sounds in the DAT, or a named
+cue, through the sound banks to its recordings. Each clip keeps its original packets inside an Ogg wrapper and carries the
+volume of the game's own mix. Voices are listed by civilisation. The Vorbis packets need
+[codebooks](../crates/assets/src/wwise/books.hex) of the libvorbis encoder
+([licence](../crates/assets/src/wwise/books.LICENSE)); nothing of the game is in them.
+Music and landscape ambience are not imported.

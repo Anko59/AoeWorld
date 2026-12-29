@@ -259,8 +259,8 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
             "../../../../browser/tests/wire/player-economy-tail.hex"
         ))
         .len();
-    // Empty heroes, discounts and Spies quote and marks follow the upkeep.
-    expected.splice(economy_end - 9..economy_end - 5, [172, 2, 1, 144, 3, 1]);
+    // Empty heroes, discounts, Spies and the fixed reserve follow upkeep.
+    expected.splice(economy_end - 22..economy_end - 18, [172, 2, 1, 144, 3, 1]);
     assert_wire(message, expected);
 }
 

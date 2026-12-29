@@ -1,3 +1,4 @@
+import { cue } from '../sound/mixer.js';
 import { attribute, set } from '/interface/dom/update.js';
 
 export function initRelics() {
@@ -10,7 +11,7 @@ export function initRelics() {
   const eject = byId('eject-relic');
   drop.addEventListener('click', () => window.aoeBuildings?.command?.(20, 0, 0, 1));
   eject.addEventListener('click', () => window.aoeBuildings?.command?.(20, 1, 0, 1));
-  let previous = '';
+  let previous = '', over = false;
   window.aoeRelics = { update(info, marks) {
     const [carrying, count, leader, time, viewer, dropAllowed, ejectAllowed, victorCount, viewerWins] = info;
     set(drop, 'hidden', !dropAllowed);
@@ -19,6 +20,9 @@ export function initRelics() {
     const noun = count === 1 ? 'relic' : 'relics';
     set(status, 'textContent', carrying ? 'Carrying a relic' : count >= 0 ? `${count} ${noun} stored` : '');
     set(banner, 'hidden', leader < 0);
+    const won = leader >= 0 && time <= 0;
+    if (won && !over) cue('Alerts', [viewerWins || leader === viewer ? 'victory' : 'defeat'], 3000);
+    over = won;
     if (leader >= 0) {
       const clock = `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;
       const name = leader === viewer ? 'You' : window.aoeDiplomacy?.name(leader) ?? 'Unknown realm';

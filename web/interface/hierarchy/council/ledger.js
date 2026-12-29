@@ -74,7 +74,9 @@ export function ledger(dialog, refresh) {
     const first = body.scrollTop;
     body.replaceChildren();
     if (page === 'Treasury') {
-      body.append(element('p', '', 'Each seat spends up to its share of the stock without asking. Above it, it asks the King.'));
+      const reserve = element('button', '', 'Manager reserve');
+      reserve.dataset.openReserve = '';
+      body.append(reserve, element('p', '', 'Each seat can spend its share of the stock above the reserve. More needs your approval.'));
       for (const seat of Object.keys(data.seats)) {
         const label = budget(seat, data, refresh);
         body.append(element('h3', '', title(seat)), label, element('small', '', label.title));

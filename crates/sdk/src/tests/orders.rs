@@ -9,6 +9,8 @@ fn id(n: u32) -> EntityId {
 fn all_orders() -> Vec<Order> {
     let tile = TileCoord::new(10, 20);
     vec![
+        Order::ManagerReserve { share: None },
+        Order::ManagerReserve { share: Some(25) },
         Order::SetStance {
             units: vec![id(1), id(2)],
             stance: crate::CombatStance::StandGround,
@@ -222,7 +224,7 @@ fn every_order_maps_to_a_wire_message_that_round_trips() {
     // Bridge, garrison/ejection, load/unload and formation share the current combined wire.
     // Combat stance adds one bounded group command.
     // Delete, bell, back to work, patrol, selections, batches, allied orders and chat add 14.
-    assert_eq!(seen.len(), 41, "distinct wire variants: {seen:?}");
+    assert_eq!(seen.len(), 42, "distinct wire variants: {seen:?}");
 }
 
 mod hierarchy;

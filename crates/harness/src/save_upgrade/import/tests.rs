@@ -85,11 +85,39 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
             later.push(place(&empty, |w| *w = other.clone()));
         }
     }
+    // An empty district ledger precedes units: fill one to test removal.
+    let units = if empty.units.is_empty() {
+        assert!(empty.resources.is_none() && empty.buildings.is_empty());
+        resources + 5
+    } else {
+        place(&empty, |w| w.units.clear())
+    };
+    assert_eq!(bytes[units - 1], 0);
+    let sites = vec![(EntityId(7), [(Some(3_u64), [250_u64; 4]); 12])];
+    let ledger = postcard::to_allocvec(&sites).unwrap();
     later.sort_unstable();
     for at in later.into_iter().rev() {
         assert_eq!(bytes.remove(at), 0);
     }
+    let at = units - 1 - usize::from(empty.version < 99);
+    bytes.splice(at..at, ledger);
+    for i in (0..empty.players.len()).rev() {
+        let population = place(&empty, |w| w.players[i].population_used ^= 1);
+        bytes.drain(population - 16..population);
+    }
     bytes
+}
+
+#[test]
+fn found_town_keeps_the_players_authority() {
+    use super::older::{Changes, Older};
+    use aoe_simulation::GovernorGoal;
+    use serde::Deserialize;
+    let changes = Changes::since(101);
+    let mut reader = postcard::Deserializer::from_bytes(&[1]);
+    let goal = GovernorGoal::deserialize(Older::new(&mut reader, &changes)).unwrap();
+    assert_eq!(goal, GovernorGoal::FoundTown { managed: false });
+    assert_eq!(changes.added(), 1);
 }
 
 fn small_world(seed: u64) -> WorldSnapshot {
@@ -425,7 +453,7 @@ fn a_king_stays_a_king_from_snapshot_97_onward() {
         panic!("no seated King")
     };
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [97, 98] {
+    for version in [97, 98, 101] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;
