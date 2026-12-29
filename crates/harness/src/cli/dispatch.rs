@@ -141,6 +141,7 @@ pub(super) fn run(
         Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
         Command::Fidelity(options) => game_score::fidelity::run(options)?,
+        Command::CaptainsBench(options) => game_score::fidelity::captains::run(options)?,
         Command::AiGames(options) => ai_games::run(*options)?,
         Command::AiSeat {
             entry: Some(id), ..

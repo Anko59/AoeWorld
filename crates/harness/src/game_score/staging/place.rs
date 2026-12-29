@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, VecDeque};
 /// The first `count` walkable tiles around `anchor`, nearest first (a breadth-first fill through
 /// the four neighbours, so every tile is joined to the anchor by ground, and ties go in a fixed
 /// order). Fewer if the ground runs out within `limit` tiles of the anchor.
-pub(super) fn fill(
+pub(in crate::game_score) fn fill(
     walkable: &dyn Fn(Tile) -> bool,
     anchor: Tile,
     count: usize,

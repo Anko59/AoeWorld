@@ -96,6 +96,7 @@ help:
 	@echo '  make save-replay-counter-check  Check Docker access to the thread instruction PMU'
 	@echo '  make check-fixtures  Load documented local packages/saves; missing inputs are skipped'
 	@echo '  make game-score      Real games (natural, late) on a real map played by the Rust AI, measured per window, checked at 1 and N workers (docs/scale/game-score.md)'
+	@echo '  make captains-bench  Compare commanders on the public AI stage (docs/scale/captains.md)'
 	@echo '  make fidelity        What simplified play of land nobody looks at costs: moments of real games watched and unwatched (FIDELITY_ARGS, docs/scale/fidelity.md)'
 	@echo '  make ai-games        Small headless games played by the Rust AI, one result line per game with closeness (AI_GAMES_ARGS, #2316)'
 	@echo '  make game-score-counted  The same games with their instructions counted by Valgrind (GAME_SCORE_ARGS with --count-slice, docs/scale/game-score.md)'
