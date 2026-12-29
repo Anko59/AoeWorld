@@ -13,19 +13,17 @@ struct Page {
     claims: [Claim; AREA],
 }
 
-/// Chunks are read as the flood reaches them.
+/// Chunks are read as the flood reaches them, and only those take memory.
 struct Pages<'a, 'w> {
     ground: &'a Ground<'w>,
     size: (i32, i32),
-    across: i32,
-    pages: Vec<Option<Box<Page>>>,
+    pages: BTreeMap<(i32, i32), Box<Page>>,
 }
 
 impl Pages<'_, '_> {
     fn at(&mut self, tile: TileCoord) -> (&mut Page, usize) {
         let key = page(tile, CHUNK_TILES);
-        let slot = (key.1 * self.across + key.0) as usize;
-        let page = self.pages[slot].get_or_insert_with(|| {
+        let page = self.pages.entry(key).or_insert_with(|| {
             Box::new(Page {
                 steps: self.ground.steps(key, self.size),
                 claims: [UNCLAIMED; AREA],
@@ -60,15 +58,10 @@ pub(super) fn claims(
 ) -> (BTreeMap<TileCoord, Claim>, u64) {
     let world = ground.world;
     let size = (world.config.width_tiles, world.config.height_tiles);
-    let across = (size.0 + CHUNK_TILES - 1) / CHUNK_TILES;
-    let down = (size.1 + CHUNK_TILES - 1) / CHUNK_TILES;
     let mut pages = Pages {
         ground,
         size,
-        across,
-        pages: std::iter::repeat_with(|| None)
-            .take((across * down) as usize)
-            .collect(),
+        pages: BTreeMap::new(),
     };
     let reach = u32::from(field::REACH);
     let mut wave = vec![Vec::new(); usize::from(field::REACH) + 1];

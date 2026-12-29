@@ -19,7 +19,7 @@ import time
 import traceback
 from pathlib import Path
 
-from .. import build, games, store
+from .. import build, games, pick, store
 from ..authors import desk, events
 from ..history import reports
 
@@ -197,7 +197,7 @@ class Desk:
         seats = [ME, *rivals]
         chance.shuffle(seats)
         spec = {"id": f"mine-{number}", "stage": stage, "purpose": "practice", "round": 0, "seats": seats, "seed": chance.randrange(1, 10**6),
-                "arena": chance.choice(self.arenas[stage])}
+                "arena": pick.in_turn(self.arenas[stage], chance.randrange(10**6))}
         return {**spec, "minutes": minutes} if minutes else {**spec, "record": True}
 
     def tried(self, spec, checking):

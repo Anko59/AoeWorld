@@ -39,6 +39,9 @@ pub(crate) struct Results {
     pub(crate) agents: Vec<Agent>,
     pub(crate) games: Vec<PlayedGame>,
     trends: super::observations::Trends,
+    /// Where the maps of `games` lie: `[latitude, longitude]`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    places: BTreeMap<String, [f64; 2]>,
     pub(crate) videos: Vec<Video>,
     /// Newest round first.
     pub(crate) finals: Vec<Final>,
@@ -404,6 +407,12 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         agents: agents(records, &settled),
         games: games(records, &settled),
         trends: super::observations::trends(&records.games),
+        places: records
+            .places
+            .iter()
+            .filter(|(name, _)| records.games.iter().any(|game| game.map.name == **name))
+            .map(|(name, at)| (name.clone(), *at))
+            .collect(),
         videos,
         finals: records.finals.clone(),
     }
