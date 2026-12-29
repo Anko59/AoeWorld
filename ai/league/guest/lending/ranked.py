@@ -40,14 +40,20 @@ def assigned(plan, engine, batch, pilot, lane):
         if (not re.fullmatch(f"lend-{batch}-[0-9]+-[0-9]+", name) or name != spec["id"] or not spec["public"]
                 or spec["final"] or spec["arena"].get("save") or spec["stage"] != "ffa20" or len(spec["seats"]) != 20):
             raise ValueError("Invalid public game")
-    return names[:2] if pilot else names[lane::6]
+    if pilot:
+        return names[:2]
+    lanes = plan["lanes"]
+    if not 0 <= lane < lanes <= 6:
+        raise ValueError("Invalid lane")
+    return names[lane::lanes]
 
 
 def play(worker, engine):
     plan = json.loads(Path("ranked.json").read_text())
+    plan["lanes"] = int(os.environ["LANES"])
     names = assigned(plan, engine, os.environ["BATCH"], os.environ["PILOT"] == "true", int(os.environ["LANE"]))
     Path("upcoming.json").write_text(json.dumps(plan))
-    deadline = time.monotonic() + 310 * 60
+    deadline = time.monotonic() + 85 * 60
     stop = threading.Event()
     out = Path("returns")
     out.mkdir()
