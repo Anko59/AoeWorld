@@ -49,7 +49,7 @@ impl GameWorld {
     }
 
     /// The walk is over: the worker of `trip` stands at its site from now on,
-    /// facing its work. False when its place there is gone.
+    /// facing its work. False when its reserved place there is gone.
     pub(super) fn arrive_at_work(
         &mut self,
         id: EntityId,
@@ -72,9 +72,14 @@ impl GameWorld {
         // that very tile, even if the body clears its neighbours.
         // A different side can be unreachable or have a different haul.
         // Leave the timed trip and approach again if this spot was lost.
-        let Some(spot) = own.filter(|&at| self.interaction_static_clear(kind, at)) else {
-            return false;
+        let Some(spot) = own else {
+            // No place was reserved at the site: the trip runs on and the
+            // body waits where it is, rather than pay for the load twice.
+            return true;
         };
+        if !self.interaction_static_clear(kind, spot) {
+            return false;
+        }
         self.set_down(index, spot);
         self.route_metrics.arrived_workers += 1;
         self.economy
