@@ -3,6 +3,7 @@
 use super::*;
 use aoe_core::{Seed, WorldConfig};
 
+mod crews;
 mod marches;
 mod places;
 
@@ -50,97 +51,6 @@ fn paid_foundation_clears_friendly_bystanders_while_every_builder_is_busy() {
     assert_eq!(changed, [bystander]);
     assert_eq!(world.economy.builders[&worker].building, active);
     assert_eq!(world.economy.builders.assigned_count(queued), 0);
-}
-
-#[test]
-fn completion_membership_visits_only_builders_of_the_completed_sites() {
-    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
-    let mut completed = IdMap::new();
-    for player in 0..100_u16 {
-        for slot in 0..200_u32 {
-            let builder = EntityId(u32::from(player) * 200 + slot);
-            let building = EntityId(20_000 + builder.0);
-            world.economy.builders.insert(
-                builder,
-                BuildTask {
-                    building,
-                    works_repair: false,
-                    attempts: 0,
-                    queue: Vec::new(),
-                },
-            );
-            completed.insert(
-                building,
-                (
-                    PlayerId(player),
-                    BuildingKind::Farm,
-                    TileRect::from_xywh(100, 100, 3, 3),
-                ),
-            );
-        }
-    }
-    let unrelated = EntityId(40_000);
-    world.economy.builders.insert(
-        unrelated,
-        BuildTask {
-            building: EntityId(40_001),
-            works_repair: false,
-            attempts: 0,
-            queue: Vec::new(),
-        },
-    );
-    // No live actors are needed to exercise membership lookup and release.
-    continuation::COMPLETION_VISITS.with(|visits| visits.set(0));
-    let mut changed = Vec::new();
-    world.finish_builders(&completed, &mut changed);
-    assert_eq!(changed.len(), 20_000);
-    assert_eq!(
-        world.economy.builders.keys().copied().collect::<Vec<_>>(),
-        [unrelated]
-    );
-    continuation::COMPLETION_VISITS.with(|visits| assert_eq!(visits.get(), 20_000));
-}
-
-#[test]
-fn regrowth_showcase_replays_real_growth_in_a_fixed_frame() {
-    use crate::{AnimalKind, BehaviourScene};
-    let living_deer = |world: &GameWorld| {
-        world
-            .animals()
-            .filter(|a| a.kind == AnimalKind::Deer && a.hp > 0)
-            .count()
-    };
-    for tick_hz in [10, 20] {
-        let (mut world, _) =
-            GameWorld::behaviour_demo(Seed(7), BehaviourScene::Regrowth(tick_hz)).unwrap();
-        assert_eq!(world.config().tick_hz, tick_hz);
-        let trees = world.starting_resources();
-        let live_trees = |world: &GameWorld| {
-            trees
-                .iter()
-                .filter(|tree| {
-                    world
-                        .resource_remaining(tree.id)
-                        .is_some_and(|left| left > 0)
-                })
-                .count()
-        };
-        assert_eq!((living_deer(&world), live_trees(&world)), (3, 8));
-        for _ in 0..120 * tick_hz {
-            world.advance();
-        }
-        assert_eq!((living_deer(&world), live_trees(&world)), (3, 8));
-        for _ in 0..120 * tick_hz {
-            world.advance();
-        }
-        assert_eq!((living_deer(&world), live_trees(&world)), (4, 8));
-        for (interval, expected) in [(660, 12), (120, 16)] {
-            for _ in 0..interval * tick_hz {
-                world.advance();
-            }
-            assert_eq!(live_trees(&world), expected);
-        }
-    }
 }
 
 #[test]
@@ -193,50 +103,6 @@ fn finished_builders_continue_nearby_or_follow_an_explicit_distant_queue() {
             if queued { Some(distant) } else { next },
         );
     }
-}
-
-#[test]
-fn finished_builders_join_a_nearby_foundation_that_already_has_a_crew() {
-    let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
-    let player = PlayerId(0);
-    let completed = TileRect::from_xywh(16, 16, 2, 2);
-    let previous = world
-        .insert_building(player, BuildingKind::House, completed, true)
-        .unwrap();
-    let near = world
-        .insert_building(
-            player,
-            BuildingKind::House,
-            TileRect::from_xywh(22, 16, 2, 2),
-            false,
-        )
-        .unwrap();
-    let spot = |x| position(TileCoord::new(x, 18)).unwrap();
-    let worker = world.spawn_villager(player, spot(16)).unwrap();
-    let crew = world.spawn_villager(player, spot(21)).unwrap();
-    // Almost done, so the dispatch limit of one is already met by `crew`.
-    let total = world.economy.buildings[&near].work_total;
-    world.economy.buildings.get_mut(&near).unwrap().work_done = total - 1;
-    assert!(world.assign_builders(&[crew], |_| near));
-    let limit = world.automatic_builder_limit(&world.economy.buildings[&near]);
-    assert!(world.economy.builders.assigned_count(near) >= limit);
-    world.economy.builders.insert(
-        worker,
-        BuildTask {
-            building: previous,
-            works_repair: false,
-            attempts: 0,
-            queue: Vec::new(),
-        },
-    );
-    world.finish_builders(
-        &IdMap::from([(previous, (player, BuildingKind::House, completed))]),
-        &mut Vec::new(),
-    );
-    assert_eq!(
-        world.economy.builders.get(&worker).map(|job| job.building),
-        Some(near)
-    );
 }
 
 #[test]

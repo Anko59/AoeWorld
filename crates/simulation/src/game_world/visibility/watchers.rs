@@ -169,17 +169,20 @@ impl GameWorld {
 
     /// The player's own site on `tile` that no builder has started yet.
     pub(crate) fn planned_at(&self, player: PlayerId, tile: TileCoord) -> Option<EntityId> {
-        self.vision
-            .private_foundations
-            .get(&(tile, player))
-            .copied()
+        let sites = self.vision.private_foundations.get(&tile)?;
+        let index = sites
+            .binary_search_by_key(&player, |&(owner, _)| owner)
+            .ok()?;
+        Some(sites[index].1)
     }
 
     fn foundations_at(&self, tile: TileCoord) -> impl Iterator<Item = EntityId> + '_ {
         self.vision
             .private_foundations
-            .range((tile, PlayerId(0))..=(tile, PlayerId(u16::MAX)))
-            .map(|(_, &id)| id)
+            .get(&tile)
+            .into_iter()
+            .flatten()
+            .map(|&(_, id)| id)
     }
 
     pub(crate) fn tile_has_building_or_foundation(&self, tile: TileCoord) -> bool {
@@ -236,9 +239,11 @@ impl GameWorld {
         span: Option<aoe_core::BridgeSpan>,
     ) {
         for tile in footprint_tiles(footprint, span) {
-            let key = (tile, player);
-            if self.vision.private_foundations.get(&key) == Some(&id) {
-                self.vision.private_foundations.remove(&key);
+            if let Some(sites) = self.vision.private_foundations.get_mut(&tile) {
+                sites.retain(|&site| site != (player, id));
+                if sites.is_empty() {
+                    self.vision.private_foundations.remove(&tile);
+                }
             }
         }
     }
@@ -257,7 +262,16 @@ impl GameWorld {
         self.land_building_changed(id);
         if private {
             for tile in footprint_tiles(footprint, span) {
-                self.vision.private_foundations.insert((tile, player), id);
+                // Several players can plan on the same tile in fog.
+                let sites = self
+                    .vision
+                    .private_foundations
+                    .entry(tile)
+                    .or_insert_with(|| Vec::with_capacity(1));
+                match sites.binary_search_by_key(&player, |&(owner, _)| owner) {
+                    Ok(i) => sites[i].1 = id,
+                    Err(i) => sites.insert(i, (player, id)),
+                }
             }
         } else {
             self.combat.quiet.wake_area(footprint);
@@ -295,6 +309,9 @@ impl GameWorld {
                     watchers.insert(seen);
                 }
             }
+        }
+        for &viewer in watchers.iter() {
+            self.diplomacy.meetings.record(player, viewer);
         }
         self.vision.asked += asked;
         self.vision.building_watchers.insert(

@@ -20,7 +20,8 @@ def settings(league):
 
 
 def playable(name):
-    return name == "reference" or (store.CANDIDATES / name / "bot").is_file()
+    home = store.CANDIDATES / name
+    return name == "reference" or ((home / "bot").is_file() and store.read(home / "candidate.json", {}).get("state") != "paused")
 
 
 def prepare(league, author, text):

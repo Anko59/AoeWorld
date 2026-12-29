@@ -3,6 +3,51 @@ use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 use std::collections::VecDeque;
 
 impl GameWorld {
+    /// In control trials the same officer fights as an ordinary unit without directing the army.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_without_command(&mut self, officer: EntityId) {
+        self.forget_general(officer);
+    }
+
+    /// Nightly fixture: fill missing seats at an AI frontier. Stage lists omit
+    /// officials sheltered inside buildings. Use the same arrival as a restore.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_court(&mut self, player: PlayerId, town: EntityId) -> Result<(), GameWorldError> {
+        let b = self
+            .building(town)
+            .filter(|b| {
+                b.player == player && b.kind == crate::BuildingKind::TownCenter && b.is_complete()
+            })
+            .ok_or(GameWorldError::UnknownEntity)?;
+        let at = b.footprint.min;
+        let position =
+            WorldPosition::from_tile_center(at).map_err(|_| GameWorldError::InvalidPosition)?;
+        let steward = self.steward_reserved(&b, None);
+        let governor = self
+            .economy
+            .provinces
+            .at(at)
+            .is_none_or(|province| self.province_claimed(player, province, None));
+        for (kind, present) in [
+            (UnitKind::King, self.king(player).is_some()),
+            (UnitKind::Governor, governor),
+            (UnitKind::Steward, steward),
+        ] {
+            if present {
+                continue;
+            }
+            let b = self.building(town).ok_or(GameWorldError::UnknownEntity)?;
+            if b.garrison.len() >= usize::from(self.building_garrison_capacity(&b)) {
+                break;
+            }
+            let id = self.spawn_placed(player, kind, position)?;
+            if !self.shelter_restored(id, town, Default::default()) {
+                return Err(GameWorldError::UnknownEntity);
+            }
+        }
+        Ok(())
+    }
+
     /// Nightly fixture. Seat a mixed company on an empty transport at sea.
     #[cfg(feature = "bench-fixtures")]
     pub fn stage_landing_party(
@@ -145,13 +190,13 @@ impl GameWorld {
         }
         self.wake_player_training(player);
         self.note_stray_idle(&state);
+        if kind == UnitKind::Spy {
+            self.register_spy(id, player);
+        }
         self.insert_map_unit(state, 0);
         self.change_unit_census(player, None, Some(kind), 1);
         if kind == UnitKind::Abbot {
             self.register_abbot(id, player);
-        }
-        if kind == UnitKind::Spy {
-            self.register_spy(id, player);
         }
         if kind == UnitKind::Ranger {
             self.register_ranger(id, player);

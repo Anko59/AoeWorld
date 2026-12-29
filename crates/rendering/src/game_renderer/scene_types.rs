@@ -51,6 +51,8 @@ pub struct SceneTerrain {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SceneTerrainAppearance {
+    /// Road centre, four arms and four corner links.
+    pub road: u16,
     pub canopy_strength: u16,
     pub floor_strength: u16,
     pub palette: u8,
@@ -132,6 +134,15 @@ pub struct SceneDecoration {
 pub use crate::player::SceneUnitVisual;
 
 impl SceneUnit {
+    pub(super) const WOODEN_DECK: u8 = 16;
+    /// Bridge direction is already in the piece kind. Bit 4 picks its
+    /// alternate DAT state, leaving the low foundation stage bits alone.
+    pub fn with_bridge_material(mut self, wooden: bool) -> Self {
+        self.facing =
+            (self.facing & !Self::WOODEN_DECK) | if wooden { Self::WOODEN_DECK } else { 0 };
+        self
+    }
+
     /// Actors use the building-only damage-stage bits for the high animation
     /// bits. The scene stays 32 bytes; colour, selection and ghost bits remain
     /// independent. Apply after owner/selection flags have been constructed.

@@ -39,10 +39,8 @@ async fn intelligence(
         .try_acquire()
         .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
     let (service, player) = controller(&state, &headers).await?;
-    let world = service
-        .world
-        .try_read()
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    // A tick holds the write lock. Queue behind it within the eight-reader limit.
+    let world = service.world.read().await;
     let config = world.config();
     if !(0..config.width_tiles).contains(&view.x)
         || !(0..config.height_tiles).contains(&view.y)
@@ -58,6 +56,9 @@ async fn intelligence(
     )
     .clamp(config.width_tiles, config.height_tiles);
     let mut contacts = world.naval_sightings(player, area).contacts;
+    let tick = world.tick().0;
+    let hz = config.tick_hz;
+    drop(world);
     contacts.sort_unstable_by_key(|contact| {
         (
             Reverse(contact.seen),
@@ -67,11 +68,7 @@ async fn intelligence(
             contact.player,
         )
     });
-    Ok(Json(MapSightings {
-        tick: world.tick().0,
-        hz: config.tick_hz,
-        contacts,
-    }))
+    Ok(Json(MapSightings { tick, hz, contacts }))
 }
 
 async fn controller(
@@ -88,3 +85,6 @@ async fn controller(
         .player;
     Ok((service, player))
 }
+
+#[cfg(test)]
+mod tests;

@@ -3,7 +3,7 @@ mod codec;
 
 /// Covers the shared unit clips plus distinct DAT building states across all civs.
 /// The streamed pack still enforces its separate frame and byte limits. A scene names an
-/// animation in 13 bits, after the stock actors (369 today): keep their sum under 8,192.
+/// animation in 13 bits, after the stock actors: keep their sum under 8,192.
 pub const MAX_SOURCES: usize = 7_680;
 pub const MAX_CATALOGUE_BYTES: usize = 2 * 1024 * 1024;
 pub const CATALOGUE_FILE: &str = "catalogue.bin";

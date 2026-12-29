@@ -80,6 +80,7 @@ export function councilSeats(send) {
     host.hidden = !palace;
     document.getElementById('selection-content').toggleAttribute('data-council', Boolean(palace));
     if (!palace) { shown = ''; screen.update(null); return; }
+    const entering = !shown || palaceId !== card.first.id;
     const building = palaceId = card.first.id;
     const seats = seatStates(seated, queue?.id === building ? queue : null, card.task === 'Waiting for housing');
     // Tiles are rebuilt only when a seat changes hands, so a click or focus survives the progress.
@@ -97,5 +98,6 @@ export function councilSeats(send) {
     }
     seats.forEach(({ note }, i) => { if (notes[i].textContent !== note) notes[i].textContent = note; });
     screen.update(seats);
+    if (entering) screen.open();
   };
 }

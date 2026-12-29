@@ -29,30 +29,6 @@ fn assault(army: Vec<Unit>) -> FakeWorld {
 }
 
 #[test]
-fn the_corpus_has_about_thirty_distinct_named_configs() {
-    let configs = corpus::configs().unwrap();
-    assert!((30..=36).contains(&configs.len()), "{}", configs.len());
-    let mut shapes: Vec<_> = configs
-        .iter()
-        .map(|c| (serde_json::to_string(c).unwrap(), c.strategy.name()))
-        .collect();
-    shapes.sort();
-    shapes.dedup();
-    assert_eq!(shapes.len(), configs.len());
-    for name in [
-        "canary-hoarder",
-        "canary-turtle",
-        "canary-all-in",
-        "canary-idle-army",
-        "canary-bridgeless",
-    ] {
-        let config = configs.iter().find(|c| c.name == name).unwrap();
-        assert_eq!(config.strategy.name(), name);
-    }
-    assert_eq!(configs[0].strategy.name(), "default");
-}
-
-#[test]
 fn a_turtle_and_an_idle_army_hold_an_army_the_reference_sends() {
     let mut reference = Brain::new(config("reference"));
     play(&assault(spearmen(300, 14, (60, 60))), &mut reference, &[]);

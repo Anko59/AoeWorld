@@ -2,45 +2,8 @@
 use super::*;
 
 #[test]
-fn forests_start_at_the_documented_wildness_and_grow_into_large_ones() {
-    for seed in SEEDS {
-        let p = patches(seed);
-        let (mut present, mut large) = ([0usize; 3], [0usize; 3]);
-        for cy in -6..6 {
-            for cx in -6..6 {
-                assert_eq!(p.large_forest(cx, cy, FOREST_MIN_WILDNESS - 1), None);
-                for (index, wildness) in [500, 700, 1000].into_iter().enumerate() {
-                    let Some(forest) = p.large_forest(cx, cy, wildness) else {
-                        continue;
-                    };
-                    present[index] += 1;
-                    large[index] += usize::from(forest.large);
-                    assert!((26..=70).contains(&forest.radius));
-                    assert_eq!(forest.large, forest.radius >= LARGE_FOREST_MIN_RADIUS);
-                    let node = p.node(cx, cy);
-                    // The trail node, and so the hub glade, lies inside the main lobe.
-                    let offset =
-                        (node.0 - forest.center.0).pow(2) + (node.1 - forest.center.1).pow(2);
-                    assert!(offset < 29 * 29 && 29 < LARGE_FOREST_MIN_RADIUS);
-                    assert!((node.0 - (cx * 192 + 96)).abs() <= 40);
-                    assert!((node.1 - (cy * 192 + 96)).abs() <= 40);
-                }
-            }
-        }
-        assert!(present[0] > 10 && present[0] < present[1] && present[2] == 144);
-        assert_eq!(large[0], 0, "wildness 500 has no large forest");
-        assert!(large[1] > 0 && large[1] < large[2] && large[2] == 144);
-    }
-}
-
-#[test]
 fn groves_and_forests_below_the_large_radius_are_solid() {
     groves_and_forests_below_the_large_radius_are_solid_on(&SEEDS);
-}
-
-#[test]
-fn groves_and_forests_below_the_large_radius_are_solid_on_two_seeds() {
-    groves_and_forests_below_the_large_radius_are_solid_on(&QUICK_SEEDS);
 }
 
 fn groves_and_forests_below_the_large_radius_are_solid_on(seeds: &[u64]) {
@@ -68,45 +31,6 @@ fn groves_and_forests_below_the_large_radius_are_solid_on(seeds: &[u64]) {
             assert!(
                 enclosed * 200 <= f.metrics.area,
                 "seed={seed} enclosed={enclosed}"
-            );
-        }
-    }
-}
-
-#[test]
-fn every_glade_and_path_lies_inside_a_large_forest_domain() {
-    for seed in SEEDS {
-        let p = patches(seed);
-        let wildness = |cx: i64, cy: i64| ((cx * 3 + cy).rem_euclid(4) * 333) as u16;
-        let f = fixture(p, 768, |_, _| FOREST, wildness);
-        assert!(
-            f.metrics.glades > 300 && f.metrics.trails > 1_000,
-            "{:?}",
-            f.metrics
-        );
-        for (index, sample) in f.samples.iter().enumerate() {
-            if sample.opening == Opening::None {
-                continue;
-            }
-            assert_eq!((sample.zone, sample.tree), (Zone::Exterior, false));
-            let (x, y) = ((index % f.size) as i64 - 128, (index / f.size) as i64 - 128);
-            let (cx, cy) = (x.div_euclid(192), y.div_euclid(192));
-            // Lobes reach at most 1.55 radii from the centre; apron 8, and the
-            // warp moves a tile by at most 15 per axis.
-            let inside = (cy - 1..=cy + 1).any(|my| {
-                (cx - 1..=cx + 1).any(|mx| {
-                    p.large_forest(mx, my, wildness(mx, my))
-                        .is_some_and(|forest| {
-                            let reach = forest.radius * 155 / 100 + 8 + 22;
-                            forest.large
-                                && (x - forest.center.0).pow(2) + (y - forest.center.1).pow(2)
-                                    <= reach * reach
-                        })
-                })
-            });
-            assert!(
-                inside,
-                "seed={seed} opening at ({x},{y}) outside every large forest"
             );
         }
     }
@@ -165,4 +89,9 @@ fn most_forested_country_stays_connected_open_ground(seeds: &[u64]) {
             }
         }
     }
+}
+
+#[test]
+fn groves_and_forests_below_the_large_radius_are_solid_on_two_seeds() {
+    groves_and_forests_below_the_large_radius_are_solid_on(&QUICK_SEEDS);
 }

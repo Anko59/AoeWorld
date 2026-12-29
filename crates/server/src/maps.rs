@@ -26,7 +26,7 @@ use minimap::minimap;
 pub(crate) use minimap::{
     MINIMAP_HEADER_BYTES, MinimapClass, MinimapError, Minimaps, package_minimap,
 };
-mod provinces;
+pub(crate) mod provinces;
 mod reset;
 mod routes;
 pub(super) use reset::reset;

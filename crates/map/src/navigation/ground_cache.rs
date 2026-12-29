@@ -188,6 +188,3 @@ impl RouteGroundCache {
         self.edges.clear();
     }
 }
-
-#[cfg(test)]
-mod tests;

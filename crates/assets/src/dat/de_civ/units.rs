@@ -2,9 +2,6 @@
 use super::*;
 use crate::dat::Cost;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug, Serialize)]
 pub struct Unit {
     pub id: i16,

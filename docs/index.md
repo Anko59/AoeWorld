@@ -2,7 +2,7 @@
 
 ## Play and watch
 
-- [Start a game](../README.md#start-a-game) and [import the art](assets.md)
+- [Start a game](../README.md) and [import the art](assets.md)
 - [Run a town, choose a civilisation and save](village-interface.md)
 - [Find a province](strategic-view.md), [defend a capital](hierarchy/conquest.md)
   or [offer land for peace](hierarchy/deals.md)
@@ -16,11 +16,10 @@
 - [Agent runtimes](agent-runtimes.md)
 - [Shipping](shipping.md)
 - [After the push](post-push.md)
-- [Adversarial review](review.md)
+- [Independent review](review.md)
 - [Credentials (keyring)](credentials.md)
 - [Issues](issues.md)
-- [Model ledger and usage](models.md)
-- [Planning](planning.md): the roadmap as a GitHub issue tree, `make roadmap`, `make next`
+- [Choose work and run experiments](planning.md)
 - [Standing rules](rules.md)
 - [Showcase videos](showcase.md)
 - [Shared dev server](dev-server.md)
@@ -34,11 +33,8 @@
 - [Gate registry](gates.md)
 - [Local gates](local-gates.md): what an agent's Mac runs, what CI runs, and how a CI failure reaches the agent
 - [Performance](performance.md)
-- [CI report page](ci-report.md): `make ci-report`
 - [The site](site.md): `make site`, the public pages on GitHub Pages
-- [Lanes](lanes.md): the path a change takes to `dev`, printed by `make ship`
-- [Planning on GitHub](planning.md): the issue tree, `make next`, `make planning-setup`
-- [Plans](plans/README.md): the short plan an M or L Story needs, `make plan`
+- [Dependency updates](lanes.md)
 - [CI caches and their budget](ci-cache.md)
 - [What a CI job prepares](ci-jobs.md)
 - [Geographic map workflow](geodata/workflow.md)
@@ -46,9 +42,4 @@
 - [Release](release.md)
 - [Troubleshooting](troubleshooting.md)
 - [ADRs](adr/index.md)
-- Movement rework plan (v4):
-  [plan](movement/pathfinding-rework.md),
-  [delivery](movement/pathfinding-rework-delivery.md),
-  [scale](movement/pathfinding-rework-scale.md),
-  [evidence](movement/pathfinding-rework-evidence.md),
-  [cap inventory](movement/caps.md)
+- [Movement limits](movement/caps.md)

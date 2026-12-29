@@ -266,7 +266,6 @@ pub fn start() -> Result<()> {
         verify_asset_pack(Path::new(pack))?;
     }
     let build = build_identity(&root)?;
-    ai::install(&root)?;
     start_with(
         &RealRuntime,
         &root,
@@ -334,7 +333,6 @@ fn start_with<R: Runtime>(
         cache_target.display()
     );
     let worker_env = format!("AOE_MAP_WORKER={}", worker.display());
-    let (image, ai_environment) = ai::container(root);
     let cache_env = format!("AOE_GEODATA_CACHE={}", cache_target.display());
     let mut arguments = vec![
         "run",
@@ -342,7 +340,7 @@ fn start_with<R: Runtime>(
         "-d",
         "--init",
         // The local lab shares the owner's machine with browsers and builds.
-        // Bound the server AND its AI/worker children; do not spill into swap.
+        // Bound the server AND its worker children; do not spill into swap.
         "--memory=5g",
         "--memory-swap=5g",
         "--name",
@@ -397,7 +395,7 @@ fn start_with<R: Runtime>(
         &cache_mount,
         "-w",
         root.to_str().ok_or("non-UTF-8 checkout path")?,
-        image,
+        RUST_TOOLS_IMAGE,
         executable.to_str().ok_or("non-UTF-8 server path")?,
     ]
     .into_iter()
@@ -406,10 +404,7 @@ fn start_with<R: Runtime>(
     let image_at = arguments.len() - 2;
     let profile = std::env::var_os("AOE_SAMPLING_PROFILE");
     let sampling = sampling_arguments(profile.as_deref().map(Path::new))?;
-    arguments.splice(
-        image_at..image_at,
-        ai_environment.into_iter().chain(sampling),
-    );
+    arguments.splice(image_at..image_at, sampling);
     if let Some(hash) = open_map {
         arguments.splice(
             1..1,
@@ -479,7 +474,6 @@ fn logs_with<R: Runtime>(runtime: &R, name: &str) -> Result<()> {
     Ok(())
 }
 
-mod ai;
 mod sampling;
 #[cfg(test)]
 mod tests;

@@ -1,58 +1,18 @@
-# ai-games starts from a real game (#2379)
+# Starting a tournament game
 
-`make ai-games` can start from a real game instead of a fresh map ([plan #2316](ai-sdk.md), task 7).
+`make ai-games` plays flat maps or cuts from a prepared source package.
+Pass the runner’s flags in `AI_GAMES_ARGS`. The [league](ai-league.md)
+chooses the source, rectangle, seat order and seed for each game.
 
-- `--save <id>.save --packages <packages>` reads a save as a stage list with the ordinary
-  loader (current save format only). The save's BLAKE3 is the `source_hash` of the record.
-- `--stage-list <stage>.json --packages <packages>` reads a stage stored by
-  `make benchmark-stage-from-save` or the nightly game. The file's BLAKE3 is the `source_hash`.
-- Alone, either plays the whole stage (`HeadlessMatch::from_stage`): the nightly late stage has
-  99 seats. With `--challenge battle|river|economy` it plays a rectangle cut from the list.
+Use `--programs` for seat programs and `--events` for the event log.
+`--save-end` stores the final state and seat metadata. To continue, pass
+`--from-end` on the same cut with one seat per surviving realm and the
+number of additional ticks. The league reads the JSONL result for grading.
+See [spectator mode](spectator.md) for recording and playback.
 
-Seats are the players that own a unit. `--candidates` entries go to every other seat in turn,
-starting with seat 0 (seat 1 in the second game of `--rotate`); the other seats play the reference
-AI. Seats and units are laid in the order of the seed, as in every stage game.
+## Historical runner measurements
 
-## The challenges
-
-The rule sees a stage list (owners, kinds, positions, finished buildings), never orders or hit
-points. Windows are 96 tiles square on a grid of 24 tiles, scanned row by row; a tie keeps the
-first. Army is every unit that eats upkeep (soldiers, ships, Scouts, Monks, Generals). The rule
-is `crates/server/src/gameplay_match/headless/challenge.rs`.
-
-| Challenge | Rectangle |
-| --- | --- |
-| `battle` | the window with the most army outside the strongest army present, two players holding at least 3 army units each |
-| `river` | the same score among windows with at least 24 river tiles and an army unit of two players each (the list cannot tell the banks apart) |
-| `economy` | 64 tiles square around the Town Center whose owner has the most Villagers in it |
-
-The cut keeps the units standing in the rectangle, the finished buildings wholly in it and the
-players that own a unit there, in the tiles of a map cut at the rectangle (`start_on_region`'s
-playfield). A save is read at the tick it holds; choose the tick by choosing the save.
-
-## The record
-
-Each JSONL line gets a `start` object: `kind` (`saved_cut` or `stage`), `name`, `source_hash`,
-`map_hash`, `tick` (of the list), `challenge` and `rectangle` (half-open source tiles) for a cut,
-`seat_players` (the list's player of each slot) and `candidate_seats`. Two runs with the same
-candidates, seed and start give the same line.
-
-Limits: a unit or building that finds no room is skipped, so a cut can start with fewer units
-than the save held; the AIs start again from what they own, not from what they were doing.
-
-## Runner budgets (#2408)
-
-`make ai-budgets` (inputs by `AI_BUDGETS_ARGS`: `--budget-world <world>.json --budget-stage <late>.json
---packages <late map directory>`, defaulting to `.cache/budgets/`) plays one game of each start, one
-at a time: the waste game (`river20`, 20 seats), the 50-seat cut (`ffa50`) and the late stage
-(tick 216,000). Per start it plays a native slice
-(`--budget-ticks`, default 1,200) for pace and peak memory (process peak RSS; per-seat AI state is
-not separable, so the report gives peak and growth during play per seat), then the same short slice
-(`--budget-counted-ticks`, default 100) natively and under Callgrind, which gives instructions per
-tick and the multiplier over native pace. Thirty game minutes are scaled from the slice, so wall times
-are estimates for the opening of the game. Games in parallel is the smaller of (14 GB, less 3 GB kept
-free) over the peak RSS and 12 cores over one worker; a paired sample is two games (both candidate
-orders). The report is `reports/perf/ai-budgets.json`.
+The following measurements used the retired budget probe.
 
 ### Measured (revision 61b93db2a, 2026-12-20)
 

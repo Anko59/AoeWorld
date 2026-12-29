@@ -5,6 +5,7 @@ import math
 import random
 
 from . import finals, games, pick, rating, store, style
+from .history import patches
 from .authors import cost, lineage, mutators, practice, sittings
 
 RANKED = "ffa20"  # the games that make the ranking: all against all on large maps
@@ -69,7 +70,7 @@ class League:
         return None
 
     def add(self, row):
-        if row["purpose"] != "practice" and (why := self.notable(row)):
+        if row["purpose"] != "practice" and not row.get("notable") and (why := self.notable(row)):
             row["notable"] = why
         if row.get("counts"):  # the author callback still uses the job id
             row = {**row, "counts": dict(row["counts"])}
@@ -123,7 +124,7 @@ class League:
             card = self.cards.get(name)
             if not card:
                 continue
-            ranked = [(g, i) for g, i in rows if g["stage"] in pick.GAMES_PER_MAP]
+            ranked = [(g, i) for g, i in rows if g["stage"] in pick.RANKED]
             alone = [(g, i) for g, i in ranked if name not in g.get("pacts", []) and not g.get("no_pacts")]
             wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in alone)
             counts[name] = {"games": len({g["id"] for g, _ in alone}), "wins": wins}
@@ -230,13 +231,17 @@ class League:
 
     # ----- pairing -------------------------------------------------------------------------
 
+    def authors(self):
+        return {m["name"]: m for m in mutators.roster() if m["on"]}
+
     def next_trial(self, running):
         """The duel that shows whether a new candidate's program works, or `None`: against the AI of which the least is
         known (today's when a first duel broke: it may have been the other's fault), and only when no practice game that
         counts has shown it. `running`: specs of running games."""
         if self.dirty and any(card["state"] == "trial" for card in self.cards.values()):
             self.refresh()  # its practice games may show it already
-        for card in sorted(self.cards.values(), key=lambda c: c["created"]):
+        models = self.authors()
+        for card in sorted(self.cards.values(), key=lambda c: (-sittings.priority(c, models), c["created"])):
             if card["state"] == "trial" and not any(card["id"] in spec["seats"] for spec in running):
                 played = sum(card["id"] in g["seats"] for g in self.games)
                 return self.spec("duel", [card["id"], "reference" if card.get("broken") else practice.opponent(self)], played, "trial")
@@ -293,7 +298,8 @@ class League:
             seats = finals.seats(series, turn, count)
         else:
             chance = random.Random(f"{series['id']}-{turn}-{len(self.games)}")
-            names = pick.seats(self.estimate, self.living(), self.draws, chance, count, ["reference"], self.pools, self.family)
+            first = sittings.grading(self.cards, self.counts, self.authors())
+            names = pick.seats(self.estimate, self.living(), self.draws, chance, count, ["reference"], self.pools, self.family, first)
             seats = pick.seated(names, [row for t, row in series["seats"].items() if t != str(turn)], chance)
         series["seats"][str(turn)] = seats
         store.write(store.ROOT / "series.json", rows)
@@ -391,7 +397,7 @@ class League:
         if trial:
             made.setdefault("trials", {})[model["name"]] = ident
         job = {
-            "id": ident, "kind": "open", "title": "Open entry", "brief": "Submit a Player.",
+            "id": ident, "kind": "open", "title": "Open entry", "brief": "Make the strongest Player you can and test it in games.",
             "family": ident, "model": model, "parents": [], "round": settings["round"], "trial": trial,
             "plays": min(TRIAL_PLAYS, settings["plays"]) if trial else settings["plays"],
             "minutes": min(TRIAL_MINUTES, settings["minutes"]) if trial else settings["minutes"],
@@ -431,10 +437,12 @@ class League:
             spent = self.spent()
             store.write(store.ROOT / "spent.json", {**spent, name: spent.get(name, 0.0) + usd})
 
-    def notebook(self):
+    @staticmethod
+    def notebook():
         try:
             lines = (store.ROOT / "notebook.md").read_text().splitlines(keepends=True)
-            return "".join(line for line in lines if "(the league)" not in line.split(": ", 1)[0]
+            history = patches.summaries()
+            return "".join(patches.annotated(line, history) for line in lines if "(the league)" not in line.split(": ", 1)[0]
                            and "`league`:" not in line.split(": ", 1)[0] + ":"
                            and not line.startswith("- 2026-12-26: "))
         except FileNotFoundError:
@@ -443,7 +451,7 @@ class League:
     def write_down(self, who, text):
         """One fact in the notebook all mutators share."""
         with open(store.ROOT / "notebook.md", "a") as out:
-            out.write(f"- {store.now()} `{who}`: {' '.join(text.split())[:1000]}\n")
+            out.write(f"- {store.now()} [engine {patches.current()}] `{who}`: {' '.join(text.split())[:1000]}\n")
 
     def postpone(self, job):
         """The mutator's subscription was out before it had anything: the same brief comes again."""
@@ -454,12 +462,12 @@ class League:
     def lessons(self):
         costs = cost.report(self)
         rows = ["CPU µs per tick and realm, 20 realms. Means over seat ticks. — means unavailable.",
-                "ID | rating ± deviation | games | class | status | reason | selection µs/decision | sample µs/decision | sampled games | units | thinking | estimated server | server/unit | estimated total"]
+                "ID | rating ± deviation | games | class | status | reason | selection µs/decision | sample µs/decision | sampled games | units | thinking | estimated server | server/unit | estimated total | written on"]
         for name, card in sorted(self.cards.items()):
             points, error = self.rated(name)
             rows.append(f"{name} | {points:.0f} ± {error:.0f} | {self.played(name)} | "
                         f"{card.get('weight', 'unknown')} | {card['state']} | {card['why']} "
-                        f"| {card.get('cost', {}).get('cpu_us_per_decision', '—')} | {cost.figures(costs.get(name))}")
+                        f"| {card.get('cost', {}).get('cpu_us_per_decision', '—')} | {cost.figures(costs.get(name))} | {patches.written(card)}")
         return "\n".join(rows)
 
 

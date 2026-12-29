@@ -138,6 +138,8 @@ pub(crate) struct Live {
     /// What the ranking does not cover yet, in the tournament's own words.
     #[serde(deserialize_with = "tolerant")]
     pub(crate) limits: Vec<String>,
+    #[serde(deserialize_with = "tolerant")]
+    patches: Vec<String>,
 }
 
 impl Live {
@@ -186,7 +188,8 @@ impl Live {
         for one in &mut self.costs {
             tidy(&mut [&mut one.name]);
         }
-        for text in &mut self.limits {
+        self.patches.truncate(MOST);
+        for text in self.limits.iter_mut().chain(&mut self.patches) {
             *text = clean(text, user);
         }
     }

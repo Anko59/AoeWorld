@@ -1,14 +1,16 @@
-//! Revision-bound facts for the pull request metrics table, the `make metrics`
-//! snapshot and the nightly regression issue. Static facts come from git blobs
-//! at a commit ([`scan`]); measured ones from reports that already exist
-//! ([`measured`]).
+//! Metrics of the two commits, measured rows only when available.
 use super::git;
+
+struct Snapshot {
+    statics: Metrics,
+    measured: measured::Measured,
+}
 use std::{collections::BTreeMap, path::Path};
 
 mod lexer;
-pub(super) mod measured;
+mod measured;
 mod scan;
-pub(super) mod snapshot;
+
 mod table;
 
 pub(super) use scan::{Metrics, repository};
@@ -43,8 +45,12 @@ pub(super) fn comment_lines(source: &str) -> u64 {
 
 pub(super) type LineCounts = (Option<u64>, Option<u64>);
 
-fn numstat(root: &Path, merge_base: &str) -> Result<BTreeMap<String, LineCounts>, String> {
-    let text = git::git(root, &["diff", "--numstat", merge_base, "HEAD"])?;
+fn numstat(
+    root: &Path,
+    merge_base: &str,
+    head: &str,
+) -> Result<BTreeMap<String, LineCounts>, String> {
+    let text = git::git(root, &["diff", "--numstat", merge_base, head])?;
     let mut changed = BTreeMap::new();
     for line in text.lines() {
         let mut fields = line.splitn(3, '\t');
@@ -64,10 +70,23 @@ fn numstat(root: &Path, merge_base: &str) -> Result<BTreeMap<String, LineCounts>
 pub(super) fn table(
     root: &Path,
     base: &str,
+    head: &str,
+    seconds: f64,
     rows: super::levels::RowSet,
 ) -> Result<String, String> {
-    let (_, merge_base) = git::base(root, base, true)?;
-    let before = snapshot::compute(root, &merge_base)?;
-    let after = snapshot::compute(root, "HEAD")?;
-    table::render(&before, &after, &numstat(root, &merge_base)?, rows)
+    let snapshot = |sha: &str| -> Result<_, String> {
+        Ok(Snapshot {
+            statics: repository(root, sha)?,
+            measured: measured::read(root, sha),
+        })
+    };
+    let before = snapshot(base)?;
+    let mut after = snapshot(head)?;
+    after.measured.gate_seconds = Some(seconds);
+    Ok(table::render(
+        &before,
+        &after,
+        &numstat(root, base, head)?,
+        rows,
+    ))
 }

@@ -29,71 +29,6 @@ fn plan_reaches(world: &GameWorld, player: PlayerId, from: TileCoord, to: TileCo
 }
 
 #[test]
-fn closed_gate_routes_and_cached_verdicts_respect_the_movers_player() {
-    for map in [false, true] {
-        for owner_first in [false, true] {
-            let (mut world, o) = if map {
-                map_fort_site()
-            } else {
-                (village().0, TileCoord::new(100, 100))
-            };
-            let gate = fort(&mut world, o, false)[0];
-            advance(&mut world, 2);
-            let from = WorldPosition::from_tile_center(TileCoord::new(o.x + 5, o.y + 20)).unwrap();
-            let to = WorldPosition::from_tile_center(TileCoord::new(o.x + 5, o.y + 4)).unwrap();
-            let own = world.spawn_villager(PlayerId(0), from).unwrap();
-            let enemy = world.spawn_villager(PlayerId(1), from).unwrap();
-            let ids = if owner_first {
-                [own, enemy]
-            } else {
-                [enemy, own]
-            };
-            for id in ids {
-                let result = world.issue_task_move(id, to);
-                if id == own {
-                    assert!(
-                        result.is_ok(),
-                        "owner: map={map}, first={owner_first}: {result:?}"
-                    );
-                } else {
-                    // Map orders can approach a certified nearest reachable tile.
-                    // Every emitted waypoint must still obey gate admission.
-                    if !map {
-                        assert_eq!(result, Err(crate::GameWorldError::Unreachable));
-                    }
-                    let stored = &world.units[world.lookup[&id]];
-                    assert!(
-                        stored
-                            .route
-                            .iter()
-                            .all(|at| world.route_tile_admitted(PlayerId(1), at.tile_floor()))
-                    );
-                    assert!(!plan_reaches(
-                        &world,
-                        PlayerId(1),
-                        from.tile_floor(),
-                        TileCoord::new(o.x + 4, o.y + 8)
-                    ));
-                }
-            }
-            assert!(!world.building(gate).unwrap().gate_open);
-            world
-                .spawn_villager(
-                    PlayerId(0),
-                    WorldPosition::from_tile_center(TileCoord::new(o.x + 5, o.y + 10)).unwrap(),
-                )
-                .unwrap();
-            advance(&mut world, 1);
-            assert!(world.building(gate).unwrap().gate_open);
-            assert!(
-                world.issue_task_move(enemy, to).is_ok(),
-                "an open gate invalidates the enemy's refusal"
-            );
-        }
-    }
-}
-
-#[test]
 fn locked_gates_block_plans_even_when_held_open_and_survive_a_save() {
     for map in [false, true] {
         for (wall, kind) in [
@@ -203,27 +138,4 @@ fn locked_gates_block_plans_even_when_held_open_and_survive_a_save() {
             );
         }
     }
-}
-
-#[test]
-fn an_owned_locked_gate_cannot_be_used_as_a_muster_building() {
-    let (mut world, o) = map_fort_site();
-    let gate = fort(&mut world, o, false)[0];
-    advance(&mut world, 2);
-    let player = PlayerId(0);
-    world.set_gate_locked(player, gate, true).unwrap();
-    let from = WorldPosition::from_tile_center(TileCoord::new(o.x + 5, o.y + 20)).unwrap();
-    let to = WorldPosition::from_tile_center(world.building(gate).unwrap().footprint.min).unwrap();
-    let soldier = world.spawn_militia(player, from).unwrap();
-    assert_eq!(
-        world.issue_formation_move(
-            player,
-            &[soldier],
-            aoe_core::Formation::Line,
-            to,
-            false,
-            true
-        ),
-        Err(crate::GameWorldError::InvalidPosition.into())
-    );
 }

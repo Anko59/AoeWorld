@@ -168,7 +168,7 @@ fn missing_cliff_art_keeps_impassable_cells_visibly_rock_at_both_zooms() {
             apply_terrain_textures(&mut triangles, &art);
             apply_terrain_textures(&mut triangles, &art);
             for triangle in triangles {
-                assert!(!triangle.pickable);
+                assert!(!triangle.pickable());
                 assert_eq!(triangle.material, 4);
                 assert_eq!(triangle.tint, 12);
                 assert_eq!(triangle.texture_uv, Some(frame.atlas));
@@ -221,7 +221,7 @@ fn a_single_tile_de_road_keeps_its_full_width_at_detailed_zooms() {
         apply_terrain_textures(&mut faces, &art);
         let road_faces: Vec<_> = faces
             .iter()
-            .filter(|f| f.texture_tile[0] == 0 && !f.skirt)
+            .filter(|f| f.texture_tile[0] == 0 && !f.skirt())
             .collect();
         assert!(!road_faces.is_empty(), "zoom {zoom}");
         for face in road_faces {
@@ -239,4 +239,92 @@ fn terrain_budget_counts_the_padded_colour_plane_of_each_cell() {
     assert_eq!(colour_bytes([50., 50.]), 64 * 56 * 4);
     assert_eq!(colour_bytes([60., 60.]), 64 * 64 * 4);
     assert_eq!(colour_bytes([61., 61.]), 80 * 72 * 4);
+}
+
+#[wasm_bindgen_test]
+fn road_packets_leave_dry_grass_canopy_and_mixed_ground_intact() {
+    use crate::surface_mesh::mix::fixture;
+    for case in [0, 5, 6] {
+        let mut terrain = fixture::terrain(case);
+        let art = fixture::art();
+        let draw = |tiles: &[SceneTerrain]| {
+            let mut faces = projected_surface_triangles(tiles, fixture::camera(case));
+            for face in &mut faces {
+                face.texture_mode = directory::TILED;
+            }
+            apply_terrain_textures(&mut faces, &art);
+            faces
+        };
+        for tile in &mut terrain {
+            let a = tile.appearance.as_mut().unwrap();
+            a.palette = 3;
+            a.canopy_strength = 630;
+            a.floor_strength = 410;
+        }
+        let base = draw(&terrain);
+        for tile in &mut terrain {
+            if tile.position == [0.5, 0.5] {
+                tile.appearance.as_mut().unwrap().road = 33;
+            }
+        }
+        let marked = draw(&terrain);
+        assert_eq!(base.len(), marked.len());
+        let mut count = 0;
+        for (face, old) in marked.iter().zip(&base) {
+            assert_eq!(face.material, old.material);
+            assert_eq!(face.appearance, old.appearance);
+            assert_eq!(face.mix, old.mix);
+            assert_eq!(face.floor_strengths, old.floor_strengths);
+            assert_eq!(face.texture_materials, old.texture_materials);
+            if face.road() != 0 {
+                count += 1;
+                let packet = crate::web::surface_instance(face, [128.0; 2], 0.0);
+                assert_eq!(packet.pages[0], 1 << 30 | 33 << 19);
+            }
+        }
+        assert_eq!(count, 2);
+    }
+}
+
+#[wasm_bindgen_test]
+fn per_tile_road_links_survive_sparse_and_fully_paved_chunks() {
+    use aoe_core::TileRect;
+    let mut terrain = crate::surface_mesh::mix::fixture::terrain(0);
+    for tile in &mut terrain {
+        tile.position = tile.position.map(|p| p + 8.0);
+    }
+    let region = TileRect::from_xywh(0, 0, 16, 16);
+    for offset in 0..=16 {
+        for tile in &mut terrain {
+            let [x, y] = tile.position.map(|v| v as i32);
+            tile.appearance.as_mut().unwrap().road = if offset == 16 {
+                31
+            } else if (x - y).rem_euclid(16) == offset {
+                289
+            } else {
+                0
+            };
+        }
+        for size in [1, 2, 4, 8, 16] {
+            let faces = chunk_surface_triangles(&terrain, region, size, true);
+            assert!(faces.len() <= MAX_SURFACE_TRIANGLES);
+            let mut covered = [0; 256];
+            for face in faces.iter().filter(|f| f.road() != 0 && !f.skirt()) {
+                let [x, y] = face.texture_tile.map(|n| n as usize);
+                let idx = y * 16 + x;
+                assert_eq!(face.road(), terrain[idx].appearance.unwrap().road);
+                covered[idx] += 1;
+            }
+            for (count, tile) in covered.into_iter().zip(&terrain) {
+                assert_eq!(
+                    count,
+                    if tile.appearance.unwrap().road == 0 {
+                        0
+                    } else {
+                        2
+                    }
+                );
+            }
+        }
+    }
 }

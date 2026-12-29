@@ -5,7 +5,7 @@
 //! and leaves the loop to the caller: every call of
 //! `HeadlessMatch::tick` is one `GameplayService::tick`, whenever the caller
 //! wants it. Every slot is an AI seat played by the Rust AI in process, except
-//! slot 0 when the plan asks for a person (`human`). This driver schedules
+//! the person's when the plan asks for one (`human`). This driver schedules
 //! those seats explicitly so game-score histories can be compared.
 mod challenge;
 mod events;
@@ -73,6 +73,8 @@ pub struct HeadlessError(String);
 /// A running match with nobody connected.
 pub struct HeadlessMatch {
     seats: tokio::sync::Mutex<SteppedSeats>,
+    /// Kills and losses earned before the last reload, in seat order.
+    saved_combat: Vec<[u64; 2]>,
     gameplay: GameplayService,
     human: Option<tokio::sync::Mutex<human::Human>>,
     /// Everything that happens, written down for the league's authors (`events.rs`).
@@ -102,7 +104,7 @@ async fn open_source(
         map_package_directory: bake.then(|| directory.to_owned()),
         open_map_package: None,
         map_worker: None,
-        geodata_cache_directory: Config::DEFAULT_GEODATA_CACHE_DIRECTORY.into(),
+        geodata_cache_directory: Config::geodata_cache(),
     };
     if bake {
         super::history::settle(directory);
@@ -381,6 +383,7 @@ impl HeadlessMatch {
         };
         Self {
             seats,
+            saved_combat: Vec::new(),
             gameplay,
             human,
             events: Default::default(),

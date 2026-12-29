@@ -1,4 +1,4 @@
-use super::{backfill, game, guard, look, pages, store};
+use super::{game, guard, look, pages, store};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -46,16 +46,6 @@ fn a_line_that_is_not_an_object_fails_the_read_with_its_place() {
     fs::write(store::path(dir.path(), source), "{\"number\":1}\n[1]\n").unwrap();
     let error = store::read(dir.path(), source).unwrap_err();
     assert!(error.contains("pulls.jsonl:2"), "{error}");
-}
-
-#[test]
-fn backfill_rows_get_a_key_from_their_fields_and_lose_the_derived_list() {
-    let text = r#"{"rows":[{"day":"2026-12-03","job":"browser","median_minutes":8.4,"list":1}],"meta":[]}"#;
-    let rows = backfill::rows(text, Some(&["day", "job"])).unwrap();
-    assert_eq!(rows[0]["id"], json!("2026-12-03|browser"));
-    assert!(!rows[0].contains_key("list"));
-    assert!(backfill::rows(r#"{"rows":[{"day":"x"}]}"#, Some(&["day", "job"])).is_err());
-    assert!(backfill::rows("{}", None).is_err());
 }
 
 #[test]
@@ -211,6 +201,8 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         vec![{
             let mut r = stage("2026-12-03T01:00:00Z", "a", "m1", 4000.0);
             r.insert("id".into(), json!("a|late"));
+            r.insert("economy.delivered.food".into(), json!(30));
+            r.insert("economy.delivered.wood".into(), json!(10));
             r
         }],
     )
@@ -226,10 +218,21 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         tracked,
         stretches: game::stretches(&stage_rows, &order, &Default::default()),
         stage_rows,
-        ci_runs: vec![],
+        ci_runs: vec![
+            row(json!({"event":"push","result":"success","when":"2026-12-03T01:00:00Z"})),
+            row(json!({"event":"push","result":"failure","when":"2026-12-03T02:00:00Z"})),
+            row(json!({"event":"pull_request","result":"cancelled","when":"2026-12-03T03:00:00Z"})),
+        ],
         ci_jobs: vec![],
         client: vec![],
-        daily: vec![],
+        daily: vec![
+            row(
+                json!({"day":"2026-12-03","part":"all parts","millions_per_tick":200,"share_pct":100,"stage":"late"}),
+            ),
+            row(
+                json!({"day":"2026-12-03","part":"AI & movement","millions_per_tick":150,"share_pct":75,"stage":"late"}),
+            ),
+        ],
         pulls: vec![],
         notes: vec![],
         stills: Default::default(),
@@ -255,6 +258,24 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         assert!(html.contains("<nav class=\"site\""), "{page}");
     }
     let index = fs::read_to_string(out.join("index.html")).unwrap();
+    let read = |file: &str| fs::read_to_string(out.join(file)).unwrap();
+    let late = read("stage-late.html");
+    assert!(late.contains("Food <b>30</b>") && late.contains("width:75.000%"));
+    assert!(
+        late.contains("6 hours") && !read("stage-early.html").contains("Delivered during the test")
+    );
+    let ci = read("ci.html");
+    assert!(ci.contains("2 pushes") && ci.contains("Failed <b>1</b>"));
+    let cost = read("cost.html");
+    let bars = cost
+        .split_once(r#"<ul class="bars">"#)
+        .unwrap()
+        .1
+        .split("</ul>")
+        .next()
+        .unwrap();
+    assert!(bars.contains("AI &amp; movement") && bars.contains("width:75.00%"));
+    assert!(!bars.contains("all parts") && cost.contains("All parts · millions per tick"));
     assert!(index.contains("<b>4,000</b> units at its end"), "{index}");
     assert!(index.contains("pannonia, 179k units"), "{index}");
     // A line of instructions breaks where the way of counting changes, any other goes on.
@@ -332,12 +353,8 @@ fn a_visit_ends_with_another_map_another_size_or_another_way_of_counting() {
 fn a_tagged_merge_with_an_unknown_session_counts_under_its_model_and_the_unknown_share_shows() {
     use super::pages::delivery::{contributor, unknown_models};
     let old = row(json!({"author": "Anko59"}));
-    let tagged = row(
-        json!({"author": "Anko59", "lane": "standard", "runtime": "unknown", "model": "claude-opus-5-6"}),
-    );
-    let blind = row(
-        json!({"author": "Anko59", "lane": "standard", "runtime": "claude", "model": "unknown"}),
-    );
+    let tagged = row(json!({"author": "Anko59", "runtime": "unknown", "model": "claude-opus-5-6"}));
+    let blind = row(json!({"author": "Anko59", "runtime": "claude", "model": "unknown"}));
     assert_eq!(contributor(&old), "Anko59 (no trailer)");
     assert_eq!(contributor(&tagged), "unknown · claude-opus-5-6");
     assert_eq!(contributor(&blind), "claude · unknown");

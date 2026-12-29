@@ -1,0 +1,323 @@
+import { expect } from "@playwright/test";
+import { test } from "../../server.js";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/memory-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html><body>" }),
+  );
+  await page.goto("/memory-test");
+});
+
+test("charted resources follow the fog, cuts and returns exactly", async ({
+  page,
+}) => {
+  // Two stands of trees, a mine beside the second one, and fish.
+  const word = (kind: number, count: number, x: number) =>
+    (kind | (count << 3) | (x << 10)) >>> 0;
+  const chart = new Uint32Array(
+    [
+      [word(1, 5, 4), 4],
+      [word(1, 7, 84), 4],
+      [word(2, 1, 81), 2],
+      [word(4, 1, 90), 60],
+    ].flat(),
+  );
+  await page.route("**/maps/small/resources", (route) =>
+    route.fulfill({
+      contentType: "application/octet-stream",
+      body: Buffer.from(chart.buffer),
+    }),
+  );
+  const seen = await page.evaluate(async () => {
+    const module = "/navigation/landscape/resources.js";
+    const { initResources } = await import(module);
+    let east = 0.5;
+    const fog = {
+      disabled: false,
+      revision: 1,
+      explored: (x: number) => x < east,
+    };
+    const resources = initResources(fog);
+    resources.world(100, 100);
+    resources.map("small");
+    let now = 0;
+    const counts = async () => {
+      for (let n = 0; n < 5; n++) {
+        resources.refresh((now += 2000));
+        await new Promise(requestAnimationFrame);
+      }
+      return (
+        resources.items(20) as { side: number; count: number; x: number }[]
+      )
+        .map((cell) => [cell.side, cell.count, cell.x].join())
+        .sort();
+    };
+    resources.refresh(0);
+    while (resources.size !== 14) await new Promise(requestAnimationFrame);
+    const views = [await counts()];
+    const hidden = resources.hiddenBytes;
+    // A tree of each stand falls, one of them still unexplored.
+    const trees = [2 << 1, 86 << 1].flatMap((id) => [id, 0]);
+    resources.remove(trees, false, false);
+    views.push(await counts());
+    east = 1;
+    fog.revision++;
+    views.push(await counts());
+    // A new whole list without them: both stand again.
+    resources.remove([], true, true);
+    views.push(await counts());
+    fog.disabled = true;
+    fog.revision++;
+    views.push(await counts());
+    const visible = resources.hiddenBytes;
+    fog.disabled = false;
+    east = 0.5;
+    fog.revision++;
+    views.push(await counts());
+    return { views, hidden, visible, again: resources.hiddenBytes };
+  });
+  const all = ["1,5,4.5", "1,7,84.5", "2,1,81.5", "4,1,90.5"];
+  expect(seen.hidden).toBeGreaterThan(0);
+  expect(seen.visible).toBe(0);
+  expect(seen.again).toEqual(seen.hidden);
+  expect(seen.views).toEqual([
+    ["1,5,4.5"],
+    ["1,4,4.5"],
+    ["1,4,4.5", "1,6,84.5", "2,1,81.5", "4,1,90.5"],
+    all,
+    all,
+    ["1,5,4.5"],
+  ]);
+});
+
+test("the town view keeps walls and counts, and releases individual plots", async ({
+  page,
+}) => {
+  const views = await page.evaluate(async () => {
+    const module = "/navigation/landscape/settlements.js";
+    const { initSettlements } = await import(module);
+    const places = initSettlements(() => null);
+    const row = (id: number, x: number, kind: number) => [
+      id,
+      x,
+      20,
+      x + 1,
+      21,
+      kind,
+      0xff0000,
+      0,
+      -1,
+      2,
+    ];
+    places.update([...row(1, 10, 1), ...row(2, 20, 5), ...row(3, 30, 7)]);
+    const context = document.createElement("canvas").getContext("2d");
+    const space = { owner: () => undefined, take: () => undefined };
+    const rect = Path2D.prototype.rect;
+    const made: number[] = [];
+    Path2D.prototype.rect = function (x, y, w, h) {
+      made.push(x);
+      rect.call(this, x, y, w, h);
+    };
+    const draw = (town: boolean, offset = 0) => {
+      const { fields, borders, icons } = places.draw(
+        context,
+        ([x, y]: [number, number]) => [x + 100 + offset, y + 100],
+        true,
+        300,
+        150,
+        1,
+        () => undefined,
+        0.06,
+        space,
+        town,
+      );
+      return [fields, borders, icons, ...made.splice(0).sort()];
+    };
+    const read = [
+      draw(true),
+      draw(false),
+      draw(false),
+      draw(true),
+      draw(false),
+      draw(false, 600),
+      draw(false),
+    ];
+    places.show(false);
+    draw(false);
+    places.release();
+    const last = draw(false);
+    places.update(
+      Array.from({ length: 100 }, (_, i) => row(i, 10 + i * 512, 1)).flat(),
+    );
+    let peak = 0;
+    for (let i = 0; i < 100; i++) {
+      draw(false, -i * 512);
+      peak = Math.max(peak, places.retained());
+    }
+    draw(true);
+    return [...read, last, [peak, places.retained()]];
+  });
+  expect(views).toEqual([
+    [1, 1, 0, 30],
+    [1, 1, 1, 10, 20],
+    [1, 1, 1],
+    [1, 1, 0],
+    [1, 1, 1, 10, 20],
+    [0, 0, 0],
+    [1, 1, 1, 10, 20, 30],
+    [1, 1, 1, 10, 20, 30],
+    [1, 0],
+  ]);
+});
+
+test("returning to a small settlement list releases the large backing store", async ({
+  page,
+}) => {
+  const read = await page.evaluate(async () => {
+    const module = "/navigation/landscape/settlements.js";
+    const { initSettlements } = await import(module);
+    const places = initSettlements(() => null);
+    const rows = new Float64Array(1024 * 10);
+    for (let id = 0; id < 1024; id++) {
+      rows.set([id, id, 0, id + 1, 1, 1, 0xff0000, 0, -1, 2], id * 10);
+    }
+    places.update(rows);
+    const original = places.rows().buffer;
+    rows[1] = -1;
+    places.update(rows);
+    const reused = original === places.rows().buffer;
+    rows.fill(0);
+    places.patch(
+      [],
+      Array.from({ length: 1023 }, (_, i) => i),
+    );
+    const kept = places.rows();
+    const bytes = kept.buffer.byteLength;
+    const id = kept[0];
+    places.patch([], [1023]);
+    return { bytes, id, reused, empty: places.rows().buffer.byteLength };
+  });
+  expect(read.reused).toBe(true);
+  expect(read.id).toBe(1023);
+  expect(read.bytes).toBeLessThan(1024);
+  expect(read.empty).toBe(0);
+});
+
+test("downloads left behind on a fast pan do not accumulate without a paint", async ({
+  page,
+}) => {
+  const kept = await page.evaluate(async () => {
+    const land = "/navigation/landscape/ground/index.js";
+    const { initGround } = await import(land);
+    const paint = "/navigation/landscape/ground/paint.js";
+    const { bytesOf } = await import(paint);
+    const ground = initGround();
+    ground.reset("pan");
+    ground.raster({ samples: 4, cells: new Uint8Array(16).fill(0x80) });
+    let requests = 0;
+    window.fetch = async (url) => {
+      requests++;
+      const level = Number(String(url).split("/").at(-3));
+      const data = new ArrayBuffer(bytesOf(level));
+      return { ok: true, arrayBuffer: async () => data } as Response;
+    };
+    // Finish every download after its frame. Jump far enough that even
+    // the coarse squares never get a second frame in which to paint.
+    const move = async (n: number) => {
+      const x = 512 + (n % 16) * 1024;
+      const y = 512 + Math.floor(n / 16) * 1024;
+      ground.prepare([16384, 16384, x, y, 320, 180, 0.12], n);
+      await Promise.resolve();
+      await Promise.resolve();
+      return ground.memory();
+    };
+    const first = await move(0);
+    for (let n = 1; n < 128; n++) await move(n);
+    const last = await move(128);
+    await move(128);
+    const painted = ground.changes().length;
+    ground.release();
+    return { first, last, requests, painted, closed: ground.memory() };
+  });
+  expect(kept.first.bytes).toBeGreaterThan(0);
+  expect(kept.requests).toBeGreaterThan(128);
+  expect(kept.last).toEqual(kept.first);
+  expect(kept.painted).toBeGreaterThan(0);
+  expect(kept.closed).toEqual({ bytes: 0, squares: 0, loading: 0 });
+});
+
+test("a tree overlay gives back blocks after the last tree leaves", async ({
+  page,
+}) => {
+  const kept = await page.evaluate(async () => {
+    const path = "/navigation/landscape/ground/tiles.js";
+    const { createTiles } = await import(path);
+    const tiles = createTiles();
+    tiles.change([1, 1, 2, 1], []);
+    tiles.change([], [1, 1]);
+    for (let i = 1; i <= 1000; i++) {
+      const pair = [(i % 40) * 128, Math.ceil(i / 40) * 128];
+      tiles.change(pair, []);
+      tiles.change([], pair);
+    }
+    const one = tiles.bytes;
+    const boxes = tiles.change([], [2, 1]);
+    return { one, boxes: boxes.length, empty: tiles.bytes };
+  });
+  expect(kept).toEqual({ one: 2048, boxes: 1, empty: 0 });
+});
+
+test("far roads join across blocks and a new bend removes the shortcut", async ({
+  page,
+}) => {
+  const painted = await page.evaluate(async () => {
+    const module = "/navigation/roads.js";
+    const { createRoads } = await import(module);
+    const roads = createRoads();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 80;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Road test needs a 2D context");
+    // Centre a block corner on pixel 40,40 at twenty pixels per tile.
+    const matrix = new DOMMatrix([20, 0, 0, 20, -5080, -5080]);
+    const probe = (tiles: [number, number][]) => {
+      roads.set([tiles.flatMap(([x, y]) => [x, y, x + 1, y + 1]), []]);
+      context.clearRect(0, 0, 80, 80);
+      roads.draw(context, matrix);
+      const ink = (x: number, y: number) =>
+        (context.getImageData(x, y, 1, 1).data[3] ?? 0) > 128;
+      return [ink(30, 30), ink(42, 38), ink(29, 39), ink(50, 30)];
+    };
+    const pair: [number, number][] = [
+      [255, 255],
+      [256, 256],
+    ];
+    const result = [
+      probe(pair),
+      probe(pair),
+      probe([...pair, [256, 255]]),
+      probe(pair),
+      probe(pair.slice(0, 1)),
+    ];
+    // Check the last internal block boundary on a 262144-square map.
+    const edge = 262144 - 256;
+    matrix.e = matrix.f = 40 - 20 * edge;
+    result.push(
+      probe([
+        [edge - 1, edge - 1],
+        [edge, edge],
+      ]),
+    );
+    roads.release();
+    return result;
+  });
+  const joined = [true, true, false, false];
+  expect(painted).toEqual([
+    joined,
+    joined,
+    [true, false, false, true],
+    joined,
+    [true, false, false, false],
+    joined,
+  ]);
+});

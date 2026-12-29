@@ -59,6 +59,27 @@ fn part_view(
     serde_json::to_vec(&atlas.view()).map_err(|error| error.to_string())
 }
 
+/// The same local projection for the map endpoint and headless reports.
+pub(crate) fn named_view(
+    directory: &FsPath,
+    package: &MapPackage,
+    geodata: &FsPath,
+    part: Option<(TileRect, MapChunkGenerator)>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, String> {
+    let (bytes, origin) = match part {
+        Some((rect, local)) => {
+            let bytes = part_view(directory, package, rect, &local, cancelled)?;
+            (bytes, rect.min)
+        }
+        None => (
+            map_store::provinces::view(directory, package).map_err(|error| error.to_string())?,
+            TileCoord::new(0, 0),
+        ),
+    };
+    Ok(with_region_names(bytes, package, geodata, origin))
+}
+
 pub(super) async fn provinces(
     Path(hash): Path<String>,
     State(state): State<AppState>,
@@ -87,18 +108,7 @@ pub(super) async fn provinces(
     let bytes = game
         .prepare_terrain(false, move || {
             let cancelled = || cancelled.load(Ordering::Acquire);
-            let (bytes, origin) = match part {
-                Some((rect, local)) => {
-                    let bytes = part_view(&directory, &package, rect, &local, &cancelled)?;
-                    (bytes, rect.min)
-                }
-                None => (
-                    map_store::provinces::view(&directory, &package)
-                        .map_err(|error| error.to_string())?,
-                    TileCoord::new(0, 0),
-                ),
-            };
-            Ok::<_, String>(with_region_names(bytes, &package, &geodata, origin))
+            named_view(&directory, &package, &geodata, part, &cancelled)
         })
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?

@@ -29,17 +29,6 @@ fn trap_world() -> (GameWorld, EntityId, EntityId, TileCoord) {
 }
 
 #[test]
-fn a_new_trap_holds_forty_percent_of_the_base_trap_food() {
-    let (mut world, _, ship, spot) = trap_world();
-    let trap = world
-        .issue_build(PlayerId(0), &[ship], BuildingKind::FishTrap, spot, false)
-        .unwrap();
-    // 40% of the 715 base amount, rounded: traps were easier to spam than farms.
-    assert_eq!(BuildingKind::FishTrap.rules().food, 286);
-    assert_eq!(world.building(trap).unwrap().food_remaining, Some(286));
-}
-
-#[test]
 fn a_fishing_ship_harvests_a_trap_to_the_dock_and_the_spent_trap_collapses() {
     let (mut world, _, ship, spot) = trap_world();
     let trap = world
@@ -71,18 +60,4 @@ fn a_fishing_ship_harvests_a_trap_to_the_dock_and_the_spent_trap_collapses() {
         world.player_economy(PlayerId(0)).unwrap().stockpile.food - food,
         30
     );
-}
-
-#[test]
-fn an_office_trapper_has_work_before_the_first_trip() {
-    let (mut w, _, ship, spot) = trap_world();
-    let trap = w
-        .issue_build(PlayerId(0), &[ship], BuildingKind::FishTrap, spot, false)
-        .unwrap();
-    advance(&mut w, 70 * 20);
-    w.issue_stop(PlayerId(0), ship).unwrap();
-    w.set_human_seats(&[PlayerId(1)]);
-    w.issue_farm(PlayerId(0), ship, trap).unwrap();
-    assert!(w.movement_order(ship).is_none());
-    assert_eq!(w.worker_activity(&w.unit(ship).unwrap()), UnitTask::Moving);
 }

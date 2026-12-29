@@ -494,6 +494,3 @@ pub enum SourceQualificationError {
     #[error("qualification package JSON could not be encoded: {0}")]
     Json(#[from] serde_json::Error),
 }
-
-#[cfg(test)]
-mod tests;

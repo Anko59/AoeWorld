@@ -37,3 +37,13 @@ pub(crate) fn run(options: Options) -> Result<()> {
     );
     Ok(())
 }
+
+/// Materialise a current copy only for a verified league input that needs
+/// conversion. Leave the signed-off source and its manifest untouched.
+pub(crate) fn league_copy(source: PathBuf, bytes: &[u8], destination: PathBuf) -> Result<PathBuf> {
+    if import::is_source(bytes) {
+        import::upgrade(&source, &destination)
+    } else {
+        Ok(source)
+    }
+}

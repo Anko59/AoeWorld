@@ -53,7 +53,7 @@ impl Policy {
                     && number.parse::<u64>().is_ok_and(|n| n > 0)
             });
             if !valid_name
-                || !matches!(entry.gate.as_str(), "test-wasm" | "test-e2e")
+                || entry.gate != "test-wasm"
                 || !valid_issue
                 || entry.reason.trim().is_empty()
                 || entry.reason.len() > 1000
@@ -71,10 +71,6 @@ impl Policy {
             }
         }
         Ok(Self(entries))
-    }
-
-    pub(crate) fn has_gate(&self, gate: &str) -> bool {
-        self.0.iter().any(|entry| entry.gate == gate)
     }
 
     pub(crate) fn find(&self, gate: &str, test: &str) -> Option<&Entry> {

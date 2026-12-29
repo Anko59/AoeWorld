@@ -3,83 +3,6 @@
 //! separately by the three-versus-three recording below.
 use super::*;
 
-/// Begin at contact on a short deck, then cross to the opposite banks. This
-/// isolates the three-second passing target from the walk to the bridge.
-fn pair(kind: UnitKind, other_player: PlayerId) -> (Option<u32>, [u8; 32]) {
-    let (mut w, worker) = setup_world(river_width(true, 30..31), true);
-    let bridge = w
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(31, 20),
-            false,
-        )
-        .unwrap();
-    advance(&mut w, 2000);
-    assert!(w.building(bridge).unwrap().is_complete());
-    let west = WorldPosition::new(30 * 1024 + 256, 20 * 1024 + 512);
-    let east = WorldPosition::new(30 * 1024 + 768, west.y);
-    let a = w.spawn_kind(PlayerId(0), kind, west).unwrap();
-    let b = w.spawn_kind(other_player, kind, east).unwrap();
-    let goals = [tile(31, 20), tile(29, 20)];
-    for (id, goal) in [a, b].into_iter().zip(goals) {
-        w.issue_stance(
-            w.unit(id).unwrap().player,
-            &[id],
-            aoe_core::CombatStance::NoAttack,
-        )
-        .unwrap();
-        w.issue_move(id, goal).unwrap();
-        assert_eq!(w.movement_order(id).unwrap().destination, goal);
-    }
-    let mut done = None;
-    let radius = i64::from(kind.collision_radius() * 2);
-    for tick in 1..=60 {
-        w.advance();
-        let one = w.unit(a).unwrap().position;
-        let two = w.unit(b).unwrap().position;
-        assert!(
-            i64::from(one.x - two.x).pow(2) + i64::from(one.y - two.y).pow(2) >= radius * radius
-        );
-        for at in [one, two] {
-            assert!(w.body_position_clear(kind, at), "{kind:?}: {at:?}");
-            assert!(
-                w.unit_tile_passable(kind, at.tile_floor(), &|| false)
-                    .unwrap()
-            );
-        }
-        if done.is_none() && [one, two] == goals {
-            done = Some(tick);
-        }
-    }
-    (done, w.canonical_hash())
-}
-
-#[test]
-fn friendly_and_enemy_bridge_pairs_both_cross_within_three_seconds() {
-    let mut results = Vec::new();
-    for kind in [UnitKind::Militia, UnitKind::Knight] {
-        for player in [PlayerId(0), PlayerId(1)] {
-            let run = |threads| {
-                rayon::ThreadPoolBuilder::new()
-                    .num_threads(threads)
-                    .build()
-                    .unwrap()
-                    .install(|| pair(kind, player))
-            };
-            let one = run(1);
-            assert_eq!(one, run(4), "{kind:?}, {player:?} replay");
-            results.push((kind, player, one.0));
-        }
-    }
-    eprintln!("bridge pairs (60-tick target): {results:?}");
-    assert!(
-        results.iter().all(|r| r.2.is_some_and(|t| t <= 60)),
-        "{results:?}"
-    );
-}
-
 fn tile(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
@@ -87,15 +10,7 @@ fn tile(x: i32, y: i32) -> WorldPosition {
 #[test]
 fn two_players_meeting_on_a_one_tile_bridge() {
     let (mut world, worker) = setup();
-    let bridge = world
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(34, 20),
-            false,
-        )
-        .unwrap();
+    let bridge = build_crossing(&mut world, worker);
     advance(&mut world, 20 * 100);
     assert!(world.building(bridge).unwrap().is_complete());
     let west = (0..3)

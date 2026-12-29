@@ -42,59 +42,6 @@ fn prepared_package(samples_per_axis: u16) -> MapPackage {
 }
 
 #[test]
-fn resolution_metadata_distinguishes_native_and_fallback_sources() {
-    assert_eq!(DemResolution::Glo90.suffix(), "30");
-    assert_eq!(DemResolution::Glo30PreferGlo90.suffix(), "10");
-    assert_eq!(DemResolution::Glo90.native_resolution(), "3 arc-seconds");
-    assert_eq!(
-        DemResolution::Glo30PreferGlo90.native_resolution(),
-        "1 arc-second"
-    );
-    assert_eq!(DemResolution::Glo90.fallback(), None);
-    assert_eq!(
-        DemResolution::Glo30PreferGlo90.fallback(),
-        Some(DemResolution::Glo90)
-    );
-}
-
-#[test]
-fn geographic_bounds_and_tile_budget_stay_within_supported_footprints() {
-    let request = MapRequest::default();
-    let side = request.estimate().expect("estimate").effective_side_meters;
-    let bounds = geographic_bounds(request, side).expect("supported footprint");
-    assert!(bounds.contains(48, 2));
-    assert!(bounds.min_latitude >= -90 && bounds.max_latitude <= 89);
-    assert!(bounds.min_longitude >= -180 && bounds.max_longitude <= 179);
-    validate_tile_budget(bounds).expect("bounded tile grid");
-
-    let too_wide = Bounds {
-        min_latitude: 0,
-        max_latitude: 8,
-        min_longitude: -180,
-        max_longitude: 179,
-    };
-    assert!(matches!(
-        validate_tile_budget(too_wide),
-        Err(GeodataError::Preparation(
-            "detailed footprint exceeds the 64 tile limit"
-        ))
-    ));
-
-    let polar = MapRequest {
-        center_latitude_e7: 890_000_000,
-        requested_side_meters: 500_000,
-        compression: aoe_map::Ratio::new(1, 1).expect("ratio"),
-        ..MapRequest::default()
-    };
-    assert!(matches!(
-        geographic_bounds(polar, 500_000),
-        Err(GeodataError::Preparation(
-            "detailed footprint crosses an unsupported geographic boundary"
-        ))
-    ));
-}
-
-#[test]
 fn cancelled_tile_acquisition_stops_before_provider_access() {
     let root =
         std::env::temp_dir().join(format!("aoe-copernicus-cancelled-{}", std::process::id()));

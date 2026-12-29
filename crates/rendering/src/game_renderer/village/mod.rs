@@ -264,16 +264,19 @@ pub(super) fn building_select(
     } else {
         f64::INFINITY
     };
+    let wooden = unit.facing & SceneUnit::WOODEN_DECK != 0 && bounds::bridge_deck(unit);
     let state = if destroyed {
         Some(if elapsed < f64::from(building.destruction_millis()) {
             0
         } else {
             1
         })
-    } else if matches!(
-        unit.kind,
-        SceneUnitKind::OpenPalisadeGate | SceneUnitKind::OpenStoneGate
-    ) {
+    } else if wooden
+        || matches!(
+            unit.kind,
+            SceneUnitKind::OpenPalisadeGate | SceneUnitKind::OpenStoneGate
+        )
+    {
         Some(5)
     } else {
         None
@@ -295,7 +298,7 @@ pub(super) fn building_select(
         building
             .states
             .iter()
-            .find(|(r, _)| *r == role)
+            .find(|(r, parts)| *r == role && (!wooden || role != 5 || !parts.is_empty()))
             .map_or(&building.parts, |(_, p)| p)
     } else if unit.kind.is_foundation() {
         &building.construction

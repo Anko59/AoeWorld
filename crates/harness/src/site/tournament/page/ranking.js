@@ -1,16 +1,14 @@
 // The ranking: who leads and how sure that is, ratings over time, every AI,
 // and strength against decision cost.
-import { costChart, strip, timeChart } from './charts.js';
-import { FITNESS, OLD_AI, anyone, empty, h, isGameAi, known, load, margin, micros, number, plural, seconds, section, share, sure, table, when } from './dom.js';
-import { finalView, runningFinal } from './final.js';
+import { costChart } from './charts.js';
+import { OLD_AI, anyone, empty, h, isGameAi, known, load, margin, micros, number, plural, section, share, sure, table } from './dom.js';
+import { historyChart } from './history.js';
 import { videoCards } from './games.js';
-import { aiLink, colour, legend } from './shields.js';
+import { aiLink } from './shields.js';
 
 const NAMED = 5;
-/** The moment from which every rating is on the new scale, for the charts over time. */
-export const regraded = (data) => data.status.regraded && { at: seconds(data.status.regraded), text: 'graded anew' };
 const SORTS = {
-  strength: ['Strongest first', (a, b) => (known(b.rating) ? sure(b) : -Infinity) - (known(a.rating) ? sure(a) : -Infinity)],
+  strength: ['Highest score first', (a, b) => (known(b.rating) ? sure(b) : -Infinity) - (known(a.rating) ? sure(a) : -Infinity)],
   cost: ['Cheapest decisions first', (a, b) => (a.cost_us ?? Infinity) - (b.cost_us ?? Infinity)],
   load: ['Lightest on the server first', (a, b) => (a.server_load ?? Infinity) - (b.server_load ?? Infinity)],
   newest: ['Newest first', (a, b) => b.created.localeCompare(a.created)],
@@ -19,18 +17,18 @@ const GONE = new Set(['dropped', 'failed', 'duplicate']);
 
 const inFinal = (ai, data) => data.finals.some((final) => final.all_starts.some((row) => row.id === ai.id));
 /** Out of the ranking: an AI of a final stays, also when the league keeps another one that plays alike. */
-export const gone = (ai, data) => ai.state === 'replaced' || (GONE.has(ai.state) && !inFinal(ai, data));
+export const gone = (ai, data) => ai.state === 'paused' || ai.state === 'replaced' || (GONE.has(ai.state) && !inFinal(ai, data));
 
 /** The rated AIs in the order of their places. */
 export const ranked = (data) => data.ais.filter((ai) => known(ai.rating) && !gone(ai, data)).sort(SORTS.strength[1]);
 
 let sort = 'strength';
 let everyone = false;
-/** On a phone the table shows its first rows until the reader asks for all (style.css). */
-const FIRST_ROWS = 12;
+const FIRST_ROWS = 8;
 let whole = false;
 
 const STATE_NAMES = {
+  paused: 'paused on this engine',
   building: 'waiting for its tests',
   failed: 'did not work',
   duplicate: 'copy of another AI',
@@ -50,20 +48,19 @@ function headline(data, rated) {
   if (!first) return empty('No AI has a rating yet. The ranking appears after the first ranked game.');
   const close = rated.filter((ai) => ai !== first && ai.rating + margin(ai) >= first.rating - margin(first));
   const alive = data.ais.filter((ai) => ai.state === 'active' || ai.state === 'champion').length;
-  const second = rated.slice(1).sort((a, b) => b.rating - a.rating)[0];
+  const second = rated[1];
   let certain = 'It is alone in the ranking.';
-  if (close.length) certain = `Too early to be sure: ${plural(close.length, 'other AI')} could still be the strongest.`;
-  else if (second) certain = `It is clearly ahead of ${second.name}, by ${number(first.rating - second.rating)} points.`;
+  if (close.length) certain = `${plural(close.length, 'other AI')} could still be the strongest.`;
+  else if (second) certain = `It is clearly ahead of ${second.name}, by ${number(sure(first) - sure(second))} points.`;
   return h(
     'div',
     { class: 'headline' },
     h(
       'div',
       { class: 'leader-card' },
-      h('span', { class: 'label' }, 'Strongest now, by the live rating'),
+      h('span', { class: 'label' }, 'Live leader'),
       h('strong', {}, aiLink(first)),
-      h('p', {}, `${number(first.rating)} ± ${number(margin(first))}. ${certain}`),
-      first.idea && h('p', { class: 'quiet clamp' }, first.idea),
+      h('p', {}, h('b', {}, `Score ${number(sure(first))}`), ' · ', certain),
     ),
     h(
       'dl',
@@ -79,36 +76,19 @@ function headline(data, rated) {
 }
 
 function overTime(data, rated) {
-  const top = new Set(rated.slice(0, NAMED).map((ai) => ai.id));
-  const lines = data.ais
-    .filter((ai) => ai.curve.length > 1)
-    .map((ai) => ({
-      name: ai.name,
-      family: ai.family,
-      colour: colour(ai.family),
-      points: ai.curve,
-      quiet: !top.has(ai.id),
-      label: top.has(ai.id) ? ai.name : null,
-    }));
-  if (!lines.length) return null;
-  const families = [...new Set(rated.slice(0, NAMED).map((ai) => ai.family))];
-  return section(
-    'Ratings over time',
-    `The ${plural(Math.min(NAMED, rated.length), 'strongest AI')} in the colour of ${rated.length === 1 ? 'its' : 'their'} family, all others in grey.${data.status.regraded ? ' Ratings from before “graded anew” do not compare with those after it.' : ''}`,
-    legend(families),
-    timeChart('Rating of every AI over time', lines, { mark: regraded(data) }),
-  );
+  const leaders = new Set(rated);
+  const rows = [...rated, ...data.ais.filter((ai) => !leaders.has(ai))];
+  const charts = historyChart(data, 'Rating of every AI over time', rows, NAMED, { perPeriod: 3 });
+  const changes = data.status.patches ?? [];
+  const notes = changes.length && h('details', {}, h('summary', {}, 'Engine changes · UTC'),
+    h('ul', { class: 'limits' }, changes.map((text) => h('li', {}, text))));
+  return (charts || notes) && section('Ratings over time', null, notes || null, charts);
 }
 
 function ranking(data, rated) {
-  const reference = data.ais.find((ai) => isGameAi(ai) && known(ai.rating));
   const shown = data.ais.filter((ai) => everyone || !gone(ai, data));
   const hidden = data.ais.filter((ai) => gone(ai, data)).length;
   const places = new Map(rated.map((ai, i) => [ai.id, i + 1]));
-  const range = strip(
-    shown.filter((ai) => known(ai.rating)),
-    reference,
-  );
   const rows = [...shown].sort(SORTS[sort][1]);
   const columns = [
     { title: '#', as: 'place', cell: (ai) => places.get(ai.id) ?? '–' },
@@ -117,16 +97,17 @@ function ranking(data, rated) {
       as: 'who',
       cell: (ai) => [
         aiLink(ai),
+        h('small', {}, `Written on ${ai.written_on || 'unknown'}`),
         h('small', {}, byline(ai), stateName(ai) && h('em', {}, ` ${stateName(ai)}`)),
       ],
     },
     {
-      title: 'Rating',
+      title: 'Score',
       n: true,
       as: 'rating',
-      cell: (ai) => (known(ai.rating) ? [h('b', {}, number(ai.rating)), h('small', {}, ` ± ${number(margin(ai))}`)] : 'none yet'),
+      note: 'The lower end of the rating range',
+      cell: (ai) => known(ai.rating) ? h('b', { title: `Rating ${number(ai.rating)} ± ${number(margin(ai))}` }, number(sure(ai))) : 'none yet',
     },
-    { title: 'Likely range', as: 'range', cell: (ai) => (known(ai.rating) ? range(ai, colour(ai.family)) : null) },
     { title: 'Games', n: true, as: 'fact', cell: (ai) => number(ai.games) },
     data.ais.some((ai) => ai.wins > 0) && { title: 'Won', n: true, as: 'fact', cell: (ai) => share(ai.wins, ai.games) },
     anyone(data.ais, 'cost_us') && { title: 'Per decision', n: true, as: 'fact', note: 'Processor time of one decision', cell: (ai) => micros(ai.cost_us) },
@@ -168,51 +149,18 @@ function ranking(data, rated) {
       ),
   );
   return section(
-    'Every AI, by the live rating',
-    `The first is the one whose rating is high for sure: the order follows the lower end of the bar. The bar is where the true rating lies nineteen times in twenty; more games make it shorter.${reference ? ` The upright line is ${OLD_AI}.` : ''}`,
+    'Live ranking',
+    'Score = rating minus uncertainty',
     controls,
-    table(columns, rows, whole || rows.length <= FIRST_ROWS ? 'ranking' : 'ranking first'),
-    !whole &&
-      rows.length > FIRST_ROWS &&
-      h(
-        'button',
-        {
-          class: 'all',
-          onclick: () => {
-            whole = true;
-            data.redraw();
-          },
-        },
-        `Show all ${number(rows.length)}`,
-      ),
-  );
-}
-
-const either = new Intl.ListFormat('en-GB', { type: 'disjunction' });
-
-/** How large and how long the ranked games are, from the kinds the league plays now. */
-function sizes({ settings }) {
-  const large = settings.filter((one) => known(one.minutes));
-  if (!large.length) return '';
-  const all = (key) => either.format([...new Set(large.map((one) => one[key]))].sort((a, b) => a - b).map(number));
-  return ` They have ${all('realms')} realms and stop after ${all('minutes')} minutes, unless one realm conquers all others before.`;
-}
-
-function rules(data) {
-  const { limits } = data.status;
-  return section(
-    'What the ranking counts',
-    [
-      `The large games count, where every realm plays against all others.${sizes(data.status)}`,
-      FITNESS,
-      `The AIs swap starting places. The yardstick, ${OLD_AI}, stays at 1500.`,
-      'Practice games of the coding agents count too, with less weight, when the league picked the map and the opponents. The duel of a new AI shows that it works, and counts only a little.',
-      data.status.regraded &&
-        `Every game was graded again by this rule on ${when(seconds(data.status.regraded))}, so ratings from before do not compare with those after; finals decided before keep their result.`,
-    ]
-      .filter(Boolean)
-      .join(' '),
-    limits.length > 0 && [h('p', { class: 'note' }, 'What it does not show yet:'), h('ul', { class: 'limits' }, limits.map((text) => h('li', {}, text)))],
+    table(columns, whole ? rows : rows.slice(0, FIRST_ROWS), 'ranking'),
+    rows.length > FIRST_ROWS && h('button', {
+      class: 'all', 'aria-expanded': String(whole),
+      onclick: () => {
+        whole = !whole;
+        data.redraw();
+        if (!whole) document.querySelector('.ranking').scrollIntoView();
+      },
+    }, whole ? 'Show fewer' : `Show all ${number(rows.length)}`),
   );
 }
 
@@ -252,7 +200,7 @@ function cost(data) {
   if (best.length)
     return section(
       'Strength against thinking time',
-      'Each AI that still plays: processor time per decision, cheaper to the left, against its rating with the range it likely lies in. An AI competes within its level, which is what one that decides twice a second may use for each decision; one that decides less often may use more. The best of each level is blue.',
+      'Cheaper to the left · Stronger at the top · Level leaders in blue',
       costChart('Rating against decision cost', dots, micros),
       levels(best),
     );
@@ -266,22 +214,17 @@ function cost(data) {
 
 export function rankingView(data) {
   if (!data.ais.length)
-    return { title: 'AI tournament', nodes: [empty('No AI has been written yet. The first ones appear here as soon as the first round starts.'), rules(data)] };
+    return { title: 'AI tournament', nodes: [empty('No AI has been written yet. The first ones appear here as soon as the first round starts.')] };
   const rated = ranked(data);
   const newest = data.videos.slice(0, 2);
-  const [last, ...earlier] = data.finals.map((final, i) => finalView(final, data, i === 0 ? rated.slice(0, 3) : []));
   return {
     title: 'AI tournament',
     nodes: [
       newest.length ? section('Newest videos', null, videoCards(newest, data)) : null,
       headline(data, rated),
-      runningFinal(data),
-      last,
       overTime(data, rated),
       ranking(data, rated),
       cost(data),
-      ...earlier,
-      rules(data),
     ].filter(Boolean),
   };
 }

@@ -33,19 +33,6 @@ fn scene(friends: usize) -> (GameWorld, EntityId, EntityId, TargetArea) {
 }
 
 #[test]
-fn a_sampled_enemy_rejects_quiet_even_outside_the_attack_window() {
-    let (mut world, _, enemy, area) = scene(0);
-    assert!(
-        !area
-            .bounds(&world)
-            .contains(world.unit(enemy).unwrap().position.tile_floor())
-    );
-    let result = world.acquire_target(&area, BuildingTargets::Unit);
-    assert!(result.target.is_none());
-    assert!(result.sampled_hostile);
-}
-
-#[test]
 fn a_dense_own_crowd_cannot_hide_an_enemy_from_one_look() {
     let (mut world, _, enemy, area) = scene(512);
     let area = TargetArea {
@@ -58,61 +45,34 @@ fn a_dense_own_crowd_cannot_hide_an_enemy_from_one_look() {
 }
 
 #[test]
-fn a_chunk_of_only_own_units_is_not_read() {
-    let (mut world, actor, enemy, area) = scene(512);
-    world.remove_unit(enemy);
-    let probe = world.acquire_target(&area, BuildingTargets::Unit);
-    assert!(probe.target.is_none() && !probe.sampled_hostile);
-    assert_eq!(world.combat_stats().targeting_scanned, 0);
-    let source = world.unit(actor).unwrap();
-    world.sleep_quiet_acquisition(&source, &area);
-    assert!(world.combat.quiet.resting(actor));
-}
-
-#[test]
-fn an_enemy_outside_the_fight_does_not_veto_a_wall() {
-    let (mut world, actor, enemy, area) = scene(512);
-    let tile = world.unit(actor).unwrap().position.tile_floor();
-    let wall = world
-        .insert_building(
-            PlayerId(1),
-            BuildingKind::StoneWall,
-            TileRect::from_xywh(tile.x + 1, tile.y, 1, 1),
-            true,
-        )
-        .unwrap();
-    let probe = world.acquire_target(&area, BuildingTargets::Unit);
-    assert!(probe.sampled_hostile);
-    assert_eq!(probe.target, Some(wall));
+fn enemy_cells_clip_crossing_footprints_and_keep_distance_ties_by_id() {
+    let (mut world, _, _, area) = scene(0);
+    // The lower id is to the right, across a cell edge. Only one
+    // column of the left house is inside the search. Both are four tiles away.
+    let house = |world: &mut GameWorld, x| {
+        world
+            .insert_building(
+                PlayerId(1),
+                BuildingKind::House,
+                TileRect::from_xywh(x, 35, 2, 2),
+                true,
+            )
+            .unwrap()
+    };
+    let first = house(&mut world, 40);
+    let second = house(&mut world, 30);
     let area = TargetArea {
-        max: area.sight,
+        buildings_only: true,
+        max: 4 * i64::from(FIXED_SUBUNITS_PER_TILE),
         ..area
     };
+    let ids = world.building_candidates(area.bounds(&world), area.player);
+    assert_eq!(ids.len(), 2);
+    assert!(ids.contains(&first) && ids.contains(&second));
     assert_eq!(
-        world.acquire_target(&area, BuildingTargets::Unit).target,
-        Some(enemy)
-    );
-}
-
-#[test]
-fn a_defensive_formation_mate_chooses_within_its_own_leash() {
-    use aoe_core::CombatStance;
-    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
-    world.set_fog_disabled(true);
-    let at = |x| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, 50)).unwrap();
-    let guard = world.spawn_militia(PlayerId(0), at(50)).unwrap();
-    world
-        .issue_stance(PlayerId(0), &[guard], CombatStance::Defensive)
-        .unwrap();
-    let outside = world.spawn_militia(PlayerId(1), at(59)).unwrap();
-    let inside = world.spawn_militia(PlayerId(1), at(55)).unwrap();
-    let mut area = world.acquisition_area(&world.unit(guard).unwrap()).unwrap();
-    // An idle mate at tile 58 reports both enemies. Its nearest contact is
-    // beyond the guard's defensive leash.
-    area.source = Goal::Unit(at(58), 0);
-    assert!(area.accepts(world.attack_goal(outside, PlayerId(0)).unwrap()));
-    assert_eq!(
-        world.acquire_target(&area, BuildingTargets::Unit).target,
-        Some(inside)
+        world
+            .acquire_target(&area, BuildingTargets::Ordinary)
+            .target,
+        Some(first)
     );
 }

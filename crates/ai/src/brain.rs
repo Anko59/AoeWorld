@@ -1,5 +1,4 @@
-//! The player: one `Brain` per slot, called at every decision point
-//! (`ai/aoe_ai/brain.py`). It learns from the server's verdicts and keeps the
+//! The player: one `Brain` per slot, called at every decision point. It learns from the server's verdicts and keeps the
 //! peak statistics; the managers run after that, in priority order.
 mod diplomacy;
 
@@ -114,8 +113,7 @@ fn run(
     let _ = action(ctx);
 }
 
-/// The managers in priority order, each with its slice of the order budget
-/// (`brain.py` `decide`).
+/// The managers in priority order, each with its slice of the order budget.
 fn run_managers(ctx: &mut Context<'_>) {
     let config = ctx.config;
     if ctx.late_economy && ctx.villagers.iter().any(unemployed) {
@@ -132,7 +130,8 @@ fn run_managers(ctx: &mut Context<'_>) {
     let remaining_combat = 14_u32.saturating_sub(ctx.orders);
     // Before the rest, so the busier managers do not spend the decision's
     // orders first: an army stopped by water waits for this one (#1928).
-    run(ctx, 1, |c| config.strategy.bridges(c));
+    // Two orders: the bridge, and an Engineer for the next one.
+    run(ctx, 2, |c| config.strategy.bridges(c));
     run(ctx, 1, |c| {
         diplomacy::seek_support(c);
         Ok(())

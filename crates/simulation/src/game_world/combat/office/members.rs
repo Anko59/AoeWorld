@@ -99,14 +99,8 @@ impl GameWorld {
         let goal = self.attack_goal(target, unit.player)?;
         let (_, range) = self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
         let (out, start) = self.come_from(unit);
-        if !self.open_approach(unit.kind, out, Goal::Unit(start, 0), 0) {
-            return None;
-        }
         let met = self.met(unit.id, target, goal);
         let distance = met.distance_squared(start);
-        if distance <= range * range {
-            return Some(goal);
-        }
         let close = range + i64::from(CONTACT_TILES * FIXED_SUBUNITS_PER_TILE);
         if distance > close * close
             && (unit.kind.is_naval()
@@ -116,7 +110,12 @@ impl GameWorld {
         {
             return None;
         }
-        self.open_approach(unit.kind, start, met, range)
+        // A far chase was rejected above. Only a fighter already marching
+        // inside a battle has a first leg to check for new obstructions.
+        if out != start && !self.open_approach(unit.kind, out, Goal::Unit(start, 0), 0) {
+            return None;
+        }
+        (distance <= range * range || self.open_approach(unit.kind, start, met, range))
             .then_some(goal)
     }
 
@@ -162,8 +161,10 @@ impl GameWorld {
         let held = &self.combat.held;
         let battle = held.members.get(&enemy).and_then(|b| held.battles.get(b));
         let member = battle.and_then(|b| b.members.get(&enemy));
-        let (Goal::Unit(_, radius), Some(member), Some(unit)) = (goal, member, self.unit(enemy))
-        else {
+        let (Goal::Unit(_, radius), Some(member)) = (goal, member) else {
+            return goal;
+        };
+        let Some(unit) = self.unit(enemy) else {
             return goal;
         };
         let attacker = self.combat.attackers.get(&enemy);

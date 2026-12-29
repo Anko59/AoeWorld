@@ -1,4 +1,4 @@
-//! What a bot remembers between decisions (`ai/aoe_ai/blackboard.py`).
+//! What a bot remembers between decisions.
 //! Maps and sets are ordered, so every iteration is deterministic.
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -359,7 +359,6 @@ impl Blackboard {
         self.bump_by(name, 1);
     }
 
-    /// `bump(name, n)` of the Python blackboard.
     pub fn bump_by(&mut self, name: &str, count: u64) {
         *self.stats.entry(name.to_owned()).or_insert(0) += count;
     }

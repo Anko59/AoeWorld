@@ -18,6 +18,7 @@ mod rewards;
 mod roster;
 mod slots;
 mod team;
+pub(super) use team::compile_sight;
 mod throughput;
 pub(super) use slots::Slots;
 use slots::{imported_building, imported_unit};
@@ -50,6 +51,7 @@ impl Civilisation {
             ));
         }
         team::compile_creation(self, slots, rules);
+        compile_sight(self, slots, rules);
         team::compile_stats(self, slots, rules);
         rewards::compile(self, slots, rules);
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
@@ -326,8 +328,9 @@ fn native_upgrades(
     active: &[&CivilisationTreeNode],
     tech: u16,
 ) -> Vec<UnitUpgrade> {
-    // An effect may name the original unit again at every rank. The tree
-    // also tells us what to upgrade in the field and in existing queues.
+    // The first predecessor gives the production line. Prefer the visible
+    // tree link: effects can start with another civilisation's unit (DAT 521).
+    // Keep every effect for existing units and orders, including conversions.
     let previous = active.iter().filter_map(|node| {
         if node.kind != TreeKind::Unit
             || node.trigger_tech != Some(tech)
@@ -345,7 +348,7 @@ fn native_upgrades(
             .then_some((from, node.id))
     });
     let mut result = Vec::new();
-    for (from, to) in row.upgrades().chain(previous) {
+    for (from, to) in previous.chain(row.upgrades()) {
         let (Some(from), Some(to)) = (slots.unit(from), slots.unit(to)) else {
             continue;
         };

@@ -2,7 +2,10 @@
 use super::*;
 
 mod alarm;
+mod battlefields;
+mod draws;
 mod expedition;
+mod frontier;
 mod relief;
 use crate::game_score::fidelity::games;
 use crate::game_score::fidelity::landing::beaches;
@@ -93,7 +96,12 @@ fn both_ways(directory: &Path, id: &str, found: &Moment) -> [Run; 2] {
             nudge: 0,
             watched,
         };
-        play::play(play::bare(directory, &found.map).unwrap(), found, job).unwrap()
+        play::play(
+            play::bare(directory, &found.map, found.cut).unwrap(),
+            found,
+            job,
+        )
+        .unwrap()
     })
 }
 

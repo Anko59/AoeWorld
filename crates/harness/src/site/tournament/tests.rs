@@ -57,11 +57,14 @@ fn tournament(root: &Path) {
         json!({"updated": "2026-12-22T21:00:00Z", "round": 1, "rows": rows}).to_string(),
     )
     .unwrap();
+    let mut g1 = game("g1", &["old", "child"], &[2, 1]);
+    g1["engine"] = json!("a".repeat(40));
+    g1["realms"] = json!(["Cologne", "Düsseldorf"]);
     lines(
         root,
         "games.jsonl",
         &[
-            game("g1", &["old", "child"], &[2, 1]),
+            g1,
             game("g2", &["old", "child", "strong"], &[1, 1, 3]),
             game("g3", &["old", "strong"], &[1, 2]),
         ],
@@ -114,7 +117,7 @@ fn the_ai_of_a_guest_names_him_and_his_commit() {
         "g_ann",
         json!({"author": {"cli": "guest", "model": "GPT-6", "by": "ann"}, "commit": "5874691b"}),
     );
-    candidate(dir.path(), "ours", json!({}));
+    candidate(dir.path(), "ours", json!({"written_on": "abc123"}));
     let shown = serde_json::to_value(results(dir.path())).unwrap();
     let of = |id: &str| {
         let mut ais = shown["ais"].as_array().unwrap().iter();
@@ -124,6 +127,7 @@ fn the_ai_of_a_guest_names_him_and_his_commit() {
         (&of("g_ann")["by"], &of("g_ann")["commit"]),
         (&json!("ann"), &json!("5874691b"))
     );
+    assert_eq!(of("ours")["written_on"], "abc123");
     assert!(of("ours").get("by").is_none());
 }
 
@@ -148,6 +152,9 @@ fn places_against_each_opponent_are_counted_from_the_games() {
         level,
     };
     assert_eq!(child.against, [row("old", 2, 1, 1), row("strong", 1, 1, 0)]);
+    let g1 = all.games.iter().find(|g| g.id == "g1").unwrap();
+    assert_eq!(g1.engine, Some("a".repeat(40)));
+    assert_eq!(g1.realms, ["Düsseldorf", "Cologne"]);
     let g3 = all.games.iter().find(|g| g.id == "g3").unwrap();
     assert_eq!(g3.places, [("old".to_owned(), 1), ("strong".to_owned(), 2)]);
     assert!(
@@ -311,7 +318,7 @@ fn the_live_state_is_published_clean_and_one_odd_entry_costs_only_itself() {
         "waiting": [{"id": "child", "state": "new", "why": "waiting for its first test"}],
         "costs": [{"name": "DeepSeek", "on": true, "usd": 0.4, "cap_usd": 4}, {"name": "Codex", "on": true, "usd": 0, "cap_usd": null}],
         "final": {"round": 2, "result_by": "2026-12-25T05:00:00Z", "ais": ["old", "../old"], "games": 12, "of_games": 75},
-        "postponed": "none", "limits": ["Every realm plays the same civilization."]});
+        "postponed": "none", "patches": ["Build /tmp/private"], "limits": ["Every realm plays the same civilization."]});
     fs::write(dir.path().join("status.json"), status.to_string()).unwrap();
     let published = serde_json::to_value(results(dir.path())).unwrap();
     let live = &published["status"];
@@ -322,6 +329,7 @@ fn the_live_state_is_published_clean_and_one_odd_entry_costs_only_itself() {
     assert_eq!(live["waiting"][0]["why"], "waiting for its first test");
     assert_eq!(live["costs"][0]["cap_usd"], 4.0);
     assert!(live["costs"][1]["cap_usd"].is_null());
+    assert_eq!(live["patches"][0], "Build […]");
     assert_eq!(live["postponed"], json!([]));
     assert_eq!(
         live["final"],
@@ -485,3 +493,6 @@ fn a_trial_duel_is_listed_but_counts_for_nothing_and_a_practice_game_counts() {
     let shown = all.games.iter().find(|g| g.id == "g1").unwrap();
     assert_eq!(shown.notable, None);
 }
+
+mod chapters;
+mod trends;

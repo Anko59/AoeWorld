@@ -33,6 +33,13 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/docker-setup
       - run: make tools
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: github.event.workflow_run.name == 'AoeWorld validation' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: game-stage-*
+          path: reports/game-stages
       - run: make dev-ci-status
         env:
           GH_TOKEN: ${{ github.token }}

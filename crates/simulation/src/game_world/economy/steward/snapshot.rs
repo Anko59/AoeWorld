@@ -1,5 +1,5 @@
 use super::{Home, STEWARD_RULES, StewardWork};
-use crate::game_world::{IdList, IdMap};
+use crate::game_world::IdList;
 use crate::{BuildingKind, GameBuilding, GameUnit, GameWorld, UnitKind};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, SPATIAL_CHUNK_TILES};
 
@@ -45,9 +45,8 @@ pub(super) struct Snapshot {
     /// the next visit, with that worker's own starting tile.
     pub prospects: std::collections::BTreeMap<(u8, i32, i32), Option<aoe_map::ResourceNode>>,
     /// Per-visit memos of the job search, dropped whenever a job is given
-    /// (`forget_jobs`): builders per building, idle unloaded villagers with
-    /// their tiles, and the starting-village rule.
-    pub attendance: Option<IdMap<usize>>,
+    /// (`forget_jobs`): idle unloaded villagers with their tiles and the
+    /// starting-village rule.
     pub helpers: Option<Vec<(EntityId, aoe_core::TileCoord)>>,
     pub starting_village: Option<bool>,
     /// Grounds this visit found no way between (`steward_can_walk`).
@@ -71,9 +70,9 @@ fn coastal(kind: BuildingKind) -> bool {
 }
 
 impl Snapshot {
-    /// A job was given: builders, idle helpers and housing are read again.
+    /// After a job, read idle helpers and housing again.
     pub fn forget_jobs(&mut self) {
-        (self.attendance, self.helpers, self.starting_village) = (None, None, None);
+        (self.helpers, self.starting_village) = (None, None);
     }
 }
 

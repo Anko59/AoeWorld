@@ -29,6 +29,8 @@ impl WorldSnapshot {
             shot.impact.0 = at(shot.impact.0).max(self.tick.saturating_add(1));
         }
         self.conquests.retime(at);
+        self.intelligence.retime(at);
+        self.labour.retime(at);
         for (_, _, due) in &mut self.shelters.healing {
             *due = at(*due);
         }
@@ -46,6 +48,9 @@ impl WorldSnapshot {
             carcass.died = at(carcass.died);
         }
         for record in &mut self.units {
+            if let Some(Management::General { crossing_after, .. }) = &mut record.management {
+                *crossing_after = at(*crossing_after);
+            }
             if let Some(Management::Spy { reveal_left }) = &mut record.management {
                 *reveal_left = at(*reveal_left);
             }

@@ -19,12 +19,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: bumps
-  cancel-in-progress: false
-
 jobs:
   bumps:
+    # Queue only jobs that run. Skipped PR runs must not replace a pending sweep.
+    concurrency:
+      group: bumps
+      cancel-in-progress: false
     # A run of ci.yml on dev (a push or the daily run), never a pull request's run.
     if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.event != 'pull_request') }}
     runs-on: ubuntu-24.04

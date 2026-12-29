@@ -40,6 +40,8 @@ fn ranger_orders_round_trip_and_refuse_off_map_places() {
 fn card(crew: u8) -> RangerStatus {
     RangerStatus {
         crew,
+        spies: 0,
+        watches: [None; 2],
         sighted: 3,
         last_sighting: Some(TileCoord::new(10, 12)),
         held_by_king: true,
@@ -77,4 +79,33 @@ fn a_ranger_card_stays_within_its_crew_and_its_intent_is_held_only_when_it_exist
     let mut off_map = card(1);
     off_map.last_sighting = Some(TileCoord::new(-4, 0));
     assert!(encode_server(&state(vec![hero(2, off_map)])).is_err());
+}
+
+#[test]
+fn spies_quote_and_king_marks_are_bounded_and_pinned() {
+    let mut message = state(vec![]);
+    let mut bytes = encode_server(&message).unwrap();
+    let ServerMessage::Snapshot { players, .. } = &mut message else {
+        unreachable!()
+    };
+    players[0].spies = crate::SpiesReport {
+        gold: 600,
+        targets: vec![PlayerId(3)],
+        kings: vec![(PlayerId(3), TileCoord::new(8, 9), 70)],
+    };
+    // Empty quote and marks, followed by the empty building list.
+    bytes.splice(
+        bytes.len() - 4..bytes.len() - 1,
+        [216, 4, 1, 3, 1, 3, 16, 18, 70],
+    );
+    assert_eq!(encode_server(&message).unwrap(), bytes);
+    assert_eq!(decode_server(&bytes).unwrap(), message);
+    let ServerMessage::Snapshot { players, .. } = &mut message else {
+        unreachable!()
+    };
+    players[0].spies.kings[0].2 = 101;
+    assert!(encode_server(&message).is_err());
+    let mut invalid = card(1);
+    invalid.watches[0] = Some((PlayerId(3), TileCoord::new(1, 1), 3));
+    assert!(encode_server(&state(vec![hero(2, invalid)])).is_err());
 }

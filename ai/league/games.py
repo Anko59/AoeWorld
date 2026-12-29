@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import store, style
 from .authors import cost
+from .history import patches
 
 TICK_HZ = 10
 # Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
@@ -163,6 +164,8 @@ class Game:
             command += ["--save-end", str(self.dir / "end")]
         if spec.get("record"):
             command += ["--record", str(recording(spec["id"]))]
+        if store.ALONE and spec.get("observe"):
+            command += ["--observe-reference", str(spec["seats"].index("reference"))]
         self.log = open(self.dir / "log", "ab")
         self.started, self.began = time.time(), store.now()
         self.limit, self.late = stage["wall"] * PATIENCE, False
@@ -170,6 +173,9 @@ class Game:
         # takes more than its share of the machine.
         self.scope = f"league-{spec['id']}.scope"
         environment = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "RUST_LOG": "warn"}
+        cache = Path(os.environ.get("AOE_GEODATA_CACHE") or store.ROOT / "geodata")
+        if cache.is_dir():
+            environment["AOE_GEODATA_CACHE"] = str(cache.resolve())
         environment["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
         self.memory, self.frozen = 0, None
         self.process = subprocess.Popen(
@@ -227,6 +233,8 @@ class Game:
             if self.spec.get("record"):
                 recording(self.spec["id"])  # nobody films half a game, and no other game would remove it
             return None
+        # One game per league invocation. Display labels never enter the engine result hash.
+        line.update(store.read(self.dir / "game.json.places.jsonl", {}))
         store.GAMES.mkdir(parents=True, exist_ok=True)
         with gzip.open(store.GAMES / f"{self.spec['id']}.json.gz", "wt") as out:
             json.dump({"spec": self.spec, **line}, out)
@@ -402,8 +410,10 @@ def summary(spec, line, wall, began):
     ]
     begun = spec["arena"].get("save", {}).get("minute", 0)
     standing = sum(place == 1 for place in places(line))
+    meta = store.read(store.ENGINE / "engine.json", {})
     return {
         "id": spec["id"],
+        "engine": patches.label(meta) if meta.get("changed") else meta.get("commit"),
         "round": spec["round"],
         "stage": spec["stage"],
         "purpose": spec.get("purpose", "league"),
@@ -415,6 +425,7 @@ def summary(spec, line, wall, began):
         "series": spec.get("series"),
         "turn": spec.get("turn"),
         "places": places(line),
+        "realms": [line.get("realm_names", {}).get(str(s["player"]), "") for s in programs["seats"]],
         "fitness": fitness(line),
         **({"counts": spec["counts"]} if "counts" in spec else {}),  # a practice game that does
         "ended": "won" if standing == 1 else "time_limit",

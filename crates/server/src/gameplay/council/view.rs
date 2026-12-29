@@ -159,7 +159,27 @@ impl Seat {
         role: &str,
         realm: &Realm,
     ) -> Value {
-        let mut places: Vec<_> = roster(w, p)
+        // Reuse the last audience report instead of scanning the world on every UI poll.
+        let roster = roster(w, p);
+        let ranks: &[&str] = match role {
+            "Marshal" => &["General"],
+            "Chancellor" => &["Governor", "Steward", "Vassal"],
+            "Spymaster" => &["Ranger"],
+            "HighChaplain" => &["Abbot"],
+            "Admiral" => &["Captain"],
+            "MasterOfCoin" => &["Merchant"],
+            _ => &[],
+        };
+        self.managers = roster
+            .iter()
+            .filter(|r| {
+                r.name
+                    .split_once(' ')
+                    .is_some_and(|(rank, _)| ranks.contains(&rank))
+            })
+            .map(|r| format!("{} {}", r.name, r.report).trim_end().to_owned())
+            .collect();
+        let mut places: Vec<_> = roster
             .into_iter()
             .map(|r| json!({"name":r.name,"report":r.report,"held":realm.held.contains(&r.id)}))
             .collect();

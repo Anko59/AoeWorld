@@ -1,26 +1,17 @@
 //! The `docker run` command line of the pinned browser container.
-use super::shard::Shard;
 use std::path::Path;
 
 pub(super) struct Run<'a> {
     pub root: &'a Path,
-    /// `AOE_BASE_URLS`: one game server per Playwright worker.
-    pub base_urls: String,
+    pub base_url: String,
     pub container: String,
     pub landscape_hash: &'a str,
+    pub nightly: bool,
     pub specs: &'a [String],
-    pub shard: Option<Shard>,
 }
 
-/// A shard names its container, so logs and `docker ps` show which part of the suite runs.
-pub(super) fn container_name(process: u32, port: u16, shard: Option<Shard>) -> String {
-    match shard {
-        Some(shard) => format!(
-            "aoeworld-e2e-shard-{}-of-{}-{process}-{port}",
-            shard.index, shard.count
-        ),
-        None => format!("aoeworld-e2e-{process}-{port}"),
-    }
+pub(super) fn container_name(process: u32, port: u16) -> String {
+    format!("aoeworld-e2e-{process}-{port}")
 }
 
 pub(super) fn docker_args(run: &Run) -> Result<Vec<String>, Box<dyn std::error::Error>> {
@@ -63,7 +54,7 @@ pub(super) fn docker_args(run: &Run) -> Result<Vec<String>, Box<dyn std::error::
         "-e".to_owned(),
         format!("HOME={}/.cache/browser-home", root.display()),
         "-e".to_owned(),
-        format!("AOE_BASE_URLS={}", run.base_urls),
+        format!("AOE_BASE_URL={}", run.base_url),
         "-e".to_owned(),
         format!("AOE_E2E_LANDSCAPE_HASH={}", run.landscape_hash),
         "-v".to_owned(),
@@ -82,12 +73,15 @@ pub(super) fn docker_args(run: &Run) -> Result<Vec<String>, Box<dyn std::error::
         "run".to_owned(),
         "test:e2e".to_owned(),
         "--".to_owned(),
-        super::quarantine::REPORTER.to_owned(),
     ]);
     if !run.specs.is_empty() {
+        args.push("--reporter=json".into());
         args.extend(run.specs.iter().cloned());
-    } else if let Some(shard) = run.shard {
-        args.push(format!("--test-list={}", shard.list_path(root).display()));
+    } else {
+        args.push(r"/tests/play\.spec\.ts$".into());
+        if run.nightly {
+            args.push(r"/tests/village/(castle/spies|hud/layout)\.play\.spec\.ts$".into());
+        }
     }
     Ok(args)
 }

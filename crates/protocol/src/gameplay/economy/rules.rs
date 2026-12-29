@@ -51,6 +51,19 @@ pub(crate) fn player_rule(player: &GameplayPlayerState) -> Option<&'static str> 
     if !valid_research(player) {
         return Some("player.researched_matches_age");
     }
+    let report = &player.spies;
+    if report.targets.len() > MAX_ECONOMY_PLAYERS
+        || report.kings.len() > MAX_ECONOMY_PLAYERS
+        || (report.gold == 0) != report.targets.is_empty()
+        || report.targets.contains(&player.player)
+        || !report.targets.windows(2).all(|pair| pair[0] < pair[1])
+        || !report.kings.windows(2).all(|pair| pair[0].0 < pair[1].0)
+        || report.kings.iter().any(|&(p, tile, opacity)| {
+            p == player.player || tile.checked().is_err() || !(1..=100).contains(&opacity)
+        })
+    {
+        return Some("player.spies");
+    }
     if !valid_discounts(&player.research_discounts) {
         return Some("player.research_discounts");
     }
@@ -225,7 +238,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     let alive = unit.hp > 0;
     // Seat-defined land classes are checked by the simulation when it
     // promotes a soldier. The wire has no seat catalogue.
-    if unit.sergeant && !unit.kind.may_lead_squad() {
+    if unit.sergeant && unit.kind != UnitKind::Engineer && !unit.kind.may_lead_squad() {
         return Some("unit.sergeant");
     }
     if unit
@@ -270,7 +283,19 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     if unit.general.is_some_and(|g| {
         !(unit.kind == UnitKind::General
             && alive
-            && g.army_size <= 200
+            && g.army_size <= 210
+            && g.squads
+                .iter()
+                .flatten()
+                .filter(|s| s.kind == crate::SquadKind::Engineers)
+                .count()
+                <= 1
+            && g.squads
+                .iter()
+                .flatten()
+                .filter(|s| s.kind != crate::SquadKind::Engineers)
+                .count()
+                <= 10
             && g.mix.iter().all(|&share| share <= 100)
             && g.counts.iter().map(|&n| usize::from(n)).sum::<usize>() <= 200
             && g.squads

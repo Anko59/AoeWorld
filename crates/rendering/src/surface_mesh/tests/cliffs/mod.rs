@@ -36,7 +36,7 @@ fn continuous_steep_ground_does_not_turn_into_a_checkerboard_of_coarse_walls() {
     let faces = projected_surface_triangles(&terrain, camera);
     assert!(faces.len() <= MAX_SURFACE_TRIANGLES);
     assert!(
-        faces.iter().all(|face| !face.skirt),
+        faces.iter().all(|face| !face.skirt()),
         "continuous steep source corners have no vertical discontinuity"
     );
 }
@@ -75,7 +75,7 @@ fn coarse_terrain_keeps_the_cliff_wall_instead_of_averaging_its_ledge_away() {
         .collect::<Vec<_>>();
     let faces = projected_surface_triangles(&terrain, camera);
     assert!(faces.len() <= MAX_SURFACE_TRIANGLES);
-    let walls = faces.iter().filter(|face| face.skirt).collect::<Vec<_>>();
+    let walls = faces.iter().filter(|face| face.skirt()).collect::<Vec<_>>();
     assert!(walls.len() > 10, "a ridge is visible at minimum zoom");
     assert!(
         walls
@@ -102,14 +102,22 @@ fn a_foremost_nonpickable_wall_does_not_cancel_the_ground_hit() {
     };
     let faces = projected_surface_triangles(&[ground], camera);
     let mut occluder = faces[0];
-    occluder.pickable = false;
+    occluder.flags = crate::surface_mesh::ProjectedSurfaceTriangle::flags(
+        occluder.skirt(),
+        false,
+        occluder.road(),
+    );
     for point in &mut occluder.points {
         point.world[2] = 10.0;
     }
     let pointer = ScreenPoint { x: 140.0, y: 32.0 };
     let expected = pick_surface_point(&faces, pointer).unwrap();
     for skirt in [true, false] {
-        occluder.skirt = skirt;
+        occluder.flags = crate::surface_mesh::ProjectedSurfaceTriangle::flags(
+            skirt,
+            occluder.pickable(),
+            occluder.road(),
+        );
         let mut triangles = faces.clone();
         triangles.push(occluder);
         assert_eq!(pick_surface_point(&triangles, pointer), Some(expected));
@@ -171,19 +179,19 @@ fn joined_cliff_walls_use_original_rock_and_share_the_ledge_vertices() {
         .collect();
     let mut faces = projected_surface_triangles(&terrain, camera);
     apply_terrain_textures(&mut faces, &art);
-    let walls = faces.iter().filter(|face| face.skirt).collect::<Vec<_>>();
+    let walls = faces.iter().filter(|face| face.skirt()).collect::<Vec<_>>();
     assert_eq!(walls.len(), 4);
     for wall in &walls {
         let address = wall.texture_uv.unwrap();
         assert_eq!(address.page, 2, "native rock, never snow or gravel");
         assert_native_region(address, &art, &[4, 5, 16, 17, 24]);
         assert_eq!(wall.tint, 0, "retain the authored face lighting");
-        assert!(!wall.pickable);
+        assert!(!wall.pickable());
         for point in wall.points.iter().filter(|point| point.world[2] == 4.0) {
             assert!(
                 faces
                     .iter()
-                    .filter(|face| !face.skirt)
+                    .filter(|face| !face.skirt())
                     .flat_map(|face| face.points)
                     .any(|top| top.world == point.world && top.screen == point.screen)
             );
@@ -208,7 +216,7 @@ fn joined_cliff_walls_use_original_rock_and_share_the_ledge_vertices() {
     }
     let mut rotated = projected_surface_triangles(&terrain, camera);
     apply_terrain_textures(&mut rotated, &art);
-    for wall in rotated.iter().filter(|face| face.skirt) {
+    for wall in rotated.iter().filter(|face| face.skirt()) {
         assert_native_region(wall.texture_uv.unwrap(), &art, &[1, 2, 18, 15, 19]);
     }
 }
@@ -255,7 +263,7 @@ fn cliff_rim_is_irregular_and_shared_with_both_ground_sheets_at_both_zooms() {
     for zoom in [1.0, 0.25] {
         camera.zoom = zoom;
         let faces = projected_surface_triangles(&terrain, camera);
-        let walls = faces.iter().filter(|f| f.skirt).collect::<Vec<_>>();
+        let walls = faces.iter().filter(|f| f.skirt()).collect::<Vec<_>>();
         assert!(!walls.is_empty());
         assert!(
             walls
@@ -265,12 +273,12 @@ fn cliff_rim_is_irregular_and_shared_with_both_ground_sheets_at_both_zooms() {
             "cliff rim must not be a ruler-straight tile outline at {zoom}"
         );
         for wall in &walls {
-            assert!(!wall.pickable);
+            assert!(!wall.pickable());
             for point in wall.points {
                 assert!(
                     faces
                         .iter()
-                        .filter(|f| !f.skirt)
+                        .filter(|f| !f.skirt())
                         .flat_map(|f| f.points)
                         .any(|ground| ground.world == point.world && ground.screen == point.screen),
                     "wall endpoint meets its ground sheet: {:?}",
@@ -324,7 +332,7 @@ fn adjacent_wall_segments_use_varied_original_rock_regions_deterministically() {
     apply_terrain_textures(&mut faces, &art);
     let walls = faces
         .iter()
-        .filter(|f| f.skirt && f.order == 2)
+        .filter(|f| f.skirt() && f.order == 2)
         .collect::<Vec<_>>();
     let first = walls[0].texture_uv.unwrap();
     assert!(
@@ -396,11 +404,11 @@ fn rocky_presentation_keeps_ground_orders_in_the_source_cell_at_both_lods() {
         let mut control = projected_surface_triangles(&unsculpted, camera);
         apply_terrain_textures(&mut faces, &art);
         apply_terrain_textures(&mut control, &art);
-        for face in faces.iter().filter(|f| f.pickable && !f.skirt) {
+        for face in faces.iter().filter(|f| f.pickable() && !f.skirt()) {
             let original = control
                 .iter()
                 .find(|f| {
-                    !f.skirt
+                    !f.skirt()
                         && f.tile == face.tile
                         && f.texture_tile == face.texture_tile
                         && f.draw_order() == face.draw_order()

@@ -2,6 +2,116 @@
 use super::super::Graphic;
 pub(super) const GRAPHICS: &[(u32, Graphic)] = &[
     (
+        204026,
+        Graphic {
+            stem: "dat_4026",
+            cells: 480,
+            seconds: f32::from_bits(1032358025),
+            replay_delay: f32::from_bits(0),
+            angles: 16,
+            stride: 30,
+        },
+    ),
+    (
+        204039,
+        Graphic {
+            stem: "dat_4039",
+            cells: 480,
+            seconds: f32::from_bits(1032358025),
+            replay_delay: f32::from_bits(0),
+            angles: 16,
+            stride: 30,
+        },
+    ),
+    (
+        204052,
+        Graphic {
+            stem: "dat_4052",
+            cells: 480,
+            seconds: f32::from_bits(1032358025),
+            replay_delay: f32::from_bits(0),
+            angles: 16,
+            stride: 30,
+        },
+    ),
+    (
+        204093,
+        Graphic {
+            stem: "dat_4093",
+            cells: 480,
+            seconds: f32::from_bits(1032358025),
+            replay_delay: f32::from_bits(0),
+            angles: 16,
+            stride: 30,
+        },
+    ),
+    (
+        204150,
+        Graphic {
+            stem: "dat_4150",
+            cells: 10,
+            seconds: f32::from_bits(1048911544),
+            replay_delay: f32::from_bits(0),
+            angles: 1,
+            stride: 7,
+        },
+    ),
+    (
+        204173,
+        Graphic {
+            stem: "dat_4173",
+            cells: 16,
+            seconds: f32::from_bits(1041865114),
+            replay_delay: f32::from_bits(0),
+            angles: 16,
+            stride: 1,
+        },
+    ),
+    (
+        204174,
+        Graphic {
+            stem: "dat_4174",
+            cells: 112,
+            seconds: f32::from_bits(1048911544),
+            replay_delay: f32::from_bits(0),
+            angles: 16,
+            stride: 7,
+        },
+    ),
+    (
+        204182,
+        Graphic {
+            stem: "dat_4182",
+            cells: 480,
+            seconds: f32::from_bits(1032358025),
+            replay_delay: f32::from_bits(0),
+            angles: 16,
+            stride: 30,
+        },
+    ),
+    (
+        204210,
+        Graphic {
+            stem: "dat_4210",
+            cells: 59,
+            seconds: f32::from_bits(1024121075),
+            replay_delay: f32::from_bits(0),
+            angles: 1,
+            stride: 59,
+        },
+    ),
+    (
+        204299,
+        Graphic {
+            stem: "dat_4299",
+            cells: 480,
+            seconds: f32::from_bits(1032358025),
+            replay_delay: f32::from_bits(0),
+            angles: 16,
+            stride: 30,
+        },
+    ),
+    (
         204408,
         Graphic {
             stem: "dat_4408",
@@ -153,116 +263,6 @@ pub(super) const GRAPHICS: &[(u32, Graphic)] = &[
             replay_delay: f32::from_bits(0),
             angles: 16,
             stride: 30,
-        },
-    ),
-    (
-        209347,
-        Graphic {
-            stem: "dat_9347",
-            cells: 160,
-            seconds: f32::from_bits(1042536202),
-            replay_delay: f32::from_bits(0),
-            angles: 16,
-            stride: 10,
-        },
-    ),
-    (
-        210583,
-        Graphic {
-            stem: "dat_10583",
-            cells: 720,
-            seconds: f32::from_bits(1004172302),
-            replay_delay: f32::from_bits(0),
-            angles: 16,
-            stride: 45,
-        },
-    ),
-    (
-        210587,
-        Graphic {
-            stem: "dat_10587",
-            cells: 480,
-            seconds: f32::from_bits(1032358025),
-            replay_delay: f32::from_bits(0),
-            angles: 16,
-            stride: 30,
-        },
-    ),
-    (
-        211220,
-        Graphic {
-            stem: "dat_11220",
-            cells: 480,
-            seconds: f32::from_bits(1032358025),
-            replay_delay: f32::from_bits(0),
-            angles: 16,
-            stride: 30,
-        },
-    ),
-    (
-        211266,
-        Graphic {
-            stem: "dat_11266",
-            cells: 480,
-            seconds: f32::from_bits(1032358025),
-            replay_delay: f32::from_bits(0),
-            angles: 16,
-            stride: 30,
-        },
-    ),
-    (
-        211311,
-        Graphic {
-            stem: "dat_11311",
-            cells: 480,
-            seconds: f32::from_bits(1032358025),
-            replay_delay: f32::from_bits(0),
-            angles: 16,
-            stride: 30,
-        },
-    ),
-    (
-        211395,
-        Graphic {
-            stem: "dat_11395",
-            cells: 352,
-            seconds: f32::from_bits(0),
-            replay_delay: f32::from_bits(0),
-            angles: 32,
-            stride: 11,
-        },
-    ),
-    (
-        212206,
-        Graphic {
-            stem: "dat_12206",
-            cells: 99,
-            seconds: f32::from_bits(1020190306),
-            replay_delay: f32::from_bits(0),
-            angles: 1,
-            stride: 99,
-        },
-    ),
-    (
-        212208,
-        Graphic {
-            stem: "dat_12208",
-            cells: 480,
-            seconds: f32::from_bits(1023969417),
-            replay_delay: f32::from_bits(0),
-            angles: 16,
-            stride: 30,
-        },
-    ),
-    (
-        212209,
-        Graphic {
-            stem: "dat_12209",
-            cells: 960,
-            seconds: f32::from_bits(1023969417),
-            replay_delay: f32::from_bits(0),
-            angles: 16,
-            stride: 60,
         },
     ),
 ];

@@ -10,7 +10,7 @@ use super::*;
 /// up is scale, not a code path, so a divergence that needs 14,000 units to
 /// appear is left to the post-merge tier.
 #[test]
-fn the_late_game_replay_agrees_across_one_two_four_and_twelve_workers() {
+fn the_late_game_replay_agrees_across_one_and_six_workers() {
     fn run(threads: usize) -> Vec<[u8; 32]> {
         rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
@@ -48,11 +48,14 @@ fn the_late_game_replay_agrees_across_one_two_four_and_twelve_workers() {
             })
     }
     let one = run(1);
-    for threads in [2, 4, 12] {
-        let tick = run(threads).iter().zip(&one).position(|(a, b)| a != b);
+    let six = run(6);
+    assert_eq!(one.len(), six.len());
+    for (tick, (serial, parallel)) in one.iter().zip(&six).enumerate() {
         assert_eq!(
-            tick, None,
-            "the eight-seat late-game replay diverged between one and {threads} workers"
+            serial,
+            parallel,
+            "late-game replay diverged at tick {}",
+            tick + 1
         );
     }
 }

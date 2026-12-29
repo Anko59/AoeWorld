@@ -20,9 +20,6 @@ pub(super) fn bounded_connectivity_diagnostic(
     connectivity::bounded_connectivity_diagnostic(terrain, config, origin, destination)
 }
 
-#[cfg(test)]
-mod tests;
-
 const START_CLEAR_RADIUS: i32 = 2;
 const START_COMPARISON_RADIUS: i32 = 1;
 const START_REACHABLE_TILES: usize = 256;

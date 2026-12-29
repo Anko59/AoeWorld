@@ -75,7 +75,3 @@ impl RankedRivers {
             .collect()
     }
 }
-
-#[cfg(test)]
-#[path = "../tests/ranked_rivers.rs"]
-mod tests;

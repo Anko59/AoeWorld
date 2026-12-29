@@ -176,35 +176,59 @@ pub(crate) fn wasm_check_args() -> Vec<&'static str> {
     args
 }
 
-/// The unit tests of the workspace, or, when `select` names a merge base and
-/// this run may select, of the crates affected by the changes since it. The
-/// selection line is printed first and last, so the gate evidence keeps it.
-pub(crate) fn test_unit(select: Option<String>) -> Result<(), ProcessError> {
-    let selection = select.and_then(|base| match affected::plan(Path::new("."), &base) {
+// A broad PR splits the affected packages across runners. Keep smoke on one
+// runner and give every new crate a home without maintaining a workspace list.
+fn group(package: &str) -> &'static str {
+    match package {
+        "aoe-harness" => "harness",
+        "aoe-simulation" => "simulation",
+        "aoe-sdk" | "aoe-server" | "aoe-ai" => "sdk",
+        _ => "rest",
+    }
+}
+
+/// Run the affected tests (or all on an unknown change). The return value
+/// identifies the one runner that also owns the preflight smoke workload.
+pub(crate) fn test_unit(
+    select: Option<String>,
+    part: Option<String>,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let root = Path::new(".");
+    let selection = select.and_then(|base| match affected::plan(root, &base) {
         Ok(selection) => Some(selection),
         Err(error) => {
             eprintln!("test-unit: selection failed ({error}); running the whole workspace");
             None
         }
     });
-    test_unit_selection(selection)
-}
-
-/// [`test_unit`] for a selection already made: CI's select job decides it once for the
-/// pull request, and the unit leg runs what the manifest says.
-pub(crate) fn test_unit_selection(
-    selection: Option<affected::Selection>,
-) -> Result<(), ProcessError> {
-    let Some(selection) = selection else {
-        return run_scope(None);
-    };
-    println!("{}", selection.line());
-    let result = match selection.packages() {
-        Some(packages) if packages.is_empty() => Ok(()),
-        packages => run_scope(packages.as_deref()),
-    };
-    println!("{}", selection.line());
-    result
+    if let Some(selection) = &selection {
+        println!("{}", selection.line());
+    }
+    let mut names = selection.as_ref().and_then(affected::Selection::packages);
+    let mut smoke = true;
+    if let Some(part) = part {
+        if !matches!(part.as_str(), "harness" | "simulation" | "sdk" | "rest") {
+            return Err(format!("unknown CI unit group {part}").into());
+        }
+        let mut selected = match names {
+            Some(names) => names,
+            None => affected::metadata(root)?
+                .into_iter()
+                .map(|p| p.name)
+                .collect(),
+        };
+        selected.retain(|name| group(name) == part);
+        println!("test-unit group {part}: {}", selected.join(", "));
+        names = Some(selected);
+        smoke = part == "rest";
+    }
+    if !names.as_ref().is_some_and(Vec::is_empty) {
+        run_scope(names.as_deref())?;
+    }
+    if let Some(selection) = selection {
+        println!("{}", selection.line());
+    }
+    Ok(smoke)
 }
 
 fn run_scope(packages: Option<&[String]>) -> Result<(), ProcessError> {

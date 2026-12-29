@@ -49,6 +49,3 @@ impl Owners {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

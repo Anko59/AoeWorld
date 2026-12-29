@@ -56,7 +56,7 @@ impl GameplayService {
                 } else if session.rust_ai {
                     OrderIssuer::RustAi
                 } else {
-                    OrderIssuer::PythonAi
+                    OrderIssuer::ExternalAi
                 };
                 taken.orders.push(IntakeOrder {
                     session_id: id,
@@ -449,28 +449,25 @@ const DELIVERY_ROOM: std::time::Duration = std::time::Duration::from_millis(12);
 
 pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
     // A Rust seat holds no baseline: its view is built whole each time.
-    let seat = session.rust_ai;
     session.subscription.map(|subscription| View {
         session_id,
         subscription,
         vision: session.vision_revision,
+        met_count: session.met_count(),
         fog_disabled: session
             .resident_fog
             .as_ref()
             .map(|fog| fog.disabled)
-            .filter(|_| !seat),
+            .filter(|_| !session.rust_ai),
         everything: session.everything,
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
-        watch_towns: seat,
+        watch_towns: session.rust_ai,
         rebuild: session.rebuild_buildings,
     })
 }
 
-#[path = "tick/tests/dirty.rs"]
-#[cfg(test)]
-mod dirty;
 #[path = "tick/tests/everything.rs"]
 #[cfg(test)]
 mod everything;

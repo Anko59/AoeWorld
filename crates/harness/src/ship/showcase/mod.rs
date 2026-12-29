@@ -22,41 +22,17 @@ mod timing;
 mod voiceover;
 mod workdir;
 
-#[cfg(test)]
-pub(crate) use bridge::Bridge;
 pub(crate) use browser::Step;
-#[cfg(test)]
-pub(crate) use browser::{AppOrigin, DEFAULT_APP_URL, plan};
 pub(crate) use check::check;
-#[cfg(test)]
-pub(crate) use check::{check_voice_requirement, validate_image_value, validate_manifest_root};
 pub(crate) use media::make;
-#[cfg(test)]
-pub(crate) use media::read_storyboard;
-#[cfg(test)]
-pub(crate) use media::{concat_entry, publish_temp_output};
 pub(crate) use narration::narrate;
-#[cfg(test)]
-pub(crate) use narration::{save_tts_response, tts_command};
 pub(crate) use origins::Build;
-#[cfg(test)]
-pub(crate) use origins::Origins;
 use output::open_directory;
 pub(crate) use output::{ShowcaseOutput, resolve_out, showcase_tmp};
 pub(crate) use scenes::{Compare, Figure, Reply, SessionStep, Unit};
-#[cfg(test)]
-pub(crate) use scenes::{Role, Verdict};
 use serde::{Deserialize, Serialize};
-#[cfg(test)]
-pub(crate) use steps::resolve_bookmarks;
-#[cfg(test)]
-pub(crate) use steps::warm::skirmish_maps;
 pub(crate) use timing::{Segment, Timings, check_duration, durations, measured_duration, track};
 pub(crate) use voiceover::make as narrate_video;
-#[cfg(test)]
-pub(crate) use voiceover::{VoiceLine, parse_lines, probe_seconds, silences};
-#[cfg(test)]
-pub(crate) use workdir::{create_work_dir, write_recorder};
 
 pub(crate) const TTS_MODEL: &str = "google/gemini-3.8-flash-lite-tts";
 /// OpenRouter's limit on one speech request.
@@ -349,3 +325,6 @@ impl Storyboard {
         Ok(board)
     }
 }
+
+#[cfg(test)]
+pub(crate) use workdir::create_work_dir;

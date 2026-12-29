@@ -39,6 +39,27 @@ same of the real civilisations.
 Of what the import prints, only the last lines, which begin with "Not on the
 reasoned list", may leave the machine: the others name private game data.
 
+## Bonuses projected from the effect inventory
+
+Starting resource adjustments follow command order, including direct grants
+and changes to the four starting balances. Food jobs use the assigned yield
+and subsequent multipliers. Carry changes start from the job's own capacity,
+apply once across paired worker records and precede research upgrades.
+
+Team sight reaches bound units and buildings across the era, including
+actors that only an ally can produce. The deployed form uses its own combat
+record. Shared range follows the same alliance changes as attack and armour.
+
+Fortification research can change sight, range, primary piercing attack and
+reload time. Sight updates when research completes. Each new volley reads
+the current weapon, so a change does not shorten a cooldown already underway.
+A card can still have other missing effects, including extra damage classes,
+special projectiles or auras. Hidden bonuses without a resolved event remain
+on the import report and are not granted early.
+
+The affected scale rows are `economy.delivered_total`, `fights.hits` and
+`size.technologies_researched`.
+
 ## Mechanics to check
 
 | Mechanic | DAT evidence | Runtime gap |

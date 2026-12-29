@@ -3,6 +3,7 @@ import { MAX_MINIMAP_BYTES, decodeMinimap } from '/minimap.js';
 import { initStrategic } from '/navigation/strategic.js';
 import { initMinimapView } from '/navigation/view.js';
 import { initAlerts } from '/navigation/minimap/alerts.js';
+import { initKings } from '/navigation/minimap/kings.js';
 import { initFlares } from '/navigation/minimap/flares.js';
 import { initMinimapOrders } from '/navigation/minimap/orders.js';
 import { initFogMap } from '/navigation/fog.js';
@@ -131,6 +132,7 @@ export function initNavigation() {
   document.addEventListener('focusin', event => { if (editable(event.target)) stopPanning(); });
 
   const orders = initMinimapOrders(document.getElementById('minimap-pings'));
+  const kings = initKings(document.getElementById('minimap-kings'), document.getElementById('king-marks'));
   const flares = initFlares(document.getElementById('minimap-flares'),
     document.getElementById('minimap-signal'), svg, document.getElementById('minimap-flare-news'));
   // The views keep the newest alert only, so a count of them is clock enough.
@@ -139,7 +141,7 @@ export function initNavigation() {
     ([x, y]) => views.alert(++alertCount, x, y));
   const view = initMinimapView(svg, panel, point => { if (point) pending = point; },
     (point, event) => flares.press(point, event) || orders.press(point, event),
-    { alerts, flares, pings: orders, inspectAlert: combatStatistics.alert });
+    { alerts, flares, kings, pings: orders, inspectAlert: combatStatistics.alert });
   const views = initViews(([x, y, zoom]) => {
     const hash = `x=${x}&y=${y}&zoom=${zoom}`;
     // Panning and H can move the camera while leaving this fragment intact.
@@ -333,6 +335,7 @@ export function initNavigation() {
     bindOrders: orders.bind,
     bindFlare: flares.bind,
     flares: flares.update,
+    kings: kings.update,
     // The minimap stars, and the far view's reports of the same blows.
     hits(places) { alerts.hits(places); strategic.reports.hits(places); },
     // Alerts the hierarchy names: a star only, their reports come by name.

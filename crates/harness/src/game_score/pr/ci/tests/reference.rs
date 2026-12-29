@@ -1,8 +1,8 @@
 use super::super::super::tests::{Scripted, run_for, worse};
-use super::super::super::{BasePlayed, BranchPlayed, Run, Runner, execute, home};
+use super::super::super::{BranchPlayed, Run, Runner, execute, home};
 use super::*;
 use crate::game_score::pr::fixtures::{spread, standard};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::cell::Cell;
 
 fn listing(items: &[(&str, bool, u64, &str)]) -> String {
@@ -85,26 +85,12 @@ fn a_fork_with_a_branch_named_dev_is_not_the_repositorys_dev() {
     assert_eq!(dev_run(&text, name).expect("listing"), Some(30));
 }
 
-#[test]
-fn the_history_is_every_reference_entry_of_dev() {
-    let text = listing(&[
-        ("game-score-aaaa", false, 5, "dev"),
-        ("game-score-bbbb", true, 4, "dev"),
-        ("game-score-cccc", false, 3, "feature"),
-        ("game-stage-early", false, 2, "dev"),
-    ]);
-    assert_eq!(
-        dev_names(&text).unwrap(),
-        [("game-score-aaaa".to_owned(), 5)]
-    );
-}
-
 const KEY: &str = "0123456789abcdef0123456789abcdef";
 
 fn entry(key: &str, revision: &str) -> String {
     json!({
-        "key": key, "revision": revision, "stored_at": 1, "workers": [1, 4],
-        "build_seconds": 100.0, "play_seconds": 200.0, "report": standard()
+        "key": key, "revision": revision, "stored_at": 1,
+        "report": standard()
     })
     .to_string()
 }
@@ -189,12 +175,12 @@ impl Runner for Looking {
         fetch(&gh, "o/r", (key, Some(base)), &results).unwrap_or(false)
     }
 
-    fn play_base(&self, run: &Run, scenarios: &[String]) -> Result<BasePlayed, BoxError> {
-        self.first.play_base(run, scenarios)
+    fn play_base(&self, run: &Run) -> Result<Value, BoxError> {
+        self.first.play_base(run)
     }
 }
 
-/// How often the merge base was looked for and played, and what the terminal says.
+/// How often the merge base was looked for and played, and what the section says.
 fn second_look(file: Option<String>) -> (usize, usize, String) {
     let home = tempfile::tempdir().expect("home");
     let runner = Looking {
@@ -210,14 +196,14 @@ fn second_look(file: Option<String>) -> (usize, usize, String) {
         "compared all the same"
     );
     let played = runner.first.base_calls.get();
-    (runner.looks.get(), played, outcome.terminal)
+    (runner.looks.get(), played, outcome.section)
 }
 
 #[test]
 fn numbers_dev_left_while_the_branch_played_spare_the_merge_bases_build() {
-    let (looks, played, terminal) = second_look(Some(entry(KEY, &"b".repeat(40))));
+    let (looks, played, section) = second_look(Some(entry(KEY, &"b".repeat(40))));
     assert_eq!((looks, played), (1, 0));
-    assert!(terminal.contains("merge base: cache hit"), "{terminal}");
+    assert!(section.contains("merge base: cache hit"), "{section}");
 }
 
 #[test]
@@ -228,8 +214,8 @@ fn a_second_look_that_brings_nothing_usable_builds_the_merge_base() {
         Some(whole[..whole.len() / 2].to_owned()),
         Some(entry(KEY, &"c".repeat(40))),
     ] {
-        let (looks, played, terminal) = second_look(file);
+        let (looks, played, section) = second_look(file);
         assert_eq!((looks, played), (1, 1));
-        assert!(terminal.contains("merge base: cache miss"), "{terminal}");
+        assert!(section.contains("merge base: cache miss"), "{section}");
     }
 }

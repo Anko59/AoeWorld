@@ -80,9 +80,16 @@ pub struct DiplomacyView {
     pub offers: Vec<OpenDeal>,
     pub seats_listed: Option<ListedSeats>,
     pub crown: Option<aoe_core::CrownState>,
+    /// Direct contacts in first-meeting order, excluding the viewer.
+    #[serde(deserialize_with = "bounded_met")]
+    pub met: Vec<PlayerId>,
 }
 
 impl DiplomacyView {
+    pub fn has_met(&self, player: PlayerId) -> bool {
+        player == self.viewer || self.met.contains(&player)
+    }
+
     pub fn stance(&self, player: PlayerId) -> DiplomaticStance {
         if player == self.viewer {
             return DiplomaticStance::Ally;
@@ -100,6 +107,14 @@ impl DiplomacyView {
 
     pub(super) fn valid(&self) -> bool {
         self.revision > 0
+            && self.met.len() <= MAX_ECONOMY_PLAYERS
+            && !self.met.contains(&self.viewer)
+            && self
+                .met
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                == self.met.len()
             && self.valid_deals()
             && self.tribute_fee_permyriad <= 10_000
             && self.log.len() <= MAX_DIPLOMACY_LOG
@@ -182,6 +197,10 @@ fn bounded_name<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Er
         return Err(serde::de::Error::custom("invalid seat name"));
     }
     Ok(name.map(Cow::into_owned))
+}
+
+fn bounded_met<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<PlayerId>, D::Error> {
+    bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
 }
 
 fn bounded_seats<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<DiplomacySeat>, D::Error> {

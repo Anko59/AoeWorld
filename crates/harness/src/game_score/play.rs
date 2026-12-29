@@ -90,15 +90,17 @@ impl Game {
             // Seat 0 is the scripted person: what a browser costs the server is measured.
             human: true,
         };
-        if let (Start::Stage(_), Some(path)) = (scenario.start, &plan.snapshot_in) {
-            let game =
-                HeadlessMatch::from_snapshot(&headless, &fs::read(path)?, None, None).await?;
-            eprintln!("game score: restored the snapshot {}", path.display());
-            return Ok(Self::Match(Box::new(game)));
-        }
         if let Start::Stage(stage) = scenario.start {
             let stored = read_stage(plan, stage)?;
-            let (game, applied) = HeadlessMatch::from_stage(&headless, &stored.list).await?;
+            if let Some(path) = &plan.snapshot_in {
+                let game =
+                    HeadlessMatch::from_snapshot(&headless, &fs::read(path)?, stored.cut, None)
+                        .await?;
+                eprintln!("game score: restored the snapshot {}", path.display());
+                return Ok(Self::Match(Box::new(game)));
+            }
+            let (game, applied) =
+                HeadlessMatch::from_stage_region(&headless, &stored.list, stored.cut, None).await?;
             // A unit sheltered in a building, or on ground that closed, finds no room.
             eprintln!(
                 "game score: laid the {stage} stage of {} (tick {}, commit {}): {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
@@ -115,10 +117,6 @@ impl Game {
             return Ok(Self::Match(Box::new(game)));
         }
         let game = HeadlessMatch::start(&headless).await?;
-        if let Start::Scouts { per_seat, .. } = scenario.start {
-            let scouts = game.gameplay().send_scouts(per_seat).await;
-            eprintln!("game score: sent {scouts} scouts to explore");
-        }
         Ok(Self::Match(Box::new(game)))
     }
 
@@ -207,10 +205,8 @@ async fn play(
     scenario: &Scenario,
     out: &Path,
 ) -> Result<Option<Measurement>, BoxError> {
-    let started = Instant::now();
     let mut game = Game::start(plan, scenario).await?;
     game.probe(plan.unwatched).await;
-    let setup_seconds = started.elapsed().as_secs_f64();
     let tick_hz = game.look(|world| world.config().tick_hz).await;
     let mut recorder = Recorder::new(plan.seats, tick_hz);
     if let Start::Staged(staging) = scenario.start {
@@ -363,10 +359,9 @@ async fn play(
             }
         }
     }
-    let mut series = windows::series(record, plan.ticks)?;
     let (order_count, order_log_hash, order_log_file) = if plan.record_orders {
         let lines = game.order_log();
-        windows::commands::fill(&mut windows, &mut series, &lines, start_tick);
+        windows::commands::fill(&mut windows, &lines, start_tick);
         let file = orders_path(out);
         fs::write(&file, lines.join("\n") + "\n")?;
         let hash = blake3::hash(lines.join("\n").as_bytes())
@@ -376,25 +371,10 @@ async fn play(
     } else {
         (None, None, None)
     };
-    let tick_seconds = tick_time.as_secs_f64();
-    let milliseconds: Vec<f64> = recorder
-        .rows
-        .iter()
-        .map(|row| row.nanos as f64 / 1e6)
-        .collect();
     Ok(Some(Measurement {
-        scenario: scenario.id.to_owned(),
         workers: plan.workers,
-        ticks: plan.ticks,
-        seats: plan.seats,
-        setup_seconds,
-        tick_seconds,
-        native_seconds: started.elapsed().as_secs_f64(),
-        ticks_per_second: plan.ticks as f64 / tick_seconds.max(1e-9),
-        slowest_tick: slowest_tick(&milliseconds),
         peak_memory_mib: memory()["peak_rss_mib"].as_u64().unwrap_or(0),
         windows,
-        series,
         digests,
         order_count,
         order_log_hash,
@@ -411,15 +391,6 @@ fn replay_digest(world: &GameWorld, hash_every: u64, ticks_left: u64) -> measure
         digest.route_details = world.unit_route_diagnostics();
     }
     digest
-}
-
-/// The position of the longest tick, counting from 1; 0 for no tick.
-pub(super) fn slowest_tick(milliseconds: &[f64]) -> u64 {
-    milliseconds
-        .iter()
-        .enumerate()
-        .max_by(|(_, a), (_, b)| a.total_cmp(b))
-        .map_or(0, |(index, _)| index as u64 + 1)
 }
 
 /// The ticks whose phases are printed together, `(after, up to)`: a game restored from a list

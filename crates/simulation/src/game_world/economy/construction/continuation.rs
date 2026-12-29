@@ -3,6 +3,7 @@ use super::*;
 use crate::game_world::IdMap;
 use std::collections::BTreeMap;
 
+mod crews;
 pub(crate) mod hands;
 mod nearby;
 
@@ -290,11 +291,12 @@ impl GameWorld {
     /// Missing, cancelled or already completed queue entries are discarded.
     /// A target whose path budget is spent stays assigned for bounded retries.
     pub(super) fn next_queued_build(&mut self, builder: EntityId) -> bool {
-        let queue = self
-            .economy
-            .builders
-            .remove(&builder)
-            .map_or_else(Vec::new, |t| t.queue);
+        let Some(mut task) = self.economy.builders.remove(&builder) else {
+            self.release_builder(builder);
+            return false;
+        };
+        self.nearest_shared(builder, task.building, &mut task.queue);
+        let queue = task.queue;
         self.release_builder(builder);
         let Some(player) = self.unit(builder).map(|u| u.player) else {
             return false;

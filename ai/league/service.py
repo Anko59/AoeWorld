@@ -9,11 +9,12 @@ import time
 import traceback
 from concurrent import futures
 
-from . import build, dashboard, engine, finals, games, guests, rating, store
+from . import build, dashboard, engine, finals, games, guests, rating, store, worlds
 from .authors import desk, events, lineage, mutators, practice, sittings, study
-from .guest.lending import intake
+from .guest.lending import hosted, intake
 from .league import BUILT_IN, League
 from .store import free_memory, guest
+from .worlds import daily
 
 MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": games.GOES_ON_MB, "build": 4500, "mutator": 3400, "extra": 5000}
 SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
@@ -63,8 +64,6 @@ class Service:
         self.enter(left) if some else self.league.give_back(info)
         self.note(f"{info['id']}: {why}, {'handed in as it was' if some else 'its brief comes again'}")
 
-    # ----- the loop ------------------------------------------------------------------------
-
     def go(self):
         """One step. An error in it must not end the games and the mutators that are at work."""
         try:
@@ -78,17 +77,23 @@ class Service:
         settings = store.control()
         # Room for somebody else: all is given up when less than `leave` MB is free, and nothing starts until that is taken back.
         self.short = settings["leave"] > 0 and (self.short or free_memory() < settings["leave"])
+        for worker in getattr(self, "mutators", ()):
+            worker.pause(settings["state"] != "run" or self.short)
         if settings["state"] != "run" or self.short:
             self.halt(settings["state"] == "pause" and not self.short)
             self.collect()  # a spending limit and the owner's switch hold in a pause too
-        else:
+        elif not daily.draining(self, settings):
             self.width(settings)
             self.collect()
             guests.look(self)
             self.admit_new()
             self.serve()
             self.launch(settings)
-        if time.time() - self.refreshed > 20 and self.league.refresh():
+        else:
+            if time.time() - self.reported > 10:
+                dashboard.report(self, settings)
+            return True
+        if time.time() - self.refreshed > 20 and worlds.refresh(self.league):
             self.refreshed = time.time()
             events.keep()
             if said := finals.settle(self.league):
@@ -163,8 +168,6 @@ class Service:
         self.games, self.builds = kept, []
         for game in [game for game, _ in kept if not game.frozen]:
             game.freeze()
-        for mutator in self.mutators:
-            mutator.waited += getattr(mutator, "waiting_since", None) is None
 
     def close(self):
         self.halt()
@@ -202,8 +205,9 @@ class Service:
             self.looks = tuple(e for e in self.looks if e is not entry)
             entry[1](entry[0].result())
         for mutator in [a for a in self.mutators if a.done()]:
-            self.mutators.remove(mutator)
-            self.hand_in(mutator)
+            if not sittings.offer(self.league, mutator, self.note):
+                self.mutators.remove(mutator)
+                self.hand_in(mutator)
 
     def look(self, card, then):
         """Has the program answer the recorded games."""
@@ -219,10 +223,10 @@ class Service:
         with open(store.ROOT / "log.txt", "a") as out:
             out.write(f"{store.now()} {text}\n")
 
-    # ----- mutators -------------------------------------------------------------------------
-
     def enter(self, mutator):
         card = sittings.submit(self.league, mutator)
+        if card.get("kind") == "open" and card["id"] != mutator.job.get("previous"):
+            sittings.report(self.league.cards, card, self.note)
         lineage.resolve(self.league.practice, {card["id"]: card})
         return card
 
@@ -240,7 +244,7 @@ class Service:
             return
         if mutator.refused():
             self.closed[login(mutator.job["model"])] = time.time() + 1200
-            if info.get("played"):  # it ran out on the way: what it has is an AI already
+            if info.get("played") or getattr(mutator, "continued", False):
                 info["ended"] = "the subscription ran out, handed in as it was"
                 self.enter(mutator)
             else:
@@ -251,8 +255,7 @@ class Service:
             return
         info["ended"] = "handed in"
         store.write(store.checkpoint(mutator.job["id"]), info)
-        card = self.enter(mutator)
-        self.note(f"{card['id']}: handed in after {card['author']['seconds'] // 60} minutes, {card['author']['plays']} games")
+        self.enter(mutator)
 
     def serve(self):
         """The requests of the mutators' `tool`."""
@@ -260,23 +263,17 @@ class Service:
             words = mutator.request()
             if not words or getattr(mutator, "serving", None) in ("building", "playing", "asking"):
                 continue
-            mutator.waiting()
             self.answer(mutator, words)
 
     def answer(self, mutator, words):
         source, me = mutator.dir / "src", mutator.job["id"]
-        said = str(words[1]) if len(words) > 1 else ""
-        if desk.read(self.league, mutator, words[0], said, me):
+        if words[0] == "take":
+            return mutator.answer(sittings.take_source(mutator, words[1:]))
+        if desk.read(self.league, mutator, words[0], words[1:], me):
             return
-        if words[0] in ("query", "state"):
+        if words[0] in ("query", "state", "orders"):
             mutator.serving = "asking"
-            asked = (events.answer, *map(str, words))
-
-            def told(text):
-                mutator.serving = None
-                mutator.answer(text)
-
-            self.beside(asked, told)
+            desk.query(self, mutator, words)
             return
         if words[0] not in ("check", "play", "study") or (words[0] == "check" and len(words) != 1):
             return mutator.answer("Invalid request.")
@@ -300,8 +297,8 @@ class Service:
             mutator.built = None if error else digest
             self.ready(mutator, words, error)
 
-        mutator.copy(source, mutator.dir / "built")  # it may write on while this is tried
-        self.builds.append((build.Build(mutator.job["id"], source, mutator.dir / "bot"), after))
+        mutator.copy(source, mutator.cache / "built")  # it may write on while this is tried
+        self.builds.append((build.Build(mutator.job["id"], mutator.cache / "built", mutator.cache / "bot"), after))
 
     def ready(self, mutator, words, error):
         if error:
@@ -325,13 +322,13 @@ class Service:
             mutator.serving = "waiting"
             return
         me, mutator.serving = mutator.job["id"], None
-        if not (mutator.dir / "bot").exists():
+        if not (mutator.cache / "bot").exists():
             mutator.answer("There is no compiled AI yet.")
             return
         details = mutator.card()
-        card = {"id": me, "home": str(mutator.dir), "parents": details.get("parents", []), "decision_hz": details["decision_hz"]}
+        card = {"id": me, "home": str(mutator.cache), "parents": details.get("parents", []), "decision_hz": details["decision_hz"]}
         if mutator.job.get("kind") == "open":
-            lineage.relate(card, mutator.dir / "built", self.league.cards)
+            lineage.relate(card, mutator.cache / "built", self.league.cards)
         began, program = time.time(), practice.version(mutator.built, card["decision_hz"])
         if checking and getattr(mutator, "looked", None) != mutator.built:
             def then(_, trouble):
@@ -367,16 +364,12 @@ class Service:
 
         self.start(spec, after, {me: card})
 
-    # ----- starting work --------------------------------------------------------------------
-
     def room(self, kind, practice=False, check=False):
         """Whether one more may start. A build or a check may take one place more; practice leaves the last one."""
         if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
-        if practice and sum(g.spec["purpose"] == "practice" and not g.spec["id"].endswith("-check") for g, _ in self.games) >= max(1, store.control()["kept"]):
-            return False
-        if practice and self.workers > 1 and not any(game.spec["purpose"] == "league" for game, _ in self.games):
+        if practice and self.workers > 1 and (getattr(self, "checking", None) or not hosted.active(self)) and not any(game.spec["purpose"] == "league" for game, _ in self.games):
             used += 1
         need = max(MIN_FREE_MB[kind], MIN_FREE_MB["extra"] if used >= SURE_PLACES else 0)
         return used < (self.workers and self.workers + (check or kind == "build")) and free_memory() > need
@@ -394,7 +387,7 @@ class Service:
             full = ranked >= max(1, self.workers - (settings["kept"] if self.mutators and settings["plays"] else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
             if not full and intake.start(self, running, settings["large"] and free_memory() > MIN_FREE_MB["big"]):
                 continue
-            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
+            if not (spec := self.league.next_trial(running) or (None if full or not hosted.local(self, running) else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
         if len(self.mutators) < settings["mutators"] and free_memory() > MIN_FREE_MB["mutator"]:
@@ -451,7 +444,7 @@ class Service:
 
     def admit_new(self):
         for card in [c for c in self.league.cards.values() if c["state"] == "new"] if self.basics() else ():
-            self.admit(card)
+            daily.rejoin(self, card) if "before_pause" in card else self.admit(card)
 
     def admit(self, card):
         """A new candidate: refused source, copies and broken builds never reach a game."""

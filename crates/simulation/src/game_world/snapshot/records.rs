@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 97;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 101;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -36,6 +36,8 @@ pub struct WorldSnapshot {
     pub(crate) camps: super::super::economy::SavedCamps,
     pub(crate) army_orders: super::super::economy::ArmyOrders,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
+    /// Pairs in first-contact order, each with the lower seat first.
+    pub(crate) meetings: Vec<(PlayerId, PlayerId)>,
     /// Last damage tick for each unordered pair of seats that fought.
     pub(crate) last_hostile_ticks: Vec<((PlayerId, PlayerId), u64)>,
     /// Remaining server ticks, independent of the save's game-time tick rate.
@@ -61,6 +63,7 @@ pub struct WorldSnapshot {
     pub(crate) labour: super::orders::SavedLabour,
     /// Ships on their way to take people aboard or to land them.
     pub(crate) transport_trips: Vec<(EntityId, crate::game_world::navy::Journey)>,
+    pub(crate) intelligence: super::super::economy::spies::Intelligence,
     pub(crate) graze_steps: u64,
     pub(crate) relics: super::super::relics::Relics,
     pub(crate) herd_recovery: Vec<HerdRecord>,
@@ -153,6 +156,12 @@ pub enum Management {
         destination: Option<WorldPosition>,
         /// Presence marks an owner march, and the flag records attack-move.
         owner_march: Option<bool>,
+        /// What the army does about the water ahead of it.
+        crossing: Option<aoe_core::Crossing>,
+        /// The tick a waiting army looks again.
+        crossing_after: u64,
+        /// The bridge it waits for.
+        bridge: Option<EntityId>,
     },
     Vassal(VassalSettings),
     Abbot {

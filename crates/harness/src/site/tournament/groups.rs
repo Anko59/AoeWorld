@@ -58,8 +58,19 @@ fn alive(state: &str) -> bool {
     matches!(state, "active" | "champion")
 }
 
-/// At most `CURVE_POINTS` points, evenly picked, always with the last one.
-pub(crate) fn thin<T: Copy>(points: &[T]) -> Vec<T> {
+/// Keep both ends of each chapter, even when the present season grows long.
+pub(crate) fn thin<T: Copy>(points: &[T], records: &Records, at: impl Fn(&T) -> i64) -> Vec<T> {
+    points
+        .chunk_by(|a, b| chapter(records, at(a)) == chapter(records, at(b)))
+        .flat_map(sample)
+        .collect()
+}
+
+fn chapter(records: &Records, at: i64) -> usize {
+    records.resets.partition_point(|r| r.0 <= at)
+}
+
+fn sample<T: Copy>(points: &[T]) -> Vec<T> {
     if points.len() <= CURVE_POINTS {
         return points.to_vec();
     }
@@ -104,6 +115,12 @@ pub(crate) fn families(records: &Records, settled: &Settled) -> Vec<Family> {
             let mut latest: HashMap<&str, f64> = HashMap::new();
             let mut curve: Vec<(i64, f64)> = Vec::new();
             for (at, row) in history.iter().filter(|(_, r)| ids.contains(r.id.as_str())) {
+                if curve
+                    .last()
+                    .is_some_and(|last| chapter(records, last.0) != chapter(records, *at))
+                {
+                    latest.clear();
+                }
                 latest.insert(&row.id, row.rating);
                 let best = latest.values().copied().fold(f64::MIN, f64::max);
                 match curve.last_mut() {
@@ -125,7 +142,7 @@ pub(crate) fn families(records: &Records, settled: &Settled) -> Vec<Family> {
                 best: rows.first().map(|row| row.1),
                 best_ai: rows.first().map(|row| row.0.clone()),
                 typical: typical(&rows),
-                curve: thin(&curve),
+                curve: thin(&curve, records, |p| p.0),
             }
         })
         .collect();

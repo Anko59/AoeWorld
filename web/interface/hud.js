@@ -1,3 +1,4 @@
+import { initOrderSounds, soundUpdate } from './sound/events.js';
 import { actorLabels } from '/interface/dom/actors.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { initBuildings } from '/interface/buildings.js';
@@ -72,7 +73,9 @@ export function initInterface() {
     bottom = panel.getBoundingClientRect().height || 208;
   }).observe(panel);
   const labels = actorLabels(icon, playerTint);
+  initOrderSounds(scene);
   const update = state => {
+    soundUpdate(state, bottom);
     const amount = value => Number(value).toLocaleString('en-US');
     const gathererWord = resource => resource === 'food' ? 'gatherers' : 'villagers';
     const falls = state.foodLasts >= 0 && state.stockpile[1] > 0, lasts = duration(state.foodLasts);

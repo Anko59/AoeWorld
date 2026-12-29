@@ -14,7 +14,6 @@ fn triangle(skirt: bool, height: f64) -> ProjectedSurfaceTriangle {
         points: [point(100.0, 10.0), point(156.0, 10.0), point(128.0, 70.0)],
         color: [0.2, 0.2, 0.2],
         tile: [1, 1],
-        skirt,
         material: 4,
         texture_mode: 4,
         tint: 3,
@@ -22,7 +21,7 @@ fn triangle(skirt: bool, height: f64) -> ProjectedSurfaceTriangle {
         texture_blend: None,
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable: !skirt,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(skirt, !skirt, 0),
         order: 0,
     }
 }

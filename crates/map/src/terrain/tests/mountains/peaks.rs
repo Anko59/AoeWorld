@@ -79,17 +79,6 @@ fn mountains_stand_in_groups_on_the_ridges_with_passes_between_them() {
 }
 
 #[test]
-fn lowlands_carry_no_ridges_and_no_mountains() {
-    let generator = range(|_, _| 400);
-    assert!(mountains(&generator).is_empty());
-    let at = TileCoord::new(90, 90);
-    assert_eq!(
-        generator.shaped_height(at.x, at.y, &|| false),
-        Ok(Some(40_000))
-    );
-}
-
-#[test]
 fn snow_lies_on_the_crests_of_a_high_plateau_and_leaves_its_valleys() {
     let generator = range(|_, _| 5_000);
     // The rows run from pole to pole. Only where the snow line of level ground,

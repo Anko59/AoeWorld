@@ -1,9 +1,6 @@
-//! Record failing nightly jobs in the configured workstream. The failed-job description (its first
+//! File failing nightly jobs as labelled issues. The failed-job description (its first
 //! failed step linked to its log, then its failing lines) is shared with [`super::dev_ci`].
-use super::{
-    Result, Target,
-    routing::{self, Config},
-};
+use super::{Result, Target, routing};
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::Path};
 
@@ -38,18 +35,14 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
     let raw = std::env::var("NIGHTLY_RESULTS")
         .map_err(|_| "set NIGHTLY_RESULTS to the nightly workflow's `needs` context JSON")?;
     let triaged = triage(root, &raw, std::env::var("GITHUB_RUN_ID").ok().as_deref());
-    // Both daily checks use the same list of open issues, even on a green night.
     match Target::load(root) {
         Ok(target) => {
             if let Err(error) = super::workflows::report(root, &target) {
                 eprintln!("warning: could not check workflow runs: {error}");
             }
-            if let Err(error) = super::flaky::report(root, &target) {
-                eprintln!("warning: could not report flaky e2e tests: {error}");
-            }
         }
         Err(error) => {
-            eprintln!("warning: workflow and flaky-test checks need open issues: {error}")
+            eprintln!("warning: workflow checks need open issues: {error}")
         }
     }
     triaged
@@ -65,7 +58,6 @@ pub(super) fn triage(root: &Path, raw: &str, run_id: Option<&str>) -> Result<()>
     if failures.is_empty() {
         return Ok(());
     }
-    let config = Config::load(root)?;
     let target = match Target::direct(root) {
         Ok(target) => target,
         Err(error) => {
@@ -84,7 +76,7 @@ pub(super) fn triage(root: &Path, raw: &str, run_id: Option<&str>) -> Result<()>
         }
     }
     let title = format!("Nightly failures of {run}");
-    routing::task(root, &config, ("ci", "nightly"), &title, &body);
+    routing::task(root, "ci", &title, &body);
     Ok(())
 }
 

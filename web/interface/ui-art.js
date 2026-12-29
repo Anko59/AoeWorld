@@ -1,7 +1,8 @@
+import { installSounds } from './sound/mixer.js';
 import { initThemeArt, isThemeRole } from '/interface/theme/art.js';
 import { frame, FRAME_SPECS, setFrameMode } from '/interface/panel-frame.js';
 import { installCursors } from '/interface/controls/cursors.js';
-import { portraitIds, trainingKinds, buildingKinds, techIds, techKinds, isUnit } from '/interface/menu/catalog.js';
+import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
 const pageImages = new Map(), sprites = new Map();
@@ -100,8 +101,6 @@ export function entityIcon(kind, tint) {
   if (!kind) return icon('units', -1, 'soldier');
   if (kind==='Bridge') return icon('commands','build','towncenter');
   if (kind === 'Road') return icon('commands', 'repair', 'build');
-  // The Engineer shares the villager's portrait; his trade tells them apart.
-  if (kind === 'Engineer') return icon('technologies', techIds[techKinds.indexOf('SiegeEngineers')], 'build');
   const symbol = kind === 'Villager' ? 'villager' : kind.includes('Ship') || kind.includes('Galley') ? 'ship'
     : isUnit(kind) ? 'soldier' : ['Sheep', 'Deer', 'Boar', 'Wolf'].includes(kind) ? 'animal' : 'towncenter';
   return icon('units', portraitIds[kind] ?? -1, symbol, -1, isUnit(kind) ? (tint ?? playerTint()) : '');
@@ -113,6 +112,7 @@ export function portraitArt(kind) {
 }
 // Officers use imported hero portraits only; absent art is never substituted.
 export function squadIcon(kind) {
+  if (kind === 4) return entityIcon('Engineer');
   const id = [432,200,198,170][kind], art = catalog?.units?.[id];
   return `<span class="art-icon" data-ui-group="units" data-ui-id="${id}" data-native-only="true">${validArt(art)?original(art):''}</span>`;
 }
@@ -152,7 +152,8 @@ export function initArt() {
     fetch(`/asset-pack/${path}`).then(response => response.ok?response.json():null).catch(() => null)
   )).then(async ([base, overlay, civilisations]) => {
     if (!base && !overlay && !civilisations) return;
-    const data=base ?? {};
+    const { sounds, ...data } = base ?? {};
+    installSounds(sounds);
     // The theme loads its own pages on demand: its art is not preloaded with the menu atlas.
     // Families and theme panels may come from either pack: the DE import writes
     // them to the buildings overlay, so a fresh pack has them only there.

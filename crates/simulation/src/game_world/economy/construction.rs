@@ -192,6 +192,8 @@ impl GameWorld {
         } else if !self.assign_build_orders(&builders, &[id], queued) {
             let _ = self.issue_cancel_construction(player, id);
             return Err(crate::GameWorldError::Unreachable.into());
+        } else if queued && builders.len() > 1 && self.vision.human_seats.contains(&player) {
+            self.spread_crew(&builders);
         }
         self.remember_changed_buildings();
         Ok(id)

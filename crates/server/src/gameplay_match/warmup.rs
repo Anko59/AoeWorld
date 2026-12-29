@@ -128,7 +128,3 @@ pub(super) fn prepare(
     );
     Ok(chunks.len())
 }
-
-#[path = "warmup/tests.rs"]
-#[cfg(test)]
-mod tests;

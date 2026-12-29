@@ -20,7 +20,7 @@ Use **Load Game** to start the match.
 
 The conversion reads the world type by type. It gives each field added since
 its empty value (war camps, orders to raise an army, the wood bill of a
-building and of a player, who works for whom) and moves the codes of imported units up when built-in
+building and of a player, who works for whom, the General’s river orders) and moves the codes of imported units up when built-in
 kinds were added before them. In `save_upgrade/import/older.rs`, `NEW_FIELDS`
 lists the missing fields. Imported units follow the last built-in kind in
 the source and move to the end of the current built-in roster. Snapshot 83 only added cases after what 82
@@ -35,3 +35,10 @@ An older save (snapshot 78 or 81) first needs the conversion at commit
 `b6efc423f`, which writes snapshot 82.
 
 Keep the saves, statistics and terrain outside Git.
+
+Snapshot 97 already has Kings. The converter keeps them and moves only imported
+unit codes. Saves from before 98 start without Ranger patrols or intelligence.
+The converter clears the old one-time Spies research and refunds queued Spies
+orders because they had no target Kings. Order the service again in the loaded
+game. Bridges founded before snapshot 101 remain stone.
+Saves from before 99 have no recorded first meetings.

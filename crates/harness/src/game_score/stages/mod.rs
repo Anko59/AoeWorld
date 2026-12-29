@@ -3,9 +3,10 @@
 //!
 //! A GitHub job lasts six hours at most, so the game runs as a chain of jobs. A job that reaches
 //! its time budget writes a checkpoint, a stage list of where it stopped, and the next job lays the
-//! checkpoint and plays on. The AIs start again from what they own, exactly as a pull request does
+//! job-created save for the league, or the bare list for a stage exercise. The AIs start again from what they own, exactly as a pull request does
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
 pub(crate) mod art;
+mod league;
 pub(crate) mod nightly;
 pub(crate) mod notes;
 pub(crate) mod reference;
@@ -87,8 +88,14 @@ impl Stages {
 /// One stage list as stored: where and from which code it was played.
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct Stored {
+    /// Only a new AI match can establish this. Unknown provenance is private.
+    #[serde(default)]
+    pub(crate) ai_game: bool,
     pub(crate) place: String,
     pub(crate) package_hash: String,
+    /// The public arena. Stage positions are relative to its top-left tile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cut: Option<aoe_core::TileRect>,
     pub(crate) commit: String,
     /// The stage's id, or `checkpoint` for where a job stopped.
     pub(crate) stage: String,
@@ -111,6 +118,14 @@ pub(crate) fn place_of_the_day(locations: &Locations, pool: &Pool, day: u64) -> 
 
 #[derive(Args, Debug, Clone)]
 pub(crate) struct Options {
+    /// Public tournament kit revision pinned by the plan of this run.
+    #[arg(long, requires = "run_id", conflicts_with = "from")]
+    league: Option<String>,
+    #[arg(long, requires = "league")]
+    run_id: Option<u64>,
+    /// Manual smoke game. Short lists, one forced handoff, no published stages or ranking.
+    #[arg(long, requires = "league")]
+    league_trial: bool,
     /// The place to play; omitted, the place of the day.
     #[arg(long)]
     place: Option<String>,
@@ -157,7 +172,12 @@ fn write(out: &Path, name: &str, stored: &Stored) -> Result<()> {
 
 pub(crate) fn run(options: Options) -> Result<()> {
     let root = std::env::current_dir()?;
-    let stages = Stages::read(&root)?;
+    let mut stages = Stages::read(&root)?;
+    if options.league_trial {
+        for (i, stage) in stages.stages.iter_mut().enumerate() {
+            stage.tick = (i as u64 + 1) * 600;
+        }
+    }
     let (locations, pool) = (Locations::read(&root)?, Pool::read(&root)?);
     let checkpoint = options.out.join("checkpoint.json");
     let from = options
@@ -220,7 +240,11 @@ pub(crate) fn run(options: Options) -> Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let (game, start) = match &resumed {
+        let start = resumed.as_ref().map_or(0, |s| s.tick);
+        let (game, mut sheet) = if let (Some(kit),Some(run)) = (&options.league, options.run_id) {
+            let (game,sheet) = league::Sheet::start(&plan,resumed.as_ref(),&options.out,&place,&commit,kit,run).await?;
+            (game,Some(sheet))
+        } else { match &resumed {
             Some(stored) => {
                 let (game, applied) = HeadlessMatch::from_stage(&plan, &stored.list).await?;
                 // A unit sheltered in a building, or on ground that closed, goes to the nearest
@@ -235,9 +259,10 @@ pub(crate) fn run(options: Options) -> Result<()> {
                     applied.buildings_skipped,
                     applied.units_skipped
                 );
-                (game, stored.tick)
+                (game, None)
             }
-            None => (HeadlessMatch::start(&plan).await?, 0),
+            None => (HeadlessMatch::start(&plan).await?, None),
+            }
         };
         let about = notes::About {
             name: locations
@@ -247,8 +272,11 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .map_or(place.as_str(), |known| known.name.as_str()),
             packages: &plan.package_directory,
             package_hash: &package_hash,
+            // The league's paired comparisons need the same snapshots
+            // even on nights when the original-art film is off.
             moments: options
                 .moments
+                .or_else(|| sheet.as_ref().map(|_| 36_000))
                 .map(|every| (every, stages.stages.last().map_or(0, |stage| stage.tick))),
         };
         let mut notes = notes::Notes::open(&options.out, about, &game, resumed.is_some()).await?;
@@ -267,7 +295,8 @@ pub(crate) fn run(options: Options) -> Result<()> {
             tick += 1;
             notes.take(&game, tick).await?;
             let stage = stages.stages.iter().find(|stage| stage.tick == tick);
-            let out_of_time = began.elapsed() >= budget;
+            if tick.is_multiple_of(600) && let Some(s) = &mut sheet {s.sample(&game).await;}
+            let out_of_time = began.elapsed() >= budget || (options.league_trial && tick == 900);
             if stage.is_none() && !out_of_time {
                 continue;
             }
@@ -276,6 +305,8 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .inspect_scale_world(|world| world.stage_list())
                 .await;
             let stored = |name: &str| Stored {
+                cut: None,
+                ai_game:resumed.as_ref().is_none_or(|checkpoint|checkpoint.ai_game),
                 place: place.clone(),
                 package_hash: package_hash.clone(),
                 commit: commit.clone(),
@@ -298,6 +329,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
             // Out of time on a stage tick too: the next job resumes from the checkpoint alone.
             if out_of_time && tick < last {
                 write(&options.out, "checkpoint", &stored("checkpoint"))?;
+                if let Some(s) = &mut sheet {s.end(&game,&options.out,began,start,true).await?;}
                 notes.end(&options.out, began.elapsed())?;
                 eprintln!(
                     "benchmark-stages: out of time at tick {tick} after {:.0} min; the next job resumes from checkpoint.json",
@@ -306,6 +338,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 return Ok(());
             }
         }
+        if let Some(s) = &mut sheet {s.end(&game,&options.out,began,start,false).await?;}
         notes.end(&options.out, began.elapsed())?;
         let _ = fs::remove_file(options.out.join("checkpoint.json"));
         eprintln!("benchmark-stages: {place} reached tick {last}");

@@ -4,7 +4,7 @@ use crate::{AtlasAddress, BuildingArt};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 fn cliff(layer: &WorldLayer) -> bool {
-    matches!(layer, WorldLayer::Surface(face) if face.skirt && face.tint == 13)
+    matches!(layer, WorldLayer::Surface(face) if face.skirt() && face.tint == 13)
 }
 
 /// The full painter sort, with the mixing faces of each stretch between two
@@ -171,7 +171,12 @@ fn ground_changes_its_program_once_between_two_cliffs() {
         for index in 0..cliffs {
             let face = &mut faces[count * (index + 1) / 3];
             *face = plain;
-            (face.skirt, face.tint) = (true, 13);
+            face.flags = crate::surface_mesh::ProjectedSurfaceTriangle::flags(
+                true,
+                face.pickable(),
+                face.road(),
+            );
+            face.tint = 13;
         }
         // Resolved faces keep the materials given above.
         let plan = PreparedTerrain::resolved(faces.clone());
@@ -200,7 +205,11 @@ fn ground_packets_resolve_cliffs_again_after_eviction_and_relocation() {
     });
     art.resident = vec![None];
     let mut faces = fixture::scene(0);
-    faces[0].skirt = true;
+    faces[0].flags = crate::surface_mesh::ProjectedSurfaceTriangle::flags(
+        true,
+        faces[0].pickable(),
+        faces[0].road(),
+    );
     faces[0].tint = 13;
     let plan = PreparedTerrain::textured(&art, &faces);
     assert!(plan.streamed(&plan.geometry()[0]));

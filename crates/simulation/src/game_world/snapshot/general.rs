@@ -22,6 +22,9 @@ impl GameWorld {
                         solo: army.solo,
                         destination: army.destination,
                         owner_march: army.owner_march,
+                        crossing: army.crossing,
+                        crossing_after: army.crossing_after,
+                        bridge: army.bridge,
                     })
             }
             crate::UnitKind::Abbot => {
@@ -183,6 +186,9 @@ impl GameWorld {
                 solo,
                 destination,
                 owner_march,
+                crossing,
+                crossing_after,
+                bridge,
             }) => {
                 let Some(army) = self.economy.generals.armies.get_mut(&id) else {
                     return false;
@@ -190,6 +196,9 @@ impl GameWorld {
                 army.training = training;
                 army.mix = mix;
                 army.solo = solo;
+                army.crossing = crossing;
+                army.crossing_after = crossing_after;
+                army.bridge = bridge;
                 if let Some(destination) =
                     destination.filter(|&at| self.config.valid_ground_position(at))
                 {

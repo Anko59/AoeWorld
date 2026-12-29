@@ -59,15 +59,6 @@ impl GameWorld {
         Some((group.direct, navigating, member.detached, member.blocked))
     }
 
-    /// Test probe: until when a member whose own search found no way waits.
-    #[cfg(test)]
-    pub(crate) fn formation_no_way_until(&self, id: EntityId) -> Option<u64> {
-        let group = self
-            .formations
-            .get(&self.units[*self.lookup.get(&id)?].formation?)?;
-        Some(group.members[group.member_index(id)?].no_way_until)
-    }
-
     /// Test probe: a member's slot offset and rank in its group, and the
     /// heading of the anchor path leg the group is on.
     #[cfg(test)]

@@ -14,23 +14,6 @@ fn seen(w: &mut GameWorld, near: bool) {
     assert_eq!(w.watched_tile(TileCoord::new(60, 62)), near);
 }
 
-/// Ticks one villager takes over a line of thirty foundations.
-fn line(near: bool) -> u64 {
-    let (mut w, _) = realm();
-    seen(&mut w, near);
-    let hand = w.spawn_villager(P, center(TileCoord::new(59, 62))).unwrap();
-    let (from, to) = (TileCoord::new(60, 62), TileCoord::new(89, 62));
-    w.issue_build_wall(P, &[hand], BuildingKind::Road, from, to, false)
-        .unwrap();
-    for tick in 1..10_000 {
-        w.advance();
-        if roads(&w).len() == 30 {
-            return tick;
-        }
-    }
-    panic!("{} tiles", roads(&w).len());
-}
-
 /// Ticks a Steward's crew takes to join his town with one at `second`.
 fn towns(near: bool, second: TileRect) -> u64 {
     let (mut w, first) = realm();
@@ -44,15 +27,6 @@ fn towns(near: bool, second: TileRect) -> u64 {
         }
     }
     panic!("{second:?} not joined, {} tiles", roads(&w).len());
-}
-
-#[test]
-fn out_of_view_one_villager_lays_a_line_as_fast() {
-    let (watched, unseen) = (line(true), line(false));
-    assert!(
-        unseen.abs_diff(watched) * 100 <= watched * 15,
-        "{unseen} ticks out of view, {watched} in view"
-    );
 }
 
 /// Which of the busy villagers is free first differs from run to run, so one

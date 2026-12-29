@@ -1,48 +1,20 @@
-# Publishing (docs/shipping.md). `make ship` is the only way agents publish:
-# preflight gates at the exact commit, evidence, push, pull request. It runs the
-# same judge as the agent hooks: built from origin/dev, or (labelled
-# non-authoritative) from this checkout's committed HEAD while bootstrapping;
-# never from uncommitted edits. `ship` and `duel` share one machine-wide lock
-# SHIP_TITLE, SHIP_BODY, SHIP_FORCE and SHIP_BASE reach it
-# through the environment only; they are never pasted into shell text.
-# PR is the public Make argument; REVIEW_PR is the process environment value
-# consumed by the harness. Neither is embedded in recipe shell text.
-# PR= on the command line wins over a REVIEW_PR already in the environment;
-# it reaches the harness through the exported variable, never shell text.
-override REVIEW_PR := $(or $(PR),$(REVIEW_PR))
-# make revert PR=N: the same public argument, as REVERT_PR in the environment.
-override REVERT_PR := $(or $(PR),$(REVERT_PR))
-export REVERT_PR
-# Video paths are data, including literal Make/shell metacharacters.
+# Shipping and recordings. Pass data through the environment only.
 override SHIP_VIDEO := $(value SHIP_VIDEO)
-export DUEL_TASK DUEL_ISSUE DUEL_TRIM DUEL_RUNTIME DUEL_MODEL DUEL_EFFORT DUEL_ROUNDS DUEL_CHECK DUEL_BUDGET_MINUTES DUEL_QUALIFY DUEL_QUALIFY_MINUTES DUEL_QUALIFY_ATTEMPTS
-export SHIP_TITLE SHIP_BODY SHIP_FORCE SHIP_BASE SHIP_TIER SHIP_RUNTIME SHIP_VIDEO SHIP_SESSION SHIP_AGENT SHIP_MODEL SHIP_ISSUE STILL_NEEDED SHOWCASE_STORYBOARD SHOWCASE_OUT NARRATE_VIDEO NARRATE_LINES NARRATE_VOICE REVIEW_TIER REVIEW_RUNTIME REVIEW_TASK REVIEW_PR NIGHTLY_RESULTS CARRY_PR METRICS_REV
+override SHIP_TITLE := $(value SHIP_TITLE)
+override SHIP_BODY := $(value SHIP_BODY)
+export SHIP_TITLE SHIP_BODY SHIP_FORCE SHIP_VIDEO SHIP_DRAFT SHIP_AGENT SHIP_SESSION SHIP_MODEL SHIP_ISSUE SHOWCASE_STORYBOARD SHOWCASE_OUT NARRATE_VIDEO NARRATE_LINES NARRATE_VOICE NIGHTLY_RESULTS
 export COMPARE_ASSET_PACK COMPARE_BOOKMARKS COMPARE_VIEWS COMPARE_BEFORE COMPARE_AFTER COMPARE_BEFORE_PACKAGES COMPARE_AFTER_PACKAGES COMPARE_BASE COMPARE_OUT COMPARE_VIEW_TIMEOUT_SECONDS COMPARE_BUDGET_MINUTES
 export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
 .PHONY: \
   load-status \
-  duel \
-  duel-check \
   ship \
-  ship-status \
   ship-watch \
-  describe-check \
+  level-floor level-stats describe-check \
   review \
-  review-floor \
-  level-floor \
-  level-stats \
-  review-pr \
   issue \
   next \
-  story \
-  roadmap-health \
   nightly-triage \
   dev-ci-status \
-  ledger \
-  roadmap \
-  usage \
-  carry-review \
-  metrics \
   video-probe \
   ship-tools \
   showcase \
@@ -55,52 +27,35 @@ export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
   dev-server-status \
   dev-server-stop
 SHIP_TOOLS_IMAGE := aoeworld/ship-tools:5.1.9
-duel:
-	@.agents/hooks/harness.sh exec duel
 
-export HARNESS_DUEL_BASE HARNESS_DUEL_REVISION
 
+# A publisher change can exercise its own code up to a reviewed draft.
+# Only dev's judge may post the required status or arm auto-merge.
+ifeq ($(SHIP_DRAFT),checkout)
+ship: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' ship --draft
+else
 ship:
 	@.agents/hooks/harness.sh exec ship
+endif
 
 # A full build pool must not block its own diagnostics.
 load-status: resource-bootstrap
 	@$(call MOUNT_QUOTE,$(RESOURCE_BINARY)) --load-status
-
-ship-status:
-	@.agents/hooks/harness.sh exec ship-status
 
 # CI of HEAD, read every 20 s until a job fails (named, with its step and log tail) or all pass.
 # Run it in the background after `make ship`: CI compiles and tests (docs/shipping.md).
 ship-watch:
 	@.agents/hooks/harness.sh exec ship-watch
 
-# The tiered adversarial review of HEAD (docs/review.md): REVIEW_TIER (default:
-# the floor), REVIEW_RUNTIME and REVIEW_TASK reach it through the environment.
 review:
 	@.agents/hooks/harness.sh exec review
-
-review-floor:
-	@.agents/hooks/harness.sh exec review-floor
-
-# Review a same-repository PR the harness did not open. REVIEW_PR is passed
-# through the environment and never interpolated into shell text.
-review-pr:
-	@.agents/hooks/harness.sh exec review-pr
 
 # File out-of-scope work; title, optional labels and body arrive on standard input.
 issue:
 	@.agents/hooks/harness.sh exec issue
 
-# File a Story under a Goal (docs/planning.md#story); the document arrives on standard input.
-story:
-	@.agents/hooks/harness.sh exec story
-
-# The nightly gardener (docs/planning.md#health): rewrites the "Roadmap health" issue in place.
-roadmap-health:
-	@.agents/hooks/harness.sh exec roadmap-health
-
-# Print the next open, unblocked issue by priority and age.
+# List open issues by priority and age.
 next:
 	@.agents/hooks/harness.sh exec next
 
@@ -113,27 +68,6 @@ nightly-triage:
 # runs of ci.yml after a push to dev or the daily full run; dev-status.yml runs it.
 dev-ci-status:
 	@.agents/hooks/harness.sh exec dev-ci-status
-
-# Which model did what, with measured results (docs/models.md); cached in .cache/ledger.
-ledger:
-	@.agents/hooks/harness.sh exec ledger
-
-# The roadmap read from the GitHub issue tree (docs/planning.md#roadmap).
-roadmap:
-	@.agents/hooks/harness.sh exec roadmap
-
-# What is left of each provider's allowance, then the last 7 days of the ledger.
-usage:
-	@.agents/hooks/harness.sh exec usage
-
-# After a head changed without a ship (docs/post-push.md): CARRY_PR names the pull request;
-# it reaches the harness through the environment.
-carry-review:
-	@.agents/hooks/harness.sh exec carry-review
-
-# The metrics snapshot of HEAD, or of METRICS_REV (docs/shipping.md); read-only.
-metrics:
-	@.agents/hooks/harness.sh exec metrics
 
 # Duration and sound of SHIP_VIDEO (read from the environment), for make ship.
 video-probe:
@@ -157,16 +91,8 @@ showcase-narrate:
 
 # Every problem of the description (SHIP_BODY, SHIP_TITLE, SHIP_VIDEO), as
 # `make ship` checks it up front; read-only, no lock.
-describe-check:
-	@.agents/hooks/harness.sh exec describe-check
-
-# The lowest PR level the change allows (gates/levels.json), and the levels of
-# the last merged PRs against the target distribution (uses gh, read-only).
-level-floor:
-	@.agents/hooks/harness.sh exec level-floor
-
-level-stats:
-	@.agents/hooks/harness.sh exec level-stats
+describe-check level-floor level-stats:
+	@.agents/hooks/harness.sh exec $@
 
 # Convert a headless agent log (SESSION=<jsonl>, claude stream-json or codex
 # exec --json) into the steps of an agent-session scene; read-only.
@@ -215,23 +141,11 @@ test-showcase-steps:
 clean-stale: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' clean-stale $(if $(filter 1,$(APPLY)),--apply)
 
-# Read-only report using this checkout before the command reaches the dev judge.
-export TIMELINE_DAYS
-.PHONY: timeline
-timeline: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' timeline
-
-# The CI numbers over time as one offline page (docs/ci-report.md).
-# GitHub reads go through gh: AOE_GH_ACCOUNT=<login> picks the Mac's account.
-.PHONY: ci-report
-ci-report: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' ci-report
-
 # The public site (docs/site.md): pages of the site-data history in SITE_DATA
 # (default .cache/site-data) into SITE_OUT (default reports/site). Paths reach
 # the harness through the environment, never shell text.
-export SITE_DATA SITE_OUT SITE_FROM
-.PHONY: site site-collect site-backfill site-pages
+export SITE_DATA SITE_OUT
+.PHONY: site site-collect site-pages
 site: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site build
 
@@ -239,10 +153,6 @@ site: job-bootstrap
 # collector job of site.yml commits and pushes it.
 site-collect: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site collect
-
-# Adds the first metrics page's files in SITE_FROM to the history in SITE_DATA.
-site-backfill: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site backfill
 
 # The AI tournament's results for ai.html, from the tournament's directory AI_RESULTS to the
 # ai-results branch. AI_DASHBOARD_EVERY=<seconds> keeps publishing (docs/site.md).
@@ -260,12 +170,6 @@ site-pages: job-bootstrap
 site-pictures: browser-deps
 	@$(BROWSER_RUN) node site/phone.mjs
 
-# The revert of merged pull request PR on a revert/N branch; make ship then decides the lane
-# (docs/lanes.md#revert). Main session only: it reads pull requests and the runs of dev through gh.
-.PHONY: revert
-revert: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' revert
-
 # The bot-bump lane: Dependabot's patch and minor bumps of manifests and lock files, checked by a
 # fixed rule, get harness/review and auto-merge (docs/lanes.md#bot-bump). CI's bumps.yml and the
 # main session only: it posts statuses and arms auto-merge.
@@ -273,50 +177,6 @@ revert: job-bootstrap
 bump-sweep: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' bump-sweep
 
-# The issue types and fields of the planning tree (docs/planning.md#setup): prints what is missing;
-# PLANNING_APPLY=1 creates it on the owner's account. Main session only, on the owner's word.
-export PLANNING_APPLY
-.PHONY: planning-setup
-planning-setup: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' planning-setup
-
-# Start a task of the planning tree: make take ISSUE=<n> assigns it to the caller, sets it In
-# progress and prints its branch (docs/planning.md#take). ISSUE reaches the harness as TAKE_ISSUE.
-override TAKE_ISSUE := $(or $(ISSUE),$(TAKE_ISSUE))
-export TAKE_ISSUE
-.PHONY: take
-take: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' take
-
-# Research (docs/planning.md#experiments): make experiment ISSUE=<n> [IDEA='a few words'] opens a worktree on
-# exp/<n>-<idea>, a branch with few rules that never ships. make report ISSUE=<n> REPORT=<file>
-# DECISION=adopt|reject|inconclusive tags its commit and comments the report; adopt files the Task that
-# lands it. ISSUE reaches the harness as EXPERIMENT_ISSUE.
-override EXPERIMENT_ISSUE := $(or $(ISSUE),$(EXPERIMENT_ISSUE))
-export EXPERIMENT_ISSUE REPORT DECISION IDEA
-.PHONY: experiment report
-experiment report: job-bootstrap
+.PHONY: perf-summary
+perf-summary: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' $@
-
-# The plan of a Story lives in its issue body (docs/plans/README.md): make plan STORY=<n> writes the
-# template filled with the Story's words there; PLAN_FILE=<path> puts an agent-written plan instead,
-# PLAN_REPLACE=1 over an existing one. STORY reaches the harness as PLAN_STORY.
-override PLAN_STORY := $(or $(STORY),$(PLAN_STORY))
-export PLAN_STORY PLAN_FILE PLAN_REPLACE
-.PHONY: plan
-plan: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan
-
-# The three-lens review of the plan in a Story's body (docs/plans/README.md): make plan-review
-# STORY=<n> comments the verdict on the Story and, on a pass, labels it plan-passed.
-# REVIEW_RUNTIME picks the runtime as for make review.
-.PHONY: plan-review
-plan-review: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan-review
-
-# Restates the success measure on planned Stories whose Tasks are all done (docs/plans/README.md);
-# make next runs the same sweep.
-.PHONY: plan-check
-plan-check: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan-check
-

@@ -44,7 +44,7 @@ fn bounded(
         expected_capacity,
         "the mesh retains the scene-sized triangle allocation"
     );
-    assert!(!mesh.iter().all(|t| t.skirt), "ground stays present");
+    assert!(!mesh.iter().all(|t| t.skirt()), "ground stays present");
     mesh
 }
 
@@ -65,13 +65,13 @@ fn wide_and_tall_coarse_scenes_keep_all_skirt_triangles_in_budget() {
             capacity,
         );
         assert_eq!(
-            mesh.iter().filter(|t| t.skirt).count(),
+            mesh.iter().filter(|t| t.skirt()).count(),
             height as usize,
             "{width} by {height} ridge"
         );
         assert!(
             mesh.iter()
-                .filter(|t| t.skirt)
+                .filter(|t| t.skirt())
                 .any(|t| t.points.iter().any(|p| p.world[2] == 8.0)),
             "{width} by {height} ridge loses its upper edge"
         );
@@ -104,7 +104,7 @@ fn review_f3_generated_mountain_rectangle_keeps_its_coarse_cliff_inside_budget()
         7_248,
     );
     assert!(
-        mesh.iter().any(|t| t.skirt
+        mesh.iter().any(|t| t.skirt()
             && t.tile == [128, 600]
             && t.points.iter().any(|p| p.world[2] == 184.0)),
         "generated ledge boundary must stay drawn"
@@ -124,5 +124,39 @@ async fn an_old_subscription_rejection_keeps_the_current_view() {
     crate::playground::game::subscription::refuse_over_limit(&mut client, 3);
     assert_eq!(client.sent_region, None);
     assert!(!client.subscription_guard);
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn fog_free_close_view_waits_for_the_delivered_town_not_the_sent_request() {
+    use crate::playground::game::subscription;
+    let mut client = super::client_with_backend(&super::contact_scene(), Some("canvas")).await;
+    client.config.width_tiles = 5000;
+    client.config.height_tiles = 5000;
+    client.camera.center = [2500.0; 2];
+    client.camera.zoom = 0.62;
+    client.fog.apply(aoe_protocol::FogState {
+        revision: 1,
+        tick: aoe_core::Tick(0),
+        region: aoe_core::TileRect::from_xywh(0, 0, 1, 1),
+        tiles: vec![],
+        overview: vec![],
+        disabled: true,
+    });
+    let home = subscription::request_bounds(&client);
+    client.asked_regions.insert(1, home);
+    subscription::received(&mut client, 1);
+    assert!(subscription::buildings_cover_view(&client));
+    client.camera.center[0] += 150.0;
+    let town = subscription::request_bounds(&client);
+    client.sent_region = Some(town);
+    client.sent_unit_zoom = true;
+    client.asked_regions.insert(2, town);
+    assert!(subscription::subscribed_to_view(&client));
+    assert!(!subscription::buildings_cover_view(&client));
+    subscription::received(&mut client, 2);
+    assert!(subscription::buildings_cover_view(&client));
+    client.camera.center[0] += 1.0;
+    assert!(subscription::buildings_cover_view(&client));
     client.canvas.remove();
 }

@@ -15,11 +15,7 @@
 //! ## For AI
 //! Anything else: design, alternatives, risks, follow-ups.
 //! ```
-use super::{
-    evidence::Evidence,
-    levels::{Change, Floor, Levels},
-    run::GateVerdict,
-};
+use super::levels::{Change, Floor, Levels};
 use crate::review::Report;
 
 #[derive(
@@ -67,8 +63,7 @@ pub(crate) struct Template {
     pub(crate) why: String,
     pub(crate) what: String,
     pub(crate) for_ai: String,
-    /// `game-score-count:` and `game-score:` lines, which CI reads from the description
-    /// (`game_score::pr`): kept under the level marker, wherever the text had them.
+    /// Preserve optional performance notes under the level marker.
     pub(crate) game_score: Vec<String>,
 }
 
@@ -131,7 +126,6 @@ fn is_element(line: &str) -> bool {
 
 /// What reading a description found: every problem, not only the first.
 pub(crate) struct Inspected {
-    pub(crate) level: Option<Level>,
     pub(crate) problems: Vec<String>,
     pub(crate) template: Option<Template>,
 }
@@ -140,11 +134,7 @@ impl Template {
     /// The first problem of the text, or the template.
     pub(crate) fn parse(text: &str, levels: &Levels) -> Result<Self, String> {
         let found = Self::inspect(text, levels);
-        match (found.problems.into_iter().next(), found.template) {
-            (Some(problem), _) => Err(problem),
-            (None, Some(template)) => Ok(template),
-            (None, None) => Err("the description could not be read".into()),
-        }
+        found.template.ok_or_else(|| found.problems.join("\n"))
     }
 
     /// Every problem of the text; the template only when there is none.
@@ -161,6 +151,19 @@ impl Template {
                 "the description needs a first line `<!-- level: low|medium|high|max -->`"
                     .to_owned(),
             );
+        }
+        let original = text;
+        let ordinary = text
+            .lines()
+            .filter(|l| {
+                !l.trim().starts_with("game-score:") && !l.trim().starts_with("game-score-count:")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let ordinary = format!("{ordinary}\n");
+        let text = ordinary.as_str();
+        if !text.lines().any(|line| line == "## For AI") {
+            problems.push("the description needs a `## For AI` section".into());
         }
         let why = section(text, "Why");
         let what = section(text, "What");
@@ -197,13 +200,33 @@ impl Template {
                 ));
             }
         }
+        let mut notes = text
+            .split_once("## For AI\n")
+            .map_or("", |(_, rest)| rest.trim())
+            .to_owned();
+        for line in text.lines().filter(|l| {
+            super::directive(l, "Closes")
+                .or_else(|| super::directive(l, "Refs"))
+                .is_some()
+        }) {
+            if ![
+                why.as_deref().unwrap_or_default(),
+                what.as_deref().unwrap_or_default(),
+                &notes,
+            ]
+            .iter()
+            .any(|s| s.lines().any(|l| l.trim() == line.trim()))
+            {
+                notes.push_str(&format!("\n\n{line}"));
+            }
+        }
         let template = match (level, why, what) {
             (Some(level), Some(why), Some(what)) if problems.is_empty() => Some(Self {
                 level,
                 why,
                 what,
-                for_ai: section(text, "For AI").unwrap_or_default(),
-                game_score: text
+                for_ai: notes,
+                game_score: original
                     .lines()
                     .map(str::trim)
                     .filter(|l| l.starts_with("game-score-count:") || l.starts_with("game-score:"))
@@ -212,32 +235,7 @@ impl Template {
             }),
             _ => None,
         };
-        Inspected {
-            level,
-            problems,
-            template,
-        }
-    }
-
-    /// The first way the level fails the change and the video, or what to
-    /// record; `ship::check` reports all of them.
-    #[cfg(test)]
-    pub(crate) fn check(
-        &self,
-        levels: &Levels,
-        change: &Change,
-        video: Option<(u32, bool)>,
-    ) -> Result<super::levels::Decision, String> {
-        let (problems, floor) = level_problems(self.level, levels, change, video.map(Some));
-        if let Some(problem) = problems.into_iter().next() {
-            return Err(problem);
-        }
-        Ok(super::levels::Decision {
-            chosen: self.level,
-            floor: floor.level,
-            reason: floor.reason,
-            metrics: levels.spec(self.level).metrics,
-        })
+        Inspected { problems, template }
     }
 }
 
@@ -309,6 +307,42 @@ pub(crate) fn parse_probe(output: &str) -> Option<(u32, bool)> {
         .then(|| (total, streams.iter().any(|line| line.contains(": Audio:"))))
 }
 
+pub(super) struct Evidence<'a> {
+    pub head: &'a str,
+    pub floor: &'a Floor,
+    pub distribution: &'a str,
+    pub metrics: &'a str,
+    pub gates: &'a str,
+}
+pub(super) fn render(template: &Template, report: &Report, evidence: &Evidence) -> String {
+    // The marker lets `make level-stats` read the level of merged pull requests.
+    let mut out = format!("<!-- level: {} -->\n", template.level.name());
+    for line in &template.game_score {
+        out.push_str(&format!("{line}\n"));
+    }
+    out.push_str("# 🧑 For humans");
+    out.push_str(&format!(
+        "\n\n### 🎯 Why\n\n{}\n\n### 🛠️ What\n\n{}\n",
+        template.why, template.what
+    ));
+    let level = template.level.name();
+    let summary = &report.summary;
+    out.push_str(&format!(
+        "\n### ✅ How\n\n{}\n\n> {summary}\n\n{}\n\n---\n\n# 🤖 For AI\n\n{}\n\n",
+        report.headline(),
+        evidence.metrics,
+        template.for_ai
+    ));
+    out.push_str(&format!(
+        "## Level\n\nChosen: `{level}`. Floor: `{}` ({}).\n\n{}\n\n",
+        evidence.floor.level.name(),
+        evidence.floor.reason,
+        evidence.distribution
+    ));
+    out.push_str(&format!("## Gate evidence (`{}`, level {level})\n\n| Gate | Verdict | Time |\n|---|---|---|\n{}\n## Independent review\n\n{}\n",&evidence.head[..12],evidence.gates,report.markdown()));
+    out
+}
+
 fn attachment_urls(body: &str) -> Vec<String> {
     let mut urls = Vec::new();
     for line in body.lines() {
@@ -323,174 +357,26 @@ fn attachment_urls(body: &str) -> Vec<String> {
     urls
 }
 
-/// Place only an attachment URL newly added by `gh pr edit --attach` into What.
-pub(crate) fn place_video_in_what(before: &str, after: &str) -> String {
-    let mut existing = attachment_urls(before);
-    let added: Vec<String> = attachment_urls(after)
-        .into_iter()
-        .filter(|url| {
-            if let Some(index) = existing.iter().position(|old| old == url) {
-                existing.remove(index);
-                false
-            } else {
-                true
-            }
-        })
-        .collect();
-    let Some(url) = added.first() else {
+/// Move only the new attachment GitHub appended, leaving existing links untouched.
+/// Preserve a concurrent edit or unexpected response as returned by GitHub.
+pub(crate) fn place_video(before: &str, after: &str) -> String {
+    let Some(appended) = after.strip_prefix(before.trim_end()) else {
         return after.to_owned();
     };
-    let mut lines: Vec<String> = after
-        .lines()
-        .filter_map(|line| {
-            if added.iter().any(|url| line.contains(url)) {
-                let keeps_existing = attachment_urls(line)
-                    .iter()
-                    .any(|url| attachment_urls(before).contains(url));
-                keeps_existing.then(|| {
-                    added
-                        .iter()
-                        .fold(line.to_owned(), |line, url| line.replace(url, ""))
-                })
-            } else {
-                Some(line.to_owned())
-            }
-        })
-        .collect();
-    let what = lines.iter().position(|line| line.trim() == "### 🛠️ What");
-    let Some(index) = what else {
+    let urls = attachment_urls(appended);
+    let [url] = urls.as_slice() else {
         return after.to_owned();
     };
-    let end = lines
-        .iter()
-        .enumerate()
-        .skip(index + 1)
-        .find(|(_, line)| line.starts_with("### "))
-        .map_or(lines.len(), |(i, _)| i);
-    let mut section = lines[index + 1..end].to_vec();
-    section.retain(|line| !line.contains("![Showcase]") && !line.contains("🎬 Showcase"));
-    while section.first().is_some_and(|line| line.trim().is_empty()) {
-        section.remove(0);
+    let line = appended.trim();
+    if line != url
+        && !(line.starts_with("![") && line.ends_with(&format!("]({url})")) && !line.contains('\n'))
+    {
+        return after.to_owned();
     }
-    while section.last().is_some_and(|line| line.trim().is_empty()) {
-        section.pop();
-    }
-    let mut replacement = vec![String::new()];
-    replacement.extend(section);
-    lines.splice(index + 1..end, replacement);
-    let insert_at = lines
-        .iter()
-        .enumerate()
-        .skip(index + 1)
-        .find(|(_, line)| line.starts_with("### "))
-        .map_or(lines.len(), |(i, _)| i);
-    let mut insert_at = insert_at;
-    while insert_at > index + 1 && lines[insert_at - 1].trim().is_empty() {
-        lines.remove(insert_at - 1);
-        insert_at -= 1;
-    }
-    let mut showcase = vec![
-        String::new(),
-        "🎬 Showcase:".to_owned(),
-        String::new(),
-        url.to_owned(),
-        String::new(),
-    ];
-    if insert_at == lines.len() {
-        showcase.push(String::new());
-    }
-    lines.splice(insert_at..insert_at, showcase);
-    lines.join("\n")
-}
-
-pub(crate) fn footer(runtime: crate::agents::Runtime) -> String {
-    match runtime {
-        crate::agents::Runtime::Claude => {
-            "🤖 Generated with [Claude Code](https://claude.com/claude-code)".to_owned()
-        }
-        other => format!("🤖 Generated with {} through `make ship`", other.label()),
-    }
-}
-
-/// The generated parts of the description besides the review.
-pub(crate) struct Extras<'a> {
-    pub(crate) footer: &'a str,
-    pub(crate) metrics: &'a str,
-    /// The level distribution line (`make level-stats`).
-    pub(crate) distribution: &'a str,
-}
-
-/// The "For AI" lines on the chosen level, its floor and the distribution.
-pub(crate) fn level_section(
-    template: &Template,
-    evidence: &Evidence,
-    distribution: &str,
-) -> String {
-    let mut out = format!("## Level\n\nChosen: `{}`.", template.level.name());
-    if let Some(decision) = &evidence.level {
-        out.push_str(&format!(
-            " Floor: `{}` ({}). Metrics rows: `{}`.",
-            decision.floor.name(),
-            decision.reason,
-            decision.metrics.name()
-        ));
-    }
-    out.push_str(&format!("\n\n{distribution}\n\n"));
-    out
-}
-
-pub(crate) fn render(
-    template: &Template,
-    video: Option<&str>,
-    report: &Report,
-    evidence: &Evidence,
-    extras: &Extras,
-) -> String {
-    // The marker lets `make level-stats` read the level of merged pull requests.
-    let mut out = format!("<!-- level: {} -->\n", template.level.name());
-    for line in &template.game_score {
-        out.push_str(&format!("{line}\n"));
-    }
-    out.push_str("# 🧑 For humans");
-    out.push_str(&format!(
-        "\n\n### 🎯 Why\n\n{}\n\n### 🛠️ What\n\n{}\n",
-        template.why, template.what
-    ));
-    if let Some(name) = video {
-        out.push_str(&format!("\n🎬 ![Showcase](./{name})\n"));
-    }
-    out.push_str(&format!(
-        "\n### ✅ How\n\n{}\n\n{}> {}\n\n{}\n\n---\n\n# 🤖 For AI\n\n",
-        report.headline(),
-        report.provenance(),
-        report.summary.trim().replace('\n', "\n> "),
-        extras.metrics,
-    ));
-    if !template.for_ai.is_empty() {
-        out.push_str(&format!("{}\n\n", template.for_ai));
-    }
-    out.push_str(&level_section(template, evidence, extras.distribution));
-    out.push_str(&format!(
-        "## Gate evidence (`{}`, level {})\n\n| Gate | Verdict | Time |\n|---|---|---|\n",
-        &evidence.head[..12],
-        template.level.name()
-    ));
-    for gate in &evidence.gates {
-        let verdict = match gate.verdict {
-            GateVerdict::Pass => "✅ PASS",
-            GateVerdict::Fail => "❌ FAIL",
-            GateVerdict::Unavailable => "⚠️ UNAVAILABLE",
-        };
-        out.push_str(&format!(
-            "| {} | {verdict} | {:.0}s |\n",
-            gate.gate, gate.seconds
-        ));
-    }
-    out.push_str(&super::recheck::section(evidence));
-    out.push_str(&format!(
-        "\n## Adversarial review\n\n{}\n\n{}\n",
-        report.markdown(),
-        extras.footer
-    ));
-    out
+    let (body, review) = before
+        .split_once("\n### ✅ How\n")
+        .map_or((before, String::new()), |(body, rest)| {
+            (body, format!("### ✅ How\n{rest}"))
+        });
+    format!("{}\n\n{url}\n\n{review}", body.trim_end())
 }

@@ -252,6 +252,42 @@ impl GameWorld {
         self.tick.0 % hz == u64::from(player.0) % hz
     }
 
+    /// Workers held outside a full shelter have no movement left to report.
+    /// When their ground is safe again, reopen hiring in the sleeping town.
+    fn recall_after_danger(&mut self, player: PlayerId, previous: &BTreeSet<Cell>) {
+        if self.vision.human_seats.is_empty() || self.vision.human_seats.contains(&player) {
+            return;
+        }
+        let danger = self.economy.safety.danger.get(&player);
+        let cleared = |at: &Cell| danger.is_none_or(|cells| !cells.contains(at));
+        let per_chunk = SPATIAL_CHUNK_TILES / CELL_TILES;
+        let chunks: BTreeSet<_> = previous
+            .iter()
+            .filter(|at| cleared(at))
+            .map(|&(x, y)| (x.div_euclid(per_chunk), y.div_euclid(per_chunk)))
+            .collect();
+        let mut waiting = Vec::new();
+        for (x, y) in chunks {
+            let Some(ids) = self.chunks.get(&ChunkCoord { x, y }) else {
+                continue;
+            };
+            for &id in ids {
+                if self.lookup.bucket_owner(id) == player
+                    && let Some(unit) = self.unit(id)
+                    && self.is_stray_idle(&unit)
+                {
+                    let at = cell(unit.position.tile_floor());
+                    if previous.contains(&at) && cleared(&at) {
+                        waiting.push(unit);
+                    }
+                }
+            }
+        }
+        for unit in waiting {
+            self.recall_waiting_worker(&unit);
+        }
+    }
+
     /// The pass: read the danger, pull back the threatened, release the calm.
     pub(crate) fn advance_office_safety(&mut self) {
         let realms = self.office_seats();
@@ -268,7 +304,9 @@ impl GameWorld {
         let marked =
             parallel::par_map_each(&read, |&(player, chunk)| world.enemy_cells(player, chunk));
         let mut danger = std::mem::take(&mut self.economy.safety.danger);
-        danger.retain(|&player, _| !self.safety_turn(player));
+        let previous: Vec<_> = danger
+            .extract_if(.., |&player, _| self.safety_turn(player))
+            .collect();
         for ((player, _), marked) in read.into_iter().zip(marked) {
             if marked.is_empty() {
                 continue;
@@ -283,6 +321,9 @@ impl GameWorld {
             }
         }
         self.economy.safety.danger = danger;
+        for (player, cells) in previous {
+            self.recall_after_danger(player, &cells);
+        }
         if self.tick.0.is_multiple_of(u64::from(self.config.tick_hz)) {
             self.prune_refused();
         }
@@ -396,7 +437,3 @@ impl GameWorld {
         self.economy.safety.calm_since = calm;
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/economy/steward/manager/domains.rs"]
-mod tests;

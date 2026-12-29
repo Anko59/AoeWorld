@@ -1,7 +1,6 @@
 //! The commands the nightly workflow runs around `benchmark-stages` (#1109, step 5b).
 //!
-//! - `plan`: the place of the day, its map, and the key of the game code: the workflow skips
-//!   the night when a game of that key on that place is already stored.
+//! - `plan`: the place of the day, its map and the key of the game code. The run id distinguishes nights.
 //! - `fetch`: the map of the place, from its archive in the private draft release
 //!   `benchmark-pool`, refused if that release is not a draft.
 //! - `summary`: the morning summary, from the stage lists the chain wrote.
@@ -262,9 +261,32 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
     }
     stored.sort_by_key(|one| one.tick);
     // The film job has its own copy of the map notes; every pull request restores what stays here.
+    let moments = directory.join(super::notes::moments::FOLDER);
+    if directory.join("league/result.json").is_file()
+        && !directory.join("checkpoint.json").exists()
+        && stored.iter().any(|stage| stage.stage == "late")
+        && stored.iter().all(|stage| stage.ai_game)
+    {
+        let result: serde_json::Value =
+            serde_json::from_slice(&fs::read(directory.join("league/result.json"))?)?;
+        let run = result["run"]
+            .as_u64()
+            .ok_or("missing nightly game number")?;
+        let map = result["map_hash"]
+            .as_str()
+            .ok_or("missing nightly game map")?;
+        crate::game_score::fidelity::keep_night(&moments, run, map)?;
+    } else {
+        let _ = fs::remove_dir_all(moments);
+    }
     let _ = fs::remove_file(directory.join(super::notes::FILE));
-    let _ = fs::remove_dir_all(directory.join(super::notes::moments::FOLDER));
-    let text = summary(&stored);
+    let mut text = summary(&stored);
+    let league = directory.join("league");
+    if league.exists() {
+        text.push_str(&super::league::report(&league)?);
+        // Pull requests need only the ordinary stage lists.
+        fs::remove_dir_all(league)?;
+    }
     print!("{text}");
     if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         fs::OpenOptions::new()

@@ -11,6 +11,10 @@ export function initRanger() {
     </div>`);
   window.aoeRanger = {
     update(label, held) {
+      label = label.replace(/Realm (\d+) at/g, (text, number) => {
+        const name = window.aoeDiplomacy?.name?.(Number(number) - 1);
+        return name ? name.replaceAll(' · ', ' – ') + ' at' : text;
+      });
       crewStatus('ranger', 'Ranger', 'Scout', label, held);
       reportRole('Ranger', label ? {} : null);
     },

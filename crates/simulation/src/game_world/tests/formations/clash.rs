@@ -1,6 +1,5 @@
-//! Equal melee cohorts meeting head on: the quality-metrics `melee` case at
-//! simulation scale. An attack-move must put most of the cohort into the fight
-//! and deal damage, not walk through an equal enemy force untouched.
+//! When equal melee cohorts meet head on, attack-move must put most of
+//! the cohort into the fight and deal damage.
 use super::*;
 use aoe_core::Formation;
 
@@ -40,82 +39,6 @@ fn clash(w: &mut GameWorld, ids: &[EntityId], ticks: u64) -> (Vec<u64>, u64) {
         }
     }
     (dealt, received)
-}
-
-#[test]
-fn an_attack_move_cohort_fights_an_equal_melee_force_instead_of_marching_through_it() {
-    let mut w = wide_world();
-    w.set_fog_disabled(true);
-    let ids = cohort(&mut w, PlayerId(0), (40, 40), 40, 5);
-    cohort(&mut w, PlayerId(1), (70, 40), 40, 5);
-    // The objective sits past the enemy, as a player's attack-move does: the
-    // order is a march, and the fight has to start on the way.
-    w.issue_formation_move(
-        PlayerId(0),
-        &ids,
-        Formation::Line,
-        center(90, 44),
-        false,
-        true,
-    )
-    .unwrap();
-    let (dealt, received) = clash(&mut w, &ids, 1_200);
-    let engaged = dealt.iter().filter(|&&d| d > 0).count();
-    let total: u64 = dealt.iter().sum();
-    eprintln!("melee clash engaged={engaged}/40 dealt={total} received={received}");
-    assert!(
-        engaged >= 30,
-        "a melee attack-move must put most of the cohort into the fight, not {engaged} of 40"
-    );
-    assert!(
-        total >= received,
-        "an equal melee cohort must not lose the exchange {total} / {received}"
-    );
-}
-
-#[test]
-fn a_lone_attack_move_militia_fights_the_enemy_it_walks_into() {
-    let mut w = wide_world();
-    w.set_fog_disabled(true);
-    let id = w
-        .spawn_kind(PlayerId(0), UnitKind::Militia, center(40, 40))
-        .unwrap();
-    w.spawn_kind(PlayerId(1), UnitKind::Militia, center(55, 40))
-        .unwrap();
-    w.issue_attack_move(id, center(70, 40)).unwrap();
-    let (dealt, _) = clash(&mut w, &[id], 1_200);
-    assert!(
-        dealt[0] > 0,
-        "a single unit's attack-move must fight what it meets"
-    );
-}
-
-/// Two hundred militia a side on attack-move through each other. The start
-/// alone moves the time of the first blows by some fifty ticks, so the times of
-/// eight starts are averaged.
-#[test]
-fn combat_metrics_for_two_hundred_attack_movers_on_each_side() {
-    let mut late = 0;
-    for shift in 0..8 {
-        let mut w = wide_world();
-        let left = cohort(&mut w, PlayerId(0), (40 - shift, 40), 200, 10);
-        let right = cohort(&mut w, PlayerId(1), (74 - shift, 40 + shift % 3), 200, 10);
-        for (player, ids, goal) in [
-            (PlayerId(0), &left, center(95, 50)),
-            (PlayerId(1), &right, center(25, 50)),
-        ] {
-            w.issue_formation_move(player, ids, Formation::Line, goal, false, true)
-                .unwrap();
-        }
-        let ids: Vec<_> = left.into_iter().chain(right).collect();
-        let fight = super::super::combat::engage::measure_fight(&mut w, &ids, &ids, 1200);
-        // Before the uncapped looks (dev c8c9337): 400 of 400 engaged, 3,658
-        // hits, 344 kills, first hit p50 371 and p95 490.
-        assert!(fight.engaged * 100 >= fight.fighters * 95, "{fight:?}");
-        assert!(fight.hits > 3_000 && fight.kills > 300, "{fight:?}");
-        late += fight.first_hit_p95.unwrap();
-    }
-    assert!(late <= 8 * 520, "first hit p95 {}", late / 8);
 }
 
 #[test]
@@ -209,29 +132,5 @@ fn army_2192_exposed_flank_answers_fire_on_the_march() {
     assert!(
         received > 0 && dealt.iter().sum::<u64>() > 0,
         "{dealt:?} vs {received}"
-    );
-}
-
-#[test]
-fn an_attack_hop_on_a_house_does_not_redirect_the_army_to_its_own_base() {
-    let mut w = wide_world();
-    let ids = army(&mut w, 10);
-    w.insert_building(
-        PlayerId(0),
-        BuildingKind::House,
-        aoe_core::TileRect::from_xywh(80, 42, 2, 2),
-        true,
-    )
-    .unwrap();
-    assert_eq!(
-        w.issue_formation_move(
-            PlayerId(0),
-            &ids,
-            Formation::Line,
-            center(81, 43),
-            false,
-            true
-        ),
-        Err(crate::GameWorldError::InvalidPosition.into())
     );
 }

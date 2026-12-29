@@ -1,12 +1,15 @@
 # Everything a guest of the AI tournament needs, for arm64 and x86-64: the game, a compiler and the league's own
 # code. It runs without network on his computer (README.md); only the game's own server, which shows him a game, gets a port. Built by kit.yml in the guests' repository.
 FROM rust:1.99.1-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS built
-# One of the game's build scripts reads C headers with clang.
-RUN apt-get update && apt-get install -y --no-install-recommends libclang-dev && rm -rf /var/lib/apt/lists/*
+# Game headers need Clang and the map worker links against GDAL.
+RUN apt-get update && apt-get install -y --no-install-recommends libclang-dev libgdal-dev pkg-config && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
 RUN cargo build --release --locked -p aoe-harness --bin aoe-harness && mkdir -p /league/code /league/engine \
  && strip -o /league/engine/aoe-harness target/release/aoe-harness && cp -r ai/league /league/code/
+# Cache the public GeoNames extracts before the guest goes offline.
+RUN cargo build --release --locked -p aoe-geodata --bin aoe-map-worker \
+ && (AOE_GEODATA_CACHE=/league/geodata target/release/aoe-map-worker cities || echo "GeoNames unavailable, using invented names")
 # A first AI compiled once: later ones only compile themselves. The crates it needs come with it.
 WORKDIR /league/run/first
 RUN mkdir -p src && cp /src/ai/league/template/src/*.rs src/ \
@@ -34,6 +37,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -
 RUN mkdir -m 777 /league
 COPY --from=built /league /league
 COPY --from=page /watch /league/watch
-ENV AOE_LEAGUE_ROOT=/league AOE_LEAGUE_ALONE=1 PYTHONPATH=/league/code PYTHONDONTWRITEBYTECODE=1 HOME=/tmp
+ENV AOE_GEODATA_CACHE=/league/geodata AOE_LEAGUE_ROOT=/league AOE_LEAGUE_ALONE=1 PYTHONPATH=/league/code PYTHONDONTWRITEBYTECODE=1 HOME=/tmp
 WORKDIR /kit
 CMD ["python3", "-m", "league.guest.serve"]

@@ -17,12 +17,14 @@ an Apple processor with Colima together; the repository's Actions show what was 
 
 All AIs run in a container without network, and there each program is confined: it can read nothing of yours and write nothing.
 What your assistant can change is this folder, the program `tool` included; `git status` shows whether it did. `submit` makes a fork of this repository under your GitHub account and opens a
-pull request with `mine/src/ai.rs`, the files under `mine/src/ai/` and `mine/card.json`, nothing else. That is public, and
+pull request with `mine/src/ai.rs`, the files under `mine/src/ai/` and `mine/card.json`, plus any voluntary reports and their game notes. That is public, and
 cannot be taken back. The tournament takes AIs only from people its owner has put on a list; it reads your pull request within
 minutes, answers there, and takes at most six a day from you. `./tool update` fetches the newest AIs; your own folder `mine/`
 stays as it is.
 
 ## Watch a game
+
+The image caches city and region names from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). If the download fails, games use invented names.
 
 The last ten games of `./tool play` can be watched in your browser. This one is for you, in a Terminal:
 
@@ -54,9 +56,22 @@ On macOS start Colima first. Allow about 4 GB of memory per core while the progr
 
 This runs up to two games at once for up to four hours. Press Ctrl-C to stop sooner. No game is locked
 to your computer. Workers take the list in random order and the league counts each game once.
+A failed game is skipped. The worker retries a failed upload twice unless the recording is too large
+or time is up. Other workers can still play a skipped game. After three failures in a row the worker stops.
 Update before another session. One list contains up to 50 games and works while the owner is playing.
 
 The host uses gh to publish each result and recording on a public lend- branch of your fork.
 There is no pull request. The isolated games have no network, GitHub credentials or private civilisation file.
 The league checks one random game per group of ten and every game with your own AI before counting
 the group. A difference blocks the whole account and discards its pending results.
+
+## League runners
+
+The league dispatches Ranked games on the public main branch. Each new engine and round starts with two games on one
+runner. After a randomly chosen result matches the laptop, up to six runners split the next public list of 20-realm games.
+Queued work takes priority. Each dispatch checks both repositories and leaves at least ten runners free.
+Games stop after 85 minutes so reports can upload before the job ends.
+They use the same offline kit and Landlock check as a guest. Only the image download uses a read-only token.
+Each runner returns its reports and recordings as an artifact. The laptop checks one randomly chosen game from each
+group before accepting it. A mismatch discards the group and reports a bug. It has no effect on a guest account.
+When runners are unavailable the laptop keeps playing ranked games.

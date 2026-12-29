@@ -16,7 +16,7 @@ pub use shares::{counts, shares};
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
 
-/// The resource keys in the order of Python's `KEYS`.
+/// Resource keys in decision order.
 pub const FOOD: usize = 0;
 pub const WOOD: usize = 1;
 pub const GOLD: usize = 2;

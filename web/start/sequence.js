@@ -420,7 +420,7 @@ export function initStartSequence({ readJson, start, cancel }) {
       if (!available) input.value = '0';
       if (Number.isInteger(max)) input.max = String(max);
       if (input.validity.rangeOverflow) input.value = input.defaultValue;
-      el('opponents-note').textContent = available ? 'AI players, standard start' : 'need make dev: you play alone';
+      el('opponents-note').textContent = available ? 'AI players, standard start' : 'Opponents unavailable';
       if (state === 'setup') estimateMap();
     },
     // GET /skirmish on load: a ready match reopens through the terrain wait.

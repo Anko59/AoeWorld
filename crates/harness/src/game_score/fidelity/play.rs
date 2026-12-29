@@ -41,6 +41,10 @@ pub(super) struct Run {
     pub nudge: u64,
     pub watched: bool,
     pub figures: Figures,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub realm_names: std::collections::BTreeMap<PlayerId, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub provinces: Vec<aoe_map::ProvinceLabel>,
     pub ticks: u64,
     /// At the start.
     pub units: u64,
@@ -53,15 +57,21 @@ pub(super) struct Run {
     pub shortcuts: u64,
     #[serde(skip)]
     pub ends: Ends,
+    #[serde(skip)]
+    pub ground: String,
 }
 
 /// The map as a match loads it, with nobody on it.
-pub(super) fn bare(directory: &Path, hash: &str) -> Result<GameWorld, BoxError> {
+pub(super) fn bare(
+    directory: &Path,
+    hash: &str,
+    cut: Option<aoe_core::TileRect>,
+) -> Result<GameWorld, BoxError> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
         .build()?;
-    Ok(runtime.block_on(HeadlessMatch::bare_world(directory, hash))?)
+    Ok(runtime.block_on(HeadlessMatch::bare_region(directory, hash, cut))?)
 }
 
 /// Lays `start` on the bare `world`, which is the `map` of that hash.
@@ -76,13 +86,13 @@ pub(super) fn lay(
 }
 
 /// Processor time of this thread.
-fn cpu() -> Result<u64, BoxError> {
+pub(super) fn cpu() -> Result<u64, BoxError> {
     let time = nix::time::clock_gettime(nix::time::ClockId::CLOCK_THREAD_CPUTIME_ID)?;
     Ok(time.tv_sec() as u64 * 1_000_000_000 + time.tv_nsec() as u64)
 }
 
 /// What the person looks at: the whole map, single units drawn, or nothing.
-fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
+pub(super) fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
     let config = world.config();
     let everything = TileRect::new(
         TileCoord::new(0, 0),
@@ -126,6 +136,11 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     let mut relief = (SCENARIOS[job.scenario].kind == super::scenarios::Kind::Relief)
         .then(|| super::encounters::relief::Relief::begin(&mut world, moment))
         .transpose()?;
+    let mut frontier = (SCENARIOS[job.scenario].kind == super::scenarios::Kind::Frontier)
+        .then(|| super::encounters::crowns::Frontier::begin(&mut world, moment))
+        .transpose()?;
+    let mut field =
+        super::encounters::field::Field::begin(&mut world, moment, SCENARIOS[job.scenario].kind)?;
     let mut scene = Scene::new(&mut world, moment)?;
     if let Some(alarm) = &raid {
         world.deploy_view(moment.place);
@@ -159,6 +174,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
             (Some(sum), Some(from), Some(to)) => Some(sum + to - from),
             _ => None,
         };
+        if let Some(field) = &mut field {
+            field.observe(&world, run.ticks / hz);
+        }
         if let Some(contact) = &mut contact {
             contact.observe(&world);
         }
@@ -167,6 +185,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         }
         if let Some(column) = &mut relief {
             column.observe(&mut world, run.ticks / hz);
+        }
+        if let Some(border) = &mut frontier {
+            border.observe(&mut world, run.ticks / hz);
         }
         if scene.look(&world, run.ticks / hz) {
             break;
@@ -184,7 +205,13 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         .filter_map(|name| counters.get(*name))
         .sum::<u64>();
     run.ends = scene.ends(&world);
+    if moment.public && job.watched && job.nudge == 0 {
+        run.ground = ground(&world, moment.place);
+    }
     run.figures = scene.figures(&mut world);
+    if let Some(field) = field {
+        field.finish(&world, &mut run.figures);
+    }
     if let Some(contact) = contact {
         contact.finish(&mut world, &mut run.figures);
     }
@@ -194,5 +221,42 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     if let Some(column) = relief {
         column.finish(&mut world, &mut run.figures);
     }
+    if let Some(border) = frontier {
+        border.finish(&mut world, &mut run.figures);
+    }
     Ok(run)
+}
+
+/// Sample the centre of each public display cell, in the same row-major
+/// order as the page's density grid. No map coordinates leave this process.
+fn ground(world: &GameWorld, place: TileRect) -> String {
+    use aoe_map::{GroundMaterial as G, WaterKind};
+    let (w, h) = (place.width(), place.height());
+    let edge = w.max(h).max(1);
+    let cells = |n: i32| (24 * n + edge - 1) / edge;
+    let (cols, rows) = (cells(w), cells(h));
+    let mut out = String::new();
+    for row in 0..rows {
+        for col in 0..cols {
+            let at = TileCoord::new(
+                place.min.x + (2 * col + 1) * w / (2 * cols),
+                place.min.y + (2 * row + 1) * h / (2 * rows),
+            );
+            let tile = match world.terrain() {
+                aoe_simulation::Terrain::Map { generator, .. } => generator.tile_at(at),
+                aoe_simulation::Terrain::Uniform(_) => None,
+            };
+            out.push(match tile {
+                Some(t) if t.water != WaterKind::None => 'w',
+                Some(t) => match t.material {
+                    G::ForestFloor => 'f',
+                    G::Sand => 's',
+                    G::Rock | G::Gravel => 'r',
+                    _ => 'g',
+                },
+                None => 'g',
+            });
+        }
+    }
+    out
 }

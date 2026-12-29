@@ -73,10 +73,124 @@ def submit(league, worker):
         source = worker.good() if worker.early and worker.good().exists() else worker.dir / "src"
         if (worker.dir / "FINISHED").exists() or build.digest(source) == build.digest(store.CANDIDATES / previous / "src"):
             shutil.rmtree(worker.dir / "tmp", ignore_errors=True)
+            shutil.rmtree(store.checkpoint(worker.job["id"]).with_suffix(".files"), ignore_errors=True)
             return prior
     card = worker.deliver()
+    shutil.rmtree(store.checkpoint(worker.job["id"]).with_suffix(".files"), ignore_errors=True)
     if previous:
         league.set(prior, "replaced", f"replaced by {card['id']}")
         league.dirty = True
     league.cards[card["id"]] = card
     return card
+
+
+def facts(league, worker):
+    """One factual continuation, with the original clock and counters still running."""
+    job = worker.job
+    elapsed = worker.elapsed()
+    left = job["minutes"] * 60 - elapsed
+    games = job["plays"] - worker.plays
+    pending = getattr(worker, "pending_return", False)
+    if left <= 0 or not (pending or (elapsed < left and games > 0) or (job.get("previous") and elapsed < 120)):
+        return None
+    lines = [f"{left / 60:.2f} minutes and {games} games left in this sitting."]
+    name = job.get("previous")
+    last = next(((g, job["id"]) for g in reversed(worker.practice) if job["id"] in g["seats"]), None)
+    if not last and name:
+        last = next(((g, name) for g in reversed(league.games) if name in g["seats"]), None)
+    if last:
+        row, seat = last
+        i = row["seats"].index(seat)
+        score = row["fitness"][i]
+        place = row["places"][i]
+        lines.append(f"Last game {row['id']}, {row['ended']}, fitness {score:.3f}, place {place} of {len(row['seats'])}.")
+    else:
+        lines.append("No game result yet.")
+    field = [n for n in league.living() if n in league.ratings]
+    if name in field:
+        rank = 1 + sum(league.ratings[n][0] > league.ratings[name][0] for n in field)
+        lines.append(f"Previous entry ranked {rank} of {len(field)} by rating.")
+    if pending:
+        lines.append("Your pending request completed. Read answer.txt for the full result. " + worker.last_answer[:1000])
+    lines.append("You may continue in this sitting or reply FINISHED to end it now.")
+    return " ".join(lines)
+
+
+def offer(league, worker, note):
+    if (worker.job.get("kind") != "open" or worker.early or (worker.process.returncode != 0 and not getattr(worker, "pending_return", False))
+            or getattr(worker, "continued", False) or (worker.dir / "FINISHED").exists()
+            or worker.waiting_since is not None or worker.refused() or (worker.budget is not None and (worker.near_cap() or worker.switched_off()))):
+        return False
+    if not (line := facts(league, worker)):
+        return False
+    try:
+        worker.continue_once(line)
+    except (OSError, ValueError, KeyError) as error:
+        note(f"{worker.job['id']}: continuation unavailable ({type(error).__name__}), keeping the submission")
+        return False
+    note(f"{worker.job['id']}: same sitting resumed. {line.partition('Your pending request')[0]}")
+    return True
+
+
+def report(cards, card, note):
+    """Private, one sample per submission. Replaced entries still used their time."""
+    from statistics import median
+
+    groups, recent = {}, []
+    for row in sorted(cards.values(), key=lambda c: (c.get("created", ""), c["id"])):
+        author = row.get("author", {})
+        if row.get("kind") != "open" or "seconds" not in author:
+            continue
+        key = (row["created"][:10], author["model"], author["effort"])
+        groups.setdefault(key, []).append((author["seconds"], author["plays"]))
+        recent.append(author["seconds"])
+    store.write(store.ROOT / "author-time.json", [
+        {"day_utc": day, "model": model, "effort": effort, "entries": len(samples),
+         "median_minutes": round(median(s for s, _ in samples) / 60, 2), "median_games": median(p for _, p in samples)}
+        for (day, model, effort), samples in sorted(groups.items())
+    ])
+    author = card["author"]
+    note(f"{card['id']}: handed in after {author['seconds'] / 60:.2f} minutes, {author['plays']} games")
+    if len(recent) >= 10 and (seconds := median(recent[-10:])) < 600:
+        note(f"Last ten hand-ins below 10 minutes median ({seconds / 60:.2f} minutes).")
+
+
+def take_source(worker, words):
+    """Only candidate Rust sources. Never follow a link at the destination."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    if len(words) not in (1, 2) or words[1:] not in ([], ["--force"]) or not isinstance(words[0], str):
+        return "Usage: take <id> [--force]"
+    if not words[0] or Path(words[0]).name != words[0] or words[0] not in store.candidates():
+        return "Unknown candidate."
+    source, target = store.CANDIDATES / words[0] / "src", worker.dir / "src"
+    if not (source / "ai.rs").is_file() or source.is_symlink() or any(p.is_symlink() for p in source.rglob("*")):
+        return "Source unavailable."
+    if target.is_symlink() or not target.is_dir():
+        return "Invalid src directory."
+    with TemporaryDirectory(dir=store.checkpoint(worker.job["id"]).parent) as staging:
+        fresh, old = Path(staging) / "new", Path(staging) / "old"
+        worker.copy(source, fresh)
+        target.rename(old)
+        try:
+            if len(words) == 1 and (list(old.iterdir()) != [old / "ai.rs"] or not (old / "ai.rs").is_file() or (old / "ai.rs").is_symlink()
+                                    or (old / "ai.rs").read_bytes() != Path(__file__).with_name("minimal.rs").read_bytes()):
+                return "Your source has changed. Use take <id> --force to overwrite it."
+            fresh.rename(target)
+        finally:
+            if not target.exists():
+                old.rename(target)
+    return f"Copied {words[0]} into src."
+
+
+def priority(card, models):
+    author = card.get("author", {})
+    return int(bool(author.get("plays"))) + int(bool(same(author, models)))
+
+
+def grading(cards, counts, models):
+    # First get the evidence for a return. Once graded, the ordinary draw applies.
+    return [c["id"] for c in sorted(cards.values(), key=lambda c: (-priority(c, models), c["created"], c["id"]))
+            if c["state"] == "active" and c.get("kind") == "open" and priority(c, models)
+            and counts.get(c["id"], {}).get("games", 0) < RANKED]

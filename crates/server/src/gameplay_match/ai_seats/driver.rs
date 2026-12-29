@@ -62,6 +62,7 @@ pub(super) struct Seat {
     brain: Brain,
     /// A tournament winner's player, which then decides instead of `brain`.
     winner: Option<winner::Winner>,
+    introductions: winner::Introductions,
     optional: bool,
     next_sequence: u64,
     last_decision: Option<u64>,
@@ -154,6 +155,7 @@ impl Seat {
             period,
             brain: Brain::new(config),
             winner: None,
+            introductions: winner::Introductions::default(),
             optional: false,
             next_sequence: 1,
             last_decision: None,

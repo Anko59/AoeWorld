@@ -1,4 +1,4 @@
-//! Planning tables from the public SDK rules (`ai/aoe_ai/roster.py`).
+//! Planning tables from the public SDK rules.
 use std::sync::OnceLock;
 
 use aoe_sdk::rules::{self, Technology};

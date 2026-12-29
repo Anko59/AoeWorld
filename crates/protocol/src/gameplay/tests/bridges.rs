@@ -95,10 +95,15 @@ fn bridge_order_has_bounded_builders_and_current_golden_wire() {
 
 #[test]
 fn bridge_endpoint_wire_preserves_negative_slopes_and_rejects_noncanonical_endpoints() {
-    let span = aoe_core::BridgeSpan::new(TileCoord::new(4, 8), TileCoord::new(7, 5)).unwrap();
-    // The current bridge field is Some followed by canonical from/to coordinates.
+    let mut span = aoe_core::BridgeSpan::new(TileCoord::new(4, 8), TileCoord::new(7, 5)).unwrap();
+    assert_eq!(
+        postcard::to_allocvec(&Some(span)).unwrap(),
+        [1, 8, 16, 14, 10, 0]
+    );
+    span.wooden = true;
+    assert!(span.valid());
     let bytes = postcard::to_allocvec(&Some(span)).unwrap();
-    assert_eq!(bytes, [1, 8, 16, 14, 10]);
+    assert_eq!(bytes, [1, 8, 16, 14, 10, 1]);
     assert_eq!(
         postcard::from_bytes::<Option<aoe_core::BridgeSpan>>(&bytes).unwrap(),
         Some(span)
@@ -107,26 +112,7 @@ fn bridge_endpoint_wire_preserves_negative_slopes_and_rejects_noncanonical_endpo
     let reversed = aoe_core::BridgeSpan {
         from: span.to,
         to: span.from,
+        ..span
     };
     assert!(!reversed.valid());
-}
-
-#[test]
-fn road_kind_appends_wire_value_and_line_order_roundtrips() {
-    assert_eq!(
-        postcard::to_allocvec(&BuildingKind::StoneGate).unwrap(),
-        [22]
-    );
-    assert_eq!(postcard::to_allocvec(&BuildingKind::Road).unwrap(), [23]);
-    let order = ClientMessage::BuildWallOrder {
-        sequence: 3,
-        builder_ids: vec![EntityId(7)],
-        kind: BuildingKind::Road,
-        from: TileCoord::new(29, 20),
-        to: TileCoord::new(34, 20),
-        queued: true,
-    };
-    let bytes = encode_client(&order).unwrap();
-    assert_eq!(decode_client(&bytes).unwrap(), order);
-    assert_eq!(bytes, [9, 3, 1, 7, 23, 58, 40, 68, 40, 1]);
 }

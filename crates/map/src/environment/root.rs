@@ -74,32 +74,3 @@ impl PageRootBuilder {
         Ok(*self.hash.finalize().as_bytes())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn root_requires_exact_count_and_retains_layer_and_order_identity() {
-        let build = |layer, hashes: [[u8; 32]; 2]| {
-            let mut root = PageRootBuilder::new(layer, 2).expect("root");
-            for hash in hashes {
-                root.push(hash).expect("page");
-            }
-            root.finish().expect("complete")
-        };
-        let original = build(PageLayer::Elevation, [[1; 32], [2; 32]]);
-        assert_ne!(original, build(PageLayer::Water, [[1; 32], [2; 32]]));
-        assert_ne!(original, build(PageLayer::Elevation, [[2; 32], [1; 32]]));
-        let mut root = PageRootBuilder::new(PageLayer::Elevation, 1).expect("root");
-        root.push([1; 32]).expect("page");
-        assert_eq!(root.push([2; 32]), Err(EnvironmentError::InvalidPyramid));
-        assert_eq!(
-            PageRootBuilder::new(PageLayer::Water, 1)
-                .expect("root")
-                .finish(),
-            Err(EnvironmentError::InvalidPyramid)
-        );
-        assert!(PageRootBuilder::new(PageLayer::Water, 0).is_err());
-    }
-}

@@ -327,7 +327,7 @@ impl BrowserContent {
                 buttons: Vec::new(),
             });
         }
-        result.set_lines(&crate::civilisation::line_roots([]));
+        result.set_lines(&crate::civilisation::line_roots([], []));
         result.set_places();
         Ok(result)
     }

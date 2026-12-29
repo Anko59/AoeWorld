@@ -63,7 +63,7 @@ impl GameWorld {
                     })
             },
         );
-        let span = snapped
+        let mut span = snapped
             .or_else(|| BridgeSpan::new(from, to))
             .ok_or(EconomyError::InvalidFootprint)?;
         let rect = span.footprint();
@@ -76,6 +76,10 @@ impl GameWorld {
             self.validate_bridge_placement(player, span)?;
         }
         self.validate_foundation_reach(player, &builders, rect)?;
+        span.wooden = builders.iter().any(|&id| {
+            self.unit(id)
+                .is_some_and(|unit| unit.kind == crate::UnitKind::Engineer)
+        });
         let id =
             self.insert_building_shape(player, BuildingKind::Bridge, rect, false, Some(span))?;
         self.charge(player, cost);

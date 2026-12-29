@@ -72,14 +72,13 @@ mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
 mod general;
-mod ranger;
+pub(crate) mod ranger;
 pub(crate) mod spies;
 mod steward;
 pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
 pub use ranger::{RangerGoal, RangerOrder, RangerStatus};
-#[cfg(test)]
-pub(in crate::game_world) use steward::farming::FarmSite;
+
 pub(crate) use steward::{ERRANDS, ORDER_REFUSALS};
 pub use steward::{
     STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, StewardRules, StewardSettings,
@@ -244,6 +243,8 @@ pub const VILLAGE_RULES: VillageRules = VillageRules {
 pub enum EconomyError {
     #[error("diplomacy requires two different players in this match")]
     InvalidDiplomaticSeat,
+    #[error("you have not met that realm yet")]
+    UnmetRealm,
     #[error("end the war before offering an alliance")]
     DiplomacyAtWar,
     /// A truce runs: it cannot be broken.

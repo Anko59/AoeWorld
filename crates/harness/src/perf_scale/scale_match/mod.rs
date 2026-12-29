@@ -1,17 +1,10 @@
 //! `scale-match`: the real game server at its promised scale, end to end.
 //!
-//! Starts a release `aoe-server`, hosts a match (`POST /match`: one human
-//! slot, the rest Python AIs, optional start units), runs
-//! the bots in sibling `aoeworld/sdk-python` containers, samples the server's
-//! own per-tick records (`GET /match/stats`) with process and container CPU
-//! and memory, and optionally drives the human's browser for a frame-rate
-//! measurement. Everything is written to `reports/scale/match/match-*.json` and a
-//! summary block in `docs/scale/match.md`. Make only starts the container.
+//! Run the release server with its Rust AI, optionally drive a browser,
+//! and write tick, process and frame measurements to a JSON report.
 mod browser;
-mod hosts;
 mod http;
 mod late;
-mod march;
 mod procs;
 mod report;
 mod run;
@@ -23,15 +16,6 @@ mod tests;
 use super::BoxError;
 use clap::{Args, ValueEnum};
 use std::path::PathBuf;
-
-/// Who plays the AI seats: the server's `AOE_AI_RUNTIME`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
-pub(crate) enum AiRuntime {
-    /// Python hosts joining over the gameplay socket.
-    Python,
-    /// The server itself, in process.
-    Rust,
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
 pub(crate) enum MapSource {
@@ -50,10 +34,10 @@ pub struct Options {
     pub record_commands: Option<PathBuf>,
     #[arg(long, default_value_t = 1500, requires = "record_commands")]
     pub record_ticks: usize,
-    /// Resume a .save and its sibling JSON card; seats/map/AI hosts come from the save.
-    #[arg(long, conflicts_with_all = ["players", "humans", "tiles", "map", "map_hash", "seed", "hosts", "start_villagers", "start_militia", "late_game", "march_probe", "browser"])]
+    /// Resume a .save and its sibling JSON card; seats and map come from the save.
+    #[arg(long, conflicts_with_all = ["players", "humans", "tiles", "map", "map_hash", "seed", "start_villagers", "start_militia", "late_game", "browser"])]
     pub save: Option<PathBuf>,
-    /// Match seats; the first `--humans` are people, the rest Python AIs.
+    /// Match seats; the first `--humans` are people, the rest Rust AIs.
     #[arg(long, default_value_t = 100)]
     pub players: usize,
     #[arg(long, default_value_t = 1)]
@@ -76,15 +60,9 @@ pub struct Options {
     /// does (the client asks for at most 512); without it no human watches.
     #[arg(long)]
     pub human_view: Option<i32>,
-    /// Wall-clock minutes the bots play after they are connected.
+    /// Wall-clock minutes to observe the match.
     #[arg(long, default_value_t = 20.0)]
     pub minutes: f64,
-    /// Python host processes; the bots are split evenly among them.
-    #[arg(long, default_value_t = 4)]
-    pub hosts: usize,
-    /// Who plays the AI seats.
-    #[arg(long, value_enum, default_value_t = AiRuntime::Rust)]
-    pub ai: AiRuntime,
     #[arg(long, value_enum, default_value_t = MapSource::Procedural)]
     pub map: MapSource,
     /// The package to open for `--map package` (64 hex digits).
@@ -111,40 +89,19 @@ pub struct Options {
     /// Seconds into the run before the browser starts measuring.
     #[arg(long, default_value_t = 120)]
     pub browser_delay: u64,
-    /// Where the JSON report goes; default `reports/scale/match/match-<label>-<time>.json`.
+    /// Where the JSON report goes; default `reports/scale/match/match-<label>-<revision>.json`.
     #[arg(long)]
     pub out: Option<PathBuf>,
-    /// Summary file whose generated block is rewritten.
-    #[arg(long, default_value = "docs/scale/match.md")]
-    pub summary: PathBuf,
-    /// Leave the summary file alone (smoke runs).
-    #[arg(long)]
-    pub no_summary: bool,
     /// Names the run in the report and its file.
     #[arg(long, default_value = "full")]
     pub label: String,
-    #[arg(long, default_value = "aoeworld/sdk-python:1.15.0-sccache0.19.0")]
-    pub bot_image: String,
     #[arg(long, default_value = "aoeworld/browser-tools:1.65.1")]
     pub browser_image: String,
-    /// Slot 0 is played by a scripted human that marches seeded mixed groups
-    /// far across the map and follows every member (`march` in the report).
-    #[arg(long)]
-    pub march_probe: bool,
-    /// Wall minutes after the bots connect before the march orders.
-    #[arg(long, default_value_t = 6.0)]
-    pub march_minute: f64,
-    /// Tiles each soldier is first sent from where it stands (scattering).
-    #[arg(long, default_value_t = 40)]
-    pub march_scatter: i32,
-    /// Seat the AI slots but start no bot: the same world without AI demand.
-    #[arg(long, requires = "march_probe")]
-    pub march_no_ai: bool,
     /// Seed the owner's late game (ages, bases, walls, bridges, working
     /// villagers, armies) and march slot 0's army by script (`late` in the report).
-    #[arg(long, conflicts_with = "march_probe")]
+    #[arg(long)]
     pub late_game: bool,
-    /// The late game's seat shapes times this factor (`match-bench --scale`);
+    /// The late game's seat shapes times this factor;
     /// `--tiles` sets the map side.
     #[arg(long, default_value_t = 1.0, requires = "late_game")]
     pub scale: f64,
@@ -177,16 +134,6 @@ impl Options {
     /// The rate this run's server steps at.
     pub(super) fn tick_hz(&self) -> u32 {
         self.tick_hz.unwrap_or(aoe_server::Config::DEFAULT_SIM_HZ)
-    }
-
-    /// The server plays the AI seats itself: no Python host is started.
-    pub(super) fn rust_ai(&self) -> bool {
-        self.ai == AiRuntime::Rust
-    }
-
-    /// The server's `AOE_AI_RUNTIME` value for this run.
-    pub(super) fn ai_runtime(&self) -> &'static str {
-        if self.rust_ai() { "rust" } else { "python" }
     }
 }
 

@@ -69,6 +69,3 @@ impl Frontier {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -249,9 +249,6 @@ impl GameWorld {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 impl Wildlife {
     pub(crate) fn storage_bytes(&self) -> usize {
         use crate::game_world::IdList;

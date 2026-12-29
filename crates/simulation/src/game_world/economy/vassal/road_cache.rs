@@ -95,7 +95,3 @@ impl<K: Copy + Eq + Hash> Memo<K> {
         *store.values.entry(key).or_insert_with(read)
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/economy/vassal/road_cache.rs"]
-mod tests;

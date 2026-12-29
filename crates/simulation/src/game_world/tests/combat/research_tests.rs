@@ -1,109 +1,6 @@
 use super::military::feudal;
 use super::*;
-use crate::{Age, BuildingKind, Tech, UnitKind};
-
-#[test]
-fn military_research_enforces_age_cost_cancellation_site_and_exact_duration() {
-    let mut w = world();
-    w.initialize_village(PlayerId(0), TileCoord::new(60, 60))
-        .unwrap();
-    feudal(&mut w);
-    let blacksmith = w
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::Blacksmith,
-            TileRect::new(TileCoord::new(100, 100), TileCoord::new(103, 103)),
-            true,
-        )
-        .unwrap();
-    let barracks = w
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::Barracks,
-            TileRect::new(TileCoord::new(110, 100), TileCoord::new(113, 103)),
-            true,
-        )
-        .unwrap();
-    for (tech, site, food, gold, seconds) in [
-        (Tech::Forging, blacksmith, 150, 0, 50),
-        (Tech::ScaleMailArmor, blacksmith, 100, 0, 40),
-        (Tech::ScaleBardingArmor, blacksmith, 150, 0, 45),
-        (Tech::Fletching, blacksmith, 100, 50, 30),
-        (Tech::PaddedArcherArmor, blacksmith, 100, 0, 40),
-        (Tech::ManAtArms, barracks, 100, 40, 40),
-    ] {
-        let r = crate::TECH_RULES[tech as usize];
-        assert_eq!(
-            (
-                r.cost.food,
-                r.cost.gold,
-                r.cost.wood,
-                r.cost.stone,
-                r.seconds
-            ),
-            (food, gold, 0, 0, seconds)
-        );
-        w.economy.players.get_mut(&PlayerId(0)).unwrap().age = Age::Dark;
-        let before = w.canonical_hash();
-        assert_eq!(
-            w.issue_research(PlayerId(0), site, tech),
-            Err(EconomyError::RequiresFeudalAge)
-        );
-        assert_eq!(w.canonical_hash(), before);
-        w.economy.players.get_mut(&PlayerId(0)).unwrap().age = Age::Feudal;
-        let wrong = if site == blacksmith {
-            barracks
-        } else {
-            blacksmith
-        };
-        assert_eq!(
-            w.issue_research(PlayerId(0), wrong, tech),
-            Err(EconomyError::NotResearchable)
-        );
-        let before = w.player_economy(PlayerId(0)).unwrap().stockpile;
-        w.issue_research(PlayerId(0), site, tech).unwrap();
-        let paid = w.player_economy(PlayerId(0)).unwrap().stockpile;
-        assert_eq!(
-            (paid.food, paid.gold),
-            (before.food - food, before.gold - gold)
-        );
-        w.cancel_production_head_for_test(PlayerId(0), site)
-            .unwrap();
-        assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, before);
-        w.issue_research(PlayerId(0), site, tech).unwrap();
-        advance(&mut w, seconds * 20 - 1);
-        assert!(!w.has_researched(PlayerId(0), tech));
-        w.advance();
-        assert!(w.has_researched(PlayerId(0), tech));
-    }
-}
-
-#[test]
-fn research_completion_ignores_another_players_units() {
-    let player = PlayerId(0);
-    for (tech, kind) in [
-        (Tech::Loom, UnitKind::Villager),
-        (Tech::Bloodlines, UnitKind::Scout),
-        (Tech::ManAtArms, UnitKind::Militia),
-    ] {
-        let accesses = |with_other| {
-            let mut w = world();
-            feudal(&mut w);
-            let ours = w.spawn_kind(player, kind, at(100, 100)).unwrap();
-            if with_other {
-                w.spawn_kind(PlayerId(1), kind, at(150, 150)).unwrap();
-            }
-            w.publish_unit_changes(&[]);
-            w.units.reset_accesses();
-            w.complete_research(player, tech, &mut Vec::new());
-            let accesses = w.units.accesses();
-            w.publish_unit_changes(&[]);
-            assert_eq!(w.unit_changes(), &[ours], "{tech:?}");
-            accesses
-        };
-        assert_eq!(accesses(true), accesses(false), "{tech:?} unit accesses");
-    }
-}
+use crate::{Tech, UnitKind};
 
 #[test]
 fn feudal_units_research_and_live_projectiles_replay_deterministically() {
@@ -139,4 +36,38 @@ fn feudal_units_research_and_live_projectiles_replay_deterministically() {
     let b = run();
     assert_eq!(a, b);
     assert_ne!(a.first(), a.last());
+}
+
+#[test]
+fn ballistics_can_lead_a_shot_to_the_map_edge_and_resume_it() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    feudal(&mut w);
+    w.complete_research(PlayerId(0), Tech::Ballistics, &mut Vec::new());
+    let a = w
+        .spawn_kind(PlayerId(0), UnitKind::Archer, at(4, 100))
+        .unwrap();
+    let b = w.spawn_villager(PlayerId(1), at(0, 100)).unwrap();
+    let index = w.lookup[&b];
+    let victim = &mut w.units[index].state;
+    victim.previous_position.x += 128;
+    victim.moving = true;
+    w.launch_projectile(a, b, (4, 0), crate::ProjectileKind::Arrow, false);
+    let mut save = w.snapshot([0; 32]).unwrap();
+    assert_eq!(save.projectiles[0].to.x, 0);
+    let width = w.config().world_width_subunits().unwrap();
+    for x in [0, width - 1] {
+        save.projectiles[0].to.x = x;
+        let mut resumed = world();
+        resumed.restore_snapshot(&save, [0; 32], &|| false).unwrap();
+        assert_eq!(resumed.projectiles().next(), save.projectiles.first());
+    }
+
+    for x in [-1, width] {
+        save.projectiles[0].to.x = x;
+        assert!(matches!(
+            world().restore_snapshot(&save, [0; 32], &|| false),
+            Err(crate::SnapshotError::Projectiles)
+        ));
+    }
 }

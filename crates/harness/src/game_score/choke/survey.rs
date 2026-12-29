@@ -15,10 +15,6 @@ pub(in crate::game_score) trait Ground: Sync {
     /// Tiles on a side: the map is a square, `0..side` each way.
     fn side(&self) -> i32;
     fn walkable(&self, tile: Tile) -> bool;
-    /// One character for what is on `tile`, for a picture of a neck.
-    fn glyph(&self, tile: Tile) -> char {
-        if self.walkable(tile) { '.' } else { '#' }
-    }
 }
 
 /// Which tiles of a square map are walkable, for the whole map at once.
@@ -36,10 +32,6 @@ impl Grid {
             .map(|at| ground.walkable((at % side, at / side)))
             .collect();
         Self { side, ground }
-    }
-
-    pub fn side(&self) -> i32 {
-        self.side
     }
 
     pub fn walkable(&self, (x, y): Tile) -> bool {
@@ -392,27 +384,4 @@ pub(in crate::game_score) fn steps(
         distance += 1;
     }
     None
-}
-
-/// What blocks the two sides of a neck: the glyph of the blocked tile at each end of the
-/// cross-section and of every cross-section along the neck, counted.
-pub(in crate::game_score) fn flanks(ground: &dyn Ground, corridor: &Corridor) -> String {
-    let mut counts: std::collections::BTreeMap<char, u32> = std::collections::BTreeMap::new();
-    let reach = corridor.length as i32 / 2 + 1;
-    for step in -reach..=reach {
-        for end in [corridor.ends.0, corridor.ends.1] {
-            let tile = (
-                end.0 + step * corridor.flow.0,
-                end.1 + step * corridor.flow.1,
-            );
-            if !ground.walkable(tile) {
-                *counts.entry(ground.glyph(tile)).or_default() += 1;
-            }
-        }
-    }
-    counts
-        .iter()
-        .map(|(glyph, count)| format!("{glyph}x{count}"))
-        .collect::<Vec<_>>()
-        .join(" ")
 }

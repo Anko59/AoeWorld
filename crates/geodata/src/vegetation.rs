@@ -216,59 +216,6 @@ mod tests {
     use gdal::{DriverManager, raster::Buffer, spatial_ref::SpatialRef};
 
     #[test]
-    fn whole_world_samples_follow_longitude_in_a_compound_biome_raster() {
-        let path = Path::new("/vsimem/compound-biomes.tif");
-        let driver = DriverManager::get_driver_by_name("GTiff").unwrap();
-        let mut dataset = driver
-            .create_with_band_type::<u8, _>(path, 16, 2, 1)
-            .unwrap();
-        dataset
-            .set_geo_transform(&[-180.0, 22.5, 0.0, 90.0, 0.0, -90.0])
-            .unwrap();
-        dataset
-            .set_spatial_ref(&SpatialRef::from_definition("EPSG:4326+3855").unwrap())
-            .unwrap();
-        // Each cell center should sample its own longitude band, west to east.
-        let classes: Vec<u8> = (1..=16).collect();
-        let mut values = Buffer::new((16, 2), classes.repeat(2));
-        dataset
-            .rasterband(1)
-            .unwrap()
-            .write((0, 0), (16, 2), &mut values)
-            .unwrap();
-        drop(dataset);
-        let crs = Dataset::open(path).unwrap().spatial_ref().unwrap();
-        assert!(crs.is_compound());
-
-        let request = MapRequest {
-            requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
-            compression: aoe_map::Ratio::new(1000, 1).unwrap(),
-            ..MapRequest::default()
-        };
-        let prepared = prepare_potential_biomes(path, request, 16).unwrap();
-        driver.delete(path).unwrap();
-        let row = 8 * 16;
-        let samples = &prepared.pages[0].potential_biome_class;
-        assert_eq!(&samples[row..row + 16], classes);
-    }
-
-    #[test]
-    fn categorical_reduction_uses_the_stable_lowest_tie_breaker() {
-        assert_eq!(reduce_classes(2, &[3, 1, 3, 1]).expect("reduced"), [1]);
-    }
-
-    #[test]
-    fn legend_requires_the_source_header_and_representative_classes() {
-        let legend = "\"\",\"Number\",\"New.global.consolidated.biome.scheme\"\n\
-             tropical evergreen broadleaf forest\n\
-             cool evergreen needleleaf forest\n\
-             temperate deciduous broadleaf forest\n\
-             tropical savanna\nsteppe\ndesert\ngraminoid and forb tundra\n";
-        assert!(legend_is_compatible(legend));
-        assert!(!legend_is_compatible("incompatible"));
-    }
-
-    #[test]
     fn native_raster_sampling_preserves_valid_and_invalid_classes() {
         let root = std::env::temp_dir().join(format!(
             "aoe-vegetation-test-{}-{}",

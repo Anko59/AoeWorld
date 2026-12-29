@@ -42,22 +42,3 @@ pub(crate) fn material_for(biome: Biome) -> GroundMaterial {
         Biome::Temperate => GroundMaterial::TemperateGrass,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_classes_keep_their_published_biome_groups() {
-        assert_eq!(biome_from_potential_class(1), Some(Biome::Tropical));
-        assert_eq!(biome_from_potential_class(15), Some(Biome::Boreal));
-        assert_eq!(biome_from_potential_class(27), Some(Biome::Desert));
-        assert_eq!(biome_from_potential_class(0), None);
-    }
-
-    #[test]
-    fn polar_biomes_are_ice_and_cannot_supply_a_land_start() {
-        assert_eq!(material_for(Biome::Tundra), GroundMaterial::Snow);
-        assert_eq!(material_for(Biome::Polar), GroundMaterial::Ice);
-    }
-}

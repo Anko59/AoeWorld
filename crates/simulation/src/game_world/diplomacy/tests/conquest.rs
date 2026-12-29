@@ -142,6 +142,7 @@ fn conquest_of_a_conqueror_transfers_both_armies_in_the_same_tick() {
         &mut Vec::new(),
     );
     world.advance();
+    assert!(world.has_met(SECOND, FIRST) && world.has_met(FIRST, SECOND));
     assert_eq!(world.surrendered_to(SECOND), Some(third));
     assert_eq!(
         world.surrendered_to(third),

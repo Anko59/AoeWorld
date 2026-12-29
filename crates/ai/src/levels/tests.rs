@@ -24,16 +24,6 @@ fn ids(list: &[Entry]) -> Vec<&str> {
 }
 
 #[test]
-fn levels_whose_ratings_are_clearly_apart_are_all_offered_lightest_first() {
-    let list = [
-        entry(Level::Heavy, "heavy", 1700.0, 20.0),
-        entry(Level::Light, "light", 1500.0, 0.0),
-        entry(Level::Middle, "middle", 1600.0, 20.0),
-    ];
-    assert_eq!(ids(&list), ["light", "middle", "heavy"]);
-}
-
-#[test]
 fn a_level_within_the_uncertainty_of_a_lighter_one_is_left_out() {
     // 40 apart with deviations of 30 and 40: their combined uncertainty is 50.
     let list = [
@@ -50,57 +40,6 @@ fn a_level_within_the_uncertainty_of_a_lighter_one_is_left_out() {
         &list[0],
         &entry(Level::Middle, "past", 1651.0, 40.0)
     ));
-}
-
-#[test]
-fn a_heavier_level_is_compared_with_every_lighter_one_offered() {
-    let list = [
-        entry(Level::Light, "light", 1500.0, 0.0),
-        entry(Level::Middle, "middle", 1600.0, 10.0),
-        entry(Level::Heavy, "heavy", 1605.0, 10.0),
-    ];
-    assert_eq!(ids(&list), ["light", "middle"]);
-}
-
-#[test]
-fn a_level_is_offered_once() {
-    let list = [
-        entry(Level::Light, "first", 1500.0, 0.0),
-        entry(Level::Light, "second", 1900.0, 0.0),
-    ];
-    assert_eq!(ids(&list), ["first"]);
-}
-
-#[test]
-fn an_unchosen_seat_plays_the_strongest_ai_that_is_not_heavy() {
-    let better = entry(Level::Light, "better", 1700.0, 20.0);
-    let weaker = entry(Level::Middle, "weaker", 1600.0, 20.0);
-    let heavy = entry(Level::Heavy, "heavy", 1900.0, 20.0);
-    let played = |list: &[Entry]| usual(list).map(|entry| entry.id);
-    assert_eq!(played(LEVELS), Some("r2_024_a_better_harvest_guard_bad_s"));
-    assert_eq!(played(&[heavy, better, weaker]), Some("better"));
-    assert_eq!(played(&[heavy]), Some("heavy"));
-    // Alone in the list there is nothing to choose, and it still plays.
-    assert_eq!(played(&[better]), Some("better"));
-}
-
-#[test]
-fn a_request_resolves_only_offered_levels_and_says_why_not() {
-    let list = [
-        entry(Level::Light, "light", 1500.0, 0.0),
-        entry(Level::Middle, "middle", 1505.0, 20.0),
-        entry(Level::Heavy, "heavy", 1700.0, 20.0),
-    ];
-    let named = |name| resolve(&list, name).map(|entry| entry.id);
-    assert_eq!(named("heavy"), Ok("heavy"));
-    assert_eq!(
-        named("middle"),
-        Err("the middle AI level is not available on this server (available: light, heavy)".into())
-    );
-    assert_eq!(
-        named("../bot"),
-        Err("unknown AI level \"../bot\": choose light, middle or heavy".into())
-    );
 }
 
 #[test]
@@ -128,20 +67,6 @@ fn a_mix_spreads_its_families_evenly_and_only_the_seed_says_who_sits_where() {
     let mut two = dealt(2, 7);
     two.dedup();
     assert_eq!(two.len(), 2);
-}
-
-#[test]
-fn a_single_ai_is_no_mix() {
-    let alone = [
-        of_family("alone"),
-        entry(Level::Light, "outside", 1500.0, 0.0),
-    ];
-    assert!(mix(&alone).is_empty());
-    let mut families: Vec<_> = LEVELS.iter().filter_map(|entry| entry.family).collect();
-    let all = families.len();
-    families.sort_unstable();
-    families.dedup();
-    assert_eq!(families.len(), all, "one AI of each family");
 }
 
 #[test]

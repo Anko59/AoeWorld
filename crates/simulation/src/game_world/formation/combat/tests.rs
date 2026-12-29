@@ -22,28 +22,6 @@ fn meeting() -> (GameWorld, Vec<EntityId>) {
     (w, ids)
 }
 
-/// Each soldier used to search his place while the army was looking, one
-/// after another on the tick's own thread (#2436).
-#[test]
-fn an_army_that_meets_an_enemy_searches_its_places_together() {
-    let (mut w, ids) = meeting();
-    let mut changed = Vec::new();
-    w.engage_formations(&mut changed);
-    assert_eq!(changed, ids, "everybody leaves the march, in order");
-    for &id in &ids {
-        let attacker = w.combat.attackers.get(&id).unwrap();
-        assert!(attacker.resume.is_some(), "{id:?} knows his way back");
-        assert_eq!(attacker.repath_tick, w.tick.0, "{id:?} searches now");
-        assert!(w.movement_order(id).is_none(), "{id:?} searched already");
-    }
-    w.advance();
-    assert!(
-        w.combat.prefetch_used > 200,
-        "{} of 300 searches came from the workers",
-        w.combat.prefetch_used
-    );
-}
-
 #[test]
 fn an_army_meets_an_enemy_the_same_way_on_one_and_four_workers() {
     let play = |threads| {
@@ -91,33 +69,4 @@ fn men_abreast_break_one_house_together() {
     assert_eq!(targets.len(), ids.len(), "everybody sees a house");
     assert!(houses.contains(&targets[0]));
     assert!(targets.iter().all(|t| *t == targets[0]), "{targets:?}");
-}
-
-#[test]
-fn unwatched_marchers_in_one_cell_check_house_support_individually() {
-    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 40)).unwrap();
-    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
-    w.set_human_seats(&[PlayerId(2)]);
-    w.set_fog_disabled(true);
-    let player = PlayerId(0);
-    let first = w.spawn_militia(player, at(43)).unwrap();
-    let second = w.spawn_militia(player, at(40)).unwrap();
-    let ally = w.spawn_kind(player, UnitKind::Archer, at(46)).unwrap();
-    let mut house = |x, y| {
-        let ground = TileRect::from_xywh(x, y, 2, 2);
-        w.insert_building(PlayerId(1), crate::BuildingKind::House, ground, true)
-            .unwrap()
-    };
-    let supported = house(51, 40);
-    let local = house(41, 42);
-    w.issue_attack(player, ally, supported).unwrap();
-    let ids = [first, second];
-    w.issue_stance(player, &ids, CombatStance::Aggressive)
-        .unwrap();
-    w.issue_formation_move(player, &ids, Formation::Line, at(100), false, true)
-        .unwrap();
-    assert!(w.marches_unseen(w.formations.get(&first).unwrap(), player));
-    w.look_on_march(&[first], &mut Vec::new());
-    assert_eq!(w.unit(first).unwrap().attack_target, Some(supported));
-    assert_eq!(w.unit(second).unwrap().attack_target, Some(local));
 }

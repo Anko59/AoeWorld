@@ -48,6 +48,11 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 pub(crate) struct Economy {
     pub(crate) camps: super::SavedCamps,
     pub(crate) army_orders: super::ArmyOrders,
+    /// Invalidate cached march prices when access or road pace changes.
+    pub(crate) army_ground_version: u64,
+    /// Observation only. Retained until a recruit stops marching, never
+    /// cloned into a route report or included in a save.
+    pub(crate) army_marches: BTreeMap<EntityId, (u64, TileCoord)>,
     /// Rebuilt from army_orders on load. A province reads only its own realm's bills.
     pub(crate) armies_by_player: BTreeSet<(PlayerId, u32)>,
     pub(crate) warship_purchases: u64,
@@ -118,6 +123,7 @@ pub(crate) struct Economy {
     pub(crate) market_lots_traded: u64,
     /// Gold earned by trade legs since this world was made or loaded (observation only).
     pub(crate) trade_gold: u64,
+    pub(crate) sea_trade_gold: u64,
     /// Food paid to standing armies for upkeep since this world was made or
     /// loaded (observation only). Not hashed and not snapshotted.
     pub(crate) upkeep_food_paid: u64,

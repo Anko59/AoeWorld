@@ -34,12 +34,16 @@ pub struct SeatProgram {
 impl SeatProgram {
     /// Whether this seat and `other` must stay enemies.
     pub(in crate::gameplay_match::ai_seats) fn barred_from(&self, other: &Self) -> bool {
-        !self.pacts || !other.pacts || self.families.iter().any(|f| other.families.contains(f))
+        !self.pacts || !other.pacts || self.related(other)
+    }
+
+    pub(in crate::gameplay_match::ai_seats) fn related(&self, other: &Self) -> bool {
+        self.families.iter().any(|f| other.families.contains(f))
     }
 }
 
 /// What one seat program did.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct SeatReport {
     pub player: u16,
     pub decisions: u64,

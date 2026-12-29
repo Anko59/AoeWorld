@@ -242,11 +242,6 @@ impl NavigationCache {
             limit_bytes: self.limit_bytes,
         }
     }
-
-    #[cfg(test)]
-    pub(crate) fn entry_count(&self) -> usize {
-        self.entries.len()
-    }
 }
 
 fn outcome_bytes(outcome: &MovementOutcome) -> usize {

@@ -1,5 +1,4 @@
 use super::*;
-use std::io::Write;
 
 #[test]
 fn reads_sparse_civs_techs_and_unknown_effect_commands() {
@@ -44,13 +43,6 @@ fn rejects_bad_version_counts_references_and_trailing_or_truncated_data() {
     assert!(parse(&bytes[..bytes.len() - 1]).is_err());
     bytes.push(0);
     assert!(parse(&bytes).is_err());
-}
-
-#[test]
-fn raw_deflate_round_trip() {
-    let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
-    z.write_all(&fixture()).unwrap();
-    assert_eq!(decode(&z.finish().unwrap()).unwrap().techs.len(), 1);
 }
 
 fn fixture() -> Vec<u8> {

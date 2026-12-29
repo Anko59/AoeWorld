@@ -2,8 +2,7 @@
 
 A capital is where the King sits. A domain is the territory that goes with a
 Town Center or Castle. A province is the Governor's administrative area.
-A single province can hold several independent domains. The [rules](spec.md#the-capital-and-conquest)
-apply to every player.
+A single province can hold several independent domains. See [kingdom management](spec.md).
 
 ## Under siege
 
@@ -54,17 +53,7 @@ Rust bots use `World::king()`, `World::domain_seats()` and `World::conquests()`.
 The same diplomacy frame feeds guest AIs. A seated King is off the map,
 just like any other occupant. A bot can name him without finding a map unit.
 
-```python
-if world.king is not None:
-    king, capital, exile_at = world.king
-    if exile_at is not None:
-        seconds_left = max(0, exile_at - world.tick) / world.tick_hz
-    seats = world.domain_seats()
-for tick, kind, winner, loser, subject, x, y in world.conquests():
-    print(tick / 20, kind, winner, loser, subject, x, y)
-```
-
-The Python list and the headless event stream use `seat_captured`,
+The headless event stream uses `seat_captured`,
 `manager_killed`, `king_killed` and `kingdom_taken`. The two players see the
 subject, reported place and outcome. The administrative history also records
 the attacker. On `GET /admin/match`, the four kinds are `seat`, `manager`,

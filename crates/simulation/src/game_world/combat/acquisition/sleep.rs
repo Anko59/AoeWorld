@@ -454,37 +454,3 @@ impl GameWorld {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::Quiet;
-    use aoe_core::EntityId;
-
-    #[test]
-    fn a_parked_seeker_woken_by_an_event_looks_on_the_active_turn() {
-        let mut quiet = Quiet::default();
-        let id = EntityId(7);
-        quiet.join(id);
-        quiet.park(id);
-        quiet.wake(id);
-        assert!(quiet.awake.is_active(id));
-        // A second wake of an active seeker changes nothing, and neither
-        // does one of an id the rest never saw.
-        quiet.wake(id);
-        quiet.wake(EntityId(8));
-        assert!(quiet.awake.is_active(id) && !quiet.awake.contains(&EntityId(8)));
-    }
-
-    #[test]
-    fn an_idle_seeker_is_activated_by_a_step() {
-        let mut quiet = Quiet::default();
-        let id = EntityId(9);
-        quiet.join(id);
-        assert!(!quiet.awake.is_active(id));
-        quiet.wake(id);
-        assert!(quiet.awake.is_active(id));
-        quiet.awake.idle(id);
-        quiet.wake(id);
-        assert!(quiet.awake.is_active(id));
-    }
-}

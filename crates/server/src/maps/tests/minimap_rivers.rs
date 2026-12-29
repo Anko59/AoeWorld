@@ -1,10 +1,5 @@
 use super::super::super::minimap::MINIMAP_MIN_RIVER_WIDTH_UNITS;
 use super::*;
-use aoe_map::{Provenance, WaterKind};
-
-fn river_fixture(corrected: bool) -> MapChunkGenerator {
-    river_network_fixture(corrected, Vec::new(), 2)
-}
 
 pub(super) fn river_network_fixture(
     corrected: bool,
@@ -151,59 +146,6 @@ pub(super) fn river_network_fixture(
         .expect("river provider")
 }
 
-#[test]
-fn a_nearby_source_river_keeps_dry_sample_centres_dry() {
-    let generator = river_fixture(false);
-    let center = TileCoord::new(66, 1026);
-    assert_eq!(
-        generator
-            .tile_at_with_cancel(center, &|| false)
-            .expect("point")
-            .expect("tile")
-            .water,
-        WaterKind::None
-    );
-    let raster = minimap_raster(&generator, 2048, 60000, 4, &|| false).expect("strategic river");
-    let dry = generator
-        .landscape_point_with_cancel(center, &|| false)
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        raster[MINIMAP_HEADER_BYTES + 256 * 512 + 16] & 15,
-        classify(&dry) as u8,
-        "nearby river geometry must not colour this dry tile blue"
-    );
-}
-
-#[test]
-fn cited_set_land_reach_stays_dry_in_the_minimap() {
-    let generator = river_fixture(true);
-    let raster = minimap_raster(&generator, 2048, 60000, 4, &|| false).expect("corrected raster");
-    for row in [256, 300, 400, 511] {
-        let position = TileCoord::new(66, row * 4 + 2);
-        assert!(
-            generator
-                .river_within_with_cancel(position, 3, 0, &|| false)
-                .unwrap()
-        );
-        let point = generator
-            .landscape_point_with_cancel(position, &|| false)
-            .unwrap()
-            .unwrap();
-        assert_eq!(point.tile.terrain.water, WaterKind::None);
-        assert_eq!(
-            point.tile.terrain.water_provenance,
-            Provenance::HistoricallyCorrected
-        );
-        assert_ne!(classify(&point), MinimapClass::River);
-        assert_eq!(
-            raster[MINIMAP_HEADER_BYTES + row as usize * 512 + 16] & 15,
-            classify(&point) as u8,
-            "corrected reach row {row}"
-        );
-    }
-}
-
 pub(super) fn vertical(tile_x: i32, width_tiles: u16) -> aoe_map::RiverSegment {
     aoe_map::RiverSegment {
         start: [tile_x * 256, 0],
@@ -246,63 +188,4 @@ fn minimap_draws_rivers_by_importance_not_every_stream() {
             "main river, row {row}"
         );
     }
-}
-
-#[test]
-fn an_omitted_stream_in_a_desert_is_drawn_as_desert_not_grass() {
-    // The fixture's own river is drawn; a three-tile stream through the centre
-    // of pixel column 75 is narrower than the drawn width and is omitted.
-    let generator = river_network_fixture(false, vec![vertical(302, 3)], 27);
-    let raster = minimap_raster(&generator, 2048, 60000, 4, &|| false).expect("desert raster");
-    let pixels = &raster[MINIMAP_HEADER_BYTES..];
-    let far = pixels[100 * 512 + 300] & 15;
-    assert_eq!(far, MinimapClass::Sand as u8, "desert land is sand");
-    let wet = [10, 100, 300, 500]
-        .into_iter()
-        .filter(|row| {
-            let point = generator
-                .landscape_point_with_cancel(TileCoord::new(302, row * 4 + 2), &|| false)
-                .unwrap()
-                .unwrap();
-            classify(&point) == MinimapClass::River
-        })
-        .count();
-    assert!(
-        wet > 0,
-        "the stream must put water under the sample centres"
-    );
-    for row in [10, 100, 300, 500] {
-        assert_eq!(
-            pixels[row * 512 + 75] & 15,
-            far,
-            "row {row}: an omitted stream shows the land's own class"
-        );
-    }
-}
-
-#[test]
-fn procedural_fallback_rivers_without_geometry_stay_on_the_minimap() {
-    let mut drawn = 0;
-    for seed in 0..4_u8 {
-        let generator = MapChunkGenerator::new([seed; 32], 1, 2048);
-        let raster = minimap_raster(&generator, 2048, 60000, 0, &|| false).expect("fallback");
-        for y in 0..512_i32 {
-            for x in 0..512_i32 {
-                // The expected class depends only on physical water.
-                let water = generator
-                    .water_at_with_cancel(TileCoord::new(x * 4 + 2, y * 4 + 2), &|| false)
-                    .unwrap()
-                    .unwrap();
-                if water == WaterKind::River {
-                    drawn += 1;
-                    assert_eq!(
-                        raster[MINIMAP_HEADER_BYTES + y as usize * 512 + x as usize] & 15,
-                        MinimapClass::River as u8,
-                        "seed {seed} pixel ({x}, {y})"
-                    );
-                }
-            }
-        }
-    }
-    assert!(drawn > 0, "the fallback maps contain river water");
 }

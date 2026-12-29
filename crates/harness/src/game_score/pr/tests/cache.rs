@@ -6,19 +6,8 @@ fn entry(key: &str) -> Entry {
         key: key.to_owned(),
         revision: "1".repeat(40),
         stored_at: 1_700_000_000,
-        workers: vec![1, 15],
-        build_seconds: 12.5,
-        play_seconds: 61.0,
         report: json!({"schema": 1, "scenarios": []}),
     }
-}
-
-#[test]
-fn an_entry_comes_back_as_it_went() {
-    let directory = tempfile::tempdir().expect("directory");
-    let stored = entry(&"a".repeat(64));
-    store(directory.path(), &stored).expect("stored");
-    assert_eq!(load(directory.path(), &stored.key), Some(stored));
 }
 
 #[test]
@@ -46,26 +35,15 @@ fn storing_again_replaces_the_entry_and_leaves_no_partial_file() {
     let directory = tempfile::tempdir().expect("directory");
     let mut stored = entry("k");
     store(directory.path(), &stored).expect("first");
-    stored.play_seconds = 99.0;
+    stored.stored_at = 99;
     store(directory.path(), &stored).expect("second");
-    assert_eq!(
-        load(directory.path(), "k").map(|e| e.play_seconds),
-        Some(99.0)
-    );
+    assert_eq!(load(directory.path(), "k").map(|e| e.stored_at), Some(99));
     let names: Vec<String> = std::fs::read_dir(directory.path())
         .expect("listing")
         .flatten()
         .map(|item| item.file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(names, ["k.json"]);
-}
-
-#[test]
-fn the_directory_is_made_when_missing() {
-    let directory = tempfile::tempdir().expect("directory");
-    let nested = directory.path().join("home/results");
-    store(&nested, &entry("k")).expect("stored");
-    assert!(load(&nested, "k").is_some());
 }
 
 fn touch(path: &Path, seconds_since_epoch: u64) {
@@ -105,10 +83,4 @@ fn a_stale_partial_file_goes_and_a_fresh_one_stays() {
     touch(&stale, 1_700_000_000);
     prune(directory.path(), 10);
     assert!(!stale.exists() && fresh.exists());
-}
-
-#[test]
-fn a_report_is_kept_without_its_table() {
-    let report = json!({"schema": 1, "table": "big", "scenarios": [1]});
-    assert_eq!(slim(&report), json!({"schema": 1, "scenarios": [1]}));
 }

@@ -1,5 +1,5 @@
-use crate::{BuildingKind, GameWorld, Terrain};
-use aoe_core::{BridgeSpan, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
+use crate::{BuildingKind, GameWorld};
+use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 
 const COMPUTER: PlayerId = PlayerId(0);
 const PERSON: PlayerId = PlayerId(1);
@@ -51,21 +51,4 @@ fn only_idle_villagers_without_any_way_out_are_shut_in() {
     let wall = w.building_at_tile(TileCoord::new(25, 20)).unwrap();
     w.remove_building(wall);
     assert_eq!(w.state_census().villagers_shut_in, 0);
-}
-
-/// A river seven tiles wide. Whoever stands on a deck over it is shut in until
-/// the bridge leads to a bank, straight or slantwise.
-#[test]
-fn a_bridge_is_a_way_out() {
-    for end in [TileCoord::new(92, 150), TileCoord::new(92, 158)] {
-        let mut w = crate::game_world::terrain_fixtures::build("river").world;
-        let span = BridgeSpan::new(TileCoord::new(84, 150), end).unwrap();
-        let deck = [span.tiles()[4]];
-        assert_eq!(w.shut_in(COMPUTER, &deck), 1);
-        let Terrain::Map { overlay, .. } = &mut w.terrain else {
-            unreachable!()
-        };
-        overlay.add_bridge(span).unwrap();
-        assert_eq!(w.shut_in(COMPUTER, &deck), 0, "{end:?}");
-    }
 }

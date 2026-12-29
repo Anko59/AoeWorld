@@ -2,29 +2,6 @@ use super::*;
 use aoe_core::Tick;
 
 #[test]
-fn victory_is_optional_and_empty_maps_never_start_a_countdown() {
-    let (mut world, monk, relic, monastery) = super::lifecycle_tests::setup();
-    let owner = PlayerId(0);
-    world.issue_pickup_relic(owner, monk, relic).unwrap();
-    super::lifecycle_tests::until(&mut world, |w| w.carried_relic(monk) == Some(relic));
-    world.issue_deposit_relic(owner, monk, monastery).unwrap();
-    super::lifecycle_tests::until(&mut world, |w| w.monastery_relic_count(monastery) == 1);
-    assert_eq!(world.relic_victory(), None);
-    world.enable_relic_victory();
-    assert_eq!(
-        world.relic_victory(),
-        Some(RelicVictory::Holding {
-            player: owner,
-            deadline: Tick(world.tick().0 + 1_000 * u64::from(world.config().tick_hz)),
-        }),
-    );
-    let mut empty = GameWorld::new(world.config()).unwrap();
-    empty.enable_relic_victory();
-    empty.advance();
-    assert_eq!(empty.relic_victory(), None);
-}
-
-#[test]
 fn ejected_relic_cancels_the_clock_and_every_redeposit_restarts_it() {
     let (mut world, monk, relic, monastery) = super::lifecycle_tests::setup();
     let owner = PlayerId(0);

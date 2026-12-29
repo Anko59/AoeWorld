@@ -93,12 +93,13 @@ impl GameWorld {
         origin: WorldPosition,
     ) -> (Option<(EntityId, TileRect)>, bool) {
         let (mut passed, mut far) = (false, None);
+        let start = self.route_origin(unit.kind, origin).tile_floor();
         // Nearest to the work site: a parked gatherer may stand elsewhere.
         for id in self.land_dropoffs(unit.player, from, kind, fish) {
             let Some(b) = self.economy.buildings.get(&id) else {
                 continue;
             };
-            match self.trip_way(unit, origin, b.footprint) {
+            match self.trip_way(unit, start, b.footprint) {
                 RegionReachability::Unreachable => {}
                 RegionReachability::Unknown => far = far.or(Some((id, b.footprint))),
                 _ => return (Some((id, b.footprint)), passed),
@@ -116,23 +117,40 @@ impl GameWorld {
         origin: WorldPosition,
         dropoff: TileRect,
     ) -> bool {
-        unit.kind == UnitKind::FishingShip || self.trip_way(unit, origin, dropoff).is_reachable()
+        unit.kind == UnitKind::FishingShip
+            || self
+                .trip_way(
+                    unit,
+                    self.route_origin(unit.kind, origin).tile_floor(),
+                    dropoff,
+                )
+                .is_reachable()
     }
 
     /// The walk of a villager from its work to a drop-off.
     fn trip_way(
         &self,
         unit: &crate::GameUnit,
-        origin: WorldPosition,
+        from: TileCoord,
         dropoff: TileRect,
     ) -> RegionReachability {
-        let from = self.route_origin(unit.kind, origin).tile_floor();
-        let mut doors = crate::game_world::economy::placement::perimeter(dropoff);
-        doors.sort_unstable_by_key(|tile| {
-            let (dx, dy) = (tile.x.abs_diff(from.x), tile.y.abs_diff(from.y));
-            (dx.max(dy), dx.min(dy), tile.y, tile.x)
-        });
-        self.way_to_any(unit, from, doors)
+        let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return RegionReachability::Unreachable;
+        };
+        let ring = TileRect::new(
+            TileCoord::new(dropoff.min.x - 1, dropoff.min.y - 1),
+            TileCoord::new(dropoff.max.x + 1, dropoff.max.y + 1),
+        );
+        self.land_border_way(unit.player, bucket, from, ring)
+            .unwrap_or_else(|_| {
+                // Retry point by point so one failed page cannot hide a door.
+                let mut doors: Vec<_> = ring.border_tiles().collect();
+                doors.sort_unstable_by_key(|tile| {
+                    let (dx, dy) = (tile.x.abs_diff(from.x), tile.y.abs_diff(from.y));
+                    (dx.max(dy), dx.min(dy), tile.y, tile.x)
+                });
+                self.way_to_any(unit, from, doors)
+            })
     }
 
     fn find_trip_dock(
@@ -158,15 +176,6 @@ impl GameWorld {
 
 #[cfg(test)]
 impl GameWorld {
-    /// The drop-off a trip of `id` started now would be bound for.
-    pub(crate) fn read_trip_dropoff(&mut self, id: EntityId) -> Option<EntityId> {
-        let unit = self.unit(id)?;
-        let task = self.economy.gatherers.get(&id)?;
-        let site = (task.tile, task.kind, task.fish.is_some());
-        let origin = task.trip_origin(unit.position);
-        self.trip_dropoff_at(&unit, site, origin).map(|(id, _)| id)
-    }
-
     /// The drop-off the running trip of `id` is bound for.
     pub(crate) fn running_trip_dropoff(&self, id: EntityId) -> Option<EntityId> {
         Some(self.economy.gatherers.get(&id)?.remote?.dropoff)

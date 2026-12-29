@@ -1,0 +1,91 @@
+//! Combat wire state: hit points, attack target, last hit and the attack order.
+use aoe_core::{EntityId, PlayerId, Tick, WorldPosition};
+use aoe_protocol::{
+    GameplayBuildingState, GameplayError, GameplayServerMessage, GameplayUnitState, HitState,
+    UnitKind, UnitTask, decode_gameplay_server, encode_gameplay_server,
+};
+
+fn unit(hp: u16, task: UnitTask, target: Option<EntityId>) -> GameplayUnitState {
+    GameplayUnitState {
+        player: PlayerId(1),
+        position: WorldPosition::new(2_048, 4_096),
+        facing: 2,
+        kind: UnitKind::Militia,
+        task,
+        hp,
+        max_hp: 40,
+        attack_target: target,
+        last_hit: Some(HitState {
+            attacker: EntityId(3),
+            tick: Tick(41),
+        }),
+        ..super::villager(7)
+    }
+}
+
+#[test]
+fn trebuchet_native_transition_is_bounded_to_a_live_stationary_trebuchet() {
+    let at = Tick(220);
+    let mut actor = unit(40, UnitTask::Attacking, Some(EntityId(6)));
+    actor.kind = UnitKind::TrebuchetUnpacked;
+    actor.native_action = Some(aoe_protocol::NativeAction::TrebuchetTransform(at));
+    let message = |unit| GameplayServerMessage::Snapshot {
+        revision: 1,
+        tick: Tick(42),
+        units: vec![unit],
+        players: vec![],
+        buildings: vec![],
+    };
+    let bytes = encode_gameplay_server(&message(actor)).unwrap();
+    assert_eq!(&bytes[bytes.len() - 6..], &[1, 0, 0xdc, 0x01, 0, 0]);
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message(actor));
+    actor.moving = true;
+    assert!(encode_gameplay_server(&message(actor)).is_err());
+    actor.moving = false;
+    actor.kind = UnitKind::Militia;
+    assert!(encode_gameplay_server(&message(actor)).is_err());
+}
+
+fn center(hp: u16) -> GameplayBuildingState {
+    GameplayBuildingState {
+        hp,
+        ..super::building()
+    }
+}
+
+fn tick_with(
+    units: Vec<GameplayUnitState>,
+    buildings: Vec<GameplayBuildingState>,
+) -> GameplayServerMessage {
+    GameplayServerMessage::Tick {
+        revision: 4,
+        tick: Tick(42),
+        changed_units: units,
+        removals: vec![],
+        changed_players: vec![],
+        changed_buildings: buildings,
+        building_removals: vec![],
+    }
+}
+
+#[test]
+fn inconsistent_combat_state_is_refused() {
+    let refused = |message: GameplayServerMessage| {
+        assert!(matches!(
+            encode_gameplay_server(&message),
+            Err(GameplayError::InvalidEconomyState)
+        ));
+    };
+    refused(tick_with(vec![unit(41, UnitTask::Idle, None)], vec![]));
+    refused(tick_with(vec![unit(0, UnitTask::Idle, None)], vec![]));
+    refused(tick_with(vec![unit(10, UnitTask::Dying, None)], vec![]));
+    refused(tick_with(
+        vec![unit(0, UnitTask::Dying, Some(EntityId(9)))],
+        vec![],
+    ));
+    refused(tick_with(vec![], vec![center(0)]));
+    refused(tick_with(vec![], vec![center(2401)]));
+    let mut no_health = unit(0, UnitTask::Dying, None);
+    no_health.max_hp = 0;
+    refused(tick_with(vec![no_health], vec![]));
+}

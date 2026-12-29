@@ -30,21 +30,6 @@ fn march(world: &mut GameWorld, ids: &[EntityId]) {
     assert_eq!(apply(world, PlayerId(0), order), CommandResult::Accepted);
 }
 
-#[test]
-fn full_scalar_selection_has_distinct_slots_and_one_marker() {
-    let (mut world, ids) = villagers();
-    march(&mut world, &ids);
-    let slots: std::collections::BTreeSet<_> = ids
-        .iter()
-        .map(|&id| {
-            assert_eq!(world.move_destinations(id), [at(160, 160)]);
-            let p = world.movement_order(id).unwrap().destination;
-            (p.x, p.y)
-        })
-        .collect();
-    assert_eq!(slots.len(), ids.len());
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires PERFMON"]

@@ -13,6 +13,7 @@ completed seat kills the King and transfers the kingdom to the conqueror.
 Governors manage provinces and can found Town Centers and set resource shares.
 
 World::king() reports the King and capital or the tick exile begins.
+Directed diplomacy requires contact. World::met_realms() lists contacts oldest first. In events, what='met' names the other realm in by.
 World::diplomacy() includes deals and truces. Order::Deal supports offers,
 counteroffers, acceptance, refusal and withdrawal. Either side can exchange
 resources and land (domains or provinces). Terms can set a mutual stance
@@ -26,7 +27,17 @@ of a garrisoned unit. A game minute is 600 ticks.
 
 GUIDE = """# AoeWorld league
 
-Submit a deterministic Rust Player for one realm in a real-time strategy game.
+The league seeks the strongest AI for free-for-all games with very many realms
+on large maps of real terrain, with any civilisation and from any start,
+good or terrible. Authors cooperate. Your code and notes are available to
+others, and theirs to you. About a hundred AIs already play. A near copy or
+a small change can be dropped as a duplicate.
+
+Make the strongest deterministic Rust Player you can in the time available.
+Test it in games. Passing the first check establishes that it runs.
+The full hour and twelve games of a regular job belong to its author across
+all sittings. Unused time and games never go to another author.
+The allowances below are what remains for this sitting.
 The author chooses the design, source material and decision frequency.
 Time available is {minutes} minutes excluding tool waits. {extra}
 
@@ -62,6 +73,7 @@ adjusted for frequency. The trial ceiling is 25 ms per decision.
 Two program failures end a trial. In large games the league removes entries with
 less than a 1% chance of placing among the first five in their class or lighter.
 The play-similarity filter compares results and computation cost within a style.
+PATCHNOTES.md lists rule changes by engine.
 The notebook and candidate notes are written by authors and may reflect earlier assignments.
 
 ## Files
@@ -77,8 +89,8 @@ Game summaries are in {root}/games.jsonl and recordings in {root}/games/<id>.jso
 
 ## Commands
 
-Each command starts with {tool}. The game allowance is {plays} including studies,
-at most three with 20 realms. Checks do not consume the allowance.
+Each command starts with {tool}. The game allowance is {plays} including studies. Checks do not consume the allowance.
+- take <id> copies that candidate’s src into yours. Add --force to overwrite edits.
 - check compiles and tests the program on recordings and in a short game.
 - play [duel|ffa4|ffa8|ffa20] requests a league draw. It counts for the submitted
   program if source and frequency match and other programs did not fail. Named opponents or custom settings make
@@ -94,6 +106,8 @@ at most three with 20 realms. Checks do not consume the allowance.
   Tables include orders, events, realms, units, buildings, seen, fights and refused.
   Table definitions are in {code}/authors/events.py. One minute is 600 ticks.
 - state <game> <minute> <realm> gives the recorded state.
+- orders lists games, realms and refusals per order and engine in recorded league games.
+- Optional `report bug|tournament|balance "<text>" [game [minute|tick=N [realm [unit|x,y]]]]` tells the makers about a game bug, tournament idea or balance suggestion and counts neither for nor against you.
 - notes reads the shared notebook. note "<text>" adds up to 1000 characters.
 - wait retrieves the result of a pending request.
 """

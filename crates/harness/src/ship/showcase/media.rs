@@ -1,9 +1,9 @@
 //! The side-effecting half of `make showcase`: speech requests, the recording
 //! container and the ffmpeg mix. The OpenRouter key is passed to curl over a
 //! pipe and never written to disk.
-use super::super::describe::Level;
 use super::bridge::Bridge;
 use super::browser::{Plan, plan};
+use super::check::Level;
 use super::mounts::bind;
 use super::origins::Origins;
 use super::workdir::{create_new, write_recorder};
@@ -232,7 +232,7 @@ fn mix(work: &Path, tools: &str, segments: &[Segment], video: &Path, out: &Path)
 /// `.cache/showcase/showcase.webm`) out, ready for SHIP_VIDEO.
 fn inputs(root: &Path) -> Result<(Storyboard, ShowcaseOutput, Level)> {
     super::check::validate_manifest_root(root)?;
-    let level = super::check::showcase_level(root)?;
+    let level = super::check::showcase_level()?;
     let storyboard = env("SHOWCASE_STORYBOARD")?;
     let mut board = Storyboard::parse(&read_storyboard(Path::new(&storyboard))?)?;
     super::steps::resolve_bookmarks(&mut board, root)?;

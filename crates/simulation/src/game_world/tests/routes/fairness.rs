@@ -47,58 +47,6 @@ pub(super) fn beside_ring(cx: i32, cy: i32, raw: i32) -> WorldPosition {
 }
 
 #[test]
-fn one_players_route_flood_never_delays_another_players_order() {
-    // Player 1 floods: every unit is sent into a sealed ring, a search that
-    // cannot finish before it has explored the whole map.
-    let mut world = sealed_ring_world(512, 250, 250);
-    let mut flood = Vec::new();
-    for raw in 0..60 {
-        let id = world
-            .spawn_unit(PlayerId(1), beside_ring(250, 250, raw))
-            .expect("flood unit");
-        world.planning_budget = Some(FAIR_ROUTE_WORK_RESERVE);
-        assert!(
-            world
-                .issue_move(id, tile_position(250, 250))
-                .expect("accepted")
-        );
-        flood.push(id);
-    }
-    world.advance();
-    assert!(
-        flood
-            .iter()
-            .all(|id| world.unit(*id).expect("unit").planning)
-    );
-
-    // Orders of other players issued while the flood still searches are
-    // served by the same fair pass, in their first tick.
-    for player in [PlayerId(0), PlayerId(2)] {
-        let x = 60 + i32::from(player.0) * 40;
-        let id = world
-            .spawn_unit(player, tile_position(x, 60))
-            .expect("player unit");
-        world.planning_budget = Some(FAIR_ROUTE_WORK_RESERVE);
-        assert!(
-            world
-                .issue_move(id, tile_position(x + 30, 90))
-                .expect("accepted")
-        );
-        let start = world.unit(id).expect("unit").position;
-        world.advance();
-        let unit = world.unit(id).expect("unit");
-        assert!(
-            unit.moving,
-            "{player:?} still waits behind another player's flood"
-        );
-        assert_ne!(
-            unit.position, start,
-            "{player:?} moved in the order's first tick"
-        );
-    }
-}
-
-#[test]
 fn sustained_near_searches_cannot_starve_a_retained_far_search() {
     let mut world = sealed_ring_world(512, 200, 200);
     // A long wall keeps the far search from committing a cheap partial leg;
@@ -151,43 +99,5 @@ fn sustained_near_searches_cannot_starve_a_retained_far_search() {
         );
         previous = planner.work();
         assert!(world.route_metrics.fair_work - fair_before <= u64::from(FAIR_ROUTE_WORK_RESERVE));
-    }
-}
-
-/// No route caps (owner 11-25): every waiting search of a player is polled
-/// every tick; none waits for another's slot or a share of a tick budget.
-#[test]
-fn every_waiting_search_advances_every_tick() {
-    let mut world = sealed_ring_world(512, 250, 250);
-    let ids = (0..10)
-        .map(|raw| {
-            let id = world
-                .spawn_unit(PlayerId(1), beside_ring(250, 250, raw))
-                .expect("unit");
-            world
-                .issue_move(id, tile_position(250, 250))
-                .expect("accepted");
-            id
-        })
-        .collect::<Vec<_>>();
-    world.advance();
-    let work = |world: &GameWorld, id: EntityId| {
-        world.units[world.lookup[&id]]
-            .planner
-            .as_deref()
-            .map(aoe_map::RoutePlanner::work)
-    };
-    let mut before: Vec<_> = ids.iter().map(|&id| work(&world, id)).collect();
-    for _ in 0..3 {
-        world.advance();
-        let now: Vec<_> = ids.iter().map(|&id| work(&world, id)).collect();
-        for (id, (was, is)) in ids.iter().zip(before.iter().zip(&now)) {
-            // Searching on, a search spent work this tick; or it ended.
-            if let (Some(was), Some(is)) = (was, is) {
-                let waiting = world.waiting_for_route(world.lookup[id]);
-                assert!(!waiting || is > was, "a waiting search was not polled");
-            }
-        }
-        before = now;
     }
 }

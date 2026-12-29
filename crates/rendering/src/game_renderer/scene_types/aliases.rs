@@ -371,6 +371,16 @@ impl SceneUnitKind {
     pub const RelicStand: Self = Self::Actor317;
     pub const MonkWithRelicStand: Self = Self::Actor318;
     pub const MonkWithRelicWalk: Self = Self::Actor319;
+    pub const SpyStand: Self = Self::Actor320;
+    pub const SpyWalk: Self = Self::Actor321;
+    pub const SpyAttack: Self = Self::Actor322;
+    pub const SpyDie: Self = Self::Actor323;
+    pub const SpyDecay: Self = Self::Actor324;
+    pub const EngineerStand: Self = Self::Actor325;
+    pub const EngineerWalk: Self = Self::Actor326;
+    pub const EngineerWork: Self = Self::Actor327;
+    pub const EngineerDie: Self = Self::Actor328;
+    pub const EngineerDecay: Self = Self::Actor329;
     pub const Scout: Self = Self::ScoutStand;
     pub const Villager: Self = Self::VillagerStand;
     pub const VillagerChopping: Self = Self::ChopperWork;

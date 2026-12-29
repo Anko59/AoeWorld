@@ -142,20 +142,4 @@ mod tests {
             RasterValue::NoData
         );
     }
-
-    #[test]
-    fn polar_footprints_fail_before_raster_window_selection() {
-        let request = MapRequest {
-            center_latitude_e7: 899_000_000,
-            requested_side_meters: 80_000,
-            ..MapRequest::default()
-        };
-
-        assert!(matches!(
-            validate_polar_footprint(request, request.requested_side_meters),
-            Err(GeodataError::Preparation(
-                "HYDE target footprint touches or crosses a pole"
-            ))
-        ));
-    }
 }

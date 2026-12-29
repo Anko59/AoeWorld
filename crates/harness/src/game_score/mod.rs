@@ -1,13 +1,11 @@
-//! `game-score`: real games on a real map, played by the Rust AI that runs in
-//! the server, in process, with no socket and no clock (`HeadlessMatch`), and
-//! measured. Each scenario (`scenarios`) names how its match starts, how long
+//! `game-score` measures headless games on a real map, with no socket or clock.
+//! Each scenario (`scenarios`) names how its match starts, how long
 //! it is played and which windows of it are reported; each worker count plays
 //! it in a child process of its own (the engine's thread pool is fixed per
 //! process), and the runs must agree on every hash and every order. The
 //! `counters` read the world after each tick; `windows` turns what they kept
-//! into numbers; `report` writes the table and the JSON.
+//! into numbers; `report` writes the JSON.
 //! See docs/scale/game-score.md.
-pub(crate) mod balance;
 mod children;
 mod choke;
 mod counted;
@@ -20,12 +18,14 @@ mod play;
 pub(crate) mod pool;
 pub(crate) mod pr;
 mod profile;
+pub(crate) mod ranked;
 mod report;
 mod scenarios;
 pub(crate) mod stages;
 mod staging;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tournament;
 mod windows;
 
 use clap::Args;
@@ -52,7 +52,7 @@ pub struct Options {
     #[arg(long)]
     map_hash: Option<String>,
     /// The scenario to play: `natural`, `late`, `march`, `battle`, or a stage of the nightly game:
-    /// `stage-early`, `stage-middle`, `stage-late`. Omitted: the pull request set (every scenario
+    /// `stage-early`, `stage-middle`, `stage-late`. Omitted: the calibration set (every scenario
     /// that is one of the map, the stages left out).
     #[arg(long)]
     scenario: Option<String>,
@@ -87,25 +87,12 @@ pub struct Options {
     /// orders out of the comparison.
     #[arg(long)]
     no_orders: bool,
-    /// Play every run at once, each in its own process: all scenarios at all worker counts
-    /// (by hand: a pull request plays them in turn). Wall times then include the
-    /// load of the others; the numbers of the game do not change.
-    #[arg(long)]
-    parallel: bool,
     #[arg(long, default_value = ".cache/game-score/game-score.json")]
     out: PathBuf,
     /// The directory of the nightly game's stage lists (`<stage>.json`, written by
     /// `make benchmark-stages`), read by the `stage-…` scenarios.
     #[arg(long, default_value = ".cache/benchmark/stages")]
     stage_directory: PathBuf,
-    /// Survey the map for chokes instead of playing it, and write the text to `chokes.txt` beside
-    /// `--out` (docs/scale/game-score-chokes.md).
-    #[arg(long)]
-    survey_chokes: bool,
-    /// With `--survey-chokes`: describe the neck at this tile in full, as `x,y` (repeat the flag for
-    /// several).
-    #[arg(long, value_parser = parse_tile)]
-    survey_at: Vec<choke::Tile>,
     /// Internal: play one scenario once and write its measurement here.
     #[arg(long, hide = true)]
     child: Option<PathBuf>,
@@ -113,7 +100,7 @@ pub struct Options {
     /// of each scenario under Callgrind at one worker (`valgrind` must be installed); 0: none.
     #[arg(long, default_value_t = 0)]
     count_slice: u64,
-    /// Count every slice twice, in two separate plays, to show that a count repeats.
+    /// Compare the instruction count with a second play of the same slices on dev.
     #[arg(long)]
     count_twice: bool,
     /// Internal: write the world at each counted window's first tick beside the child's report.
@@ -158,7 +145,7 @@ impl Options {
         }
     }
 
-    /// The scenarios to play on the map `map_hash`: the one named, or the pull request set.
+    /// The scenarios to play on the map `map_hash`: the one named, or the calibration set.
     fn scenarios(&self, map_hash: &str) -> Result<Vec<&'static Scenario>, BoxError> {
         match &self.scenario {
             Some(id) => {
@@ -167,7 +154,7 @@ impl Options {
                 Ok(vec![scenario])
             }
             None => {
-                let set = scenarios::pull_request_set(map_hash);
+                let set = scenarios::calibration_set(map_hash);
                 let in_set = |scenario: &Scenario| set.iter().any(|kept| kept.id == scenario.id);
                 let staged_elsewhere = |s: &Scenario| !in_set(s) && !s.by_name();
                 for left_out in scenarios::ALL
@@ -184,14 +171,6 @@ impl Options {
             }
         }
     }
-}
-
-fn parse_tile(text: &str) -> Result<choke::Tile, String> {
-    let (x, y) = text.split_once(',').ok_or("a tile is x,y")?;
-    Ok((
-        x.trim().parse().map_err(|_| "a tile is x,y")?,
-        y.trim().parse().map_err(|_| "a tile is x,y")?,
-    ))
 }
 
 fn no_package(directory: &Path) -> BoxError {
@@ -254,15 +233,6 @@ fn worker_counts(requested: &[usize], cores: usize) -> Result<Vec<usize>, BoxErr
         .collect())
 }
 
-/// The worker counts one scenario is played at: a scenario that is not the
-/// same game at every count is played twice at its own.
-fn counts_for(scenario: &Scenario, requested: &[usize]) -> Vec<usize> {
-    match scenario.fixed_workers {
-        Some(count) => vec![count, count],
-        None => requested.to_vec(),
-    }
-}
-
 fn revision() -> String {
     std::process::Command::new("git")
         .args(["rev-parse", "HEAD"])
@@ -272,99 +242,32 @@ fn revision() -> String {
         .unwrap_or_default()
 }
 
-/// One child process to run: one scenario at one worker count.
-struct Job {
-    scenario: usize,
-    plan: Plan,
-    out: PathBuf,
-}
-
-/// The children of every scenario, in the order of the report.
-fn jobs(
+/// Keep only one child resident. A late stage needs nearly half of the runner's memory.
+fn play_scenario(
     options: &Options,
-    plans: &[(&'static Scenario, Vec<usize>)],
+    scenario: &'static Scenario,
     hash: &str,
+    counts: &[usize],
     directory: &Path,
-) -> Vec<Job> {
-    let mut jobs = Vec::new();
-    for (scenario_index, (scenario, counts)) in plans.iter().enumerate() {
-        let plan = options.plan(scenario, hash, counts.first().copied().unwrap_or(1));
-        for (index, &workers) in counts.iter().enumerate() {
-            jobs.push(Job {
-                scenario: scenario_index,
-                plan: Plan {
-                    workers,
-                    // Only the first one-worker run writes the snapshot the counted play starts from.
-                    snapshot_out: options.count_slice > 0
-                        && workers == 1
-                        && index == 0
-                        && matches!(scenario.start, scenarios::Start::Stage(_)),
-                    ..plan.clone()
-                },
-                out: directory.join(format!(
-                    "{}-run-{index}-workers-{workers}.json",
-                    scenario.id
-                )),
-            });
-        }
+) -> Result<Played, BoxError> {
+    let mut runs = Vec::new();
+    for (index, &workers) in counts.iter().enumerate() {
+        let mut plan = options.plan(scenario, hash, workers);
+        plan.snapshot_out = options.count_slice > 0
+            && workers == 1
+            && index == 0
+            && matches!(scenario.start, scenarios::Start::Stage(_));
+        let out = directory.join(format!(
+            "{}-run-{index}-workers-{workers}.json",
+            scenario.id
+        ));
+        eprintln!(
+            "game score: {}, {} seats, {} ticks, {workers} workers",
+            scenario.id, plan.seats, plan.ticks
+        );
+        runs.push(children::run(&plan, &out)?);
     }
-    jobs
-}
-
-fn play_job(job: &Job) -> Result<Measurement, BoxError> {
-    let plan = &job.plan;
-    eprintln!(
-        "game score: {}, {} seats, {} ticks, {} workers, map {}",
-        plan.scenario,
-        plan.seats,
-        plan.ticks,
-        plan.workers,
-        &plan.map_hash[..8.min(plan.map_hash.len())]
-    );
-    let run = children::run(plan, &job.out)?;
-    eprintln!(
-        "game score: {} at {} workers took {:.1} s (start {:.1} s)",
-        plan.scenario, plan.workers, run.native_seconds, run.setup_seconds
-    );
-    Ok(run)
-}
-
-/// Plays the jobs, one after the other or all at once, and groups the runs by scenario.
-fn play_jobs(
-    jobs: &[Job],
-    scenarios: usize,
-    parallel: bool,
-) -> Result<Vec<Vec<Measurement>>, BoxError> {
-    let runs: Vec<Result<Measurement, String>> = if parallel {
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = jobs
-                .iter()
-                .map(|job| scope.spawn(move || play_job(job).map_err(|error| error.to_string())))
-                .collect();
-            handles
-                .into_iter()
-                .map(|handle| {
-                    handle
-                        .join()
-                        .unwrap_or_else(|_| Err("a game score child panicked".to_owned()))
-                })
-                .collect()
-        })
-    } else {
-        let mut runs = Vec::new();
-        for job in jobs {
-            runs.push(play_job(job).map_err(|error| error.to_string()));
-            if runs.last().is_some_and(Result::is_err) {
-                break;
-            }
-        }
-        runs
-    };
-    let mut grouped: Vec<Vec<Measurement>> = (0..scenarios).map(|_| Vec::new()).collect();
-    for (job, run) in jobs.iter().zip(runs) {
-        grouped[job.scenario].push(run?);
-    }
-    Ok(grouped)
+    conclude(options, scenario, hash, counts, runs, directory)
 }
 
 /// Compares the runs of one scenario, and replays them hashed at every tick when they differ.
@@ -423,20 +326,6 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
         return play::run(&plan, out);
     }
     let hash = resolve_hash(&options.package_directory(), options.map_hash.as_deref())?;
-    if options.survey_chokes {
-        let out = options
-            .out
-            .parent()
-            .unwrap_or(Path::new("."))
-            .join("chokes.txt");
-        fs::create_dir_all(out.parent().unwrap_or(Path::new(".")))?;
-        return choke::survey_map(
-            &options.package_directory(),
-            &hash,
-            &options.survey_at,
-            &out,
-        );
-    }
     let selected = options.scenarios(&hash)?;
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let counts = worker_counts(&options.workers, cores)?;
@@ -446,17 +335,10 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
         .unwrap_or(Path::new("."))
         .join("children");
     fs::create_dir_all(&directory)?;
-    let plans: Vec<(&'static Scenario, Vec<usize>)> = selected
-        .into_iter()
-        .map(|scenario| (scenario, counts_for(scenario, &counts)))
-        .collect();
-    let all = jobs(&options, &plans, &hash, &directory);
-    let mut runs = play_jobs(&all, plans.len(), options.parallel)?.into_iter();
     let mut played = Vec::new();
-    for (scenario, counts) in &plans {
-        let runs = runs.next().unwrap_or_default();
-        played.push(conclude(
-            &options, scenario, &hash, counts, runs, &directory,
+    for scenario in selected {
+        played.push(play_scenario(
+            &options, scenario, &hash, &counts, &directory,
         )?);
     }
     // A failed count costs the instruction rows, never the numbers already played.
@@ -470,13 +352,6 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
     {
         eprintln!("game score: instructions not counted: {error}");
     }
-    let title = format!(
-        "game score: {} seats, seed {}, map {}",
-        options.seats,
-        options.seed,
-        &hash[..8.min(hash.len())]
-    );
-    let table = report::table(&title, &played);
     let header = json!({
         "revision": revision(),
         "command": std::env::args().collect::<Vec<_>>(),
@@ -487,9 +362,8 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
         // Wall times on a shared machine mean little without its load.
         "load": fs::read_to_string("/proc/loadavg").unwrap_or_default().trim(),
     });
-    let report = report::json(header, &played, &table);
+    let report = report::json(header, &played);
     fs::write(&options.out, serde_json::to_string_pretty(&report)? + "\n")?;
-    eprintln!("{table}");
     eprintln!("game score: wrote {}", options.out.display());
     if played.iter().all(|scenario| scenario.verdict.holds) {
         Ok(())

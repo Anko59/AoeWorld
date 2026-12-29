@@ -187,7 +187,8 @@ def entry(name, cli="claude", **more):
 def test_a_mutator_cannot_change_its_tool(tmp_path):
     allowed = mutators.command(entry("Claude"), tmp_path)
     allowed = allowed[allowed.index("--allowedTools") + 1]
-    assert f"Bash({mutators.TOOL}:*)" in allowed and "./tool" not in allowed
+    assert "Bash" in allowed.split(",") and "Bash(" not in allowed and "./tool" not in allowed
+    assert tmp_path not in mutators.box.PREFIX.parents
     assert tmp_path not in mutators.TOOL.parents
 
 
@@ -476,5 +477,5 @@ def test_notebook_excludes_central_notes_without_truncating_author_records(root)
     central = "- (the league) advice\n- 2026-12-26T20:49:47Z `league`: suggestion\n"
     path = root / "notebook.md"
     path.write_text(central + authored)
-    assert league.League().notebook() == authored
+    assert league.League().notebook() == authored.replace("`r3_002`", "[engine 8da675b131ce+51c77dfd] `r3_002`")
     assert path.read_text() == central + authored

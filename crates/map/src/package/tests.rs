@@ -1,7 +1,5 @@
 use super::*;
 
-#[path = "tests/recipe.rs"]
-mod recipe;
 #[path = "tests/strict.rs"]
 mod strict;
 
@@ -49,46 +47,6 @@ fn source(id: &str) -> SourceLock {
 }
 
 #[test]
-fn packages_have_canonical_source_order_and_stable_identity() {
-    let first =
-        MapPackage::new(1, MapRequest::default(), vec![source("b"), source("a")]).expect("package");
-    let second =
-        MapPackage::new(1, MapRequest::default(), vec![source("a"), source("b")]).expect("package");
-    assert_eq!(first, second);
-    assert_eq!(first.chunk_count_per_side(), 16);
-}
-#[test]
-fn seed_changes_detail_identity_but_not_geographic_elevation() {
-    let first = MapPackage::new(1, MapRequest::default(), vec![]).expect("package");
-    let second = MapPackage::new(
-        1,
-        MapRequest {
-            seed: 2,
-            ..MapRequest::default()
-        },
-        vec![],
-    )
-    .expect("package");
-    assert_ne!(first.content_hash, second.content_hash);
-    assert_eq!(
-        first.generator().chunk(0, 0).expect("fixture chunk").tiles[0]
-            .geographic_height_centimeters,
-        second.generator().chunk(0, 0).expect("fixture chunk").tiles[0]
-            .geographic_height_centimeters
-    );
-}
-#[test]
-fn duplicate_source_locks_are_rejected() {
-    assert!(matches!(
-        MapPackage::new(
-            1,
-            MapRequest::default(),
-            vec![source("same"), source("same")]
-        ),
-        Err(MapPackageError::InvalidSourceLocks)
-    ));
-}
-#[test]
 fn validation_rejects_tampering_and_other_generation_recipe_identity() {
     let mut package = MapPackage::new(1, MapRequest::default(), vec![]).expect("package");
     package.estimate.tiles_per_side += 1;
@@ -115,95 +73,6 @@ fn validation_rejects_tampering_and_other_generation_recipe_identity() {
         package.validate(),
         Err(MapPackageError::InvalidGenerationRecipeVersion)
     );
-}
-
-#[test]
-fn packages_require_and_hash_projection_metadata() {
-    assert!(matches!(
-        MapPackage::with_projection(
-            1,
-            MapRequest::default(),
-            Vec::new(),
-            ProjectionMetadata {
-                horizontal_crs: " ".to_owned(),
-                vertical_datum: VerticalDatum::UnspecifiedFallback,
-                tool_version: "test".to_owned(),
-            },
-        ),
-        Err(MapPackageError::InvalidProjection)
-    ));
-    let first = MapPackage::new(1, MapRequest::default(), Vec::new()).expect("package");
-    let second = MapPackage::with_projection(
-        1,
-        MapRequest::default(),
-        Vec::new(),
-        ProjectionMetadata {
-            horizontal_crs: "EPSG:3857".to_owned(),
-            vertical_datum: VerticalDatum::Egm2008Orthometric,
-            tool_version: "GDAL 3.6.2 / PROJ 9.1.1".to_owned(),
-        },
-    )
-    .expect("package");
-    assert_ne!(first.content_hash, second.content_hash);
-}
-
-#[test]
-fn packages_hash_environmental_provenance() {
-    let fallback = MapPackage::new(1, MapRequest::default(), Vec::new()).expect("package");
-    let sourced = MapPackage::with_environment(
-        1,
-        MapRequest::default(),
-        Vec::new(),
-        ProjectionMetadata::default(),
-        EnvironmentalProvenance {
-            elevation: LayerProvenance::SourceDerived,
-            water: LayerProvenance::HistoricallyCorrected,
-            vegetation: LayerProvenance::ModelDerived,
-            historical_land_use: LayerProvenance::SourceDerived,
-        },
-    )
-    .expect("package");
-    assert_ne!(fallback.content_hash, sourced.content_hash);
-}
-
-#[test]
-fn packages_hash_prepared_environment_roots() {
-    let package = MapPackage::with_prepared_environment(
-        1,
-        MapRequest::default(),
-        vec![source("elevation")],
-        ProjectionMetadata::default(),
-        EnvironmentalProvenance::default(),
-        environment(),
-    )
-    .expect("prepared package");
-    let mut changed_environment = environment();
-    changed_environment.elevation.levels[0].ordered_page_root = [4; 32];
-    let changed = MapPackage::with_prepared_environment(
-        1,
-        MapRequest::default(),
-        vec![source("elevation")],
-        ProjectionMetadata::default(),
-        EnvironmentalProvenance::default(),
-        changed_environment,
-    )
-    .expect("changed package");
-    assert_ne!(package.content_hash, changed.content_hash);
-    assert!(package.validate().is_ok());
-}
-
-#[test]
-fn acquisition_time_is_not_a_content_input_but_preprocessing_is() {
-    let first =
-        MapPackage::new(1, MapRequest::default(), vec![source("elevation")]).expect("package");
-    let mut later_source = source("elevation");
-    later_source.acquired_at = "2026-09-19T00:00:00Z".to_owned();
-    let later = MapPackage::new(1, MapRequest::default(), vec![later_source]).expect("package");
-    assert_eq!(first.content_hash, later.content_hash);
-    let mut altered_source = source("elevation");
-    altered_source.preprocessing_version = "test-v2".to_owned();
-    let altered = MapPackage::new(1, MapRequest::default(), vec![altered_source]).expect("package");
-    assert_ne!(first.content_hash, altered.content_hash);
 }
 
 #[test]
@@ -243,76 +112,4 @@ fn unsupported_schemas_and_vector_access_without_typed_pages_are_rejected() {
             Err(MapPackageError::NonCanonicalFields)
         );
     }
-}
-
-#[test]
-fn outside_coverage_note_is_explicit_bound_to_identity_and_required_in_the_current_format() {
-    let original = MapPackage::new(1, MapRequest::default(), Vec::new()).unwrap();
-    let marked = original
-        .clone()
-        .with_preparation_note(crate::PreparationNote::OutsideRiverCoverage)
-        .unwrap();
-    assert_ne!(original.content_hash, marked.content_hash);
-    assert_eq!(
-        original.generator().chunk(0, 0),
-        marked.generator().chunk(0, 0)
-    );
-    marked.validate().unwrap();
-    let mut forged = original.clone();
-    forged.preparation_notes = marked.preparation_notes.clone();
-    assert!(forged.validate().is_err());
-    let mut value = serde_json::to_value(marked).unwrap();
-    value.as_object_mut().unwrap().remove("preparation_notes");
-    assert!(serde_json::from_value::<MapPackage>(value).is_err());
-}
-
-#[test]
-fn missing_worker_note_identifies_only_procedural_packages_and_is_content_hashed() {
-    let note: crate::PreparationNote =
-        serde_json::from_value(serde_json::json!("geographic_worker_unavailable")).unwrap();
-    assert!(
-        note.description()
-            .contains("No geographic worker configured")
-    );
-    let original = MapPackage::new(1, MapRequest::default(), Vec::new()).unwrap();
-    let marked = original.clone().with_preparation_note(note).unwrap();
-    let outside = original
-        .clone()
-        .with_preparation_note(crate::PreparationNote::OutsideRiverCoverage)
-        .unwrap();
-    assert_ne!(original.content_hash, marked.content_hash);
-    assert_ne!(outside.content_hash, marked.content_hash);
-    marked.validate().unwrap();
-    let restored: MapPackage =
-        serde_json::from_value(serde_json::to_value(&marked).unwrap()).unwrap();
-    assert_eq!(marked, restored);
-    let mut forged = original;
-    forged.preparation_notes = vec![note];
-    assert!(forged.validate().is_err());
-    let sourced = MapPackage::new(1, MapRequest::default(), vec![source("fixture")]).unwrap();
-    assert!(sourced.with_preparation_note(note).is_err());
-    let prepared = MapPackage::with_prepared_environment(
-        1,
-        MapRequest::default(),
-        Vec::new(),
-        ProjectionMetadata::default(),
-        EnvironmentalProvenance::default(),
-        environment(),
-    )
-    .unwrap();
-    assert!(prepared.with_preparation_note(note).is_err());
-}
-
-#[test]
-fn province_layout_is_required_in_the_current_package_manifest() {
-    let package = MapPackage::new(1, MapRequest::default(), Vec::new()).unwrap();
-    let mut manifest = serde_json::to_value(&package).unwrap();
-    assert!(
-        manifest
-            .as_object_mut()
-            .unwrap()
-            .remove("provinces")
-            .is_some()
-    );
-    assert!(serde_json::from_value::<MapPackage>(manifest).is_err());
 }

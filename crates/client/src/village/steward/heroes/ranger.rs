@@ -1,6 +1,5 @@
-//! The card of a selected Ranger: its crew against the design capacity, the enemies it sees,
-//! its intent, and the King's three orders. Map-click targets come with the interface step of
-//! the hierarchy (#1967); today an order names the place where the Ranger stands.
+//! A Ranger's card shows the scouts and Spies, their sightings, whom they
+//! watch and the King's orders.
 use super::*;
 use aoe_protocol::{RangerCommand, RangerIntent, RangerStatus};
 
@@ -20,7 +19,7 @@ fn selected(client: &Client) -> Option<(EntityId, RangerStatus)> {
 
 fn intent_text(intent: Option<RangerIntent>) -> String {
     match intent {
-        None => "own judgement: scouts stay near it".into(),
+        None => "own judgement, exploring".into(),
         Some(RangerIntent::Sweep(at)) => format!("sweeping around {}, {}", at.x, at.y),
         Some(RangerIntent::Watch(at)) => format!("watching {}, {}", at.x, at.y),
     }
@@ -32,15 +31,26 @@ pub(super) fn describe(card: RangerStatus) -> String {
     } else {
         ""
     };
-    let seen = match card.last_sighting {
+    let mut seen = match card.last_sighting {
         Some(at) if card.sighted == 0 => format!("none in sight, last at {}, {}", at.x, at.y),
         Some(at) => format!("{} in sight, nearest at {}, {}", card.sighted, at.x, at.y),
         None => "no enemy seen".into(),
     };
+    for (realm, at, soldiers) in card.watches.into_iter().flatten() {
+        use std::fmt::Write;
+        let _ = write!(
+            seen,
+            " / Realm {} at {}, {} — {soldiers} soldiers",
+            u32::from(realm.0) + 1,
+            at.x,
+            at.y
+        );
+    }
     format!(
-        "Ranger · Scouts {}/{} · {seen} · {}{held}",
+        "Ranger · Scouts {}/{}, Spies {}/2 · {seen} · {}{held}",
         card.crew,
         aoe_protocol::MAX_RANGER_CREW,
+        card.spies,
         intent_text(card.intent)
     )
 }

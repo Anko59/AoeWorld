@@ -22,11 +22,15 @@ impl Begun {
         }
     }
 
-    pub fn see(&mut self, buildings: impl Iterator<Item = (u32, BuildingKind)>) {
+    /// Track every id, including other realms' buildings. A captured town
+    /// center must not count as a new foundation for its next owner.
+    pub fn see(&mut self, buildings: impl Iterator<Item = (u32, Option<BuildingKind>)>) {
         let before = self.highest;
         for (id, kind) in buildings.filter(|&(id, _)| id > before) {
             self.highest = self.highest.max(id);
-            *self.kinds.entry(kind).or_default() += 1;
+            if let Some(kind) = kind {
+                *self.kinds.entry(kind).or_default() += 1;
+            }
         }
     }
 

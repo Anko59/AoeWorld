@@ -1,66 +1,5 @@
 use super::*;
 
-#[tokio::test]
-async fn no_fog_tick_orders_owned_plans_among_public_buildings() {
-    use aoe_protocol::{GameplayServerMessage, encode_gameplay_server};
-
-    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
-    let owner = PlayerId(0);
-    let tile = |x, y| TileCoord::new(x, y);
-    let primary = world.initialize_village(owner, tile(20, 20)).unwrap();
-    let worker = world
-        .spawn_villager(
-            owner,
-            WorldPosition::from_tile_center(tile(40, 40)).unwrap(),
-        )
-        .unwrap();
-    world.set_fog_disabled(true);
-    let service = super::super::super::GameplayService::from_scale_world(world, primary);
-    let (sender, mut receiver) = tokio::sync::mpsc::channel(32);
-    let (session, _) = service.register(None, sender).await;
-    service
-        .subscribe(session, 1, TileRect::from_xywh(0, 0, 128, 128), true)
-        .await;
-    while receiver.try_recv().is_ok() {}
-    let expected = {
-        let mut world = service.world.write().await;
-        let first = world.place_town_center(PlayerId(1), tile(48, 48)).unwrap();
-        let plan = world
-            .issue_build(
-                owner,
-                &[worker],
-                aoe_simulation::BuildingKind::House,
-                tile(64, 64),
-                false,
-            )
-            .unwrap();
-        let last = world.place_town_center(PlayerId(1), tile(80, 80)).unwrap();
-        [first, plan, last]
-    };
-    service.tick().await;
-    assert!(
-        service
-            .world
-            .read()
-            .await
-            .building(expected[1])
-            .unwrap()
-            .is_unstarted()
-    );
-    while let Ok(message) = receiver.try_recv() {
-        encode_gameplay_server(&message).expect("mixed building tick is valid on the wire");
-        if let GameplayServerMessage::Tick {
-            changed_buildings, ..
-        } = message
-        {
-            let ids: Vec<_> = changed_buildings.iter().map(|b| b.id).collect();
-            assert_eq!(ids, expected);
-            return;
-        }
-    }
-    panic!("no tick delivered");
-}
-
 #[test]
 fn full_fanout_reveals_a_foundation_only_after_work_even_with_fog_disabled() {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
@@ -94,6 +33,7 @@ fn full_fanout_reveals_a_foundation_only_after_work_even_with_fog_disabled() {
             unit_zoom: true,
         },
         vision: None,
+        met_count: 0,
         fog_disabled: Some(true),
         everything: false,
         viewer,

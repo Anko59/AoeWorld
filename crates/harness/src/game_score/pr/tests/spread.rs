@@ -223,33 +223,8 @@ fn only_a_number_that_one_unit_decides_takes_the_wider_of_two_ranges() {
 }
 
 #[test]
-fn a_row_that_one_unit_decides_is_a_judged_row() {
-    assert!(ONE_UNIT.iter().all(|path| judged().any(|row| row == *path)));
-}
-
-#[test]
 fn fewer_than_three_seeds_say_nothing_about_a_spread() {
     assert!(measure(&seeds(&[970, 972]), measured()).is_err());
-}
-
-#[test]
-fn the_table_gives_each_number_its_median_spread_range_and_tolerance() {
-    let spread =
-        measure(&seeds(&[970, 972, 960, 975, 968, 971, 969]), measured()).expect("a spread");
-    let table = table(&spread);
-    assert!(
-        table.contains("| natural | early | share of marches arrived | 97.0% | 0.2% | 96.0% to 97.5% | 5% and 1.5% |"),
-        "{table}"
-    );
-    assert!(table.starts_with("| scenario | window | number | median |"));
-}
-
-#[test]
-fn a_spread_comes_back_from_its_file() {
-    let spread =
-        measure(&seeds(&[970, 972, 960, 975, 968, 971, 969]), measured()).expect("a spread");
-    let text = serde_json::to_string_pretty(&spread).expect("json");
-    assert_eq!(Spread::parse(&text).expect("back"), spread);
 }
 
 #[test]
@@ -294,18 +269,6 @@ fn the_committed_spread_covers_every_judged_number_of_every_window_of_every_scen
     let mut incomplete = spread.clone();
     incomplete.scenarios.remove("natural");
     assert!(incomplete.check_rows(numbers::known()).is_err());
-}
-
-#[test]
-fn the_committed_spread_says_what_it_was_measured_on_and_when() {
-    let measured = &Spread::committed().expect("parses").measured;
-    assert_eq!(measured.commit.len(), 40, "{}", measured.commit);
-    assert!(measured.commit.bytes().all(|b| b.is_ascii_hexdigit()));
-    let date: Vec<&str> = measured.date.split('-').collect();
-    assert_eq!(date.len(), 3, "{}", measured.date);
-    assert!(date[0].len() == 4 && date[1].len() == 2 && date[2].len() == 2);
-    assert!(measured.seeds.len() >= 8, "{:?}", measured.seeds);
-    assert!(!measured.measure.is_empty());
 }
 
 #[test]

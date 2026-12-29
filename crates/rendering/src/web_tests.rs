@@ -208,7 +208,6 @@ fn terrain_instance_sentinel_cannot_match_atlas_uv_rectangles() {
         ],
         color: [0.2, 0.3, 0.4],
         tile: [0, 0],
-        skirt: false,
         material: 0,
         texture_mode: 1,
         tint: 4,
@@ -219,7 +218,7 @@ fn terrain_instance_sentinel_cannot_match_atlas_uv_rectangles() {
         texture_blend: None,
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(false, true, 0),
         order: 0,
     };
     let terrain = surface_instance(&triangle, [256.0, 128.0], 0.0);
@@ -262,7 +261,8 @@ fn surface_instances_preserve_each_projected_vertex_depth() {
 #[wasm_bindgen_test]
 fn cliff_skirts_depth_behind_walkable_surface_at_an_exact_tie() {
     let mut skirt = capacity_surface();
-    skirt.skirt = true;
+    skirt.flags =
+        crate::surface_mesh::ProjectedSurfaceTriangle::flags(true, skirt.pickable(), skirt.road());
     for point in &mut skirt.points {
         point.world = [4.0, 8.0, 0.0];
     }
@@ -322,7 +322,6 @@ fn capacity_surface() -> ProjectedSurfaceTriangle {
         ],
         color: [0.2, 0.3, 0.4],
         tile: [0, 0],
-        skirt: false,
         material: 0,
         texture_mode: 4,
         tint: 0,
@@ -333,7 +332,7 @@ fn capacity_surface() -> ProjectedSurfaceTriangle {
         texture_blend: None,
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(false, true, 0),
         order: 0,
     }
 }

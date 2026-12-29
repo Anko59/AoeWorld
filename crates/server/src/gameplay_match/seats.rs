@@ -3,7 +3,6 @@
 //! whose whole surroundings are proven ocean or lake are dropped from coarse
 //! hydrology (microseconds), and the walk is pulled lazily so only as many
 //! tiles are examined as the search consumes.
-pub(super) mod cities;
 mod land;
 mod plan;
 mod wood;

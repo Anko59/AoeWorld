@@ -1,9 +1,9 @@
 use super::{Command, DevCommand};
 use crate::{
     agents, ai_games, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map,
-    game_score, gates, hooks, jobs, ledger, native, perf, perf_comment, perf_hardware,
-    perf_pressure, perf_scale, perf_size, perf_soak, perf_stress, policy, process, release,
-    release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
+    game_score, gates, hooks, jobs, native, perf, perf_hardware, perf_pressure, perf_scale,
+    perf_size, perf_soak, perf_stress, policy, process, release, release_promotion,
+    release_publish, ship, wasm_test,
 };
 use std::{
     path::{Path, PathBuf},
@@ -44,7 +44,6 @@ pub(super) fn run(
                 process::run(tool, &["--version"], Duration::from_secs(10))?;
             }
         }
-        Command::SdkPython { action } => crate::sdk_python::run(action)?,
         Command::Recover => process::suspend::containers::recover()?,
         Command::Dev { command } => match command {
             DevCommand::Start => dev::start()?,
@@ -89,29 +88,17 @@ pub(super) fn run(
             coverage::check(&file.unwrap_or_else(|| PathBuf::from("reports/coverage/native.lcov")))?
         }
         Command::Impact { base, paths } => gates::impact(base.as_deref(), paths)?,
-        Command::CiSelect => gates::ci_select()?,
-        Command::CiReport => crate::ci_report::run(Path::new("."))?,
-        Command::PlanningSetup => crate::planning::setup_command(Path::new("."))?,
-        Command::Take => crate::planning::take::command(Path::new("."))?,
-        Command::Experiment => crate::planning::experiment::command(Path::new("."))?,
-        Command::Report => crate::planning::experiment::report::command(Path::new("."))?,
-        Command::Plan => crate::planning::plan::create_command(Path::new("."))?,
-        Command::PlanReview => crate::planning::plan::review::command(Path::new("."))?,
-        Command::PlanCheck => crate::planning::plan::success_command(Path::new("."))?,
-        Command::Revert => crate::lanes::start::run(Path::new("."))?,
         Command::BumpSweep => crate::lanes::sweep(Path::new("."))?,
         Command::Site { command } => crate::site::run(Path::new("."), command)?,
-        Command::CiExplain { base } => gates::ci_explain(&base)?,
-        Command::CiCheck => gates::ci_check()?,
-        Command::CiDispatchStatus => gates::dispatch_status::run()?,
         Command::Fmt => format_commands(false)?,
         Command::FmtCheck => format_commands(true)?,
         Command::Lint => native::lint()?,
         Command::Deny => native::deny()?,
-        Command::TestUnit => native::test_unit(native::affected::requested())?,
+        Command::TestUnit => {
+            native::test_unit(native::affected::requested(), None)?;
+        }
         Command::TestSourceQualification => native::test_source_qualification()?,
         Command::TestExhaustive => native::test_exhaustive()?,
-        Command::Timeline => timeline::run(Path::new("."))?,
         Command::Lease { target, minutes } => {
             let common = crate::ship::git::git(
                 Path::new("."),
@@ -130,8 +117,6 @@ pub(super) fn run(
         Command::TestWasmFocused => wasm_test::run_selected()?,
         Command::TestE2e => e2e::run()?,
         Command::E2eRepeat => e2e::run_repeat()?,
-        Command::E2eDurations(options) => e2e::shard::regenerate(&options)?,
-        Command::E2eEvidence => e2e::evidence::combine(Path::new("reports/e2e"))?,
         Command::ClientFrameBench(options) => e2e::client_frame::run(options)?,
         Command::TestCreatorSource => e2e::run_source()?,
         Command::TestGeographicMatrix => e2e::run_matrix()?,
@@ -149,31 +134,30 @@ pub(super) fn run(
         Command::PerfPressure => perf_pressure::run()?,
         Command::PerfStress => perf_stress::run()?,
         Command::PerfScale(options) => perf_scale::run(options)?,
-        Command::PerfGroups(options) => perf_scale::groups::run(options)?,
-        Command::PerfStageCounters(options) => perf_scale::stages::run(options)?,
         Command::ScaleMatch(options) => perf_scale::scale_match::run(options)?,
         Command::SaveReplay(options) => perf_scale::save_replay::run(options)?,
         Command::Measure => perf_scale::measure::run()?,
         #[cfg(any(test, feature = "save-upgrade"))]
         Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
-        Command::Roadmap => crate::planning::roadmap::command(Path::new("."))?,
-        Command::QualityMetrics(options) => crate::quality_metrics::run(options)?,
-        Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
         Command::Fidelity(options) => game_score::fidelity::run(options)?,
+        Command::CaptainsBench(options) => game_score::fidelity::captains::run(options)?,
         Command::AiGames(options) => ai_games::run(*options)?,
-        Command::AiSeat { config } => ai_games::play_seat(config.as_deref())?,
-        Command::BalanceMatch(options) => game_score::balance::run(options)?,
-        Command::GameScorePr(options) => game_score::pr::run(options)?,
+        Command::AiSeat {
+            entry: Some(id), ..
+        } => game_score::tournament::play(&id)?,
+        Command::AiSeat {
+            config,
+            entry: None,
+        } => ai_games::play_seat(config.as_deref())?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
+        Command::PerfSummary(options) => crate::perf_comment::summary(Path::new("."), options)?,
         Command::GameScoreJoin(options) => game_score::pr::ci::join::run(options)?,
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,
         Command::PerfSoak30 => perf_soak::run(1_800, "soak-30")?,
-        Command::PerfSoakGame(options) => perf_soak::game::run(options)?,
         Command::PerfBaselinePropose => perf_size::propose()?,
         Command::PerfWasmSizeCheck => perf_size::check()?,
-        Command::PerfComment => perf_comment::run()?,
         Command::PerfHardwareCheck {
             environment,
             samples,
@@ -188,16 +172,16 @@ pub(super) fn run(
                 gates::scopes::static_checks_without_compilers(Path::new("."))?;
             }
             if part.runs_unit() {
-                // CI: the select job's manifest names the crates and says whether to smoke.
-                let scope = gates::select::scope_from_env(native::affected::real_env)?;
-                {
+                let smoke = {
                     let _slot = jobs::guard::guard("test-unit", slots)?;
-                    match &scope {
-                        Some(scope) => native::test_unit_selection(Some(scope.selection.clone()))?,
-                        None => native::test_unit(native::affected::preflight_base())?,
-                    }
-                }
-                if scope.as_ref().is_none_or(|scope| scope.perf_smoke) {
+                    let group = if slots.ci && part == native::part::PreflightPart::Unit {
+                        native::affected::real_env("AOE_TEST_GROUP")
+                    } else {
+                        None
+                    };
+                    native::test_unit(native::affected::preflight_base(), group)?
+                };
+                if smoke {
                     run(Command::PerfSmoke, "perf-smoke", slots)?;
                 }
             }
@@ -205,9 +189,7 @@ pub(super) fn run(
         Command::HooksInstall => hooks::install(Path::new("."))?,
         Command::HooksCheck => hooks::check(Path::new("."))?,
         Command::Agents(command) => agents::execute(command, slots)?,
-        Command::Ship(command) => ship::execute(command, slots)?,
-        Command::Ledger(command) => ledger::execute(command)?,
-        Command::Review(command) => review::execute(command, slots)?,
+        Command::Ship(command) => ship::execute(command)?,
         Command::ReleaseBuild => release::build()?,
         Command::ReleasePublish => release_publish::publish()?,
         Command::ReleaseSourceCheck => release_promotion::source()?,
@@ -233,7 +215,6 @@ pub(super) fn run(
                 .ok_or("previous release required")?;
             release::rehearse(&candidate, &previous)?;
         }
-        Command::RepoPolicyCheck => repo_policy::check()?,
         Command::SourceCountryProbe(args) => e2e::country_probe(&args)?,
         Command::SourceQualify {
             package_directory,

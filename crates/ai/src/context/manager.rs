@@ -26,8 +26,7 @@ impl Context<'_> {
         self.seat.focus_view(tile);
     }
 
-    /// `order`, ending the manager's work when the budget is spent (Python's
-    /// `OrderBudgetExhausted` raised from `ctx.order`).
+    /// `order`, ending the manager's work when the budget is spent.
     pub fn order_or_stop(&mut self, name: &str, order: Order) -> Result<u64, OrderBudgetExhausted> {
         self.order(name, order).ok_or(OrderBudgetExhausted)
     }

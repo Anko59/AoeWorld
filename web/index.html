@@ -44,6 +44,7 @@
   <div id="drawing-notice" role="status" hidden>This browser draws without the graphics card, so the game will be slow. Turn on hardware acceleration in its settings.</div>
   <div id="game-frame-timeout" aria-hidden="true">The game stopped responding. Reload the page to continue.</div>
   <main id="playground">
+    <svg id="king-marks" aria-hidden="true"></svg>
     <canvas id="scene" tabindex="0" aria-label="AoeWorld isometric map. Select villagers and right-click a resource to gather, or ground to move."></canvas>
     <div id="drag-box" hidden></div><div id="carried-loads" aria-hidden="true"></div><div id="idle-markers" aria-hidden="true"></div><div id="unit-health-bars" aria-hidden="true"></div>
     <header id="top-bar" aria-label="Village economy">
@@ -90,6 +91,7 @@
     </div>
     <dialog id="diplomacy-panel" aria-labelledby="diplomacy-title">
       <header><h2 id="diplomacy-title">Diplomacy</h2><button id="diplomacy-close" class="button-icon" type="button" aria-label="Close diplomacy" title="Close diplomacy"><span aria-hidden="true">×</span></button></header>
+      <p id="diplomacy-unknown"></p>
       <div class="diplomacy-table">
         <table><thead><tr><th scope="col">Player</th><th scope="col">Their stance</th><th scope="col">Your stance</th><th scope="col">Tribute</th></tr></thead>
           <tbody id="diplomacy-rows"></tbody>
@@ -128,6 +130,7 @@
       <ol id="match-chat-log" aria-label="Diplomatic messages" aria-live="polite"></ol>
       <button id="match-chat-diplomacy" type="button">Send a diplomatic message</button>
     </dialog>
+    <div id="diplomacy-meeting" role="status" hidden></div>
     <div id="diplomacy-notice" role="status" hidden></div>
     <div id="game-notice" role="status"><span id="connection">Loading…</span></div><div id="relic-victory" role="status" hidden></div>
     <section id="bottom-panel" aria-label="Village command panel">
@@ -191,7 +194,7 @@
           <g stroke="#0c0703" stroke-opacity=".7" style="--wide:1.7"><path class="tick" style="--long:2.6" d="M144 16l-128 128M16 144l128-128M112 16l128 128M240 144l-128-128M160 32l-128 128M32 160l128-128M96 32l128 128M224 160l-128-128M176 48l-128 128M48 176l128-128M80 48l128 128M208 176l-128-128M208 80l-128 128M80 208l128-128M48 80l128 128M176 208l-128-128M224 96l-128 128M96 224l128-128M32 96l128 128M160 224l-128-128M240 112l-128 128M112 240l128-128M16 112l128 128M144 240l-128-128"/><path class="tick" style="--long:5" d="M192 64l-128 128M64 192l128-128M64 64l128 128M192 192l-128-128"/></g>
           <g stroke="#e8cf95" style="--wide:.8"><path class="tick" style="--long:2.6" d="M144 16l-128 128M16 144l128-128M112 16l128 128M240 144l-128-128M160 32l-128 128M32 160l128-128M96 32l128 128M224 160l-128-128M176 48l-128 128M48 176l128-128M80 48l128 128M208 176l-128-128M208 80l-128 128M80 208l128-128M48 80l128 128M176 208l-128-128M224 96l-128 128M96 224l128-128M32 96l128 128M160 224l-128-128M240 112l-128 128M112 240l128-128M16 112l128 128M144 240l-128-128"/><path class="tick" style="--long:5" d="M192 64l-128 128M64 192l128-128M64 64l128 128M192 192l-128-128"/></g>
         </g>
-        <g id="minimap-pings"></g><g id="minimap-alerts"></g><g id="minimap-flares" aria-hidden="true"></g>
+        <g id="minimap-kings" aria-hidden="true"></g><g id="minimap-pings"></g><g id="minimap-alerts"></g><g id="minimap-flares" aria-hidden="true"></g>
       </svg>
       <svg id="minimap-marker" width="100" height="100" aria-hidden="true"></svg>
       <nav id="map-navigation" aria-label="Map controls">
@@ -254,12 +257,13 @@
         <p id="save-status" role="status"></p>
       </form>
       <div class="menu-actions menu-tools" role="group" aria-label="Session controls">
-        <button type="button" disabled>Settings</button>
+        <button type="button" id="sound-toggle" aria-controls="sound-levels" aria-expanded="false" disabled>Settings</button>
         <button id="open-admin" type="button" hidden title="Every realm's figures and the map without fog; your game goes on">Admin panel</button>
         <button id="back-to-game" type="button" hidden>Back to my game</button>
         <button id="reconnect" type="button" aria-label="Reconnect to server">Reconnect</button>
         <button id="quit-game" type="button">Quit to Main Menu</button>
       </div>
+      <fieldset id="sound-levels" hidden><legend>Volume</legend></fieldset>
     </dialog>
     <div class="diagnostics" aria-hidden="true"><span id="unit-state">no unit selected</span><span id="world-position">8192.0, 8192.0</span><span id="terrain-cache"></span><span id="tile-inspection"></span></div>
     <div id="game-paused" role="status" hidden><strong>Game paused</strong><button id="unpause-game" type="button">Resume game</button></div>

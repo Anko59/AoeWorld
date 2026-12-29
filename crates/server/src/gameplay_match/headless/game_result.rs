@@ -5,9 +5,31 @@ use crate::gameplay_match::ai_seats::{SeatProgram, SeatReport, seat_label};
 use crate::gameplay_match::result::{GameResult, ResultLog};
 use crate::map_store;
 use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
-use std::path::Path;
+use std::{path::Path, time::Duration};
+
+/// Reads a completed tick, outside its timing and before the next tick overwrites its counters.
+type TickObserver<'a> = &'a mut (dyn FnMut(&aoe_simulation::GameWorld, Duration) + Send);
 
 impl HeadlessMatch {
+    /// One census for the nightly league. The scripted spectator plays but
+    /// does not compete. Keep every other original slot, including defeats.
+    pub async fn league_sample(&self) -> GameResult {
+        let players = self
+            .gameplay
+            .slot_infos()
+            .await
+            .into_iter()
+            .filter(|s| !s.human)
+            .map(|s| s.player)
+            .collect();
+        let mut log = ResultLog::new(self.gameplay.tick_hz().await, players);
+        log.saved_combat.clone_from(&self.saved_combat);
+        self.observe_result(&mut log).await;
+        let mut result = log.finish();
+        result.winners.retain(|&id| id != 0);
+        result
+    }
+
     /// Hands every AI seat to a program of its own before the first tick, in slot order.
     pub async fn run_seat_programs(&self, programs: &[SeatProgram]) -> Result<(), HeadlessError> {
         self.seats
@@ -70,6 +92,27 @@ impl HeadlessMatch {
         max_decisions: u64,
         decision_wall: std::time::Duration,
     ) -> Result<GameResult, HeadlessError> {
+        self.play_observed(
+            cap_ticks,
+            sample_ticks,
+            idle_minutes,
+            max_decisions,
+            decision_wall,
+            None,
+        )
+        .await
+    }
+
+    /// The same result loop with an optional read-only stage observer.
+    pub async fn play_observed(
+        &self,
+        cap_ticks: u64,
+        sample_ticks: u64,
+        idle_minutes: u32,
+        max_decisions: u64,
+        decision_wall: Duration,
+        mut observer: Option<TickObserver<'_>>,
+    ) -> Result<GameResult, HeadlessError> {
         // A retry can already be at its tick cap and skip the decision loop.
         self.seats
             .lock()
@@ -94,7 +137,14 @@ impl HeadlessMatch {
             if now >= cap_ticks || log.decided() {
                 break;
             }
+            let started = observer.as_ref().map(|_| std::time::Instant::now());
             self.tick().await?;
+            if let (Some(observe), Some(start)) = (&mut observer, started) {
+                let elapsed = start.elapsed();
+                self.gameplay()
+                    .inspect_scale_world(|world| observe(world, elapsed))
+                    .await;
+            }
             let (now, _) = self.gameplay().tick_and_units().await;
             if self.gameplay().ai_seats.decisions() > max_decisions {
                 return Err(HeadlessError("AI decision limit exceeded".into()));

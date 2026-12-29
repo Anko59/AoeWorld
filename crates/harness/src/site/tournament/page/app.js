@@ -2,11 +2,13 @@
 // `results.json`, which the machine that plays the games keeps fresh on the
 // `ai-results` branch, and draws the view the address names.
 import { ago, empty, h, plural, seconds, SOURCE } from './dom.js';
+import { finalView, runningFinal } from './final.js';
 import { gamesView } from './games.js';
 import { agentsView, familiesView } from './groups.js';
 import { profileView } from './profile.js';
-import { rankingView } from './ranking.js';
+import { ranked, rankingView } from './ranking.js';
 import { setFamilies } from './shields.js';
+import { trendsView } from './trends.js';
 import { workshopView } from './workshop.js';
 
 const REFRESH_MS = 2 * 60 * 1000;
@@ -18,10 +20,17 @@ const TABS = [
   ['workshop', 'Workshop'],
   ['families', 'Families'],
   ['agents', 'Coding agents'],
+  ['finals', 'Finals'],
   ['games', 'Games'],
+  ['trends', 'Game trends'],
 ];
 const LISTS = { mutators: [], running: [], waiting: [], postponed: [], costs: [], limits: [], settings: [] };
-const VIEWS = { '': rankingView, workshop: workshopView, families: familiesView, agents: agentsView, games: gamesView, ai: profileView };
+function finals(data) {
+  const nodes = [runningFinal(data), ...data.finals.map((final, i) => finalView(final, data, i === 0 ? ranked(data).slice(0, 3) : []))].filter(Boolean);
+  return { title: 'Finals', nodes: nodes.length ? nodes : [empty('No finals yet.')] };
+}
+
+const VIEWS = { finals, '': rankingView, workshop: workshopView, families: familiesView, agents: agentsView, games: gamesView, trends: trendsView, ai: profileView };
 
 const view = document.getElementById('view');
 let data = null;

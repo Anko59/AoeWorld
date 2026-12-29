@@ -17,7 +17,7 @@ mod raid;
 mod rally;
 mod spy;
 
-use aoe_sdk::{BuildingKind, Event, Order, UnitKind};
+use aoe_sdk::{BuildingKind, Event, UnitKind};
 
 use super::fake::{FakeWorld, Recorder, economy, enemy, foreign_building, soldier, with_context};
 use crate::blackboard::Blackboard;
@@ -80,21 +80,6 @@ pub fn army_moves(seat: &Recorder) -> Vec<(u32, Tile)> {
         moves.extend(members.into_iter().map(|id| (id, to)));
     }
     moves
-}
-
-/// Every order about the soldier `id`, in the order sent.
-pub fn about(seat: &Recorder, id: u32) -> Vec<Order> {
-    seat.orders
-        .iter()
-        .filter(|o| match o {
-            Order::Attack { unit, .. } | Order::Move { unit, .. } | Order::Stop { unit } => {
-                unit.0 == id
-            }
-            Order::FormationMove { units, .. } => units.iter().any(|u| u.0 == id),
-            _ => false,
-        })
-        .cloned()
-        .collect()
 }
 
 /// An opposing militia of owner 2, as `test_combat_orders.raid` builds it.

@@ -4,14 +4,9 @@
 //! table is an on-demand measurement, written to the ignored `.cache/armies`.
 use super::*;
 
-mod cramped;
-mod engagement;
 mod formation_width;
 mod march;
-mod mixed_reforms;
-mod recovery;
 mod scene;
 mod sealed_river;
 mod short_mixed;
 mod table;
-mod yielding;

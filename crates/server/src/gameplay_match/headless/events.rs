@@ -60,12 +60,15 @@ struct Realm {
 pub struct EventLog {
     out: Out,
     players: Vec<PlayerId>,
+    commands: BTreeMap<(u16, &'static str), u64>,
     /// Kind and owner of every unit and building there ever was, to name an attacker that is gone.
     known: BTreeMap<EntityId, (PlayerId, Kind)>,
     fallen: std::collections::BTreeSet<EntityId>,
     standing: BTreeMap<EntityId, Standing>,
     realms: BTreeMap<PlayerId, Realm>,
     conquests: usize,
+    meetings: usize,
+    all_met: bool,
     last: Option<u64>,
 }
 
@@ -113,11 +116,14 @@ impl EventLog {
         Ok(Self {
             out: BufWriter::new(file),
             players,
+            commands: BTreeMap::new(),
             known: BTreeMap::new(),
             fallen: Default::default(),
             standing: BTreeMap::new(),
             realms: BTreeMap::new(),
             conquests: 0,
+            meetings: 0,
+            all_met: false,
             last: None,
         })
     }
@@ -129,7 +135,12 @@ impl EventLog {
         orders: Vec<AppliedOrder>,
     ) -> std::io::Result<()> {
         for order in &orders {
-            order::write(&mut self.out, order)?;
+            let action = serde_json::from_str(&order.order).unwrap_or_default();
+            if order.tick > 0 {
+                let key = (order.player.0, HeadlessMatch::command_kind(&action));
+                *self.commands.entry(key).or_default() += 1;
+            }
+            order::write(&mut self.out, order, action)?;
         }
         // A kingdom can fall on the very last tick, between two samples.
         for event in &world.conquest_events()[self.conquests..] {
@@ -156,6 +167,28 @@ impl EventLog {
             self.conquests += 1;
         }
         let tick = world.tick().0;
+        if !self.all_met {
+            if world.fog_disabled() {
+                let logged: std::collections::BTreeSet<_> = world.meeting_pairs()[..self.meetings]
+                    .iter()
+                    .copied()
+                    .collect();
+                for player in self.players.clone() {
+                    for other in world.met_realms(player) {
+                        if !logged.contains(&(player.min(other), player.max(other))) {
+                            self.event(tick, player, "met", "", None, By::Realm(other))?;
+                        }
+                    }
+                }
+                self.all_met = true;
+            } else {
+                for &(a, b) in &world.meeting_pairs()[self.meetings..] {
+                    self.event(tick, a, "met", "", None, By::Realm(b))?;
+                    self.event(tick, b, "met", "", None, By::Realm(a))?;
+                }
+                self.meetings = world.meeting_pairs().len();
+            }
+        }
         if self.last.is_some_and(|last| tick < last + SECOND) {
             return Ok(());
         }
@@ -378,6 +411,16 @@ impl HeadlessMatch {
             .inspect_scale_world(|world| log.observe(world, orders))
             .await
             .map_err(|error| HeadlessError(format!("event log: {error}")))
+    }
+
+    /// The event log drains applied orders after every tick. Keep only the
+    /// counts needed by a whole-game window, without retaining a second log.
+    pub async fn event_commands(&self) -> Option<BTreeMap<(u16, &'static str), u64>> {
+        self.events
+            .lock()
+            .await
+            .as_ref()
+            .map(|log| log.commands.clone())
     }
 
     pub async fn finish_events(&self) -> Result<(), HeadlessError> {

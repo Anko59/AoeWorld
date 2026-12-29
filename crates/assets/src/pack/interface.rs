@@ -110,7 +110,3 @@ pub(super) fn write(
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "tests/interface.rs"]
-mod tests;

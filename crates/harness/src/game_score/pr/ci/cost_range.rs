@@ -1,15 +1,12 @@
 //! The head of the game section (#2941): each stage's instructions per tick against the range of
-//! the recent pull requests and their merge bases from the same saved position (the stage list of
+//! the recent batches and their bases from the same saved position (the stage list of
 //! one night, #2996) at the same size. The verdict below it cannot say this: in a different game it
 //! judges no cost. Information, never a fault.
 //!
-//! The past is read from the performance comments themselves, which hold every pull request's
-//! counts and those of the `dev` commit it was compared with. A pull request that stood outside
-//! is marked in its own comment and does not widen the range of the next one; once merged, it
-//! comes back as the merge base of others.
-use super::super::{BoxError, render::POSITION};
-use crate::{game_score::stages::RESIZED, perf_comment::blocks::GAME_END};
-use serde_json::Value;
+//! Dev push summaries carry forward the range even after the PR writer was retired.
+//! Counts outside the range do not widen it until they return as the next base.
+const POSITION: &str = ", saved position ";
+use crate::{game_score::stages::RESIZED, perf_comment::GAME_END};
 use std::{fmt::Write as _, path::Path};
 
 /// The pull requests a range is made of, newest first.
@@ -170,7 +167,7 @@ fn millions(count: f64) -> String {
 }
 
 /// Where the cost comes from: the merge base, then the phase that rose most.
-fn origin(stage: &str, now: &Costs) -> String {
+fn origin(now: &Costs) -> String {
     let Some(base) = now.base else {
         return "Its merge base was not counted.".to_owned();
     };
@@ -196,11 +193,7 @@ fn origin(stage: &str, now: &Costs) -> String {
             millions(base),
             millions(branch)
         ),
-        None => write!(
-            text,
-            " Not counted by phase: the line `{} {stage}` in the description names the phase.",
-            super::staged::ASK
-        ),
+        None => write!(text, " The daily run breaks down the cost by phase."),
     };
     text
 }
@@ -243,7 +236,7 @@ fn moved(parts: &[(&str, &str)], comments: &[String]) -> String {
 /// The head: whether the saved position changed, then the stages outside their range, then one line
 /// for the others. `parts` are the stages of this run, `comments` the recent performance comments of
 /// others, newest first.
-pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
+pub(crate) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
     let (mut outside, mut others, mut dearer) = (Vec::new(), Vec::new(), false);
     for &(stage, part) in parts {
         let Some(now) = costs(part) else {
@@ -276,12 +269,12 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
             dearer |= above;
             outside.push(format!(
                 "> - **The {stage} stage costs {cost} million instructions per tick, {} its \
-                 recent range of {range} million** ({} pull requests and their merge bases on \
+                 recent range of {range} million** ({} batches and their bases on \
                  {} at this size). {} {}",
                 if above { "above" } else { "below" },
                 games.len(),
                 now.start.name(),
-                origin(stage, &now),
+                origin(&now),
                 mark(stage)
             ));
         } else {
@@ -304,65 +297,35 @@ pub(super) fn head(parts: &[(&str, &str)], comments: &[String]) -> String {
     if !others.is_empty() {
         let _ = write!(
             text,
-            "Instructions per tick against recent pull requests: {}.",
+            "Instructions per tick against recent batches: {}.",
             others.join("; ")
         );
     }
     text.trim_end().to_owned()
 }
 
-/// The workflow's own performance comments in one page of the repository's comments, without the
-/// one of pull request `own`. Anyone can write a comment that looks like one: only the bot's count.
-fn of_others(page: &str, own: u64) -> Result<Vec<String>, BoxError> {
-    let page: Vec<Value> = serde_json::from_str(page)?;
-    let own = format!("/{own}");
-    Ok(page
-        .iter()
-        .filter(|comment| {
-            comment.pointer("/user/login").and_then(Value::as_str) == Some("github-actions[bot]")
-                && comment["issue_url"]
-                    .as_str()
-                    .is_some_and(|url| !url.ends_with(&own))
-        })
-        .filter_map(|comment| comment["body"].as_str())
-        .filter(|body| body.contains(crate::perf_comment::blocks::GAME_BEGIN))
-        .map(str::to_owned)
-        .collect())
+/// The rolling history comes only from dev. Never compare a rerun with itself.
+pub(crate) fn history(path: &Path, current: &str) -> Vec<String> {
+    let mut reports: Vec<String> = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    let own = format!("<!-- aoe-dev-batch {current} -->");
+    reports.retain(|report| {
+        report.contains(crate::perf_comment::GAME_BEGIN) && !report.contains(&own)
+    });
+    unique_batches(&mut reports);
+    reports
 }
 
-/// The performance comments of other pull requests among the repository's last 300 comments (about
-/// a day), last edited first.
-fn recent(root: &Path, repository: &str, own: u64) -> Result<Vec<String>, BoxError> {
-    let mut found = Vec::new();
-    for page in 1..=3 {
-        let path = format!(
-            "repos/{repository}/issues/comments?sort=updated&direction=desc&per_page=100&page={page}"
-        );
-        found.extend(of_others(&crate::ship::gh(root, &["api", &path])?, own)?);
-    }
-    Ok(found)
-}
-
-/// The head of pull request `own`'s section. When the comments cannot be read it says so: silence
-/// would read as "nothing stands out".
-pub(super) fn of_pull_request(
-    root: &Path,
-    repository: Option<&str>,
-    own: u64,
-    parts: &[(&str, &str)],
-) -> String {
-    let read = repository
-        .ok_or_else(|| "no repository".into())
-        .and_then(|repository| recent(root, repository, own));
-    match read {
-        Ok(comments) => head(parts, &comments),
-        Err(error) => {
-            eprintln!("game score: the recent comments could not be read ({error})");
-            "Instructions per tick were **not** compared with recent pull requests: their comments \
-             could not be read."
-                .to_owned()
-        }
-    }
+fn unique_batches(found: &mut Vec<String>) {
+    let mut seen = std::collections::BTreeSet::new();
+    found.retain(|body| {
+        let Some((_, rest)) = body.split_once("<!-- aoe-dev-batch ") else {
+            return true;
+        };
+        seen.insert(rest.lines().next().unwrap_or_default().to_owned())
+    });
 }
 
 #[cfg(test)]

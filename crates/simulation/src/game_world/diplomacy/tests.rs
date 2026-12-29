@@ -4,6 +4,7 @@ mod crown;
 mod deals;
 mod flares;
 mod handover;
+mod meetings;
 mod truce;
 mod vision;
 
@@ -18,6 +19,12 @@ fn at(x: i32, y: i32) -> WorldPosition {
 }
 
 fn world() -> GameWorld {
+    let mut world = strangers();
+    world.introduce(FIRST, SECOND);
+    world
+}
+
+fn strangers() -> GameWorld {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     for (player, x) in [(FIRST, 30), (SECOND, 190)] {
         world

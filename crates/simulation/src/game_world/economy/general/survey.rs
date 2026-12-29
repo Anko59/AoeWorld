@@ -31,6 +31,7 @@ impl GameWorld {
             if v.player == u.player
                 && distance(u.position, v.position) <= (24 * 1024_i64).pow(2)
                 && !self.economy.generals.manual.contains_key(&v.id)
+                && !self.economy.builders.contains_key(&v.id)
                 && !v.moving
                 && !v.planning
                 && v.attack_target.is_none()

@@ -104,28 +104,72 @@ function strokes(lines) {
   return ({ colour, family, quiet }) => (quiet ? null : DASHES[[...sharing.get(colour)].indexOf(family) % DASHES.length]);
 }
 
+/** Centre a leader's name on its final point. Stack nearby names on a narrow phone. */
+function winnerLabels(lines, x, width, top) {
+  const edges = [];
+  const labels = lines.filter((line) => line.winner).map((line) => {
+    const [at, rating] = line.points.at(-1);
+    const text = fitted(line.name, Math.min(196, width - 18));
+    const size = ruler.measureText(text).width + 8;
+    const left = Math.max(4, Math.min(x(at) - size / 2, width - size - 4));
+    let lane = 0;
+    while (edges[lane] > left) lane++;
+    edges[lane] = left + size + 8;
+    return { line, text, left, at, rating, lane };
+  });
+  return {
+    height: edges.length * 19,
+    draw: (y) => labels.map(({ line, text, left, at, rating, lane }) => {
+      const baseline = top + lane * 19 + 6;
+      return [
+        s('line', { stroke: line.colour, x1: x(at), x2: x(at), y1: baseline + 4, y2: y(rating) }),
+        s('text', { class: 'period-label', x: left + 4, y: baseline }, text),
+      ];
+    }),
+  };
+}
+
 /**
  * Ratings over time. `lines`: `{ name, family, colour, points: [[epoch, value, error?]], label?, quiet? }`.
- * A quiet line is context in grey; the pointer still names it. `mark`: `{ at, text }`, a moment to know about.
+ * A quiet line is context in grey; the pointer still names it. Each reset starts a new path.
  */
-export function timeChart(label, lines, { band = false, mark } = {}) {
+export function timeChart(label, lines, { band = false, marks = [] } = {}) {
   const drawn = lines.filter((line) => line.points.length);
   return figure(label, (width) => {
-    const height = width < 520 ? 240 : 320;
+    // Put the reset names above the plot. Stagger them when adjacent names would overlap.
+    const baseHeight = width < 520 ? 240 : 320;
     const named = drawn.some((line) => line.label);
     const right = !named ? PAD.right + 4 : width < 520 ? 32 : 206;
     const every = drawn.flatMap((line) => line.points);
     let [from, to] = [Math.min(...every.map((p) => p[0])), Math.max(...every.map((p) => p[0]))];
+    for (const mark of marks) from = Math.min(from, mark.at);
     if (to - from < 1800) [from, to] = [from - 900, to + 900];
     const spread = every.flatMap((p) => (band ? [p[1] - 1.96 * p[2], p[1] + 1.96 * p[2]] : [p[1]]));
     const [low, high] = range(spread, 0.06, 60);
     const x = (at) => PAD.left + ((at - from) / (to - from)) * (width - PAD.left - right);
     x.end = width - right;
-    const y = (value) => PAD.top + ((high - value) / (high - low)) * (height - PAD.top - PAD.bottom);
+    const ends = [];
+    const resets = marks.map(({ at, text }) => {
+      const px = x(at);
+      const left = Math.max(4, Math.min(px - 62, width - 136));
+      let lane = 0;
+      while (ends[lane] > left) lane++;
+      ends[lane] = left + 132;
+      return { px, text, left, baseline: 13 + 18 * lane };
+    });
+    const heading = PAD.top + 18 * ends.length;
+    const winners = winnerLabels(drawn, x, width, heading);
+    const top = heading + winners.height;
+    const height = baseHeight + winners.height;
+    const y = (value) => top + ((high - value) / (high - low)) * (height - top - PAD.bottom);
     const time = timeTicks(from, to, width < 520 ? 4 : 7);
     const tip = h('div', { class: 'tip', hidden: true });
     const ring = s('circle', { class: 'ring', r: 5, visibility: 'hidden' });
-    const path = (points) => points.map((p, i) => `${i ? 'L' : 'M'}${x(p[0])} ${y(p[1])}`).join('');
+    const resetBetween = (a, b) => marks.some(({ at }) => a[0] < at && at <= b[0]);
+    const path = (points) => points.map((p, i) => {
+      const move = !i || resetBetween(points[i - 1], p);
+      return `${move ? 'M' : 'L'}${x(p[0])} ${y(p[1])}`;
+    }).join('');
     const stroke = strokes(drawn);
     const ordered = [...drawn].sort((a, b) => Number(b.quiet ?? false) - Number(a.quiet ?? false));
 
@@ -166,12 +210,10 @@ export function timeChart(label, lines, { band = false, mark } = {}) {
       time.at.map((at) =>
         s('text', { class: 'axis', x: x(at), y: height - 6, 'text-anchor': 'middle' }, clock(at, time.step)),
       ),
-      mark &&
-        mark.at > from &&
-        mark.at < to && [
-          s('line', { class: 'grid', 'stroke-dasharray': '4 4', x1: x(mark.at), x2: x(mark.at), y1: PAD.top, y2: height - PAD.bottom }),
-          s('text', { class: 'axis', x: x(mark.at) + (x(mark.at) < width / 2 ? 6 : -6), y: PAD.top + 10, 'text-anchor': x(mark.at) < width / 2 ? 'start' : 'end' }, mark.text),
-        ],
+      resets.map(({ px, text, left, baseline }) => [
+        s('line', { class: 'reset', 'stroke-dasharray': '4 4', x1: px, x2: px, y1: top - 7, y2: height - PAD.bottom }),
+        s('text', { class: 'axis', x: left, y: baseline }, text),
+      ]),
       band &&
         drawn.map((line) => {
           const upper = line.points.map((p) => [p[0], p[1] + 1.96 * p[2]]);
@@ -180,72 +222,17 @@ export function timeChart(label, lines, { band = false, mark } = {}) {
         }),
       ordered.map((line) => [
         s('path', { class: line.quiet ? 'line context' : 'line', stroke: line.quiet ? null : line.colour, 'stroke-dasharray': stroke(line), d: path(line.points) }),
-        !line.quiet &&
-          s('circle', { class: 'dot', r: 4, fill: line.colour, cx: x(line.points.at(-1)[0]), cy: y(line.points.at(-1)[1]) }),
+        // A chapter with one observation has no segment to draw.
+        line.points.map((point, i, points) => {
+          const last = i === points.length - 1;
+          const alone = (!i || resetBetween(points[i - 1], point)) && (last || resetBetween(point, points[i + 1]));
+          return (alone || (last && !line.quiet)) &&
+            s('circle', { class: line.quiet ? 'dot context' : 'dot', r: line.quiet ? 2 : 4, fill: line.colour, cx: x(point[0]), cy: y(point[1]) });
+        }),
       ]),
-      named && endLabels(drawn, x, y, height, right - 38),
+      winners.draw(y),
+      named && endLabels(drawn.filter((line) => !marks.length || line.points.at(-1)[0] >= marks.at(-1).at), x, y, height, right - 38),
       ring,
-    );
-    return [svg, tip];
-  });
-}
-
-/** One scale shared by the rating bars of a table. */
-export function strip(ais, reference) {
-  const ends = ais.flatMap((ai) => [ai.rating - 1.96 * ai.error, ai.rating + 1.96 * ai.error]);
-  const [low, high] = range([...ends, ...(reference ? [reference.rating] : [])], 0.02, 100);
-  const at = (value) => `${(100 * (value - low)) / (high - low)}%`;
-  return (ai, colour) =>
-    h(
-      'span',
-      { class: 'strip', role: 'img', 'aria-label': `between ${number(ai.rating - 1.96 * ai.error)} and ${number(ai.rating + 1.96 * ai.error)}` },
-      reference && h('i', { class: 'today', style: `left:${at(reference.rating)}` }),
-      h('i', {
-        class: 'bar',
-        style: `left:${at(ai.rating - 1.96 * ai.error)};right:calc(100% - ${at(ai.rating + 1.96 * ai.error)});background:${colour}`,
-      }),
-      h('i', { class: 'point', style: `left:${at(ai.rating)};background:${colour}` }),
-    );
-}
-
-/** Rows of dots on one rating axis, a tick at each row's median. `rows`: `{ name, dots: [{ value, name, href }], middle }`. */
-export function dotRows(label, rows) {
-  const values = rows.flatMap((row) => row.dots.map((dot) => dot.value));
-  return figure(label, (width) => {
-    const lane = 56;
-    const height = rows.length * lane + PAD.bottom;
-    const [low, high] = range(values, 0.05, 100);
-    const x = (value) => 10 + ((value - low) / (high - low)) * (width - 20);
-    const tip = h('div', { class: 'tip', hidden: true });
-    const show = (dot, y) => () => {
-      tip.replaceChildren(h('b', {}, number(dot.value)), h('span', {}, dot.name));
-      placeTip(tip, x(dot.value), y, width);
-    };
-    const hide = () => {
-      tip.hidden = true;
-    };
-    const svg = s(
-      'svg',
-      { width, height, viewBox: `0 0 ${width} ${height}` },
-      ticks(low, high, width < 520 ? 4 : 8).map((value) => [
-        s('line', { class: 'grid', x1: x(value), x2: x(value), y1: 0, y2: height - PAD.bottom }),
-        s('text', { class: 'axis', x: x(value), y: height - 6, 'text-anchor': 'middle' }, number(value)),
-      ]),
-      rows.map((row, i) => {
-        const y = i * lane + 36;
-        return [
-          s('text', { class: 'end', x: 0, y: i * lane + 16 }, fitted(row.name, width - 4)),
-          row.dots.map((dot) =>
-            s(
-              'a',
-              { href: dot.href, 'aria-label': `${dot.name}, ${number(dot.value)}`, onpointerenter: show(dot, y), onfocus: show(dot, y), onpointerleave: hide, onblur: hide },
-              s('circle', { class: 'hit', r: 12, cx: x(dot.value), cy: y }),
-              s('circle', { class: 'dot', r: 5, fill: dot.colour, cx: x(dot.value), cy: y }),
-            ),
-          ),
-          row.dots.length > 1 && s('line', { class: 'middle', x1: x(row.middle), x2: x(row.middle), y1: y - 11, y2: y + 11 }),
-        ];
-      }),
     );
     return [svg, tip];
   });

@@ -63,7 +63,7 @@ fn a_major_a_workflow_a_foreign_commit_or_a_fork_does_not_hold() {
     assert!(
         check(&rules, &Pull { value: &value })
             .unwrap_err()
-            .contains("lane harness")
+            .contains("protected path")
     );
     let value = pull("patch", &["docker/tools.Dockerfile"]);
     assert!(check(&rules, &Pull { value: &value }).is_err());
@@ -127,7 +127,7 @@ fn a_failed_ci_on_an_old_base_asks_for_one_rebase_per_head() {
     value["comments"] = json!([{"body": body}]);
     let (said, calls) = plan(&rules(), "o/r", &Pull { value: &value });
     assert!(
-        calls.is_empty() && said.contains("left for make review-pr"),
+        calls.is_empty() && said.contains("left for manual review"),
         "{said}"
     );
 }

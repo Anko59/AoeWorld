@@ -7,10 +7,11 @@ import random
 import re
 import subprocess
 import time
+import zipfile
 import zlib
 
 from ... import games, store
-from . import plan, worker
+from . import hosted, observations, plan, worker
 
 BAD = (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError, RecursionError, EOFError, OSError, zlib.error)
 MAX_REPORT = 8 << 20
@@ -29,7 +30,7 @@ def unpack(data, spec):
     if len(raw) > 96 << 20:
         raise ValueError("inflated recording too large")
     line, files = json.loads(raw)
-    if set(line) != {"programs", "seats", "result"} or len(json.dumps(line, allow_nan=False)) > MAX_REPORT:
+    if set(line) != {"programs", "seats", "result", "realm_names", "provinces"} or len(json.dumps(line, allow_nan=False)) > MAX_REPORT:
         raise ValueError("unexpected report")
     orders = base64.b64decode(files["orders.jsonl"], validate=True)
     save = json.loads(orders.partition(b"\n")[0])["header"]["save"]
@@ -38,6 +39,19 @@ def unpack(data, spec):
     if json.loads(base64.b64decode(files[save + ".json"], validate=True))["id"] != save or not base64.b64decode(files[save + ".save"], validate=True):
         raise ValueError("wrong starting point")
     size = len(spec["seats"])
+    names, provinces = line["realm_names"], line["provinces"]
+    if not isinstance(names, dict) or set(names) != {str(i) for i in range(size)}:
+        raise ValueError("wrong realm names")
+    if not isinstance(provinces, list):
+        raise ValueError("wrong provinces")
+    for province in provinces:
+        if set(province) != {"name", "at", "area"} or set(province["at"]) != {"x", "y"}:
+            raise ValueError("wrong province")
+        if any(type(n) is not int or not 0 <= n < 2**32 for n in (province["area"], *province["at"].values())):
+            raise ValueError("wrong province bounds")
+    for name in [*names.values(), *(p["name"] for p in provinces)]:
+        if not isinstance(name, str) or not name.strip() or len(name.encode()) > 256 or not name.isprintable():
+            raise ValueError("invalid place name")
     programs = line["programs"]
     if line["seats"] != size or len(programs["seats"]) != size or programs["civilisations"] != [None] * size:
         raise ValueError("wrong seats")
@@ -110,28 +124,51 @@ def look(service):
         return
     service.fetching = True
 
-    def received(found):
+    def poll(played):
+        try:
+            active, group = hosted.fetch(played, unpack)
+            return active, group, None if group else fetch(played), None
+        except (*BAD, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+            return False, None, fetch(played), f"Ranked runners unavailable, playing locally: {error}"
+
+    def received(answer):
+        active, group, found, error = answer
+        if error:
+            service.note(error)
+        service.ranked_until = time.monotonic() + 660 if active else 0
         service.fetching = False
-        if isinstance(found, str):
+        if group:
+            issued, lane, returned = group
+            if issued["identity"] == plan.identity():
+                service.checking = Batch(hosted.ORIGIN, issued["identity"], returned, {}, lane)
+        elif isinstance(found, str):
             service.note(found)
         elif found:
             login, identity, returned = found
             if login in allowed() and identity == plan.identity():
                 service.checking = Batch(login, identity, returned, service.league.cards)
 
-    service.beside((fetch, {row["id"] for row in service.league.games}), received)
+    service.beside((poll, {row["id"] for row in service.league.games}), received)
 
 
 class Batch:
-    def __init__(self, login, identity, returned, cards):
+    def __init__(self, login, identity, returned, cards, lane=None):
+        self.lane = lane
         self.login, self.identity, self.returned = login, identity, returned
         own = {name for name, card in cards.items() if card["author"].get("by", "").lower() == login.lower()}
         self.checks = {name for name, (spec, _, _) in returned.items() if own.intersection(spec["seats"])}
         if others := sorted(returned.keys() - self.checks):
             self.checks.add(random.SystemRandom().choice(others))
 
+    def valid(self):
+        return (self.lane is not None or self.login in allowed()) and self.identity == plan.identity()
+
     def finish(self, service, game, row):
         name = game.spec["id"]
+        if not row and self.lane is not None:
+            service.note(f"Cannot replay {name} yet, retrying later.")
+            service.checking = None
+            return
         if not row:
             batch = name.split("-")[1]
             path = store.ROOT / "lending" / (batch + ".failed")
@@ -139,11 +176,24 @@ class Batch:
             service.note(f"Cannot verify {name} locally. Dropped this game without blocking {self.login}.")
             service.checking = None
             return
-        if self.login not in allowed() or plan.identity() != self.identity:
+        if not self.valid():
             service.checking = None
             return
         expected, _, _, _ = unpack(self.returned[name][1], game.spec)
-        if row["failed"] or games.stored(name)["result"] != expected["result"]:
+        local = games.stored(name)["result"]
+        if self.lane is not None:
+            group = hosted.root() / (name.split("-")[1] + f".lane{self.lane}")
+            here, there = hosted.digest(local), hosted.digest(expected["result"])
+            if row["failed"] or here != there:
+                store.write(group, dict(bug=name, laptop=here, runner=there))
+                service.note(f"BUG: {name} differed, laptop {here}, GitHub {there}. Discarded the group.")
+                service.ranked_until = 0
+                service.checking = None
+                return
+            remote = self.returned[name][2]
+            row.update({key: remote[key] for key in ("engine", "observation", "stages") if key in remote})
+            service.note(f"{name} matched GitHub SHA-256 {here}, accepting {len(self.returned)} games.")
+        elif row["failed"] or local != expected["result"]:
             path = store.ROOT / "lending" / "stopped.json"
             store.write(path, {**store.read(path, {}), self.login.lower(): name})
             service.note(f"{name} differed here. Stopped {self.login} and discarded the batch.")
@@ -153,6 +203,9 @@ class Batch:
         self.returned[name] = (game.spec, None, row)
         if not self.checks:
             self.release(service)
+            if self.lane is not None:
+                store.write(group, dict(checked=name, sha256=here, accepted=list(self.returned)))
+                store.write(hosted.root() / "verified.json", self.identity)
             service.checking = None
 
     def release(self, service):
@@ -169,6 +222,11 @@ class Batch:
                     (folder / file).write_bytes(base64.b64decode(value))
                 with gzip.open(store.GAMES / (name + ".json.gz"), "wt") as out:
                     json.dump(dict(line, spec=spec), out)
+            if self.lane is not None:
+                try:
+                    observations.keep(row, spec)
+                except BAD:
+                    service.note(f"Could not save all measurements for {name}.")
             service.league.add(dict(row, lender=self.login))
 
 
@@ -176,7 +234,7 @@ def start(service, running, big):
     batch = getattr(service, "checking", None)
     if not batch or any(spec.get("public") for spec in running):
         return False
-    if batch.login not in allowed() or batch.identity != plan.identity():
+    if not batch.valid():
         service.checking = None
         return False
     spec = batch.returned[next(iter(batch.checks))][0]

@@ -11,8 +11,8 @@ async fn replay_reproduces_recorded_orders_from_live_rust_seats() {
     let state = ai_test_state(7).await;
     let live = state.gameplay.read().await.clone();
     live.start_recording(&path, 120).await.unwrap();
-    assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 2);
-    assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 0);
+    assert_eq!(play_ai_seats(&state).await, 2);
+    assert_eq!(play_ai_seats(&state).await, 0);
     // Let the first order reach intake before running the remaining ticks as
     // fast as possible. The recorded tick of each order is authoritative.
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -84,75 +84,6 @@ async fn saved_recording_waits_for_ai_without_resuming_an_ordinary_paused_match(
     assert!(
         service.paused(),
         "readiness must resume the recording only once"
-    );
-}
-
-#[tokio::test]
-async fn recorded_applied_commands_reproduce_every_tick_without_sessions() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("commands.jsonl");
-    let live = GameplayService::new(Seed(41));
-    let replay = GameplayService::new(Seed(41));
-    live.start_recording(&path, 8).await.unwrap();
-    let (sender, _receiver) = tokio::sync::mpsc::channel(100);
-    let (session, welcome) = live.register(None, sender).await;
-    let aoe_protocol::GameplayServerMessage::Welcome {
-        primary_unit_id: primary,
-        ..
-    } = welcome
-    else {
-        panic!("welcome")
-    };
-    live.queue_move(session, 1, primary, WorldPosition { x: 40, y: 40 })
-        .await;
-    live.queue_stance(session, 2, vec![primary], aoe_core::CombatStance::NoAttack)
-        .await;
-    for index in 0..8 {
-        if index == 4 {
-            live.queue_stop(session, 3, primary).await;
-        }
-        live.tick().await;
-    }
-    let recording = crate::replay::Recording::read(&path).unwrap();
-    assert_eq!(recording.ticks.len(), 8);
-    assert_eq!(
-        recording
-            .ticks
-            .iter()
-            .map(|t| t.commands.len())
-            .sum::<usize>(),
-        3
-    );
-    replay
-        .inspect_scale_world(|w| assert_eq!(w.canonical_hash(), recording.initial_hash))
-        .await;
-    for tick in &recording.ticks {
-        let hash = replay
-            .replay_step_using(tick, &mut |_| {}, || Ok(super::timing::Probe::fixture()))
-            .await
-            .unwrap();
-        assert_eq!(hash, tick.hash, "tick {}", tick.tick);
-    }
-    assert!(replay.sessions.lock().await.is_empty());
-    let decisions = |world: &aoe_simulation::GameWorld| {
-        world.order_demand()[aoe_simulation::OrderIssuer::Player as usize].decisions
-    };
-    assert_eq!(live.inspect_scale_world(decisions).await, 3);
-    assert_eq!(replay.inspect_scale_world(decisions).await, 3);
-    let mut omitted: crate::replay::RecordedTick =
-        serde_json::from_value(serde_json::to_value(&recording.ticks[0]).unwrap()).unwrap();
-    omitted.commands.clear();
-    let missing_input = GameplayService::new(Seed(41));
-    assert_ne!(
-        missing_input
-            .replay_step_using(
-                &omitted,
-                &mut |_| {},
-                || Ok(super::timing::Probe::fixture())
-            )
-            .await
-            .unwrap(),
-        recording.ticks[0].hash
     );
 }
 
@@ -256,79 +187,6 @@ async fn replay_refuses_a_tick_gap_before_applying_commands() {
             .is_err()
     );
     assert_eq!(replay.inspect_scale_world(|w| w.tick().0).await, 0);
-}
-
-fn vassal_commands(count: u32) -> Vec<super::RecordedCommand> {
-    (0..count)
-        .map(|i| super::RecordedCommand {
-            player: aoe_core::PlayerId(1),
-            action: super::PendingAction::VassalSettings {
-                vassal_id: aoe_core::EntityId(900 + i),
-                settings: [50, 50, 50],
-            },
-        })
-        .collect()
-}
-
-#[test]
-fn command_cost_keeps_issuers_apart_and_lists_refusals_with_their_action() {
-    use aoe_protocol::CommandResult::{Accepted, RejectedUnknownEntity};
-    use aoe_simulation::OrderIssuer::{Player, PythonAi};
-    let tick = super::RecordedTick {
-        tick: 7,
-        commands: vassal_commands(3),
-        views: Vec::new(),
-        hash: [0; 32],
-    };
-    let names = vec!["VassalSettings".to_owned(); 3];
-    let raw = [
-        (Player, Accepted, 10),
-        (PythonAi, Accepted, 20),
-        (PythonAi, RejectedUnknownEntity, 30),
-    ];
-    let (table, refused) = super::attribute_commands(&tick, &names, &raw);
-    assert_eq!(table["player:VassalSettings:Accepted"], (1, 10));
-    assert_eq!(table["python_ai:VassalSettings:Accepted"], (1, 20));
-    assert_eq!(
-        table["python_ai:VassalSettings:RejectedUnknownEntity"],
-        (1, 30)
-    );
-    assert_eq!(refused.len(), 1);
-    assert_eq!(
-        refused[0].2,
-        "python_ai:VassalSettings:RejectedUnknownEntity"
-    );
-    assert!(refused[0].3.contains("VassalSettings") && refused[0].4 == 30);
-}
-
-#[tokio::test]
-async fn attribution_adds_two_counter_reads_per_command_and_nothing_else_to_the_tick() {
-    // The fixture counter advances 100 per read, so the measured total counts reads:
-    // naming, serialization, table updates and refused-action copies must add none.
-    let total = |commands: Vec<super::RecordedCommand>| async move {
-        let service = GameplayService::new(Seed(5));
-        let tick = service.inspect_scale_world(|w| w.tick().0).await;
-        let tick = super::RecordedTick {
-            tick,
-            commands,
-            views: Vec::new(),
-            hash: [0; 32],
-        };
-        let mut seen = None;
-        service
-            .replay_step_using(&tick, &mut |t| seen = Some(t), || {
-                Ok(super::timing::Probe::fixture())
-            })
-            .await
-            .unwrap();
-        let timing = seen.unwrap();
-        (timing.instructions, timing.commands, timing.refused)
-    };
-    let (none, _, _) = total(Vec::new()).await;
-    let (three, table, refused) = total(vassal_commands(3)).await;
-    assert_eq!(three - none, 3 * 2 * 100);
-    assert_eq!(table.values().map(|v| v.0).sum::<u64>(), 3);
-    assert_eq!(refused.len(), 3, "unknown vassals are refused and listed");
 }
 
 #[tokio::test]

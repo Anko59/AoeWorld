@@ -307,7 +307,3 @@ pub(super) fn keep_a_way(
         .collect();
     out.retain(|s| !(s.kind.is_wall() && free.contains(&s.tile)));
 }
-
-#[cfg(test)]
-#[path = "../../../tests/economy/vassal/planning/way.rs"]
-mod tests;

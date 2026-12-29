@@ -290,7 +290,8 @@ impl GameWorld {
 
     pub(crate) fn gather_capacity(&self, unit: &crate::GameUnit, farmer: bool) -> u16 {
         if unit.kind == UnitKind::FishingShip {
-            15 + 5 * self.fishing_ship_upgrades(unit.player)
+            crate::civilisation::GatherSource::FishingShip.base_capacity()
+                + 5 * self.fishing_ship_upgrades(unit.player)
         } else {
             let carry = match crate::TECH_RULES[crate::Tech::HeavyPlow as usize].effect {
                 crate::TechEffect::FarmFoodAndCarry { carry, .. }
@@ -320,11 +321,11 @@ impl GameWorld {
         }
         let player = unit.player;
         if unit.kind == UnitKind::FishingShip {
-            return 15_u16.saturating_add_signed(bonus).max(1)
+            return source.base_capacity().saturating_add_signed(bonus).max(1)
                 + 5 * self.fishing_ship_upgrades(player);
         }
         let base = if large_game {
-            35_u16
+            source.base_capacity()
         } else {
             crate::VILLAGE_RULES.villager_capacity
         };

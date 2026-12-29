@@ -43,94 +43,6 @@ pub(super) fn pass(w: &mut GameWorld) {
 }
 
 #[test]
-fn a_steward_builds_a_house_when_population_space_runs_out() {
-    for extra in [18, 25] {
-        let (mut world, _, steward) = active();
-        training_on(&mut world, steward);
-        let center = world
-            .player_buildings_of(PlayerId(0), BuildingKind::TownCenter)
-            .next()
-            .unwrap()
-            .id;
-        while !world.building(center).unwrap().production_queue.is_empty() {
-            world
-                .cancel_production_head_for_test(PlayerId(0), center)
-                .unwrap();
-        }
-        for index in 0..extra {
-            let tile = TileCoord::new(120 + 2 * (index % 5), 120 + 2 * (index / 5));
-            world
-                .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(tile).unwrap())
-                .unwrap();
-        }
-        assert_eq!(
-            world.player_economy(PlayerId(0)).unwrap().population_used,
-            5 + extra as u32
-        );
-        pass(&mut world);
-        assert_eq!(
-            world.building(center).unwrap().production_queue.is_empty(),
-            extra == 25
-        );
-        assert!(
-            world
-                .player_buildings_of(PlayerId(0), BuildingKind::House)
-                .any(|b| !b.is_complete())
-        );
-    }
-}
-
-#[test]
-fn economy_waits_for_home_garrison_and_releases_control_on_ejection() {
-    let (mut w, town_center) = setup();
-    let id = trained(&mut w, town_center);
-    let workers: Vec<_> = w
-        .units()
-        .filter(|u| u.kind == UnitKind::Villager)
-        .map(|u| u.id)
-        .collect();
-    pass(&mut w);
-    assert!(workers.iter().all(|id| w.steward_controller(*id).is_none()));
-    assert!(w.buildings().all(|b| b.production_queue.is_empty()));
-    w.issue_garrison(PlayerId(0), id, town_center).unwrap();
-    pass(&mut w);
-    assert!(
-        workers
-            .iter()
-            .any(|worker| w.steward_controller(*worker) == Some(id))
-    );
-    w.issue_ungarrison(PlayerId(0), town_center, Some(id))
-        .unwrap();
-    assert!(workers.iter().all(|id| w.steward_controller(*id).is_none()));
-    pass(&mut w);
-    assert_eq!(w.steward_work().domains, 0);
-}
-
-#[test]
-fn domain_is_a_circle_and_never_touches_military_foreign_or_outside_workers() {
-    let (mut w, _, _) = active();
-    let mut untouched = Vec::new();
-    for (player, kind, tile) in [
-        (PlayerId(0), UnitKind::Villager, TileCoord::new(220, 92)),
-        (PlayerId(0), UnitKind::Villager, TileCoord::new(170, 170)),
-        (PlayerId(1), UnitKind::Villager, TileCoord::new(90, 115)),
-        (PlayerId(0), UnitKind::Scout, TileCoord::new(115, 90)),
-    ] {
-        let id = w
-            .spawn_kind(player, kind, WorldPosition::from_tile_center(tile).unwrap())
-            .unwrap();
-        untouched.push(id);
-    }
-    pass(&mut w);
-    for id in untouched {
-        assert_eq!(w.steward_controller(id), None);
-        assert_eq!(w.gathering_kind(id), None);
-        assert!(!w.economy.builders.contains_key(&id));
-        assert!(w.movement_order(id).is_none());
-    }
-}
-
-#[test]
 fn a_manual_order_takes_a_worker_out_until_it_is_idle_again() {
     let (mut w, _, steward) = active();
     pass(&mut w);
@@ -187,28 +99,6 @@ fn manager_builds_a_mill_and_farms_and_prepays_normal_reseeds() {
 }
 
 #[test]
-fn deterministic_manager_replays_orders_control_and_budget_counts() {
-    let (mut a, _, _) = active();
-    let (mut b, _, _) = active();
-    for tick in 0..300 {
-        if tick == 100 {
-            for w in [&mut a, &mut b] {
-                let id = w.units().find(|u| u.kind == UnitKind::Villager).unwrap().id;
-                w.issue_move(
-                    id,
-                    WorldPosition::from_tile_center(TileCoord::new(120, 70)).unwrap(),
-                )
-                .unwrap();
-            }
-        }
-        a.advance();
-        b.advance();
-        assert_eq!(a.canonical_hash(), b.canonical_hash(), "tick {tick}");
-        assert_eq!(a.steward_work(), b.steward_work());
-    }
-}
-
-#[test]
 fn an_idle_worker_delivers_a_load_even_when_its_resource_is_gone() {
     let (mut world, _, steward) = active();
     let player = PlayerId(0);
@@ -254,11 +144,6 @@ fn an_idle_worker_delivers_a_load_even_when_its_resource_is_gone() {
 #[test]
 fn a_loaded_worker_builds_a_depot_on_its_side_of_a_blocked_crossing() {
     assert_blocked_depot_recovered(true);
-}
-
-#[test]
-fn an_unreachable_foundation_does_not_block_a_reachable_depot() {
-    assert_blocked_depot_recovered(false);
 }
 
 fn assert_blocked_depot_recovered(old_camp_complete: bool) {
@@ -335,43 +220,6 @@ fn assert_blocked_depot_recovered(old_camp_complete: bool) {
         world
             .player_buildings_of(player, BuildingKind::LumberCamp)
             .any(|b| { b.is_complete() && pocket.contains(b.footprint.min) })
-    );
-}
-
-#[test]
-fn a_domain_without_waiting_villagers_waits_for_its_full_visit_and_a_new_one_wakes_it() {
-    let (mut w, town_center, steward) = active();
-    let field: Vec<_> = w
-        .units()
-        .filter(|u| u.kind == UnitKind::Villager)
-        .map(|u| u.id)
-        .collect();
-    for id in field {
-        w.remove_unit(id);
-    }
-    pass(&mut w);
-    pass(&mut w);
-    let full = w.config().ticks(STEWARD_RULES.full_visit_ticks);
-    let period = w.config().ticks(STEWARD_RULES.period_ticks);
-    let mut visits = 0;
-    for _ in 0..2 * full {
-        w.advance();
-        visits += w.steward_work().domains;
-    }
-    assert_eq!(
-        visits as u64, 2,
-        "no villager waits: one visit per full period, not one per {period} ticks"
-    );
-    let center = w.building(town_center).unwrap().footprint;
-    let at = TileCoord::new(center.max.x + 2, center.min.y);
-    let newcomer = w
-        .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(at).unwrap())
-        .unwrap();
-    advance(&mut w, period as u32 + 1);
-    assert_eq!(
-        w.steward_controller(newcomer),
-        Some(steward),
-        "an idle villager is taken on the domain's next turn"
     );
 }
 

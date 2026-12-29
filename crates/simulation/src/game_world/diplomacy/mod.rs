@@ -12,6 +12,7 @@ mod deals;
 mod demo;
 mod flares;
 mod handover;
+mod meetings;
 mod messages;
 mod surrender;
 mod transfer;
@@ -33,6 +34,7 @@ pub(crate) type StanceRecord = (PlayerId, PlayerId, DiplomaticStance);
 
 #[derive(Debug, Default)]
 pub(crate) struct Diplomacy {
+    pub(crate) meetings: meetings::Meetings,
     pub(crate) history: History,
     pub(crate) conquests: Conquests,
     pub(crate) chat: Chat,
@@ -50,6 +52,8 @@ pub(crate) struct Diplomacy {
     flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
     pub(crate) last_hostile_ticks: BTreeMap<(PlayerId, PlayerId), u64>,
+    /// Derived index into last_hostile_ticks, in either direction.
+    pub(crate) opponents: BTreeMap<PlayerId, BTreeSet<PlayerId>>,
     // Recipient first, so an AI only reads offers sent to its own seat.
     pub(crate) offers: BTreeSet<(PlayerId, PlayerId)>,
 }
@@ -74,13 +78,20 @@ impl Diplomacy {
     }
 
     pub(crate) fn record_hostile_damage(&mut self, from: PlayerId, to: PlayerId, tick: u64) {
-        if from != to {
-            self.last_hostile_ticks.insert(seat_pair(from, to), tick);
+        if from != to
+            && self
+                .last_hostile_ticks
+                .insert(seat_pair(from, to), tick)
+                .is_none()
+        {
+            self.opponents.entry(from).or_default().insert(to);
+            self.opponents.entry(to).or_default().insert(from);
         }
     }
 
     pub(crate) fn hash(&self, now: u64, hash: &mut blake3::Hasher) {
         self.flares.hash(now, hash);
+        self.meetings.hash(hash);
         self.history.hash(hash);
         self.conquests.hash(hash);
         self.peace.hash(hash);
@@ -161,6 +172,11 @@ impl GameWorld {
     }
 
     fn validate_diplomacy_pair(&self, from: PlayerId, to: PlayerId) -> Result<(), EconomyError> {
+        self.validate_realms(from, to)?;
+        self.require_meeting(from, to)
+    }
+
+    fn validate_realms(&self, from: PlayerId, to: PlayerId) -> Result<(), EconomyError> {
         if from == to
             || self.defeated(from)
             || self.defeated(to)
@@ -178,7 +194,12 @@ impl GameWorld {
         to: PlayerId,
         stance: DiplomaticStance,
     ) -> Result<(), EconomyError> {
-        self.validate_diplomacy_pair(from, to)?;
+        self.validate_realms(from, to)?;
+        // A scenario can install starting alliances. Player commands always
+        // enter through declare_stance or offer_alliance.
+        if stance == DiplomaticStance::Ally {
+            self.introduce(from, to);
+        }
         if stance == DiplomaticStance::Enemy && self.truce_until(from, to).is_some() {
             return Err(EconomyError::DiplomacyTruce);
         }
@@ -265,6 +286,7 @@ impl GameWorld {
         to: PlayerId,
         stance: DiplomaticStance,
     ) -> Result<(), EconomyError> {
+        self.validate_diplomacy_pair(from, to)?;
         let changed = self.diplomatic_stance(from, to) != stance
             || (stance == DiplomaticStance::Enemy
                 && !self.diplomacy.stances.contains_key(&(from, to)));

@@ -1,6 +1,6 @@
 //! Generated pose/tag projection; canonical slots share identical art.
 use super::SceneUnitKind;
-pub(super) const ACTORS: [SceneUnitKind; 369] = [
+pub(super) const ACTORS: [SceneUnitKind; 379] = [
     SceneUnitKind::Actor0,
     SceneUnitKind::Actor1,
     SceneUnitKind::Actor2,
@@ -370,6 +370,16 @@ pub(super) const ACTORS: [SceneUnitKind; 369] = [
     SceneUnitKind::Actor317,
     SceneUnitKind::Actor318,
     SceneUnitKind::Actor319,
+    SceneUnitKind::Actor320,
+    SceneUnitKind::Actor321,
+    SceneUnitKind::Actor322,
+    SceneUnitKind::Actor323,
+    SceneUnitKind::Actor324,
+    SceneUnitKind::Actor325,
+    SceneUnitKind::Actor326,
+    SceneUnitKind::Actor327,
+    SceneUnitKind::Actor328,
+    SceneUnitKind::Actor329,
 ];
 pub(super) const BASE: usize = 150;
 pub(super) const SLOTS: &[usize] = &[
@@ -388,5 +398,6 @@ pub(super) const SLOTS: &[usize] = &[
     295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313,
     314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 330, 331, 332, 334,
     335, 336, 337, 338, 339, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354,
-    355, 356, 357, 358, 359, 360, 362, 363, 364, 365, 366, 367, 368,
+    355, 356, 357, 358, 359, 360, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374,
+    375, 376, 377, 378,
 ];

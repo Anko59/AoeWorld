@@ -301,9 +301,23 @@ export async function gameAssets(
       });
     }
   });
-  // A synthetic base must not inherit an installed private DE overlay.
-  await page.route("**/asset-pack/buildings/**", (route) =>
-    route.fulfill({ status: 404, body: "No fixture building overlay" }),
+  await page.route("**/series-art/manifest.json", (route) =>
+    route.fulfill({ json: { version: 1, series: [] } }),
   );
+  for (const prefix of ["", "buildings/", "civilisations/"]) {
+    await page.route(`**/asset-pack/${prefix}interface.json`, (route) =>
+      route.fulfill({ json: {} }),
+    );
+  }
+  // The client uses 404 to select its built-in defaults for absent private packs.
+  // Mark only these two fixture replies so real server failures remain visible.
+  for (const path of [
+    "buildings/manifest.json",
+    "civilisations/catalogue.bin",
+  ]) {
+    await page.route(`**/asset-pack/${path}`, (route) =>
+      route.fulfill({ status: 404, headers: { "x-fixture": "absent-pack" } }),
+    );
+  }
   return "generated CI fixtures";
 }

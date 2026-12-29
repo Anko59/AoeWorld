@@ -8,17 +8,11 @@ use aoe_protocol::{
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::{
-    fs,
-    process::Command,
-    thread,
+    fs, thread,
     time::{Duration, Instant},
 };
 use tokio::{runtime::Runtime, task::JoinHandle};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
-
-pub(super) fn label(options: &Options) -> String {
-    format!("aoe-scale-save-{}", options.port)
-}
 
 /// Validate before building or starting anything. The server validates the postcard
 /// and terrain pages on restore; its card is the canonical map-package reference.
@@ -67,7 +61,6 @@ pub(super) fn prepare(options: &mut Options) -> Result<Option<Value>, BoxError> 
     import_pair(path, &card_path, &directory, id)?;
     options.players = opponents + 1;
     options.humans = 1;
-    options.hosts = opponents.div_ceil(13);
     options.tiles = u32::try_from(package.estimate.tiles_per_side)?;
     options.map = MapSource::Package;
     options.map_hash = Some(hash.to_owned());
@@ -320,25 +313,6 @@ pub(super) fn check_running(server: &Server, human: Option<&Human>) -> Result<()
         return Err(format!("saved skirmish lost readiness: {status}").into());
     }
     Ok(())
-}
-
-pub(super) fn host_names(options: &Options) -> Result<Vec<String>, BoxError> {
-    let output = Command::new("docker")
-        .args([
-            "ps",
-            "--filter",
-            &format!("label={}", label(options)),
-            "--format",
-            "{{.Names}}",
-        ])
-        .output()?;
-    if !output.status.success() {
-        return Err("could not list saved skirmish AI containers".into());
-    }
-    Ok(String::from_utf8(output.stdout)?
-        .lines()
-        .map(str::to_owned)
-        .collect())
 }
 
 pub(super) fn sample(

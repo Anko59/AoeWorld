@@ -298,8 +298,31 @@ impl GameWorld {
     /// Where the member's slot lies once the group has reached its destination.
     pub fn formation_destination_slot(&self, id: EntityId) -> Option<WorldPosition> {
         let leader = self.units[*self.lookup.get(&id)?].formation?;
+        self.member_goal_for_leader(id, leader)
+    }
+
+    fn member_goal_for_leader(&self, id: EntityId, leader: EntityId) -> Option<WorldPosition> {
         let group = self.formations.get(&leader)?;
         Some(group.members[group.member_index(id)?].goal)
+    }
+
+    /// The stage observer visits every unit every tick. Read the order and
+    /// formation from its storage slot instead of looking it up twice by id.
+    pub fn unit_destinations(
+        &self,
+        realm: Option<PlayerId>,
+    ) -> impl Iterator<Item = (&GameUnit, Option<WorldPosition>, Option<WorldPosition>)> {
+        self.units.iter().map(move |stored| {
+            let unit = &stored.state;
+            if unit.hp == 0 || realm.is_some_and(|id| id != unit.player) {
+                return (unit, None, None);
+            }
+            let order = stored.order.as_ref().map(|order| order.destination);
+            let slot = stored
+                .formation
+                .and_then(|leader| self.member_goal_for_leader(unit.id, leader));
+            (unit, order, slot)
+        })
     }
 
     /// The members of `leader`'s group still in it.

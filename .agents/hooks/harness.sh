@@ -5,7 +5,7 @@
 # judge it. Until origin/dev has this adapter, it is built from this checkout and
 # labelled a non-authoritative bootstrap.
 #   harness.sh <claude|codex|dsh|pi> <session-start|pre-tool-use|post-tool-use|stop|pre-compact>
-#   harness.sh exec duel|ship|ship-status|ship-watch|describe-check|review|review-floor|level-floor|level-stats|review-pr|issue|next|story|roadmap-health|ledger|usage|roadmap|compare|film|dev-server|dev-server-status|dev-server-stop|showcase|showcase-check|showcase-narrate|showcase-session|nightly-triage|dev-ci-status|carry-review|metrics
+#   harness.sh exec ship|ship-watch|level-stats|level-floor|describe-check|review|issue|next|compare|film|dev-server|dev-server-status|dev-server-stop|showcase|showcase-check|showcase-narrate|showcase-session|nightly-triage|dev-ci-status
 #   harness.sh build
 #   harness.sh program    print what a light gate runs: the judge binary (built if missing) or `cargo run`
 set -u
@@ -28,13 +28,9 @@ case ${1:-} in
   exec)
     # Each command runs dev's judge once dev has it, the bootstrap until then.
     case ${2:-} in
-      duel) probe=crates/harness/src/ship/duel/mod.rs ;;
-      ship|ship-status|ship-watch|describe-check|level-floor|level-stats) probe=crates/harness/src/ship/mod.rs ;;
-      review|review-floor) probe=crates/harness/src/review/mod.rs ;;
-      review-pr) probe=crates/harness/src/ship/review_pr.rs ;;
+      ship|ship-watch|level-stats|level-floor|describe-check) probe=crates/harness/src/ship/mod.rs ;;
+      review) probe=crates/harness/src/review/mod.rs ;;
       issue|next) probe=crates/harness/src/ship/issues.rs ;;
-      story) probe=crates/harness/src/planning/story.rs ;;
-      roadmap-health) probe=crates/harness/src/planning/health.rs ;;
       compare) probe=crates/harness/src/ship/compare/mod.rs ;;
       film) probe=crates/harness/src/ship/film/mod.rs ;;
       dev-server|dev-server-status|dev-server-stop) probe=crates/harness/src/devserver/mod.rs ;;
@@ -44,13 +40,8 @@ case ${1:-} in
       showcase-session) probe=crates/harness/src/ship/showcase/session.rs ;;
       nightly-triage) probe=crates/harness/src/ship/issues/triage.rs ;;
       dev-ci-status) probe=crates/harness/src/ship/issues/dev_ci.rs ;;
-      carry-review) probe=crates/harness/src/ship/postpush/carry.rs ;;
-      metrics) probe=crates/harness/src/ship/metrics/snapshot.rs ;;
-      ledger|usage) probe=crates/harness/src/ledger/mod.rs ;;
-      roadmap) probe=crates/harness/src/planning/roadmap.rs ;;
       measure) probe=crates/harness/src/perf_scale/measure/mod.rs ;;
-      agent-run) probe=crates/harness/src/agents/run/mod.rs ;;
-      *) echo "harness.sh exec: duel, ship, ship-status, ship-watch, describe-check, review, review-floor, level-floor, level-stats, review-pr, issue, next, story, roadmap-health, ledger, usage, roadmap, measure, compare, film, dev-server, dev-server-status, dev-server-stop, showcase, showcase-check, showcase-narrate, showcase-session, nightly-triage, dev-ci-status, carry-review, metrics or agent-run only" >&2; exit 2 ;;
+      *) echo "harness.sh exec: ship, ship-watch, level-floor, level-stats, describe-check, review, issue, next, measure, compare, film, dev-server, dev-server-status, dev-server-stop, showcase, showcase-check, showcase-narrate, showcase-session, nightly-triage, dev-ci-status only" >&2; exit 2 ;;
     esac
     runtime=claude event=exec ;;
   *) echo "usage: harness.sh <claude|codex|dsh|pi> <event> | exec ship | build" >&2; exit 2 ;;
@@ -164,11 +155,6 @@ if [ "$event" = program ]; then
 fi
 if [ "$event" = exec ]; then
   echo "harness: judge $judge${platform:+ ($platform)}" >&2
-  # A review reads its policy from the judge's own commit, never a later fetch.
-  case $key in
-    bootstrap-*) unset AOE_JUDGE_REV ;;
-    *) AOE_JUDGE_REV=$revision && export AOE_JUDGE_REV ;;
-  esac
   cd "$root" && exec "$binary" "$2"
 fi
 # A caller that judges another checkout

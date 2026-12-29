@@ -189,6 +189,7 @@ pub struct Regions {
     /// only them (a stale entry stamps one chunk too many, never too few).
     gate_chunks: BTreeMap<u32, BTreeSet<u32>>,
     proofs: proofs::Proofs,
+    borders: Vec<Option<Box<batch::Border>>>,
     walk_cleanup: u64,
     walks: RegionCache<proofs::Query, flood::Walk>,
     stats: RegionStats,
@@ -215,6 +216,7 @@ impl Regions {
             adjacency: Default::default(),
             gate_chunks: BTreeMap::new(),
             proofs: proofs::Proofs::new(chunks_x, chunks_y),
+            borders: Vec::new(),
             walk_cleanup: 0,
             walks: RegionCache::default(),
             stats: RegionStats::default(),

@@ -43,6 +43,7 @@ pub use passes::{PASS_NAMES, PassCount};
 pub(crate) use passes::{Pass, Passes};
 pub use queue::{ROUTE_REACH, ROUTE_REQUESTERS, RouteQueueBreakdown, RouteQueueCell};
 pub(crate) use regions::NoWay;
+pub(crate) use regions::RegionAnswers;
 
 /// Work one search is given each tick it waits. Every waiting search gets
 /// this slice every tick, never refused or queued, so a route of a few

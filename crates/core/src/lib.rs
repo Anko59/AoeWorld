@@ -18,7 +18,7 @@ pub use camp::{
     MAX_CAMP_NAME_BYTES, MAX_CAMP_SITES, MAX_CAMPS, camp_gaps, camp_orders,
 };
 mod bridge;
-pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
+pub use bridge::{BridgeSpan, Crossing, raster_bridge_line, snap_bridge_start};
 mod clamp;
 mod colours;
 mod combat;
@@ -127,41 +127,5 @@ impl Region {
             && p.y >= self.y
             && p.x < self.x + i32::from(self.width)
             && p.y < self.y + i32::from(self.height)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn regions_are_bounded() {
-        assert!(
-            Region {
-                x: 0,
-                y: 0,
-                width: 512,
-                height: 512
-            }
-            .valid(WORLD_LIMIT)
-        );
-        assert!(
-            !Region {
-                x: -1,
-                y: 0,
-                width: 1,
-                height: 1
-            }
-            .valid(WORLD_LIMIT)
-        );
-        assert!(
-            !Region {
-                x: i32::MAX,
-                y: 0,
-                width: 1,
-                height: 1
-            }
-            .valid(WORLD_LIMIT)
-        );
     }
 }

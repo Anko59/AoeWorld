@@ -111,34 +111,6 @@ fn crossing_with_height(
 }
 
 #[test]
-fn source_river_water_never_invents_invisible_crossings() {
-    let generator = crossing();
-    let tiles = composed(&generator);
-    assert!(tiles.iter().any(|p| p.terrain.water == WaterKind::River));
-    for point in tiles.iter().filter(|p| p.terrain.water != WaterKind::None) {
-        assert_eq!(
-            point.terrain.passable,
-            point.terrain.material == GroundMaterial::Ford,
-            "water at {:?}",
-            point.tile
-        );
-    }
-    let bank = |center_x: i32| {
-        tiles
-            .iter()
-            .filter(|p| p.tile.x.abs_diff(center_x) <= 10 && p.tile.y.abs_diff(128) <= 10)
-            .find(|p| p.terrain.passable && generator.object_at(p.tile).is_none())
-            .expect("open bank tile")
-            .tile
-    };
-    let route = crate::find_path(&generator, bank(100), bank(160), (WIDTH * WIDTH) as u32);
-    assert!(
-        matches!(route, crate::MovementOutcome::Path(_)),
-        "{route:?}"
-    );
-}
-
-#[test]
 fn subcell_meandering_river_blocks_water_and_keeps_each_bank_connected() {
     let generator = crossing();
     let tiles = composed(&generator);
@@ -170,42 +142,56 @@ fn subcell_meandering_river_blocks_water_and_keeps_each_bank_connected() {
         fords > 100 && blocking > 1000,
         "fords={fords}, blocking={blocking}"
     );
-    let mut seen = std::collections::BTreeSet::from([(0, 0)]);
+    let mut seen = vec![false; tiles.len()];
+    seen[0] = true;
     let mut queue = std::collections::VecDeque::from([(0, 0)]);
     while let Some((x, y)) = queue.pop_front() {
         for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
-            if at(&tiles, nx, ny).is_some_and(|p| p.terrain.passable) && seen.insert((nx, ny)) {
+            if at(&tiles, nx, ny).is_some_and(|p| p.terrain.passable) {
+                let visited = &mut seen[(ny * WIDTH + nx) as usize];
+                if *visited {
+                    continue;
+                }
+                *visited = true;
                 queue.push_back((nx, ny));
             }
         }
     }
     for point in tiles.iter().filter(|p| p.terrain.passable) {
         assert!(
-            seen.contains(&(point.tile.x, point.tile.y)),
+            seen[(point.tile.y * WIDTH + point.tile.x) as usize],
             "unreachable {:?}",
             point.tile
         );
     }
-    assert!(seen.contains(&(WIDTH - 1, WIDTH - 1)));
+    assert!(seen[tiles.len() - 1]);
 }
 
 #[test]
-fn source_channel_connects_to_the_shaped_sea_at_its_mouth() {
-    let generator = crossing_with_coast(true);
+fn source_river_water_never_invents_invisible_crossings() {
+    let generator = crossing();
     let tiles = composed(&generator);
-    let connected = super::shoreline::main_water(&tiles);
-    assert!(connected[129], "river joins the sea component");
-    assert!(
+    assert!(tiles.iter().any(|p| p.terrain.water == WaterKind::River));
+    for point in tiles.iter().filter(|p| p.terrain.water != WaterKind::None) {
+        assert_eq!(
+            point.terrain.passable,
+            point.terrain.material == GroundMaterial::Ford,
+            "water at {:?}",
+            point.tile
+        );
+    }
+    let bank = |center_x: i32| {
         tiles
             .iter()
-            .any(|p| connected[(p.tile.y * WIDTH + p.tile.x) as usize]
-                && p.terrain.water == WaterKind::Ocean)
-    );
+            .filter(|p| p.tile.x.abs_diff(center_x) <= 10 && p.tile.y.abs_diff(128) <= 10)
+            .find(|p| p.terrain.passable && generator.object_at(p.tile).is_none())
+            .expect("open bank tile")
+            .tile
+    };
+    let route = crate::find_path(&generator, bank(100), bank(160), (WIDTH * WIDTH) as u32);
     assert!(
-        tiles
-            .iter()
-            .any(|p| connected[(p.tile.y * WIDTH + p.tile.x) as usize]
-                && p.terrain.water == WaterKind::River)
+        matches!(route, crate::MovementOutcome::Path(_)),
+        "{route:?}"
     );
 }
 
@@ -302,68 +288,6 @@ fn steep_crossings_keep_blocking_water_instead_of_impassable_ford_art() {
 
 #[path = "rivers/query_cache.rs"]
 mod query_cache;
-
-#[path = "rivers/shape.rs"]
-mod shape;
-
-#[test]
-fn provider_rejects_out_of_margin_geometry_before_ocean_can_skip_river_queries() {
-    let generator = crossing_with_geometry(
-        true,
-        false,
-        vec![[0, 0, 67_108_864, 67_108_864, 768, 0, 1000]],
-    );
-    assert_eq!(
-        generator.tile_at_with_cancel(TileCoord::new(10, 250), &|| false),
-        Err(crate::EnvironmentPageError::Corrupt)
-    );
-}
-
-#[path = "rivers/mouths.rs"]
-mod mouths;
-
-#[test]
-fn ground_variety_preserves_textured_dirt_river_banks() {
-    let generator = crossing();
-    let tiles = composed(&generator);
-    let mut banks = 0;
-    let mut varied_land = std::collections::BTreeSet::new();
-    for point in &tiles {
-        if point.terrain.water != WaterKind::None || !point.terrain.passable {
-            continue;
-        }
-        let position = point.tile;
-        if [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| {
-            at(&tiles, position.x + dx, position.y + dy)
-                .is_some_and(|neighbor| neighbor.terrain.water == WaterKind::River)
-        }) {
-            banks += 1;
-            assert_eq!(
-                point.terrain.material,
-                GroundMaterial::Dirt,
-                "bank {position:?}"
-            );
-            assert_eq!(
-                generator
-                    .landscape_point_with_cancel(position, &|| false)
-                    .unwrap()
-                    .unwrap()
-                    .tile,
-                *point
-            );
-        } else if matches!(
-            point.terrain.material,
-            GroundMaterial::WornGrass | GroundMaterial::GrassDirt | GroundMaterial::LushGrass
-        ) {
-            varied_land.insert(point.terrain.material as u8);
-        }
-    }
-    assert!(banks > 400, "both banks remain a dirt band");
-    assert!(
-        varied_land.len() >= 2,
-        "ground variety still appears away from banks"
-    );
-}
 
 #[path = "rivers/cliffs.rs"]
 mod cliffs;

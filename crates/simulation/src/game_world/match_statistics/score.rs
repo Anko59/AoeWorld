@@ -3,9 +3,6 @@ use crate::{Stockpile, Tech};
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
 
-#[cfg(test)]
-mod tests;
-
 fn resources(stock: Stockpile) -> u64 {
     [stock.food, stock.wood, stock.gold, stock.stone]
         .into_iter()

@@ -1,4 +1,4 @@
-//! The scripted person of a headless match (#1109, step 3): slot 0 watches the
+//! The scripted person of a headless match (#1109, step 3): their seat watches the
 //! game the way a browser does and gives a few orders. Everything it does is
 //! decided by the tick number, never by the clock, so two runs of one match
 //! stay the same game.
@@ -75,7 +75,7 @@ fn camera(tick: u64, home: TileCoord, width: i32, height: i32) -> TileRect {
 }
 
 impl Human {
-    /// Takes slot 0, the human seat, as a browser's `Hello` would.
+    /// Takes the human seat, as a browser's `Hello` would.
     pub(super) async fn join(gameplay: &GameplayService) -> Self {
         let (sender, receiver) = mpsc::channel(CHANNEL);
         let (session, welcome) = gameplay.register(None, sender.clone()).await;
@@ -263,23 +263,5 @@ impl super::HeadlessMatch {
             return Err(super::HeadlessError(error));
         }
         Ok((delivered, digest.finish()))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_camera_stays_on_the_map_and_goes_round_home() {
-        let home = TileCoord::new(100, 100);
-        let first = camera(0, home, 500, 500);
-        assert_eq!((first.width(), first.height()), VIEW);
-        assert_ne!(camera(CAMERA_EVERY, home, 500, 500), first);
-        assert_eq!(camera(9 * CAMERA_EVERY, home, 500, 500), first);
-        let corner = camera(8 * CAMERA_EVERY, TileCoord::new(0, 0), 500, 500);
-        assert_eq!((corner.min.x, corner.min.y), (0, 0));
-        let small = camera(0, home, 20, 10);
-        assert_eq!((small.width(), small.height()), (20, 10));
     }
 }

@@ -3,6 +3,9 @@
 Every morning the first page of the [site](../site.md) shows the film of last
 night's game (#2588): 73 seconds, drawn from small notes the game leaves while
 it plays. It holds no original art, so nobody has to give a key for it.
+Both films use the city names of the opening game. The score sheet pairs
+each AI with its realm by player number, so repeated starts stay distinct.
+The scripted player keeps seat zero. Both jobs use the game already played on GitHub.
 
 1. **The notes.** [`benchmark-stages`](benchmark-stages.md) writes
    `notes.jsonl` beside its stage lists
@@ -79,6 +82,13 @@ that clock, also in the spectator's panel, and says the true time in its sentenc
 
 *Actions*, *AoeWorld nightly benchmark game*, *Run workflow* with `film_trial` tries
 all of it on any branch, with a short game and the made-up art of the browser tests.
+
+To film a cached game again on `dev`, give `film_chain` the original run and attempt,
+for example `52492044889-1`. Only the game film runs. It reads `night-map-<run>` and the
+last `benchmark-chain-<run>-<attempt>-<leg>`. The map digest on every save card must
+match the same manifest. The runner rebuilds a missing province atlas from the terrain
+pages, verifies the package and converts older snapshots on the runner’s copy. It reports
+the number of saves and whether the art arrived. No cache is written by the film job.
 
 ## The key to the original art
 

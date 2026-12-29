@@ -468,10 +468,6 @@ fn classify_evidence(
 }
 
 #[cfg(test)]
-#[path = "tests/evidence_precedence.rs"]
-mod tests;
-
-#[cfg(test)]
 #[path = "tests/sampler.rs"]
 mod pipeline_tests;
 

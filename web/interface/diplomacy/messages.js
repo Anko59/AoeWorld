@@ -26,7 +26,7 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
   const notice = byId('diplomacy-notice');
   const chat = byId('match-chat'), chatList = byId('match-chat-log');
   const chatToggle = byId('match-chat-toggle');
-  let viewer, players = new Map(), entries = [], previous = '', last, timer, unread = 0;
+  let viewer, seats = new Map(), players = new Map(), entries = [], previous = '', last, timer, unread = 0;
 
   function choices() {
     const recipientId = Number(recipient.value);
@@ -58,7 +58,7 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
   });
 
   function name(player) {
-    return players.get(player)?.name ?? 'Unknown realm';
+    return seats.get(player)?.name ?? 'Unknown realm';
   }
 
   function requestText([,,,, kind, detail, extra]) {
@@ -167,9 +167,10 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
     playerName: name,
     refresh: render,
     noteChat,
-    setPlayers(local, roster) {
+    setPlayers(local, roster, met) {
       viewer = local;
-      players = roster;
+      seats = roster;
+      players = met;
       options(recipient, [...players].filter(([id]) => id !== viewer).map(([id, player]) => [id, player.name]));
       choices();
       if (!players.size) {

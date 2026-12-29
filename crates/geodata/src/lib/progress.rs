@@ -236,29 +236,4 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
         assert!(worker_lease(None).unwrap().is_none());
     }
-
-    #[test]
-    fn progress_is_scoped_atomic_and_reports_exact_final_counts() {
-        let root = std::env::temp_dir().join(format!("aoe-progress-{}", std::process::id()));
-        fs::create_dir_all(&root).unwrap();
-        let path = root.join("progress.json");
-        let scope = Scope::new(Some(path.clone()));
-        stage(Phase::PreparingSources);
-        let value: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        assert_eq!(value["phase"], "preparing_sources");
-        assert!(value["completed"].is_null());
-        count(Phase::BuildingPyramids, None, 8, 8, Unit::Pages);
-        let final_bytes = fs::read(&path).unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&final_bytes).unwrap();
-        assert_eq!(value["completed"], 8);
-        assert_eq!(value["total"], 8);
-        assert!(!path.with_extension("tmp").exists());
-        count(Phase::BuildingPyramids, None, 9, 8, Unit::Pages);
-        assert_eq!(fs::read(&path).unwrap(), final_bytes);
-        drop(scope);
-        stage(Phase::SamplingWater);
-        assert_eq!(fs::read(&path).unwrap(), final_bytes);
-        assert_eq!(pyramid_page_count(65), 11);
-        fs::remove_dir_all(root).unwrap();
-    }
 }

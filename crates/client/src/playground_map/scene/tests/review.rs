@@ -98,7 +98,7 @@ fn review_f1_rim_cannot_cover_the_neighboring_passable_center() {
     let cliff: Vec<_> = scene
         .triangles
         .iter()
-        .filter(|t| !t.skirt && t.tile == [281, 602])
+        .filter(|t| !t.skirt() && t.tile == [281, 602])
         .collect();
     assert_eq!(cliff.len(), 2);
     let corner = cliff

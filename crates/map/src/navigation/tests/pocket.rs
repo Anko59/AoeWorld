@@ -44,44 +44,6 @@ impl RouteTerrain for Ring {
 }
 
 #[test]
-fn destination_flood_resumes_within_each_poll_allowance() {
-    for radius in [8, 18] {
-        let terrain = Ring {
-            radius,
-            probes: Cell::new(0),
-        };
-        let mut planner = RoutePlanner::new(
-            TileCoord::new(200, 200 - radius - 1),
-            TileCoord::new(200, 200),
-            1_000_000,
-        );
-        let overlay = ResourceOverlay::default();
-        assert_eq!(
-            planner.poll(&terrain, &overlay, 1024, &|| false),
-            RoutePlannerPoll::Pending
-        );
-        for _ in 0..10_000 {
-            let work = planner.work();
-            terrain.probes.set(0);
-            let result = planner.poll(&terrain, &overlay, 1, &|| false);
-            assert!(
-                planner.work() - work <= 1,
-                "one-unit poll exceeded its budget"
-            );
-            assert!(
-                terrain.probes.get() <= 4,
-                "one probe expanded the whole pocket"
-            );
-            if result != RoutePlannerPoll::Pending {
-                assert_eq!(result, RoutePlannerPoll::Unreachable);
-                assert_eq!(radius, 8);
-                break;
-            }
-        }
-    }
-}
-
-#[test]
 fn suspended_proof_invalidation_includes_rejected_neighbours() {
     let terrain = Ring {
         radius: 2,

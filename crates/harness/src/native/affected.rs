@@ -6,9 +6,7 @@
 //! `docs/`: those select the crates whose sources mention the path (or a parent
 //! directory two levels deep or more, named alone or followed by a dynamic part, not by a
 //! literal sibling), because some tests read such files. The local preflight asks for a
-//! selection (`AOE_TEST_SELECT=<merge base>`); CI's `select` job makes it with the same
-//! functions (`gates::select`) and hands it to the unit leg (`AOE_UNIT_SCOPE`).
-//! `AOE_TEST_ALL=1` never gets one.
+//! selection against the merge base. In CI only the PR unit step supplies a base.
 use crate::ship::git;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -256,7 +254,7 @@ pub(crate) fn parse_package(package: &Value, dir: &str) -> Package {
     }
 }
 
-/// Whether a selection may be made at all: never in CI, never when forced off.
+/// Standalone test-unit always runs everything on CI.
 pub(crate) fn allowed(get: impl Fn(&str) -> Option<String>) -> bool {
     get("GITHUB_ACTIONS").as_deref() != Some("true")
         && !get("AOE_TEST_ALL").is_some_and(|v| !v.is_empty() && v != "0")
@@ -276,8 +274,11 @@ pub(crate) fn requested() -> Option<String> {
 /// The merge base for `make preflight`: `AOE_TEST_SELECT` when set, else the
 /// one with `origin/dev`; the full suite when it cannot be found.
 pub(crate) fn preflight_base() -> Option<String> {
-    if !allowed(real_env) {
+    if real_env("AOE_TEST_ALL").is_some_and(|v| v != "0") {
         return None;
+    }
+    if real_env("GITHUB_ACTIONS").as_deref() == Some("true") {
+        return real_env("AOE_TEST_SELECT");
     }
     if let Some(base) = real_env("AOE_TEST_SELECT") {
         return Some(base);
@@ -331,7 +332,7 @@ pub(crate) fn metadata_json(root: &Path, manifest: Option<&str>) -> Result<Strin
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn metadata(root: &Path) -> Result<Vec<Package>, String> {
+pub(super) fn metadata(root: &Path) -> Result<Vec<Package>, String> {
     parse_metadata(&metadata_json(root, None)?)
 }
 

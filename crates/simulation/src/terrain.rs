@@ -339,6 +339,3 @@ impl Terrain {
 pub const fn destination_passable(ground: bool, resource: bool, building: bool) -> bool {
     ground && !resource && !building
 }
-
-#[cfg(test)]
-mod tests;

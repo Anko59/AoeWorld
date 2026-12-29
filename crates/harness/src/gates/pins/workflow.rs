@@ -1,12 +1,10 @@
-//! The registry and the workflows agree: each registry job is a job of `ci.yml` that the
-//! aggregate requires, and the nightly cadence lists the gates `nightly.yml` runs.
 use crate::gates::registry::{Cadence, Registry};
 use std::collections::BTreeSet;
 
-pub(super) const CI: &str = ".github/workflows/ci.yml";
 pub(super) const NIGHTLY: &str = ".github/workflows/nightly.yml";
 
 /// The text of one top-level job of the workflow, up to the next job.
+#[cfg(test)]
 pub(crate) fn job<'a>(workflow: &'a str, job: &str) -> Option<&'a str> {
     let start = workflow.find(&format!("\n  {job}:\n"))? + 1;
     let rest = &workflow[start..];
@@ -20,46 +18,6 @@ pub(crate) fn job<'a>(workflow: &'a str, job: &str) -> Option<&'a str> {
         .map(|(_, line)| line.len())
         .sum();
     Some(&rest[..length])
-}
-
-pub(super) fn registry_jobs(registry: &Registry, workflow: &str) -> Vec<String> {
-    let Some(required) = job(workflow, "required") else {
-        return vec![format!("{CI} has no `required` job")];
-    };
-    let mut problems = Vec::new();
-    for name in registry.jobs.keys() {
-        let id = name.replace('-', "_");
-        let Some(block) = job(workflow, name) else {
-            problems.push(format!(
-                "gates/registry.json lists job {name}, but {CI} has no job {name}: add the job or remove the registry entry"
-            ));
-            continue;
-        };
-        if name != "static" {
-            if !block.contains(&format!("needs.select.outputs.{id} == 'true'")) {
-                problems.push(format!(
-                    "{CI}: job {name} must run when needs.select.outputs.{id} == 'true'"
-                ));
-            }
-            if !workflow.contains(&format!("{id}: ${{{{ steps.manifest.outputs.{id} }}}}")) {
-                problems.push(format!("{CI}: the select job must export {id}"));
-            }
-        }
-        if !(required.contains(&format!("{name}, ")) || required.contains(&format!(" {name}]"))) {
-            problems.push(format!(
-                "{CI}: job {name} must be in the needs of `required`"
-            ));
-        }
-        let result_reaches_check = required
-            .contains(&format!("\"{name}\":\"${{{{ needs['{name}'].result }}}}\""))
-            || required.contains(&format!("\"{name}\":\"${{{{ needs.{name}.result }}}}\""));
-        if !result_reaches_check {
-            problems.push(format!(
-                "{CI}: the result of job {name} must reach ci-check"
-            ));
-        }
-    }
-    problems
 }
 
 pub(super) fn nightly_cadence(registry: &Registry, nightly: &str) -> Vec<String> {

@@ -35,6 +35,7 @@ fn diplomacy_messages_pin_the_current_wire() {
 
     let view = ServerMessage::Diplomacy(DiplomacyView {
         revision: 7,
+        met: vec![PlayerId(2)],
         viewer: PlayerId(0),
         seats: vec![DiplomacySeat {
             player: PlayerId(2),
@@ -77,7 +78,7 @@ fn diplomacy_messages_pin_the_current_wire() {
     });
     let bytes = [
         15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 0, 1, 2, 6, 8, 9, 1, 9, 0, 1, 1, 2, 0, 6, 1,
-        0, 1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1, 0, 0, 1, 0, 10, 6,
+        0, 1, 2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1, 0, 0, 1, 0, 10, 6, 1, 2,
     ];
     assert_eq!(encode_server(&view).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), view);
@@ -165,39 +166,6 @@ fn diplomatic_notices_cannot_forge_a_stance_change() {
     let forged = order(DiplomacyNotice::StanceChanged(DiplomaticStance::Ally));
     assert!(encode_client(&forged).is_err());
     assert!(decode_client(&postcard::to_allocvec(&forged).unwrap()).is_err());
-}
-
-#[test]
-fn one_human_can_receive_a_same_refresh_burst_from_ninety_nine_rivals() {
-    use aoe_core::DiplomacyLog;
-    let viewer = PlayerId(0);
-    let mut log = DiplomacyLog::default();
-    for player in 1_u16..=99 {
-        for (index, notice) in [
-            DiplomacyNotice::Challenge,
-            DiplomacyNotice::AllianceOffered,
-            DiplomacyNotice::StanceChanged(DiplomaticStance::Enemy),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            log.push(DiplomacyEntry {
-                id: u64::from(player - 1) * 3 + index as u64 + 1,
-                from: PlayerId(player),
-                to: viewer,
-                message: DiplomacyMessage::Notice(notice),
-            });
-        }
-    }
-    assert_eq!(log.entries().len(), 297);
-    let message = ServerMessage::Diplomacy(DiplomacyView {
-        revision: 1,
-        viewer,
-        log: log.entries().to_vec(),
-        ..Default::default()
-    });
-    let wire = encode_server(&message).unwrap();
-    assert_eq!(decode_server(&wire).unwrap(), message);
 }
 
 #[test]

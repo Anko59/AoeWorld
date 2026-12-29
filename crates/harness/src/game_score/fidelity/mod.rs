@@ -2,6 +2,9 @@
 //! cut out of real games, and each is played watched, every unit in full, and unwatched. Several
 //! moments and several nudges of each make the runs: a nudge moves everybody by a hair, so two
 //! watched runs of one moment show how much chance alone changes. See docs/scale/fidelity.md.
+pub(crate) mod captains;
+mod draw;
+pub(crate) use draw::keep_night;
 mod encounters;
 mod games;
 mod landing;
@@ -26,6 +29,26 @@ use std::{fs, path::PathBuf, sync::Mutex};
 
 #[derive(Args, Debug)]
 pub struct Options {
+    /// Private cache of a completed night, including its manifest.
+    #[arg(long,conflicts_with_all=["save","stage","whole"])]
+    nightly: Option<PathBuf>,
+    /// A public tournament stage drawn from the published kit for this night.
+    #[arg(long, requires="nightly", conflicts_with_all=["candidate","split"])]
+    ranked: Option<PathBuf>,
+    /// Build and verify the league map alone, before checking out the engines to compare.
+    #[arg(long, requires = "nightly", conflicts_with_all = ["candidate", "list"])]
+    prepare_map: bool,
+    /// Compare a prebuilt candidate harness to this one, screening and then confirming.
+    #[arg(long, requires="nightly", conflicts_with_all=["list","split","holdout"])]
+    candidate: Option<PathBuf>,
+    #[arg(long, hide = true, requires = "nightly")]
+    split: Option<u64>,
+    #[arg(long, hide = true, requires = "split")]
+    holdout: bool,
+    #[arg(skip)]
+    night: Option<String>,
+    #[arg(skip)]
+    plan: String,
     /// Saves to cut moments from, each with its card beside it. Only figures leave this machine.
     #[arg(long)]
     save: Vec<PathBuf>,
@@ -47,13 +70,13 @@ pub struct Options {
     /// Only the scenario of this id, or all whose id begins with it and a dash: `m1-300` or `f1`.
     #[arg(long, default_value = "")]
     scenario: String,
-    /// Moments per scenario, over all games.
+    /// Draws per kind for a night, or examples per recipe for local inputs.
     #[arg(long, default_value_t = 5)]
     moments: usize,
     /// Runs of each moment both ways: at least two, or chance cannot be told from a gap.
     #[arg(long, default_value_t = 2)]
     nudges: u64,
-    /// Decides between moments that fit equally well.
+    /// Seed for local examples. The nightly draw uses its source date and game number.
     #[arg(long, default_value_t = 1)]
     seed: u64,
     /// Runs played side by side, each on one core with a map of its own.
@@ -81,6 +104,13 @@ fn find(options: &Options, directory: &std::path::Path) -> Result<Vec<Vec<Moment
                 let (count, seed) = (options.moments, options.seed);
                 found.push(match scenario.kind {
                     Kind::Passage => passage::moments(&game, directory, count, seed)?,
+                    Kind::Uphill => {
+                        let found = game.on_map(scenario.kind, directory)?;
+                        game.apart(&found, count, seed, |_| true)
+                            .into_iter()
+                            .map(|f| game.cut(f))
+                            .collect()
+                    }
                     kind => game.moments(kind, count, seed),
                 });
             }
@@ -122,8 +152,18 @@ fn jobs(moments: &[Vec<Moment>], nudges: u64) -> Vec<Job> {
     jobs
 }
 
-pub fn run(options: Options) -> Result<(), BoxError> {
-    if options.save.is_empty() && options.stage.is_empty() && options.whole.is_empty() {
+pub fn run(mut options: Options) -> Result<(), BoxError> {
+    if options.nudges == 0 || options.moments == 0 || options.whole_minutes == 0 {
+        return Err("runs, draws and minutes must be positive".into());
+    }
+    if options.candidate.is_some() {
+        return draw::challenge(&options);
+    }
+    if options.nightly.is_none()
+        && options.save.is_empty()
+        && options.stage.is_empty()
+        && options.whole.is_empty()
+    {
         return Err("fidelity: name a real game: --save, --stage or --whole".into());
     }
     let directory = options
@@ -131,7 +171,29 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         .clone()
         .unwrap_or_else(default_packages);
     let started = std::time::Instant::now();
-    let moments = find(&options, &directory)?;
+    // Keep converted inputs alive through whole-game playback.
+    let _copies;
+    let moments = if let Some(dir) = &options.nightly {
+        if options.prepare_map || matches!(options.scenario.as_str(), "w1" | "whole") {
+            draw::prepare_map(dir, &directory)?;
+            if options.prepare_map {
+                return Ok(());
+            }
+        }
+        let drawn = draw::select(&options, dir, &directory)?;
+        options.plan = drawn.fingerprint()?;
+        _copies = drawn.copies;
+        options.seed = drawn.seed;
+        options.night = Some(drawn.night);
+        options.whole = drawn.whole;
+        println!(
+            "Source game {} seed {} sample {}",
+            drawn.run, options.seed, options.plan
+        );
+        drawn.moments
+    } else {
+        find(&options, &directory)?
+    };
     for (scenario, moments) in SCENARIOS.iter().zip(&moments) {
         println!("{}: {} moments", scenario.id, moments.len());
         for moment in moments {
@@ -142,6 +204,14 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     if options.list {
         return Ok(());
     }
+    if options.nightly.is_some()
+        && moments.iter().all(Vec::is_empty)
+        && !SCENARIOS
+            .iter()
+            .any(|s| s.kind == Kind::Whole && s.is(&options.scenario))
+    {
+        return Err("no matching examples in this night".into());
+    }
     let mut runs = play_all(&options, &directory, &moments)?;
     println!("{}", write(&options, &runs, &moments, None)?);
     // Alone, after all others: each takes the whole machine.
@@ -151,12 +221,12 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         let (stages, minutes) = (&options.whole, options.whole_minutes);
         let save = |games: &[Run], told: &[String]| {
             let all = [&runs[..], games].concat();
-            write(&options, &all, &moments, Some((whole.id, told))).map(drop)
+            write(&options, &all, &moments, Some((whole.kind.group(), told))).map(drop)
         };
         let (nudges, seed) = (options.nudges, options.seed);
         let (games, told) = whole::play_all(stages, &directory, minutes, nudges, seed, save)?;
         runs.extend(games);
-        let table = write(&options, &runs, &moments, Some((whole.id, &told)))?;
+        let table = write(&options, &runs, &moments, Some((whole.kind.group(), &told)))?;
         println!("{table}");
     }
     println!("written to {}", options.out.display());
@@ -179,16 +249,27 @@ fn write(
     moments: &[Vec<Moment>],
     whole: Option<(&str, &[String])>,
 ) -> Result<String, BoxError> {
-    let mut rows = report::rows(runs, moments);
+    let mut rows = match &options.night {
+        Some(night) => report::by_kind(runs, moments, night),
+        None => report::rows(runs, moments),
+    };
     if let Some((id, told)) = whole
-        && let Some(row) = rows.iter_mut().find(|row| row.id == id)
+        && let Some(row) = rows.iter_mut().find(|row| row.kind == id)
     {
+        // The site compares totals by id. Do not mix the nightly short
+        // continuations with twenty-minute losses and end stores.
+        if options.nightly.is_some() && options.whole_minutes == 2 {
+            row.id = "whole-2m";
+            row.name = "Whole games (2 minutes)";
+        }
         row.moments = told.to_vec();
     }
     let table = report::table(&rows);
     fs::create_dir_all(&options.out)?;
     let file = serde_json::json!({
         "schema": 1,
+        "draw": options.plan,
+        "seed":options.seed.to_string(),
         "revision": super::revision(),
         "when": crate::ci_report::calendar::iso(now()?),
         "tick_hz": aoe_server::Config::DEFAULT_SIM_HZ,
@@ -222,7 +303,7 @@ fn play_all(
             let id = SCENARIOS[job.scenario].id;
             let moment = &moments[job.scenario][job.moment];
             let told = |error: BoxError| format!("{id} {job:?}: {error}");
-            let world = play::bare(directory, &moment.map).map_err(told)?;
+            let world = play::bare(directory, &moment.map, moment.cut).map_err(told)?;
             let run = pool.install(|| {
                 play::play(world, moment, job).map_err(|error| format!("{id} {job:?}: {error}"))
             })?;

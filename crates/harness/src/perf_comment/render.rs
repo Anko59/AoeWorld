@@ -1,13 +1,9 @@
-//! The comment body: one compact Markdown table under a hidden marker, so a
-//! later CI run rewrites the same comment instead of adding one.
+//! The shared Markdown tables for the dev run summary.
 use super::reports::{Pressure, Report, Timing, WasmRule};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-pub(crate) const MARKER: &str = "<!-- aoe-perf-comment -->";
-/// The marker and the heading: what both writers of the comment start it with.
-pub(super) const HEADER: &str =
-    "<!-- aoe-perf-comment -->\n## CI performance numbers (informational)\n\n";
+pub(super) const HEADER: &str = "## CI performance numbers (informational)\n\n";
 const NOISE_FILE: &str = "crates/harness/src/perf_comment/noise.json";
 /// Timing rows need at least this many dev reports: fewer cannot describe
 /// dev's own variance, and a fixed band would flag pure runner noise.
@@ -149,7 +145,7 @@ fn wasm_note(wasm: Option<WasmRule>, pr_gzip: Option<u64>) -> String {
         rule.baseline, rule.cap
     );
     if pr_gzip.is_some_and(|gzip| gzip > rule.cap) {
-        format!("{note}; PR over cap")
+        format!("{note}; dev over cap")
     } else {
         note
     }
@@ -278,7 +274,7 @@ pub(crate) fn comment(input: Input<'_>) -> String {
         noise,
     } = input;
     let dev_run = devs.first().map(|(run, _)| *run);
-    let mut text = HEADER.to_owned();
+    let mut text = String::new();
     match (pr, dev_run) {
         (Some(pr), Some(dev_run)) => text.push_str(&format!(
             "The `target-performance` job of [run {run}](https://github.com/{repository}/actions/runs/{run}) \
@@ -292,22 +288,24 @@ measured revision `{}` against the latest `dev` run whose `target-performance` j
         (Some(_), None) => text.push_str(&format!(
             "The `target-performance` job of [run {run}](https://github.com/{repository}/actions/runs/{run}) \
 measured revision `{}`, but no recent `dev` run whose `target-performance` job passed uploaded a `performance-report` \
-artifact: `dev` values are missing below and only this pull request's absolute numbers show.\n\n",
+artifact: `dev` values are missing below and only the new revision's absolute numbers show.\n\n",
             pr.map(|pr| pr.revision.as_str()).unwrap_or("unknown"),
         )),
         (None, _) => text.push_str(&format!(
             "[Run {run}](https://github.com/{repository}/actions/runs/{run}) uploaded no \
 `performance-report` artifact (the `target-performance` job may have failed or been skipped); \
-nothing was measured for this pull request.\n\n"
+nothing was measured for this batch.\n\n"
         )),
     }
-    text.push_str("This comment never gates a merge. `make perf-bundle` does, on the client bundle alone: it fails above +25% of `baselines/perf/wasm.json`; timing rows are informational.\n\n");
+    text.push_str("This comment is informational. The bundle check compares gzip size with `baselines/perf/wasm.json` (+25%).\n\n");
     if let Some(measured) = pr.is_some().then(|| {
         let reports: Vec<&Report> = devs.iter().map(|(_, report)| report).collect();
         rows(&reports, pr, wasm, noise)
     }) {
         if !measured.is_empty() {
-            text.push_str("| Metric | dev | this PR | Δ | Note |\n|---|---:|---:|---:|---|\n");
+            text.push_str(
+                "| Metric | dev before | dev after | Δ | Note |\n|---|---:|---:|---:|---|\n",
+            );
             for row in measured {
                 text.push_str(&format!(
                     "| {} | {} | {} | {} | {} |\n",
@@ -322,7 +320,7 @@ nothing was measured for this pull request.\n\n"
         }
         text.push_str(&if devs.len() >= MIN_DEV_REPORTS {
             format!(
-                "Timing rows appear only when this PR's value lies outside the band spanned by \
+                "Timing rows appear only when the new value lies outside the band spanned by \
 `dev` itself across its last {} runs whose `target-performance` job passed — their [min, max] widened by {}% of that \
 range (`{NOISE_FILE}`); tick times and protocol latencies vary with scheduling on shared runners.\n\n",
                 devs.len(),

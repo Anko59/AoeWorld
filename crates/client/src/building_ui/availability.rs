@@ -104,6 +104,7 @@ pub(crate) enum Availability {
     RequiresCastle,
     UniqueUnit,
     RequiresImperial,
+    NoEnemyKings,
 }
 impl Availability {
     pub(crate) fn number(self) -> f64 {
@@ -172,6 +173,15 @@ pub(crate) fn research(
     }
     if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
         return Availability::QueueFull;
+    }
+    if r.tech == aoe_protocol::Tech::Spies as u8 {
+        return if p.spies.targets.is_empty() {
+            Availability::NoEnemyKings
+        } else if p.stockpile.gold < p.spies.gold {
+            Availability::Gold
+        } else {
+            Availability::Ready
+        };
     }
     cost(
         p.stockpile,

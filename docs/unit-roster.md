@@ -42,7 +42,7 @@ in its tree. Both are valid sources for the same upgrade.
 | Simulation | `civilisation::Catalogue` projects unit and building rows from a seat or the project defaults. At installation, each seat indexes producers and classes for use during play. |
 | Protocol | Full-width command codes identify actors. The player census sends nonzero counts in code order. A unit and a building have disjoint HUD codes. |
 | Browser | `BrowserContent::bind` assembles the seat once. Both training menus use `offered` and the same active ranks. Units of a line share a producer's card position. |
-| Bots | `rules::Catalogue` in Rust and `aoeworld.Catalogue` in Python consume the same two responses as the browser. The General and the SDK calculate strength from the unit's own hit points, attack and period. |
+| Bots | The Rust SDK's `rules::Catalogue` consumes the same two responses as the browser. The General and the SDK calculate strength from the unit's own hit points, attack and period. |
 
 The server test `every_civilisation_unit_and_building_reaches_the_player`
 walks the available source nodes in an installed `local-assets/civilisations.json`.

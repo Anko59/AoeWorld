@@ -156,7 +156,7 @@ const NO_MAP: [u8; 32] = [0; 32];
 /// A made-up map of 384 tiles, bare, and its hash.
 fn map(directory: &Path) -> (GameWorld, String) {
     let hash = aoe_server::HeadlessMatch::store_square_package(directory, 384, 3).unwrap();
-    (play::bare(directory, &hash).unwrap(), hash)
+    (play::bare(directory, &hash, None).unwrap(), hash)
 }
 
 fn centre(tile: TileCoord) -> WorldPosition {
@@ -202,6 +202,8 @@ fn stand(world: &mut GameWorld, player: PlayerId, at: TileCoord, count: usize) -
 
 fn game(world: &GameWorld, content: [u8; 32]) -> Game {
     Game {
+        cut: None,
+        late: false,
         name: "made up".to_owned(),
         minute: 0,
         map: blake3::Hash::from_bytes(content).to_hex().to_string(),
@@ -271,6 +273,10 @@ fn a_battle_is_found_cut_out_and_played_both_ways() {
     let written = serde_json::to_value(&rows[0]).unwrap();
     assert_eq!(written["id"], "f1-100");
     assert_eq!(written["ends"]["size"], serde_json::json!([144, 144]));
+    assert_eq!(
+        written["ends"]["ground"].as_str().unwrap(),
+        "g".repeat(24 * 24)
+    );
     // Nothing of a person's own save says where it was.
     moments[scenario][0].public = false;
     let again = [fight(true, 0), fight(false, 0)];

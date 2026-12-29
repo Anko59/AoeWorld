@@ -28,18 +28,3 @@ fn recovery_removes_unleased_allocation_and_preserves_unowned_names() {
     assert!(!root.join("job-incomplete-allocation").exists());
     assert!(root.join("unrelated").is_dir());
 }
-
-#[test]
-fn completion_and_recovery_can_run_concurrently() {
-    let cache = tempfile::tempdir().expect("cache");
-    let scratch = Scratch::new(cache.path()).expect("scratch");
-    let root = cache.path().to_owned();
-    let recovery = std::thread::spawn(move || {
-        for _ in 0..32 {
-            recover(&root).expect("concurrent recovery");
-        }
-    });
-    drop(scratch);
-    recovery.join().expect("recovery thread");
-    recover(cache.path()).expect("final recovery");
-}

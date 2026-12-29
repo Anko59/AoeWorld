@@ -6,13 +6,28 @@
 //! One list drives both sides, so a test is in exactly one run. Names are
 //! nextest test names (module path inside the crate, no binary id).
 
-/// Tests taking over 20 s on a quiet machine. Add a test here only with its
+/// Long-running tests and full-scale sweeps. Add a test here only with its
 /// exact name; removing one returns it to `make test-unit`. The name is
-/// historical: the criterion is the runtime, not the subject, so the full-scale
+/// historical. Besides offline source tests, the full-scale
 /// benchmark and timing measurements live here too. Each one that asserts a
 /// property, rather than only writing a report, keeps a small per-PR variant
 /// elsewhere; the comment beside it names which.
 pub(crate) const SOURCE_QUALIFICATION: &[&str] = &[
+    // Keep seed 1 (a real obstruction regression) and the reference vs
+    // hz-1 river orders in the unit job. Run all 12 seeds and all AIs here.
+    "perf_scale::tests::scale_tail_movers_have_a_bounded_obstruction_budget",
+    "ai_games::tests::corpus::every_corpus_entry_finishes_a_river_cut_game_with_its_own_record",
+    // Long marches and large armies. Short fractional legs, forest detours,
+    // small formations and cross-worker replay stay in the unit job.
+    "game_world::tests::physical_movement::multi_waypoint_hundred_kilometers_finishes_in_666667_fractional_ticks",
+    "game_world::tests::far_orders::a_unit_crosses_3900_tiles_and_takes_the_distant_river_gateway",
+    "game_world::tests::routes::detours::an_unseen_army_on_the_nearest_shore_stands_still_when_ordered_over_the_water_again",
+    "game_world::tests::formations::heaps::town::an_army_leaves_the_muster_place_of_its_town",
+    "game_world::tests::routes::starvation::a_near_group_whose_search_is_restarted_every_tick_still_arrives",
+    // The full distributions need all 16 or 96 starts for meaningful bounds.
+    "game_world::tests::real_terrain::parity::fights::parity_3_a_fight_with_a_known_edge_does_not_depend_on_who_looks",
+    "game_world::tests::real_terrain::parity::gate::parity_6_a_gate_crossing_does_not_depend_on_who_looks",
+    "game_world::tests::real_terrain::parity::march::parity_1_lone_movers_off_screen_arrive_no_later",
     "source_qualification::movement::tests::continuous_source_free_run_completes_all_repeated_waypoints",
     "source_qualification::tests::orchestration::synthetic_flat_sahara_geographic_movement_exercises_full_routes_and_replay",
     "source_qualification::tests::orchestration::synthetic_flat_sahara_package_exercises_full_offline_qualification_contract",
@@ -66,7 +81,8 @@ pub(crate) const EXHAUSTIVE: &[&str] = &[
 /// The packages that own each tier's tests: a tier builds and runs only these.
 /// A member in any other package would run in neither tier nor `make test-unit`,
 /// so the tests below require every member to live in its tier's packages.
-pub(crate) const SOURCE_QUALIFICATION_PACKAGES: &[&str] = &["aoe-server", "aoe-simulation"];
+pub(crate) const SOURCE_QUALIFICATION_PACKAGES: &[&str] =
+    &["aoe-harness", "aoe-server", "aoe-simulation"];
 pub(crate) const EXHAUSTIVE_PACKAGES: &[&str] = &["aoe-geodata", "aoe-map"];
 
 fn any_of(names: &[&str]) -> String {

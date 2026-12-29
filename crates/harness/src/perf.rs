@@ -11,7 +11,7 @@ use std::{error::Error, fs, process::Command, time::Instant};
 mod late_game;
 #[path = "perf/network.rs"]
 mod network;
-pub(crate) use network::{ClientResult, GameServer, gameplay_network, network, receive, send};
+pub(crate) use network::{ClientResult, gameplay_network, network, receive, send};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

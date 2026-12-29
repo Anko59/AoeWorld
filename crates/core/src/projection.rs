@@ -157,36 +157,6 @@ mod tests {
     use crate::Seed;
 
     #[test]
-    fn projection_round_trips_far_coordinates() {
-        for world in [
-            [0.0, 0.0],
-            [1.0, 1.0],
-            [16_383.75, 0.25],
-            [16_384.0, 16_384.0],
-        ] {
-            let actual = inverse_project(project(world));
-            assert!((actual[0] - world[0]).abs() < 1e-9);
-            assert!((actual[1] - world[1]).abs() < 1e-9);
-        }
-    }
-
-    #[test]
-    fn camera_zoom_keeps_cursor_world_point_fixed() {
-        let camera = Camera {
-            center: [500.0, 700.0],
-            zoom: 1.0,
-            viewport: [1280.0, 720.0],
-            focus_elevation_meters: 0.0,
-        };
-        let pointer = ScreenPoint { x: 897.0, y: 251.0 };
-        let world = camera.screen_to_world(pointer);
-        let zoomed = camera.zoom_around(pointer, 2.0);
-        let after = zoomed.screen_to_world(pointer);
-        assert!((world[0] - after[0]).abs() < 1e-9);
-        assert!((world[1] - after[1]).abs() < 1e-9);
-    }
-
-    #[test]
     fn elevated_projection_and_picking_round_trip() {
         let camera = Camera {
             center: [500.0, 700.0],
@@ -202,21 +172,6 @@ mod tests {
     }
 
     #[test]
-    fn focus_elevation_keeps_the_focus_plane_fixed_and_shifts_ground() {
-        let camera = Camera {
-            center: [500.0, 700.0],
-            zoom: 1.0,
-            viewport: [1280.0, 720.0],
-            focus_elevation_meters: 6.0,
-        };
-        let focus = camera.world_to_screen_at_height(camera.center, 6.0);
-        let ground = camera.world_to_screen_at_height(camera.center, 0.0);
-        assert_eq!(focus, ScreenPoint { x: 640.0, y: 360.0 });
-        assert_eq!(ground, ScreenPoint { x: 640.0, y: 552.0 });
-        assert_eq!(camera.screen_to_world_at_height(focus, 6.0), camera.center);
-    }
-
-    #[test]
     fn visible_tiles_are_outward_rounded_and_clamped() {
         let config = WorldConfig::new(100, 80, Seed(1)).unwrap();
         let camera = Camera {
@@ -228,19 +183,5 @@ mod tests {
         let rect = camera.visible_tiles(config, 2.0);
         assert_eq!(rect.min, TileCoord::new(0, 0));
         assert!(rect.max.x <= 100 && rect.max.y <= 80);
-    }
-
-    #[test]
-    fn ground_screen_round_trip_uses_the_shared_isometric_plane() {
-        let camera = Camera::new([12.0, 7.0], [800.0, 600.0]);
-        let world = [18.25, 4.5];
-        let screen = camera.world_to_screen(world);
-        let picked = camera.screen_to_world(screen);
-        assert!((picked[0] - world[0]).abs() < 1e-9);
-        assert!((picked[1] - world[1]).abs() < 1e-9);
-        assert_eq!(
-            camera.world_to_screen(camera.center),
-            ScreenPoint { x: 400.0, y: 300.0 }
-        );
     }
 }

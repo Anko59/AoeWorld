@@ -63,6 +63,7 @@ impl GameWorld {
         {
             return Err(EconomyError::InvalidDiplomaticSeat);
         }
+        self.require_meeting(player, owner)?;
         // Only its owner is told which seat holds the King.
         let capital = self
             .king(owner)

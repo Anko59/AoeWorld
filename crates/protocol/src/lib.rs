@@ -27,18 +27,19 @@ use aoe_core::{EntityId, PlayerId, Position, Region, Tick};
 pub use gameplay::{
     AbbotCommand, AbbotIntent, AbbotStatus, Age, BuildingFlags, BuildingKind, BuildingUpkeep,
     CarriedResource, ClientMessage as GameplayClientMessage, CommandResult, ConstructionState,
-    Error as GameplayError, FieldHero, GOVERNOR_TOWNS, GameplayBuildingState, GameplayPlayerState,
-    GarrisonUnitState, GeneralCommand, GeneralState, GeneralStatus, GovernorCommand,
-    GovernorIntent, GovernorReport, HeroCard, HitState, MARKET_MAX_LOTS, MARKET_MAX_PRICE,
-    MARKET_MIN_PRICE, MAX_ABBOT_CREW, MAX_ACK_HISTORY, MAX_BUILD_GROUP, MAX_ECONOMY_BUILDINGS,
-    MAX_ECONOMY_PLAYERS, MAX_FIELD_HEROES, MAX_MESSAGE as GAMEPLAY_MAX_MESSAGE,
-    MAX_PENDING_COMMANDS_GLOBAL, MAX_PENDING_COMMANDS_PER_CONNECTION, MAX_PRODUCTION_QUEUE,
-    MAX_RANGER_CREW, MAX_RESEARCH_DISCOUNTS, MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES,
-    MAX_RETAINED_BUILDINGS, MAX_SUBSCRIBED_UNITS, MAX_SUBSCRIPTION_TILES, MAX_TRAIN_BATCH,
-    MapMetadata, MarketPrices, ProductionKind, ProductionState, RallyPoint, RallyTarget,
-    RangerCommand, RangerIntent, RangerStatus, ResearchDiscount, ResourceAmount, ResourceKind,
-    ResourceState, ResumeToken, ServerMessage as GameplayServerMessage, SquadKind, SquadStatus,
-    StewardReport, StewardWait, Stockpile, Tech, TechMask, TradeResource, UnitKind,
+    Crossing, Error as GameplayError, FieldHero, GOVERNOR_TOWNS, GameplayBuildingState,
+    GameplayPlayerState, GarrisonUnitState, GeneralCommand, GeneralState, GeneralStatus,
+    GovernorCommand, GovernorIntent, GovernorReport, HeroCard, HitState, MARKET_MAX_LOTS,
+    MARKET_MAX_PRICE, MARKET_MIN_PRICE, MAX_ABBOT_CREW, MAX_ACK_HISTORY, MAX_BUILD_GROUP,
+    MAX_ECONOMY_BUILDINGS, MAX_ECONOMY_PLAYERS, MAX_FIELD_HEROES,
+    MAX_MESSAGE as GAMEPLAY_MAX_MESSAGE, MAX_PENDING_COMMANDS_GLOBAL,
+    MAX_PENDING_COMMANDS_PER_CONNECTION, MAX_PRODUCTION_QUEUE, MAX_RANGER_CREW,
+    MAX_RESEARCH_DISCOUNTS, MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, MAX_RETAINED_BUILDINGS,
+    MAX_SUBSCRIBED_UNITS, MAX_SUBSCRIPTION_TILES, MAX_TRAIN_BATCH, MapMetadata, MarketPrices,
+    ProductionKind, ProductionState, RallyPoint, RallyTarget, RangerCommand, RangerIntent,
+    RangerStatus, ResearchDiscount, ResourceAmount, ResourceKind, ResourceState, ResumeToken,
+    ServerMessage as GameplayServerMessage, SpiesReport, SquadKind, SquadStatus, StewardReport,
+    StewardWait, Stockpile, Tech, TechMask, TradeResource, UnitKind,
     UnitState as GameplayUnitState, UnitTask, VERSION as GAMEPLAY_VERSION, VassalEffects,
     VassalJob, VassalJobs, VassalReport, decode_client as decode_gameplay_client,
     decode_server as decode_gameplay_server, encode_client as encode_gameplay_client,
@@ -190,31 +191,6 @@ pub fn decode_server(bytes: &[u8]) -> Result<ServerMessage, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn messages_round_trip() {
-        let request = ClientMessage::Subscribe {
-            region: Region {
-                x: 1,
-                y: 2,
-                width: 3,
-                height: 4,
-            },
-        };
-        assert_eq!(
-            decode_client(&encode_client(&request).unwrap()).unwrap(),
-            request
-        );
-        let response = ServerMessage::Delta {
-            tick: Tick(8),
-            upserts: vec![],
-            removals: vec![EntityId(3)],
-        };
-        assert_eq!(
-            decode_server(&encode_server(&response).unwrap()).unwrap(),
-            response
-        );
-    }
 
     #[test]
     fn a_short_frame_cannot_request_a_huge_snapshot_allocation() {

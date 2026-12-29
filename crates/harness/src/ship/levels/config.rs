@@ -1,10 +1,8 @@
 //! `gates/levels.json`: what each pull request level allows and the floor
-//! rules that decide the lowest level a change may use. Parsed strictly and
-//! read from origin/dev (`review::trusted`), so a branch cannot loosen its own
-//! limits.
+//! rules come from the trusted judge build.
 use super::{super::describe::Level, Change, Floor};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 
 const LEVELS: [Level; 4] = [Level::Low, Level::Medium, Level::High, Level::Max];
 
@@ -128,19 +126,11 @@ pub(crate) struct Levels {
 
 impl Levels {
     /// The limits compiled into this binary, which is built from origin/dev:
-    /// for the showcase recorder, which has no repository at hand. `make ship`
-    /// reads the file through `load`.
-    /// A test pins that the committed file parses.
     pub(crate) fn embedded() -> Option<&'static Self> {
         static EMBEDDED: std::sync::OnceLock<Option<Levels>> = std::sync::OnceLock::new();
         EMBEDDED
             .get_or_init(|| Levels::parse(include_str!("../../../../../gates/levels.json")).ok())
             .as_ref()
-    }
-
-    /// The trusted copy (origin/dev's; the working tree while dev lacks it).
-    pub(crate) fn load(root: &Path) -> Result<Self, String> {
-        Self::parse(&crate::review::trusted(root, "gates/levels.json")?)
     }
 
     pub(crate) fn parse(text: &str) -> Result<Self, String> {

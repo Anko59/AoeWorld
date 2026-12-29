@@ -116,7 +116,7 @@ fn native_mountain_and_ice_sheets_preserve_scene_geometry() {
                 assert_eq!(new.tint, if material == 8 { old.tint } else { 0 });
                 assert_eq!(new.texture_uv, Some(atlas));
                 assert!(new.texture_blend.is_none());
-                assert_eq!(new.pickable, old.pickable);
+                assert_eq!(new.pickable(), old.pickable());
                 assert_eq!(new.points.map(|p| p.world), old.points.map(|p| p.world));
             }
         }
@@ -218,19 +218,19 @@ fn cliff_tops_keep_surrounding_grass_while_vertical_skirts_are_rock_at_every_lod
         apply_terrain_textures(&mut triangles, &art);
         apply_terrain_textures(&mut triangles, &art);
         for (old, new) in before.iter().zip(&triangles) {
-            assert_eq!(new.material, if new.skirt { 4 } else { 0 });
-            assert_eq!(new.tint, if new.skirt { 7 } else { 0 });
-            if !new.skirt {
+            assert_eq!(new.material, if new.skirt() { 4 } else { 0 });
+            assert_eq!(new.tint, if new.skirt() { 7 } else { 0 });
+            if !new.skirt() {
                 assert_eq!(new.texture_uv, Some(frame.atlas));
             }
-            assert!(!new.pickable);
+            assert!(!new.pickable());
             assert_eq!(
                 new.points.map(|point| point.world),
                 old.points.map(|point| point.world)
             );
         }
         if zoom == 1.0 {
-            assert!(triangles.iter().any(|triangle| triangle.skirt));
+            assert!(triangles.iter().any(|triangle| triangle.skirt()));
         }
     }
     assert!(terrain.iter().all(|sample| sample.material == 0));

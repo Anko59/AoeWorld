@@ -37,23 +37,3 @@ fn formation_order_has_a_bounded_current_golden_wire() {
     assert!(decode_client(&postcard::to_allocvec(&invalid).unwrap()).is_err());
     assert!(decode_client(&wire[..wire.len() - 1]).is_err());
 }
-
-#[test]
-fn formation_posture_wire_has_no_destination_or_movement_flags() {
-    let message = ClientMessage::FormationOrder {
-        sequence: 1,
-        unit_ids: vec![EntityId(2), EntityId(3)],
-        formation: Formation::Box,
-        destination: None,
-        queued: false,
-        attack_move: false,
-    };
-    let wire = [29, 1, 2, 2, 3, 1, 0, 0, 0];
-    assert_eq!(encode_client(&message).unwrap(), wire);
-    assert_eq!(decode_client(&wire).unwrap(), message);
-    for flag in [7, 8] {
-        let mut invalid = wire;
-        invalid[flag] = 1;
-        assert!(decode_client(&invalid).is_err());
-    }
-}

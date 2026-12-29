@@ -15,35 +15,12 @@ pub(crate) fn validate_image_value(image: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn showcase_level(root: &Path) -> Result<super::super::describe::Level, String> {
-    let selected = std::env::var("SHOWCASE_LEVEL")
+pub(super) fn showcase_level() -> Result<Level, String> {
+    let name = std::env::var("SHOWCASE_LEVEL")
         .ok()
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            std::env::var("SHIP_LEVEL")
-                .ok()
-                .filter(|value| !value.is_empty())
-        });
-    let configured = if selected.is_none() {
-        std::fs::read_to_string(root.join(".github/pull_request_template.md")).ok()
-    } else {
-        None
-    };
-    let name = selected.or_else(|| {
-        configured.and_then(|text| {
-            text.lines().find_map(|line| {
-                line.trim()
-                    .strip_prefix("<!-- level:")?
-                    .strip_suffix("-->")
-                    .map(str::trim)
-                    .map(str::to_owned)
-            })
-        })
-    });
-    let name = name.ok_or_else(|| {
-        "SHOWCASE_LEVEL is required when SHIP_LEVEL and the pull request level config are unset; use low, medium, high or max".to_owned()
-    })?;
-    super::super::describe::Level::parse(&name)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "medium".into());
+    Level::parse(&name)
         .ok_or_else(|| format!("SHOWCASE_LEVEL={name}: use low, medium, high or max"))
 }
 
@@ -62,10 +39,7 @@ pub(crate) fn validate_manifest_root(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn check_voice_requirement(
-    level: super::super::describe::Level,
-    board: &Storyboard,
-) -> Result<(), String> {
+pub(crate) fn check_voice_requirement(level: Level, board: &Storyboard) -> Result<(), String> {
     if level.voiced() && board.scenes.iter().all(|scene| scene.narration().is_none()) {
         return Err(format!(
             "{} showcases need at least one narrated scene (SHOWCASE_LEVEL)",
@@ -92,3 +66,5 @@ pub(crate) fn probe_failure(video: &std::path::Path, text: &str) -> String {
         None => format!("{} is not a readable video", video.display()),
     }
 }
+
+pub(crate) use super::super::describe::Level;

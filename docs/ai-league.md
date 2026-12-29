@@ -14,7 +14,7 @@ are `make ai-games` with `--programs`, and everything it makes stays in one dire
 [Results and games](https://anko59.github.io/AoeWorld/ai.html) are public.
 Use the [guest kit](https://github.com/Anko59/AoeWorld-ais) on Linux or macOS.
 Allow about 10 GB of disk and 6 GB of container memory. Start Docker
-(Colima on a Mac), sign in with `gh` and follow the [setup](../README.md#enter-the-ai-tournament).
+(Colima on a Mac), sign in with `gh` and follow the [setup](../README.md).
 
 1. Work in the kit's `mine` directory. Write the AI in Rust and fill in its card.
 2. Run `./tool check` from the kit root. When it reports **READY**, run
@@ -39,6 +39,10 @@ your fork. There is no pull request. The league counts each game once.
 [Guest instructions](../ai/league/guest/README.md#lend-your-machine)
 
 ## Running it
+
+Before installing a new engine, use authenticated `gh` access in the checkout to
+[generate and review patch notes](../ai/league/worlds/daily.md#review-before-installation).
+The installer requires a reviewed list for that revision.
 
 Run these as `python3 -m league <command>` in `ai`, or in the league's own copy `code/`, which the
 background service uses:
@@ -68,6 +72,13 @@ frozen for hours, an AI that hangs in one is found by the two-hour limit of the 
 Before `start` the directory needs `maps/` (prepared packages) and `arenas.json` (the cuts
 to play, by kind of game). With a copy of the imported `civilisations.json` there (private game data), every seat
 plays a civilisation drawn from the game's seed; without it all play the generic one.
+
+The installer links the three cached GeoNames files into the league’s `geodata/` directory and
+runs `make geodata-cities` for missing files. An explicit `AOE_GEODATA_CACHE` can also point
+games and the spectator server at the same cache. A game writes human labels beside its
+result in `<out>.places.jsonl`, one line per game, with realm names keyed by player number and
+province labels in local tiles. The ranking still uses the original result. See the
+[GeoNames credit and offline behaviour](geodata/licences.md).
 
 Every map must have heights. When the league starts it plays a minute on each map it has not measured (`heights.json`) and leaves
 out, also from finals, the ones where under 10 % of the tiles lie off the most common level; `log.txt` names them. It does not start when a kind of game has no map left. Until 25 December
@@ -238,6 +249,35 @@ AI ends a light one, a heavy one must be stronger than all lighter ones, and `ra
 A near-copy that is as strong and needs at most two thirds of the time takes the place of its original. Of two alike of different levels the lighter one stays; the heavier one stays too only when it is better. In realms of
 thousands of units a decision costs more than in the league's games: that is not measured yet. Waste counters are recorded for reading only.
 
+## The nightly game
+
+The [nightly benchmark](scale/benchmark-stages.md) also plays for the ranking.
+The league publishes sources, the ranking and each card's count of large games
+to [AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais) with its regular kit.
+The plan pins that commit and the engine. All maintained players from the
+engine enter, including the old AI. Add the first ten other active owner
+entries by rating and up to ten more with the fewest large games. Guests sit
+out. Only Rust source modules enter the generated offline builds. There is
+one process per seat with a 1 GiB address limit. Kit entries use the league
+template and their own diplomacy. A failed build on the nightly engine
+forfeits that entry's seats at the start of the leg. The field repeats evenly to fill 99 seats and the run
+number shuffles the starts. The scripted player has seat zero and no rating.
+The artifact records each seat's name, ID, source revision and results.
+
+In the installed league directory run `python3 -m league nightly` each morning
+with read access to GitHub Actions. It checks recent `dev` runs since this
+round's engine was installed, reads only the completed score artifact and
+leaves a file for the running service. Only the service appends to the ledger.
+A repeat fetch or a restart after appending cannot count a run twice.
+
+Each AI start counts in the separate six-hour setting `ffa100-360`, even
+when `dev` differs from the round engine. The initial weights are estimates.
+Runner CPU time stays out of laptop costs. Games gives the engine and any
+mismatch, mean fitness of the leader and the forecasts. Fit the model
+separately on ranked games of 20 and of 50 finished before the run began.
+For each size count pairs whose predicted order matches their order by mean
+nightly fitness, leaving out ties and AIs without evidence at that size.
+
 ## CPU reports for league games
 
 The league writes two CPU times per decision to ratings.json and LESSONS.md. The median for selection
@@ -302,8 +342,7 @@ sentences, if you write one) what the page should say is wrong in this round,
 
 ## Where AIs run
 
-By default the server plays its AI seats itself, in native Rust (`aoe_ai::Candidate`). With
-`AOE_AI_RUNTIME=python` they are Python programs that join over the socket ([SDK](ai-sdk.md)).
+The server plays its own AI seats in native Rust through the [SDK](ai-sdk.md).
 In the tournament every AI is a program of its own in a sandbox without network and with a limit on
 time and memory. Guests write theirs with [the guest kit](../ai/league/guest/README.md).
 

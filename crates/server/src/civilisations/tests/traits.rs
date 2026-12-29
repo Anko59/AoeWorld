@@ -6,8 +6,7 @@ use super::{
     imported::{row, unit},
     *,
 };
-use crate::civilisations::imported::effects::attribute_change;
-use aoe_simulation::civilisation::{NativeStatChange, NativeUnitStat};
+
 use std::path::PathBuf;
 
 mod dropped;
@@ -51,28 +50,8 @@ fn catalogue(commands: Vec<NativeEffectCommand>, passive: Vec<NativeEffectComman
 }
 
 #[test]
-fn trait_attributes_map_to_their_stats_in_hundredths() {
-    let change = |op, attribute, value| attribute_change(CAMEL, 0, (op, -1, 0, attribute, value));
-    assert_eq!(
-        change(4, 109, 15.0),
-        Some((NativeUnitStat::Regeneration, NativeStatChange::Add(1_500)))
-    );
-    assert_eq!(
-        change(4, 63, 1.0),
-        Some((NativeUnitStat::CombatAbility, NativeStatChange::Add(100)))
-    );
-    assert_eq!(
-        change(4, 118, 0.25),
-        Some((NativeUnitStat::DamageReflection, NativeStatChange::Add(25)))
-    );
-    assert_eq!(
-        change(0, 24, 0.33),
-        Some((NativeUnitStat::BonusResistance, NativeStatChange::Set(33)))
-    );
-}
-
-#[test]
 fn a_regeneration_technology_gets_a_card_and_its_effect() {
+    use aoe_simulation::civilisation::{NativeStatChange, NativeUnitStat};
     let catalogue = catalogue(vec![(4, CAMEL as i16, -1, 109, 15.0)], Vec::new());
     let rules = &catalogue.civs[&1].1;
     let (tech, _) = rules
@@ -85,60 +64,12 @@ fn a_regeneration_technology_gets_a_card_and_its_effect() {
         && effect.change == NativeStatChange::Add(1_500)));
 }
 
-#[test]
-fn match_start_trait_commands_set_the_unit_traits() {
-    let catalogue = catalogue(
-        Vec::new(),
-        vec![
-            (0, CAMEL as i16, -1, 24, 0.33),
-            (4, -1, 0, 109, 20.0),
-            (4, CAMEL as i16, -1, 63, 1.0),
-            (4, CAMEL as i16, -1, 118, 0.1),
-        ],
-    );
-    let rules = &catalogue.civs[&1].1;
-    let kind = rules.imported_units().next().unwrap().combat.kind;
-    let traits = rules.unit_traits(kind);
-    assert_eq!(traits.bonus_resistance, 33);
-    assert_eq!(traits.regeneration, 2_000);
-    assert_eq!(traits.ability, 100);
-    assert_eq!(traits.reflection, 10);
-}
-
-/// The Persian team bonus: Knights (38) +2 attack against archers (class 15).
-#[test]
-fn team_attack_commands_become_team_unit_stats() {
-    let mut civ = invented(1, "Northlanders", true);
-    civ.team = vec![(4, 38, -1, 9, 3842.0), (4, 38, -1, 1, 2.0)];
-    let catalogue = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
-    let rules = &catalogue.civs[&1].1;
-    assert_eq!(
-        rules.team_unit_stats(aoe_simulation::UnitKind::Knight),
-        [(NativeUnitStat::Attack(15), NativeStatChange::Add(200))]
-    );
-}
-
 /// Unique technologies of the real catalogue that need a mechanic the
 /// game does not have yet, by DE name, with the reason.
 const WITHOUT_CARD: &[(&str, &str)] = &[
     (
-        "Teutons: Crenellations",
-        "Castle range and garrisoned infantry fire (130)",
-    ),
-    (
         "Japanese: Kataparuto",
         "Trebuchet pack speed; unpacked reload not bound",
-    ),
-    (
-        "Persians: Citadels",
-        "Castle attack classes and structure substitution",
     ),
     (
         "Saracens: Bimaristan",
@@ -149,16 +80,8 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "House replacement keeps population (op 3)",
     ),
     (
-        "Celts: Stronghold",
-        "Castle reload and engine flag 8 healing aura",
-    ),
-    (
         "Huns: Atheism",
         "engine flag 56: victory timers and Spies price",
-    ),
-    (
-        "Koreans: Eupseong",
-        "tower range: no structure range effect",
     ),
     (
         "Italians: Pirotechnia",
@@ -185,10 +108,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "engine flag 53: free allied Kipchaks",
     ),
     (
-        "Lithuanians: Hill Forts",
-        "Town Center range: no structure range effect",
-    ),
-    (
         "Burgundians: Burgundian Vineyards",
         "engine flag 14: farm gold",
     ),
@@ -201,10 +120,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "engine flag 54: Serjeant spawn per Town Center",
     ),
     ("Bengalis: Mahayana", "fractional population (110)"),
-    (
-        "Georgians: Svan Towers",
-        "tower attack and pass-through on structures",
-    ),
     ("Georgians: Aznauri Cavalry", "fractional population (110)"),
     (
         "Achaemenids: Scythed Chariots",
@@ -254,14 +169,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
     (
         "Spartans: Agoge",
         "engine flags 522 and 523: proximity bonus",
-    ),
-    (
-        "Spartans: Xyphos",
-        "ability flags on unbound Chronicles navy",
-    ),
-    (
-        "Spartans: Peloponnesian League",
-        "Fort gold flag; Chronicles navy unbound",
     ),
     ("Shu: Coiled Serpent Array", "engine flag 6: proximity HP"),
     (

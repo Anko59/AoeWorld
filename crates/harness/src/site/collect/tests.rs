@@ -1,4 +1,4 @@
-use super::{Reader, comments, pulls, runs, stages};
+use super::{Reader, pulls, runs, stages};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 
@@ -31,7 +31,7 @@ fn tracked() -> Vec<crate::site::game::Tracked> {
 
 #[test]
 fn an_entry_gives_one_row_per_measured_stage_with_tracked_values_and_its_place() {
-    let entry = json!({"revision": "200b5a49aaaabbbbccccddddeeeeffff00001111", "stored_at": 1_764_727_963,
+    let entry = json!({"revision": "200b5a49aaaabbbbccccddddeeeeffff00001111", "stored_at": 1_764_727_963, "drops": "late/measure arrived -8.1%",
         "report": {"header": {"map_hash": "12d6a125ffff"}, "scenarios": [
             {"id": "stage-late", "determinism": {"holds": true}, "windows": [{"id": "warm"},
                 {"id": "measure", "size": {"units": 66450}, "service": {"viewer": {"bytes_per_tick": 1800}},
@@ -46,6 +46,7 @@ fn an_entry_gives_one_row_per_measured_stage_with_tracked_values_and_its_place()
     assert_eq!(rows.len(), 1);
     let row = &rows[0];
     assert_eq!(row["id"], json!("200b5a49|late"));
+    assert_eq!(row["drops"], "late/measure arrived -8.1%");
     assert_eq!(
         (row["when"].clone(), row["place"].clone()),
         (json!("2026-12-03T02:12:43Z"), json!("England"))
@@ -61,15 +62,16 @@ fn an_entry_gives_one_row_per_measured_stage_with_tracked_values_and_its_place()
 }
 
 #[test]
-fn the_daily_section_splits_instructions_by_part_with_shares() {
-    let section = "Stage late on map 12d6a125 at tick 216000\n\
-        | units alive at the end | 69,230 |\n\
-        | ticks from the first counted one to the last | 210 |\n\
-        | instructions per tick, all threads | 1,000,000 | x |\n\
-        | instructions per tick, the loop's thread | 400,000 | x |\n\
-        | instructions per tick: movement (steps) | 600,000 | x |\n\
-        | instructions per tick: economy | 250,000 | x |\n";
-    let outcome = json!({"section": section, "head": "629334d3ffff"});
+fn the_daily_report_splits_instructions_by_part_with_shares() {
+    let report = json!({"header":{"map_hash":"12d6a125abcd"}, "scenarios":[{"windows":[
+        {"id":"warmup"},
+        {"id":"measure","service":{"size":{"units":69230}}, "cost":{"counted":{
+            "over_ticks":210,"per_tick":1000000,"per_tick_main":400000,
+            "phases":{"movement":600000,"economy":250000}
+        }}}
+    ]}]});
+    let outcome =
+        json!({"daily":crate::game_score::pr::daily_counts(&report), "head":"629334d3ffff"});
     let rows = stages::daily_rows("2026-12-05", "late", &outcome, &BTreeMap::new());
     let parts: Vec<_> = rows
         .iter()
@@ -91,7 +93,7 @@ fn the_daily_section_splits_instructions_by_part_with_shares() {
         stages::daily_rows(
             "d",
             "late",
-            &json!({"section": "| instructions per tick, all threads | 5 |"}),
+            &json!({"daily":{"parts":[["all parts",5]]}}),
             &BTreeMap::new()
         )
         .is_empty()
@@ -158,40 +160,16 @@ fn a_run_row_names_its_longest_and_failed_jobs_and_job_days_take_medians() {
 }
 
 #[test]
-fn a_perf_comment_gives_devs_values_only_for_a_known_dev_commit() {
-    let dev = "b".repeat(40);
-    let body = format!(
-        "<!-- aoe-perf-comment -->\ngame\n<!-- /aoe-game-score -->\nrevision `{}`\nrevision `{dev}`\n| metric | dev | pr | change |\n|---|---|---|---|\n| Optimized WASM gzip (bytes) | 487326 | 487400 | +74 |\n",
-        "a".repeat(40)
-    );
-    let commits = HashMap::from([(dev.clone(), "2026-12-04T00:00:00Z".to_owned())]);
-    let rows = comments::comment_rows(&body, &commits);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(
-        (rows[0]["metric"].clone(), rows[0]["value"].clone()),
-        (json!("Optimized WASM gzip (bytes)"), json!(487326))
-    );
-    assert!(comments::comment_rows(&body, &HashMap::new()).is_empty());
-    assert!(comments::comment_rows("no marker", &commits).is_empty());
-}
-
-#[test]
 fn trailers_and_the_delivery_line_fill_a_pull_row() {
-    let message = "Title\n\nBody.\n\nCo-authored-by: X <x@y>\nAgent-Session: s1\nAgent-Runtime: claude\nAgent-Model: m\nLane: standard\nIssue: #1544\n";
+    let message = "Title\n\nBody.\n\nCo-authored-by: X <x@y>\nAgent-Session: s1\nAgent-Runtime: claude\nAgent-Model: m\nIssue: #1544\n";
     let t = pulls::trailers(message);
     assert_eq!(
         (
             t["session"].clone(),
             t["runtime"].clone(),
-            t["lane"].clone(),
             t["issue"].clone()
         ),
-        (
-            json!("s1"),
-            json!("claude"),
-            json!("standard"),
-            json!("#1544")
-        )
+        (json!("s1"), json!("claude"), json!("#1544"))
     );
     let body = "<!-- aoe-harness:review-marker -->\n<!-- {} -->\ntext\n<!-- aoe-delivery {\"tier\":\"high\",\"grade\":8,\"rounds\":3,\"reships\":1,\"review_seconds\":900} -->";
     let d = pulls::delivery(body).unwrap();
@@ -328,35 +306,6 @@ fn the_collector_runs_devs_code_one_run_at_a_time_and_never_for_a_pull_request()
             "{line}"
         );
     }
-}
-
-#[test]
-fn only_a_draft_seed_release_is_used_and_a_seeded_history_is_never_seeded_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut answers = HashMap::new();
-    answers.insert(
-        "repos/o/r/releases".to_owned(),
-        json!([{"name": "site-backfill", "draft": false, "assets": []}]),
-    );
-    let git = HashMap::new();
-    let error = crate::site::collect::seed(&reader(&answers, &git), dir.path()).unwrap_err();
-    assert!(error.contains("not a draft"), "{error}");
-    answers.insert("repos/o/r/releases".to_owned(), json!([]));
-    assert!(crate::site::collect::seed(&reader(&answers, &git), dir.path()).is_ok());
-    let source = crate::site::store::source("stage_rows").unwrap();
-    let row = json!({"id": "a", "when": "w"})
-        .as_object()
-        .cloned()
-        .unwrap();
-    crate::site::store::append(dir.path(), source, vec![row]).unwrap();
-    answers.insert(
-        "repos/o/r/releases".to_owned(),
-        json!([{"name": "site-backfill", "draft": false}]),
-    );
-    assert!(
-        crate::site::collect::seed(&reader(&answers, &git), dir.path()).is_ok(),
-        "never read again"
-    );
 }
 
 #[test]

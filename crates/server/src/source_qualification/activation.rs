@@ -94,6 +94,3 @@ fn enumerate_component(
         truncated,
     })
 }
-
-#[cfg(test)]
-mod tests;

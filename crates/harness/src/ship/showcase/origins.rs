@@ -188,18 +188,6 @@ impl Origins {
             .collect()
     }
 
-    /// Whether any scene of the take may reach `request`: exactly the
-    /// configured origins. A single scene is held to its own build's origin
-    /// alone ([`AppOrigin::allows`]), which is the rule the recorder applies;
-    /// this union is the reference the tests hold the take to.
-    #[cfg(test)]
-    pub(crate) fn allows(&self, request: &str) -> bool {
-        [&self.after, &self.before]
-            .into_iter()
-            .flatten()
-            .any(|origin| origin.allows(request))
-    }
-
     /// Whether the storyboard films both builds, so each scene is tagged.
     pub(crate) fn labelled(&self) -> bool {
         self.after.is_some() && self.before.is_some()

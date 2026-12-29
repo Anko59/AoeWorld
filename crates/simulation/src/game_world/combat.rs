@@ -42,8 +42,6 @@ pub use telemetry::{CombatTelemetry, DamageObservation, OwnerLoad};
 pub use tick::COMBAT_SPANS;
 mod towers;
 
-#[cfg(test)]
-pub(crate) use approach::FarAttack;
 pub(crate) use approach::SearchWait;
 pub use classes::unit_building_bonus;
 pub use conversion::{conversion_chance, convertible_building, convertible_unit};
@@ -198,6 +196,8 @@ pub(crate) struct Combat {
     /// state, consumed in attacker order and always empty between ticks:
     /// their goal and the outcome.
     pub(crate) prefetched: IdMap<(tick::Goal, approach::AttackSearch)>,
+    /// Exact region queries shared only while the prefetch reads this world.
+    pub(crate) region_answers: Option<crate::game_world::route_scheduler::RegionAnswers>,
     /// And the routes to the places those searches found.
     pub(crate) planned_routes:
         aoe_map::FastMap<EntityId, (aoe_core::WorldPosition, Box<PlannedIssue>)>,

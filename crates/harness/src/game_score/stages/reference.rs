@@ -175,11 +175,8 @@ fn play(pin: &Pin, row: &Row) -> Result<Value, BoxError> {
         hash_every: None,
         sample_every: None,
         no_orders: false,
-        parallel: false,
         out: out.clone(),
         stage_directory: work.join("stages"),
-        survey_chokes: false,
-        survey_at: Vec::new(),
         child: None,
         count_slice: 20,
         count_twice: false,
@@ -259,12 +256,6 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
             summary.push('\n');
         }
         summary.push_str(&profile_details(&report)?);
-        if let Some(table) = report["table"].as_str() {
-            let _ = writeln!(
-                summary,
-                "<details><summary>Game score rows</summary>\n\n```text\n{table}\n```\n\n</details>\n"
-            );
-        }
     }
     if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         fs::OpenOptions::new()

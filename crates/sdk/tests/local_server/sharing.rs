@@ -27,7 +27,7 @@ async fn accepted(client: &Client, sequence: u64) {
 async fn clients_share_one_seat_without_replacing_each_other() {
     let address = server().await;
     let url = format!("http://{address}");
-    let info = start_match(&url, SECRET, &MatchMap::flat(500, 3), &[SlotKind::Ai])
+    let info = start_match(&url, SECRET, &MatchMap::flat(128, 3), &[SlotKind::Ai])
         .await
         .unwrap();
     let token = &info.slots[0].token;

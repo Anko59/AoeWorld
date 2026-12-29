@@ -6,9 +6,7 @@
 //! a document finds the entry of its parent. The inputs are Git object ids, read from the
 //! commit without a checkout: every file of every crate in the build closure of the server, the
 //! lock file, the toolchain and the harness's game score module (which holds the scenarios,
-//! the counters and the report schema), as `gates/ci-rules.json` lists them, less the files its
-//! `ignore` globs name: the tests, benches, examples and documents of a crate are not the game,
-//! and the selection already says that a change to them does not run the check.
+//! the counters and the report schema). The list lives beside the game cache.
 use super::super::BoxError;
 use std::{path::Path, process::Command};
 

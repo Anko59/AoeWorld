@@ -16,14 +16,14 @@ pub(super) const ALLIED_VICTORY_ACTION: u32 = 28;
 export function update_diplomacy(info, names, markets) { window.aoeDiplomacy?.update(info, names, markets); }
 export function scoreboard(points) { window.aoeDiplomacy?.scoreboard(points); }
 export function diplomacy_log(log) { window.aoeDiplomacy?.log(log); }
-export function diplomacy_result(accepted) { window.aoeDiplomacy?.result(accepted); }
+export function diplomacy_result(accepted, unmet) { window.aoeDiplomacy?.result(accepted, unmet); }
 export function allied_flares(flares, ready) { window.aoeNavigation?.flares?.(flares, ready); }
 ")]
 extern "C" {
     fn update_diplomacy(info: &[u32], names: &js_sys::Array, markets: &[u32]);
     fn scoreboard(points: &[u32]);
     fn diplomacy_log(log: &js_sys::Array);
-    fn diplomacy_result(accepted: bool);
+    fn diplomacy_result(accepted: bool, unmet: bool);
     fn allied_flares(flares: &[f64], ready: bool);
 }
 
@@ -131,6 +131,8 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
             r << 16 | g << 8 | b,
         ]);
     }
+    // Append first contacts after the fixed-width public score roster.
+    rows.extend(view.met.iter().map(|player| u32::from(player.0)));
     let markets: Vec<_> = view
         .markets
         .into_iter()
@@ -206,11 +208,17 @@ pub(in super::super) fn signal(client: &mut Client, [x, y]: [f64; 2]) {
 pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) -> bool {
     if client.village.diplomacy.pending_chat == Some(sequence) {
         client.village.diplomacy.pending_chat = None;
-        chat::match_chat_result(result == CommandResult::Accepted);
+        chat::match_chat_result(
+            result == CommandResult::Accepted,
+            result == CommandResult::RejectedUnmetRealm,
+        );
     }
     if client.village.diplomacy.pending == Some(sequence) {
         client.village.diplomacy.pending = None;
-        diplomacy_result(result == CommandResult::Accepted);
+        diplomacy_result(
+            result == CommandResult::Accepted,
+            result == CommandResult::RejectedUnmetRealm,
+        );
         return true;
     }
     false
@@ -231,7 +239,7 @@ pub(super) fn command(client: &mut Client, action: u32, code: u32, target: u32, 
         if let Some(message) = message_order(client, action, code, target, amount) {
             send(client, message);
         } else {
-            diplomacy_result(false);
+            diplomacy_result(false, false);
         }
         return;
     }
@@ -265,7 +273,7 @@ pub(super) fn command(client: &mut Client, action: u32, code: u32, target: u32, 
             return;
         };
         let Some(market) = client.village.diplomacy.market else {
-            diplomacy_result(false);
+            diplomacy_result(false, false);
             return;
         };
         GameplayClientMessage::TributeOrder {
@@ -284,7 +292,7 @@ fn send(client: &mut Client, message: GameplayClientMessage) {
     if orders::send(client, message) {
         client.village.diplomacy.pending = Some(sequence);
     } else {
-        diplomacy_result(false);
+        diplomacy_result(false, false);
     }
 }
 

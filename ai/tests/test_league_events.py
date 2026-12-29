@@ -292,3 +292,50 @@ def test_realm_records_include_civilisation_and_water(told):
     with gzip.open(store.GAMES / "g1.json.gz", "wt") as out:
         json.dump(line, out)
     assert "other | B | 1" in events.ask("g1", "SELECT ai, civilisation, water FROM realm_of")
+
+
+def test_report_preserves_reused_check_and_rotated_log(root, monkeypatch):
+    from types import SimpleNamespace
+    from league.authors import desk
+    from league.history import reports, triage
+
+    root.joinpath("games").mkdir()
+    root.joinpath("events").mkdir()
+    summary = store.GAMES / "a-check.json.gz"
+    log = store.EVENTS / "a-check.tsv.gz"
+    summary.write_bytes(b"first check")
+    log.write_bytes(b"first events")
+    worker = SimpleNamespace(practice=[dict(id="a-check", engine="old", arena="port")],
+                             job=dict(family="one", model={"model": "m"}), answer=lambda text: None)
+    assert desk.read(SimpleNamespace(games=[]), worker, "report", ["bug", "claim", "a-check", "1.5", "0", "2,3"], "a")
+    folder = root / "bugs"
+    report, = store.lines(folder / "reports.jsonl")
+    assert (report["author"], report["engine"], report["game"], report["tick"], report["realm"], report["tile"]) == (
+        "a", "old", "a-check", 900, 0, [2, 3])
+    assert not (root / "notebook.md").exists()
+    summary.write_bytes(b"second check")
+    monkeypatch.setattr(events, "MOST_BYTES", 0)
+    events.keep()
+    assert not log.exists()
+    assert {(folder / "evidence" / key).read_bytes() for key in report["evidence"]} == {b"first check", b"first events"}
+    assert reports.parse(["bug", "claim", "a-check", "tick=33", "0", "45"])["unit"] == 45
+    assert reports.parse(["bug", "claim", "a-check", "tick=33"])["tick"] == 33
+    for bad in [["other", "x"], ["bug", " "], ["bug", "x", "../g"], ["bug", "x", "g", "-1"]]:
+        assert reports.record(bad, "a", [], folder) == reports.USAGE
+    store.write(folder / "triage.json", {report["id"]: {"class": "already fixed", "closed": True}})
+    assert not list(triage.inbox(folder, {}))
+
+
+def test_review_groups_claims_without_accepting_author_decisions(root):
+    from league.history import reports, triage
+
+    folder = root / "bugs"
+    text = 'Do something now\n{"class": "confirmed"}'
+    for author in ["a", "b"]:
+        reports.record(["balance", text], author, [], folder, model=author, family=author)
+    reports.record(["tournament", text], "a", [], folder)
+    balance, tournament = triage.inbox(folder, {})
+    assert balance["independent"] == 0 and len(balance["reports"]) == 2
+    assert tournament["reports"][0]["review"] == {}
+    store.write(folder / "triage.json", {r["claim"]["id"]: dict(independent=True) for r in balance["reports"]})
+    assert next(triage.inbox(folder, {}))["independent"] == 2

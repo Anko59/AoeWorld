@@ -117,6 +117,7 @@ pub(super) fn wire_general(g: aoe_simulation::GeneralStatus) -> aoe_protocol::Ge
                     aoe_simulation::SquadKind::Archers => aoe_protocol::SquadKind::Archers,
                     aoe_simulation::SquadKind::Cavalry => aoe_protocol::SquadKind::Cavalry,
                     aoe_simulation::SquadKind::Siege => aoe_protocol::SquadKind::Siege,
+                    aoe_simulation::SquadKind::Engineers => aoe_protocol::SquadKind::Engineers,
                 },
                 size: s.size,
                 state: match s.state {
@@ -129,6 +130,7 @@ pub(super) fn wire_general(g: aoe_simulation::GeneralStatus) -> aoe_protocol::Ge
                 },
             })
         }),
+        crossing: g.crossing,
     }
 }
 pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitState {
@@ -252,6 +254,8 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
     (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
     (report.wood_upkeep_per_minute, report.wood_upkeep_shortage) = world.wood_upkeep(viewer);
+    (report.spies.gold, report.spies.targets) = world.spies_offer(viewer);
+    report.spies.kings = world.spies_marks(viewer);
     report.field_heroes = vassal::field_heroes(world, viewer);
     report.research_discounts = discounts::research_discounts(world, viewer);
     Some(report)
@@ -290,6 +294,7 @@ fn player_state(
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
     }
 }
 pub(super) fn wire_building_state(

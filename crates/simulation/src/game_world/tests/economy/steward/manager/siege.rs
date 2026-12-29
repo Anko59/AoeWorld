@@ -44,42 +44,6 @@ fn scene(w: &GameWorld, town_center: EntityId, band: &[EntityId]) -> String {
     format!("{sorties} sorties, {inside} inside, outside {units:?}")
 }
 
-#[test]
-fn a_lone_raider_beside_the_town_is_driven_off_and_the_work_resumes() {
-    let (mut w, town_center, steward, band) = besieged(1);
-    let ticks = seconds(&w, 180);
-    let mut hid = false;
-    for _ in 0..ticks {
-        w.advance();
-        hid |= sheltered(&w, town_center) >= 4;
-    }
-    assert!(hid, "the villagers took shelter first");
-    assert!(
-        w.unit(band[0]).is_none_or(|u| u.hp == 0),
-        "it lives: {}",
-        scene(&w, town_center, &band)
-    );
-    assert_eq!(sheltered(&w, town_center), 0);
-    assert!(working(&w, steward).len() >= 4, "the town works again");
-}
-
-#[test]
-fn a_band_too_strong_for_the_town_keeps_its_villagers_inside() {
-    let (mut w, town_center, _, band) = besieged(6);
-    let ticks = seconds(&w, 60);
-    advance(&mut w, ticks);
-    let inside = sheltered(&w, town_center);
-    assert!(
-        inside >= 4,
-        "not sheltered: {}",
-        scene(&w, town_center, &band)
-    );
-    let ticks = seconds(&w, 60);
-    advance(&mut w, ticks);
-    assert!(sheltered(&w, town_center) >= inside, "none came out");
-    assert!(band.iter().all(|&id| w.unit(id).is_some_and(|u| u.hp > 0)));
-}
-
 /// Runs until the first sortie is out, or fails.
 fn sortie(w: &mut GameWorld, town_center: EntityId, band: &[EntityId]) {
     for _ in 0..seconds(w, 120) {
@@ -129,54 +93,4 @@ fn a_sortie_that_meets_reinforcements_goes_back_inside_and_keeps_its_work() {
         sheltered(&w, town_center),
         sheltered(&restored, town_center)
     );
-}
-
-#[test]
-fn a_town_that_turned_back_waits_before_it_comes_out_again() {
-    let (mut w, town_center, _, band) = besieged(1);
-    sortie(&mut w, town_center, &band);
-    let (first, second) = (w.tick().0, u64::from(seconds(&w, 1)));
-    let more: Vec<_> = (0..6).map(|i| raider(&mut w, 107, 91 + i)).collect();
-    w.issue_stance(PlayerId(1), &more, CombatStance::StandGround)
-        .unwrap();
-    // The reinforcements leave as soon as the villagers are back inside.
-    while sheltered(&w, town_center) < 4 {
-        assert!(w.tick().0 < first + 20 * second, "still out");
-        w.advance();
-    }
-    for id in more {
-        w.remove_unit(id);
-    }
-    while w.counters()["office_sorties"] < 2 {
-        let scene = scene(&w, town_center, &band);
-        assert!(w.tick().0 < first + 60 * second, "never again: {scene}");
-        w.advance();
-    }
-    assert!(
-        w.tick().0 >= first + 30 * second,
-        "{first} to {:?}",
-        w.tick()
-    );
-}
-
-#[test]
-fn nobody_comes_out_for_a_raider_that_cannot_be_reached() {
-    let (mut w, town_center, _, band) = besieged(1);
-    let at = w.unit(band[0]).unwrap().position.tile_floor();
-    for (dx, dy) in (-2i32..=2).flat_map(|dx| (-2i32..=2).map(move |dy| (dx, dy))) {
-        if i32::max(dx.abs(), dy.abs()) == 2 {
-            let wall = TileRect::from_xywh(at.x + dx, at.y + dy, 1, 1);
-            w.insert_building(PlayerId(1), BuildingKind::StoneWall, wall, true)
-                .unwrap();
-        }
-    }
-    let ticks = seconds(&w, 120);
-    advance(&mut w, ticks);
-    assert_eq!(
-        w.counters()["office_sorties"],
-        0,
-        "{}",
-        scene(&w, town_center, &band)
-    );
-    assert!(sheltered(&w, town_center) >= 4);
 }

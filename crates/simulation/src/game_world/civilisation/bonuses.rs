@@ -33,6 +33,15 @@ pub enum GatherSource {
 }
 
 impl GatherSource {
+    /// Cargo before profession bonuses and research.
+    pub fn base_capacity(self) -> u16 {
+        match self {
+            Self::FishingShip => 15,
+            Self::Hunt => 35,
+            _ => crate::VILLAGE_RULES.villager_capacity,
+        }
+    }
+
     pub(crate) fn index(self) -> usize {
         match self {
             Self::Resource(kind) => kind as usize,
@@ -319,6 +328,12 @@ impl GameWorld {
     }
 
     pub(crate) fn team_building_sight(&self, player: PlayerId, kind: BuildingKind, base: u8) -> u8 {
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let base = imported::effects::line_of_sight(
+            base,
+            self.building_durability(player, self.site_actor(player, kind)),
+            researched,
+        );
         let Some(bonus) = self
             .economy
             .team_bonuses

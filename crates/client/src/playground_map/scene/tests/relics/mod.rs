@@ -70,6 +70,7 @@ async fn placement_preview_rejects_a_relic_on_the_interior_tile() {
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
         research_discounts: Vec::new(),
+        spies: Default::default(),
         market_prices: Default::default(),
     });
     client.fog.apply(FogState {

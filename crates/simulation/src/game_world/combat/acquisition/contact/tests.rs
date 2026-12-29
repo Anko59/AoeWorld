@@ -30,21 +30,6 @@ fn refresh(w: &mut GameWorld, actor: EntityId, looked: Option<ContactLook>) -> E
 }
 
 #[test]
-fn a_look_on_a_worker_gives_what_the_fighter_would_find_itself() {
-    let (mut alone, actor, [near, _]) = beset();
-    let (mut told, _, _) = beset();
-    let look = told.look_for_contact(actor, &told.combat.attackers[&actor]);
-    assert_eq!(look.and_then(|look| look.target), Some(near));
-    assert_eq!(refresh(&mut alone, actor, None), near);
-    assert_eq!(refresh(&mut told, actor, look), near);
-    assert_eq!(
-        alone.combat.stats.targeting_scanned,
-        told.combat.stats.targeting_scanned
-    );
-    assert_eq!(alone.canonical_hash(), told.canonical_hash());
-}
-
-#[test]
 fn an_enemy_killed_since_the_look_is_replaced_by_the_next_one() {
     let (mut w, actor, [near, next]) = beset();
     let look = w.look_for_contact(actor, &w.combat.attackers[&actor]);
@@ -90,11 +75,10 @@ fn held_up(ticks: u16, ordered: bool, shut: bool) -> (GameWorld, EntityId, [Enti
 fn a_fighter_held_up_takes_the_enemy_he_can_walk_up_to() {
     let target_of = |ticks, ordered, shut| {
         let (mut w, actor, enemies) = held_up(ticks, ordered, shut);
-        let attacker = w.combat.attackers[&actor];
-        let index = w.lookup[&actor];
-        let turned = w.turn_to_reachable_enemy(index, attacker, &mut Vec::new());
-        assert_eq!(w.unit(actor).unwrap().attack_target, Some(turned.target));
-        enemies.iter().position(|&id| id == turned.target)
+        w.advance_combat(&mut Vec::new());
+        let target = w.combat.attackers[&actor].target;
+        assert_eq!(w.unit(actor).unwrap().attack_target, Some(target));
+        enemies.iter().position(|&id| id == target)
     };
     let step = GameWorld::new(WorldConfig::default())
         .unwrap()

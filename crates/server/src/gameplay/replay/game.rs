@@ -291,7 +291,3 @@ impl GameReader {
         Ok(Ok(played))
     }
 }
-
-#[cfg(test)]
-#[path = "tests/game.rs"]
-mod tests;

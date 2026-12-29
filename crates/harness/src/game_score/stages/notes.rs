@@ -91,7 +91,8 @@ impl Notes {
         };
         if !goes_on {
             let land = HeadlessMatch::land_picture(about.packages, about.package_hash).await?;
-            let head = head(about.name, columns, &names, &land);
+            let mut head = head(about.name, columns, &names, &land);
+            head["provinces"] = json!(game.province_labels(about.packages, None).await);
             notes.line(&head)?;
         }
         Ok(notes)
@@ -206,6 +207,7 @@ fn head(name: &str, columns: i32, names: &BTreeMap<PlayerId, String>, land: &[u8
     json!({
         "name": name,
         "day": day(super::days_since_1970()),
+        "night": &crate::ship::lock::utc(super::days_since_1970()*86_400)[..10],
         "columns": columns,
         "names": (0..realms).map(named).collect::<Vec<_>>(),
         "colours": (0..=u16::from(u8::MAX)).map(colour).collect::<Vec<_>>(),

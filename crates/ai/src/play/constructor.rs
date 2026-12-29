@@ -1,5 +1,4 @@
-//! Placing buildings: houses, camps, the mill and farms, and production
-//! (`ai/aoe_ai/play/constructor.py`).
+//! Placing buildings: houses, camps, the mill and farms, and production.
 pub(crate) mod errands;
 mod sites;
 

@@ -278,6 +278,7 @@ pub(crate) fn resolve(
 
 pub(crate) fn line_roots(
     steps: impl IntoIterator<Item = super::TriggeredUpgrade>,
+    families: impl IntoIterator<Item = (UnitKind, UnitKind)>,
 ) -> [UnitKind; UnitKind::COUNT] {
     let mut previous = UnitKind::CODES.map(UnitKind::production_line);
     for step in steps {
@@ -297,7 +298,15 @@ pub(crate) fn line_roots(
             *root = from;
         }
     }
-    roots
+    // A companion may start an age earlier (Serjeant at the Donjon).
+    // If the elite actors share a Castle family, join the entire lines.
+    let mut primary = UnitKind::CODES;
+    for (actor, castle) in families {
+        if actor != castle {
+            primary[roots[actor as usize] as usize] = roots[castle as usize];
+        }
+    }
+    roots.map(|kind| primary[kind as usize])
 }
 
 impl CivilisationRules {
@@ -334,11 +343,7 @@ impl CivilisationRules {
     }
 
     pub fn production_lines(&self) -> [UnitKind; UnitKind::COUNT] {
-        let mut lines = line_roots(self.replacements());
-        for (actor, primary) in self.castle_unit_families() {
-            lines[actor as usize] = lines[primary as usize];
-        }
-        lines
+        line_roots(self.replacements(), self.castle_unit_families())
     }
 }
 

@@ -31,6 +31,15 @@ fn unit_zoom(client: &Client) -> bool {
         == crate::strategic::Lod::Sprites
 }
 
+// Without fog the server streams sites by region. Sending a request does
+// not replace the previous camera's sites until its reply is applied.
+pub(super) fn buildings_cover_view(client: &Client) -> bool {
+    !client.fog.disabled()
+        || client
+            .streamed_region
+            .is_none_or(|held| camera_demand::contains(held, requested_region(client)))
+}
+
 pub(super) fn subscribed_to_view(client: &Client) -> bool {
     client.sent_unit_zoom == unit_zoom(client)
         && client

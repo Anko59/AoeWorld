@@ -8,7 +8,7 @@ use aoe_scenario::Scenario;
 use aoe_server::{AppState, Config, app};
 use futures_util::{SinkExt, StreamExt, future::join_all};
 use std::{error::Error, net::SocketAddr, time::Duration};
-use tokio::{net::TcpListener, task::JoinHandle, time::timeout};
+use tokio::{net::TcpListener, time::timeout};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 #[derive(Default)]
@@ -258,6 +258,14 @@ fn combine(
 }
 
 pub(crate) async fn network(scenario: Scenario) -> Result<ClientResult, Box<dyn Error>> {
+    visit(scenario, false).await
+}
+
+pub(crate) async fn gameplay_network(scenario: Scenario) -> Result<ClientResult, Box<dyn Error>> {
+    visit(scenario, true).await
+}
+
+async fn visit(scenario: Scenario, gameplay: bool) -> Result<ClientResult, Box<dyn Error>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let config = Config {
@@ -270,69 +278,19 @@ pub(crate) async fn network(scenario: Scenario) -> Result<ClientResult, Box<dyn 
         map_worker: None,
         geodata_cache_directory: ".cache/geodata".into(),
     };
-    let state = AppState::new(&config, "perf-local")?;
+    let state = if gameplay {
+        AppState::with_gameplay_population(&config, "perf-gameplay")?
+    } else {
+        AppState::new(&config, "perf-local")?
+    };
     let ticker = tokio::spawn(state.clone().run_ticks());
     let server = tokio::spawn(async move { axum::serve(listener, app(state)).await });
-    let clients =
-        join_all((0..scenario.players).map(|index| client(address, scenario, index))).await;
+    let clients = if gameplay {
+        join_all((0..scenario.players).map(|index| gameplay_client(address, scenario, index))).await
+    } else {
+        join_all((0..scenario.players).map(|index| client(address, scenario, index))).await
+    };
     ticker.abort();
     server.abort();
     combine(clients)
-}
-
-/// One game server in this process. Clients can come and go while it runs.
-pub(crate) struct GameServer {
-    pub(crate) state: AppState,
-    address: SocketAddr,
-    scenario: Scenario,
-    tasks: [JoinHandle<()>; 2],
-}
-
-impl GameServer {
-    pub(crate) async fn start(scenario: Scenario) -> Result<Self, Box<dyn Error>> {
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let address = listener.local_addr()?;
-        let config = Config {
-            bind: address,
-            scenario,
-            tick_hz: 20,
-            asset_pack: None,
-            map_package_directory: None,
-            open_map_package: None,
-            map_worker: None,
-            geodata_cache_directory: ".cache/geodata".into(),
-        };
-        let state = AppState::with_gameplay_population(&config, "perf-gameplay")?;
-        let ticker = tokio::spawn(state.clone().run_ticks());
-        let service = app(state.clone());
-        let server = tokio::spawn(async move {
-            // A server that stops shows as clients that cannot connect.
-            let _ = axum::serve(listener, service).await;
-        });
-        Ok(Self {
-            state,
-            address,
-            scenario,
-            tasks: [ticker, server],
-        })
-    }
-
-    /// Every player of the scenario connects, looks at the game for two ticks and leaves.
-    pub(crate) async fn visit(&self) -> Result<ClientResult, Box<dyn Error>> {
-        let visits = (0..self.scenario.players)
-            .map(|index| gameplay_client(self.address, self.scenario, index));
-        combine(join_all(visits).await)
-    }
-}
-
-impl Drop for GameServer {
-    fn drop(&mut self) {
-        for task in &self.tasks {
-            task.abort();
-        }
-    }
-}
-
-pub(crate) async fn gameplay_network(scenario: Scenario) -> Result<ClientResult, Box<dyn Error>> {
-    GameServer::start(scenario).await?.visit().await
 }

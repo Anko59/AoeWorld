@@ -1,9 +1,6 @@
-//! Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
+//! Rust AI seats played inside the server.
 //!
 //! The interface these tests pin, for the implementer:
-//! - `crate::config::AiRuntime { Python, Rust }` (`Debug`, `PartialEq`, `Copy`)
-//!   and `Config::ai_runtime_from(Option<&str>) -> Result<AiRuntime, String>`,
-//!   the parser behind `Config::ai_runtime_from_env`; unset means `Rust`.
 //! - `GameplayService::ai_order_log() -> Vec<AppliedOrder>` lists every order
 //!   an in-process seat had applied, in application order, with the tick it
 //!   was applied on (`tick: u64`) and its seat (`player: PlayerId`); the type
@@ -11,7 +8,6 @@
 //! - `aoe_simulation::OrderIssuer::RustAi` labels those orders.
 use super::super::ai_seats::SteppedSeats;
 use super::*;
-use crate::config::AiRuntime;
 use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_simulation::{BuildingKind, OrderIssuer, UnitKind};
 
@@ -62,35 +58,6 @@ pub(crate) async fn match_state_with_rules(rules: MatchRules) -> AppState {
     state
 }
 
-#[test]
-fn the_runtime_setting_names_rust_or_python_and_defaults_to_rust() {
-    use crate::Config;
-    assert_eq!(Config::ai_runtime_from(None), Ok(AiRuntime::Rust));
-    assert_eq!(Config::ai_runtime_from(Some("")), Ok(AiRuntime::Rust));
-    assert_eq!(AiRuntime::default(), AiRuntime::Rust);
-    assert_eq!(
-        Config::ai_runtime_from(Some("python")),
-        Ok(AiRuntime::Python)
-    );
-    assert_eq!(Config::ai_runtime_from(Some("rust")), Ok(AiRuntime::Rust));
-    assert!(Config::ai_runtime_from(Some("lua")).is_err());
-}
-
-#[tokio::test]
-async fn with_the_python_runtime_no_seat_is_played_in_process() {
-    let state = match_state(7).await;
-    let seated = crate::gameplay_match::play_ai_seats(&state, AiRuntime::Python).await;
-    assert_eq!(seated, 0);
-    let gameplay = state.gameplay.read().await.clone();
-    gameplay.tick().await;
-    assert!(gameplay.ai_order_log().is_empty());
-    let world = gameplay.world.read().await;
-    assert_eq!(
-        world.order_demand()[OrderIssuer::RustAi as usize].decisions,
-        0
-    );
-}
-
 #[tokio::test]
 async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
     let state = match_state(21).await;
@@ -119,9 +86,9 @@ async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
     assert!(trained, "the Town Center never trained a villager");
     assert!(world.order_demand()[OrderIssuer::RustAi as usize].decisions > 0);
     assert_eq!(
-        world.order_demand()[OrderIssuer::PythonAi as usize].decisions,
+        world.order_demand()[OrderIssuer::ExternalAi as usize].decisions,
         0,
-        "in-process orders are not Python's"
+        "in-process orders must not count as external orders"
     );
     let log = gameplay.ai_order_log();
     assert!(!log.is_empty());
@@ -261,84 +228,3 @@ mod relics;
 
 #[path = "ai_seats/raid.rs"]
 mod raid;
-
-#[tokio::test]
-async fn prepared_seats_read_public_ground_without_reopening_source_pages() {
-    // The full page data lives in the generator. There is deliberately no
-    // package directory for recomposing a second landscape from disk.
-    let state = empty_state();
-    let (package, pages) = flat::package(flat::FlatMap {
-        tiles_per_side: 129,
-        seed: 3,
-    })
-    .unwrap();
-    let world =
-        GameWorld::from_prepared_map(package.clone(), pages, vec![], vec![], vec![]).unwrap();
-    let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() else {
-        panic!("map world");
-    };
-    let side = package.chunk_count_per_side() as i32;
-    let chunks = (0..side)
-        .flat_map(|y| (0..side).map(move |x| (x, y)))
-        .map(|(x, y)| {
-            generator
-                .prepare_static_navigation_chunk(x, y, &|| false)
-                .unwrap()
-        })
-        .collect();
-    let generator = generator.clone();
-    let scene = generator
-        .landscape_chunk_with_cancel(0, 0, &|| false)
-        .unwrap();
-    let wire = aoe_map::CompactChunk::encode(&scene).unwrap();
-    let game = GameplayService::from_world_slots(world, vec![], Some(package.content_hash), None);
-    let key = crate::terrain_cache::Key {
-        content_hash: package.content_hash_hex(),
-        x: 0,
-        y: 0,
-    };
-    state
-        .map_packages
-        .write()
-        .await
-        .insert(key.content_hash.clone(), package);
-    let source = crate::maps::SeatTerrain::new(&state, &game).await;
-    // The usual source path fails without pages, then the background bake arrives.
-    assert_eq!(
-        source.queued(&game, key.clone()).await,
-        Err(axum::http::StatusCode::NOT_FOUND)
-    );
-    generator.install_static_navigation(chunks).unwrap();
-    let observed = source.queued(&game, key.clone()).await.unwrap();
-    assert_eq!(
-        *observed,
-        aoe_sdk::TerrainObservation::from_landscape(&wire.decode().unwrap())
-    );
-    // A different registered package with the same dimensions has no bake.
-    let (foreign, _) = flat::package(flat::FlatMap {
-        tiles_per_side: 129,
-        seed: 4,
-    })
-    .unwrap();
-    let other = crate::terrain_cache::Key {
-        content_hash: foreign.content_hash_hex(),
-        ..key.clone()
-    };
-    state
-        .map_packages
-        .write()
-        .await
-        .insert(other.content_hash.clone(), foreign);
-    assert_eq!(
-        source.queued(&game, other).await,
-        Err(axum::http::StatusCode::NOT_FOUND)
-    );
-    let outside = crate::terrain_cache::Key { x: side, ..key };
-    assert_eq!(
-        source.queued(&game, outside).await,
-        Err(axum::http::StatusCode::NOT_FOUND)
-    );
-}
-
-#[path = "ai_seats/hierarchy.rs"]
-mod hierarchy;

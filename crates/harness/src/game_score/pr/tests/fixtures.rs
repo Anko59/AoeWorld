@@ -77,10 +77,10 @@ pub(crate) fn window(id: &str, from: u64, to: u64) -> Value {
 /// The determinism block of a scenario played at 1 and 15 workers that agreed.
 pub(crate) fn agreeing() -> Value {
     json!({
-        "holds": true, "fixed_workers": null, "diagnosis": null,
+        "holds": true, "diagnosis": null,
         "runs": [
-            {"workers": 1, "native_seconds": 57.2, "orders": 41938},
-            {"workers": 15, "native_seconds": 48.2, "orders": 41938}
+            {"workers": 1, "orders": 41938},
+            {"workers": 15, "orders": 41938}
         ],
         "against": [{
             "base_workers": 1, "workers": 15, "same_hashes": true, "same_orders": true,
@@ -91,14 +91,10 @@ pub(crate) fn agreeing() -> Value {
 
 pub(crate) fn scenario(id: &str, ticks: u64, windows: Vec<Value>) -> Value {
     json!({
-        "id": id, "what": "a fixture", "note": "", "seats": 100, "seed": 1, "ticks": ticks,
+        "id": id, "seats": 100, "seed": 1, "ticks": ticks,
         "start": {"kind": "fresh"}, "hash_every": 10, "sample_every": 50,
         "measured_at_workers": 1,
         "windows": windows,
-        "series": [
-            {"minute": 1, "service": {"economy": {"delivered_total": 100}}},
-            {"minute": 2, "service": {"economy": {"delivered_total": 250}}}
-        ],
         "determinism": agreeing()
     })
 }
@@ -125,13 +121,13 @@ pub(crate) fn late() -> Value {
 
 pub(crate) fn report(scenarios: Vec<Value>) -> Value {
     json!({
-        "schema": 1, "name": "game score", "table": "a table",
+        "schema": 1, "name": "game score",
         "header": {"map_hash": MAP, "revision": "0123456789abcdef", "cores": 15},
         "scenarios": scenarios
     })
 }
 
-/// Both scenarios of the pull request set.
+/// The two village scenarios used to calibrate the spread.
 pub(crate) fn standard() -> Value {
     report(vec![natural(), late()])
 }
@@ -159,22 +155,10 @@ pub(crate) fn set(report: &mut Value, scenario: &str, window: &str, path: &str, 
         .unwrap_or_else(|| panic!("no number {path}")) = value;
 }
 
-/// How many numbers a window's `service` holds.
-pub(crate) fn numbers_in(window: &Value) -> usize {
-    fn count(value: &Value) -> usize {
-        match value {
-            Value::Object(map) => map.values().map(count).sum(),
-            Value::Number(_) => 1,
-            _ => 0,
-        }
-    }
-    count(&window["service"])
-}
-
-/// The same report with the first scenario's determinism failing at tick 3,210.
+/// A game whose hashes disagree across worker counts.
 pub(crate) fn diverging(mut report: Value) -> Value {
     report["scenarios"][0]["determinism"] = json!({
-        "holds": false, "fixed_workers": null,
+        "holds": false,
         "runs": [{"workers": 1}, {"workers": 15}],
         "against": [{
             "base_workers": 1, "workers": 15, "same_hashes": false, "same_orders": true,

@@ -50,6 +50,10 @@ impl GameWorld {
         counters.insert("domains_traded".into(), self.diplomacy.domains_traded);
         counters.insert("truces_started".into(), self.diplomacy.truces_started);
         counters.insert("seats_razed".to_owned(), self.diplomacy.seats_razed);
+        counters.insert(
+            "deer_loads_started".into(),
+            self.wildlife.deer_loads_started,
+        );
         self.idle_spacing.census.report(&mut counters);
         counters.insert(
             "regrowth_deferred".to_owned(),
@@ -67,6 +71,7 @@ impl GameWorld {
             self.agenda.visited(crate::game_world::agenda::Phase::Trade),
         );
         counters.insert("trade_gold".to_owned(), self.economy.trade_gold);
+        counters.insert("sea_trade_gold".to_owned(), self.economy.sea_trade_gold);
         counters.insert("upkeep_food_paid".to_owned(), self.economy.upkeep_food_paid);
         counters.insert("upkeep_wood_paid".to_owned(), self.economy.wood.paid);
         counters.insert("members_steered".to_owned(), self.members_steered());
@@ -75,6 +80,11 @@ impl GameWorld {
             "general_retreats".to_owned(),
             self.economy.generals.retreats,
         );
+        counters.insert(
+            "army_survey_work".to_owned(),
+            self.economy.generals.survey_work,
+        );
+        counters.insert("army_bridges".to_owned(), self.economy.generals.bridges);
         let skipped = self
             .passes
             .visited(crate::game_world::Pass::ClashLooksSkipped);
@@ -160,6 +170,9 @@ impl GameWorld {
         counters.insert("formation_landings".to_owned(), self.formations.arrivals);
         counters.insert("file_soldier_ticks".to_owned(), self.ranks.soldier_ticks);
         counters.insert("army_soldiers".to_owned(), routes.army_soldiers);
+        counters.insert("army_route_queries".to_owned(), routes.army_route_queries);
+        counters.insert("army_arrivals".to_owned(), routes.army_arrivals);
+        counters.insert("army_arrival_ticks".to_owned(), routes.army_arrival_ticks);
         counters.insert("radial_visits".to_owned(), routes.radial_visits);
         counters.insert("field_rallies".to_owned(), routes.field_rallies);
         counters.insert("fighters_turned".to_owned(), routes.fighters_turned);
@@ -274,6 +287,11 @@ impl GameWorld {
             self.governor_training_stopped(),
         );
         counters.insert("abbot_work".to_owned(), self.abbot_work());
+        counters.insert(
+            "kings_found".to_owned(),
+            self.economy.spies.intel.kings_found,
+        );
+        counters.insert("spy_posts".to_owned(), self.economy.rangers.spy_posts);
         counters.insert("ranger_work".to_owned(), self.ranger_work());
         counters.insert("castle_rolls".to_owned(), routes.castle_rolls);
         counters.insert("escort_turns".to_owned(), routes.escort_turns);

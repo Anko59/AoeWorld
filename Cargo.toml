@@ -16,8 +16,6 @@ members = [
   "crates/ai",
 ]
 
-exclude = ["crates/sdk-python"]
-
 [workspace.package]
 edition = "2024"
 license = "MIT"
@@ -50,7 +48,7 @@ opt-level = 2
 
 [profile.dev]
 incremental = false
-# The harness builds the workspace in this profile in CI (ci-select, ci-check)
+# The harness builds the workspace in this profile in CI
 # under the 4 GiB container cap; full debug info for aoe-simulation was
 # OOM-killed there (PR #1898). Line tables keep file:line backtraces.
 debug = "line-tables-only"
@@ -67,10 +65,10 @@ debug = 0
 [profile.test.package."*"]
 debug = 0
 
-# Full-distance movement/replay regressions exercise millions of terrain
-# queries. Optimize their hot crates while retaining test safety checks.
+# Reduce map and server rebuild time. Simulation stays at level 2 because
+# its level 1 test build exceeded the 4 GiB container limit.
 [profile.test.package.aoe-map]
-opt-level = 2
+opt-level = 1
 debug-assertions = true
 overflow-checks = true
 
@@ -79,14 +77,32 @@ opt-level = 2
 debug-assertions = true
 overflow-checks = true
 
-[profile.test.package.aoe-server]
-opt-level = 2
-debug-assertions = true
-overflow-checks = true
-
 # Procedural terrain/resource sampling hashes every queried tile. Leaving the
 # hash dependency unoptimized dominates full-distance source-backed tests.
 [profile.test.package.blake3]
 opt-level = 2
+debug-assertions = true
+overflow-checks = true
+
+# The synthetic pack tests encode and verify full atlas pages, including all
+# four PNG layers, even for a single imported sprite.
+[profile.test.package.png]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+
+[profile.test.package.fdeflate]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+
+[profile.test.package.miniz_oxide]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+
+# The synthetic DE import streams and verifies over 180,000 native cells.
+[profile.test.package.aoe-assets]
+opt-level = 1
 debug-assertions = true
 overflow-checks = true

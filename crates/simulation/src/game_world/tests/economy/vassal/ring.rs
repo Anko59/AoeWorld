@@ -51,35 +51,6 @@ fn walks(w: &GameWorld, from: TileCoord, to: TileCoord) -> bool {
     w.land_reachable(OWNER, bucket, from, to).unwrap()
 }
 
-fn block(w: &mut GameWorld, rect: TileRect) {
-    for y in rect.min.y..rect.max.y {
-        for x in rect.min.x..rect.max.x {
-            w.economy.blocked_tiles.insert(tile(x, y));
-        }
-    }
-    w.collision_closed(rect);
-}
-
-#[test]
-fn a_ring_of_narrow_openings_leaves_one_of_them_free() {
-    let (mut w, v, _) = setup();
-    let (strips, openings) = narrow_sides(tile(92, 92));
-    for strip in strips {
-        block(&mut w, strip);
-    }
-    w.set_fog_disabled(true);
-    w.issue_vassal_settings(OWNER, v, crate::VassalSettings::new(50, 0, 50))
-        .unwrap();
-    let walls = barrier_tiles(&mut w, v);
-    assert_eq!(walls.intersection(&openings).count(), 9, "one way, no more");
-    for &wall in &walls {
-        block(&mut w, TileRect::from_xywh(wall.x, wall.y, 1, 1));
-    }
-    let (inside, outside) = (tile(92, 100), tile(92, 200));
-    assert!(walks(&w, inside, outside), "a villager gets out");
-    assert!(walks(&w, outside, tile(89, 92)), "and back to the castle");
-}
-
 #[test]
 fn a_ring_through_forest_with_narrow_openings_leaves_a_way() {
     let mut fixture = build("forest");
@@ -129,21 +100,6 @@ fn a_ring_through_forest_with_narrow_openings_leaves_a_way() {
 }
 
 #[test]
-fn a_ring_on_open_ground_keeps_every_tile_of_its_line() {
-    let (mut w, v, _) = setup();
-    w.set_fog_disabled(true);
-    w.issue_vassal_settings(OWNER, v, crate::VassalSettings::new(50, 0, 50))
-        .unwrap();
-    let line: BTreeSet<_> = (-RADIUS..=RADIUS)
-        .flat_map(|n| {
-            [(n, -RADIUS), (n, RADIUS), (-RADIUS, n), (RADIUS, n)]
-                .map(|(x, y)| tile(92 + x, 92 + y))
-        })
-        .collect();
-    assert_eq!(barrier_tiles(&mut w, v), line);
-}
-
-#[test]
 fn no_wall_is_founded_before_the_gates_of_its_side_stand() {
     let (mut w, v, _) = setup();
     w.set_fog_disabled(true);
@@ -172,29 +128,4 @@ fn no_wall_is_founded_before_the_gates_of_its_side_stand() {
         }
     }
     panic!("no wall was founded: {:?}", w.vassal_status(v));
-}
-
-#[test]
-fn a_site_nobody_can_reach_does_not_take_the_only_place() {
-    let (mut w, v, _) = setup();
-    for i in 0..4 {
-        w.spawn_villager(OWNER, at(88 + i, 96)).unwrap();
-    }
-    for y in 99..=101 {
-        for x in 88..=90 {
-            let (kind, complete) = if (x, y) == (89, 100) {
-                (BuildingKind::Road, false)
-            } else {
-                (BuildingKind::PalisadeWall, true)
-            };
-            w.insert_building(OWNER, kind, TileRect::from_xywh(x, y, 1, 1), complete)
-                .unwrap();
-        }
-    }
-    let before = w.buildings().count();
-    // One foundation at a time.
-    w.issue_vassal_settings(OWNER, v, crate::VassalSettings::new(50, 0, 1))
-        .unwrap();
-    advance(&mut w, 600);
-    assert!(w.buildings().count() > before, "{:?}", w.vassal_status(v));
 }

@@ -17,11 +17,13 @@ const WAY: std::ops::RangeInclusive<i32> = 90..=320;
 
 /// A game a moment is looked for in.
 pub(super) struct Game {
+    pub late: bool,
     pub name: String,
     /// Minutes it had been played.
     pub minute: u64,
     /// The map package it is played on.
     pub map: String,
+    pub cut: Option<TileRect>,
     /// Seats of people: what they own takes no part.
     pub people: Vec<PlayerId>,
     pub world: WorldSnapshot,
@@ -47,6 +49,7 @@ pub(super) enum Cast {
     Expedition(PlayerId, PlayerId, TileCoord, EntityId, Vec<EntityId>),
     /// The realm whose boats fish.
     Fishery(PlayerId),
+    Trade(PlayerId, Vec<EntityId>),
 }
 
 /// One place of a real game at one instant, ready to be played again.
@@ -55,6 +58,7 @@ pub(super) struct Moment {
     pub game: String,
     pub minute: u64,
     pub map: String,
+    pub cut: Option<TileRect>,
     pub place: TileRect,
     pub cast: Cast,
     pub start: WorldSnapshot,
@@ -83,7 +87,7 @@ fn cell(tile: TileCoord) -> (i32, i32) {
     (tile.x.div_euclid(CELL), tile.y.div_euclid(CELL))
 }
 
-fn overlap(a: TileRect, b: TileRect) -> bool {
+pub(super) fn overlap(a: TileRect, b: TileRect) -> bool {
     a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
 }
 
@@ -275,7 +279,12 @@ impl Game {
             Kind::Passage => self.marches(THRONG),
             Kind::Battle(size) => self.battles(&self.soldiers(), size),
             Kind::Mixed => self.mixed(),
+            Kind::Trade => self.sea_routes(),
+            Kind::Combined | Kind::Reinforced => self.fronts(kind, |_| None),
+            // Requires the map. Only found through on_map.
+            Kind::Uphill => Vec::new(),
             Kind::Siege => self.sieges(),
+            Kind::Frontier => self.frontiers(),
             Kind::Relief => self.strongholds(),
             Kind::Fleet => self.battles(&self.outdoors(is_warship), FLEET),
             Kind::Landing => self.landings(),
@@ -318,6 +327,7 @@ impl Game {
             game: self.name.clone(),
             minute: self.minute,
             map: self.map.clone(),
+            cut: self.cut,
             place: found.place,
             cast: found.cast.clone(),
             start: self.world.clone().cut(found.place),
@@ -348,6 +358,7 @@ impl Moment {
     /// In a few words, for the table.
     pub fn told(&self) -> String {
         let who = match &self.cast {
+            Cast::Trade(player, cogs) => format!("{} Trade Cogs, realm {}", cogs.len(), player.0),
             Cast::Fishery(player) => format!("fishing boats of realm {}", player.0),
             Cast::Town(player, raiders) if raiders.is_empty() => {
                 format!("a town of realm {}", player.0)

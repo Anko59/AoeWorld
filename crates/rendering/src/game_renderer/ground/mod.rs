@@ -235,7 +235,7 @@ impl BuildingGround {
 
     #[inline(never)]
     pub(super) fn apply(&self, face: &mut ProjectedSurfaceTriangle) {
-        if face.skirt {
+        if face.skirt() {
             return;
         }
         if self.centers.is_empty() {
@@ -289,7 +289,7 @@ fn farm(face: &mut ProjectedSurfaceTriangle, farms: &[[f64; 2]], art: &GameArt) 
     if matches!(art.foundation.1, Some(crate::TerrainTopology::Dds { .. })) {
         return;
     }
-    if face.skirt || farms.is_empty() {
+    if face.skirt() || farms.is_empty() {
         return;
     }
     let center = [

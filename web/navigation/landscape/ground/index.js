@@ -53,7 +53,18 @@ export function initGround() {
   const wait = ({ level, changed }) => REPAINT_MS * Math.max(1, Math.min(2 ** level, 4 ** level / Math.max(1, changed)));
   const weight = square => (square.canvas ? square.canvas.width ** 2 * 4 : 0) + (square.data?.length ?? 0);
   function forget(key, square) { squares.delete(key); if (square.canvas) square.canvas.width = 0; }
-  function clear() { for (const [key, square] of squares) forget(key, square); }
+  function clear() {
+    painter.stop();
+    for (const [key, square] of squares) forget(key, square);
+    fresh = []; unpublished = false;
+  }
+  // The byte budget runs after a paint. A fast pan can leave a new set
+  // of downloaded samples behind on every frame without painting any.
+  function retireUnpainted() {
+    for (const [key, square] of squares) {
+      if (!square.canvas && !square.asked && square.turn !== turn) forget(key, square);
+    }
+  }
   async function load(square) {
     const asked = hash;
     loading++;
@@ -75,11 +86,23 @@ export function initGround() {
   return {
     get revision() { return revision; },
     get whole() { return whole; },
+    memory() {
+      // The finest two steps can share the same downloaded samples.
+      const seen = new Set();
+      let bytes = 0;
+      for (const square of squares.values()) {
+        bytes += weight(square);
+        if (!square.data) continue;
+        if (seen.has(square.data)) bytes -= square.data.byteLength;
+        else seen.add(square.data);
+      }
+      return { bytes, squares: squares.size, loading };
+    },
     // Boxes of tiles around the squares painted since the last call.
     changes() { const boxes = fresh; fresh = []; return boxes; },
     // What is felled stays: the client says what changed, on a new map too.
-    release: painter.stop,
-    reset(next) { painter.stop(); hash = next; land = null; clear(); quiet = 0; revision++; whole++; },
+    release: clear,
+    reset(next) { hash = next; land = null; clear(); quiet = 0; revision++; whole++; },
     raster(value) {
       painter.stop();
       land = value ? openLand(value) : null;
@@ -107,7 +130,7 @@ export function initGround() {
       sides = [state[0], state[1]]; turn++;
       const { step, share } = detail(state[6]);
       // Far out a sample is less than a pixel: the raster says as much.
-      if (share === 0 && step === 0) return;
+      if (share === 0 && step === 0) { clear(); return; }
       let painted = false;
       for (const { key, square, pixels } of painter.take()) {
         if (squares.get(key) !== square) continue;
@@ -142,6 +165,7 @@ export function initGround() {
           }
         }
       }
+      retireUnpainted();
       let bytes = painted ? [...squares.values()].reduce((sum, square) => sum + weight(square), 0) : 0;
       if (bytes > KEEP_BYTES) {
         for (const [key, square] of [...squares].sort((a, b) => a[1].turn - b[1].turn)) {

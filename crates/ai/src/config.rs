@@ -1,4 +1,4 @@
-//! Generic strategy tunables from `ai/aoe_ai/config.py` and the Rust planner's
+//! Generic strategy tunables and the planner's
 //! civilisation preferences.
 mod validate;
 

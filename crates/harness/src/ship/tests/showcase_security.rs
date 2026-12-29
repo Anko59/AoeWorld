@@ -90,7 +90,7 @@ fn narration_stub_stops_requests_when_the_selected_level_plan_is_impossible() {
         root.path(),
         &work,
         &board,
-        super::super::describe::Level::High,
+        super::super::showcase::check::Level::High,
     )
     .unwrap_err()
     .to_string();
@@ -114,7 +114,7 @@ fn narration_stub_stops_requests_when_the_selected_level_plan_is_impossible() {
         root.path(),
         &aggregate_work,
         &board,
-        super::super::describe::Level::Max,
+        super::super::showcase::check::Level::Max,
     )
     .unwrap_err()
     .to_string();

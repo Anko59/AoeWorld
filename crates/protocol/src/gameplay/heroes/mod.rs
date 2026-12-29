@@ -38,6 +38,8 @@ pub enum RangerIntent {
 /// intent (no intent is its own judgement).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct RangerStatus {
+    pub spies: u8,
+    pub watches: [Option<(aoe_core::PlayerId, TileCoord, u32)>; 2],
     pub crew: u8,
     pub sighted: u8,
     pub last_sighting: Option<TileCoord>,
@@ -97,7 +99,14 @@ pub(crate) fn bounded_heroes<'de, D: serde::Deserializer<'de>>(
 
 impl RangerStatus {
     pub(crate) fn valid(&self) -> bool {
-        self.crew <= MAX_RANGER_CREW
+        self.spies <= 2
+            && self.watches.iter().flatten().count() <= usize::from(self.spies)
+            && self
+                .watches
+                .iter()
+                .flatten()
+                .all(|(_, tile, _)| tile.checked().is_ok())
+            && self.crew <= MAX_RANGER_CREW
             && (self.intent.is_some() || !self.held_by_king)
             && self.last_sighting.is_none_or(|at| at.checked().is_ok())
             && match self.intent {

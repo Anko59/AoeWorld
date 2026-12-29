@@ -118,6 +118,16 @@ impl SteppedSeats {
         if programs.len() != self.seats.len() {
             return Err("expected one program per AI seat".to_owned());
         }
+        {
+            let mut world = game.world.write().await;
+            for (i, seat) in self.seats.iter().enumerate() {
+                for other in &self.seats[..i] {
+                    if programs[seat.index].related(&programs[other.index]) {
+                        world.introduce(seat.player, other.player);
+                    }
+                }
+            }
+        }
         let barred: Vec<BTreeSet<_>> = self
             .seats
             .iter()

@@ -1,5 +1,5 @@
 //! Nightly check of workflow runs. Startup failures leave no job or check run.
-use super::{AGENT_LABEL, Config, Result, Target, duplicate_index, routing, triage};
+use super::{Result, Target, duplicate_index, triage};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -39,7 +39,7 @@ fn failed(runs: &[Run]) -> bool {
         })
 }
 
-fn check(root: &Path, target: &Target, workflow: Workflow, config: &Config) -> Result<()> {
+fn check(root: &Path, target: &Target, workflow: Workflow) -> Result<()> {
     let path = format!(
         "actions/workflows/{}/runs?status=completed&per_page={STREAK}",
         workflow.id
@@ -53,16 +53,7 @@ fn check(root: &Path, target: &Target, workflow: Workflow, config: &Config) -> R
         "Workflow failing repeatedly: {} ({})",
         workflow.path, workflow.id
     );
-    let placement = routing::task_placement(config, "ci", "nightly")?;
-    if let Some(index) = duplicate_index(&target.issues, &title) {
-        // Creation may have succeeded before a placement request failed.
-        let (owner, name) = crate::planning::repository(root)?;
-        crate::planning::link::place(
-            &|query, variables| crate::planning::graphql(root, query, variables),
-            (&owner, &name),
-            target.issues[index].number,
-            &placement,
-        )?;
+    if duplicate_index(&target.issues, &title).is_some() {
         return Ok(());
     }
     let mut body = format!(
@@ -76,18 +67,12 @@ fn check(root: &Path, target: &Target, workflow: Workflow, config: &Config) -> R
             run.conclusion.unwrap_or_default()
         ));
     }
-    let (outcome, _) = target.file_in_tree(
-        root,
-        (&title, &[AGENT_LABEL.to_owned()], &body, &body),
-        &placement,
-        None,
-    )?;
+    let outcome = target.create(root, &title, &["next".into(), "area:ci".into()], &body)?;
     println!("workflow monitor: {outcome}");
     Ok(())
 }
 
 pub(super) fn report(root: &Path, target: &Target) -> Result<()> {
-    let config = Config::load(root)?;
     for page in 1.. {
         let path = format!("actions/workflows?per_page=100&page={page}");
         let listed: Page = serde_json::from_str(&triage::api(root, target, &path)?)?;
@@ -96,7 +81,7 @@ pub(super) fn report(root: &Path, target: &Target) -> Result<()> {
         }
         for workflow in listed.workflows.into_iter().filter(|w| w.state == "active") {
             let id = workflow.id;
-            if let Err(error) = check(root, target, workflow, &config) {
+            if let Err(error) = check(root, target, workflow) {
                 eprintln!("warning: could not check workflow {id}: {error}");
             }
         }

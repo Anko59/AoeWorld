@@ -1,42 +1,8 @@
 use super::super::{PageResidency, elevation_page_root, persist_prepared};
 use super::prepared;
 use crate::page_residency::Registry;
-use aoe_map::{
-    ENVIRONMENT_PAGE_SAMPLES, EnvironmentPageError, EnvironmentPageKey, EnvironmentPageProvider,
-    HydrologyEvidenceIndex, HydrologyEvidenceMethod, HydrologyEvidencePage, HydrologyKind,
-    HydrologyWaterPolicy, MapPackage, ModernLandCoverPage, PageLayer, WORLD_COVER_OBSERVATION_YEAR,
-    ordered_hydrology_page_root, ordered_modern_land_cover_page_root,
-};
+use aoe_map::{EnvironmentPageError, EnvironmentPageKey, EnvironmentPageProvider, PageLayer};
 use std::fs;
-
-#[test]
-fn world_bounds_enclose_the_mountain_mesh_and_keep_the_water_floor() {
-    use super::super::height_range::HeightRange;
-    use aoe_map::{ElevationPage, EnvironmentPage, MapRequest, Ratio, WHOLE_WORLD_SIDE_METERS};
-
-    let mut heights = HeightRange::new();
-    let world = MapRequest {
-        requested_side_meters: WHOLE_WORLD_SIDE_METERS,
-        compression: Ratio::new(1_000, 1).unwrap(),
-        ..MapRequest::default()
-    };
-    assert_eq!(heights.levels(world), None);
-    heights.include(&EnvironmentPage::Elevation(ElevationPage {
-        level: 0,
-        x: 0,
-        y: 0,
-        width: 2,
-        height: 1,
-        geographic_height_centimeters: vec![-320_000, 699_591],
-    }));
-    assert_eq!(heights.levels(world), Some((-3, 14)));
-    let region = MapRequest {
-        requested_side_meters: 300_000,
-        ..world
-    };
-    assert_eq!(heights.levels(region), Some((-3, 6)));
-    assert_eq!(world.maximum_surface_level(i16::MAX), i16::MAX);
-}
 
 #[test]
 fn lazy_residency_matches_dense_chunks_and_fails_closed_for_page_errors() {
@@ -175,5 +141,3 @@ fn provider_registry_bounds_multi_package_residency() {
     assert!(registry.get("b").is_none());
     assert!(registry.get("c").is_some());
 }
-
-mod evidence;

@@ -1,7 +1,7 @@
 //! Scene timing: planned lengths before the take, measured lengths after it,
 //! and the narration track aligned with what was actually recorded.
-use super::super::describe::Level;
 use super::Storyboard;
+use super::check::Level;
 use serde::Deserialize;
 
 /// Planned scene lengths: the natural time, stretched to cover the voice.

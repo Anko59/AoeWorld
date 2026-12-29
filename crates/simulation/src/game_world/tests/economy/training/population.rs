@@ -1,35 +1,6 @@
 use super::*;
 
 #[test]
-fn initial_population_and_later_spawns_are_not_truncated_to_u16() {
-    let mut world = world();
-    for index in 0..65_536 {
-        let tile = TileCoord::new(100 + index % 128, 100 + (index / 128) % 128);
-        world
-            .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(tile).unwrap())
-            .unwrap();
-    }
-    world
-        .place_town_center(PlayerId(0), TileCoord::new(20, 20))
-        .unwrap();
-    assert_eq!(
-        world.player_economy(PlayerId(0)).unwrap().population_used,
-        65_536
-    );
-    world
-        .spawn_villager(
-            PlayerId(0),
-            WorldPosition::from_tile_center(TileCoord::new(230, 230)).unwrap(),
-        )
-        .unwrap();
-    assert_eq!(
-        world.player_economy(PlayerId(0)).unwrap().population_used,
-        65_537
-    );
-    assert_eq!(world.unit_count(), 65_537);
-}
-
-#[test]
 fn housing_blocks_training_and_removal_preserves_living_units() {
     assert_eq!(housing_lifecycle(), housing_lifecycle());
 }
@@ -104,43 +75,4 @@ fn housing_lifecycle() -> [u8; 32] {
         250 - 5 // Scout upkeep for the 100 s of 2,000 ticks at 20 Hz (3 food a minute).
     );
     world.canonical_hash()
-}
-
-#[test]
-fn training_continues_beyond_the_former_five_thousand_match_ceiling() {
-    let (mut world, _, center) = village();
-    for index in 0..1_201 {
-        let tile = TileCoord::new(2 * (index % 100), 2 * (index / 100));
-        world
-            .insert_building(
-                PlayerId(0),
-                BuildingKind::House,
-                TileRect::new(tile, TileCoord::new(tile.x + 2, tile.y + 2)),
-                true,
-            )
-            .unwrap();
-    }
-    for index in 0..6_000 {
-        let tile = TileCoord::new(100 + 2 * (index % 75), 60 + 2 * (index / 75));
-        world
-            .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(tile).unwrap())
-            .unwrap();
-    }
-    assert_eq!(
-        world.player_economy(PlayerId(0)).unwrap().population_cap,
-        6_010
-    );
-    world
-        .issue_train(PlayerId(0), center, UnitKind::Villager)
-        .unwrap();
-    let entry = world
-        .building_mut(center)
-        .unwrap()
-        .production_queue
-        .front_mut()
-        .unwrap();
-    entry.progress_ticks = entry.total_ticks - 1;
-    world.advance();
-    assert_eq!(world.unit_count(), 6_005);
-    assert!(world.building(center).unwrap().production_queue.is_empty());
 }

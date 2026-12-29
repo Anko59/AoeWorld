@@ -1,5 +1,4 @@
-//! Local defensive spending from public enemies and recent damage and losses
-//! (`ai/aoe_ai/play/fortification/threat.py`).
+//! Local defensive spending from public enemies and recent damage and losses.
 use aoe_sdk::Event;
 
 use crate::context::Context;

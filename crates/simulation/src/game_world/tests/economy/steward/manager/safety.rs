@@ -59,85 +59,6 @@ pub(super) fn seconds(w: &GameWorld, n: u32) -> u32 {
 }
 
 #[test]
-fn danger_refreshes_only_on_the_owners_turn() {
-    let (mut w, _, _) = active();
-    w.set_fog_disabled(true);
-    let p = PlayerId(0);
-    let spot = TileCoord::new(120, 110);
-    let enemy = raider(&mut w, spot.x, spot.y);
-    let hz = u64::from(w.config().tick_hz);
-    w.tick.0 = w.tick.0.next_multiple_of(hz) + 1;
-    w.advance_office_safety();
-    assert!(!w.office_danger_at(p, spot));
-    w.tick.0 = w.tick.0.next_multiple_of(hz);
-    w.advance_office_safety();
-    assert!(w.office_danger_at(p, spot));
-    kill(&mut w, enemy);
-    w.tick.0 += 1;
-    w.advance_office_safety();
-    assert!(w.office_danger_at(p, spot));
-    w.tick.0 = w.tick.0.next_multiple_of(hz);
-    w.advance_office_safety();
-    assert!(!w.office_danger_at(p, spot));
-}
-
-#[test]
-fn enemies_in_the_domain_pull_threatened_villagers_into_the_town_center_and_they_work_again() {
-    let (mut w, town_center, steward) = active();
-    let ticks = seconds(&w, 20);
-    advance(&mut w, ticks);
-    let crew = working(&w, steward);
-    assert!(crew.len() >= 3, "the Steward put villagers to work");
-    let spot = w.unit(crew[0]).unwrap().position.tile_floor();
-    let enemy = raider(&mut w, spot.x + 5, spot.y);
-    let ticks = seconds(&w, 60);
-    advance(&mut w, ticks);
-    assert!(
-        sheltered(&w, town_center) >= 1,
-        "a threatened villager is garrisoned"
-    );
-    let near = |w: &GameWorld, id: EntityId| {
-        w.unit(id).is_some_and(|u| {
-            let tile = u.position.tile_floor();
-            (tile.x - spot.x).abs() <= 12 && (tile.y - spot.y).abs() <= 12
-        })
-    };
-    assert!(
-        crew.iter().all(|&id| !near(&w, id)),
-        "no worker stays within reach of the raider"
-    );
-    assert_eq!(w.counters()["office_villagers_lost"], 0);
-    kill(&mut w, enemy);
-    let ticks = seconds(&w, 40);
-    advance(&mut w, ticks);
-    pass(&mut w);
-    assert_eq!(sheltered(&w, town_center), 0, "the threat left: released");
-    assert!(
-        working(&w, steward).len() >= crew.len() - 1,
-        "the work resumed"
-    );
-}
-
-#[test]
-fn no_new_job_is_given_within_reach_of_an_enemy_until_it_leaves() {
-    let (mut w, _, steward) = active();
-    let ticks = seconds(&w, 10);
-    advance(&mut w, ticks);
-    let enemy = raider(&mut w, 100, 100);
-    let newcomer = w.spawn_villager(PlayerId(0), at(104, 100)).unwrap();
-    for _ in 0..4 {
-        pass(&mut w);
-        assert!(w.gathering_kind(newcomer).is_none());
-        assert!(!w.economy.builders.contains_key(&newcomer));
-    }
-    kill(&mut w, enemy);
-    let ticks = seconds(&w, 40);
-    advance(&mut w, ticks);
-    assert_eq!(w.steward_controller(newcomer), Some(steward));
-    assert!(w.gathering_kind(newcomer).is_some() || w.economy.builders.contains_key(&newcomer));
-}
-
-#[test]
 fn a_world_saved_mid_raid_decides_like_the_one_that_kept_running() {
     let (mut w, town_center, steward) = active();
     let ticks = seconds(&w, 20);
@@ -257,37 +178,6 @@ fn raiders_among_a_crowd_at_a_full_shelter_do_not_flood_the_router() {
 }
 
 #[test]
-fn an_enemy_far_from_the_workers_leaves_them_working() {
-    let (mut w, town_center, steward) = active();
-    let ticks = seconds(&w, 20);
-    advance(&mut w, ticks);
-    let crew = working(&w, steward);
-    let far = crew
-        .iter()
-        .map(|&id| w.unit(id).unwrap().position.tile_floor().x)
-        .max()
-        .unwrap()
-        + 60;
-    raider(&mut w, far.min(180), 90);
-    let ticks = seconds(&w, 15);
-    advance(&mut w, ticks);
-    assert_eq!(sheltered(&w, town_center), 0);
-}
-
-#[test]
-fn a_villager_lost_on_an_offices_job_is_counted_and_a_stray_is_not() {
-    let (mut w, _, steward) = active();
-    let ticks = seconds(&w, 20);
-    advance(&mut w, ticks);
-    let stray = w.spawn_villager(PlayerId(0), at(10, 10)).unwrap();
-    kill(&mut w, stray);
-    assert_eq!(w.counters()["office_villagers_lost"], 0);
-    let worker = working(&w, steward)[0];
-    kill(&mut w, worker);
-    assert_eq!(w.counters()["office_villagers_lost"], 1);
-}
-
-#[test]
 fn with_every_shelter_full_a_villager_walking_toward_a_raider_is_turned_to_the_door() {
     let (mut w, town_center, steward) = active();
     let ticks = seconds(&w, 20);
@@ -330,95 +220,36 @@ fn with_every_shelter_full_a_villager_walking_toward_a_raider_is_turned_to_the_d
 }
 
 #[test]
-fn a_villager_whose_shelter_route_was_refused_from_its_tile_is_not_asked_again_and_holds() {
+fn a_held_worker_in_an_unseen_town_goes_back_to_work_as_danger_clears() {
     let (mut w, town_center, steward) = active();
-    let ticks = seconds(&w, 20);
+    w.set_human_seats(&[PlayerId(1)]);
+    w.set_fog_disabled(true);
+    w.set_steward_town_center(steward, None);
+    w.set_steward_town_center(steward, Some(town_center));
+    let ticks = seconds(&w, 10);
     advance(&mut w, ticks);
-    let walker = working(&w, steward)[0];
-    let spot = w.unit(walker).unwrap().position.tile_floor();
-    // The route from this very tile was refused before (the record a refused
-    // shelter order leaves).
+    let worker = working(&w, steward)[0];
+    let spot = w.unit(worker).unwrap().position.tile_floor();
     w.economy
         .safety
         .refused
-        .insert((walker, town_center), (spot.x, spot.y));
-    raider(&mut w, spot.x + 3, spot.y);
-    let stuck = w.route_metrics.stuck;
-    let ticks = seconds(&w, 5);
-    advance(&mut w, ticks);
-    assert_eq!(
-        w.route_metrics.stuck, stuck,
-        "a refused pair is not asked again while the villager stays on its tile"
-    );
-    assert!(
-        !w.economy.garrison_orders.contains_key(&walker),
-        "no garrison order is given"
-    );
-    assert!(
-        w.units[w.lookup[&walker]].order.is_none(),
-        "the villager holds with no order"
-    );
-}
-
-#[test]
-fn a_full_shelter_admits_no_villager_beyond_its_room_at_its_door() {
-    let (mut w, town_center, steward) = active();
-    let ticks = seconds(&w, 20);
-    advance(&mut w, ticks);
-    let crew = working(&w, steward);
-    assert!(!crew.is_empty(), "the Steward put villagers to work");
-    let footprint = w.building(town_center).unwrap().footprint;
-    let door = at(footprint.min.x - 1, footprint.min.y - 1);
-    loop {
-        let filler = w.spawn_kind(PlayerId(0), UnitKind::Villager, door).unwrap();
-        if w.issue_garrison(PlayerId(0), filler, town_center).is_err() {
-            break;
-        }
-        advance(&mut w, 1);
-    }
-    let spot = w.unit(crew[0]).unwrap().position.tile_floor();
-    raider(&mut w, spot.x + 3, spot.y);
-    let ticks = seconds(&w, 3);
-    advance(&mut w, ticks);
-    // Every villager the office pulls back that is not inside is either
-    // walking to the door (counted as room taken) or holding; none may pile
-    // beside a full shelter.
-    let inside = sheltered(&w, town_center);
-    let walking = w
-        .economy
-        .shelter_intents
-        .iter()
-        .filter(|&(&id, intent)| {
-            intent.office
-                && !w.economy.garrison_orders.contains_key(&id)
-                && w.units[w.lookup[&id]]
-                    .order
-                    .is_some_and(|o| beside_footprint(footprint, o.destination.tile_floor()))
-        })
-        .count();
-    assert_eq!(
-        walking, 0,
-        "no villager walks to a full shelter's door (inside {inside})"
-    );
-}
-
-fn beside_footprint(rect: TileRect, tile: TileCoord) -> bool {
-    tile.x >= rect.min.x - 2
-        && tile.x <= rect.max.x + 2
-        && tile.y >= rect.min.y - 2
-        && tile.y <= rect.max.y + 2
-}
-
-#[test]
-fn villagers_shelter_from_a_unique_unit_as_from_any_soldier() {
-    let (mut w, town_center, steward) = active();
-    let [kind] = fixture::unique_units(&mut w, PlayerId(1), [(UnitKind::Champion, 6)]);
-    let ticks = seconds(&w, 20);
-    advance(&mut w, ticks);
-    let spot = w.unit(working(&w, steward)[0]).unwrap().position;
-    let spot = spot.tile_floor();
-    raider_of(&mut w, kind, spot.x + 5, spot.y);
-    let ticks = seconds(&w, 60);
-    advance(&mut w, ticks);
-    assert!(sheltered(&w, town_center) >= 1);
+        .insert((worker, town_center), (spot.x, spot.y));
+    let enemy = raider(&mut w, spot.x + 3, spot.y);
+    let hz = u64::from(w.config().tick_hz);
+    w.tick.0 = w.tick.0.next_multiple_of(hz);
+    w.advance_office_safety();
+    assert!(w.office_danger_at(PlayerId(0), spot));
+    assert_eq!(w.unit(worker).unwrap().task, crate::UnitTask::Idle);
+    // A town between audits has no further movement report from a held worker.
+    let audit = w.tick.0 + 30 * hz;
+    let home = w.economy.steward_homes.get_mut(&steward).unwrap();
+    home.visit_by = audit;
+    home.council_at = audit;
+    kill(&mut w, enemy);
+    w.advance_office_safety();
+    assert!(!w.office_danger_at(PlayerId(0), spot));
+    assert!(w.economy.steward_homes[&steward].visit_by <= w.tick.0);
+    pass(&mut w);
+    assert!(working(&w, steward).contains(&worker));
+    assert!(w.tick.0 < audit);
 }

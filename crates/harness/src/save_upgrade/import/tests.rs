@@ -2,7 +2,6 @@ use super::{SaveCard, check_archive, is_source};
 use aoe_core::{EntityId, PlayerId, Seed, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, TradeRecord, UnitKind, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
-use serde::de::{self, Visitor};
 use std::fs;
 
 fn encode(world: &WorldSnapshot) -> Vec<u8> {
@@ -17,24 +16,46 @@ fn place(world: &WorldSnapshot, change: impl Fn(&mut WorldSnapshot)) -> usize {
     bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap()
 }
 
-/// A world without players and buildings, and with at most one unit, as its
-/// version (86 or later) wrote it: without the fields that came later.
+/// Write a fixture without the fields its version lacked. Before 89 we
+/// also have to remove fields from individual players, buildings and units,
+/// so those fixtures have at most one unit and no villages.
 fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
-    assert!(world.players.is_empty() && world.buildings.is_empty() && world.units.len() < 2);
+    if world.version < 89 {
+        assert!(world.players.is_empty() && world.buildings.is_empty() && world.units.len() < 2);
+    }
     let mut empty = world.clone();
     if empty.version < 89 {
         empty.trades.clear();
     }
     let mut bytes = encode(&empty);
-    // The dead animals, the traders, the freed soldiers, the five lists of
-    // workers and the trips of transports follow each other.
+    // The dead animals, the traders, the freed soldiers, the six lists of
+    // workers and patrols and the trips of transports follow each other.
     let freed = place(&empty, |w| w.vassal_released.push(EntityId(1)));
-    let oldest = match empty.version {
-        ..89 => freed - 2,
-        89 | 90 => freed + 1,
-        _ => freed + 6,
-    };
-    let mut later: Vec<_> = (oldest..=freed + 6).rev().collect();
+    let mut later = Vec::new();
+    if empty.version < 98 {
+        // Four empty intelligence lists after the transport trips.
+        later.extend(freed + 8..=freed + 11);
+        if empty.version >= 91 {
+            // Patrols follow the two lists of people taken from offices.
+            later.push(freed + 3);
+        }
+    }
+    if empty.version < 92 {
+        later.push(freed + 7);
+    }
+    if empty.version < 91 {
+        later.extend(freed + 1..=freed + 6);
+    }
+    if empty.version < 89 {
+        later.extend(freed - 2..=freed);
+    }
+    // Meetings, last hostile ticks and market recovery precede resources.
+    let resources = place(&empty, |w| {
+        w.resources = Some(aoe_map::ResourceOverlay::default().snapshot([0; 32]));
+    });
+    if empty.version < 99 {
+        later.push(resources - 3);
+    }
     if !empty.units.is_empty() && empty.version < 89 {
         if empty.version < 88 {
             let move_to = |w: &mut WorldSnapshot| {
@@ -46,7 +67,8 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
             w.units[0].build_queue.push(EntityId(1));
         }));
     }
-    for at in later {
+    later.sort_unstable();
+    for at in later.into_iter().rev() {
         assert_eq!(bytes.remove(at), 0);
     }
     bytes
@@ -82,7 +104,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
     let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [86, 87, 88, 89, 90, 91] {
+    for version in [86, 87, 88, 89, 90, 91, 92, 97, 98, 99] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;
@@ -236,61 +258,7 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
     super::upgrade(&source, &dir.path().join("out")).unwrap();
 }
 
-/// Answers a struct with its name and fields, as an error.
-struct Shape;
-impl<'de> serde::Deserializer<'de> for Shape {
-    type Error = serde::de::value::Error;
-
-    fn deserialize_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
-        Err(de::Error::custom("not a struct"))
-    }
-
-    fn deserialize_struct<V: Visitor<'de>>(
-        self,
-        name: &'static str,
-        fields: &'static [&'static str],
-        _: V,
-    ) -> Result<V::Value, Self::Error> {
-        Err(de::Error::custom(format!("{name} {fields:?}")))
-    }
-
-    serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
-        option unit unit_struct newtype_struct seq tuple tuple_struct map enum identifier
-        ignored_any
-    }
-}
-
-fn shape<T: de::DeserializeOwned>() -> String {
-    <T as serde::Deserialize>::deserialize(Shape)
-        .err()
-        .unwrap()
-        .to_string()
-}
-
-/// The shape of the records in a list of the world.
-fn record<T: de::DeserializeOwned>(_: fn(&WorldSnapshot) -> &Vec<T>) -> String {
-    shape::<T>()
-}
-
-#[test]
-fn every_listed_field_exists_in_the_saved_types() {
-    let saved = [
-        shape::<WorldSnapshot>(),
-        record(|world| &world.players),
-        record(|world| &world.buildings),
-        record(|world| &world.units),
-    ];
-    for (_, owner, field, _) in super::older::NEW_FIELDS {
-        let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
-        assert!(
-            saved
-                .iter()
-                .any(|shape| shape.starts_with(&owner) && shape.contains(&field)),
-            "{owner}{field}] is not saved"
-        );
-    }
-}
+mod fields;
 
 /// The shapes that changed since snapshot 82, before and after.
 mod shapes {
@@ -303,6 +271,7 @@ mod shapes {
         pub rules: (u8, Vec<Option<u8>>),
         pub economy: (u64, u32),
         pub building: (u8, Option<u8>),
+        pub general: (u32, bool, Option<u8>),
         pub conquests: u8,
         pub offers: u16,
     }
@@ -313,6 +282,7 @@ mod shapes {
         pub rules: CivilisationRules,
         pub economy: PlayerEconomy,
         pub building: BuildingRecord,
+        pub general: Management,
         pub conquests: u8,
         pub camps: BTreeMap<u8, u8>,
         pub army_orders: (u32, BTreeMap<u32, u8>),
@@ -336,6 +306,15 @@ mod shapes {
         pub rally: Option<u8>,
         pub upkeep_from: Option<u64>,
     }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub enum Management {
+        Steward,
+        General {
+            training: bool,
+            crossing: Option<u8>,
+            goal: Option<u8>,
+        },
+    }
 }
 
 #[test]
@@ -349,6 +328,7 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
         rules: (9, vec![Some(4); 73]),
         economy: (3, 200),
         building: (5, Some(7)),
+        general: (1, true, Some(7)),
         conquests: 6,
         offers: 300,
     })
@@ -379,6 +359,11 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
             rally: Some(7),
             upkeep_from: None,
         },
+        general: shapes::Management::General {
+            training: true,
+            crossing: None,
+            goal: Some(7),
+        },
         conquests: 6,
         camps: Default::default(),
         army_orders: Default::default(),
@@ -386,8 +371,8 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
     };
     assert_eq!(new, expected);
     // One byte for each new row, one more to encode the unit at 127,
-    // one for camps, two for orders, and three for the two wood bills.
-    let growth = UnitKind::ALL.len() - 73 + 7;
+    // one for camps, two for orders, three for the wood bills and one for the crossing.
+    let growth = UnitKind::ALL.len() - 73 + 8;
     let current = postcard::to_allocvec(&new).unwrap();
     assert_eq!(changes.added(), growth);
     assert_eq!(current.len(), old.len() + growth);
@@ -413,4 +398,57 @@ fn an_open_army_order_keeps_its_imported_units() {
     assert_eq!(new, [line(4), imported(0), imported(54)]);
     // The kind at 127 now needs a second byte.
     assert_eq!(changes.added(), 1);
+}
+
+#[test]
+fn a_king_stays_a_king_from_snapshot_97_onward() {
+    let (game, _) = GameWorld::default_with_village(Seed(7));
+    let (king, Some(capital)) = game.king(PlayerId(0)).unwrap() else {
+        panic!("no seated King")
+    };
+    let mut world = game.snapshot([0; 32]).unwrap();
+    for version in [97, 98] {
+        world.version = version;
+        let converted = super::convert(&encode_as_then(&world)).unwrap();
+        world.version = WORLD_SNAPSHOT_VERSION;
+        assert_eq!(converted.world, world);
+        let mut loaded = GameWorld::new(game.config()).unwrap();
+        loaded
+            .restore_snapshot(&converted.world, [0; 32], &|| false)
+            .unwrap();
+        assert_eq!(loaded.king(PlayerId(0)), Some((king, Some(capital))));
+    }
+}
+
+#[test]
+fn only_spies_research_from_before_targets_were_saved_is_stopped() {
+    use aoe_simulation::{ProductionEntry, ProductionKind, Tech};
+    let (game, _) = GameWorld::default_with_village(Seed(7));
+    let mut world = game.snapshot([0; 32]).unwrap();
+    let entry = |id, kind| ProductionEntry {
+        id,
+        kind,
+        progress_ticks: 2,
+        total_ticks: 10,
+        paid: Default::default(),
+    };
+    let mut spy = entry(1, ProductionKind::Technology(Tech::Spies));
+    spy.paid.gold = 137;
+    let gold = world.players[0].stockpile.gold;
+    let train = entry(2, ProductionKind::Unit(UnitKind::Villager));
+    world.buildings[0].production_queue = vec![spy, train];
+    world.version = 98;
+    let current = super::convert(&encode_as_then(&world)).unwrap();
+    assert_eq!(current.world.buildings[0].production_queue, [spy, train]);
+    assert_eq!(current.world.players[0].stockpile.gold, gold);
+    world.version = 97;
+    let older = super::convert(&encode_as_then(&world)).unwrap();
+    assert_eq!(older.world.buildings[0].production_queue, [train]);
+    assert_eq!(older.world.players[0].stockpile.gold, gold + 137);
+
+    world.buildings[0].production_queue.clear();
+    world.players[0].researched = Tech::Loom.bit() | Tech::Spies.bit();
+    let finished = super::convert(&encode_as_then(&world)).unwrap();
+    assert_eq!(finished.world.players[0].researched, Tech::Loom.bit());
+    assert_eq!(finished.world.players[0].stockpile.gold, gold);
 }

@@ -1,6 +1,6 @@
-//! A ranged attacker can reach many firing tiles yet find them all
-//! occupied. Remember just which tile centres the capped search tested.
-//! Unlike a sealed answer this proves nothing about their availability.
+//! A capped search remembers which tiles it tested in range. A later
+//! search with the same ground and geometry checks those tiles against
+//! current firing or contact positions before repeating the walk.
 use super::{AttackSearch, FiringArea, Goal, Sealed};
 use crate::{GameUnit, GameWorld, GameWorldError, UnitKind};
 use aoe_core::{TileCoord, WorldPosition};

@@ -1,32 +1,46 @@
 name: Save the Rust build cache
-description: >-
-  Save the cargo registry and target/ (without the workspace crates' own artifacts,
-  which every checkout invalidates) of a job leg, only on a push to dev (so
-  pull requests never evict it) and only when the restore step did not find
-  this exact key. Run it as the last step of a green job.
+description: Save each profile with its own Cargo records after a successful dev build.
 inputs:
   leg:
-    description: The same leg name the restore step used.
+    description: Job leg
     required: true
 runs:
   using: composite
   steps:
     - id: trim
-      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && env.RUST_CACHE_EXACT != 'true' }}
+      if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && env.RUST_CACHE_EXACT != 'true'
+      env:
+        LEG: ${{ inputs.leg }}
+        PROFILE: ${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/Cargo.toml', 'crates/**/Cargo.lock', 'rust-toolchain.toml', 'docker/*.Dockerfile') }}
       shell: bash
       run: |
-        du -sh target .git/aoe-cargo/registry .git/aoe-cargo/git 2>/dev/null || true
+        # Two complete generations cannot fit alongside Docker and game data.
+        # Always seed missing legs. Spread dependency refreshes over dev runs
+        # so the old and new copies of all large profiles don't coexist.
+        case "$LEG" in
+          warm|unitharness|unitsimulation|browser) ;;
+          *)
+            previous=$(cat target/dev-profile 2>/dev/null || true)
+            [[ "$previous" != "$LEG-$PROFILE" ]] || exit 0
+            if [[ "$previous" == "$LEG-"* ]]; then
+              case "$LEG" in
+                perf) slot=0 ;;
+                unitsdk|unitrest) slot=1 ;;
+                *) slot=2 ;;
+              esac
+              (( GITHUB_RUN_NUMBER % 3 == slot )) || exit 0
+            fi ;;
+        esac
+        echo "$LEG-$PROFILE" > target/dev-profile
         rm -rf target/*/incremental target/tmp .git/aoe-cargo/registry/src
-        # A checkout gives every source file a new mtime, so cargo rebuilds the workspace crates
-        # whatever the cache holds: save the dependencies only (their fingerprints do not use mtimes).
-        find target -depth \( -name 'aoe_*' -o -name 'libaoe_*' -o -name 'aoe-*' \) -exec rm -rf {} +
-        find target -path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete
-        du -sh target .git/aoe-cargo/registry .git/aoe-cargo/git 2>/dev/null || true
-    - if: ${{ steps.trim.outcome == 'success' }}
+        rm -f target/debug/aoe-harness
+        git ls-files -sz | LC_ALL=C sort -z > target/dev-index
+        echo "publish=true" >> "$GITHUB_OUTPUT"
+    - if: steps.trim.outcome == 'success' && steps.trim.outputs.publish == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: |
           .git/aoe-cargo/registry
           .git/aoe-cargo/git
           target
-        key: rust-shared-${{ inputs.leg }}-${{ hashFiles('Cargo.toml') }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'docker/rust-tools.Dockerfile') }}
+        key: rust-shared-${{ inputs.leg }}-v2-${{ github.sha }}

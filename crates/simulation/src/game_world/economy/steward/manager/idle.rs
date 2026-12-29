@@ -97,6 +97,10 @@ impl GameWorld {
     /// A stopped worker may need a new job even without a tile change.
     pub(crate) fn report_waiting_worker(&mut self, unit: &crate::GameUnit) {
         self.note_stray_idle(unit);
+        self.recall_waiting_worker(unit);
+    }
+
+    pub(in crate::game_world::economy) fn recall_waiting_worker(&mut self, unit: &crate::GameUnit) {
         if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
             || unit.hp == 0
             || unit.moving

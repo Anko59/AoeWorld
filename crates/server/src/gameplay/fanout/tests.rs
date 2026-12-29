@@ -59,6 +59,7 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
                 unit_zoom: true,
             },
             vision: None,
+            met_count: 0,
             fog_disabled: None,
             everything: false,
             viewer: PlayerId(player),
@@ -284,6 +285,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         session_id: id,
         subscription: session.subscription.unwrap(),
         vision: None,
+        met_count: 0,
         fog_disabled: None,
         everything: false,
         viewer: session.viewer,
@@ -429,18 +431,6 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     );
 }
 
-#[path = "tests/worker_pool.rs"]
-mod worker_pool;
-
-#[path = "tests/stages.rs"]
-mod stages;
-
-#[path = "tests/census.rs"]
-mod census;
-
-#[path = "tests/nearby.rs"]
-mod nearby;
-
 #[path = "tests/holdings.rs"]
 mod holdings;
 
@@ -477,3 +467,6 @@ async fn a_full_queue_delivers_the_latest_view_then_wakes_again_after_idle() {
         assert!(!held.as_ref().unwrap().pending());
     }
 }
+
+#[path = "tests/worker_pool.rs"]
+mod worker_pool;

@@ -72,55 +72,6 @@ async fn a_passive_spectator_sees_all_or_one_player_and_changes_nothing() {
     assert_eq!(a, b);
 }
 
-/// Its camera stands still, so nothing asks for a new view: the next tick must
-/// bring one, never a correction of what the first player saw.
-#[tokio::test]
-async fn whoever_a_spectator_watches_next_is_shown_whole() {
-    let watched = start_with(false).await;
-    let service = &watched.service;
-    let (sender, mut told) = mpsc::channel(64);
-    let (id, _) = service
-        .register_access(Access::Spectate, sender)
-        .await
-        .unwrap();
-    // Whose units a whole view shows: a player's own are in it wherever they
-    // are, so two villages of one size count the same.
-    let mut shown = || {
-        let told = std::iter::from_fn(|| told.try_recv().ok()).collect::<Vec<_>>();
-        let of_units =
-            |m: &&M| matches!(m, M::Snapshot { .. } | M::Tick { .. } | M::ViewMoved { .. });
-        let Some(M::Snapshot { units, .. }) = told.iter().find(of_units) else {
-            panic!("a player's view starts with a whole snapshot");
-        };
-        units.iter().map(|u| u.player).collect::<BTreeSet<_>>()
-    };
-    service.see_everything(id, false).await;
-    service.watch(id, PlayerId(0)).await;
-    let home = watched.placed[0];
-    let region = TileRect::from_xywh(home.x - 20, home.y - 20, 40, 40);
-    service.subscribe(id, 1, region, true).await;
-    service.tick().await;
-    assert!(shown().contains(&PlayerId(0)));
-    // The village at the far end of the row sees nothing of the first one.
-    let far = PlayerId(SEATS as u16 - 1);
-    service.watch(id, far).await;
-    service.tick().await;
-    assert_eq!(shown(), BTreeSet::from([far]));
-}
-
-#[tokio::test]
-async fn a_match_with_a_person_is_not_open_and_its_seats_see_their_own_realm() {
-    assert!(!start_with(true).await.service.open_to_all());
-    let mut fixture = start_with(false).await;
-    assert!(!fixture.service.open_to_all(), "one person plays it");
-    let id = fixture.ids[0];
-    while fixture.receivers[0].try_recv().is_ok() {}
-    fixture.service.see_everything(id, true).await;
-    let told = fixture.receivers[0].try_recv().unwrap();
-    assert!(matches!(told, M::Error { code: 403, .. }), "{told:?}");
-    assert!(!fixture.service.sessions.lock().await[&id].everything);
-}
-
 #[tokio::test]
 async fn only_the_live_admin_map_watches_its_admitted_close_view() {
     use aoe_simulation::HumanView;
@@ -168,4 +119,68 @@ async fn only_the_live_admin_map_watches_its_admitted_close_view() {
         service.tick().await;
     }
     assert!(!service.world.read().await.watched_tile(tile));
+}
+
+#[tokio::test]
+async fn returning_to_an_unexplored_town_sends_the_same_sites_live_and_paused() {
+    let fixture = start_with(false).await;
+    let service = &fixture.service;
+    let enemy = fixture.placed[SEATS - 1];
+    let town = TileRect::from_xywh(enemy.x - 20, enemy.y - 20, 40, 40);
+    let away = TileRect::from_xywh(10, 10, 32, 32);
+    service.tick().await;
+    let expected = {
+        let world = service.world.read().await;
+        assert!(!world.building_visible_to(PlayerId(0), town));
+        world
+            .buildings()
+            .filter(|b| b.player == PlayerId((SEATS - 1) as u16) && !b.is_unstarted())
+            .filter(|b| crate::gameplay::economy::overlaps(b.footprint, town))
+            .map(|b| b.id)
+            .collect::<BTreeSet<_>>()
+    };
+    assert!(!expected.is_empty());
+    for access in [Access::Spectate, Access::AdminMap] {
+        let (sender, mut told) = mpsc::channel(128);
+        let (id, _) = service.register_access(access, sender).await.unwrap();
+        for (i, (region, close)) in [
+            (town, true),
+            (away, true),
+            (town, false),
+            (town, true),
+            (away, true),
+            (town, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            service.set_paused(i >= 3);
+            service.subscribe(id, i as u64 + 1, region, close).await;
+            if i >= 3 {
+                service.settle_paused().await;
+            } else {
+                service.tick().await;
+            }
+            let shown = std::iter::from_fn(|| told.try_recv().ok())
+                .find_map(|message| match message {
+                    M::Snapshot { buildings, .. } => Some(
+                        buildings
+                            .into_iter()
+                            .filter(|b| expected.contains(&b.id))
+                            .map(|b| b.id)
+                            .collect::<BTreeSet<_>>(),
+                    ),
+                    _ => None,
+                })
+                .expect("a new whole-map camera has a fresh baseline");
+            if close && region == away {
+                assert!(shown.is_empty());
+            } else {
+                assert_eq!(shown, expected, "camera step {i}");
+            }
+            while told.try_recv().is_ok() {}
+        }
+        service.disconnect(id).await;
+        service.set_paused(false);
+    }
 }

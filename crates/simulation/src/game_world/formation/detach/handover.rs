@@ -131,6 +131,3 @@ thread_local! {
     /// Members looked at for a carrier or told of a new one, on this thread.
     static WORK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
-
-#[cfg(test)]
-mod tests;

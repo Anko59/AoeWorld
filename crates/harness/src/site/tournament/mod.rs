@@ -5,6 +5,7 @@
 pub(crate) mod finals;
 mod groups;
 pub(crate) mod live;
+mod observations;
 pub(crate) mod publish;
 pub(crate) mod read;
 pub(crate) mod summary;
@@ -19,15 +20,17 @@ use std::{
 };
 
 /// The files of the page beside `ai.html`, under `ai/`.
-pub(crate) const FILES: [(&str, &str); 11] = [
+pub(crate) const FILES: [(&str, &str); 13] = [
     ("ai/style.css", include_str!("page/style.css")),
     ("ai/app.js", include_str!("page/app.js")),
+    ("ai/history.js", include_str!("page/history.js")),
     ("ai/dom.js", include_str!("page/dom.js")),
     ("ai/charts.js", include_str!("page/charts.js")),
     ("ai/shields.js", include_str!("page/shields.js")),
     ("ai/final.js", include_str!("page/final.js")),
     ("ai/ranking.js", include_str!("page/ranking.js")),
     ("ai/groups.js", include_str!("page/groups.js")),
+    ("ai/trends.js", include_str!("page/trends.js")),
     ("ai/games.js", include_str!("page/games.js")),
     ("ai/profile.js", include_str!("page/profile.js")),
     ("ai/workshop.js", include_str!("page/workshop.js")),

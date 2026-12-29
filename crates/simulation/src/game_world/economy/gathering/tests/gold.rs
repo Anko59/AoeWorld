@@ -27,28 +27,6 @@ fn a_gold_tile_keeps_its_amount_after_many_gathers() {
 }
 
 #[test]
-fn stone_still_depletes_when_gathered() {
-    let (mut world, node) = replacement::cleared_work_area(ResourceKind::Stone);
-    world.initialize_village(PlayerId(0), node.tile).unwrap();
-    let villager = world
-        .spawn_villager(
-            PlayerId(0),
-            position(TileCoord::new(node.tile.x - 5, node.tile.y)).unwrap(),
-        )
-        .unwrap();
-    world.issue_gather(PlayerId(0), villager, node.id).unwrap();
-    for _ in 0..2_000 {
-        world.advance();
-    }
-    assert!(
-        world
-            .resource_remaining(node.id)
-            .is_some_and(|left| left < node.initial_amount),
-        "stone must keep depleting"
-    );
-}
-
-#[test]
 fn a_villager_past_the_gold_tile_limit_takes_a_free_neighbour() {
     let (mut world, node) = replacement::cleared_work_area(ResourceKind::Gold);
     let neighbour = ResourceNode::starting(

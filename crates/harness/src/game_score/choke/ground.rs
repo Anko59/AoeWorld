@@ -1,10 +1,9 @@
 //! The ground of a real world, as the survey and the staging read it: a tile is walkable when
 //! the route planner says so (`RouteTerrain::route_walkable`, which counts the map's own
-//! passability, the trees and other resource nodes on it, and bridges). The glyphs are the survey's
-//! classes of a tile, for the pictures of a neck.
+//! passability, the trees and other resource nodes on it, and bridges).
 use super::{Ground, Tile};
 use aoe_core::TileCoord;
-use aoe_map::{MapChunkGenerator, ResourceOverlay, RouteTerrain, WaterKind};
+use aoe_map::{MapChunkGenerator, ResourceOverlay, RouteTerrain};
 use aoe_simulation::{GameWorld, Terrain};
 
 pub(in crate::game_score) struct MapGround<'a> {
@@ -37,24 +36,5 @@ impl Ground for MapGround<'_> {
         self.generator
             .route_walkable(self.overlay, TileCoord::new(x, y), &|| false)
             .unwrap_or(false)
-    }
-
-    /// `.` ground, `,` wet ground a unit can walk, `~` a river, `=` a lake, the sea or shallows
-    /// that block, `T` land that blocks (trees, cliffs, steep slopes).
-    fn glyph(&self, tile: Tile) -> char {
-        let walkable = self.walkable(tile);
-        let water = self
-            .generator
-            .tile_and_node_with_cancel(TileCoord::new(tile.0, tile.1), &|| false)
-            .ok()
-            .flatten()
-            .map_or(WaterKind::None, |(sample, _)| sample.water);
-        match (walkable, water) {
-            (true, WaterKind::None) => '.',
-            (true, _) => ',',
-            (false, WaterKind::River) => '~',
-            (false, WaterKind::None) => 'T',
-            (false, _) => '=',
-        }
     }
 }

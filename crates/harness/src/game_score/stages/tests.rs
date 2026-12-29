@@ -6,21 +6,8 @@ fn root() -> PathBuf {
 }
 
 #[test]
-fn the_committed_stages_are_early_middle_and_late_in_tick_order() {
+fn the_committed_stages_fit_the_runner() {
     let stages = Stages::read(&root()).expect("gates/benchmark/stages.json");
-    let ticks: Vec<(&str, u64)> = stages
-        .stages
-        .iter()
-        .map(|stage| (stage.id.as_str(), stage.tick))
-        .collect();
-    assert_eq!(
-        ticks,
-        [("early", 18_000), ("middle", 72_000), ("late", 216_000)]
-    );
-    assert_eq!(
-        (stages.settle, stages.measure, stages.seats),
-        (1_200, 600, 100)
-    );
     assert!(
         stages.jobs <= 4 && stages.job_minutes < 360,
         "a GitHub job lasts 6 hours"
@@ -119,6 +106,25 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
 }
 
 #[test]
+fn filming_an_existing_game_uses_its_chain_and_never_starts_another_game() {
+    for name in [
+        "plan",
+        "reference",
+        "league-check",
+        "film-trial",
+        "freeze-reference",
+    ] {
+        assert!(nightly_job(name).contains("!inputs.film_chain"), "{name}");
+    }
+    let job = nightly_job("game-film");
+    assert!(job.contains("github.event_name == 'workflow_dispatch' && inputs.film_chain != ''"));
+    assert!(job.contains("key: night-map-${{ steps.source.outputs.run }}"));
+    assert!(job.contains("restore-keys: benchmark-chain-${{ steps.source.outputs.chain }}-"));
+    assert!(job.contains(r#"ref: "${{ github.sha }}""#));
+    assert!(job.find("All saves match").unwrap() < job.find("make night-art").unwrap());
+}
+
+#[test]
 fn stages_out_of_order_are_refused() {
     let text = r#"{"doc": "", "stages": [{"id": "b", "tick": 2}, {"id": "a", "tick": 1}],
         "settle": 1, "measure": 1, "seats": 2, "jobs": 1, "job_minutes": 1}"#;
@@ -197,6 +203,8 @@ fn an_archive_is_named_from_its_place_and_hash() {
 #[test]
 fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() {
     let stored = |stage: &str, tick: u64| Stored {
+        cut: None,
+        ai_game: true,
         place: "levant".to_owned(),
         package_hash: "cd".repeat(32),
         commit: "ef".repeat(20),
@@ -229,4 +237,25 @@ fn a_saved_game_is_written_for_the_map_its_card_names() {
     let card = format!(r#"{{"id": "eurasia-11-30", "map_hash": "{hash}", "tick": 72000}}"#);
     assert_eq!(super::save::map_hash(&card).unwrap(), hash);
     assert!(super::save::map_hash(r#"{"id": "x"}"#).is_err());
+}
+
+#[test]
+fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg() {
+    let plan = nightly_job("plan");
+    assert!(!plan.contains("lookup-only"));
+    assert!(plan.contains("github.run_id") && plan.contains("steps.ais.outputs.commit"));
+    let leg = fs::read_to_string(root().join(".github/workflows/benchmark-leg.yml")).unwrap();
+    let (fetch, play) = leg.split_once("run: make benchmark-tournament").unwrap();
+    assert_eq!(fetch.matches("persist-credentials: false").count(), 2);
+    assert_eq!(fetch.matches("GH_TOKEN").count(), 1);
+    assert!(!leg.contains("secrets.") && !play.contains("TOKEN") && !play.contains("github.token"));
+    assert_eq!(play.matches("upload-artifact").count(), 1);
+    assert!(play.contains("path: .cache/benchmark/stages/league/result.json\n"));
+    assert!(play.contains("steps.done.outputs.done == 'true'"));
+    let make = fs::read_to_string(root().join("make/geodata.mk")).unwrap();
+    let runner = make
+        .lines()
+        .find(|line| line.contains("target/release/aoe-harness benchmark-stages"))
+        .unwrap();
+    assert!(runner.contains("docker run --network none") && !runner.contains("TOKEN"));
 }

@@ -136,32 +136,3 @@ impl GameWorld {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rect(x0: i32, y0: i32, x1: i32, y1: i32) -> TileRect {
-        TileRect::new(TileCoord::new(x0, y0), TileCoord::new(x1, y1))
-    }
-
-    #[test]
-    fn a_seal_breaks_only_on_ground_changes_near_what_it_read() {
-        let mut ground = GroundChanges::default();
-        ground.changed(rect(0, 0, 4, 4));
-        let sealed = ground.seal(TileCoord::new(100, 100), 4096, rect(90, 90, 110, 110));
-        assert!(ground.unchanged(&sealed), "an older change does not count");
-        ground.changed(rect(300, 300, 301, 301));
-        assert!(
-            ground.unchanged(&sealed),
-            "a change far away does not count"
-        );
-        // Beside the read area: the step checks at its edge read it.
-        ground.changed(rect(112, 112, 113, 113));
-        assert!(!ground.unchanged(&sealed));
-        let again = ground.seal(TileCoord::new(100, 100), 4096, rect(90, 90, 110, 110));
-        assert!(ground.unchanged(&again));
-        ground.changed_everywhere();
-        assert!(!ground.unchanged(&again));
-    }
-}

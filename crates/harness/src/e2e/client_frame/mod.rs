@@ -26,7 +26,7 @@ pub(crate) struct Options {
     #[arg(long)]
     asset_pack: Option<PathBuf>,
     /// Also write each counter's mean per frame here, with the package and whether the runs
-    /// agreed: the browser rows of the performance comment (`perf_comment::browser`).
+    /// agreed: the browser rows of the dev run summary (`perf_comment::browser`).
     #[arg(long)]
     summary: Option<PathBuf>,
     /// The browser that renders: `chromium` (the pull request rows) or `firefox` (every night).
@@ -171,7 +171,7 @@ fn only_package(directory: &std::path::Path) -> Result<String> {
     }
 }
 
-/// Each counter's mean per frame and the script's length, for the performance comment and the
+/// Each counter's mean per frame and the script's length, for the dev run summary and the
 /// nightly run page (`GITHUB_STEP_SUMMARY`, when the job has one).
 fn write_summary(
     path: &std::path::Path,
@@ -253,8 +253,7 @@ pub(crate) fn run(mut options: Options) -> Result<()> {
         command
             .env("AOE_ARENA", "1")
             .env("AOE_SIM_HZ", "20")
-            .env("AOE_MATCH_TOKEN", saved::LOCAL_ADMIN_TOKEN)
-            .env("AOE_AI_RUNTIME", "rust");
+            .env("AOE_MATCH_TOKEN", saved::LOCAL_ADMIN_TOKEN);
     }
     let stdout = if options.save_id.is_some() {
         Stdio::from(fs::File::create(options.out.with_extension("server.log"))?)

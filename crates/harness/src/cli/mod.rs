@@ -1,9 +1,6 @@
 mod dispatch;
 
-use crate::{
-    agents, ai_games, assets, e2e, game_map, game_score, jobs, ledger, native, perf_scale, review,
-    ship,
-};
+use crate::{agents, ai_games, assets, e2e, game_map, game_score, jobs, native, perf_scale, ship};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
 
@@ -111,25 +108,6 @@ enum Command {
         base: Option<String>,
         paths: Vec<String>,
     },
-    CiSelect,
-    /// Build `reports/ci/index.html` and `data.json`: the CI numbers over time, from the CI performance comments and the Actions API.
-    CiReport,
-    /// Create the issue types and fields the planning tree uses when missing; PLANNING_APPLY=1 creates (docs/planning.md).
-    PlanningSetup,
-    /// Start issue TAKE_ISSUE: assign it to the caller, set it In progress, print its branch (docs/planning.md#take).
-    Take,
-    /// Open a worktree on `exp/N-idea` for an IDEA of Experiment EXPERIMENT_ISSUE and set it In progress (docs/planning.md#experiments).
-    Experiment,
-    /// Report Experiment EXPERIMENT_ISSUE from REPORT with DECISION: tag, comment, and file the Task that lands an adopted result (docs/planning.md#experiments).
-    Report,
-    /// Write the plan of Story PLAN_STORY into its issue body from the template (docs/plans/README.md).
-    Plan,
-    /// Review the plan in the body of Story PLAN_STORY with three lenses and post the verdict on it (docs/plans/README.md).
-    PlanReview,
-    /// Restate the success measure on planned Stories whose Tasks are all done (docs/plans/README.md).
-    PlanCheck,
-    /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
-    Revert,
     /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).
     BumpSweep,
     /// The public site: `build` its pages from the `site-data` history, `backfill` that history (docs/site.md).
@@ -137,13 +115,6 @@ enum Command {
         #[command(subcommand)]
         command: crate::site::Command,
     },
-    /// What CI will run for this branch against a base, and why, job by job.
-    CiExplain {
-        #[arg(long, default_value = "origin/dev")]
-        base: String,
-    },
-    CiCheck,
-    CiDispatchStatus,
     Fmt,
     FmtCheck,
     Lint,
@@ -161,8 +132,6 @@ enum Command {
         #[arg(default_value_t = 60)]
         minutes: u64,
     },
-    /// Report delivery stages over the last TIMELINE_DAYS (default seven).
-    Timeline,
     /// Run a Make job, refusing immediately if another long job holds its lock.
     Job {
         gate: String,
@@ -174,10 +143,6 @@ enum Command {
     TestE2e,
     /// Repeat chosen specs on chosen projects and tally passes against failures per test.
     E2eRepeat,
-    /// Regenerate duration-balanced E2E shard weights from Playwright JSON reports.
-    E2eDurations(e2e::shard::DurationsArgs),
-    /// Join the shards' evidence into `reports/e2e/pass.json`.
-    E2eEvidence,
     /// Deterministic frame work counters on a current map package.
     ClientFrameBench(e2e::client_frame::Options),
     TestCreatorSource,
@@ -205,11 +170,7 @@ enum Command {
     PerfStress,
     /// Headless 100-player, 100,000-unit tick and server fan-out measurement.
     PerfScale(perf_scale::Options),
-    /// Hundreds of armies crossing on open ground: the movement span split for group movement.
-    PerfGroups(perf_scale::groups::Options),
-    /// Callgrind instructions and last-level misses per movement stage, from `make perf-groups-instructions`.
-    PerfStageCounters(perf_scale::stages::Options),
-    /// The real server at scale: one human, Python AIs, a browser frame rate.
+    /// The real server at scale: one human, Rust AIs, a browser frame rate.
     ScaleMatch(perf_scale::scale_match::Options),
     /// Replay recorded owner-save commands without AIs, measuring instructions and thread CPU time.
     SaveReplay(perf_scale::save_replay::Options),
@@ -218,44 +179,37 @@ enum Command {
     #[cfg(any(test, feature = "save-upgrade"))]
     /// Convert a save from snapshot 77 to 78 offline.
     SaveUpgrade(crate::save_upgrade::Options),
-    /// The roadmap from the GitHub issue tree: goals, their open stories and status counts (docs/planning.md#roadmap).
-    Roadmap,
-    /// Seeded gameplay quality metrics and revision-keyed history.
-    QualityMetrics(crate::quality_metrics::Options),
-    /// Closed-loop in-process late-game match with Rust bots: ticks/s, hashes per worker count, Callgrind stages.
-    MatchBench(perf_scale::match_bench::Options),
     /// A real game on a real map played by the Rust AI in process, measured and checked for determinism.
     GameScore(game_score::Options),
     /// What simplified play of land nobody looks at costs: moments of real games, watched and unwatched (docs/scale/fidelity.md).
     Fidelity(game_score::fidelity::Options),
+    /// Judge army commanders on paired cuts of a public nightly game.
+    CaptainsBench(game_score::fidelity::captains::Options),
     /// Small headless games played by the Rust AI, one JSON line per game with its result record.
     AiGames(Box<ai_games::Options>),
     /// Play one seat over standard input and output: today's AI as a seat program (docs/ai-league.md).
     AiSeat {
+        /// A maintained tournament entry of this build.
+        #[arg(long, conflicts_with = "config")]
+        entry: Option<String>,
         /// A config file of today's AI.
         config: Option<std::path::PathBuf>,
     },
-    /// Track economy, contact and research in long natural Rust AI matches.
-    BalanceMatch(game_score::balance::Options),
-    /// The game score of a pull request against its merge base, from the results cache or a build of the merge base (`make game-score-pr`).
-    GameScorePr(game_score::pr::Options),
-    /// The `game-score` job of CI: this commit against its merge base on the map of the Actions cache, written into the performance comment (`make game-score-ci`).
+    /// The `game-score` job of CI: this commit against its merge base on the map of the Actions cache, written into the dev run summary (`make game-score-ci`).
     GameScoreCi(game_score::pr::ci::Options),
-    /// The `game-score` job of CI after its stage jobs: joins their sections into the performance comment and fails on a stage's fault (`make game-score-join`).
+    /// The `game-score` job of CI after its stage jobs: fails on a missing or faulty stage (`make game-score-join`).
     GameScoreJoin(game_score::pr::ci::join::Options),
+    /// Write the dev run summary, including game stages, client results and job durations.
+    PerfSummary(game_score::pr::ci::join::Options),
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
     #[command(name = "perf-soak-10")]
     PerfSoak10,
     #[command(name = "perf-soak-30")]
     PerfSoak30,
-    /// Keep one game server up while clients come and go, and record its memory (`make perf-soak-game`).
-    PerfSoakGame(crate::perf_soak::game::Options),
     PerfBaselinePropose,
     /// Fail when the optimized gzip WASM is over its baseline cap (the perf-bundle rule).
     PerfWasmSizeCheck,
-    /// Post or rewrite the pull request's one informational CI performance comment.
-    PerfComment,
     PerfHardwareCheck {
         #[arg(long, default_value = "reports/perf/hardware-environment.json")]
         environment: PathBuf,
@@ -276,10 +230,6 @@ enum Command {
     Agents(agents::Commands),
     #[command(flatten)]
     Ship(ship::Commands),
-    #[command(flatten)]
-    Review(review::Commands),
-    #[command(flatten)]
-    Ledger(ledger::Commands),
     ReleaseBuild,
     ReleasePublish,
     ReleaseSourceCheck,
@@ -293,12 +243,6 @@ enum Command {
     ReleaseRehearse {
         candidate: Option<PathBuf>,
         previous: Option<PathBuf>,
-    },
-    RepoPolicyCheck,
-    /// Build or test the Python bindings of the AI SDK (`make sdk-python`, `make sdk-python-test`).
-    SdkPython {
-        #[command(subcommand)]
-        action: crate::sdk_python::Action,
     },
     SourceCountryProbe(e2e::CountryProbeArgs),
     SourceQualify {

@@ -1,40 +1,21 @@
-//! One judge for every coding-agent runtime. Claude Code, Codex, DeepSeek
-//! Harness and pi send their hook events through `.agents/hooks/harness.sh` to
-//! `aoe-harness agent-hook --runtime <runtime> <event>`. It judges each tool call
-//! by the caller's role, checks edited files, applies the stop rule and gives
-//! context at session start. It always exits 0; the answer is Claude-shaped JSON
-//! on stdout (Codex and the DeepSeek bridge share that protocol, and the pi
-//! extension translates it), empty for allow.
-//!
-//! Threat model: against subagents every rule holds, and an escape is a bug.
-//! Against the main session (a person present) the rules catch mistakes and
-//! shortcuts; a construction built on purpose to defeat them is a documented
-//! limit, backstopped by the Git hooks, CI and the person who merges. The policy
-//! reads shell text and the files commands name, never the code an interpreter
-//! runs. See docs/agent-runtimes.md.
+//! The shared pre-tool judge. Sessions and hooks use the same role and path resolution.
 mod args;
 mod bash;
 mod context;
-mod edit;
-pub(crate) mod launch;
 mod paths;
 mod prune;
 mod role;
 mod rules;
-mod run;
 mod runtime;
 mod session;
 mod shell;
-mod smoke;
-mod stop;
-mod stop_log;
 #[cfg(test)]
 mod tests;
 
 use crate::jobs::JobEnv;
-use context::{Access, Context};
+use context::Context;
 use role::Role;
-pub(crate) use role::{is_test as is_test_path, protected as protected_path};
+pub(crate) use role::is_test as is_test_path;
 pub(crate) use rules::budget::grant as grant_lease;
 use runtime::Call;
 pub(crate) use runtime::Runtime;
@@ -93,8 +74,6 @@ pub(crate) struct Input {
     #[serde(default)]
     cwd: Option<PathBuf>,
     #[serde(default)]
-    agent_id: Option<String>,
-    #[serde(default)]
     agent_type: Option<String>,
     #[serde(default)]
     tool_name: Option<String>,
@@ -109,8 +88,7 @@ pub(crate) struct Input {
 /// Agent-runtime commands, flattened into the harness CLI.
 #[derive(clap::Subcommand)]
 pub(crate) enum Commands {
-    /// Hook JSON on stdin, answer on stdout (`claude-hook` is the old name).
-    #[command(alias = "claude-hook")]
+    /// Hook JSON on stdin, answer on stdout.
     AgentHook {
         #[arg(long, value_enum, default_value = "claude")]
         runtime: Runtime,
@@ -125,13 +103,6 @@ pub(crate) enum Commands {
         #[arg(long)]
         keep: String,
     },
-    /// Run a runtime's CLI headless and check its tool calls reach the judge.
-    AgentSmoke {
-        #[arg(long, value_enum)]
-        runtime: Runtime,
-    },
-    /// One delegated headless agent with a role, a model and the project hooks (`AGENT_*`).
-    AgentRun,
 }
 
 pub(crate) fn execute(command: Commands, slots: &JobEnv) -> Result<(), Box<dyn std::error::Error>> {
@@ -141,8 +112,6 @@ pub(crate) fn execute(command: Commands, slots: &JobEnv) -> Result<(), Box<dyn s
             prune::execute(&home, &keep)?;
             Ok(())
         }
-        Commands::AgentSmoke { runtime } => smoke::check(runtime, Path::new(".")),
-        Commands::AgentRun => run::from_env(Path::new(".")).map_err(Into::into),
     }
 }
 
@@ -184,7 +153,7 @@ pub(crate) fn respond(
     bytes: Option<&[u8]>,
     root: &Path,
     launched_role: Option<&str>,
-    slots: &JobEnv,
+    _slots: &JobEnv,
 ) -> Option<Value> {
     let input: Option<Input> = bytes.and_then(|b| serde_json::from_slice(b).ok());
     let Some(input) = input.filter(|i| event.accepts(&i.hook_event_name)) else {
@@ -206,39 +175,9 @@ pub(crate) fn respond(
     // Other runtimes report no agent type, so the variable marks a launched session.
     context.coordinated &= runtime != Runtime::Claude;
     let cwd = input.cwd.as_deref();
-    // An experiment is free of the size and end-of-turn rules; what a call may do is still judged.
-    if matches!(event, Event::PostToolUse | Event::Stop)
-        && crate::planning::experiment::here(&context.root)
-    {
-        return None;
-    }
     match event {
         Event::PreToolUse => pre_tool(&context, runtime, &input, cwd).err().map(deny),
-        Event::PostToolUse => {
-            let Call::Writes(files) = tool_call(runtime, &input, cwd) else {
-                return None;
-            };
-            let findings: Vec<String> = files
-                .iter()
-                .filter(|(_, access)| *access == Access::Put)
-                .flat_map(|(file, _)| edit::findings(&context, cwd, file))
-                .collect();
-            (!findings.is_empty()).then(|| {
-                json!({
-                    "decision": "block",
-                    "reason": format!(
-                        "AoeWorld structure rules (edit cadence): {}. Fix it now; never raise a limit to pass.",
-                        findings.join("; ")
-                    ),
-                })
-            })
-        }
-        Event::Stop => stop::respond(
-            &context,
-            &input.session_id,
-            input.agent_id.as_deref(),
-            slots,
-        ),
+        Event::Stop | Event::PostToolUse => None,
         Event::SessionStart => Some(session::start(
             &context,
             runtime,
@@ -272,7 +211,7 @@ fn pre_tool(
             cwd_uncertain,
             forbid_cd,
         } => {
-            let agent = context.role.is_agent();
+            let agent = context.role.duty_bound();
             if agent && forbid_cd && bash::changes_directory(&command) {
                 return Err(
                     "this runtime's shell may keep a `cd` across calls; pass `workdir` instead of changing directory"

@@ -55,19 +55,8 @@ fn flat_elevation(spacing_mm: u64) -> (PreparedEnvironment, Vec<ElevationPage>) 
     (environment, elevation.into())
 }
 
-pub(super) fn collision_terrain() -> MapChunkGenerator {
-    let (environment, pages) = flat_elevation(128_000);
-    MapChunkGenerator::new([3; 32], 1, 128)
-        .with_prepared_elevation(Ratio::new(1, 1).unwrap(), &environment, pages)
-        .unwrap()
-}
-
 pub(super) fn flat_terrain_with_width(width: i32) -> MapChunkGenerator {
     with_coverage(width, [0; 4], 0, 28)
-}
-
-pub(super) fn enclosed_local_terrain() -> MapChunkGenerator {
-    with_coverage(2, [0, 100, 100, 0], 50, 27)
 }
 
 fn with_coverage(width: i32, ocean: [u8; 4], overview: u8, biome_class: u8) -> MapChunkGenerator {

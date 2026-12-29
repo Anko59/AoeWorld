@@ -55,29 +55,33 @@ pub(crate) fn scoreboard(site: &Site) -> String {
             cells
         })
         .collect();
-    table(
+    let mut html = String::new();
+    for stage in STAGES {
+        if let Some(row) = site
+            .stage_rows
+            .iter()
+            .rev()
+            .find(|r| text(r, "stage") == stage && !text(r, "drops").is_empty())
+        {
+            let _ = write!(
+                html,
+                "<p>Latest drop beyond the usual spread on <code>{}</code> · {}</p>",
+                escape(text(row, "sha")),
+                escape(text(row, "drops"))
+            );
+        }
+    }
+    html.push_str(&table(
         &[
             "Metric", "Early", "Change", "Middle", "Change", "Late", "Change",
         ],
         &[false, true, true, true, true, true, true],
         &rows,
-    )
+    ));
+    html
 }
 
-const STAGE_NOTES: [(&str, &str); 3] = [
-    (
-        "the nightly game at tick 18,000",
-        "The only stage where instructions are counted on every push. Counts before 3 December 11:48 UTC covered one thread only and are left out. The daily count on all three stages is under \"Cost by part\".",
-    ),
-    (
-        "the nightly game at tick 72,000",
-        "Instructions are not counted on this stage on a push, because that takes over half an hour: they are counted once a day, under \"Cost by part\". The cost rows below are runner time, which moves by tens of percent on the same game.",
-    ),
-    (
-        "the nightly game at tick 216,000",
-        "Instructions are not counted on this stage on a push, because that takes over half an hour: they are counted once a day, under \"Cost by part\". The cost rows below are runner time, which moves by tens of percent on the same game.",
-    ),
-];
+const STAGES_AT: [&str; 3] = ["30 min", "2 hours", "6 hours"];
 
 /// The games as the charts share them.
 pub(crate) fn runs(rows: &[&Row]) -> Vec<Run> {
@@ -88,7 +92,7 @@ pub(crate) fn runs(rows: &[&Row]) -> Vec<Run> {
             sha: text(r, "sha").to_owned(),
             units: number(r, "size.units"),
             way: game::way(r),
-            note: String::new(),
+            note: text(r, "drops").to_owned(),
         })
         .collect()
 }
@@ -97,7 +101,7 @@ pub(crate) fn runs(rows: &[&Row]) -> Vec<Run> {
 /// those that never moved and those without history on this stage.
 pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
     let stage = STAGES[index];
-    let (tick, note) = STAGE_NOTES[index];
+    let tick = STAGES_AT[index];
     let rows: Vec<&Row> = site
         .stage_rows
         .iter()
@@ -156,10 +160,9 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
         }
     }
     let mut html = format!(
-        r#"<p class="lede">{}, measured after every push to <code>dev</code>.</p>{}<details class="fold"><summary>What "same scale" does, and what is counted here</summary><p class="note">{SCALE_NOTE}</p><p class="note">{}</p></details><section><h2>The important ones</h2><div class="graphs large">{}</div></section><section><h2>Everything else, by theme</h2><input type="search" placeholder="Find a metric" aria-label="Find a metric"><div>"#,
-        escape(&format!("{}{}", tick[..1].to_uppercase(), &tick[1..])),
+        r#"{}{}<details class="fold"><summary>How the charts compare games</summary><p class="note">{SCALE_NOTE}</p></details><section><div class="graphs large">{}</div></section><section><h2>More by theme</h2><input type="search" placeholder="Find a metric" aria-label="Find a metric"><div>"#,
+        super::snapshot::stage(rows.last().copied(), tick),
         settings(true),
-        escape(note),
         large.concat(),
     );
     for (name, (count, charts)) in THEMES.iter().zip(themes) {
@@ -181,7 +184,7 @@ pub(crate) fn stage(site: &Site, index: usize, sheet: &mut Sheet) -> String {
             ),
         ),
         (
-            "Like for like: the change inside each visit to a place, multiplied",
+            "Change across visits",
             inside.len(),
             table(
                 &["Metric", "In the code", "Change"],
