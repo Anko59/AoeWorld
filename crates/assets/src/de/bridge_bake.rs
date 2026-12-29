@@ -323,7 +323,7 @@ impl Baker {
                         (x >= x0 && x < x1 && y >= y0 && y < y1)
                             .then(|| colour(&self.middle, [x, y]))?
                     })
-                    .last()
+                    .next_back()
             };
             let mut out = post(-1.0);
             if let Some(p) = deck.source(q)

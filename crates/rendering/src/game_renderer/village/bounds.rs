@@ -215,10 +215,10 @@ pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) 
         } else {
             super::decks::DECK_CLEARANCE
         };
-        // Keep the depth tied to the walkable tile. A centre line shifted
-        // towards the camera must not hide an actor at its far corner.
+        // A deck shifted onto its centre line is never deeper than one at the
+        // tile centre, so it cannot hide an actor at the tile's far corner.
         let position = if bridge_deck(unit) {
-            unit.position.map(|p| p.floor() + 0.5)
+            unit.position.map(|p| p.min(p.floor() + 0.5))
         } else {
             unit.position
         };
