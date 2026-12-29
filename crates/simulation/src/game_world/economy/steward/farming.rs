@@ -198,10 +198,8 @@ impl GameWorld {
     ) -> bool {
         // A shortage rebalance already tried this before looking for forage.
         !s.farm_first
-            && self.player_economy(s.player).is_some_and(|p| {
-                p.stockpile.wood >= self.building_cost(s.player, BuildingKind::Farm).wood
-            })
             && s.buildings.iter().any(|b| b.kind == BuildingKind::Mill)
+            && self.steward_can_fund(s.player, BuildingKind::Farm, budget)
             && self.steward_food(worker, s, budget, work)
     }
 
@@ -298,9 +296,10 @@ impl GameWorld {
         // civilisation, age, resources or prerequisites rule out the
         // building, checking another hundred plots cannot help.
         // Nor can a worker who first has to deliver its load.
-        let orders = |kind| {
-            self.check_buildable(s.player, kind, 1).is_ok()
-                && !self.steward_protects_builder_load(worker, kind)
+        let mut orders = |kind| {
+            !self.steward_protects_builder_load(worker, kind)
+                && self.check_buildable(s.player, kind, 1).is_ok()
+                && self.steward_can_fund(s.player, kind, budget)
         };
         let can_farm = orders(BuildingKind::Farm);
         let can_mill = !pending_mill && orders(BuildingKind::Mill);

@@ -117,7 +117,7 @@ impl GameWorld {
             }
         }
         if let Some(p) = self.player_economy(s.player) {
-            let a = p.stockpile;
+            let a = p.manager_stock();
             for kind in [
                 BuildingKind::House,
                 BuildingKind::Mill,
@@ -125,7 +125,7 @@ impl GameWorld {
                 BuildingKind::MiningCamp,
                 BuildingKind::Farm,
             ] {
-                let c = kind.rules().cost;
+                let c = self.building_cost(s.player, kind);
                 let paid =
                     a.food >= c.food && a.wood >= c.wood && a.gold >= c.gold && a.stone >= c.stone;
                 h = mix(h, u64::from(paid));

@@ -363,7 +363,13 @@ impl Seat {
             if !o.approved
                 && matches!(
                     &command.action,
-                    A::Train { .. } | A::MarketTrade { .. } | A::Build { .. } | A::Research { .. }
+                    A::Governor {
+                        command: GovernorCommand::FoundTown { .. },
+                        ..
+                    } | A::Train { .. }
+                        | A::MarketTrade { .. }
+                        | A::Build { .. }
+                        | A::Research { .. }
                 )
             {
                 command.action = A::CouncilPurchase(Box::new(command.action));

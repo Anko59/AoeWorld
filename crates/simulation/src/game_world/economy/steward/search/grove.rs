@@ -17,7 +17,7 @@ impl GameWorld {
         let kind = ResourceKind::Wood;
         let shortage = self.player_economy(s.player).is_some_and(|p| {
             matches!(p.age, crate::Age::Dark | crate::Age::Feudal)
-                && p.stockpile.wood < crate::BuildingKind::Market.rules().cost.wood
+                && p.manager_stock().wood < crate::BuildingKind::Market.rules().cost.wood
         }) && self.recent_deliveries(s.player)[kind as usize] == 0;
         let field = self.building_cost(s.player, crate::BuildingKind::Farm).wood;
         // Old kingdoms exhaust the woods within their original borders.
@@ -28,7 +28,7 @@ impl GameWorld {
             || (!waiting.is_empty()
                 && self
                     .player_economy(s.player)
-                    .is_some_and(|p| p.stockpile.wood < field));
+                    .is_some_and(|p| p.manager_stock().wood < field));
         if (waiting.is_empty() || s.home.walking.is_some()) && !shortage
             || !self.realm_knows_map(s.player)
             || self.vision.human_seats.contains(&s.player)
@@ -47,7 +47,7 @@ impl GameWorld {
                             ResourceKind::Wood => false,
                             ResourceKind::Food => self
                                 .player_economy(s.player)
-                                .is_none_or(|p| p.stockpile.wood >= field),
+                                .is_none_or(|p| p.manager_stock().wood >= field),
                             _ => true,
                         }
                     })

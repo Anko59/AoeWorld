@@ -93,7 +93,7 @@ impl GameWorld {
         work: &mut StewardWork,
     ) -> bool {
         let kind = BuildingKind::FishTrap;
-        if !s.complete || !self.steward_has_wood(s.player, kind, budget) {
+        if !s.complete || !self.steward_can_fund(s.player, kind, budget) {
             return false;
         }
         let Some((dock, water)) = self.steward_trap_dock(boat, s) else {

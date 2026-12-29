@@ -358,6 +358,9 @@ impl GameplayService {
 mod tests;
 
 fn command_name(action: &PendingAction) -> String {
+    if let PendingAction::CouncilPurchase(inner) = action {
+        return command_name(inner);
+    }
     match serde_json::to_value(action) {
         Ok(serde_json::Value::Object(o)) => o.keys().next().cloned().unwrap_or_default(),
         Ok(serde_json::Value::String(s)) => s,

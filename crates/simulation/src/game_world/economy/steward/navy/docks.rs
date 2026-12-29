@@ -74,7 +74,7 @@ impl GameWorld {
         let Some(worker) = self.steward_dock_builder(s, None) else {
             return;
         };
-        if !self.steward_has_wood(s.player, BuildingKind::Dock, budget) {
+        if !self.steward_can_fund(s.player, BuildingKind::Dock, budget) {
             return;
         }
         // A known fish-to-TownCenter ray supplies a bounded shore anchor; ordinary

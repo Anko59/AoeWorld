@@ -8,6 +8,9 @@ impl super::HeadlessMatch {
     pub fn command_kind(action: &serde_json::Value) -> &'static str {
         let name = match action {
             serde_json::Value::Object(map) => match map.iter().next() {
+                Some((name, inner)) if name == "CouncilPurchase" => {
+                    return Self::command_kind(inner);
+                }
                 Some((name, inner)) if name == "Each" => {
                     return inner
                         .as_array()

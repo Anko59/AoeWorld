@@ -47,7 +47,7 @@ impl GameWorld {
         let Some(state) = self.player_economy(player) else {
             return Stockpile::default();
         };
-        let mut free = state.stockpile;
+        let mut free = state.manager_stock();
         let offices = &self.economy.offices;
         let first = OfficeId::new(EntityId(0), OfficeRank::General);
         for &(owner, id) in offices.bills.range((player, first)..) {
@@ -63,7 +63,7 @@ impl GameWorld {
                 continue;
             };
             let (kind, count) = match intent.goal {
-                Goal::Governor(GovernorGoal::FoundTown) => (BuildingKind::TownCenter, 1),
+                Goal::Governor(GovernorGoal::FoundTown { .. }) => (BuildingKind::TownCenter, 1),
                 Goal::Governor(GovernorGoal::TrainSteward) => {
                     if let Some(training) = self.player_unit_training(player, UnitKind::Steward) {
                         keep(&mut free, training.cost.into(), 1);

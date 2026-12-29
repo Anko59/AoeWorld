@@ -172,6 +172,7 @@ impl GameWorld {
         let player = record.player;
         let territory = record.territory;
         let order = order.filter(|&order| self.works_order_in_area(player, territory, order));
+        let personal = record.personal_works(order);
         let border = record.fortification_order(self.tick.0).and_then(|intent| {
             let WorksGoal::Fortify { toward } = works_goal(intent)? else {
                 return None;
@@ -196,7 +197,9 @@ impl GameWorld {
         if domain.status.settings.speed == 0 || matches!(goal, WorksGoal::Fortify { .. }) {
             return;
         }
-        if self.execute_works_order(player, holder, intent.at, goal) {
+        if self.with_spending_authority(!personal, |w| {
+            w.execute_works_order(player, holder, intent.at, goal)
+        }) {
             self.economy.offices.finish_works_order(office, intent);
         }
     }

@@ -47,7 +47,7 @@ pub enum GovernorGoal {
     /// The resource mix (food, wood, gold, stone) of the province's Stewards.
     Focus([u8; 4]),
     /// Found a Town Center near the intent's place.
-    FoundTown,
+    FoundTown { managed: bool },
     /// Train a Steward at the Town Center at the intent's place.
     TrainSteward,
 }
@@ -403,7 +403,7 @@ impl GameWorld {
                     Some(_) => plan.stop(GovernorWork::Steward, GovernorStop::QueueFull),
                 }
             }
-            Some((GovernorGoal::FoundTown, at)) => {
+            Some((GovernorGoal::FoundTown { .. }, at)) => {
                 let near = |tile: TileCoord| distance(tile, at) <= NEAR_TILES * NEAR_TILES;
                 if self
                     .player_buildings_of(player, BuildingKind::TownCenter)

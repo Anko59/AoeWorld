@@ -72,6 +72,16 @@ impl PlayerEconomy {
         std::array::from_fn(|i| stock[i].saturating_sub(floor[i]))
     }
 
+    pub(crate) fn manager_stock(&self) -> Stockpile {
+        let [food, wood, gold, stone] = self.manager_funds();
+        Stockpile {
+            food,
+            wood,
+            gold,
+            stone,
+        }
+    }
+
     pub fn reserve_wait(&self, tick: u64) -> [bool; 4] {
         if tick >= self.reserve.until {
             return [false; 4];
@@ -150,7 +160,15 @@ impl GameWorld {
     /// Synchronous office turn or recorded council order, independent of
     /// diagnostic issuer tracking. Direct orders use the ordinary treasury.
     pub fn with_manager_funds<T>(&mut self, act: impl FnOnce(&mut Self) -> T) -> T {
-        let previous = std::mem::replace(&mut self.economy.managed, true);
+        self.with_spending_authority(true, act)
+    }
+
+    pub(crate) fn with_spending_authority<T>(
+        &mut self,
+        managed: bool,
+        act: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = std::mem::replace(&mut self.economy.managed, managed);
         let result = act(self);
         self.economy.managed = previous;
         result
