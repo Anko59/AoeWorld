@@ -88,7 +88,7 @@ export function machineView(match, { at }) {
   return h('div', { class: measured ? 'view machine measured' : 'view machine' },
     h('div', { class: 'figures' },
       figure(now.tps.toFixed(1), 'ticks a second', pace), figure(ms(now.ph[match.phaseNames.indexOf('total')]), 'for one tick', '100 ms is the limit'),
-      figure(short(now.units), 'units', load), figure(`${(now.ai / 60000).toFixed(1)}`, 'processors for the computer players', `${match.realms.filter(realm => !realm.you).length} of them`), now.memory ? figure(gigabytes(now.memory.process / GB), 'memory of the server', `${gigabytes(now.memory.free / GB)} are free on the machine`) : figure(page ? `${whole(page.f[0])} ms` : '–', 'for one picture of your page', page ? `the slowest took ${whole(page.f[2])} ms` : 'no page has reported')),
+      figure(short(now.units), 'units', load), figure(`${(now.ai / 60000).toFixed(1)}`, 'processors for the computer players', `${match.realms.filter(realm => !realm.person).length} of them`), now.memory ? figure(gigabytes(now.memory.process / GB), 'memory of the server', `${gigabytes(now.memory.free / GB)} are free on the machine`) : figure(page ? `${whole(page.f[0])} ms` : '–', 'for one picture of your page', page ? `the slowest took ${whole(page.f[2])} ms` : 'no page has reported')),
     panel('The pace of the game', 'ticks a second, 10 at full speed', chart(rows.map(row => (row.tps ? row : { ...row, tps: null })), { max: 12, target: 10, lines: [{ value: row => row.tps, colour: '#2f6596' }] })),
     panel('Units in the world', 'the load on the machine', chart(rows, { lines: [{ value: row => row.units, colour: '#6b4a2a' }] })),
     processors

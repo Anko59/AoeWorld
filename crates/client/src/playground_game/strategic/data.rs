@@ -192,14 +192,20 @@ pub(in super::super) fn refresh_ground(client: &mut Client) {
     if !super::active(client) && !client.landscape_cover.visible() {
         return;
     }
-    let owner = village::owner(client);
+    let owner = village::mine(client);
+    let watching = client.watching.spectator;
     let village = &mut client.village;
     if std::mem::take(&mut village.areas_due) {
         village.land = village.areas.refresh(
             &village.holdings,
             i32::from(village.holdings_cell.max(1)),
             owner,
-            village.zones.managed(),
+            // A watcher has no walking zones of its own.
+            if watching {
+                Default::default()
+            } else {
+                village.zones.managed()
+            },
         );
         village.land_sent = None;
     }
@@ -227,7 +233,9 @@ pub(in super::super) fn refresh_ground(client: &mut Client) {
 }
 
 pub(in super::super) fn update(client: &Client) {
-    let owner = village::owner(client);
+    let owner = village::mine(client);
+    // Whose sight a watcher borrows: those units are never lost from view.
+    let sight = client.watching.spectator.then(|| village::owner(client));
     let mut generals = Vec::new();
     let mut membership = BTreeMap::<EntityId, ArmyKinds>::new();
     let mut contacts = Vec::new();
@@ -259,11 +267,12 @@ pub(in super::super) fn update(client: &Client) {
         if !own && client.fog.state(p.map(|n| n.floor() as i32)) != 2 {
             continue;
         }
-        if !own {
+        if !own && Some(u.player) != sight {
             let sighting = if u.hp > 0 { p } else { [f64::NAN; 2] };
             // Bit 16 of the kind marks a fighting unit of a player at war with
             // the viewer: the only contacts that are reported as sighted.
-            let hostile = village::diplomacy::at_war(client, u.player)
+            let hostile = !client.watching.spectator
+                && village::diplomacy::at_war(client, u.player)
                 && u.kind != UnitKind::Villager
                 && village::orders::can_attack_move(u.kind);
             contacts.extend([

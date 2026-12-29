@@ -1,3 +1,4 @@
+import { watching } from '/interface/spectate/request.js';
 import { cue } from '../sound/mixer.js';
 import { actorColour } from '/minimap.js';
 import { playerLabel as renderPlayerLabel } from './civilisations.js';
@@ -37,9 +38,11 @@ export function scoreboard() {
     }
     line.append(heading);
     const stance = line.insertCell();
-    stance.dataset.stance = player.stance;
-    stance.textContent = surrendered ? 'Defeated' : player.id === viewer ? 'You' : stances[player.stance];
-    if (!surrendered && player.id !== viewer && toward !== player.stance) {
+    // A watcher has no stance toward anybody.
+    const watched = watching();
+    if (!watched) stance.dataset.stance = player.stance;
+    stance.textContent = surrendered ? 'Defeated' : watched ? '—' : player.id === viewer ? 'You' : stances[player.stance];
+    if (!watched && !surrendered && player.id !== viewer && toward !== player.stance) {
       const incoming = document.createElement('small');
       incoming.textContent = `Toward you: ${stances[toward]}`;
       stance.append(incoming);
