@@ -13,10 +13,13 @@ const wildlife = new Set(['Sheep', 'Deer', 'Wolf', 'Boar']);
 const work = new Set(['Gathering', 'Farming', 'Seeding', 'Hunting', 'Shepherding']);
 const JINGLE_SECONDS = 20; // later the match is loaded, not new
 let selected, previous = [], nextWorld = 0, queue, greeted;
-let fallen = new Set(), standing = new Map();
+let living = new Set(), below = 208, blows = 0, lastCry = -Infinity;
+const dropped = new Map(); // cancelled queue entries: when
 const heard = new Map(); // fighters by kind: when their blow was last chosen
 
 const civOf = player => window.aoeCivilisations?.nameOf?.(player)?.replace(/[^a-z0-9]/gi, '');
+const mapZoom = () => Number(document.getElementById('minimap').dataset.zoom ?? 1);
+const playing = () => active() && document.body.dataset.startState === 'game' && document.body.dataset.paused !== 'true';
 const native = (kind, field) => [portraitIds[kind] ?? -1, field];
 
 // The HUD preserves selection order. Losing members cannot add a new ID.
@@ -66,7 +69,8 @@ export function alertSound(alert) {
 
 // A crowd contributes at most one work sound, one impact and one death per sample.
 // The four nearest kinds of fighters take turns, so a mixed battle has several weapons.
-export function nearest(actors, width, height, zoom, known = new Set(), blows = new Map()) {
+// Only one seen `living` a sample ago dies now; other bodies came into view with the camera.
+export function nearest(actors, width, height, zoom, living = new Set(), blows = new Map()) {
   const points = {};
   if (zoom < 0.15) return [];
   for (const actor of actors) {
@@ -75,7 +79,7 @@ export function nearest(actors, width, height, zoom, known = new Set(), blows = 
     // Buildings encode empty/busy production queues as tasks 5/6.
     if (isBuilding(kind)) continue;
     const death = task === 'Dying';
-    if (death ? known.has(id) : hp <= 0) continue;
+    if (death ? !living.has(id) : hp <= 0) continue;
     const combat = task === 'Attacking';
     if (!combat && zoom < 0.5) continue;
     const pan = 2 * x / width - 1;
@@ -103,26 +107,26 @@ function rowsOf(key, { kind, task, load }) {
   return job ? [[job, WORK], [job, HIT]] : [];
 }
 
-// A building that was losing health and is gone while its neighbours stand still has fallen:
-// a moving camera takes the neighbours along, and a cancelled foundation was never hurt.
-export function fell(before, actors, width, height) {
-  const now = new Map(actors.filter(a => isBuilding(a.kind)).map(({ id, kind, x, y, hp, maxHp }) => {
-    const known = before.get(id);
-    return [id, { id, kind, x, y, hp, maxHp, hurt: !!known && (known.hurt || hp < known.hp) }];
-  }));
-  const still = [...before.values()].some(b => {
-    const a = now.get(b.id);
-    return a && Math.abs(a.x - b.x) < 4 && Math.abs(a.y - b.y) < 4;
-  });
-  const gone = still && [...before.values()].find(b => !now.has(b.id) && b.hurt && b.hp < b.maxHp / 4 &&
-    b.x > 0 && b.y > 54 && b.x < width && b.y < height);
-  return { gone, now };
+const SKIRMISH = 20; // fighters: with fewer every death matters
+// Blows carry a battle: there a death waits for three of them, or for a quiet while.
+export const mayCry = (blows, since, fighters) => fighters < SKIRMISH || blows >= 3 || since >= 5000;
+
+/** The client tells each finished building that fell, and where on the screen its middle is. */
+export function collapseSound(kind, x, y) {
+  const zoom = mapZoom(), width = innerWidth, height = innerHeight - below;
+  if (!playing() || zoom < 0.15 || x <= 0 || y <= 54 || x >= width || y >= height) return;
+  cue('World', ['collapse-' + kind, native(kind, DIE), 'collapse'], 700,
+    { pan: 2 * x / width - 1, volume: Math.min(1, zoom * 2), place: 'collapse' });
 }
 
+/** The player took this entry off a queue. */
+export const cancelled = (low, high) => { dropped.set(low + ',' + high, performance.now()); };
+
 /** The kind that left the selected building's queue because its training ended. */
-export function finished(before, next, building) {
+export function finished(before, next, building, dropped = new Map(), now = 0) {
   const [entry] = before?.entries ?? [];
   if (!entry || before.elapsed < before.total * 0.8) return;
+  if (now - (dropped.get(entry[0] + ',' + entry[1]) ?? -Infinity) < 3000) return;
   // Only a finished head moves the others up; a cancelled one behind it does not.
   if (next ? next.id !== before.id || next.entries.length !== before.entries.length - 1 ||
       String(next.entries[0]) === String(entry) : building !== before.id) return;
@@ -130,7 +134,7 @@ export function finished(before, next, building) {
 }
 
 function trained(next) {
-  const kind = selected?.owned && finished(queue, next, selected.id);
+  const kind = selected?.owned && finished(queue, next, selected.id, dropped, performance.now());
   queue = next;
   if (kind) cue('Replies', ['made-' + kind, native(kind, MADE)], 400, { civ: civOf(selected.player) });
 }
@@ -140,8 +144,9 @@ export function soundUpdate(state, bottom) {
   const before = previous;
   selected = first;
   previous = state.selected;
-  if (!active() || document.body.dataset.startState !== 'game' || document.body.dataset.paused === 'true') {
-    standing = new Map(); // what falls unheard is old news later
+  below = bottom;
+  if (!playing()) {
+    living = new Set(); // what falls unheard is old news later
     return;
   }
   if (first && addedMember(before, previous)) reply('select', first, [native(first.kind, SELECT)]);
@@ -154,18 +159,20 @@ export function soundUpdate(state, bottom) {
     greeted = true;
     cue('Alerts', ['jingle'], 60_000, { civ });
   } else if (state.seconds >= JINGLE_SECONDS) greeted = false;
-  const zoom = Number(document.getElementById('minimap').dataset.zoom ?? 1);
+  const zoom = mapZoom();
   const width = innerWidth, height = innerHeight - bottom;
-  for (const { key, kind, distance, pan, player, rows } of nearest(state.actors, width, height, zoom, fallen, heard)) {
-    const cooldown = key === 'animal' ? 8000 : key === 'battle' ? 700 : key === 'death' ? 400 : 1300;
-    cue('World', [key + '-' + kind, ...rows, key], cooldown,
-      { pan, volume: Math.min(1, zoom * 2) / (1 + distance), civ: civOf(player) });
+  const fighters = () => state.actors.filter(a => a.task === 'Attacking' && !isBuilding(a.kind)).length;
+  for (const { key, kind, distance, pan, player, rows } of nearest(state.actors, width, height, zoom, living, heard)) {
+    const cooldown = key === 'animal' ? 8000 : key === 'battle' ? 500 : key === 'death' ? 400 : 1300;
+    const death = key === 'death';
+    if (death && !mayCry(blows, now - lastCry, fighters())) continue;
+    // A blow carries further than other sounds of the world.
+    const near = key === 'battle' ? 1 + distance / 2 : 1 + distance;
+    cue('World', [key + '-' + kind, ...rows, key], cooldown, { pan, civ: civOf(player), place: death ? 'death' : undefined,
+      volume: Math.min(1, zoom * 2) / near }).then(played => {
+      if (played && key === 'battle') blows++;
+      if (played && death) [blows, lastCry] = [0, performance.now()];
+    });
   }
-  fallen = new Set(state.actors.filter(a => a.task === 'Dying').map(a => a.id));
-  const { gone, now: buildings } = fell(standing, state.actors, width, height);
-  standing = buildings;
-  if (gone && zoom >= 0.5) {
-    cue('World', ['collapse-' + gone.kind, native(gone.kind, DIE), 'collapse'], 700,
-      { pan: 2 * gone.x / width - 1, rare: true });
-  }
+  living = new Set(state.actors.filter(a => a.hp > 0).map(a => a.id));
 }

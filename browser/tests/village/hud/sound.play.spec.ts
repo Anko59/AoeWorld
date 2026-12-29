@@ -1,7 +1,27 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { actors, select } from "../fixtures/actors.js";
 import { freshHud } from "../fixtures/resources.js";
+
+/** A silent WAV file of that many seconds. */
+function wave(seconds: number) {
+  const data = seconds * 16000;
+  const file = Buffer.alloc(44 + data);
+  file.write("RIFF");
+  file.writeUInt32LE(36 + data, 4);
+  file.write("WAVEfmt ", 8);
+  file.writeUInt32LE(16, 16);
+  file.writeUInt16LE(1, 20);
+  file.writeUInt16LE(1, 22);
+  file.writeUInt32LE(8000, 24);
+  file.writeUInt32LE(16000, 28);
+  file.writeUInt16LE(2, 32);
+  file.writeUInt16LE(16, 34);
+  file.write("data", 36);
+  file.writeUInt32LE(data, 40);
+  return file;
+}
 
 test("private effects unlock on click and follow the selected actor", async ({
   page,
@@ -42,20 +62,7 @@ test("private effects unlock on click and follow the selected actor", async ({
   const requests: string[] = [];
   await page.route("**/asset-pack/sound-*.wav", (route) => {
     requests.push(route.request().url());
-    const wave = Buffer.alloc(1644);
-    wave.write("RIFF");
-    wave.writeUInt32LE(1636, 4);
-    wave.write("WAVEfmt ", 8);
-    wave.writeUInt32LE(16, 16);
-    wave.writeUInt16LE(1, 20);
-    wave.writeUInt16LE(1, 22);
-    wave.writeUInt32LE(8000, 24);
-    wave.writeUInt32LE(16000, 28);
-    wave.writeUInt16LE(2, 32);
-    wave.writeUInt16LE(16, 34);
-    wave.write("data", 36);
-    wave.writeUInt32LE(1600, 40);
-    return route.fulfill({ contentType: "audio/wav", body: wave });
+    return route.fulfill({ contentType: "audio/wav", body: wave(0.1) });
   });
   await page.addInitScript(() => {
     const start = AudioBufferSourceNode.prototype.start;
@@ -103,6 +110,87 @@ test("private effects unlock on click and follow the selected actor", async ({
   expect(requests.at(-1)).toContain(order);
 });
 
+test("a soldier and a building that fall on the server are heard once", async ({
+  page,
+  request,
+}) => {
+  await gameAssets(page, true);
+  const cry = `sound-${"e".repeat(32)}.wav`;
+  const crash = `sound-${"f".repeat(32)}.wav`;
+  const list = `sounds-${"f".repeat(32)}.json`;
+  await page.route("**/asset-pack/interface.json", (route) =>
+    route.fulfill({ json: { sounds: list } }),
+  );
+  await page.route(`**/asset-pack/${list}`, (route) =>
+    route.fulfill({
+      json: {
+        clips: [
+          [cry, 1, 0.2],
+          [crash, 1, 0.4],
+        ],
+        sets: [[0], [1]],
+        cues: { "death-Militia": 0, "collapse-Castle": 1 },
+        units: {},
+      },
+    }),
+  );
+  for (const [clip, seconds] of [
+    [cry, 0.2],
+    [crash, 0.4],
+  ] as const) {
+    await page.route(`**/asset-pack/${clip}`, (route) =>
+      route.fulfill({ contentType: "audio/wav", body: wave(seconds) }),
+    );
+  }
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const heard = document.body.dataset["heard"] ?? "";
+      const seconds = this.buffer?.duration.toFixed(1);
+      document.body.dataset["heard"] = `${heard}${seconds} `;
+      start.apply(this, args);
+    };
+  });
+  // The player looks at the actors twice a second.
+  const sample = async () => {
+    const since = await page.evaluate(() => performance.now());
+    await page.waitForFunction((at) => performance.now() > at + 600, since);
+    await freshHud(page);
+  };
+  expect(
+    (await request.post("/maps/reset?scenario=vassal-defense")).status(),
+  ).toBe(204);
+  await page.goto("/?play=1&skipIntro=1#x=97&y=95&zoom=.8");
+  await expect(page.locator("#connection")).toHaveText("connected");
+  await expect(page.locator("#sound-toggle")).toBeEnabled();
+  await expect
+    .poll(async () => (await actors(page)).map((actor) => actor.kind))
+    .toContain("Militia");
+  const answer = page.waitForResponse(`**/asset-pack/${list}`);
+  await select(page, "Militia");
+  await answer;
+  await expect
+    .poll(async () => (await actors(page)).find((a) => a.selected)?.kind)
+    .toBe("Militia");
+  await sample();
+  await expect(page.locator("body")).not.toHaveAttribute("data-heard", /./);
+  await page.keyboard.press("Delete");
+  const body = page.locator("body");
+  await expect(body).toHaveAttribute("data-heard", "0.2 ");
+  await sample();
+  expect((await actors(page)).map((actor) => actor.task)).toContain("Dying");
+  await expect(body).toHaveAttribute("data-heard", "0.2 ");
+  // The Castle goes from whole to nothing in one update.
+  await select(page, "Castle");
+  await expect
+    .poll(async () => (await actors(page)).find((a) => a.selected)?.kind)
+    .toBe("Castle");
+  await page.keyboard.press("Delete");
+  await expect(body).toHaveAttribute("data-heard", "0.2 0.4 ");
+  await sample();
+  await expect(body).toHaveAttribute("data-heard", "0.2 0.4 ");
+});
+
 test("idle buildings are silent and losses never introduce a speaker", async ({
   page,
 }) => {
@@ -144,21 +232,13 @@ test("idle buildings are silent and losses never introduce a speaker", async ({
   });
 });
 
-test("civilisation, job, collapse and buttons choose their own sound", async ({
+test("civilisation, job, battle and buttons choose their own sound", async ({
   page,
 }) => {
   await gameAssets(page, true);
   await page.goto("/?skipIntro=1&menu=1");
   const actual = await page.evaluate(async () => {
     type Key = string | [number | string, number];
-    type Building = {
-      id: number;
-      kind: string;
-      hp: number;
-      maxHp: number;
-      x: number;
-      y: number;
-    };
     const [mixer, events, buttons] = await Promise.all(
       ["mixer", "events", "buttons"].map(
         (name) => import(`/interface/sound/${name}.js`),
@@ -177,27 +257,24 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
       total: number;
       entries: number[][];
     };
-    const { nearest, orderRows, fell, finished } = events as {
+    const { nearest, orderRows, mayCry, finished } = events as {
+      mayCry(blows: number, since: number, fighters: number): boolean;
       finished(
         before: Queue,
         next: Queue | null,
         building: number,
+        dropped?: Map<string, number>,
+        now?: number,
       ): string | undefined;
       nearest(
         actors: object[],
         width: number,
         height: number,
         zoom: number,
-        known?: Set<number>,
+        living?: Set<number>,
         blows?: Map<string, number>,
       ): { key: string; kind: string; rows: Key[] }[];
       orderRows(kind: string, target: string): Key[];
-      fell(
-        before: Map<number, Building>,
-        actors: Building[],
-        width: number,
-        height: number,
-      ): { gone?: Building; now: Map<number, Building> };
     };
     const { buttonCues } = buttons as {
       buttonCues(button: HTMLButtonElement): string[];
@@ -223,13 +300,6 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
       hp: 25,
       load: ["wood", 3],
     };
-    const house = { id: 1, kind: "House", hp: 10, maxHp: 900, x: 40, y: 90 };
-    const mill = { ...house, id: 2, kind: "Mill", hp: 900 };
-    // A sample earlier the house was whole; the foundation never was.
-    const first = [{ ...house, hp: 900 }, mill];
-    const hurt = fell(new Map(), first, 100, 200).now;
-    const before = fell(hurt, [house, mill], 100, 200).now;
-    const site = fell(new Map(), [house, mill], 100, 200).now;
     const head = [1, 0, 0, 20];
     const later = [2, 0, 0, 20];
     const queue = { id: 5, elapsed: 19, total: 20, entries: [head, later] };
@@ -247,8 +317,8 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
         clip("battle"),
         clip(["other", 1]) ?? null,
       ],
-      death: nearest([dying], 100, 200, 1).map((a) => a.key),
-      heard: nearest([dying], 100, 200, 1, new Set([7])).length,
+      death: nearest([dying], 100, 200, 1, new Set([7])).map((a) => a.key),
+      scrolled: nearest([dying], 100, 200, 1).length,
       turns: [1, 2, 3].map(() =>
         nearest(fight, 100, 200, 1, new Set(), blows).map((a) => [
           a.key,
@@ -259,9 +329,12 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
       chop: orderRows("Villager", "chop")[0],
       attack: orderRows("Archer", "attack")[0]?.[1],
       walk: orderRows("Archer", "move")[0]?.[1],
-      fallen: fell(before, [mill], 100, 200).gone?.kind,
-      moved: fell(before, [{ ...mill, x: 90 }], 100, 200).gone ?? null,
-      cancelled: fell(site, [mill], 100, 200).gone ?? null,
+      cries: [
+        mayCry(3, 0, 50),
+        mayCry(2, 4000, 50),
+        mayCry(0, 5000, 50),
+        mayCry(0, 0, 8),
+      ],
       trained: [
         finished(queue, { ...queue, elapsed: 0, entries: [later] }, 5),
         finished(alone, null, 5),
@@ -270,6 +343,7 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
         finished(queue, alone, 5),
         finished({ ...alone, elapsed: 3 }, null, 5),
         finished(alone, null, 6),
+        finished(alone, null, 5, new Map([["1,0", 100]]), 900),
       ].map(Boolean),
       button: buttonCues(button),
     };
@@ -277,17 +351,15 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
   expect(actual).toEqual({
     voices: [1, 2, 0, 2, null],
     death: ["death"],
-    heard: 0,
+    scrolled: 0,
     turns: ["Knight", "Archer", "Knight"].map((kind) => [["battle", kind]]),
     wood: ["Villager-wood", 6],
     chop: ["Villager-wood", 2],
     attack: 2,
     walk: 3,
-    fallen: "House",
-    moved: null,
-    cancelled: null,
+    cries: [true, false, true, true],
     trained: [true, true],
-    untrained: [false, false, false],
+    untrained: [false, false, false, false],
     button: [
       "click-market-buy-wood",
       "click-market-buy",
@@ -295,4 +367,99 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
       "click",
     ],
   });
+});
+
+test("a death and a falling building keep no blow from its place", async ({
+  page,
+}) => {
+  await gameAssets(page, true);
+  const clip = `sound-${"a".repeat(32)}.wav`;
+  const list = `sounds-${"b".repeat(32)}.json`;
+  const names = ["blow", "shot", "hammer", "cry", "scream", "crash", "bang"];
+  await page.route(`**/asset-pack/${list}`, (route) =>
+    route.fulfill({
+      json: {
+        clips: names.map(() => [clip, 1, 4]),
+        sets: names.map((_, at) => [at]),
+        cues: Object.fromEntries(names.map((name, at) => [name, at])),
+        units: {},
+      },
+    }),
+  );
+  await page.route(`**/asset-pack/${clip}`, (route) =>
+    route.fulfill({ contentType: "audio/wav", body: wave(4) }),
+  );
+  await page.goto("/?skipIntro=1&menu=1");
+  const path = "/interface/sound/mixer.js";
+  await page.evaluate(
+    async ([path, list]) => {
+      const { installSounds } = (await import(path)) as {
+        installSounds(name: string): void;
+      };
+      installSounds(list);
+    },
+    [path, list] as const,
+  );
+  const answer = page.waitForResponse(`**/asset-pack/${list}`);
+  await page.mouse.click(2, 2);
+  await answer;
+  const played = await page.evaluate(async (path) => {
+    const { cue, answers } = (await import(path)) as {
+      answers(keys: string[]): boolean;
+      cue(
+        bus: string,
+        keys: string[],
+        cooldown: number,
+        options?: { place?: string },
+      ): Promise<true | undefined>;
+    };
+    while (!answers(["blow"])) await new Promise((next) => setTimeout(next));
+    const heard: string[] = [];
+    for (const [name, place] of [
+      ["cry", "death"],
+      ["scream", "death"],
+      ["blow", undefined],
+      ["shot", undefined],
+      ["hammer", undefined],
+      ["crash", "collapse"],
+      ["bang", "collapse"],
+    ] as const) {
+      if (await cue("World", [name], 0, place ? { place } : {}))
+        heard.push(name);
+    }
+    return heard;
+  }, path);
+  expect(played).toEqual(["cry", "blow", "shot", "crash", "bang"]);
+});
+
+test("the last realm that stands hears the victory", async ({ page }) => {
+  await gameAssets(page, true);
+  await page.goto("/?skipIntro=1&menu=1");
+  const actual = await page.evaluate(async (path) => {
+    const { tidings } = (await import(path)) as {
+      tidings(
+        news: number[],
+        lost: Set<number>,
+        realms: number[],
+        viewer: number | undefined,
+      ): string | undefined;
+    };
+    const realms = [0, 1, 2];
+    return [
+      tidings([1], new Set([1]), realms, 0),
+      tidings([2], new Set([1, 2]), realms, 0),
+      tidings([0], new Set([0, 1]), realms, 0),
+      tidings([2], new Set([0, 2]), realms, 0),
+      tidings([], new Set([1, 2]), realms, 0) ?? null,
+      tidings([2], new Set([1, 2]), realms, undefined),
+    ];
+  }, "/interface/diplomacy/scoreboard.js");
+  expect(actual).toEqual([
+    "player-out",
+    "victory",
+    "defeat",
+    "player-out",
+    null,
+    "player-out",
+  ]);
 });
