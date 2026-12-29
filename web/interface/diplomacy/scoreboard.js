@@ -12,6 +12,13 @@ export function playerLabel(tag, name, player, colour) {
   return label;
 }
 
+/** What the fall of `news` means to the viewer, who wins when nobody else is left. */
+export function tidings(news, lost, realms, viewer) {
+  if (!news.length) return;
+  if (news.includes(viewer)) return 'defeat';
+  return !lost.has(viewer) && realms.every(id => id === viewer || lost.has(id)) ? 'victory' : 'player-out';
+}
+
 export function scoreboard() {
   const panel = document.getElementById('scoreboard');
   const body = document.getElementById('scoreboard-players');
@@ -70,9 +77,14 @@ export function scoreboard() {
     }
     const known = lost;
     lost = new Set();
-    for (let i = 0; i + 7 < points.length; i += 8) if (points[i + 3]) lost.add(points[i]);
+    const realms = [];
+    for (let i = 0; i + 7 < points.length; i += 8) {
+      realms.push(points[i]);
+      if (points[i + 3]) lost.add(points[i]);
+    }
     const news = known ? [...lost].filter(id => !known.has(id)) : [];
-    if (news.length) cue('Alerts', [news.includes(viewer) ? 'defeat' : 'player-out'], 3000);
+    const cry = tidings(news, lost, realms, viewer);
+    if (cry) cue('Alerts', [cry], 3000);
   }
 
   function render() {

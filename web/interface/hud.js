@@ -1,4 +1,4 @@
-import { initOrderSounds, soundUpdate } from './sound/events.js';
+import { collapseSound, initOrderSounds, soundUpdate } from './sound/events.js';
 import { actorLabels } from '/interface/dom/actors.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { initBuildings } from '/interface/buildings.js';
@@ -128,7 +128,7 @@ export function initInterface() {
     labels.idle(state.actors.filter(a=>onMap(a) && a.owned && a.task==='Idle' && (a.kind==='Villager' || a.kind==='FishingShip')));
     labels.loads(state.actors.filter(a=>onMap(a) && a.load));
   };
-  window.aoeInterface = { details: updateDetails, numeric(values,status) {
+  window.aoeInterface = { details: updateDetails, fell: (kind, x, y) => collapseSound(actorKind(kind), x, y), numeric(values,status) {
     const tasks=['Idle','Moving','Gathering','Carrying','Returning to drop-off','Attacking','Dying','Building','Farming','Hunting','Shepherding','Fishing','Seeding','Idle','Fleeing','Attacking','Dying','Carcass','Packing','Unpacking'];
     const resources=['food','wood','gold','stone',''];
     const state={stockpile:values.slice(0,4),population:values.slice(4,6),workers:values.slice(6,10),seconds:values[10],art:values[11]===1,status,actors:[],selected:[],queue:null,trainingRows:[]};
