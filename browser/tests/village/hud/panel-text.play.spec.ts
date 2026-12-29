@@ -5,7 +5,7 @@ import { actors, select } from "../fixtures/actors.js";
 import { textFaults } from "../fixtures/text-boxes.js";
 
 async function open(page: Page, scenario: string, at: string) {
-  await gameAssets(page, true);
+  await gameAssets(page);
   const reset = await page.request.post(`/maps/reset?scenario=${scenario}`);
   expect(reset.status()).toBe(204);
   await page.goto(`/?play=1&skipIntro=1#${at}`);
