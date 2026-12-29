@@ -24,6 +24,7 @@ pub(super) fn order(
     army: &Army,
     to: WorldPosition,
     change: bool,
+    manual: Option<aoe_core::EntityId>,
 ) -> Result<(), BoxError> {
     if army.mind == Mind::Still {
         return Ok(());
@@ -32,7 +33,7 @@ pub(super) fn order(
         .ids
         .iter()
         .copied()
-        .filter(|&id| world.unit(id).is_some_and(|u| u.hp > 0))
+        .filter(|&id| Some(id) != manual && world.unit(id).is_some_and(|u| u.hp > 0))
         .collect();
     if living.is_empty() {
         return Ok(());

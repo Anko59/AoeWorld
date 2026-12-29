@@ -36,6 +36,7 @@ pub(super) fn deploy(
     roster: &[UnitKind],
 ) -> Result<Army, BoxError> {
     let player = PlayerId(side as u16);
+    w.stage_expedition(player, 1000);
     let count = if job.kind == Kind::Unequal && side == 1 {
         12
     } else {
@@ -77,7 +78,7 @@ pub(super) fn deploy(
         } else {
             CENTRE
         },
-        radius: ((count + 1) as f64).sqrt().ceil() as i32,
+        radius: (count as f64).sqrt().ceil() as i32,
     };
     controls::take_over(w, &army)?;
     Ok(army)
@@ -112,13 +113,15 @@ impl Army {
         let (mut arrived, mut foes) = (0, 0);
         for u in near {
             if u.player == self.player {
-                arrived += 1;
+                arrived += usize::from(u.id != self.leader);
             } else {
                 foes += 1;
             }
         }
-        grade.arrival = arrived as f64 / self.ids.len() as f64;
-        if arrived * 10 >= 9 * self.ids.len() {
+        // The commander holds a separate rear post. Dead soldiers stay in the denominator.
+        let men = self.ids.len() - 1;
+        grade.arrival = arrived as f64 / men as f64;
+        if arrived * 10 >= 9 * men {
             grade.t90.get_or_insert(t);
         }
         grade.goal = foes == 0
@@ -211,8 +214,11 @@ pub(super) fn fight(
     row.hz = hz;
     let mut random = Mix::new(job.seed);
     let interrupt = 3 + random.draw() % 6;
-    let choices = ground::places(&w, CENTRE, 64);
-    let diversion = choices[12 + random.draw() as usize % (choices.len() - 12)];
+    let chosen = random.draw() as usize % 8;
+    let diversion = ENDS.map(|end| {
+        let choices = ground::places(&w, end, 64);
+        choices[12 + random.draw() as usize % (choices.len() - 12)]
+    });
     let armies = group
         .iter()
         .map(|&s| deploy(&mut w, job, s, roster))
@@ -237,14 +243,31 @@ pub(super) fn fight(
             if second < begin {
                 continue;
             }
-            let diverted =
-                job.kind == Kind::Interruption && (interrupt..interrupt + 4).contains(&second);
-            let change = second == begin
-                || job.kind == Kind::Interruption
-                    && (second == interrupt || second == interrupt + 4);
-            let to = WorldPosition::from_tile_center(if diverted { diversion } else { army.goal })?;
+            let interrupted = job.kind == Kind::Interruption;
+            if interrupted && second == interrupt && army.mind != Mind::Still {
+                let id = army.ids[chosen];
+                if w.unit(id).is_some_and(|u| u.hp > 0) {
+                    w.issue_player_formation_move(
+                        army.player,
+                        &[id],
+                        aoe_core::Formation::Line,
+                        WorldPosition::from_tile_center(diversion[army.player.0 as usize])?,
+                        false,
+                        false,
+                    )?;
+                }
+            }
+            let manual = (interrupted && (interrupt..interrupt + 4).contains(&second))
+                .then_some(army.ids[chosen]);
+            let change = second == begin || interrupted && second == interrupt + 4;
             if change || army.mind == Mind::Nearest {
-                controls::order(&mut w, army, to, change)?;
+                controls::order(
+                    &mut w,
+                    army,
+                    WorldPosition::from_tile_center(army.goal)?,
+                    change,
+                    manual,
+                )?;
             }
         }
         for tick in 1..=hz {

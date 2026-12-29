@@ -28,8 +28,9 @@ staged encounters, not reconstructions of the original orders.
 * **Passage** uses a connected cut with widest path clearance at most five.
 * **Ambush** sends the second army from the flank after six seconds of marching.
 * **Transit** runs each seat alone to the opposite end on a fresh copy.
-* **Interruption** diverts both armies to a random nearby tile for four seconds
-  starting in second three through eight, then restores the original objective.
+* **Interruption** orders a random soldier back towards its own start in second
+  three through eight, then reissues the group order four seconds later. Still
+  ignores both orders.
 
 Only Passage uses the narrow set. Each field gets three seeds changing simulation
 chance and initial positions. Exchange minds without moving either army. Repeat
@@ -40,15 +41,15 @@ with the whole cut in view. Any held fight or simplified route placement fails.
 ## Reading the numbers
 
 At 60 seconds require friendly occupation without enemies within a radius of
-ceil(sqrt(initial headcount)) tiles. Transit requires 90% there. Held time is the
+ceil(sqrt(initial soldier count)) tiles. Transit requires 90% there. Held time is the
 start of the last uninterrupted success. Arrival counts the living inside against
-the original roster including the commander. t90 is the first tick with 90%
+the original soldiers excluding the officer. t90 is the first tick with 90%
 inside. Means of times exclude failures and give the number observed.
 
 Compare goal first, then enemy and own losses, survival, expenditure and time.
 Lost resources are training prices times fractions of HP missing, including
 800 food and 800 gold per fallen officer. With only two armies, destroyed is the
-other's loss. Spending is stock depleted during play, excluding deployment.
+other's loss. Spending is upkeep from 1,000 food per side, excluding deployment.
 No credit for unused funds on failure. Judge each kind, including the worst.
 
 Self play checks exact repeatability and shows side asymmetry and variation

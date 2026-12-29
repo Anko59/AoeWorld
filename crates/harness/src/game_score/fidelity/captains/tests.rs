@@ -49,21 +49,24 @@ fn controls_keep_the_same_units_but_only_today_has_a_commander() {
 
 #[test]
 fn the_idle_army_cannot_win_a_march() {
-    let job = pair(Kind::Transit, 0, 0, [Nearest, Still])[0];
-    let mut row = ResultRow {
-        job,
-        grades: [Grade::default(); 2],
-        hz: 0,
-        soldier_ticks: 0,
-        cpu_ns: 0,
-    };
-    for side in 0..2 {
-        trial::fight(plain(), &[UnitKind::Militia; 8], &[side], &mut row, false).unwrap();
+    for mind in [Today, Nearest] {
+        let job = pair(Kind::Transit, 0, 0, [mind, Still])[0];
+        let mut row = ResultRow {
+            job,
+            grades: [Grade::default(); 2],
+            hz: 0,
+            soldier_ticks: 0,
+            cpu_ns: 0,
+        };
+        for side in 0..2 {
+            trial::fight(plain(), &[UnitKind::Militia; 8], &[side], &mut row, false).unwrap();
+        }
+        assert!(row.grades[0].t90.is_some());
+        assert_eq!(row.grades[1].arrival, 0.);
+        assert!(!row.grades[1].goal);
+        assert_eq!(row.grades[1].t90, None);
+        assert!(row.grades.iter().all(|g| g.spent > 0));
     }
-    assert!(row.grades[0].t90.is_some());
-    assert_eq!(row.grades[1].arrival, 0.);
-    assert!(!row.grades[1].goal);
-    assert_eq!(row.grades[1].t90, None);
 }
 
 #[test]
