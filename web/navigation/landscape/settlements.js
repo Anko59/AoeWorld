@@ -4,7 +4,7 @@ import { buildingSprite } from '/navigation/landscape/sprites.js';
 import { drawBases, drawChips } from '/navigation/landscape/bases.js';
 import { createBases } from '/navigation/landscape/places/bases.js';
 import { createPlots, prepare, symbolsOf } from '/navigation/landscape/places/plots.js';
-import { eachChange, patchRows, sortedRows } from '/navigation/landscape/places/rows.js';
+import { eachChange, patchRows, sortedRows, storeRows } from '/navigation/landscape/places/rows.js';
 
 // Minimum on-screen width (CSS px) per building kind; true size takes over when zoomed in.
 const MIN = { 0: 84, 16: 88, 17: 56, 18: 56, 19: 56, 1: 30, 2: 34, 3: 34, 4: 40, 8: 28, 14: 30 };
@@ -15,8 +15,8 @@ export function initSettlements(portraitFor) {
   document.body.append(layer);
   const nodes = new Map();
   let placed = [], hits = [], version = 0;
-  // The rows as last sent, and the buffer for the next ones.
-  let snapshot = new Float64Array(), buffer = snapshot, spare = new Float64Array();
+  // A single owned buffer, patched in place between snapshots.
+  let snapshot = new Float64Array(), buffer = snapshot;
   let bases = createBases(), plots = createPlots();
   let live = new Set();
   // Accessible label of every drawn place.
@@ -44,10 +44,10 @@ export function initSettlements(portraitFor) {
       }
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
-      const next = sortedRows(values, spare), all = [bases, plots, ...others ? [others] : []];
-      eachChange(snapshot, next.rows, (rows, at) => { for (const one of all) one.remove(rows, at); },
+      const rows = sortedRows(values), all = [bases, plots, ...others ? [others] : []];
+      eachChange(snapshot, rows, (rows, at) => { for (const one of all) one.remove(rows, at); },
         (rows, at) => { for (const one of all) one.add(rows, at); });
-      spare = buffer; buffer = next.buffer; snapshot = next.rows;
+      ({ buffer, rows: snapshot } = storeRows(buffer, rows));
       homeCircles = null; version++;
       return true;
     },
@@ -63,8 +63,12 @@ export function initSettlements(portraitFor) {
     },
     get version() { return version; },
     rows: () => snapshot,
+    retained: () => plots.retained(),
     places,
-    show(value) { layer.hidden = !value; },
+    show(value) {
+      layer.hidden = !value;
+      if (!value) plots.release();
+    },
     // The outer marker range and map zoom draw bases by tier instead of building symbols; see bases().
     draw(context, project, ownership, width, height, scale, plane, zoom, space, tiered = false, { buildings = true, roads = true } = {}) {
       const visible = [];
@@ -76,24 +80,26 @@ export function initSettlements(portraitFor) {
         const [left] = project([x0, y1]), [right] = project([x1, y0]);
         const [, top] = project([x0, y0]), [, bottom] = project([x1, y1]);
         // Sprites can extend beyond their footprint, including just outside the view.
-        if (left > width + margin || right < -margin || top > height + margin || bottom < -margin) continue;
-        prepare(group, snapshot);
-        visible.push(group);
-        if (left <= width && right >= 0 && top <= height && bottom >= 0) {
-          if (roads) for (const [key, path] of group.walls) {
+        const near = left <= width + margin && right >= -margin && top <= height + margin && bottom >= -margin;
+        const inside = left <= width && right >= 0 && top <= height && bottom >= 0;
+        prepare(group, snapshot, buildings && !tiered && near, roads && inside);
+        const { detail } = group;
+        if (detail) visible.push(group);
+        if (inside) {
+          if (group.walls) for (const [key, path] of group.walls) {
             context.fillStyle = actorColour(key & 0xffffff);
             context.globalAlpha = key >= 0x1000000 ? .12 : .45;
             context.fill(path); context.globalAlpha = 1;
           }
           if (!buildings) continue;
-          if (group.farms) fields += group.fields;
-          if (group.farms && !tiered) {
-            context.fillStyle = '#baa05a'; context.fill(group.farms);
-            context.strokeStyle = '#6c5936'; context.stroke(group.farms);
-            context.stroke(group.furrows);
+          fields += group.fields;
+          if (detail?.farms) {
+            context.fillStyle = '#baa05a'; context.fill(detail.farms);
+            context.strokeStyle = '#6c5936'; context.stroke(detail.farms);
+            context.stroke(detail.furrows);
           }
           // At settlement scale, only holdings tint the ground.
-          if (ownership && !tiered) for (const [colour, path] of group.plots) {
+          if (ownership && detail) for (const [colour, path] of detail.plots) {
             context.fillStyle = context.strokeStyle = actorColour(colour);
             context.globalAlpha = .14; context.fill(path); context.stroke(path); context.globalAlpha = 1;
           }
@@ -164,7 +170,7 @@ export function initSettlements(portraitFor) {
     pick(x,y) { return hits.find(p => Math.abs(x-p.x)<=p.w/2 && Math.abs(y-p.y)<=p.h/2)?.world ?? null; },
     reset() {
       hits = []; placed = []; bases = createBases(); plots = createPlots(); homeCircles = null; version++;
-      snapshot = buffer = spare = new Float64Array(); layer.replaceChildren(); nodes.clear();
+      snapshot = buffer = new Float64Array(); layer.replaceChildren(); nodes.clear(); live.clear();
     },
   };
 }

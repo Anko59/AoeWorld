@@ -11,7 +11,9 @@ export function createStock(rows, side, pixels) {
   // Rows by tile: open addressing, a row's number plus one, 0 where free.
   const slots = new Int32Array(1 << bits), mask = slots.length - 1;
   // Rows under unexplored ground: the first of each fog pixel, then row to row.
-  const first = new Int32Array(pixels).fill(NONE), next = new Int32Array(size);
+  // Only an actual hidden row needs the per-pixel lists. Rebuild them
+  // on the next fogged recount instead of keeping them across a reveal.
+  let first = null, next = null;
   const tileX = at => rows[at * 2] >>> 10, tileY = at => rows[at * 2 + 1] & ~SHOWN;
   const kind = at => rows[at * 2] & 7, middle = tile => Math.floor(tile / side) * side + side / 2;
   // Where a node's row is listed, or would be.
@@ -39,11 +41,16 @@ export function createStock(rows, side, pixels) {
       return node >= 0 ? node : slots[look(middle(x), middle(y), true)] - 1;
     },
     // Rows that wait for their ground to be explored.
-    hide(at, pixel) { next[at] = first[pixel]; first[pixel] = at; },
+    get hiddenBytes() { return first ? first.byteLength + next.byteLength : 0; },
+    hide(at, pixel) {
+      first ??= new Int32Array(pixels).fill(NONE);
+      next ??= new Int32Array(size);
+      next[at] = first[pixel]; first[pixel] = at;
+    },
     // Takes the rows of a pixel off the list: its first one, or -1. `after` follows them.
     release(pixel) { const at = first[pixel]; first[pixel] = NONE; return at; },
-    hidden: pixel => first[pixel] !== NONE,
+    hidden: pixel => first !== null && first[pixel] !== NONE,
     after: at => next[at],
-    forget() { first.fill(NONE); },
+    forget() { first = next = null; },
   };
 }

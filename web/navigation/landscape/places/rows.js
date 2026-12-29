@@ -4,25 +4,32 @@
 // that changed instead of being made again.
 export const ROW = 10;
 
-// The rows in id order, one for each building, in a buffer of the caller.
-export function sortedRows(values, buffer) {
+// Leave room for new sites. Give back spare storage after a large view contracts.
+const storage = length => new Float64Array(Math.ceil(length / ROW * 1.25) * ROW);
+const resize = (buffer, length) => length > buffer.length || length * 4 < buffer.length;
+
+// Borrow already sorted input for the comparison, before overwriting the owned rows.
+export function sortedRows(values) {
   const length = values.length - values.length % ROW;
   let last = -Infinity, sorted = true;
   for (let at = 0; sorted && at < length; at += ROW) {
     sorted = values[at] > last && values[at] < Infinity;
     last = values[at];
   }
-  if (length > buffer.length) buffer = new Float64Array(Math.ceil(length / ROW * 1.25) * ROW);
-  if (sorted) {
-    for (let i = 0; i < length; i++) buffer[i] = values[i];
-    return { buffer, rows: buffer.subarray(0, length) };
-  }
+  if (sorted) return length === values.length ? values : values.slice(0, length);
   // The client sends them in order. Of anything else the last row of an id counts.
   const places = new Map();
   for (let at = 0; at < length; at += ROW) if (Number.isFinite(values[at])) places.set(values[at], at);
   const order = [...places].sort((a, b) => a[0] - b[0]);
+  const buffer = new Float64Array(order.length * ROW);
   order.forEach(([, from], n) => { for (let i = 0; i < ROW; i++) buffer[n * ROW + i] = values[from + i]; });
-  return { buffer, rows: buffer.subarray(0, order.length * ROW) };
+  return buffer;
+}
+
+export function storeRows(buffer, rows) {
+  if (resize(buffer, rows.length)) buffer = storage(rows.length);
+  buffer.set(rows);
+  return { buffer, rows: buffer.subarray(0, rows.length) };
 }
 
 // Calls `gone(rows, at)` for rows of `before` that are not in `after` as they
@@ -55,9 +62,9 @@ export function patchRows({ buffer, rows }, changed, ids, gone, come) {
   left.forEach((at, n) => buffer.copyWithin(at - n * ROW, at + ROW, left[n + 1] ?? length));
   length -= left.length * ROW;
   const total = length + added.length * ROW;
-  if (total > buffer.length) {
-    const wider = new Float64Array(Math.ceil(total / ROW * 1.25) * ROW);
-    wider.set(buffer.subarray(0, length)); buffer = wider;
+  if (resize(buffer, total)) {
+    const next = storage(total);
+    next.set(buffer.subarray(0, length)); buffer = next;
   }
   // From the back: every row moves once. New buildings mostly go last.
   const kept = buffer.subarray(0, length);
