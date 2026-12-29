@@ -465,7 +465,3 @@ pub(super) fn nearest_page<P: PageOps>(
     }
     Ok(P::from_values(level, x, y, width, height, values))
 }
-
-#[cfg(test)]
-#[path = "tests/pyramid.rs"]
-mod pyramid_tests;

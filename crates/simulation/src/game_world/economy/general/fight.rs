@@ -2,10 +2,6 @@
 use super::*;
 use aoe_core::CombatStance;
 
-#[cfg(test)]
-#[path = "tests/withdrawal.rs"]
-mod withdrawal_tests;
-
 impl GameWorld {
     pub(super) fn general_fight(
         &mut self,

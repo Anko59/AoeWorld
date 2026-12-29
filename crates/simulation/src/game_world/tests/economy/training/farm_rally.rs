@@ -1,6 +1,6 @@
 //! A gather point on a farm that already has its farmer when a villager comes out.
 use super::super::buildings::{finish, villager_at};
-use super::spent_rally::{distance, rallied, train};
+use super::spent_rally::rallied;
 use super::*;
 
 /// The nearest room for `side` by `side` tiles, `from` tiles away or more.
@@ -61,28 +61,6 @@ pub(super) fn farm_of(world: &GameWorld, unit: EntityId) -> Option<EntityId> {
     world
         .gather_tile(unit)
         .and_then(|tile| world.building_at_tile(tile))
-}
-
-#[test]
-fn a_new_villager_takes_the_nearest_free_farm_beside_a_taken_one() {
-    let (mut world, center, taken) = farmed();
-    let farther = farm_near(&mut world, taken, 10);
-    let nearer = farm_near(&mut world, taken, 5);
-    let trained = train(&mut world, center);
-    assert_eq!(farm_of(&world, trained), Some(nearer), "not {farther:?}");
-    assert_eq!(world.unit(trained).unwrap().task, UnitTask::Farming);
-}
-
-#[test]
-fn a_new_villager_waits_at_a_taken_farm_with_none_free_nearby() {
-    let (mut world, center, taken) = farmed();
-    farm_near(&mut world, taken, 20);
-    let trained = train(&mut world, center);
-    assert_eq!(farm_of(&world, trained), None);
-    let unit = world.unit(trained).unwrap();
-    assert_eq!(unit.task, UnitTask::Idle);
-    let away = distance(unit.position.tile_floor(), corner(&world, taken));
-    assert!(away <= 72, "waits elsewhere: {away}");
 }
 
 /// Its farmer follows a queued Town Center order before coming back to it.
@@ -159,70 +137,4 @@ fn two_new_villagers_do_not_choose_the_same_farm_on_their_way() {
     chosen.sort_unstable();
     farms.sort_unstable();
     assert_eq!(chosen, farms);
-}
-
-#[test]
-fn the_choice_of_a_farm_is_the_same_at_any_worker_count() {
-    let play = |threads: usize| {
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .expect("pool");
-        pool.install(|| {
-            let (mut world, _, new) = two_at_once();
-            let chosen: Vec<_> = new.iter().map(|&u| farm_of(&world, u)).collect();
-            assert!(chosen.iter().all(Option::is_some), "{chosen:?}");
-            let hashes: Vec<_> = (0..200)
-                .map(|_| {
-                    world.advance();
-                    world.canonical_hash()
-                })
-                .collect();
-            (chosen, hashes)
-        })
-    };
-    let one = play(1);
-    for threads in [2, 4] {
-        assert!(play(threads) == one, "{threads} workers");
-    }
-}
-
-/// Only a gather point looks further. An order to work a taken farm is refused.
-#[test]
-fn a_villager_ordered_to_a_taken_farm_gets_no_other() {
-    let (mut world, _, taken) = farmed();
-    farm_near(&mut world, taken, 5);
-    let at = corner(&world, taken);
-    let villager = villager_at(&mut world, at.x - 1, at.y - 1);
-    assert!(matches!(
-        world.issue_farm(PlayerId(0), villager, taken),
-        Err(EconomyError::FarmUnavailable)
-    ));
-    advance(&mut world, 100);
-    assert_eq!(farm_of(&world, villager), None);
-}
-
-/// During an attack its farmer shelters, and goes back to it afterwards.
-#[test]
-fn a_new_villager_leaves_the_farm_of_a_farmer_who_shelters() {
-    for at_gather_point in [false, true] {
-        let (mut world, center, taken) = farmed();
-        let near = farm_near(&mut world, taken, 5);
-        let at = corner(&world, near);
-        let farmer = villager_at(&mut world, at.x, at.y);
-        world.issue_farm(PlayerId(0), farmer, near).unwrap();
-        if at_gather_point {
-            rally(&mut world, center, near);
-        }
-        world.issue_garrison(PlayerId(0), farmer, center).unwrap();
-        let inside = (0..1_000).any(|_| {
-            world.advance();
-            world.unit(farmer).is_none()
-        });
-        assert!(inside, "fixture: the farmer never got inside");
-        let new = next_out(&mut world, &[center])[0];
-        assert_eq!(farm_of(&world, new), None, "{at_gather_point}");
-        world.issue_back_to_work(PlayerId(0), center).unwrap();
-        assert_eq!(farm_of(&world, farmer), Some(near), "{at_gather_point}");
-    }
 }

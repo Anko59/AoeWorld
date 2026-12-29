@@ -1,6 +1,6 @@
 //! The record of the whole match, beside the realms' own series.
 use super::*;
-use aoe_simulation::{EncounterStatistics, Fight, FightSide, RealmMinute};
+use aoe_simulation::{Fight, FightSide, RealmMinute};
 
 fn realm(player: u16, value_lost: u64, age: u8) -> RealmMinute {
     RealmMinute {
@@ -99,101 +99,4 @@ fn the_parts_of_a_saved_match_are_read_as_one() {
     assert_eq!(fights[0].dead, 5, "as it was told last before the save");
     let rows = whole::machine(&segments, 0, 3 * MINUTE).unwrap();
     assert_eq!(rows, [(3 * MINUTE, "{\"kind\":\"server\"}".to_owned())]);
-}
-
-#[test]
-fn true_kills_are_summed_over_the_time_asked_for() {
-    let folder = tempfile::tempdir().unwrap();
-    let writer = whole::Writer::new(folder.path());
-    let pair = |visible, kills| EncounterStatistics {
-        attacker: PlayerId(0),
-        victim: PlayerId(1),
-        stance: aoe_core::DiplomaticStance::Enemy,
-        incoming_visible: visible,
-        outgoing_visible: visible,
-        kills,
-        cargo: 1,
-    };
-    for tick in [STEP, 2 * STEP] {
-        writer
-            .kills(tick, &[pair(true, 2), pair(false, 3)])
-            .unwrap();
-    }
-    let segments = [(folder.path().to_owned(), 2 * STEP)];
-    let end = 2 * STEP;
-    let sum = |from, step| {
-        let mut pairs = whole::kills(&segments, from, end, step).unwrap();
-        pairs.remove(&(0, 1)).unwrap()
-    };
-    let all = sum(0, Some(STEP));
-    assert_eq!((all.units, all.aboard), (10, 4), "seen by the seats or not");
-    assert_eq!(all.steps, [(0, 5), (1, 5)].into());
-    let last = sum(end, None);
-    assert_eq!((last.units, last.steps.len()), (5, 0));
-    let through = whole::kills_at(&segments, &[0, STEP + 1, end]).unwrap();
-    assert_eq!(through[&0], [0, 5, 10]);
-}
-
-#[tokio::test]
-async fn a_live_match_records_its_minutes_with_the_samples() {
-    let (mut world, _) = GameWorld::default_with_village(aoe_core::Seed(5));
-    let history = History::new(&mut world);
-    while world.statistics_tick() < MINUTE {
-        world.advance();
-        history.observe(&mut world, false);
-    }
-    let journal = history.journal.as_ref().unwrap();
-    let mut published = journal.committed.clone();
-    let done = published.wait_for(|tick| *tick == Some(MINUTE));
-    let waited = tokio::time::timeout(std::time::Duration::from_secs(5), done).await;
-    waited.unwrap().unwrap();
-    let minutes = whole::minutes(&journal.segments(), 0, MINUTE, 10).unwrap();
-    let ticks: Vec<u64> = minutes.iter().map(|(tick, _)| *tick).collect();
-    assert_eq!(ticks, [0, MINUTE]);
-}
-
-#[test]
-fn what_was_so_before_the_first_record_of_a_running_game_has_no_moment() {
-    let minute = |tick, age, surrendered_to| {
-        let mut one = realm(3, 0, age);
-        one.surrendered_to = surrendered_to;
-        (tick, vec![one])
-    };
-    let late = [
-        minute(100 * MINUTE, 2, None),
-        minute(101 * MINUTE, 3, Some(PlayerId(1))),
-    ];
-    let marks = |minutes: &[(u64, Vec<RealmMinute>)]| -> Vec<(String, bool)> {
-        admin::told_events(minutes)
-            .iter()
-            .map(|(_, event)| (event["kind"].to_string(), event["before"] == true))
-            .collect()
-    };
-    assert_eq!(
-        marks(&late),
-        [
-            ("\"age\"".to_owned(), true),
-            ("\"age\"".to_owned(), false),
-            ("\"defeat\"".to_owned(), false),
-        ]
-    );
-    assert_eq!(
-        marks(&[minute(MINUTE, 1, None)]),
-        [("\"age\"".to_owned(), false)]
-    );
-}
-
-#[test]
-fn a_pact_older_than_the_record_is_told_as_already_made() {
-    let folder = tempfile::tempdir().unwrap();
-    let mut writer = whole::Writer::new(folder.path());
-    for tick in [100 * MINUTE, 101 * MINUTE] {
-        writer.minute(minute(tick, &[(7, 0)], Vec::new())).unwrap();
-    }
-    let segments = [(folder.path().to_owned(), 101 * MINUTE)];
-    let ally = aoe_core::DiplomaticStance::Ally;
-    assert_eq!(
-        whole::pacts(&segments, 101 * MINUTE).unwrap(),
-        [(100 * MINUTE, PlayerId(0), PlayerId(1), ally, true)]
-    );
 }

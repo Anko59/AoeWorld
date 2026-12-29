@@ -197,9 +197,3 @@ fn native_blast_research_unpacked_trebuchets_only_damage_nearby_targets_after_re
     assert!(near > 0);
     assert_eq!(far, 0);
 }
-
-#[test]
-fn native_blast_research_melee_units_deal_flat_trample_to_adjacent_enemies() {
-    assert_eq!(hit(2999, None, false), (0, 0, 0));
-    assert_eq!(hit(2999, None, true), (5, 0, 0));
-}

@@ -49,15 +49,6 @@ impl GameWorld {
         self.advance_spacing_turns(changed, &turns);
     }
 
-    #[cfg(test)]
-    pub(super) fn advance_spacing_indices(
-        &mut self,
-        changed: &mut Vec<EntityId>,
-        indices: impl IntoIterator<Item = usize>,
-    ) {
-        self.advance_spacing_turns(changed, &indices.into_iter().collect::<Vec<_>>());
-    }
-
     /// Bodies decide on the workers, a round at a time (`spacing_rounds`), and
     /// step in order: each ends where it would if all took turns.
     fn advance_spacing_turns(&mut self, changed: &mut Vec<EntityId>, turns: &[usize]) {

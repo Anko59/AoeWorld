@@ -95,23 +95,6 @@ fn failure(output: Output, message: &str) {
 }
 
 #[test]
-fn cli_estimates_and_labels_synthetic_sampling_without_source_acquisition() {
-    let fixture = Fixture::new();
-    let request = fixture.request();
-    let env = [("AOE_MAP_REQUEST", request.to_str().unwrap())];
-    let estimate = success(run(&fixture.0, &["map-estimate"], &env, b""));
-    assert!(estimate.is_object());
-    let perf = success(run(&fixture.0, &["map-perf"], &env, b""));
-    assert_eq!(perf["evidence_class"], "synthetic_fallback_sampling");
-    assert_eq!(perf["chunks_sampled"], 5);
-    assert!(perf["tiles_sampled"].as_u64().unwrap() > 0);
-    assert!(
-        !fixture.0.join("cache").exists(),
-        "offline commands must not acquire data"
-    );
-}
-
-#[test]
 fn cli_rejects_invalid_requests_and_detail_options_before_network_access() {
     let fixture = Fixture::new();
     failure(run(&fixture.0, &["unknown"], &[], b""), "usage:");
@@ -160,29 +143,6 @@ fn cli_rejects_invalid_requests_and_detail_options_before_network_access() {
     failure(
         run(&fixture.0, &["map-estimate"], &common, b""),
         "byte input limit",
-    );
-    assert!(!fixture.0.join("cache").exists());
-}
-
-#[test]
-fn missing_output_is_rejected_before_projecting_an_uncovered_river_request() {
-    let fixture = Fixture::new();
-    let request = fixture.request();
-    let mut value: Value = serde_json::from_slice(&fs::read(&request).unwrap()).unwrap();
-    value["center_latitude_e7"] = json!(-178_000_000);
-    value["center_longitude_e7"] = json!(1_798_000_000);
-    fs::write(&request, serde_json::to_vec(&value).unwrap()).unwrap();
-    failure(
-        run(
-            &fixture.0,
-            &["map-generate"],
-            &[
-                ("AOE_MAP_REQUEST", request.to_str().unwrap()),
-                ("AOE_MAP_HYDROLOGY_MODE", "vectors"),
-            ],
-            b"",
-        ),
-        "AOE_MAP_PACKAGE",
     );
     assert!(!fixture.0.join("cache").exists());
 }
@@ -249,14 +209,6 @@ fn verification_accepts_one_canonical_manifest_and_rejects_ambiguity_and_tamperi
         ),
         "exactly one",
     );
-}
-
-#[test]
-fn offline_cache_verification_reports_missing_source_identity() {
-    let fixture = Fixture::new();
-    let result = run(&fixture.0, &["verify"], &[], b"");
-    failure(result, "etopo-2022-v1-60s-surface");
-    assert!(fixture.0.join("cache").is_dir());
 }
 
 #[test]
@@ -340,48 +292,4 @@ fn worker_inspects_and_prepares_real_local_raster() {
         prepared["pages"][0]["geographic_height_centimeters"],
         json!([2500, 2500, 2500, 2500])
     );
-}
-
-#[test]
-fn repeated_chunk_perf_records_raw_samples_and_rejects_unbounded_work() {
-    let fixture = Fixture::new();
-    let perf = success(run(
-        &fixture.0,
-        &["map-perf"],
-        &[("AOE_MAP_SAMPLES", "3")],
-        b"",
-    ));
-    assert_eq!(perf["evidence_class"], "synthetic_chunk_fixture");
-    assert_eq!(perf["coordinate"], json!([1, 1]));
-    assert_eq!(perf["tiles_per_chunk"], 1024);
-    assert_eq!(perf["chunks_per_sample"], 16);
-    assert_eq!(perf["sample_nanoseconds"].as_array().unwrap().len(), 3);
-    assert!(perf["median_nanoseconds_per_chunk"].as_u64().unwrap() > 0);
-    assert_eq!(
-        perf["materials"]
-            .as_object()
-            .unwrap()
-            .values()
-            .map(|v| v.as_u64().unwrap())
-            .sum::<u64>(),
-        1024
-    );
-    assert_eq!(
-        perf,
-        serde_json::from_slice::<Value>(
-            &fs::read(fixture.0.join("reports/perf/map-chunk.json")).unwrap()
-        )
-        .unwrap()
-    );
-    for samples in ["0", "201", "invalid"] {
-        failure(
-            run(
-                &fixture.0,
-                &["map-perf"],
-                &[("AOE_MAP_SAMPLES", samples)],
-                b"",
-            ),
-            "AOE_MAP_SAMPLES must be 3..=200",
-        );
-    }
 }

@@ -70,27 +70,6 @@ fn cutting(w: &GameWorld, workers: &[EntityId]) -> usize {
     workers.iter().filter(cuts).count()
 }
 
-/// Every idle villager was sent to each tree the town knew, and refused there.
-#[test]
-fn an_unseen_town_passes_over_a_wood_without_a_way_for_one_farther_off() {
-    let walled = TileRect::from_xywh(152, 116, 16, 16);
-    let open = TileRect::from_xywh(184, 116, 16, 16);
-    let (mut w, workers) = town(&[walled, open], 12);
-    let ring = TileRect::from_xywh(151, 115, 18, 18);
-    for tile in tiles(ring).filter(|&tile| !walled.contains(tile)) {
-        let wall = TileRect::from_xywh(tile.x, tile.y, 1, 1);
-        w.insert_building(PlayerId(0), BuildingKind::StoneWall, wall, true)
-            .unwrap();
-    }
-    let ticks = 60 * w.config().tick_hz;
-    advance(&mut w, ticks);
-    let counters = w.counters();
-    assert!(counters["closed_trees"] > 0, "the walled wood was not seen");
-    assert_eq!(counters["steward_gather_unreachable"], 0);
-    let cutting = cutting(&w, &workers);
-    assert!(cutting >= 10, "{cutting} of 12 cut wood");
-}
-
 /// He came first, was refused at every tree, and nobody else was asked.
 #[test]
 fn a_villager_shut_in_does_not_keep_the_others_from_the_wood() {

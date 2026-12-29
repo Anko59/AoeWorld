@@ -1,7 +1,7 @@
 //! Live administration exercises the same HTTP auth and session delivery paths.
 use super::*;
 use crate::{GameplayService, app};
-use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
+use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig};
 use aoe_simulation::GameWorld;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -14,12 +14,10 @@ const SECRET: &str = "admin-observability-test-secret";
 mod access_tests;
 mod client_perf_tests;
 mod client_stop_tests;
-mod order_demand_tests;
 mod spectate_tests;
 
 struct Server {
     address: SocketAddr,
-    state: AppState,
     task: JoinHandle<()>,
 }
 
@@ -57,13 +55,8 @@ async fn server_with_match_data(
     state.gameplay = std::sync::Arc::new(tokio::sync::RwLock::new(gameplay));
     // Clear any inherited AOE_MATCH_TOKEN before testing disabled administration.
     state.match_admin_token = secret.then(|| SECRET.into());
-    let served = state.clone();
-    let task = tokio::spawn(async move { axum::serve(listener, app(served)).await.unwrap() });
-    Server {
-        address,
-        state,
-        task,
-    }
+    let task = tokio::spawn(async move { axum::serve(listener, app(state)).await.unwrap() });
+    Server { address, task }
 }
 
 async fn request(
@@ -89,10 +82,6 @@ async fn request(
     })
     .await
     .expect("admin request completed")
-}
-
-fn at(x: i32, y: i32) -> WorldPosition {
-    WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
 fn villages() -> GameplayService {

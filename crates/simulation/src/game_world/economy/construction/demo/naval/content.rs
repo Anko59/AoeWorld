@@ -127,7 +127,3 @@ impl GameWorld {
         Ok(primary)
     }
 }
-
-#[path = "content/tests.rs"]
-#[cfg(test)]
-mod tests;

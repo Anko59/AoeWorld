@@ -20,14 +20,7 @@ fn valid_slot_count(count: usize) -> bool {
 mod construction;
 use construction::MatchPaths;
 
-/// Ideal village centres: a ring for a few players (neighbours equally far
-/// apart, so two players start on opposite sides), a grid for many.
-#[cfg(test)]
-pub(crate) fn ideal_starts(side: i32, count: usize) -> Vec<TileCoord> {
-    ring_or_grid(side, count, std::f64::consts::FRAC_PI_4)
-}
-
-/// `ideal_starts` with the ring (for up to eight players) turned by `offset`.
+/// Ideal village centres on a ring turned by `offset` for up to eight players, otherwise a grid.
 pub(super) fn ring_or_grid(side: i32, count: usize, offset: f64) -> Vec<TileCoord> {
     let margin = (side / 10).max(12);
     let span = (side - 2 * margin).max(1);

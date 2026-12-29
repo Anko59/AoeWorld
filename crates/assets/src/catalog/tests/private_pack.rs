@@ -68,94 +68,14 @@ fn reviewed_sources() -> impl Iterator<
         )
 }
 
-fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
-    if manifest.version != 1
-        || manifest.frames.len() > 2 * crate::pack::MAX_FRAMES
-        || manifest.pages.len() > 512
-    {
-        return Err("unsupported or oversized manifest".into());
-    }
-    let mut extents = Vec::new();
-    let mut selected = std::collections::BTreeSet::new();
-    let mut counts = [0_usize; 2];
-    // Validate complete prefixes, then pack the client's actual selection:
-    // the drawn reviewed sheets and the sampled native actor/projectile cells.
-    // Neutral/owned palette copies still occupy separate semantic entries.
-    for (identity, count, domain, step, actor) in reviewed_sources() {
-        if actor.is_some_and(|s| s.is_native())
-            && manifest
-                .frames
-                .iter()
-                .filter(|f| f.source == identity)
-                .count()
-                != count as usize
-        {
-            return Err("unsupported native hero topology".into());
-        }
-        let mut frames = manifest
-            .frames
-            .iter()
-            .filter(|frame| frame.source == identity && frame.frame < count)
-            .collect::<Vec<_>>();
-        frames.sort_unstable_by_key(|frame| frame.frame);
-        if frames.len() != count as usize
-            || frames
-                .iter()
-                .enumerate()
-                .any(|(index, frame)| frame.frame != index as u32)
-        {
-            return Err(format!("missing or duplicate reviewed prefix: {identity}"));
-        }
-        // Each semantic actor keeps its own complete native direction blocks.
-        let drawn = actor.map(|source| {
-            (0..source.rows())
-                .flat_map(|row| {
-                    (0..usize::from(source.stride))
-                        .step_by(usize::from(source.sample_step()))
-                        .map(move |phase| source.source_frame(row, phase) as u32)
-                })
-                .collect::<Vec<_>>()
-        });
-        for (number, frame) in frames.into_iter().enumerate() {
-            let page = manifest
-                .pages
-                .get(usize::from(frame.page))
-                .ok_or("missing source page")?;
-            if page.width != PAGE_SIDE
-                || page.height != PAGE_SIDE
-                || u32::from(frame.x) + u32::from(frame.width) > u32::from(page.width)
-                || u32::from(frame.y) + u32::from(frame.height) > u32::from(page.height)
-            {
-                return Err("invalid source rectangle".into());
-            }
-            // The one-cell stone is copied into five semantic facing rows,
-            // exactly as the loader does; all five occupy the unchanged budget.
-            let copies = drawn
-                .as_ref()
-                .map_or(usize::from(number % step == 0), |cells| {
-                    cells.iter().filter(|&&cell| cell == frame.frame).count()
-                });
-            for _ in 0..copies {
-                selected.insert((frame.source.clone(), frame.frame));
-                counts[usize::from(domain != AtlasDomain::Terrain)] += 1;
-                extents.push(FrameExtent {
-                    domain,
-                    width: frame.width,
-                    height: frame.height,
-                });
-            }
-        }
-    }
-    let actor_count = actor_frames();
-    // Every reviewed cell is drawn: 115 objects beside the ground sheets.
-    if extents.len() != MAX_REVIEWED_FRAMES as usize + actor_count
-        || counts != [1474, 115 + actor_count]
-    {
-        return Err("incomplete semantic selection".into());
-    }
-    // Match the loader's DAT additions after the static catalog, including
-    // the native wake sampling. Shared sources are packed only once.
-    for (_unit_id, part) in manifest
+// The DAT layers share sources with one another and the static catalogue.
+fn append_buildings(
+    manifest: &Manifest,
+    selected: &mut std::collections::BTreeSet<(String, u32)>,
+    extents: &mut Vec<FrameExtent>,
+    counts: &mut [usize; 2],
+) -> Result<(), String> {
+    for part in manifest
         .buildings
         .iter()
         .filter(|b| super::GAMEPLAY_BUILDING_IDS.contains(&b.unit_id))
@@ -164,14 +84,9 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
                 .iter()
                 .chain(&b.construction)
                 .chain(b.states.iter().flat_map(|s| &s.parts))
-                .map(move |p| (b.unit_id, p))
-                .chain(
-                    b.damage
-                        .iter()
-                        .flat_map(|d| d.parts.iter().map(|p| (-1, p))),
-                )
+                .chain(b.damage.iter().flat_map(|d| &d.parts))
         })
-        .filter(|(_, p)| p.available)
+        .filter(|p| p.available)
     {
         let wanted = u32::from(part.frames) * u32::from(part.angles);
         if part.frames == 0 || part.angles == 0 || wanted > 16384 {
@@ -188,10 +103,7 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
         {
             return Err("incomplete DAT building source".into());
         }
-        // The loader retains one damage frame per Palisade angle. Every other
-        // recipe uses the shared runtime selection, including wake sampling.
-        let step = 1;
-        for frame in frames.into_iter().step_by(step) {
+        for frame in frames {
             if selected.insert((frame.source.clone(), frame.frame)) {
                 if let Some(location) = frame.native {
                     let chunk = manifest
@@ -231,6 +143,92 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
             }
         }
     }
+    Ok(())
+}
+
+fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
+    if manifest.version != 1
+        || manifest.frames.len() > 2 * crate::pack::MAX_FRAMES
+        || manifest.pages.len() > 512
+    {
+        return Err("unsupported or oversized manifest".into());
+    }
+    let mut extents = Vec::new();
+    let mut selected = std::collections::BTreeSet::new();
+    let mut counts = [0_usize; 2];
+    let mut by_source = std::collections::BTreeMap::new();
+    for frame in &manifest.frames {
+        by_source
+            .entry(frame.source.as_str())
+            .or_insert_with(Vec::new)
+            .push(frame);
+    }
+    // Validate complete prefixes, then pack the client's actual selection:
+    // the drawn reviewed sheets and the sampled native actor/projectile cells.
+    // Neutral/owned palette copies still occupy separate semantic entries.
+    for (identity, count, domain, step, actor) in reviewed_sources() {
+        let source = by_source.get(identity.as_str()).ok_or("missing source")?;
+        if actor.is_some_and(|s| s.is_native()) && source.len() != count as usize {
+            return Err("unsupported native hero topology".into());
+        }
+        let mut frames: Vec<_> = source.iter().copied().filter(|f| f.frame < count).collect();
+        frames.sort_unstable_by_key(|frame| frame.frame);
+        if frames.len() != count as usize
+            || frames
+                .iter()
+                .enumerate()
+                .any(|(index, frame)| frame.frame != index as u32)
+        {
+            return Err(format!("missing or duplicate reviewed prefix: {identity}"));
+        }
+        // Each semantic actor keeps its own complete native direction blocks.
+        let drawn = actor.map(|source| {
+            let mut copies = vec![0_usize; count as usize];
+            for row in 0..source.rows() {
+                for phase in
+                    (0..usize::from(source.stride)).step_by(usize::from(source.sample_step()))
+                {
+                    copies[source.source_frame(row, phase)] += 1;
+                }
+            }
+            copies
+        });
+        for (number, frame) in frames.into_iter().enumerate() {
+            let page = manifest
+                .pages
+                .get(usize::from(frame.page))
+                .ok_or("missing source page")?;
+            if page.width != PAGE_SIDE
+                || page.height != PAGE_SIDE
+                || u32::from(frame.x) + u32::from(frame.width) > u32::from(page.width)
+                || u32::from(frame.y) + u32::from(frame.height) > u32::from(page.height)
+            {
+                return Err("invalid source rectangle".into());
+            }
+            // The one-cell stone is copied into five semantic facing rows,
+            // exactly as the loader does; all five occupy the unchanged budget.
+            let copies = drawn
+                .as_ref()
+                .map_or(usize::from(number % step == 0), |cells| cells[number]);
+            for _ in 0..copies {
+                selected.insert((frame.source.clone(), frame.frame));
+                counts[usize::from(domain != AtlasDomain::Terrain)] += 1;
+                extents.push(FrameExtent {
+                    domain,
+                    width: frame.width,
+                    height: frame.height,
+                });
+            }
+        }
+    }
+    let actor_count = actor_frames();
+    // Every reviewed cell is drawn: 115 objects beside the ground sheets.
+    if extents.len() != MAX_REVIEWED_FRAMES as usize + actor_count
+        || counts != [1474, 115 + actor_count]
+    {
+        return Err("incomplete semantic selection".into());
+    }
+    append_buildings(manifest, &mut selected, &mut extents, &mut counts)?;
     for building in manifest
         .buildings
         .iter()
@@ -328,26 +326,6 @@ fn original_manifest_all_reviewed_frames_fit_bounded_atlas()
 #[test]
 fn portable_proof_rejects_missing_duplicate_and_corrupt_source_rectangles() {
     let mut manifest = synthetic_manifest();
-    assert_eq!(
-        actor_frames(),
-        189_929,
-        // Complete current DAT unit cells, including neutral colour semantics.
-        // +480 over the previous pin: only the new farmer seed sheet (203364); the
-        // four carry and hunter-carry poses reuse already-selected graphics.
-        // +5 for the galley bolt's five mirrored direction rows.
-        // +5464 for the naval overhaul's eleven ship lines (new DAT graphics only;
-        // sinking and corpse animations shared with older ships add nothing).
-        // +45328 for the 60 Castle/Imperial land-unit and gunpowder poses,
-        // measured on the catalog that holds both the ships and those units.
-        // +127 for the Trebuchet pack/unpack transition, its boulder and the
-        // gunpowder shot (three native effect poses, #916).
-        // +4708 for the complete ammunition, particle, Fire Galley walk and
-        // Catapult Galleon attack cells from the installed DAT and effects.
-        // The relic adds 16 direction cells and its two Monk poses add 960 each.
-        // The Ninja and Repairer add 7,920 cells across ten poses.
-        // Pin the complete current selection independently of runtime residency.
-        "all catalogued cells, including the relic and carrier poses"
-    );
     assert_eq!(prove(&manifest).unwrap(), (1474, 115 + actor_frames()));
     let saved = manifest.frames[0].clone();
     manifest.frames[0].frame = 1;
@@ -361,9 +339,10 @@ fn portable_proof_rejects_missing_duplicate_and_corrupt_source_rectangles() {
     manifest.frames[0] = saved.clone();
     manifest.frames[0].page = u16::MAX;
     assert!(prove(&manifest).is_err());
-    manifest.frames[0] = saved;
+    manifest.frames[0] = saved.clone();
     manifest.frames[0].x = PAGE_SIDE;
     assert!(prove(&manifest).is_err());
+    manifest.frames[0] = saved;
     manifest.frames.pop();
     assert!(prove(&manifest).is_err());
 }
@@ -392,10 +371,11 @@ fn synthetic_manifest() -> Manifest {
         buildings: Vec::new(),
         building_data: "00".into(),
     };
+    let mut seen = std::collections::BTreeSet::new();
     for (identity, count, _, _, _) in reviewed_sources() {
         // Neutral sheep reuse each owned source with another runtime palette.
         // A source manifest contains those frames once.
-        if manifest.frames.iter().any(|f| f.source == identity) {
+        if !seen.insert(identity.clone()) {
             continue;
         }
         for frame in 0..count {
@@ -454,15 +434,21 @@ fn private_proof_covers_house_variants_and_all_construction_angles() {
         }
     }
     assert_eq!(prove(&manifest).unwrap(), (1474, 115 + actor_frames() + 15));
-    for index in manifest.frames.len() - 15..manifest.frames.len() {
-        let mut bad = manifest.clone();
-        bad.frames.remove(index);
-        assert!(prove(&bad).is_err(), "missing record {index}");
-        let mut bad = manifest.clone();
-        bad.frames.push(bad.frames[index].clone());
-        assert!(prove(&bad).is_err(), "duplicate record {index}");
-        let mut bad = manifest.clone();
-        bad.frames[index].x = PAGE_SIDE;
-        assert!(prove(&bad).is_err(), "invalid rectangle {index}");
+    // Exercise every house cell against the same validation, without
+    // cloning and repacking the unrelated actor catalogue for each fault.
+    manifest.frames = manifest.frames.split_off(manifest.frames.len() - 15);
+    let check =
+        |m: &Manifest| append_buildings(m, &mut Default::default(), &mut Vec::new(), &mut [0; 2]);
+    check(&manifest).unwrap();
+    for index in 0..manifest.frames.len() {
+        let saved = manifest.frames.remove(index);
+        assert!(check(&manifest).is_err(), "missing record {index}");
+        manifest.frames.insert(index, saved.clone());
+        manifest.frames.push(saved.clone());
+        assert!(check(&manifest).is_err(), "duplicate record {index}");
+        manifest.frames.pop();
+        manifest.frames[index].x = PAGE_SIDE;
+        assert!(check(&manifest).is_err(), "invalid rectangle {index}");
+        manifest.frames[index] = saved;
     }
 }

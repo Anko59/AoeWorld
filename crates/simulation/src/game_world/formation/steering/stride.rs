@@ -302,12 +302,6 @@ impl GameWorld {
             && !self.seen_by_a_person(index)
     }
 
-    /// Whether every steered member sits out this tick.
-    #[cfg(test)]
-    pub(super) fn group_sits_out(&self, leader: EntityId, group: &Group) -> bool {
-        self.group_turn(leader, group) == Turn::SitsOut
-    }
-
     /// What the group led by `leader` does this tick: it sits out when it is
     /// not its stride turn and no member is seen or fighting.
     fn group_turn(&self, leader: EntityId, group: &Group) -> Turn {

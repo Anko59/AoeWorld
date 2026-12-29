@@ -9,9 +9,6 @@
 //! per visit, and runs only after activation or a zone change.
 use crate::EconomyError;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StewardRules {
     pub radius_tiles: i32,

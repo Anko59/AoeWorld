@@ -150,8 +150,8 @@ The full parity distributions and the exact large-map scenarios run only daily.
 The budget is 3600 s (`SOURCE_BUDGET`, `budget_s` in `gates/registry.json`; the CI job 75 minutes). `.config/nextest.toml` ends a hung test after 1200 s (3600 s for the benchmark and timing tests); the unit job's `UNIT_BUDGET` (2400 s) guards a hang, it does not judge runner speed.
 
 The late-game replay keeps a per-PR variant,
-`game_world::tests::scale_hooks::determinism::the_late_game_replay_agrees_across_one_and_four_workers`,
-at eight seats; it asserts it holds more than `2 * parallel::SHARD` simultaneous
+`game_world::tests::scale_hooks::determinism::the_late_game_replay_agrees_across_one_and_six_workers`,
+at eight seats. It checks for at least `2 * parallel::SHARD` simultaneous
 movers, because below that threshold `par_map_into` runs sequentially and
 agreement across worker counts would prove nothing. The two navigation
 measurements have no per-PR variant: route-planning admission caps simultaneous

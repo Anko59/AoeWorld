@@ -23,14 +23,6 @@ impl MatchPaths {
             geodata: state.geodata_cache_directory.clone(),
         }
     }
-
-    #[cfg(test)]
-    pub(super) fn local(packages: PathBuf, geodata: PathBuf) -> Self {
-        Self {
-            packages: Some(packages),
-            geodata,
-        }
-    }
 }
 
 impl Default for MatchPaths {

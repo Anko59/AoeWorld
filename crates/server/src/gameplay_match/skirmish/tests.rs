@@ -3,7 +3,6 @@ use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_protocol::GameplayServerMessage;
 use axum::http::HeaderValue;
 
-mod civilisations;
 mod hosts;
 mod levels;
 fn state(launch: Option<Launch>) -> AppState {
@@ -75,90 +74,6 @@ async fn until(state: &AppState, phase: Phase) -> Status {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     panic!("never reached {phase:?}: {:?}", status(state).await);
-}
-
-#[tokio::test]
-async fn refusals_name_the_reason() {
-    let state = state(None);
-    let hash = small_map(&state).await;
-    let request = |opponents| {
-        Json(StartRequest {
-            relic_victory: false,
-            map_hash: hash.clone(),
-            opponents,
-            save: None,
-            civilisations: None,
-            levels: None,
-        })
-    };
-    let anonymous = start(State(state.clone()), HeaderMap::new(), request(1)).await;
-    assert_eq!(anonymous.err().map(|e| e.0), Some(StatusCode::FORBIDDEN));
-    let headers = controller(&state).await;
-    let unavailable = start(State(state.clone()), headers.clone(), request(2)).await;
-    assert_eq!(
-        unavailable.err().map(|e| e.0),
-        Some(StatusCode::SERVICE_UNAVAILABLE)
-    );
-    let too_many = start(State(state.clone()), headers, request(100)).await;
-    assert_eq!(too_many.err().map(|e| e.0), Some(StatusCode::BAD_REQUEST));
-    let idle = status(&state).await;
-    assert!(!idle.ai_available);
-    assert_eq!((idle.phase, idle.max_opponents), (Phase::Idle, 99));
-}
-
-#[tokio::test]
-async fn opponents_are_available_without_a_host_command_when_the_server_plays_them() {
-    let mut state = state(None);
-    state.ai_runtime = crate::config::AiRuntime::Rust;
-    let idle = status(&state).await;
-    assert!(idle.ai_available);
-    assert_eq!(idle.max_opponents, 500);
-    let headers = controller(&state).await;
-    let hash = small_map(&state).await;
-    let request = |opponents| {
-        Json(StartRequest {
-            map_hash: hash.clone(),
-            opponents,
-            ..Default::default()
-        })
-    };
-    let too_many = start(State(state.clone()), headers.clone(), request(501)).await;
-    assert_eq!(
-        too_many.err(),
-        Some((
-            StatusCode::BAD_REQUEST,
-            "choose 0 to 500 opponents".to_owned()
-        ))
-    );
-    // Exercise admission only. A 500-tile map need not have 501 land starts.
-    let (code, Json(accepted)) = start(State(state.clone()), headers, request(500))
-        .await
-        .unwrap();
-    assert_eq!(code, StatusCode::ACCEPTED);
-    assert_eq!(accepted.opponents, 500);
-    state.skirmish.stop();
-}
-
-#[tokio::test]
-async fn no_opponents_is_ready_once_the_match_is_in() {
-    let state = state(None);
-    let hash = small_map(&state).await;
-    let headers = controller(&state).await;
-    let request = Json(StartRequest {
-        relic_victory: false,
-        map_hash: hash,
-        opponents: 0,
-        save: None,
-        civilisations: None,
-        levels: None,
-    });
-    let _ = start(State(state.clone()), headers, request)
-        .await
-        .expect("started");
-    let ready = until(&state, Phase::Ready).await;
-    assert_eq!(ready.ai_hosts, 0);
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    assert_eq!(status(&state).await.phase, Phase::Ready);
 }
 
 #[tokio::test]

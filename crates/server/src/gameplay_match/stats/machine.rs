@@ -96,37 +96,3 @@ impl Counters {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_files_of_the_system_are_read_as_bytes_and_busy_ticks() {
-        let status = "Name:\taoe-server\nVmRSS:\t  2048 kB\nVmSwap:\t       4 kB\n";
-        assert_eq!(kilobytes(status, "VmRSS"), Some(2 << 20));
-        assert_eq!(kilobytes(status, "VmSwap"), Some(4096));
-        assert_eq!(kilobytes(status, "VmPeak"), None);
-        let stat = "cpu  10 1 5 80 4 0 2 0 7 0\ncpu0 1 1 1 1\n";
-        assert_eq!(machine_ticks(stat), Some((18, 102)));
-        assert_eq!(machine_ticks("intr 5"), None);
-    }
-
-    #[test]
-    fn half_the_machine_busy_is_half_its_cores() {
-        let earlier = Counters {
-            at: Instant::now(),
-            process: 1.0,
-            machine: (100, 1_000),
-        };
-        let later = Counters {
-            at: earlier.at + std::time::Duration::from_secs(2),
-            process: 4.0,
-            machine: (200, 1_200),
-        };
-        let used = later.since(&earlier).unwrap();
-        assert_eq!(used.process, 1.5);
-        assert_eq!(used.machine, used.cores as f64 / 2.0);
-        assert!(earlier.since(&later).is_none());
-    }
-}

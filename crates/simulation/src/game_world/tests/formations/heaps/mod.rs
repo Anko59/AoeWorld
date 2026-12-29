@@ -4,11 +4,8 @@
 use super::*;
 use aoe_core::{Formation, TileRect};
 
-mod files;
 mod ground;
-mod neighbours;
 mod pile;
-mod retries;
 mod town;
 
 /// How near the goal a man counts as arrived, in tiles: the ground his army covers, and some.

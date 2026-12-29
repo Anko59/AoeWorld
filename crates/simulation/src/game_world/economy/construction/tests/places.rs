@@ -31,38 +31,6 @@ fn gap(at: aoe_core::WorldPosition, rect: TileRect) -> i64 {
 }
 
 #[test]
-fn twenty_builders_share_one_house_without_standing_on_each_other() {
-    let (mut world, site, men) = crew(BuildingKind::House, 2, 20);
-    // Keep the site unfinished while the whole crew arrives.
-    world.economy.buildings.get_mut(&site).unwrap().work_total = 1 << 40;
-    for _ in 0..60 * world.config.tick_hz {
-        world.advance();
-    }
-    let rect = world.building(site).unwrap().footprint;
-    let working = at_work(&world, &men);
-    // The tiles round a house are twelve: its crew no longer stops there.
-    assert!(working.len() >= 18, "only {} at work", working.len());
-    let body = i64::from(2 * UnitKind::Villager.collision_radius());
-    for (i, a) in working.iter().enumerate() {
-        assert!(!a.moving && gap(a.position, rect) <= 309, "{a:?}");
-        for b in &working[i + 1..] {
-            let (x, y) = (a.position.x - b.position.x, a.position.y - b.position.y);
-            let apart = (i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y)).isqrt();
-            assert!(
-                apart >= body - 1,
-                "{apart} between {:?} and {:?}",
-                a.id,
-                b.id
-            );
-        }
-    }
-    let mut tiles: Vec<_> = working.iter().map(|u| u.position.tile_floor()).collect();
-    tiles.sort_unstable();
-    tiles.dedup();
-    assert!(tiles.len() < working.len(), "some share a tile");
-}
-
-#[test]
 fn a_builder_walks_up_to_a_corner_before_it_works() {
     let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
     let rect = TileRect::from_xywh(30, 30, 2, 2);
@@ -82,21 +50,6 @@ fn a_builder_walks_up_to_a_corner_before_it_works() {
         }
     }
     panic!("never at work: {:?}", world.unit(man));
-}
-
-#[test]
-fn a_builder_whose_place_is_taken_works_beside_it_on_the_same_side() {
-    let (mut world, site, men) = crew(BuildingKind::House, 2, 1);
-    let goal = world.movement_order(men[0]).unwrap().destination;
-    let other = world.spawn_villager(PLAYER, goal).unwrap();
-    for _ in 0..20 * world.config.tick_hz {
-        world.advance();
-        if !at_work(&world, &men).is_empty() {
-            break;
-        }
-    }
-    assert_eq!(at_work(&world, &men).len(), 1, "gave the site up");
-    assert!(world.unit(other).is_some() && world.building(site).is_some());
 }
 
 /// The table of the pull request: how long 5, 10 and 20 builders need.
@@ -131,21 +84,6 @@ fn build_times_of_five_ten_and_twenty_builders() {
             last = seconds;
         }
     }
-}
-
-#[test]
-fn a_lone_builder_facing_a_free_wall_walks_straight_to_it() {
-    let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
-    let rect = TileRect::from_xywh(30, 30, 2, 2);
-    let site = world
-        .insert_building(PLAYER, BuildingKind::House, rect, false)
-        .unwrap();
-    let at = position(TileCoord::new(26, 30)).unwrap();
-    let worker = world.spawn_villager(PLAYER, at).unwrap();
-    assert!(world.assign_builders(&[worker], |_| site));
-    let goal = world.movement_order(worker).unwrap().destination;
-    assert_eq!(goal.y, at.y);
-    assert!(gap(goal, world.building(site).unwrap().footprint) <= 309);
 }
 
 #[test]

@@ -86,9 +86,4 @@ impl Records {
             .map(|(&local, &value)| (local.tile(self.origin), SearchRecord::from_compact(value)))
             .chain(self.wide.iter().map(|(&tile, &value)| (tile, value)))
     }
-
-    #[cfg(test)]
-    pub(super) fn compact_len(&self) -> usize {
-        self.compact.len()
-    }
 }

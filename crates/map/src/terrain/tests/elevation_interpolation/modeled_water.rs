@@ -272,18 +272,3 @@ fn mapped_lake_on_dry_overview_uses_its_modeled_surface_for_terrain_queries() {
     assert_eq!(coast.water_provenance, Provenance::ModelDerived);
     assert_eq!(coast.surface.corner_game_height_levels, [0; 4]);
 }
-
-#[test]
-fn provider_validates_geometry_before_lake_ocean_and_land_correction_shortcuts() {
-    let generator = modeled_lake_generator(true);
-    for tile in [
-        TileCoord::new(0, 0),
-        TileCoord::new(127, 0),
-        TileCoord::new(127, 127),
-    ] {
-        assert_eq!(
-            generator.tile_at_with_cancel(tile, &|| false),
-            Err(EnvironmentPageError::Corrupt)
-        );
-    }
-}

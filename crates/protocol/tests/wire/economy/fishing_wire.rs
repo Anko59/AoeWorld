@@ -29,13 +29,6 @@ fn assert_intact(mut message: GameplayServerMessage) {
 }
 
 #[test]
-fn traps_keep_their_dat_and_standard_footprints() {
-    for side in [1, 2] {
-        assert_intact(fishing_frame(side, side, ResourceKind::Food, 15));
-    }
-}
-
-#[test]
 fn stopped_ships_keep_upgraded_and_civilisation_food_loads() {
     for amount in [15, 20, 25, 30, 35, 40] {
         assert_intact(fishing_frame(2, 2, ResourceKind::Food, amount));

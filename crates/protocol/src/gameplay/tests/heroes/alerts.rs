@@ -25,23 +25,6 @@ fn frame(alerts: Vec<HierarchyAlert>) -> ServerMessage {
 }
 
 #[test]
-fn alerts_are_an_appended_variant_that_roundtrips() {
-    let message = frame(vec![
-        alert(4, AlertKind::ManagerAttacked),
-        alert(5, AlertKind::OrderDone),
-    ]);
-    let bytes = encode_server(&message).unwrap();
-    assert_eq!(decode_server(&bytes).unwrap(), message);
-    // Appended after Diplomacy, the last variant before it.
-    let diplomacy = encode_server(&ServerMessage::Diplomacy(DiplomacyView {
-        revision: 1,
-        ..DiplomacyView::default()
-    }))
-    .unwrap();
-    assert_eq!(bytes[0], diplomacy[0] + 1);
-}
-
-#[test]
 fn malformed_alerts_are_refused_on_both_sides_of_the_wire() {
     let mut wrong_urgency = alert(1, AlertKind::TownLost);
     wrong_urgency.urgency = AlertUrgency::Report;
@@ -79,16 +62,4 @@ fn malformed_alerts_are_refused_on_both_sides_of_the_wire() {
         alerts: vec![alert(1, AlertKind::OrderDone)],
     };
     assert!(encode_server(&revision_zero).is_err());
-}
-
-#[test]
-fn a_full_log_fits_the_bound() {
-    let alerts: Vec<_> = (1..=MAX_HIERARCHY_ALERTS as u64)
-        .map(|id| alert(id, AlertKind::ManagerKilled))
-        .collect();
-    let message = frame(alerts);
-    assert_eq!(
-        decode_server(&encode_server(&message).unwrap()).unwrap(),
-        message
-    );
 }

@@ -14,7 +14,6 @@ use tokio::time::timeout;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 mod reconnect;
-mod setup_estimate;
 mod start_fixture;
 mod subscription;
 
@@ -387,4 +386,17 @@ async fn map_activation_keeps_existing_gameplay_when_no_land_start_exists() {
 #[allow(dead_code)]
 fn _entity_id_is_wire_stable(id: EntityId) -> u32 {
     id.0
+}
+
+#[tokio::test]
+async fn setup_estimate_refuses_too_many_opponents() {
+    let server = Server::start(None, None).await;
+    let address = server.address;
+    let request = serde_json::to_string(&aoe_map::MapRequest::default()).unwrap();
+    let response = tokio::task::spawn_blocking(move || {
+        http_json(address, "/maps/estimate?opponents=1000", &request)
+    })
+    .await
+    .expect("response");
+    assert!(response.starts_with("HTTP/1.1 400"));
 }

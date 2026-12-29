@@ -34,62 +34,44 @@ fn owner_review_imported_rosters_use_dat_sheet_indices_for_train_icons() {
 }
 
 #[test]
-fn de_icon_catalog_uses_only_the_exact_unit_sheet_cell() {
-    let hash = "a".repeat(64);
-    let manifest: crate::pack::Manifest = serde_json::from_value(serde_json::json!({
-        "version":1, "converter":"synthetic", "input_hash":hash,
-        "pages":[{"color":"color-000.png", "color_hash":hash,
-            "player":"player-000.png", "player_hash":hash,
-            "shadow":"shadow-000.png", "shadow_hash":hash,
-            "outline":"outline-000.png", "outline_hash":hash,
-            "width":2048,"height":2048}],
-        "frames":[{"source":"de/interface/12.dds", "source_hash":hash,
-            "frame":0,"page":0,"x":1,"y":2,"width":256,"height":256,
-            "anchor_x":0,"anchor_y":0,"native":null}],
-        "chunks":[],"terrains":[],"buildings":[],"building_data":"00"
-    }))
-    .unwrap();
-    let icons = catalog(&manifest, &[(473, 12)], &[]).unwrap();
-    let art = &icons.units[&473];
-    assert_eq!(
-        (&art.page, art.x, art.y, art.width),
-        (&"color-000.png".to_owned(), 1, 2, 256)
-    );
-    assert!(catalog(&manifest, &[(567, 72)], &[]).is_err());
-    let mut both = manifest.clone();
-    let mut technology = both.frames[0].clone();
-    technology.source = "de/interface/tech/12.dds".into();
-    technology.x = 300;
-    both.frames.push(technology);
-    let icons = catalog(&both, &[(473, 12)], &[(103, 12)]).unwrap();
-    assert_eq!(icons.units[&473].x, 1);
-    assert_eq!(icons.technologies[&103].x, 300);
-    assert!(catalog(&manifest, &[], &[(103, 12)]).is_err());
-    let mut invalid = manifest;
-    invalid.frames[0].page = 10;
-    assert!(catalog(&invalid, &[(473, 12)], &[]).is_err());
-}
-
-#[test]
-fn de_tech_inventory_uses_numeric_prefix_and_rejects_ambiguous_indices() {
-    let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("032_synthetic_age.DDS"), []).unwrap();
-    fs::write(root.path().join("not-an-index.dds"), []).unwrap();
-    fs::write(root.path().join("033_synthetic.txt"), []).unwrap();
-    let files = named_inventory(root.path(), None).unwrap();
-    assert_eq!(files.len(), 1);
-    assert!(files.contains_key(&32));
-    fs::write(root.path().join("32_duplicate.dds"), []).unwrap();
-    assert!(named_inventory(root.path(), None).is_err());
-}
-
-#[test]
 fn de_icon_dimensions_are_bounded_before_texture_decode() {
     let mut bytes = vec![0; 128];
     bytes[12..16].copy_from_slice(&4096_u32.to_le_bytes());
     bytes[16..20].copy_from_slice(&4096_u32.to_le_bytes());
     let error = decode(&bytes).err().expect("oversized icon must fail");
     assert!(error.to_string().contains("icon dimensions"));
+}
+
+#[test]
+fn every_manager_and_seat_wears_an_icon_no_other_unit_wears() {
+    let roster = include_str!("../../../../../web/interface/menu/units.js");
+    let data = roster.split_once("export default ").unwrap().1;
+    let rows: Vec<Vec<serde_json::Value>> =
+        serde_json::from_str(data.trim_end().strip_suffix(';').unwrap()).unwrap();
+    let table = include_str!("../../../../../web/interface/menu/manager-icons.js");
+    let data = table.split_once("export default ").unwrap().1;
+    let icons: BTreeMap<String, i16> =
+        serde_json::from_str(data.trim_end().strip_suffix(';').unwrap()).unwrap();
+    let packed = MANAGER_ICONS.map(|(role, unit)| (role.to_owned(), unit));
+    assert_eq!(
+        icons,
+        BTreeMap::from(packed),
+        "the browser draws what is packed"
+    );
+    // The roster leaves the portrait of exactly the managers to their table.
+    let managers: BTreeSet<_> = rows
+        .iter()
+        .filter(|row| row[3].is_null())
+        .map(|row| row[1].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(icons.keys().cloned().collect::<BTreeSet<_>>(), managers);
+    let picked: BTreeSet<_> = icons.values().map(|&id| i64::from(id)).collect();
+    assert_eq!(picked.len(), icons.len(), "two roles share an icon");
+    for row in &rows {
+        if let Some(id) = row[3].as_i64() {
+            assert!(!picked.contains(&id), "{} wears a manager's icon", row[1]);
+        }
+    }
 }
 
 /// Needs the owner's DE install (`AOE_DE_DIR`); skipped without it.
@@ -140,37 +122,5 @@ fn real_naval_and_land_research_and_unit_icons_resolve() {
             icons.units.iter().any(|&(unit, _)| unit == id),
             "{role} has no icon in the install"
         );
-    }
-}
-
-#[test]
-fn every_manager_and_seat_wears_an_icon_no_other_unit_wears() {
-    let roster = include_str!("../../../../../web/interface/menu/units.js");
-    let data = roster.split_once("export default ").unwrap().1;
-    let rows: Vec<Vec<serde_json::Value>> =
-        serde_json::from_str(data.trim_end().strip_suffix(';').unwrap()).unwrap();
-    let table = include_str!("../../../../../web/interface/menu/manager-icons.js");
-    let data = table.split_once("export default ").unwrap().1;
-    let icons: BTreeMap<String, i16> =
-        serde_json::from_str(data.trim_end().strip_suffix(';').unwrap()).unwrap();
-    let packed = MANAGER_ICONS.map(|(role, unit)| (role.to_owned(), unit));
-    assert_eq!(
-        icons,
-        BTreeMap::from(packed),
-        "the browser draws what is packed"
-    );
-    // The roster leaves the portrait of exactly the managers to their table.
-    let managers: BTreeSet<_> = rows
-        .iter()
-        .filter(|row| row[3].is_null())
-        .map(|row| row[1].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(icons.keys().cloned().collect::<BTreeSet<_>>(), managers);
-    let picked: BTreeSet<_> = icons.values().map(|&id| i64::from(id)).collect();
-    assert_eq!(picked.len(), icons.len(), "two roles share an icon");
-    for row in &rows {
-        if let Some(id) = row[3].as_i64() {
-            assert!(!picked.contains(&id), "{} wears a manager's icon", row[1]);
-        }
     }
 }

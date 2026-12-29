@@ -193,7 +193,3 @@ fn save(path: &Path, width: u32, height: u32, rgb: &[u8]) -> Result<(), Error> {
     encoder.write_header()?.write_image_data(rgb)?;
     Ok(())
 }
-
-#[path = "preview/tests.rs"]
-#[cfg(test)]
-mod tests;

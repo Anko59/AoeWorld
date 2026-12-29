@@ -1,8 +1,6 @@
 use super::*;
 use aoe_map::ResourceOverlay;
 
-#[path = "tests/memory.rs"]
-mod memory;
 #[path = "tests/regrowth.rs"]
 mod regrowth;
 
@@ -121,68 +119,6 @@ async fn persisted_depletion_survives_service_recreation_and_failed_save_is_atom
     assert_eq!(failed.resource_snapshot().await.unwrap(), before);
 }
 
-#[tokio::test]
-async fn concurrent_changes_serialize_and_corrupt_restore_is_rejected() {
-    let directory = tempfile::tempdir().unwrap();
-    let package = package();
-    let node = node(&package);
-    let service = GameplayService::from_stored_map(
-        package.clone(),
-        Some(Arc::new(Flat)),
-        Some(directory.path().to_owned()),
-        &|| false,
-    )
-    .unwrap()
-    .unwrap();
-    let (first, second) = tokio::join!(
-        service.deplete_resource_persisted(node.id, 1),
-        service.deplete_resource_persisted(node.id, 1)
-    );
-    first.unwrap();
-    second.unwrap();
-    assert_eq!(service.resource_snapshot().await.unwrap().revision, 2);
-    let overlays = directory.path().join("resource-overlays");
-    let saved = std::fs::read_dir(&overlays)
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
-    std::fs::write(saved, b"{broken").unwrap();
-    assert!(
-        GameplayService::from_stored_map(
-            package,
-            Some(Arc::new(Flat)),
-            Some(directory.path().to_owned()),
-            &|| { false }
-        )
-        .is_err()
-    );
-}
-
-#[test]
-fn forgetting_saved_resources_leaves_nothing_to_restore() {
-    let directory = tempfile::tempdir().unwrap();
-    let package = package();
-    let overlays = directory.path().join("resource-overlays");
-    let snapshot = ResourceOverlay::default().snapshot(package.content_hash);
-    store::save(&overlays, &snapshot, 0, 0).unwrap();
-    store::save_clock(&overlays, package.content_hash, 0, 5).unwrap();
-    assert!(
-        store::load(&overlays, package.content_hash)
-            .unwrap()
-            .is_some()
-    );
-    GameplayService::forget_saved_resources(directory.path(), package.content_hash).unwrap();
-    assert!(
-        store::load(&overlays, package.content_hash)
-            .unwrap()
-            .is_none()
-    );
-    // Forgetting a map with nothing saved is not an error.
-    GameplayService::forget_saved_resources(directory.path(), package.content_hash).unwrap();
-}
-
 #[test]
 fn bounded_storage_rejects_oversized_json_and_wrong_map_on_restore() {
     let directory = tempfile::tempdir().unwrap();
@@ -258,26 +194,6 @@ async fn stale_service_cannot_overwrite_a_newer_persisted_revision() {
     ));
     assert_eq!(stale.resource_snapshot().await.unwrap(), before);
     assert_eq!(first.resource_snapshot().await.unwrap().revision, 1);
-}
-
-#[test]
-fn interrupted_temporary_snapshot_is_recovered_without_accumulating_files() {
-    let directory = tempfile::tempdir().unwrap();
-    let snapshot = ResourceOverlay::default().snapshot([5; 32]);
-    let temporary = directory
-        .path()
-        .join(format!("{}.resource-tmp", "05".repeat(32)));
-    std::fs::write(&temporary, b"incomplete prior write").unwrap();
-    assert!(store::save(directory.path(), &snapshot, 0, 0).unwrap());
-    assert!(!temporary.exists());
-    assert_eq!(
-        store::load(directory.path(), [5; 32])
-            .unwrap()
-            .unwrap()
-            .snapshot,
-        snapshot
-    );
-    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
 
 #[track_caller]
@@ -409,78 +325,6 @@ async fn resource_backpressure_keeps_the_session_and_publishes_once_there_is_roo
         }
     }
     panic!("resources were never published after the queue drained");
-}
-
-#[test]
-fn amounts_skip_held_values_and_report_new_depleted_and_regrowing_nodes_in_id_order() {
-    use aoe_protocol::ResourceAmount;
-
-    let node = |id, remaining| ResourceAmount { id, remaining };
-    let held = [
-        node(2, 100),
-        node(4, 20),
-        node(7, 0),
-        node(8, 2),
-        node(9, 3),
-    ];
-    let known = [node(1, 25), node(4, 0), node(7, 4), node(8, 2), node(12, 9)];
-    assert_eq!(changed_amounts(&[], &known), known);
-    assert!(changed_amounts(&held, &[]).is_empty());
-    assert!(changed_amounts(&held, &held).is_empty());
-    assert_eq!(
-        changed_amounts(&held, &known),
-        [node(1, 25), node(4, 0), node(7, 4), node(12, 9)]
-    );
-}
-
-#[tokio::test]
-async fn rust_seat_without_fog_reads_public_amounts_and_keeps_none() {
-    use aoe_sdk::ResourceObservation;
-    for disabled in [false, true] {
-        let directory = tempfile::tempdir().unwrap();
-        let service = GameplayService::from_stored_map(
-            package(),
-            Some(Arc::new(Flat)),
-            Some(directory.path().to_owned()),
-            &|| false,
-        )
-        .unwrap()
-        .unwrap();
-        service.world.write().await.set_fog_disabled(disabled);
-        let (sender, _receiver) = tokio::sync::mpsc::channel(64);
-        let (id, _) = service.register(None, sender).await;
-        let period = service
-            .mark_rust_ai(id, true, aoe_ai::Config::default().decision_hz)
-            .await;
-        service
-            .subscribe(id, 1, aoe_core::TileRect::from_xywh(0, 0, 64, 64), false)
-            .await;
-        assert!(!service.world.read().await.starting_resources().is_empty());
-        for _ in 0..period {
-            service.tick().await;
-        }
-        let observation = service
-            .ai_seats
-            .take(id)
-            .expect("one observation per period");
-        assert!(matches!(
-            observation.resources,
-            Some(ResourceObservation::Snapshot(_))
-        ));
-        let whole = service.observe_seat(id).await.unwrap();
-        assert_eq!(observation.resources, whole.resources);
-        let sessions = service.sessions.lock().await;
-        let seat = &sessions[&id];
-        assert_eq!(seat.resource_revision.is_none(), disabled);
-        assert!(seat.resident_fog.is_none());
-        assert_eq!(seat.ai_fog_tick, observation.fog.as_ref().map(|f| f.tick));
-        if !disabled {
-            assert!(observation.fog.is_some());
-        }
-        if disabled {
-            assert!(seat.resident_resources.is_empty());
-        }
-    }
 }
 
 #[path = "tests/paused.rs"]

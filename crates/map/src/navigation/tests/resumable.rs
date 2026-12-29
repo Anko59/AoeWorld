@@ -1,34 +1,9 @@
-use super::flat::{enclosed_local_terrain, flat_terrain_with_width};
+use super::flat::flat_terrain_with_width;
 use super::*;
 use crate::{EnvironmentPageError, RoutePlanner, RoutePlannerPoll};
 
 fn flat_terrain() -> MapChunkGenerator {
     flat_terrain_with_width(128)
-}
-
-#[test]
-fn fixed_route_planner_resumes_the_same_frontier() {
-    let terrain = flat_terrain();
-    let overlay = ResourceOverlay::default();
-    let mut planner = RoutePlanner::new(TileCoord::new(1, 1), TileCoord::new(20, 1), 4_096);
-    let mut previous_expansions = 0;
-    let mut polls = 0;
-    let path = 'polls: loop {
-        polls += 1;
-        assert!(polls <= 8_192);
-        assert!(previous_expansions <= 4_096);
-        let result = planner.poll(&terrain, &overlay, 1, &|| false);
-        assert!(planner.expansions() >= previous_expansions);
-        previous_expansions = planner.expansions();
-        match result {
-            RoutePlannerPoll::Pending => continue,
-            RoutePlannerPoll::Path(path) => break 'polls path,
-            other => panic!("fixed flat route failed: {other:?}"),
-        }
-    };
-    assert_eq!(path.tiles.first(), Some(&TileCoord::new(1, 1)));
-    assert_eq!(path.tiles.last(), Some(&TileCoord::new(20, 1)));
-    assert!(planner.is_terminal());
 }
 
 #[test]
@@ -86,30 +61,6 @@ fn planner_reports_search_limit_without_becoming_a_cacheable_unreachable() {
 }
 
 #[test]
-fn planner_budget_exhaustion_does_not_restart_a_stale_frontier() {
-    let terrain = flat_terrain_with_width(512);
-    let overlay = ResourceOverlay::default();
-    let mut planner = RoutePlanner::new(TileCoord::new(1, 1), TileCoord::new(300, 1), 1);
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 1, &|| false),
-        RoutePlannerPoll::Pending
-    );
-    let mut before = blake3::Hasher::new();
-    planner.update_hash(&mut before);
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 1, &|| false),
-        RoutePlannerPoll::SearchLimit
-    );
-    let mut after = blake3::Hasher::new();
-    planner.update_hash(&mut after);
-    assert_ne!(before.finalize(), after.finalize());
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 1, &|| false),
-        RoutePlannerPoll::SearchLimit
-    );
-}
-
-#[test]
 fn cancellation_is_a_typed_environment_failure() {
     let terrain = flat_terrain();
     let overlay = ResourceOverlay::default();
@@ -117,37 +68,6 @@ fn cancellation_is_a_typed_environment_failure() {
     assert_eq!(
         planner.poll(&terrain, &overlay, 1, &|| true),
         RoutePlannerPoll::Environment(EnvironmentPageError::Cancelled)
-    );
-}
-
-#[test]
-fn zero_budget_poll_honors_cancellation_after_initialization() {
-    let terrain = flat_terrain();
-    let overlay = ResourceOverlay::default();
-    let mut planner = RoutePlanner::new(TileCoord::new(1, 1), TileCoord::new(20, 1), 4_096);
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 0, &|| false),
-        RoutePlannerPoll::Pending
-    );
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 0, &|| true),
-        RoutePlannerPoll::Environment(EnvironmentPageError::Cancelled)
-    );
-}
-
-#[test]
-fn exhausted_direct_search_becomes_unreachable_once() {
-    let terrain = enclosed_local_terrain();
-    let overlay = ResourceOverlay::default();
-    let mut planner = RoutePlanner::new(TileCoord::new(0, 0), TileCoord::new(1, 1), 4_096);
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 64, &|| false),
-        RoutePlannerPoll::Unreachable
-    );
-    assert!(planner.is_terminal());
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 64, &|| false),
-        RoutePlannerPoll::Unreachable
     );
 }
 

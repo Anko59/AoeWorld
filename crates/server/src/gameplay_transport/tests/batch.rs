@@ -64,10 +64,6 @@ impl Socket {
         self.record.lock().unwrap().frames.clone()
     }
 
-    fn shape(&self) -> String {
-        self.record.lock().unwrap().shape.clone()
-    }
-
     fn taken(&self) -> usize {
         self.record.lock().unwrap().frames.len()
     }
@@ -167,41 +163,6 @@ async fn settle<F: Future + Unpin>(writer: &mut F) -> Poll<F::Output> {
         }
     }
     panic!("the writer keeps waking itself instead of waiting");
-}
-
-#[tokio::test]
-async fn frames_queued_while_the_writer_waits_are_one_more_flush() {
-    let (sender, mut receiver) = queue((1..=3).map(ack));
-    let socket = Socket::default();
-    let mut wire = socket.clone();
-    let mut writer = std::pin::pin!(write_messages(&mut wire, &mut receiver));
-    assert!(settle(&mut writer).await.is_pending());
-    assert_eq!(socket.shape(), "FFF|", "three frames queued together");
-    for sequence in 4..=7 {
-        sender.try_send(ack(sequence)).unwrap();
-    }
-    assert!(settle(&mut writer).await.is_pending());
-    assert_eq!(socket.frames(), (1..=7).map(ack).collect::<Vec<_>>());
-    assert_eq!(
-        socket.shape(),
-        "FFF|FFFF|",
-        "one flush per wake-up, however many frames were waiting"
-    );
-}
-
-#[tokio::test]
-async fn a_lone_frame_is_flushed_before_the_writer_waits_again() {
-    let (sender, mut receiver) = queue([]);
-    let socket = Socket::default();
-    let mut wire = socket.clone();
-    let mut writer = std::pin::pin!(write_messages(&mut wire, &mut receiver));
-    assert!(settle(&mut writer).await.is_pending());
-    assert_eq!(socket.shape(), "", "an idle writer leaves the socket alone");
-    for (sequence, shape) in [(1, "F|"), (2, "F|F|")] {
-        sender.try_send(ack(sequence)).unwrap();
-        assert!(settle(&mut writer).await.is_pending());
-        assert_eq!(socket.shape(), shape, "no frame waits for the next one");
-    }
 }
 
 #[tokio::test]

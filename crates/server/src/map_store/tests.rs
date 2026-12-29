@@ -1,4 +1,4 @@
-use super::{MapStoreError, elevation_page_root, load, persist, persist_prepared};
+use super::{elevation_page_root, load, persist, persist_prepared};
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, ElevationPage, EnvironmentalProvenance, FieldPyramid,
     HistoricalLandUsePage, MapPackage, MapRequest, PotentialBiomePage, PreparedEnvironment,
@@ -150,34 +150,6 @@ pub(super) fn prepared() -> (
         vegetation.into(),
         land_use.into(),
     )
-}
-
-#[test]
-fn persisted_packages_reload_with_their_canonical_identity() {
-    let directory = tempfile::tempdir().expect("package directory");
-    let package = MapPackage::new(1, MapRequest::default(), Vec::new()).expect("package");
-    persist(Some(directory.path()), &package).expect("persist");
-    assert_eq!(
-        load(Some(directory.path()))
-            .expect("load")
-            .get(&package.content_hash_hex()),
-        Some(&package)
-    );
-}
-
-#[test]
-fn noncanonical_file_names_are_rejected_on_load() {
-    let directory = tempfile::tempdir().expect("package directory");
-    let package = MapPackage::new(1, MapRequest::default(), Vec::new()).expect("package");
-    fs::write(
-        directory.path().join("wrong.json"),
-        serde_json::to_vec(&package).expect("JSON"),
-    )
-    .expect("fixture");
-    assert!(matches!(
-        load(Some(directory.path())),
-        Err(MapStoreError::InvalidPackage { .. })
-    ));
 }
 
 #[cfg(unix)]

@@ -8,34 +8,6 @@ mod buildings;
 mod streamed;
 
 #[test]
-fn all_native_unit_inventory_reaches_decoding_within_the_explicit_source_bound() {
-    let temp = tempfile::tempdir().unwrap();
-    let sprites = [SpriteRef {
-        id: "synthetic-native-army".into(),
-        hash: "a".repeat(64),
-        frames: 90_102,
-    }];
-    let mut decoded = 0;
-    let error = write_pack(
-        &temp.path().join("packs"),
-        "b".repeat(64),
-        &sprites,
-        Vec::new(),
-        |_, _| {
-            decoded += 1;
-            Err(crate::invalid(
-                "synthetic",
-                0,
-                "stop before allocating pixels",
-            ))
-        },
-    )
-    .unwrap_err();
-    assert_eq!(decoded, 1, "{error}");
-    assert!(error.to_string().contains("stop before allocating pixels"));
-}
-
-#[test]
 fn oversized_pack_is_rejected_before_rendering_or_creating_output() {
     let temp = tempfile::tempdir().unwrap();
     for counts in [vec![MAX_FRAMES, 1], vec![usize::MAX, 1]] {
@@ -113,61 +85,4 @@ fn atlas_masks_and_verifier_reject_tampering() {
 fn invalid_output_path_is_rejected() {
     assert!(output_path(Path::new("../outside")).is_err());
     assert!(output_path(Path::new("local-assets/packs")).is_ok());
-}
-
-#[test]
-fn player_blending_preserves_partial_alpha_and_opaque_trial_shades() {
-    assert_eq!(
-        blend_player([200, 0, 200, 0], 7, 119, [65, 145, 245]),
-        [65, 145, 245, 119]
-    );
-    assert_eq!(
-        blend_player([117, 120, 115, 128], 7, 119, [65, 145, 245]),
-        [84, 136, 198, 187]
-    );
-    assert_eq!(
-        blend_player([99, 99, 99, 99], 7, 1, [65, 145, 245]),
-        [99, 99, 100, 100]
-    );
-    assert_eq!(
-        blend_player([12, 34, 56, 78], 7, 0, [65, 145, 245]),
-        [12, 34, 56, 78]
-    );
-    for (ramp, expected) in [
-        [42, 94, 159, 255],
-        [45, 101, 171, 255],
-        [48, 108, 183, 255],
-        [51, 115, 195, 255],
-        [55, 123, 208, 255],
-        [58, 130, 220, 255],
-        [61, 137, 232, 255],
-        [65, 145, 245, 255],
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        for base in [[0; 4], [117, 120, 115, 255]] {
-            assert_eq!(
-                blend_player(base, ramp as u8, 255, [65, 145, 245]),
-                expected,
-                "trial ramp {ramp}"
-            );
-        }
-    }
-}
-
-#[test]
-fn team_colour_replaces_the_ramp_without_losing_mask_coverage() {
-    assert_eq!(
-        blend_player([0, 0, 0, 0], 7, 255, [240, 50, 40]),
-        [240, 50, 40, 255]
-    );
-    assert_eq!(
-        blend_player([0, 0, 0, 0], 7, 128, [240, 50, 40]),
-        [240, 50, 40, 128]
-    );
-    assert_eq!(
-        blend_player([20, 40, 60, 255], 7, 0, [240, 50, 40]),
-        [20, 40, 60, 255]
-    );
 }

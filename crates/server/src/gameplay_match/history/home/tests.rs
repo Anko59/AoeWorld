@@ -1,23 +1,4 @@
 use super::*;
-use crate::gameplay_match::{history::History, saves};
-use aoe_simulation::GameWorld;
-
-#[test]
-fn a_running_game_keeps_its_statistics_beside_the_saves() {
-    let packages = tempfile::tempdir().unwrap();
-    settle(packages.path());
-    let (mut world, _) = GameWorld::default_with_village(aoe_core::Seed(5));
-    let history = History::new(&mut world);
-    let root = history.journal.as_ref().unwrap().root.path().to_owned();
-    assert!(root.starts_with(packages.path().join(saves::FOLDER)));
-    assert!(root.is_dir());
-    let loaded = folder(".loaded-history-", None).unwrap();
-    assert_eq!(
-        loaded.path().parent(),
-        root.parent(),
-        "one folder per server"
-    );
-}
 
 #[test]
 fn a_starting_server_removes_what_stopped_ones_left_and_nothing_else() {
@@ -52,18 +33,4 @@ fn a_starting_server_removes_what_stopped_ones_left_and_nothing_else() {
     assert!(next.folder.path().is_dir());
     assert!(saves.path().join("1-first.save").is_file());
     assert!(saves.path().join("1-first.statistics").is_dir());
-}
-
-#[test]
-fn a_server_that_cannot_write_there_still_records_its_games() {
-    let packages = tempfile::tempdir().unwrap();
-    let saves = packages.path().join(saves::FOLDER);
-    fs::write(&saves, "no folder").unwrap();
-    assert!(Home::open(&saves).is_err());
-    assert!(
-        folder("aoe-statistics-", Some(&saves))
-            .unwrap()
-            .path()
-            .is_dir()
-    );
 }

@@ -115,11 +115,6 @@ impl BlockedTiles {
     pub(crate) fn is_empty(&self) -> bool {
         self.len() == 0
     }
-
-    #[cfg(test)]
-    pub(super) fn resident_chunks(&self) -> usize {
-        self.chunks.len()
-    }
 }
 
 impl Extend<TileCoord> for BlockedTiles {

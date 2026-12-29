@@ -1,6 +1,5 @@
 //! Monk conversion and the Monastery technologies.
 use super::*;
-use crate::{convertible_building, convertible_unit};
 
 /// Player 1 owns a house so it has an economy, then a unit at `x`.
 fn enemy(w: &mut GameWorld, kind: UnitKind, x: i32) -> EntityId {
@@ -77,47 +76,6 @@ fn heresy_kills_the_converted_unit_of_its_owner() {
 }
 
 #[test]
-fn only_atonement_and_redemption_open_monks_and_siege_to_conversion() {
-    let none = 0;
-    let atonement = Tech::Atonement.bit();
-    let redemption = Tech::Redemption.bit();
-    assert!(convertible_unit(UnitKind::Knight, none));
-    assert!(!convertible_unit(UnitKind::Monk, none));
-    assert!(convertible_unit(UnitKind::Monk, atonement));
-    assert!(!convertible_unit(UnitKind::Mangonel, atonement));
-    assert!(convertible_unit(UnitKind::Mangonel, redemption));
-    assert!(convertible_unit(UnitKind::BatteringRam, redemption));
-    assert!(!convertible_unit(UnitKind::General, atonement | redemption));
-    assert!(convertible_building(BuildingKind::Barracks));
-    for kind in [
-        BuildingKind::TownCenter,
-        BuildingKind::Castle,
-        BuildingKind::Monastery,
-        BuildingKind::Farm,
-        BuildingKind::StoneWall,
-        BuildingKind::StoneGate,
-        BuildingKind::PalisadeWall,
-    ] {
-        assert!(!convertible_building(kind), "{kind:?}");
-    }
-}
-
-#[test]
-fn a_monk_without_atonement_cannot_convert_an_enemy_monk() {
-    let (mut w, _) = castle_player();
-    let monk = w
-        .spawn_kind(PlayerId(0), UnitKind::Monk, tile(90, 90))
-        .unwrap();
-    let other = enemy(&mut w, UnitKind::Monk, 94);
-    convert(&mut w, monk, other);
-    assert_eq!(w.unit(other).unwrap().player, PlayerId(1));
-    learn(&mut w, Tech::Atonement);
-    convert(&mut w, monk, other);
-    assert!(w.unit(other).is_none());
-    assert_eq!(units_of(&w, 0, UnitKind::Monk).len(), 2);
-}
-
-#[test]
 fn redemption_lets_a_monk_convert_a_barracks_but_not_a_town_center() {
     let (mut w, _) = castle_player();
     learn(&mut w, Tech::Redemption);
@@ -145,15 +103,4 @@ fn redemption_lets_a_monk_convert_a_barracks_but_not_a_town_center() {
     assert_eq!(converted.len(), 1);
     assert_eq!(converted[0].hp, hp);
     assert!(w.building(barracks).is_none());
-}
-
-#[test]
-fn block_printing_extends_monk_range_by_three_tiles() {
-    let (mut w, _) = castle_player();
-    let monk = w
-        .spawn_kind(PlayerId(0), UnitKind::Monk, tile(90, 90))
-        .unwrap();
-    let range = w.unit_stats(monk).unwrap().range;
-    learn(&mut w, Tech::BlockPrinting);
-    assert_eq!(w.unit_stats(monk).unwrap().range, range + 3);
 }

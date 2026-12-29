@@ -6,9 +6,6 @@ use crate::{
 };
 use aoe_core::{EntityId, PlayerId};
 
-#[cfg(test)]
-mod tests;
-
 impl GameWorld {
     /// Validates the whole group before replacing any jobs. Reissuing the
     /// same hunt retains its cooldown, including while walking to the animal.

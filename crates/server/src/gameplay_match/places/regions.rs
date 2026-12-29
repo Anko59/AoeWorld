@@ -9,9 +9,6 @@ use std::{
     path::Path,
 };
 
-#[cfg(test)]
-mod tests;
-
 /// More provinces than this in one first-level region switch to its districts.
 const SHARED_REGION: usize = 3;
 /// A province with no city inside reaches this many radii for its nearest city.

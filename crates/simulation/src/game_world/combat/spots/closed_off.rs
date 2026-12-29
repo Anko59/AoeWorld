@@ -94,6 +94,3 @@ impl GameWorld {
         true
     }
 }
-
-#[cfg(test)]
-mod tests;

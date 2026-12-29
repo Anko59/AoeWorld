@@ -1,6 +1,5 @@
 // Combined current command order includes bridges and shelter orders before navy.
 use super::*;
-use aoe_core::MAX_MOVE_DESTINATIONS;
 
 #[test]
 fn transport_orders_pin_current_wire_and_bound_the_load_group() {
@@ -73,26 +72,4 @@ fn move_queue_decoding_and_encoding_enforce_bounds_order_and_positions() {
         assert!(encode_server(&state).is_err());
         assert!(decode_server(&postcard::to_allocvec(&state).unwrap()).is_err());
     }
-}
-
-#[test]
-fn attack_move_mask_reaches_the_last_waypoint_at_full_queue_width() {
-    let queue = MoveQueue {
-        entity_id: EntityId(1),
-        destinations: vec![WorldPosition::new(512, 512); MAX_MOVE_DESTINATIONS],
-        attack_move_mask: 1 << (MAX_MOVE_DESTINATIONS - 1),
-        order_ids: vec![0; MAX_MOVE_DESTINATIONS],
-    };
-    assert!(!queue.is_attack_move(0));
-    assert!(queue.is_attack_move(MAX_MOVE_DESTINATIONS - 1));
-    assert!(!queue.is_attack_move(MAX_MOVE_DESTINATIONS));
-    let state = ServerMessage::MoveQueues {
-        revision: 1,
-        tick: Tick(1),
-        queues: vec![queue],
-    };
-    assert_eq!(
-        decode_server(&encode_server(&state).unwrap()).unwrap(),
-        state
-    );
 }

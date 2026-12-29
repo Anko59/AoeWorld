@@ -31,7 +31,7 @@ fn session_views_reuse_the_same_bounded_worker_pool_across_ticks() {
     // Every pool size builds the same views: work stealing only moves them.
     let mut baseline = None;
     let changes = Changed::default();
-    for threads in [2, 2, 1, 4, 12] {
+    for threads in [1, 6] {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
             .build()

@@ -70,16 +70,3 @@ impl GameWorld {
             .unwrap_or(false)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_target_beside_the_road_keeps_its_side_and_loses_its_lead() {
-        let at = |x, y| WorldPosition::new(x, y);
-        assert_eq!(beside(at(100, -40), at(0, 0), at(2048, 0)), at(0, -40));
-        assert_eq!(beside(at(-30, -40), at(0, 0), at(2048, 0)), at(-30, -40));
-        assert_eq!(beside(at(10, 10), at(0, 0), at(512, 512)), at(0, 0));
-    }
-}

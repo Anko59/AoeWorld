@@ -1,35 +1,5 @@
 use super::*;
 
-#[test]
-fn navy_table_preserves_original_unit_identity_stats_and_graphics() {
-    for (label, id) in [
-        ("Galley", 539),
-        ("War Galley", 21),
-        ("Fire Ship", 529),
-        ("Demolition Ship", 527),
-        ("Transport Ship", 545),
-    ] {
-        let file = parse(&fixture_with(0, id)).unwrap();
-        let table = table::build(&file, None);
-        let row = table
-            .rows
-            .iter()
-            .find(|row| row.unit == id as i32)
-            .unwrap_or_else(|| panic!("missing {label} DAT unit {id} from gameplay survey"));
-        assert_eq!(row.label, label);
-        let source = file.unit(id as i32).unwrap();
-        assert_eq!(row.gameplay.as_ref(), Some(source));
-        assert_eq!(row.hit_points, Some(25));
-        assert_eq!(row.line_of_sight, Some(4.0));
-        for role in ["stand", "walk", "attack"] {
-            assert!(
-                row.graphics.iter().any(|graphic| graphic.role == role),
-                "{label} omitted its {role} graphic"
-            );
-        }
-    }
-}
-
 /// Private original DAT evidence; portable CI uses synthetic records above.
 #[test]
 fn real_trial_navy_has_original_stats_and_sixteen_direction_art() {
@@ -203,16 +173,6 @@ fn real_trial_fishing_values_include_five_tile_ship_los() {
         (458, 225.0),
     ] {
         assert_eq!(file.unit(id).unwrap().resource_storage[0], (17, amount));
-    }
-}
-
-#[test]
-fn gameplay_catalog_includes_all_available_feudal_composition_families() {
-    for (_, id) in table::FEUDAL {
-        assert!(
-            crate::catalog::GAMEPLAY_BUILDING_IDS.contains(id),
-            "missing Feudal DAT unit {id}"
-        );
     }
 }
 

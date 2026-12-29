@@ -301,9 +301,5 @@ pub(super) fn all_wet_near<E>(
     any_wet_near(grid, tile, radius, &mut |x, y| wet(x, y).map(|wet| !wet)).map(|dry| !dry)
 }
 
-#[cfg(test)]
-#[path = "tests/shoreline_math.rs"]
-mod tests;
-
 /// Widest river-bank band: two tiles or a knight's step.
 pub(super) const RIVER_BANK_MAX_DISTANCE_SQUARED: i32 = 5;

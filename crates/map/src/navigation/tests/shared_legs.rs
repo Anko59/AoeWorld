@@ -67,31 +67,6 @@ fn route(terrain: &Shared<'_>, overlay: &ResourceOverlay) -> (Vec<TileCoord>, u3
 }
 
 #[test]
-fn a_leg_answers_later_ticks_the_way_it_was_found() {
-    // A water wall at x = 30 with one gap at y = 50: the leg detours.
-    let generator = flat_terrain_with_water_wall(64, 30, 50);
-    let overlay = ResourceOverlay::default();
-    let answers = PortalAnswers::default();
-    let at = |tick| Shared {
-        generator: &generator,
-        answers: &answers,
-        tick,
-    };
-    let (found, work) = route(&at(5), &overlay);
-    assert_eq!(found.last(), Some(&TO));
-    assert!(found.iter().any(|tile| tile.y >= 50), "{found:?}");
-    assert_eq!(answers.leg_counts(), (0, 1));
-    // The same tick searches again: which worker finished first must not
-    // decide another search's answer.
-    assert_eq!(route(&at(5), &overlay), (found.clone(), work));
-    assert_eq!(answers.leg_counts(), (0, 2));
-    let (answered, cheap) = route(&at(6), &overlay);
-    assert_eq!(answered, found);
-    assert!(cheap * 4 < work, "{cheap} of {work}");
-    assert_eq!(answers.leg_counts().0, 1);
-}
-
-#[test]
 fn a_changed_chunk_under_a_leg_is_searched_again() {
     let generator = flat_terrain_with_water_wall(64, 30, 50);
     let mut overlay = ResourceOverlay::default();

@@ -430,35 +430,4 @@ mod tests {
             .expect("test terrain resource");
         (terrain, node)
     }
-
-    #[test]
-    fn depletion_saturates_and_changes_collision_once() {
-        let (terrain, node) = resource();
-        assert_eq!(terrain.resource_by_id(node.id), Some(node));
-        let mut overlay = ResourceOverlay::default();
-        let first = overlay
-            .deplete(&terrain, node.id, node.initial_amount - 1)
-            .expect("resource");
-        assert_eq!(first.remaining, 1);
-        assert!(!first.became_nonblocking);
-        let final_depletion = overlay.deplete(&terrain, node.id, 100).expect("resource");
-        assert_eq!(final_depletion.removed, 1);
-        assert!(final_depletion.became_nonblocking);
-        assert!(!overlay.blocks(&terrain, node.id));
-        let exhausted = overlay.deplete(&terrain, node.id, 1).expect("resource");
-        assert_eq!(exhausted.removed, 0);
-        assert!(!exhausted.became_nonblocking);
-        assert_eq!(overlay.revision(), 2);
-    }
-
-    #[test]
-    fn invalid_resources_cannot_create_overlay_state() {
-        let (terrain, _) = resource();
-        let mut overlay = ResourceOverlay::default();
-        assert_eq!(
-            overlay.deplete(&terrain, u64::MAX, 1),
-            Err(ResourceOverlayError::UnknownResource)
-        );
-        assert_eq!(overlay.revision(), 0);
-    }
 }

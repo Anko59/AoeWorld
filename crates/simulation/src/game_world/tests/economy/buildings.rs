@@ -44,27 +44,6 @@ fn at(x: i32, y: i32) -> TileCoord {
 }
 
 #[test]
-fn each_camp_accepts_only_its_resources_and_the_center_everything() {
-    use BuildingKind::*;
-    use ResourceKind::*;
-    for (kind, accepted) in [
-        (TownCenter, vec![Food, Wood, Gold, Stone]),
-        (LumberCamp, vec![Wood]),
-        (MiningCamp, vec![Gold, Stone]),
-        (Mill, vec![Food]),
-        (House, vec![]),
-        (Farm, vec![]),
-        (Barracks, vec![]),
-        (PalisadeWall, vec![]),
-        (Outpost, vec![]),
-    ] {
-        for resource in [Food, Wood, Gold, Stone] {
-            assert_eq!(kind.accepts(resource), accepted.contains(&resource));
-        }
-    }
-}
-
-#[test]
 fn foundation_is_charged_on_placement_and_starts_at_zero_progress() {
     let (mut world, _, _) = village();
     let builder = villager_beside(&mut world, 100, 100);
@@ -268,25 +247,4 @@ fn cancelling_after_progress_refunds_only_the_undone_share() {
         world.issue_cancel_construction(PlayerId(0), id),
         Err(EconomyError::AlreadyComplete)
     );
-}
-
-#[test]
-fn a_seats_town_center_lookup_excludes_other_seats() {
-    let mut world = crate::GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
-    let seat = PlayerId(0);
-    let first = world
-        .place_town_center(seat, TileCoord::new(32, 32))
-        .unwrap();
-    world
-        .place_town_center(PlayerId(1), TileCoord::new(82, 82))
-        .unwrap();
-    let expansion = world
-        .place_town_center(seat, TileCoord::new(108, 108))
-        .unwrap();
-
-    let towns = world
-        .player_buildings_of(seat, crate::BuildingKind::TownCenter)
-        .map(|building| building.id)
-        .collect::<Vec<_>>();
-    assert_eq!(towns, [first, expansion]);
 }

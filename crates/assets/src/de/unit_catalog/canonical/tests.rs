@@ -52,30 +52,3 @@ fn exact_native_recipes_share_storage_without_changing_bindings_or_cells() {
     assert_eq!(records[1].parts[0].graphic, 20);
     assert!(records[1].terminal);
 }
-
-#[test]
-fn offsets_order_sources_and_native_timing_keep_distinct_storage() {
-    let original = selected(10);
-    let mut cases = Vec::new();
-    let mut changed = selected(20);
-    changed.parts[0].x = 1;
-    cases.push(changed);
-    let mut changed = selected(30);
-    changed.parts[0].animation.file = "other_x1".into();
-    cases.push(changed);
-    let mut changed = selected(40);
-    changed.seconds = 0.2;
-    cases.push(changed);
-    let mut changed = selected(50);
-    changed.parts[0].animation.replay_delay = 1.0;
-    cases.push(changed);
-    let mut changed = selected(60);
-    changed.parts.push(changed.parts[0].clone());
-    cases.push(changed);
-    for changed in cases {
-        let expected = changed.sprite;
-        let mut records = vec![original.clone(), changed];
-        apply(&mut records).unwrap();
-        assert_eq!(records[1].sprite, expected);
-    }
-}

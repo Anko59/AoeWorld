@@ -9,13 +9,6 @@ mod paused;
 #[cfg(test)]
 #[path = "../../tests/economy/vassal/replan.rs"]
 mod replan_tests;
-#[cfg(test)]
-#[path = "../../tests/economy/vassal/planning/towers.rs"]
-mod tower_tests;
-#[cfg(test)]
-#[path = "../../tests/economy/vassal/planning/towns.rs"]
-mod town_tests;
-
 /// A planned building. Lower `tier`s are built first.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Site {

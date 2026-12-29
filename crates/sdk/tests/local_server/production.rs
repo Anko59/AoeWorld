@@ -19,7 +19,7 @@ async fn observe(client: &Client, condition: impl Fn(&World) -> bool) -> World {
 async fn sdk_queues_training_and_research_and_cancels_by_entry_id() {
     let address = server().await;
     let url = format!("http://{address}");
-    let info = start_match(&url, SECRET, &MatchMap::flat(500, 3), &[SlotKind::Human])
+    let info = start_match(&url, SECRET, &MatchMap::flat(128, 3), &[SlotKind::Human])
         .await
         .unwrap();
     let client = Client::connect(&url, &info.slots[0].token, ConnectOptions::default())

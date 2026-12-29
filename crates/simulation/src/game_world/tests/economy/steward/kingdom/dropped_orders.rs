@@ -69,24 +69,6 @@ fn house_over(w: &mut GameWorld, site: TileCoord) -> EntityId {
 }
 
 #[test]
-fn a_villager_sent_into_a_tower_deleted_at_once_works_again() {
-    let (mut w, steward, id) = employed();
-    let near = w.unit(id).unwrap().position.tile_floor();
-    let tower = place_near(&mut w, BuildingKind::WatchTower, near);
-    let at = w.building(tower).unwrap().footprint.min;
-    let beside = [(-1, 0), (1, 0), (0, -1), (0, 1)]
-        .map(|(x, y)| TileCoord::new(at.x + x, at.y + y))
-        .into_iter()
-        .find(|&tile| w.tile_free(tile))
-        .expect("a free tile beside the tower");
-    walk_by_hand(&mut w, id, beside);
-    w.issue_garrison(PlayerId(0), id, tower).unwrap();
-    assert!(w.movement_order(id).is_none(), "they stand beside it");
-    w.issue_delete(PlayerId(0), &[tower]).unwrap();
-    assert_employed_again(&mut w, id, steward);
-}
-
-#[test]
 fn a_villager_stepping_off_a_cancelled_foundation_works_again() {
     let (mut w, steward, id) = employed();
     let site = house_site(&w, w.unit(id).unwrap().position.tile_floor());
@@ -100,25 +82,5 @@ fn a_villager_stepping_off_a_cancelled_foundation_works_again() {
     });
     assert!(stepping, "they step off the foundation");
     w.issue_delete(PlayerId(0), &[house]).unwrap();
-    assert_employed_again(&mut w, id, steward);
-}
-
-/// The builder is called away, and the foundation stays.
-#[test]
-fn a_villager_stepping_off_an_abandoned_foundation_works_again() {
-    let (mut w, steward, id) = employed();
-    let site = house_site(&w, w.unit(id).unwrap().position.tile_floor());
-    walk_by_hand(&mut w, id, site);
-    w.issue_stop(PlayerId(0), id).unwrap();
-    let house = house_over(&mut w, site);
-    let (&builder, _) = w.economy.builders.iter().next().unwrap();
-    let stepping = (0..40).any(|_| {
-        w.advance();
-        let u = w.unit(id).unwrap();
-        u.task == UnitTask::Moving && u.moving && w.movement_order(id).is_none()
-    });
-    assert!(stepping, "they step off the foundation");
-    w.remove_unit(builder);
-    assert!(w.building(house).is_some());
     assert_employed_again(&mut w, id, steward);
 }

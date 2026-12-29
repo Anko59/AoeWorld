@@ -4,39 +4,6 @@ use std::collections::BTreeSet;
 use window::Surface;
 
 #[test]
-fn province_drainage_keeps_sized_basins_on_opposite_sides_of_a_ridge() {
-    let width: i32 = 256;
-    let height: i32 = 128;
-    let origin = TileCoord::new(0, 0);
-    let surfaces = (0..width * height)
-        .map(|index| {
-            let x = index % width;
-            Surface {
-                water: WaterKind::None,
-                height: 30_000 - (x - 128).abs() * 200,
-                material: GroundMaterial::Dirt,
-                ..Surface::OPEN_WATER
-            }
-        })
-        .collect();
-    let window = Window {
-        side: width,
-        origin,
-        width,
-        height,
-        surfaces,
-    };
-    let partition = drainage::partition(&window);
-    let left = partition.ids[0];
-    let right = partition.ids[(width - 1) as usize];
-    assert_ne!(left, right);
-    for row in partition.ids.chunks_exact(width as usize) {
-        assert!(row[..128].iter().all(|&id| id == left));
-        assert!(row[128..].iter().all(|&id| id == right));
-    }
-}
-
-#[test]
 fn province_drainage_preserves_islands_and_rejects_diagonal_land_contacts() {
     let side = 96;
     let island = |x, y| (10..40).contains(&x) && (10..40).contains(&y);

@@ -38,18 +38,13 @@ pub(super) fn fixture(
             samples.push(s);
         }
     }
-    let canopy: Vec<bool> = samples.iter().map(|s| s.zone != Zone::Exterior).collect();
-    let (stands, _) = components(&canopy, size, true, true);
-    m.largest_stand = stands.iter().copied().max().unwrap_or(0);
     let forest: Vec<bool> = samples
         .iter()
         .map(|s| s.zone != Zone::Exterior || s.opening != Opening::None)
         .collect();
     let (forests, _) = components(&forest, size, true, true);
     m.largest_forest = forests.iter().copied().max().unwrap_or(0);
-    let (open, _) = components(&canopy, size, false, false);
     m.open = size * size - m.area;
-    m.largest_open = open.iter().copied().max().unwrap_or(0);
     Fixture {
         size,
         samples,

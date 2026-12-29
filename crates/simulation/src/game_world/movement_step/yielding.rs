@@ -402,22 +402,6 @@ impl GameWorld {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn yield_candidate(world: &GameWorld, id: EntityId) -> bool {
-    world.may_yield(world.lookup[&id])
-}
-
-/// Where `body` would step to let `mover` pass along `heading`.
-#[cfg(test)]
-pub(crate) fn yield_spot_for(
-    world: &GameWorld,
-    body: EntityId,
-    mover: EntityId,
-    heading: (i64, i64),
-) -> Option<WorldPosition> {
-    world.yield_spot(world.lookup[&body], world.lookup[&mover], heading)
-}
-
 impl Yields {
     pub(crate) fn storage_bytes(&self) -> usize {
         use crate::game_world::changes::memory::vector;

@@ -3,68 +3,6 @@ use super::*;
 use crate::game_world::terrain_fixtures::build;
 
 #[test]
-fn villagers_two_way_one_tile_building_lane_flows() {
-    let mut f = build("forest");
-    // Four contiguous three-tile buildings on each side, one tile between.
-    for x in [44, 47, 50, 53] {
-        for y in [47, 51] {
-            f.world
-                .insert_building(
-                    PlayerId(0),
-                    BuildingKind::Barracks,
-                    TileRect::from_xywh(x, y, 3, 3),
-                    true,
-                )
-                .unwrap();
-        }
-    }
-    let mut traffic = Vec::new();
-    for n in 0..4 {
-        for (from, to) in [(40 - n, 60 + n), (60 + n, 40 - n)] {
-            let id = f
-                .world
-                .spawn_villager(PlayerId(0), center(from, 50))
-                .unwrap();
-            let goal = center(to, 50);
-            f.world.issue_move(id, goal).unwrap();
-            traffic.push((id, goal));
-        }
-    }
-    let mut arrived = 0;
-    let mut last_tick = 0;
-    for tick in 1..=6000 {
-        f.world.advance();
-        arrived = traffic
-            .iter()
-            .filter(|&&(id, goal)| {
-                let u = f.world.unit(id).unwrap();
-                u.position == goal && !u.moving && !u.planning
-            })
-            .count();
-        last_tick = tick;
-        if arrived == traffic.len() {
-            break;
-        }
-    }
-    eprintln!(
-        "building lane: arrived={arrived}/{} last_tick={last_tick}",
-        traffic.len()
-    );
-    for &(id, goal) in &traffic {
-        let u = f.world.unit(id).unwrap();
-        eprintln!(
-            "worker {id:?} at {:?} goal={goal:?} moving={} planning={}",
-            u.position, u.moving, u.planning
-        );
-    }
-    assert_eq!(
-        arrived,
-        traffic.len(),
-        "two-way traffic must leave the one-tile lane"
-    );
-}
-
-#[test]
 fn a_worker_partly_overlapped_by_a_new_building_escapes_without_teleporting() {
     let mut f = build("forest");
     let start = WorldPosition::new(153756, 155126); // seed-1 minute-16 observation

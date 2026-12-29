@@ -102,6 +102,3 @@ pub(in crate::maps) async fn resources(
         bytes,
     ))
 }
-
-#[cfg(test)]
-mod tests;

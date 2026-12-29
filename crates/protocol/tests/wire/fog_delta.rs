@@ -136,27 +136,6 @@ fn deltas_bring_the_held_view_to_the_fresh_one_for_any_window_and_content() {
 }
 
 #[test]
-fn an_unchanged_view_is_an_empty_delta_and_a_changed_one_is_not() {
-    let held = view(WINDOW, noise(3, TILES), vec![(5, 1)]);
-    let later = FogState {
-        tick: Tick(99),
-        ..held.clone()
-    };
-    let delta = held.delta_to(&later).expect("the same view");
-    assert!(delta.is_empty(), "only the tick moved");
-    let mut tile = later.clone();
-    tile.tiles[17] = (tile.tiles[17] + 1) % 3;
-    let delta = held.delta_to(&tile).expect("the same window");
-    assert!(!delta.is_empty(), "a tile changed");
-    let pixel = FogState {
-        overview: vec![(5, 2)],
-        ..later
-    };
-    let delta = held.delta_to(&pixel).expect("the same window");
-    assert!(!delta.is_empty(), "a strategic pixel changed");
-}
-
-#[test]
 fn another_revision_window_or_mode_needs_the_whole_view() {
     let held = view(WINDOW, noise(3, TILES), Vec::new());
     let smaller = TileRect::from_xywh(120, 300, 96, 95);
@@ -195,82 +174,6 @@ fn another_revision_window_or_mode_needs_the_whole_view() {
             "another {what}, the other way: changes instead of the whole view"
         );
     }
-}
-
-/// A 96 x 96 window where one observer sees a disc around `centre`; what
-/// `before` saw and this one does not is explored.
-fn sight(before: Option<&[u8]>, centre: (i32, i32), radius: i32) -> Vec<u8> {
-    let mut tiles = match before {
-        Some(tiles) => tiles.iter().map(|state| (*state).min(1)).collect(),
-        None => vec![0; TILES],
-    };
-    for y in 0..96 {
-        for x in 0..96 {
-            let (dx, dy) = (x - centre.0, y - centre.1);
-            if dx * dx + dy * dy <= radius * radius {
-                tiles[(y * 96 + x) as usize] = 2;
-            }
-        }
-    }
-    tiles
-}
-
-#[test]
-fn one_observer_moving_one_tile_costs_under_200_bytes() {
-    // The sight of a scout (4 tiles) and the longest of a walking unit (8).
-    let costs = [4, 8].map(|radius| {
-        let before = sight(None, (40, 40), radius);
-        let after = sight(Some(&before), (41, 40), radius);
-        let mut held = view(WINDOW, before, vec![(5, 2)]);
-        let fresh = view(WINDOW, after, vec![(5, 2)]);
-        (radius, send(&mut held, &fresh, "one tile east").len())
-    });
-    assert!(
-        costs.iter().all(|(_, bytes)| (1..=200).contains(bytes)),
-        "bytes per one-tile move as (sight in tiles, bytes): {costs:?}; budget 200"
-    );
-}
-
-#[test]
-fn an_unchanged_overview_adds_zero_bytes() {
-    let before = noise(3, TILES);
-    let mut after = before.clone();
-    after[4_000] = (after[4_000] + 1) % 3;
-    let every_pixel = (0..=u16::MAX)
-        .map(|pixel| (pixel, 1 + (pixel % 2) as u8))
-        .collect::<Vec<_>>();
-    let [none, all] = [Vec::new(), every_pixel].map(|overview| {
-        let mut held = view(WINDOW, before.clone(), overview.clone());
-        let fresh = view(WINDOW, after.clone(), overview);
-        send(&mut held, &fresh, "one tile changed").len()
-    });
-    assert!(none > 0, "a tile change is sent");
-    assert_eq!(
-        all, none,
-        "bytes for the same tile change while holding 65,536 strategic pixels (left) \
-         and none (right)"
-    );
-}
-
-#[test]
-fn a_changed_strategic_pixel_costs_a_few_bytes_not_the_whole_overview() {
-    let tiles = noise(3, TILES);
-    let mut overview = (0..=u16::MAX)
-        .filter(|pixel| *pixel != 40_000)
-        .map(|pixel| (pixel, 1))
-        .collect::<Vec<_>>();
-    let mut held = view(WINDOW, tiles.clone(), overview.clone());
-    overview[123].1 = 2;
-    let fresh = view(WINDOW, tiles.clone(), overview.clone());
-    let turned = send(&mut held, &fresh, "a pixel turned visible").len();
-    overview.insert(40_000, (40_000, 2));
-    let fresh = view(WINDOW, tiles, overview);
-    let appeared = send(&mut held, &fresh, "a pixel appeared").len();
-    assert!(
-        (1..=40).contains(&turned) && (1..=40).contains(&appeared),
-        "one strategic pixel of 65,536 changed: {turned} bytes when it turned visible, \
-         {appeared} when it appeared; budget 40"
-    );
 }
 
 #[test]

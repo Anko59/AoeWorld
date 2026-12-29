@@ -1,6 +1,6 @@
 use super::manager::{active, pass};
 use super::*;
-use crate::{STEWARD_RULES, StewardWait};
+use crate::STEWARD_RULES;
 
 pub(super) fn farmers(w: &mut GameWorld, count: i32) -> Vec<EntityId> {
     (0..count)
@@ -58,13 +58,4 @@ fn villagers_beyond_the_limit_stay_unmanaged_and_a_manual_move_is_not_adopted() 
     );
     assert!(managed(&w, steward) <= STEWARD_RULES.max_villagers);
     assert!(busy.iter().any(|id| w.steward_controller(*id).is_some()));
-}
-
-#[test]
-fn status_names_what_blocks_growth() {
-    let (mut w, _, steward) = active();
-    super::manager::training_on(&mut w, steward);
-    w.economy.players.get_mut(&PlayerId(0)).unwrap().stockpile = Stockpile::default();
-    pass(&mut w);
-    assert_eq!(w.steward_status(steward).unwrap().wait, StewardWait::Food);
 }

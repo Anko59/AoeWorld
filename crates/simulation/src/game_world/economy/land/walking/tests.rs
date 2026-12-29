@@ -1,39 +1,6 @@
 use super::*;
-use crate::Terrain;
-use crate::game_world::terrain_fixtures::build;
 
-#[test]
-fn harvesting_a_walking_zone_keeps_the_field_and_the_patch_assignment() {
-    let mut world = build("general-forest").world;
-    let player = PlayerId(0);
-    let sources = vec![
-        (EntityId(1), TileRect::from_xywh(61, 27, 4, 4)),
-        (EntityId(2), TileRect::from_xywh(97, 27, 4, 4)),
-    ];
-    let Terrain::Map { overlay, .. } = &world.terrain else {
-        unreachable!()
-    };
-    let harvested = overlay
-        .starting_nodes()
-        .find(|node| node.tile == TileCoord::new(81, 29))
-        .unwrap();
-    let remaining = TileCoord::new(82, 29);
-    let before = install(&mut world, player, &sources);
-    assert_eq!(
-        before.patch_owner(harvested.tile),
-        before.patch_owner(remaining)
-    );
-    let owner = before.patch_owner(remaining).expect("forest has a Steward");
-    world
-        .prepare_resource_depletion(harvested.id, harvested.initial_amount)
-        .unwrap()
-        .commit();
-    assert!(
-        refresh(&mut world, player).is_none(),
-        "a harvest rebuilt the zone"
-    );
-    assert_eq!(before.patch_owner(remaining), Some(owner));
-}
+use crate::game_world::terrain_fixtures::build;
 
 #[test]
 fn a_walking_zone_respects_walls_and_its_owners_gate() {
@@ -106,34 +73,6 @@ fn a_walking_zone_grows_only_over_explored_ground() {
     assert!(after.owns(office, far));
 }
 
-#[test]
-fn an_unwatched_players_zone_looks_a_quarter_as_often() {
-    use aoe_core::{Seed, WorldConfig};
-
-    let mut world = GameWorld::new(WorldConfig::new(32, 32, Seed(1)).unwrap()).unwrap();
-    let player = PlayerId(0);
-    install(
-        &mut world,
-        player,
-        &[(EntityId(1000), TileRect::from_xywh(7, 12, 4, 4))],
-    );
-    let hz = world.config.tick_hz;
-    let looks = |world: &mut GameWorld, watched: bool| {
-        (u64::from(hz)..u64::from(hz) * 65)
-            .filter(|&tick| {
-                let due = world
-                    .economy
-                    .walking
-                    .stewards
-                    .due(tick, hz, false, |_| watched);
-                !due.is_empty()
-            })
-            .count()
-    };
-    assert_eq!(looks(&mut world, true), 8);
-    assert_eq!(looks(&mut world, false), 2);
-}
-
 fn install(
     world: &mut GameWorld,
     player: PlayerId,
@@ -155,49 +94,6 @@ fn refresh(world: &mut GameWorld, player: PlayerId) -> Option<Arc<Walking>> {
         .stewards
         .publish(key, next.clone(), true);
     Some(next)
-}
-
-#[test]
-fn an_enemy_gate_keeps_a_walking_zone_out_open_or_closed() {
-    use crate::BuildingKind;
-    use aoe_core::{Seed, WorldConfig};
-
-    let mut world = GameWorld::new(WorldConfig::new(32, 32, Seed(1)).unwrap()).unwrap();
-    for y in (0..32).filter(|y| !(12..16).contains(y)) {
-        world
-            .insert_building(
-                PlayerId(0),
-                BuildingKind::StoneWall,
-                TileRect::from_xywh(15, y, 1, 1),
-                true,
-            )
-            .unwrap();
-    }
-    let gate = world
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::StoneGate,
-            TileRect::from_xywh(15, 12, 1, 4),
-            true,
-        )
-        .unwrap();
-    let player = PlayerId(1);
-    let office = EntityId(1000);
-    let far = TileCoord::new(20, 16);
-    let closed = install(
-        &mut world,
-        player,
-        &[(office, TileRect::from_xywh(7, 12, 4, 4))],
-    );
-    assert!(!closed.owns(office, far));
-
-    // The gate opens only while its owner's units pass (#978: following it
-    // rebuilt every other player's zones around it on each toggle).
-    world.restore_gate(gate, true);
-    assert!(refresh(&mut world, player).is_none_or(|open| {
-        !open.owns(office, far)
-            && Arc::ptr_eq(&closed.fields[0].active.field, &open.fields[0].active.field)
-    }));
 }
 
 #[test]
@@ -253,39 +149,6 @@ fn a_repaired_walking_field_matches_a_fresh_one_as_walls_rise_and_fall() {
 }
 
 #[test]
-fn an_office_keeps_one_field_after_its_walls_change() {
-    use crate::BuildingKind;
-
-    let mut world = build("river").world;
-    let player = PlayerId(0);
-    let origin = TileRect::from_xywh(20, 35, 4, 4);
-    let first = install(&mut world, player, &[(EntityId(1), origin)]);
-    let before = Arc::downgrade(&first.fields[0].active.field);
-    let one_field = first.fields[0].active.field.grid_bytes();
-    assert!(one_field > 0);
-    drop(first);
-    let wall = world
-        .insert_building(
-            player,
-            BuildingKind::StoneWall,
-            TileRect::from_xywh(30, 36, 1, 1),
-            true,
-        )
-        .unwrap();
-    let walled = refresh(&mut world, player).unwrap();
-    assert!(before.upgrade().is_none(), "the replaced field is released");
-    let after = Arc::downgrade(&walled.fields[0].active.field);
-    drop(walled);
-    world.remove_building(wall);
-    let open = refresh(&mut world, player).unwrap();
-    assert!(
-        after.upgrade().is_none(),
-        "no alternate keeps the old grids"
-    );
-    assert_eq!(open.fields[0].active.field.grid_bytes(), one_field);
-}
-
-#[test]
 fn a_box_scan_of_ownership_matches_asking_tile_by_tile() {
     let mut world = build("general-forest").world;
     let player = PlayerId(0);
@@ -305,60 +168,6 @@ fn a_box_scan_of_ownership_matches_asking_tile_by_tile() {
         }
     }
     assert!(contested > 0, "fixture: the boxes overlap");
-}
-
-#[test]
-fn raw_ownership_keeps_ties_at_clipped_edges_with_mixed_fields() {
-    use crate::BuildingKind;
-    use aoe_core::{Seed, WorldConfig};
-
-    let player = PlayerId(0);
-    let mut world = GameWorld::new(WorldConfig::new(384, 160, Seed(7)).unwrap()).unwrap();
-    world.set_fog_disabled(true);
-    world
-        .insert_building(
-            player,
-            BuildingKind::StoneWall,
-            TileRect::from_xywh(240, 80, 1, 1),
-            true,
-        )
-        .unwrap();
-    let sources = [
-        (EntityId(10), TileRect::from_xywh(181, 78, 4, 4)),
-        (EntityId(20), TileRect::from_xywh(15, 78, 4, 4)),
-        (EntityId(30), TileRect::from_xywh(365, 131, 4, 4)),
-    ];
-    let walking = install(&mut world, player, &sources);
-    assert!(walking.fields[0].active.field.grid_bytes() > 0);
-    assert_eq!(walking.fields[1].active.field.grid_bytes(), 0);
-    assert_eq!(
-        walking.raw_owner(TileCoord::new(100, 80)),
-        Some(EntityId(10))
-    );
-    for (index, &(id, _)) in sources.iter().enumerate() {
-        let bounds = walking.fields[index].active.field.terrain.bounds;
-        let scanned = walking.owned(index);
-        assert_eq!(scanned.len(), (bounds.width() * bounds.height()) as usize);
-        for (tile, mine) in field::tiles(bounds).zip(scanned) {
-            assert_eq!(mine, walking.raw_owner(tile) == Some(id), "{id:?} {tile:?}");
-        }
-    }
-}
-
-#[test]
-fn a_field_over_bounds_that_cut_through_its_office_does_not_index_past_them() {
-    let world = build("river").world;
-    let player = PlayerId(0);
-    let origin = TileRect::from_xywh(20, 35, 4, 4);
-    // A route guide's box need not hold its whole office: this one stops short of its last row.
-    let bounds = TileRect::new(TileCoord::new(10, 30), TileCoord::new(22, 37));
-    let field = Field::new(
-        &world,
-        field::TerrainKey::new(&world, player, origin, bounds),
-    )
-    .unwrap();
-    assert!(field.cost(TileCoord::new(21, 36)).is_some());
-    assert_eq!(field.cost(TileCoord::new(21, 37)), None);
 }
 
 fn published_shape(

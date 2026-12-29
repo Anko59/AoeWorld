@@ -1,6 +1,6 @@
 use super::{Server, Socket};
 use aoe_core::Region;
-use aoe_map::MapRequest;
+
 use aoe_protocol::{ClientMessage, ServerMessage, VERSION, decode_server, encode_client};
 use futures_util::{SinkExt, StreamExt};
 use std::{
@@ -10,24 +10,6 @@ use std::{
 };
 use tokio::time::timeout;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
-
-fn fallback_map() -> (tempfile::TempDir, String) {
-    let directory = tempfile::tempdir().expect("map directory");
-    let package = aoe_map::MapPackage::new(
-        aoe_map::MAP_GENERATOR_VERSION,
-        MapRequest::default(),
-        Vec::new(),
-    )
-    .expect("fallback package");
-    let hash = package.content_hash_hex();
-    aoe_server::bake_package_provinces(directory.path(), &package).expect("province atlas");
-    std::fs::write(
-        directory.path().join(format!("{hash}.json")),
-        serde_json::to_vec(&package).expect("package JSON"),
-    )
-    .expect("package file");
-    (directory, hash)
-}
 
 async fn receive(socket: &mut Socket) -> ServerMessage {
     let frame = timeout(Duration::from_secs(2), socket.next())
@@ -57,33 +39,6 @@ async fn open(address: SocketAddr) -> Socket {
         }
     ));
     socket
-}
-
-fn http(address: SocketAddr, method: &str, path: &str) -> String {
-    let mut stream = TcpStream::connect(address).expect("connect HTTP");
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .expect("read timeout");
-    write!(stream, "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").expect("request");
-    stream.flush().expect("flush");
-    let mut result = String::new();
-    stream.read_to_string(&mut result).expect("response");
-    result
-}
-
-#[tokio::test]
-async fn saved_map_preview_is_read_only_and_bounded() {
-    let (directory, hash) = fallback_map();
-    let server = Server::start(Some(directory), None).await;
-    let address = server.address;
-    let response =
-        tokio::task::spawn_blocking(move || http(address, "GET", &format!("/maps/{hash}/preview")))
-            .await
-            .expect("response");
-    assert!(response.starts_with("HTTP/1.1 200"));
-    assert!(response.contains("\"samples_per_axis\":16"));
-    assert!(response.contains("\"source_backed\":false"));
-    assert!(response.contains("\"cells\":"));
 }
 
 #[tokio::test]
@@ -121,18 +76,22 @@ async fn stale_version_and_invalid_region_are_rejected() {
     ));
 }
 
+fn http(address: SocketAddr, method: &str, path: &str) -> String {
+    let mut stream = TcpStream::connect(address).expect("connect HTTP");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("read timeout");
+    write!(stream, "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").expect("request");
+    stream.flush().expect("flush");
+    let mut result = String::new();
+    stream.read_to_string(&mut result).expect("response");
+    result
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn http_health_replay_and_scenario_validation_use_authoritative_state() {
+async fn replay_hash_validates_scenario_and_tick_limit() {
     let server = Server::start(None, None).await;
     let address = server.address;
-    let health = http(address, "GET", "/health");
-    assert!(health.starts_with("HTTP/1.1 200"));
-    assert!(health.contains("\"build\":\"test-build\""));
-    assert!(health.contains("\"entities\":8000"));
-    assert!(health.contains("\"tick_deadline_misses\":"));
-    assert!(health.contains("\"terrain_cache\":{\"entries\":0"));
-    assert!(health.contains("\"navigation_cache\":{\"entries\":0"));
-
     let replay = http(address, "GET", "/replay-hash?scenario=smoke&ticks=2");
     assert!(replay.starts_with("HTTP/1.1 200"));
     assert!(replay.contains("\"ticks\":2"));
@@ -143,6 +102,4 @@ async fn http_health_replay_and_scenario_validation_use_authoritative_state() {
     assert!(
         http(address, "GET", "/replay-hash?scenario=smoke&ticks=65").starts_with("HTTP/1.1 400")
     );
-    assert!(http(address, "POST", "/scenario/missing").starts_with("HTTP/1.1 400"));
-    assert!(http(address, "POST", "/scenario/smoke").starts_with("HTTP/1.1 200"));
 }

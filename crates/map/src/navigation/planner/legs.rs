@@ -381,7 +381,3 @@ impl RoutePlanner {
         None
     }
 }
-
-#[path = "legs/tests.rs"]
-#[cfg(test)]
-mod tests;

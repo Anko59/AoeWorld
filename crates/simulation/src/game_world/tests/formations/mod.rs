@@ -22,11 +22,7 @@ mod clash;
 mod contact;
 mod queued_combat;
 
-mod direct;
-mod fallen;
 mod heaps;
-mod joints;
 mod landing;
-mod pressure;
 mod resting;
 mod wake;

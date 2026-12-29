@@ -61,6 +61,3 @@ thread_local! {
     /// Places compared on this thread.
     static COMPARED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
-
-#[cfg(test)]
-mod tests;

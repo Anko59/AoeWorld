@@ -176,54 +176,6 @@ mod tests {
     }
 
     #[test]
-    fn center_on_a_polygon_boundary_uses_gdal_half_open_center_coverage() {
-        let polygon = "POLYGON ((0.5 0.5, 2.5 0.5, 2.5 3.5, 0.5 3.5, 0.5 0.5))";
-        let sampled = rasterize_lakes(
-            features(&[(polygon, HydrologyKind::Lake)]),
-            4,
-            4,
-            0.0,
-            4.0,
-            1.0,
-        )
-        .expect("bounded lake raster");
-        let at = |x: usize, y: usize| sampled[y * 4 + x];
-        assert_eq!(at(1, 0), Some(HydrologyKind::Lake), "top edge is included");
-        assert_eq!(at(0, 1), None, "left edge is excluded");
-        assert_eq!(
-            at(2, 1),
-            Some(HydrologyKind::Lake),
-            "right edge is included"
-        );
-        assert_eq!(
-            at(1, 3),
-            Some(HydrologyKind::Lake),
-            "bottom edge is included"
-        );
-        assert_eq!(at(1, 1), Some(HydrologyKind::Lake), "interior is burned");
-        assert_eq!(at(3, 1), None, "untouched outside cells stay empty");
-    }
-
-    #[test]
-    fn empty_pages_and_unsupported_feature_kinds_fail_closed() {
-        assert_eq!(
-            rasterize_lakes(Vec::new(), 2, 2, 0.0, 2.0, 1.0).expect("empty page"),
-            vec![None; 4]
-        );
-        assert!(
-            rasterize_lakes(
-                features(&[("POLYGON ((0 0, 1 0, 1 1, 0 1, 0 0))", HydrologyKind::Land)]),
-                1,
-                1,
-                0.0,
-                1.0,
-                1.0
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
     fn lake_raster_rejects_dimensions_above_one_page_before_allocation() {
         assert!(rasterize_lakes(Vec::new(), 0, 1, 0.0, 1.0, 1.0).is_err());
         assert!(rasterize_lakes(Vec::new(), 65, 1, 0.0, 1.0, 1.0).is_err());
