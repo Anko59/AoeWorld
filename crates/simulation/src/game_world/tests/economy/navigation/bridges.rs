@@ -160,5 +160,8 @@ fn tournament_hunt_across_unbridged_river() {
             WorldPosition::from_tile_center(TileCoord::new(36, 20)).unwrap(),
         )
         .unwrap();
-    assert!(w.issue_hunt(PlayerId(0), &[worker], sheep).is_err());
+    assert_eq!(
+        w.issue_hunt(PlayerId(0), &[worker], sheep),
+        Err(EconomyError::Movement(crate::GameWorldError::Unreachable))
+    );
 }

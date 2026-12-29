@@ -189,7 +189,16 @@ fn a_crowded_tree_line_with_traffic_keeps_every_villager_working() {
 fn tournament_spent_and_crowded_have_different_replies() {
     let (mut w, node, first) = resource_world(ResourceKind::Gold);
     let tile = w.unit(first).unwrap().position.tile_floor();
-    let spent = w.issue_gather(PlayerId(0), first, u64::MAX).unwrap_err();
+    let (mut forest, tree, cutter) = resource_world(ResourceKind::Wood);
+    let left = forest.resource_remaining(tree.id).unwrap();
+    let Terrain::Map { generator, overlay } = &mut forest.terrain else {
+        unreachable!()
+    };
+    overlay.deplete(generator, tree.id, left).unwrap();
+    let spent = forest
+        .issue_gather(PlayerId(0), cutter, tree.id)
+        .unwrap_err();
+    assert_eq!(spent, EconomyError::InvalidResource);
     w.issue_gather(PlayerId(0), first, node.id).unwrap();
     let full = (0..20)
         .find_map(|_| {
