@@ -291,6 +291,10 @@ fn bar_bottom(client: &Client, scale: f64) -> f64 {
 }
 
 pub(in super::super) fn double_click(client: &mut Client, unit: EntityId) {
+    // A watcher owns none of that kind: the clicked one stays selected.
+    if client.watching.spectator {
+        return;
+    }
     let Some(kind) = client.units.get(&unit).map(|u| u.kind) else {
         return;
     };

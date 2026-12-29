@@ -286,7 +286,8 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             && !drag.middle
         {
             drag.update(target);
-            if drag.moved {
+            // A watcher has no units of its own to drag over: the selection stays.
+            if drag.moved && !client.watching.spectator {
                 let units = pick_box(&client, drag.start, target);
                 client.selected.units(units);
             } else if !super::village::diplomacy::deals::pick_land(&client, target)

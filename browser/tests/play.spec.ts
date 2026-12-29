@@ -156,12 +156,11 @@ test("start a game, save it and return as player, spectator and admin", async ({
   });
   await test.step("watch the running match without fog", async () => {
     await administer(page);
-    await page.goto("/?skipIntro=1&menu=1");
     // A chosen colour would swap the first seat's: a watcher has no seat.
     await page.evaluate(() =>
       localStorage.setItem("aoeworld.player-colour", "red"),
     );
-    await page.reload();
+    await page.goto("/?skipIntro=1&menu=1");
     await page.getByRole("button", { name: "Watch Game" }).click();
     await expect(page.locator("#spectator tbody tr")).not.toHaveCount(0);
     await expect(page.locator("#see-everything")).toHaveAttribute(
