@@ -31,13 +31,23 @@ impl GameWorld {
         let weights = a.mix;
         let mut counts = self.reinforcement_counts(id, player, a);
         use aoe_core::UnitClass::*;
-        if ![Infantry, Ranged, Cavalry, Siege, Scout]
-            .into_iter()
-            .any(|class| {
-                class
-                    .soldier_role()
-                    .is_some_and(|r| weights[r] > 0 && self.army_has_class_room(a, player, class))
-            })
+        let needs_engineer = a.engineer_vacancy()
+            && self
+                .economy
+                .dropoffs
+                .get(&(player, crate::BuildingKind::SiegeWorkshop))
+                .is_some_and(|ids| !ids.is_empty())
+            && self
+                .training_queue(player, crate::BuildingKind::SiegeWorkshop)
+                .contains(&UnitKind::Engineer);
+        if !needs_engineer
+            && ![Infantry, Ranged, Cavalry, Siege, Scout]
+                .into_iter()
+                .any(|class| {
+                    class.soldier_role().is_some_and(|r| {
+                        weights[r] > 0 && self.army_has_class_room(a, player, class)
+                    })
+                })
         {
             // Full: stay idle until the player presses Train again.
             if let Some(a) = self.economy.captains.armies.get_mut(&id) {
@@ -96,6 +106,14 @@ impl GameWorld {
             if self.economy.captains.recruits.contains_key(&building) {
                 continue;
             }
+            // The one Engineer has a separate place even with all ten
+            // companies full. Recheck after each workshop's purchase.
+            if kind == crate::BuildingKind::SiegeWorkshop
+                && needs_engineer
+                && self.buy_recruit(id, player, building, UnitKind::Engineer, work)
+            {
+                continue;
+            }
             roles.sort_by(|&a, &b| {
                 ((counts[a] + 1) * usize::from(weights[b]))
                     .cmp(&((counts[b] + 1) * usize::from(weights[a])))
@@ -113,21 +131,8 @@ impl GameWorld {
                     let unit = self.training_queue(player, kind)[index];
                     if self.soldier_role(player, unit) == Some(r)
                         && self.upgrade_unit_kind(player, unit, researched) == unit
-                        && self.army_has_room(&self.economy.captains.armies[&id], player, unit)
-                        && self.issue_train(player, building, unit).is_ok()
+                        && self.buy_recruit(id, player, building, unit, work)
                     {
-                        let Some(actual) = self
-                            .building(building)
-                            .and_then(|b| b.production_queue.back()?.kind.unit())
-                        else {
-                            return;
-                        };
-                        let Some(a) = self.economy.captains.armies.get_mut(&id) else {
-                            return;
-                        };
-                        a.pending.insert(building, actual);
-                        self.economy.captains.recruits.insert(building, id);
-                        work.orders += 1;
                         counts[r] += 1;
                         break 'roles;
                     }
@@ -135,6 +140,35 @@ impl GameWorld {
             }
         }
     }
+
+    fn buy_recruit(
+        &mut self,
+        id: EntityId,
+        player: PlayerId,
+        building: EntityId,
+        kind: UnitKind,
+        work: &mut CaptainWork,
+    ) -> bool {
+        if !self.army_has_room(&self.economy.captains.armies[&id], player, kind)
+            || self.issue_train(player, building, kind).is_err()
+        {
+            return false;
+        }
+        let Some(actual) = self
+            .building(building)
+            .and_then(|b| b.production_queue.back()?.kind.unit())
+        else {
+            return false;
+        };
+        let Some(army) = self.economy.captains.armies.get_mut(&id) else {
+            return false;
+        };
+        army.pending.insert(building, actual);
+        self.economy.captains.recruits.insert(building, id);
+        work.orders += 1;
+        true
+    }
+
     pub(crate) fn cancel_captain_recruit(&mut self, building: EntityId) -> Option<EntityId> {
         let recruit = self.economy.captains.recruits.remove(&building)?;
         if let Some(a) = self.economy.captains.armies.get_mut(&recruit) {

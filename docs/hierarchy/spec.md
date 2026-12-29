@@ -11,7 +11,7 @@ For proposed offices and the rationale behind #1967, consult the
 
 | Title | Command | Availability |
 | --- | --- | --- |
-| [Captain](../gameplay/captain.md) | Up to ten companies, each led by a sergeant, plus Engineers | Castle, Castle Age |
+| [Captain](../gameplay/captain.md) | Up to ten companies, each led by a sergeant, plus one Engineer | Castle, Castle Age |
 | Admiral | Fleet | Planned |
 | High Admiral | Navy seat on the small council | Palace |
 

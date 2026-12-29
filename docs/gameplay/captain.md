@@ -48,17 +48,23 @@ the army is full or you stop recruiting.
 ## Engineers and rivers
 
 An Engineer (Siege Workshop, Castle Age, 60 food and 40 gold, 25 seconds) is a
-soldier without a weapon who builds. He builds and repairs all a villager may,
-as fast as three villagers, and never gathers, farms or fights. Up to ten walk
-with a Captain in a company of their own behind the archers, on top of the ten
-companies that fight. A Captain takes idle
-Engineers within 24 tiles along at each march order. Select a free Engineer
-with the Captain to enlist him explicitly.
+builder who walks behind the archers. He builds and repairs as fast as three
+villagers and never gathers, farms or fights. Each Captain has room for **one
+Engineer** in addition to his ten fighting companies and up to 200 soldiers.
+
+A Captain takes an idle Engineer within 24 tiles when he forms his army or
+starts a march. You can also select a free Engineer with the Captain to fill
+that place. An Engineer on a direct order still has his place.
+
+With **Train** enabled, a nearby Siege Workshop fills the vacancy, including
+after a loss. The Engineer is paid for and queued like a soldier, separately
+from the five combat sliders. A queued Engineer reserves the place until
+he joins or the order is cancelled.
 
 At the bank the Captain compares walks to the goal, including later crossings.
 He chooses the shortest walk, breaking ties in favour of less new deck. If
 the route exceeds 4,096 steps or 65,536 weighted probes, or reaches unexplored water,
-he looks for a known crossing within 24 tiles of the frontier. Engineers lay
+he looks for a known crossing within 24 tiles of the frontier. His Engineer lays
 the first bridge for the ordinary 25 wood and 5 stone per tile. The ranks wait,
 cross together and repeat the survey at the next river. If an optional bridge
 cannot be built, they take the existing land route.
@@ -68,8 +74,8 @@ The panel and `CaptainStatus.crossing` report progress.
 
 | State | Meaning |
 | --- | --- |
-| Laying | The Engineers are at work on the bridge he waits for |
-| NoEngineer | No free Engineer in this army; the march ends at the bank |
+| Laying | The Engineer is working on the bridge |
+| NoEngineer | The Captain waits for a direct order or recruitment to finish, otherwise the march ends at the bank |
 | NoPlace | No known site near the bank; the march ends there |
 | NoMaterials | He waits and looks again every three seconds |
 | Enemies | Visible armed enemies, soldiers or towers, within eight tiles of either end; he waits too |

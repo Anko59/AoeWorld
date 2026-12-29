@@ -28,7 +28,7 @@ extern "C" {
     fn captain_update(v: &[f64]);
 }
 
-/// `[id, army, state, training, queued, mix * 5, counts * 5, companies,
+/// `[id, soldiers, state, training, queued, mix * 5, counts * 5, companies,
 /// (leader, kind, size, state) * companies, crossing]`; the panel in
 /// `web/interface/captain-panel.js` reads exactly this layout.
 pub(super) fn panel_values(id: EntityId, g: aoe_protocol::CaptainStatus) -> Vec<f64> {
@@ -39,7 +39,7 @@ pub(super) fn panel_values(id: EntityId, g: aoe_protocol::CaptainStatus) -> Vec<
     };
     let mut values = vec![
         f64::from(id.0),
-        f64::from(g.army_size),
+        f64::from(g.soldiers()),
         state,
         f64::from(u8::from(g.training)),
         f64::from(g.queued),
@@ -67,7 +67,7 @@ extern "C" {
     fn commander_update(v: &[f64]);
 }
 
-/// `[captain, army, state]` when the whole selection is soldiers of one of the player's
+/// `[captain, soldiers, state]` when the whole selection is soldiers of one of the player's
 /// Captains, else empty; `web/interface/hierarchy/commander.js` reads this layout.
 pub(super) fn commander_values(
     units: &std::collections::BTreeMap<EntityId, GameplayUnitState>,
@@ -239,7 +239,7 @@ pub(super) fn present(client: &Client, scale: f64) {
                 aoe_protocol::CaptainState::Marching => "marching",
                 aoe_protocol::CaptainState::Fighting => "fighting",
             };
-            label = format!("Captain · {} soldiers · {state}", g.army_size);
+            label = format!("Captain · {} soldiers · {state}", g.soldiers());
         } else if u.commanded_by.is_some() {
             label = "Commanded by Captain".into();
         } else if u.managed_by.is_some() {

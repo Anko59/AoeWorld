@@ -4,15 +4,14 @@
 import { chainMarkup } from './menu/manager.js';
 import { reportRole } from '/interface/menu/roles.js';
 import { reportCaptain } from '/interface/hierarchy/mount.js';
-import { crossingText } from '/interface/hierarchy/sources.js';
+import { COMPANIES, COMPANY_CAPACITY, crossingText } from '/interface/hierarchy/sources.js';
 import { companyIcon } from '/interface/ui-art.js';
 import { initCommander } from '/interface/hierarchy/commander.js';
 import { byId, mountPanel, renderFields, show } from '/interface/menu/render.js';
 import { sliders } from '/interface/menu/slider.js';
-// values = [] to hide, else [id, army, state, training, pending,
+// values = [] to hide, else [id, soldiers, state, training, pending,
 //           mix0..mix4, count0..count4, companies, (leader, kind, size, state)*companies, crossing].
 const roles = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
-const companyKinds = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Engineers'];
 const states = ['idle', 'marching', 'fighting'];
 const modes = new Map(); // Captain id -> 'army' | 'trainer'; a new Captain starts as army.
 
@@ -63,7 +62,7 @@ export function initCaptainPanel() {
         show('captain-panel', false);
         return;
       }
-      const [id, army, state, isTraining, pending] = values, crossing = crossingText(values);
+      const [id, soldiers, state, isTraining, pending] = values, crossing = crossingText(values);
       const changed = id !== current, posture = states[state] ?? 'idle';
       current = id;
       training = isTraining === 1;
@@ -73,7 +72,7 @@ export function initCaptainPanel() {
         'captain-chain': { innerHTML: chainMarkup([['Vassal', 'King'], ['Marshal', 'Marshal'], ['Captain', 'Captain']]) },
         'captain-marching': { 'aria-current': posture === 'marching' },
         'captain-fighting': { 'aria-current': posture === 'fighting' },
-        'captain-army': { textContent: `${army} soldiers` },
+        'captain-army': { textContent: `${soldiers} soldiers` },
         'captain-crossing': { hidden: !crossing, textContent: crossing },
         'captain-train': { 'aria-pressed': training, textContent: training ? 'Stop training' : 'Train' },
         'captain-train-note': { textContent: training
@@ -83,10 +82,10 @@ export function initCaptainPanel() {
       const signature = `${id}:${values.slice(15).join(',')}`;
       if (signature !== roster) {
         roster = signature;
-        const capacities = [20, 15, 10, 5, 10], companies = [];
+        const companies = [];
         for (let n = 0; n < Math.min(11, values[15]); n++) {
           const [leader, kind, size, status] = values.slice(16 + n * 4, 20 + n * 4);
-          companies.push(`<li data-leader="${leader}">${companyIcon(kind)}<span>${companyKinds[kind]} <b>${size}/${capacities[kind]}</b><small>${states[status]}</small></span></li>`);
+          companies.push(`<li data-leader="${leader}">${companyIcon(kind)}<span>${COMPANIES[kind]} <b>${size}/${COMPANY_CAPACITY[kind]}</b><small>${states[status]}</small></span></li>`);
         }
         renderFields({ 'captain-companies': { innerHTML: companies.join('') || '<li>No companies yet</li>' } });
       }

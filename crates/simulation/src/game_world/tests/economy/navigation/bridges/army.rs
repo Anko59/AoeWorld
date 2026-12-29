@@ -176,7 +176,7 @@ fn enemies_at_the_bank_keep_the_engineers_back() {
 }
 
 #[test]
-fn engineers_join_a_captain_on_the_march_and_ten_are_enough() {
+fn only_one_idle_engineer_joins_each_captain_on_the_march() {
     let (mut world, captain, _) = army(river_width(true, 30..34), 0);
     let crew: Vec<_> = (0..12)
         .map(|n| {
@@ -196,7 +196,7 @@ fn engineers_join_a_captain_on_the_march_and_ten_are_enough() {
     advance(&mut world, 20 * 20);
     assert_eq!(led(&world), 0);
     march(&mut world, captain, at(24, 20));
-    assert_eq!(led(&world), 10);
+    assert_eq!(led(&world), 1);
     assert_eq!(world.captain_controller(crew[0]), None);
     let companies = world.captain_status(captain).unwrap().companies;
     let engineers: Vec<_> = companies
@@ -205,7 +205,16 @@ fn engineers_join_a_captain_on_the_march_and_ten_are_enough() {
         .filter(|s| s.kind == crate::CompanyKind::Engineers)
         .map(|s| s.size)
         .collect();
-    assert_eq!(engineers, [10]);
+    assert_eq!(engineers, [1]);
+    let second = world.spawn_kind(ME, UnitKind::Captain, at(14, 14)).unwrap();
+    assert_eq!(
+        crew.iter()
+            .filter(|&&id| world.captain_controller(id) == Some(second))
+            .count(),
+        1
+    );
+    assert_eq!(led(&world), 1);
+    assert_eq!(world.captain_controller(crew[0]), None);
     assert_eq!(
         world.captain_status(captain).unwrap().counts,
         [6, 0, 0, 0, 0],
@@ -303,7 +312,10 @@ fn a_new_order_ends_the_wait_for_the_bridge_of_the_old_one() {
 #[test]
 fn an_engineer_at_work_elsewhere_keeps_his_job_and_the_other_bridges() {
     let (mut world, captain, soldiers) = army(river_width(true, 30..34), 2);
-    let busy = engineers(&world)[0];
+    let busy = engineers(&world)
+        .into_iter()
+        .find(|&id| world.captain_of(id).is_none())
+        .unwrap();
     let castle = world
         .issue_build(
             ME,
@@ -338,7 +350,7 @@ fn an_engineer_at_work_elsewhere_keeps_his_job_and_the_other_bridges() {
 }
 
 #[test]
-fn an_army_of_ten_companies_still_takes_its_engineers() {
+fn an_army_of_ten_companies_still_takes_one_engineer() {
     let (mut world, captain, _) = army(river_width(true, 30..34), 0);
     // Six Militia are one company; nine of five fill the ten.
     for n in 0..45 {
@@ -360,7 +372,7 @@ fn an_army_of_ten_companies_still_takes_its_engineers() {
             .unwrap();
     }
     march(&mut world, captain, at(24, 20));
-    assert_eq!(sizes(&world, crate::CompanyKind::Engineers), [2]);
+    assert_eq!(sizes(&world, crate::CompanyKind::Engineers), [1]);
     let ram = world
         .spawn_kind(ME, UnitKind::BatteringRam, at(14, 30))
         .unwrap();
@@ -370,7 +382,7 @@ fn an_army_of_ten_companies_still_takes_its_engineers() {
 }
 
 #[test]
-fn an_army_of_two_hundred_soldiers_takes_ten_engineers_on_top() {
+fn an_army_of_two_hundred_soldiers_takes_one_engineer_on_top() {
     let (mut world, captain, _) = army(river_width(true, 30..34), 0);
     let mut claim = |kind, count: i32| {
         for n in 0..count {
@@ -383,7 +395,7 @@ fn an_army_of_two_hundred_soldiers_takes_ten_engineers_on_top() {
         world.economy.captains.armies[&captain].members.len()
     };
     assert_eq!(claim(UnitKind::Militia, 201), 200);
-    assert_eq!(claim(UnitKind::Engineer, 11), 210);
+    assert_eq!(claim(UnitKind::Engineer, 11), 201);
     // Stop and Captain only reach every one of them.
     march(&mut world, captain, at(24, 20));
     world.stop_captain(captain);

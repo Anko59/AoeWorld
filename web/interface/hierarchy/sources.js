@@ -5,10 +5,10 @@ import { ownTitle } from './civ-titles.js';
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const states = ['idle', 'marching', 'fighting'];
-const COMPANY_CAPACITY = [20, 15, 10, 5, 10];
-const COMPANIES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Engineers'];
+export const COMPANY_CAPACITY = [20, 15, 10, 5, 1];
+export const COMPANIES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Engineer'];
 // What a Captain does about the water ahead; the codes of aoe_core::Crossing, from 1.
-const CROSSINGS = ['', 'Engineers are laying a bridge', 'River ahead: no free Engineer',
+const CROSSINGS = ['', 'Engineer is laying a bridge', 'River ahead: no free Engineer',
   'Water ahead: no known place for a bridge', 'Waiting at the river for wood and stone', 'Enemies hold the river bank'];
 export const crossingText = values => CROSSINGS[values[16 + 4 * (values[15] ?? 0)] ?? 0] ?? '';
 const ROLES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
@@ -37,21 +37,22 @@ export function governorManager(data, label = '') {
   };
 }
 
-// values: the Captain panel array [id, army, state, training, pending, mix*5, count*5, companies, (leader, kind, size, state)*, crossing].
+// values: the Captain panel array [id, soldierCount, state, training, pending, mix*5, count*5, companies, (leader, kind, size, state)*, crossing].
 export function captainManager(values) {
-  const [id, army, state, training] = values;
+  const [id, soldierCount, state, training] = values;
   const companies = values[15] ?? 0;
   const under = [];
   let engineers = 0;
   for (let n = 0; n < Math.min(11, companies); n++) {
     const [leader, kind, size, status] = values.slice(16 + n * 4, 20 + n * 4);
     if (kind === 4) engineers += size;
-    under.push({ role: 'Sergeant', label: `${COMPANIES[kind]} company · ${size} · ${states[status]}`, go: { unit: leader },
+    const label = kind === 4 ? 'Engineer' : `${COMPANIES[kind]} company · ${size}`;
+    under.push({ role: kind === 4 ? 'Engineer' : 'Sergeant', label: `${label} · ${states[status]}`, go: { unit: leader },
       company: { kind, size, capacity: COMPANY_CAPACITY[kind], state: states[status] } });
   }
   const fighting = companies - Number(engineers > 0);
   const formations = plural(fighting, 'company', 'companies');
-  const soldiers = plural(army - engineers, 'soldier');
+  const soldiers = plural(soldierCount, 'soldier');
   return {
     role: 'Captain', seat: 'in the field',
     area: formations, headcount: soldiers,

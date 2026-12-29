@@ -43,18 +43,20 @@ fn the_panel_receives_authoritative_company_leaders_sizes_and_states() {
 }
 
 #[wasm_bindgen_test]
-fn the_panel_receives_the_engineers_and_what_stops_the_army_at_a_river() {
+fn the_panel_receives_the_engineer_and_what_stops_the_army_at_a_river() {
     let mut g = status();
     g.companies[0] = Some(aoe_protocol::CompanyStatus {
         leader: EntityId(102),
         kind: aoe_protocol::CompanyKind::Engineers,
-        size: 2,
+        size: 1,
         state: CaptainState::Idle,
     });
     g.crossing = Some(aoe_protocol::Crossing::NoMaterials);
+    g.army_size = 43;
+    assert_eq!(panel_values(EntityId(9), g)[1], 42.0);
     assert_eq!(
         &panel_values(EntityId(9), g)[15..],
-        &[1.0, 102.0, 4.0, 2.0, 0.0, 4.0]
+        &[1.0, 102.0, 4.0, 1.0, 0.0, 4.0]
     );
 }
 

@@ -294,7 +294,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                 });
         !(unit.kind == UnitKind::Captain
             && alive
-            && g.army_size <= 210
+            && g.army_size <= 201
             && crate::CompanyKind::roster_fits(fighting, crews)
             && g.mix.iter().all(|&share| share <= 100)
             && g.counts.iter().map(|&n| usize::from(n)).sum::<usize>() <= 200

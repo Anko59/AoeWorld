@@ -159,7 +159,7 @@ pub(in super::super) fn army_record(
         p[1],
         f64::from(u8::from(owned)),
         f64::from(u8::from(selected)),
-        g.map_or(-1.0, |g| f64::from(g.army_size)),
+        g.map_or(-1.0, |g| f64::from(g.soldiers())),
         g.map_or(0.0, |g| g.state as u8 as f64),
         if owned { u.stance as u8 as f64 } else { -1.0 },
         target[0],

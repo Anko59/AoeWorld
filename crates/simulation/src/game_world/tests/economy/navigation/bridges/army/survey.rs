@@ -62,7 +62,7 @@ fn engineers_on_source_river_take_the_whole_mixed_formation_across() {
     let mut world = crate::game_world::terrain_fixtures::build("army-river-sealed").world;
     world.place_town_center(ME, TileCoord::new(14, 14)).unwrap();
     world.prepare_navigation(&|| false).unwrap();
-    let (captain, span, goal) = world.prepare_captain_river_demo(3).unwrap();
+    let (captain, span, goal) = world.prepare_captain_river_demo(true).unwrap();
     advance(&mut world, 24);
     march(&mut world, captain, goal);
     assert!(
@@ -76,11 +76,21 @@ fn engineers_on_source_river_take_the_whole_mixed_formation_across() {
         .iter()
         .copied()
         .collect();
-    assert_eq!(members.len(), 100);
+    assert_eq!(members.len(), 101);
+    assert_eq!(engineers(&world).len(), 1);
+    assert_eq!(
+        world
+            .captain_status(captain)
+            .unwrap()
+            .counts
+            .iter()
+            .sum::<u16>(),
+        100
+    );
     assert_eq!(across(&world, &members, span.to.x), 0);
     assert!(
         until(&mut world, 300, |w| across(w, &members, span.to.x + 1)
-            == 100),
+            == 101),
         "{:?}",
         world.captain_status(captain)
     );
@@ -97,8 +107,8 @@ fn an_oblique_bridge_keeps_the_whole_walk_short() {
 }
 
 #[test]
-fn the_selected_engineer_gets_the_last_place_on_a_repeated_order() {
-    let (mut world, captain, _) = army(river_width(true, 30..34), 9);
+fn the_selected_engineer_gets_the_only_place_on_a_repeated_order() {
+    let (mut world, captain, _) = army(river_width(true, 30..34), 0);
     let goal = at(26, 20);
     march(&mut world, captain, goal);
     assert!(until(&mut world, 5, |w| w.economy.captains.armies

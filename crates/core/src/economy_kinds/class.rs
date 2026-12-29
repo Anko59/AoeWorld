@@ -48,13 +48,13 @@ pub enum CompanyKind {
 }
 
 impl CompanyKind {
-    /// The Captain's ten fighting companies and a separate Engineer crew.
+    /// The Captain's ten fighting companies and one Engineer beside them.
     pub const fn roster_fits(fighting: usize, crews: usize) -> bool {
         fighting <= 10 && crews <= 1
     }
 
     pub const fn capacity(self) -> u8 {
-        [20, 15, 10, 5, 10][self as usize]
+        [20, 15, 10, 5, 1][self as usize]
     }
     pub const fn for_class(class: UnitClass) -> Option<Self> {
         match class.company() {

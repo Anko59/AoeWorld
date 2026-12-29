@@ -105,7 +105,7 @@ pub fn raster_bridge_line(from: TileCoord, to: TileCoord) -> Option<Vec<TileCoor
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum Crossing {
-    /// His Engineers are laying a bridge; the army waits for it.
+    /// His Engineer is laying a bridge while the army waits.
     Laying,
     /// A bridge would do it, but no Engineer marches with him.
     NoEngineer,
@@ -113,7 +113,7 @@ pub enum Crossing {
     NoPlace,
     /// The place is known; the wood or stone is short, so the army waits.
     NoMaterials,
-    /// Enemies stand at the bank, so the Engineers wait.
+    /// Enemies stand at the bank, so the Engineer waits.
     Enemies,
 }
 

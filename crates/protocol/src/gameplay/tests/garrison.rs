@@ -118,6 +118,23 @@ fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
     };
     let bytes = encode_server(&message(u)).unwrap();
     let valid = u.captain;
+    let army = u.captain.as_mut().unwrap();
+    army.companies[10] = Some(crate::CompanyStatus {
+        leader: EntityId(110),
+        kind: crate::CompanyKind::Engineers,
+        size: 1,
+        state: crate::CaptainState::Idle,
+    });
+    army.army_size = 201;
+    assert_eq!(army.soldiers(), 200);
+    assert!(encode_server(&message(u)).is_ok());
+    // Still below the overall bound, but a second Engineer is invalid.
+    let army = u.captain.as_mut().unwrap();
+    army.companies[0].as_mut().unwrap().size = 19;
+    army.counts[0] = 199;
+    army.companies[10].as_mut().unwrap().size = 2;
+    assert!(encode_server(&message(u)).is_err());
+    u.captain = valid;
     u.captain.as_mut().unwrap().companies[0]
         .as_mut()
         .unwrap()

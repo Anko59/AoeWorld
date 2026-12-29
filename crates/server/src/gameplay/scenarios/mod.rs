@@ -64,14 +64,14 @@ impl GameplayService {
     /// page provider and immutable navigation remain the source for the film.
     pub(crate) async fn prepare_captain_river_demo(
         &self,
-        engineers: usize,
+        with_engineer: bool,
     ) -> Result<Self, String> {
         if self.map_content_hash.is_none() {
             return Err("activate a source map first".to_owned());
         }
         let mut world = self.world.clone().write_owned().await;
         let (captain, span, goal) =
-            tokio::task::spawn_blocking(move || world.prepare_captain_river_demo(engineers))
+            tokio::task::spawn_blocking(move || world.prepare_captain_river_demo(with_engineer))
                 .await
                 .map_err(|e| e.to_string())?
                 .map_err(|e| e.to_string())?;

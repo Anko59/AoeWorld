@@ -6,11 +6,9 @@ use super::*;
 #[path = "tests/march_churn.rs"]
 mod march_churn_tests;
 
-/// Companies that fight; the one of Engineers comes on top, so a full army still
-/// takes its Engineers along.
+/// Ten fighting companies and a separate place for the Captain's Engineer.
 pub(super) const COMPANIES: usize = 11;
-/// The one company that builds: Engineers fill no fighting role, so an army
-/// neither buys them nor counts them in its mix.
+/// The Engineer builds and has no share in the five combat sliders.
 pub(super) const ENGINEERS: usize = 4;
 
 #[derive(Debug)]
@@ -52,11 +50,7 @@ impl GameWorld {
     /// fill existing offices first, then consume one of the ten free offices.
     pub(crate) fn army_has_room(&self, army: &Army, player: PlayerId, kind: UnitKind) -> bool {
         if kind == UnitKind::Engineer {
-            return army
-                .companies
-                .iter()
-                .find(|s| s.arm == ENGINEERS)
-                .is_none_or(|s| s.accepts(ENGINEERS));
+            return army.engineer_vacancy();
         }
         self.army_has_class_room(army, player, self.unit_class(player, kind))
     }
@@ -87,6 +81,7 @@ impl GameWorld {
         for class in army
             .pending
             .values()
+            .filter(|&&kind| kind != UnitKind::Engineer)
             .map(|&kind| self.unit_class(player, kind))
             .chain(next)
         {
@@ -140,6 +135,26 @@ impl GameWorld {
 }
 
 impl Army {
+    pub(super) fn engineer(&self) -> Option<EntityId> {
+        self.companies
+            .iter()
+            .find(|c| c.arm == ENGINEERS)?
+            .members
+            .first()
+            .copied()
+    }
+
+    pub(super) fn engineer_pending(&self) -> bool {
+        self.pending
+            .values()
+            .any(|&kind| kind == UnitKind::Engineer)
+    }
+
+    /// A paid recruit or an Engineer on a direct order still owns the place.
+    pub(super) fn engineer_vacancy(&self) -> bool {
+        self.engineer().is_none() && !self.engineer_pending()
+    }
+
     pub(super) fn assign_company(
         &mut self,
         id: EntityId,

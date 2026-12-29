@@ -219,9 +219,9 @@ pub(crate) async fn reset(
             }
         }
         Some(name @ ("captain-river" | "engineers-river")) => {
-            let engineers = if name == "captain-river" { 0 } else { 3 };
+            let with_engineer = name == "engineers-river";
             let active = state.gameplay.read().await.clone();
-            match active.prepare_captain_river_demo(engineers).await {
+            match active.prepare_captain_river_demo(with_engineer).await {
                 Ok(service) => service,
                 Err(reason) => {
                     tracing::warn!(%reason, "source river recording setup failed");
