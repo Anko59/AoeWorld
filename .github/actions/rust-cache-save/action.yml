@@ -15,10 +15,21 @@ runs:
       shell: bash
       run: |
         # Two complete generations cannot fit alongside Docker and game data.
-        # Refresh the slowest builds on every merge and the rest on dependency changes.
+        # Always seed missing legs. Spread dependency refreshes over dev runs
+        # so the old and new copies of all large profiles don't coexist.
         case "$LEG" in
           warm|unitharness|unitsimulation|browser) ;;
-          *) [[ $(cat target/dev-profile 2>/dev/null || true) != "$LEG-$PROFILE" ]] || exit 0 ;;
+          *)
+            previous=$(cat target/dev-profile 2>/dev/null || true)
+            [[ "$previous" != "$LEG-$PROFILE" ]] || exit 0
+            if [[ "$previous" == "$LEG-"* ]]; then
+              case "$LEG" in
+                perf) slot=0 ;;
+                unitsdk|unitrest) slot=1 ;;
+                *) slot=2 ;;
+              esac
+              (( GITHUB_RUN_NUMBER % 3 == slot )) || exit 0
+            fi ;;
         esac
         echo "$LEG-$PROFILE" > target/dev-profile
         rm -rf target/*/incremental target/tmp .git/aoe-cargo/registry/src
