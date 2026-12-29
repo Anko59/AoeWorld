@@ -44,7 +44,7 @@ impl Contributor {
             .or_else(|| detected.map(|(_, runtime, _)| (*runtime).to_owned()))
             .unwrap_or_else(|| "unknown".into());
         let session = get("SHIP_SESSION")
-            .or_else(|| detected.and_then(|entry| entry.2).and_then(&get))
+            .or_else(|| detected.and_then(|entry| entry.2).and_then(get))
             .unwrap_or_else(|| "unknown".into());
         let issues = body
             .lines()

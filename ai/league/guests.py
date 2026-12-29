@@ -60,10 +60,12 @@ def files(tree):
 def look(service):
     """Every few minutes, beside the loop: GitHub can be slow or away."""
     allowed = store.read(store.ROOT / "guests.json", [])
-    if not allowed or time.time() - getattr(service, "asked", 0) < LOOK_SECONDS:
+    if time.time() - getattr(service, "asked", 0) < LOOK_SECONDS:
         return
     service.asked = time.time()
     intake.look(service)
+    if not allowed:
+        return
     cards = service.league.cards.values()
     today = [c["author"]["by"] for c in cards if c["author"].get("by") and c["created"][:10] == store.now()[:10]]
     left = {login: A_DAY - today.count(login) for login in allowed}
