@@ -5,7 +5,10 @@ import { createPicture, touches } from '/navigation/landscape/layout/picture.js'
 const COLOUR = '#d6b57b';
 const BLOCK = 256;
 const group = (x, y) => Math.floor(x / BLOCK) + Math.floor(y / BLOCK) * 65536;
-const key = (x, y) => x + y * 65536;
+// Up to 262144 tiles per axis plus a halo for neighbour probes.
+// JavaScript numbers hold the full key exactly. Bitwise shifts truncate it.
+const STRIDE = 524288;
+const key = (x, y) => x + y * STRIDE;
 const axes = [[1, 0], [0, 1], [1, 1], [1, -1]];
 
 function sorted(values, tiles, own) {
@@ -63,7 +66,7 @@ export function createRoads() {
     function spoil(from, to) {
       for (const [at, own] of from) {
         if (to.get(at) === own) continue;
-        const y = at >>> 16, x = at & 65535;
+        const y = Math.floor(at / STRIDE), x = at % STRIDE;
         // Rebuild paths by block, but only repaint the changed joins.
         const id = group(x, y), box = changed.get(id) ?? [x, y, x, y];
         box[0] = Math.min(box[0], x - 1); box[1] = Math.min(box[1], y - 1);

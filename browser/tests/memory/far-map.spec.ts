@@ -299,6 +299,15 @@ test("far roads join across blocks and a new bend removes the shortcut", async (
       probe(pair),
       probe(pair.slice(0, 1)),
     ];
+    // Check the last internal block boundary on a 262144-square map.
+    const edge = 262144 - 256;
+    matrix.e = matrix.f = 40 - 20 * edge;
+    result.push(
+      probe([
+        [edge - 1, edge - 1],
+        [edge, edge],
+      ]),
+    );
     roads.release();
     return result;
   });
@@ -309,5 +318,6 @@ test("far roads join across blocks and a new bend removes the shortcut", async (
     [true, false, false, true],
     joined,
     [true, false, false, false],
+    joined,
   ]);
 });
