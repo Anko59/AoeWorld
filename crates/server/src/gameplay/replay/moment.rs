@@ -39,9 +39,8 @@ impl GameplayService {
             .and_then(|name| name.to_str())
             .ok_or("unnamed moment")?;
         let service = Self::restored(folder, id, packages, hz, None, Some(id)).await?;
-        if !service.open_to_all() {
-            return Err("the film needs an AI-only game".into());
-        }
+        // The benchmark's scripted seat remains a human seat. Its arena
+        // spectator authenticates like the live admin map.
         service.set_paused(true);
         Ok(service)
     }

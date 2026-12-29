@@ -4,12 +4,10 @@
 // The way of the tournament's films: the whole map, pictures each twice as near, then the ground.
 // Every moment has a server of its own. The log is public: it says counts and times, never a name or a path.
 import { chromium } from "@playwright/test";
-import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
+import { basePack, serve, HOST, token } from "./server.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 import { gameAssets } from "../../tests/game-assets.ts";
 import { read } from "../story.js";
 import { AROUND, best, FEW, forest, moved, STILLEST } from "./fights.js";
@@ -19,16 +17,9 @@ import { expose, installClock, samples } from "./step.js";
 import { RATE } from "./cut.js";
 
 const [stages, packages, out, start] = process.argv.slice(2);
-const root = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../..",
-);
-const PORT = 8_391;
-const HOST = `http://127.0.0.1:${PORT}`;
 const [W, H] = [1600, 900];
 const GROUND = 0.75;
 const SECONDS = 5;
-const token = randomUUID();
 /// Minutes after the start of the job when no scene begins any more, and when the one being filmed is
 /// given up: GitHub ends the job after 350, and the cut and the upload come after this.
 const [LAST_START, STOP] = [250, 300];
@@ -56,24 +47,12 @@ async function step(ticks, camera) {
   return answer.json();
 }
 
-/// The base pack of the art: the only one that links to the buildings and the civilisations. None
-/// at all is a trial with the client's own made-up art.
-async function basePack() {
-  const packs = path.join(root, "local-assets/packs");
-  const has = (pack, part) =>
-    fs.access(path.join(packs, pack, part)).then(
-      () => true,
-      () => false,
-    );
-  const all = await fs.readdir(packs).catch(() => []);
-  if (!all.length) return null;
-  for (const pack of all)
-    if ((await has(pack, "buildings")) && (await has(pack, "civilisations")))
-      return path.join("local-assets/packs", pack);
-  throw new Error("the art is not that of the current game: publish it again");
-}
-
-const state = async () => (await fetch(`${HOST}/spectate`)).json();
+const state = async () =>
+  (
+    await fetch(`${HOST}/spectate`, {
+      headers: { "x-aoeworld-admin-token": token },
+    })
+  ).json();
 
 /// The trees of the map this server plays: it answers for no other one.
 async function woods() {
@@ -88,38 +67,6 @@ async function woods() {
     }
   say("the trees are not known: a fight may stand behind some");
   return new Map();
-}
-
-async function serve(folder, pack) {
-  const server = spawn(path.join(root, "target/release/aoe-server"), [], {
-    cwd: root,
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      AOE_BIND: `127.0.0.1:${PORT}`,
-      AOE_SCENARIO: "smoke",
-      AOE_ARENA: "1",
-      AOE_MATCH_TOKEN: token,
-      AOE_FILM_MOMENT: path.resolve(stages, "moments", folder),
-      AOE_MAP_PACKAGE_DIRECTORY: path.resolve(packages),
-      ...(pack ? { AOE_ASSET_PACK: pack } : {}),
-    },
-  });
-  const ended = new Promise((done) => server.once("exit", () => done("ended")));
-  const stop = async () => {
-    server.kill("SIGTERM");
-    if ((await Promise.race([ended, sleep(15_000)])) !== "ended") {
-      server.kill("SIGKILL");
-      await ended;
-    }
-  };
-  for (const end = Date.now() + 420_000; Date.now() < end; await sleep(200)) {
-    if (server.exitCode !== null) throw new Error("the server ended");
-    const well = await fetch(`${HOST}/health`).catch(() => null);
-    if (well?.ok) return stop;
-  }
-  await stop();
-  throw new Error("the server did not start");
 }
 
 async function check(page, whole) {
@@ -139,6 +86,10 @@ async function open(browser, { x, y, zoom, name }, pack) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   page.setDefaultTimeout(180_000);
   try {
+    const login = await page.request.post(HOST + "/admin/session", {
+      data: { secret: token },
+    });
+    if (!login.ok()) throw new Error("arena login failed");
     if (!pack) await gameAssets(page, true);
     if (name === "whole")
       await page.addInitScript(() => {
@@ -256,13 +207,23 @@ async function advance(place, phase) {
     (frame.held ||
       frame.full !== frame.men ||
       frame.watched !== frame.men ||
-      frame.step > 0.75)
+      frame.step > 0.75 ||
+      frame.melee.some((distance) => distance > 1.5))
   )
     throw new Error("a fight is still packed or a man jumped");
   return { tick, ...frame };
 }
 
-async function shootGround(browser, scene, place, folder, pack, hz, start) {
+async function shootGround(
+  browser,
+  scene,
+  place,
+  folder,
+  pack,
+  hz,
+  start,
+  whole,
+) {
   const view = { x: place.x, y: place.y, zoom: GROUND, name: "ground" };
   const page = await open(browser, view, pack);
   try {
@@ -272,6 +233,15 @@ async function shootGround(browser, scene, place, folder, pack, hz, start) {
     const moves = moved(before, await glance(page));
     const fighting = scene.kind === "battle";
     if (moves < STILLEST) throw new Error("an empty field");
+    // Take the approach while the actors are still at the start of
+    // the shot. Leave the close camera in place throughout.
+    const way = [];
+    for (let zoom = GROUND / 2; zoom > whole * 1.5; zoom /= 2) {
+      const view = { ...place, zoom, name: "z" + zoom };
+      await still(browser, view, folder, pack);
+      way.unshift(view);
+    }
+    await page.bringToFront();
     await page.evaluate(installClock);
     const ground = [];
     let first,
@@ -305,7 +275,7 @@ async function shootGround(browser, scene, place, folder, pack, hz, start) {
     say(
       `${ground.length} pictures including the endpoint, ${SECONDS} s at ${RATE} fps`,
     );
-    return { ground, view, say: said(scene, counts, first.tick - start) };
+    return { ground, way, view, say: said(scene, counts, first.tick - start) };
   } finally {
     await page.close();
   }
@@ -313,7 +283,7 @@ async function shootGround(browser, scene, place, folder, pack, hz, start) {
 const filmed = [];
 
 async function shoot(browser, scene, folder, pack) {
-  const stop = await serve(scene.folder, pack);
+  const stop = await serve(scene.folder, pack, stages, packages);
   try {
     const { tick, tick_hz: hz } = await state();
     const middle = scene.tiles / 2;
@@ -327,7 +297,9 @@ async function shoot(browser, scene, folder, pack) {
     if (scene.kind === "map" || scene.kind === "start") return map;
     const fighting = scene.kind === "battle";
     const place = fighting ? await battle(scene, await woods(), hz) : scene;
-    await advance(place, "before-camera");
+    for (let n = 0; n < (fighting ? 2 * hz : 1); n++)
+      await advance(place, "before-camera");
+    let retried = false;
     for (const [dx, dy] of AROUND.slice(0, fighting ? 5 : 2)) {
       const at = { x: place.x + dx, y: place.y + dy };
       if (!newPlace(at, filmed)) continue;
@@ -340,20 +312,19 @@ async function shoot(browser, scene, folder, pack) {
           pack,
           hz,
           tick,
+          whole,
         );
-        const way = [];
-        for (let zoom = GROUND / 2; zoom > whole * 1.5; zoom /= 2) {
-          const view = { ...at, zoom, name: "z" + zoom };
-          await still(browser, view, folder, pack);
-          way.unshift(view);
-        }
         filmed.push(at);
         return {
-          views: [...views, ...way, take.view],
+          views: [...views, ...take.way, take.view],
           ground: take.ground,
           say: take.say,
         };
       } catch (error) {
+        if (error.name === "TimeoutError" || error.message === STOPPED) {
+          if (retried) throw error;
+          retried = true;
+        }
         say("another angle needed: " + reason(error));
       }
     }

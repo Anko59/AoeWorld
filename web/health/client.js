@@ -124,7 +124,7 @@ function installClientHealth() {
     banner.hidden = false;
   }
 
-  function fail(reason, error) {
+  function fail(reason, error, reported = false) {
     if (fatal || away) return;
     fatal = true;
     disarm();
@@ -140,7 +140,7 @@ function installClientHealth() {
     connection.textContent = firstFrame ? 'Client crashed. Reload.' : 'Unavailable';
     connection.parentElement.classList.remove('connected');
     if (error !== undefined) console.error('AoeWorld client stopped', reason, error);
-    void reportStop({ reason, detail, ...identity() });
+    if (!reported) void reportStop({ reason, detail, ...identity() });
   }
 
   window.addEventListener('error', event => {

@@ -1,7 +1,7 @@
 //! Numeric evidence from a single arena tick. The driver supplies the
 //! half extents of the screen in the two isometric axes, in tiles.
 use aoe_core::{EntityId, WorldPosition};
-use aoe_simulation::{DamageKind, GameWorld, UnitTask};
+use aoe_simulation::{GameWorld, UnitTask};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,9 +57,7 @@ impl Camera {
                 && self.contains(unit.position)
                 && let Some(hit) = unit.last_hit
                 && let Some(killer) = world.unit(hit.attacker)
-                && let Some(stats) = world.unit_stats(killer.id)
-                && stats.attack_kind == DamageKind::Melee
-                && stats.range <= 1
+                && world.melee_attack_positions(&killer)
             {
                 frame.melee.push(tiles(unit.position, killer.position));
             }

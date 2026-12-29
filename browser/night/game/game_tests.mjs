@@ -333,16 +333,16 @@ test("a delayed heartbeat may recover but a crash still stops the game", async (
     },
     parentElement: { classList: { remove() {} } },
   };
-  let worker, beat;
+  let beat;
   const window = { addEventListener() {} };
   const document = { getElementById: () => local, addEventListener() {} };
-  class Worker {
-    constructor() {
-      worker = this;
-    }
+  const worker = {
     postMessage(data) {
       if (data) beat = data.beat;
-    }
+    },
+  };
+  function Worker() {
+    return worker;
   }
   runInNewContext(script.slice(script.indexOf("const messages")), {
     window,
