@@ -114,7 +114,10 @@ fn only_the_newest_twelve_games_make_the_range() {
     let mut comments = recent(12);
     comments.push(comment(&[old]));
     let text = head(&[("early", &early("21,300,000 → 25,000,000"))], &comments);
-    assert!(text.contains("21.3 to 21.5 million** (12 pull"), "{text}");
+    assert!(
+        text.contains("21.3 to 21.5 million** (12 batches and their bases"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -125,7 +128,9 @@ fn the_range_starts_after_the_last_big_saving() {
     comments.extend(vec![at("330,000,000 → 339,000,000"); 8]);
     let text = head(&[("late", &now)], &comments);
     assert!(
-        text.contains("above its recent range of 233.0 to 244.0 million** (4 pull"),
+        text.contains(
+            "above its recent range of 233.0 to 244.0 million** (4 batches and their bases"
+        ),
         "{text}"
     );
     let few = head(&[("late", &now)], &comments[1..]);
@@ -202,7 +207,7 @@ fn a_game_from_another_saved_position_stays_out_of_the_range_and_the_head_says_i
         "{text}"
     );
     assert!(
-        text.contains("recent range of 21.3 to 21.5 million** (4 pull"),
+        text.contains("recent range of 21.3 to 21.5 million** (4 batches and their bases"),
         "{text}"
     );
     let new = head(
