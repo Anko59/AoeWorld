@@ -8,6 +8,7 @@ fn ground(x: i32, y: i32, material: u8) -> SceneTerrain {
         elevation_meters: 4.0,
         surface: SceneTerrainSurface::flat(4.0),
         appearance: Some(crate::SceneTerrainAppearance {
+            road: 0,
             floor_strength: 0,
             canopy_strength: 0,
             palette: 5,
@@ -69,7 +70,7 @@ fn displayed_mountain_vertices_keep_their_ground_cover_on_pure_and_mixed_faces()
             }
             apply_terrain_textures(&mut faces, &art);
             let mut checked = 0;
-            for face in faces.iter().filter(|face| !face.skirt) {
+            for face in faces.iter().filter(|face| !face.skirt()) {
                 for (corner, point) in face.points.iter().enumerate() {
                     let [x, y, _] = point.world;
                     if !(60.0..=70.0).contains(&x) || !(60.0..=68.0).contains(&y) {
@@ -261,7 +262,7 @@ fn native_mountain_tops_keep_authored_colour_on_ramps_and_cliff_cells() {
                 );
                 let before = faces.clone();
                 apply_terrain_textures(&mut faces, &art);
-                for (old, face) in before.iter().zip(faces).filter(|(_, face)| !face.skirt) {
+                for (old, face) in before.iter().zip(faces).filter(|(_, face)| !face.skirt()) {
                     assert_eq!(
                         face.tint, 0,
                         "native {material} top must not become a grey or shaded polygon"
@@ -270,7 +271,7 @@ fn native_mountain_tops_keep_authored_colour_on_ramps_and_cliff_cells() {
                         face.texture_uv,
                         Some(terrain_texture_frame(&art, material, [0, 0]).unwrap().atlas)
                     );
-                    assert_eq!(face.pickable, old.pickable);
+                    assert_eq!(face.pickable(), old.pickable());
                     assert_eq!(face.points.map(|p| p.world), old.points.map(|p| p.world));
                 }
             }
@@ -336,35 +337,42 @@ fn steep_faces_stream_cliff_art_without_changing_the_walkable_mesh() {
             sample.surface.kind = SceneTerrainSurface::RAMP;
             sample.surface.triangulation = diagonal;
             sample.surface.corner_game_height_levels = [6, 5, 4, 5];
-            let faces = projected_surface_triangles(&[sample], camera);
-            assert_eq!(scene_cliff_native_frames(&art, &faces), vec![stream]);
-            let plan = PreparedTerrain::textured(&art, &faces);
-            assert_eq!(faces.len(), 2);
-            for page in [None, Some(3), None, Some(8)] {
-                art.resident[stream as usize - 1] = page.map(|page| crate::AtlasAddress {
-                    page,
-                    ..crate::AtlasAddress::WHITE
-                });
-                let resolved = plan.surfaces(&art).collect::<Vec<_>>();
-                assert_eq!(resolved[0].texture_uv, resolved[1].texture_uv);
-                for (source, painted) in faces.iter().zip(resolved) {
-                    assert!(painted.pickable && !painted.skirt);
-                    assert_eq!(
-                        source.points.map(|p| p.world),
-                        painted.points.map(|p| p.world)
-                    );
-                    assert_eq!(painted.texture_uv.unwrap().page, page.unwrap_or(0));
-                    assert!(painted.tint <= 3);
-                    if page.is_some() {
-                        assert_eq!(painted.mode(), source.mode());
-                        assert!(painted.texture_materials.is_none());
-                        let ground = painted.texture_blend.unwrap()[0];
-                        if material == 7 {
-                            assert_eq!(ground.page, 6);
-                            assert_eq!(ground.uv[2], 0.125 / 8.0);
+            for road in [0u16, 33] {
+                sample.appearance.as_mut().unwrap().road = road;
+                let faces = projected_surface_triangles(&[sample], camera);
+                assert_eq!(scene_cliff_native_frames(&art, &faces), vec![stream]);
+                let plan = PreparedTerrain::textured(&art, &faces);
+                assert_eq!(faces.len(), 2);
+                for page in [None, Some(3), None, Some(8)] {
+                    art.resident[stream as usize - 1] = page.map(|page| crate::AtlasAddress {
+                        page,
+                        ..crate::AtlasAddress::WHITE
+                    });
+                    let resolved = plan.surfaces(&art).collect::<Vec<_>>();
+                    assert_eq!(resolved[0].texture_uv, resolved[1].texture_uv);
+                    for (source, painted) in faces.iter().zip(resolved) {
+                        assert!(painted.pickable() && !painted.skirt());
+                        assert_eq!(
+                            source.points.map(|p| p.world),
+                            painted.points.map(|p| p.world)
+                        );
+                        assert_eq!(painted.texture_uv.unwrap().page, page.unwrap_or(0));
+                        assert!(painted.tint <= 3);
+                        if page.is_some() {
+                            assert_eq!(painted.mode(), source.mode());
+                            assert!(painted.texture_materials.is_none());
+                            let ground = painted.texture_blend.unwrap()[0];
+                            if material == 7 {
+                                assert_eq!(ground.page, 6);
+                                assert_eq!(ground.uv[2], 0.125 / 8.0);
+                            }
+                            let packet =
+                                crate::web::surface_instance(&painted, camera.viewport, 0.0);
+                            assert_ne!(packet.pages[3] & landscape::INTERPOLATED_FLOOR, 0);
+                            if road != 0 {
+                                assert_eq!(packet.terrain_blend[1], [0.0, 0.0, 0.0, -33.0]);
+                            }
                         }
-                        let packet = crate::web::surface_instance(&painted, camera.viewport, 0.0);
-                        assert_ne!(packet.pages[3] & landscape::INTERPOLATED_FLOOR, 0);
                     }
                 }
             }
@@ -388,7 +396,7 @@ fn backs_low_banks_water_and_footprints_keep_their_ground() {
         sample.surface.water = water;
         sample.surface.corner_game_height_levels = corners;
         let faces = projected_surface_triangles(&[sample], camera);
-        assert!(faces.iter().any(|face| !face.skirt));
+        assert!(faces.iter().any(|face| !face.skirt()));
         assert!(faces.iter().all(|face| !face.needs_cliff_art()));
     }
 }
@@ -406,7 +414,7 @@ fn downhill_band_shares_rock_across_the_ridge_and_fades_at_the_ends() {
     let camera = super::appearance_tests::camera([2.0, 0.5], 1.0, [1024.0, 512.0]);
     let faces = projected_surface_triangles(&terrain, camera);
     let mut weights = [None; 5];
-    for face in faces.iter().filter(|face| !face.skirt) {
+    for face in faces.iter().filter(|face| !face.skirt()) {
         for (point, weight) in face.points.iter().zip(face.slope_weights().unwrap()) {
             let at = &mut weights[point.world[0] as usize];
             if let Some(previous) = at.replace(weight) {
@@ -432,11 +440,11 @@ fn missing_cliff_frame_keeps_both_sides_of_the_rock_snow_boundary() {
         assert!(
             faces
                 .iter()
-                .any(|f| f.tile == [1, 1] && f.needs_cliff_art() && !f.skirt)
+                .any(|f| f.tile == [1, 1] && f.needs_cliff_art() && !f.skirt())
         );
         apply_terrain_textures(&mut faces, &art);
         let mut checked = [false; 2];
-        for face in faces.iter().filter(|f| !f.skirt && f.tile[1] == 1) {
+        for face in faces.iter().filter(|f| !f.skirt() && f.tile[1] == 1) {
             for (i, point) in face.points.iter().enumerate() {
                 if point.world[0] == 1.0 {
                     assert_eq!(face.mix[i], 128);

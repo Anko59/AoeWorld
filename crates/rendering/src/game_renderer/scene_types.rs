@@ -51,6 +51,8 @@ pub struct SceneTerrain {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SceneTerrainAppearance {
+    /// Road centre, four arms and four corner links. The next two bits select paving.
+    pub road: u16,
     pub canopy_strength: u16,
     pub floor_strength: u16,
     pub palette: u8,

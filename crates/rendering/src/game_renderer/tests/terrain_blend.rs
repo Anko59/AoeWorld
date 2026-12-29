@@ -114,6 +114,7 @@ fn canvas_v2_floor_pixels_are_uniform_and_distinct_from_legacy() {
     for palette in 0..4 {
         face.appearance =
             crate::surface_mesh::landscape::pack(Some(crate::SceneTerrainAppearance {
+                road: 0,
                 floor_strength: 650,
                 canopy_strength: 650,
                 palette,
@@ -230,6 +231,7 @@ fn canvas_landscape_dirt_pixels_use_authoritative_primary_after_texture_assignme
             face.tint = 1;
             face.appearance =
                 crate::surface_mesh::landscape::pack(Some(crate::SceneTerrainAppearance {
+                    road: 0,
                     floor_strength,
                     canopy_strength: 650,
                     palette,

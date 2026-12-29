@@ -117,7 +117,7 @@ fn the_ai_of_a_guest_names_him_and_his_commit() {
         "g_ann",
         json!({"author": {"cli": "guest", "model": "GPT-6", "by": "ann"}, "commit": "5874691b"}),
     );
-    candidate(dir.path(), "ours", json!({}));
+    candidate(dir.path(), "ours", json!({"written_on": "abc123"}));
     let shown = serde_json::to_value(results(dir.path())).unwrap();
     let of = |id: &str| {
         let mut ais = shown["ais"].as_array().unwrap().iter();
@@ -127,6 +127,7 @@ fn the_ai_of_a_guest_names_him_and_his_commit() {
         (&of("g_ann")["by"], &of("g_ann")["commit"]),
         (&json!("ann"), &json!("5874691b"))
     );
+    assert_eq!(of("ours")["written_on"], "abc123");
     assert!(of("ours").get("by").is_none());
 }
 
@@ -317,7 +318,7 @@ fn the_live_state_is_published_clean_and_one_odd_entry_costs_only_itself() {
         "waiting": [{"id": "child", "state": "new", "why": "waiting for its first test"}],
         "costs": [{"name": "DeepSeek", "on": true, "usd": 0.4, "cap_usd": 4}, {"name": "Codex", "on": true, "usd": 0, "cap_usd": null}],
         "final": {"round": 2, "result_by": "2026-12-25T05:00:00Z", "ais": ["old", "../old"], "games": 12, "of_games": 75},
-        "postponed": "none", "limits": ["Every realm plays the same civilization."]});
+        "postponed": "none", "patches": ["Build /tmp/private"], "limits": ["Every realm plays the same civilization."]});
     fs::write(dir.path().join("status.json"), status.to_string()).unwrap();
     let published = serde_json::to_value(results(dir.path())).unwrap();
     let live = &published["status"];
@@ -328,6 +329,7 @@ fn the_live_state_is_published_clean_and_one_odd_entry_costs_only_itself() {
     assert_eq!(live["waiting"][0]["why"], "waiting for its first test");
     assert_eq!(live["costs"][0]["cap_usd"], 4.0);
     assert!(live["costs"][1]["cap_usd"].is_null());
+    assert_eq!(live["patches"][0], "Build […]");
     assert_eq!(live["postponed"], json!([]));
     assert_eq!(
         live["final"],

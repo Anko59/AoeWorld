@@ -377,7 +377,7 @@ async fn nearer_ordinary_ground_hides_a_fishing_ship_from_selection() {
         // A raised ordinary surface two tiles ahead projects over the ship.
         // Its source footprint stays away from the ship's water contact.
         for triangle in scene.triangles.iter_mut().filter(|t| t.tile == [284, 605]) {
-            assert!(!triangle.skirt);
+            assert!(!triangle.skirt());
             for point in &mut triangle.points {
                 point.world[2] = 4.0;
                 point.screen = client

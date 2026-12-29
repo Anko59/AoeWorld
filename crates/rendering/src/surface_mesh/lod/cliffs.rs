@@ -56,7 +56,7 @@ pub(super) fn sculpt(
                 point.world[2],
             );
         }
-        if face.pickable
+        if face.pickable()
             && face
                 .points
                 .iter()

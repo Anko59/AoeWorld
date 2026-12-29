@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import store, style
 from .authors import cost
+from .history import patches
 
 TICK_HZ = 10
 # Memory limit in MB, seats, longest game in minutes of game time and wall limit in seconds.
@@ -409,9 +410,10 @@ def summary(spec, line, wall, began):
     ]
     begun = spec["arena"].get("save", {}).get("minute", 0)
     standing = sum(place == 1 for place in places(line))
+    meta = store.read(store.ENGINE / "engine.json", {})
     return {
         "id": spec["id"],
-        "engine": store.read(store.ENGINE / "engine.json", {}).get("commit"),
+        "engine": patches.label(meta) if meta.get("changed") else meta.get("commit"),
         "round": spec["round"],
         "stage": spec["stage"],
         "purpose": spec.get("purpose", "league"),

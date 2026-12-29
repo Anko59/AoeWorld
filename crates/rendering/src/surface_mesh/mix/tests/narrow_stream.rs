@@ -22,6 +22,7 @@ pub(super) fn tile(x: i32, y: i32, material: u8) -> SceneTerrain {
         elevation_meters: 0.0,
         surface,
         appearance: Some(SceneTerrainAppearance {
+            road: 0,
             floor_strength: 0,
             canopy_strength: 0,
             palette: 5,
@@ -58,7 +59,7 @@ fn mesh(water: &[[i32; 2]], material: u8) -> Vec<ProjectedSurfaceTriangle> {
 /// Water coverage the renderers draw at each displayed vertex of a tile.
 fn coverage(faces: &[ProjectedSurfaceTriangle], at: [i32; 2]) -> BTreeMap<[i32; 2], f32> {
     let mut result = BTreeMap::new();
-    for face in faces.iter().filter(|f| !f.skirt && f.tile == at) {
+    for face in faces.iter().filter(|f| !f.skirt() && f.tile == at) {
         let layers = face.texture_materials.expect("textured face");
         for (corner, point) in face.points.iter().enumerate() {
             // Bank corners may be bevelled by a quarter tile: key by nearest vertex.
@@ -174,7 +175,7 @@ fn ford_interior_is_drawn_apart_from_the_shoreline_shallow_sheet() {
         apply_terrain_textures(&mut faces, &art);
         let face = faces
             .iter()
-            .find(|f| !f.skirt && f.tile == [0, 0])
+            .find(|f| !f.skirt() && f.tile == [0, 0])
             .expect("interior face");
         (
             face.texture_uv,

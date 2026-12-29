@@ -311,7 +311,7 @@ pub(super) fn triangle_depth(triangle: &ProjectedSurfaceTriangle) -> f64 {
     triangle
         .points
         .iter()
-        .map(|point| surface_render_depth(point.world, triangle.skirt))
+        .map(|point| surface_render_depth(point.world, triangle.skirt()))
         .sum::<f64>()
         / 3.0
 }

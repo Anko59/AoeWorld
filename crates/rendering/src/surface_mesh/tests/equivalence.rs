@@ -84,7 +84,8 @@ fn frontmost_cliff_blocks_command_feedback_while_ground_picking_sees_behind_it()
         y: ground.points.iter().map(|p| p.screen.y).sum::<f64>() / 3.0,
     };
     let mut cliff = ground;
-    cliff.pickable = false;
+    cliff.flags =
+        crate::surface_mesh::ProjectedSurfaceTriangle::flags(cliff.skirt(), false, cliff.road());
     for p in &mut cliff.points {
         p.world[2] += 2.0;
     }

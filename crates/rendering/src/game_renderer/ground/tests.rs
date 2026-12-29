@@ -39,6 +39,7 @@ fn dock_foundations_and_aprons_paint_land_without_changing_water() {
                         ..SceneTerrainSurface::flat(0.0)
                     };
                     let appearance = Some(SceneTerrainAppearance {
+                        road: 0,
                         canopy_strength: 700,
                         floor_strength: 800,
                         palette: 2,
@@ -151,6 +152,7 @@ fn farm_crop_uvs_keep_both_triangle_halves_when_the_apron_blends() {
                 elevation_meters: 0.0,
                 surface: SceneTerrainSurface::flat(0.0),
                 appearance: Some(SceneTerrainAppearance {
+                    road: 0,
                     canopy_strength: 0,
                     floor_strength: 0,
                     palette: 0,
@@ -169,7 +171,7 @@ fn farm_crop_uvs_keep_both_triangle_halves_when_the_apron_blends() {
     for (face, mode) in faces.iter_mut().zip(modes) {
         let center =
             [0, 1].map(|axis| face.points.iter().map(|p| p.world[axis]).sum::<f64>() / 3.0);
-        if !face.skirt && center.iter().all(|v| (*v - 0.5).abs() < 1.5) {
+        if !face.skirt() && center.iter().all(|v| (*v - 0.5).abs() < 1.5) {
             ground.farm(face, &art);
             assert_eq!(face.mode(), mode, "crop UV orientation at {:?}", face.tile);
             checked += 1;
@@ -346,6 +348,7 @@ fn feudal_and_imperial_buildings_paint_native_foundations_and_aprons_only_on_lan
                             ..SceneTerrainSurface::flat(0.0)
                         };
                         let appearance = Some(SceneTerrainAppearance {
+                            road: 0,
                             canopy_strength: 700,
                             floor_strength: 800,
                             palette: 2,
@@ -425,6 +428,7 @@ fn an_isolated_farm_keeps_its_crops_to_the_far_corner() {
                 elevation_meters: 0.0,
                 surface: SceneTerrainSurface::flat(0.0),
                 appearance: Some(SceneTerrainAppearance {
+                    road: 0,
                     canopy_strength: 0,
                     floor_strength: 0,
                     palette: 0,
@@ -437,7 +441,7 @@ fn an_isolated_farm_keeps_its_crops_to_the_far_corner() {
     apply_building_foundations(&mut tiles, &art, &[test_unit(SceneUnitKind::Farm)]);
     let faces = projected_surface_triangles(&tiles, camera);
     let mut checked = 0;
-    for face in faces.iter().filter(|face| !face.skirt) {
+    for face in faces.iter().filter(|face| !face.skirt()) {
         let center =
             [0, 1].map(|axis| face.points.iter().map(|p| p.world[axis]).sum::<f64>() / 3.0);
         if center.iter().all(|v| (*v - 0.5).abs() < 1.5) {

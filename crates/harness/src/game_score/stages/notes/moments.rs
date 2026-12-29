@@ -22,9 +22,6 @@ pub(crate) const FOLDER: &str = "moments";
 const KEPT: usize = 5;
 /// The first moment, once every realm stands. The others come at a fixed distance.
 const START: u64 = 1_200;
-/// Ticks a moment can be watched: two minutes in which the film looks for the best of a battle, and
-/// the seconds it shows.
-const TICKS: u64 = 1_400;
 /// Two saves of one place within this many ticks show the same battle.
 const SAME: u64 = 6_000;
 
@@ -301,7 +298,7 @@ fn current_copy(folder: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `night-moments`: every kept moment becomes a recording a server can show. One that cannot be
+/// `night-moments`: check every kept save before bringing up its arena. One that cannot be
 /// restored is taken out, and the film goes on without it.
 pub(crate) fn run(directory: &Path, packages: &Path) -> Result<()> {
     let folder = directory.join(FOLDER);
@@ -323,9 +320,9 @@ pub(crate) fn run(directory: &Path, packages: &Path) -> Result<()> {
         #[cfg(any(test, feature = "save-upgrade"))]
         current_copy(&own)?;
         let hz = Config::DEFAULT_SIM_HZ;
-        let made = runtime.block_on(GameplayService::record_moment(&own, packages, hz, TICKS));
+        let made = runtime.block_on(GameplayService::open_moment(&own, packages, hz));
         match made.map_err(|error| error.to_string()) {
-            Ok(()) => ready += 1,
+            Ok(_) => ready += 1,
             Err(error) => {
                 eprintln!(
                     "night-moments: the moment of tick {} is left out: {error}",
