@@ -447,3 +447,16 @@ fn uniform_ground_pays_for_a_road_without_losing_its_native_tile_frames() {
     assert_eq!(plain.clone().count(), 2);
     assert!(plain.all(|f| f.mode() == directory::TILED));
 }
+
+#[wasm_bindgen_test]
+fn grid_index_rejects_neighbours_before_converting_to_unsigned() {
+    let grid = CellGrid {
+        min: [4, 8],
+        size: 2,
+        width: 3,
+        height: 2,
+    };
+    assert_eq!(grid_index(grid, [4, 6]), None);
+    assert_eq!(grid_index(grid, [2, 10]), None);
+    assert_eq!(grid_index(grid, [8, 10]), Some(5));
+}

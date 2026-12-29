@@ -1,6 +1,5 @@
 //! The decision: which jobs, which unit tests and which static checks a change needs.
 use super::{
-    e2e::E2eScope,
     graph::Graph,
     inputs,
     rules::{Class, HARNESS, Rules},
@@ -45,7 +44,6 @@ pub(crate) enum PerfScope {
 pub(crate) struct Scopes {
     pub(crate) browser: BrowserScope,
     pub(crate) perf: PerfScope,
-    pub(crate) e2e: E2eScope,
 }
 
 impl Scopes {
@@ -71,8 +69,6 @@ impl Scopes {
         if self.perf == PerfScope::Size {
             parts.push("performance: bundle size only (no pressure run)");
         }
-        let e2e = self.e2e.line();
-        parts.extend(e2e.as_deref());
         (!parts.is_empty()).then(|| format!("scopes: {}", parts.join("; ")))
     }
 }
@@ -341,7 +337,6 @@ pub(crate) fn decide(
                 p.starts_with("web/")
                     || p.starts_with("browser/tests/")
                     || p.starts_with("browser/night/")
-                    || p == "gates/e2e-tiers.json"
             })) {
         BrowserScope::Check
     } else {
@@ -359,15 +354,6 @@ pub(crate) fn decide(
             "; the bundle-size check only: no simulation, protocol, asset or server crate changed, so the instruction kernels, the network workloads and the pressure report wait for the push to dev",
         );
     }
-    let e2e = if jobs.get("e2e") == Some(&true) {
-        let (scope, note) = rules.e2e.decide(paths, found.everything.is_some());
-        if let Some(reason) = reasons.get_mut("e2e") {
-            reason.push_str(&format!("; {note}"));
-        }
-        scope
-    } else {
-        rules.e2e.full()
-    };
     let full = found.everything.is_some() || found.checks;
     let mut static_parts = vec![if full { "checks" } else { "light" }.to_owned()];
     if affected > 0 {
@@ -402,6 +388,6 @@ pub(crate) fn decide(
         reasons,
         static_parts,
         unit,
-        scopes: Scopes { browser, perf, e2e },
+        scopes: Scopes { browser, perf },
     }
 }

@@ -8,7 +8,6 @@ fn item(number: u64, title: &str, labels: &[&str]) -> Issue {
         number,
         title: title.into(),
         fingerprint_marker: None,
-        flaky: None,
         labels: labels
             .iter()
             .map(|name| Label {

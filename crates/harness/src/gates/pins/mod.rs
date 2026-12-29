@@ -23,7 +23,6 @@ pub(crate) fn verify(problems: Vec<String>) -> Result<()> {
 
 pub(crate) fn problems(root: &Path) -> Result<Vec<String>> {
     let mut problems = unruled_paths(root)?;
-    problems.extend(e2e_tiers(root)?);
     problems.extend(registry_jobs(root)?);
     problems.extend(nightly_cadence(root)?);
     Ok(problems)
@@ -39,11 +38,6 @@ fn load(root: &Path) -> Result<(Registry, Rules)> {
 pub(crate) fn unruled_paths(root: &Path) -> Result<Vec<String>> {
     let (_, rules) = load(root)?;
     rules::unruled(root, &rules, &tracked(root)?)
-}
-
-/// Every e2e spec is in exactly one tier of `gates/e2e-tiers.json` and every listed path exists.
-pub(crate) fn e2e_tiers(root: &Path) -> Result<Vec<String>> {
-    Ok(load(root)?.1.e2e.disk_problems())
 }
 
 /// Every job of the registry is a job of `ci.yml` that the aggregate requires.

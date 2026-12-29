@@ -96,34 +96,18 @@ jobs:
         with: { name: wasm-browser-report, path: reports/wasm/, retention-days: 7, if-no-files-found: ignore }
 
   e2e:
-    # The Playwright suite in shards (#388): make test-e2e with AOE_E2E_SHARD naming one part. A pull request runs the tier `select` chose (scopes.e2e: its shards, its specs); a push to dev and the daily run, every spec on four. `required` checks the matrix result.
     needs: select
     if: ${{ needs.select.outputs.e2e == 'true' }}
-    strategy: { fail-fast: false, matrix: { shard: '${{ fromJSON(needs.select.outputs.scopes).e2e.shards }}' } }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: ./.github/actions/docker-setup
-      - { uses: ./.github/actions/rust-cache-restore, with: { leg: e2e } }
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: e2e-dev } }
       - run: make test-e2e
-        env:
-          AOE_E2E_SHARD: ${{ matrix.shard }}/${{ fromJSON(needs.select.outputs.scopes).e2e.count }}
-          AOE_E2E_SCOPE: ${{ toJSON(fromJSON(needs.select.outputs.scopes).e2e) }}
-          # One worker on the 4-core runner: SwiftShader rendering is CPU-bound (#457).
-          AOE_E2E_WORKERS: '1'
-      - { if: "matrix.shard == 1", uses: ./.github/actions/rust-cache-save, with: { leg: e2e } }
-      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'e2e-${{ matrix.shard }}-diagnostics', path: ".cache/playwright-results/\nreports/e2e/\nreports/process/", include-hidden-files: true, retention-days: 7, if-no-files-found: ignore } }
-      # The tests this shard saw fail and then pass on their one retry; the nightly triage counts them (docs/flaky-tests.md).
-      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'e2e-flaky-${{ matrix.shard }}', path: 'reports/e2e/*.flaky.jsonl', retention-days: 14, if-no-files-found: ignore } }
-      - { if: "github.event_name == 'push' && github.ref == 'refs/heads/dev'", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'e2e-evidence-${{ matrix.shard }}', path: 'reports/e2e/shard-*-of-*.json', retention-days: 7, if-no-files-found: error } }
-
-  e2e-evidence:
-    needs: [select, e2e]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && needs.e2e.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps: [{uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'}, {uses: ./.github/actions/docker-setup}, {uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: {pattern: 'e2e-evidence-*', merge-multiple: true, path: reports/e2e/}}, {run: make e2e-evidence}, {uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: {name: release-e2e-evidence, path: reports/e2e/pass.json, retention-days: 7, if-no-files-found: error}}]
+      - { uses: ./.github/actions/rust-cache-save, with: { leg: e2e-dev } }
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: e2e-diagnostics, path: ".cache/playwright-results/\nreports/e2e/\nreports/process/", include-hidden-files: true, retention-days: 7, if-no-files-found: ignore } }
+      - { if: "github.event_name == 'push' && github.ref == 'refs/heads/dev'", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: release-e2e-evidence, path: reports/e2e/pass.json, retention-days: 7, if-no-files-found: error } }
 
   target-performance:
     needs: select
@@ -225,7 +209,7 @@ jobs:
 
   dev-artifacts:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
-    needs: [required, e2e-evidence]
+    needs: [required, e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:

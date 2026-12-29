@@ -1,5 +1,4 @@
 use super::{Options, playwright_args, report, resolve, split_line, verdict};
-use crate::e2e::quarantine::REPORTER;
 use serde_json::{Value, json};
 
 fn options(repeat: &str) -> Result<Options, String> {
@@ -58,8 +57,8 @@ fn a_line_keeps_to_one_literal_file() {
 }
 
 #[test]
-fn the_command_line_swaps_the_reporter_and_adds_repeat_and_projects() {
-    let base = ["run", "--", REPORTER, "tests/a.spec.ts"]
+fn the_command_line_keeps_the_reporter_and_adds_repeat_and_projects() {
+    let base = ["run", "--", "--reporter=json", "tests/a.spec.ts"]
         .map(str::to_owned)
         .to_vec();
     let args = playwright_args(

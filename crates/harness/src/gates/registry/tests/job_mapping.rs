@@ -99,26 +99,16 @@ fn every_registry_job_is_a_workflow_job_the_aggregate_requires() {
 }
 
 #[test]
-fn the_e2e_job_runs_each_shard_of_one_split_and_nothing_else_runs_the_suite_there() {
+fn the_e2e_job_runs_once_and_nothing_else_runs_the_suite_there() {
     let registry = registry();
     let workflow = workflow();
     assert_eq!(registry.jobs["e2e"], ["test-e2e"]);
     let block = workflow_job(&workflow, "e2e");
-    // The selection decides how many shards run and which specs (docs/ci-selection.md).
-    assert!(block.contains("shard: '${{ fromJSON(needs.select.outputs.scopes).e2e.shards }}'"));
-    assert!(block.contains(
-        "AOE_E2E_SHARD: ${{ matrix.shard }}/${{ fromJSON(needs.select.outputs.scopes).e2e.count }}"
-    ));
-    assert!(
-        block.contains("AOE_E2E_SCOPE: ${{ toJSON(fromJSON(needs.select.outputs.scopes).e2e) }}")
-    );
-    assert!(block.contains("run: make test-e2e"));
-    assert!(block.contains("name: 'e2e-${{ matrix.shard }}-diagnostics'"));
-    assert!(block.contains("fail-fast: false"));
-    // The browser job keeps its checks but no longer runs the suite, and the
-    // coverage job runs it not at all: the shards are the release evidence.
+    assert_eq!(block.matches("run: make test-e2e").count(), 1);
+    assert!(!block.contains("matrix:"));
+    assert!(block.contains("name: e2e-diagnostics"));
     assert!(!workflow_job(&workflow, "browser").contains("test-e2e"));
-    assert!(!workflow_job(&workflow, "native-coverage").contains("AOE_E2E_SHARD"));
+    assert!(!workflow_job(&workflow, "native-coverage").contains("test-e2e"));
 }
 
 #[test]
@@ -325,7 +315,7 @@ fn the_daily_full_run_selects_everything_and_publishes_nothing() {
 fn dev_artifacts_reuses_required_evidence_and_only_builds_verifies_and_publishes() {
     let workflow = workflow();
     let dev = workflow_job(&workflow, "dev-artifacts");
-    assert!(dev.contains("needs: [required, e2e-evidence]"));
+    assert!(dev.contains("needs: [required, e2e]"));
     assert!(dev.contains("github.event_name == 'push' && github.ref == 'refs/heads/dev'"));
     let commands: Vec<_> = dev
         .lines()
@@ -349,9 +339,7 @@ fn dev_artifacts_reuses_required_evidence_and_only_builds_verifies_and_publishes
     assert!(coverage.contains("run: make coverage"));
     assert!(coverage.contains("name: native-coverage-report, path: reports/coverage/"));
     assert!(!coverage.contains("release-e2e-evidence"));
-    let combined = workflow_job(&workflow, "e2e-evidence");
-    assert!(combined.contains("run: make e2e-evidence"));
-    assert!(combined.contains("needs: [select, e2e]"));
+    let combined = workflow_job(&workflow, "e2e");
     assert!(combined.contains("github.event_name == 'push' && github.ref == 'refs/heads/dev'"));
     let upload = combined
         .split_once("name: release-e2e-evidence,")
@@ -359,11 +347,6 @@ fn dev_artifacts_reuses_required_evidence_and_only_builds_verifies_and_publishes
         .1;
     assert!(upload.contains("path: reports/e2e/pass.json"));
     assert!(upload.contains("if-no-files-found: error"));
-    let shard_upload = workflow_job(&workflow, "e2e")
-        .split_once("name: 'e2e-evidence-${{ matrix.shard }}',")
-        .unwrap()
-        .1;
-    assert!(shard_upload.contains("path: 'reports/e2e/shard-*-of-*.json'"));
     let performance = workflow_job(&workflow, "target-performance");
     assert!(performance.contains("run: make perf-bundle"));
     assert!(performance.contains("name: performance-report, path: reports/perf/"));

@@ -6,7 +6,7 @@ use super::*;
 
 /// The runners of the expensive jobs: a change to one runs its own job (perf and the game score
 /// share code, so at most those two), never every job.
-const RUNNERS: [&str; 16] = [
+const RUNNERS: [&str; 15] = [
     "crates/harness/src/e2e.rs",
     "crates/harness/src/e2e/**",
     "crates/harness/src/browser_ports/**",
@@ -19,7 +19,6 @@ const RUNNERS: [&str; 16] = [
     "crates/harness/src/fuzz/**",
     "crates/harness/src/sdk_python/**",
     "gates/benchmark/**",
-    "gates/e2e-tiers.json",
     "gates/movement-caps.json",
     "browser/**",
     "web/**",

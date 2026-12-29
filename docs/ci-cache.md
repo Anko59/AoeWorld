@@ -11,7 +11,7 @@ full, so the Rust caches must stay far below the limit.
 
 | cache | key | written by | read by |
 |---|---|---|---|
-| Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e`, `perf` (the `game-stage` jobs read it too) | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new (`e2e`: shard 1 only) | the same job and the readers below. A new lock file falls back to the newest entry of the leg |
+| Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e-dev`, `perf` (the `game-stage` jobs read it too) | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new | the same job and the readers below. A new lock file falls back to the newest entry of the leg |
 | Docker layers, one scope per Dockerfile | BuildKit `buildkit-blob-…`, `index-<scope>-…` | every job on a push to dev (`DOCKER_BUILD_CACHE_SAVE`) | every job |
 | the nightly benchmark game's lists while it plays | `benchmark-chain-<run>-<plan attempt>-<leg>` | each leg of `benchmark-nightly.yml` | the next leg and the summary job ([stages](scale/benchmark-stages.md)) |
 | the nightly benchmark game's stage lists and the map of their place | `benchmark-stages-<place>-<game key>-<stages>-<run>-<plan attempt>` | the summary job of `benchmark-nightly.yml`, when the game reached its last stage | the stage jobs of `ci.yml`, newest entry first |
@@ -27,7 +27,6 @@ layers about 2.4 GB, game map 66 MiB. The repository cache went from 10.13 GB to
 - A Rust cache holds the dependencies and not the workspace crates: a checkout gives every source
   file a new modification time, so cargo rebuilds `aoe-*` whatever the cache holds
   (`rust-cache-save` deletes those artifacts and the test executables before saving).
-- Legs that build the same thing share one cache: the four `e2e` shards restore `e2e`.
 - After each validation run on dev, `cache-trim.yml` keeps the newest entry of each leg and deletes
   the older generations (`.github/actions/cache-trim`). It runs no pull request code; it is the only workflow with `actions: write`, and
   `ci.yml`, which runs pull request code, has none. It never lists `benchmark-…` entries or the Docker layers.
@@ -78,7 +77,7 @@ containers and the runner itself can use more.
 | Work on the same change | Measured runner time | Estimated runner time after | Measured peak GiB | Estimated peak GiB after |
 |---|---:|---:|---:|---:|
 | [Three benchmark stages](scale/benchmark-stages.md#pull-requests) | 52m06s | 42m58s | 4.00 on each of two runners | 4.00 on one |
-| [35 Playwright specs](ci-selection.md#the-e2e-tiers) | 27m12s | 21m46s | 3.16 and 2.98 | 3.16 on one |
+| 35 Playwright specs at the time | 27m12s | 21m46s | 3.16 and 2.98 | 3.16 on one |
 | Static checks and unit tests | 24m53s | 24m53s | 6.02 | 6.02 |
 | Browser, performance and fuzz | 24m47s | 24m47s | 3.28 | 3.28 |
 | Selection, score join and required check | 6m36s | 6m36s | 3.32 | 3.32 |

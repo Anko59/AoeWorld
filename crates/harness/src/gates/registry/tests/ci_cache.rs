@@ -29,7 +29,7 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
     let workflow = read(".github/workflows/ci.yml");
     for (name, leg) in [
         ("browser", "browser"),
-        ("e2e", "e2e"),
+        ("e2e", "e2e-dev"),
         ("target-performance", "perf"),
     ] {
         let block = job(&workflow, name);
@@ -50,10 +50,7 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
             );
         }
     }
-    // The four shards build the same thing: one of them saves.
-    let e2e = job(&workflow, "e2e");
-    let save_line = e2e.lines().find(|l| l.contains("rust-cache-save")).unwrap();
-    assert!(save_line.contains("matrix.shard == 1"), "{save_line}");
+    assert_eq!(job(&workflow, "e2e").matches("rust-cache-save").count(), 1);
 }
 
 #[test]

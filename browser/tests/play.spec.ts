@@ -1,223 +1,245 @@
-import { expect, type Page } from "@playwright/test";
 import { test } from "../server.js";
+import { expect, type Page } from "@playwright/test";
+import { PNG } from "pngjs";
+import { administer } from "./admin.js";
 import { gameAssets } from "./game-assets.js";
-import { denyWebGl } from "./rendering/backends.js";
+import { openTab } from "./rendering/fixtures/cockpit-tabs.js";
+import { completedJob, setup } from "./start/skirmish.js";
+import { saveMatch } from "./start/saves/flow.js";
+import { actors, select } from "./village/fixtures/actors.js";
+import { centerVillage, freshHud } from "./village/fixtures/resources.js";
 
-async function waitForGame(page: Page) {
-  await expect(page.locator("#connection")).toHaveText("connected", {
-    timeout: 30_000,
-  });
-  await expect(page.locator("#playground")).toHaveAttribute(
-    "data-assets",
-    "aoe2-local",
-  );
+test.beforeEach(async ({ page }) => {
+  await gameAssets(page, true);
+});
+
+async function painted(page: Page) {
+  // Read the compositor output in the middle of the map, away from the HUD.
+  const scene = page.locator("#scene");
+  await expect(scene).toHaveAttribute("data-view-painted", "true");
+  await expect(scene).toHaveAttribute("data-chunks-failed", "0");
+  await expect
+    .poll(async () => {
+      const { data, width, height } = PNG.sync.read(await scene.screenshot());
+      const colors = new Set<number>();
+      for (let y = Math.floor(height / 3); y < height / 2; y += 3)
+        for (let x = Math.floor(width / 3); x < (2 * width) / 3; x += 3)
+          colors.add(data.readUInt32BE(4 * (y * width + x)));
+      return colors.size;
+    })
+    .toBeGreaterThan(8);
 }
 
-test.beforeEach(async ({ request }) => {
-  const response = await request.post("/maps/reset");
-  expect(response.status()).toBe(204);
-});
-
-test("authoritative isometric game renders, selects, orders, and survives reload", async ({
+test("start a game, save it and return as player, spectator and admin", async ({
   page,
-}, testInfo) => {
-  const evidence = await gameAssets(page);
-  testInfo.annotations.push({ type: "assets", description: evidence });
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/?play=1#zoom=1.5");
-  await waitForGame(page);
-  await page.keyboard.press("Home");
-  await expect(page.locator("#minimap")).toHaveAttribute("data-zoom", "1.5");
-  if (testInfo.project.name === "webgpu") {
-    await expect(page.locator("#playground")).toHaveAttribute(
-      "data-renderer",
-      "webgpu",
-    );
-  }
-  const canvas = page.locator("#scene");
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("Missing map");
-
-  await canvas.hover({
-    position: { x: box.width / 2, y: box.height / 2 },
-  });
-  await expect(page.locator("#tile-inspection")).toContainText(
-    "tile 8192, 8192",
-  );
-  await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
-  await canvas.click({
-    position: { x: box.width / 2 + 110, y: box.height / 2 + 30 },
-    button: "right",
-  });
-  await expect(page.locator("#connection")).toHaveText("connected", {
-    timeout: 10_000,
-  });
-  await page.getByRole("button", { name: "Toggle isometric grid" }).click();
-  await page.getByRole("button", { name: "Center on primary unit" }).click();
-  await page.reload();
-  await waitForGame(page);
-  await page.keyboard.press("Home");
-  expect(errors).toEqual([]);
-});
-
-test("rapid viewport changes ignore stale subscription frames", async ({
-  page,
+  request,
 }) => {
-  await gameAssets(page);
-  await page.addInitScript(() => {
-    const NativeWebSocket = window.WebSocket;
-    class ProbedWebSocket extends NativeWebSocket {
-      constructor(...args: ConstructorParameters<typeof WebSocket>) {
-        super(...args);
-        let handler: ((event: MessageEvent) => void) | null = null;
-        let queued: MessageEvent | null = null;
-        let sends = 0;
-        const descriptor = Object.getOwnPropertyDescriptor(
-          NativeWebSocket.prototype,
-          "onmessage",
-        );
-        if (!descriptor) return;
-        Object.defineProperty(this, "onmessage", {
-          configurable: true,
-          get: () => handler,
-          set: (value: ((event: MessageEvent) => void) | null) => {
-            handler = value;
-            descriptor.set?.call(
-              this,
-              value &&
-                ((event: MessageEvent) => {
-                  if (sends >= 2 && queued === null) {
-                    queued = event;
-                    return;
-                  }
-                  value(event);
-                }),
-            );
-          },
-        });
-        const nativeSend = this.send.bind(this);
-        this.send = (
-          data: string | ArrayBufferLike | Blob | ArrayBufferView,
-        ) => {
-          sends += 1;
-          const result = nativeSend(data);
-          if (sends >= 3 && queued !== null) {
-            const stale = queued;
-            queued = null;
-            setTimeout(() => {
-              (
-                window as Window & { __staleInjected?: boolean }
-              ).__staleInjected = true;
-              handler?.(new MessageEvent("message", { data: stale.data }));
-            }, 0);
-          }
-          return result;
-        };
-      }
-    }
-    window.WebSocket = ProbedWebSocket;
-  });
-  await page.goto("/?play=1");
-  await waitForGame(page);
-  await page.keyboard.press("Home");
-  const canvas = page.locator("#scene");
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("Missing map");
-  const center = {
-    x: box.x + box.width / 2,
-    y: box.y + box.height / 2,
-  };
-  // The server subscription keeps a wide guard around the view, so only a long
-  // run of drags in one direction leaves it (the camera starts on the town,
-  // not in a corner) and forces new subscriptions; then drag back.
-  const pans: Array<[number, number]> = [
-    ...Array.from({ length: 14 }, (): [number, number] => [0.45, 0.3]),
-    ...Array.from({ length: 14 }, (): [number, number] => [-0.45, -0.3]),
-  ];
-  for (const [fx, fy] of pans) {
-    await page.mouse.move(center.x, center.y);
-    await page.mouse.down({ button: "middle" });
-    await page.mouse.move(
-      center.x + fx * box.width,
-      center.y + fy * box.height,
+  expect((await request.post("/maps/reset")).status()).toBe(204);
+  const hash = process.env["AOE_E2E_LANDSCAPE_HASH"];
+  if (!hash) throw new Error("Missing prepared landscape");
+  await completedJob(page, hash);
+  const { population, saved, id } =
+    await test.step("start from Single Player and save the running game", async () => {
+      await setup(page);
+      return saveMatch(page);
+    });
+  await test.step("load the stored game from the main menu", async () => {
+    await page.getByRole("button", { name: "Load Game" }).click();
+    await page
+      .locator(`#saves-list li[data-save="${id}"]`)
+      .getByRole("button", { name: "Resume E2E save" })
+      .click();
+    await expect(page.locator("#start-sequence")).toBeHidden({
+      timeout: 60_000,
+    });
+    await expect(page.locator("#connection")).toHaveText("connected");
+    await expect(page.locator("#minimap")).toHaveAttribute(
+      "data-map-hash",
+      hash,
     );
-    await page.mouse.up({ button: "middle" });
-  }
+    await expect(page.locator("#population")).toHaveText(population);
+    await expect
+      .poll(
+        async () => (await page.locator("#game-clock").innerText()) >= saved,
+      )
+      .toBe(true);
+    await painted(page);
+  });
+  await test.step("watch the running match without fog", async () => {
+    await administer(page);
+    await page.goto("/?skipIntro=1&menu=1");
+    await page.getByRole("button", { name: "Watch Game" }).click();
+    await expect(page.locator("#spectator tbody tr")).not.toHaveCount(0);
+    await expect(page.locator("#see-everything")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+  await test.step("read the live admin dashboard", async () => {
+    await page.goto("/admin/");
+    await expect(
+      page.getByRole("heading", { name: "The Overseer" }),
+    ).toBeVisible();
+    await expect(page.locator(".figure").first()).toContainText(/realm/);
+  });
+});
+
+test("defend and expand a Feudal village", async ({ page, request }) => {
+  expect(
+    (await request.post("/maps/reset?scenario=feudal-military")).status(),
+  ).toBe(204);
+  await page.goto("/?play=1");
+  await expect(page.locator("#connection")).toHaveText("connected");
+  await centerVillage(page);
+  await page.mouse.move(640, 360);
+  await page.mouse.wheel(0, 288);
+  await freshHud(page);
+  const scene = page.locator("#scene");
+  const unit = async (kind: string) =>
+    (await actors(page)).find((a) => a.owned && a.kind === kind);
   await expect
-    .poll(
-      () =>
-        page.evaluate(
-          () =>
-            (window as Window & { __staleInjected?: boolean }).__staleInjected,
-        ),
-      { timeout: 10_000 },
+    .poll(async () =>
+      (await actors(page)).some((a) => !a.owned && a.kind === "Militia"),
     )
     .toBe(true);
-  await expect
-    .poll(() => page.locator("#connection").textContent(), { timeout: 10_000 })
-    .not.toContain("protocol error");
-});
-
-for (const failure of ["missing-api", "null-context", "no-adapter"] as const) {
-  for (const software of [false, true]) {
-    test(`game remains playable after WebGPU ${failure}${software ? " with WebGL2 denied" : ""}`, async ({
-      page,
-    }) => {
-      await gameAssets(page);
-      if (software) await denyWebGl(page);
-      await page.addInitScript((mode) => {
-        if (mode === "missing-api") {
-          Object.defineProperty(navigator, "gpu", { value: undefined });
-        } else if (mode === "no-adapter") {
-          const gpu = (navigator as Navigator & { gpu?: object }).gpu;
-          if (gpu)
-            Object.defineProperty(gpu, "requestAdapter", {
-              value: async () => null,
-            });
-        } else {
-          const original = HTMLCanvasElement.prototype.getContext;
-          HTMLCanvasElement.prototype.getContext = function (
-            this: HTMLCanvasElement,
-            type: string,
-            ...args: unknown[]
-          ) {
-            if (type === "webgpu") return null;
-            return Reflect.apply(original, this, [type, ...args]);
-          } as typeof original;
-        }
-      }, failure);
-      await page.goto("/?play=1");
-      await waitForGame(page);
-      await page.keyboard.press("Home");
-      await expect(page.locator("#playground")).toHaveAttribute(
-        "data-renderer",
-        software ? "canvas2d" : /^(webgl2|canvas2d)$/,
+  const militia = (await actors(page)).find(
+    (a) => !a.owned && a.kind === "Militia",
+  );
+  if (!militia) throw new Error("Missing raider");
+  await Promise.all([
+    test.step("see the raider take damage", async () => {
+      await expect
+        .poll(
+          async () => (await actors(page)).find((a) => a.id === militia.id)?.hp,
+          { timeout: 40_000 },
+        )
+        .toBeLessThan(militia.maxHp);
+    }),
+    test.step("select production buildings and order defenders", async () => {
+      await select(page, "ArcheryRange");
+      await expect(page.locator("#selection")).toHaveAttribute(
+        "data-kind",
+        "ArcheryRange",
       );
-      await expect(page.getByRole("alert")).toBeEmpty();
+      await page.locator("#train-archer").click();
+      await select(page, "Barracks");
+      await page.locator("#train-spearman").click();
+      await select(page, "Blacksmith");
+      await page.locator("#research-fletching").click();
+      await expect.poll(() => unit("Archer")).toBeDefined();
+      await expect.poll(() => unit("Spearman")).toBeDefined();
+    }),
+  ]);
+  await test.step("check Fletching on the trained archer", async () => {
+    await select(page, "Archer");
+    await expect(page.locator("#unit-combat")).toContainText("Attack 5");
+    await expect(page.locator("#unit-combat")).toContainText("Range 5");
+  });
+  await test.step("zoom out and commission a house", async () => {
+    await page.evaluate(() => {
+      location.hash = "x=128&y=128&zoom=.04";
     });
-  }
-}
-
-test("missing local assets show an actionable error", async ({ page }) => {
-  await page.route("**/asset-pack/manifest.json", (route) =>
-    route.fulfill({ status: 404 }),
-  );
-  await page.goto("/?play=1");
-  await expect(page.getByRole("alert")).toContainText("local asset pack");
-  await expect(page.locator("#connection")).toHaveText("Unavailable");
+    await expect(scene).toHaveAttribute("data-lod", "markers");
+    await openTab(page, "build");
+    const population = page.locator("#population");
+    const cap = Number((await population.innerText()).split("/")[1]);
+    await page.locator('[aria-label="Building type"] [data-id="1"]').click();
+    await page.mouse.move(650, 380);
+    await expect(page.locator("#far-footprint")).toHaveAttribute(
+      "data-valid",
+      "true",
+    );
+    await page.mouse.click(650, 380);
+    await expect(page.locator("#far-building")).toContainText(
+      "Accepted 1 building order",
+    );
+    await expect(population).toHaveText(new RegExp(`/${cap + 5}$`), {
+      timeout: 35_000,
+    });
+  });
+  await test.step("save a war camp and return to unit view", async () => {
+    await page.getByRole("button", { name: "Edit war camp" }).click();
+    const editor = page.locator("#camp-editor");
+    await expect(editor.locator("canvas")).toHaveAttribute(
+      "data-whole",
+      "true",
+    );
+    await editor.locator("input").fill("Front");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(editor.locator(".camp-status")).toContainText("Saved as");
+    await editor.getByRole("button", { name: "Save and place" }).click();
+    await expect(scene).toHaveAttribute("data-camp", "armed");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      location.hash = "x=128&y=128&zoom=1";
+    });
+    await expect(scene).toHaveAttribute("data-lod", "sprites");
+    await painted(page);
+  });
 });
 
-test("unavailable renderers stop loading with a visible error", async ({
+test("train, move and seat a Steward in a Castle Age town", async ({
   page,
+  request,
 }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "gpu", { value: undefined });
-    HTMLCanvasElement.prototype.getContext = () => null;
-  });
-  await page.goto("/?play=1");
-  await expect(page.locator("#connection")).toHaveText("Unavailable");
-  await expect(page.getByRole("alert")).toContainText(
-    "Canvas 2D is unavailable",
+  expect(
+    (await request.post("/maps/reset?scenario=steward-economy")).status(),
+  ).toBe(204);
+  await page.goto("/?play=1#x=141&y=136&zoom=.5");
+  await expect(page.locator("#connection")).toHaveText("connected");
+  await freshHud(page);
+  await select(page, "TownCenter");
+  await page.locator("#train-steward").click();
+  const steward = async () =>
+    (await actors(page)).find((a) => a.kind === "Steward");
+  await expect.poll(steward, { timeout: 35_000 }).toBeDefined();
+  await select(page, "Steward");
+  await expect(page.locator("#steward-status")).toContainText(
+    "any owned Town Center",
   );
+  await page.mouse.click(640, 480, { button: "right" });
+  await expect.poll(async () => (await steward())?.y ?? 0).toBeGreaterThan(430);
+  await expect(page.locator("#selection-task")).toHaveText("Idle");
+  await page.locator("#garrison").click();
+  const town = (await actors(page)).find(
+    (a) => a.owned && a.kind === "TownCenter",
+  );
+  if (!town) throw new Error("Missing Town Center");
+  await page.mouse.click(town.x, town.y, { button: "right" });
+  // Follow the receiving town immediately. Once inside, the Steward is hidden
+  // and a combat record lookup for the old selection would be refused.
+  await page.mouse.click(town.x, town.y);
+  await expect.poll(steward, { timeout: 20_000 }).toBeUndefined();
+  await expect(page.locator("#manager-card .mc-chain")).toContainText(
+    "Steward",
+  );
+});
+
+test("turn an enemy into an ally through diplomacy", async ({
+  page,
+  request,
+}) => {
+  expect((await request.post("/maps/reset?scenario=diplomacy")).status()).toBe(
+    204,
+  );
+  await page.goto("/?play=1#x=201&y=201&zoom=.65");
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
+  await page.locator("#unpause-game").click();
+  await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
+  const row = page
+    .locator("#diplomacy-rows")
+    .getByRole("row", { name: /Lyon/ });
+  const theirs = row.getByRole("cell").first();
+  await expect(theirs).toHaveText("Enemy");
+  await page
+    .getByRole("combobox", { name: "Request", exact: true })
+    .selectOption("ally");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(theirs).toHaveText("Ally");
+  await expect(
+    row.getByRole("combobox", { name: "Stance toward Lyon" }),
+  ).toHaveValue("2");
 });

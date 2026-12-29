@@ -66,7 +66,7 @@ fn a_large_multibyte_comment_uses_the_real_shared_comment_process_path() {
     let note = "🦀".repeat(50_000);
     let outcome = Target::load(&stub.root)
         .unwrap()
-        .file(&stub.root, title, &[], "body", &note, None)
+        .file(&stub.root, title, &[], "body", &note)
         .unwrap();
     assert!(outcome.contains("commented"));
     assert!(stub.calls().contains("<--body-file>\n<->"));

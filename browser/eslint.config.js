@@ -6,8 +6,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
-    // Each Playwright worker has its own game server: specs take `test` from
-    // server.js, whose baseURL is that worker's server.
+    // The common fixture records page and request failures.
     files: ["tests/**/*.ts"],
     rules: {
       "no-restricted-imports": [
@@ -18,7 +17,7 @@ export default tseslint.config(
               name: "@playwright/test",
               importNames: ["test"],
               message:
-                "Import `test` from server.js so the spec uses its worker's own game server.",
+                "Import `test` from server.js so the spec checks page and request errors.",
             },
           ],
         },

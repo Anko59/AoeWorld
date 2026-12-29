@@ -7,7 +7,7 @@ export async function saveMatch(page: Page) {
   await expect(page.locator("#game-clock")).not.toHaveText("00:00", {
     timeout: 20_000,
   });
-  const population = await page.locator("#population").textContent();
+  const population = await page.locator("#population").innerText();
 
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByLabel("Save name").fill("E2E save");
@@ -15,8 +15,10 @@ export async function saveMatch(page: Page) {
   await expect(page.locator("#save-status")).toContainText("Saved “E2E save”", {
     timeout: 30_000,
   });
-  const saved = await page.locator("#game-clock").textContent();
+  const saved = await page.locator("#game-clock").innerText();
+  const id = await page.locator("#save-status").getAttribute("data-saved");
+  if (!id) throw new Error("Missing save id");
   await page.getByRole("button", { name: "Quit to Main Menu" }).click();
   await expect(page.locator("#main-menu")).toBeVisible();
-  return { population, saved };
+  return { population, saved, id };
 }
