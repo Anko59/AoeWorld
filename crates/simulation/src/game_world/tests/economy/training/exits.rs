@@ -79,13 +79,15 @@ fn a_gather_point_outside_takes_the_recruit_outside() {
 fn an_ejected_occupant_leaves_toward_the_gather_point() {
     let mut w = village();
     yard(&mut w, 48, 4);
-    let center = put(&mut w, BuildingKind::TownCenter, 48, 48, 4);
+    // A Castle, not a Town Center: units walk through part of a Town Center.
+    let castle = put(&mut w, BuildingKind::Castle, 48, 48, 4);
     let worker = w.spawn_villager(PLAYER, at(47, 50)).unwrap();
-    w.issue_garrison(PLAYER, worker, center).unwrap();
+    w.issue_garrison(PLAYER, worker, castle).unwrap();
     advance(&mut w, 100);
-    w.issue_set_rally(PLAYER, center, crate::RallyTarget::Ground(at(70, 50)))
+    assert_eq!(w.building(castle).unwrap().garrison.len(), 1);
+    w.issue_set_rally(PLAYER, castle, crate::RallyTarget::Ground(at(70, 50)))
         .unwrap();
-    w.issue_ungarrison(PLAYER, center, Some(worker)).unwrap();
+    w.issue_ungarrison(PLAYER, castle, Some(worker)).unwrap();
     let tile = w.unit(worker).unwrap().position.tile_floor();
     assert!(tile.x > 50, "{tile:?}");
 }
