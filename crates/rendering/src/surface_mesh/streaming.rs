@@ -57,14 +57,11 @@ fn scan<'t>(
         #[cfg(feature = "frame-bench")]
         crate::frame_cost::add(crate::frame_cost::Counter::TerrainDemandTiles, 1);
         // Neighbouring materials participate in blends, including forest beds.
-        let under = (tile.material == appearance::ROAD)
-            .then(|| {
-                tile.appearance
-                    .filter(|a| a.road != 0)
-                    .map(|a| (a.road >> 9) as u8 & 31)
-            })
-            .flatten();
-        for material in [tile.material, 0, 2, 6].into_iter().chain(under) {
+        let road = tile
+            .appearance
+            .filter(|a| a.road != 0)
+            .map(|_| appearance::ROAD);
+        for material in [tile.material, 0, 2, 6].into_iter().chain(road) {
             let Some((_, frames, Some(t @ TerrainTopology::Dds { .. }))) =
                 groups.get(usize::from(material)).copied().flatten()
             else {

@@ -106,6 +106,9 @@ pub(super) fn raster_surface_region(
     } else {
         None
     };
+    let road = (triangle.road != 0)
+        .then(|| directory::sheet(atlas, 18))
+        .flatten();
     let shade = triangle.relief();
     let mut vertex_depths = [0.0; 3];
     for index in 0..3 {
@@ -169,7 +172,6 @@ pub(super) fn raster_surface_region(
                     })
                 };
                 let mut local = interpolate(local_uv);
-                let diamond = local;
                 let mut blend_locals = [local; 2];
                 let (mut sampler, mut blend) = (sampler, blend);
                 let (mut primary_filter, mut secondary_filter) = (primary_filter, secondary_filter);
@@ -208,13 +210,7 @@ pub(super) fn raster_surface_region(
                         appearance,
                         weights,
                     );
-                    if let Some(links) = triangle.road() {
-                        let road = filter::road_cover(links, diamond);
-                        sample = std::array::from_fn(|i| {
-                            (f64::from(sample[i]) * road + f64::from(samples[1][i]) * (1.0 - road))
-                                .round() as u8
-                        });
-                    } else if landscape {
+                    if landscape {
                         sample = crate::surface_mesh::landscape::texel(
                             samples,
                             floor,
@@ -252,6 +248,12 @@ pub(super) fn raster_surface_region(
                     (triangle.color[2] * 255.0).round() as u8,
                     u8::MAX,
                 ]
+            };
+            let unlit = if let Some(sheet) = road {
+                let uv = [0, 1].map(|i| (0..3).map(|k| local_uv[k][i] * weights[k]).sum());
+                filter::paint_road(atlas, sheet, triangle, uv, unlit)
+            } else {
+                unlit
             };
             let vertex_shade = weights[0] * f64::from(shade[0])
                 + weights[1] * f64::from(shade[1])

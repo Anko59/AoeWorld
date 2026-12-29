@@ -21,6 +21,7 @@ fn unchanged_packed_nan_texture_words_are_not_animation_damage() {
         material: 0,
         appearance: 0,
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         texture_mode: 0,
         tint: 0,

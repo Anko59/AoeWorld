@@ -10,6 +10,7 @@ fn triangle(skirt: bool, height: f64) -> ProjectedSurfaceTriangle {
     ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         points: [point(100.0, 10.0), point(156.0, 10.0), point(128.0, 70.0)],
         color: [0.2, 0.2, 0.2],

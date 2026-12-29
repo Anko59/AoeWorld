@@ -66,6 +66,8 @@ pub struct ProjectedSurfaceTriangle {
     pub(crate) appearance: u32,
     /// Three canonical rounded u8 endpoints; Some opts into floor interpolation.
     pub(crate) floor_strengths: Option<[u8; 3]>,
+    /// Tile-space road links. Independent of ground layers, palettes and relief.
+    pub(crate) road: u16,
     /// Overlay then middle shares per corner (`mix`); all zero means unmixed.
     pub(crate) mix: [u8; 6],
     /// Bits 0-2 pick the texture mode; bits 3-6 hold footprint wear (`wear`). Read
@@ -102,11 +104,6 @@ impl ProjectedSurfaceTriangle {
                     .map(|point| [point.screen.x, point.screen.y][axis]);
                 points.iter().any(|point| *point >= lo) && points.iter().any(|point| *point <= hi)
             })
-    }
-
-    pub(crate) fn road(&self) -> Option<u32> {
-        (self.material == appearance::ROAD && !self.skirt && self.appearance & 3 == 2)
-            .then_some(self.appearance >> 2)
     }
 
     pub(crate) fn mode(&self) -> u8 {

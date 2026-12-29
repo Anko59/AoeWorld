@@ -68,10 +68,7 @@ pub(super) fn paint<'a>(
             exposure: 0,
             height_band: 0,
         });
-        appearance.road = links | (u16::from(tile.material) << 9);
-        appearance.canopy_strength = 0;
-        appearance.floor_strength = 0;
-        tile.material = 18;
+        appearance.road = links;
     }
 }
 

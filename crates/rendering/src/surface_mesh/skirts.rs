@@ -185,6 +185,7 @@ fn triangle(
     ProjectedSurfaceTriangle {
         appearance: landscape::pack(paint.bank.appearance),
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         points,
         color: darken(

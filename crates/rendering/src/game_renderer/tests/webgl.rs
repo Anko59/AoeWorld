@@ -317,6 +317,7 @@ fn triangle(
     ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         points: std::array::from_fn(|index| SurfacePoint {
             world: [0.0, 0.0, elevation[index]],

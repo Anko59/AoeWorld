@@ -210,3 +210,22 @@ pub(super) fn road_cover(bits: u32, [u, v]: [f64; 2]) -> f64 {
     let t = ((d - 0.255) / 0.095).clamp(0.0, 1.0);
     1.0 - t * t * (3.0 - 2.0 * t)
 }
+
+pub(super) fn paint_road(
+    atlas: &[u8],
+    sheet: crate::surface_mesh::directory::Sheet,
+    face: &crate::surface_mesh::ProjectedSurfaceTriangle,
+    uv: [f64; 2],
+    ground: [u8; 4],
+) -> [u8; 4] {
+    let cover = road_cover(u32::from(face.road), uv);
+    if cover == 0.0 {
+        return ground;
+    }
+    let (frame, local, _) = sheet.sample(atlas, face.texture_tile, uv, [[0.0; 2]; 2]);
+    let road = sample(atlas, frame, local, None);
+    std::array::from_fn(|i| {
+        let paving = f64::from(road[i]);
+        (paving * cover + f64::from(ground[i]) * (1.0 - cover)).round() as u8
+    })
+}

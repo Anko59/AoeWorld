@@ -470,9 +470,9 @@ fn a_diagonal_keeps_its_shoulder_and_ground_on_every_sloped_mesh() {
     let links = [33, 64, 128, 257];
     for (n, &road) in links.iter().enumerate() {
         let tile = &mut terrain[15 * 32 + 15 + n % 2 + n / 2 * 32];
-        tile.material = 18;
+        tile.material = 13;
         tile.appearance = Some(crate::SceneTerrainAppearance {
-            road: road | (13 << 9),
+            road,
             canopy_strength: 0,
             floor_strength: 0,
             palette: 0,
@@ -483,10 +483,11 @@ fn a_diagonal_keeps_its_shoulder_and_ground_on_every_sloped_mesh() {
     for size in [1, 2, 4, 8, 16, 32] {
         let faces = chunk_surface_triangles(&terrain, region, size, true);
         let mut found = [0; 4];
-        for face in faces.iter().filter(|f| f.material == 18 && !f.skirt) {
+        for face in faces.iter().filter(|f| f.road != 0 && !f.skirt) {
             let [x, y] = face.texture_tile;
             let i = (x - 15 + 2 * (y - 15)) as usize;
-            assert_eq!(face.road(), Some(u32::from(links[i]) | (13 << 9)));
+            assert_eq!(face.material, 13);
+            assert_eq!(face.road, links[i]);
             found[i] += 1;
         }
         assert_eq!(found, [2; 4]);

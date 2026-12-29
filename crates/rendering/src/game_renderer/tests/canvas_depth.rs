@@ -463,6 +463,7 @@ fn triangle(
     ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         points,
         color,

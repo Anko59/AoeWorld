@@ -108,7 +108,6 @@ void main() {
                 }
                 vec3 weights[3] = vec3[3](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1));
                 vWeights = weights[corner];
-                if ((pages.w & 3u) == 2u) vWeights = vec3(local.x + local.y - 1., local.y - local.x, 0.);
                 if ((pages.w & 1u) != 0u) {
                     float floorStrength = float(min((pages.w >> 4u) & 1023u, 1000u)) / 1000.0;
                     if ((pages.w & 536870912u) != 0u) {
@@ -364,10 +363,15 @@ float roadCover(uint bits, vec2 p) {
         d = min(d, .70710678 * (centre ? abs(a.x - a.y) : 1. - a.x - a.y));
     return 1. - smoothstep(.255, .35, d);
 }
-vec4 terrainColour(vec4 texel) {
+vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
     // vTint carries wear and slope shade above its five tint bits.
     vec4 worn = shaded(texel, vColor, vTint % 32u, vPages.w);
     if (coverageOnly) return worn;
+    if ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u) {
+        uint bits = (vPages.x >> 19u) & 2047u;
+        float cover = roadCover(bits, vUv - .5);
+        if (cover > 0.) worn = mix(worn, sampleLayer(tiledLayer(sheet(18u), tile, local, gx, gy), true), cover);
+    }
     float lit = 1.0 + vShade * .04;
     return vec4(worn.rgb * (vec3(1) - vec3(.20, .32, .38) * (float((vTint / 32u) % 16u) / 15.0)) * lit * vFog, worn.a);
 }
@@ -401,7 +405,8 @@ void main() {
         if (!junction && vRect.y < 1.0) discard;
         vec2 cell = floor(vUv);
         inside = vUv - cell;
-        tile = ivec2(int(vPages.x), int(vPages.y)) + ivec2(cell);
+        int x = int(vPages.x);
+        tile = ivec2(vPages.x >> 30u == 1u ? (x << 13) >> 13 : x, int(vPages.y)) + ivec2(cell);
         local = vec2(.5 + .5 * (inside.x - inside.y), .5 * (inside.x + inside.y));
         gx = vec2(.5 * (dx.x - dx.y), .5 * (dx.x + dx.y));
         gy = vec2(.5 * (dy.x - dy.y), .5 * (dy.x + dy.y));
@@ -409,7 +414,7 @@ void main() {
     if (!blend && !mixing) {
         Layer layer = Layer(vUv, vPages.x, vRect, dx, dy);
         if (tiled) layer = tiledLayer(vRect, tile, local, gx, gy);
-        result = terrainColour(sampleLayer(layer, landscape));
+        result = terrainColour(sampleLayer(layer, landscape), tile, local, gx, gy);
         return;
     }
     bool single = !blend || (landscape && !mixing && (vWeights.y <= 0.0 || vWeights.y >= 1.0));
@@ -417,11 +422,6 @@ void main() {
     vec3 weights = vec3(1,0,0);
     uint count = 1u;
     if (blend && !single) { weights = vWeights; count = landscape && !mixing ? 2u : 3u; }
-    if (blend && (vPages.w & 3u) == 2u) {
-        float road = roadCover(vPages.w >> 2u, tiled ? vUv - .5 : vWeights.xy);
-        weights = vec3(road, 1. - road, 0.);
-        count = 2u;
-    }
     if (landscape && blend && ((vPages.w >> 1u) & 7u) == 6u) {
         float water = clamp((vWeights.y - .5) * 4.0 + .5, 0.0, 1.0);
         weights = vec3(1.0 - water, water, 0.0);
@@ -486,7 +486,7 @@ void main() {
         if (mixing && !coverageOnly) sampled = mixed(sampled, material, vPages.w, vTint % 32u);
         if (single) texel = sampled; else texel += sampled * weight;
     }
-    result = terrainColour(texel);
+    result = terrainColour(texel, tile, local, gx, gy);
 }`;
 
 // Registered directly with wasm-bindgen so both local modules are packaged.

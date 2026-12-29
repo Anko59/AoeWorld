@@ -169,6 +169,7 @@ fn pickable_ground_wins_an_exact_tie_against_an_unpickable_skirt() {
     let triangle = |skirt, pickable| ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         points,
         color: [0.2, 0.3, 0.4],
@@ -215,6 +216,7 @@ fn an_overlapping_cliff_is_drawn_over_a_lower_depth_selection_marker() {
     let cliff = ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         points: [
             SurfacePoint {

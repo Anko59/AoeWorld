@@ -183,7 +183,7 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
         if super::cliff_art::apply(triangle, art) {
             continue;
         }
-        if planar {
+        if planar || triangle.road != 0 {
             triangle.texture_mode = (triangle.texture_mode & !7) | directory::TILED;
         }
         // If the bank sheet is only the pack's generic grass placeholder,
@@ -297,10 +297,6 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
                 .filter(|(a, b)| distinct(primary, bed, a, b))
                 .map(|(a, b)| [b, a]);
             continue;
-        }
-        if triangle.road().is_some() {
-            let under = (triangle.appearance >> 11) as u8 & 31;
-            triangle.texture_materials = Some([ROAD, under, ROAD]);
         }
         let materials = triangle.texture_materials.unwrap_or([triangle.material; 3]);
         let mut frames = [None; 3];

@@ -242,30 +242,46 @@ fn terrain_budget_counts_the_padded_colour_plane_of_each_cell() {
 }
 
 #[wasm_bindgen_test]
-fn both_road_triangles_send_the_band_and_original_ground_to_the_gpu() {
+fn road_packets_leave_dry_grass_canopy_and_mixed_ground_intact() {
     use crate::surface_mesh::mix::fixture;
-    let mut terrain = fixture::terrain(0);
-    let links = 33 | (3 << 9);
-    for tile in &mut terrain {
-        if tile.position == [0.5, 0.5] {
-            tile.material = 18;
-            tile.appearance.as_mut().unwrap().road = links;
+    for case in [0, 5, 6] {
+        let mut terrain = fixture::terrain(case);
+        let art = fixture::art();
+        let draw = |tiles: &[SceneTerrain]| {
+            let mut faces = projected_surface_triangles(tiles, fixture::camera(case));
+            for face in &mut faces {
+                face.texture_mode = directory::TILED;
+            }
+            apply_terrain_textures(&mut faces, &art);
+            faces
+        };
+        for tile in &mut terrain {
+            let a = tile.appearance.as_mut().unwrap();
+            a.palette = 3;
+            a.canopy_strength = 630;
+            a.floor_strength = 410;
         }
+        let base = draw(&terrain);
+        for tile in &mut terrain {
+            if tile.position == [0.5, 0.5] {
+                tile.appearance.as_mut().unwrap().road = 33;
+            }
+        }
+        let marked = draw(&terrain);
+        assert_eq!(base.len(), marked.len());
+        let mut count = 0;
+        for (face, old) in marked.iter().zip(&base) {
+            assert_eq!(face.material, old.material);
+            assert_eq!(face.appearance, old.appearance);
+            assert_eq!(face.mix, old.mix);
+            assert_eq!(face.floor_strengths, old.floor_strengths);
+            assert_eq!(face.texture_materials, old.texture_materials);
+            if face.road != 0 {
+                count += 1;
+                let packet = crate::web::surface_instance(face, [128.0; 2], 0.0);
+                assert_eq!(packet.pages[0], 1 << 30 | 33 << 19);
+            }
+        }
+        assert_eq!(count, 2);
     }
-    let mut art = fixture::art();
-    art.water_depth[4].0 = art.terrain[2].clone();
-    let mut faces = projected_surface_triangles(&terrain, fixture::camera(0));
-    apply_terrain_textures(&mut faces, &art);
-    let mut count = 0;
-    for face in faces
-        .iter()
-        .filter(|face| face.material == 18 && !face.skirt)
-    {
-        count += 1;
-        assert_eq!(face.texture_materials, Some([18, 3, 18]));
-        assert_eq!(face.texture_blend.unwrap()[0], art.terrain[3][0].atlas);
-        let packet = crate::web::surface_instance(face, [128.0; 2], 0.0);
-        assert_eq!(packet.pages[3], u32::from(links) << 2 | 2);
-    }
-    assert_eq!(count, 2);
 }

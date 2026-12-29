@@ -153,17 +153,8 @@ fn mesh_surfaces(
             {
                 shore.preserve(texture_tile, &mut sample);
             }
-            if let Some(material) = footprint {
-                sample.material = material;
-                sample.appearance = None;
-                sample.surface.water = 0;
-                if sample.surface.is_cliff() {
-                    sample.surface.kind = SceneTerrainSurface::PLATEAU;
-                }
-            } else if size > 1 && appearance::has_footprint(sample.material) {
-                sample.material = 2;
-            }
-            let appearance = patches.appearance(&sample, texture_tile, size);
+            let road = patches.surface(&mut sample, texture_tile, size, step, footprint);
+            let appearance = super::landscape::pack(sample.appearance);
             let color = surface_color(sample);
             let x = texture_tile[0] - tile[0];
             let y = texture_tile[1] - tile[1];
@@ -218,6 +209,7 @@ fn mesh_surfaces(
                     color,
                     appearance,
                     floor_strengths: None,
+                    road,
                     mix: [0; 6],
                     tile,
                     skirt: false,

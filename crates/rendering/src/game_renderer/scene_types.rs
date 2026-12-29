@@ -51,7 +51,7 @@ pub struct SceneTerrain {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SceneTerrainAppearance {
-    /// Road material underneath (bits 9..13) and links through this tile (bits 0..8).
+    /// Road centre, four arms and four corner links.
     pub road: u16,
     pub canopy_strength: u16,
     pub floor_strength: u16,

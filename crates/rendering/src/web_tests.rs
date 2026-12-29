@@ -200,6 +200,7 @@ fn terrain_instance_sentinel_cannot_match_atlas_uv_rectangles() {
     let triangle = ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         points: [
             surface_point([0.0, 0.0]),
@@ -314,6 +315,7 @@ fn capacity_surface() -> ProjectedSurfaceTriangle {
     ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
+        road: 0,
         mix: [0; 6],
         points: [
             surface_point([0.0, 0.0]),

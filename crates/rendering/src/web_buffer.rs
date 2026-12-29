@@ -238,7 +238,15 @@ pub(crate) fn surface_instance(
                 ],
             ],
             [
-                triangle.texture_tile[0] as u32,
+                // Tiled packets carry a signed x. A 01 prefix tags a road,
+                // leaving eleven link/style bits and nineteen coordinate bits.
+                if triangle.road == 0 {
+                    triangle.texture_tile[0] as u32
+                } else {
+                    1 << 30
+                        | u32::from(triangle.road) << 19
+                        | (triangle.texture_tile[0] as u32 & 0x7ffff)
+                },
                 triangle.texture_tile[1] as u32,
                 layers[0] | layers[1] << 8 | third << 16,
             ],
@@ -276,9 +284,7 @@ pub(crate) fn surface_instance(
                 tiled.map_or(uv.page, |packet| packet.2[0]),
                 tiled.map_or(blend.map_or(0, |a| a[0].page), |packet| packet.2[1]),
                 tiled.map_or(blend.map_or(0, |a| a[1].page), |packet| packet.2[2]),
-                if triangle.road().is_some() && blend.is_some() {
-                    triangle.appearance
-                } else if landscape {
+                if landscape {
                     (triangle.appearance & !crate::surface_mesh::landscape::INTERPOLATED_FLOOR)
                         | if floors.is_some() {
                             crate::surface_mesh::landscape::INTERPOLATED_FLOOR
