@@ -225,6 +225,17 @@ pub(super) fn owner(client: &Client) -> PlayerId {
         .unwrap_or(PlayerId(0))
 }
 
+/// The player this page marks, tints and addresses as its own. A page that
+/// only watches (spectator, recording, film) has none, so all realms look
+/// alike; `owner` still names whose view and figures it receives.
+pub(super) fn mine(client: &Client) -> PlayerId {
+    if client.watching.spectator {
+        PlayerId(u16::MAX)
+    } else {
+        owner(client)
+    }
+}
+
 pub(super) fn building_center(building: &GameplayBuildingState) -> [f64; 2] {
     [
         f64::from(building.footprint.min.x) + f64::from(building.footprint.width()) / 2.0,

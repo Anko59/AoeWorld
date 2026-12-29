@@ -91,9 +91,17 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     client.village.diplomacy.market = view.tribute_market;
     client.village.diplomacy.trade_sites = view.markets.iter().map(|m| (m.kind, m.tile)).collect();
     client.village.diplomacy.relations.clear();
+    // A watcher is nobody here: every realm is named, none is "you", and no
+    // stance of the seat whose view it receives colours another.
+    let watching = client.watching.spectator;
+    let viewer = if watching {
+        super::mine(client)
+    } else {
+        view.viewer
+    };
     let names = js_sys::Array::new();
     let mut rows = vec![
-        u32::from(view.viewer.0),
+        u32::from(viewer.0),
         u32::from(view.tribute_market.is_some()),
         u32::from(view.tribute_fee_permyriad),
         client.config.width_tiles as u32,
@@ -101,7 +109,10 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         u32::from(view.allied_victory),
         u32::from(!view.defeated),
     ];
-    for seat in view.seats {
+    for mut seat in view.seats {
+        if watching {
+            seat.stance = DiplomaticStance::Enemy;
+        }
         if seat.stance != DiplomaticStance::Enemy {
             client
                 .village
@@ -114,8 +125,8 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         } else {
             names.push(&JsValue::NULL);
         }
-        let [r, g, b] = aoe_rendering::player_colour(seat.player, view.viewer, client.team_colour)
-            .map(u32::from);
+        let [r, g, b] =
+            aoe_rendering::player_colour(seat.player, viewer, client.team_colour).map(u32::from);
         let their_stance = view
             .scoreboard
             .binary_search_by_key(&seat.player, |record| record.player)
@@ -132,7 +143,8 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         ]);
     }
     // Append first contacts after the fixed-width public score roster.
-    rows.extend(view.met.iter().map(|player| u32::from(player.0)));
+    let met = view.met.iter().filter(|_| !watching);
+    rows.extend(met.map(|player| u32::from(player.0)));
     let markets: Vec<_> = view
         .markets
         .into_iter()

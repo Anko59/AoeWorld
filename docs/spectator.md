@@ -1,6 +1,8 @@
 # Watching games
 
-A spectator holds no seat and can give no orders. In a live game with a human
+A spectator holds no seat and can give no orders. No realm is the watcher's own:
+all are coloured and tinted alike and named, none is "you", and the top bar
+shows no stock. Films are watched games. In a live game with a human
 seat, the admin’s fog-free map runs the area shown at unit zoom in full detail.
 This can change how units move and work. No player gains sight. Switching to
 a player’s view, zooming out, moving away or disconnecting releases the area

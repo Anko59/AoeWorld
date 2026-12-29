@@ -73,12 +73,22 @@ async function watchedAlike(page: Page) {
   await page.screenshot({ path: "../reports/e2e/watched-far.png" });
   // Yours without a Governor would say so under its name.
   await expect(far).toHaveAttribute("data-province-vacancies", "0");
-  await expect(
-    page.locator('#strategic-settlements [data-owned="true"]'),
-  ).toHaveCount(0);
+  const places = page.locator("#strategic-settlements .settlement-label");
+  await expect(places).not.toHaveCount(0);
+  await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
   await expect(page.locator("#top-bar .stockpiles")).toBeHidden();
   await expect(page.locator("#alert-bell")).toBeHidden();
+  await page.locator("#scoreboard").evaluate((board: HTMLDetailsElement) => {
+    board.hidden = false;
+    board.open = true;
+  });
+  const scores = page.locator("#scoreboard-players tr");
+  await expect(scores).not.toHaveCount(0);
   await expect(page.locator("#scoreboard-players")).not.toContainText(/you/i);
+  // Nor in the view of one player alone.
+  await page.locator("#spectator .spectator-name").first().click();
+  await expect(far).toHaveAttribute("data-province-vacancies", "0");
+  await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
   await look("1");
   await expect.poll(async () => (await actors(page)).length).toBeGreaterThan(0);
   expect((await actors(page)).filter((actor) => actor.owned)).toEqual([]);
@@ -118,6 +128,21 @@ test("start a game, save it and return as player, spectator and admin", async ({
       )
       .toBe(true);
     await painted(page);
+  });
+  await test.step("picture the player's own far view", async () => {
+    const { hash } = new URL(page.url());
+    await page.evaluate(() => {
+      location.hash = location.hash.replace(/zoom=[^&]*/, "zoom=.04");
+    });
+    await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+    await expect(page.locator("#strategic-scene")).toHaveAttribute(
+      "data-province-fills",
+      /[1-9]/,
+    );
+    await page.screenshot({ path: "../reports/e2e/own-far.png" });
+    await page.evaluate((back) => {
+      location.hash = back;
+    }, hash);
   });
   await test.step("watch the running match without fog", async () => {
     await administer(page);
