@@ -106,7 +106,7 @@ impl Plane {
     ) {
         if art.has_resident_shadow(frame.stream) {
             sprite.pages[0] = crate::atlas_mask_page(sprite.pages[0]);
-            sprite.pages[3] = Sprite::CAST_SHADOW | (sprite.pages[3] & Sprite::SLANTED);
+            sprite.pages[3] = Sprite::CAST_SHADOW;
             sprite.color[..3].fill(0.0);
             self.lay((sprite, frame, depth, id), emit);
         }

@@ -20,8 +20,6 @@ mod decks;
 mod fronts;
 #[path = "world_sprites/object.rs"]
 mod object;
-#[path = "world_sprites/slant.rs"]
-pub(super) mod slant;
 use object::WorldObject;
 #[path = "world_sprites/presented.rs"]
 pub(crate) mod presented;

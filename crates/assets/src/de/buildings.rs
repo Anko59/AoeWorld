@@ -374,6 +374,7 @@ pub fn resolve(install: &Path) -> Result<Catalog, Error> {
         });
     }
     r.wooden_bridges(&mut recipes)?;
+    super::bridge_bake::mark(&mut recipes);
     Ok(Catalog {
         recipes,
         sources: r.sources,

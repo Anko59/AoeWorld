@@ -12,7 +12,6 @@ pub struct PresentedSprite {
     pub frame_index: usize,
     pub phase: usize,
     pub stream: u32,
-    skew: [f32; 2],
     sample: Sample,
 }
 
@@ -33,11 +32,7 @@ impl PresentedSprite {
 
     pub fn hit(&self, p: aoe_core::ScreenPoint) -> bool {
         let [l, t, r, b] = self.bounds;
-        if !self.contains(p) {
-            return false;
-        }
-        let [x, y] = slant::local(self.skew, (p.x - l) / (r - l), (p.y - t) / (b - t));
-        (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y) && self.sample.hit(x, y)
+        self.contains(p) && self.sample.hit((p.x - l) / (r - l), (p.y - t) / (b - t))
     }
 }
 
@@ -96,7 +91,6 @@ impl PresentedPicks {
             frame_index,
             phase,
             stream: frame.stream,
-            skew: slant::skew(&sprite),
             sample: art.pick_masks.sample(atlas),
         });
     }

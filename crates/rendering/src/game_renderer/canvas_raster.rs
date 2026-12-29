@@ -321,8 +321,6 @@ pub(super) fn raster_sprite(
     if !valid_atlas(atlas) || layer_depth.is_nan() || layer_depth == f64::INFINITY {
         return;
     }
-    use super::super::world_sprites::slant;
-    let skew = slant::skew(&sprite);
     let untinted = sprite.color == [1.0; 4];
     let ground = sprite.is_ground();
     let writes_depth = !ground && !sprite.has_painter_order();
@@ -352,14 +350,15 @@ pub(super) fn raster_sprite(
     };
     for y in bounds[1]..bounds[3] {
         let row = (f64::from(y) + 0.5 - origin_y) / f64::from(frame.size[1]);
+        let texture_v = v + row * source_height;
         for x in bounds[0]..bounds[2] {
             if layer_depth < depth[y as usize * width as usize + x as usize] {
                 continue;
             }
-            // Only terrain includes floor/ceil edge samples.
+            // Object quad coverage matches GPU pixel centres. Terrain keeps
+            // its original floor/ceil bounds, including edge samples.
             let horizontal = (f64::from(x) + 0.5 - origin_x) / f64::from(frame.size[0]);
-            let [horizontal, vertical] = slant::local(skew, horizontal, row);
-            let texture_v = v + vertical * source_height;
+            let vertical = (f64::from(y) + 0.5 - origin_y) / f64::from(frame.size[1]);
             if !terrain && (!(0.0..1.0).contains(&horizontal) || !(0.0..1.0).contains(&vertical)) {
                 continue;
             }

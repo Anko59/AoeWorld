@@ -13,6 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod bridge_bake;
 pub mod buildings;
 mod cache;
 mod categories;
@@ -34,8 +35,7 @@ const MAX_SLD: u64 = 64 * 1024 * 1024;
 const GRAPHICS: &str = "resources/_common/drs/graphics";
 const TEXTURES: &str = "resources/_common/terrain/textures/2x";
 /// Folded into the pack hash so a change of the conversion rules makes a new pack.
-const CONVERSION: &str =
-    "de-sld-rgb565-weighted-player-chunked-dat-categories-shared-recipes-deltas-source-over";
+const CONVERSION: &str = "de-sld-rgb565-weighted-player-chunked-dat-categories-shared-recipes-deltas-source-over-slanted-bridges";
 
 /// What one selected source contributed to the pack.
 #[derive(Clone, Debug)]
@@ -81,6 +81,8 @@ enum Input {
     Sld(PathBuf),
     Unit(unit_catalog::Selected),
     Particle(unit_catalog::particles::Sheet),
+    /// A straight bridge piece and the middle piece that lends its posts.
+    Bridge(bridge_bake::Piece, [PathBuf; 2]),
 }
 
 fn composed_info(decoder: &mut unit_frames::Decoder) -> Result<Vec<FrameInfo>, Error> {
@@ -167,10 +169,23 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
         let hash = blake3::hash(&bytes);
         hasher.update(file.as_bytes());
         hasher.update(hash.as_bytes());
-        let mut decoder = sld::Stream::new(bytes)?;
-        let frames = (0..decoder.len())
-            .map(|i| decoder.frame(i).map(compose::info))
-            .collect::<Result<Vec<_>, Error>>()?;
+        let bridge = bridge_bake::Piece::parse(&stem)
+            .map(|piece| {
+                let middle = graphics.join(format!("{}.sld", piece.middle_stem()));
+                hasher.update(blake3::hash(&read_bounded(&middle)?).as_bytes());
+                Ok::<_, Error>((piece, [path.clone(), middle]))
+            })
+            .transpose()?;
+        let frames = if let Some((piece, paths)) = &bridge {
+            composed_info(&mut unit_frames::Decoder::bridge(bridge_bake::Baker::read(
+                *piece, paths,
+            )?))?
+        } else {
+            let mut decoder = sld::Stream::new(bytes)?;
+            (0..decoder.len())
+                .map(|i| decoder.frame(i).map(compose::info))
+                .collect::<Result<Vec<_>, Error>>()?
+        };
         if let Some(source) = crate::catalog::units::SPRITES
             .iter()
             .find(|source| source.is_native() && source.manifest_source() == format!("de/{file}"))
@@ -204,7 +219,10 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
             source: format!("de/{file}"),
             hash: hash.to_hex().to_string(),
             frames,
-            input: Input::Sld(path),
+            input: match bridge {
+                Some((piece, paths)) => Input::Bridge(piece, paths),
+                None => Input::Sld(path),
+            },
         });
     }
     let unit_start = loaded.len();
@@ -313,6 +331,9 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
                     return Err(changed());
                 }
                 unit_frames::Decoder::streamed(bytes)?
+            }
+            Input::Bridge(piece, paths) => {
+                unit_frames::Decoder::bridge(bridge_bake::Baker::read(*piece, paths)?)
             }
         };
         Ok(vec![decoder])

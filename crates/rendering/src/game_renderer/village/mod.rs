@@ -347,7 +347,9 @@ pub(super) fn building_select(
                 unit.kind,
                 SceneUnitKind::PalisadeWall | SceneUnitKind::StoneWall
             );
-            let angle = if unit.kind.is_foundation() || wall {
+            let angle = if bounds::bridge_deck(unit) {
+                unit.slant_cell(angles)
+            } else if unit.kind.is_foundation() || wall {
                 usize::from(unit.facing & 15).min(angles - 1)
             } else {
                 unit.id.0 as usize % angles
@@ -384,8 +386,18 @@ pub(super) fn building_select(
         native.anchor[0] -= part.offset[0];
         native.anchor[1] -= part.offset[1];
         let frame = world_frame(native);
-        if let Some((sprite, frame)) = slant::building_sprite(frame, unit, camera) {
-            emit((sprite, frame, depth, u64::from(unit.id.0)));
+        if let Some(sprite) = scene_sprite(
+            frame,
+            unit.position,
+            f64::from(unit.elevation_meters),
+            camera,
+        ) {
+            emit((
+                sprite.with_owner(unit.visual),
+                scaled(frame, camera.zoom as f32),
+                depth,
+                u64::from(unit.id.0),
+            ));
         }
     }
 }
@@ -435,10 +447,19 @@ pub(super) fn sprite_building(
     };
     for index in indices.into_iter().take(count) {
         let frame = world_frame(select(frames[index], &[], index, frames.len()));
-        if let Some((sprite, frame)) = slant::building_sprite(frame, unit, camera) {
+        if let Some(sprite) = scene_sprite(
+            frame,
+            unit.position,
+            f64::from(unit.elevation_meters),
+            camera,
+        ) {
             emit((
-                sprite,
-                frame,
+                if (65..=70).contains(&art_slot) {
+                    sprite.with_unit_contour(unit.visual.outline_colour())
+                } else {
+                    sprite.with_owner(unit.visual)
+                },
+                scaled(frame, camera.zoom as f32),
                 object_depth(WorldObject::Unit(unit)),
                 u64::from(unit.id.0),
             ));

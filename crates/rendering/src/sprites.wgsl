@@ -161,13 +161,11 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
         if sprite.pages.w == 2u && corners[vertex].y < 0.0 {
             quad_depth = sprite.depths.y;
         }
-        var offset = corners[vertex];
-        if (sprite.pages.w & 2048u) != 0u {
-            let m = sprite.terrain_blend[1];
-            let p = vec2<f32>(offset.x, -offset.y);
-            offset = vec2<f32>(dot(m.xy, p), -dot(m.zw, p));
-        }
-        out.clip = vec4<f32>(sprite.position + offset * sprite.radius, quad_depth, 1.0);
+        out.clip = vec4<f32>(
+            sprite.position + corners[vertex] * sprite.radius,
+            quad_depth,
+            1.0,
+        );
         out.uv = sprite.uv.xy + vec2<f32>((corners[vertex].x + 1.0) * 0.5, (1.0 - corners[vertex].y) * 0.5) * sprite.uv.zw;
         out.color = sprite.color;
         out.solid = 0u;

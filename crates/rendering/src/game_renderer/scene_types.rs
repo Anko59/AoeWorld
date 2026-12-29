@@ -135,11 +135,58 @@ pub use crate::player::SceneUnitVisual;
 
 impl SceneUnit {
     pub(super) const WOODEN_DECK: u8 = 128;
-    /// High bit selects the alternate DAT state on completed decks.
+    /// Deck pieces are baked for slopes in steps of one eighth; the low bits
+    /// keep that signed step.
+    const SLANT_STEPS: i8 = 8;
+    /// Bridge direction is already in the piece kind. The high bit picks its
+    /// alternate DAT state, leaving the low bits alone.
     pub fn with_bridge_material(mut self, wooden: bool) -> Self {
         self.facing =
             (self.facing & !Self::WOODEN_DECK) | if wooden { Self::WOODEN_DECK } else { 0 };
         self
+    }
+
+    /// Put a finished deck piece, or its ghost, on the straight line from bank
+    /// to bank and pick the art baked nearest to that line's slope. The piece
+    /// never leaves its walkable tile.
+    pub fn along_bridge(
+        mut self,
+        tiles: &[aoe_core::TileCoord],
+        index: usize,
+        wooden: bool,
+    ) -> Self {
+        self.facing = 0;
+        if let (Some(&first), Some(&last), Some(&tile)) =
+            (tiles.first(), tiles.last(), tiles.get(index))
+            && first != last
+        {
+            let delta = [last.x - first.x, last.y - first.y];
+            let along_x = delta[0].abs() >= delta[1].abs();
+            let major = usize::from(!along_x);
+            let slope = f64::from(delta[1 - major]) / f64::from(delta[major]);
+            let step = (slope * f64::from(Self::SLANT_STEPS)).round() as i8;
+            self.facing = step as u8 & 31;
+            let t = index as f64 / (tiles.len() - 1) as f64;
+            let cells = [tile.x, tile.y];
+            let starts = [first.x, first.y];
+            self.position = std::array::from_fn(|axis| {
+                let line = f64::from(starts[axis]) + 0.5 + t * f64::from(delta[axis]);
+                // Keep exact half-way points inside the walkable tile.
+                let cell = f64::from(cells[axis]);
+                line.clamp(cell, cell + 1.0 - 1e-8)
+            });
+        }
+        self.with_bridge_material(wooden)
+    }
+
+    /// The cell of a part with `angles` of them that holds this deck's slope.
+    pub(super) fn slant_cell(self, angles: usize) -> usize {
+        let step = ((self.facing << 3) as i8) >> 3;
+        if angles == 2 * Self::SLANT_STEPS as usize + 1 {
+            (Self::SLANT_STEPS + step.clamp(-Self::SLANT_STEPS, Self::SLANT_STEPS)) as usize
+        } else {
+            0
+        }
     }
 
     /// Actors use the building-only damage-stage bits for the high animation

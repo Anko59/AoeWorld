@@ -66,12 +66,9 @@ pub fn scene_building_hit(
     ];
     let mut hit = false;
     village::building(art, unit, camera, animation, &mut |(sprite, _, _, _)| {
-        let [x, y] = std::array::from_fn(|i| {
-            (ndc[i] - f64::from(sprite.position[i])) / f64::from(sprite.radius[i])
+        hit |= (0..2).all(|axis| {
+            (ndc[axis] - f64::from(sprite.position[axis])).abs() <= f64::from(sprite.radius[axis])
         });
-        hit |= slant::local(slant::skew(&sprite), 0.5 + x * 0.5, 0.5 - y * 0.5)
-            .into_iter()
-            .all(|v| (0.0..=1.0).contains(&v));
     });
     hit
 }
