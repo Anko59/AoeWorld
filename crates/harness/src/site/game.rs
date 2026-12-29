@@ -4,7 +4,6 @@
 //! the place-change index ("list"), and the like-for-like change, the change
 //! inside each stretch of one place multiplied over the stretches.
 use super::store::Row;
-use crate::game_score::stages::RESIZED;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -232,27 +231,56 @@ pub(crate) fn way(row: &Row) -> Option<u64> {
     Some(number(row, "cost.counted.over_ticks").map_or(0, |ticks| ticks as u64))
 }
 
-/// The visit of each game, in time order, from its map, the units alive and, for a count of
-/// instructions, its [`way`]. A visit ends when the map changes, the stage gets another size or
-/// the count is made another way: numbers compare only within one.
-pub(crate) fn visits(
-    games: impl Iterator<Item = (Option<usize>, Option<f64>, Option<u64>)>,
-) -> Vec<usize> {
-    let (mut visit, mut size, mut way) = (0, None::<f64>, None::<u64>);
-    let mut map: Option<Option<usize>> = None;
+/// What tells one visit from the next.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Played<'a> {
+    pub(crate) map: Option<usize>,
+    /// The starting list; empty in reports from before 29 December.
+    pub(crate) start: &'a str,
+    pub(crate) units: Option<f64>,
+    /// [`way`], for a count of instructions.
+    pub(crate) way: Option<u64>,
+}
+
+/// Units that tell another starting list where the reports do not name it: no list of December
+/// moved by more within itself, and every new one did.
+const ANOTHER: f64 = 1.06;
+
+/// The visit of each game, in time order. A visit ends when the map or the starting list changes
+/// or the count is made another way: numbers compare only within one.
+pub(crate) fn visits<'a>(games: impl Iterator<Item = Played<'a>>) -> Vec<usize> {
+    let mut visit = 0;
+    let mut last: Option<Played<'a>> = None;
     games
-        .map(|(now, units, made)| {
-            let units = units.filter(|u| *u > 0.0);
-            let resized = size
-                .zip(units)
-                .is_some_and(|(a, b)| (a / b).max(b / a) >= RESIZED);
-            let anew = way.zip(made).is_some_and(|(a, b)| a != b);
-            if map.is_some_and(|m| m != now) || resized || anew {
-                (visit, size) = (visit + 1, None);
+        .map(|now| {
+            let units = now.units.filter(|u| *u > 0.0);
+            let Some(old) = last else {
+                last = Some(Played { units, ..now });
+                return visit;
+            };
+            let named = !old.start.is_empty() && !now.start.is_empty();
+            let restarted = if named {
+                old.start != now.start
+            } else {
+                old.units
+                    .zip(units)
+                    .is_some_and(|(a, b)| (a / b).max(b / a) >= ANOTHER)
+            };
+            let anew = old.way.zip(now.way).is_some_and(|(a, b)| a != b);
+            if old.map != now.map || restarted || anew {
+                visit += 1;
             }
-            map = Some(now);
-            size = units.or(size);
-            way = made.or(way);
+            let start = if now.start.is_empty() && !restarted {
+                old.start
+            } else {
+                now.start
+            };
+            last = Some(Played {
+                map: now.map,
+                start,
+                units: units.or(old.units.filter(|_| !restarted)),
+                way: now.way.or(old.way),
+            });
             visit
         })
         .collect()
@@ -299,11 +327,12 @@ pub(crate) fn change(rows: &[Row], stage: &str, path: &str) -> Option<Change> {
     let games: Vec<&Row> = rows.iter().filter(|r| text(r, "stage") == stage).collect();
     let map = |r: &&Row| number(r, "list").map(|list| list as usize);
     let made = |r: &&Row| way(r).filter(|_| counted(path));
-    let points: Vec<(usize, f64, &str)> = visits(
-        games
-            .iter()
-            .map(|r| (map(r), number(r, "size.units"), made(r))),
-    )
+    let points: Vec<(usize, f64, &str)> = visits(games.iter().map(|r| Played {
+        map: map(r),
+        start: text(r, "start"),
+        units: number(r, "size.units"),
+        way: made(r),
+    }))
     .into_iter()
     .zip(&games)
     .filter_map(|(visit, r)| Some((visit, number(r, path)?, text(r, "sha"))))

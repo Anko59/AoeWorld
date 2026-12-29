@@ -4,9 +4,9 @@ let timer;
 self.onmessage = ({ data }) => {
   clearTimeout(timer);
   if (!data) return;
-  const { delay, token, renderer } = data;
+  const { delay, token, renderer, beat } = data;
   timer = setTimeout(() => {
-    self.postMessage('frame-timeout');
+    self.postMessage(beat);
     void reportStop({ reason: 'frame-timeout', token, renderer });
   }, delay);
 };

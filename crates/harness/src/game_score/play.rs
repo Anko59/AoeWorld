@@ -87,7 +87,7 @@ impl Game {
             seed: plan.seed,
             late_game_percent: scenario.late_percent(plan.late_percent),
             record_orders: plan.record_orders,
-            // Seat 0 is the scripted person: what a browser costs the server is measured.
+            // One seat is the scripted person: what a browser costs the server is measured.
             human: true,
         };
         if let Start::Stage(stage) = scenario.start {

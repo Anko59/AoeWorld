@@ -204,7 +204,7 @@ impl GameWorld {
         target: Option<EntityId>,
         goal: Option<WorldPosition>,
         changed: &mut Vec<EntityId>,
-    ) {
+    ) -> Option<EntityId> {
         let target = target.filter(|id| {
             self.unit(*id)
                 .is_some_and(|u| u.hp > 0 && !self.embarked(*id))
@@ -226,11 +226,11 @@ impl GameWorld {
                 a.cooldown =
                     self.attack_period_ticks(a.state.kind.rules().attack_period_centiseconds);
             }
-            return;
+            return None;
         }
-        self.animal_attack(a, changed);
+        let bitten = self.animal_attack(a, changed);
         if target.is_some() {
-            return;
+            return bitten;
         }
         if a.returning {
             if a.state.position != a.home {
@@ -244,6 +244,7 @@ impl GameWorld {
         } else {
             self.graze(a, goal);
         }
+        bitten
     }
 }
 

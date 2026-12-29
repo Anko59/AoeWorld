@@ -470,9 +470,11 @@ async fn road_ground_paints_only_complete_tiles_and_remains_selectable() {
     road.construction = ConstructionState::UnderConstruction;
     roads::paint(&mut terrain, &[road.clone()]);
     assert_eq!(terrain[0].material, 0);
+    assert!(terrain[0].appearance.is_none());
     road.construction = ConstructionState::Complete;
     roads::paint(&mut terrain, &[road.clone()]);
-    assert_eq!(terrain[0].material, 18);
+    assert_eq!(terrain[0].material, 0);
+    assert_eq!(terrain[0].appearance.unwrap().road & 511, 1);
     client.village.buildings = vec![road];
     let point = super::super::screen_position(&client, [99.5, 99.5]);
     picking::click(&mut client, point, None, false);

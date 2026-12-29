@@ -66,7 +66,7 @@ impl GroundPackets {
             // Ground is opaque and its faces share only edges, so the depth
             // test alone places it. Cliff art has soft edges and keeps its
             // place among the ground drawn before and after it.
-            if face.skirt && face.tint == 13 {
+            if face.skirt() && face.tint == 13 {
                 self.append(&mut mixed);
             } else if packet.mixes_ground() {
                 mixed.push((index, packet));
@@ -129,7 +129,7 @@ impl PreparedTerrain {
             if self.streamed(face) {
                 let fog = packet.pages[2] & fog::PACKED;
                 let mut resolved = self.resolve(art, *face);
-                if !face.skirt
+                if !face.skirt()
                     && let Some(inputs) = &cache.inputs
                 {
                     inputs.ground.apply(&mut resolved);

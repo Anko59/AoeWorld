@@ -3,9 +3,15 @@ pub(super) type FoundationKey = (
     aoe_rendering::SceneUnitKind,
     aoe_core::TileRect,
     aoe_protocol::ConstructionState,
+    Option<aoe_protocol::Age>,
 );
 pub(super) fn foundation_key(b: &aoe_protocol::GameplayBuildingState) -> FoundationKey {
-    (super::building_kind(b), b.footprint, b.construction)
+    (
+        super::building_kind(b),
+        b.footprint,
+        b.construction,
+        (b.kind == aoe_protocol::BuildingKind::Road).then_some(b.age),
+    )
 }
 
 /// Conservative bounds for every native footprint and its one-tile apron.

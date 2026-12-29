@@ -205,7 +205,11 @@ impl GameWorld {
             // Not walked: its trips start where it stands (`remote.rs`).
         } else if task.farm.is_none() && task.animal.is_none() && task.fish.is_none() {
             if !self.admit_resource_approach(id, &mut task) {
-                return Err(EconomyError::InvalidResource);
+                return Err(if self.walking_resource_refused(id, task.tile) {
+                    GameWorldError::Unreachable.into()
+                } else {
+                    EconomyError::ResourceFull
+                });
             }
         } else {
             self.approach_resource(id, task.tile)?;
@@ -385,7 +389,11 @@ impl GameWorld {
             let repeats = self.economy.gather_refusals.repeats(id, node);
             self.route_metrics.gather_repeats += u64::from(repeats);
         }
-        EconomyError::InvalidResource
+        match why {
+            Refusal::Unreachable => GameWorldError::Unreachable.into(),
+            Refusal::Crowded => EconomyError::ResourceFull,
+            _ => EconomyError::InvalidResource,
+        }
     }
 
     /// An expedition may leave the home circle. It still needs a reachable

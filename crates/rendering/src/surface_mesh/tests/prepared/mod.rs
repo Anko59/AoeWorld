@@ -131,7 +131,11 @@ fn prepared_terrain_resolves_streamed_cliffs_after_upload_eviction_and_relocatio
     art.resident = vec![None];
     let terrain = terrain();
     let mut source = projected_surface_triangles(&terrain, camera());
-    source[0].skirt = true;
+    source[0].flags = crate::surface_mesh::ProjectedSurfaceTriangle::flags(
+        true,
+        source[0].pickable(),
+        source[0].road(),
+    );
     source[0].tint = 13;
     let prepared = PreparedTerrain::new(&mut art, &terrain, &source, camera());
     assert!(prepared.required().contains(&1));
@@ -192,7 +196,8 @@ fn streamed_cliffs_split_an_opaque_de_interior_across_adjacent_wall_segments() {
         .collect();
     art.resident = vec![Some(address); 24];
     let mut wall = projected_surface_triangles(&terrain(), camera())[0];
-    wall.skirt = true;
+    wall.flags =
+        crate::surface_mesh::ProjectedSurfaceTriangle::flags(true, wall.pickable(), wall.road());
     wall.tint = 13;
     wall.texture_mode = 4;
     let at = |rect: AtlasAddress, axis: usize, uv: f32| rect.uv[axis] + uv * rect.uv[axis + 2];

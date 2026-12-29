@@ -175,6 +175,7 @@ pub(crate) fn order_message(result: CommandResult, blocker: Option<ObjectKind>) 
         RejectedNotOwner => "Cannot give orders: this entity belongs to another player.",
         RejectedWrongUnitKind => "This unit kind cannot perform that order.",
         RejectedInvalidResource => "Cannot gather: the resource is unknown or exhausted.",
+        RejectedResourceFull => "Cannot gather: every place to work there is taken.",
         RejectedInsufficientFood => "Cannot train: not enough food.",
         RejectedPopulationCap => "Cannot train: more housing is needed.",
         RejectedTrainingQueueFull => "The building’s production queue is full.",

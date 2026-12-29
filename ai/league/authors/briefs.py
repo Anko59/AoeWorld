@@ -73,6 +73,7 @@ adjusted for frequency. The trial ceiling is 25 ms per decision.
 Two program failures end a trial. In large games the league removes entries with
 less than a 1% chance of placing among the first five in their class or lighter.
 The play-similarity filter compares results and computation cost within a style.
+PATCHNOTES.md lists rule changes by engine.
 The notebook and candidate notes are written by authors and may reflect earlier assignments.
 
 ## Files
@@ -105,6 +106,8 @@ Each command starts with {tool}. The game allowance is {plays} including studies
   Tables include orders, events, realms, units, buildings, seen, fights and refused.
   Table definitions are in {code}/authors/events.py. One minute is 600 ticks.
 - state <game> <minute> <realm> gives the recorded state.
+- orders lists games, realms and refusals per order and engine in recorded league games.
+- Optional `report bug|tournament|balance "<text>" [game [minute|tick=N [realm [unit|x,y]]]]` tells the makers about a game bug, tournament idea or balance suggestion and counts neither for nor against you.
 - notes reads the shared notebook. note "<text>" adds up to 1000 characters.
 - wait retrieves the result of a pending request.
 """

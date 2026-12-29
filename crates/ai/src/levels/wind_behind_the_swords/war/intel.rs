@@ -39,8 +39,8 @@ impl Ai {
                 continue;
             };
             let cost = civ.unit_cost(kind, &[]);
-            let rider =
-                rules::unit_counter_bonus(UnitKind::Spearman, kind) > 5 || u.state.can_auto_scout;
+            let rider = rules::unit_counter_bonus(UnitKind::Spearman, kind) > 5
+                || crate::view::early_rider(u.state.kind, u.state.can_auto_scout);
             let profile = assess(p, cost.food + cost.wood + cost.gold, rider);
             self.own_profiles.insert(kind as u16, profile);
         }

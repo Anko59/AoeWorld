@@ -100,6 +100,7 @@ async fn webgpu_v2_floor_packets_use_uniform_three_page_pixels_without_geometry_
     for palette in 0..4 {
         face.appearance =
             crate::surface_mesh::landscape::pack(Some(crate::SceneTerrainAppearance {
+                road: 0,
                 floor_strength: 650,
                 canopy_strength: 650,
                 palette,
@@ -199,6 +200,7 @@ async fn webgpu_landscape_dirt_pixels_use_authoritative_primary_after_texture_as
             face.tint = 1;
             face.appearance =
                 crate::surface_mesh::landscape::pack(Some(crate::SceneTerrainAppearance {
+                    road: 0,
                     floor_strength,
                     canopy_strength: 650,
                     palette,

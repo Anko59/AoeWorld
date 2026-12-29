@@ -68,8 +68,8 @@ place and pull request. The reader chooses a period, and on the stage pages:
   difference between the places until they are played again.
 - **Per 1,000 units.** Divides a count of the whole game by the units alive.
 
-As measured, a line breaks where the map changes and where the units alive change
-by half or more from one game to the next (another size of the stage). The break
+As measured, a line breaks where the map or the starting list changes. Reports from before
+29 December do not name their list: there it breaks where the units alive change by 6%. The break
 carries the new place's name; the newest is always named, an older one where it fits.
 A line of instructions also breaks, on every scale, where the counted ticks are
 spread over another span (`cost.counted.over_ticks`: side by side until 27 December

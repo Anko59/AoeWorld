@@ -71,7 +71,7 @@ pub(super) fn assign(triangles: &mut [ProjectedSurfaceTriangle], terrain: &[Scen
 }
 
 fn eligible(t: &ProjectedSurfaceTriangle) -> bool {
-    t.appearance & 1 != 0 && !t.skirt && t.tint <= 3 && matches!(t.material, 0 | 1 | 2 | 6)
+    t.appearance & 1 != 0 && !t.skirt() && t.tint <= 3 && matches!(t.material, 0 | 1 | 2 | 6)
 }
 fn vertex(point: SurfacePoint) -> [i32; 2] {
     // Mesh corners are integer world coordinates at every texture subdivision/LOD.

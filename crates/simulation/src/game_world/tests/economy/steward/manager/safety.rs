@@ -253,3 +253,73 @@ fn a_held_worker_in_an_unseen_town_goes_back_to_work_as_danger_clears() {
     assert!(working(&w, steward).contains(&worker));
     assert!(w.tick.0 < audit);
 }
+
+#[test]
+fn one_scout_riding_about_sends_nobody_inside_but_a_raid_clears_the_field() {
+    let (mut w, town_center, steward) = active();
+    let ticks = seconds(&w, 20);
+    advance(&mut w, ticks);
+    let crew = working(&w, steward);
+    assert!(!crew.is_empty(), "the Steward put villagers to work");
+    let spot = w.unit(crew[0]).unwrap().position.tile_floor();
+    raider_of(&mut w, UnitKind::Scout, spot.x + 5, spot.y);
+    let ticks = seconds(&w, 30);
+    advance(&mut w, ticks);
+    assert!(!w.office_danger_at(PlayerId(0), spot));
+    assert_eq!(sheltered(&w, town_center), 0);
+    assert!(!working(&w, steward).is_empty());
+    // A raid beside whoever works now still clears the field.
+    let worker = working(&w, steward)[0];
+    let spot = w.unit(worker).unwrap().position.tile_floor();
+    raider(&mut w, spot.x + 3, spot.y);
+    let ticks = seconds(&w, 2);
+    advance(&mut w, ticks);
+    assert!(w.office_danger_at(PlayerId(0), spot));
+    // Time to walk in from the far end of the town. A town that outnumbers
+    // the raiders comes out again, so anybody inside at any moment counts.
+    let went_in = (0..seconds(&w, 70)).any(|_| {
+        w.advance();
+        sheltered(&w, town_center) >= 1
+    });
+    let villagers: Vec<_> = w
+        .units()
+        .filter(|u| u.kind == UnitKind::Villager)
+        .map(|u| (u.position.tile_floor(), u.task, w.steward_controller(u.id)))
+        .collect();
+    let (sorties, intents) = (
+        w.counters()["office_sorties"],
+        w.economy.shelter_intents.len(),
+    );
+    assert!(
+        went_in,
+        "raid at {spot:?}, {sorties} sorties, {intents} on the way, villagers {villagers:?}"
+    );
+}
+
+#[test]
+fn a_scout_counts_as_danger_while_it_attacks_or_rides_with_another() {
+    let (mut w, _, steward) = active();
+    w.set_fog_disabled(true);
+    let ticks = seconds(&w, 20);
+    advance(&mut w, ticks);
+    let worker = working(&w, steward)[0];
+    let spot = w.unit(worker).unwrap().position.tile_floor();
+    let scout = raider_of(&mut w, UnitKind::Scout, spot.x + 5, spot.y);
+    let hz = u64::from(w.config().tick_hz);
+    w.tick.0 = w.tick.0.next_multiple_of(hz);
+    w.advance_office_safety();
+    assert!(!w.office_danger_at(PlayerId(0), spot));
+    w.issue_stance(PlayerId(1), &[scout], CombatStance::Aggressive)
+        .unwrap();
+    w.issue_attack(PlayerId(1), scout, worker).unwrap();
+    w.advance_office_safety();
+    assert!(w.office_danger_at(PlayerId(0), spot));
+    w.issue_stop(PlayerId(1), scout).unwrap();
+    w.issue_stance(PlayerId(1), &[scout], CombatStance::NoAttack)
+        .unwrap();
+    w.advance_office_safety();
+    assert!(!w.office_danger_at(PlayerId(0), spot));
+    raider_of(&mut w, UnitKind::Scout, spot.x + 6, spot.y);
+    w.advance_office_safety();
+    assert!(w.office_danger_at(PlayerId(0), spot));
+}

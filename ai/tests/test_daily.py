@@ -154,7 +154,8 @@ def test_activate_after_idle_keeps_round_and_retires_broken_bot(tmp_path, monkey
         for path in ["kit", "code", "candidates/example", "candidates/reference", "candidates/a", "candidates/b"]:
             (root / path).mkdir(parents=True)
     store.write(tmp_path / "engine/engine.json", dict(installed_at="start"))
-    store.write(stage / "engine/engine.json", dict(commit=sha, changed=False))
+    store.write(stage / "engine/engine.json", dict(commit=sha, changed=False, installed_at="staged"))
+    (stage / "engine/PATCHNOTES.md").write_text("## staged · sha · Summary")
     store.write(stage / "kit/matched.json", ["kit", sha])
     (stage / "kit/engine.txt").write_text("kit")
     for key in ("a", "b"):
@@ -172,6 +173,8 @@ def test_activate_after_idle_keeps_round_and_retires_broken_bot(tmp_path, monkey
     monkeypatch.setattr(subprocess, "run", lambda args, **kw: calls.append(args[-2]))
     daily.activate(sha)
     assert calls == ["stop", "start"]
+    installed = store.read(tmp_path / "engine/engine.json")["installed_at"]
+    assert (tmp_path / "engine/PATCHNOTES.md").read_text() == f"## {installed} · sha · Summary"
     assert store.read(tmp_path / "engine/engine.json")["round_started"] == "start"
     assert (store.CANDIDATES / "a/bot").read_text() == "new"
     assert not (store.CANDIDATES / "b/bot").exists()

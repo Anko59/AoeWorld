@@ -1,6 +1,7 @@
 """What the league tells an author about its games."""
 
-from .. import games
+from .. import games, store
+from ..history import reports
 
 
 def losses(league, name, most=4):
@@ -50,13 +51,18 @@ def tell(game, row, me, mutator):
     return "\n".join(lines)
 
 
-def read(league, mutator, command, said, me):
+def read(league, mutator, command, arguments, me):
     from . import events, results, study
 
+    said = str(arguments[0]) if arguments else ""
     if command == "settings":
         mutator.answer(study.settings(league))
     elif command == "split":
         mutator.answer(results.split(league, said))
+    elif command == "report":
+        job = mutator.job
+        mutator.answer(reports.record(arguments, me, [*league.games, *mutator.practice], store.ROOT / "bugs",
+                                      family=job.get("family"), model=job["model"].get("model")))
     elif command == "notes":
         mutator.answer(league.notebook())
     elif command == "note":
@@ -71,3 +77,27 @@ def read(league, mutator, command, said, me):
     else:
         return False
     return True
+
+
+def query(service, mutator, words):
+    """Readers share one outstanding scan so another worker stays free for games."""
+    from . import events
+    from ..history import orders
+
+    readers = [mutator]
+    if words[0] == "orders":
+        if getattr(service, "order_readers", None):
+            service.order_readers.append(mutator)
+            return
+        service.order_readers = readers
+        work = (orders.answer, list(service.league.games))
+    else:
+        work = (events.answer, *map(str, words))
+
+    def told(text):
+        for reader in readers:
+            reader.serving = None
+            reader.answer(text)
+        readers.clear()
+
+    service.beside(work, told)

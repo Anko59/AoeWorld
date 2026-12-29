@@ -324,6 +324,7 @@ fn soldiers_swing_only_with_their_target_in_reach() {
     u.attack_target = Some(EntityId(9));
     assert_eq!(scene_pose(&u, None, || Some(TILE)), Pose::MilitiaAttack);
     assert_eq!(scene_pose(&u, None, || None), Pose::MilitiaAttack);
+    assert_eq!(scene_pose(&u, None, || Some(TILE + 1)), Pose::MilitiaStand);
     assert_eq!(scene_pose(&u, None, || Some(4 * TILE)), Pose::MilitiaStand);
     u.moving = true;
     assert_eq!(

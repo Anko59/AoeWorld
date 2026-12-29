@@ -404,7 +404,7 @@ fn mesh_lod_covers_a_translated_viewport_without_first_tile_truncation() {
     let triangles = projected_surface_triangles(&terrain, camera);
     let tile_count = triangles
         .iter()
-        .filter(|triangle| !triangle.skirt)
+        .filter(|triangle| !triangle.skirt())
         .map(|triangle| triangle.tile)
         .collect::<std::collections::BTreeSet<_>>()
         .len();
@@ -418,7 +418,7 @@ fn mesh_lod_covers_a_translated_viewport_without_first_tile_truncation() {
             assert!(
                 triangles
                     .iter()
-                    .filter(|triangle| !triangle.skirt)
+                    .filter(|triangle| !triangle.skirt())
                     .any(|triangle| barycentric(triangle.points, point).is_some()),
                 "no terrain at {x},{y}"
             );

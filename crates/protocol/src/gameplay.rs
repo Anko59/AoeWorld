@@ -205,6 +205,8 @@ pub enum CommandResult {
     /// The player already holds, or is training, a council seat of this role.
     RejectedCouncillorExists,
     RejectedUnmetRealm,
+    /// Every place to work at the resource is taken.
+    RejectedResourceFull,
 }
 
 /// Immutable physical properties of the active geographic map. The package
