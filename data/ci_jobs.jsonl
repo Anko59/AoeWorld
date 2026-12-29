@@ -304,6 +304,6 @@
 {"day":"2026-12-29","id":"2026-12-29|static (unit, sdk)","job":"static (unit, sdk)","jobs":10,"median_minutes":5.2}
 {"day":"2026-12-29","id":"2026-12-29|static (unit, simulation)","job":"static (unit, simulation)","jobs":10,"median_minutes":6.2}
 {"day":"2026-12-29","id":"2026-12-29|static (wasm)","job":"static (wasm)","jobs":13,"median_minutes":3.4}
-{"day":"2026-12-29","id":"2026-12-29|target-performance","job":"target-performance","jobs":18,"median_minutes":20.5}
+{"day":"2026-12-29","id":"2026-12-29|target-performance","job":"target-performance","jobs":19,"median_minutes":21.9}
 {"day":"2026-12-29","id":"2026-12-29|warm","job":"warm","jobs":13,"median_minutes":2.6}
 {"day":"2026-12-29","id":"2026-12-29|web","job":"web","jobs":7,"median_minutes":1.7}
