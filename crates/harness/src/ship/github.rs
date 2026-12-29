@@ -118,7 +118,7 @@ fn push(root: &Path, subject: &git::Subject) -> Result<(f64, String)> {
         .args(["origin", &format!("{}:{reference}", subject.head)])
         .output()?;
     let log = String::from_utf8_lossy(&output.stderr);
-    eprint!("{log}");
+    eprint!("{}{log}", String::from_utf8_lossy(&output.stdout));
     if !output.status.success() {
         return Err("could not push the reviewed feature commit".into());
     }
@@ -169,23 +169,12 @@ pub(super) fn publish(
         )?;
     }
     let (seconds, gates) = push(root, subject)?;
-    let mut body = render(seconds, &gates)?;
-    if let Some(video) = video {
-        let name = video
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or("invalid video name")?;
-        body = body.replacen(
-            "\n### ✅ How",
-            &format!("\n![Showcase](./{name})\n\n### ✅ How"),
-            1,
-        );
-    }
+    let body = render(seconds, &gates)?;
     if body.chars().count() > 65_536 {
         return Err("rendered description exceeds GitHub's limit".into());
     }
     let file = tempfile::NamedTempFile::new()?;
-    fs::write(file.path(), body)?;
+    fs::write(file.path(), &body)?;
     let path = file.path().to_str().ok_or("non-UTF8 temp path")?;
     if let Some(pr) = existing {
         if draft && !pr.is_draft {
@@ -230,21 +219,13 @@ pub(super) fn publish(
         return Err("remote head changed during publication".into());
     }
     println!("{}", pr.url);
-    if let Some(video) = video {
-        gh(
-            root,
-            &[
-                "pr",
-                "edit",
-                &pr.url,
-                "--repo",
-                &repo,
-                "--body-file",
-                path,
-                "--attach",
-                video.to_str().ok_or("invalid video path")?,
-            ],
-        )?;
+    if let Some(video) = video
+        && let Err(error) = attach_video(root, &repo, &pr, video, &body)
+    {
+        eprintln!(
+            "ship: warning: check the video on {} and attach manually if missing: {error}",
+            pr.url
+        );
     }
     if draft {
         println!("ship: reviewed draft, auto-merge is off");
@@ -302,5 +283,42 @@ pub(super) fn publish(
         "ship: {} auto-merge is armed. Run make ship-watch for CI.",
         pr.url
     );
+    Ok(())
+}
+
+// GitHub CLI may need project permissions for this edit. A failed upload must
+// leave a usable description, without any local file reference.
+fn attach_video(root: &Path, repo: &str, pr: &Pull, video: &Path, body: &str) -> Result<()> {
+    gh(
+        root,
+        &[
+            "pr",
+            "edit",
+            &pr.url,
+            "--repo",
+            repo,
+            "--attach",
+            video.to_str().ok_or("invalid video path")?,
+        ],
+    )?;
+    let endpoint = format!("repos/{repo}/pulls/{}", pr.number);
+    let after = gh(root, &["api", &endpoint, "--jq", ".body"])?.replace("\r\n", "\n");
+    let placed = describe::place_video(body, &after);
+    if placed != after {
+        let file = tempfile::NamedTempFile::new()?;
+        fs::write(file.path(), placed)?;
+        gh(
+            root,
+            &[
+                "api",
+                "--method",
+                "PATCH",
+                &endpoint,
+                "--silent",
+                "-F",
+                &format!("body=@{}", file.path().display()),
+            ],
+        )?;
+    }
     Ok(())
 }

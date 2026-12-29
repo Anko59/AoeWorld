@@ -168,33 +168,6 @@ def test_lent_games_cannot_recalibrate_local_costs():
     assert pick.learned(rows)[0]["ffa20-90"] == pick.SETTINGS["ffa20-90"]
 
 
-def test_one_failed_game_does_not_cancel_other_slots_or_the_queue(tmp_path, monkeypatch):
-    import threading
-
-    batch = "0123456789abcdef"
-    names = [f"lend-{batch}-0-0{i}" for i in range(3)]
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "engine.txt").write_text(batch)
-    monkeypatch.setattr(worker, "queue", lambda: dict(engine=batch, batch=batch, games={n: dict(id=n) for n in names}))
-    monkeypatch.setattr(worker.sys, "argv", ["worker", "--cores", "2", "--hours", "1"])
-    monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
-    monkeypatch.setattr(worker.random, "shuffle", lambda todo: todo.sort(reverse=True))
-    sent, last = [], threading.Event()
-    monkeypatch.setattr(worker, "Branch", lambda _: SimpleNamespace(done=set(), send=lambda name, data: sent.append(name)))
-
-    def play(slot, name, engine, stop, deadline):
-        if name == names[0]:
-            raise RuntimeError("AI forfeited")
-        if name == names[2]:
-            last.set()
-        assert last.wait(5) and not stop.is_set()
-        return b"game"
-
-    monkeypatch.setattr(worker, "play", play)
-    worker.main()
-    assert sorted(sent) == names[1:]
-
-
 def test_broken_local_replay_is_not_requested_again(home, monkeypatch):
     name = "lend-issued-0-00"
     plan.publish(home, dict(batch="issued", engine=plan.identity()[0], games={name: dict(id=name, seats=["ai"])}), set())

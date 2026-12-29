@@ -342,3 +342,41 @@ pub(super) fn render(template: &Template, report: &Report, evidence: &Evidence) 
     out.push_str(&format!("## Gate evidence (`{}`, level {level})\n\n| Gate | Verdict | Time |\n|---|---|---|\n{}\n## Independent review\n\n{}\n",&evidence.head[..12],evidence.gates,report.markdown()));
     out
 }
+
+fn attachment_urls(body: &str) -> Vec<String> {
+    let mut urls = Vec::new();
+    for line in body.lines() {
+        let mut rest = line;
+        while let Some(start) = rest.find("https://github.com/user-attachments/") {
+            rest = &rest[start..];
+            let end = rest.find([')', '>', ' ', '\"']).unwrap_or(rest.len());
+            urls.push(rest[..end].to_owned());
+            rest = &rest[end..];
+        }
+    }
+    urls
+}
+
+/// Move only the new attachment GitHub appended, leaving existing links untouched.
+/// Preserve a concurrent edit or unexpected response as returned by GitHub.
+pub(crate) fn place_video(before: &str, after: &str) -> String {
+    let Some(appended) = after.strip_prefix(before.trim_end()) else {
+        return after.to_owned();
+    };
+    let urls = attachment_urls(appended);
+    let [url] = urls.as_slice() else {
+        return after.to_owned();
+    };
+    let line = appended.trim();
+    if line != url
+        && !(line.starts_with("![") && line.ends_with(&format!("]({url})")) && !line.contains('\n'))
+    {
+        return after.to_owned();
+    }
+    let (body, review) = before
+        .split_once("\n### ✅ How\n")
+        .map_or((before, String::new()), |(body, rest)| {
+            (body, format!("### ✅ How\n{rest}"))
+        });
+    format!("{}\n\n{url}\n\n{review}", body.trim_end())
+}

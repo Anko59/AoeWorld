@@ -182,11 +182,21 @@ pub(super) fn record(
         .create(true)
         .append(true)
         .open(&path)?;
-    writeln!(file, "{}", serde_json::to_string(&attempt)?)?;
-    let history = fs::read_to_string(path)?
+    file.lock()?;
+    let mut history: Vec<Attempt> = fs::read_to_string(&path)?
         .lines()
-        .map(serde_json::from_str::<Attempt>)
-        .collect::<Result<Vec<_>, _>>()?;
+        .filter(|s| !s.is_empty())
+        .filter_map(|line| match serde_json::from_str(line) {
+            Ok(entry) => Some(entry),
+            Err(error) => {
+                eprintln!("ship: ignoring incomplete review history entry: {error}");
+                None
+            }
+        })
+        .collect();
+    writeln!(file, "\n{}", serde_json::to_string(&attempt)?)?;
+    drop(file);
+    history.push(attempt);
     let first = history.first().ok_or("missing review history")?;
     let heads = history.iter().map(|a| &a.head).collect::<BTreeSet<_>>();
     let outcomes = history.iter().map(|a| &a.outcome).collect::<Vec<_>>();

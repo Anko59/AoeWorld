@@ -13,7 +13,8 @@ make ship-watch
   Use ordinary mentions for context. Leave SHIP_ISSUE unset for ongoing work.
 - Add `SHIP_VIDEO=/absolute/path/play.webm` to attach a recording. Use MP4,
   MOV or WebM, with letters, digits, dots, underscores or hyphens in the filename.
-  Keep private inputs and recordings out of Git.
+  Keep private inputs and recordings out of Git. If GitHub refuses an upload,
+  ship warns and continues. Check the PR and attach the clip manually.
 - Use `make describe-check` with the same arguments to validate the title,
   description and video. Use `make review` for [review](review.md) alone.
 - `make ship SHIP_DRAFT=1` publishes a reviewed draft. When changing the

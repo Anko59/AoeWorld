@@ -113,7 +113,7 @@ fn env(name: &str) -> Option<String> {
 
 fn publish(root: &Path, command: Commands) -> Result<()> {
     use crate::planning::ship_issue::references;
-    if !crate::agents::main_session() {
+    if !matches!(command, Commands::DescribeCheck) && !crate::agents::main_session() {
         return Err("only a main session can ship".into());
     }
     let title = references(&env("SHIP_TITLE").ok_or("set SHIP_TITLE")?);

@@ -34,11 +34,23 @@ case "$*" in
   *) PATH="$OLD_PATH" exec git "$@" ;;
 esac"#,
     );
+    fs::write(dir.path().join("clip.webm"), b"fixture").unwrap();
+    stub(
+        "make",
+        r#"
+[ "$2" = video-probe ]
+printf '%s\n' 'Input #0' 'Duration: 00:00:02.00, start: 0' 'Stream #0: Video: VP9' 'Stream #1: Audio: Opus'
+"#,
+    );
     stub(
         "claude",
         r#"
 [ "$AOE_AGENT_ROLE" = reviewer ]
 echo review >> ../log
+if [ "$MODE" = blocked ]; then
+  printf '%s\n' '{"result":"{\"grade\":4,\"summary\":\"Blocking defect\",\"findings\":[]}"}'
+  exit
+fi
 printf '%s\n' '{"result":"{\"grade\":9,\"summary\":\"Checked the diff.\",\"findings\":[{\"severity\":\"minor\",\"detail\":\"Suggestion\",\"test_integrity\":false}]}"}'"#,
     );
     stub(
@@ -46,6 +58,7 @@ printf '%s\n' '{"result":"{\"grade\":9,\"summary\":\"Checked the diff.\",\"findi
         r#"
 echo "$*" >> ../log
 case "$*" in
+   *"--attach"*) echo "read:project required" >&2; exit 1 ;;
    *"--state merged"*|*"--paginate"*) echo '[]'; exit ;;
    *"body=@"*) for arg do case "$arg" in body=@*) cat "${arg#body=@}" >> ../log ;; esac; done ;;
 esac
@@ -58,7 +71,7 @@ fi"#,
         "<!-- level: high -->\n## Why\n#12\n## What\nTest\n## For AI\nRefs #12\nCloses #42",
     )
     .unwrap();
-    let publish = |remote: &str| {
+    let publish = |remote: &str, mode: &str| {
         let path = std::env::var("PATH").unwrap();
         let out = command(env!("CARGO_BIN_EXE_aoe-harness"))
             .current_dir(&root)
@@ -69,11 +82,12 @@ fi"#,
             .env("SHIP_TITLE", "Change")
             .env("SHIP_BODY", "../body")
             .env_remove("AOE_AGENT_ROLE")
-            .env_remove("SHIP_VIDEO")
+            .env("SHIP_VIDEO", dir.path().join("clip.webm"))
+            .env("MODE", mode)
             .env("SHIP_ISSUE", "12")
             .env("SHIP_MODEL", "test-model")
             .env_remove("SHIP_FORCE")
-            .env_remove("SHIP_DRAFT")
+            .env("SHIP_DRAFT", if mode == "draft" { "1" } else { "0" })
             .env("CI", "1")
             .output()
             .unwrap();
@@ -81,7 +95,7 @@ fi"#,
         fs::remove_file(dir.path().join("log")).unwrap();
         (out, calls)
     };
-    let (out, calls) = publish(&head);
+    let (out, calls) = publish(&head, "publish");
     assert!(!out.status.success() && !calls.contains("push origin"));
     assert!(
         command(env!("CARGO_BIN_EXE_aoe-harness"))
@@ -92,15 +106,34 @@ fi"#,
             .unwrap()
             .success()
     );
-    let (out, calls) = publish("changed");
+    let (out, calls) = publish(&head, "blocked");
+    assert!(
+        !out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("independent review did not pass"),
+        "{out:?}"
+    );
+    assert!(
+        !calls.contains("push origin")
+            && !calls.contains("harness/review")
+            && !calls.contains("AutoMerge")
+    );
+    let (out, calls) = publish(&head, "draft");
+    assert!(
+        out.status.success() && calls.contains("push origin"),
+        "{out:?}"
+    );
+    assert!(!calls.contains("harness/review") && !calls.contains("AutoMerge"));
+    let (out, calls) = publish("changed", "publish");
     assert!(!out.status.success());
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("remote head changed"),
         "{out:?}"
     );
     assert!(!calls.contains("harness/review") && !calls.contains("AutoMerge"));
-    let (out, calls) = publish(&head);
+    let (out, calls) = publish(&head, "publish");
     assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("read:project required"));
+    assert!(!calls.contains("![Showcase]"));
     for label in [
         "For humans",
         "1.250s",

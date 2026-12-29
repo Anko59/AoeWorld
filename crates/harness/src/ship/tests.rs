@@ -98,3 +98,16 @@ fn large_harness_changes_need_high_and_a_high_video_needs_narration() {
             .is_empty()
     );
 }
+
+#[test]
+fn the_uploaded_video_belongs_in_what_without_overwriting_other_edits() {
+    let before = "### 🛠️ What\n\nIt works\n\n### ✅ How\n\nEvidence";
+    let url = "https://github.com/user-attachments/assets/new";
+    let after = format!("{before}\n\n{url}");
+    assert_eq!(
+        super::describe::place_video(before, &after),
+        format!("### 🛠️ What\n\nIt works\n\n{url}\n\n### ✅ How\n\nEvidence")
+    );
+    let edited = after.replace("It works", "Edited");
+    assert_eq!(super::describe::place_video(before, &edited), edited);
+}
