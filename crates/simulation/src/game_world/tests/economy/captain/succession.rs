@@ -173,3 +173,37 @@ fn a_replacements_own_mix_survives_the_walk() {
     assert_eq!(w.captain_controller(soldier_id), Some(next));
     assert_eq!(w.captain_status(next).unwrap().mix, mix);
 }
+
+#[test]
+fn a_save_cut_keeps_only_the_surviving_companies_in_the_area() {
+    let (mut w, castle) = setup();
+    let man = soldier(&mut w, UnitKind::Militia, 146, 104);
+    let worker = soldier(&mut w, UnitKind::Engineer, 138, 105);
+    let old = soldier(&mut w, UnitKind::Captain, 147, 106);
+    assert_eq!(w.captain_controller(worker), Some(old));
+    w.kill_unit(w.lookup[&old]);
+    w.issue_train(ME, castle, UnitKind::Captain).unwrap();
+    let ticks = 60 * w.config.tick_hz;
+    advance(&mut w, ticks + 80);
+    let next = *w.economy.captains.armies.keys().next().unwrap();
+    assert!(w.awaiting_captain(next));
+    assert!(w.awaiting_captain(man));
+    assert!(w.awaiting_captain(worker));
+
+    let cut = |place| {
+        let snapshot = w.snapshot([0; 32]).unwrap().cut(place);
+        let mut restored = world();
+        restored
+            .restore_snapshot(&snapshot, [0; 32], &|| false)
+            .unwrap();
+        restored
+    };
+    let field = cut(TileRect::from_xywh(143, 100, 10, 10));
+    assert!(field.awaiting_captain(man));
+    assert!(!field.awaiting_captain(worker));
+    assert_eq!(field.economy.captains.vacancies[&old].replacement, None);
+    let town = cut(TileRect::from_xywh(40, 40, 80, 80));
+    assert!(town.unit(next).is_some());
+    assert!(!town.awaiting_captain(next));
+    assert!(town.economy.captains.vacancies.is_empty());
+}

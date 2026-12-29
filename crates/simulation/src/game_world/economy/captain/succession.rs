@@ -12,6 +12,22 @@ pub(crate) struct WaitingArmy {
     pub mix: [u8; 5],
 }
 
+impl WaitingArmy {
+    pub(crate) fn cut(
+        &mut self,
+        units: &BTreeSet<EntityId>,
+        buildings: &BTreeSet<EntityId>,
+    ) -> bool {
+        self.castle = self.castle.filter(|id| buildings.contains(id));
+        self.replacement = self.replacement.filter(|id| units.contains(id));
+        self.companies.retain_mut(|(_, members)| {
+            members.retain(|id| units.contains(id));
+            !members.is_empty()
+        });
+        !self.companies.is_empty()
+    }
+}
+
 impl GameWorld {
     pub(crate) fn lose_captain(&mut self, unit: GameUnit) {
         let manager = &mut self.economy.captains;
