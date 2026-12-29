@@ -140,6 +140,8 @@ fn an_order_goes_on_after_a_load_exactly_as_without_one() {
     world.issue_raise_army(PLAYER, place, &mix).unwrap();
     advance(&mut world, 700);
     let snapshot = world.snapshot([0; 32]).unwrap();
+    let bytes = postcard::to_allocvec(&snapshot).unwrap();
+    let snapshot = postcard::from_bytes(&bytes).unwrap();
     let (mut loaded, _) = crate::game_world::tests::snapshot_roundtrip::flat();
     loaded
         .restore_snapshot(&snapshot, [0; 32], &|| false)

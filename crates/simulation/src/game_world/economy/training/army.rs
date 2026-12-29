@@ -24,8 +24,12 @@ pub(crate) struct ArmyOrder {
     place: WorldPosition,
     lines: Vec<ArmyLine>,
     waits: ArmyWait,
+    /// Display and benchmark data do not change simulation state. Reprice
+    /// restored queues and omit samples whose start predates the recording.
+    #[serde(skip)]
     arrival_seconds: Option<[u64; 2]>,
-    issued: u64,
+    #[serde(skip)]
+    issued: Option<u64>,
     /// The Generals who came to lead the men.
     generals: Vec<EntityId>,
     /// The line of each queue entry of this order, by building and entry.
@@ -161,7 +165,7 @@ impl GameWorld {
             lines: mix.0.iter().map(line).collect(),
             waits: ArmyWait::Nothing,
             arrival_seconds: None,
-            issued: self.tick.0,
+            issued: Some(self.tick.0),
             generals: Vec::new(),
             entries: BTreeMap::new(),
             stood: 0,
@@ -378,7 +382,7 @@ impl GameWorld {
 
     /// Every saved order must be one its player could have made. What it holds
     /// in the queues is counted afresh by its next filling.
-    pub(crate) fn restore_army_orders(&mut self, orders: ArmyOrders) -> bool {
+    pub(crate) fn restore_army_orders(&mut self, mut orders: ArmyOrders) -> bool {
         let valid = orders.open.iter().all(|(&id, order)| {
             id <= orders.last
                 && self.economy.players.contains_key(&order.player)
@@ -393,12 +397,20 @@ impl GameWorld {
                     .values()
                     .all(|&line| usize::from(line) < order.lines.len())
         });
+        if !valid {
+            return false;
+        }
+        for order in orders.open.values_mut() {
+            order.issued = None;
+            let mut sites = self.army_sites(order);
+            order.arrival_seconds = self.army_estimate(order, &mut sites, &mut Trips::default());
+        }
         self.economy.armies_by_player = orders
             .open
             .iter()
             .map(|(&id, order)| (order.player, id))
             .collect();
         self.economy.army_orders = orders;
-        valid
+        true
     }
 }

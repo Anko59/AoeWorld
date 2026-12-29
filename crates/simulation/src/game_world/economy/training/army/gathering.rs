@@ -54,10 +54,12 @@ impl GameWorld {
         if marches {
             self.lead_army_soldier(&mut order, unit);
             let destination = self.army_slot(&mut order, unit);
-            if self.issue_move(unit, destination).is_ok() {
+            if self.issue_move(unit, destination).is_ok()
+                && let Some(start) = order.issued
+            {
                 self.economy
                     .army_marches
-                    .insert(unit, (order.issued, destination.tile_floor()));
+                    .insert(unit, (start, destination.tile_floor()));
             }
         }
         let done = |line: &ArmyLine| line.trained >= line.wanted;
