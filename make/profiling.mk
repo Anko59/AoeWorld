@@ -51,7 +51,7 @@ ai-games: resource-bootstrap
 ai-games-admitted: job-bootstrap
 	@$(GEODATA_RUN) cargo run --release --locked -p aoe-harness -- ai-games $(AI_GAMES_ARGS)
 
-# The `game-score` job of CI: this commit against its merge base, written into the performance comment. The
+# The `game-score` job of CI: this commit against its merge base, written into the dev run summary. The
 # orchestrator image has `gh` (the reference of `dev`). The release harness is built first, in a
 # container that has no token (a build script of the code under test never sees it), and then plays: the second
 # container has the token for the orchestrating process, which takes it out of the environment of every child.

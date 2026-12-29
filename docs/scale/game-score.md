@@ -103,10 +103,10 @@ The reference is the preceding green dev push run. Each stage compares against
 that revision on the same map, using the results cache or building the base when
 needed. The joined result reports stage faults. Drops on key rows beyond the
 measured spread appear on the game metrics page and in one tracking issue.
-Each merged PR gets the full verdict and all stage tables, including the
-instruction cost per tick and per unit alive. The same comment names all
-the PRs in the batch, so a change cannot be attributed to just one of them.
-The recent range counts each batch once. An author can add a `game-score:`
+The dev run summary holds the full verdict and all stage tables, including the
+instruction cost per tick and per unit alive. The same summary names the PRs
+measured together. The public pages keep the game and client rows.
+The range uses recent dev reports and counts each batch once. An author can add a `game-score:`
 line to the PR description to explain an expected change. It is optional.
 Dev repeats the instruction count to show how closely it agrees. The daily
 run also counts instructions by phase.

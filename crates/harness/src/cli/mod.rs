@@ -193,14 +193,12 @@ enum Command {
         /// A config file of today's AI.
         config: Option<std::path::PathBuf>,
     },
-    /// The `game-score` job of CI: this commit against its merge base on the map of the Actions cache, written into the performance comment (`make game-score-ci`).
+    /// The `game-score` job of CI: this commit against its merge base on the map of the Actions cache, written into the dev run summary (`make game-score-ci`).
     GameScoreCi(game_score::pr::ci::Options),
     /// The `game-score` job of CI after its stage jobs: fails on a missing or faulty stage (`make game-score-join`).
     GameScoreJoin(game_score::pr::ci::join::Options),
-    /// Post the merged PR reports in the trusted bumps workflow.
-    PerfComment(game_score::pr::ci::join::Options),
-    /// Read client artifacts and job times in the dev validation job.
-    PerfCommentData,
+    /// Write the dev run summary, including game stages, client results and job durations.
+    PerfSummary(game_score::pr::ci::join::Options),
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
     #[command(name = "perf-soak-10")]
