@@ -17,7 +17,7 @@ const GONE = new Set(['dropped', 'failed', 'duplicate']);
 
 const inFinal = (ai, data) => data.finals.some((final) => final.all_starts.some((row) => row.id === ai.id));
 /** Out of the ranking: an AI of a final stays, also when the league keeps another one that plays alike. */
-export const gone = (ai, data) => ai.state === 'replaced' || (GONE.has(ai.state) && !inFinal(ai, data));
+export const gone = (ai, data) => ai.state === 'paused' || ai.state === 'replaced' || (GONE.has(ai.state) && !inFinal(ai, data));
 
 /** The rated AIs in the order of their places. */
 export const ranked = (data) => data.ais.filter((ai) => known(ai.rating) && !gone(ai, data)).sort(SORTS.strength[1]);
@@ -28,6 +28,7 @@ const FIRST_ROWS = 8;
 let whole = false;
 
 const STATE_NAMES = {
+  paused: 'paused on this engine',
   building: 'waiting for its tests',
   failed: 'did not work',
   duplicate: 'copy of another AI',
