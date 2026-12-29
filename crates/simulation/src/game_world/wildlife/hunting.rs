@@ -41,7 +41,10 @@ impl GameWorld {
                 return Err(EconomyError::WrongUnitKind);
             }
         }
-        if group.iter().all(|&id| self.hunt_cut_off(id, &a)) {
+        // A saved hunt is taken up as it was, whatever the ground does now.
+        if !self.order_diagnostics.restoring_jobs
+            && group.iter().all(|&id| self.hunt_cut_off(id, &a))
+        {
             return Err(EconomyError::Movement(GameWorldError::Unreachable));
         }
         for id in group {

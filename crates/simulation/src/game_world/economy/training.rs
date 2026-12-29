@@ -162,21 +162,16 @@ impl GameWorld {
             let mut environment_pending = false;
             // A seat never walks out: it is created inside the Palace, so no exit is needed.
             let seat_tile = kind.is_councillor().then_some(footprint.min);
-            // Without an army to join, take the free exit nearest the rally
-            // point that is not a closed pocket (#3170).
-            let mut open = None;
             let spawn = seat_tile.or_else(|| {
-                let mut shut_in = None;
-                for tile in exits {
-                    let free = self
-                        .unit_tile_passable(kind, tile, &|| false)
+                exits.into_iter().find(|tile| {
+                    self.unit_tile_passable(kind, *tile, &|| false)
                         .unwrap_or_else(|_| {
                             environment_pending = true;
                             false
                         })
-                        && !self.economy.blocked_tiles.contains(&tile)
+                        && !self.economy.blocked_tiles.contains(tile)
                         && goal.is_none_or(|to| {
-                            let joined = self.army_can_walk(player, kind, tile, to);
+                            let joined = self.army_can_walk(player, kind, *tile, to);
                             connected |= joined;
                             joined
                         })
@@ -196,21 +191,9 @@ impl GameWorld {
                                 !self.embarked(*id)
                                     && self
                                         .unit(*id)
-                                        .is_some_and(|u| u.position.tile_floor() == tile)
-                            });
-                    if !free {
-                        continue;
-                    }
-                    if goal.is_some()
-                        || open
-                            .get_or_insert_with(|| self.open_ground(player, kind, footprint))
-                            .is_none_or(|to| self.exits_join(player, kind, tile, to))
-                    {
-                        return Some(tile);
-                    }
-                    shut_in.get_or_insert(tile);
-                }
-                shut_in
+                                        .is_some_and(|u| u.position.tile_floor() == *tile)
+                            })
+                })
             });
             #[cfg(test)]
             {

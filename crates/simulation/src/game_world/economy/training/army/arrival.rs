@@ -2,7 +2,7 @@
 //! producers that could win even at road speed need a route.
 use super::super::training_exits;
 use super::*;
-use crate::game_world::economy::{placement::perimeter, road_cost};
+use crate::game_world::economy::road_cost;
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord};
 use aoe_map::LandBucket;
 use std::collections::BTreeSet;
@@ -71,125 +71,6 @@ impl GameWorld {
             regions.reachable(ground, player.0.into(), from, to)
         })
         .unwrap_or(false)
-    }
-
-    /// Whether two tiles round a building lie on one piece of ground. Asked
-    /// from both ends with a bounded search, so that a closed pocket is
-    /// proved from inside it; what is not proved counts as joined.
-    pub(in crate::game_world::economy) fn exits_join(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        a: TileCoord,
-        b: TileCoord,
-    ) -> bool {
-        let Some(bucket) = LandBucket::for_radius(kind.collision_radius()) else {
-            return true;
-        };
-        [(a, b), (b, a)].into_iter().all(|(from, to)| {
-            !matches!(
-                self.land_reachable_bounded(player, bucket, from, to),
-                Ok(aoe_map::RegionReachability::Unreachable)
-            )
-        })
-    }
-
-    /// A tile of the ground most of a building's exits share, for telling a
-    /// closed pocket behind it from the way out. `None` where all exits join,
-    /// and for ships. A ring that is free all round in one run asks nothing.
-    pub(in crate::game_world::economy) fn open_ground(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        footprint: aoe_core::TileRect,
-    ) -> Option<TileCoord> {
-        if kind.is_naval() {
-            return None;
-        }
-        // The free tiles of the ring, in runs that touch side by side.
-        let mut runs: Vec<Vec<TileCoord>> = Vec::new();
-        for tile in perimeter(footprint) {
-            if self.economy.blocked_tiles.contains(&tile)
-                || !self
-                    .unit_tile_passable(kind, tile, &|| false)
-                    .unwrap_or(false)
-            {
-                continue;
-            }
-            let (touching, mut apart): (Vec<_>, Vec<_>) = runs.into_iter().partition(|run| {
-                run.iter().any(|&other| {
-                    (other.x - tile.x).abs() + (other.y - tile.y).abs() == 1
-                        && self.terrain.crossable(other, tile, self.config)
-                })
-            });
-            let mut run = touching.concat();
-            run.push(tile);
-            apart.push(run);
-            runs = apart;
-        }
-        if runs.len() < 2 {
-            return None;
-        }
-        let mut sides: Vec<(TileCoord, usize)> = Vec::new();
-        for run in runs {
-            let joined = sides
-                .iter_mut()
-                .find(|side| self.exits_join(player, kind, side.0, run[0]));
-            match joined {
-                Some(side) => side.1 += run.len(),
-                None => sides.push((run[0], run.len())),
-            }
-        }
-        if sides.len() < 2 {
-            return None;
-        }
-        Some(self.wider_side(kind, &sides))
-    }
-
-    /// The side with more ground. All are walked a tile at a time in turn
-    /// until only one still grows: a closed pocket runs out first, and the
-    /// walk costs no more than the smaller grounds. Read only where a
-    /// building's exits fall apart.
-    fn wider_side(&self, kind: UnitKind, sides: &[(TileCoord, usize)]) -> TileCoord {
-        let mut walks: Vec<_> = sides
-            .iter()
-            .map(|&(tile, _)| (BTreeSet::from([(tile.x, tile.y)]), vec![tile]))
-            .collect();
-        while walks
-            .iter()
-            .filter(|walk| !walk.1.is_empty())
-            .nth(1)
-            .is_some()
-        {
-            for (seen, next) in &mut walks {
-                let Some(at) = next.pop() else {
-                    continue;
-                };
-                for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
-                    let tile = TileCoord::new(at.x + dx, at.y + dy);
-                    if !seen.contains(&(tile.x, tile.y))
-                        && !self.economy.blocked_tiles.contains(&tile)
-                        && self
-                            .unit_tile_passable(kind, tile, &|| false)
-                            .unwrap_or(false)
-                        && self.terrain.crossable(at, tile, self.config)
-                    {
-                        seen.insert((tile.x, tile.y));
-                        next.push(tile);
-                    }
-                }
-            }
-        }
-        let best = (0..sides.len()).max_by_key(|&i| {
-            let (seen, next) = &walks[i];
-            (
-                !next.is_empty(),
-                seen.len(),
-                sides[i].1,
-                std::cmp::Reverse(i),
-            )
-        });
-        sides[best.unwrap_or(0)].0
     }
 
     /// Time the region walk, including diagonal steps and road pace. The
