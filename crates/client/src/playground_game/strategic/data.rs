@@ -201,9 +201,11 @@ pub(in super::super) fn refresh_ground(client: &mut Client) {
             i32::from(village.holdings_cell.max(1)),
             owner,
             // A watcher has no walking zones of its own.
-            (!watching)
-                .then(|| village.zones.managed())
-                .unwrap_or_default(),
+            if watching {
+                Default::default()
+            } else {
+                village.zones.managed()
+            },
         );
         village.land_sent = None;
     }

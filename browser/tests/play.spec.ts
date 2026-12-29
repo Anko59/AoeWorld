@@ -85,8 +85,20 @@ async function watchedAlike(page: Page) {
   const scores = page.locator("#scoreboard-players tr");
   await expect(scores).not.toHaveCount(0);
   await expect(page.locator("#scoreboard-players")).not.toContainText(/you/i);
+  await expect(page.locator("#strategic-map-key")).not.toContainText(
+    /your|no governor/i,
+  );
+  await expect(page.locator("#strategic-cockpit")).toBeHidden();
   // Nor in the view of one player alone.
   await page.locator("#spectator .spectator-name").first().click();
+  await expect(page.locator("#see-everything")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  const drawn = Number(await far.getAttribute("data-redraws"));
+  await expect
+    .poll(async () => Number(await far.getAttribute("data-redraws")))
+    .toBeGreaterThan(drawn);
   await expect(far).toHaveAttribute("data-province-vacancies", "0");
   await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
   await look("1");

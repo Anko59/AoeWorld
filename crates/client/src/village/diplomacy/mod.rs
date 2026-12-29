@@ -158,9 +158,11 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         })
         .collect();
     update_diplomacy(&rows, &names, &markets);
+    // Flares, the log and chat are between the players.
     let flares: Vec<_> = view
         .flares
         .into_iter()
+        .filter(|_| !watching)
         .map(|flare| {
             [
                 f64::from(flare.player.0),
@@ -170,7 +172,7 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
             ]
         })
         .collect();
-    allied_flares(flares.as_flattened(), can_signal);
+    allied_flares(flares.as_flattened(), can_signal && !watching);
     let points: Vec<_> = view
         .scoreboard
         .into_iter()
@@ -189,12 +191,12 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         })
         .collect();
     scoreboard(&points);
-    if client.village.diplomacy.log != view.log {
+    if !watching && client.village.diplomacy.log != view.log {
         let log = view.log.iter().map(log_row).collect::<js_sys::Array>();
         client.village.diplomacy.log = view.log;
         diplomacy_log(&log);
     }
-    if client.village.diplomacy.chat.as_ref() != Some(&view.chat) {
+    if !watching && client.village.diplomacy.chat.as_ref() != Some(&view.chat) {
         chat::update(&view.chat);
         client.village.diplomacy.chat = Some(view.chat);
     }
