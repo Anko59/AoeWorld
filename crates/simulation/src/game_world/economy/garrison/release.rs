@@ -125,7 +125,7 @@ impl GameWorld {
                     .open
                     .get_or_insert_with(|| self.open_ground(player, kind, footprint));
                 let leads_out = *exits.leads_out.entry(tile).or_insert_with(|| {
-                    open.is_none_or(|to| self.army_can_walk(player, kind, tile, to))
+                    open.is_none_or(|to| self.exits_join(player, kind, tile, to))
                 });
                 if !leads_out {
                     shut_in.get_or_insert(tile);

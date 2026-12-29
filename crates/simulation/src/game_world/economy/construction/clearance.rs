@@ -41,7 +41,11 @@ pub(super) enum Obstruction {
 impl GameWorld {
     /// Own and allied units are walked off a foundation; any other seat's
     /// units are never moved and block it.
-    fn yields_foundation(&self, owner: aoe_core::PlayerId, other: aoe_core::PlayerId) -> bool {
+    pub(super) fn yields_foundation(
+        &self,
+        owner: aoe_core::PlayerId,
+        other: aoe_core::PlayerId,
+    ) -> bool {
         owner == other || self.allied_seats(owner, other)
     }
 

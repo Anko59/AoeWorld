@@ -129,3 +129,22 @@ fn a_villager_ordered_to_walk_keeps_walking_past_a_wolf() {
     run(&mut w, 30);
     assert_eq!(w.animal(wolf).unwrap().hp, hp);
 }
+
+#[test]
+fn a_bitten_villager_keeps_its_load_and_hits_back_where_it_stands() {
+    let mut w = world();
+    let v = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
+    let load = Some(crate::CarriedResource {
+        kind: aoe_map::ResourceKind::Wood,
+        amount: 7,
+    });
+    let index = w.lookup[&v];
+    w.units[index].state.carried = load;
+    let wolf = w.spawn_animal(AnimalKind::Wolf, at(101, 100)).unwrap();
+    let hp = w.animal(wolf).unwrap().hp;
+    let stood = w.unit(v).unwrap().position;
+    run(&mut w, 100);
+    assert!(w.animal(wolf).is_none_or(|a| a.hp < hp));
+    let after = w.unit(v).unwrap();
+    assert_eq!((after.carried, after.position), (load, stood));
+}

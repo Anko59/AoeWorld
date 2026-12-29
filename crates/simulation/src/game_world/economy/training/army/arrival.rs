@@ -60,7 +60,7 @@ impl GameWorld {
 
     /// The same region answer selects an exit when quoting and spawning.
     /// A wall can isolate the side facing the army from the other exits.
-    pub(in crate::game_world::economy) fn army_can_walk(
+    pub(in crate::game_world::economy::training) fn army_can_walk(
         &self,
         player: PlayerId,
         kind: UnitKind,
@@ -73,17 +73,41 @@ impl GameWorld {
         .unwrap_or(false)
     }
 
+    /// Whether two tiles round a building lie on one piece of ground. Asked
+    /// from both ends with a bounded search, so that a closed pocket is
+    /// proved from inside it; what is not proved counts as joined.
+    pub(in crate::game_world::economy) fn exits_join(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        a: TileCoord,
+        b: TileCoord,
+    ) -> bool {
+        let Some(bucket) = LandBucket::for_radius(kind.collision_radius()) else {
+            return true;
+        };
+        [(a, b), (b, a)].into_iter().all(|(from, to)| {
+            !matches!(
+                self.land_reachable_bounded(player, bucket, from, to),
+                Ok(aoe_map::RegionReachability::Unreachable)
+            )
+        })
+    }
+
     /// A tile of the ground most of a building's exits share, for telling a
-    /// closed pocket behind it from the way out. `None` where all exits join.
-    /// Asks only about the ring round the building, never once per unit of
-    /// the map.
+    /// closed pocket behind it from the way out. `None` where all exits join,
+    /// and for ships. A ring that is free all round in one run asks nothing.
     pub(in crate::game_world::economy) fn open_ground(
         &self,
         player: PlayerId,
         kind: UnitKind,
         footprint: aoe_core::TileRect,
     ) -> Option<TileCoord> {
-        let mut sides: Vec<(TileCoord, usize)> = Vec::new();
+        if kind.is_naval() {
+            return None;
+        }
+        // The free tiles of the ring, in runs that touch side by side.
+        let mut runs: Vec<Vec<TileCoord>> = Vec::new();
         for tile in perimeter(footprint) {
             if self.economy.blocked_tiles.contains(&tile)
                 || !self
@@ -92,12 +116,28 @@ impl GameWorld {
             {
                 continue;
             }
+            let (touching, mut apart): (Vec<_>, Vec<_>) = runs.into_iter().partition(|run| {
+                run.iter().any(|&other| {
+                    (other.x - tile.x).abs() + (other.y - tile.y).abs() == 1
+                        && self.terrain.crossable(other, tile, self.config)
+                })
+            });
+            let mut run = touching.concat();
+            run.push(tile);
+            apart.push(run);
+            runs = apart;
+        }
+        if runs.len() < 2 {
+            return None;
+        }
+        let mut sides: Vec<(TileCoord, usize)> = Vec::new();
+        for run in runs {
             let joined = sides
                 .iter_mut()
-                .find(|side| self.army_can_walk(player, kind, side.0, tile));
+                .find(|side| self.exits_join(player, kind, side.0, run[0]));
             match joined {
-                Some(side) => side.1 += 1,
-                None => sides.push((tile, 1)),
+                Some(side) => side.1 += run.len(),
+                None => sides.push((run[0], run.len())),
             }
         }
         if sides.len() < 2 {

@@ -156,15 +156,15 @@ impl GameWorld {
                 return Err(EconomyError::InvalidFootprint);
             }
         }
-        // Whoever stands on a bank is moved aside; the water under the deck
-        // must be free.
+        // Own and allied units on a bank are moved aside, as off any
+        // foundation; others block it, and so does anyone under the deck.
         if self.query(span.footprint()).0.iter().any(|u| {
             let tile = u.position.tile_floor();
             u.hp > 0
                 && !self.embarked(u.id)
-                && tile != span.from
-                && tile != span.to
                 && span.contains(tile)
+                && !((tile == span.from || tile == span.to)
+                    && self.yields_foundation(player, u.player))
         }) || self
             .ground_relics()
             .any(|(_, at)| span.contains(at.tile_floor()))

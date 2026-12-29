@@ -162,9 +162,8 @@ impl GameWorld {
             let mut environment_pending = false;
             // A seat never walks out: it is created inside the Palace, so no exit is needed.
             let seat_tile = kind.is_councillor().then_some(footprint.min);
-            // Without an army to join, take an exit that reaches the rally
-            // point, else one that is not a closed pocket (#3170).
-            let wanted = rally.map(|r| r.position.tile_floor());
+            // Without an army to join, take the free exit nearest the rally
+            // point that is not a closed pocket (#3170).
             let mut open = None;
             let spawn = seat_tile.or_else(|| {
                 let mut shut_in = None;
@@ -203,10 +202,9 @@ impl GameWorld {
                         continue;
                     }
                     if goal.is_some()
-                        || wanted.is_some_and(|to| self.army_can_walk(player, kind, tile, to))
                         || open
                             .get_or_insert_with(|| self.open_ground(player, kind, footprint))
-                            .is_none_or(|to| self.army_can_walk(player, kind, tile, to))
+                            .is_none_or(|to| self.exits_join(player, kind, tile, to))
                     {
                         return Some(tile);
                     }

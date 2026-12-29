@@ -278,7 +278,7 @@ impl GameWorld {
             self.wildlife.animals.insert(id, a);
             self.update_observer(id, observer(&a.state));
             if let Some(victim) = bitten {
-                self.villager_defends(victim, id);
+                self.villager_strikes_back(victim, id);
             }
         }
         self.advance_carcasses();

@@ -103,35 +103,30 @@ impl GameWorld {
         Ok(())
     }
 
-    /// A villager bitten at its work or standing about turns on the animal,
-    /// as in DE. One on an order to walk goes on walking, and one luring a
-    /// boar goes on with that.
-    pub(super) fn villager_defends(&mut self, victim: EntityId, animal: EntityId) {
-        let Some(u) = self
-            .unit(victim)
-            .filter(|u| u.hp > 0 && u.kind == UnitKind::Villager)
-        else {
+    /// A villager bitten where it stands hits back, a blow for a bite. Its
+    /// job, its load and whose it is stay as they were (#3170). One on the
+    /// move goes on: it was told to walk, or lures the animal.
+    pub(super) fn villager_strikes_back(&mut self, victim: EntityId, animal: EntityId) {
+        let Some(u) = self.unit(victim).filter(|u| {
+            u.hp > 0 && u.kind == UnitKind::Villager && !u.moving && u.task != UnitTask::Moving
+        }) else {
             return;
         };
-        if self.combat.attackers.contains_key(&victim) {
+        // One that hunts this animal fights it already.
+        if self
+            .wildlife
+            .hunts
+            .get(&victim)
+            .is_some_and(|job| job.animal == animal)
+        {
             return;
         }
-        let free = match self.wildlife.hunts.get(&victim) {
-            Some(job) => {
-                job.animal != animal
-                    && self
-                        .animal(job.animal)
-                        .is_none_or(|prey| prey.kind != AnimalKind::Boar)
-            }
-            None => {
-                self.economy.gatherers.contains_key(&victim)
-                    || self.economy.builders.contains_key(&victim)
-                    || matches!(u.task, UnitTask::Idle | UnitTask::Carrying)
-            }
+        let Some(target) = self.wildlife.animals.get_mut(&animal) else {
+            return;
         };
-        if free {
-            // Refused when the hunters are too many: it stays as it was.
-            let _ = self.issue_hunt(u.player, &[victim], animal);
+        target.state.hp = target.state.hp.saturating_sub(unit_combat(u.kind).attack);
+        if target.state.hp == 0 {
+            self.kill_animal(animal);
         }
     }
 
@@ -209,10 +204,7 @@ impl GameWorld {
         let a = match self.huntable(u.player, job.animal) {
             Ok(a) => a,
             Err(EconomyError::InvalidResource | EconomyError::InvalidTarget) => {
-                // A wolf is no food: whoever fought one off goes on to nothing.
-                if let Some(patch) = self
-                    .prey_patch(job.animal)
-                    .filter(|p| p.kind != AnimalKind::Wolf)
+                if let Some(patch) = self.prey_patch(job.animal)
                     && let Some(next) =
                         self.next_food_animal(u.player, patch.tile, patch.kind, job.animal, id)
                 {
