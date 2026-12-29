@@ -10,7 +10,7 @@ from .. import store
 FIRST = "2026-12-22"
 SEED = Path(__file__).with_name("december.md")
 DAWN = "a30cca4cb3675f1fb586d8b65afd9e84242c025d"
-SOURCE = re.compile(r"crates/(?:(?:simulation|sdk|protocol)/src/|server/src/gameplay/commands|[^/]+/src/.*civili[sz]ation)")
+SOURCE = re.compile(r"crates/(?:(?:simulation|sdk|protocol|core)/src/|server/src/gameplay/|[^/]+/src/.*civili[sz]ation)")
 EXCLUDE = re.compile(r"(?:^|/)(?:tests?|benches|fixtures|snapshots)(?:/|[._])|_tests?\.rs$")
 
 
@@ -91,15 +91,33 @@ def summaries():
     return [line[3:] for line in notes().splitlines() if line.startswith("## ")]
 
 
+def label(meta):
+    revision = meta.get("commit") or "unknown"
+    if meta.get("changed"):
+        return revision[:12] + "+" + meta["harness_sha256"][:8]
+    return revision[:12]
+
+
+def installed(history, meta):
+    revision = label(meta)
+    stamp = meta["installed_at"]
+    if history.startswith("## @installed@"):
+        return history.replace("@installed@", stamp, 1).replace(meta["commit"][:12], revision, 1)
+    if revision != history.split(" · ", 2)[1]:
+        return f"## {stamp} · {revision} · Same revision. Local changes are outside the merged history.\n\n" + history
+    return history
+
+
 def current():
-    return store.read(store.ENGINE / "engine.json", {}).get("commit") or "unknown"
+    return label(store.read(store.ENGINE / "engine.json", {}))
 
 
 def written(card):
     if card.get("written_on"):
-        return card["written_on"][:12]
+        revision = card["written_on"]
+        return revision if "+" in revision else revision[:12]
     if card.get("kind") == "reference":
-        return current()[:12]
+        return current()
     return at(card.get("created") or "")
 
 

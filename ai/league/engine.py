@@ -78,7 +78,7 @@ def install(binary, live=None):
     digest = hashlib.sha256((engine / "aoe-harness").read_bytes()).hexdigest()
     about = {"commit": git("rev-parse", "HEAD").strip(), "changed": bool(git("status", "--porcelain").strip()),
              "harness_sha256": digest, "installed_at": store.now()}
-    (engine / "PATCHNOTES.md").write_text(history.replace("@installed@", about["installed_at"], 1))
+    (engine / "PATCHNOTES.md").write_text(patches.installed(history, about))
     store.write(engine / "engine.json", about)
     print(json.dumps(about, indent=1))
 

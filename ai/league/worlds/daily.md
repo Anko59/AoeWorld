@@ -10,7 +10,8 @@ The controller needs an exclusive build turn only for the staging step.
    Only the newest scheduled validation on dev qualifies. Its creation must
    follow the installed revision. A manual rerun of a scene cannot promote it.
 2. Fetch dev. In a clean detached worktree at the returned SHA, verify that
-   commit belongs to dev. During the build turn, run
+   commit belongs to dev. Complete the patch review below before requesting
+   a build turn. During the build turn, run
    `make CARGO_BUILD_JOBS=1 ai-games AI_GAMES_ARGS=--help` and then
    `PYTHONPATH=$PWD/ai AOE_LEAGUE_ROOT=$live/daily/$sha python3 -m league.worlds.daily prepare "$live" "$sha"`.
    Keep the staging area on the same filesystem as the league. Remove the

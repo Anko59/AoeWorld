@@ -269,7 +269,7 @@ class Desk:
         sent = {key: card[key] for key in ("name", "idea", "assistant", "decision_hz", "parents") if key in card}
         matched = store.read(KIT / "revision.json", [])
         image = os.environ.get("AOE_ENGINE")
-        sent["written_on"] = matched[1] if matched and matched[0] == image else image
+        sent["written_on"] = matched[1] if matched and matched[0] == image else "unknown"
         files["card.json"] = json.dumps(sent)
         (BOX / "title").write_text(" ".join(card["name"].split())[:60])
         store.write(BOX / "send.json", {"base_tree": "@BASE@", "tree": [{"path": f"submission/{path}", "mode": "100644", "type": "blob", "content": text} for path, text in files.items()]})

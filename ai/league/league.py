@@ -451,7 +451,7 @@ class League:
     def write_down(self, who, text):
         """One fact in the notebook all mutators share."""
         with open(store.ROOT / "notebook.md", "a") as out:
-            out.write(f"- {store.now()} `{who}`: [engine {patches.current()[:12]}] {' '.join(text.split())[:1000]}\n")
+            out.write(f"- {store.now()} `{who}`: [engine {patches.current()}] {' '.join(text.split())[:1000]}\n")
 
     def postpone(self, job):
         """The mutator's subscription was out before it had anything: the same brief comes again."""

@@ -15,7 +15,6 @@ from .guest.lending import hosted, intake
 from .league import BUILT_IN, League
 from .store import free_memory, guest
 from .worlds import daily
-from .history import orders
 
 MIN_FREE_MB = {"frozen": 3000, "game": 3300, "big": games.GOES_ON_MB, "build": 4500, "mutator": 3400, "extra": 5000}
 SURE_PLACES = 5  # more games than this only while memory is plenty; the youngest end when it gets short
@@ -265,6 +264,7 @@ class Service:
             if not words or getattr(mutator, "serving", None) in ("building", "playing", "asking"):
                 continue
             self.answer(mutator, words)
+
     def answer(self, mutator, words):
         source, me = mutator.dir / "src", mutator.job["id"]
         said = str(words[1]) if len(words) > 1 else ""
@@ -274,13 +274,7 @@ class Service:
             return
         if words[0] in ("query", "state", "orders"):
             mutator.serving = "asking"
-            asked = (orders.table, list(self.league.games)) if words[0] == "orders" else (events.answer, *map(str, words))
-
-            def told(text):
-                mutator.serving = None
-                mutator.answer(text)
-
-            self.beside(asked, told)
+            desk.query(self, mutator, words)
             return
         if words[0] not in ("check", "play", "study") or (words[0] == "check" and len(words) != 1):
             return mutator.answer("Invalid request.")

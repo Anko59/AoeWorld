@@ -158,4 +158,4 @@ def enter(league, login, pull, commit, sources, wrong):
 
 def revision(card):
     value = card.get("written_on")
-    return value if isinstance(value, str) and re.fullmatch(r"[a-f0-9]{16}|[a-f0-9]{40}", value) else "unknown"
+    return value if isinstance(value, str) and re.fullmatch(r"[a-f0-9]{40}", value) else "unknown"

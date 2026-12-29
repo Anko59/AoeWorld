@@ -1,4 +1,5 @@
 ## 2026-12-28T23:07:41Z · a30cca4cb367 · Hunting, construction queues, farming and upgrades changed.
+- AI realms now take names from cities near their Town Centers. (#3107, `crates/server/src/gameplay/replay/notes.rs` at a30cca4cb367)
 - Switching the camera to a gatherer mid-trip now preserves the work already done. (#3094, `crates/simulation/src/game_world/economy/gathering/remote/carried.rs` at 546ab7faed1b)
 - Interrupted villagers resume walking and can resume work outside a full shelter when danger passes. (#3096, `crates/simulation/src/game_world/economy/garrison/office.rs` at 5b9f61641b1b)
 - Upgrades keep earlier ranks together across production sites in the SDK and retain additional effects on existing units. (#3088, `crates/server/src/civilisations/imported.rs` at 674fb3725fa8)
@@ -8,6 +9,8 @@
 - One builder farms a finished field while the others continue building, after any manual queue. Without a Steward, gatherers now wait when the same resource runs out within ten tiles. (#3075, `crates/simulation/src/game_world/economy/construction/continuation.rs` at 280fbe6e3194)
 
 ## 2026-12-28T06:03:14Z · ce54080755d1 · Kings and seat capture, peace deals, allied trade, Engineers, upkeep and five-tile farms entered play.
+- The Palace now shows all six council seats, spending and orders with their destinations. (#3079, `crates/server/src/gameplay/council/audience.rs` at e3c228818a80)
+- Four more councillors now attend audiences and tribute requires the King’s approval. (#3072, `crates/server/src/gameplay/council/orders.rs` at d0af24a81660)
 - The Marshal and Chancellor now show their orders in the Palace. (#3066, `crates/server/src/gameplay/commands/apply.rs` at 3e0357bb625c)
 - Governors can appoint more than six Stewards and one Vassal, reserve staffing costs for new towns and replace Outposts at gaps. (#2864, `crates/simulation/src/game_world/office/governor.rs` at 365c4fc1ef36)
 - Realms can now negotiate peace and exchange towns, provinces and resources, including through AI orders. Seats change hands instead of being destroyed and losing the King loses the kingdom. (#2998, `crates/protocol/src/gameplay/diplomacy/deals.rs` at 78c7669ca61e)
@@ -41,6 +44,7 @@
 - Marching soldiers can now pass through crowds of friendly troops. (#2816, `crates/simulation/src/game_world/movement_step/collision.rs` at 58e2a9f016e1)
 - Holding Shift over an own Town Center or Mill while placing farms now arranges fields around it. (#2890, `crates/simulation/src/game_world/economy/dropoff.rs` at dae102b53cba)
 - Back to work now finds nearby work when the old tree, mine or site is gone. (#2922, `crates/simulation/src/game_world/economy/construction/continuation.rs` at 330899421c48)
+- The war camp plan now shows free tiles while placing buildings. (#2908, `crates/core/src/camp/gaps.rs` at 9c442c538503)
 - Town bells and sorties now work at the map edge. (#2910, `crates/simulation/src/game_world/economy/garrison/release.rs` at b9ee78660e8f)
 - Villagers now return to work when their shelter or foundation order disappears. (#2912, `crates/simulation/src/game_world/economy/construction/clearance.rs` at e8bb3a7d411c)
 - Moving the camera to a map edge now wakes soldiers there. (#2906, `crates/simulation/src/game_world/visibility/views.rs` at 9ddd4692084b)

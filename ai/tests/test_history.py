@@ -81,3 +81,29 @@ def test_order_counts_are_per_game_and_realm(home):
     result = orders.table([*games, games[0]])
     assert result.splitlines()[2:] == ["abc | Move | 2 | 4 | 2", "abc | Stop | 0 | 0 | 0", "def | Move | 1 | 2 | 1"]
     assert orders.table(games) == result
+
+
+def test_bad_event_log_and_first_game_on_new_build(home):
+    from league.authors import desk
+
+    source = store.ENGINE / "src/crates/server/src/gameplay/commands/pending_action.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text("enum PendingAction {\n    Stop(EntityId),\n}")
+    store.EVENTS.mkdir()
+    with gzip.open(store.EVENTS / "bad.tsv.gz", "wt") as out:
+        out.write("orders\t0\n")
+    calls, answers = [], []
+    service = SimpleNamespace(league=SimpleNamespace(games=[{"id": "bad"}]), beside=lambda *args: calls.append(args))
+    for _ in range(2):
+        desk.query(service, SimpleNamespace(answer=answers.append), ["orders"])
+    (work, told), = calls
+    told(work[0](*work[1:]))
+    assert len(answers) == 2 and all("abc | Stop | 0 | 0 | 0" in text for text in answers)
+
+
+def test_same_revision_different_binary(home):
+    meta = dict(commit=patches.DAWN, changed=True, harness_sha256="b" * 64, installed_at="2026-12-30")
+    store.write(store.ENGINE / "engine.json", meta)
+    text = patches.installed(patches.notes(), meta)
+    assert text.startswith("## 2026-12-30 · a30cca4cb367+bbbbbbbb")
+    assert patches.written({"written_on": patches.current()}) == "a30cca4cb367+bbbbbbbb"
