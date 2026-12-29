@@ -165,8 +165,8 @@ fn a_column_comes_through_a_guard_as_far_as_a_watched_one() {
     );
 }
 
-/// A file of Champions walks up to a House in a held battle and a person then
-/// looks. Each needs ground of his own.
+/// A file of Champions walks up to a House in a held battle and is then let go
+/// man by man, as at a truce. Each needs ground of his own.
 #[test]
 fn men_let_go_do_not_stand_in_each_other() {
     let mut world = field(false);
@@ -192,8 +192,10 @@ fn men_let_go_do_not_stand_in_each_other() {
         .iter()
         .map(|&id| world.unit(id).unwrap().position)
         .collect();
-    look(&mut world, true);
-    world.advance();
+    let mut changed = Vec::new();
+    for &id in &file {
+        world.release_held_attacker(id, &mut changed);
+    }
     let after: Vec<_> = file
         .iter()
         .map(|&id| world.unit(id).unwrap().position)

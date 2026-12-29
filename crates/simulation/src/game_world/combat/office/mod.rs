@@ -15,8 +15,8 @@
 //!
 //! A battle ends when one side is dead or has left (a member with a new move
 //! order leaves), and dissolves at once when any part of it becomes watched.
-//! Survivors resume detail combat where they have walked to, with orders and
-//! their weapon cooldowns. Workers read the round together. The main thread
+//! Survivors resume detail combat with their orders and weapon cooldowns:
+//! where they stand when a person looks, else where they have walked to. Workers read the round together. The main thread
 //! applies target changes and strikes in member ID order.
 use crate::GameWorld;
 use crate::game_world::IdMap;
@@ -141,6 +141,7 @@ impl GameWorld {
             .map(|(&id, _)| id)
             .collect();
         for battle in watched {
+            self.hold_ground(battle);
             self.dissolve_battle(battle, changed);
         }
         // Only fighters not yet held with their target are tested, and the
@@ -469,7 +470,7 @@ impl GameWorld {
             let period = self.strike_period(&unit);
             self.set_weapon_cooldown(index, period.saturating_sub(member.charge));
         }
-        self.stand_where_come(index, member.way, member.left(now));
+        self.stand_where_come(index, &member, now);
         if let Some(attacker) = self.combat.attackers.get_mut(&id) {
             // A battle that opens in view releases hundreds at once. They
             // strike what they reach now and look for a better place within

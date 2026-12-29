@@ -199,11 +199,25 @@ impl GameWorld {
         })
     }
 
+    /// Nobody jumps before a person's eyes: each man of this battle is let
+    /// go where he stands on the map.
+    pub(super) fn hold_ground(&mut self, battle: u64) {
+        let Some(entry) = self.combat.held.battles.get_mut(&battle) else {
+            return;
+        };
+        for (id, member) in &mut entry.members {
+            if let Some(&index) = self.lookup.get(id) {
+                member.way = Way::none(self.units[index].state.position);
+            }
+        }
+    }
+
     /// Puts a man who leaves his battle where he has walked to in it, or as
     /// far along as there is room for him. One with a move order keeps the
     /// place his route was measured from, and one who never set out has not
     /// walked: he may since have stepped aside.
-    pub(super) fn stand_where_come(&mut self, index: usize, way: Way, left: u64) {
+    pub(super) fn stand_where_come(&mut self, index: usize, member: &super::Member, now: u64) {
+        let way = member.way;
         let stored = &self.units[index];
         let unit = stored.state;
         if way.out == way.stands && !self.combat.attackers.contains_key(&unit.id)
@@ -214,6 +228,10 @@ impl GameWorld {
         {
             return;
         }
+        // He walked no further than until his enemy fell.
+        let enemy = self.combat.attackers.get(&unit.id).map(|a| a.target);
+        let fell = enemy.and_then(|id| self.unit(id)?.death_tick);
+        let left = member.left(fell.map_or(now, |fell| fell.0.min(now)));
         let come = self.come_to(&unit, way, left);
         if come == unit.position
             || !self.open_approach(unit.kind, unit.position, Goal::Unit(come, 0), 0)
