@@ -122,7 +122,7 @@ impl GameWorld {
     /// The office can account for an autonomous fighter's final approach
     /// as time on foot when a straight walk to reach is clear. A chase,
     /// blocked walk or order from a person stays in detailed combat.
-    fn open_approach(
+    pub(super) fn open_approach(
         &self,
         kind: crate::UnitKind,
         start: WorldPosition,
@@ -186,6 +186,34 @@ impl GameWorld {
             let left = m.from.saturating_sub(self.tick.0);
             (m.way.out, self.come_to(unit, m.way, left))
         })
+    }
+
+    /// Puts a man who leaves his battle where he has walked to in it. One
+    /// with a move order keeps the place his route was measured from.
+    pub(super) fn stand_where_come(&mut self, index: usize, way: Way, left: u64) {
+        let stored = &self.units[index];
+        let unit = stored.state;
+        if stored.order.is_some() || unit.moving || unit.planning || self.embarked(unit.id) {
+            return;
+        }
+        let at = self.come_to(&unit, way, left);
+        if at == unit.position
+            || !self.open_approach(unit.kind, unit.position, Goal::Unit(at, 0), 0)
+        {
+            return;
+        }
+        let state = &mut self.units[index].state;
+        state.position = at;
+        state.previous_position = at;
+        let after = *state;
+        self.track_unit_step(unit.id, unit.position.tile_floor(), &after);
+        let bucket = aoe_core::ChunkCoord::from_position(at);
+        if self.units[index].bucket != bucket {
+            self.move_bucket(index, bucket);
+        }
+        if unit.position.tile_floor() != at.tile_floor() {
+            self.update_unit_vision(unit.id);
+        }
     }
 
     /// Where `unit` is on its `way`, with `left` ticks still to walk.

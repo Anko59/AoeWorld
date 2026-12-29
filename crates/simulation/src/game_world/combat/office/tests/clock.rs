@@ -33,18 +33,23 @@ fn raze_then_turn(watched: bool) -> u16 {
     if !watched {
         assert!(world.hold_clash(&[champion], &[house, villager]));
     }
-    let mut ordered = false;
+    let mut turned = false;
     for _ in 0..12_000 {
         world.advance();
-        if !ordered && world.building(house).is_none_or(|b| b.hp == 0) {
-            ordered = true;
-            let _ = world.issue_attack(US, champion, villager);
+        let razed = world.building(house).is_none_or(|b| b.hp == 0);
+        if !turned && razed && world.unit(champion).is_some_and(|u| u.hp > 0) {
+            turned = true;
+            if world.unit(villager).is_some_and(|u| u.hp > 0) {
+                world.issue_attack(US, champion, villager).unwrap();
+            }
         }
-        if world.unit(villager).is_none_or(|u| u.hp == 0) {
+        if world.unit(villager).is_none_or(|u| u.hp == 0)
+            || world.unit(champion).is_none_or(|u| u.hp == 0)
+        {
             break;
         }
     }
-    assert!(world.unit(villager).is_none_or(|u| u.hp == 0));
+    assert_eq!(world.combat.held.folded > 0, !watched);
     world.unit(champion).map_or(0, |u| u.hp)
 }
 
@@ -59,18 +64,18 @@ fn a_man_held_idle_does_not_save_up_blows() {
     );
 }
 
-/// A Champion eight tiles away from an enemy who falls to another one long
-/// before he arrives. Returns how far east he stands then.
+/// A Champion ten tiles away from an enemy who falls to another one before
+/// he arrives. Returns how far east he stands then, in subunits.
 fn late_comer(watched: bool) -> i32 {
     let mut world = field(watched);
     let near = world
         .spawn_kind(US, UnitKind::Champion, at(105, 100))
         .unwrap();
     let late = world
-        .spawn_kind(US, UnitKind::Champion, at(98, 100))
+        .spawn_kind(US, UnitKind::Champion, at(96, 100))
         .unwrap();
     let enemy = world
-        .spawn_kind(THEM, UnitKind::Villager, at(106, 100))
+        .spawn_kind(THEM, UnitKind::Spearman, at(106, 100))
         .unwrap();
     world.issue_attack(US, near, enemy).unwrap();
     world.issue_attack(US, late, enemy).unwrap();
@@ -83,11 +88,12 @@ fn late_comer(watched: bool) -> i32 {
             break;
         }
     }
+    assert_eq!(world.combat.held.folded > 0, !watched);
     // A round or two to leave the battle.
     for _ in 0..40 {
         world.advance();
     }
-    world.unit(late).unwrap().position.x / aoe_core::FIXED_SUBUNITS_PER_TILE
+    world.unit(late).unwrap().position.x
 }
 
 #[test]
@@ -96,7 +102,7 @@ fn a_man_let_go_stands_where_he_has_walked_to() {
     let held = late_comer(false);
     eprintln!("late comer: watched {watched}, held {held}");
     assert!(
-        (watched - held).abs() <= 1,
+        (watched - held).abs() <= 3 * aoe_core::FIXED_SUBUNITS_PER_TILE / 2,
         "stands at {held} held, {watched} watched"
     );
 }
@@ -137,9 +143,11 @@ fn breakthrough(watched: bool) -> u64 {
     for tick in 0..400 * hz {
         world.advance();
         if world.unit(behind).is_none_or(|u| u.hp == 0) {
+            assert_eq!(world.combat.held.folded > 0, !watched);
             return tick / hz;
         }
     }
+    assert_eq!(world.combat.held.folded > 0, !watched);
     1000
 }
 
@@ -150,7 +158,7 @@ fn a_column_comes_through_a_guard_as_far_as_a_watched_one() {
     eprintln!("breakthrough: watched {watched}s, held {held}s");
     assert!(watched < 1000);
     assert!(
-        held * 4 <= watched * 5 + 20,
+        held * 4 <= watched * 5 + 20 && watched * 4 <= held * 5 + 20,
         "arrived after {held}s held, {watched}s watched"
     );
 }

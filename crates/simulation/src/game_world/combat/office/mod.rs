@@ -469,6 +469,7 @@ impl GameWorld {
             let period = self.strike_period(&unit);
             self.set_weapon_cooldown(index, period.saturating_sub(member.charge));
         }
+        self.stand_where_come(index, member.way, member.from.saturating_sub(now));
         if let Some(attacker) = self.combat.attackers.get_mut(&id) {
             // A battle that opens in view releases hundreds at once. They
             // strike what they reach now and look for a better place within

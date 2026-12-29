@@ -117,6 +117,13 @@ impl GameWorld {
         let striking = self.stand_beside(&field, &mut places, &kept, &mut picks);
         for (((id, mut member), pick), strength) in kept.into_iter().zip(picks).zip(striking) {
             let Some((target, goal)) = pick else {
+                // He has nobody to strike, so he saves up no blows.
+                if member.from < now
+                    && let Some(entry) = self.combat.held.battles.get_mut(&battle)
+                    && let Some(kept) = entry.members.get_mut(&id)
+                {
+                    kept.from = now;
+                }
                 continue;
             };
             if let Some(goal) = goal {
