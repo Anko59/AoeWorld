@@ -5,7 +5,10 @@ use crate::gameplay_match::ai_seats::{SeatProgram, SeatReport, seat_label};
 use crate::gameplay_match::result::{GameResult, ResultLog};
 use crate::map_store;
 use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
-use std::path::Path;
+use std::{path::Path, time::Duration};
+
+/// Reads a completed tick, outside its timing and before the next tick overwrites its counters.
+type TickObserver<'a> = &'a mut (dyn FnMut(&aoe_simulation::GameWorld, Duration) + Send);
 
 impl HeadlessMatch {
     /// One census for the nightly league. The scripted spectator plays but
@@ -89,6 +92,27 @@ impl HeadlessMatch {
         max_decisions: u64,
         decision_wall: std::time::Duration,
     ) -> Result<GameResult, HeadlessError> {
+        self.play_observed(
+            cap_ticks,
+            sample_ticks,
+            idle_minutes,
+            max_decisions,
+            decision_wall,
+            None,
+        )
+        .await
+    }
+
+    /// The same result loop with an optional read-only stage observer.
+    pub async fn play_observed(
+        &self,
+        cap_ticks: u64,
+        sample_ticks: u64,
+        idle_minutes: u32,
+        max_decisions: u64,
+        decision_wall: Duration,
+        mut observer: Option<TickObserver<'_>>,
+    ) -> Result<GameResult, HeadlessError> {
         // A retry can already be at its tick cap and skip the decision loop.
         self.seats
             .lock()
@@ -113,7 +137,14 @@ impl HeadlessMatch {
             if now >= cap_ticks || log.decided() {
                 break;
             }
+            let started = observer.as_ref().map(|_| std::time::Instant::now());
             self.tick().await?;
+            if let (Some(observe), Some(start)) = (&mut observer, started) {
+                let elapsed = start.elapsed();
+                self.gameplay()
+                    .inspect_scale_world(|world| observe(world, elapsed))
+                    .await;
+            }
             let (now, _) = self.gameplay().tick_and_units().await;
             if self.gameplay().ai_seats.decisions() > max_decisions {
                 return Err(HeadlessError("AI decision limit exceeded".into()));

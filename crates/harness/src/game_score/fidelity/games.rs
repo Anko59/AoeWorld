@@ -21,6 +21,7 @@ pub(super) fn save(path: &Path) -> Result<Game, BoxError> {
             .map_or_else(|| name(path), |(_, called)| called.to_owned()),
         minute: save.world.tick / (60 * u64::from(aoe_core::REFERENCE_HZ)),
         map: save.map_hash,
+        cut: None,
         people: save.people,
         world: save.world,
         late: false,
@@ -35,18 +36,35 @@ pub(super) struct Stage {
     /// Minutes the game had been played.
     pub minute: u64,
     pub start: SavedStart,
+    pub cut: Option<aoe_core::TileRect>,
 }
 
 /// Ticks of a minute.
 pub(super) const MINUTE: u64 = 60 * aoe_server::Config::DEFAULT_SIM_HZ as u64;
 
 pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
+    read(path, false)
+}
+
+fn read(path: &Path, ranked: bool) -> Result<Stage, BoxError> {
     let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let stored: Stored = serde_json::from_slice(&bytes)?;
     let public = stored.ai_game;
+    if ranked
+        && (!public
+            || stored.cut.is_none()
+            || !stored.place.starts_with("lend-")
+            || !matches!(stored.tick, 6000 | 18000 | 30000)
+            || stored.tick != stored.list.tick)
+    {
+        return Err("expected a public ranked arena".into());
+    }
     Ok(Stage {
         public,
-        name: if public {
+        cut: stored.cut,
+        name: if public && stored.cut.is_some() {
+            format!("ranked game {} at tick {}", stored.place, stored.tick)
+        } else if public {
             format!("nightly game on {}, {} stage", stored.place, stored.stage)
         } else {
             "private stage".to_owned()
@@ -66,6 +84,7 @@ pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
 /// Explicit tournament candidates still require an exact slot match.
 pub(super) async fn resume(
     start: &SavedStart,
+    cut: Option<aoe_core::TileRect>,
     packages: &Path,
     seed: u64,
 ) -> Result<HeadlessMatch, aoe_server::HeadlessError> {
@@ -78,7 +97,7 @@ pub(super) async fn resume(
         record_orders: false,
         human: false,
     };
-    let (game, placed) = HeadlessMatch::from_stage(&plan, &start.list).await?;
+    let (game, placed) = HeadlessMatch::from_stage_region(&plan, &start.list, cut, None).await?;
     if placed.units_skipped > 0 {
         let (_, seats) = game.seats_now().await;
         println!(
@@ -105,27 +124,35 @@ pub(super) fn stage(
     minutes: u64,
     seed: u64,
 ) -> Result<Game, BoxError> {
-    let Stage {
-        public,
-        name,
-        minute,
-        start,
-    } = list(path)?;
+    play(list(path)?, packages, minutes, seed)
+}
+
+pub(super) fn ranked(
+    path: &Path,
+    packages: &Path,
+    minutes: u64,
+    seed: u64,
+) -> Result<Game, BoxError> {
+    play(read(path, true)?, packages, minutes, seed)
+}
+
+fn play(stage: Stage, packages: &Path, minutes: u64, seed: u64) -> Result<Game, BoxError> {
     let world = runtime()?.block_on(async {
-        let game = resume(&start, packages, seed).await?;
+        let game = resume(&stage.start, stage.cut, packages, seed).await?;
         for _ in 0..minutes * MINUTE {
             game.tick().await?;
         }
         game.snapshot().await
     })?;
     Ok(Game {
-        name,
+        name: stage.name,
         // The clock starts again with a laid match.
-        minute: minute + minutes,
-        map: start.map_hash,
+        minute: stage.minute + minutes,
+        map: stage.start.map_hash,
+        cut: stage.cut,
         people: Vec::new(),
         world,
-        late: start.name == "late",
-        public,
+        late: stage.start.name == "late",
+        public: stage.public,
     })
 }

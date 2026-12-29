@@ -4,11 +4,13 @@ import io
 import json
 import re
 import subprocess
+import sys
 import time
 import zipfile
+import zlib
 
 from ... import finals, store
-from . import capacity, plan, ranked, worker
+from . import capacity, observations, plan, ranked, worker
 
 API = f"repos/{worker.REPO}/actions"
 WORKFLOW = API + "/workflows/ranked.yml"
@@ -87,8 +89,13 @@ def digest(result):
     return hashlib.sha256(json.dumps(result, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def read_group(data, issued, lane, played, unpack):
+def read_group(data, issued, lane, played, unpack, observed=None):
     names = ranked.assigned(issued, issued["engine"], issued["batch"], issued["pilot"], lane)
+    try:
+        measured = observations.samples(observed, names)
+    except (ValueError, KeyError, TypeError, EOFError, OSError, RuntimeError, RecursionError, zlib.error, zipfile.BadZipFile):
+        print(f"Invalid observation archive for lane {lane}", file=sys.stderr)
+        measured = {}
     returned = {}
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         if len(archive.infolist()) > len(names):
@@ -101,7 +108,13 @@ def read_group(data, issued, lane, played, unpack):
                 continue
             spec = issued["games"][name]
             report = archive.read(item)
-            _, row, _, _ = unpack(report, spec)
+            line, row, _, _ = unpack(report, spec)
+            row = dict(row, engine=issued["revision"])
+            if name in measured:
+                try:
+                    observations.attach(row, measured[name], spec, issued["revision"], line["result"], digest(line["result"]))
+                except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
+                    print(f"Invalid observation for {name}", file=sys.stderr)
             returned[name] = (spec, report, row)
     if issued["pilot"] and len(returned) + len(set(names) & played) != 2:
         raise ValueError("Pilot needs two complete games")
@@ -147,9 +160,17 @@ def fetch(played, unpack):
                 names = ranked.assigned(issued, issued["engine"], issued["batch"], issued["pilot"], lane)
                 if not set(names) - played or path.with_suffix(f".lane{lane}").exists():
                     continue
+                extra = next((a for a in artifacts if a["name"] == f"observations-{lane}" and not a["expired"]), None)
+                if running and not extra:
+                    continue  # the workflow uploads the recordings first
                 data = download(artifact)
                 try:
-                    group = read_group(data, issued, lane, played, unpack)
+                    observed = download(extra) if extra else None
+                except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                    print(f"Observation unavailable for lane {lane}", file=sys.stderr)
+                    observed = None
+                try:
+                    group = read_group(data, issued, lane, played, unpack, observed)
                 except (ValueError, KeyError, TypeError, IndexError, EOFError, zipfile.BadZipFile) as error:
                     path.with_suffix(f".lane{lane}").write_text(str(error))
                     raise

@@ -183,13 +183,21 @@ make ai-dashboard AI_RESULTS=<dir> AI_DASHBOARD_EVERY=300   # keep publishing
 ```
 
 It runs on the machine that plays the games and reads the tournament's `results` directory:
-`candidates/<id>/candidate.json`, `games.jsonl`, `ratings.json`, `history.jsonl`, `status.json`,
+`candidates/<id>/candidate.json`, `games.jsonl`, `observations.jsonl`, `ratings.json`, `history.jsonl`, `status.json`,
 `videos.jsonl` and `final-round-<n>.json` (the fields are those of `tournament/read.rs`; a missing one shows as a dash). The
 branch holds one commit without a parent, replaced each time through the GitHub API with the user's
 `gh` login, so no history piles up. With nothing new it is still replaced every 20 minutes: after 45
 minutes of silence the page says that results stopped coming. GitHub may serve a file up to five
 minutes old.
 
+- [Game trends](https://anko59.github.io/AoeWorld/ai.html#/trends) groups completed, measured
+  league games by engine commit and starting realm count. Each game counts once, including
+  games older than the Games tab. The line spans the range, the band covers the middle half
+  and the mark shows the median. Quartiles interpolate between games in sorted order.
+  Missing rows stay out of that row's count. The Reference view follows the first seat of
+  the same old AI in every draw. It has no share of machine timings or global route work.
+  Phase clocks can overlap. A changed field of AIs, map mix or runner changes these trends.
+  Use [one saved start on both versions](scale/game-score.md#ranked-starts) to compare cost.
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
 - A family's coat of arms follows from its place in the list, oldest first (`page/shields.js`): one of 8 colours, a light or dark
