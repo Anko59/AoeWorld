@@ -85,6 +85,7 @@ export function gameTable(games, data, focus) {
       cell: (game) => [
         h('b', {}, game.map || 'Unnamed map'),
         h('small', {}, [stageName(game.stage), ...special(game), !game.ranked && 'a test, not ranked', ago(game.finished)].filter(Boolean).join(' · ')),
+        game.engine && h('small', {}, `Engine ${game.engine.slice(0, 12)}`),
         game.notable && h('p', { class: 'why' }, game.notable),
         game.broke.length > 0 &&
           h('small', {}, h('em', {}, `Stopped working: ${game.broke.map((id) => data.byId.get(id)?.name ?? id).join(', ')}`)),

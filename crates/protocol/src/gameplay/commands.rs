@@ -415,8 +415,8 @@ pub enum ClientMessage {
         vertical: bool,
         queued: bool,
     },
-    /// Raises an army at `place`: the men are trained at the producers nearest
-    /// to it and gather there, until all are trained or the order is cancelled.
+    /// Raises an army at `place`. Producers compete on estimated arrival time
+    /// until all are trained or the order is cancelled.
     RaiseArmyOrder {
         sequence: u64,
         place: WorldPosition,

@@ -56,7 +56,7 @@ impl Regions {
         }
     }
 
-    fn current_lazy_node(&self, tile: TileCoord) -> Option<Node> {
+    pub(super) fn current_lazy_node(&self, tile: TileCoord) -> Option<Node> {
         let chunk = self.chunk_of(tile)?;
         if self.pending_dirty.contains(&chunk) {
             return None;

@@ -76,6 +76,7 @@ pub(crate) struct Failed {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Game {
+    pub(crate) engine: Option<String>,
     pub(crate) id: String,
     pub(crate) round: Option<u64>,
     pub(crate) finished: String,

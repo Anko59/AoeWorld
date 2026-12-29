@@ -116,11 +116,22 @@ impl GameWorld {
     }
     /// Restrict autonomous replacement resources and drop-offs to the domain.
     pub(crate) fn managed_target_allowed(&self, worker: EntityId, at: WorldPosition) -> bool {
-        self.steward_controller(worker)
+        self.managed_targets(worker)(at)
+    }
+
+    /// The controller and worker are fixed while ranking nearby resources.
+    pub(in crate::game_world::economy) fn managed_targets(
+        &self,
+        worker: EntityId,
+    ) -> impl Fn(WorldPosition) -> bool + '_ {
+        let home = self
+            .steward_controller(worker)
             .or(self.economy.stewards.ordering)
-            .and_then(|v| self.economy.steward_homes.get(&v))
-            .is_none_or(|h| {
-                self.unit(worker).is_some_and(|u| {
+            .and_then(|v| self.economy.steward_homes.get(&v));
+        let unit = home.and_then(|_| self.unit(worker));
+        move |at| {
+            home.is_none_or(|h| {
+                unit.is_some_and(|u| {
                     u.player == h.player
                         && match u.kind {
                             UnitKind::FishingShip => h.owns_water(at),
@@ -132,7 +143,9 @@ impl GameWorld {
                         }
                 })
             })
+        }
     }
+
     /// Latest explanation of what this Steward's domain is doing.
     pub fn steward_status(&self, id: EntityId) -> Option<StewardStatus> {
         self.economy

@@ -205,7 +205,8 @@ impl GameWorld {
     }
 
     /// Ground in `area` may have changed passability.
-    pub(crate) fn regions_changed(&self, area: TileRect) {
+    pub(crate) fn regions_changed(&mut self, area: TileRect) {
+        self.economy.army_ground_version += 1;
         let mut regions = self
             .regions
             .lock()
@@ -217,7 +218,8 @@ impl GameWorld {
 
     /// A gate's owner, opening or lock changed: every region layer takes
     /// its new access now (#1313). Gate access reads only the economy.
-    pub(crate) fn regions_gate_changed(&self, gate: aoe_core::EntityId) {
+    pub(crate) fn regions_gate_changed(&mut self, gate: aoe_core::EntityId) {
+        self.economy.army_ground_version += 1;
         let ground = Ground {
             world: self,
             terrain: None,
@@ -231,7 +233,8 @@ impl GameWorld {
         }
     }
 
-    pub(crate) fn regions_changed_everywhere(&self) {
+    pub(crate) fn regions_changed_everywhere(&mut self) {
+        self.economy.army_ground_version += 1;
         let mut regions = self
             .regions
             .lock()

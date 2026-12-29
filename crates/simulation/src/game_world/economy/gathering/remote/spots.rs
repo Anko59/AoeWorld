@@ -71,26 +71,42 @@ impl GameWorld {
     /// stands on and whose parked share leaves room for this gatherer's:
     /// its work over its whole trip, at its drop-off. With the share held.
     pub(super) fn office_work_spot(
-        &self,
+        &mut self,
         index: usize,
         task: &GatherTask,
         work: u64,
-        dropoff: aoe_core::TileRect,
     ) -> Option<(WorldPosition, u16)> {
         let unit = self.units[index].state;
-        let walk = self.trip_walk(&unit, dropoff);
-        let parked = &self.economy.gatherers.parked;
-        self.static_work_positions(unit.kind, task.tile)
-            .inner
-            .iter()
-            .copied()
-            .find_map(|at| {
-                let share = duty(work, walk(at.tile_floor()));
-                (parked.load(at) + u32::from(share) <= WHOLE
-                    && !self.destination_point_reserved(at, unit.id)
-                    && !self.position_occupied(index, at, true))
-                .then_some((at, share))
-            })
+        let points = self.static_work_positions(unit.kind, task.tile);
+        let from = self.route_origin(unit.kind, unit.position).tile_floor();
+        let site = (task.tile, task.kind, task.fish.is_some());
+        for &at in &points.inner {
+            let held = self.economy.gatherers.parked.load(at);
+            if held >= WHOLE
+                || self.destination_point_reserved(at, unit.id)
+                || self.position_occupied(index, at, true)
+            {
+                continue;
+            }
+            // An open side of a tree need not lead around it. The approach
+            // must end where the first delivery will actually begin.
+            let tile = at.tile_floor();
+            if !unit.kind.is_naval() {
+                let bucket = aoe_map::LandBucket::for_radius(unit.kind.collision_radius())?;
+                if !self
+                    .land_contact_way(unit.player, bucket, from, std::iter::once(tile))
+                    .is_ok_and(|way| way.is_reachable())
+                {
+                    continue;
+                }
+            }
+            let (_, dropoff) = self.trip_dropoff_at(&unit, site, at)?;
+            let share = duty(work, self.trip_walk(&unit, dropoff)(tile));
+            if held + u32::from(share) <= WHOLE {
+                return Some((at, share));
+            }
+        }
+        None
     }
 }
 
