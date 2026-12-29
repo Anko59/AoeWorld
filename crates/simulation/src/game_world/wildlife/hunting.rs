@@ -124,9 +124,13 @@ impl GameWorld {
         {
             return;
         }
+        let Some(&index) = self.lookup.get(&victim) else {
+            return;
+        };
         let Some(target) = self.wildlife.animals.get_mut(&animal) else {
             return;
         };
+        self.units[index].state.face_towards(target.state.position);
         target.state.hp = target.state.hp.saturating_sub(unit_combat(u.kind).attack);
         if target.state.hp == 0 {
             self.kill_animal(animal);

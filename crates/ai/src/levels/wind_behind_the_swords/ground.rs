@@ -43,8 +43,7 @@ impl Ai {
 /// An enemy to reckon with. `can_auto_scout` is true for every rider, Knights too: only in the
 /// first quarter hour, before anybody has a Knight, does a lone rider mean a scout.
 pub fn dangerous(world: &World, e: &aoe_sdk::Unit) -> bool {
-    // Eagles scout on foot (class 6) and are an army like any other.
-    let rider = e.state.can_auto_scout && e.state.kind.default_class() != Some(6);
+    let rider = crate::view::early_rider(e.state.kind, e.state.can_auto_scout);
     e.is_military() && !(rider && world.seconds() < 900)
 }
 

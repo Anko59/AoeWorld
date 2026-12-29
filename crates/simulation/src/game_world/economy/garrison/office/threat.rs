@@ -76,7 +76,12 @@ impl GameWorld {
                 && self.unit_visible_to(player, *id)
             {
                 if self.rides_idly(player, u.player, u.kind, *id) {
-                    *seen.idle_scouts.entry(here).or_default() += 1;
+                    let scouts = seen.idle_scouts.entry(here).or_default();
+                    *scouts += 1;
+                    // Two are company already: the cell needs no more reading.
+                    if *scouts > 1 {
+                        seen.armed.insert(here);
+                    }
                 } else {
                     seen.armed.insert(here);
                 }
