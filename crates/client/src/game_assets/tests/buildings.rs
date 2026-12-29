@@ -403,3 +403,35 @@ mod current;
 
 #[path = "buildings/categories.rs"]
 mod categories;
+
+#[wasm_bindgen_test]
+async fn wooden_bridge_segments_cover_a_full_tile_and_stone_keeps_its_scale() {
+    let source = "de/s_bridge_a_middle_x1.sld";
+    let wooden = "de/s_bridge_wood_a_middle_x1.sld";
+    let mut value = pack_fixture(
+        REQUIRED_RENDER_SOURCES
+            .iter()
+            .map(|s| (s.manifest_source(), s.frames, s.terrain_topology.is_some()))
+            .chain([(source.into(), 1, false), (wooden.into(), 1, false)]),
+    );
+    let part = |file: &str| {
+        serde_json::json!({
+            "graphic_id":1,"slp_id":1,"source":file,"available":true,
+            "frames":1,"angles":1,"primary":false,"replay_delay":0.0,"frame_rate":0.0,
+            "offset":[0,0],"misplacement":[0.0,0.0],"layer":20
+        })
+    };
+    value["buildings"] = serde_json::json!([{
+        "unit_id":606,"footprint":[2.0,3.0],"foundation_terrain":-1,
+        "foundation_slp":null,"foundation_size":[0,0],"parts":[part(source)],
+        "states":[{"role":5,"parts":[part(wooden)]}],"construction":[],"damage":[]
+    }]);
+    compile(&mut value);
+    let fetch = FetchFixture::install(&value);
+    let (art, _, _) = load_collected().await.unwrap();
+    drop(fetch);
+    let deck = art.compositions.iter().find(|b| b.unit_id == 606).unwrap();
+    // Both synthetic frames are 1px square. Only the large stone art is halved.
+    assert_eq!(deck.parts[0].frame.size, [0.5; 2]);
+    assert_eq!(deck.states[0].1[0].frame.size, [1.5; 2]);
+}

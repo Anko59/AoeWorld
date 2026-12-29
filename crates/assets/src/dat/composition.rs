@@ -31,7 +31,7 @@ pub struct BuildingDamage {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BuildingState {
-    /// 0 death, 1 corpse, 2 snow, 3 research, 4 research complete, 5 open,
+    /// 0 death, 1 corpse, 2 snow, 3 research, 4 research complete, 5 alternate (open gate or wooden bridge),
     /// 6 generic destruction, 7 generic rubble.
     pub role: u8,
     pub parts: Vec<BuildingPart>,

@@ -21,11 +21,16 @@ Prepaid queues continue. Restore deliveries before ordering reinforcements.
 Budget wood for buildings over an hour old. Keep extra wood for repairs,
 farms and replacement drop-off sites.
 
-## Roads
+## Roads and bridges
 
 Drag a line of up to 64 explored, clear tiles. Shift appends construction.
 A finished road speeds up land units on it, including enemy troops.
-Use the F6 Roads & bridges layer to inspect crossings.
+
+Drag between two explored banks to build a bridge. With an Engineer in
+the founding crew, the bridge is wooden. Villagers alone and orders placed
+without builders start stone bridges. Changing builders and repairing a
+bridge preserve the material. Both cost 25 wood and 5 stone per water tile
+and have 1,200 HP. Use the F6 Roads & bridges layer to inspect crossings.
 
 ## Production queue
 
