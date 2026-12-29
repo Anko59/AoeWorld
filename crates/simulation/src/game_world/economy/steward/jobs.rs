@@ -9,7 +9,7 @@ use aoe_map::ResourceKind;
 // Reserve large startup teams for simultaneous housing and farming shortages.
 // An established village keeps the small teams that leave idle workers free
 // for other jobs.
-fn builder_limit(building: &crate::GameBuilding, starting_village: bool) -> usize {
+fn builder_limit(building: &super::snapshot::Site, starting_village: bool) -> usize {
     match building.kind {
         BuildingKind::Farm => 1,
         BuildingKind::House | BuildingKind::Mill if starting_village => {

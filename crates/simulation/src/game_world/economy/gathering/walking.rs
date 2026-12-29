@@ -83,8 +83,14 @@ impl Gatherers {
         }
     }
 
-    fn retime_walk(&mut self, id: EntityId, walk: Walk) {
-        if let Some(old) = self.dozes.walking.update(id, walk) {
+    fn apply_walk_event(&mut self, id: EntityId, plan: Option<Walk>) {
+        let Some(walk) = plan else {
+            self.wake(id);
+            return;
+        };
+        if self.dozes.walking.jobs.get(&id) != Some(&walk)
+            && let Some(old) = self.dozes.walking.update(id, walk)
+        {
             self.retime_doze(id, old, walk.until);
         }
     }
@@ -160,36 +166,79 @@ impl GameWorld {
         }
     }
 
-    /// A movement event wakes a walking job only on contact, termination,
-    /// failure, or its existing near-site refinement deadline. Intermediate
-    /// positions only update the derived contact subscription.
-    pub(super) fn wake_gatherer_event(&mut self, id: EntityId) {
-        if !self.economy.gatherers.contains_key(&id) {
-            return;
-        }
-        if !self.economy.gatherers.walking(id) {
-            self.economy.gatherers.wake(id);
-            return;
-        }
-        let plan = self.lookup.get(&id).and_then(|&index| {
-            let task = self.economy.gatherers.get(&id)?;
-            let refine = self.walker_refines_nearby(index, task)
-                && (self.tick.0 + u64::from(id.0))
-                    .is_multiple_of(u64::from(self.config.tick_hz).max(1));
-            (self.gatherer_walks(index, task) && !refine)
-                .then(|| self.walk_schedule(id, index, task))
+    /// Until the first job runs, every event sees the same positions, tasks
+    /// and traffic. Read both lists together and check each affected job once.
+    /// A walker subscribing to a new tile here is itself in the changed set.
+    pub(super) fn wake_changed_gatherers(&mut self, changed: &[EntityId]) {
+        use crate::game_world::parallel;
+        let late = &self.economy.late_changed;
+        let gatherers = &self.economy.gatherers;
+        let walks = &gatherers.dozes.walking;
+        let parts: Vec<_> = changed.chunks(512).chain(late.chunks(512)).collect();
+        let hits = parallel::map_with_grain(&parts, 1, |part| {
+            let mut ids = Vec::new();
+            let mut tiles = Vec::new();
+            for &id in *part {
+                if gatherers.contains_key(&id) {
+                    ids.push(id);
+                }
+                if !walks.tiles.is_empty()
+                    && let Some(&index) = self.lookup.get(&id)
+                {
+                    let unit = &self.units[index].state;
+                    let at = unit.position.tile_floor();
+                    let before = unit.previous_position.tile_floor();
+                    if walks.tiles.contains_key(&at) {
+                        tiles.push(at);
+                    }
+                    if before != at && walks.tiles.contains_key(&before) {
+                        tiles.push(before);
+                    }
+                }
+            }
+            (ids, tiles)
         });
-        if let Some(walk) = plan {
-            self.economy.gatherers.retime_walk(id, walk);
-        } else {
-            self.economy.gatherers.wake(id);
+        let mut ids = std::mem::take(&mut self.economy.late_changed);
+        ids.clear();
+        for (workers, tiles) in hits {
+            ids.extend(workers);
+            for tile in tiles {
+                self.economy.gatherers.notify_walkers_at(tile);
+            }
         }
+        let walks = &mut self.economy.gatherers.dozes.walking;
+        ids.extend(&walks.notified);
+        walks.notified.clear();
+        walks.notified_tiles.clear();
+        ids.sort_unstable();
+        ids.dedup();
+        let plans = parallel::map_with_grain(&ids, 128, |&id| self.walk_after_event(id));
+        for (id, plan) in ids.into_iter().zip(plans) {
+            self.economy.gatherers.apply_walk_event(id, plan);
+        }
+    }
+
+    /// Keep a walking job asleep until contact, failure, termination or
+    /// its existing refinement deadline. Never change that deadline for
+    /// the sake of batching.
+    fn walk_after_event(&self, id: EntityId) -> Option<Walk> {
+        let gatherers = &self.economy.gatherers;
+        if !gatherers.walking(id) {
+            return None;
+        }
+        let index = *self.lookup.get(&id)?;
+        let task = gatherers.get(&id)?;
+        let refine = self.walker_refines_nearby(index, task)
+            && (self.tick.0 + u64::from(id.0))
+                .is_multiple_of(u64::from(self.config.tick_hz).max(1));
+        (self.gatherer_walks(index, task) && !refine).then(|| self.walk_schedule(id, index, task))
     }
 
     pub(super) fn wake_walker_contacts(&mut self) {
         self.economy.gatherers.dozes.walking.notified_tiles.clear();
         for id in std::mem::take(&mut self.economy.gatherers.dozes.walking.notified) {
-            self.wake_gatherer_event(id);
+            let plan = self.walk_after_event(id);
+            self.economy.gatherers.apply_walk_event(id, plan);
         }
     }
 

@@ -117,8 +117,7 @@ impl GameWorld {
                 _ => gone.push(member),
             }
         }
-        units.sort_unstable_by_key(|u| u.id);
-        boats.sort_unstable_by_key(|u| u.id);
+        // The two subsequences of the sorted member list stay in id order.
         let covers = |kind: BuildingKind, footprint: aoe_core::TileRect| {
             if coastal(kind) {
                 home.covers_shore(footprint, 0)
@@ -170,8 +169,6 @@ impl GameWorld {
         }
         tested.sort_unstable_by_key(|&(id, _)| id);
         // Read current state, not stale queue/garrison copies from prior slices.
-        // Ownership, place, garrison and queue lengths are read from the
-        // stored building, which is brought up to the phase clock and copied.
         // Only the kinds a pass reads are known: villagers garrisoned in a
         // tower or castle do not count towards the domain's villagers.
         drop(span);
@@ -184,9 +181,8 @@ impl GameWorld {
             .as_ref()
             .zip(home.regions.as_ref())
             .is_some_and(|(seen, now)| std::sync::Arc::ptr_eq(seen, now));
-        // One lookup per known building: keep or drop it, count its
-        // garrisoned villagers and copy it brought up to the phase clock.
-        let economy = &self.economy;
+        // The retained site ids are sorted too. Count and copy in one pass.
+        let mut queued = 0;
         let mut buildings = Vec::with_capacity(scan.known.len());
         let mut garrisoned = 0;
         scan.known.retain(|id| {
@@ -206,21 +202,18 @@ impl GameWorld {
                 .filter(|g| g.unit.kind == UnitKind::Villager && g.unit.hp > 0)
                 .count();
             if steward_reads(b.kind) {
-                let projected = economy.construction.project(b);
-                buildings.push(economy.queues.project(projected).into_owned());
+                queued += b
+                    .queued_units()
+                    .filter(|&kind| kind == UnitKind::Villager)
+                    .count();
+                buildings.push(Site::from(b));
             }
             true
         });
         scan.zone = home.regions.clone();
         drop(span);
         let complete_buildings = scan.swept;
-        let queued = buildings
-            .iter()
-            .flat_map(|b| b.queued_units())
-            .filter(|&kind| kind == UnitKind::Villager)
-            .count();
         let villagers = units.len() + garrisoned;
-        buildings.sort_unstable_by_key(|b| b.id);
         let snapshot = Snapshot {
             steward: id,
             home,
