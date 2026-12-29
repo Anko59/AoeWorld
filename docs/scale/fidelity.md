@@ -44,6 +44,14 @@ The summary checks that every stage came from AI play and records the UTC date
 from the first leg, the run number, ticks and save digests. The only human slot
 in this game belongs to the scripted player. The nightly job restores the latest
 complete cache. It never uses a fixed reference or an owner save.
+
+If GitHub evicts the draw, the job rebuilds the same manifest from the completed
+league leg and the matching map in the stage or film cache. Checkpoints, short
+trials and stage lists alone cannot supply a draw. A pinned comparison only
+accepts its requested run and attempt. Only an unpinned rebuild on dev writes
+the cache back. When no complete source survives, the job warns in the run
+summary and publishes no measurement. A broken manifest still fails validation.
+
 After verifying each digest, the offline converter puts any supported older
 snapshot in a temporary directory for the comparison. The cache stays unchanged.
 For a specific league game, dispatch nightly validation with `scene_chain` set
