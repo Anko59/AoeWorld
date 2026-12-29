@@ -234,6 +234,8 @@ pub(in super::super) fn refresh_ground(client: &mut Client) {
 
 pub(in super::super) fn update(client: &Client) {
     let owner = village::mine(client);
+    // Whose sight a watcher borrows: those units are never lost from view.
+    let sight = client.watching.spectator.then(|| village::owner(client));
     let mut generals = Vec::new();
     let mut membership = BTreeMap::<EntityId, ArmyKinds>::new();
     let mut contacts = Vec::new();
@@ -265,7 +267,7 @@ pub(in super::super) fn update(client: &Client) {
         if !own && client.fog.state(p.map(|n| n.floor() as i32)) != 2 {
             continue;
         }
-        if !own {
+        if !own && Some(u.player) != sight {
             let sighting = if u.hp > 0 { p } else { [f64::NAN; 2] };
             // Bit 16 of the kind marks a fighting unit of a player at war with
             // the viewer: the only contacts that are reported as sighted.
