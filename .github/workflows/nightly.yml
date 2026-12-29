@@ -9,8 +9,12 @@ on:
         description: Compare scenes from this completed AI game (run-attempt)
         type: string
         default: ''
+      compare_revision:
+        description: Optional full dev commit for a pinned whole-game comparison
+        type: string
+        default: ''
       compare_whole:
-        description: Compare twenty-minute continuations alone at this revision and its first parent
+        description: Compare twenty-minute continuations alone at the selected revision and its first parent
         type: boolean
         default: false
 
@@ -18,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nightly-${{ github.workflow }}-${{ github.ref }}-${{ inputs.scene_chain }}
+  group: nightly-${{ github.workflow }}-${{ github.ref }}-${{ inputs.scene_chain }}-${{ inputs.compare_revision }}
   cancel-in-progress: true
 
 jobs:
@@ -100,30 +104,32 @@ jobs:
   # What the simpler rules of unwatched play cost in truth (docs/scale/fidelity.md): it reports, no gap fails it.
   # Keep three independent starts and two nudges. Only a pinned comparison runs long.
   fidelity:
-    name: ${{ matrix.version == 'parent' && 'fidelity-parent' || 'fidelity' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ${{ fromJSON(inputs.scene_chain && inputs.compare_whole && '["current","parent"]' || '["current"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 355 || 60 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ (inputs.scene_chain || github.event_name == 'schedule') && github.sha || 'dev' }}
-          fetch-depth: ${{ matrix.version == 'parent' && 2 || 1 }}
+          fetch-depth: ${{ inputs.compare_revision && '0' || inputs.scene_chain && inputs.compare_whole && 2 || 1 }}
           persist-credentials: false
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
       - id: scenes
         uses: ./.github/actions/night-scenes
         with: { chain: "${{ inputs.scene_chain }}" }
-      - if: steps.scenes.outputs.ready == 'true' && matrix.version == 'parent'
-        run: git checkout --detach HEAD^1
       - if: steps.scenes.outputs.ready == 'true'
         uses: ./.github/actions/place-names
         with: { save: 'true' }
+      - if: inputs.compare_revision != ''
+        env:
+          SHA: ${{ inputs.compare_revision }}
+          WHOLE: ${{ inputs.scene_chain != '' && inputs.compare_whole }}
+        run: |
+          [[ "$WHOLE" == true && "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$SHA" origin/dev
+          git checkout --detach "$SHA"
       - if: steps.scenes.outputs.ready == 'true'
+        id: candidate
         timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 330 || 55 }}
         env:
           SAMPLE: >-
@@ -133,10 +139,23 @@ jobs:
         run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 $SAMPLE"
       # Also when the time ran out: every finished moment is in the file.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() && steps.scenes.outputs.ready == 'true' }}
+        if: ${{ !cancelled() && steps.candidate.outcome != 'skipped' && steps.scenes.outputs.ready == 'true' }}
         with:
-          name: ${{ matrix.version == 'parent' && 'fidelity-parent' || 'fidelity' }}
+          name: ${{ inputs.compare_revision && 'fidelity-candidate' || 'fidelity' }}
           path: .cache/fidelity/fidelity.json
+          retention-days: 30
+
+      # Reuse the same private inputs and runner. Keep completed pairs separate.
+      - if: steps.candidate.outcome == 'success' && inputs.scene_chain && inputs.compare_whole
+        run: |
+          git checkout --detach HEAD^1
+          make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 --scenario w1 --moments 3 --whole-minutes 20 --out .cache/parent"
+          jq -es 'length == 2 and (.[0].draw | length > 0) and .[0].draw == .[1].draw' .cache/fidelity/fidelity.json .cache/parent/fidelity.json
+      - if: ${{ !cancelled() && inputs.scene_chain && inputs.compare_whole && steps.candidate.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fidelity-parent
+          path: .cache/parent/fidelity.json
           retention-days: 30
 
   # Pushes to dev and the daily full run (04:13 UTC) of ci.yml already run the functional tiers
