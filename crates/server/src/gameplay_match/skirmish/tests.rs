@@ -120,3 +120,20 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
     let current = controller(&state).await;
     assert!(authorize(&state, &current).await.is_ok());
 }
+
+#[tokio::test]
+async fn replacement_while_seating_opponents_stops_the_old_skirmish() {
+    let state = state();
+    let original = state.gameplay.read().await.world_id();
+    {
+        let mut inner = state.skirmish.lock();
+        inner.status.id = 1;
+        inner.status.phase = Phase::ConnectingAi;
+        inner.starter_world = Some(original);
+    }
+    let replacement = self::state().gameplay.read().await.clone();
+    assert_ne!(replacement.world_id(), original);
+    *state.gameplay.write().await = replacement;
+    watch(&state, 1).await;
+    assert_eq!(state.skirmish.lock().status.phase, Phase::Stopped);
+}
