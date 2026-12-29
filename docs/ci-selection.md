@@ -14,15 +14,14 @@ workflow changes and an empty diff run all ordinary checks.
 | Server, SDK or AI | Checks, unit tests and e2e |
 | Engine, client, rendering, browser configuration, test runners, shared or unknown | Checks, unit tests, browser tooling, WASM and e2e |
 
-Browser tooling starts after selection. WASM tests use the shared harness
-and run independently of browser tooling. A mixed change takes the union.
-Server, engine, SDK, AI and shared changes run Python bindings against the
-local server. For engine, client and shared changes the optimized WASM
-build and lint run in parallel. Unit tests use the same affected crates as
-local tests against the base SHA, falling back to the full workspace.
-For broad changes and dev pushes, separate runners take the harness, simulation,
-SDK with server and AI, and remaining crates. Each runs its own doctests.
-The last group also runs smoke. The daily run tests the workspace together.
+Browser tooling starts after selection. WASM, lint, native and e2e jobs
+share the harness build. PRs run both client suites and the rendering
+suite in two jobs. Each uploads a package report. Other runs produce
+the combined browser report. Mixed changes take the union of checks.
+Server, engine, SDK, AI and shared changes exercise Python bindings.
+Native tests select affected crates from the base SHA. Broad changes
+and dev pushes split them into harness, simulation, SDK with server and AI,
+and remaining crates. Each runs doctests. The last also runs smoke.
 See [testing](testing.md) and [cache costs](ci-cache.md).
 
 ## Safety net

@@ -1,5 +1,5 @@
 //! Fail closed unless the completed runner accounts for every failed test.
-use super::{CARGO_DEADLINE, Result, SUITES};
+use super::{CARGO_DEADLINE, Result, suites::Suite};
 use crate::process::{self, Cancellation, CaptureExit};
 use std::{collections::BTreeMap, fs, path::Path, process::Command};
 
@@ -25,12 +25,13 @@ impl From<Box<dyn std::error::Error>> for Failure {
 
 /// Only named quarantined failures get individual retries; unrelated tests stay failed.
 pub(super) fn run_suites(
+    suites: &[Suite],
     environment: &[(&str, &str)],
     policy: &crate::gates::flaky::Policy,
     journal: &mut crate::gates::flaky::Journal,
     retries: &mut BTreeMap<String, u8>,
 ) -> std::result::Result<(), Failure> {
-    for suite in SUITES {
+    for suite in suites {
         let arguments = suite.cargo_arguments();
         let outcome = run_suite(&arguments, environment, None)?;
         if let Err(error) = outcome.result {

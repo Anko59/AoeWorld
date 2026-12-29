@@ -1,8 +1,9 @@
 //! The wasm-bindgen-test suites: one table for `make test-wasm` and `make test-wasm-focused`.
-use super::{CARGO_DEADLINE, Result, browser_addresses, runner_environment, start_driver};
+use super::{CARGO_DEADLINE, Result, with_driver};
 use crate::process::{Cancellation, capture_in};
 
 /// One `cargo test` invocation under the wasm runner.
+#[derive(PartialEq, Eq, Debug)]
 pub(crate) struct Suite {
     pub(crate) package: &'static str,
     /// `--lib` or `--test <name>`.
@@ -23,6 +24,17 @@ pub(crate) const SUITES: [Suite; 3] = [
         target: &["--lib"],
     },
 ];
+
+pub(super) fn group(package: &str) -> Result<Vec<Suite>> {
+    let selected: Vec<_> = SUITES
+        .into_iter()
+        .filter(|s| package == "all" || package == s.package)
+        .collect();
+    if selected.is_empty() {
+        return Err(format!("unknown WASM group {package}").into());
+    }
+    Ok(selected)
+}
 
 impl Suite {
     pub(crate) fn cargo_arguments(&self) -> Vec<String> {
@@ -62,36 +74,31 @@ pub(crate) fn run_selected() -> Result<()> {
     let filter = std::env::var("AOE_WASM_TEST_FILTER")?;
     let arguments = focused_arguments(&package, &filter)?;
     let root = std::env::current_dir()?.canonicalize()?;
-    let (port, address) = browser_addresses()?;
-    let _driver = start_driver(port)?;
-    let remote = format!("http://127.0.0.1:{port}/");
-    let capabilities = root.join("browser/webdriver.json");
-    let capabilities = capabilities
-        .to_str()
-        .ok_or("non-UTF-8 WebDriver configuration path")?;
     let arguments = arguments.iter().map(String::as_str).collect::<Vec<_>>();
-    let captured = capture_in(
-        &root,
-        "cargo",
-        &arguments,
-        &runner_environment(&remote, capabilities, &address),
-        CARGO_DEADLINE,
-        &Cancellation::default(),
-    );
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&captured.stdout),
-        String::from_utf8_lossy(&captured.stderr)
-    );
-    print!("{output}");
-    crate::process::report_captured("cargo", captured, CARGO_DEADLINE)?;
-    if selected_nothing(&output) {
-        return Err(format!(
+    with_driver(&root, |env| {
+        let captured = capture_in(
+            &root,
+            "cargo",
+            &arguments,
+            env,
+            CARGO_DEADLINE,
+            &Cancellation::default(),
+        );
+        let output = format!(
+            "{}{}",
+            String::from_utf8_lossy(&captured.stdout),
+            String::from_utf8_lossy(&captured.stderr)
+        );
+        print!("{output}");
+        crate::process::report_captured("cargo", captured, CARGO_DEADLINE)?;
+        if selected_nothing(&output) {
+            return Err(format!(
             "make test-wasm-focused: AOE_WASM_TEST_FILTER={filter} selected no test of {package}; name a test or module path (for example `playground::game::map`)"
         )
         .into());
-    }
-    Ok(())
+        }
+        Ok(())
+    })
 }
 
 /// Whether a wasm-bindgen-test run selected no test: it says `no tests to run!`, or every

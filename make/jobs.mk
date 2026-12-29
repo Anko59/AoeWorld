@@ -217,7 +217,7 @@ test-exhaustive-steps:
 	@$(DOCKER_RUN) $(JOB_PROGRAM) test-exhaustive
 
 test-wasm-steps:
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) $(JOB_PROGRAM) test-wasm
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(if $(filter true,$(GITHUB_ACTIONS)),-e AOE_WASM_GROUP) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) $(JOB_PROGRAM) test-wasm
 
 .PHONY: test-wasm-focused test-wasm-focused-steps
 test-wasm-focused: disk-precheck browser-tools orchestrator-tools job-bootstrap
