@@ -75,7 +75,7 @@ impl GameWorld {
                         }
                         let at = TileCoord::new(x + u, y + v);
                         // Trees and water refuse most tiles of a full town.
-                        if !self.tile_passable(at)
+                        if !self.cached_tile_passable(at)
                             || self.building_at_for(s.player, at).is_some()
                             || self.visibility(s.player, at) == crate::TileVisibility::Unexplored
                             || !self.field_clear(s.player, at)

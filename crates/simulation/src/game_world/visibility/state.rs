@@ -415,7 +415,12 @@ impl super::Vision {
                 + self.building_chunks.storage_bytes()
                 + self.dirty_buildings.storage_bytes()
                 + self.all_changed.as_ref().map_or(0, IdList::storage_bytes)
-                + tree(&self.private_foundations),
+                + hash(&self.private_foundations)
+                + self
+                    .private_foundations
+                    .values()
+                    .map(crate::game_world::changes::memory::vector)
+                    .sum::<usize>(),
         );
     }
 }

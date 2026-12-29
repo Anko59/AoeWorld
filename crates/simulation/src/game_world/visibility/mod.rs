@@ -27,8 +27,8 @@ impl std::hash::Hasher for TileHasher {
 }
 
 /// Point lookups and edits only; never iterated, so its order decides nothing.
-pub(super) type TileBuildings =
-    HashMap<TileCoord, EntityId, std::hash::BuildHasherDefault<TileHasher>>;
+pub(super) type TileBuildings<T = EntityId> =
+    HashMap<TileCoord, T, std::hash::BuildHasherDefault<TileHasher>>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TileVisibility {
@@ -62,7 +62,7 @@ pub(crate) struct Vision {
     /// part of a chunk outside its sight.
     pub(crate) building_cells: crate::game_world::unit_index::ChunkPresence,
     /// Planned sites reserve placement only for their own player.
-    private_foundations: BTreeMap<(TileCoord, PlayerId), EntityId>,
+    private_foundations: TileBuildings<Vec<(PlayerId, EntityId)>>,
     building_watchers: IdMap<Watched>,
     /// Buildings changed or newly watched since the last memory refresh
     /// (`memory.rs`). Derived, never hashed.

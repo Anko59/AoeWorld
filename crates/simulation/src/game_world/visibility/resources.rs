@@ -58,8 +58,13 @@ impl GameWorld {
 
     pub(crate) fn record_observed_resource(&mut self, id: u64, remaining: u16) {
         let tile = resource_tile(id);
-        for vision in self.vision.players.values_mut() {
-            if vision.state(tile) == TileVisibility::Visible {
+        // The sight index tracks exactly the players with a visible tile
+        // in this chunk. Each still needs the individual tile check.
+        let ((x, y), _) = state::counter_index(tile);
+        for player in self.vision.viewers.players(aoe_core::ChunkCoord { x, y }) {
+            if let Some(vision) = self.vision.players.get_mut(&player)
+                && vision.state(tile) == TileVisibility::Visible
+            {
                 vision.resources.insert(id, remaining);
             }
         }
