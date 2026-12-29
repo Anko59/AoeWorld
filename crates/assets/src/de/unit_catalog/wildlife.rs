@@ -65,7 +65,7 @@ pub(super) fn roster(bytes: &[u8], regenerate: bool) -> Result<(), Error> {
             return Err(invalid(
                 "DE animal",
                 id,
-                "DAT differs from roster, run make assets-unit-table-de",
+                "DAT differs from the rules in core economy_kinds/wildlife.rs",
             ));
         }
         rows.push((format!("{species:?}"), id, values));

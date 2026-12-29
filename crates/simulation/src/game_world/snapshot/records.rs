@@ -105,9 +105,13 @@ pub struct FormationRecord {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct HerdRecord {
     pub(crate) id: EntityId,
-    pub(crate) roster: Vec<AnimalKind>,
+    pub(crate) kind: AnimalKind,
+    pub(crate) capacity: u16,
     pub(crate) members: Vec<EntityId>,
     pub(crate) due: Option<u64>,
+    /// The species of a mixed patch other than `kind`, one for each animal.
+    #[serde(default)]
+    pub(crate) others: Vec<AnimalKind>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

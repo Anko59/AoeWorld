@@ -223,11 +223,16 @@ impl GameWorld {
             .recovery
             .herds
             .iter()
-            .map(|(&id, herd)| HerdRecord {
-                id,
-                roster: herd.roster.clone(),
-                members: herd.members.iter().copied().collect(),
-                due: herd.due,
+            .map(|(&id, herd)| {
+                let kind = herd.roster[0];
+                HerdRecord {
+                    id,
+                    kind,
+                    capacity: herd.roster.len() as u16,
+                    members: herd.members.iter().copied().collect(),
+                    due: herd.due,
+                    others: herd.roster.iter().copied().filter(|&k| k != kind).collect(),
+                }
             })
             .collect()
     }
@@ -236,16 +241,21 @@ impl GameWorld {
         self.wildlife.recovery = HerdRecovery::default();
         for record in records {
             // All species of one patch share a role, so one delay serves it.
-            let Some(seconds) = record.roster.first().copied().and_then(birth_seconds) else {
+            let Some(seconds) = birth_seconds(record.kind) else {
                 return false;
             };
             let recovery = &self.wildlife.recovery;
-            let capacity = record.roster.len();
-            let mut unclaimed = record.roster.clone();
+            let capacity = usize::from(record.capacity);
+            let Some(own @ 1..) = capacity.checked_sub(record.others.len()) else {
+                return false;
+            };
+            let mut roster = vec![record.kind; own];
+            roster.extend_from_slice(&record.others);
+            roster.sort_unstable();
+            let mut unclaimed = roster.clone();
             if capacity < 2
-                || record.roster.windows(2).any(|kinds| kinds[0] > kinds[1])
                 || record
-                    .roster
+                    .others
                     .iter()
                     .any(|&kind| birth_seconds(kind).is_none())
                 || record.members.is_empty()
@@ -285,7 +295,7 @@ impl GameWorld {
             self.wildlife.recovery.insert(
                 record.id,
                 Herd {
-                    roster: record.roster.clone(),
+                    roster,
                     members,
                     due,
                 },

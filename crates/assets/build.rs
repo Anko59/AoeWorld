@@ -23,6 +23,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut source = String::new();
     if rows.is_empty() {
+        if PathBuf::from("../../local-assets").is_dir() {
+            println!("cargo:warning=no local animal descriptors, regional animals use test sheets");
+        }
         source.push_str(include_str!("src/catalog/units/portable.rs"));
     } else {
         source.push_str("pub(super) const SOURCES:[ActorSource;Pose::NeutralCapybaraDecay as usize+1-NAMED_SLOTS]=[");
