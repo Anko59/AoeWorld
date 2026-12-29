@@ -32,6 +32,11 @@ impl<'a> Input<'a> {
         Some(std::str::from_utf8(self.take(n)?).ok()?.to_owned())
     }
 
+    fn effect(&mut self) -> Option<String> {
+        let n = usize::from(self.u16()?);
+        Some(std::str::from_utf8(self.take(n)?).ok()?.to_owned())
+    }
+
     fn age(&mut self) -> Option<Age> {
         [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial]
             .get(usize::from(self.u8()?))
@@ -222,6 +227,7 @@ impl<'a> Input<'a> {
             NativeBrowserResearch {
                 native_id: self.u16()?,
                 name: self.name()?,
+                effect: self.effect()?,
             },
         ))
     }

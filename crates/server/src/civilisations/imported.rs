@@ -253,7 +253,31 @@ impl Civilisation {
                 }
             }
         }
+        withhold_empty_research(rules);
         Ok(())
+    }
+}
+
+/// Nobody may pay for a technology that does nothing here: one whose effects
+/// the game does not apply is not offered. Withholding one can leave another
+/// with nothing to lead to, so look again until none is withheld.
+fn withhold_empty_research(rules: &mut CivilisationRules) {
+    loop {
+        let empty: Vec<_> = rules
+            .imported_technologies()
+            .filter(|&(tech, row)| {
+                rules.tech_available(tech)
+                    && !row.baseline.is_automatic()
+                    && rules.research_effect(tech).is_empty()
+            })
+            .map(|(tech, _)| tech)
+            .collect();
+        if empty.is_empty() {
+            break;
+        }
+        for tech in empty {
+            rules.set_tech_available(tech, false);
+        }
     }
 }
 

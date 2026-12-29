@@ -167,3 +167,39 @@ fn native_research_price_changes_apply_to_new_training_and_cancel_refunds_origin
         prices(300, 200, 275, 300)
     );
 }
+
+#[test]
+fn a_civilisations_own_technology_costs_by_its_age_and_says_what_it_does() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.objects.insert(4, row(45));
+    civ.tree.push(unit(4, "Archer", 2, None, None));
+    research(&mut civ, vec![(4, 4, -1, 0, 10.0)]);
+    civ.research.get_mut(&TECH).unwrap().cost = prices(50, 0, 0, 0);
+    let (mut world, config, tech) = world(civ, &[(BuildingKind::Castle, 10, 10, 4)]);
+    let rules = world.civilisation_rules(PLAYER).unwrap();
+    assert_eq!(rules.research_effect(tech), "Archer: +10 HP");
+    // A Castle Age technology costs four times the source's price.
+    finish(&mut world, config, tech);
+    assert_eq!(
+        world.player_economy(PLAYER).unwrap().stockpile,
+        prices(100, 300, 300, 300)
+    );
+}
+
+#[test]
+fn a_technology_that_would_do_nothing_is_not_offered() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.objects.insert(4, row(45));
+    civ.tree.push(unit(4, "Archer", 2, None, None));
+    // Its one change is to a unit this civilisation does not have.
+    research(&mut civ, vec![(4, 9000, -1, 0, 10.0)]);
+    let catalog = catalog_for(vec![civ]);
+    let rules = &catalog.civs[&1].1;
+    for (tech, row) in rules.imported_technologies() {
+        assert!(
+            !rules.tech_available(tech) || !rules.research_effect(tech).is_empty(),
+            "{}",
+            row.name
+        );
+    }
+}

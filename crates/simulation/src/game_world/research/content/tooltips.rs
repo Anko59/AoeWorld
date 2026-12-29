@@ -1,4 +1,5 @@
-//! Render the simulation's research effects into the browser's startup content.
+//! Render the built-in research effects into the browser's startup content.
+//! Price and time depend on the seat, so the page adds them.
 use super::super::{
     ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect, TechEffect, TechRules,
     TechTarget,
@@ -21,18 +22,6 @@ fn tooltip(rule: &TechRules) -> String {
     if !unlocks.is_empty() {
         parts.push(format!("Unlocks {}", unlocks.join(", ")));
     }
-    let cost = rule.cost;
-    for (amount, resource) in [
-        (cost.food, "food"),
-        (cost.wood, "wood"),
-        (cost.gold, "gold"),
-        (cost.stone, "stone"),
-    ] {
-        if amount != 0 {
-            parts.push(format!("{amount} {resource}"));
-        }
-    }
-    parts.push(format!("{} s", rule.seconds));
     parts.join(" · ")
 }
 

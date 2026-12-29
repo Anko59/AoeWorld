@@ -174,7 +174,8 @@ export function initBuildings() {
       rendered = '';
     },
     // Research tooltips arrive with the game content, before or after the catalog.
-    setResearchTooltips(list) { tooltips = list; this.techs.forEach(tech => { tech.tooltip = tooltips[tech.index]; }); },
+    // A civilisation's own technologies bring their effect with the seat's rules.
+    setResearchTooltips(list) { tooltips = list; this.techs.forEach(tech => { tech.tooltip = tech.effect ?? tooltips[tech.index]; }); },
     catalog(values, research = []) {
       rules = readCatalog(values, research);
       this.techs = rules.list;

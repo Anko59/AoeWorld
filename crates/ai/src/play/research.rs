@@ -8,7 +8,7 @@ use super::buildorder::{self, Stage, stat};
 use super::management::funding_reserve;
 use crate::context::{Context, Lines, OrderBudgetExhausted};
 use crate::roster::age_rank;
-use crate::view::Building;
+use crate::view::{Building, Economy};
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
 
@@ -258,6 +258,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         if !ctx.can_afford(needed) {
             if arms
                 && ctx.imperial()
+                && within_reach(&eco, cost)
                 && gold_goal == 0
                 && ctx.can_afford([needed[0], needed[1], 0, needed[3]])
             {
@@ -342,6 +343,14 @@ fn first_castle_upgrade(
         return Ok(false);
     };
     let cost = ctx.research_price(row.tech);
+    // Far off, the wait would stop villagers and soldiers for many minutes.
+    if !ctx
+        .economy
+        .as_ref()
+        .is_some_and(|eco| within_reach(eco, cost))
+    {
+        return Ok(false);
+    }
     ctx.hold_town_center = true;
     if building.idle && ctx.can_afford(cost) {
         claim(ctx, row, &building)?;
@@ -351,6 +360,13 @@ fn first_castle_upgrade(
         ctx.reserve(cost);
     }
     Ok(true)
+}
+
+/// Whether the stock and a minute of harvest like the last bring `cost`: only
+/// then is it worth keeping from everything else.
+fn within_reach(eco: &Economy, cost: [u32; 4]) -> bool {
+    let stock = [eco.food, eco.wood, eco.gold, eco.stone];
+    (0..4).all(|i| u64::from(cost[i]) <= u64::from(stock[i]) + eco.recent_deliveries[i])
 }
 
 fn claim(ctx: &mut Context<'_>, row: &Technology, building: &Building) -> Done {

@@ -48,7 +48,13 @@ impl UnitEntry<'_> {
 
 impl<'a> Catalogue<'a> {
     /// One row per bound command, including unavailable cards for the menu.
+    /// Its cost is the game's price before discounts (`TechRules::priced`).
     pub fn technology(self, tech: Tech) -> Option<crate::TechRules> {
+        self.listed_technology(tech).map(crate::TechRules::priced)
+    }
+
+    /// The row with the source's price, which the score still counts.
+    pub(crate) fn listed_technology(self, tech: Tech) -> Option<crate::TechRules> {
         let mut row = match crate::TECH_RULES.get(tech as usize) {
             Some(base) => *base,
             None => {
