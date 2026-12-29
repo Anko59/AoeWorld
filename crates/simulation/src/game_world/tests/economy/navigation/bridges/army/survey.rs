@@ -168,3 +168,13 @@ fn the_survey_stops_at_its_work_limit_over_wide_water() {
     let _ = world.first_span(ME, TileCoord::new(22, 20), TileCoord::new(61, 20));
     assert!((1..=65_536 + 128).contains(&world.counters()["army_survey_work"]));
 }
+
+#[test]
+fn the_water_check_follows_a_long_march_in_either_direction() {
+    let mut world = rivers_sized(true, &[30..33], 100, None, 7_680);
+    fixture::survey(&mut world, ME, TileCoord::new(62, 30), 20);
+    let west = TileCoord::new(18, 30);
+    let east = TileCoord::new(100, 30);
+    assert!(world.water_ahead(ME, west, east));
+    assert!(world.water_ahead(ME, east, west));
+}

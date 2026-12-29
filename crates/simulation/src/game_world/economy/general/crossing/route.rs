@@ -19,14 +19,26 @@ fn walk(a: TileCoord, b: TileCoord) -> i64 {
 impl GameWorld {
     /// A known stretch of water on the direct approach can warrant a
     /// shortcut. Reuse an existing local bridge before spending again.
-    pub(super) fn water_ahead(&self, player: PlayerId, from: TileCoord, to: TileCoord) -> bool {
+    pub(in crate::game_world) fn water_ahead(
+        &self,
+        player: PlayerId,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> bool {
         let Terrain::Map { generator, .. } = &self.terrain else {
             return false;
         };
-        let Some(line) = aoe_core::raster_bridge_line(from, to) else {
-            return false;
-        };
-        let Some(water) = line.into_iter().find(|&tile| {
+        // A march can be much longer than a bridge preview. Sample
+        // from the commander outwards, including on a westward march.
+        let steps = i64::from(apart(from, to)).max(1);
+        let mut line = (0..=steps.min(SURVEY_TILES as i64)).map(|i| {
+            let at = |a: i32, b: i32| {
+                let delta = i64::from(b - a);
+                a + ((delta * i + delta.signum() * (steps / 2)) / steps) as i32
+            };
+            TileCoord::new(at(from.x, to.x), at(from.y, to.y))
+        });
+        let Some(water) = line.find(|&tile| {
             self.visibility(player, tile) != crate::TileVisibility::Unexplored
                 && generator
                     .water_at_with_cancel(tile, &|| false)
