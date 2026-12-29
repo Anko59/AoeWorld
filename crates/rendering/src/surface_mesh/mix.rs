@@ -8,7 +8,7 @@
 //! band centred on the tile edge, identical from both sides and at every zoom.
 //! Junctions retain every observation and evaluate cumulative weights in that
 //! same order, so omitted zero-share layers cannot change an edge colour.
-//! Displayed vertices only: no resident-world map. Built roads (18) stay hard-edged.
+//! Displayed vertices only: no resident-world map. Roads (18) have their own edge mask.
 use super::{appearance::Palette, *};
 pub(crate) mod support;
 mod thin;
@@ -101,7 +101,7 @@ fn eligible(triangle: &ProjectedSurfaceTriangle) -> bool {
     triangle.appearance & 1 != 0
         && (!appearance::water_material(triangle.material) || matches!(triangle.material, 10 | 12))
         // Neutral bank closures carry the same shared-edge coverage as the tops.
-        && (!triangle.skirt || triangle.tint == 0)
+        && (!triangle.skirt() || triangle.tint == 0)
         && triangle.tint <= 3
         && triangle.texture_materials.is_some_and(|m| m != [18; 3])
 }
@@ -302,7 +302,7 @@ pub(super) fn assign(triangles: &mut [ProjectedSurfaceTriangle], terrain: &[Scen
     }
     if !shore_depths.is_empty() {
         for triangle in triangles.iter_mut().filter(|face| {
-            !face.skirt
+            !face.skirt()
                 && appearance::water_material(face.material)
                 && face.floor_strengths.is_none()
         }) {

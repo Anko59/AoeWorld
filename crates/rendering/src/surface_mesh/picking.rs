@@ -9,7 +9,7 @@ pub fn pick_surface_point(
     for triangle in triangles {
         // Faces close the rendered relief but are not order targets. Continue
         // to the nearest eligible ground instead of rejecting the whole ray.
-        if triangle.skirt || !triangle.pickable {
+        if triangle.skirt() || !triangle.pickable() {
             continue;
         }
         let Some(weights) = barycentric(triangle.points, screen) else {
@@ -27,10 +27,10 @@ pub fn pick_surface_point(
             + triangle.points[1].world[2] * weights[1]
             + triangle.points[2].world[2] * weights[2];
         let hit = (
-            surface_render_depth([world[0], world[1], elevation], triangle.skirt),
+            surface_render_depth([world[0], world[1], elevation], triangle.skirt()),
             triangle.tile,
-            triangle.skirt,
-            triangle.pickable,
+            triangle.skirt(),
+            triangle.pickable(),
             source_point(triangle, weights, world),
         );
         if best.as_ref().is_none_or(|current| {
@@ -75,7 +75,7 @@ impl ProjectedSurfaceTriangle {
     /// Eligible ground before cosmetic cliff rim movement. Contacts stay on
     /// these source coordinates; depth and rendering use the displayed points.
     pub fn source_ground_points(&self) -> Option<[[f64; 3]; 3]> {
-        if self.skirt || !self.pickable || self.order & SCULPTED_ORDER == 0 {
+        if self.skirt() || !self.pickable() || self.order & SCULPTED_ORDER == 0 {
             return None;
         }
         let corners = |mode| match mode {
