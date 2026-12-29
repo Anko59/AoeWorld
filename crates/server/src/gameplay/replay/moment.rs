@@ -1,8 +1,7 @@
 //! A moment of a running game, kept to be looked at later: one save, played on without a new order
-//! for a few seconds as a recording. Men who march or fight go on doing it, which is all that a
+//! for a few seconds. Men who march or fight go on doing it, which is all that a
 //! short look at a battle needs, and neither the AIs nor the rest of the game are kept.
 use super::Result;
-use super::game::{GameHeader, GameRecorder, Marks};
 use crate::GameplayService;
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
@@ -31,37 +30,43 @@ impl GameplayService {
         Ok(())
     }
 
-    /// Makes the recording of `ticks` ticks without orders from the save in `folder`, so that a
-    /// server with `AOE_WATCH_GAME` shows it. The world must be restored once to be named.
-    pub async fn record_moment(folder: &Path, packages: &Path, hz: u32, ticks: u64) -> Result<()> {
+    /// Reopen the actual save, without replay orders, a clock or new AI
+    /// decisions. The arena driver advances each tick under the camera.
+    pub async fn open_moment(folder: &Path, packages: &Path, hz: u32) -> Result<Self> {
         let save = save_in(folder)?;
         let id = save
             .file_stem()
             .and_then(|name| name.to_str())
-            .ok_or("the save has no name")?
-            .to_owned();
-        let service = Self::restored(folder, &id, packages, hz, None, Some(&id)).await?;
-        let world = service.world.read().await;
-        let start = world.tick().0;
-        let header = GameHeader {
-            revision: "a moment".to_owned(),
-            save: id,
-            start_tick: start,
-            tick_hz: hz,
-            initial_hash: world.canonical_hash(),
-            cut: None,
-        };
-        drop(world);
-        let marks = Marks {
-            reached_every: 10,
-            hash_every: 0,
-        };
-        // A folder tried before starts again.
-        let _ = std::fs::remove_file(folder.join(super::game::ORDERS));
-        let mut recorder = GameRecorder::create(folder, header, marks)?;
-        for tick in start..start + ticks {
-            recorder.stepped(tick, Vec::new(), &[], || [0; 32])?;
+            .ok_or("unnamed moment")?;
+        let service = Self::restored(folder, id, packages, hz, None, Some(id)).await?;
+        if !service.open_to_all() {
+            return Err("the film needs an AI-only game".into());
         }
-        recorder.end(start + ticks)
+        service.set_paused(true);
+        Ok(service)
+    }
+}
+
+impl crate::AppState {
+    /// Set up an arena before accepting connections. Large views can span
+    /// many messages, even while the driver is waiting for its first picture.
+    pub async fn film_moment(&self, folder: &Path) -> Result<()> {
+        if !crate::Config::arena_from_env() || self.match_admin_token.is_none() {
+            return Err("filming a save requires a protected arena".into());
+        }
+        let packages = self
+            .map_package_directory
+            .as_deref()
+            .ok_or("missing film map")?;
+        let game =
+            GameplayService::open_moment(folder, packages, crate::Config::DEFAULT_SIM_HZ).await?;
+        *self.gameplay.write().await = game.clone();
+        tokio::spawn(async move {
+            loop {
+                game.settle_paused().await;
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+        });
+        Ok(())
     }
 }

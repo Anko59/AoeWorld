@@ -1,3 +1,4 @@
+/* global URL */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -242,4 +243,125 @@ test("a black or plain picture is empty, a picture of the ground is not", () => 
   assert.ok(empty(of(() => 0)));
   assert.ok(empty(of(() => 120)));
   assert.ok(!empty(of((n) => 80 + (n % 7) * 9)));
+});
+
+test("every hour stays in the cut and two views of one clash cannot return", async () => {
+  const { timeline, newPlace } = await import("./plan.js");
+  const { scenes } = timeline({ head, notes }, [...hours, fight(72100, 40)]);
+  assert.deepEqual(
+    scenes.filter((one) => one.kind !== "battle").map((one) => one.tick),
+    hours.map((one) => one.tick),
+  );
+  assert.equal(newPlace({ x: 103, y: 120 }, [{ x: 100, y: 118 }]), false);
+  assert.equal(newPlace({ x: 200, y: 120 }, [{ x: 100, y: 118 }]), true);
+  const all = parts([{ ground: [] }, { ground: [{ at: 0 }, { at: 5 }] }]);
+  assert.deepEqual(
+    all.map((one) => one.kind),
+    ["title", "map", "map", "down", "ground"],
+  );
+});
+
+test("each exposure is a game instant and the next tick arrives only when due", async () => {
+  const { samples } = await import("./step.js");
+  const list = samples(10, 25, 5);
+  assert.equal(list.length, 126);
+  assert.deepEqual(
+    list.slice(0, 6).map(({ steps }) => steps),
+    [2, 2, 2, 3, 3, 4],
+  );
+  for (const [n, { at, steps }] of list.entries()) {
+    assert.equal(at, n / 25);
+    assert.ok(steps - 2 <= at * 10 + 1e-8 && at * 10 < steps - 1);
+  }
+  assert.deepEqual(list.at(-1), { at: 5, steps: 52 });
+});
+
+test("neither early paint nor a late stop can pass a whole-map exposure", async () => {
+  const { ready } = await import("./looks.js");
+  const { runInNewContext } = await import("node:vm");
+  const map = {
+    relief: "source-shaded",
+    terrainDraws: "0",
+    realmNames: "0",
+    holdingRuns: "2",
+  };
+  const error = { hidden: true, dataset: {} };
+  const scene = {
+    connected: "true",
+    viewPainted: "true",
+    lod: "map",
+    chunksFailed: "0",
+    chunksPending: "0",
+  };
+  const nodes = {
+    "#scene": { dataset: scene },
+    "#strategic-scene": { dataset: map },
+    "#game-error": error,
+  };
+  const check = () =>
+    runInNewContext(`(${ready})(true)`, {
+      document: { querySelector: (id) => nodes[id] },
+      getComputedStyle: (node) => node,
+    });
+  assert.equal(check(), false);
+  map.terrainDraws = "1";
+  assert.equal(check(), false);
+  map.realmNames = "12";
+  assert.equal(check(), true);
+  error.dataset.clientStop = "frame-timeout";
+  assert.equal(check(), "stopped");
+  delete error.dataset.clientStop;
+  nodes["#game-frame-timeout"] = { opacity: "1" };
+  assert.equal(check(), "stopped");
+});
+
+test("a delayed heartbeat may recover but a crash still stops the game", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { runInNewContext } = await import("node:vm");
+  const script = await readFile(
+    new URL("../../../web/health/client.js", import.meta.url),
+    "utf8",
+  );
+  const local = {
+    dataset: {},
+    addEventListener() {},
+    animate() {
+      return {
+        effect: { getTiming: () => ({}), updateTiming() {} },
+        cancel() {},
+      };
+    },
+    parentElement: { classList: { remove() {} } },
+  };
+  let worker, beat;
+  const window = { addEventListener() {} };
+  const document = { getElementById: () => local, addEventListener() {} };
+  class Worker {
+    constructor() {
+      worker = this;
+    }
+    postMessage(data) {
+      if (data) beat = data.beat;
+    }
+  }
+  runInNewContext(script.slice(script.indexOf("const messages")), {
+    window,
+    document,
+    Worker,
+    clearTimeout() {},
+    reportStop() {},
+    performance: { now: () => 123 },
+  });
+  const health = window.aoeClientHealth;
+  const old = beat;
+  health.frame();
+  worker.onmessage({ data: old });
+  assert.equal(local.dataset.clientStop, undefined);
+  worker.onmessage({ data: beat });
+  assert.equal(local.dataset.clientStop, "frame-timeout");
+  assert.equal(health.frame(), true);
+  assert.equal(local.dataset.clientStop, undefined);
+  health.fail("panic");
+  assert.equal(health.frame(), false);
+  assert.equal(local.dataset.clientStop, "panic");
 });

@@ -55,25 +55,23 @@ films of the tournament. The drawn film above goes away when the first one is up
    battles (`notes/moments.rs`, `notes/battles.rs`). A battle counts by its second
    side. The saves stay in the caches of the run, like the stage lists; they name
    their map and hold neither the map nor any art. A battle is kept once, at its height.
-2. **The choice.** `browser/night/game/plan.js` takes up to seven of them: the start,
-   up to three battles, the winner on its way up, and the end. For one that cannot be
-   filmed it takes another.
-3. **The fight.** A server looks through two minutes of a battle in steps of five
-   seconds for the largest fight between two realms at war, by its smaller side and
-   rather in the open than behind trees (`fights.js`). When the pictures end and one
-   side is gone from them, the battle is not shown. The server tells only the middle
-   of a fight, which can be an empty field between two crowds: the camera tries the
-   middle and eight places round it, and takes the first where 8 % of the picture moves,
-   or else the liveliest. Where under 3 % move, another battle is filmed.
-4. **The filming.** The job `game-film` runs `make night-game-film`. A server shows
-   each saved moment as a recording without new orders, and `shoot.mjs` takes the
-   whole map, pictures each twice as near, and eight seconds on the ground. A runner
-   draws in software, so the game and the page's clock run at a tenth of the speed
-   there; the film plays them at the game's own speed.
-   The start, the end and the battles come first, and each finished scene is saved at
-   once. 200 minutes after the start of the job no scene begins any more, at 260 the
-   one being filmed is given up, and the film is made of those it has, at least three.
-   With fewer the drawn film stays, and the page says that it is drawn.
+2. **The choice.** The same map at each hour traces changes in borders.
+   The camera goes down to separate battlefields and the leading town once.
+   A failed battle frees its place for another candidate.
+3. **The fight.** The camera looks for the strongest opposing forces near
+   the kept battle. The arena plays six seconds under a close camera before
+   filming. Each side needs at least five fighters inside the actual picture
+   at both ends. The caption counts the first frame. The log measures
+   held battles, watched and individually played units, largest step in
+   tiles and melee killing distances on each tick.
+4. **The filming.** The job `game-film` runs `make night-game-film`. An
+   authenticated, loopback-only arena reopens each save without new orders.
+   The film steps it through `/match/step`, waiting at each game tick and
+   each 40 ms exposure for the actual client presentation. A slow runner
+   takes longer to film the same five seconds. The page needs painted
+   terrain and names before a whole view. Warnings veto the picture even
+   if they arrive during capture. At 250 minutes no scene starts. At 300
+   minutes the cut takes the finished scenes if there are at least three.
 5. **The cut.** `cut.js` puts it together with the pacing of the tournament's films.
    When anything fails, the job says why and the last film stays, with its date.
 
@@ -82,6 +80,8 @@ that clock, also in the spectator's panel, and says the true time in its sentenc
 
 *Actions*, *AoeWorld nightly benchmark game*, *Run workflow* with `film_trial` tries
 all of it on any branch, with a short game and the made-up art of the browser tests.
+Supply `trial_chain` alongside `film_trial` to test the very same saves with
+made-up art, without starting a game or accessing the art key.
 
 To film a cached game again on `dev`, give `film_chain` the original run and attempt,
 for example `52492044889-1`. Only the game film runs. It reads `night-map-<run>` and the

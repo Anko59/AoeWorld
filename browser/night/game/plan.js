@@ -103,11 +103,43 @@ export function plan({ head, notes }, moments, failed = new Set()) {
 }
 
 /// What is filmed first when the time may run out: the start, the end, the battles, then the rest.
-const FIRST = ["start", "end", "battle", "rise"];
+const FIRST = ["start", "end", "battle", "map", "rise"];
 
 /// The scene to film next, or none when all are `made`.
 export function next(scenes, made) {
   return scenes
     .filter(({ folder }) => !made.has(folder))
     .toSorted((a, b) => FIRST.indexOf(a.kind) - FIRST.indexOf(b.kind))[0];
+}
+
+/// Keep the same whole-world camera on every hour, including the hours
+/// either side of a battle. The first save is two minutes into the game.
+export function timeline(input, moments, failed = new Set()) {
+  const film = plan(input, moments, failed);
+  const { first, name } = story(input);
+  const hours = moments.filter((one) => !one.size && !failed.has(one.folder));
+  const selected = film.scenes.filter(({ kind }) => kind !== "rise");
+  for (const one of hours) {
+    if (selected.some(({ folder }) => folder === one.folder)) continue;
+    const realms = order(input.notes, one.tick);
+    if (!realms.length) continue;
+    const leader = realms[0][0];
+    const [x, y] = one.homes.find(([id]) => id === first)?.slice(1) ?? one.at;
+    selected.push({
+      ...one,
+      x,
+      y,
+      kind: "map",
+      realms: [],
+      say: rise(leader, name, realms),
+    });
+  }
+  selected.sort((a, b) => a.tick - b.tick);
+  return { ...film, scenes: selected };
+}
+
+export function newPlace(at, filmed) {
+  return filmed.every(
+    (before) => Math.hypot(at.x - before.x, at.y - before.y) >= 48,
+  );
 }

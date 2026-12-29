@@ -138,7 +138,7 @@ impl GameplayService {
             // It may have lost resource amounts too.
             session.resource_revision = None;
         }
-        if session.admin_map || view.is_none() {
+        if session.slot.is_none() || view.is_none() {
             self.person_sees(id, session);
         }
         let view = view.unwrap_or_else(|| {
