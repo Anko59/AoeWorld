@@ -169,6 +169,11 @@ impl GameWorld {
             return true;
         }
 
+        // Finish the personal journey before attaching anyone. A later
+        // queued leg would otherwise resume as the new army's destination.
+        if self.issue_stop(unit.player, id).is_err() {
+            return true;
+        }
         let m = &mut self.economy.captains;
         let Some(army) = m.armies.get_mut(&id) else {
             return true;
@@ -178,7 +183,6 @@ impl GameWorld {
         };
         self.combat.quiet.wake(id);
         m.waiting.remove(&id);
-        army.state = CaptainState::Idle;
         for (arm, members) in vacancy.companies {
             for &member in &members {
                 self.combat.quiet.wake(member);

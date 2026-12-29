@@ -11,6 +11,19 @@ impl GameWorld {
         queued: bool,
     ) -> Result<(), EconomyError> {
         let attack_move = true;
+        // A successor can be steered around danger. His waypoints belong to
+        // him alone until he reaches his company, even across a save.
+        if self.awaiting_captain(id) {
+            let unit = self.unit(id).ok_or(EconomyError::UnknownEntity)?;
+            return self.issue_formation_move(
+                unit.player,
+                &[id],
+                aoe_core::Formation::Line,
+                destination,
+                queued,
+                attack_move,
+            );
+        }
         let destination = if self.config.valid_map_position(destination) {
             let unit = self.unit(id).ok_or(EconomyError::UnknownEntity)?;
             self.muster_destination(

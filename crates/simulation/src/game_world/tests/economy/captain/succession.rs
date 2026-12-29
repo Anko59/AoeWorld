@@ -175,6 +175,34 @@ fn a_replacements_own_mix_survives_the_walk() {
 }
 
 #[test]
+fn a_replacements_detour_does_not_redirect_his_new_companies() {
+    let (mut w, castle) = setup();
+    let man = soldier(&mut w, UnitKind::Militia, 146, 104);
+    let old = soldier(&mut w, UnitKind::Captain, 147, 106);
+    w.kill_unit(w.lookup[&old]);
+    w.issue_train(ME, castle, UnitKind::Captain).unwrap();
+    let ticks = 60 * w.config.tick_hz;
+    advance(&mut w, ticks + 80);
+    let next = *w.economy.captains.armies.keys().next().unwrap();
+    assert!(w.awaiting_captain(next));
+    let waiting = w.unit(man).unwrap().position;
+    for (point, queued) in [(at(110, 110), false), (at(118, 110), true)] {
+        w.issue_player_formation_move(ME, &[next], aoe_core::Formation::Line, point, queued, true)
+            .unwrap();
+    }
+    assert!(w.movement_order(next).is_some());
+    assert!(w.owner_captain_waypoints(next).is_none());
+    let mut w = reload(&w);
+    advance(&mut w, 2 * ticks);
+    assert_eq!(w.captain_controller(man), Some(next));
+    assert!(w.owner_captain_waypoints(next).is_none());
+    assert_eq!(w.unit(man).unwrap().position, waiting);
+    w.issue_captain_pacify(ME, next, at(175, 104)).unwrap();
+    advance(&mut w, 200);
+    assert!(w.unit(man).unwrap().position.x > waiting.x);
+}
+
+#[test]
 fn a_save_cut_keeps_only_the_surviving_companies_in_the_area() {
     let (mut w, castle) = setup();
     let man = soldier(&mut w, UnitKind::Militia, 146, 104);
