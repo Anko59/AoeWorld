@@ -176,4 +176,4 @@ night-game-film: browser-deps ship-tools orchestrator-tools
 
 # Says whether gates/benchmark/pool.json still matches the map generator; fails nothing.
 benchmark-pool-check: job-bootstrap
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- benchmark-pool-check
+	@$(DOCKER_RUN) $(JOB_PROGRAM) benchmark-pool-check

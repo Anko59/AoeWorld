@@ -18,6 +18,9 @@ A mixed change takes the union. Server, engine, SDK, AI and shared changes run t
 binding tests against the local server. The optimized WASM build and lint run in parallel
 for engine, client and shared changes. The unit leg uses the same affected-crate calculation
 as local tests with the base SHA. If it cannot narrow the workspace it tests everything.
+For broad changes and dev pushes, separate runners take the harness, simulation,
+SDK with server and AI, and remaining crates. Each runs its own doctests.
+The last group also runs smoke. The daily run tests the workspace together.
 See [testing](testing.md) and [cache costs](ci-cache.md).
 
 ## Safety net
@@ -43,12 +46,10 @@ with a matching SHA. A replacement head needs its own review. Conflicts require
 a resolution and another ship. A workflow cannot safely resolve an arbitrary
 source conflict on behalf of the reviewer.
 
-Across 600 merges from 15 to 28 December 2026, 599 final heads had a successful
-PR workflow. For the 591 with that success and a recorded auto-merge timestamp,
-the time from the later of run completion and arming to merge was three seconds
-in the median and seven at most. Run completion is a proxy for the required check.
-Cancelled runs on earlier heads and review time are outside that interval. Among the
-longest waits before arming, [#2099](https://github.com/Anko59/AoeWorld/pull/2099)
-and [#2871](https://github.com/Anko59/AoeWorld/pull/2871) returned to draft for new
-heads. [#2864](https://github.com/Anko59/AoeWorld/pull/2864) spent most of its
-two days in draft. No merged head in the sample lacked a PR run.
+In the 50 PRs ending with #3134, 29 merged after another PR landed during
+their final auto-merge wait. No validation reran on the same head. Of 62
+replacement heads, 23 followed a failing job, five explicitly merged dev,
+three changed parents with the same commit subject and 31 had other edits.
+The 25 auto-merge disable events all accompanied a return to draft. A
+replacement can have several reasons. These counts use Actions runs,
+commit subjects and timeline events, which do not record every author's intent.

@@ -2,28 +2,6 @@
 use super::{ci_setup::read, job_mapping::workflow_job as job};
 use std::path::Path;
 
-/// The steps of a job, one string each (a step starts with `      - `).
-fn steps(block: &str) -> Vec<String> {
-    let mut steps: Vec<String> = Vec::new();
-    for line in block
-        .lines()
-        .skip_while(|line| line.trim() != "steps:")
-        .skip(1)
-    {
-        if line.trim().is_empty() || line.trim_start().starts_with('#') {
-            continue;
-        }
-        if line.starts_with("      - ") {
-            steps.push(String::new());
-        }
-        if let Some(step) = steps.last_mut() {
-            step.push_str(line);
-            step.push('\n');
-        }
-    }
-    steps
-}
-
 #[test]
 fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
     let workflow = read(".github/workflows/ci.yml");
@@ -37,16 +15,12 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
         let save = format!("rust-cache-save, with: {{ leg: {leg} }}");
         assert!(block.contains(&restore), "{name} restores leg {leg}");
         assert!(block.contains(&save), "{name} saves leg {leg}");
-        // The save prunes the workspace artifacts: only artifact uploads may follow it.
-        let all = steps(block);
-        let at = all
-            .iter()
-            .position(|step| step.contains("rust-cache-save"))
-            .unwrap();
-        for step in &all[at + 1..] {
+        // Save mutates target. Only report uploads may follow it.
+        let (_, after) = block.split_once(&save).unwrap();
+        for step in after.split("\n      - ").skip(1) {
             assert!(
                 step.contains("upload-artifact"),
-                "{name}: after the save: {step}"
+                "{name}: after save: {step}"
             );
         }
     }
@@ -79,16 +53,16 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
         .find("$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release")
         .expect("release dependencies");
     let run = goal
-        .find("cargo run --locked -p aoe-harness -- perf-bundle")
+        .find("$(JOB_PROGRAM) perf-bundle")
         .expect("debug comparison");
     assert!(writer < build && build < run);
     assert_eq!(goal.matches("cargo build --release").count(), 1);
 }
 
 #[test]
-fn debug_harness_jobs_read_the_checks_cache_without_saving_it() {
+fn each_consumer_uses_its_own_cargo_records() {
     let workflow = read(".github/workflows/ci.yml");
-    for name in ["warm", "game-score", "fuzz-smoke"] {
+    for name in ["game-score", "fuzz-smoke"] {
         let block = job(&workflow, name);
         let restore = block
             .find("rust-cache-restore, with: { leg: checks }")
@@ -96,73 +70,50 @@ fn debug_harness_jobs_read_the_checks_cache_without_saving_it() {
         assert!(restore < block.find("run: make ").expect(name), "{name}");
         assert!(!block.contains("rust-cache-save"), "{name}");
     }
-    assert!(job(&workflow, "static").contains(
-        "matrix.part == 'unit' && 'unit' || matrix.part == 'wasm' && 'perf' || 'checks'"
-    ));
+    let checks = job(&workflow, "static");
+    assert_eq!(checks.matches("leg: \"${{ env.LEG }}\"").count(), 2);
+    assert!(checks.contains("'wasm' && 'perf'"));
+    assert!(checks.contains("format('unit{0}', matrix.group || 'harness') || 'checks'"));
+    assert!(checks.contains("matrix.part == 'unit' || matrix.part == 'sdk'"));
 }
 
 #[test]
-fn the_run_shares_one_harness_build_only_for_the_same_tree() {
+fn the_run_shares_only_the_executable_from_the_same_tree() {
     let workflow = read(".github/workflows/ci.yml");
-    let select = job(&workflow, "warm");
-    let share = select.find("actions/harness-share").expect("warm shares");
-    assert!(select.find("run: make job-bootstrap").unwrap() < share);
+    let warm = job(&workflow, "warm");
+    let share = warm.find("actions/harness-share").unwrap();
+    assert!(warm.find("run: make job-bootstrap").unwrap() < share);
+    assert_eq!(warm.matches("leg: warm").count(), 2);
     assert_eq!(workflow.matches("actions/harness-share").count(), 1);
-
-    let restore = read(".github/actions/rust-cache-restore/action.yml");
-    assert!(restore.contains(r#"["warm","game-stage"]"#));
-    // Sources get an old date only once the build is known to be of this very tree, and no
-    // workspace artifact of another tree is left beside them.
-    let prune = restore.find("-name 'aoe_*'").expect("prune");
-    let unpack = restore.find("tar --extract").expect("unpack");
-    let tree = restore
-        .find(r#""$(git rev-parse 'HEAD^{tree}')" ]"#)
-        .expect("tree check");
-    let date = restore.rfind("touch --no-dereference").expect("dates");
-    assert!(prune < unpack && unpack < tree && tree < date);
     let share = read(".github/actions/harness-share/action.yml");
     assert!(share.contains("git rev-parse 'HEAD^{tree}' > target/debug/aoe-harness-tree"));
     assert!(share.contains("retention-days: 1"));
-    // Its record differs from one cache leg to another: without it the harness compiles again.
-    for part in [
-        ".fingerprint/blake3-*",
-        "build/blake3-*",
-        "deps/libblake3-*",
-    ] {
-        assert!(share.contains(&format!("target/debug/{part}")), "{part}");
-    }
-    // Older than the leg's own copies of its dependencies, it would be stale there.
-    let dated = share.find("--reference=\"$oldest\"").expect("dated");
-    assert!(dated < share.find("tar --null").unwrap());
-    // One artifact per run, replaced when the run starts again: two archives never land on one file.
     assert!(share.contains("name: harness-build\n") && share.contains("overwrite: true"));
+    assert!(share.contains("target/debug/aoe-harness\n") && !share.contains("deps/"));
+    let restore = read(".github/actions/rust-cache-restore/action.yml");
+    assert!(restore.contains("github.job != 'warm' && github.job != 'game-stage'"));
     assert!(restore.contains("name: harness-build,") && !restore.contains("merge-multiple"));
-    // An archive that does not unpack makes the job compile the harness, not fail.
-    assert!(restore.contains("if ! zstd -dcq"));
+    let check = restore.find("git rev-parse 'HEAD^{tree}'").unwrap();
+    assert!(restore.find("rm -f target/debug/aoe-harness").unwrap() < check);
+    assert!(check < restore.find("install -D").unwrap());
+    assert!(!restore.contains("continue-on-error"));
 }
 
 #[test]
-fn the_builder_and_unit_caches_carry_a_warm_workspace() {
+fn only_prs_backdate_identical_files_and_only_dev_writes_caches() {
     let save = read(".github/actions/rust-cache-save/action.yml");
     let restore = read(".github/actions/rust-cache-restore/action.yml");
-    assert!(restore.contains("comm -z -12 target/debug/dev-sources"));
-    assert!(restore.contains("if: github.job == 'warm'"));
-    assert!(save.contains("git ls-files -sz | LC_ALL=C sort -z > target/debug/dev-sources"));
-    let prune = save
-        .find("-name 'aoe_*'")
-        .expect("workspace artifacts are removed");
-    let clean_build = save
-        .find("tar --zstd -xf")
-        .expect("restore clean builder output");
-    assert!(prune < clean_build && clean_build < save.find("actions/cache/save@").unwrap());
-    assert!(save.contains("if [[ \"$LEG\" != unit ]]; then"));
-    assert!(restore.contains("inputs.leg != 'unit' && inputs.leg != 'checks'"));
-    assert!(restore.contains("$GITHUB_EVENT_NAME != pull_request"));
-    let binary = restore.find("install -D").expect("binary only");
-    assert!(binary < restore.find("git ls-files -z | xargs").unwrap());
-    assert!(save.contains("-name 'libaoe_*'") && save.contains("-name 'aoe-*'"));
-    assert!(save.contains("-path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete"));
+    let key = "key: rust-shared-${{ inputs.leg }}-v2-${{ github.sha }}";
+    assert!(save.contains(key) && restore.contains(key));
+    assert!(restore.contains("restore-keys: |\n          rust-shared-${{ inputs.leg }}-\n"));
+    let guard = restore.find("$GITHUB_EVENT_NAME == pull_request").unwrap();
+    let matches = restore.find("comm -z -12 target/dev-index").unwrap();
+    assert!(guard < matches && matches < restore.find("touch --no-dereference").unwrap());
+    assert!(restore.contains("-name 'libaoe_*'") && restore.contains("-name 'aoe-*'"));
+    assert!(restore.contains("-path '*/deps/*' -type f -perm -u+x ! -name '*.*' -delete"));
+    assert!(save.contains("git ls-files -sz | LC_ALL=C sort -z > target/dev-index"));
     assert!(save.contains("github.event_name == 'push' && github.ref == 'refs/heads/dev'"));
+    assert!(save.contains("if: steps.trim.outcome == 'success'"));
 }
 
 #[test]

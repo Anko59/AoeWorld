@@ -332,7 +332,7 @@ pub(crate) fn metadata_json(root: &Path, manifest: Option<&str>) -> Result<Strin
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn metadata(root: &Path) -> Result<Vec<Package>, String> {
+pub(super) fn metadata(root: &Path) -> Result<Vec<Package>, String> {
     parse_metadata(&metadata_json(root, None)?)
 }
 
