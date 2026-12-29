@@ -23,7 +23,7 @@ nothing from another place (but the AI tournament's and the first one, which rea
 | Cost by part | instructions per tick by part of the tick, from the daily run, per stage |
 | Browser | the client bundle and the browser counters on `dev` |
 | CI health | how pushes to `dev` ended, minutes per run and per job |
-| Delivery | pull requests merged per day, hours from opening to merge, by lane, review grades, rounds and reships |
+| Delivery | pull requests merged per day, hours from opening to merge, by review tier, review grades, rounds and reships |
 | What changed | every merged pull request with its why, its what and its videos ([below](#what-changed)) |
 | Unseen land | what simplified play of land nobody looks at costs ([below](#unseen-land)); written and linked from the first measurement on |
 | AI tournament | the AIs that coding agents write and how they fare ([below](#the-ai-tournament)) |
@@ -49,7 +49,7 @@ Early, Middle and Late show the latest game size and deliveries. Cost compares
 the five largest parts of a tick at each stage. Browser shows the latest test
 scene readings. Work compares push results and merged pull requests. The
 period and scale switches apply to the historical charts below these summaries.
-Open the tables for all parts, lanes and contributors.
+Open the tables for all parts, review tiers and contributors.
 
 ## Charts
 

@@ -261,8 +261,7 @@ fn a_mac_never_builds_a_judge_from_its_checkout() {
 fn everything_but_an_opted_in_ship_command_still_runs_in_the_vm() {
     let mac = Mac::new();
     for arguments in [
-        &["exec", "duel"][..],
-        &["exec", "showcase"],
+        &["exec", "showcase"][..],
         &["claude", "pre-tool-use"],
         &["codex", "stop"],
         &["build"],
@@ -390,7 +389,6 @@ fn make_runs_a_native_goal_with_its_variables_and_sends_every_other_goal_to_the_
         &["ship"][..],
         &["lint", "AOE_NATIVE_SHIP=1"],
         &["ship", "lint", "AOE_NATIVE_SHIP=1"],
-        &["duel", "AOE_NATIVE_SHIP=1"],
         &["AOE_NATIVE_SHIP=1"],
     ] {
         let before = mac.read("vm").lines().count();

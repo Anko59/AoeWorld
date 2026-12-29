@@ -127,10 +127,6 @@ pub(crate) fn first_round(root: &Path, persona: &str, subject: &Subject) -> Resu
     })
 }
 
-pub(crate) fn has_work(findings: &[Finding], reviewer: usize) -> bool {
-    findings.iter().any(|f| !f.reported_by(reviewer))
-}
-
 pub(super) fn listing(findings: &[&Finding]) -> String {
     let mut listing = String::new();
     let reports: usize = findings.iter().map(|f| 1 + f.members.len()).sum();

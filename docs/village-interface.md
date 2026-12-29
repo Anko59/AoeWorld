@@ -130,7 +130,7 @@ suspends covered canvas presentations while input, terrain requests and the HUD
 remain live; closing it resumes presentation. Capture hooks remain available. Missing
 villager or Town Center art draws markers on every rendering backend. Imported player masks use the banner colour selected during game setup.
 
-Validation uses the focused duel gate, WASM browser unit tests, the complete
+Validation uses focused native tests, WASM browser unit tests, the complete
 Playwright suite and the unchanged WASM-size baseline. Synthetic browser maps
 and fixture art do not qualify real-map play or finished RTS performance.
 

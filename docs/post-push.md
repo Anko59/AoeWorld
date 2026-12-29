@@ -53,15 +53,14 @@ on the shipping machine.
 
 On a ship into `dev`, auto-merge gets the squash commit body: the branch's
 messages as GitHub writes them (one commit: its body; several: `* ` items), then
-the trailers `Agent-Session`, `Agent-Runtime`, `Agent-Model`, `Lane` and, with
+the trailers `Agent-Session`, `Agent-Runtime`, `Agent-Model` and, with
 `SHIP_ISSUE=12,34`, `Issue: #12, #34` ([issue checks](planning.md#ship)). The runtime and session come from the runtime's own
 markers: `CLAUDECODE` with `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, and
 `PI_CODING_AGENT` (pi names no session). No runtime puts its model in the environment: `SHIP_MODEL` gives it, and when it is unset a Claude Code
 session's model is read from its own transcript (the newest `<session>.jsonl` under the Mac's
 `~/.claude/projects`, which `colima.sh` names in `AOE_CLAUDE_PROJECTS`; only the last 1 MiB is read);
 a model still unknown makes `make ship` print a warning; `SHIP_AGENT` and `SHIP_SESSION` override the others (a
-human ships with `SHIP_AGENT=human`). A missing value reads `unknown`. `Lane` is
-`standard` until the lane classifier exists. A bad `SHIP_ISSUE` stops the ship
+human ships with `SHIP_AGENT=human`). A missing value reads `unknown`. A bad `SHIP_ISSUE` stops the ship
 before anything runs.
 
 ## 2. Carrying `harness/review` (`make carry-review`)
@@ -76,10 +75,7 @@ tier. If both equal the marker's, it posts `harness/review` = success on the
 new head, "carried from <sha12>: patch and policy unchanged". Draft PRs are skipped
 without a status or carry comment. Otherwise it posts
 nothing and writes one comment saying which: `patch changed`, `policy changed`
-or `no review marker`. A successful carry also comments on the updated head, so
-`make next` can show open PRs into dev with auto-merge armed whose latest carry
-comment on their current head is a refusal, first, as `reship: <reason>`.
-Comments on older heads do not count. It never posts success for a head whose own patch
+or `no review marker`. A successful carry also comments on the updated head, recording the outcome. It never posts success for a head whose own patch
 differs. This is the rule of the local re-check carry (#367) and of the
 unchanged-patch reuse (#386).
 

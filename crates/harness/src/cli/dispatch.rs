@@ -1,9 +1,9 @@
 use super::{Command, DevCommand};
 use crate::{
     agents, ai_games, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map,
-    game_score, gates, hooks, jobs, ledger, native, perf, perf_comment, perf_hardware,
-    perf_pressure, perf_scale, perf_size, perf_soak, perf_stress, policy, process, release,
-    release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
+    game_score, gates, hooks, jobs, native, perf, perf_comment, perf_hardware, perf_pressure,
+    perf_scale, perf_size, perf_soak, perf_stress, policy, process, release, release_promotion,
+    release_publish, review, ship, wasm_test,
 };
 use std::{
     path::{Path, PathBuf},
@@ -90,15 +90,6 @@ pub(super) fn run(
         }
         Command::Impact { base, paths } => gates::impact(base.as_deref(), paths)?,
         Command::CiSelect => gates::ci_select()?,
-        Command::CiReport => crate::ci_report::run(Path::new("."))?,
-        Command::PlanningSetup => crate::planning::setup_command(Path::new("."))?,
-        Command::Take => crate::planning::take::command(Path::new("."))?,
-        Command::Experiment => crate::planning::experiment::command(Path::new("."))?,
-        Command::Report => crate::planning::experiment::report::command(Path::new("."))?,
-        Command::Plan => crate::planning::plan::create_command(Path::new("."))?,
-        Command::PlanReview => crate::planning::plan::review::command(Path::new("."))?,
-        Command::PlanCheck => crate::planning::plan::success_command(Path::new("."))?,
-        Command::Revert => crate::lanes::start::run(Path::new("."))?,
         Command::BumpSweep => crate::lanes::sweep(Path::new("."))?,
         Command::Site { command } => crate::site::run(Path::new("."), command)?,
         Command::CiExplain { base } => gates::ci_explain(&base)?,
@@ -111,7 +102,6 @@ pub(super) fn run(
         Command::TestUnit => native::test_unit(native::affected::requested())?,
         Command::TestSourceQualification => native::test_source_qualification()?,
         Command::TestExhaustive => native::test_exhaustive()?,
-        Command::Timeline => timeline::run(Path::new("."))?,
         Command::Lease { target, minutes } => {
             let common = crate::ship::git::git(
                 Path::new("."),
@@ -156,8 +146,6 @@ pub(super) fn run(
         Command::Measure => perf_scale::measure::run()?,
         #[cfg(any(test, feature = "save-upgrade"))]
         Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
-        Command::Roadmap => crate::planning::roadmap::command(Path::new("."))?,
-        Command::QualityMetrics(options) => crate::quality_metrics::run(options)?,
         Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,
         Command::Fidelity(options) => game_score::fidelity::run(options)?,
@@ -212,7 +200,6 @@ pub(super) fn run(
         Command::HooksCheck => hooks::check(Path::new("."))?,
         Command::Agents(command) => agents::execute(command, slots)?,
         Command::Ship(command) => ship::execute(command, slots)?,
-        Command::Ledger(command) => ledger::execute(command)?,
         Command::Review(command) => review::execute(command, slots)?,
         Command::ReleaseBuild => release::build()?,
         Command::ReleasePublish => release_publish::publish()?,
@@ -239,7 +226,6 @@ pub(super) fn run(
                 .ok_or("previous release required")?;
             release::rehearse(&candidate, &previous)?;
         }
-        Command::RepoPolicyCheck => repo_policy::check()?,
         Command::SourceCountryProbe(args) => e2e::country_probe(&args)?,
         Command::SourceQualify {
             package_directory,

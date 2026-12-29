@@ -60,7 +60,7 @@ request, but it is never silent. The rule, in `crates/harness/src/e2e/quarantine
 - A test in `gates/flaky.json` keeps its two reruns and names its issue in the record; the
   quarantine stays the explicit, expiring exception.
 - `AOE_E2E_SPECS` runs and `make test-e2e-repeat` follow the same code: a filtered local
-  run retries once; the repeat run never retries. Duel checks never retry.
+  run retries once; the repeat run never retries.
 
 The record: one JSON line per flaky test in `reports/e2e/<report>.flaky.jsonl` (test,
 project, first error, attempts, shard, commit, run), a table in the job summary, and the

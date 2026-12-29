@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn game_paths_and_non_game_paths_file_under_their_own_area_and_goal() {
+fn game_paths_and_non_game_paths_file_under_their_own_area() {
     let config = Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
     for path in [
         "crates/simulation/src/lib.rs",
@@ -38,12 +38,6 @@ fn game_paths_and_non_game_paths_file_under_their_own_area_and_goal() {
     ] {
         assert_eq!(Config::review_area(path), "harness", "{path}");
     }
-    for area in ["simulation", "harness", "ci"] {
-        assert!(
-            config.goal(area).is_ok(),
-            "no Goal for the area {area} reports use"
-        );
-    }
     assert_eq!(config.dev_ci, 1141);
 }
 
@@ -52,10 +46,9 @@ fn invalid_destinations_name_the_config_file() {
     let temp = tempfile::tempdir().unwrap();
     std::fs::create_dir(temp.path().join("gates")).unwrap();
     for config in [
-        r#"{"dev_ci":0,"goals":{}}"#,
-        r#"{"dev_ci":1141,"goals":{},"extra":1}"#,
-        r#"{"dev_ci":1141,"goals":{"ci":0}}"#,
-        r#"{"game_review":575,"dev_ci":1141,"goals":{}}"#,
+        r#"{"dev_ci":0}"#,
+        r#"{"dev_ci":1141,"extra":1}"#,
+        r#"{"game_review":575,"dev_ci":1141}"#,
     ] {
         std::fs::write(temp.path().join("gates/issues.json"), config).unwrap();
         let error = match Config::load(temp.path()) {

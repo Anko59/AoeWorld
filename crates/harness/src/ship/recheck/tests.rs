@@ -132,31 +132,17 @@ fn a_moved_base_is_rebased_rechecked_pushed_and_recorded() {
         shipped.gates[0].gate, "fmt-check",
         "the static gates ran on the rebased head"
     );
-    assert_eq!(shipped.cadence, "recheck", "not a copied preflight verdict");
-    assert_eq!(recheck.head, shipped.head);
+    assert_eq!(shipped.cadence, "preflight");
     assert_ne!(recheck.from_head, shipped.head);
-    assert_eq!(
-        recheck.preflight[0].gate, "fmt-check",
-        "the pre-rebase preflight is a reference"
-    );
-    assert_eq!(
-        (shipped.base.as_str(), recheck.base.as_str()),
-        (moved.as_str(), moved.as_str())
-    );
+    assert_eq!(shipped.base, moved);
+    assert!(crate::ship::prepush::reusable(&root, Some(&shipped.head)).unwrap());
+    assert!(!crate::ship::prepush::reusable(&root, Some(&recheck.from_head)).unwrap());
     assert_eq!(shipped.head, head(&root));
     assert!(contains(&root, &moved));
     assert_eq!(shipped.changed, ["README.md"], "only the own change");
     assert_eq!(remote_tip(&root, "feature"), shipped.head, "pushed");
     let stored = evidence::read(&root, &shipped.head).unwrap().unwrap();
     assert_eq!(stored.recheck.unwrap().from_head, recheck.from_head);
-    let text = section(&shipped);
-    assert!(
-        text.contains("Re-check before push")
-            && text.contains("fmt-check")
-            && text.contains(&format!("Full preflight on `{}`", &recheck.from_head[..12])),
-        "{text}"
-    );
-    assert_eq!(section(&judge(&root, &offline()).unwrap()), "");
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! `make agent`: one headless Codex, pi or Claude agent with a role, a model and the project
-//! hooks, for work a coordinating session delegates outside a duel. The role reaches every
+//! hooks, for work a coordinating session delegates. The role reaches every
 //! hook through `AOE_AGENT_ROLE`, so a delegated agent is judged as that role and never as the
 //! main session; the model key comes from the keyring (`launch::work`).
 use super::{Runtime, launch, role::Role};

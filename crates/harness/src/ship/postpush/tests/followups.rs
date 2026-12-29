@@ -118,38 +118,17 @@ fn default_ship_handles_only_the_github_dev_merge_race_during_review() {
 fn next_cli_pins_every_lookup_to_origin_despite_gh_host() {
     let mut world = World::new();
     world.set("GH_HOST", "enterprise.example");
-    let head = world.head();
-    // A long discussion still reads all pages from the origin host.
-    world.answer("list.json", &serde_json::json!([{"data":{"repository":{"pullRequests":{"nodes":[
-        {"number":5,"title":"Needs review","headRefOid":head,"autoMergeRequest":{},"comments":{"totalCount":21,"nodes":[]}}
-    ]}}}}]).to_string());
-    let body = format!(
-        "`harness/review` was not carried to {}: policy changed",
-        &head[..12]
-    );
-    world.answer(
-        "comments-5.json",
-        &serde_json::json!([[{"id":1,"body":body}],[]]).to_string(),
-    );
-    world.answer("tree.json", &super::stub::tree(&[(1, "Ready task", &[])]));
+    world.answer("issues.json", r#"[{"number":1,"title":"Ready task"}]"#);
     let output = world.cli("next");
     assert!(output.status.success(), "{output:?}");
     let out = String::from_utf8_lossy(&output.stdout);
     assert!(out.contains("#1 Ready task"), "{out}");
-    assert!(
-        out.contains("#5 Needs review — reship: policy changed"),
-        "{out}"
-    );
     let calls = world.calls();
     let requests: Vec<_> = calls
         .split("---\n")
         .filter(|c| c.starts_with("<api>\n"))
         .collect();
-    assert_eq!(
-        requests.len(),
-        4,
-        "PR, comments, issues, staleness of the pick: {calls}"
-    );
+    assert_eq!(requests.len(), 1, "{calls}");
     for request in requests {
         assert!(
             request.contains("<--hostname>\n<github.com>"),
@@ -187,7 +166,7 @@ fn default_ship_keeps_a_safe_fast_forward_after_the_recheck_rebase() {
 }
 
 #[test]
-fn ship_succeeds_when_filing_findings_in_the_tree_fails_after_publication() {
+fn ship_succeeds_when_filing_findings_fails_after_publication() {
     let (world, options) = setup();
     ship_with(&world.root, &options, &|root, tier, _, _, _| {
         use crate::review::protocol::{Finding, Reported, Severity, Status};
@@ -214,8 +193,7 @@ fn ship_succeeds_when_filing_findings_in_the_tree_fails_after_publication() {
     })
     .unwrap();
     let calls = world.calls();
-    // This world has no planning metadata, so filing warns; the ship still succeeds.
-    assert!(calls.contains("graphql"), "{calls}");
+    assert!(calls.contains("issues?state=open"), "{calls}");
     assert!(!calls.contains("issue comment"), "{calls}");
     assert!(!calls.contains("issue close"), "{calls}");
 }

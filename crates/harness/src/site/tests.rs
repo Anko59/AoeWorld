@@ -363,12 +363,8 @@ fn a_visit_ends_with_another_map_another_size_or_another_way_of_counting() {
 fn a_tagged_merge_with_an_unknown_session_counts_under_its_model_and_the_unknown_share_shows() {
     use super::pages::delivery::{contributor, unknown_models};
     let old = row(json!({"author": "Anko59"}));
-    let tagged = row(
-        json!({"author": "Anko59", "lane": "standard", "runtime": "unknown", "model": "claude-opus-5-6"}),
-    );
-    let blind = row(
-        json!({"author": "Anko59", "lane": "standard", "runtime": "claude", "model": "unknown"}),
-    );
+    let tagged = row(json!({"author": "Anko59", "runtime": "unknown", "model": "claude-opus-5-6"}));
+    let blind = row(json!({"author": "Anko59", "runtime": "claude", "model": "unknown"}));
     assert_eq!(contributor(&old), "Anko59 (no trailer)");
     assert_eq!(contributor(&tagged), "unknown · claude-opus-5-6");
     assert_eq!(contributor(&blind), "claude · unknown");

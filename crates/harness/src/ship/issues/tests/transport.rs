@@ -8,12 +8,12 @@ fn the_issue_command_with_a_large_request_streams_its_canned_duplicate_note() {
     let title = "Large multibyte checklist";
     let listing = serde_json::json!([{
         "number": 12, "title": title, "body": marked_body("old", title).unwrap(),
-        "labels": [{"name":"agent-found"}], "user":{"login":"someone"},
+        "labels": [{"name":"next"}], "user":{"login":"someone"},
         "html_url":"https://github.com/project/checkout/issues/12"
     }]);
     let stub = Stub::new(&listing);
     let body = "🦀".repeat(50_000);
-    let document = format!("{title}\narea: harness\n\n{body}");
+    let document = format!("{title}\n\n{body}");
     let binary = std::env::current_exe()
         .unwrap()
         .parent()
@@ -60,7 +60,7 @@ fn a_large_multibyte_comment_uses_the_real_shared_comment_process_path() {
     let title = "Large note";
     let stub = Stub::new(&serde_json::json!([{
         "number":12, "title":title, "body":marked_body("old", title).unwrap(),
-        "labels":[{"name":"agent-found"}],
+        "labels":[{"name":"next"}],
         "html_url":"https://github.com/project/checkout/issues/12"
     }]));
     let note = "🦀".repeat(50_000);

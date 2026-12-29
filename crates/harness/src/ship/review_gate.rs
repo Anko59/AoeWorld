@@ -41,8 +41,6 @@ pub(super) fn tier(root: &Path, options: &Options) -> Result<Tier> {
             tier.name()
         )
         .into()),
-        // The small-fix and follow-up lanes review at the floor, never above.
-        Some(_) if options.floor_review => Ok(floor),
         Some(tier) => Ok(tier),
         None => Ok(floor),
     }
@@ -121,19 +119,7 @@ pub(crate) fn require_task(
         },
         crate::review::config::runtime_key(options.runtime)
     );
-    let detail = serde_json::json!({"tier":tier.name(), "closing":plan.closing_style()});
-    crate::timeline::mark(root, "review", "start", detail.clone());
     let reviewed = reviewer(root, tier, options.runtime, task, &plan);
-    let mut ended = detail;
-    match &reviewed {
-        Ok(report) => {
-            ended["grade"] = serde_json::json!(report.grade);
-            ended["rounds"] = serde_json::json!(report.rounds);
-            ended["ok"] = serde_json::json!(report.passes());
-        }
-        Err(_) => ended["ok"] = serde_json::json!(false),
-    }
-    crate::timeline::mark(root, "review", "end", ended);
     drop(review::take_announced());
     let mut report = reviewed?;
     report.decision.get_or_insert(line);
@@ -234,10 +220,7 @@ pub(in crate::ship) fn publish_calls_with(
     if !report.passes() {
         return Err(format!("a {}/10 review publishes nothing", report.grade).into());
     }
-    let description = if report.model == crate::lanes::revert::RULE_MODEL {
-        // A status description holds 140 characters.
-        report.summary.chars().take(140).collect()
-    } else if let Some(source) = &report.reused_from {
+    let description = if let Some(source) = &report.reused_from {
         format!(
             "review of {} reused (same patch){}",
             short(source),

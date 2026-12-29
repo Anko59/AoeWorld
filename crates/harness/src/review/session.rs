@@ -79,12 +79,6 @@ pub(super) fn ask_checked(
     answers
 }
 
-pub(super) fn readable_answer(text: &str) -> std::result::Result<(), String> {
-    serde_json::from_str::<Answer>(text)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-}
-
 // A blind or closing review must explicitly return its findings, even when empty.
 pub(super) fn readable_audit(text: &str) -> std::result::Result<(), String> {
     let answer = serde_json::from_str::<Answer>(text).map_err(|e| e.to_string())?;

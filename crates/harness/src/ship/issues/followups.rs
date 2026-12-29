@@ -1,5 +1,5 @@
 //! Collect unvoted suggestions in one PR comment. File serious follow-ups
-//! as Tasks in the planning tree, one per pull request and side.
+//! as labelled issues, one per pull request and side.
 use super::{
     Result, fingerprint,
     routing::{self, Config},
@@ -63,7 +63,6 @@ fn file(root: &Path, url: &str, report: &Report) -> Result<()> {
     {
         return Ok(());
     }
-    let config = Config::load(root)?;
     for area in ["simulation", "harness"] {
         let mut findings: Vec<_> = report
             .findings
@@ -123,7 +122,7 @@ fn file(root: &Path, url: &str, report: &Report) -> Result<()> {
                 "tooling"
             };
             let title = format!("Review findings of PR #{pr} ({side})");
-            routing::task(root, &config, (area, "review-finding"), &title, &body);
+            routing::task(root, area, &title, &body);
         }
     }
     Ok(())

@@ -139,7 +139,7 @@ fn flaky_playwright_orchestration_gives_listed_cases_two_reruns_and_others_one()
         let mut journal = flaky::Journal::create(&path).unwrap();
         let mut calls = 0;
         let result = resolve(
-            Some(&policy),
+            &policy,
             &mut journal,
             &mut record::Log::unsaved(),
             &[REPORTER.into()],
@@ -180,32 +180,6 @@ fn flaky_playwright_orchestration_gives_listed_cases_two_reruns_and_others_one()
         let records = fs::read_to_string(path).unwrap();
         assert_eq!(!records.is_empty(), listed && pass_on <= 3);
     }
-}
-
-#[test]
-fn flaky_disabled_duel_checks_keep_the_ordinary_failure_contract_without_retrying() {
-    let directory = tempfile::tempdir().unwrap();
-    let mut journal = flaky::Journal::create(&directory.path().join("run.jsonl")).unwrap();
-    let mut calls = 0;
-    let error = resolve(
-        None,
-        &mut journal,
-        &mut record::Log::unsaved(),
-        &[],
-        &directory.path().join("run.json"),
-        |args, _| {
-            assert!(args.is_empty());
-            calls += 1;
-            Ok((false, report()))
-        },
-    )
-    .unwrap_err()
-    .to_string();
-    assert_eq!(calls, 1);
-    assert_eq!(
-        error.lines().next(),
-        Some("focused Playwright check unavailable: Failed(Some(1))")
-    );
 }
 
 #[test]
@@ -314,7 +288,7 @@ fn assert_rejected(value: Value, kind: &str, during_retry: bool) {
     let mut journal = flaky::Journal::create(&journal_path).unwrap();
     let mut calls = 0;
     let result = resolve(
-        Some(&policy),
+        &policy,
         &mut journal,
         &mut record::Log::unsaved(),
         &[REPORTER.into()],

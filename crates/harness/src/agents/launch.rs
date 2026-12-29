@@ -1,5 +1,4 @@
-//! Headless runtime launches: the bounded smoke probe and editing work for
-//! the tester → implementer duel. Every launch carries the role in
+//! Headless runtime launches: the bounded smoke probe and delegated work. Every launch carries the role in
 //! `AOE_AGENT_ROLE`, which the judge trusts over the runtime's own `agent_type`.
 //!
 //! Codex reads `.codex/` from the main repository root, not from a linked
@@ -86,7 +85,7 @@ pub(crate) fn work(
     effort: Option<&str>,
 ) -> Result<Command, String> {
     if runtime == Runtime::Dsh {
-        return Err("dsh is not supported yet for duel".into());
+        return Err("dsh is not supported yet for editing".into());
     }
     let mut c = if runtime == Runtime::Claude {
         let mut c = Command::new("claude");

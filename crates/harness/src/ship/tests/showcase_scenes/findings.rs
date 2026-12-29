@@ -35,7 +35,7 @@ fn showcase_check_refuses_newlines_in_concat_manifest_paths() {
 }
 
 fn check_voice(level: &str, json: &str) -> Result<(), String> {
-    let level = super::super::super::describe::Level::parse(level).unwrap();
+    let level = super::super::super::showcase::check::Level::parse(level).unwrap();
     let board = Storyboard::parse(json)?;
     super::super::super::showcase::check_voice_requirement(level, &board)
 }

@@ -1,8 +1,7 @@
 mod dispatch;
 
 use crate::{
-    agents, ai_games, assets, e2e, game_map, game_score, jobs, ledger, native, perf_scale, review,
-    ship,
+    agents, ai_games, assets, e2e, game_map, game_score, jobs, native, perf_scale, review, ship,
 };
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
@@ -112,24 +111,6 @@ enum Command {
         paths: Vec<String>,
     },
     CiSelect,
-    /// Build `reports/ci/index.html` and `data.json`: the CI numbers over time, from the CI performance comments and the Actions API.
-    CiReport,
-    /// Create the issue types and fields the planning tree uses when missing; PLANNING_APPLY=1 creates (docs/planning.md).
-    PlanningSetup,
-    /// Start issue TAKE_ISSUE: assign it to the caller, set it In progress, print its branch (docs/planning.md#take).
-    Take,
-    /// Open a worktree on `exp/N-idea` for an IDEA of Experiment EXPERIMENT_ISSUE and set it In progress (docs/planning.md#experiments).
-    Experiment,
-    /// Report Experiment EXPERIMENT_ISSUE from REPORT with DECISION: tag, comment, and file the Task that lands an adopted result (docs/planning.md#experiments).
-    Report,
-    /// Write the plan of Story PLAN_STORY into its issue body from the template (docs/plans/README.md).
-    Plan,
-    /// Review the plan in the body of Story PLAN_STORY with three lenses and post the verdict on it (docs/plans/README.md).
-    PlanReview,
-    /// Restate the success measure on planned Stories whose Tasks are all done (docs/plans/README.md).
-    PlanCheck,
-    /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
-    Revert,
     /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).
     BumpSweep,
     /// The public site: `build` its pages from the `site-data` history, `backfill` that history (docs/site.md).
@@ -161,8 +142,6 @@ enum Command {
         #[arg(default_value_t = 60)]
         minutes: u64,
     },
-    /// Report delivery stages over the last TIMELINE_DAYS (default seven).
-    Timeline,
     /// Run a Make job, refusing immediately if another long job holds its lock.
     Job {
         gate: String,
@@ -218,10 +197,6 @@ enum Command {
     #[cfg(any(test, feature = "save-upgrade"))]
     /// Convert a save from snapshot 77 to 78 offline.
     SaveUpgrade(crate::save_upgrade::Options),
-    /// The roadmap from the GitHub issue tree: goals, their open stories and status counts (docs/planning.md#roadmap).
-    Roadmap,
-    /// Seeded gameplay quality metrics and revision-keyed history.
-    QualityMetrics(crate::quality_metrics::Options),
     /// Closed-loop in-process late-game match with Rust bots: ticks/s, hashes per worker count, Callgrind stages.
     MatchBench(perf_scale::match_bench::Options),
     /// A real game on a real map played by the Rust AI in process, measured and checked for determinism.
@@ -281,8 +256,6 @@ enum Command {
     Ship(ship::Commands),
     #[command(flatten)]
     Review(review::Commands),
-    #[command(flatten)]
-    Ledger(ledger::Commands),
     ReleaseBuild,
     ReleasePublish,
     ReleaseSourceCheck,
@@ -297,7 +270,6 @@ enum Command {
         candidate: Option<PathBuf>,
         previous: Option<PathBuf>,
     },
-    RepoPolicyCheck,
     /// Build or test the Python bindings of the AI SDK (`make sdk-python`, `make sdk-python-test`).
     SdkPython {
         #[command(subcommand)]

@@ -216,7 +216,7 @@ fn the_review_is_rendered_into_a_private_description() {
     let body = root.join("body.md");
     std::fs::write(
         &body,
-        "<!-- level: low -->\n## Why\n> \"I don't review code\" — the user\nBecause.\n## What\nA README edit.\n",
+        "## Why\n> \"I don't review code\" — the user\nBecause.\n## What\nA README edit.\n\ngame-score-count: middle late\n",
     )
     .unwrap();
     let options = Options {
@@ -227,7 +227,7 @@ fn the_review_is_rendered_into_a_private_description() {
     std::fs::write(&body, "mutated after validation").unwrap();
     let path = description(&root, &evidence, &options, &report, &template).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("# 🧑 For humans"), "{text}");
+    assert!(text.starts_with(&template), "{text}");
     assert!(
         text.contains("> \"I don't review code\" — the user"),
         "{text}"
@@ -240,10 +240,7 @@ fn the_review_is_rendered_into_a_private_description() {
         text.contains("Review of `aaaaaaaaaaaa` reused (same patch)"),
         "{text}"
     );
-    assert!(
-        text.contains("# 🤖 For AI") && text.contains("same patch"),
-        "{text}"
-    );
+    assert!(text.contains("same patch"), "{text}");
     assert!(text.contains("## Adversarial review"), "{text}");
     let common = git::git(
         &root,

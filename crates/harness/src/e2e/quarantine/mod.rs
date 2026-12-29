@@ -232,7 +232,7 @@ fn attempt(
     cancellation: &Cancellation,
 ) -> Result<(bool, Value)> {
     let _ = fs::remove_file(report);
-    let mut output = crate::ship::JsonOutput::create(report, "Playwright")?;
+    let mut output = crate::e2e::output::JsonOutput::create(report, "Playwright")?;
     let mut command = Command::new("docker");
     command.args(args);
     let captured =
@@ -259,15 +259,12 @@ pub(super) fn run(
     journal: &Path,
     deadline: Duration,
     cancellation: &Cancellation,
-    enable_quarantine: bool,
 ) -> Result<()> {
-    let policy = enable_quarantine
-        .then(|| flaky::Policy::load(Path::new(".")))
-        .transpose()?;
+    let policy = flaky::Policy::load(Path::new("."))?;
     let mut journal = flaky::Journal::create(journal)?;
     let mut flakes = record::Log::new(report.with_extension("flaky.jsonl"))?;
     let result = resolve(
-        policy.as_ref(),
+        &policy,
         &mut journal,
         &mut flakes,
         args,
@@ -280,7 +277,7 @@ pub(super) fn run(
 }
 
 fn resolve(
-    policy: Option<&flaky::Policy>,
+    policy: &flaky::Policy,
     journal: &mut flaky::Journal,
     flakes: &mut record::Log,
     args: &[String],
@@ -288,9 +285,9 @@ fn resolve(
     mut run_attempt: impl FnMut(&[String], &Path) -> Result<(bool, Value)>,
 ) -> Result<()> {
     // With no listed exceptions, the fourth failure already rules out a pass.
-    // Leave discovery, individual retries and the duel's evidence run untouched.
+    // Leave discovery, individual retries untouched.
     let mut initial = args.to_vec();
-    if policy.is_some_and(|p| !p.has_gate("test-e2e")) {
+    if !policy.has_gate("test-e2e") {
         initial.push(format!("--max-failures={}", MAX_FLAKY_FAILURES + 1));
     }
     let (success, value) = run_attempt(&initial, report)?;
@@ -313,15 +310,6 @@ fn resolve(
             "no complete named failures",
             None,
         ));
-    }
-    // The duel's browser_exit recognizes this completed assertion-failure line.
-    // Keep runner/cancellation errors distinct from ordinary red evidence.
-    if policy.is_none() {
-        return Err(format!(
-            "focused Playwright check unavailable: Failed(Some(1))\n{}",
-            diagnostics::failure(&value, "completed test failures", None)
-        )
-        .into());
     }
     let mut unresolved: Vec<_> = failed.iter().map(|case| case.identity.clone()).collect();
     // A few failures are flakes; more are a broken change, which no retry will fix and
@@ -359,7 +347,7 @@ fn resolve(
         // A quarantined case keeps its two reruns. Every other case gets exactly one: a failure
         // that does not repeat is recorded as flaky instead of failing the pull request, and
         // one that repeats fails the run.
-        let entry = policy.and_then(|policy| policy.find("test-e2e", &case.key));
+        let entry = policy.find("test-e2e", &case.key);
         let recovered = match entry {
             Some(_) => flaky::retry(entry, &case.name(), journal, &mut 0, &mut rerun),
             None if isolated => rerun(),

@@ -38,7 +38,6 @@ fn claude_code_names_its_session_and_runtime_and_ship_model_names_the_model() {
     assert_eq!(agent.runtime, "claude");
     assert_eq!(agent.model, "claude-opus-5-6");
     assert_eq!(agent.issues, [1544]);
-    assert_eq!(agent.lane, "standard");
 }
 
 #[test]
@@ -100,7 +99,7 @@ fn one_commit_keeps_its_body_and_joins_its_trailer_block() {
         body,
         "Why it changed.\n\nCo-authored-by: Claude <noreply@anthropic.com>\n\
          Agent-Session: f119943d\nAgent-Runtime: claude\nAgent-Model: claude-opus-5-6\n\
-         Lane: standard\nIssue: #1544"
+         Issue: #1544"
     );
 }
 
@@ -131,7 +130,7 @@ fn a_body_past_githubs_limit_lists_subjects_and_keeps_every_trailer() {
     let body = squash_body(&messages, &agent());
     assert!(body.chars().count() < MESSAGE_LIMIT, "{}", body.len());
     assert!(body.starts_with("* Quote the plan\n* Second\n\n"), "{body}");
-    assert!(body.ends_with("Lane: standard\nIssue: #1544"), "{body}");
+    assert!(body.ends_with("Issue: #1544"), "{body}");
     let many: Vec<String> = (0..3_000).map(|n| format!("Subject {n}")).collect();
     let body = squash_body(&many, &agent());
     assert!(body.chars().count() < MESSAGE_LIMIT, "{}", body.len());
@@ -202,12 +201,18 @@ fn the_marker_comment_carries_the_delivery_line_and_still_parses_as_a_marker() {
 fn auto_merge_takes_the_commit_body_only_when_ship_gives_one() {
     let world = World::new();
     let report = graded(&world.root, Tier::Low, 9);
-    let calls =
-        publish_calls_with("o/r", "u", &report, "dev", Some("Body\n\nLane: standard")).unwrap();
+    let calls = publish_calls_with(
+        "o/r",
+        "u",
+        &report,
+        "dev",
+        Some("Body\n\nAgent-Model: example"),
+    )
+    .unwrap();
     let merge = calls.last().unwrap();
     assert_eq!(
         &merge[merge.len() - 2..],
-        ["--body", "Body\n\nLane: standard"]
+        ["--body", "Body\n\nAgent-Model: example"]
     );
     let calls = publish_calls_with("o/r", "u", &report, "dev", None).unwrap();
     assert!(!calls.last().unwrap().iter().any(|a| a == "--body"));
@@ -247,27 +252,6 @@ fn a_value_holding_the_comment_end_stays_inside_the_hidden_line() {
     assert!(line.ends_with(" -->"));
     let parsed = Delivery::parse(&line).unwrap();
     assert_eq!(parsed.contributor.unwrap().model, "x --> y");
-}
-
-#[test]
-fn a_rule_check_posts_what_it_checked_as_the_review_status() {
-    let world = World::new();
-    let mut report = graded(&world.root, Tier::High, 10);
-    report.model = crate::lanes::revert::RULE_MODEL.into();
-    report.summary = format!(
-        "Revert lane rule check, no model review: exact revert of #7{}",
-        "x".repeat(200)
-    );
-    let calls = publish_calls_with("o/r", "u", &report, "dev", None).unwrap();
-    let status = calls[0]
-        .iter()
-        .find(|a| a.starts_with("description="))
-        .unwrap();
-    assert!(
-        status
-            .starts_with("description=Revert lane rule check, no model review: exact revert of #7")
-    );
-    assert_eq!(status.chars().count(), "description=".len() + 140);
 }
 
 const SESSION: &str = "f119943d-ae37-47f9-95a6-c75012ace0ea";
@@ -343,21 +327,13 @@ fn an_odd_session_id_or_model_reads_nothing() {
 }
 
 #[test]
-fn the_description_closes_a_finished_issue_and_only_refers_to_a_tracking_one() {
-    let agent = agent();
-    assert_eq!(closing_lines(Some(&agent), |_| true), ["Closes #1544"]);
-    assert_eq!(closing_lines(Some(&agent), |_| false), ["Refs #1544"]);
-    assert!(closing_lines(Some(&Contributor::default()), |_| true).is_empty());
-}
-
-#[test]
-fn a_batch_links_only_named_issues_and_decides_each_separately() {
+fn a_batch_links_only_named_issues_and_closes_each() {
     let agent = Contributor::from_env(env(&[("SHIP_ISSUE", "42, #12,35")])).unwrap();
     assert_eq!(agent.issues, [42, 12, 35]);
     assert!(squash_body(&[], &agent).ends_with("Issue: #42, #12, #35"));
     assert_eq!(
-        closing_lines(Some(&agent), |n| n != 12),
-        ["Closes #42", "Refs #12", "Closes #35"]
+        closing_lines(Some(&agent)),
+        ["Closes #42", "Closes #12", "Closes #35"]
     );
     let list = (1..5000)
         .map(|n| n.to_string())
@@ -434,53 +410,20 @@ fn description_reuse_preserves_original_advisory_yield_once() {
 }
 
 #[test]
-fn a_closed_second_issue_blocks_the_draft_and_each_open_one_gets_a_fresh_verdict() {
+fn ship_closes_only_explicitly_named_issues() {
     use crate::ship::ship_with;
     let (world, mut options) = super::ci_alongside::setup();
-    let script = super::ci_alongside::GH.replace(
-        "case \"$1 $2\" in",
-        r#"if [ "$1 $4" = 'api graphql' ]; then
-    case "$(cat)" in
-      *'"number":12'*) cat "$GH_DIR/first" ;;
-      *'"number":34'*) cat "$GH_DIR/second" ;;
-      *) exit 2 ;;
-    esac
-    exit 0
-fi
-case "$1 $2" in"#,
-    );
-    world.script("gh", &script);
-    let answer = |file, state: &str, body: &str| {
-        world.answer(
-            file,
-            &serde_json::json!({"data":{"repository":{"issue":{
-                "state": state, "body": body, "issueType":{"name":"Task"},
-                "subIssuesSummary":{"total":0, "completed":0}
-            }}}})
-            .to_string(),
-        );
-    };
     options.contributor = Some(Box::new(
         Contributor::from_env(env(&[("SHIP_ISSUE", "12,34")])).unwrap(),
     ));
-    answer("first", "OPEN", "");
-    answer("second", "CLOSED", "");
-    let err = ship_with(&world.root, &options, &|_, _, _, _, _| {
-        panic!("early review")
-    })
-    .unwrap_err();
-    assert!(err.to_string().contains("34 names a closed issue"), "{err}");
-    assert!(!world.calls().contains("pr create"));
-    answer("second", "OPEN", "");
     options.title = Some("Fixes #56".into());
     ship_with(&world.root, &options, &|root, tier, _, _, _| {
-        answer("second", "OPEN", "- [ ] another task");
         Ok(graded(root, tier, 9))
     })
     .unwrap();
     let body =
         std::fs::read_to_string(world.temp.path().join("gh-answers/submitted-body")).unwrap();
-    assert!(body.ends_with("Closes #12\nRefs #34\n"), "{body}");
+    assert!(body.ends_with("Closes #12\nCloses #34\n"), "{body}");
     let calls = world.calls();
     assert!(
         calls.contains("See #56") && !calls.contains("Fixes #56"),

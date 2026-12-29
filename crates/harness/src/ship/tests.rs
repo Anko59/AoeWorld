@@ -82,14 +82,6 @@ pub(super) fn fixture(gate: &str) -> (tempfile::TempDir, std::path::PathBuf) {
         serde_json::from_str(include_str!("../../../../gates/review.json")).unwrap();
     review["floors"] = serde_json::json!({"static": "low", "everything": "high"});
     fs::write(root.join("gates/review.json"), review.to_string()).unwrap();
-    // The real limits, with floor rules over this fixture's two suites.
-    let mut levels: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../gates/levels.json")).unwrap();
-    levels["floor"] = serde_json::json!([
-        {"level": "medium", "min_changed_lines": 61, "reason": "size"},
-        {"level": "high", "suites": ["everything"], "min_changed_lines": 5, "subject": "gate files", "reason": "gates"}
-    ]);
-    fs::write(root.join("gates/levels.json"), levels.to_string()).unwrap();
     // The registry runs `make <gate>`; the recipe is the fixture's behaviour.
     fs::write(root.join("Makefile"), format!("fmt-check:\n\t@{gate}\n")).unwrap();
     fs::write(root.join("README.md"), "x\n").unwrap();
@@ -193,32 +185,6 @@ fn a_local_branch_named_origin_dev_does_not_move_the_base() {
 }
 
 #[test]
-fn the_low_tier_size_check_fetches_the_current_origin_dev() {
-    let (_temp, root) = fixture("true");
-    let old = git::git(&root, &["rev-parse", "refs/remotes/origin/dev"]).unwrap();
-    run(&root, &["checkout", "-q", "dev"]);
-    std::fs::write(root.join("README.md"), "new remote base\n").unwrap();
-    run(&root, &["commit", "-q", "-am", "remote advancement"]);
-    run(&root, &["push", "-q", "origin", "dev"]);
-    run(&root, &["checkout", "-q", "feature"]);
-    run(&root, &["update-ref", "refs/remotes/origin/dev", &old]);
-    let stale = git::git(&root, &["rev-parse", "refs/remotes/origin/dev"]).unwrap();
-    let current = git::git(&root, &["ls-remote", "origin", "refs/heads/dev"])
-        .unwrap()
-        .split_whitespace()
-        .next()
-        .unwrap()
-        .to_owned();
-    assert_ne!(stale, current);
-    let levels = super::levels::Levels::load(&root).unwrap();
-    super::levels::Change::collect(&root, &levels, "dev", true).unwrap();
-    assert_eq!(
-        git::git(&root, &["rev-parse", "refs/remotes/origin/dev"]).unwrap(),
-        current
-    );
-}
-
-#[test]
 fn incomplete_gates_never_count_as_a_pass() {
     use super::run::{GateResult, GateVerdict};
     let result = |verdict| GateResult {
@@ -312,10 +278,7 @@ fn an_ssh_host_alias_in_origin_resolves_to_its_host_name() {
 }
 
 mod describe;
-mod duel;
-mod duel_extra;
 mod lock;
-mod metrics;
 mod patch;
 mod showcase;
 mod showcase_bridge;
@@ -377,76 +340,6 @@ fn the_push_names_the_evidenced_commit_for_the_pre_push_hook() {
         recipe.trim(),
         "pre-push:\n\t@$(LIGHT_GATE) prepush-evidence || $(MAKE) --no-print-directory preflight-light"
     );
-}
-
-#[test]
-fn timeline_records_real_ship_stage_boundaries_and_failures() {
-    for (gate, passed) in [("true", true), ("false", false)] {
-        let (_temp, root) = fixture(gate);
-        let result = ship(&root, &offline());
-        assert_eq!(result.is_ok(), passed, "{result:?}");
-        let path = root.join(".git/aoe-ship/timeline/feature.jsonl");
-        let lines = fs::read_to_string(path).unwrap();
-        let entries: Vec<serde_json::Value> = lines
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        for stage in ["rebase", "gates"] {
-            assert!(
-                entries
-                    .iter()
-                    .any(|e| e["stage"] == stage && e["event"] == "start")
-            );
-            assert!(
-                entries
-                    .iter()
-                    .any(|e| e["stage"] == stage && e["event"] == "end")
-            );
-        }
-        assert_eq!(entries.iter().any(|e| e["stage"] == "push"), passed);
-    }
-}
-
-#[test]
-fn timeline_observes_review_grade_and_only_reacquires_after_a_pass() {
-    for grade in [7, 9] {
-        let (_temp, root) = fixture("true");
-        let options = Options {
-            no_review: false,
-            lock: super::lock::Handoff::holding(super::lock::acquire(&root, "make ship").unwrap()),
-            ..offline()
-        };
-        let result = super::ship_with(&root, &options, &|root, tier, _, _, _| {
-            Ok(super::review_gate::graded(root, tier, grade))
-        });
-        assert_eq!(result.is_ok(), grade == 9);
-        let text = fs::read_to_string(root.join(".git/aoe-ship/timeline/feature.jsonl")).unwrap();
-        let entries: Vec<serde_json::Value> = text
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        let reviews: Vec<_> = entries.iter().filter(|e| e["stage"] == "review").collect();
-        assert_eq!(reviews.len(), 2);
-        assert_eq!(reviews[0]["event"], "start");
-        assert_eq!(reviews[1]["event"], "end");
-        assert_eq!(reviews[1]["detail"]["tier"], "low");
-        assert_eq!(reviews[1]["detail"]["grade"], grade);
-        assert_eq!(reviews[1]["detail"]["ok"], grade == 9);
-        assert_eq!(
-            entries
-                .iter()
-                .filter(|e| e["stage"] == "lock-acquire")
-                .count(),
-            2
-        );
-        assert_eq!(
-            entries
-                .iter()
-                .filter(|e| e["stage"] == "lock-reacquire")
-                .count(),
-            if grade == 9 { 2 } else { 0 }
-        );
-    }
 }
 
 #[test]

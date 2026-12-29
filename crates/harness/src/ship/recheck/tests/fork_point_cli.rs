@@ -15,7 +15,7 @@ fn the_ship_command_uses_the_parent_fork_point_or_refuses() {
             }
             let before = head(&root);
             let body = temp.path().join("body.md");
-            fs::write(&body, "<!-- level: low -->\n## Why\n> \"replay only the child\" — the user\n## What\nRehearse the stacked replay boundary.\n").unwrap();
+            fs::write(&body, "## Why\n> \"replay only the child\" — the user\n## What\nRehearse the stacked replay boundary.\n").unwrap();
             let bin = temp.path().join("bin");
             fs::create_dir(&bin).unwrap();
             let real_git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
@@ -46,7 +46,7 @@ esac
                         if local {
                             "[]"
                         } else {
-                            r##"[{"number":12,"state":"OPEN","url":"https://github.com/project/checkout/pull/12","body":"# 🤖 For AI\n## Adversarial review","isCrossRepository":false}]"##
+                            r####"[{"number":12,"state":"OPEN","url":"https://github.com/project/checkout/pull/12","body":"### ✅ How\n## Adversarial review","isCrossRepository":false}]"####
                         }
                     ),
                 ),
@@ -67,7 +67,6 @@ esac
                 .args(["ship", "--title", "Ship: replay boundary", "--body-file"])
                 .arg(body)
                 .env("SHIP_BASE", "parent")
-                .env("SHIP_ISSUE", "none:test")
                 .env(
                     "PATH",
                     format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),

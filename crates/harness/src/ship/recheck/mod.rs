@@ -1,22 +1,12 @@
-//! The re-check just before the push (docs/shipping.md). The gates and the
-//! review take minutes to an hour, and the base can move meanwhile: two
-//! branches that each pass alone can break together (a directory pushed past
-//! its file limit, a test file past its line limit, a conflict). Holding the
-//! ship lock, after the review passed, `make ship` fetches the base again.
-//! If it moved, the branch is rebased onto it and the whole-repository
-//! `static` preflight gates run on the result. The passed review stays valid
-//! by the patch-identity rules; it is never run again here.
+//! If the base moves during review, run the same light gates on the new
+//! commit. Carry a review only when its patch and policy are unchanged.
 use super::{
     Options,
     evidence::{self, Evidence},
     git,
-    run::{self, GateResult, GateVerdict},
+    run::{GateResult, GateVerdict},
 };
-use crate::{
-    gates::registry::{Cadence, Gate, Registry},
-    jobs::JobEnv,
-    review::{Report, base},
-};
+use crate::review::{Report, base};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -32,24 +22,11 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// How often the base may move again during the re-check before the ship stops.
 pub(super) const MAX_ROUNDS: u32 = 3;
 
-/// What the re-check did, kept in the evidence and the pull request description.
-/// The evidence's own `gates` are the static gates that ran on the rebased head
-/// (cadence `recheck`); the full preflight is only referenced here, by the
-/// commit and base it passed on. The pre-push hook accepts the rebased head
-/// through this record alone (`prepush.rs`).
+/// Diagnostic context only. Each pushed commit passes its own preflight.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Recheck {
-    /// The rebased head the static gates ran on.
-    pub(crate) head: String,
-    /// The base commit the branch was rebased onto.
-    pub(crate) base: String,
-    /// The commit the full preflight passed on (before the rebase) ...
     pub(crate) from_head: String,
-    /// ... and the base it was run against.
-    pub(crate) from_base: String,
-    /// The full preflight gates that passed on `from_head`.
-    pub(crate) preflight: Vec<GateResult>,
     /// The dev revision the carried review was judged under, if one was.
     pub(crate) judge: Option<String>,
     pub(crate) rounds: u32,
@@ -106,12 +83,16 @@ fn before_push_from(
     if base::is_local(&options.base) {
         return Ok(None);
     }
-    let from_head = evidence.head.clone();
-    let started = super::now();
     let judged = carry::judged_under(judge, evidence);
     let mut current = evidence.base.clone();
     let mut merge_base = evidence.merge_base.clone();
-    let (mut rounds, mut commits, mut results) = (0, Vec::new(), Vec::new());
+    let mut recheck = Recheck {
+        from_head: evidence.head.clone(),
+        judge: judge.map(str::to_owned),
+        rounds: 0,
+        commits: Vec::new(),
+    };
+    let mut checked = None;
     loop {
         let latest = fetch(root, &options.base, &current)?;
         if options.parent.is_some() {
@@ -130,7 +111,7 @@ fn before_push_from(
         if latest == current {
             break;
         }
-        if rounds == MAX_ROUNDS {
+        if recheck.rounds == MAX_ROUNDS {
             return Err(format!(
                 "ship: {} kept moving: {MAX_ROUNDS} re-checks were not enough to catch up; \
                  nothing was pushed. Ship again when it is quieter",
@@ -138,7 +119,7 @@ fn before_push_from(
             )
             .into());
         }
-        rounds += 1;
+        recheck.rounds += 1;
         let gained = gained(root, &current, &latest)?;
         let round_head = git::git(root, &["rev-parse", "HEAD"])?;
         rebase(
@@ -159,45 +140,24 @@ fn before_push_from(
             carry::policy_unchanged(root, report, &judged)?;
             carry::patch_unchanged(root, evidence, &latest)?;
         }
-        results = static_gates(root, &options.slots)?;
-        if let Some(failed) = results.iter().find(|r| r.verdict != GateVerdict::Pass) {
+        let _anchor = base::scope_at(&options.base, &latest);
+        recheck.commits.extend_from_slice(&gained);
+        let after = evidence::preflight(root, options, Some(recheck.clone()))?;
+        if let Some(failed) = after.gates.iter().find(|r| r.verdict != GateVerdict::Pass) {
             return Err(failure(options, failed, &gained).into());
         }
-        merge_base = git::git(root, &["merge-base", &latest, "HEAD"])?;
-        commits.extend(gained);
+        if after.verdict != evidence::Verdict::Pass || after.base != latest {
+            return Err("ship: no passing preflight on the new base".into());
+        }
+        merge_base = after.merge_base.clone();
         current = latest;
+        checked = Some(after);
     }
-    if rounds == 0 {
+    let Some(after) = checked else {
         return Ok(None);
-    }
-    let subject = git::subject(root)?;
-    let lease = lease(root, options, &subject.branch, &subject.head, started_head)?;
-    let anchor = base::scope_at(&options.base, &current);
-    let after = Evidence {
-        cadence: "recheck".into(),
-        verdict: evidence::verdict(&results),
-        head: subject.head.clone(),
-        tree: subject.tree,
-        base: current.clone(),
-        changed: git::changed(root, &merge_base)?,
-        merge_base,
-        gates: results,
-        recheck: Some(Recheck {
-            head: subject.head,
-            base: current,
-            from_head,
-            from_base: evidence.base.clone(),
-            preflight: evidence.gates.clone(),
-            judge: judge.map(str::to_owned),
-            rounds,
-            commits,
-        }),
-        started,
-        finished: super::now(),
-        ..evidence.clone()
     };
-    let path = evidence::write(root, &after)?;
-    eprintln!("ship: evidence {}", path.display());
+    let anchor = base::scope_at(&options.base, &current);
+    let lease = lease(root, options, &after.branch, &after.head, started_head)?;
     let review = match review {
         Some(report) if !options.no_review => {
             let patch = carry::patch_unchanged(root, evidence, &after.base)?;
@@ -316,27 +276,6 @@ fn rebase(
     .into())
 }
 
-/// Every `static` gate of the preflight cadence, whole-repository: the
-/// structure, format, docs and architecture checks and `lint`, which compiles
-/// the workspace (clippy), so no separate compile check is added.
-fn static_gates(root: &Path, slots: &JobEnv) -> Result<Vec<GateResult>> {
-    let registry = Registry::load(root)?;
-    let gates: Vec<&Gate> = registry
-        .gates
-        .iter()
-        .filter(|gate| gate.r#static && gate.cadences.contains(&Cadence::Preflight))
-        .collect();
-    eprintln!(
-        "ship: re-check: {} static gate(s) on the rebased result",
-        gates.len()
-    );
-    let results = run::run_gates(root, &gates, slots);
-    for result in &results {
-        eprintln!("{}", result.line());
-    }
-    Ok(results)
-}
-
 fn failure(options: &Options, failed: &GateResult, gained: &[String]) -> String {
     let shas: Vec<&str> = gained.iter().map(|sha| short(sha)).collect();
     format!(
@@ -398,49 +337,4 @@ pub(super) fn lease(
         short(from_head)
     )
     .into())
-}
-
-/// The description's section for the re-check, empty when none ran. The
-/// static gates that ran on the rebased head are the evidence's own table
-/// (above this section); the full preflight is listed under the commit it ran on.
-pub(super) fn section(evidence: &Evidence) -> String {
-    let Some(recheck) = &evidence.recheck else {
-        return String::new();
-    };
-    let mut out = format!(
-        "\n## Re-check before push\n\n`{}` moved during the ship ({} new commit(s): {}). The \
-         branch was rebased from `{}` onto `{}` ({} round(s)). The whole-repository static \
-         gates ran on the rebased head `{}` (the table above); the full preflight below passed \
-         on `{}` against base `{}`, before the rebase, and was not run again. The passed review \
-         was carried over because the own patch and the review policy are unchanged.\n\n\
-         ### Full preflight on `{}` (base `{}`)\n\n| Gate | Verdict | Time |\n|---|---|---|\n",
-        evidence.base_branch,
-        recheck.commits.len(),
-        recheck
-            .commits
-            .iter()
-            .map(|sha| format!("`{}`", &sha[..8.min(sha.len())]))
-            .collect::<Vec<_>>()
-            .join(" "),
-        short(&recheck.from_head),
-        short(&recheck.base),
-        recheck.rounds,
-        short(&recheck.head),
-        short(&recheck.from_head),
-        short(&recheck.from_base),
-        short(&recheck.from_head),
-        short(&recheck.from_base),
-    );
-    for gate in &recheck.preflight {
-        let verdict = match gate.verdict {
-            GateVerdict::Pass => "✅ PASS",
-            GateVerdict::Fail => "❌ FAIL",
-            GateVerdict::Unavailable => "⚠️ UNAVAILABLE",
-        };
-        out.push_str(&format!(
-            "| {} | {verdict} | {:.0}s |\n",
-            gate.gate, gate.seconds
-        ));
-    }
-    out
 }

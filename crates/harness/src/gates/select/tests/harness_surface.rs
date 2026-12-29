@@ -6,10 +6,9 @@ use super::*;
 
 /// The runners of the expensive jobs: a change to one runs its own job (perf and the game score
 /// share code, so at most those two), never every job.
-const RUNNERS: [&str; 17] = [
+const RUNNERS: [&str; 16] = [
     "crates/harness/src/e2e.rs",
     "crates/harness/src/e2e/**",
-    "crates/harness/src/ship/duel/output.rs",
     "crates/harness/src/browser_ports/**",
     "crates/harness/src/gates/flaky/mod.rs",
     "crates/harness/src/wasm_test/**",

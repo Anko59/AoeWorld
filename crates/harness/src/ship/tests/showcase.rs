@@ -1,6 +1,6 @@
 mod source;
 
-use super::super::describe::Level;
+use super::super::showcase::check::Level;
 use super::super::showcase::{
     Scene, Segment, Storyboard, Style, Timings, Tone, check_duration, durations, measured_duration,
     resolve_out, track,

@@ -15,7 +15,7 @@ fn run(initial: Value, retry: Value) -> (Result<()>, String, usize) {
     let mut journal = flaky::Journal::create(&journal_path).unwrap();
     let mut calls = 0;
     let result = resolve(
-        Some(&policy),
+        &policy,
         &mut journal,
         &mut record::Log::unsaved(),
         &[REPORTER.into()],

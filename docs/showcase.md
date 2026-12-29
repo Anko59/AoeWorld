@@ -1,7 +1,7 @@
 # Showcase videos
 
-A pull request above `low` may carry a showcase video of in-game footage that
-shows the change in its "What" section; text cards only frame the footage and
+A pull request may carry a showcase video of in-game footage that
+shows the change. Text cards only frame the footage and
 never replace it ([shipping](shipping.md)). `make showcase` records it from
 a storyboard the agent writes; `make ship SHIP_VIDEO=…` then uploads it.
 
@@ -12,8 +12,7 @@ make ship … SHIP_VIDEO=.cache/showcase/showcase.webm
 
 `make showcase-check` validates the storyboard, output path and natural
 five-minute limit without building either Docker image. `SHOWCASE_LEVEL` sets
-the pull request level for the check; it defaults to `SHIP_LEVEL`, then the
-level in `.github/pull_request_template.md`. The accepted values are `low`,
+the recording length and narration requirements. It defaults to `medium`. The accepted values are `low`,
 `medium`, `high` and `max`. High and max levels require at least one narrated
 scene, which the check rejects before any build or speech request. `make showcase` voices
 the scenes first, checks the narration-stretched plan against five minutes,

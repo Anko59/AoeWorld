@@ -147,15 +147,6 @@ fn still_running(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A line that only reports one passing test; a summary never embeds these.
-pub(crate) fn is_passing_line(line: &str) -> bool {
-    let line = line.trim();
-    line.starts_with("PASS [")
-        || line.starts_with("Focused PASS:")
-        || (line.starts_with("test ") && line.ends_with(" ... ok"))
-        || (line.starts_with('{') && line.contains("\"event\":\"ok\""))
-}
-
 /// Blocks repeat with different indentation (runner output vs. its failures summary).
 fn trimmed<'a>(block: &[&'a str]) -> Vec<&'a str> {
     block.iter().map(|line| line.trim()).collect()

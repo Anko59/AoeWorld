@@ -23,17 +23,9 @@ implementer, reviewer) as its own headless process with `AOE_AGENT_ROLE` set
 cannot change it, so the role holds on every runtime. An in-process subagent of
 Codex, dsh or pi that the harness did not launch is judged as the main session.
 
-`make duel` runs tester then implementer with Claude Code, Codex or pi; dsh
-is not supported yet. The driver commits red tests and green implementations;
-the main session reads the diff, films the change and ships
-([duel](shipping.md#tester-and-implementer-make-duel)). Each launched role is
-killed if it exceeds `DUEL_BUDGET_MINUTES` (default 60). Codex work launches use
-`danger-full-access` so Dockerized Make targets can reach Docker; the inline
-project hooks remain active and enforce the role.
-
 ## Delegating
 
-A coordinating session hands work outside a duel to one headless agent with
+A coordinating session hands work to one headless agent with
 `make agent`. Codex or pi agents started any other way carry no role and are
 judged as the main session.
 
@@ -44,8 +36,7 @@ make agent AGENT_RUNTIME=pi AGENT_ROLE=reviewer AGENT_PROMPT=.cache/brief.md AGE
 
 `AGENT_ROLE` is `tester`, `implementer`, `reviewer` or `other`, never the main
 session. `AGENT_MINUTES` bounds the run (default 60). The final message is
-printed and the whole log kept under `.cache/agents/`. For pi, `AGENT_MODEL` and
-`DUEL_MODEL` are `provider/model`. An `openrouter` or `litellm` key missing
+printed and the whole log kept under `.cache/agents/`. For pi, `AGENT_MODEL` is `provider/model`. An `openrouter` or `litellm` key missing
 from the shell is read from the keyring ([credentials](credentials.md)).
 
 ## Setting up each runtime
@@ -82,18 +73,8 @@ stop rule judges the agent's whole working tree.
 | Claude Code | PASS | Both refusals in `permission_denials`; allowed write done |
 | Codex 0.159.0 | PASS | Hook denials quoted; protected write absent; allowed write done |
 | dsh 0.2.0-rc.2 | Bridge verified; tool-call run needs credentials | `SessionStart` reached the hook with the expected payload. Headless runs need a model credential in the launching shell (`AOE_DSH_PROVIDER`/`AOE_DSH_MODEL` select an authenticated provider) |
-| Codex 0.174.0 | PASS, live duel 12-10 | gpt-6-luna: tester red, implementer green, attack round, commits and roles held |
-| pi 0.85.1 | PASS, live duel and `make agent` 12-10 | openrouter/meta/muse-ember-1.1:free: full duel; an implementer's write to `gates/` refused, `.cache/tmp/` allowed |
 
 ## The judge
-
-**Transition.** A branch created before this adapter carries the older
-`.claude/hooks/harness.sh`, which looks for `crates/harness/src/claude/` on
-`origin/dev`. Once that path is gone it builds a bootstrap judge from its own
-checkout (labelled non-authoritative) until it rebases onto `dev`, so rebase open
-branches after this adapter merges. Rebasing also moves the hook environment
-from `AOE_CLAUDE_HOOK_*` to `AOE_AGENT_HOOK_*` and the records from
-`.cache/claude-hook/` to `.cache/agent-hook/`.
 
 `harness.sh` runs a cached `aoe-harness` binary built in the pinned
 `aoeworld/rust-tools` image by `make agent-hook-build`, under the Git common
@@ -221,8 +202,7 @@ a list of allowed commands.
 Denied to **every agent** in addition: the protected classes above, the
 usual network clients (a list) and non-localhost `curl`/`wget`, `secret-tool`, Docker except read-only
 subcommands, `git apply`/`am`, git configuration writes, Make targets that
-belong to a person (`duel`, `hooks-install`, `bootstrap`, releases), `DUEL_*`
-variables and Make variables other than `AOE_*`, `HARNESS_*`, `REVIEW_*`,
+belong to a person (`hooks-install`, `bootstrap`, releases) and Make variables other than `AOE_*`, `HARNESS_*`, `REVIEW_*`,
 `SHIP_*`. A pattern is judged by the files it matches, a copied tree and `find -exec` by what
 lies under the directory, `xargs` only reads or runs a script, and a tool the judge does not know is given no protected file. A name
 only a script or a shell variable holds is not seen. Otherwise an agent without a duty uses the shell like the main session.
@@ -325,8 +305,8 @@ of this is a hostile same-user boundary:
   authenticated launcher identity. In-process subagents of Codex, dsh and pi are
   judged as the main session unless the harness launched them. Rust inline `#[cfg(test)]` modules inside production files are not
   separated by file ownership; keep tests in `tests.rs`/`tests/` modules.
-- Hidden (sealed) tests and canaries for each rule are not built yet. The
-  local test-first driver is `make duel`; it is not a sealed judge. `make ship` (per-commit evidence) and its review gate
+- Hidden (sealed) tests and canaries for each rule are not built yet.
+  `make ship` (per-commit evidence) and its review gate
   are described in [shipping](shipping.md) and [review](review.md).
 - Read, Grep and Glob are not intercepted: nothing in the repository is secret
   from an agent.

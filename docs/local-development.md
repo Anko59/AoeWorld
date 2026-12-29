@@ -145,13 +145,12 @@ configuration, the reviewers or the gates.
   `make ship` and `make issue`, set `AOE_NATIVE_SHIP=1`, or run `gh auth login`
   once inside `colima ssh` (an OrbStack machine uses the Mac's `gh` instead).
   The Mac has no `secret-tool` keyring; see [credentials](credentials.md).
-- `make duel`, and `make ship` without `AOE_NATIVE_SHIP=1`, start agent
+- `make ship` without `AOE_NATIVE_SHIP=1` starts agent
   command-line tools inside the VM, so install the ones you use there too.
 - The judge of `AOE_NATIVE_SHIP=1` is compiled by the Mac's own toolchain and
   linker, not in the pinned image, and its dependencies' build scripts run on the
   Mac. CI does not build macOS: a change on `dev` can break that build.
-- Each system has its own kernel locks: do not run a ship on the Mac and a ship or
-  duel in the VM at once. `make load-status` shows the VM's slots; `ship-status` on
+- Each system has its own kernel locks: do not run a ship on the Mac and a ship in the VM at once. `make load-status` shows the VM's slots; `ship-status` on
   the Mac does not. Work a killed gate or game score started in the VM may
   outlive it.
 - `SHIP_VIDEO` must be under `$HOME` for the VM to read it.

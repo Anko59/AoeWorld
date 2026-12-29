@@ -212,7 +212,7 @@ fn a_file_a_job_uses_selects_that_job() {
     let mut problems = Vec::new();
     for (user, paths) in &visited {
         // The command files of `gates` and `timeline` hold subcommands no job runs.
-        if ["gates.rs", "timeline/mod.rs"].contains(user) {
+        if *user == "gates.rs" {
             continue;
         }
         let wants = selects(&rules, user);

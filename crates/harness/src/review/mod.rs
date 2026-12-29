@@ -9,7 +9,6 @@ mod cluster;
 pub(crate) mod config;
 mod entry;
 pub(crate) mod increment;
-pub(crate) mod plans;
 mod prompt;
 pub(crate) mod protocol;
 mod report;
@@ -237,31 +236,19 @@ fn review_with_branch(
     let closing = plan.closing_style();
     let tier_config = config.tiers[&tier].clone();
     let model = policy.model.clone();
-    let mut personas = if closing {
+    let personas = if closing {
         vec!["correctness".into()]
     } else {
         tier_config.personas.clone()
     };
-    // A Task of a planned Story is also checked against the plan
-    // (docs/plans/README.md): one more reviewer, whose task text holds the plan.
-    let mut subject = subject;
-    let conformance = if closing {
-        Vec::new()
-    } else {
-        crate::planning::plan::conform::for_ship(root)
-    };
-    crate::planning::plan::conform::apply(&conformance, &mut personas, &mut subject.task);
     let started = now();
     let mut findings: Vec<Finding> = Vec::new();
     let mut failures = Vec::new();
-    let detail = |round: u32, kind: &str| serde_json::json!({"tier":tier.name(),"round":round,"kind":kind,"closing":closing});
     let mut rounds = 1;
     if closing {
         if let Plan::Closing { prior, .. } = plan {
             findings = prior.clone();
         }
-        let event = detail(1, "closing");
-        crate::timeline::mark(root, "review-round", "start", event.clone());
         session::closing_round(
             root,
             &subject,
@@ -270,10 +257,7 @@ fn review_with_branch(
             &mut failures,
             &mut filter,
         )?;
-        crate::timeline::mark(root, "review-round", "end", event);
     } else {
-        let event = detail(1, "blind");
-        crate::timeline::mark(root, "review-round", "start", event.clone());
         blind_round(
             root,
             &personas,
@@ -284,7 +268,6 @@ fn review_with_branch(
             &mut filter,
         )?;
         cluster::merge(&mut findings);
-        crate::timeline::mark(root, "review-round", "end", event);
         for finding in &mut findings {
             if finding.reported.severity > protocol::Severity::Major {
                 finding.status = Status::Advisory;
@@ -292,10 +275,7 @@ fn review_with_branch(
         }
         if failures.is_empty() && findings.iter().any(|f| f.status == Status::Disputed) {
             rounds = 2;
-            let event = detail(rounds, "verify");
-            crate::timeline::mark(root, "review-round", "start", event.clone());
             arbiter::rule(root, &subject, &mut findings, ask, &mut failures)?;
-            crate::timeline::mark(root, "review-round", "end", event);
         }
     }
     let written_grade = protocol::cap(&findings);

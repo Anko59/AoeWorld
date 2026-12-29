@@ -1,6 +1,6 @@
-//! `make issue` records out-of-scope work; `make next` selects the next task.
+//! `make issue` files work. `make next` lists open issues by priority.
 //! `make ship` files a passing review's leftovers ([`followups`]) and the
-//! nightly workflow triages its failing jobs ([`triage`]) in configured workstreams.
+//! nightly workflow triages its failing jobs ([`triage`]) as issues.
 use super::git;
 use serde::Deserialize;
 use std::{
@@ -12,7 +12,7 @@ use std::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-use crate::planning::next::AGENT_LABEL;
+const PRIORITY: [&str; 3] = ["now", "next", "later"];
 const MARKER: &str = "<!-- aoe-fingerprint: ";
 const TITLE_LIMIT: usize = 256;
 const BODY_LIMIT: usize = 60_000;
@@ -24,8 +24,7 @@ mod flaky;
 pub(super) mod followups;
 mod routing;
 mod workflows;
-use crate::planning::link::Placement;
-use routing::{Config, existing, in_tree};
+use routing::existing;
 pub(super) mod triage;
 
 #[derive(Clone, Debug)]
@@ -117,13 +116,16 @@ fn validate_text(field: &str, value: &str, limit: usize) -> Result<()> {
 }
 
 fn allowed_label(label: &str) -> bool {
-    // Priority and area are the planning tree's fields (`priority:`, `area:` header lines).
-    label == "blocked"
+    PRIORITY.contains(&label)
+        || label == "experiment"
+        || label.strip_prefix("area:").is_some_and(|area| {
+            !area.is_empty() && area.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+        })
 }
 
 fn labels_from(value: &str) -> Result<Vec<String>> {
-    let mut labels = vec![AGENT_LABEL.to_owned()];
-    let mut seen = HashSet::from([AGENT_LABEL.to_owned()]);
+    let mut labels = Vec::new();
+    let mut seen = HashSet::new();
     for label in value.split(',').map(str::trim) {
         if label.is_empty() {
             continue;
@@ -134,6 +136,14 @@ fn labels_from(value: &str) -> Result<Vec<String>> {
         if seen.insert(label.to_owned()) {
             labels.push(label.to_owned());
         }
+    }
+    if labels
+        .iter()
+        .filter(|l| PRIORITY.contains(&l.as_str()))
+        .count()
+        > 1
+    {
+        return Err("choose one priority: now, next or later".into());
     }
     Ok(labels)
 }
@@ -240,7 +250,6 @@ fn duplicate_index(issues: &[Issue], title: &str) -> Option<usize> {
     issues.iter().position(|issue| {
         fingerprint(&issue.title) == digest
             && issue.fingerprint_marker.as_deref() == Some(digest.as_str())
-            && issue.has_label(AGENT_LABEL)
     })
 }
 
@@ -282,7 +291,7 @@ impl Target {
         gh_call(root, &self.host, &full, input)
     }
 
-    /// Comment `note` on the agent-found duplicate of `title` (or, with a
+    /// Comment `note` on the duplicate of `title` (or, with a
     /// `key`, on the open issue whose `<!-- flaky: key -->` marker matches),
     /// or open a new issue with `labels` and `body` (marked here, sent on
     /// standard input).
@@ -311,73 +320,10 @@ impl Target {
         self.create(root, title, labels, body)
     }
 
-    /// The one path every issue writer files through: the placement is checked
-    /// before anything opens, the issue is filed (or its duplicate commented
-    /// on), then it gets its type, fields, status and parent. Returns what was
-    /// done and, when it was placed, a line saying so.
-    fn file_in_tree(
-        &self,
-        root: &Path,
-        (title, labels, body, note): (&str, &[String], &str, &str),
-        placement: &crate::planning::link::Placement,
-        key: Option<&str>,
-    ) -> Result<(String, Option<String>)> {
-        let placed = || -> Result<_> {
-            let (owner, name) = crate::planning::repository(root)?;
-            let graphql = move |query: &str, variables: &serde_json::Value| {
-                crate::planning::graphql(root, query, variables)
-            };
-            Ok((owner, name, graphql))
-        };
-        if !placement.is_empty() {
-            let (owner, name, graphql) = placed()?;
-            crate::planning::link::precheck(&graphql, (&owner, &name), placement)?;
-        }
-        let outcome = self.file(root, title, labels, body, note, key)?;
-        // Placed when opened, and again when the same document finds its open
-        // duplicate: a placement that failed after the issue opened is redone
-        // by filing again.
-        // A keyed (automated) filing only places what it opened: a later night comments and
-        // leaves the parent and fields a person set alone.
-        let url = outcome.strip_prefix("opened ").or_else(|| {
-            key.is_none()
-                .then(|| outcome.strip_prefix("already open, commented on "))
-                .flatten()
-        });
-        let mut line = None;
-        if let Some(number) = url
-            .and_then(crate::planning::link::number_of)
-            .filter(|_| !placement.is_empty())
-        {
-            let (owner, name, graphql) = placed()?;
-            crate::planning::link::place(&graphql, (&owner, &name), number, placement)?;
-            line = Some(format!(
-                "#{number} placed{}{}",
-                placement
-                    .kind
-                    .as_deref()
-                    .map(|k| format!(", type {k}"))
-                    .unwrap_or_default(),
-                placement
-                    .parent
-                    .map(|p| format!(", under #{p}"))
-                    .unwrap_or_default()
-            ));
-        }
-        Ok((outcome, line))
-    }
-
     /// Open an issue whose body is marked with the title's fingerprint.
     fn create(&self, root: &Path, title: &str, labels: &[String], body: &str) -> Result<String> {
         validate_text("ISSUE_TITLE", title, TITLE_LIMIT)?;
         let body = marked_body(body, title)?;
-        for label in labels {
-            self.gh(
-                root,
-                &["label", "create", label, "--force", "--color", "BFD4F2"],
-                None,
-            )?;
-        }
         let mut args = vec!["issue", "create", "--title", title, "--body-file", "-"];
         for label in labels {
             args.extend(["--label", label]);
@@ -390,15 +336,10 @@ impl Target {
 }
 
 pub(super) fn issue(root: &Path) -> Result<()> {
-    issue_numbered(root, std::io::stdin().lock()).map(|_| ())
+    issue_with_input(root, std::io::stdin().lock())
 }
 
-#[cfg(test)]
-pub(super) fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
-    issue_numbered(root, input).map(|_| ())
-}
-
-pub(super) fn issue_numbered<R: Read>(root: &Path, input: R) -> Result<Option<u64>> {
+fn issue_with_input(root: &Path, input: impl Read) -> Result<()> {
     if !crate::agents::issue_commands_allowed() {
         return Err(
             "make issue is available only to the main session, testers and implementers".into(),
@@ -412,8 +353,6 @@ pub(super) fn issue_numbered<R: Read>(root: &Path, input: R) -> Result<Option<u6
         return Err("issue input exceeds the maximum UTF-8 byte size".into());
     }
     let input = String::from_utf8(bytes).map_err(|_| "issue input is not valid UTF-8")?;
-    // `type:` and `parent:` place the issue in the planning tree (docs/planning.md#filing).
-    let (input, placement) = crate::planning::link::split(&input)?;
     let (title, labels, body) = parse_issue_input(&input)?;
     validate_text("ISSUE_TITLE", &title, TITLE_LIMIT)?;
     if contains_marker_prefix(&title) || contains_marker_prefix(&body) {
@@ -421,26 +360,26 @@ pub(super) fn issue_numbered<R: Read>(root: &Path, input: R) -> Result<Option<u6
     }
     // Refuse an oversized body before any GitHub call.
     marked_body(&body, &title)?;
-    let placement = in_tree(&Config::load(root)?, placement)?;
-    let (outcome, placed) = Target::load(root)?.file_in_tree(
+    let outcome = Target::load(root)?.file(
         root,
-        (
-            &title,
-            &labels,
-            &body,
-            "Duplicate request filed; keeping this issue as the shared task.",
-        ),
-        &placement,
+        &title,
+        &labels,
+        &body,
+        "Duplicate request filed; keeping this issue as the shared task.",
         None,
     )?;
     println!("issue: {outcome}");
-    if let Some(placed) = placed {
-        println!("issue: {placed}");
-    }
-    let url = outcome.strip_prefix("opened ");
-    Ok(url
-        .or_else(|| outcome.strip_prefix("already open, commented on "))
-        .and_then(crate::planning::link::number_of))
+    Ok(())
+}
+
+fn rank(issue: &Issue) -> (usize, u64) {
+    (
+        PRIORITY
+            .iter()
+            .position(|label| issue.has_label(label))
+            .unwrap_or(PRIORITY.len()),
+        issue.number,
+    )
 }
 
 pub(super) fn next(root: &Path) -> Result<()> {
@@ -449,21 +388,19 @@ pub(super) fn next(root: &Path) -> Result<()> {
             "make next is available only to the main session, testers and implementers".into(),
         );
     }
-    let (_, repository) = git::origin_host_repository(root)?;
-    super::postpush::reship::print(root, &repository)?;
-    // The planning tree (docs/planning.md#next): one cached query.
-    // Fresh: a cached tree could name an issue just closed, taken or blocked.
-    let issues = crate::planning::tree::load(root, true)?;
-    let tracking = routing::Config::load(root)?.dev_ci;
-    crate::planning::next::hand_out(root, &issues, tracking)?;
-    // A planned Story whose Tasks are all done gets its success measure restated.
-    if crate::agents::main_session() {
-        match crate::planning::plan::conform::command(root, &issues) {
-            Ok(done) => done.iter().for_each(|n| {
-                println!("success check: the measure of #{n}'s plan is restated on it")
-            }),
-            Err(error) => eprintln!("success check skipped: {error}"),
-        }
+    let mut issues = Target::load(root)?.issues;
+    issues.sort_unstable_by_key(rank);
+    for issue in issues {
+        let labels = issue
+            .labels
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!(
+            "#{} {} [{}] {}",
+            issue.number, issue.title, labels, issue.url
+        );
     }
     Ok(())
 }

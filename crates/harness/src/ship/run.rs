@@ -113,21 +113,9 @@ impl GateResult {
 
 type TakeJob = fn(&Path, &str, &JobEnv) -> crate::jobs::Result<crate::jobs::guard::Guard>;
 
-pub(crate) fn run_gates(root: &Path, gates: &[&Gate], slots: &JobEnv) -> Vec<GateResult> {
-    run_gates_with(root, gates, slots, crate::jobs::guard::hold_timed)
-}
-
 /// Gates for the bounded agent stop hook; a timeout fails immediately.
 pub(crate) fn run_gates_once(root: &Path, gates: &[&Gate], slots: &JobEnv) -> Vec<GateResult> {
-    run_gates_scoped(
-        root,
-        gates,
-        slots,
-        crate::jobs::hold,
-        None,
-        &Retry::never(),
-        false,
-    )
+    run_gates_scoped(root, gates, slots, crate::jobs::hold, None, &Retry::never())
 }
 
 /// `run_gates` for a local preflight: `test-unit` tests only the crates the
@@ -144,14 +132,14 @@ pub(crate) fn run_gates_selecting(
         root,
         gates,
         slots,
-        crate::jobs::guard::hold_timed,
+        crate::jobs::hold,
         select,
         &Retry::here(),
-        true,
     )
 }
 
-/// `run_gates` with the retry policy injected for fixtures.
+/// Gate runner with the retry policy injected for fixtures.
+#[cfg(test)]
 pub(crate) fn run_gates_retrying(
     root: &Path,
     gates: &[&Gate],
@@ -159,17 +147,7 @@ pub(crate) fn run_gates_retrying(
     take: TakeJob,
     retry: &Retry,
 ) -> Vec<GateResult> {
-    run_gates_scoped(root, gates, slots, take, None, retry, true)
-}
-
-/// The same gate path with admission injected for failure fixtures.
-pub(crate) fn run_gates_with(
-    root: &Path,
-    gates: &[&Gate],
-    slots: &JobEnv,
-    take: TakeJob,
-) -> Vec<GateResult> {
-    run_gates_retrying(root, gates, slots, take, &Retry::here())
+    run_gates_scoped(root, gates, slots, take, None, retry)
 }
 
 fn run_gates_scoped(
@@ -179,7 +157,6 @@ fn run_gates_scoped(
     take: TakeJob,
     select: Option<&str>,
     retry: &Retry,
-    observe: bool,
 ) -> Vec<GateResult> {
     let mut docker: Option<bool> = None;
     let mut results = Vec::new();
@@ -211,7 +188,7 @@ fn run_gates_scoped(
                 break;
             }
         };
-        results.push(run_one(root, gate, &job, select, retry, observe));
+        results.push(run_one(root, gate, &job, select, retry));
     }
     results
 }
@@ -222,13 +199,12 @@ fn run_one(
     job: &Guard,
     select: Option<&str>,
     retry: &Retry,
-    observe: bool,
 ) -> GateResult {
     let mut suspend_retried = false;
     let mut attempts = Vec::new();
     let (mut pause, mut waited) = (retry.busy_pause, Duration::ZERO);
     loop {
-        let run = run_once(root, gate, job, select, &retry.load, observe);
+        let run = run_once(root, gate, job, select, &retry.load);
         attempts.push(run.attempt);
         let mut result = run.result;
         if result.verdict == GateVerdict::Fail && result.tail.contains(POOL_BUSY) {
@@ -287,7 +263,6 @@ fn run_once(
     slot: &Guard,
     select: Option<&str>,
     reader: &load::Reader<'_>,
-    observe: bool,
 ) -> Run {
     let run = |script: &str, seconds: u32| {
         let mut command = Command::new("sh");
@@ -311,21 +286,7 @@ fn run_once(
         .then(|| run("make fixtures-loader", BUILD))
         .filter(|result| !matches!(result.exit, CaptureExit::Success));
     let preparing = failure.is_some();
-    let stage = format!("gate/{}", gate.id);
-    if observe {
-        crate::timeline::mark(root, &stage, "start", serde_json::json!({}));
-    }
     let captured = failure.unwrap_or_else(|| run(&gate.command, gate.budget_s));
-    if observe {
-        crate::timeline::mark(
-            root,
-            &stage,
-            "end",
-            serde_json::json!({
-                "ok":matches!(captured.exit, CaptureExit::Success), "timed_out":matches!(captured.exit, CaptureExit::Deadline)
-            }),
-        );
-    }
     let mut output = String::from_utf8_lossy(&captured.stdout).into_owned();
     output.push_str(&String::from_utf8_lossy(&captured.stderr));
     let output = strip_ansi(&output);
