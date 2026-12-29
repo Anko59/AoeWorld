@@ -130,7 +130,7 @@ jobs:
           git checkout --detach "$SHA"
       - if: steps.scenes.outputs.ready == 'true'
         id: candidate
-        timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 330 || 55 }}
+        timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 170 || 55 }}
         env:
           SAMPLE: >-
             ${{ inputs.scene_chain && inputs.compare_whole && '--scenario w1 --moments 3 --whole-minutes 20'
@@ -139,7 +139,7 @@ jobs:
         run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 $SAMPLE"
       # Also when the time ran out: every finished moment is in the file.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() && steps.candidate.outcome != 'skipped' && steps.scenes.outputs.ready == 'true' }}
+        if: ${{ !cancelled() && steps.scenes.outputs.ready == 'true' && steps.candidate.outcome != 'skipped' }}
         with:
           name: ${{ inputs.compare_revision && 'fidelity-candidate' || 'fidelity' }}
           path: .cache/fidelity/fidelity.json
@@ -147,6 +147,7 @@ jobs:
 
       # Reuse the same private inputs and runner. Keep completed pairs separate.
       - if: steps.candidate.outcome == 'success' && inputs.scene_chain && inputs.compare_whole
+        timeout-minutes: 170
         run: |
           git checkout --detach HEAD^1
           make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 --scenario w1 --moments 3 --whole-minutes 20 --out .cache/parent"

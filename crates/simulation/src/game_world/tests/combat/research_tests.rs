@@ -55,13 +55,19 @@ fn ballistics_can_lead_a_shot_to_the_map_edge_and_resume_it() {
     w.launch_projectile(a, b, (4, 0), crate::ProjectileKind::Arrow, false);
     let mut save = w.snapshot([0; 32]).unwrap();
     assert_eq!(save.projectiles[0].to.x, 0);
-    let mut resumed = world();
-    resumed.restore_snapshot(&save, [0; 32], &|| false).unwrap();
-    assert_eq!(resumed.projectiles().next(), save.projectiles.first());
+    let width = w.config().world_width_subunits().unwrap();
+    for x in [0, width - 1] {
+        save.projectiles[0].to.x = x;
+        let mut resumed = world();
+        resumed.restore_snapshot(&save, [0; 32], &|| false).unwrap();
+        assert_eq!(resumed.projectiles().next(), save.projectiles.first());
+    }
 
-    save.projectiles[0].to.x = -1;
-    assert!(matches!(
-        world().restore_snapshot(&save, [0; 32], &|| false),
-        Err(crate::SnapshotError::Projectiles)
-    ));
+    for x in [-1, width] {
+        save.projectiles[0].to.x = x;
+        assert!(matches!(
+            world().restore_snapshot(&save, [0; 32], &|| false),
+            Err(crate::SnapshotError::Projectiles)
+        ));
+    }
 }
