@@ -191,7 +191,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     assert_eq!((farm.width, farm.height), (32, 32));
     assert_eq!(
         report.entries.len(),
-        304,
+        609,
         "native sources include specialist poses, construction, ammunition and particle effects"
     );
     assert_eq!(

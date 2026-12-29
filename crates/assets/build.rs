@@ -27,7 +27,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     if rows.is_empty() && PathBuf::from("../../local-assets").is_dir() {
         println!("cargo:warning=no local animal descriptors, regional animals use test sheets");
     }
-    source.push_str("pub(super) const SOURCES:[ActorSource;COUNT]={let mut clips=PORTABLE;");
+    source.push_str(if rows.is_empty() {
+        "pub(super) const SOURCES:[ActorSource;COUNT]=PORTABLE;"
+    } else {
+        "pub(super) const SOURCES:[ActorSource;COUNT]={let mut clips=PORTABLE;"
+    });
+    let close = if rows.is_empty() { "" } else { "clips};" };
     for (i, (pose, unit, id, cells, frames, angles, seconds, replay, terminal)) in
         rows.into_iter().enumerate()
     {
@@ -45,7 +50,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 clips[{i}]=ActorSource::animal({id},native::Graphic{{stem:"dat_{graphic}",cells:{cells},stride:{frames},angles:{angles},seconds:{seconds:?},replay_delay:{replay:?}}},{terminal});
             }}"#));
     }
-    source.push_str("clips};");
+    source.push_str(close);
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").ok_or("missing output directory")?)
             .join("regional.rs"),
