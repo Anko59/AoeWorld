@@ -43,15 +43,34 @@ pub(super) fn paint<'a>(
     terrain: &mut [SceneTerrain],
     buildings: impl IntoIterator<Item = &'a GameplayBuildingState>,
 ) {
-    let roads: HashSet<_> = buildings
+    let mut roads = HashSet::new();
+    let mut banks = Vec::new();
+    for b in buildings
         .into_iter()
-        .filter(|b| b.kind == BuildingKind::Road && b.construction == ConstructionState::Complete)
-        .map(|b| (b.footprint.min.x, b.footprint.min.y))
-        .collect();
+        .filter(|b| b.construction == ConstructionState::Complete)
+    {
+        if b.kind == BuildingKind::Road {
+            roads.insert((b.footprint.min.x, b.footprint.min.y));
+        } else if let Some(span) = b.bridge_span {
+            banks.extend([span.from, span.to]);
+        }
+    }
     if roads.is_empty() {
         return;
     }
-    let marks = joins(&roads);
+    let mut marks = joins(&roads);
+    for p in banks {
+        for (x, y, bit) in [
+            (p.x - 1, p.y, 2),
+            (p.x + 1, p.y, 4),
+            (p.x, p.y - 1, 8),
+            (p.x, p.y + 1, 16),
+        ] {
+            if roads.contains(&(x, y)) {
+                *marks.entry((x, y)).or_default() |= bit;
+            }
+        }
+    }
     for tile in terrain {
         let [x, y] = tile.position.map(|p| p.floor() as i32);
         if tile.surface.water != 0 {

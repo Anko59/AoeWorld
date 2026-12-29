@@ -193,19 +193,26 @@ pub(super) fn wear_sample(texel: [u8; 4], wear: u8) -> [u8; 4] {
 pub(super) fn road_cover(bits: u32, [u, v]: [f64; 2]) -> f64 {
     let (x, y) = (u + v - 1.0, v - u);
     let (sx, sy) = (u32::from(x < 0.0), u32::from(y < 0.0));
-    let (x, y) = (x.abs(), y.abs());
     let centre = bits & 1 != 0;
     let mut d = if centre { (x * x + y * y).sqrt() } else { 1.0 };
     if bits & (2 << sx) != 0 {
-        d = d.min(y);
+        d = d.min(y.abs());
     }
     if bits & (8 << sy) != 0 {
-        d = d.min(x);
+        d = d.min(x.abs());
     }
-    if bits & (32 << (sx + 2 * sy)) != 0 {
-        d = d.min(
-            std::f64::consts::FRAC_1_SQRT_2 * if centre { (x - y).abs() } else { 1.0 - x - y },
-        );
+    // Project onto the two diagonals. The sign of the projection
+    // selects the outgoing half, even when the band crosses a tile axis.
+    let scale = std::f64::consts::FRAC_1_SQRT_2;
+    if centre {
+        if bits & (if x + y < 0.0 { 256 } else { 32 }) != 0 {
+            d = d.min(scale * (x - y).abs());
+        }
+        if bits & (if x - y < 0.0 { 64 } else { 128 }) != 0 {
+            d = d.min(scale * (x + y).abs());
+        }
+    } else if bits & (32 << (sx + 2 * sy)) != 0 {
+        d = scale * (1.0 - x.abs() - y.abs());
     }
     let t = ((d - 0.255) / 0.095).clamp(0.0, 1.0);
     1.0 - t * t * (3.0 - 2.0 * t)
@@ -223,7 +230,7 @@ pub(super) fn paint_road(
         return ground;
     }
     let (frame, local, _) = sheet.sample(atlas, face.texture_tile, uv, [[0.0; 2]; 2]);
-    let road = sample(atlas, frame, local, None);
+    let road = wear_sample(sample(atlas, frame, local, None), face.wear());
     std::array::from_fn(|i| {
         let paving = f64::from(road[i]);
         (paving * cover + f64::from(ground[i]) * (1.0 - cover)).round() as u8

@@ -426,6 +426,18 @@ fn roads_keep_the_same_width_across_tile_and_diagonal_edges() {
             assert!((cover(shoulder, -0.5, sign * at) - straight).abs() < 1e-10);
         }
     }
+    for (arm, dx, dy) in [(33, 1., 1.), (65, -1., 1.), (129, 1., -1.), (257, -1., -1.)] {
+        for along in [0.2, 0.36, 0.42, 0.49] {
+            for across in [-0.001, 0.0, 0.001] {
+                let expected = cover(3, 0.5, (along - across) * std::f64::consts::FRAC_1_SQRT_2);
+                for (x, y) in [(along, across), (across, along)] {
+                    assert!((cover(arm, dx * x, dy * y) - expected).abs() < 1e-10);
+                    assert!((cover(289, x, y) - expected).abs() < 1e-10);
+                }
+            }
+        }
+        assert_eq!(cover(arm, -dx * 0.36, -dy * 0.36), 0.0);
+    }
     assert_eq!(cover(1, 0.0, 0.0), 1.0);
     assert_eq!(cover(1, 0.5, 0.0), 0.0);
     assert!((0.2..0.8).contains(&cover(1, 0.3, 0.0)));

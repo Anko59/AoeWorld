@@ -140,3 +140,30 @@ async fn building_hud_uses_the_camera_strips_and_keeps_remote_selection() {
     assert!(client.presentation.sites.get().is_none());
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+fn a_road_meets_the_finished_bridge_at_the_bank() {
+    let mut road = building(77, 99, 99);
+    road.kind = BuildingKind::Road;
+    road.footprint = TileRect::from_xywh(99, 99, 1, 1);
+    let mut bridge = building(78, 100, 99);
+    bridge.kind = BuildingKind::Bridge;
+    let span = aoe_core::BridgeSpan::new(TileCoord::new(100, 99), TileCoord::new(104, 99)).unwrap();
+    bridge.footprint = span.footprint();
+    bridge.bridge_span = Some(span);
+    for (state, links) in [
+        (ConstructionState::UnderConstruction, 1),
+        (ConstructionState::Complete, 3),
+    ] {
+        let mut terrain = [SceneTerrain {
+            position: [99.5, 99.5],
+            material: 2,
+            elevation_meters: 0.0,
+            surface: aoe_rendering::SceneTerrainSurface::flat(0.0),
+            appearance: None,
+        }];
+        bridge.construction = state;
+        roads::paint(&mut terrain, &[road.clone(), bridge.clone()]);
+        assert_eq!(terrain[0].appearance.unwrap().road & 511, links);
+    }
+}

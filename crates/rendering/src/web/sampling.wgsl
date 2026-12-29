@@ -116,8 +116,11 @@ fn road_cover(bits: u32, p: vec2<f32>) -> f32 {
     var d = select(1.0, length(p), centre);
     if (bits & (2u << sx)) != 0u { d = min(d, a.y); }
     if (bits & (8u << sy)) != 0u { d = min(d, a.x); }
-    if (bits & (32u << (sx + sy * 2u))) != 0u {
-        d = min(d, 0.70710678 * select(1.0 - a.x - a.y, abs(a.x - a.y), centre));
+    if centre {
+        if (bits & select(32u, 256u, p.x + p.y < 0.0)) != 0u { d = min(d, 0.70710678 * abs(p.x - p.y)); }
+        if (bits & select(128u, 64u, p.x - p.y < 0.0)) != 0u { d = min(d, 0.70710678 * abs(p.x + p.y)); }
+    } else if (bits & (32u << (sx + sy * 2u))) != 0u {
+        d = 0.70710678 * (1.0 - a.x - a.y);
     }
     return 1.0 - smoothstep(0.255, 0.35, d);
 }

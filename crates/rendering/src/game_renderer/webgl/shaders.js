@@ -12,8 +12,7 @@ layout(location=6) in uvec4 pages;
 uniform highp sampler2DArray atlas;
 out vec4 vColor;
 out vec2 vUv;
-out vec2 vUv2;
-out vec2 vUv3;
+out vec2 vUv2, vUv3;
 out vec3 vWeights;
 flat out uint vSolid;
 flat out uint vTint;
@@ -147,8 +146,7 @@ precision highp int;
 uniform highp sampler2DArray atlas;
 in vec4 vColor;
 in vec2 vUv;
-in vec2 vUv2;
-in vec2 vUv3;
+in vec2 vUv2, vUv3;
 in vec3 vWeights;
 flat in uint vSolid;
 flat in uint vTint;
@@ -357,8 +355,9 @@ float roadCover(uint bits, vec2 p) {
     float d = centre ? length(p) : 1.;
     if ((bits & (2u << sx)) != 0u) d = min(d, a.y);
     if ((bits & (8u << sy)) != 0u) d = min(d, a.x);
-    if ((bits & (32u << (sx + sy * 2u))) != 0u)
-        d = min(d, .70710678 * (centre ? abs(a.x - a.y) : 1. - a.x - a.y));
+    if (centre && (bits & (p.x + p.y < 0. ? 256u : 32u)) != 0u) d = min(d, .70710678 * abs(p.x - p.y));
+    if (centre && (bits & (p.x - p.y < 0. ? 64u : 128u)) != 0u) d = min(d, .70710678 * abs(p.x + p.y));
+    if (!centre && (bits & (32u << (sx + sy * 2u))) != 0u) d = .70710678 * (1. - a.x - a.y);
     return 1. - smoothstep(.255, .35, d);
 }
 vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
