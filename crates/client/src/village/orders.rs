@@ -365,12 +365,13 @@ pub(in super::super) fn focus_town_center(client: &mut Client, select: bool) {
         .buildings
         .iter()
         .find(|b| {
-            b.player == super::mine(client) && b.kind == aoe_protocol::BuildingKind::TownCenter
+            b.player == super::owner(client) && b.kind == aoe_protocol::BuildingKind::TownCenter
         })
         .map(|b| (b.id, super::building_center(b)))
     {
+        // A watcher's camera may start at a town; the town is not theirs to select.
         map::center_on_world(client, position);
-        if select {
+        if select && !client.watching.spectator {
             client.selected.building(id);
         }
     }
