@@ -62,7 +62,7 @@ export function fightsNow(match, count, { go, ground }) {
 
 const NOTES = {
   land: (match, at) => (match.land ? `Who holds each province at ${at}.` : 'Each province in the colour of the realm with most towns in it.'),
-  armies: () => 'Every army with a General; the larger, the more men.',
+  armies: () => 'Every army with a Captain; the larger, the more men.',
   fights: () => 'Where men fight now; the brighter, the more fighters.',
   size: (_, at) => `Land held at ${at}: the larger the disc, the more land.`,
   story: (match, at, step) => (step + 0.5 < match.since ? `Pacts are only recorded ${match.sinceWhen}.` : `Who held a pact at ${at}: truces in green, allies in blue.`),

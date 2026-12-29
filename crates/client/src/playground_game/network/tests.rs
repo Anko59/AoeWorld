@@ -159,7 +159,7 @@ fn only_a_recent_alert_is_a_report_and_it_keeps_its_age() {
         urgency: kind.urgency(),
         tick: Tick(tick),
         subject: Some(EntityId(3)),
-        role: Some(AlertRole::General),
+        role: Some(AlertRole::Captain),
         place: AlertPlace {
             tile: TileCoord::new(10, 20),
             province: None,
@@ -173,7 +173,7 @@ fn only_a_recent_alert_is_a_report_and_it_keeps_its_age() {
         alerts::report_of(&alert(AlertKind::ManagerAttacked, 4_990), 5_000, 20).unwrap();
     assert_eq!(
         (kind, place, label.as_str(), age),
-        ("attacked", [10.5, 20.5], "General attacked", 500)
+        ("attacked", [10.5, 20.5], "Captain attacked", 500)
     );
     assert!(alerts::report_of(&alert(AlertKind::OrderDone, 5_000), 5_000, 20).is_none());
 }

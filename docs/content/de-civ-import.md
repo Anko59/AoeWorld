@@ -43,7 +43,7 @@ The seat catalogue supplies each unit's producers, training times, price,
 class, portrait, name, strength and replacement line. A second producer
 can train its own actor of the same line. A researched rank keeps the
 line's button and replaces earlier ranks on the map, in shelters and in
-queues. The General uses the same producers and classes as the two menus.
+queues. The Captain uses the same producers and classes as the two menus.
 
 The world stores the roster once per seat. Units carry a 16-bit code.
 A seat indexes combatants and production queues when the world loads.

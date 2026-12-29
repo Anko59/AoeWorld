@@ -10,7 +10,7 @@ const NAMES: [&str; 8] = [
     "auto_scout",
     "steward",
     "vassal",
-    "general",
+    "captain",
     "rally_automation",
     "unattributed",
 ];

@@ -41,7 +41,7 @@ pub struct Fixture {
 pub enum Command {
     Group(Vec<EntityId>, WorldPosition),
     Move(EntityId, WorldPosition),
-    General(EntityId, WorldPosition),
+    Captain(EntityId, WorldPosition),
 }
 
 impl Fixture {
@@ -72,7 +72,7 @@ impl Fixture {
         hash.finalize().to_hex().to_string()
     }
 
-    /// Observation starts before this call, including admission and General cadence.
+    /// Observation starts before this call, including admission and Captain cadence.
     pub fn issue(&mut self) {
         for command in &self.commands {
             match command {
@@ -91,10 +91,10 @@ impl Fixture {
                 Command::Move(id, goal) => {
                     self.world.issue_move(*id, *goal).unwrap();
                 }
-                Command::General(id, goal) => {
-                    // Every follower was adopted at spawn: all ids but the General.
+                Command::Captain(id, goal) => {
+                    // Every follower was adopted at spawn: all ids but the Captain.
                     assert_eq!(
-                        self.world.general_status(*id).unwrap().army_size,
+                        self.world.captain_status(*id).unwrap().army_size,
                         u16::try_from(self.ids.len() - 1).unwrap()
                     );
                     self.world.issue_move(*id, *goal).unwrap();
@@ -109,17 +109,17 @@ impl Fixture {
         self.commands.push(Command::Group(ids, goal));
     }
 
-    /// A General at `general` adopts a 100-soldier block at `block_at`, then
+    /// A Captain at `captain` adopts a 100-soldier block at `block_at`, then
     /// receives an ordinary move order toward `goal`.
-    fn general_army(&mut self, general: (i32, i32), block_at: (i32, i32), goal: WorldPosition) {
+    fn captain_army(&mut self, captain: (i32, i32), block_at: (i32, i32), goal: WorldPosition) {
         let mut ids = block(&mut self.world, block_at.0, block_at.1, 100);
-        let general = self
+        let captain = self
             .world
-            .spawn_kind(PlayerId(0), UnitKind::General, at(general.0, general.1))
+            .spawn_kind(PlayerId(0), UnitKind::Captain, at(captain.0, captain.1))
             .unwrap();
-        ids.push(general);
+        ids.push(captain);
         self.ids.extend(ids);
-        self.commands.push(Command::General(general, goal));
+        self.commands.push(Command::Captain(captain, goal));
     }
 
     /// A completed single-lane bridge, opened for collision and navigation.
@@ -193,7 +193,7 @@ pub fn build(name: &str) -> Fixture {
             .commands
             .iter()
             .find_map(|c| match c {
-                Command::General(id, _) => Some(*id),
+                Command::Captain(id, _) => Some(*id),
                 _ => None,
             })
             .unwrap_or_else(|| f.ids.first().copied().unwrap_or(EntityId(0)));
@@ -244,12 +244,12 @@ pub fn build(name: &str) -> Fixture {
                 trees(&mut f.world, TileRect::from_xywh(x, y, 45, 24));
             }
             f.ids = mixed(&mut f.world, 35, 90, 99);
-            let general = f
+            let captain = f
                 .world
-                .spawn_kind(PlayerId(0), UnitKind::General, at(52, 106))
+                .spawn_kind(PlayerId(0), UnitKind::Captain, at(52, 106))
                 .unwrap();
-            f.ids.push(general);
-            f.commands.push(Command::General(general, at(1045, 100)));
+            f.ids.push(captain);
+            f.commands.push(Command::Captain(captain, at(1045, 100)));
         }
         // Wall-to-wall forest at x = 135..150 near the only way through, thin
         // beyond it: `gap` open tiles at y = 150.
@@ -263,15 +263,15 @@ pub fn build(name: &str) -> Fixture {
             f.move_unit(UnitKind::Villager, at(80, 63), at(95, 73));
             f.move_unit(UnitKind::Villager, at(95, 73), at(80, 63));
         }
-        // A General's 100 followers (fixture-scale, one-tile block spacing).
-        "general-river" => f.general_army((26, 43), (30, 38), at(145, 48)),
-        "general-forest" => {
+        // A Captain's 100 followers (fixture-scale, one-tile block spacing).
+        "captain-river" => f.captain_army((26, 43), (30, 38), at(145, 48)),
+        "captain-forest" => {
             trees(&mut f.world, TileRect::from_xywh(75, 15, 12, 31));
             trees(&mut f.world, TileRect::from_xywh(75, 52, 12, 55));
-            f.general_army((26, 43), (30, 38), at(135, 48));
+            f.captain_army((26, 43), (30, 38), at(135, 48));
         }
-        // The General stands on the east bank, the followers on the west bank.
-        "general-far-bank" => f.general_army((96, 43), (74, 38), at(150, 48)),
+        // The Captain stands on the east bank, the followers on the west bank.
+        "captain-far-bank" => f.captain_army((96, 43), (74, 38), at(150, 48)),
         "siege" => {
             let foundation = f
                 .world
@@ -297,7 +297,7 @@ pub fn build(name: &str) -> Fixture {
         .commands
         .iter()
         .find_map(|c| match c {
-            Command::General(id, _) => Some(*id),
+            Command::Captain(id, _) => Some(*id),
             _ => None,
         })
         .unwrap_or_else(|| f.ids.first().copied().unwrap_or(EntityId(0)));

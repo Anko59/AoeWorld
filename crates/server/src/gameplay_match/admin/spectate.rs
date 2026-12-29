@@ -183,18 +183,18 @@ async fn table(service: &GameplayService) -> Result<Value, Error> {
     .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
 }
 
-/// The Generals with their armies, and the squares with the most fighters.
+/// The Captains with their armies, and the squares with the most fighters.
 fn armies(world: &GameWorld) -> (Value, Value) {
     let tiles = |at: i32| f64::from(at) / f64::from(FIXED_SUBUNITS_PER_TILE);
     let mut armies = Vec::new();
     let mut fights = BTreeMap::<(i32, i32), (usize, i64, i64, BTreeMap<u16, usize>)>::new();
     for unit in world.units().filter(|unit| unit.hp > 0) {
-        if unit.kind == UnitKind::General
-            && let Some(status) = world.general_status(unit.id)
+        if unit.kind == UnitKind::Captain
+            && let Some(status) = world.captain_status(unit.id)
         {
             armies.push((
                 status.army_size,
-                json!({"general": unit.id.0, "player": unit.player.0, "size": status.army_size,
+                json!({"captain": unit.id.0, "player": unit.player.0, "size": status.army_size,
                        "x": tiles(unit.position.x), "y": tiles(unit.position.y)}),
             ));
         }

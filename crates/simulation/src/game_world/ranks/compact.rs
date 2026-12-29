@@ -1,6 +1,6 @@
 //! Re-form marching files before a scenario starts. Preserve every soldier,
 //! commander, wound, population, queue, formation route and destination.
-//! A soldier on another assignment or guarding a different general cannot
+//! A soldier on another assignment or guarding a different captain cannot
 //! join the file. Keep active projectile endpoints and combat targets indexed.
 use super::Soldier;
 use crate::game_world::snapshot::{Management, SavedWork, WorldSnapshot};
@@ -77,7 +77,7 @@ impl WorldSnapshot {
                         && unit.player == leader.player
                         && unit.stance == leader.stance
                         && unit.max_hp == leader.max_hp
-                        && lead.general_controller == record.general_controller
+                        && lead.captain_controller == record.captain_controller
                         && unit.position.x.abs_diff(leader.position.x) <= 6 * 1024
                         && unit.position.y.abs_diff(leader.position.y) <= 6 * 1024
                 });
@@ -192,7 +192,7 @@ impl WorldSnapshot {
                     u.kind as usize,
                     u.stance as u8,
                     u.max_hp,
-                    r.general_controller,
+                    r.captain_controller,
                     order,
                     u.attack_target,
                     r.swing_started,
@@ -296,7 +296,7 @@ impl WorldSnapshot {
                 && r.build.is_none()
                 && matches!(&r.gather, SavedWork::Idle)
                 && r.transform_until.is_none()
-                && (r.general_order_tick.is_none() || !world.vision.human_seats.contains(&u.player))
+                && (r.captain_order_tick.is_none() || !world.vision.human_seats.contains(&u.player))
                 && world.ranks_eligible(&u)
             {
                 r.management = Some(Management::Ranks {

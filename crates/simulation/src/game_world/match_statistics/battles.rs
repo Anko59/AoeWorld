@@ -48,7 +48,7 @@ struct Region {
 #[derive(Debug, Default)]
 struct Regions {
     spatial: Recent<TileCoord, Region>,
-    generals: Recent<EntityId, TileCoord>,
+    captains: Recent<EntityId, TileCoord>,
 }
 
 impl Regions {
@@ -137,7 +137,7 @@ impl GameWorld {
         impact: &BattleImpact,
         civilians: [Option<EntityId>; 2],
     ) {
-        let general = self.general_controller(owned);
+        let captain = self.captain_controller(owned);
         let own_loss = viewer == impact.victim.1;
         let lost = impact.lost.map(|(kind, hp)| {
             let cost = if own_loss {
@@ -160,8 +160,8 @@ impl GameWorld {
             side.max_hp += 4 * u64::from(hp);
         }
         let centre = region.centre;
-        if let Some(general) = general {
-            *regions.generals.touch(general, now, || centre) = centre;
+        if let Some(captain) = captain {
+            *regions.captains.touch(captain, now, || centre) = centre;
         }
     }
 
@@ -189,7 +189,7 @@ impl GameWorld {
                             .map(|b| b.footprint.min)
                     })?;
                 let led = regions
-                    .generals
+                    .captains
                     .get(id, now)
                     .and_then(|(at, _)| regions.at(*at, now));
                 led.or_else(|| regions.at(at, now))

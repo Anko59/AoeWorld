@@ -1,5 +1,5 @@
 //! Original map terrain with a local recording army at a river: over a
-//! completed bridge, or with Engineers who have yet to lay it.
+//! completed bridge, or with an Engineer who has yet to lay it.
 use crate::{BuildingKind, EconomyError, GameWorld, Terrain, UnitKind};
 use aoe_core::{BridgeSpan, EntityId, PlayerId, TileCoord, WorldPosition};
 use aoe_map::WaterKind;
@@ -12,9 +12,9 @@ impl GameWorld {
     /// Off-tick local showcase setup. It samples the existing map, never
     /// replaces terrain pages, and leaves the march for an ordinary UI order.
     /// At most 16,384 sample origins, two diagonal axes and 24 tiles per half-span.
-    pub fn prepare_general_river_demo(
+    pub fn prepare_captain_river_demo(
         &mut self,
-        engineers: usize,
+        with_engineer: bool,
     ) -> Result<(EntityId, BridgeSpan, WorldPosition), EconomyError> {
         let side = self.config.width_tiles.min(self.config.height_tiles);
         let low = (side / 2 - 256).max(8);
@@ -52,7 +52,7 @@ impl GameWorld {
                     {
                         continue;
                     }
-                    let general = TileCoord::new(from.x - dx * 20, from.y - dy * 20);
+                    let captain = TileCoord::new(from.x - dx * 20, from.y - dy * 20);
                     let goal = TileCoord::new(to.x + dx * 24, to.y + dy * 24);
                     let clear = |t| {
                         position(t).is_ok_and(|p| {
@@ -64,16 +64,16 @@ impl GameWorld {
                                     .unwrap_or(false)
                         })
                     };
-                    if !clear(general) || !clear(goal) {
+                    if !clear(captain) || !clear(goal) {
                         continue;
                     }
-                    if engineers > 0 {
+                    if with_engineer {
                         let bucket =
-                            aoe_map::LandBucket::for_radius(UnitKind::General.collision_radius())?;
+                            aoe_map::LandBucket::for_radius(UnitKind::Captain.collision_radius())?;
                         // Open ground at two sample points need not belong to
                         // the same walkable banks. Both approaches must work.
                         if !self.bridge_site_valid(PlayerId(0), from, to)
-                            || self.land_reachable(PlayerId(0), bucket, general, from) != Ok(true)
+                            || self.land_reachable(PlayerId(0), bucket, captain, from) != Ok(true)
                             || self.land_reachable(PlayerId(0), bucket, to, goal) != Ok(true)
                         {
                             continue;
@@ -94,15 +94,16 @@ impl GameWorld {
                     soldiers.sort_unstable_by_key(|t| {
                         ((t.x - centre.x).pow(2) + (t.y - centre.y).pow(2), t.y, t.x)
                     });
-                    soldiers.truncate(100);
-                    if soldiers.len() == 100 && !soldiers.contains(&general) {
-                        return Some((span, general, goal, soldiers));
+                    let headcount = 100 + usize::from(with_engineer);
+                    soldiers.truncate(headcount);
+                    if soldiers.len() == headcount && !soldiers.contains(&captain) {
+                        return Some((span, captain, goal, soldiers));
                     }
                 }
                 None
             })
             .ok_or(EconomyError::InvalidFootprint)?;
-        let (span, general, goal, soldiers) = found;
+        let (span, captain, goal, soldiers) = found;
         for id in self.units().map(|u| u.id).collect::<Vec<_>>() {
             if let Some(&index) = self.lookup.get(&id)
                 && self.units[index].state.hp > 0
@@ -113,7 +114,7 @@ impl GameWorld {
         }
         self.config.tick_hz = 5; // Four-times showcase clock, same movement rules.
         self.set_fog_disabled(true);
-        if engineers == 0 {
+        if !with_engineer {
             self.place_finished_bridge(span)?;
         } else if let Some(player) = self.economy.players.get_mut(&PlayerId(0)) {
             player.stockpile.food = 2_000;
@@ -124,7 +125,7 @@ impl GameWorld {
         }
         for (n, tile) in soldiers.into_iter().enumerate() {
             let kind = match n {
-                _ if n < engineers => UnitKind::Engineer,
+                100 => UnitKind::Engineer,
                 0..40 => UnitKind::Militia,
                 40..70 => UnitKind::Archer,
                 70..90 => UnitKind::Knight,
@@ -132,8 +133,8 @@ impl GameWorld {
             };
             self.spawn_kind(PlayerId(0), kind, position(tile)?)?;
         }
-        let g = self.spawn_kind(PlayerId(0), UnitKind::General, position(general)?)?;
-        if engineers > 0 {
+        let g = self.spawn_kind(PlayerId(0), UnitKind::Captain, position(captain)?)?;
+        if with_engineer {
             // Keep the destination free for a march click instead of an attack.
             return Ok((g, span, position(goal)?));
         }

@@ -209,11 +209,11 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         481
     );
     for pose in [
-        Pose::GeneralStand,
-        Pose::GeneralWalk,
-        Pose::GeneralAttack,
-        Pose::GeneralDie,
-        Pose::GeneralDecay,
+        Pose::CaptainStand,
+        Pose::CaptainWalk,
+        Pose::CaptainAttack,
+        Pose::CaptainDie,
+        Pose::CaptainDecay,
         Pose::RelicStand,
         Pose::MonkWithRelicStand,
         Pose::MonkWithRelicWalk,
@@ -262,7 +262,7 @@ fn incomplete_install_is_rejected_before_pack_or_table_creation() {
         error.to_string()
     };
     let stone = graphics.join("p_mangonel_x1.sld");
-    let graphic = SPRITES[Pose::GeneralAttack as usize].id - 200_000;
+    let graphic = SPRITES[Pose::CaptainAttack as usize].id - 200_000;
     let attack = format!("synthetic_{graphic}_x1");
     for (path, expected) in [
         (stone.clone(), "p_mangonel_x1.sld"),

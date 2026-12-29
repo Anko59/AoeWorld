@@ -55,13 +55,13 @@ fn category(kind: UnitKind) -> usize {
             | UnitKind::Governor
             | UnitKind::Abbot
             | UnitKind::Ranger
-            | UnitKind::Captain
+            | UnitKind::Admiral
             | UnitKind::Merchant
             | UnitKind::King
             | UnitKind::Pioneer
             | UnitKind::Chancellor
             | UnitKind::Marshal
-            | UnitKind::Admiral
+            | UnitKind::HighAdmiral
             | UnitKind::Spymaster
             | UnitKind::HighChaplain
             | UnitKind::MasterOfCoin
@@ -184,7 +184,7 @@ impl GameWorld {
             "auto_scout",
             "steward",
             "vassal",
-            "general",
+            "captain",
             "rally_automation",
             "rust_ai",
             "unattributed",

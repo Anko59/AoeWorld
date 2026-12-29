@@ -306,7 +306,7 @@ fn the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
 }
 
 #[test]
-fn a_general_recruits_a_seat_specific_archer_at_the_castle() {
+fn a_captain_recruits_a_seat_specific_archer_at_the_castle() {
     let player = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(6)).unwrap()).unwrap();
     let mut rules = CivilisationRules::new(7);
@@ -349,13 +349,13 @@ fn a_general_recruits_a_seat_specific_archer_at_the_castle() {
     state.stockpile.wood = 500;
     state.stockpile.gold = 500;
     state.age = Age::Castle;
-    let general = world
-        .spawn_kind(player, UnitKind::General, position(45, 45))
+    let captain = world
+        .spawn_kind(player, UnitKind::Captain, position(45, 45))
         .unwrap();
     world
-        .issue_general_mix(player, general, [0, 100, 0, 0, 0])
+        .issue_captain_mix(player, captain, [0, 100, 0, 0, 0])
         .unwrap();
-    world.issue_general_training(player, general, true).unwrap();
+    world.issue_captain_training(player, captain, true).unwrap();
     for _ in 0..60 {
         world.advance();
     }
@@ -366,7 +366,7 @@ fn a_general_recruits_a_seat_specific_archer_at_the_castle() {
         Some(kind)
     );
     assert_eq!(world.unit_class(player, kind), aoe_core::UnitClass::Ranged);
-    assert_eq!(world.general_status(general).unwrap().queued, 1);
+    assert_eq!(world.captain_status(captain).unwrap().queued, 1);
 }
 
 #[test]

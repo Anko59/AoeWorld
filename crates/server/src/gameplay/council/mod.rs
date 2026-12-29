@@ -245,7 +245,7 @@ impl Realm {
                 let share = match g.unit.kind {
                     U::Marshal => 30,
                     U::Chancellor => 40,
-                    U::HighChaplain | U::Admiral | U::Spymaster | U::MasterOfCoin => 10,
+                    U::HighChaplain | U::HighAdmiral | U::Spymaster | U::MasterOfCoin => 10,
                     _ => continue,
                 };
                 let name = format!("{:?}", g.unit.kind);

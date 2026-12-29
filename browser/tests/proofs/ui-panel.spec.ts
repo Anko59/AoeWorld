@@ -4,12 +4,12 @@ import { test } from "../../server.js";
 import { forceWebGl } from "../rendering/backends.js";
 import { bundleProof } from "./bundle.js";
 import { castleProof } from "./castle.js";
-import { generalRiverProof, type RiverRecording } from "./general-river.js";
-import { generalProof } from "./general.js";
-import { generalAppearanceProof } from "./general-appearance.js";
+import { captainRiverProof, type RiverRecording } from "./captain-river.js";
+import { captainProof } from "./captain.js";
+import { captainAppearanceProof } from "./captain-appearance.js";
 import { siegeProof } from "./siege.js";
 import { regressFireProof } from "./regress/regress-fire.js";
-import { generalsControlProof } from "./regress/generals-control.js";
+import { captainsControlProof } from "./regress/captains-control.js";
 import { regressPickingProof } from "./regress/regress-picking.js";
 import { regressFarmCursorProof } from "./regress/regress-farm-cursor.js";
 import { pressureProof } from "./pressure.js";
@@ -118,9 +118,9 @@ test("local original panel proof with real selection and training", async ({
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   if (config.renderer !== "webgpu") await forceWebGl(page);
-  if (config.phase === "general-river") {
+  if (config.phase === "captain-river") {
     if (!config.river) throw new Error("River recording setup missing");
-    await generalRiverProof(page, config.url, config.river);
+    await captainRiverProof(page, config.url, config.river);
     return;
   }
   if (config.phase === "de-town-center") {
@@ -146,16 +146,16 @@ test("local original panel proof with real selection and training", async ({
     await regressFireProof(page, config.url);
     return;
   }
-  if (config.phase === "general") {
-    await generalProof(page, config.url, config.renderer ?? "canvas");
+  if (config.phase === "captain") {
+    await captainProof(page, config.url, config.renderer ?? "canvas");
     return;
   }
-  if (config.phase === "generals-control") {
-    await generalsControlProof(page, config.url, config.side ?? "after");
+  if (config.phase === "captains-control") {
+    await captainsControlProof(page, config.url, config.side ?? "after");
     return;
   }
-  if (config.phase === "general-appearance") {
-    await generalAppearanceProof(page, config.url);
+  if (config.phase === "captain-appearance") {
+    await captainAppearanceProof(page, config.url);
     return;
   }
   if (config.phase === "siege") {

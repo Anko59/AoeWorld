@@ -39,8 +39,8 @@ The HUD has no civilisation identity yet. Both existing style keys use the DE
 WEST architecture. Stone Wall 117, Stone Gate 64 and Palisade Gate 792 resolve
 native building icons 31, 36 and 44. Resource portraits use DAT units 59, 349,
 66, 102 and 53, with native unit-sheet indices 6, 32, 14, 9 and 276. Bridge
-commands use DE's generic build icon; General-only movement uses the General's
-native portrait. Formations and auto-scout use native command icons.
+commands use DE's generic build icon. Pacify uses the attack-move
+icon. Formations and auto-scout use native command icons.
 
 PNG decoding accepts bounded images up to 2048 per side and 4 Mi-pixels.
 Ordinary DDS icons keep their 256-pixel side limit. The menu adapter

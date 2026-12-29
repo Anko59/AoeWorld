@@ -42,30 +42,30 @@ fn a_unit_that_breaks_a_rule_is_named_repaired_and_the_rest_arrive() {
         }),
         ("unit.commanded_by", |u| u.commanded_by = Some(EntityId(9))),
         ("unit.sergeant", |u| u.sergeant = true),
-        ("unit.general", |u| {
-            u.kind = UnitKind::General;
-            u.general = Some(GeneralStatus {
-                // Ten infantry squads can now contain 200 soldiers.
+        ("unit.captain", |u| {
+            u.kind = UnitKind::Captain;
+            u.captain = Some(CaptainStatus {
+                // Ten infantry companies can now contain 200 soldiers.
                 army_size: 201,
-                state: GeneralState::Idle,
+                state: CaptainState::Idle,
                 training: false,
                 queued: 0,
                 mix: [0; 5],
                 counts: [0; 5],
-                squads: [None; 11],
+                companies: [None; 11],
                 crossing: None,
             });
         }),
-        ("unit.general", |u| {
-            u.kind = UnitKind::General;
-            u.general = Some(GeneralStatus {
+        ("unit.captain", |u| {
+            u.kind = UnitKind::Captain;
+            u.captain = Some(CaptainStatus {
                 army_size: 200,
-                state: GeneralState::Idle,
+                state: CaptainState::Idle,
                 training: false,
                 queued: 0,
                 mix: [0; 5],
                 counts: [100, 101, 0, 0, 0],
-                squads: [None; 11],
+                companies: [None; 11],
                 crossing: None,
             });
         }),

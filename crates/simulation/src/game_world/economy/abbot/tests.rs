@@ -1,4 +1,4 @@
-//! The Abbot (#1972): its crew of monks, relic work, attaching to a General, the King's
+//! The Abbot (#1972): its crew of monks, relic work, attaching to a Captain, the King's
 //! orders, saves and determinism.
 use super::*;
 use crate::{BuildingKind, GameWorld, UnitKind};
@@ -59,30 +59,30 @@ fn the_crew_carries_a_relic_into_a_monastery_it_can_reach() {
 }
 
 #[test]
-fn an_attached_abbot_follows_its_general_and_the_crew_follows_the_abbot() {
+fn an_attached_abbot_follows_its_captain_and_the_crew_follows_the_abbot() {
     let mut w = world();
     let abbot = w.spawn_kind(P0, UnitKind::Abbot, at(30, 30)).unwrap();
     let crew = monks(&mut w, 4, 31, 31);
-    let general = w.spawn_kind(P0, UnitKind::General, at(32, 34)).unwrap();
+    let captain = w.spawn_kind(P0, UnitKind::Captain, at(32, 34)).unwrap();
     advance(&mut w, 3);
-    w.issue_abbot_order(P0, abbot, AbbotOrder::AttachGeneral(general))
+    w.issue_abbot_order(P0, abbot, AbbotOrder::AttachCaptain(captain))
         .unwrap();
     let card = w.abbot_status(abbot).unwrap();
     assert!(card.held_by_king);
-    assert_eq!(card.goal, Some(AbbotGoal::General(general)));
-    w.issue_move(general, at(80, 70)).unwrap();
+    assert_eq!(card.goal, Some(AbbotGoal::Captain(captain)));
+    w.issue_move(captain, at(80, 70)).unwrap();
     advance(&mut w, 120);
     let tile = |id| w.unit(id).unwrap().position.tile_floor();
     let near = |a: TileCoord, b: TileCoord| (a.x - b.x).abs().max((a.y - b.y).abs()) <= 12;
     assert!(
-        near(tile(abbot), tile(general)),
+        near(tile(abbot), tile(captain)),
         "{:?} {:?}",
         tile(abbot),
-        tile(general)
+        tile(captain)
     );
-    assert!(crew.iter().all(|&m| near(tile(m), tile(general))));
-    // The General falls: the order is done and the Abbot is its own master again.
-    w.issue_delete(P0, &[general]).unwrap();
+    assert!(crew.iter().all(|&m| near(tile(m), tile(captain))));
+    // The Captain falls: the order is done and the Abbot is its own master again.
+    w.issue_delete(P0, &[captain]).unwrap();
     advance(&mut w, 3);
     let card = w.abbot_status(abbot).unwrap();
     assert_eq!((card.goal, card.held_by_king), (None, false));
@@ -92,8 +92,8 @@ fn an_attached_abbot_follows_its_general_and_the_crew_follows_the_abbot() {
 fn a_saved_order_comes_back_held() {
     let mut w = world();
     let abbot = w.spawn_kind(P0, UnitKind::Abbot, at(50, 50)).unwrap();
-    let general = w.spawn_kind(P0, UnitKind::General, at(52, 50)).unwrap();
-    w.issue_abbot_order(P0, abbot, AbbotOrder::AttachGeneral(general))
+    let captain = w.spawn_kind(P0, UnitKind::Captain, at(52, 50)).unwrap();
+    w.issue_abbot_order(P0, abbot, AbbotOrder::AttachCaptain(captain))
         .unwrap();
     advance(&mut w, 2);
     let snapshot = w.snapshot([0; 32]).unwrap();
@@ -102,6 +102,6 @@ fn a_saved_order_comes_back_held() {
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
     let card = restored.abbot_status(abbot).unwrap();
-    assert_eq!(card.goal, Some(AbbotGoal::General(general)));
+    assert_eq!(card.goal, Some(AbbotGoal::Captain(captain)));
     assert!(card.held_by_king);
 }

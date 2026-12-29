@@ -1,14 +1,14 @@
 // Adapters from the manager state the client already receives (province JSON, Steward and
-// General values, hero labels, far-view token rows) to the plain object managerCard takes.
+// Captain values, hero labels, far-view token rows) to the plain object managerCard takes.
 // No new wire field is needed.
 import { ownTitle } from './civ-titles.js';
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const states = ['idle', 'marching', 'fighting', 'retreating'];
-const SQUAD_CAPACITY = [20, 15, 10, 5, 10];
-const SQUADS = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Engineers'];
-// What a General does about the water ahead; the codes of aoe_core::Crossing, from 1.
-const CROSSINGS = ['', 'Engineers are laying a bridge', 'River ahead: no free Engineer',
+const states = ['idle', 'marching', 'fighting'];
+export const COMPANY_CAPACITY = [20, 15, 10, 5, 1];
+export const COMPANIES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Engineer'];
+// What a Captain does about the water ahead; the codes of aoe_core::Crossing, from 1.
+const CROSSINGS = ['', 'Engineer is laying a bridge', 'River ahead: no free Engineer',
   'Water ahead: no known place for a bridge', 'Waiting at the river for wood and stone', 'Enemies hold the river bank'];
 export const crossingText = values => CROSSINGS[values[16 + 4 * (values[15] ?? 0)] ?? 0] ?? '';
 const ROLES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
@@ -37,38 +37,42 @@ export function governorManager(data, label = '') {
   };
 }
 
-// values: the General panel array [id, army, state, training, pending, mix*5, count*5, squads, (leader, kind, size, state)*, crossing].
-export function generalManager(values) {
-  const [id, army, state, training] = values;
-  const squads = values[15] ?? 0;
+// values: the Captain panel array [id, soldierCount, state, training, pending, mix*5, count*5, companies, (leader, kind, size, state)*, crossing].
+export function captainManager(values) {
+  const [id, soldierCount, state, training] = values;
+  const companies = values[15] ?? 0;
   const under = [];
-  let retreating = 0;
-  for (let n = 0; n < Math.min(11, squads); n++) {
+  let engineers = 0;
+  for (let n = 0; n < Math.min(11, companies); n++) {
     const [leader, kind, size, status] = values.slice(16 + n * 4, 20 + n * 4);
-    if (status === 3) retreating++;
-    under.push({ role: 'Captain', label: `${SQUADS[kind]} squad · ${size} · ${states[status]}`, go: { unit: leader },
-      squad: { kind, size, capacity: SQUAD_CAPACITY[kind], state: states[status] } });
+    if (kind === 4) engineers += size;
+    const label = kind === 4 ? 'Engineer' : `${COMPANIES[kind]} company · ${size}`;
+    under.push({ role: kind === 4 ? 'Engineer' : 'Sergeant', label: `${label} · ${states[status]}`, go: { unit: leader },
+      company: { kind, size, capacity: COMPANY_CAPACITY[kind], state: states[status] } });
   }
+  const fighting = companies - Number(engineers > 0);
+  const formations = plural(fighting, 'company', 'companies');
+  const soldiers = plural(soldierCount, 'soldier');
   return {
-    role: 'General', seat: 'in the field',
-    area: plural(squads, 'squad'), headcount: plural(army, 'soldier'),
+    role: 'Captain', seat: 'in the field',
+    area: formations, headcount: soldiers,
     order: { text: crossingText(values) || states[state] || 'idle', source: 'from the King' },
-    report: { text: training === 1 ? 'training squad vacancies' : 'no training queued' },
-    chips: retreating ? [`${plural(retreating, 'squad')} retreating`] : [],
+    report: { text: training === 1 ? 'training company vacancies' : 'no training queued' },
+    chips: engineers ? [plural(engineers, 'Engineer')] : [],
     chain: [
       { role: 'King', name: 'King', sub: 'you' },
-      { role: 'General', name: 'General', sub: 'in the field', current: true, go: { unit: id } },
-      { name: plural(squads, 'squad'), sub: plural(army, 'soldier') },
+      { role: 'Captain', name: 'Captain', sub: 'in the field', current: true, go: { unit: id } },
+      { name: formations, sub: soldiers },
     ],
     under, go: { unit: id },
-    count: { n: squads, max: 11, what: `squads · ${plural(army, 'soldier')}` },
-    give: 'general-attack',
+    count: { n: fighting, max: 10, what: `companies · ${soldiers}` },
+    give: 'captain-pacify',
   };
 }
 
 // label: "role · crew · report · order" as the Abbot and Ranger panels receive it.
 // The main order of the crew heroes that have their own menu (card.js MENUS).
-const GIVE = { Abbot: 'abbot-attach-general', Ranger: 'ranger-sweep' };
+const GIVE = { Abbot: 'abbot-attach-captain', Ranger: 'ranger-sweep' };
 export function crewManager(role, label, held) {
   const [, crew, report, order] = label.split(' · ');
   return {
@@ -139,7 +143,7 @@ export function armyTokenManager(row) {
   const [id, , , owned, , size, state, , , , ...counts] = row;
   if (!owned) return null;
   return {
-    role: 'General', seat: 'in the field',
+    role: 'Captain', seat: 'in the field',
     area: ROLES.map((name, i) => counts[i] ? `${counts[i]} ${name.toLowerCase()}` : '').filter(Boolean).join(' · '),
     headcount: size < 0 ? '' : plural(size, 'soldier'),
     order: { text: states[state] ?? 'idle', source: 'from the King' },

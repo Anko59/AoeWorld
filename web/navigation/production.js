@@ -209,7 +209,7 @@ export function initProduction(changed = () => {}) {
   const sum = (order, field) => order.lines.reduce((all, line) => all + line[field], 0);
   const say = order => [`${number(sum(order, 'queued'))} in training`, waits[order.waits],
     order.first >= 0 ? `Queued arrivals · first in ~${number(order.first)}s · last in ~${number(order.last)}s` : '',
-    order.generals ? `under ${order.generals === 1 ? 'a General' : `${order.generals} Generals`}` : ''].filter(Boolean).join(' · ');
+    order.captains ? `under ${order.captains === 1 ? 'a Captain' : `${order.captains} Captains`}` : ''].filter(Boolean).join(' · ');
   function drawOrders() {
     orderList.hidden = !open.length;
     const nodes = new Map(Array.from(orderList.children, node => [Number(node.dataset.order), node]));
@@ -284,10 +284,10 @@ export function initProduction(changed = () => {}) {
     },
     orders(rows) {
       const before = open;
-      open = rows.map(([id, x, y, wait, generals, first, last, ...rest]) => {
+      open = rows.map(([id, x, y, wait, captains, first, last, ...rest]) => {
         const lines = [];
         for (let at = 0; at + 3 < rest.length; at += 4) lines.push({ kind: rest[at], wanted: rest[at + 1], trained: rest[at + 2], queued: rest[at + 3] });
-        return { id, x, y, waits: wait, generals, first, last, lines, ended: before.find(old => old.id === id)?.ended };
+        return { id, x, y, waits: wait, captains, first, last, lines, ended: before.find(old => old.id === id)?.ended };
       });
       for (const order of before) {
         if (open.some(({ id }) => id === order.id)) continue;

@@ -42,11 +42,11 @@ export async function bundleProof(page: Page, url: string, film = false) {
     0,
     0,
     ...uint(kind === 20 ? 20 * 256 + cargo : 0),
-    0, // Combined wire: no General home Castle.
+    0, // Combined wire: no Captain home Castle.
     0, // Combined wire: no Steward manager.
     0, // Aggressive stance.
-    0, // No General commander.
-    0, // No General summary.
+    0, // No Captain commander.
+    0, // No Captain summary.
   ];
   const building = (
     id: number,

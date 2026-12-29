@@ -106,7 +106,7 @@ impl GameWorld {
     }
 
     /// An Engineer neither farms nor gathers: he takes his next site, helps at
-    /// one nearby, or waits for his General, who counts on him.
+    /// one nearby, or waits for his Captain, who counts on him.
     pub(in super::super) fn engineer_moves_on(
         &mut self,
         builder: EntityId,
@@ -119,7 +119,7 @@ impl GameWorld {
         {
             return false;
         }
-        if !self.next_queued_build(builder) && self.general_controller(builder).is_none() {
+        if !self.next_queued_build(builder) && self.captain_of(builder).is_none() {
             self.continue_foundation(builder, finished, left);
         }
         true

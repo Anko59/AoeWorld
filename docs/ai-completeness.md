@@ -20,7 +20,7 @@ shown with what a program written on `aoe-sdk` can (compared by name against the
 | Market, trade, tribute | `MarketBuy`, `MarketSell`, `MarketTrade`, `Trade`, `AlliedTrade`, `Tribute` |
 | diplomacy, [deals](hierarchy/deals.md), chat, flares, allied victory | `Deal`, `Diplomacy`, `DiplomacyMessage`, `Chat`, `AlliedFlare`, `AlliedVictory` |
 | Realm reserve | `ManagerReserve` |
-| Steward, Vassal, General, Governor, Abbot, Ranger | `Steward...`, `Vassal...`, `General...`, `Governor...`, `Abbot...`, `Ranger...` |
+| Steward, Vassal, Captain, Governor, Abbot, Ranger | `Steward...`, `Vassal...`, `Captain...`, `Governor...`, `Abbot...`, `Ranger...` |
 
 Trade Carts need a Market in another realm allied to yours or under a truce.
 Trade Cogs need a Dock there. Without a partner they wait and earn nothing.

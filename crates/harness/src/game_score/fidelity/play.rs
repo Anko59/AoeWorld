@@ -1,6 +1,6 @@
 //! One run: a moment put back on a freshly loaded map, watched or not, ticked to its end on one
 //! thread, whose instructions and time are counted. No computer player thinks meanwhile: the
-//! units follow the orders they had, their Generals and Stewards go on leading.
+//! units follow the orders they had, their Captains and Stewards go on leading.
 use super::super::BoxError;
 use super::moments::Moment;
 use super::scenarios::SCENARIOS;

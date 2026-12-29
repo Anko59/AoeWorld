@@ -31,11 +31,11 @@ impl UnitKind {
             table[UnitKind::Governor as usize] = 308;
             table[UnitKind::Abbot as usize] = 308;
             table[UnitKind::Ranger as usize] = 308;
-            table[UnitKind::Captain as usize] = 308;
+            table[UnitKind::Admiral as usize] = 308;
             table[UnitKind::Merchant as usize] = 308;
             table[UnitKind::King as usize] = 308;
             table[UnitKind::Pioneer as usize] = 308;
-            table[UnitKind::General as usize] = 410;
+            table[UnitKind::Captain as usize] = 410;
             table[UnitKind::Cavalier as usize] = 256;
             table[UnitKind::Paladin as usize] = 256;
             table[UnitKind::Hussar as usize] = 256;

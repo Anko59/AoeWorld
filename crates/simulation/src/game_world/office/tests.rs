@@ -37,7 +37,7 @@ fn reports_travel_only_to_the_parent_and_alert_wakes_it_once() {
 #[test]
 fn a_vacant_office_and_its_report_survive_restoration() {
     let mut original = Offices::default();
-    let id = seat(OfficeRank::General, 2);
+    let id = seat(OfficeRank::Captain, 2);
     original.found(id, PlayerId(0), Territory::site(at(2)), Some(id.anchor), 10);
     original.vacate(id);
     let mut report = OfficeReport {
@@ -75,7 +75,7 @@ fn competing_army_decisions_and_reports_agree_at_one_and_four_workers() {
                         .spawn_kind(owner, UnitKind::Militia, tile(x, 41))
                         .unwrap();
                     world
-                        .spawn_kind(owner, UnitKind::General, tile(x, 40))
+                        .spawn_kind(owner, UnitKind::Captain, tile(x, 40))
                         .unwrap();
                 }
                 for _ in 0..120 {

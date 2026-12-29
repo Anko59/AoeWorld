@@ -36,7 +36,7 @@ pub(super) const PHASES: &[(&str, &[&str])] = &[
     ),
     (
         "offices",
-        &["steward", "/office", "general", "vassal", "navy"],
+        &["steward", "/office", "/captain/", "vassal", "navy"],
     ),
     ("combat", &["combat", "garrison"]),
     ("orders", &["server/src/gameplay/commands", "orders"]),
@@ -232,7 +232,7 @@ impl Costs {
     pub(super) fn contest(&self) -> Option<Profile> {
         self.classified(|path| {
             if path.contains("/captains/controls.rs")
-                || path.contains("/economy/general/")
+                || path.contains("/economy/captain/")
                 || path.contains("/economy/captain/mind/")
             {
                 "mind"

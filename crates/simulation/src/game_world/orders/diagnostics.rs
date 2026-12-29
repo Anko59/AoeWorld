@@ -11,7 +11,7 @@ pub enum OrderIssuer {
     AutoScout,
     Steward,
     Vassal,
-    General,
+    Captain,
     #[default]
     Automation,
     /// A Rust AI seat played inside the server. It shares the last, unattributed
@@ -55,7 +55,7 @@ pub const ISSUER_SPANS: [&str; 7] = [
     "issuer_auto_scout",
     "issuer_steward",
     "issuer_vassal",
-    "issuer_general",
+    "issuer_captain",
     "issuer_automation",
 ];
 
@@ -101,7 +101,7 @@ impl GameWorld {
         let span = match issuer {
             OrderIssuer::AutoScout
             | OrderIssuer::Vassal
-            | OrderIssuer::General
+            | OrderIssuer::Captain
             | OrderIssuer::Steward => self
                 .planning_probe
                 .clone()
@@ -190,7 +190,7 @@ impl GameWorld {
             "auto_scout",
             "steward",
             "vassal",
-            "general",
+            "captain",
             "rally_automation",
             "rust_ai",
         ];

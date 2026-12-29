@@ -30,9 +30,9 @@ fn spread(mut v: Vec<f64>) -> f64 {
 fn measure_width(shape: Shape, count: usize, formation: Formation) -> [Phase; 3] {
     let mut scene = Scene::new(Cell {
         shape,
-        kind: UnitKind::General,
+        kind: UnitKind::Captain,
         count,
-        general: false,
+        captain: false,
     });
     scene
         .fixture
@@ -103,9 +103,9 @@ fn a_mixed_army_with_rams_and_cavalry_enters_a_one_tile_pass() {
     let row = run_cell(
         Cell {
             shape: Shape::Pass,
-            kind: UnitKind::General,
+            kind: UnitKind::Captain,
             count: 40,
-            general: false,
+            captain: false,
         },
         600,
     );
@@ -167,7 +167,7 @@ fn the_whole_block_passes_a_gate_through_a_thin_or_deep_wall() {
                 shape,
                 kind: UnitKind::Champion,
                 count: 120,
-                general: false,
+                captain: false,
             },
             600,
         );

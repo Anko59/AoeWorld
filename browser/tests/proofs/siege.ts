@@ -8,7 +8,7 @@ type Actor = { kind: string; x: number; y: number; owned: boolean; hp: number };
 export async function siegeProof(page: Page, url: string) {
   expect(
     (
-      await page.request.post(`${url}maps/reset?scenario=general-appearance`)
+      await page.request.post(`${url}maps/reset?scenario=captain-appearance`)
     ).status(),
   ).toBe(204);
   await page.addInitScript(() => {
@@ -44,7 +44,7 @@ export async function siegeProof(page: Page, url: string) {
     .poll(async () => {
       const list = await actors();
       return (
-        list.some((a) => a.kind === "General") &&
+        list.some((a) => a.kind === "Captain") &&
         list.some((a) => a.kind === "BatteringRam" && !a.owned)
       );
     })
@@ -65,13 +65,13 @@ export async function siegeProof(page: Page, url: string) {
   await page.waitForTimeout(2000);
   const idle = { cpu: await cpu(true), memory: await memorySnapshot(page) };
   const initial = await actors();
-  const general = initial.find((a) => a.kind === "General");
+  const captain = initial.find((a) => a.kind === "Captain");
   const ram = initial.find((a) => a.kind === "BatteringRam" && !a.owned);
-  if (!general || !ram) throw new Error("Siege encounter actors missing");
-  await page.mouse.click(general.x, general.y);
+  if (!captain || !ram) throw new Error("Siege encounter actors missing");
+  await page.mouse.click(captain.x, captain.y);
   await expect(page.locator("#selection")).toHaveAttribute(
     "data-kind",
-    "General",
+    "Captain",
   );
   await page.mouse.click(ram.x, ram.y, { button: "right" });
   await page.evaluate(() => {
@@ -90,7 +90,7 @@ export async function siegeProof(page: Page, url: string) {
     await page.waitForTimeout(100);
   }
   await expect
-    .poll(async () => (await actors()).find((a) => a.kind === "General")?.hp, {
+    .poll(async () => (await actors()).find((a) => a.kind === "Captain")?.hp, {
       timeout: 60_000,
       intervals: [100],
     })

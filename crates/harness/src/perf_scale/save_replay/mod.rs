@@ -33,7 +33,7 @@ pub struct Options {
     #[arg(long)]
     no_parallel_census: bool,
     /// Empty ticks run after the recording: the in-world managers (Steward,
-    /// Vassal, General) keep playing with no recorded commands, so their cost
+    /// Vassal, Captain) keep playing with no recorded commands, so their cost
     /// can be followed past the recorded window. Hashes are not compared there.
     #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u32).range(0..=72_000))]
     extend_ticks: u32,

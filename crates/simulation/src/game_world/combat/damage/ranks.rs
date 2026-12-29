@@ -60,8 +60,8 @@ impl GameWorld {
             if dead {
                 lost += 1;
                 // Folding removed the body from the map, but the soldier
-                // still held a place in its General's army and squad.
-                self.forget_general(u.id);
+                // still held a place in its Captain's army and company.
+                self.forget_captain(u.id);
                 self.record_unit_outcome(
                     u.id,
                     u.player,
