@@ -107,8 +107,9 @@ function rowsOf(key, { kind, task, load }) {
   return job ? [[job, WORK], [job, HIT]] : [];
 }
 
-// Blows carry a battle: a death waits for three of them, or for a quiet while.
-export const mayCry = (blows, since) => blows >= 3 || since >= 5000;
+const SKIRMISH = 20; // fighters: with fewer every death matters
+// Blows carry a battle: there a death waits for three of them, or for a quiet while.
+export const mayCry = (blows, since, fighters) => fighters < SKIRMISH || blows >= 3 || since >= 5000;
 
 /** The client tells each finished building that fell, and where on the screen its middle is. */
 export function collapseSound(kind, x, y) {
@@ -160,10 +161,11 @@ export function soundUpdate(state, bottom) {
   } else if (state.seconds >= JINGLE_SECONDS) greeted = false;
   const zoom = mapZoom();
   const width = innerWidth, height = innerHeight - bottom;
+  const fighters = () => state.actors.filter(a => a.task === 'Attacking' && !isBuilding(a.kind)).length;
   for (const { key, kind, distance, pan, player, rows } of nearest(state.actors, width, height, zoom, living, heard)) {
     const cooldown = key === 'animal' ? 8000 : key === 'battle' ? 500 : key === 'death' ? 400 : 1300;
     const death = key === 'death';
-    if (death && !mayCry(blows, now - lastCry)) continue;
+    if (death && !mayCry(blows, now - lastCry, fighters())) continue;
     // A blow carries further than other sounds of the world.
     const near = key === 'battle' ? 1 + distance / 2 : 1 + distance;
     cue('World', [key + '-' + kind, ...rows, key], cooldown, { pan, civ: civOf(player), place: death ? 'death' : undefined,

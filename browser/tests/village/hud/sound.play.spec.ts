@@ -258,7 +258,7 @@ test("civilisation, job, battle and buttons choose their own sound", async ({
       entries: number[][];
     };
     const { nearest, orderRows, mayCry, finished } = events as {
-      mayCry(blows: number, since: number): boolean;
+      mayCry(blows: number, since: number, fighters: number): boolean;
       finished(
         before: Queue,
         next: Queue | null,
@@ -329,7 +329,12 @@ test("civilisation, job, battle and buttons choose their own sound", async ({
       chop: orderRows("Villager", "chop")[0],
       attack: orderRows("Archer", "attack")[0]?.[1],
       walk: orderRows("Archer", "move")[0]?.[1],
-      cries: [mayCry(3, 0), mayCry(2, 4000), mayCry(0, 5000)],
+      cries: [
+        mayCry(3, 0, 50),
+        mayCry(2, 4000, 50),
+        mayCry(0, 5000, 50),
+        mayCry(0, 0, 8),
+      ],
       trained: [
         finished(queue, { ...queue, elapsed: 0, entries: [later] }, 5),
         finished(alone, null, 5),
@@ -352,7 +357,7 @@ test("civilisation, job, battle and buttons choose their own sound", async ({
     chop: ["Villager-wood", 2],
     attack: 2,
     walk: 3,
-    cries: [true, false, true],
+    cries: [true, false, true, true],
     trained: [true, true],
     untrained: [false, false, false, false],
     button: [
