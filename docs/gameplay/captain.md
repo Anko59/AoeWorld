@@ -1,11 +1,29 @@
 # The Captain
 
-The Captain is an original mounted army leader, trained at a completed Castle
-in Castle Age for 800 food and 800 gold in 60 seconds, one population slot.
-Its 350 HP, 22 melee attack, 5 melee armour, 6 pierce armour, 1.8-second attack
-period and 1.40-tile/second speed make it a strong fighter. There is no
-one-per-Castle restriction. Ordinary population, training and cancellation
-rules apply. The Steward is the economy specialist.
+The Captain is an army leader, trained at a completed Castle in Castle Age.
+Every type costs 800 food and 800 gold, takes 60 seconds and uses one
+population slot. A Castle may train more than one. Ordinary cancellation rules
+apply. The Steward is the economy specialist.
+
+## Four types
+
+Each civilisation has one type. It changes how the Captain himself fights.
+His soldiers keep their own figures and civilisation bonuses.
+
+| Type | Example | HP | Attack | Melee / pierce armour | Range | Seconds per hit | Tiles per second |
+| --- | --- | ---: | --- | --- | ---: | ---: | ---: |
+| Infantry | Goths | 360 | 22 melee | 6 / 6 | 1 | 1.90 | 1.06 |
+| Cavalry | Franks | 350 | 22 melee | 5 / 6 | 1 | 1.80 | 1.40 |
+| Archer | Britons | 310 | 22 pierce | 4 / 6 | 5 | 1.65 | 1.05 |
+| Cavalry archer | Mongols | 315 | 21 pierce | 4 / 5 | 4 | 1.60 | 1.40 |
+
+Spears counter both mounted types. Skirmishers counter both archers, and Elite
+Skirmishers deal extra damage to cavalry archers. A realm without a
+civilisation has the cavalry Captain. Whatever he fights as, he counts as an
+officer in an army. His Castle portrait and field figure are the same hero
+when the civilisation pack is installed. His name stays the civilisation's title.
+His second line in the selection panel and the tooltip on the Castle button say
+how he fights.
 
 ## Give one order
 

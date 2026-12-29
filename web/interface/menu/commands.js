@@ -1,6 +1,7 @@
 import { buildingCode, buildingKind, FARM_TIP, id, names, price, techCodes, tradeSite, unitKind } from './catalog.js';
 import { camp, campPrice, campTitle, ownPrice, ownTitle } from './camp.js';
 import { gridKeys } from './layout.js';
+import { ownCaptainLeads } from '/interface/hierarchy/civ-titles.js';
 
 const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already researched',
   'Technology already queued', 'Not enough food', 'Not enough wood',
@@ -147,6 +148,7 @@ function buildingCommands(card, state, shelter, rules) {
     const entry = entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
       'Train ' + names[kind], kind, [1, index], key,
       { cost: price(cost), costData: cost, eats, batch: !singles.includes(kind), ...withCode(code) });
+    if (kind === 'Captain' && ownCaptainLeads()) entry.tooltip = ownCaptainLeads();
     if (tradeSite[kind]) entry.reason = [`earns gold only with a friend's ${tradeSite[kind]}`, entry.reason].filter(Boolean).join(' · ');
     (cell >= gridKeys.length || [...general, ...train].some(row => row.cell === key)
       ? extra : train).push(entry);

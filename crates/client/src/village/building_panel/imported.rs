@@ -12,6 +12,30 @@ extern "C" {
 
 }
 
+#[wasm_bindgen(
+    inline_js = "export function captain_leads(rows) { window.aoeCaptainLeads = new Map(rows); } "
+)]
+extern "C" {
+    fn captain_leads(rows: &Array);
+}
+
+/// What each civilisation's Captain does differently, for the page's cards. The
+/// page knows whose card it shows by the civilisation's name.
+fn install_captain_leads() {
+    let rows = Array::new();
+    for &(civ, _, _) in aoe_core::CIV_TITLES {
+        let Some((speciality, _)) = aoe_core::captain(civ) else {
+            continue;
+        };
+        let row = Array::of2(
+            &JsValue::from_str(civ),
+            &JsValue::from_str(speciality.leads()),
+        );
+        rows.push(&row);
+    }
+    captain_leads(&rows);
+}
+
 fn protocol_kind(kind: aoe_simulation::UnitKind) -> Option<UnitKind> {
     UnitKind::from_code(kind as u16)
 }
@@ -22,6 +46,7 @@ pub(super) fn install_catalog(researched: u128) {
         native_catalog(&rows);
         return;
     };
+    install_captain_leads();
     let insert = |category: u8,
                   code: u16,
                   name: &str,
