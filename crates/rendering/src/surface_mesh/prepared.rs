@@ -32,7 +32,7 @@ impl PreparedTerrain {
         let mut surfaces = surfaces.to_vec();
         // Share the material lookup across each run. Cliff packets contain
         // physical LRU addresses and must still resolve at submission.
-        for run in surfaces.split_mut(|face| streamed_cliffs && cliff(face)) {
+        for run in surfaces.split_mut(|face| streamed_cliffs && face.needs_cliff_art()) {
             if !run.is_empty() {
                 apply_terrain_textures(run, art);
             }
@@ -74,7 +74,7 @@ impl PreparedTerrain {
     }
 
     pub(crate) fn streamed(&self, face: &ProjectedSurfaceTriangle) -> bool {
-        self.streamed_cliffs && cliff(face)
+        self.streamed_cliffs && face.needs_cliff_art()
     }
 
     pub(crate) fn resolve(
@@ -97,8 +97,4 @@ impl PreparedTerrain {
             .copied()
             .map(|face| self.resolve(art, face))
     }
-}
-
-fn cliff(face: &ProjectedSurfaceTriangle) -> bool {
-    face.skirt && face.tint == 13
 }

@@ -1,6 +1,39 @@
 //! Opaque rock interiors from the native cliff art, spread along the wall.
 use super::*;
 
+// Temporary mesh tints carry the lighting direction until the streamed
+// frame resolves. Both triangles of a slope must select the same crop.
+const EAST: u8 = 14;
+const SOUTH: u8 = 15;
+
+// The camera looks down the NW–SE diagonal. Exclude low banks and
+// steps where only a single corner breaks the level of the slope.
+pub(super) fn steep([nw, ne, se, sw]: [f64; 4]) -> bool {
+    nw >= 3.0 && (nw - se >= 2.0 || (nw - se >= 1.0 && ne != sw))
+}
+
+pub(super) fn slope_tint([_, ne, _, sw]: [f64; 4]) -> u8 {
+    if ne < sw { EAST } else { SOUTH }
+}
+
+impl ProjectedSurfaceTriangle {
+    pub(crate) fn needs_cliff_art(&self) -> bool {
+        if self.skirt {
+            self.tint == 13
+        } else {
+            matches!(self.tint, EAST | SOUTH)
+        }
+    }
+}
+
+fn along_axis(face: &ProjectedSurfaceTriangle) -> usize {
+    usize::from(if face.skirt {
+        face.order < 4
+    } else {
+        face.tint == EAST
+    })
+}
+
 const DE_SPAN: i32 = 4;
 
 pub(super) fn available(art: &GameArt) -> bool {
@@ -14,7 +47,7 @@ pub(super) fn available(art: &GameArt) -> bool {
 fn native_variant(face: &ProjectedSurfaceTriangle) -> (usize, [f32; 4]) {
     // Opaque pixel bounds in n_cliff_default_x1.sld, inset from the
     // silhouette. Use separate banks for the two authored lighting directions.
-    let parallel = usize::from(face.order < 4);
+    let parallel = along_axis(face);
     let variants = if parallel == 1 {
         [
             (4, [46.0, 51.0, 155.0, 142.0]),
@@ -30,8 +63,13 @@ fn native_variant(face: &ProjectedSurfaceTriangle) -> (usize, [f32; 4]) {
             (18, [58.0, 32.0, 178.0, 101.0]),
         ]
     };
-    let along = face.tile[parallel].div_euclid(DE_SPAN) as u32;
-    let across = face.tile[1 - parallel] as u32;
+    let tile = if face.skirt {
+        face.tile
+    } else {
+        face.texture_tile
+    };
+    let along = tile[parallel].div_euclid(DE_SPAN) as u32;
+    let across = tile[1 - parallel] as u32;
     let key = hash(along.wrapping_mul(0x9e37_79b9) ^ across.rotate_left(16));
     variants[key as usize % variants.len()]
 }
@@ -57,7 +95,19 @@ fn native_crop(face: &ProjectedSurfaceTriangle, art: &GameArt) -> Option<AtlasAd
     if !(right <= frame.size[0] && bottom <= frame.size[1]) {
         return None;
     }
-    let parallel = usize::from(face.order < 4);
+    let parallel = along_axis(face);
+    if !face.skirt {
+        // The native diamond spans 0..1 in both axes. Sample a half
+        // frame per tile so its fractures stay visible at playing zoom.
+        let mut address = frame.atlas;
+        let width = (right - left) * 0.5;
+        let phase = face.texture_tile[parallel].rem_euclid(2) as f32;
+        address.uv[0] += address.uv[2] * (left + phase * width) / frame.size[0];
+        address.uv[1] += address.uv[3] * top / frame.size[1];
+        address.uv[2] *= width / frame.size[0];
+        address.uv[3] *= (bottom - top) / frame.size[1];
+        return Some(address);
+    }
     let phase = face.tile[parallel].rem_euclid(DE_SPAN) as f32;
     let remaining = DE_SPAN as f32 - phase;
     // The phase leaves at least one tile. Use static clamp bounds so WASM
@@ -76,8 +126,48 @@ fn native_crop(face: &ProjectedSurfaceTriangle, art: &GameArt) -> Option<AtlasAd
     Some(texture_rect(frame.atlas, origin, extent))
 }
 
+// DDS frames cover several tiles. Take the local section of the resident
+// sheet rather than repeating an entire frame over each rock face.
+fn slope_ground(face: &ProjectedSurfaceTriangle, art: &GameArt) -> Option<AtlasAddress> {
+    let (_, frames, topology) = appearance::terrain_group(art, face.material)?;
+    let center = face.texture_tile.map(|n| f64::from(n) + 0.5);
+    if let Some((index, local, scale)) = topology.and_then(|t| t.planar(center)) {
+        let mut address = art.resident_frame(*frames.get(index)?)?.atlas;
+        for axis in 0..2 {
+            let width = scale[axis].min(1.0);
+            let start = (local[axis] - width * 0.5).clamp(0.0, 1.0 - width);
+            address.uv[axis] += address.uv[axis + 2] * start as f32;
+            address.uv[axis + 2] *= width as f32;
+        }
+        return Some(address);
+    }
+    let frame = terrain_texture_frame(art, face.material, face.texture_tile)?;
+    Some(art.resident_frame(frame)?.atlas)
+}
+
 pub(super) fn apply(face: &mut ProjectedSurfaceTriangle, art: &GameArt) -> bool {
-    if !face.skirt || face.tint != 13 || !available(art) {
+    if !face.needs_cliff_art() {
+        return false;
+    }
+    if !face.skirt {
+        let crop = art
+            .environment
+            .get(264)
+            .and_then(|_| native_crop(face, art));
+        face.tint = 1;
+        let strengths = face.floor_strengths.take();
+        let Some(address) = crop else { return false };
+        let Some(ground) = slope_ground(face, art) else {
+            return false;
+        };
+        paint(face, address);
+        // Neutral landscape palette, with the ground as the second layer.
+        face.floor_strengths = strengths;
+        face.appearance = 1 | (5 << 1);
+        face.texture_blend = Some([ground; 2]);
+        return true;
+    }
+    if !available(art) {
         return false;
     }
     if art.environment.get(264).is_some() {
@@ -166,7 +256,7 @@ pub fn scene_cliff_native_frames(art: &GameArt, faces: &[ProjectedSurfaceTriangl
     #[cfg(feature = "frame-bench")]
     crate::frame_cost::add(crate::frame_cost::Counter::CliffFaces, faces.len());
     let mut out = std::collections::BTreeSet::new();
-    for face in faces.iter().filter(|f| f.skirt && f.tint == 13) {
+    for face in faces.iter().filter(|f| f.needs_cliff_art()) {
         if let Some(frame) = native_faces(face, art).get(native_variant(face).0)
             && frame.stream != 0
         {
