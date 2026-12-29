@@ -63,7 +63,7 @@ plus one per paid deck tile, and the army must be able to afford it.
 | NoMaterials | He waits and looks again every three seconds |
 | Enemies | Visible armed enemies, soldiers or towers, within eight tiles of either end; he waits too |
 
-A new order or Stop ends the wait. An Engineer at work on something else keeps
+A new order or Stop ends the wait. Unless selected with the General, an Engineer at work on something else keeps
 that job. `economy/general/crossing.rs` holds the rule,
 and the counter `army_bridges` counts the bridges laid this way. An AI realm
 whose army finds water in its way trains Engineers until it has two and sends

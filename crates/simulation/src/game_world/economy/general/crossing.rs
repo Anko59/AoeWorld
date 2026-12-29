@@ -393,6 +393,32 @@ impl GameWorld {
         }
     }
 
+    /// A direct selection replaces a building order even if the Engineer
+    /// already belongs to this General. Unselected builders keep working.
+    pub(super) fn release_selected_engineers(
+        &mut self,
+        player: PlayerId,
+        general: EntityId,
+        ids: &[EntityId],
+    ) {
+        for &id in ids {
+            if self.economy.builders.contains_key(&id)
+                && self.general_controller(id) == Some(general)
+                && self.unit(id).is_some_and(|u| u.kind == UnitKind::Engineer)
+                && self.issue_stop(player, id).is_ok()
+                && let Some(army) = self.economy.generals.armies.get_mut(&general)
+            {
+                army.commander_march = None;
+                for squad in &mut army.squads {
+                    if squad.members.contains(&id) {
+                        squad.final_leg = false;
+                        squad.march = None;
+                    }
+                }
+            }
+        }
+    }
+
     /// Engineers ordered together with a General join his army for good.
     pub(super) fn engineers_follow_order(
         &mut self,

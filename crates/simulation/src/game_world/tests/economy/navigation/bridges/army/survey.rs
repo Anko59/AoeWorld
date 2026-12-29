@@ -178,3 +178,38 @@ fn the_water_check_follows_a_long_march_in_either_direction() {
     assert!(world.water_ahead(ME, west, east));
     assert!(world.water_ahead(ME, east, west));
 }
+
+#[test]
+fn selecting_the_builder_with_his_general_replaces_the_build_order() {
+    let (mut world, general, _) = army(river_width(true, 30..34), 1);
+    let builder = engineers(&world)[0];
+    world
+        .issue_build(
+            ME,
+            &[builder],
+            BuildingKind::Castle,
+            TileCoord::new(14, 26),
+            false,
+        )
+        .unwrap();
+    assert!(world.economy.builders.contains_key(&builder));
+    world
+        .issue_player_formation_move(
+            ME,
+            &[general, builder],
+            aoe_core::Formation::Line,
+            at(26, 20),
+            false,
+            false,
+        )
+        .unwrap();
+    assert!(!world.economy.builders.contains_key(&builder));
+    assert_eq!(world.general_controller(builder), Some(general));
+    assert!(until(&mut world, 60, |w| w
+        .unit(builder)
+        .unwrap()
+        .position
+        .tile_floor()
+        .x
+        > 20));
+}
