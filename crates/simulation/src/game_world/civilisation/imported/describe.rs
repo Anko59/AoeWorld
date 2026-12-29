@@ -102,10 +102,7 @@ impl CivilisationRules {
     }
 
     fn unit_changes(&self, tech: Tech) -> Vec<String> {
-        let units: Vec<_> = Catalogue(Some(self))
-            .units()
-            .filter(|unit| !unit.sites.is_empty() || self.unit_binding(unit.kind).is_some())
-            .collect();
+        let units: Vec<_> = Catalogue(Some(self)).units().collect();
         let mut changes = Changes::new();
         for unit in &units {
             for effect in unit.effects.iter().filter(|effect| effect.tech == tech) {
@@ -118,6 +115,15 @@ impl CivilisationRules {
             }
             if let Some(text) = self.speed_change(CreationTarget::Unit(unit.kind), tech, "trains") {
                 add(&mut changes, unit.name, text);
+            }
+        }
+        // A packed Trebuchet unpacks into a kind no tree lists.
+        let unpacked = UnitKind::TrebuchetUnpacked;
+        if self.unit_available(UnitKind::Trebuchet) && !self.unit_available(unpacked) {
+            let effects = self.bonuses.stock_unit_effects.get(&unpacked);
+            for effect in effects.into_iter().flatten().filter(|e| e.tech == tech) {
+                let name = self.unit_name(UnitKind::Trebuchet);
+                add(&mut changes, &name, stat_change(effect, None));
             }
         }
         let classes: Vec<_> = units.iter().map(|u| (u.name, u.class)).collect();
