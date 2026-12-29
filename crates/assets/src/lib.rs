@@ -8,6 +8,7 @@ pub mod pack;
 pub mod palette;
 pub mod sld;
 pub mod slp;
+pub mod wwise;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

@@ -1,5 +1,6 @@
 //! Layout of the tables before the roster and the trailing connections graph.
 use super::*;
+use std::collections::BTreeSet;
 
 pub(super) fn graphics(r: &mut Reader<'_>) -> Result<Vec<Option<Graphic>>, Error> {
     let restrictions = count16(r, 512, "terrain restrictions")?;
@@ -33,7 +34,8 @@ fn graphic(r: &mut Reader<'_>, id: usize) -> Result<Graphic, Error> {
     let layer = r.u8()?;
     r.skip(11)?;
     let delta_count = count16(r, 512, "graphic deltas")?;
-    r.skip(6)?;
+    r.skip(2)?; // legacy sound group
+    let mut sounds = BTreeSet::from([r.i32()?.cast_unsigned()]);
     let angle_sounds = r.u8()? != 0;
     let frames = r.u16()?;
     let angles = r.u16()?;
@@ -60,8 +62,13 @@ fn graphic(r: &mut Reader<'_>, id: usize) -> Result<Graphic, Error> {
         r.skip(2)?;
     }
     if angle_sounds {
-        r.skip(usize::from(angles) * 24)?;
+        // Up to three cues for each angle: frame, legacy group, event.
+        for _ in 0..usize::from(angles) * 3 {
+            r.skip(4)?;
+            sounds.insert(r.i32()?.cast_unsigned());
+        }
     }
+    sounds.remove(&0);
     Ok(Graphic {
         file,
         particle,
@@ -73,6 +80,7 @@ fn graphic(r: &mut Reader<'_>, id: usize) -> Result<Graphic, Error> {
         replay_delay,
         mirror_mode,
         deltas,
+        sounds,
     })
 }
 
