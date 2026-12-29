@@ -126,3 +126,37 @@ async fn an_old_subscription_rejection_keeps_the_current_view() {
     assert!(!client.subscription_guard);
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn fog_free_close_view_waits_for_the_delivered_town_not_the_sent_request() {
+    use crate::playground::game::subscription;
+    let mut client = super::client_with_backend(&super::contact_scene(), Some("canvas")).await;
+    client.config.width_tiles = 5000;
+    client.config.height_tiles = 5000;
+    client.camera.center = [2500.0; 2];
+    client.camera.zoom = 0.62;
+    client.fog.apply(aoe_protocol::FogState {
+        revision: 1,
+        tick: aoe_core::Tick(0),
+        region: aoe_core::TileRect::from_xywh(0, 0, 1, 1),
+        tiles: vec![],
+        overview: vec![],
+        disabled: true,
+    });
+    let home = subscription::request_bounds(&client);
+    client.asked_regions.insert(1, home);
+    subscription::received(&mut client, 1);
+    assert!(subscription::buildings_cover_view(&client));
+    client.camera.center[0] += 150.0;
+    let town = subscription::request_bounds(&client);
+    client.sent_region = Some(town);
+    client.sent_unit_zoom = true;
+    client.asked_regions.insert(2, town);
+    assert!(subscription::subscribed_to_view(&client));
+    assert!(!subscription::buildings_cover_view(&client));
+    subscription::received(&mut client, 2);
+    assert!(subscription::buildings_cover_view(&client));
+    client.camera.center[0] += 1.0;
+    assert!(subscription::buildings_cover_view(&client));
+    client.canvas.remove();
+}

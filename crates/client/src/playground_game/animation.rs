@@ -177,7 +177,7 @@ pub(super) fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             if !asset_ready {
                 perf::perf_mark(63);
             }
-            let result = if asset_ready {
+            let result = if asset_ready && subscription::buildings_cover_view(&client) {
                 map::render_cache::render_if_changed(
                     &mut client,
                     &scene,
