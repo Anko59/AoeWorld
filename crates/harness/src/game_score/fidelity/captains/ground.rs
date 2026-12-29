@@ -22,7 +22,11 @@ pub(super) fn load() -> Result<(games::Stage, GameWorld), BoxError> {
     if !stage.public {
         return Err("only a public AI game can supply a contest".into());
     }
-    let world = play::bare(Path::new(".cache/benchmark/map"), &stage.start.map_hash)?;
+    let world = play::bare(
+        Path::new(".cache/benchmark/map"),
+        &stage.start.map_hash,
+        stage.cut,
+    )?;
     Ok((stage, world))
 }
 

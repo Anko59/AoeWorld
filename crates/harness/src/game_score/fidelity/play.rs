@@ -62,12 +62,16 @@ pub(super) struct Run {
 }
 
 /// The map as a match loads it, with nobody on it.
-pub(super) fn bare(directory: &Path, hash: &str) -> Result<GameWorld, BoxError> {
+pub(super) fn bare(
+    directory: &Path,
+    hash: &str,
+    cut: Option<aoe_core::TileRect>,
+) -> Result<GameWorld, BoxError> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
         .build()?;
-    Ok(runtime.block_on(HeadlessMatch::bare_world(directory, hash))?)
+    Ok(runtime.block_on(HeadlessMatch::bare_region(directory, hash, cut))?)
 }
 
 /// Lays `start` on the bare `world`, which is the `map` of that hash.

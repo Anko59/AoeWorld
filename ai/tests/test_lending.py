@@ -277,7 +277,15 @@ def test_hosted_replay_checks_one_game_without_blocking_a_guest(home, monkeypatc
     accepted, said = [], []
     service = SimpleNamespace(league=SimpleNamespace(games=[], add=accepted.append), checking=batch, note=said.append)
     name = next(iter(batch.checks))
+    monkeypatch.setattr(store, "RESULTS", home / "results")
+    sample = dict(id=name, ticks=1234, rows={"size.units": 120})
+    group[name][2].update(engine=issued["revision"], observation=sample, stages={6000: "bad"})
     batch.finish(service, SimpleNamespace(spec=group[name][0]), dict(id=name, failed=[]))
+    assert store.lines(store.RESULTS / "observations.jsonl") == ([sample] if match else [])
+    if match:
+        checked = next(row for row in accepted if row["id"] == name)
+        assert checked["engine"] == issued["revision"]
+        assert not {"observation", "stages"}.intersection(checked)
     assert service.checking is None and intake.allowed() == ["Guest"]
     assert not (home / "lending/stopped.json").exists()
     assert len(accepted) == (2 if match else 0)

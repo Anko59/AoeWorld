@@ -1,6 +1,5 @@
-//! `game-score`: real games on a real map, played by the Rust AI that runs in
-//! the server, in process, with no socket and no clock (`HeadlessMatch`), and
-//! measured. Each scenario (`scenarios`) names how its match starts, how long
+//! `game-score` measures headless games on a real map, with no socket or clock.
+//! Each scenario (`scenarios`) names how its match starts, how long
 //! it is played and which windows of it are reported; each worker count plays
 //! it in a child process of its own (the engine's thread pool is fixed per
 //! process), and the runs must agree on every hash and every order. The
@@ -19,6 +18,7 @@ mod play;
 pub(crate) mod pool;
 pub(crate) mod pr;
 mod profile;
+pub(crate) mod ranked;
 mod report;
 mod scenarios;
 pub(crate) mod stages;

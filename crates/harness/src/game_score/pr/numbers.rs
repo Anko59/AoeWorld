@@ -106,6 +106,13 @@ pub(super) fn known() -> &'static [Known] {
     &table().rows
 }
 
+/// Public measurements use the same paths and labels as stage comparisons.
+pub(crate) fn labels() -> impl Iterator<Item = (&'static str, &'static str)> {
+    known()
+        .iter()
+        .map(|row| (row.path.as_str(), row.label.as_str()))
+}
+
 use Better::Neither;
 
 pub(super) fn find(path: &str) -> Option<&'static Known> {

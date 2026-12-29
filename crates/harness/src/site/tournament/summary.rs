@@ -38,6 +38,7 @@ pub(crate) struct Results {
     pub(crate) families: Vec<Family>,
     pub(crate) agents: Vec<Agent>,
     pub(crate) games: Vec<PlayedGame>,
+    trends: super::observations::Trends,
     pub(crate) videos: Vec<Video>,
     /// Newest round first.
     pub(crate) finals: Vec<Final>,
@@ -400,6 +401,7 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         families: families(records, &settled),
         agents: agents(records, &settled),
         games: games(records, &settled),
+        trends: super::observations::trends(&records.games),
         videos,
         finals: records.finals.clone(),
     }

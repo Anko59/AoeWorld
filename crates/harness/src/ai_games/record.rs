@@ -10,6 +10,12 @@ use aoe_server::{
 
 /// A recording is one game in one folder.
 pub(super) fn check(options: &Options) -> Result<(), BoxError> {
+    if options
+        .observe_reference
+        .is_some_and(|id| usize::from(id) >= options.seats)
+    {
+        return Err("reference seat outside the field".into());
+    }
     if options.events.is_some() && options.games != 1 {
         return Err("--events takes one game: --games 1".into());
     }
@@ -76,4 +82,56 @@ fn revision() -> String {
         .filter(|output| output.status.success())
         .and_then(|output| String::from_utf8(output.stdout).ok())
         .map_or_else(|| "unknown".to_owned(), |text| text.trim().to_owned())
+}
+
+pub(super) async fn play(
+    game: &HeadlessMatch,
+    options: &Options,
+    from: u64,
+) -> Result<aoe_server::GameResult, BoxError> {
+    use crate::game_score::ranked::Monitor;
+    use std::time::Duration;
+
+    let mut monitor = if let Some(seat) = options.observe_reference {
+        Some(
+            game.gameplay()
+                .inspect_scale_world(|world| Monitor::start(world, options.seats, seat))
+                .await,
+        )
+    } else {
+        None
+    };
+    let mut observe = |world: &aoe_simulation::GameWorld, spent: Duration| {
+        if let Some(monitor) = &mut monitor {
+            monitor.tick(world, spent);
+        }
+    };
+    let result = game
+        .play_observed(
+            from + options.ticks,
+            options.sample_ticks,
+            2,
+            1_000_000,
+            Duration::from_secs(1),
+            if options.observe_reference.is_some() {
+                Some(&mut observe)
+            } else {
+                None
+            },
+        )
+        .await?;
+    if let Some(monitor) = monitor {
+        let publish = async {
+            let report = monitor.finish(game).await?;
+            std::fs::write(
+                options.out.with_extension("metrics.json"),
+                serde_json::to_vec(&report)?,
+            )?;
+            Ok::<_, BoxError>(())
+        };
+        if let Err(error) = publish.await {
+            eprintln!("Could not record game metrics: {error}");
+        }
+    }
+    Ok(result)
 }

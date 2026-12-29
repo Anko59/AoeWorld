@@ -156,7 +156,7 @@ const NO_MAP: [u8; 32] = [0; 32];
 /// A made-up map of 384 tiles, bare, and its hash.
 fn map(directory: &Path) -> (GameWorld, String) {
     let hash = aoe_server::HeadlessMatch::store_square_package(directory, 384, 3).unwrap();
-    (play::bare(directory, &hash).unwrap(), hash)
+    (play::bare(directory, &hash, None).unwrap(), hash)
 }
 
 fn centre(tile: TileCoord) -> WorldPosition {
@@ -202,6 +202,7 @@ fn stand(world: &mut GameWorld, player: PlayerId, at: TileCoord, count: usize) -
 
 fn game(world: &GameWorld, content: [u8; 32]) -> Game {
     Game {
+        cut: None,
         late: false,
         name: "made up".to_owned(),
         minute: 0,

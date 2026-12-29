@@ -32,6 +32,9 @@ pub struct Options {
     /// Private cache of a completed night, including its manifest.
     #[arg(long,conflicts_with_all=["save","stage","whole"])]
     nightly: Option<PathBuf>,
+    /// A public tournament stage drawn from the published kit for this night.
+    #[arg(long, requires="nightly", conflicts_with_all=["candidate","split"])]
+    ranked: Option<PathBuf>,
     /// Build and verify the league map alone, before checking out the engines to compare.
     #[arg(long, requires = "nightly", conflicts_with_all = ["candidate", "list"])]
     prepare_map: bool,
@@ -300,7 +303,7 @@ fn play_all(
             let id = SCENARIOS[job.scenario].id;
             let moment = &moments[job.scenario][job.moment];
             let told = |error: BoxError| format!("{id} {job:?}: {error}");
-            let world = play::bare(directory, &moment.map).map_err(told)?;
+            let world = play::bare(directory, &moment.map, moment.cut).map_err(told)?;
             let run = pool.install(|| {
                 play::play(world, moment, job).map_err(|error| format!("{id} {job:?}: {error}"))
             })?;
