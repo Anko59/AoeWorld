@@ -27,6 +27,16 @@ function reply(event, actor) {
   cue('Replies', [...keys, event + '-' + kind, event + '-' + family, event], 140);
 }
 
+export function initOrderSounds(scene) {
+  // Renderer fallback replaces the canvas, so resolve it on every press.
+  document.addEventListener('pointerdown', event => {
+    if (event.target !== scene()) return;
+    const mode = scene().dataset.orderMode;
+    if (event.button === 2 && mode !== 'build' && mode !== 'role') orderSound();
+    if (event.button === 0 && mode && mode !== 'attack-move' && mode !== 'patrol') orderSound();
+  }, true);
+}
+
 export function orderSound() {
   if (selected?.owned && active()) reply('order', selected);
 }

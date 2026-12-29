@@ -1,4 +1,4 @@
-import { orderSound, soundUpdate } from './sound/events.js';
+import { initOrderSounds, soundUpdate } from './sound/events.js';
 import { actorLabels } from '/interface/dom/actors.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { initBuildings } from '/interface/buildings.js';
@@ -73,11 +73,7 @@ export function initInterface() {
     bottom = panel.getBoundingClientRect().height || 208;
   }).observe(panel);
   const labels = actorLabels(icon, playerTint);
-  scene().addEventListener('pointerdown', event => {
-    const mode = scene().dataset.orderMode;
-    if (event.button === 2 && mode !== 'build' && mode !== 'role') orderSound();
-    if (event.button === 0 && mode && mode !== 'attack-move' && mode !== 'patrol') orderSound();
-  }, true);
+  initOrderSounds(scene);
   const update = state => {
     soundUpdate(state, bottom);
     const amount = value => Number(value).toLocaleString('en-US');

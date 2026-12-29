@@ -68,7 +68,18 @@ test("private effects unlock on click and follow the selected actor", async ({
   await page.keyboard.press("h");
   await expect(page.locator("body")).toHaveAttribute("data-started", /^0\.1/);
   expect(requests[0]).toContain(id);
-  await page.mouse.click(600, 300, { button: "right" });
+  // Fallback renderers clone the canvas, which drops node listeners.
+  await page.locator("#scene").evaluate((original) => {
+    const copy = original.cloneNode() as HTMLCanvasElement;
+    original.replaceWith(copy);
+    try {
+      copy.dispatchEvent(
+        new PointerEvent("pointerdown", { button: 2, bubbles: true }),
+      );
+    } finally {
+      copy.replaceWith(original);
+    }
+  });
   await expect.poll(() => requests.length).toBe(2);
 });
 

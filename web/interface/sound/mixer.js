@@ -64,7 +64,7 @@ export function installSounds(sounds) {
   });
 }
 
-async function load(id) {
+async function load(id, bus) {
   if (cache.has(id)) {
     const buffer = cache.get(id);
     cache.delete(id);
@@ -72,7 +72,8 @@ async function load(id) {
     return buffer;
   }
   if (pending.has(id)) return pending.get(id);
-  if (pending.size >= 4) return;
+  // Leave one decode each for an incoming reply and an urgent alert.
+  if (pending.size >= 3 + priority[bus]) return;
   const request = (async () => {
     const response = await fetch('/asset-pack/sound-' + id + '.wav', { cache: 'no-store' });
     if (!response.ok || Number(response.headers.get('Content-Length')) > 384044) return;
@@ -112,7 +113,7 @@ export async function cue(bus, keys, cooldown, pan = 0, volume = 1) {
   variant.set(key, (index + 1) % variants.length);
   const reply = bus === 'Replies' ? ++latestReply : 0;
   try {
-    const buffer = await load(variants[index]);
+    const buffer = await load(variants[index], bus);
     if (!buffer || !active() || generation !== epoch || performance.now() - time > 600 ||
         (reply && reply !== latestReply)) return;
     for (const voice of voices) {
