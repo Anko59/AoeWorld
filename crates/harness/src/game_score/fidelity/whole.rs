@@ -205,9 +205,9 @@ async fn play(
     seed: u64,
     mut run: Run,
 ) -> Result<(Run, People), BoxError> {
-    let game = games::resume(&stage.start, packages, seed).await?;
+    let game = games::resume(&stage.start, stage.cut, packages, seed).await?;
     run.realm_names = game.realm_names();
-    run.provinces = game.province_labels(packages, None).await;
+    run.provinces = game.province_labels(packages, stage.cut).await;
     if !run.watched {
         game.gameplay().play_unwatched().await;
     }
@@ -294,6 +294,7 @@ pub(super) fn play_all(
                 path, packages, hash,
             ))?;
             Stage {
+                cut: None,
                 public: true,
                 minute: start.list.tick / MINUTE,
                 name: format!("whole draw {}", moment + 1),

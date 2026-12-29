@@ -38,6 +38,9 @@ pub struct Options {
     /// The seats then play without the built-in AI, and a program that fails only loses its seat.
     #[arg(long, conflicts_with = "candidates")]
     programs: Option<PathBuf>,
+    /// Record the full game and this zero-based reference seat beside --out.
+    #[arg(long, requires_all = ["record", "programs"], conflicts_with = "civilisations")]
+    observe_reference: Option<u16>,
     /// Longest wall time of one answer of a seat program, in seconds.
     #[arg(long, default_value_t = 5.0, requires = "programs")]
     answer_seconds: f64,
@@ -328,16 +331,7 @@ async fn play_all(options: &Options) -> Result<Batch, BoxError> {
             headless.note_every(ticks, folder).await?;
         }
         let (from, _) = headless.seats_now().await;
-        let played = headless
-            .play_to_result(
-                from + options.ticks,
-                options.sample_ticks,
-                // The runner's defaults; the per-process runner (#2351) makes them options.
-                2,
-                1_000_000,
-                std::time::Duration::from_secs(1),
-            )
-            .await?;
+        let played = record::play(&headless, options, from).await?;
         headless.finish_events().await?;
         let recorded = headless.gameplay().finish_recording().await;
         recorded.map_err(|error| error.to_string())?;

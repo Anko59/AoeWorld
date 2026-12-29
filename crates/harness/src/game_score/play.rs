@@ -90,15 +90,17 @@ impl Game {
             // Seat 0 is the scripted person: what a browser costs the server is measured.
             human: true,
         };
-        if let (Start::Stage(_), Some(path)) = (scenario.start, &plan.snapshot_in) {
-            let game =
-                HeadlessMatch::from_snapshot(&headless, &fs::read(path)?, None, None).await?;
-            eprintln!("game score: restored the snapshot {}", path.display());
-            return Ok(Self::Match(Box::new(game)));
-        }
         if let Start::Stage(stage) = scenario.start {
             let stored = read_stage(plan, stage)?;
-            let (game, applied) = HeadlessMatch::from_stage(&headless, &stored.list).await?;
+            if let Some(path) = &plan.snapshot_in {
+                let game =
+                    HeadlessMatch::from_snapshot(&headless, &fs::read(path)?, stored.cut, None)
+                        .await?;
+                eprintln!("game score: restored the snapshot {}", path.display());
+                return Ok(Self::Match(Box::new(game)));
+            }
+            let (game, applied) =
+                HeadlessMatch::from_stage_region(&headless, &stored.list, stored.cut, None).await?;
             // A unit sheltered in a building, or on ground that closed, finds no room.
             eprintln!(
                 "game score: laid the {stage} stage of {} (tick {}, commit {}): {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
