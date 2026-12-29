@@ -7,6 +7,7 @@ mod group_commands;
 mod orders;
 mod snapshot;
 mod stances;
+mod succession;
 mod training;
 
 fn setup() -> (GameWorld, EntityId) {

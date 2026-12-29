@@ -284,7 +284,8 @@ impl GameWorld {
 
     pub(crate) fn captain_has_owner_order(&self, u: GameUnit) -> bool {
         let army = &self.economy.captains.armies[&u.id];
-        army.owner_march.is_some()
+        self.awaiting_captain(u.id)
+            || army.owner_march.is_some()
             || self.economy.garrison_orders.contains_key(&u.id)
             || (army.solo && self.captain_unit_busy(&u))
             || self.captain_has_explicit_attack(u.id)

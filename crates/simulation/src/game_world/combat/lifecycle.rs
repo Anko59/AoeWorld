@@ -282,6 +282,9 @@ impl GameWorld {
         self.forget_vassal_unit(id);
         self.forget_steward(id);
         self.unseat_governor(id);
+        if unit.kind == crate::UnitKind::Captain {
+            self.lose_captain(unit);
+        }
         self.forget_captain(id);
         self.forget_abbot(id);
         self.forget_ranger(id);

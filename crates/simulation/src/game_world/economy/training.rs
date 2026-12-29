@@ -30,6 +30,9 @@ impl GameWorld {
         if !building.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
+        if kind == UnitKind::Captain && building.kind != crate::BuildingKind::Castle {
+            return Err(EconomyError::WrongUnitKind);
+        }
         let entry = crate::civilisation::Catalogue(self.civilisation_rules(player))
             .unit(kind)
             .ok_or(EconomyError::WrongUnitKind)?;
@@ -144,6 +147,7 @@ impl GameWorld {
             let rally = building.rally_point;
             let footprint = building.footprint;
             let player = building.player;
+            let castle = building.kind == crate::BuildingKind::Castle;
             let army = self.army_place(player, id, entry);
             // The isometric screen's bottom tip is max/max (screen y grows
             // with world x+y). A rally point takes priority over that exit.
@@ -234,7 +238,8 @@ impl GameWorld {
                 }
                 let joined = (kind == UnitKind::Spy
                     && self.ranger_recruit(player, id, entry, unit))
-                    || self.join_army(player, id, entry, unit);
+                    || self.join_army(player, id, entry, unit)
+                    || (kind == UnitKind::Captain && castle && self.send_replacement(unit, id));
                 if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if joined {

@@ -16,7 +16,14 @@ impl GameWorld {
     pub(super) fn acquisition_view(&self, u: &GameUnit) -> Option<(TargetArea, u8)> {
         let (_, _, los) = self.unit_observer(u)?;
         let sight = i64::from(los) * MELEE_RANGE_SUBUNITS;
-        let (min, max) = if u.stance == CombatStance::StandGround {
+        // Preserve the player's stance in the sleep index. Only the search
+        // radius changes while the company waits for a new commander.
+        let holding = u.stance == CombatStance::StandGround
+            || (u.task == crate::UnitTask::Idle
+                && !u.moving
+                && !u.planning
+                && self.awaiting_captain(u.id));
+        let (min, max) = if holding {
             let (min, range) = self.native_attack_ranges(u.player, &self.unit_state_stats(u));
             (min, range.min(sight))
         } else {
@@ -30,11 +37,7 @@ impl GameWorld {
                 source: Goal::Unit(u.position, u.kind.collision_radius()),
                 min,
                 max,
-                sight: if u.stance == CombatStance::StandGround {
-                    max
-                } else {
-                    sight
-                },
+                sight: if holding { max } else { sight },
                 actor: u.id,
                 buildings_only: u.kind.targets_buildings_only(),
             },

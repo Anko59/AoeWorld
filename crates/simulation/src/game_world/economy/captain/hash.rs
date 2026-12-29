@@ -2,6 +2,25 @@ use super::super::Economy;
 impl Economy {
     pub(crate) fn hash_captains(&self, h: &mut blake3::Hasher) {
         let m = &self.captains;
+        if !m.vacancies.is_empty() {
+            h.update(b"captain-vacancies");
+            h.update(&(m.vacancies.len() as u64).to_le_bytes());
+            for (id, army) in &m.vacancies {
+                h.update(&id.0.to_le_bytes());
+                h.update(&army.player.0.to_le_bytes());
+                h.update(&army.mix);
+                for officer in [army.castle, army.replacement] {
+                    h.update(&officer.map_or(u32::MAX, |id| id.0).to_le_bytes());
+                }
+                h.update(&[army.companies.len() as u8]);
+                for (arm, members) in &army.companies {
+                    h.update(&[*arm as u8, members.len() as u8]);
+                    for member in members {
+                        h.update(&member.0.to_le_bytes());
+                    }
+                }
+            }
+        }
         if !m.appearance_changes.is_empty() {
             h.update(b"sergeant-changes");
             h.update(&(m.appearance_changes.len() as u64).to_le_bytes());

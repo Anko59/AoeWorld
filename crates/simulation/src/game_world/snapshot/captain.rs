@@ -232,3 +232,88 @@ impl GameWorld {
         }
     }
 }
+
+impl GameWorld {
+    /// Check every survivor against the restored realm and role, including
+    /// soldiers compacted behind a file head. Rebuild the transient index.
+    pub(super) fn restore_waiting_armies(
+        &mut self,
+        vacancies: std::collections::BTreeMap<EntityId, crate::game_world::economy::WaitingArmy>,
+        records: &[UnitRecord],
+    ) -> bool {
+        if vacancies.is_empty() {
+            return true;
+        }
+        let mut soldiers = IdMap::new();
+        for record in records {
+            if let Some(unit) = self.restored_captain_unit(record)
+                && let Some(arm) = self.company_arm(unit.player, unit.kind)
+                && self.captain_of(unit.id).is_none()
+                && self.vassal_controller(unit.id).is_none()
+            {
+                soldiers.insert(unit.id, (unit.player, arm));
+                for man in self.ranks.get(unit.id) {
+                    soldiers.insert(man.id, (unit.player, arm));
+                }
+            }
+        }
+        let owners = self.restored_captain_owners(records);
+        let mut waiting = std::collections::BTreeMap::new();
+        for (&dead, army) in &vacancies {
+            if owners.contains_key(&dead)
+                || army.companies.is_empty()
+                || army.companies.len() > 11
+                || army.mix.iter().any(|&value| value > 100)
+            {
+                return false;
+            }
+            if let Some(id) = army.replacement
+                && (owners.get(&id) != Some(&army.player)
+                    || self
+                        .economy
+                        .captains
+                        .armies
+                        .get(&id)
+                        .is_none_or(|a| !a.members.is_empty())
+                    || waiting.insert(id, dead).is_some())
+            {
+                return false;
+            }
+            use crate::CompanyKind::*;
+            let mut engineers = 0;
+            for (arm, members) in &army.companies {
+                let Some(&kind) = [Infantry, Archers, Cavalry, Siege, Engineers].get(*arm) else {
+                    return false;
+                };
+                engineers += usize::from(kind == Engineers);
+                if members.is_empty()
+                    || !members.is_sorted()
+                    || members.len() > usize::from(kind.capacity())
+                {
+                    return false;
+                }
+                for &id in members {
+                    if soldiers.remove(&id) != Some((army.player, *arm))
+                        || waiting.insert(id, dead).is_some()
+                    {
+                        return false;
+                    }
+                }
+            }
+            if !crate::CompanyKind::roster_fits(army.companies.len() - engineers, engineers) {
+                return false;
+            }
+        }
+        for successor in vacancies.values().filter_map(|v| v.replacement) {
+            if let Some(army) = self.economy.captains.armies.get_mut(&successor) {
+                army.state = crate::CaptainState::Marching;
+            }
+        }
+        for &id in waiting.keys() {
+            self.combat.quiet.wake(id);
+        }
+        self.economy.captains.vacancies = vacancies;
+        self.economy.captains.waiting = waiting;
+        true
+    }
+}

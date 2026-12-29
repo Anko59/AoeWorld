@@ -39,7 +39,7 @@ impl Company {
 impl GameWorld {
     /// The company arm of a unit an army takes: scouts ride with the cavalry,
     /// Engineers, who are no soldiers, walk in a company of their own.
-    pub(super) fn company_arm(&self, player: PlayerId, kind: UnitKind) -> Option<usize> {
+    pub(crate) fn company_arm(&self, player: PlayerId, kind: UnitKind) -> Option<usize> {
         if kind == UnitKind::Engineer {
             return Some(ENGINEERS);
         }

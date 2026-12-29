@@ -12,7 +12,9 @@ mod orders;
 mod owner_orders;
 mod reinforcement;
 mod status;
+mod succession;
 pub use status::{CaptainStatus, CompanyKind, CompanyStatus};
+pub(crate) use succession::WaitingArmy;
 #[cfg(test)]
 #[path = "tests/head_to_head.rs"]
 mod head_to_head_tests;
@@ -90,6 +92,9 @@ pub(crate) struct Manager {
     /// Bearing probes and weighted validation work, cumulative.
     pub survey_work: u64,
     pub appearance_changes: IdTree,
+    /// Fallen leader to companies, and the reverse index for members and successors.
+    pub vacancies: BTreeMap<EntityId, WaitingArmy>,
+    pub waiting: BTreeMap<EntityId, EntityId>,
 }
 /// Whether `p` lies inside a Captain's influence sphere centred on `centre`.
 pub(super) fn in_influence(centre: WorldPosition, p: WorldPosition) -> bool {
@@ -150,8 +155,10 @@ impl GameWorld {
             },
         );
         self.found_army_office(u, home);
-        self.recruit_captain_army(id);
-        self.resume_army_intent(id);
+        if self.open_command(u.player, castle).is_none() {
+            self.recruit_captain_army(id);
+            self.resume_army_intent(id);
+        }
     }
     pub(crate) fn bind_captain_castle(&mut self, id: EntityId, castle: EntityId) {
         let Some(u) = self.unit(id) else { return };
@@ -183,11 +190,14 @@ impl GameWorld {
         self.economy.captains.work
     }
     pub(crate) fn forget_captain(&mut self, id: EntityId) {
+        self.leave_waiting_army(id);
         self.economy.captains.manual.remove(&id);
         if let Some(army) = self.economy.captains.armies.remove(&id) {
             self.vacate_army_office(id);
             for member in army.members {
-                self.economy.captains.manual.remove(&member);
+                if !self.awaiting_captain(member) {
+                    self.economy.captains.manual.remove(&member);
+                }
                 self.set_sergeant(member, false);
                 self.economy.captains.controlled.remove(&member);
             }
@@ -254,6 +264,11 @@ impl GameWorld {
         self.stop_army_members(members.into_iter(), bridge);
     }
     pub(crate) fn captain_march(&mut self, id: EntityId, destination: WorldPosition) {
+        // Restoring the successor's individual walk must not make it the
+        // destination of the companies he is on his way to meet.
+        if self.awaiting_captain(id) {
+            return;
+        }
         if let Some(a) = self.economy.captains.armies.get_mut(&id) {
             if !a.solo
                 && a.destination.is_some_and(|goal| {
@@ -273,7 +288,9 @@ impl GameWorld {
         }
     }
     pub(crate) fn claim_captain_unit(&mut self, g: EntityId, u: GameUnit) {
-        if self.vassal_controller(u.id).is_some()
+        if self.awaiting_captain(g)
+            || self.awaiting_captain(u.id)
+            || self.vassal_controller(u.id).is_some()
             || self.company_arm(u.player, u.kind).is_none()
             || u.hp == 0
             || self.embarked(u.id)

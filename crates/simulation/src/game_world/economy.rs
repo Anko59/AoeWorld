@@ -72,6 +72,7 @@ mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
 mod captain;
+pub(crate) use captain::WaitingArmy;
 pub(crate) mod ranger;
 pub(crate) mod spies;
 mod steward;

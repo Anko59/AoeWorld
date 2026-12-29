@@ -33,7 +33,21 @@ group, leaving soldiers on separate orders alone.
 A newly trained Captain takes idle soldiers within 24 tiles, in entity order.
 He leaves other armies and individually ordered soldiers alone. He commands
 his companies at any distance. Sheltered and embarked men keep their places.
-When the Captain dies, the army loses its commander.
+
+### Losing the Captain
+
+His companies finish their current orders and hold position. Only the player
+can give them new orders. Other Captains, Rangers and Vassals leave them alone.
+The Engineer stays with the companies. No soldier is promoted.
+
+Train an individual Captain at a Castle for the full price. He walks to a
+surviving company before he can give orders. If several armies need him, he
+prefers one from that Castle, then the lowest fallen Captain ID. A Captain
+ordered as part of a new army goes to that army instead. If the replacement
+dies on the way, the companies keep waiting. Saving preserves the companies
+and the journey.
+
+### Training companies
 
 The **Army** tab shows the company leaders, strengths and orders. Each
 sergeant leads up to 20 infantry, 15 archers, 10 cavalry including scouts,

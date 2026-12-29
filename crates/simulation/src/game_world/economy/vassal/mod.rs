@@ -372,6 +372,7 @@ impl GameWorld {
                     || self.soldier_role(u.player, u.kind).is_none()
                     || self.vassal_controller(u.id).is_some()
                     || self.captain_of(u.id).is_some()
+                    || self.awaiting_captain(u.id)
                     || self.ranger_of(u.id).is_some()
                     || self.economy.vassals.manual.contains(&u.id)
                     || self.economy.garrison_orders.contains_key(&u.id)

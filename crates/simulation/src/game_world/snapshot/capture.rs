@@ -94,6 +94,7 @@ impl GameWorld {
             conquests: self.diplomacy.conquests.clone(),
             peace: self.diplomacy.peace.clone(),
             camps: self.economy.camps.clone(),
+            waiting_armies: self.economy.captains.vacancies.clone(),
             army_orders: self.economy.army_orders.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),
             meetings: self.diplomacy.meetings.order.clone(),

@@ -233,6 +233,9 @@ impl GameWorld {
                 self.restore_companies(record.unit.id, companies);
             }
         }
+        if !self.restore_waiting_armies(take(&mut snapshot.waiting_armies), &snapshot.units) {
+            return Err(SnapshotError::ArmyOrders);
+        }
         self.restore_captain_recruits(&snapshot.buildings, &snapshot.units);
         if !self.restore_army_orders(take(&mut snapshot.army_orders)) {
             return Err(SnapshotError::ArmyOrders);

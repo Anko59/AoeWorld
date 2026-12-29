@@ -310,7 +310,7 @@
   {"path": "counters.population_stalls", "label": "Training queues and Town Center turns held back by the population cap", "kind": "effect", "better": "neither"},
   {"path": "management.steward.orders", "label": "Steward orders", "kind": "effect", "better": "neither", "headline": true},
   {"path": "management.steward.unit_visits", "label": "Steward unit visits", "kind": "effect", "better": "neither"},
-  {"path": "management.captain.orders", "label": "Captain orders", "kind": "effect", "better": "neither", "headline": true},
+  {"path": "management.captain.orders", "label": "Captain orders while in command (#3152)", "kind": "effect", "better": "neither", "headline": true},
   {"path": "management.captain.unit_visits", "label": "Captain unit visits", "kind": "effect", "better": "neither"},
   {"path": "management.orders_by_issuer.rust_ai.orders", "label": "Rust AI orders", "kind": "effect", "better": "neither", "headline": true},
   {"path": "ai_commands.total", "label": "Rust AI commands applied", "kind": "effect", "better": "neither"},

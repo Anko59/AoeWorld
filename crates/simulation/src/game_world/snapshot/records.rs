@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 102;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 103;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -34,6 +34,8 @@ pub struct WorldSnapshot {
     pub(crate) conquests: super::super::diplomacy::Conquests,
     pub(crate) peace: super::super::diplomacy::Peace,
     pub(crate) camps: super::super::economy::SavedCamps,
+    pub(crate) waiting_armies:
+        std::collections::BTreeMap<EntityId, super::super::economy::WaitingArmy>,
     pub(crate) army_orders: super::super::economy::ArmyOrders,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
     /// Pairs in first-contact order, each with the lower seat first.

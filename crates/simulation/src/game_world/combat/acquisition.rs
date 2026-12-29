@@ -397,9 +397,19 @@ impl GameWorld {
         let Some(origin) = self.combat.attackers.get(&id).and_then(|a| a.origin) else {
             return true;
         };
-        let Some(u) = self.unit(id) else {
+        let Some(mut u) = self.unit(id) else {
             return false;
         };
+        if self.awaiting_captain(id)
+            && u.stance != CombatStance::NoAttack
+            && self
+                .combat
+                .attackers
+                .get(&id)
+                .is_some_and(|a| a.resume.is_none())
+        {
+            u.stance = CombatStance::StandGround;
+        }
         let allowed = match u.stance {
             CombatStance::Aggressive => true,
             CombatStance::NoAttack => false,

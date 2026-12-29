@@ -87,6 +87,7 @@ impl GameWorld {
 
     pub(super) fn vacate_army_office(&mut self, id: EntityId) {
         for office in self.army_offices(id).into_iter().flatten() {
+            self.economy.offices.clear_intent(office);
             self.notify_holder_lost(office);
         }
     }
@@ -158,7 +159,13 @@ impl GameWorld {
 
     pub(in crate::game_world::economy) fn prepare_army_turns(&mut self) -> Vec<ArmyTurn> {
         let now = self.tick.0;
-        let ids = self.economy.offices.due(OfficeRank::Centurion, now);
+        let mut ids = self.economy.offices.due(OfficeRank::Centurion, now);
+        if !self.economy.captains.waiting.is_empty() {
+            ids.retain(|&office| {
+                let holder = self.office(office).and_then(|o| o.holder);
+                !holder.is_some_and(|id| self.reach_company(id))
+            });
+        }
         if !self.economy.captains.manual.is_empty() {
             for &id in &ids {
                 if let Some(holder) = self.office(id).and_then(|o| o.holder) {
