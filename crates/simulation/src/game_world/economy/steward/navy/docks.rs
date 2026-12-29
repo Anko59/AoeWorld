@@ -41,9 +41,6 @@ impl GameWorld {
                 }
                 return;
             }
-            let Some(player) = self.player_economy(s.player) else {
-                return;
-            };
             if !s.home.navy.fish.is_empty()
                 && s.home.settings.training
                 && self
@@ -52,7 +49,8 @@ impl GameWorld {
                 // Boats that cannot fish are no food supply: never add more.
                 && !s.boats.iter().any(|b| self.steward_boat_unproductive(b.id))
                 && dock.production_queue.is_empty()
-                && player.stockpile.wood >= 75
+                && let Some(training) = self.player_unit_training(s.player, UnitKind::FishingShip)
+                && self.check_manager_funds(s.player,training.cost.into()).is_ok()
                 && budget.order(
                     work,
                     Errand::Other,

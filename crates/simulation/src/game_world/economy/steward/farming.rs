@@ -296,13 +296,21 @@ impl GameWorld {
         // civilisation, age, resources or prerequisites rule out the
         // building, checking another hundred plots cannot help.
         // Nor can a worker who first has to deliver its load.
-        let mut orders = |kind| {
+        let orders = |kind| {
             !self.steward_protects_builder_load(worker, kind)
                 && self.check_buildable(s.player, kind, 1).is_ok()
-                && self.steward_can_fund(s.player, kind, budget)
         };
-        let can_farm = orders(BuildingKind::Farm);
-        let can_mill = !pending_mill && orders(BuildingKind::Mill);
+        let farm = orders(BuildingKind::Farm);
+        let mill = !pending_mill && orders(BuildingKind::Mill);
+        let can_farm = farm && self.steward_can_fund(s.player, BuildingKind::Farm, budget);
+        // An optional expansion is not a blocked purchase while farms fit.
+        let can_mill = mill
+            && self.player_economy(s.player).is_some_and(|p| {
+                super::super::construction::affordable(
+                    p.manager_stock(),
+                    self.building_cost(s.player, BuildingKind::Mill),
+                )
+            });
         if !can_farm && !can_mill {
             return false;
         }

@@ -32,7 +32,7 @@ pub use sleep::ConstructionWork;
 #[cfg(test)]
 mod tests;
 
-fn affordable(have: Stockpile, need: Stockpile) -> bool {
+pub(super) fn affordable(have: Stockpile, need: Stockpile) -> bool {
     have.food >= need.food
         && have.wood >= need.wood
         && have.gold >= need.gold
