@@ -70,6 +70,9 @@ pub struct Graphic {
     pub replay_delay: f32,
     pub mirror_mode: u8,
     pub deltas: Vec<super::GraphicDelta>,
+    /// Wwise events of its cues, at any frame or angle.
+    #[serde(skip)]
+    pub sounds: std::collections::BTreeSet<u32>,
 }
 
 pub struct Dat<B> {

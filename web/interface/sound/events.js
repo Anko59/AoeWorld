@@ -1,10 +1,20 @@
-import { isBuilding } from '../menu/catalog.js';
+import { isBuilding, portraitIds, unitKind } from '../menu/catalog.js';
 import managers from '../menu/manager-icons.js';
 import { active, cue } from './mixer.js';
 
+// Positions in a unit's row of the pack's sound list (crates/assets/src/wwise/catalogue.rs).
+const [MADE, SELECT, ATTACK, MOVE, HIT, DIE, WORK] = [0, 1, 2, 3, 4, 5, 6];
+// A villager answers and sounds like the DE unit of the job.
+const jobs = { wood: 123, chop: 123, gold: 124, stone: 124, food: 120, forage: 120, hunt: 122, meat: 592,
+  fish: 56, build: 118, repair: 156, Farming: 259, Seeding: 259, Building: 118, Hunting: 122, Shepherding: 592, Fishing: 56 };
 const wildlife = new Set(['Sheep', 'Deer', 'Wolf', 'Boar']);
 const work = new Set(['Gathering', 'Farming', 'Seeding', 'Hunting', 'Shepherding']);
-let selected, previous = [], nextWorld = 0;
+const JINGLE_SECONDS = 20; // later the match is loaded, not new
+let selected, previous = [], nextWorld = 0, queue, greeted;
+let fallen = new Set(), standing = new Map();
+
+const civOf = player => window.aoeCivilisations?.nameOf?.(player)?.replace(/[^a-z0-9]/gi, '');
+const native = (kind, field) => [portraitIds[kind] ?? -1, field];
 
 // The HUD preserves selection order. Losing members cannot add a new ID.
 export function addedMember(before, after) {
@@ -18,55 +28,95 @@ export function addedMember(before, after) {
   return false;
 }
 
-function reply(event, actor) {
-  const civ = window.aoeCivilisations?.nameOf?.(actor.player)?.replace(/[^a-z0-9]/gi, '');
-  const kind = actor.kind;
+function reply(event, actor, rows) {
+  const civ = civOf(actor.player), kind = actor.kind;
   const family = isBuilding(kind) ? 'building' : Object.hasOwn(managers, kind) ? 'manager'
     : wildlife.has(kind) ? 'animal' : 'unit';
   const keys = civ ? [event + '-' + kind + '-' + civ, event + '-' + family + '-' + civ] : [];
-  cue('Replies', [...keys, event + '-' + kind, event + '-' + family, event], 140);
+  cue('Replies', [...keys, event + '-' + kind, ...rows, event + '-' + family, event], 140, { civ });
 }
 
 export function initOrderSounds(scene) {
   // Renderer fallback replaces the canvas, so resolve it on every press.
   document.addEventListener('pointerdown', event => {
     if (event.target !== scene()) return;
-    const mode = scene().dataset.orderMode;
-    if (event.button === 2 && mode !== 'build' && mode !== 'role') orderSound();
-    if (event.button === 0 && mode && mode !== 'attack-move' && mode !== 'patrol') orderSound();
+    const { orderMode: mode, commandCursor, gatherKind } = scene().dataset;
+    if (event.button === 2 && mode !== 'build' && mode !== 'role') orderSound(gatherKind || commandCursor);
+    if (event.button === 0 && mode && mode !== 'attack-move' && mode !== 'patrol') orderSound(mode);
   }, true);
 }
 
-export function orderSound() {
-  if (selected?.owned && active()) reply('order', selected);
+/** `target` is what the pointer promised: attack, chop, build and so on. */
+export function orderRows(kind, target) {
+  if (kind === 'Villager' && jobs[target]) return [[jobs[target], ATTACK], native(kind, MOVE)];
+  return target === 'attack' || target === 'convert' || target === 'hunt'
+    ? [native(kind, ATTACK), native(kind, MOVE)] : [native(kind, MOVE), native(kind, ATTACK)];
+}
+
+export function orderSound(target) {
+  if (selected?.owned && active()) reply('order', selected, orderRows(selected.kind, target));
 }
 
 export function alertSound(alert) {
   cue('Alerts', ['alert-' + alert.kind, alert.urgency === 'Urgent' ? 'urgent' : 'alert', 'alert'], 1500);
 }
 
-// A crowd contributes at most one work sound and one impact per sample.
-export function nearest(actors, width, height, zoom) {
-  let battle, job;
+// A crowd contributes at most one work sound, one impact and one death per sample.
+export function nearest(actors, width, height, zoom, known = new Set()) {
+  const points = {};
   if (zoom < 0.15) return [];
   for (const actor of actors) {
-    const { x, y, hp, task, kind } = actor;
-    if (hp <= 0 || x <= 0 || y <= 54 || x >= width || y >= height) continue;
+    const { id, x, y, hp, task, kind, player } = actor;
+    if (x <= 0 || y <= 54 || x >= width || y >= height) continue;
     // Buildings encode empty/busy production queues as tasks 5/6.
     if (isBuilding(kind)) continue;
+    const death = task === 'Dying';
+    if (death ? known.has(id) : hp <= 0) continue;
     const combat = task === 'Attacking';
     if (!combat && zoom < 0.5) continue;
     const pan = 2 * x / width - 1;
     const distance = pan ** 2 + (2 * (y - 54) / (height - 54) - 1) ** 2;
-    if (distance >= ((combat ? battle : job)?.distance ?? Infinity)) continue;
-    const key = combat ? 'battle' : task === 'Building' ? 'build' : task === 'Fishing' ? 'water'
+    const slot = death ? 'death' : combat ? 'battle' : 'job';
+    if (distance >= (points[slot]?.distance ?? Infinity)) continue;
+    const key = death || combat ? slot : task === 'Building' ? 'build' : task === 'Fishing' ? 'water'
       : work.has(task) ? 'work' : wildlife.has(kind) ? 'animal' : null;
     if (!key) continue;
-    const point = { key, kind, distance, pan };
-    if (combat) battle = point;
-    else job = point;
+    points[slot] = { key, kind, distance, pan, player, rows: rowsOf(key, actor) };
   }
-  return [battle, job].filter(Boolean).sort((a, b) => a.distance - b.distance);
+  return Object.values(points).sort((a, b) => a.distance - b.distance);
+}
+
+function rowsOf(key, { kind, task, load }) {
+  if (key === 'death') return [native(kind, DIE)];
+  if (key === 'battle') return [native(kind, HIT)];
+  if (key === 'animal') return [native(kind, SELECT)];
+  if (kind !== 'Villager') return [native(kind, WORK)];
+  const job = jobs[task] ?? jobs[load?.[0]];
+  return job ? [[job, WORK], [job, HIT]] : [];
+}
+
+// A damaged building that is gone while its neighbours stand still has fallen: a moving
+// camera takes the neighbours along.
+export function fell(before, actors, width, height) {
+  const now = new Map(actors.filter(a => isBuilding(a.kind)).map(a => [a.id, a]));
+  const still = [...before.values()].some(b => {
+    const a = now.get(b.id);
+    return a && Math.abs(a.x - b.x) < 4 && Math.abs(a.y - b.y) < 4;
+  });
+  const gone = still && [...before.values()].find(b => !now.has(b.id) && b.hp < b.maxHp / 4 &&
+    b.x > 0 && b.y > 54 && b.x < width && b.y < height);
+  return { gone, now };
+}
+
+function trained(next) {
+  const before = queue;
+  queue = next;
+  const [entry] = before?.entries ?? [];
+  if (!entry || before.elapsed < before.total * 0.8 || !selected?.owned) return;
+  if (next && (next.id !== before.id || next.entries.length >= before.entries.length)) return;
+  if (!next && selected.id !== before.id) return;
+  const kind = unitKind(entry[2]);
+  cue('Replies', ['made-' + kind, native(kind, MADE)], 400, { civ: civOf(selected.player) });
 }
 
 export function soundUpdate(state, bottom) {
@@ -75,13 +125,27 @@ export function soundUpdate(state, bottom) {
   selected = first;
   previous = state.selected;
   if (!active() || document.body.dataset.startState !== 'game' || document.body.dataset.paused === 'true') return;
-  if (first && addedMember(before, previous)) reply('select', first);
+  if (first && addedMember(before, previous)) reply('select', first, [native(first.kind, SELECT)]);
+  trained(state.queue);
   const now = performance.now();
   if (now < nextWorld) return;
   nextWorld = now + 500;
+  const civ = window.aoeCivilisations?.viewerName?.()?.replace(/[^a-z0-9]/gi, '');
+  if (civ && state.seconds < JINGLE_SECONDS && !greeted) {
+    greeted = true;
+    cue('Alerts', ['jingle'], 60_000, { civ });
+  } else if (state.seconds >= JINGLE_SECONDS) greeted = false;
   const zoom = Number(document.getElementById('minimap').dataset.zoom ?? 1);
-  for (const { key, kind, distance, pan } of nearest(state.actors, innerWidth, innerHeight - bottom, zoom)) {
-    const cooldown = key === 'animal' ? 8000 : key === 'battle' ? 700 : 1300;
-    cue('World', [key + '-' + kind, key], cooldown, pan, Math.min(1, zoom * 2) / (1 + distance));
+  const width = innerWidth, height = innerHeight - bottom;
+  for (const { key, kind, distance, pan, player, rows } of nearest(state.actors, width, height, zoom, fallen)) {
+    const cooldown = key === 'animal' ? 8000 : key === 'battle' ? 700 : key === 'death' ? 400 : 1300;
+    cue('World', [key + '-' + kind, ...rows, key], cooldown,
+      { pan, volume: Math.min(1, zoom * 2) / (1 + distance), civ: civOf(player) });
+  }
+  fallen = new Set(state.actors.filter(a => a.task === 'Dying').map(a => a.id));
+  const { gone, now: buildings } = fell(standing, state.actors, width, height);
+  standing = buildings;
+  if (gone && zoom >= 0.5) {
+    cue('World', ['collapse-' + gone.kind, native(gone.kind, DIE), 'collapse'], 700, { pan: 2 * gone.x / width - 1 });
   }
 }
