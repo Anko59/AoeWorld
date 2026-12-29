@@ -470,3 +470,31 @@ fn tournament_ungarrison_avoids_sealed_exit() {
     w.issue_ungarrison(PLAYER, center, Some(worker)).unwrap();
     assert_ne!(w.unit(worker).unwrap().position.tile_floor(), pocket);
 }
+
+#[test]
+fn tournament_recruit_leaves_a_pocket_wider_than_the_way_out() {
+    let mut world = plain();
+    let barracks = build(&mut world, BuildingKind::Barracks, 40, 50);
+    // Only the east side opens; the other three lie in a walled yard.
+    let yard = (38..=43)
+        .flat_map(|x| [(x, 48), (x, 54)])
+        .chain((49..=53).map(|y| (38, y)))
+        .chain([(43, 49), (43, 53)]);
+    for (x, y) in yard {
+        let tile = TileRect::from_xywh(x, y, 1, 1);
+        world
+            .insert_building(PLAYER, BuildingKind::PalisadeWall, tile, true)
+            .unwrap();
+    }
+    world
+        .issue_set_rally(PLAYER, barracks, crate::RallyTarget::Ground(at(60, 51)))
+        .unwrap();
+    world
+        .issue_train(PLAYER, barracks, UnitKind::Militia)
+        .unwrap();
+    advance(&mut world, 1000);
+    assert_eq!(
+        soldiers(&world, UnitKind::Militia)[0].position.tile_floor(),
+        TileCoord::new(60, 51)
+    );
+}

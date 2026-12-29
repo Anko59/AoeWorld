@@ -143,11 +143,53 @@ impl GameWorld {
         if sides.len() < 2 {
             return None;
         }
-        sides
-            .into_iter()
-            .enumerate()
-            .max_by_key(|&(order, (_, exits))| (exits, std::cmp::Reverse(order)))
-            .map(|(_, (tile, _))| tile)
+        Some(self.wider_side(kind, &sides))
+    }
+
+    /// The side with more ground. All are walked a tile at a time in turn
+    /// until only one still grows: a closed pocket runs out first, and the
+    /// walk costs no more than the smaller grounds. Read only where a
+    /// building's exits fall apart.
+    fn wider_side(&self, kind: UnitKind, sides: &[(TileCoord, usize)]) -> TileCoord {
+        let mut walks: Vec<_> = sides
+            .iter()
+            .map(|&(tile, _)| (BTreeSet::from([(tile.x, tile.y)]), vec![tile]))
+            .collect();
+        while walks
+            .iter()
+            .filter(|walk| !walk.1.is_empty())
+            .nth(1)
+            .is_some()
+        {
+            for (seen, next) in &mut walks {
+                let Some(at) = next.pop() else {
+                    continue;
+                };
+                for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+                    let tile = TileCoord::new(at.x + dx, at.y + dy);
+                    if !seen.contains(&(tile.x, tile.y))
+                        && !self.economy.blocked_tiles.contains(&tile)
+                        && self
+                            .unit_tile_passable(kind, tile, &|| false)
+                            .unwrap_or(false)
+                        && self.terrain.crossable(at, tile, self.config)
+                    {
+                        seen.insert((tile.x, tile.y));
+                        next.push(tile);
+                    }
+                }
+            }
+        }
+        let best = (0..sides.len()).max_by_key(|&i| {
+            let (seen, next) = &walks[i];
+            (
+                !next.is_empty(),
+                seen.len(),
+                sides[i].1,
+                std::cmp::Reverse(i),
+            )
+        });
+        sides[best.unwrap_or(0)].0
     }
 
     /// Time the region walk, including diagonal steps and road pace. The

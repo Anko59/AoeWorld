@@ -165,3 +165,18 @@ fn tournament_hunt_across_unbridged_river() {
         Err(EconomyError::Movement(crate::GameWorldError::Unreachable))
     );
 }
+
+#[test]
+fn tournament_bridge_stays_refused_for_a_stranger_on_the_bank() {
+    let (mut w, worker) = setup();
+    let bank = WorldPosition::from_tile_center(TileCoord::new(34, 20)).unwrap();
+    w.spawn_villager(PlayerId(1), bank).unwrap();
+    let refused = w.issue_build_bridge(
+        PlayerId(0),
+        &[worker],
+        TileCoord::new(29, 20),
+        TileCoord::new(34, 20),
+        false,
+    );
+    assert!(refused.is_err());
+}

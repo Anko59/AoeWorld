@@ -51,6 +51,7 @@ fn plan(kind: BuildingKind, tile: (i32, i32)) -> Plan {
 fn a_hopeless_gather_marks_the_node_bad_and_other_refusals_do_not() {
     for result in [
         R::RejectedInvalidResource,
+        R::RejectedResourceFull,
         R::RejectedWrongUnitKind,
         R::RejectedResourceUnavailable,
         R::RejectedUnknownEntity,

@@ -276,7 +276,10 @@ impl Ai {
             Ask::Node(node) => {
                 // Mostly a full tile or a busy pathfinder, not a bad node: a long ban on the four
                 // gold tiles near home once left five miners in a town of 250.
-                let retry = if result == CommandResult::RejectedInvalidResource {
+                let retry = if matches!(
+                    result,
+                    CommandResult::RejectedInvalidResource | CommandResult::RejectedResourceFull
+                ) {
                     45
                 } else {
                     120
