@@ -19,6 +19,7 @@ impl Vision {
             for b in player.remembered.values() {
                 hash.update(&[b.farm_reseeds]);
                 if let Some(span) = b.bridge_span {
+                    hash.update(&[u8::from(span.wooden)]);
                     for c in [span.from.x, span.from.y, span.to.x, span.to.y] {
                         hash.update(&c.to_le_bytes());
                     }

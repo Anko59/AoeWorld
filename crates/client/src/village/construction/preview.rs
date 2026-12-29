@@ -20,12 +20,21 @@ pub(crate) fn show(client: &Client, units: &mut Vec<SceneUnit>) {
     let tiles = tiles(client, at).unwrap_or_default();
     let span = Span::new(client, kind, &tiles);
     let joined = wall_neighbours(client, kind, &tiles, &span);
+    let wooden = kind == BuildingKind::Bridge
+        && selected_of(client, |kind| kind == UnitKind::Engineer)
+            .next()
+            .is_some();
     for (index, &tile) in tiles.iter().enumerate() {
         let rect = footprint(client, kind, tile);
         let bridge = kind == BuildingKind::Bridge;
         let piece = bridge.then(|| building_ui::bridge_piece(&tiles, index));
         let legal = span.affordable && span.fits[index];
-        units.push(ghost(client, (kind, rect, piece), index, legal, &joined));
+        let body = ghost(client, (kind, rect, piece), index, legal, &joined);
+        units.push(if bridge {
+            body.with_bridge_material(wooden)
+        } else {
+            body
+        });
     }
     let red = if span.affordable {
         tiles.len() - span.laid()

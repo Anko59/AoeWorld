@@ -26,6 +26,15 @@ fn far_bridge_follows_each_bend_and_coalesces_straight_deck_tiles() {
     let span = BridgeSpan::new(TileCoord::new(100, 111), TileCoord::new(110, 109)).unwrap();
     let mut runs = Vec::new();
     append_bridge_crossings(&mut runs, span);
+    let mut wood = Vec::new();
+    append_bridge_crossings(
+        &mut wood,
+        BridgeSpan {
+            wooden: true,
+            ..span
+        },
+    );
+    assert_eq!(wood, runs);
     let kind = f64::from(BuildingKind::Bridge as u8);
     assert_eq!(
         runs.as_slice(),

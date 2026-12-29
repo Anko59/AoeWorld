@@ -2,10 +2,12 @@ use super::*;
 
 #[path = "bridge_fixture.rs"]
 pub(super) mod river_fixture;
-use river_fixture::{clear_nodes, river_width};
+use river_fixture::{clear_nodes, river_lane, river_width, rivers_sized};
 
 #[path = "bridges/angles.rs"]
 mod angles;
+#[path = "bridges/army.rs"]
+mod army;
 #[path = "bridges/head_on.rs"]
 mod head_on;
 #[path = "bridges/off_lane.rs"]

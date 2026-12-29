@@ -57,8 +57,11 @@ snapshot in a temporary directory for the comparison. The cache stays unchanged.
 For a specific league game, dispatch nightly validation with `scene_chain` set
 to the run number and attempt joined by a dash. This plays the cuts alone
 unless you select `compare_whole`. That repeats only the twenty-minute games at
-the selected revision and its first parent. Check the draw fingerprints match.
-The parent report stays in the `fidelity-parent` artifact, outside Pages.
+the selected revision and its first parent on one runner, checking that the
+draw fingerprints match. Before switching revisions, `--prepare-map` verifies
+the named terrain package and builds its province atlas if missing. Set `compare_revision` to a full commit on dev to
+repeat a particular change. Those reports stay in `fidelity-candidate` and
+`fidelity-parent`, outside Pages. Without a pin the current report goes to Pages.
 Only results from dev enter the site. Starts count distinct cuts, runs include
 their repeated nudges.
 

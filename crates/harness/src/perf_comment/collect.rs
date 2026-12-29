@@ -1,8 +1,7 @@
 //! The read-only game-score job collects published client artifacts and job durations.
-//! The PR writer needs no access to Actions or the measured files.
 use super::{epoch_seconds, render, reports, reports::Report};
 use serde::Deserialize;
-use std::{fs, path::Path};
+use std::path::Path;
 
 pub(crate) struct Job {
     pub(crate) name: String,
@@ -211,7 +210,7 @@ fn jobs(root: &Path, repo: &str, run: u64, running: Option<&Running>) -> Result<
     parse_jobs_at(&text, run, running)
 }
 
-pub(crate) fn prepare() -> Result<()> {
+pub(super) fn client() -> Result<String> {
     let root = Path::new(".");
     let repo = std::env::var("GITHUB_REPOSITORY").map_err(|e| e.to_string())?;
     let run = std::env::var("GITHUB_RUN_ID")
@@ -239,6 +238,5 @@ pub(crate) fn prepare() -> Result<()> {
         wasm: reports::wasm_rule_at(Path::new("baselines/perf/wasm.json")),
         noise: &noise,
     });
-    fs::create_dir_all("reports/game-stages").map_err(|e| e.to_string())?;
-    fs::write("reports/game-stages/client.md", text).map_err(|e| e.to_string())
+    Ok(text)
 }

@@ -81,7 +81,7 @@ export async function bundleProof(page: Page, url: string, film = false) {
     garrison.length,
     ...garrison.flat(),
     ...(kind === 20
-      ? [1, ...sint(x), ...sint(y), ...sint(x + w - 1), ...sint(y + h - 1)]
+      ? [1, ...sint(x), ...sint(y), ...sint(x + w - 1), ...sint(y + h - 1), 0]
       : [0]),
   ];
   const units = [
