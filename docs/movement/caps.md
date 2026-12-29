@@ -1,7 +1,7 @@
 # Movement rework: cap inventory and the semantic lint
 
-Phase 0 of [the delivery plan](pathfinding-rework-delivery.md#2-phases); verifies the 17-line
-inventory of [plan §4.10](pathfinding-rework.md#410-caps-removed-complete-inventory-phase-0-verifies)
+Phase 0 of [the delivery plan](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/movement/pathfinding-rework-delivery.md#2-phases); verifies the 17-line
+inventory of [plan §4.10](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/movement/pathfinding-rework.md#410-caps-removed-complete-inventory-phase-0-verifies)
 against dev `19dc7fe47`. File:line is where the constant or the counter's refill lives. A *world
 cap* limits per-tick behaviour for the whole match (units wait or are refused when it is spent); a
 *capacity cap* limits how many things can exist. The removing phase follows delivery §2 with its

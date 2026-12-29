@@ -1,6 +1,6 @@
 ---
 name: shipping
-description: Ship an AoeWorld change with make ship, handle failed reviews and the closing review.
+description: Ship an AoeWorld change with make ship, handle failed reviews and CI.
 ---
 
 # Shipping

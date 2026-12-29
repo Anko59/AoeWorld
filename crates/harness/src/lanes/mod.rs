@@ -23,9 +23,12 @@ impl Rules {
         Ok(rules)
     }
 
-    /// The trusted copy (origin/dev's; the working tree while dev lacks it).
+    /// Read only the trusted copy on origin/dev.
     pub(crate) fn load(root: &Path) -> Result<Self, String> {
-        Self::parse(&crate::review::trusted(root, "gates/lanes.json")?)
+        Self::parse(&crate::ship::git::git(
+            root,
+            &["show", "refs/remotes/origin/dev:gates/lanes.json"],
+        )?)
     }
 
     fn name_of(path: &str) -> &str {

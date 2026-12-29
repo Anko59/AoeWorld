@@ -1,33 +1,20 @@
-# Publishing (docs/shipping.md). `make ship` is the only way agents publish:
-# preflight gates at the exact commit, evidence, push, pull request. It runs the
-# same judge as the agent hooks: built from origin/dev, or (labelled
-# non-authoritative) from this checkout's committed HEAD while bootstrapping;
-# SHIP_TITLE, SHIP_BODY, SHIP_FORCE and SHIP_BASE reach it
-# through the environment only; they are never pasted into shell text.
-# PR is the public Make argument; REVIEW_PR is the process environment value
-# consumed by the harness. Neither is embedded in recipe shell text.
-# PR= on the command line wins over a REVIEW_PR already in the environment;
-# it reaches the harness through the exported variable, never shell text.
-override REVIEW_PR := $(or $(PR),$(REVIEW_PR))
-# Video paths are data, including literal Make/shell metacharacters.
+# Shipping and recordings. Pass data through the environment only.
 override SHIP_VIDEO := $(value SHIP_VIDEO)
-export SHIP_TITLE SHIP_BODY SHIP_FORCE SHIP_BASE SHIP_TIER SHIP_RUNTIME SHIP_VIDEO SHIP_SESSION SHIP_AGENT SHIP_MODEL SHIP_ISSUE SHOWCASE_STORYBOARD SHOWCASE_OUT NARRATE_VIDEO NARRATE_LINES NARRATE_VOICE REVIEW_TIER REVIEW_RUNTIME REVIEW_TASK REVIEW_PR NIGHTLY_RESULTS CARRY_PR
+override SHIP_TITLE := $(value SHIP_TITLE)
+override SHIP_BODY := $(value SHIP_BODY)
+export SHIP_TITLE SHIP_BODY SHIP_FORCE SHIP_VIDEO SHIP_DRAFT SHIP_AGENT SHIP_SESSION SHIP_MODEL SHIP_ISSUE SHOWCASE_STORYBOARD SHOWCASE_OUT NARRATE_VIDEO NARRATE_LINES NARRATE_VOICE NIGHTLY_RESULTS
 export COMPARE_ASSET_PACK COMPARE_BOOKMARKS COMPARE_VIEWS COMPARE_BEFORE COMPARE_AFTER COMPARE_BEFORE_PACKAGES COMPARE_AFTER_PACKAGES COMPARE_BASE COMPARE_OUT COMPARE_VIEW_TIMEOUT_SECONDS COMPARE_BUDGET_MINUTES
 export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
 .PHONY: \
   load-status \
   ship \
-  ship-status \
   ship-watch \
-  describe-check \
+  level-floor level-stats describe-check \
   review \
-  review-floor \
-  review-pr \
   issue \
   next \
   nightly-triage \
   dev-ci-status \
-  carry-review \
   video-probe \
   ship-tools \
   showcase \
@@ -42,33 +29,27 @@ export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
 SHIP_TOOLS_IMAGE := aoeworld/ship-tools:5.1.9
 
 
+# A publisher change can exercise its own code up to a reviewed draft.
+# Only dev's judge may post the required status or arm auto-merge.
+ifeq ($(SHIP_DRAFT),checkout)
+ship: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' ship --draft
+else
 ship:
 	@.agents/hooks/harness.sh exec ship
+endif
 
 # A full build pool must not block its own diagnostics.
 load-status: resource-bootstrap
 	@$(call MOUNT_QUOTE,$(RESOURCE_BINARY)) --load-status
-
-ship-status:
-	@.agents/hooks/harness.sh exec ship-status
 
 # CI of HEAD, read every 20 s until a job fails (named, with its step and log tail) or all pass.
 # Run it in the background after `make ship`: CI compiles and tests (docs/shipping.md).
 ship-watch:
 	@.agents/hooks/harness.sh exec ship-watch
 
-# The tiered adversarial review of HEAD (docs/review.md): REVIEW_TIER (default:
-# the floor), REVIEW_RUNTIME and REVIEW_TASK reach it through the environment.
 review:
 	@.agents/hooks/harness.sh exec review
-
-review-floor:
-	@.agents/hooks/harness.sh exec review-floor
-
-# Review a same-repository PR the harness did not open. REVIEW_PR is passed
-# through the environment and never interpolated into shell text.
-review-pr:
-	@.agents/hooks/harness.sh exec review-pr
 
 # File out-of-scope work; title, optional labels and body arrive on standard input.
 issue:
@@ -87,11 +68,6 @@ nightly-triage:
 # runs of ci.yml after a push to dev or the daily full run; dev-status.yml runs it.
 dev-ci-status:
 	@.agents/hooks/harness.sh exec dev-ci-status
-
-# After a head changed without a ship (docs/post-push.md): CARRY_PR names the pull request;
-# it reaches the harness through the environment.
-carry-review:
-	@.agents/hooks/harness.sh exec carry-review
 
 # Duration and sound of SHIP_VIDEO (read from the environment), for make ship.
 video-probe:
@@ -115,8 +91,8 @@ showcase-narrate:
 
 # Every problem of the description (SHIP_BODY, SHIP_TITLE, SHIP_VIDEO), as
 # `make ship` checks it up front; read-only, no lock.
-describe-check:
-	@.agents/hooks/harness.sh exec describe-check
+describe-check level-floor level-stats:
+	@.agents/hooks/harness.sh exec $@
 
 # Convert a headless agent log (SESSION=<jsonl>, claude stream-json or codex
 # exec --json) into the steps of an agent-session scene; read-only.

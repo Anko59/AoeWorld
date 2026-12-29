@@ -317,7 +317,7 @@ Focused tests per crate, for example `make test-native-focused AOE_NATIVE_TEST_P
 | 🔧 | Tick rate in huge late-game matches | In progress |
 | 🧭 | Captain, Merchant and Pioneer as units you can train | Planned |
 
-**Scale, honestly.** The goal is real time at 10 ticks per second with up to two million units on one ordinary computer, and later 1,000 players and ten million units. A game of 200 kingdoms on the whole world holds close to full speed for its first hour and falls to about seven ticks per second in the second, so it is still being optimised. The [nightly game](https://anko59.github.io/AoeWorld/) plays 100 kingdoms for six hours and shows whether it gets better. Details: [scale](docs/scale/capacity.md), [performance](docs/performance.md).
+**Scale, honestly.** The goal is real time at 10 ticks per second with up to two million units on one ordinary computer, and later 1,000 players and ten million units. A game of 200 kingdoms on the whole world holds close to full speed for its first hour and falls to about seven ticks per second in the second, so it is still being optimised. The [nightly game](https://anko59.github.io/AoeWorld/) plays 100 kingdoms for six hours and shows whether it gets better. Details: [scale](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/capacity.md), [performance](docs/performance.md).
 
 </details>
 

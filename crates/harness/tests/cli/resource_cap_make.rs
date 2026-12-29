@@ -120,9 +120,6 @@ fn load_status_needs_no_build_slot_even_when_long_jobs_fill_the_pool() {
     let mut slot = std::fs::File::create(dir.join("long-0.lock")).unwrap();
     slot.try_lock().unwrap();
     use std::io::Write;
-    let mut ship = std::fs::File::create(dir.join("ship.lock")).unwrap();
-    ship.try_lock().unwrap();
-    ship.write_all(br#"{"branch":"demo"}"#).unwrap();
     slot.write_all(b"private-proof\nrunning coverage").unwrap();
     std::fs::write(dir.join("ledger.jsonl"), "old\n2\n3\n4\n5\nlatest\n").unwrap();
     let output = Command::new("make")
@@ -137,7 +134,6 @@ fn load_status_needs_no_build_slot_even_when_long_jobs_fill_the_pool() {
     assert!(output.status.success(), "{output:?}");
     let status = String::from_utf8(output.stdout).unwrap();
     for field in [
-        r#"ship lock: held by {"branch":"demo"}"#,
         "MemAvailable:",
         "long job slot 0: running coverage",
         "build capacity: 1 of 1 in use",

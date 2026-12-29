@@ -1,6 +1,4 @@
-//! `make issue` files work. `make next` lists open issues by priority.
-//! `make ship` files a passing review's leftovers ([`followups`]) and the
-//! nightly workflow triages its failing jobs ([`triage`]) as issues.
+//! Issues and CI reports.
 use super::git;
 use serde::Deserialize;
 use std::{
@@ -20,7 +18,6 @@ const ISSUE_CAP: usize = 10_000;
 
 mod dev_checks;
 pub(super) mod dev_ci;
-pub(super) mod followups;
 mod routing;
 pub(super) mod triage;
 mod workflows;
