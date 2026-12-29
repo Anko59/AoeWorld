@@ -71,8 +71,7 @@ fn the_daily_report_splits_instructions_by_part_with_shares() {
             "phases":{"movement":600000,"economy":250000}
         }}}
     ]}]});
-    let outcome =
-        json!({"daily":crate::game_score::pr::daily_counts(&report), "head":"629334d3ffff"});
+    let outcome = json!({"daily":crate::game_score::pr::daily_counts(&report, "159a2268"), "head":"629334d3ffff"});
     let rows = stages::daily_rows("2026-12-05", "late", &outcome, &BTreeMap::new());
     let parts: Vec<_> = rows
         .iter()
@@ -88,6 +87,7 @@ fn the_daily_report_splits_instructions_by_part_with_shares() {
     );
     assert_eq!(rows[1]["id"], json!("2026-12-05|late|movement"));
     assert_eq!(rows[1]["place"], json!("12d6a125"));
+    assert_eq!(rows[1]["start"], json!("159a2268"));
     assert_eq!(rows[0]["units"], json!(69230));
     assert_eq!(rows[0]["over"], json!(210));
     assert!(

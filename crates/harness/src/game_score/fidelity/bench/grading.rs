@@ -113,12 +113,17 @@ fn run_model(model: &[String], fights: &[Fight], into: &Path) -> Result<f64, Box
     Ok(children_seconds()? - before)
 }
 
+/// An error beside chance, both at least one percent or one second: where all full plays agree,
+/// a wrong prediction still counts.
+pub(super) fn times_chance(mine: f64, chance: f64) -> f64 {
+    mine.max(1.0) / chance.max(1.0)
+}
+
 fn line(name: &str, unit: &str, mine: Option<f64>, chance: Option<f64>) -> Option<f64> {
     let (mine, chance) = (mine?, chance?);
-    let times = (chance > 0.0).then(|| mine / chance);
-    let shown = times.map_or_else(|| "-".to_owned(), |t| format!("{t:.2}"));
-    println!("| {name} | {mine:.1} {unit} | {chance:.1} | {shown} |");
-    times
+    let times = times_chance(mine, chance);
+    println!("| {name} | {mine:.1} {unit} | {chance:.1} | {times:.2} |");
+    Some(times)
 }
 
 pub fn run(options: Options) -> Result<(), BoxError> {

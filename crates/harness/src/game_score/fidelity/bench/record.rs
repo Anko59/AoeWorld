@@ -218,7 +218,7 @@ fn start(mut world: GameWorld, fight: Fight, id: &str, moment: &Moment) -> Resul
     let units: Vec<Value> = everybody(&world)
         .into_iter()
         .map(|u| {
-            let stats = world.unit_stats(u.id);
+            let stats = world.unit_state_stats(&u);
             json!({
                 "id": u.id.0, "player": u.player.0,
                 "side": roster.men.get(&u.id).map(|m| m.0),
@@ -228,13 +228,13 @@ fn start(mut world: GameWorld, fight: Fight, id: &str, moment: &Moment) -> Resul
                 "hp": u.hp, "max_hp": u.max_hp,
                 "target": u.attack_target.map(|t| t.0), "moving": u.moving,
                 "stance": format!("{:?}", u.stance),
-                "attack": stats.map(|s| s.attack),
-                "damage": stats.map(|s| format!("{:?}", s.attack_kind)),
-                "melee_armour": stats.map(|s| s.melee_armour),
-                "pierce_armour": stats.map(|s| s.pierce_armour),
-                "period_centiseconds": stats.map(|s| s.attack_period_centiseconds),
-                "speed_hundredths": stats.and_then(|s| s.speed_hundredths),
-                "range": stats.map(|s| s.range), "min_range": stats.map(|s| s.min_range),
+                "attack": stats.attack,
+                "damage": format!("{:?}", stats.attack_kind),
+                "melee_armour": stats.melee_armour,
+                "pierce_armour": stats.pierce_armour,
+                "period_centiseconds": stats.attack_period_centiseconds,
+                "speed_hundredths": stats.speed_hundredths,
+                "range": stats.range, "min_range": stats.min_range,
             })
         })
         .collect();
@@ -278,12 +278,21 @@ fn start(mut world: GameWorld, fight: Fight, id: &str, moment: &Moment) -> Resul
     }))
 }
 
-/// Whether the ground of this fight is one of those kept apart.
-fn apart(moment: &Moment) -> bool {
-    let at = moment.place.min;
-    let (x, y) = (at.x.div_euclid(192), at.y.div_euclid(192));
-    let hash = blake3::hash(format!("{x} {y}").as_bytes());
-    hash.as_bytes()[0].is_multiple_of(3)
+/// Tiles of a side of the squares of ground that are kept or open as a whole.
+const GROUND: i32 = 768;
+
+/// Whether the ground of a fight is kept from the authors of models. `None` where it lies on
+/// both kinds: such a fight would show them a part of what is kept.
+pub(super) fn kept(place: TileRect) -> Option<bool> {
+    let squares = |from: i32, to: i32| from.div_euclid(GROUND)..=(to - 1).div_euclid(GROUND);
+    let mut kinds = squares(place.min.x, place.max.x).flat_map(|x| {
+        squares(place.min.y, place.max.y).map(move |y| {
+            let hash = blake3::hash(format!("{x} {y}").as_bytes());
+            hash.as_bytes()[0].is_multiple_of(3)
+        })
+    });
+    let first = kinds.next()?;
+    kinds.all(|kind| kind == first).then_some(first)
 }
 
 fn write(
@@ -292,6 +301,9 @@ fn write(
     moment: &Moment,
     packages: &Path,
 ) -> Result<Option<String>, BoxError> {
+    let Some(kept) = kept(moment.place) else {
+        return Ok(None);
+    };
     let at = moment.place.min;
     let id = format!("{}-{}-{}-{}", fight.name(), moment.minute, at.x, at.y);
     let bare = || play::bare(packages, &moment.map, moment.cut);
@@ -311,9 +323,7 @@ fn write(
     if fallen / (WATCHED as f64) < LOSSES {
         return Ok(None);
     }
-    let folder = out
-        .join(if apart(moment) { "kept" } else { "open" })
-        .join(&id);
+    let folder = out.join(if kept { "kept" } else { "open" }).join(&id);
     fs::create_dir_all(&folder)?;
     let told = start(bare()?, fight, &id, moment)?;
     fs::write(folder.join("start.json"), serde_json::to_vec(&told)?)?;
@@ -357,7 +367,10 @@ pub(in super::super) fn record(
             })?;
             match done {
                 Some(id) => println!("recorded {id}: {}", moment.told()),
-                None => println!("too quiet: {}", moment.told()),
+                None => println!(
+                    "left out, quiet or on the border of the kept ground: {}",
+                    moment.told()
+                ),
             }
         }
     };

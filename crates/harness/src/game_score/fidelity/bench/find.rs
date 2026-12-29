@@ -34,7 +34,7 @@ impl Fight {
 }
 
 /// Two arms at least, each a tenth of the men.
-fn mixed(men: &[(aoe_core::EntityId, UnitKind)]) -> bool {
+pub(super) fn mixed(men: &[(aoe_core::EntityId, UnitKind)]) -> bool {
     let mut arms = BTreeMap::<usize, usize>::new();
     for class in men.iter().filter_map(|(_, kind)| army_class(*kind)) {
         *arms.entry(class).or_default() += 1;

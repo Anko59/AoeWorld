@@ -187,6 +187,7 @@ pub(crate) fn daily_rows(
                 "day": day,
                 "sha": sha,
                 "place": place,
+                "start": daily["start"].as_str().unwrap_or(""),
                 "stage": stage,
                 "units": units,
                 "over": over,

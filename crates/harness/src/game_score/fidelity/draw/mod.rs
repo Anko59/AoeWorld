@@ -121,6 +121,8 @@ fn checked(
     }
     #[cfg(any(test, feature = "save-upgrade"))]
     let path = crate::save_upgrade::league_copy(path, &bytes, copies.join(tick.to_string()))?;
+    #[cfg(not(any(test, feature = "save-upgrade")))]
+    let _ = (tick, copies);
     Ok(path)
 }
 

@@ -121,7 +121,7 @@ fn rows_are_grouped_as_the_ci_comment_groups_them() {
 
 fn stage(when: &str, sha: &str, map: &str, value: f64) -> store::Row {
     row(
-        json!({"when": when, "sha": sha, "stage": "late", "map": map, "place": "", "size.units": value}),
+        json!({"when": when, "sha": sha, "stage": "late", "map": map, "start": map, "place": "", "size.units": value}),
     )
 }
 

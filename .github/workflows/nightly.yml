@@ -197,6 +197,8 @@ jobs:
           fi
       # Only public games and the public unit table: no save leaves the cache.
       - if: steps.scenes.outputs.ready == 'true' && inputs.record_fights
+        timeout-minutes: 150
+        shell: bash
         run: |
           make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --record .cache/fights --moments 40 --jobs 4"
           target/release/aoe-harness unseen-grade --fights .cache/fights/open | tee -a "$GITHUB_STEP_SUMMARY"
