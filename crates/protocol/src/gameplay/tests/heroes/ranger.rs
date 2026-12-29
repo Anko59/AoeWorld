@@ -93,11 +93,10 @@ fn spies_quote_and_king_marks_are_bounded_and_pinned() {
         targets: vec![PlayerId(3)],
         kings: vec![(PlayerId(3), TileCoord::new(8, 9), 70)],
     };
-    // Empty quote and marks, followed by the empty building list.
-    bytes.splice(
-        bytes.len() - 4..bytes.len() - 1,
-        [216, 4, 1, 3, 1, 3, 16, 18, 70],
-    );
+    // The empty quote and marks precede the fixed zero reserve (13 bytes)
+    // and the empty building list.
+    let end = bytes.len() - 14;
+    bytes.splice(end - 3..end, [216, 4, 1, 3, 1, 3, 16, 18, 70]);
     assert_eq!(encode_server(&message).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), message);
     let ServerMessage::Snapshot { players, .. } = &mut message else {

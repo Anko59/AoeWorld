@@ -15,7 +15,7 @@ export function initReserve() {
     <table><thead><tr><th>Resource</th><th>Peak</th><th>In stock</th><th>Reserved</th><th>Available</th></tr></thead>
       <tbody></tbody></table>
     <footer><button type="button">Keep today's stock</button>
-      <span>Hold these amounts until you move the slider.</span></footer>
+      <span>Hold these amounts until you select a share.</span></footer>
     <p>Managers pay for farms, houses and repairs before reinforcing armies. Your orders and the defence of a town under attack can use the reserve.</p>`;
   document.body.append(panel);
   const input = panel.querySelector('input'), output = panel.querySelector('output');
@@ -47,6 +47,8 @@ export function initReserve() {
   let editing = false;
   input.oninput = () => { editing = true; output.value = input.value + '%'; };
   input.onchange = () => { editing = false; send(Number(input.value)); };
+  // The thumb rests at 10 in fixed mode. Clicking there fires no change.
+  input.onclick = () => { if (output.value === 'Fixed') send(Number(input.value)); };
   panel.onclose = () => { editing = false; };
   panel.querySelector('footer button').onclick = () => send(101);
   return (share, peaks, kept, waiting, stock) => {

@@ -111,7 +111,13 @@ fn the_next_vassal_leaves_the_new_towns_steward_money_alone() {
         .cost
         .gold;
     let site = w.building_cost(P0, BuildingKind::TownCenter).gold;
-    w.economy.players.get_mut(&P0).unwrap().stockpile.gold = site + steward;
+    // Give the Governor exactly the site and appointment above the realm floor.
+    let held = w.player_economy(P0).unwrap().manager_reserve()[2];
+    w.economy.players.get_mut(&P0).unwrap().stockpile.gold = held + site + steward;
+    assert_eq!(
+        w.player_economy(P0).unwrap().manager_stock().gold,
+        site + steward
+    );
     let queued = |w: &GameWorld| {
         w.player_buildings_of(P0, BuildingKind::Castle)
             .any(|b| b.queued_units().any(|u| u == UnitKind::Vassal))
@@ -134,7 +140,7 @@ fn the_next_vassal_leaves_the_new_towns_steward_money_alone() {
         w.player_economy(P0).unwrap().stockpile
     );
     assert!(!queued(&w));
-    assert!(w.player_economy(P0).unwrap().stockpile.gold >= steward);
+    assert!(w.player_economy(P0).unwrap().manager_stock().gold >= steward);
     w.economy.players.get_mut(&P0).unwrap().stockpile.gold += vassal;
     advance(&mut w, 10 * hz);
     assert!(queued(&w));

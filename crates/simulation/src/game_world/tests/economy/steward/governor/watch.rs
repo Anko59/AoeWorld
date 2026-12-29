@@ -25,8 +25,11 @@ fn border(crossing: Option<TileCoord>) -> (GameWorld, EntityId) {
 fn one_post(w: &mut GameWorld) {
     let cost = w.building_cost(P0, POST);
     let p = w.economy.players.get_mut(&P0).unwrap();
-    p.stockpile.wood = cost.wood;
-    p.stockpile.stone = cost.stone;
+    let [_, wood, _, stone] = p.manager_reserve();
+    p.stockpile.wood = wood + cost.wood;
+    p.stockpile.stone = stone + cost.stone;
+    assert_eq!(p.manager_stock().wood, cost.wood);
+    assert_eq!(p.manager_stock().stone, cost.stone);
 }
 
 fn first_post(w: &mut GameWorld) -> (EntityId, TileCoord) {
