@@ -13,16 +13,33 @@ runs:
         shopt -s nullglob
         if [[ "$HANDOFF" =~ ^night-play-[0-9]+-[0-9]+-[1-4]-[0-9]+$ ]]; then
           cd .cache/benchmark/stages
-          files=(league/night.json league/result.json league/resume/*.save moments/*/*.save)
+          files=(league/night.json league/result.json)
+          saves=(league/resume/*.save moments/*/*.save)
           if [[ -d league/resume ]]; then compgen -G 'league/resume/*.save' >/dev/null; fi
         elif [[ "$HANDOFF" =~ ^fidelity-input-[0-9]+-[0-9]+$ ]]; then
           cd .cache/benchmark/draws
-          files=(night.json */*.save)
+          files=(night.json)
+          saves=(*/*.save)
         else
           exit 1
         fi
+        # A server save includes its card and statistics. Never glob other
+        # JSON files here: the film writes camera notes beside each card.
+        (( ${#saves[@]} > 0 ))
+        for save in "${saves[@]}"; do
+          id=${save%.save}
+          files+=("$save" "$id.json")
+        done
         for file in "${files[@]}"; do
           [[ -s "$file" && -f "$file" && "$(realpath "$file")" == "$PWD/$file" ]]
+        done
+        for save in "${saves[@]}"; do
+          history=${save%.save}.statistics
+          if [[ -d "$history" ]]; then
+            [[ "$(realpath "$history")" == "$PWD/$history" ]]
+            [[ -z "$(find "$history" ! -type d ! -type f -print -quit)" ]]
+            files+=("$history")
+          fi
         done
         openssl rand -hex 32 > "$RUNNER_TEMP/night.key"
         tar -cf - -- "${files[@]}" | gpg --no-options --batch --pinentry-mode loopback \

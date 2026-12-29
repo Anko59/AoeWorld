@@ -258,13 +258,15 @@ fn the_handoff_contains_ai_game_state_without_maps_lists_notes_or_art() {
     let files: Vec<_> = pack
         .lines()
         .map(str::trim)
-        .filter(|l| l.starts_with("files=("))
+        .filter(|l| l.starts_with("files=(") || l.starts_with("saves=("))
         .collect();
     assert_eq!(
         files,
         [
-            "files=(league/night.json league/result.json league/resume/*.save moments/*/*.save)",
-            "files=(night.json */*.save)",
+            "files=(league/night.json league/result.json)",
+            "saves=(league/resume/*.save moments/*/*.save)",
+            "files=(night.json)",
+            "saves=(*/*.save)",
         ]
     );
     assert!(

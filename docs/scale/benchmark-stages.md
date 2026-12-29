@@ -94,7 +94,8 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 The lists, camera positions and film notes stay in the Actions cache, never in an artifact.
 The notes contain a land picture. The handoff contains the same game state
-that the server saves, including resource changes bound to the map hash.
+that the server saves, including its JSON card, statistics archive and
+resource changes bound to the map hash.
 It contains no map package, owner input or original art. It comes from
 headless play, before the separate film job has any access to art.
 Only the GnuPG ciphertext is downloadable. Each transfer uses 32 fresh
