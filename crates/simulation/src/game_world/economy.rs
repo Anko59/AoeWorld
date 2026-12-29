@@ -275,6 +275,9 @@ pub enum EconomyError {
     WrongUnitKind,
     #[error("resource node is unknown or exhausted")]
     InvalidResource,
+    /// Somebody else has every place to work at it.
+    #[error("no free place to work at the resource")]
+    ResourceFull,
     #[error("not enough food to train the unit")]
     InsufficientFood,
     #[error("population space is full")]

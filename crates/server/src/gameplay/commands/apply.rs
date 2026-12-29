@@ -442,11 +442,11 @@ fn apply_with_slots(
             | E::DiplomacyAtWar
             | E::DiplomacyTruce,
         ) => CommandResult::RejectedInvalidTarget,
-        Err(E::InvalidTributeAmount) => CommandResult::RejectedInvalidResource,
+        Err(E::InvalidTributeAmount | E::InvalidResource) => CommandResult::RejectedInvalidResource,
         Err(E::InsufficientResources) => CommandResult::RejectedInsufficientResources,
         Err(E::NotOwner) => CommandResult::RejectedNotOwner,
         Err(E::WrongUnitKind) => CommandResult::RejectedWrongUnitKind,
-        Err(E::InvalidResource) => CommandResult::RejectedInvalidResource,
+        Err(E::ResourceFull) => CommandResult::RejectedResourceFull,
         Err(E::InsufficientFood) => CommandResult::RejectedInsufficientFood,
         Err(E::PopulationCap) => CommandResult::RejectedPopulationCap,
         Err(E::TrainingQueueFull) => CommandResult::RejectedTrainingQueueFull,

@@ -84,6 +84,9 @@ impl GameWorld {
         let id =
             self.insert_building_shape(player, BuildingKind::Bridge, rect, false, Some(span))?;
         self.charge(player, cost);
+        // Builders on a bank step off as from any foundation; others there
+        // are walked off by the clearance when the work starts.
+        self.step_builders_aside(&builders, id);
         if builders.is_empty() {
             self.queue_foundations(&[id], None);
         } else if !self.assign_build_orders(&builders, &[id], queued) {
@@ -146,14 +149,18 @@ impl GameWorld {
                 return Err(EconomyError::InvalidFootprint);
             }
         }
-        if self
-            .query(span.footprint())
-            .0
-            .iter()
-            .any(|u| u.hp > 0 && !self.embarked(u.id) && span.contains(u.position.tile_floor()))
-            || self
-                .ground_relics()
-                .any(|(_, at)| span.contains(at.tile_floor()))
+        // Own and allied units on a bank do not block, as on any foundation;
+        // others do, and so does anyone under the deck.
+        if self.query(span.footprint()).0.iter().any(|u| {
+            let tile = u.position.tile_floor();
+            u.hp > 0
+                && !self.embarked(u.id)
+                && span.contains(tile)
+                && !((tile == span.from || tile == span.to)
+                    && self.yields_foundation(player, u.player))
+        }) || self
+            .ground_relics()
+            .any(|(_, at)| span.contains(at.tile_floor()))
         {
             return Err(EconomyError::InvalidFootprint);
         }

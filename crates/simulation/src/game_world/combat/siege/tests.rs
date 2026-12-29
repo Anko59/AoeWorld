@@ -128,3 +128,36 @@ fn trebuchets_unpack_before_firing_and_pack_to_move() {
         "the accepted move starts after packing"
     );
 }
+
+#[test]
+fn tournament_scorpion_spares_other_realms_at_peace() {
+    use aoe_core::DiplomaticStance::{Ally, Neutral};
+    let mut w = imperial(&[]);
+    let shooter = w
+        .spawn_kind(PlayerId(0), UnitKind::Scorpion, at(100, 100))
+        .unwrap();
+    let target = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(106, 100))
+        .unwrap();
+    let still = aoe_core::CombatStance::NoAttack;
+    w.issue_stance(PlayerId(1), &[target], still).unwrap();
+    let friends =
+        [(PlayerId(2), Ally, 102), (PlayerId(3), Neutral, 104)].map(|(player, stance, x)| {
+            w.insert_building(
+                player,
+                BuildingKind::TownCenter,
+                TileRect::from_xywh((x - 100) * 10, 40, 4, 4),
+                true,
+            )
+            .unwrap();
+            w.set_diplomatic_stance(PlayerId(0), player, stance)
+                .unwrap();
+            let id = w.spawn_kind(player, UnitKind::Militia, at(x, 100)).unwrap();
+            w.issue_stance(player, &[id], still).unwrap();
+            id
+        });
+    w.issue_attack(PlayerId(0), shooter, target).unwrap();
+    advance(&mut w, 80);
+    assert!(hp(&w, target) < 40);
+    assert_eq!(friends.map(|id| hp(&w, id)), [40, 40]);
+}
