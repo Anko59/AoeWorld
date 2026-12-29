@@ -185,7 +185,7 @@ export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ, place
     const done = () => voices.delete(voice);
     ends.onended = ends.onerror = done;
     voices.add(voice);
-    try { await start(); } catch { return done(); }
+    try { await start(); } catch { done(); return; }
     return true;
   } catch { /* Missing or undecodable effects never interrupt play. */ }
 }
