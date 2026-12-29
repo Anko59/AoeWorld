@@ -171,7 +171,7 @@ fn the_survey_stops_at_its_work_limit_over_wide_water() {
 
 #[test]
 fn the_water_check_follows_a_long_march_in_either_direction() {
-    let mut world = rivers_sized(true, &[30..33], 100, None, 7_680);
+    let mut world = river_fixture::river_sized(true, 30..33, 100, None, 7_680);
     fixture::survey(&mut world, ME, TileCoord::new(62, 30), 20);
     let west = TileCoord::new(18, 30);
     let east = TileCoord::new(100, 30);
