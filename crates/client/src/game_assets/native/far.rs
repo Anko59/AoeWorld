@@ -35,8 +35,10 @@ pub(in crate::game_assets) fn thumbnails(
             };
             // A baked bridge piece starts at its steepest slope; show the
             // straight one.
-            if (605..=610).contains(&building.unit_id) {
-                record += usize::from(part.angles / 2);
+            // The importer gives a baked piece 65 slopes, the straight one
+            // in the middle.
+            if (605..=610).contains(&building.unit_id) && part.angles == 65 {
+                record += 32;
             }
             let [ne, se] = part.misplacement.map(f64::from);
             parts.push(&part_recipe(
