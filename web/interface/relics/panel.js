@@ -1,5 +1,6 @@
 import { cue } from '../sound/mixer.js';
 import { attribute, set } from '/interface/dom/update.js';
+import { watching } from '/interface/spectate/request.js';
 
 export function initRelics() {
   const byId = id => document.getElementById(id);
@@ -21,7 +22,8 @@ export function initRelics() {
     set(status, 'textContent', carrying ? 'Carrying a relic' : count >= 0 ? `${count} ${noun} stored` : '');
     set(banner, 'hidden', leader < 0);
     const won = leader >= 0 && time <= 0;
-    if (won && !over) cue('Alerts', [viewerWins || leader === viewer ? 'victory' : 'defeat'], 3000);
+    // A watcher has no side: a victory is nobody's defeat.
+    if (won && !over && !watching()) cue('Alerts', [viewerWins || leader === viewer ? 'victory' : 'defeat'], 3000);
     over = won;
     if (leader >= 0) {
       const clock = `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;

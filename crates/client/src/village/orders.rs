@@ -4,6 +4,10 @@ use aoe_core::{FIXED_SUBUNITS_PER_TILE, ScreenPoint, WorldPosition};
 use aoe_protocol::{GameplayClientMessage as Message, UnitKind, encode_gameplay_client};
 
 pub(super) fn send(client: &mut Client, message: Message) -> bool {
+    // A watcher gives no orders; the server would refuse them.
+    if client.watching.spectator {
+        return false;
+    }
     client.last_error = None;
     let sequence = client.next_sequence;
     client.next_sequence = sequence.saturating_add(1);
@@ -301,7 +305,7 @@ pub(super) fn building_attack(
         .iter()
         .filter(|b| {
             client.selected.has_building(b.id)
-                && b.player == owner(client)
+                && b.player == super::mine(client)
                 && matches!(
                     b.kind,
                     aoe_protocol::BuildingKind::Castle

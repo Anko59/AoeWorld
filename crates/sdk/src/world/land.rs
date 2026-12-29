@@ -11,7 +11,7 @@ use std::{
 
 mod ground;
 mod pockets;
-pub(crate) use pockets::{Turn, Villagers};
+pub(crate) use pockets::{Change, Turn, Villagers, blocks};
 #[cfg(test)]
 mod tests;
 use ground::{KnownLand, MaybeLand};
@@ -175,6 +175,8 @@ impl World {
     }
 
     pub(super) fn invalidate_areas(&mut self, areas: impl IntoIterator<Item = TileRect>) {
+        let areas: Vec<_> = areas.into_iter().collect();
+        self.site_search.ground_changed(&areas);
         let (width, height) = (self.width, self.height);
         let mut areas = areas
             .into_iter()
@@ -203,7 +205,8 @@ impl World {
         }
     }
 
-    pub(super) fn reset_land_index(&mut self) {
+    pub(crate) fn reset_land_index(&mut self) {
+        self.site_search.clear();
         self.land_revision += 1;
         self.land_index = SharedLand::default();
     }

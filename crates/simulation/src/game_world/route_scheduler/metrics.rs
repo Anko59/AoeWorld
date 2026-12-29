@@ -162,6 +162,8 @@ pub struct RouteMetrics {
     /// Tiles of road placed between the towns of one player.
     pub(crate) main_road_tiles: u64,
     pub(crate) restored_trips: u64,
+    /// Workers on trips set down at their work as a person looked.
+    pub(crate) arrived_workers: u64,
     pub(crate) town_recalls: u64,
     /// Regions read by scouts choosing where to ride, and the rides they chose.
     pub(crate) scout_regions: u64,

@@ -96,6 +96,8 @@ pub(crate) struct Village {
     pub wall_start: Option<aoe_core::TileCoord>,
     /// Last known state and the ticks from destruction to expiry (exclusive).
     pub rubble: Vec<(GameplayBuildingState, std::ops::Range<u64>)>,
+    /// When the last fallen building fell that the page was told of.
+    pub collapses_told: std::cell::Cell<u64>,
     pub relics: Option<aoe_protocol::RelicView>,
     diplomacy: diplomacy::Diplomacy,
     pub animals: Vec<aoe_protocol::AnimalState>,
