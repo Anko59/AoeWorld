@@ -107,30 +107,28 @@ impl GameWorld {
             if at == goal {
                 return first;
             }
-            for direction @ (dx, dy) in DIRECTIONS {
+            let mut edges = Vec::new();
+            for (dx, dy) in DIRECTIONS {
                 let step = TileCoord::new(at.x + dx, at.y + dy);
-                if !self.tile_on_map(step) {
-                    continue;
-                }
-                let (next, deck, span) = if self.route_tile_admitted(player, step)
+                if self.tile_on_map(step)
+                    && self.route_tile_admitted(player, step)
                     && self
                         .unit_step_clear(UnitKind::General, at, step)
                         .unwrap_or(false)
                 {
-                    (step, built, first)
-                } else {
-                    let Some(far) = self.far_bank(at, direction) else {
-                        continue;
-                    };
-                    if !self.known_bridge_site(player, at, far) {
-                        continue;
-                    }
-                    (
+                    edges.push((step, built, first));
+                }
+            }
+            for far in self.far_banks(at).1 {
+                if self.known_bridge_site(player, at, far) {
+                    edges.push((
                         far,
                         built + i64::from(apart(at, far) - 1),
                         first.or(Some((at, far))),
-                    )
-                };
+                    ));
+                }
+            }
+            for (next, deck, span) in edges {
                 let distance = cost + walk(at, next);
                 if best.get(&next).is_some_and(|&old| old <= (distance, deck)) {
                     continue;

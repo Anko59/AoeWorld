@@ -141,6 +141,7 @@ impl GameWorld {
                 Ok(()) => {
                     if !solo_queue {
                         self.engineers_follow_order(player, id, &independent);
+                        self.enlist_engineers(id);
                         independent.retain(|&member| self.general_controller(member) != Some(id));
                     }
                     accepted = true;

@@ -37,7 +37,6 @@ impl GameWorld {
             return Ok(());
         }
         self.start_owner_general_move(id, destination, attack_move)?;
-        self.enlist_engineers(id);
         self.economy
             .generals
             .armies
@@ -103,6 +102,7 @@ impl GameWorld {
                 .armies
                 .get_mut(&id)
                 .ok_or(GameWorldError::UnknownEntity)?;
+            army.bridge = None;
             army.destination = Some(destination);
             army.routed = None;
             army.layout = None;

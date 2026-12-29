@@ -86,3 +86,49 @@ fn engineers_on_source_river_take_the_whole_mixed_formation_across() {
     );
     assert_eq!(bridges(&world), 1);
 }
+
+#[test]
+fn an_oblique_bridge_keeps_the_whole_walk_short() {
+    let (world, _, _) = army(river_width(true, 30..33), 2);
+    assert_eq!(
+        world.first_span(ME, TileCoord::new(28, 20), TileCoord::new(34, 23)),
+        Some((TileCoord::new(29, 21), TileCoord::new(33, 22)))
+    );
+}
+
+#[test]
+fn the_selected_engineer_gets_the_last_place_on_a_repeated_order() {
+    let (mut world, general, _) = army(river_width(true, 30..34), 9);
+    let goal = at(26, 20);
+    march(&mut world, general, goal);
+    assert!(until(&mut world, 5, |w| w.economy.generals.armies
+        [&general]
+        .routed
+        .is_some()));
+    let spare = world
+        .spawn_kind(ME, UnitKind::Engineer, at(14, 20))
+        .unwrap();
+    let chosen = world
+        .spawn_kind(ME, UnitKind::Engineer, at(13, 26))
+        .unwrap();
+    world.general_player_order(ME, &[chosen], None);
+    world
+        .issue_player_formation_move(
+            ME,
+            &[chosen, general],
+            aoe_core::Formation::Line,
+            goal,
+            false,
+            false,
+        )
+        .unwrap();
+    assert_eq!(world.general_controller(chosen), Some(general));
+    assert_eq!(world.general_controller(spare), None);
+    assert!(until(&mut world, 60, |w| w
+        .unit(chosen)
+        .unwrap()
+        .position
+        .tile_floor()
+        .x
+        > 16));
+}

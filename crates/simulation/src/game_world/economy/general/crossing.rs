@@ -1,6 +1,7 @@
 //! An army at water no road crosses: its Engineers lay a bridge and the march
 //! goes on (#1642). One order of the General is enough, however many rivers
 //! lie in the way.
+mod bearings;
 mod route;
 use super::*;
 use crate::{BuildingKind, EconomyError, Terrain};
@@ -48,6 +49,7 @@ impl GameWorld {
     ) -> bool {
         let army = &self.economy.generals.armies[&general.id];
         let told = army.crossing;
+        let staged = army.routed.is_some_and(|leg| leg != goal);
         let engineers: Vec<EntityId> = army
             .members
             .iter()
@@ -55,16 +57,42 @@ impl GameWorld {
             .filter(|u| u.kind == UnitKind::Engineer && u.hp > 0 && !self.embarked(u.id))
             .map(|u| u.id)
             .collect();
-        let laid = army.bridge.filter(|_| told == Some(Crossing::Laying));
-        if laid.is_some_and(|site| self.somebody_builds(&engineers, site)) {
-            return true;
-        }
-        if told == Some(Crossing::Laying) {
-            // Done or lost: the army goes on as far as the land now carries it.
+        let begun = army.bridge.and_then(|id| {
+            let building = self.building(id)?;
+            let span = building.bridge_span?;
+            (!building.is_complete() && building.player == general.player)
+                .then_some((id, [span.from, span.to]))
+        });
+        if let Some((site, _)) = begun {
+            if self.somebody_builds(&engineers, site) {
+                return self.wait_for_bridge(general.id, site);
+            }
+        } else if told == Some(Crossing::Laying) {
             return self.resume_march(general.id, goal);
         }
         if self.tick.0 < army.crossing_after {
             return told.is_some();
+        }
+        // One at work on something else keeps his job: his owner gave it.
+        let free: Vec<EntityId> = engineers
+            .iter()
+            .copied()
+            .filter(|id| !self.economy.builders.contains_key(id))
+            .collect();
+        if let Some((site, ends)) = begun
+            && !free.is_empty()
+        {
+            if ends
+                .iter()
+                .any(|&end| self.bank_guarded(general.player, end))
+            {
+                return self.wait_at_bank(general.id, Crossing::Enemies);
+            }
+            work.orders += 1;
+            if self.issue_construct(general.player, &free, site).is_ok() {
+                changed.extend(&free);
+                return self.wait_for_bridge(general.id, site);
+            }
         }
         let Some(bucket) = aoe_map::LandBucket::for_radius(general.kind.collision_radius()) else {
             return false;
@@ -73,7 +101,6 @@ impl GameWorld {
             .route_origin(general.kind, general.position)
             .tile_floor();
         let to = goal.tile_floor();
-        let staged = army.routed.is_some_and(|leg| leg != goal);
         let connected = !self.has_route_navigation()
             || self
                 .land_reachable(general.player, bucket, from, to)
@@ -91,33 +118,6 @@ impl GameWorld {
         } else {
             None
         };
-        // One at work on something else keeps his job: his owner gave it.
-        let free: Vec<EntityId> = engineers
-            .iter()
-            .copied()
-            .filter(|id| !self.economy.builders.contains_key(id))
-            .collect();
-        let begun = self.unfinished_bridge(general.player, bucket, from);
-        if let Some((site, _)) = begun
-            && self.somebody_builds(&engineers, site)
-        {
-            return self.wait_for_bridge(general.id, site);
-        }
-        if let Some((site, ends)) = begun
-            && !free.is_empty()
-        {
-            if ends
-                .iter()
-                .any(|&end| self.bank_guarded(general.player, end))
-            {
-                return self.wait_at_bank(general.id, Crossing::Enemies);
-            }
-            work.orders += 1;
-            if self.issue_construct(general.player, &free, site).is_ok() {
-                changed.extend(&free);
-                return self.wait_for_bridge(general.id, site);
-            }
-        }
         let site = shortcut.map_or_else(
             || self.crossing_site(general.player, bucket, from, to),
             |(bank, far)| Site::At(bank, far),
@@ -155,27 +155,6 @@ impl GameWorld {
                 false
             }
         }
-    }
-
-    /// A bridge begun near the army and left: finished before another starts.
-    fn unfinished_bridge(
-        &self,
-        player: PlayerId,
-        bucket: aoe_map::LandBucket,
-        from: TileCoord,
-    ) -> Option<(EntityId, [TileCoord; 2])> {
-        self.player_buildings_of(player, BuildingKind::Bridge)
-            .filter(|b| !b.is_complete())
-            .filter_map(|b| {
-                let span = b.bridge_span?;
-                let ends = [span.from, span.to];
-                let near = ends.iter().map(|&end| apart(from, end)).min()?;
-                let open =
-                    |&end: &TileCoord| self.land_reachable(player, bucket, from, end) == Ok(true);
-                (near <= SEARCH_TILES && ends.iter().any(open)).then_some((near, b.id, ends))
-            })
-            .min_by_key(|&(near, id, _)| (near, id))
-            .map(|(_, id, ends)| (id, ends))
     }
 
     fn somebody_builds(&self, engineers: &[EntityId], site: EntityId) -> bool {
@@ -248,20 +227,10 @@ impl GameWorld {
                 if !self.tile_on_map(bank) || !self.tile_passable(bank) {
                     continue;
                 }
-                for (dx, dy) in DIRECTIONS {
-                    if dx * (goal.x - x) + dy * (goal.y - y) <= 0 {
-                        continue;
-                    }
-                    let next = TileCoord::new(x + dx, y + dy);
-                    if !water
-                        && self.tile_on_map(next)
-                        && let Terrain::Map { generator, .. } = &self.terrain
-                    {
-                        water = generator
-                            .tile_at(next)
-                            .is_some_and(|t| t.water != WaterKind::None);
-                    }
-                    if let Some(far) = self.far_bank(bank, (dx, dy)) {
+                let (wet, ends) = self.far_banks(bank);
+                water |= wet;
+                for far in ends {
+                    if (far.x - x) * (goal.x - x) + (far.y - y) * (goal.y - y) > 0 {
                         spans.push((bank, far));
                     }
                 }
@@ -311,31 +280,6 @@ impl GameWorld {
     fn tile_on_map(&self, tile: TileCoord) -> bool {
         TileRect::from_xywh(tile.x, tile.y, 1, 1)
             .valid(self.config.width_tiles, self.config.height_tiles)
-    }
-
-    /// Land beyond the water that starts right beside `bank`.
-    fn far_bank(&self, bank: TileCoord, (dx, dy): (i32, i32)) -> Option<TileCoord> {
-        let Terrain::Map { generator, .. } = &self.terrain else {
-            return None;
-        };
-        let step = |k: i32| TileCoord::new(bank.x + dx * k, bank.y + dy * k);
-        let mut k = 1;
-        loop {
-            let tile = step(k);
-            if !self.tile_on_map(tile) || (k > 1 && BridgeSpan::new(bank, tile).is_none()) {
-                return None;
-            }
-            if self.tile_passable(tile) {
-                return (k > 1).then_some(tile);
-            }
-            if generator
-                .tile_at(tile)
-                .is_none_or(|t| t.water == WaterKind::None)
-            {
-                return None;
-            }
-            k += 1;
-        }
     }
 
     /// An armed enemy the player sees, a soldier or a tower, stands at this

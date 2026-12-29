@@ -98,6 +98,8 @@ impl Army {
             let old = squad.members.first().copied();
             if let Err(at) = squad.members.binary_search(&id) {
                 squad.members.insert(at, id);
+                squad.march = None;
+                squad.final_leg = false;
             }
             let new = *squad.members.first()?;
             (old != Some(new)).then_some((old, new))

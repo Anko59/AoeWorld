@@ -8,7 +8,7 @@ const states = ['idle', 'marching', 'fighting', 'retreating'];
 const SQUAD_CAPACITY = [20, 15, 10, 5, 10];
 const SQUADS = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Engineers'];
 // What a General does about the water ahead; the codes of aoe_core::Crossing, from 1.
-const CROSSINGS = ['', 'Engineers are laying a bridge', 'River ahead: no Engineer in this army to bridge it',
+const CROSSINGS = ['', 'Engineers are laying a bridge', 'River ahead: no free Engineer',
   'Water ahead: no known place for a bridge', 'Waiting at the river for wood and stone', 'Enemies hold the river bank'];
 export const crossingText = values => CROSSINGS[values[16 + 4 * (values[15] ?? 0)] ?? 0] ?? '';
 const ROLES = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
