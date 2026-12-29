@@ -203,6 +203,7 @@ fn an_archive_is_named_from_its_place_and_hash() {
 #[test]
 fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() {
     let stored = |stage: &str, tick: u64| Stored {
+        cut: None,
         ai_game: true,
         place: "levant".to_owned(),
         package_hash: "cd".repeat(32),

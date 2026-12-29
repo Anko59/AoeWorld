@@ -495,3 +495,4 @@ fn a_trial_duel_is_listed_but_counts_for_nothing_and_a_practice_game_counts() {
 }
 
 mod chapters;
+mod trends;

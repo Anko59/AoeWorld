@@ -8,6 +8,7 @@ import { agentsView, familiesView } from './groups.js';
 import { profileView } from './profile.js';
 import { ranked, rankingView } from './ranking.js';
 import { setFamilies } from './shields.js';
+import { trendsView } from './trends.js';
 import { workshopView } from './workshop.js';
 
 const REFRESH_MS = 2 * 60 * 1000;
@@ -21,6 +22,7 @@ const TABS = [
   ['agents', 'Coding agents'],
   ['finals', 'Finals'],
   ['games', 'Games'],
+  ['trends', 'Game trends'],
 ];
 const LISTS = { mutators: [], running: [], waiting: [], postponed: [], costs: [], limits: [], settings: [] };
 function finals(data) {
@@ -28,7 +30,7 @@ function finals(data) {
   return { title: 'Finals', nodes: nodes.length ? nodes : [empty('No finals yet.')] };
 }
 
-const VIEWS = { finals, '': rankingView, workshop: workshopView, families: familiesView, agents: agentsView, games: gamesView, ai: profileView };
+const VIEWS = { finals, '': rankingView, workshop: workshopView, families: familiesView, agents: agentsView, games: gamesView, trends: trendsView, ai: profileView };
 
 const view = document.getElementById('view');
 let data = null;

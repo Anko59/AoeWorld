@@ -23,7 +23,7 @@ from ..history import orders, patches
 from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
-from .lending import hosted, plan
+from .lending import hosted, observations, plan
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
@@ -100,6 +100,7 @@ def make(folder, there=None):
     store.write(folder / "arenas.json", arenas)  # the final's maps stay unknown to all authors
     for package in sorted({arena["package"] for rows in arenas.values() for arena in rows}):
         pack(package, folder / "maps")
+    observations.publish(folder, arenas)
     return ais(there, folder)
 
 

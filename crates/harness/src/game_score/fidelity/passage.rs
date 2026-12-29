@@ -27,7 +27,7 @@ pub(super) fn moments(
         return Ok(Vec::new());
     }
     // The whole game on its ground once, for all of them.
-    let mut world = play::bare(packages, &game.map)?;
+    let mut world = play::bare(packages, &game.map, game.cut)?;
     play::lay(&mut world, &game.map, Cow::Borrowed(&game.world))?;
     let narrow = |found: &Found| narrow(&world, found);
     let taken = game.apart(&found, count, seed, narrow);

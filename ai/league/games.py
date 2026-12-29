@@ -164,6 +164,8 @@ class Game:
             command += ["--save-end", str(self.dir / "end")]
         if spec.get("record"):
             command += ["--record", str(recording(spec["id"]))]
+        if store.ALONE and spec.get("observe"):
+            command += ["--observe-reference", str(spec["seats"].index("reference"))]
         self.log = open(self.dir / "log", "ab")
         self.started, self.began = time.time(), store.now()
         self.limit, self.late = stage["wall"] * PATIENCE, False
