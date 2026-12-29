@@ -58,3 +58,37 @@ def test_failed_swap_restores_both_engine_and_kit(tmp_path, monkeypatch):
         daily.swap(stage, tmp_path / "backup", ["engine", "kit"])
     assert (stage / "engine").read_text() == "new"
     assert (tmp_path / "engine").read_text() == (tmp_path / "kit").read_text() == "live"
+
+
+def test_paused_guest_gets_an_answer():
+    from league import guests
+
+    assert "next engine" in guests.answer(dict(state="paused", name="Elm", why="compiler error"))
+
+
+def test_prune_keeps_one_backup_and_leaves_unrelated_files(tmp_path):
+    keep = tmp_path / ("before-" + "c" * 40)
+    keep.mkdir()
+    (tmp_path / "lock").touch()
+    (tmp_path / ("before-" + "b" * 40)).mkdir()
+    (tmp_path / ("a" * 40)).mkdir()
+    daily.prune(tmp_path, keep)
+    assert set(tmp_path.iterdir()) == {keep, tmp_path / "lock"}
+
+
+def test_prestart_reverses_partial_switch(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    home = tmp_path / "daily"
+    backup, stage = home / "before", home / "stage"
+    backup.mkdir(parents=True)
+    stage.mkdir()
+    store.write(home / "switch.json", dict(stage="stage", backup="before", paths=["engine", "kit"]))
+    (backup / "engine").write_text("live")
+    (tmp_path / "engine").write_text("next")
+    (backup / "kit").write_text("live")
+    (stage / "kit").write_text("next")
+    daily.recover(home)
+    daily.recover(home)
+    for path in ("engine", "kit"):
+        assert (tmp_path / path).read_text() == "live"
+        assert (stage / path).read_text() == "next"

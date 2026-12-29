@@ -81,7 +81,7 @@ def test_morning_reads_only_dev_and_forecasts_before_the_draw_even_on_a_differen
     store.save(judge.cards["a"])
     judge.add(game(["a", "reference"], [1, 2], "ffa20"))
     judge.add(game(["a", "reference"], [2, 1], "ffa50", finished_at=RUN["updatedAt"]))
-    store.write(store.ENGINE / "engine.json", dict(installed_at="2026-12-20T00:00:00Z", commit="c"*40))
+    store.write(store.ENGINE / "engine.json", dict(installed_at="2026-12-29T00:00:00Z", round_started="2026-12-20T00:00:00Z", commit="c"*40))
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as out:
         out.writestr("result.json", json.dumps(night()))

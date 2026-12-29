@@ -1,6 +1,7 @@
 """One scheduled dev nightly, one matching engine and public kit. The service owns the drain."""
 import os
 import re
+import shutil
 import time
 
 from .. import store
@@ -76,14 +77,20 @@ def compile_one(name, source, destination):
 
 def prepare(live, sha):
     """Run inside a fresh staging directory with the checkout pinned to the nightly."""
-    import shutil
     from .. import build, engine, games
     from ..guest import kit
     from ..league import League
 
     root = store.ROOT
-    if root != live / "daily" / sha or root.exists() or engine.git("rev-parse", "HEAD").strip() != sha:
+    if not re.fullmatch("[0-9a-f]{40}", sha) or root != live / "daily" / sha or engine.git("rev-parse", "HEAD").strip() != sha:
         raise ValueError("Expected a fresh staging directory at the nightly revision")
+    prune(root.parent, root, stages_only=True)
+    if root.exists():
+        if (root.parent / "switch.json").exists():
+            raise RuntimeError("Interrupted switch needs recovery")
+        shutil.rmtree(root)
+    if store.guest() or store.free_memory() < 4500:
+        raise RuntimeError("No build room")
     store.RUN.mkdir(parents=True)
     (root / "maps").symlink_to(live / "maps")
     for name in ("arenas.json", "civilisations.json", "control.json", "heights.json"):
@@ -132,6 +139,8 @@ def prepare(live, sha):
             raise ValueError("Wrong candidate directory")
         source = path.parent / "src"
         bot = store.CANDIDATES / key / "bot"
+        if store.guest() or store.free_memory() < 4500:
+            raise RuntimeError("No room for candidate build")
         identity = exact(source)
         issue = compile_one(key, source, bot)
         orders, trouble = (None, issue) if issue else engine.answers(card)
@@ -159,23 +168,55 @@ def changes(cards, answers, digest):
     return result
 
 
-def swap(stage, backup, paths):
-    """Retain the previous installation, reversing every move on a failed handoff."""
-    moved = []
+def recover(home):
+    journal = home / "switch.json"
+    job = store.read(journal)
+    if not job:
+        return
+    stage, backup = home / job["stage"], home / job["backup"]
+    for path in reversed(job["paths"]):
+        old, new, saved = store.ROOT / path, stage / path, backup / path
+        if not new.exists() and old.exists() and saved.exists():
+            old.rename(new)
+        if saved.exists():
+            saved.rename(old)
+    journal.unlink()
+    shutil.rmtree(backup)
+
+
+def swap(stage, backup, paths, retire=()):
+    """The service pre-start also recovers a handoff interrupted by power loss."""
+    home = stage.parent
+    journal = home / "switch.json"
+    if journal.exists() or not all((stage / p).exists() and (store.ROOT / p).exists() for p in paths):
+        raise FileNotFoundError("Incomplete installation")
     backup.mkdir()
+    store.write(journal, dict(stage=stage.name, backup=backup.name, paths=[*paths, *retire]))
     try:
         for path in paths:
             old, new, saved = store.ROOT / path, stage / path, backup / path
             saved.parent.mkdir(parents=True, exist_ok=True)
-            if old.exists():
-                old.rename(saved)
-                moved.append((old, saved))
+            old.rename(saved)
             new.rename(old)
-            moved.append((new, old))
+        for path in retire:
+            saved = backup / path
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            (store.ROOT / path).rename(saved)
+        journal.unlink()
     except BaseException:
-        for original, temporary in reversed(moved):
-            temporary.rename(original)
+        recover(home)
         raise
+
+
+def prune(home, keep, stages_only=False):
+    if not home.exists():
+        return
+    for folder in home.iterdir():
+        if stages_only and folder.name.startswith("before-"):
+            continue
+        if (folder != keep and re.fullmatch("(before-)?[0-9a-f]{40}", folder.name)
+                and folder.is_dir() and not folder.is_symlink() and not (home / "switch.json").exists()):
+            shutil.rmtree(folder)
 
 
 def activate(sha):
@@ -222,11 +263,16 @@ def activate(sha):
                 paths.append(base + "/candidate.json")
                 if card["state"] != "paused":
                     paths.append(base + "/bot")
-            store.write(stage / "engine/engine.json", dict(meta, installed_at=store.now()))
-            swap(stage, home / ("before-" + sha), paths)
+            current = store.read(store.ENGINE / "engine.json")
+            since = current.get("round_started", current["installed_at"])
+            store.write(stage / "engine/engine.json", dict(meta, installed_at=store.now(), round_started=since))
+            retire = [f"candidates/{key}/bot" for key, card in cards.items()
+                      if card["state"] == "paused" and (store.CANDIDATES / key / "bot").exists()]
+            swap(stage, home / ("before-" + sha), paths, retire)
         finally:
             request.unlink(missing_ok=True)
             subprocess.run([*system, "start", unit], check=True)
+        prune(home, home / ("before-" + sha))
     finally:
         request.unlink(missing_ok=True)
         idle.unlink(missing_ok=True)
@@ -237,7 +283,9 @@ if __name__ == "__main__":
     import sys
     from pathlib import Path
 
-    if sys.argv[1:] == ["latest"]:
+    if sys.argv[1:] == ["recover"]:
+        recover(store.ROOT / "daily")
+    elif sys.argv[1:] == ["latest"]:
         print(latest() or "")
     elif len(sys.argv) == 4 and sys.argv[1] == "prepare":
         prepare(Path(sys.argv[2]).resolve(), sys.argv[3])
