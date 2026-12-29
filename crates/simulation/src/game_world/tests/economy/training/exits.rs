@@ -1,0 +1,107 @@
+//! A building between two areas lets people out on the side they are wanted
+//! (#3170): at the gather point, else at the realm's nearest Town Center.
+use super::*;
+
+const PLAYER: PlayerId = PlayerId(0);
+
+fn at(x: i32, y: i32) -> WorldPosition {
+    WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
+}
+
+fn put(w: &mut GameWorld, kind: BuildingKind, x: i32, y: i32, side: i32) -> EntityId {
+    let rect = TileRect::from_xywh(x, y, side, side);
+    w.insert_building(PLAYER, kind, rect, true).unwrap()
+}
+
+/// A rich village whose first Town Center stands far off.
+fn village() -> GameWorld {
+    let mut w =
+        GameWorld::new(aoe_core::WorldConfig::new(1024, 1024, aoe_core::Seed(7)).unwrap()).unwrap();
+    w.place_town_center(PLAYER, TileCoord::new(10, 10)).unwrap();
+    let state = w.economy.players.get_mut(&PLAYER).unwrap();
+    state.age = Age::Feudal;
+    state.stockpile.food = 100_000;
+    state.stockpile.gold = 100_000;
+    state.population_cap = 100;
+    w
+}
+
+/// A walled yard from (30, 40) to (50, 60), open only where `side` tiles of
+/// the east wall from `gap` are left for a building.
+fn yard(w: &mut GameWorld, gap: i32, side: i32) {
+    let walls = (30..=50)
+        .flat_map(|x| [(x, 40), (x, 60)])
+        .chain((41..60).map(|y| (30, y)))
+        .chain(
+            (41..60)
+                .filter(|y| !(gap..gap + side).contains(y))
+                .map(|y| (50, y)),
+        );
+    for (x, y) in walls {
+        put(w, BuildingKind::PalisadeWall, x, y, 1);
+    }
+}
+
+/// The tile a Militia appears on, trained by a Barracks that plugs the gap of
+/// a yard with a Town Center inside.
+fn recruit_from_the_gap(rally: Option<(i32, i32)>) -> TileCoord {
+    let mut w = village();
+    yard(&mut w, 49, 3);
+    put(&mut w, BuildingKind::TownCenter, 35, 47, 4);
+    let barracks = put(&mut w, BuildingKind::Barracks, 49, 49, 3);
+    if let Some((x, y)) = rally {
+        w.issue_set_rally(PLAYER, barracks, crate::RallyTarget::Ground(at(x, y)))
+            .unwrap();
+    }
+    w.issue_train(PLAYER, barracks, UnitKind::Militia).unwrap();
+    for _ in 0..2_000 {
+        w.advance();
+        if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+            return man.position.tile_floor();
+        }
+    }
+    panic!("no recruit");
+}
+
+#[test]
+fn a_barracks_in_a_wall_gap_sends_its_recruit_inside() {
+    let tile = recruit_from_the_gap(None);
+    assert!(tile.x < 50, "{tile:?}");
+}
+
+#[test]
+fn a_gather_point_outside_takes_the_recruit_outside() {
+    let tile = recruit_from_the_gap(Some((70, 50)));
+    assert!(tile.x > 50, "{tile:?}");
+}
+
+#[test]
+fn an_ejected_occupant_leaves_toward_the_gather_point() {
+    let mut w = village();
+    yard(&mut w, 48, 4);
+    let center = put(&mut w, BuildingKind::TownCenter, 48, 48, 4);
+    let worker = w.spawn_villager(PLAYER, at(47, 50)).unwrap();
+    w.issue_garrison(PLAYER, worker, center).unwrap();
+    advance(&mut w, 100);
+    w.issue_set_rally(PLAYER, center, crate::RallyTarget::Ground(at(70, 50)))
+        .unwrap();
+    w.issue_ungarrison(PLAYER, center, Some(worker)).unwrap();
+    let tile = w.unit(worker).unwrap().position.tile_floor();
+    assert!(tile.x > 50, "{tile:?}");
+}
+
+#[test]
+fn a_recruit_does_not_appear_in_a_closed_pocket() {
+    let mut w = village();
+    let barracks = put(&mut w, BuildingKind::Barracks, 40, 50, 3);
+    // The usual exit (43, 51) is free but sealed against the Barracks.
+    for (x, y) in [(43, 50), (43, 52), (44, 50), (44, 51), (44, 52)] {
+        put(&mut w, BuildingKind::PalisadeWall, x, y, 1);
+    }
+    w.issue_set_rally(PLAYER, barracks, crate::RallyTarget::Ground(at(60, 51)))
+        .unwrap();
+    w.issue_train(PLAYER, barracks, UnitKind::Militia).unwrap();
+    advance(&mut w, 1_500);
+    let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+    assert_eq!(man.position.tile_floor(), TileCoord::new(60, 51));
+}
