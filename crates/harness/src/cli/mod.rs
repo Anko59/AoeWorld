@@ -172,7 +172,7 @@ enum Command {
     PerfStress,
     /// Headless 100-player, 100,000-unit tick and server fan-out measurement.
     PerfScale(perf_scale::Options),
-    /// The real server at scale: one human, Python AIs, a browser frame rate.
+    /// The real server at scale: one human, Rust AIs, a browser frame rate.
     ScaleMatch(perf_scale::scale_match::Options),
     /// Replay recorded owner-save commands without AIs, measuring instructions and thread CPU time.
     SaveReplay(perf_scale::save_replay::Options),

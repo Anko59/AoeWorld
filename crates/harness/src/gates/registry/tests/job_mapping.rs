@@ -154,6 +154,8 @@ fn the_exhaustive_job_runs_after_merge_and_never_on_pull_requests() {
     let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
     assert!(workflow.contains("run: make test-exhaustive"));
     assert!(workflow.contains("run: make test-league"));
+    let benchmark = super::ci_setup::read(".github/workflows/benchmark-nightly.yml");
+    assert!(workflow_job(&benchmark, "league-check").contains("run: make test-league"));
     // Pushes to dev run the tier; the nightly keeps no copy of it.
     let nightly_plan = registry.plan(Cadence::Nightly, &impact.suites).unwrap();
     for gate in ["test-exhaustive", "test-league"] {
