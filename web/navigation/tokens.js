@@ -71,7 +71,7 @@ export function initTokens() {
       if ((kind & 255) === 23) tiles[(kind >> 8) & 1].push(x0, y0, x1, y1);
       else bridges.push([x0, y0, x1, y1]);
     }
-    roads.set(tiles); laid++;
+    roads.set(tiles, bridges); laid++;
     return true;
   }
   function button(key, className) {

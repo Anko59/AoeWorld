@@ -224,6 +224,7 @@ fn mixed(texel: vec4<f32>, material: u32, appearance: u32, tint: u32) -> vec4<f3
     return color;
 }
 
+// #endif
 fn lattice(p: vec2<i32>) -> f32 {
     var hash = (bitcast<u32>(p.x) * 2654435761u) ^ (bitcast<u32>(p.y) * 2246822519u);
     hash = (hash ^ (hash >> 15u)) * 739982445u;
@@ -245,6 +246,7 @@ fn value(tile: vec2<i32>, inside: vec2<f32>, cells: i32) -> f32 {
     return top + (bottom - top) * u.y;
 }
 
+// #if mixing
 fn edge(share: f32, noise: f32) -> f32 {
     if share <= 0.0 { return 0.0; }
     if share >= 1.0 { return 1.0; }
@@ -446,12 +448,13 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
             local = in.uv3;
             p = vec2<f32>(local.x + local.y - 1.0, local.y - local.x);
         }
-        let cover = road_cover(bits, p);
-        let material = 18u;
+        let band = road_cover(bits, p, tile);
+        let cover = band.x;
+        let material = select(select(18u, 24u, bits >> 9u == 2u), 2u, bits >> 9u == 1u);
         if cover > 0.0 {
             let layer = tiled_layer(sheet(material), tile, local, gx, gy);
             let road = terrain_sample(layer.uv, layer.page, layer.rect, layer.dx, layer.dy);
-            worn = mix(worn, road, cover);
+            worn = mix(worn, vec4<f32>(road.rgb * (1.0 - band.y), road.a), cover);
         }
     }
     let darken = vec3<f32>(0.20, 0.32, 0.38) * (f32((in.tint_kind / 32u) % 16u) / 15.0);

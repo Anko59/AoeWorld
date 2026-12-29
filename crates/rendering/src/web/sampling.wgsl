@@ -108,7 +108,7 @@ fn tiled_layer(header: vec4<f32>, tile: vec2<i32>, local: vec2<f32>, gx: vec2<f3
 
 // Distance to the nearest centre or outgoing half segment in tile units.
 // Outside the road tile a diagonal crosses the nearest corner of this tile.
-fn road_cover(bits: u32, p: vec2<f32>) -> f32 {
+fn road_cover(bits: u32, p: vec2<f32>, tile: vec2<i32>) -> vec2<f32> {
     let a = abs(p);
     let sx = select(0u, 1u, p.x < 0.0);
     let sy = select(0u, 1u, p.y < 0.0);
@@ -122,5 +122,10 @@ fn road_cover(bits: u32, p: vec2<f32>) -> f32 {
     } else if (bits & (32u << (sx + sy * 2u))) != 0u {
         d = 0.70710678 * (1.0 - a.x - a.y);
     }
-    return 1.0 - smoothstep(0.255, 0.35, d);
+    let verge = value(tile, p + vec2<f32>(0.5), 6);
+    let square = (bits & 31u) == 31u;
+    if square { d = min(d, length(p) - 0.14); }
+    let cover = 1.0 - smoothstep(0.255, 0.35, d + 0.095 * verge * verge);
+    let rut = 0.21 * (1.0 - smoothstep(0.012, 0.062, abs(d - 0.14)));
+    return vec2<f32>(cover, select(rut, 0.0, square));
 }

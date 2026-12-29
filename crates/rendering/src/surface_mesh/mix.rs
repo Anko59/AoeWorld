@@ -391,7 +391,7 @@ fn lattice(x: i32, y: i32) -> f32 {
     ((hash ^ (hash >> 12)) & 255) as f32 / 255.0
 }
 
-fn value(tile: [i32; 2], inside: [f32; 2], cells: i32) -> f32 {
+pub(crate) fn value(tile: [i32; 2], inside: [f32; 2], cells: i32) -> f32 {
     let scaled = inside.map(|v| v * cells as f32);
     let cell = scaled.map(f32::floor);
     let [x, y] = [0, 1].map(|axis| {

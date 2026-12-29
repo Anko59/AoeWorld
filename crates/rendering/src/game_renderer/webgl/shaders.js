@@ -139,7 +139,6 @@ void main() {
         vTint = 0u;
     }
 }`;
-
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
@@ -223,7 +222,6 @@ vec4 sheet(uint material) {
     vec4 a = directory(1u + 2u * material), b = directory(2u + 2u * material);
     return vec4(a.x + a.y * 256.0, a.z + a.w * 256.0, b.x + b.y * 256.0, b.z + b.w * 256.0);
 }
-
 // Euclidean remainder over the whole signed range, in defined unsigned arithmetic.
 uint wrap(int value, uint period) {
     if (value >= 0) return uint(value) % period;
@@ -348,7 +346,7 @@ vec4 sampleLayer(Layer layer, bool filtered) {
     return terrainSample(layer.uv, layer.page, layer.rect,
         filtered ? layer.dx : vec2(0), filtered ? layer.dy : vec2(0));
 }
-float roadCover(uint bits, vec2 p) {
+vec2 roadCover(uint bits, vec2 p, ivec2 tile) {
     vec2 a = abs(p);
     uint sx = p.x < 0. ? 1u : 0u, sy = p.y < 0. ? 1u : 0u;
     bool centre = (bits & 1u) != 0u;
@@ -358,7 +356,11 @@ float roadCover(uint bits, vec2 p) {
     if (centre && (bits & (p.x + p.y < 0. ? 256u : 32u)) != 0u) d = min(d, .70710678 * abs(p.x - p.y));
     if (centre && (bits & (p.x - p.y < 0. ? 64u : 128u)) != 0u) d = min(d, .70710678 * abs(p.x + p.y));
     if (!centre && (bits & (32u << (sx + sy * 2u))) != 0u) d = .70710678 * (1. - a.x - a.y);
-    return 1. - smoothstep(.255, .35, d);
+    float verge = value(tile, p + .5, 6);
+    bool square = (bits & 31u) == 31u;
+    if (square) d = min(d, length(p) - .14);
+    float cover = 1. - smoothstep(.255, .35, d + .095 * verge * verge);
+    return vec2(cover, square ? 0. : .21 * (1. - smoothstep(.012, .062, abs(d - .14))));
 }
 vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
     // vTint carries wear and slope shade above its five tint bits.
@@ -370,8 +372,12 @@ vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
         if (slope) { tile = ivec2(vRect3.xy); local = vUv3; }
         // A rounded shore can extend past its tile. Only texture coordinates wrap.
         vec2 p = slope ? vec2(local.x + local.y - 1., local.y - local.x) : vUv - .5;
-        float cover = roadCover(bits, p);
-        if (cover > 0.) worn = mix(worn, sampleLayer(tiledLayer(sheet(18u), tile, local, gx, gy), true), cover);
+        vec2 band = roadCover(bits, p, tile);
+        uint material = bits >> 9u == 1u ? 2u : bits >> 9u == 2u ? 24u : 18u;
+        if (band.x > 0.) {
+            vec4 road = sampleLayer(tiledLayer(sheet(material), tile, local, gx, gy), true);
+            worn = mix(worn, vec4(road.rgb * (1. - band.y), road.a), band.x);
+        }
     }
     float lit = 1.0 + vShade * .04;
     return vec4(worn.rgb * (vec3(1) - vec3(.20, .32, .38) * (float((vTint / 32u) % 16u) / 15.0)) * lit * vFog, worn.a);
@@ -489,7 +495,6 @@ void main() {
     }
     result = terrainColour(texel, tile, local, gx, gy);
 }`;
-
 export function terrainShaders() {
     return [VERTEX, FRAGMENT];
 }
