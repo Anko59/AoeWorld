@@ -169,12 +169,10 @@ fn pickable_ground_wins_an_exact_tie_against_an_unpickable_skirt() {
     let triangle = |skirt, pickable| ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
-        road: 0,
         mix: [0; 6],
         points,
         color: [0.2, 0.3, 0.4],
         tile: [7, 11],
-        skirt,
         material: 0,
         texture_mode: 4,
         tint: 0,
@@ -182,7 +180,7 @@ fn pickable_ground_wins_an_exact_tie_against_an_unpickable_skirt() {
         texture_blend: None,
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(skirt, pickable, 0),
         order: 0,
     };
     let triangles = [triangle(true, false), triangle(false, true)];
@@ -216,7 +214,6 @@ fn an_overlapping_cliff_is_drawn_over_a_lower_depth_selection_marker() {
     let cliff = ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
-        road: 0,
         mix: [0; 6],
         points: [
             SurfacePoint {
@@ -243,7 +240,6 @@ fn an_overlapping_cliff_is_drawn_over_a_lower_depth_selection_marker() {
         ],
         color: [0.2, 0.2, 0.2],
         tile: [0, 0],
-        skirt: true,
         material: 4,
         texture_mode: 4,
         tint: 3,
@@ -251,7 +247,7 @@ fn an_overlapping_cliff_is_drawn_over_a_lower_depth_selection_marker() {
         texture_blend: None,
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable: false,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(true, false, 0),
         order: 2,
     };
     assert!(depth < triangle_depth(&cliff));
@@ -266,7 +262,7 @@ fn an_overlapping_cliff_is_drawn_over_a_lower_depth_selection_marker() {
         .unwrap();
     let cliff_index = layers
         .iter()
-        .position(|layer| matches!(layer, WorldLayer::Surface(triangle) if triangle.skirt))
+        .position(|layer| matches!(layer, WorldLayer::Surface(triangle) if triangle.skirt()))
         .unwrap();
     assert!(cliff_index < marker_index);
 

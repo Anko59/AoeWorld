@@ -117,7 +117,7 @@ fn elevated_variable_lod_covers_view_and_uses_shared_coarse_corners() {
     let triangles = projected_surface_triangles(&terrain, camera);
     let top = triangles
         .iter()
-        .filter(|triangle| !triangle.skirt)
+        .filter(|triangle| !triangle.skirt())
         .collect::<Vec<_>>();
     let cell_count = top
         .iter()
@@ -175,7 +175,7 @@ fn authoritative_zero_corners_do_not_create_a_fake_cliff_skirt() {
     let triangles =
         projected_surface_triangles(&[cliff([0.5, 0.5], 8.0), cliff([1.5, 0.5], 0.0)], camera);
     assert_eq!(triangles.len(), 4);
-    assert!(triangles.iter().all(|triangle| !triangle.skirt));
+    assert!(triangles.iter().all(|triangle| !triangle.skirt()));
 }
 
 #[wasm_bindgen_test]
@@ -226,7 +226,7 @@ fn desktop_minimum_zoom_keeps_source_shores_and_elevations() {
             },
         );
         assert!(triangles.len() <= MAX_SURFACE_TRIANGLES);
-        for face in triangles.iter().filter(|t| !t.skirt) {
+        for face in triangles.iter().filter(|t| !t.skirt()) {
             let sample = &terrain[(face.tile[1] * 256 + face.tile[0]) as usize];
             for point in face.points {
                 assert!((point.world[0] - f64::from(face.tile[0])).abs() <= 1.0);
@@ -270,7 +270,7 @@ fn minimum_zoom_keeps_the_previous_levels_jagged_shore_and_ground_sheet() {
         assert!(!triangles.is_empty());
         assert!(triangles.len() <= MAX_SURFACE_TRIANGLES);
         let mut shore = 0;
-        for face in triangles.iter().filter(|face| !face.skirt) {
+        for face in triangles.iter().filter(|face| !face.skirt()) {
             let sample = &terrain[(face.tile[1] * 256 + face.tile[0]) as usize];
             assert_eq!(face.material, sample.material);
             for point in face.points {
@@ -355,7 +355,7 @@ fn streamed_unit_faces_keep_the_source_river_until_refinement() {
     for (size, refined) in [(2, false), (2, true), (4, false), (4, true)] {
         let faces = chunk_surface_triangles(&terrain, region, size, refined);
         let mut river_faces = 0;
-        for face in faces.iter().filter(|face| !face.skirt) {
+        for face in faces.iter().filter(|face| !face.skirt()) {
             let [x, _] = face.texture_tile;
             assert_eq!(
                 appearance::water_material(face.material),
@@ -394,7 +394,7 @@ fn narrow_roads_keep_their_tiles_through_every_chunk_group_and_offset() {
                 let faces = chunk_surface_triangles(&terrain, region, size, refined);
                 assert!(faces.len() <= MAX_SURFACE_TRIANGLES);
                 let mut coverage = [[0; 32]; 32];
-                for face in faces.iter().filter(|face| !face.skirt) {
+                for face in faces.iter().filter(|face| !face.skirt()) {
                     if face.material != 18 {
                         assert!(!face.texture_materials.is_some_and(|m| m.contains(&18)));
                         continue;
@@ -483,11 +483,11 @@ fn a_diagonal_keeps_its_shoulder_and_ground_on_every_sloped_mesh() {
     for size in [1, 2, 4, 8, 16, 32] {
         let faces = chunk_surface_triangles(&terrain, region, size, true);
         let mut found = [0; 4];
-        for face in faces.iter().filter(|f| f.road != 0 && !f.skirt) {
+        for face in faces.iter().filter(|f| f.road() != 0 && !f.skirt()) {
             let [x, y] = face.texture_tile;
             let i = (x - 15 + 2 * (y - 15)) as usize;
             assert_eq!(face.material, 13);
-            assert_eq!(face.road, links[i]);
+            assert_eq!(face.road(), links[i]);
             found[i] += 1;
         }
         assert_eq!(found, [2; 4]);

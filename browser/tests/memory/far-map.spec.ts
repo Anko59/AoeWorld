@@ -284,7 +284,7 @@ test("far roads join across blocks and a new bend removes the shortcut", async (
       context.clearRect(0, 0, 80, 80);
       roads.draw(context, matrix);
       const ink = (x: number, y: number) =>
-        context.getImageData(x, y, 1, 1).data[3] > 128;
+        (context.getImageData(x, y, 1, 1).data[3] ?? 0) > 128;
       return [ink(30, 30), ink(42, 38), ink(29, 39), ink(50, 30)];
     };
     const pair: [number, number][] = [

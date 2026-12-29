@@ -15,7 +15,6 @@ pub(crate) fn faces(interpolated: bool) -> [ProjectedSurfaceTriangle; 2] {
         points: indices.map(|i| points[i]),
         color: [0.0; 3],
         tile: [0; 2],
-        skirt: false,
         material: 2,
         appearance: landscape::pack(Some(crate::SceneTerrainAppearance {
             road: 0,
@@ -27,7 +26,6 @@ pub(crate) fn faces(interpolated: bool) -> [ProjectedSurfaceTriangle; 2] {
         })),
         floor_strengths: interpolated
             .then(|| indices.map(|i| if i == 1 || i == 2 { 255 } else { 0 })),
-        road: 0,
         mix: [0; 6],
         texture_mode: 0,
         tint: 0,
@@ -35,7 +33,7 @@ pub(crate) fn faces(interpolated: bool) -> [ProjectedSurfaceTriangle; 2] {
         texture_blend: Some([address(1), address(2)]),
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(false, true, 0),
         order: 0,
     })
 }

@@ -164,11 +164,9 @@ fn surface(address: crate::AtlasAddress) -> WorldLayer {
         }),
         color: [0.4; 3],
         tile: [0; 2],
-        skirt: false,
         material: 0,
         appearance: 0,
         floor_strengths: None,
-        road: 0,
         mix: [0; 6],
         texture_mode: 0,
         tint: 0,
@@ -176,7 +174,7 @@ fn surface(address: crate::AtlasAddress) -> WorldLayer {
         texture_blend: Some([address; 2]),
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(false, true, 0),
         order: 0,
     })
 }
@@ -193,7 +191,8 @@ fn laying_and_removing_a_road_damages_an_otherwise_identical_surface() {
     let WorldLayer::Surface(ref mut face) = paved else {
         unreachable!()
     };
-    face.road = 33;
+    face.flags =
+        crate::surface_mesh::ProjectedSurfaceTriangle::flags(face.skirt(), face.pickable(), 33);
     for (before, after) in [(bare, paved), (paved, bare)] {
         damage.remember(&[before], &[[1.0; 3]], [128.0; 2], [128; 2], false, &[]);
         assert!(

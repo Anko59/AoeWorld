@@ -134,7 +134,6 @@ fn triangle(mode: u8, tint: u8, textured: bool, blend: bool) -> ProjectedSurface
     ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
-        road: 0,
         mix: [0; 6],
         points: std::array::from_fn(|index| SurfacePoint {
             world: [
@@ -149,7 +148,6 @@ fn triangle(mode: u8, tint: u8, textured: bool, blend: bool) -> ProjectedSurface
         }),
         color: [0.31, 0.77, 0.25],
         tile: [0, 0],
-        skirt: mode % 2 == 0,
         material: 0,
         texture_mode: mode,
         tint,
@@ -169,7 +167,7 @@ fn triangle(mode: u8, tint: u8, textured: bool, blend: bool) -> ProjectedSurface
         ]),
         texture_tile: [0, 0],
         texture_materials: None,
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(mode % 2 == 0, true, 0),
         order: 0,
     }
 }

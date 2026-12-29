@@ -109,7 +109,11 @@ pub(crate) fn apply(case: &Case, triangle: &mut ProjectedSurfaceTriangle, legacy
     };
     triangle.material = case.material;
     triangle.tint = case.tint;
-    triangle.skirt = false;
+    triangle.flags = crate::surface_mesh::ProjectedSurfaceTriangle::flags(
+        false,
+        triangle.pickable(),
+        triangle.road(),
+    );
     triangle.appearance = if legacy { 0 } else { case.word };
     triangle.texture_uv = Some(address(0));
     triangle.texture_blend = case.blend.then(|| [address(1), address(2)]);

@@ -61,7 +61,12 @@ fn unique_contact_keys_preserve_reference_bucket_triangle_order() {
     };
     let scene = PreparedScene::new(camera, terrain);
     let mut expected = std::collections::BTreeMap::<_, Vec<_>>::new();
-    for (index, triangle) in scene.triangles.iter().enumerate().filter(|(_, t)| !t.skirt) {
+    for (index, triangle) in scene
+        .triangles
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| !t.skirt())
+    {
         let (min, max) = bounds(triangle);
         for y in bucket(min[1], scene.contacts.width)..=bucket(max[1], scene.contacts.width) {
             for x in bucket(min[0], scene.contacts.width)..=bucket(max[0], scene.contacts.width) {
@@ -116,7 +121,7 @@ fn contacts_in_a_fine_mesh_only_visit_nearby_faces_and_preserve_edge_ties() {
             let expected = scene
                 .triangles
                 .iter()
-                .filter(|t| !t.skirt)
+                .filter(|t| !t.skirt())
                 .find_map(|t| triangle_height(t.points.map(|p| p.world), point));
             assert!(expected.is_some());
             assert_eq!(scene.height(point), expected);
@@ -151,7 +156,7 @@ fn contacts_follow_projected_coarse_triangles_instead_of_fine_height() {
     let scene = PreparedScene::new(camera, terrain);
     let mut checked = 0;
     let mut changed = false;
-    for triangle in scene.triangles.iter().filter(|t| !t.skirt) {
+    for triangle in scene.triangles.iter().filter(|t| !t.skirt()) {
         let world =
             [0, 1].map(|axis| triangle.points.iter().map(|p| p.world[axis]).sum::<f64>() / 3.0);
         let expected = triangle.points.iter().map(|p| p.world[2]).sum::<f64>() / 3.0;

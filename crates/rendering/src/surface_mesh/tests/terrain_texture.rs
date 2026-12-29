@@ -168,7 +168,7 @@ fn missing_cliff_art_keeps_impassable_cells_visibly_rock_at_both_zooms() {
             apply_terrain_textures(&mut triangles, &art);
             apply_terrain_textures(&mut triangles, &art);
             for triangle in triangles {
-                assert!(!triangle.pickable);
+                assert!(!triangle.pickable());
                 assert_eq!(triangle.material, 4);
                 assert_eq!(triangle.tint, 12);
                 assert_eq!(triangle.texture_uv, Some(frame.atlas));
@@ -221,7 +221,7 @@ fn a_single_tile_de_road_keeps_its_full_width_at_detailed_zooms() {
         apply_terrain_textures(&mut faces, &art);
         let road_faces: Vec<_> = faces
             .iter()
-            .filter(|f| f.texture_tile[0] == 0 && !f.skirt)
+            .filter(|f| f.texture_tile[0] == 0 && !f.skirt())
             .collect();
         assert!(!road_faces.is_empty(), "zoom {zoom}");
         for face in road_faces {
@@ -276,7 +276,7 @@ fn road_packets_leave_dry_grass_canopy_and_mixed_ground_intact() {
             assert_eq!(face.mix, old.mix);
             assert_eq!(face.floor_strengths, old.floor_strengths);
             assert_eq!(face.texture_materials, old.texture_materials);
-            if face.road != 0 {
+            if face.road() != 0 {
                 count += 1;
                 let packet = crate::web::surface_instance(face, [128.0; 2], 0.0);
                 assert_eq!(packet.pages[0], 1 << 30 | 33 << 19);
@@ -309,10 +309,10 @@ fn per_tile_road_links_survive_sparse_and_fully_paved_chunks() {
             let faces = chunk_surface_triangles(&terrain, region, size, true);
             assert!(faces.len() <= MAX_SURFACE_TRIANGLES);
             let mut covered = [0; 256];
-            for face in faces.iter().filter(|f| f.road != 0 && !f.skirt) {
+            for face in faces.iter().filter(|f| f.road() != 0 && !f.skirt()) {
                 let [x, y] = face.texture_tile.map(|n| n as usize);
                 let idx = y * 16 + x;
-                assert_eq!(face.road, terrain[idx].appearance.unwrap().road);
+                assert_eq!(face.road(), terrain[idx].appearance.unwrap().road);
                 covered[idx] += 1;
             }
             for (count, tile) in covered.into_iter().zip(&terrain) {

@@ -33,7 +33,7 @@ fn ford_junction_with_mixed_land_has_no_opaque_seam_against_ordinary_ford_faces(
     let chain: Vec<([i32; 2], u8)> = (-4..4).map(|i| ([i, i], FORD)).collect();
     let faces = mesh(&chain, ground);
     let mut ford_faces = 0;
-    for face in faces.iter().filter(|f| !f.skirt) {
+    for face in faces.iter().filter(|f| !f.skirt()) {
         if let Some(packed) = support::packed(face) {
             assert!(
                 !support::palette(packed).contains(&FORD),
@@ -63,7 +63,7 @@ fn ford_interior_and_boundary_quads_share_one_substrate() {
     let layers = |at: [i32; 2]| {
         faces
             .iter()
-            .find(|f| !f.skirt && f.tile == at && f.mix != [0; 6])
+            .find(|f| !f.skirt() && f.tile == at && f.mix != [0; 6])
             .and_then(|f| f.texture_materials)
             .expect("mixed ford face")
     };
@@ -83,7 +83,7 @@ fn ford_interior_coverage_is_pinned_at_085() {
     let faces = mesh(&block, |_, _| 2);
     let face = faces
         .iter()
-        .find(|f| !f.skirt && f.tile == [0, 0])
+        .find(|f| !f.skirt() && f.tile == [0, 0])
         .expect("interior face");
     assert_eq!(face.mix[..3], [FORD_SHARE; 3]);
     let share = f32::from(FORD_SHARE) / 255.0;
@@ -98,7 +98,7 @@ fn thin_deeper_water_inside_a_ford_starts_from_the_shallow_sheet() {
     let faces = mesh(&stream, |_, _| 2);
     let deeper = faces
         .iter()
-        .filter(|f| !f.skirt && f.tile == [0, 0])
+        .filter(|f| !f.skirt() && f.tile == [0, 0])
         .collect::<Vec<_>>();
     assert_eq!(deeper.len(), 2);
     for face in deeper {

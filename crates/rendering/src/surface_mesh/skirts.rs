@@ -185,7 +185,6 @@ fn triangle(
     ProjectedSurfaceTriangle {
         appearance: landscape::pack(paint.bank.appearance),
         floor_strengths: None,
-        road: 0,
         mix: [0; 6],
         points,
         color: darken(
@@ -193,7 +192,6 @@ fn triangle(
             if paint.neutral { 1.0 } else { 0.62 },
         ),
         tile,
-        skirt: true,
         material: paint.material,
         texture_mode,
         tint: paint.tint,
@@ -201,7 +199,7 @@ fn triangle(
         texture_blend: None,
         texture_tile: tile,
         texture_materials: paint.neutral.then_some([paint.material; 3]),
-        pickable: false,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(true, false, 0),
         order,
     }
 }

@@ -45,11 +45,10 @@ fn surface(a: &ProjectedSurfaceTriangle, b: &ProjectedSurfaceTriangle) -> bool {
             && a.screen.y.to_bits() == b.screen.y.to_bits()
     }) && a.color.map(f32::to_bits) == b.color.map(f32::to_bits)
         && a.tile == b.tile
-        && a.skirt == b.skirt
         && a.material == b.material
         && a.appearance == b.appearance
         && a.floor_strengths == b.floor_strengths
-        && a.road == b.road
+        && a.flags == b.flags
         && a.mix == b.mix
         && a.texture_mode == b.texture_mode
         && a.tint == b.tint
@@ -61,6 +60,5 @@ fn surface(a: &ProjectedSurfaceTriangle, b: &ProjectedSurfaceTriangle) -> bool {
         }
         && a.texture_tile == b.texture_tile
         && a.texture_materials == b.texture_materials
-        && a.pickable == b.pickable
         && a.order == b.order
 }

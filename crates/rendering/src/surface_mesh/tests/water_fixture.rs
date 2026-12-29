@@ -110,11 +110,9 @@ pub(crate) fn faces(left: u8, right: u8) -> [ProjectedSurfaceTriangle; 2] {
         points: indices.map(|i| points[i]),
         color: [0.0; 3],
         tile: [0; 2],
-        skirt: false,
         material: left,
         appearance: 0,
         floor_strengths: None,
-        road: 0,
         mix: [0; 6],
         texture_mode: 0,
         tint: 0,
@@ -122,7 +120,7 @@ pub(crate) fn faces(left: u8, right: u8) -> [ProjectedSurfaceTriangle; 2] {
         texture_blend: None,
         texture_tile: [0; 2],
         texture_materials: Some(indices.map(|i| if i == 1 || i == 2 { right } else { left })),
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(false, true, 0),
         order: 0,
     });
     apply_terrain_textures(&mut faces, &art);

@@ -225,7 +225,7 @@ pub(super) fn paint_road(
     uv: [f64; 2],
     ground: [u8; 4],
 ) -> [u8; 4] {
-    let cover = road_cover(u32::from(face.road), uv);
+    let cover = road_cover(u32::from(face.road()), uv);
     if cover == 0.0 {
         return ground;
     }

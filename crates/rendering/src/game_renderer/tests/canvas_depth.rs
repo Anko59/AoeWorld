@@ -463,12 +463,10 @@ fn triangle(
     ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
-        road: 0,
         mix: [0; 6],
         points,
         color,
         tile: [0, 0],
-        skirt: false,
         material: 0,
         texture_mode: 4,
         tint: 0,
@@ -476,7 +474,7 @@ fn triangle(
         texture_blend: None,
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(false, true, 0),
         order: 0,
     }
 }

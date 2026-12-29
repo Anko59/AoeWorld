@@ -67,7 +67,7 @@ fn landscape_metadata_has_neutral_legacy_packets_and_bounded_order_stable_lod() 
     assert_eq!(first.len(), legacy.len());
     for (new, old) in first.iter().zip(legacy) {
         assert_eq!(new.points.map(|p| p.world), old.points.map(|p| p.world));
-        assert_eq!(new.pickable, old.pickable);
+        assert_eq!(new.pickable(), old.pickable());
         assert_eq!(old.appearance, 0);
     }
 }

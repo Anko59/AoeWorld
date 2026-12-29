@@ -65,7 +65,7 @@ pub(super) fn raster_surface_region(
     let full = mix::support::packed(triangle).map(|packed| (packed, mix::support::palette(packed)));
     let appearance = triangle.appearance;
     let landscape =
-        appearance != 0 && triangle.tint <= 3 && triangle.vegetated() && !triangle.skirt;
+        appearance != 0 && triangle.tint <= 3 && triangle.vegetated() && !triangle.skirt();
     // Canonical endpoints are already quantized; normalize once per Canvas surface.
     let floor_endpoints = triangle
         .floor_strengths
@@ -106,13 +106,13 @@ pub(super) fn raster_surface_region(
     } else {
         None
     };
-    let road = (triangle.road != 0)
+    let road = (triangle.road() != 0)
         .then(|| directory::sheet(atlas, 18))
         .flatten();
     let shade = triangle.relief();
     let mut vertex_depths = [0.0; 3];
     for index in 0..3 {
-        vertex_depths[index] = surface_render_depth(triangle.points[index].world, triangle.skirt);
+        vertex_depths[index] = surface_render_depth(triangle.points[index].world, triangle.skirt());
     }
     for y in bounds[1]..bounds[3] {
         let screen_y = f64::from(y) + 0.5;

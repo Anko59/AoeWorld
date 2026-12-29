@@ -60,14 +60,13 @@ pub struct ProjectedSurfaceTriangle {
     pub points: [SurfacePoint; 3],
     pub color: [f32; 3],
     pub tile: [i32; 2],
-    pub skirt: bool,
     pub(crate) material: u8,
     /// Packed optional metadata; zero means none, presence bit preserves Some(0).
     pub(crate) appearance: u32,
     /// Three canonical rounded u8 endpoints; Some opts into floor interpolation.
     pub(crate) floor_strengths: Option<[u8; 3]>,
-    /// Tile-space road links. Independent of ground layers, palettes and relief.
-    pub(crate) road: u16,
+    /// Pack road links with the two existing flags to keep layers at 240 bytes.
+    pub(crate) flags: u16,
     /// Overlay then middle shares per corner (`mix`); all zero means unmixed.
     pub(crate) mix: [u8; 6],
     /// Bits 0-2 pick the texture mode; bits 3-6 hold footprint wear (`wear`). Read
@@ -79,12 +78,27 @@ pub struct ProjectedSurfaceTriangle {
     pub(crate) texture_blend: Option<[AtlasAddress; 2]>,
     pub(crate) texture_tile: [i32; 2],
     pub(crate) texture_materials: Option<[u8; 3]>,
-    pub(crate) pickable: bool,
     /// Ordinary draw order, or bit seven plus source span and triangulation.
     pub(crate) order: u8,
 }
 
 impl ProjectedSurfaceTriangle {
+    pub(crate) fn flags(skirt: bool, pickable: bool, road: u16) -> u16 {
+        (road << 2) | (u16::from(pickable) << 1) | u16::from(skirt)
+    }
+
+    pub fn skirt(&self) -> bool {
+        self.flags & 1 != 0
+    }
+
+    pub(crate) fn pickable(&self) -> bool {
+        self.flags & 2 != 0
+    }
+
+    pub(crate) fn road(&self) -> u16 {
+        self.flags >> 2
+    }
+
     /// Reproject cached world-space ground using the current live camera.
     pub fn project_to(&mut self, camera: Camera) {
         for point in &mut self.points {
@@ -122,7 +136,7 @@ impl ProjectedSurfaceTriangle {
     pub(crate) fn draw_order(&self) -> u8 {
         if self.order & SCULPTED_ORDER != 0 {
             self.order & 1
-        } else if self.skirt {
+        } else if self.skirt() {
             self.order
         } else {
             self.order & 3
@@ -134,7 +148,7 @@ impl ProjectedSurfaceTriangle {
     /// textured ground), valid only while `order` carries `RELIEF_FLAG`, so the
     /// packed size stays 240 bytes. Sculpted cliff pieces and skirts have none.
     pub(crate) fn relief(&self) -> [i8; 3] {
-        if self.skirt || self.order & (SCULPTED_ORDER | RELIEF_FLAG) != RELIEF_FLAG {
+        if self.skirt() || self.order & (SCULPTED_ORDER | RELIEF_FLAG) != RELIEF_FLAG {
             return [0; 3];
         }
         self.color.map(|c| (((c.to_bits() as u8) << 4) as i8) >> 4)
@@ -147,13 +161,13 @@ impl ProjectedSurfaceTriangle {
         for (channel, factor) in self.color.iter_mut().zip(factors) {
             *channel *= factor;
         }
-        if shaded && !self.skirt {
+        if shaded && !self.skirt() {
             self.set_relief(relief);
         }
     }
 
     pub(crate) fn set_relief(&mut self, codes: [i8; 3]) {
-        if self.skirt || self.order & SCULPTED_ORDER != 0 {
+        if self.skirt() || self.order & SCULPTED_ORDER != 0 {
             return;
         }
         for (channel, code) in self.color.iter_mut().zip(codes) {
@@ -253,9 +267,9 @@ fn frontmost_surface(
                     + triangle.points[2].world[2] * weights[2],
             ];
             Some((
-                surface_render_depth(world, triangle.skirt),
-                triangle.skirt,
-                triangle.pickable,
+                surface_render_depth(world, triangle.skirt()),
+                triangle.skirt(),
+                triangle.pickable(),
             ))
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))

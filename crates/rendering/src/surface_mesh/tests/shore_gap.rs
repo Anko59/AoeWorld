@@ -81,7 +81,7 @@ fn one_level_sand_water_bank_covers_the_review_probe_on_the_shared_mesh() {
             .any(|face| crate::surface_mesh::barycentric(face.points, probe).is_some()),
         "sand [3;4] and water [2;4] leave the review probe uncovered"
     );
-    for face in faces.iter().filter(|face| face.skirt) {
+    for face in faces.iter().filter(|face| face.skirt()) {
         assert_eq!(face.material, 3);
         assert_eq!(face.tint, 0, "one-level sand banks have no dark wall shade");
     }
@@ -89,7 +89,7 @@ fn one_level_sand_water_bank_covers_the_review_probe_on_the_shared_mesh() {
     assert!(
         blended
             .iter()
-            .filter(|face| face.skirt
+            .filter(|face| face.skirt()
                 && face.tile == [0, 0]
                 && face.points.iter().all(|point| point.world[0] == 1.0))
             .all(|face| face.texture_blend.is_some() && face.floor_strengths.is_some()),

@@ -171,7 +171,7 @@ fn farm_crop_uvs_keep_both_triangle_halves_when_the_apron_blends() {
     for (face, mode) in faces.iter_mut().zip(modes) {
         let center =
             [0, 1].map(|axis| face.points.iter().map(|p| p.world[axis]).sum::<f64>() / 3.0);
-        if !face.skirt && center.iter().all(|v| (*v - 0.5).abs() < 1.5) {
+        if !face.skirt() && center.iter().all(|v| (*v - 0.5).abs() < 1.5) {
             ground.farm(face, &art);
             assert_eq!(face.mode(), mode, "crop UV orientation at {:?}", face.tile);
             checked += 1;
@@ -441,7 +441,7 @@ fn an_isolated_farm_keeps_its_crops_to_the_far_corner() {
     apply_building_foundations(&mut tiles, &art, &[test_unit(SceneUnitKind::Farm)]);
     let faces = projected_surface_triangles(&tiles, camera);
     let mut checked = 0;
-    for face in faces.iter().filter(|face| !face.skirt) {
+    for face in faces.iter().filter(|face| !face.skirt()) {
         let center =
             [0, 1].map(|axis| face.points.iter().map(|p| p.world[axis]).sum::<f64>() / 3.0);
         if center.iter().all(|v| (*v - 0.5).abs() < 1.5) {

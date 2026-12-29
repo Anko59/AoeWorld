@@ -47,7 +47,7 @@ fn assert_water_side_layers_unchanged(material: u8, kind: u8) {
     let mut reference = mesh(&terrain, 1.0);
     apply_terrain_textures(&mut faces, &art);
     apply_terrain_textures(&mut reference, &art);
-    let wet = |face: &&ProjectedSurfaceTriangle| !face.skirt && face.tile == [0, 0];
+    let wet = |face: &&ProjectedSurfaceTriangle| !face.skirt() && face.tile == [0, 0];
     let water_faces = faces.iter().filter(wet).collect::<Vec<_>>();
     let reference_faces = reference.iter().filter(wet).collect::<Vec<_>>();
     assert_eq!(water_faces.len(), 2);
@@ -63,7 +63,7 @@ fn assert_water_side_layers_unchanged(material: u8, kind: u8) {
     }
     let land = faces
         .iter()
-        .filter(|face| !face.skirt && face.tile != [0, 0]);
+        .filter(|face| !face.skirt() && face.tile != [0, 0]);
     let mut land_count = 0;
     for face in land {
         land_count += 1;
@@ -111,7 +111,7 @@ fn a_displayed_triangle_keeps_its_quad_when_its_sibling_is_ineligible() {
     // corner of the displayed triangle has no other source.
     let terrain = vec![sample(0, 0, 0)];
     let mut faces = mesh(&terrain, 1.0);
-    faces.retain(|face| !face.skirt);
+    faces.retain(|face| !face.skirt());
     assert_eq!(faces.len(), 2);
     faces[1].appearance &= !1;
     mix::assign(&mut faces, &terrain);
@@ -249,7 +249,7 @@ fn forest_bed_and_a_third_material_share_three_layers() {
         apply_terrain_textures(&mut faces, &art);
         let middle = faces
             .iter()
-            .filter(|face| !face.skirt && face.tile == [0, 0])
+            .filter(|face| !face.skirt() && face.tile == [0, 0])
             .collect::<Vec<_>>();
         assert_eq!(middle.len(), 2);
         for face in middle {
