@@ -188,29 +188,43 @@ impl GameWorld {
         })
     }
 
-    /// Puts a man who leaves his battle where he has walked to in it. One
-    /// with a move order keeps the place his route was measured from.
+    /// Puts a man who leaves his battle where he has walked to in it, or as
+    /// far along as there is room for him. One with a move order keeps the
+    /// place his route was measured from, and one who never attacked has not
+    /// walked: he may since have stepped aside.
     pub(super) fn stand_where_come(&mut self, index: usize, way: Way, left: u64) {
         let stored = &self.units[index];
         let unit = stored.state;
-        if stored.order.is_some() || unit.moving || unit.planning || self.embarked(unit.id) {
-            return;
-        }
-        let at = self.come_to(&unit, way, left);
-        if at == unit.position
-            || !self.open_approach(unit.kind, unit.position, Goal::Unit(at, 0), 0)
+        if !self.combat.attackers.contains_key(&unit.id)
+            || stored.order.is_some()
+            || unit.moving
+            || unit.planning
+            || self.embarked(unit.id)
         {
             return;
         }
+        let come = self.come_to(&unit, way, left);
+        if come == unit.position
+            || !self.open_approach(unit.kind, unit.position, Goal::Unit(come, 0), 0)
+        {
+            return;
+        }
+        let whole = Goal::Unit(come, 0).distance_squared(unit.position).isqrt();
+        let pitch = i64::from(2 * unit.kind.collision_radius() + 8);
+        let free = (0..)
+            .map(|back| whole - back * pitch)
+            .take_while(|&far| far > 0)
+            .map(|far| towards(unit.position, come, far))
+            .find(|&at| {
+                !self.local_position_occupied(index, at)
+                    && self.interaction_static_clear(unit.kind, at)
+            });
+        let Some(at) = free else { return };
         let state = &mut self.units[index].state;
         state.position = at;
         state.previous_position = at;
         let after = *state;
         self.track_unit_step(unit.id, unit.position.tile_floor(), &after);
-        let bucket = aoe_core::ChunkCoord::from_position(at);
-        if self.units[index].bucket != bucket {
-            self.move_bucket(index, bucket);
-        }
         if unit.position.tile_floor() != at.tile_floor() {
             self.update_unit_vision(unit.id);
         }

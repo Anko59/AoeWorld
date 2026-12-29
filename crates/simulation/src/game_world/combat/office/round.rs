@@ -37,7 +37,7 @@ impl GameWorld {
         let mut kept = Vec::with_capacity(members.len());
         for (id, member) in members {
             match self.stays_held(id, battle) {
-                Some(true) => kept.push((id, member)),
+                Some(true) => kept.push((id, self.start_clock(id, member))),
                 Some(false) => {
                     self.forget_member(battle, id);
                     self.release_member(id, member, now, changed);
@@ -117,12 +117,11 @@ impl GameWorld {
         let striking = self.stand_beside(&field, &mut places, &kept, &mut picks);
         for (((id, mut member), pick), strength) in kept.into_iter().zip(picks).zip(striking) {
             let Some((target, goal)) = pick else {
-                // He has nobody to strike, so he saves up no blows.
-                if member.from < now
-                    && let Some(entry) = self.combat.held.battles.get_mut(&battle)
+                // He has nobody to strike: his clock stands.
+                if let Some(entry) = self.combat.held.battles.get_mut(&battle)
                     && let Some(kept) = entry.members.get_mut(&id)
                 {
-                    kept.from = now;
+                    kept.from = u64::MAX;
                 }
                 continue;
             };
@@ -211,6 +210,22 @@ impl GameWorld {
                 blows -= dealt;
             }
         }
+    }
+
+    /// A man who had nobody to strike starts his clock when he has, with his
+    /// weapon as ready as it is: nothing from the time he stood idle.
+    fn start_clock(&self, id: EntityId, mut member: Member) -> Member {
+        if member.from == u64::MAX
+            && self.combat.attackers.contains_key(&id)
+            && let Some(&index) = self.lookup.get(&id)
+        {
+            let now = self.tick.0;
+            let ready = self.weapon_ready_tick(index).saturating_sub(now);
+            let period = self.strike_period(&self.units[index].state);
+            member.from = now;
+            member.charge = period.saturating_sub(ready);
+        }
+        member
     }
 
     /// Who is struck by hand on his way to another enemy turns on the one who

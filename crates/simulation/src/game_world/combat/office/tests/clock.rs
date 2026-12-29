@@ -162,3 +162,46 @@ fn a_column_comes_through_a_guard_as_far_as_a_watched_one() {
         "arrived after {held}s held, {watched}s watched"
     );
 }
+
+/// A file of Champions walks up to a House in a held battle and a person then
+/// looks. Each needs ground of his own.
+#[test]
+fn men_let_go_do_not_stand_in_each_other() {
+    let mut world = field(false);
+    let file: Vec<_> = (0..8)
+        .map(|n| {
+            world
+                .spawn_kind(US, UnitKind::Champion, at(95 + n, 100))
+                .unwrap()
+        })
+        .collect();
+    let rect = TileRect::from_xywh(106, 99, 3, 3);
+    let house = world
+        .insert_building(THEM, BuildingKind::House, rect, true)
+        .unwrap();
+    for &id in &file {
+        world.issue_attack(US, id, house).unwrap();
+    }
+    assert!(world.hold_clash(&file, &[house]));
+    for _ in 0..200 {
+        world.advance();
+    }
+    let before: Vec<_> = file
+        .iter()
+        .map(|&id| world.unit(id).unwrap().position)
+        .collect();
+    look(&mut world, true);
+    world.advance();
+    let after: Vec<_> = file
+        .iter()
+        .map(|&id| world.unit(id).unwrap().position)
+        .collect();
+    assert_ne!(before, after, "nobody had walked");
+    let body = i64::from(2 * UnitKind::Champion.collision_radius());
+    for (n, a) in after.iter().enumerate() {
+        for b in &after[..n] {
+            let (x, y) = (i64::from(a.x - b.x), i64::from(a.y - b.y));
+            assert!(x * x + y * y >= body * body / 2, "{a:?} stands in {b:?}");
+        }
+    }
+}

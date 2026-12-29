@@ -106,8 +106,8 @@ struct Battle {
 
 #[derive(Clone, Copy, Debug)]
 struct Member {
-    /// The tick from which its weapon time banks: when it was held, or when
-    /// it would have walked into reach of its target.
+    /// The tick from which its weapon time banks: when it would have walked
+    /// into reach of its target. `u64::MAX` while it has none: no clock.
     from: u64,
     /// Ticks of weapon time banked toward its next blow.
     charge: u64,
@@ -372,7 +372,7 @@ impl GameWorld {
         };
         let unit = self.units[index].state;
         let mut member = Member {
-            from: self.tick.0,
+            from: u64::MAX,
             charge: 0,
             way: Way::none(unit.position),
         };
