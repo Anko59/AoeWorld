@@ -47,7 +47,7 @@ impl GameWorld {
         Ok(())
     }
 
-    fn start_owner_general_move(
+    pub(super) fn start_owner_general_move(
         &mut self,
         id: EntityId,
         destination: WorldPosition,
@@ -78,8 +78,21 @@ impl GameWorld {
                 }
                 issued?;
                 self.cancel_transport_journey(id);
-            } else {
-                self.issue_move(id, destination)?;
+            } else if let Err(error) = self.issue_move(id, destination) {
+                let commander = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
+                if error != GameWorldError::Unreachable {
+                    return Err(error.into());
+                }
+                // No way over land: he leads the army to the bank, where it
+                // has a bridge laid or his card says why not.
+                self.issue_formation_move(
+                    commander.player,
+                    &[id],
+                    aoe_core::Formation::Line,
+                    destination,
+                    false,
+                    false,
+                )?;
             }
             self.move_queues.remove(&id);
             self.restore_general_stances(id);
@@ -106,6 +119,10 @@ impl GameWorld {
             .get_mut(&id)
             .ok_or(GameWorldError::UnknownEntity)?;
         army.owner_march = Some(attack_move);
+        if changed {
+            army.crossing = None;
+            army.crossing_after = 0;
+        }
         army.solo = false;
         army.state = GeneralState::Marching;
         army.retreat_until = 0;
@@ -141,25 +158,36 @@ impl GameWorld {
         let id = general.id;
         let army = &self.economy.generals.armies[&id];
         let Some(goal) = army.destination else { return };
+        // Survey before asking the formation planner for a frontier. On a
+        // winding river that frontier can be a long march along the shore,
+        // beyond the bridge the Engineers could have laid directly ahead.
+        let leg = army
+            .routed
+            .unwrap_or_else(|| self.march_bank(general, goal).unwrap_or(goal));
+        let army = &self.economy.generals.armies[&id];
         let mut available: Vec<_> = army
             .members
             .iter()
             .filter_map(|&id| self.unit(id))
             .filter(|u| u.hp > 0 && !self.embarked(u.id))
+            .filter(|u| !self.economy.builders.contains_key(&u.id))
             .collect();
         available.push(general);
         let reached_or_failed = |id| {
             self.unit(id).is_none_or(|u| u.hp == 0 || self.embarked(id))
                 || self.movement_failure(id).is_some()
         };
-        let finished = (army.routed == Some(goal) || reached_or_failed(id))
+        let finished = (army.routed == Some(leg) || reached_or_failed(id))
             && army.squads.iter().all(|s| {
-                (s.final_leg && s.march.is_some_and(|(objective, _)| objective == goal))
+                (s.final_leg && s.march.is_some_and(|(objective, _)| objective == leg))
                     || s.members.iter().copied().all(reached_or_failed)
             })
             && available.iter().all(|u| !self.general_unit_busy(u));
         if !finished {
-            self.march_squads(id, &available, goal, false, changed, work);
+            self.march_squads(id, &available, leg, false, changed, work);
+            return;
+        }
+        if self.bridge_the_way(general, goal, changed, work) {
             return;
         }
         let Some(army) = self.economy.generals.armies.get_mut(&id) else {

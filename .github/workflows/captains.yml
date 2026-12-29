@@ -1,0 +1,47 @@
+name: Captains trial
+on:
+  workflow_dispatch:
+    inputs:
+      starts:
+        description: Distinct cuts per kind (2 to 64)
+        type: number
+        default: 6
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: captains-trial
+  cancel-in-progress: false
+
+jobs:
+  contest:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - name: Reserve room for ordinary jobs using the league allowance
+        working-directory: ai
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: python3 -c 'from league.guest.lending.capacity import allowance; raise SystemExit(0 if allowance() else "No spare runner capacity")'
+      - uses: ./.github/actions/docker-setup
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-
+          restore-keys: benchmark-stages-
+          fail-on-cache-miss: true
+      - name: Play and count
+        run: make captains-bench CAPTAINS_ARGS="--starts ${{ inputs.starts }}"
+      - if: always() && hashFiles('.cache/captains/results.md') != ''
+        run: cat .cache/captains/results.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: captains
+          path: .cache/captains
+          include-hidden-files: true
+          retention-days: 14

@@ -1,5 +1,4 @@
-//! One comment per merged pull request from the trusted dev push.
-//! The trusted bumps job already has permission to write on pull requests.
+//! The full game and client report of a dev run, written to its step summary.
 pub(crate) mod browser;
 mod collect;
 mod render;
@@ -14,13 +13,10 @@ use crate::{
     },
     ship::{gh, git::git},
 };
-use serde::Deserialize;
 use std::{fs, path::Path};
 
-use render::MARKER;
 pub(crate) const GAME_BEGIN: &str = "<!-- aoe-game-score -->";
 pub(crate) const GAME_END: &str = "<!-- /aoe-game-score -->";
-pub(crate) use collect::prepare;
 use collect::{Job, format_duration};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -46,62 +42,6 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
-}
-
-/// The comment to rewrite: one of the workflow's own comments that starts
-/// with the hidden marker. Anyone can quote the marker in a comment; only the
-/// bot's own comment is ever edited. `pages` is `gh api --paginate` output: one
-/// JSON array per page, concatenated (the image's gh 2.23 has no `--slurp`).
-fn existing(pages: &str) -> Result<Option<u64>> {
-    #[derive(Deserialize)]
-    struct User {
-        login: String,
-    }
-    #[derive(Deserialize)]
-    struct Comment {
-        id: u64,
-        #[serde(default)]
-        body: String,
-        user: Option<User>,
-    }
-    for page in serde_json::Deserializer::from_str(pages).into_iter::<Vec<Comment>>() {
-        if let Some(comment) = page?.into_iter().find(|c| {
-            c.user
-                .as_ref()
-                .is_some_and(|user| user.login == "github-actions[bot]")
-                && c.body.starts_with(MARKER)
-        }) {
-            return Ok(Some(comment.id));
-        }
-    }
-    Ok(None)
-}
-
-fn upsert(root: &Path, repo: &str, pr: u64, body: &str) -> Result<()> {
-    let path = format!("repos/{repo}/issues/{pr}/comments");
-    let pages = gh(
-        root,
-        &["api", "--paginate", &format!("{path}?per_page=100")],
-    )?;
-    let (method, endpoint) = match existing(&pages)? {
-        Some(id) => ("PATCH", format!("repos/{repo}/issues/comments/{id}")),
-        None => ("POST", path),
-    };
-    // Keep the full tables out of argv even when most of the rows changed.
-    let file = tempfile::NamedTempFile::new()?;
-    fs::write(file.path(), body)?;
-    gh(
-        root,
-        &[
-            "api",
-            "--method",
-            method,
-            &endpoint,
-            "-F",
-            &format!("body=@{}", file.path().display()),
-        ],
-    )?;
-    Ok(())
 }
 
 /// GitHub appends the PR number to the squash subject. Ignore references
@@ -208,73 +148,71 @@ fn body(batch: Batch<'_>, parts: &[(&str, &str)], range: &str, client: &str) -> 
     text
 }
 
-pub(crate) fn publish(root: &Path, options: join::Options) -> Result<()> {
-    let client = fs::read_to_string(options.directory.join("client.md")).unwrap_or_else(|_| {
+pub(crate) fn summary(root: &Path, options: join::Options) -> Result<()> {
+    if std::env::var("GITHUB_REF")? != "refs/heads/dev" {
+        return Err("performance summaries only run on dev".into());
+    }
+    let repo = std::env::var("GITHUB_REPOSITORY")?;
+    let head = std::env::var("GITHUB_SHA")?;
+    let id = std::env::var("GITHUB_RUN_ID")?.parse()?;
+    let client = collect::client().unwrap_or_else(|error| {
+        eprintln!("Client measurements unavailable: {error}");
         "Client measurements and job durations unavailable. See the run.".to_owned()
     });
     let stages = join::read(options)?;
-    let outcomes = || stages.iter().filter_map(|(_, o)| o.as_ref());
-    let base = outcomes()
+    let base = stages
+        .iter()
+        .filter_map(|(_, o)| o.as_ref())
         .find_map(|o| o.base.as_deref())
-        .ok_or("no dev comparison base in stage reports")?;
-    let event: serde_json::Value =
-        serde_json::from_slice(&fs::read(std::env::var("GITHUB_EVENT_PATH")?)?)?;
-    let run = &event["workflow_run"];
-    let repo = std::env::var("GITHUB_REPOSITORY")?;
-    let head = run["head_sha"].as_str().ok_or("missing dev revision")?;
-    let id = run["id"].as_u64().ok_or("missing dev run")?;
-    if run["event"] != "push"
-        || run["head_branch"] != "dev"
-        || run["head_repository"]["full_name"] != repo
-        || ![base, head]
-            .iter()
-            .all(|sha| sha.len() == 40 && sha.bytes().all(|c| c.is_ascii_hexdigit()))
-        || outcomes().any(|o| o.ran && (o.head != head || o.base.as_deref() != Some(base)))
-    {
-        return Err("unrelated stage reports".into());
-    }
-    git(root, &["merge-base", "--is-ancestor", base, head])?;
-    let subjects = git(
-        root,
-        &[
-            "log",
-            "--first-parent",
-            "--format=%s",
-            &format!("{base}..{head}"),
-        ],
-    )?;
-    let prs: Vec<_> = subjects.lines().filter_map(merged).collect();
-    if prs.is_empty() {
-        return Ok(());
-    }
+        .unwrap_or(&head);
+    let prs = if base != head && base.len() == 40 && base.bytes().all(|c| c.is_ascii_hexdigit()) {
+        git(
+            root,
+            &[
+                "log",
+                "--first-parent",
+                "--format=%s",
+                &format!("{base}..{head}"),
+            ],
+        )
+        .unwrap_or_default()
+        .lines()
+        .filter_map(merged)
+        .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     let sections = parts(&Stages::read(root)?, &stages);
     let views: Vec<_> = sections
         .iter()
         .map(|(name, section)| (name.as_str(), section.as_str()))
         .collect();
-    let range = cost_range::of_batch(root, &repo, &prs, &views);
+    let file = root.join("reports/dev-range.json");
+    let mut history = cost_range::history(&file, &head);
+    let range = cost_range::head(&views, &history);
     let mut text = body(
         Batch {
             repo: &repo,
             id,
             base,
-            head,
+            head: &head,
             prs: &prs,
         },
         &views,
         &range,
         &client,
     );
+    if std::env::var("GITHUB_EVENT_NAME")? == "push" {
+        history.insert(0, text.clone());
+        history.truncate(36);
+        fs::write(file, serde_json::to_vec(&history)?)?;
+    }
     text.push_str(&annotations(root, &repo, &prs));
-    let mut failed = Vec::new();
-    for pr in prs {
-        if let Err(error) = upsert(root, &repo, pr, &text) {
-            failed.push(format!("performance comment on #{pr}: {error}"));
-        }
-    }
-    if failed.is_empty() {
-        Ok(())
-    } else {
-        Err(failed.join("\n").into())
-    }
+    use std::io::Write;
+    fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(std::env::var("GITHUB_STEP_SUMMARY")?)?
+        .write_all(text.as_bytes())?;
+    Ok(())
 }

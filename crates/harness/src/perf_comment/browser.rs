@@ -1,4 +1,4 @@
-//! The browser rows of the performance comment (#1109, step 7): the work Chromium is asked for per
+//! The browser rows of the dev run summary (#1109, step 7): the work Chromium is asked for per
 //! frame while a fixed camera script moves over the map of the nightly benchmark game
 //! (`make client-frame-bench`, `browser/bench/frame.mjs`). The counters count calls and bytes,
 //! never time, so one run is the number and no band is needed. `gates/benchmark/browser-rows.json`

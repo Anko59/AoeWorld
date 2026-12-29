@@ -92,3 +92,7 @@ test-assets-ui-local-steps:
 .PHONY: assets-de-civilisations-art
 assets-de-civilisations-art:
 	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(DE_DIR),/de-install,1) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --release --locked -p aoe-harness -- assets de-civilisations-art /de-install $(call MOUNT_QUOTE,$(AOE_ASSET_PACK))
+
+.PHONY: assets-import-sounds
+assets-import-sounds:
+	@$(DOCKER_RUN) cargo run --locked -p aoe-assets --bin sounds -- $(call MOUNT_QUOTE,$(AOE_ASSET_PACK))

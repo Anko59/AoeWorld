@@ -35,7 +35,7 @@ when the move is beyond the row's usual spread
      `higher` or `lower` also requires a declaration name and a measured
      spread across eight seeds (`make game-score-spread`).
    - `declare`: give it when `better` is not `neither`, except for `cost.*`. It names
-     the effect in the regression list, the PR comment and the tracking issue.
+     the effect in the regression list, the dev run summary and the tracking issue.
    - `headline`: optional. When `true`, the row is shown even when nothing
      is there to compare with.
    - `key`: optional. When `true`, the row is a key row (#1370 rule 6.2):
@@ -55,7 +55,7 @@ when the move is beyond the row's usual spread
      fighting raises it; a mean is not exposed yet. The night's stage spread
      measures key rows too.
 
-   Or, to keep a number out of the comment, add it under `hidden` with a
+   Or, to keep a number out of the summary, add it under `hidden` with a
    `why`. `*` stands for any run of characters.
 
 `make architecture-check` and the commit hook check literal counter inserts,

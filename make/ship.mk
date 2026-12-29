@@ -177,6 +177,6 @@ site-pictures: browser-deps
 bump-sweep: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' bump-sweep
 
-.PHONY: perf-comment perf-comment-data
-perf-comment perf-comment-data: job-bootstrap
+.PHONY: perf-summary
+perf-summary: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' $@

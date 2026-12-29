@@ -1,3 +1,4 @@
+import { orderSound } from './sound/events.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { COMMANDS, GATHER_KINDS, UNLOAD_KINDS } from '/interface/controls/cursors.js';
 import { transportHint } from '/interface/navy/indicators.js';
@@ -136,6 +137,7 @@ window.aoeWaypoints = values => {
 // A brief ring where an attack-move was ordered; it removes itself.
 window.aoeOrderPing = (x, y) => {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  orderSound();
   const ring = document.createElement('div');
   ring.className = 'order-ping';
   ring.dataset.orderPing = 'attack-move';

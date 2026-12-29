@@ -3,6 +3,12 @@ use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 use std::collections::VecDeque;
 
 impl GameWorld {
+    /// In control trials the same officer fights as an ordinary unit without directing the army.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_without_command(&mut self, officer: EntityId) {
+        self.forget_general(officer);
+    }
+
     /// Nightly fixture: fill missing seats at an AI frontier. Stage lists omit
     /// officials sheltered inside buildings. Use the same arrival as a restore.
     #[cfg(feature = "bench-fixtures")]

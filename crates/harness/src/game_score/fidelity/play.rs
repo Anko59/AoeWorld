@@ -86,13 +86,13 @@ pub(super) fn lay(
 }
 
 /// Processor time of this thread.
-fn cpu() -> Result<u64, BoxError> {
+pub(super) fn cpu() -> Result<u64, BoxError> {
     let time = nix::time::clock_gettime(nix::time::ClockId::CLOCK_THREAD_CPUTIME_ID)?;
     Ok(time.tv_sec() as u64 * 1_000_000_000 + time.tv_nsec() as u64)
 }
 
 /// What the person looks at: the whole map, single units drawn, or nothing.
-fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
+pub(super) fn views(world: &GameWorld, looks: bool) -> Vec<HumanView> {
     let config = world.config();
     let everything = TileRect::new(
         TileCoord::new(0, 0),

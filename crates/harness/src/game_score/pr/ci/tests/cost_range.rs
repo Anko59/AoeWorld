@@ -1,4 +1,4 @@
-use super::{costs, head, mark, of_others};
+use super::{costs, head, history, mark};
 use crate::perf_comment::{GAME_BEGIN, GAME_END};
 
 /// The map and the saved position most parts of these tests start from.
@@ -171,24 +171,22 @@ fn a_stage_without_a_merge_base_has_no_base_and_one_not_played_is_not_counted() 
 }
 
 #[test]
-fn only_the_workflows_comments_of_other_pull_requests_count() {
-    let entry = |login: &str, number: u64, body: &str| {
-        serde_json::json!({
-            "user": { "login": login },
-            "issue_url": format!("https://api.github.com/repos/a/b/issues/{number}"),
-            "body": body,
-        })
-    };
-    let game = format!("{GAME_BEGIN} other");
-    let page = serde_json::json!([
-        entry("github-actions[bot]", 21, &game),
-        entry("github-actions[bot]", 921, &game),
-        entry("someone", 922, &game),
-        entry("github-actions[bot]", 923, "a review"),
-    ]);
-    let read = of_others(&page.to_string(), &[21]).expect("page");
-    assert_eq!(read, [game]);
-    assert!(of_others("not json", &[21]).is_err());
+fn only_other_dev_batches_with_game_reports_enter_the_range() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("history.json");
+    assert!(history(&file, "now").is_empty());
+    let other = format!("<!-- aoe-dev-batch earlier -->\n{GAME_BEGIN} other");
+    let current = format!("<!-- aoe-dev-batch now -->\n{GAME_BEGIN} current");
+    let entries = [
+        current,
+        other.clone(),
+        other.clone(),
+        "unrelated".to_owned(),
+    ];
+    std::fs::write(&file, serde_json::to_vec(&entries).unwrap()).unwrap();
+    assert_eq!(history(&file, "now"), [other]);
+    std::fs::write(&file, "not json").unwrap();
+    assert!(history(&file, "now").is_empty());
 }
 
 #[test]

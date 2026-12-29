@@ -95,6 +95,22 @@ pub fn raster_bridge_line(from: TileCoord, to: TileCoord) -> Option<Vec<TileCoor
     )
 }
 
+/// What a General does about the water between his army and its goal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Crossing {
+    /// His Engineers are laying a bridge; the army waits for it.
+    Laying,
+    /// A bridge would do it, but no Engineer marches with him.
+    NoEngineer,
+    /// No explored place near the army takes a bridge toward the goal.
+    NoPlace,
+    /// The place is known; the wood or stone is short, so the army waits.
+    NoMaterials,
+    /// Enemies stand at the bank, so the Engineers wait.
+    Enemies,
+}
+
 #[cfg(test)]
 mod tests;
 

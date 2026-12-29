@@ -2,7 +2,6 @@ use super::{SaveCard, check_archive, is_source};
 use aoe_core::{EntityId, PlayerId, Seed, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, TradeRecord, UnitKind, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
-use serde::de::{self, Visitor};
 use std::fs;
 
 fn encode(world: &WorldSnapshot) -> Vec<u8> {
@@ -54,7 +53,9 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     let resources = place(&empty, |w| {
         w.resources = Some(aoe_map::ResourceOverlay::default().snapshot([0; 32]));
     });
-    later.push(resources - 3);
+    if empty.version < 99 {
+        later.push(resources - 3);
+    }
     if !empty.units.is_empty() && empty.version < 89 {
         if empty.version < 88 {
             let move_to = |w: &mut WorldSnapshot| {
@@ -103,7 +104,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
     let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [86, 87, 88, 89, 90, 91, 97, 98] {
+    for version in [86, 87, 88, 89, 90, 91, 92, 97, 98, 99] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;
@@ -257,68 +258,7 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
     super::upgrade(&source, &dir.path().join("out")).unwrap();
 }
 
-/// Answers a struct with its name and fields, as an error.
-struct Shape;
-impl<'de> serde::Deserializer<'de> for Shape {
-    type Error = serde::de::value::Error;
-
-    fn deserialize_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
-        Err(de::Error::custom("not a struct"))
-    }
-
-    fn deserialize_struct<V: Visitor<'de>>(
-        self,
-        name: &'static str,
-        fields: &'static [&'static str],
-        _: V,
-    ) -> Result<V::Value, Self::Error> {
-        Err(de::Error::custom(format!("{name} {fields:?}")))
-    }
-
-    serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
-        option unit unit_struct newtype_struct seq tuple tuple_struct map enum identifier
-        ignored_any
-    }
-}
-
-fn shape<T: de::DeserializeOwned>() -> String {
-    <T as serde::Deserialize>::deserialize(Shape)
-        .err()
-        .unwrap()
-        .to_string()
-}
-
-/// The shape of the records in a list of the world.
-fn record<T: de::DeserializeOwned>(_: fn(&WorldSnapshot) -> &Vec<T>) -> String {
-    shape::<T>()
-}
-
-#[test]
-fn every_listed_field_exists_in_the_saved_types() {
-    let saved = [
-        shape::<WorldSnapshot>(),
-        record(|world| &world.players),
-        record(|world| &world.buildings),
-        record(|world| &world.units),
-    ];
-    for (_, owner, field, _) in super::older::NEW_FIELDS {
-        if owner == "SavedLabour" {
-            // The labour type is private, but the named export includes it.
-            let mut world = Value::serialized(&small_world(5)).unwrap();
-            let labour = super::field(&mut world, "labour").unwrap();
-            super::field(labour, field).unwrap();
-            continue;
-        }
-        let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
-        assert!(
-            saved
-                .iter()
-                .any(|shape| shape.starts_with(&owner) && shape.contains(&field)),
-            "{owner}{field}] is not saved"
-        );
-    }
-}
+mod fields;
 
 /// The shapes that changed since snapshot 82, before and after.
 mod shapes {
@@ -331,6 +271,7 @@ mod shapes {
         pub rules: (u8, Vec<Option<u8>>),
         pub economy: (u64, u32),
         pub building: (u8, Option<u8>),
+        pub general: (u32, bool, Option<u8>),
         pub conquests: u8,
         pub offers: u16,
     }
@@ -341,6 +282,7 @@ mod shapes {
         pub rules: CivilisationRules,
         pub economy: PlayerEconomy,
         pub building: BuildingRecord,
+        pub general: Management,
         pub conquests: u8,
         pub camps: BTreeMap<u8, u8>,
         pub army_orders: (u32, BTreeMap<u32, u8>),
@@ -364,6 +306,15 @@ mod shapes {
         pub rally: Option<u8>,
         pub upkeep_from: Option<u64>,
     }
+    #[derive(Debug, Deserialize, PartialEq, Serialize)]
+    pub enum Management {
+        Steward,
+        General {
+            training: bool,
+            crossing: Option<u8>,
+            goal: Option<u8>,
+        },
+    }
 }
 
 #[test]
@@ -377,6 +328,7 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
         rules: (9, vec![Some(4); 73]),
         economy: (3, 200),
         building: (5, Some(7)),
+        general: (1, true, Some(7)),
         conquests: 6,
         offers: 300,
     })
@@ -407,6 +359,11 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
             rally: Some(7),
             upkeep_from: None,
         },
+        general: shapes::Management::General {
+            training: true,
+            crossing: None,
+            goal: Some(7),
+        },
         conquests: 6,
         camps: Default::default(),
         army_orders: Default::default(),
@@ -414,8 +371,8 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
     };
     assert_eq!(new, expected);
     // One byte for each new row, one more to encode the unit at 127,
-    // one for camps, two for orders, and three for the two wood bills.
-    let growth = UnitKind::ALL.len() - 73 + 7;
+    // one for camps, two for orders, three for the wood bills and one for the crossing.
+    let growth = UnitKind::ALL.len() - 73 + 8;
     let current = postcard::to_allocvec(&new).unwrap();
     assert_eq!(changes.added(), growth);
     assert_eq!(current.len(), old.len() + growth);

@@ -14,7 +14,7 @@ use aoe_simulation::{Tech, TradeRecord, UnitKind, WorldSnapshot};
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 15] = [
+pub(super) const NEW_FIELDS: [Field; 18] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -40,6 +40,9 @@ pub(super) const NEW_FIELDS: [Field; 15] = [
     (98, "WorldSnapshot", "intelligence", &[0, 0, 0, 0]),
     // Earlier saves kept no record of first contact.
     (99, "WorldSnapshot", "meetings", &[0]),
+    (100, "Management", "crossing", &[0]),
+    (100, "Management", "crossing_after", &[0]),
+    (100, "Management", "bridge", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];

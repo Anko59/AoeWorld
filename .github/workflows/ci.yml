@@ -1,5 +1,4 @@
 name: AoeWorld validation
-
 on:
   pull_request: { branches: ['**'] }
   push: { branches: [dev, main] }
@@ -32,6 +31,7 @@ jobs:
       wasm: ${{ steps.paths.outputs.wasm }}
       e2e: ${{ steps.paths.outputs.e2e }}
       post: ${{ steps.paths.outputs.post }}
+      perf: ${{ steps.paths.outputs.perf }}
       daily: ${{ steps.paths.outputs.daily }}
     steps:
       - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 2, persist-credentials: false } }
@@ -40,7 +40,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         shell: bash
         run: |
-          harness=false engine=false server=false client=false web=false docs=false workflows=false post=false daily=false
+          harness=false engine=false server=false client=false web=false docs=false workflows=false post=false perf=false daily=false
           if [[ $GITHUB_EVENT_NAME == pull_request && $GITHUB_BASE_REF != main ]]; then
             # The checkout is GitHub's merge commit. Both parents are available at depth two.
             test "$(git rev-parse HEAD^1)" = "$BASE"
@@ -65,6 +65,7 @@ jobs:
             workflows=true
             if [[ $GITHUB_EVENT_NAME != workflow_dispatch || $GITHUB_REF == refs/heads/dev || $GITHUB_REF == refs/heads/main ]]; then
               if [[ $GITHUB_EVENT_NAME != pull_request ]]; then post=true; fi
+              if [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_REF == refs/heads/dev ]]; then perf=true; fi
               if [[ $GITHUB_EVENT_NAME != push || $GITHUB_REF != refs/heads/dev ]]; then daily=true; fi
             fi
           fi
@@ -81,7 +82,7 @@ jobs:
             groups='["harness","simulation","sdk","rest"]'
           fi
           static=$(jq -c --argjson groups "$groups" 'map(if . == "unit" then ($groups[] | {part:"unit", group:.}) else {part:., group:""} end)' <<< "$static")
-          for key in harness engine server client web docs workflows static browser wasm e2e post daily; do
+          for key in harness engine server client web docs workflows static browser wasm e2e post perf daily; do
             echo "$key=${!key}"
           done | tee -a "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
 
@@ -167,7 +168,7 @@ jobs:
       - { if: "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && inputs.release", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: release-e2e-evidence, path: reports/e2e/pass.json, retention-days: 7, if-no-files-found: error } }
   target-performance:
     needs: [filter, warm]
-    if: ${{ needs.filter.outputs.post == 'true' }}
+    if: ${{ needs.filter.outputs.perf == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions: { contents: read, actions: read }
@@ -186,7 +187,7 @@ jobs:
       - { uses: ./.github/actions/rust-cache-save, with: { leg: perf } }
   game-stage:
     needs: filter
-    if: needs.filter.outputs.post == 'true'
+    if: needs.filter.outputs.perf == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.minutes }}
     strategy:
@@ -201,12 +202,13 @@ jobs:
       { if: "!cancelled() && matrix.then != ''", timeout-minutes: "${{ matrix.minutes }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } }]
   game-score:
     needs: [filter, warm, game-stage, target-performance]
-    if: ${{ !cancelled() && needs.filter.outputs.post == 'true' }}
+    if: ${{ !cancelled() && needs.filter.outputs.perf == 'true' }}
     runs-on: ubuntu-24.04
     permissions: { contents: read, actions: read }
-    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } },
-      { run: make benchmark-pool-check }, { run: make game-score-join }, { if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev'", continue-on-error: true, timeout-minutes: 5, run: make perf-comment-data, env: { GH_TOKEN: "${{ github.token }}", AOE_JOB_STATUS: "${{ job.status }}" } },
-      { if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev'", continue-on-error: true, uses: 'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: "reports/game-stages", key: 'dev-scores-${{ github.run_id }}-${{ github.run_attempt }}' } }]
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } },
+      { run: make benchmark-pool-check }, { run: make game-score-join }, { if: "!cancelled()", uses: 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: reports/dev-range.json, key: 'dev-range-${{ github.run_id }}-${{ github.run_attempt }}', restore-keys: dev-range- } },
+      { if: "!cancelled()", continue-on-error: true, timeout-minutes: 5, run: make perf-summary, env: { GH_TOKEN: "${{ github.token }}", AOE_JOB_STATUS: "${{ job.status }}" } },
+      { if: "!cancelled() && github.event_name == 'push' && hashFiles('reports/dev-range.json') != ''", continue-on-error: true, uses: 'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: reports/dev-range.json, key: 'dev-range-${{ github.run_id }}-${{ github.run_attempt }}' } }]
   fuzz-smoke:
     needs: [filter, warm]
     if: ${{ needs.filter.outputs.post == 'true' }}
@@ -254,7 +256,7 @@ jobs:
               ($p[$key] == "false" and . == "skipped");
             .filter.result == "success" and .warm.result == "success" and .static.result == "success" and
             (.web.result | matches_filter("browser")) and (.browser.result | matches_filter("wasm")) and (.e2e.result | matches_filter("e2e")) and
-            all((.["game-stage"], .["game-score"], .["target-performance"], .["fuzz-smoke"]).result; matches_filter("post")) and
+            all((.["game-stage"], .["game-score"], .["target-performance"]).result; matches_filter("perf")) and (.["fuzz-smoke"].result | matches_filter("post")) and
             all((.["native-coverage"], .qualification, .exhaustive).result; matches_filter("daily"));
             # Exercise the same predicate on this run with each failure mode.
             . as $live |

@@ -1,13 +1,9 @@
-//! The comment body: one compact Markdown table under a hidden marker, so a
-//! later CI run rewrites the same comment instead of adding one.
+//! The shared Markdown tables for the dev run summary.
 use super::reports::{Pressure, Report, Timing, WasmRule};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-pub(crate) const MARKER: &str = "<!-- aoe-perf-comment -->";
-/// The shared header of the stage and client reports.
-pub(super) const HEADER: &str =
-    "<!-- aoe-perf-comment -->\n## CI performance numbers (informational)\n\n";
+pub(super) const HEADER: &str = "## CI performance numbers (informational)\n\n";
 const NOISE_FILE: &str = "crates/harness/src/perf_comment/noise.json";
 /// Timing rows need at least this many dev reports: fewer cannot describe
 /// dev's own variance, and a fixed band would flag pure runner noise.
