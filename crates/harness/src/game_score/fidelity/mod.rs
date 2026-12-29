@@ -32,6 +32,9 @@ pub struct Options {
     /// Private cache of a completed night, including its manifest.
     #[arg(long,conflicts_with_all=["save","stage","whole"])]
     nightly: Option<PathBuf>,
+    /// Build and verify the league map alone, before checking out the engines to compare.
+    #[arg(long, requires = "nightly", conflicts_with_all = ["candidate", "list"])]
+    prepare_map: bool,
     /// Compare a prebuilt candidate harness to this one, screening and then confirming.
     #[arg(long, requires="nightly", conflicts_with_all=["list","split","holdout"])]
     candidate: Option<PathBuf>,
@@ -168,6 +171,12 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
     // Keep converted inputs alive through whole-game playback.
     let _copies;
     let moments = if let Some(dir) = &options.nightly {
+        if options.prepare_map || matches!(options.scenario.as_str(), "w1" | "whole") {
+            draw::prepare_map(dir, &directory)?;
+            if options.prepare_map {
+                return Ok(());
+            }
+        }
         let drawn = draw::select(&options, dir, &directory)?;
         options.plan = drawn.fingerprint()?;
         _copies = drawn.copies;

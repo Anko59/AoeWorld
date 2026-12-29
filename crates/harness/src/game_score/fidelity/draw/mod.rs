@@ -92,6 +92,13 @@ pub(super) struct Draw {
     pub copies: tempfile::TempDir,
 }
 
+/// Whole games skip the scene search that normally opens the terrain
+/// store. A historical engine may need the atlas before it can load a save.
+pub(super) fn prepare_map(dir: &Path, packages: &Path) -> Result<(), BoxError> {
+    let night: Night = serde_json::from_slice(&fs::read(dir.join("night.json"))?)?;
+    crate::game_score::stages::notes::moments::prepare_map(packages, &night.map)
+}
+
 pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<Draw, BoxError> {
     let night: Night = serde_json::from_slice(&fs::read(dir.join("night.json"))?)?;
     let date = blake3::hash(night.night.as_bytes());

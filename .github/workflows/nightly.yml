@@ -120,6 +120,11 @@ jobs:
       - if: steps.scenes.outputs.ready == 'true'
         uses: ./.github/actions/place-names
         with: { save: 'true' }
+      # Whole games open a save directly. Prepare its province atlas once
+      # from the cached terrain before either historical engine starts.
+      - if: steps.scenes.outputs.ready == 'true' && inputs.scene_chain && inputs.compare_whole
+        timeout-minutes: 25
+        run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --prepare-map"
       - if: inputs.compare_revision != ''
         env:
           SHA: ${{ inputs.compare_revision }}
@@ -130,7 +135,7 @@ jobs:
           git checkout --detach "$SHA"
       - if: steps.scenes.outputs.ready == 'true'
         id: candidate
-        timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 170 || 55 }}
+        timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 160 || 55 }}
         env:
           SAMPLE: >-
             ${{ inputs.scene_chain && inputs.compare_whole && '--scenario w1 --moments 3 --whole-minutes 20'
@@ -147,7 +152,7 @@ jobs:
 
       # Reuse the same private inputs and runner. Keep completed pairs separate.
       - if: steps.candidate.outcome == 'success' && inputs.scene_chain && inputs.compare_whole
-        timeout-minutes: 170
+        timeout-minutes: 160
         run: |
           git checkout --detach HEAD^1
           make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 --scenario w1 --moments 3 --whole-minutes 20 --out .cache/parent"
