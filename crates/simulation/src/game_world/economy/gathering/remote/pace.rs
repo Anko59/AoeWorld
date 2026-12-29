@@ -2,6 +2,19 @@
 //! mode's trips and walks are timed by.
 use super::*;
 
+/// Use the movement engine's segment length, keeping fractions of a tile
+/// until the clock rounds to ticks. A worker already in reach need not move.
+fn distance(from: TileCoord, to: TileCoord) -> u64 {
+    if from == to {
+        return 0;
+    }
+    let delta = |a: i32, b: i32| (i64::from(a) - i64::from(b)) * i64::from(FIXED_SUBUNITS_PER_TILE);
+    u64::from(crate::game_path::segment_length(
+        delta(from.x, to.x),
+        delta(from.y, to.y),
+    ))
+}
+
 /// The walk of an unwatched trip over the straight line, in thousandths,
 /// until this game's walkers have been timed (`WalkPace`).
 const DETOUR_PERMILLE: u64 = 1_100;
@@ -74,10 +87,22 @@ impl GameWorld {
 
     /// The same speed applies to the whole list of sites offered to a worker.
     pub(crate) fn office_clock(&self, unit: &crate::GameUnit) -> impl Fn(u64) -> u64 + use<> {
+        let clock = self.subunit_clock(unit);
+        move |tiles| clock(tiles * FIXED_SUBUNITS_PER_TILE as u64)
+    }
+
+    /// Both the approach and the haul cover the whole diagonal.
+    pub(super) fn trip_leg(&self, unit: &crate::GameUnit) -> impl Fn(TileCoord, TileCoord) -> u64 {
+        let clock = self.subunit_clock(unit);
+        let kind = unit.kind;
+        move |from, to| clock(distance(from, to)) * self.road_share(kind, from, to) / 1_000
+    }
+
+    fn subunit_clock(&self, unit: &crate::GameUnit) -> impl Fn(u64) -> u64 + use<> {
         let pace = self.walk_permille(unit.player);
         let (subunits, ticks) = self.movement_speed(unit.kind, unit.player);
-        move |tiles| {
-            (tiles * pace * FIXED_SUBUNITS_PER_TILE as u64 * ticks)
+        move |length| {
+            (length * pace * ticks)
                 .div_ceil(subunits.max(1))
                 .div_ceil(1_000)
         }
@@ -130,17 +155,14 @@ impl GameWorld {
         };
         let unit = self.units[index].state;
         let to = unit.position.tile_floor();
-        let (dx, dy) = (
-            u64::from(from.x.abs_diff(to.x)),
-            u64::from(from.y.abs_diff(to.y)),
-        );
-        let tiles = (dx * dx + dy * dy).isqrt();
-        if tiles < PACE_MIN_TILES {
+        let length = distance(from, to);
+        if length < PACE_MIN_TILES * FIXED_SUBUNITS_PER_TILE as u64 {
             return;
         }
-        // Over the same line an unwatched trip is timed by, road and all.
+        // Measure the pace over the same distance the timed trip will use.
         let share = self.road_share(unit.kind, from, to);
-        let straight = (self.straight_walk_ticks(&unit, tiles) * share / 1_000).max(1);
+        let (speed, ticks) = self.movement_speed(unit.kind, unit.player);
+        let straight = ((length * ticks).div_ceil(speed.max(1)) * share / 1_000).max(1);
         let taken = self.tick.0.saturating_sub(started);
         self.economy.walk_pace_game.sample(straight, taken);
         self.economy
