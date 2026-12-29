@@ -6,7 +6,7 @@ use crate::blackboard::Blackboard;
 use crate::config::Config;
 use crate::play::bridges::BridgeManager;
 use crate::tests::fake::{
-    FakeWorld, Recorder, base, economy, foreign_building, unit_of, with_context,
+    FakeWorld, Recorder, base, building, economy, foreign_building, unit_of, with_context,
 };
 use crate::view::Economy;
 
