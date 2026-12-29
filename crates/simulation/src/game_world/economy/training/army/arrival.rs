@@ -68,21 +68,26 @@ impl GameWorld {
             if a == b && from != to {
                 return Some(0);
             }
-            let path = self.with_unit_regions(kind, |regions, ground| {
-                regions.sparse_route(ground, player.0.into(), a, b)
-            })??;
-            Some(
-                path.windows(2)
-                    .map(|pair| {
-                        let step = aoe_map::straight_cost(pair[0], pair[1]);
-                        if !kind.is_naval() && self.economy.roads.contains(&pair[0]) {
-                            road_cost(step)
-                        } else {
-                            step
-                        }
-                    })
-                    .sum::<u64>(),
-            )
+            self.with_unit_regions(kind, |regions, ground| {
+                // The region witness can zigzag even on open ground.
+                // Price a clear ray at the movement planner's octile cost.
+                if regions.clear_ray(ground, player.0.into(), a, b) {
+                    return Some(aoe_map::straight_cost(a, b));
+                }
+                let path = regions.sparse_route(ground, player.0.into(), a, b)?;
+                Some(
+                    path.windows(2)
+                        .map(|pair| {
+                            let step = aoe_map::straight_cost(pair[0], pair[1]);
+                            if !kind.is_naval() && self.economy.roads.contains(&pair[0]) {
+                                road_cost(step)
+                            } else {
+                                step
+                            }
+                        })
+                        .sum::<u64>(),
+                )
+            })?
         };
         let walk = leg(from, to)?;
         if !kind.is_naval()

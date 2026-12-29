@@ -93,8 +93,11 @@ click on the ground choose where the army gathers; Esc, right-click, leaving far
 zoom or losing focus cancels that click.
 
 The rules are the server's (`economy/training/army.rs`). An order keeps up to
-five men in the queue of each producer, the nearest to the place first, and is
-filled again every second, always with the kind that is furthest behind its share. Men
+five men in each producer's queue. It compares the wait, training and march to
+the flag every second. Men can wait for a faster producer or switch queues
+before training starts. The panel reports a missing route and estimates first
+and last arrivals when the remaining men are all queued. Each refill starts
+with the kind that is furthest behind its share. Men
 are paid for as they are queued. An order larger than the queues, the
 stock or the houses waits, says for what, and goes on by itself until it is
 complete or cancelled. Cancelling pays back what stands in the queues and keeps
@@ -102,8 +105,8 @@ the trained men; a man taken out of a queue by hand is wanted no more, and men
 lost with a building are ordered again elsewhere.
 
 Only the men of the order go to its place. The producers' rally points and the
-entries others put in their queues stay as they were. Free Generals, the nearest
-first, lead the men and gather there with them; without one the men stand around
+entries others put in their queues stay as they were. Free Generals with the
+quickest routes lead the men and gather there with them; without one the men stand around
 the place. Orders are kept with the match and its saves. The form lists every
 open order with its progress, and a flag on the far view shows it at the place.
 

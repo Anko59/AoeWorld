@@ -93,3 +93,14 @@ fn a_full_near_queue_does_not_hide_an_open_site_from_a_paid_waiter() {
     assert_eq!((queued(&world, far), queued(&world, middle)), (1, 3));
     assert_eq!(world.player_economy(PLAYER).unwrap().stockpile, balance);
 }
+
+#[test]
+fn eighty_tiles_east_beats_sixty_five_diagonals_on_open_ground() {
+    let mut world = plain();
+    let diagonal = build(&mut world, BuildingKind::Barracks, 132, 132);
+    let west = build(&mut world, BuildingKind::Barracks, 117, 199);
+    world
+        .issue_raise_army(PLAYER, at(200, 200), &ArmyMix(vec![(MILITIA, 1)]))
+        .unwrap();
+    assert_eq!((queued(&world, west), queued(&world, diagonal)), (1, 0));
+}

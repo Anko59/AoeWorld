@@ -34,22 +34,33 @@ impl GameWorld {
                     continue;
                 }
                 let arrival = walk.map_or(u64::MAX, |walk| self.army_queue_time(&b, end) + walk);
-                waiting.push((arrival, id, e.id, line, e.total_ticks));
+                waiting.push((arrival, id, e.id, line, e.total_ticks, walk));
             }
         }
         waiting.sort_unstable();
-        for (arrival, id, entry, line, duration) in waiting.into_iter().rev() {
+        for (_, id, entry, line, duration, walk) in waiting.into_iter().rev() {
             let at = usize::from(line);
-            let next = offers[at].earlier_open(self, order, trips, arrival);
-            if arrival != u64::MAX && next.is_none() {
-                continue;
-            }
             let Some(b) = self.economy.buildings.get(&id) else {
                 continue;
             };
             let Some(index) = b.production_queue.iter().position(|e| e.id == entry) else {
                 continue;
             };
+            // An earlier transfer may have shortened this wait, especially
+            // when slow and fast walkers share a queue.
+            let arrival = walk.map_or(u64::MAX, |walk| {
+                let work = b
+                    .production_queue
+                    .iter()
+                    .take(index + 1)
+                    .map(|e| e.total_ticks.saturating_sub(e.progress_ticks))
+                    .sum();
+                self.army_queue_time(b, work) + walk
+            });
+            let next = offers[at].earlier_open(self, order, trips, arrival);
+            if walk.is_some() && next.is_none() {
+                continue;
+            }
             let old = b.production_queue[index];
             let Some(balance) = self.economy.players.get(&order.player).copied() else {
                 continue;
