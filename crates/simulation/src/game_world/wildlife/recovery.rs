@@ -60,6 +60,15 @@ impl HerdRecovery {
         }
     }
 
+    fn reschedule(&mut self, id: EntityId, to: u64) {
+        if let Some(herd) = self.herds.get_mut(&id)
+            && let Some(due) = herd.due.replace(to)
+        {
+            self.due.remove(&(due, id));
+            self.due.insert((to, id));
+        }
+    }
+
     pub(super) fn update_hash(&self, hash: &mut blake3::Hasher) {
         if !self.herds.is_empty() {
             hash.update(b"herd recovery\0");
@@ -122,7 +131,18 @@ impl GameWorld {
         missing.first().copied()
     }
 
+    /// The pending birth is always of the first missing species. A loss that
+    /// changes which one that is keeps the time already waited, so each birth
+    /// still takes its own food's time.
     pub(super) fn herd_lost_member(&mut self, member: EntityId) {
+        // Asked before the member leaves, so it still counts as present.
+        let awaited = self
+            .wildlife
+            .recovery
+            .membership
+            .get(&member)
+            .and_then(|&id| self.missing_kind(id))
+            .and_then(birth_seconds);
         let recovery = &mut self.wildlife.recovery;
         let Some(id) = recovery.membership.remove(&member) else {
             return;
@@ -137,12 +157,20 @@ impl GameWorld {
             }
             recovery.herds.remove(&id);
         } else if let Some(seconds) = self.missing_kind(id).and_then(birth_seconds) {
-            self.wildlife.recovery.schedule(
-                id,
-                self.tick
-                    .0
-                    .saturating_add(seconds * u64::from(self.config.tick_hz)),
-            );
+            let due = self.wildlife.recovery.herds[&id].due;
+            let hz = u64::from(self.config.tick_hz);
+            match (due, awaited) {
+                (Some(due), Some(awaited)) => {
+                    let to = due
+                        .saturating_add(seconds * hz)
+                        .saturating_sub(awaited * hz);
+                    self.wildlife.recovery.reschedule(id, to.max(self.tick.0));
+                }
+                _ => self
+                    .wildlife
+                    .recovery
+                    .schedule(id, self.tick.0.saturating_add(seconds * hz)),
+            }
         }
     }
 

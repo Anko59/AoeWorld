@@ -149,6 +149,32 @@ fn a_mixed_flock_breeds_back_each_species_it_lost() {
 }
 
 #[test]
+fn a_later_heavier_loss_waits_its_own_time() {
+    use AnimalKind::{ChickenA, CowA, Sheep};
+    let mut w = world();
+    let flock = [CowA, ChickenA, ChickenA, Sheep]
+        .into_iter()
+        .zip(100..)
+        .map(|(kind, x)| {
+            let at = WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+            w.spawn_animal(kind, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.register_herd(&flock);
+    // The hen's 225 s were running when the cow died: the cow takes its 450.
+    for &id in [&flock[1], &flock[0]] {
+        assert!(w.strike_animal(id, EntityId(u32::MAX), u16::MAX));
+    }
+    let living = |w: &GameWorld| w.animals().filter(|a| a.hp > 0).count();
+    advance(&mut w, 449);
+    assert_eq!(living(&w), 2);
+    advance(&mut w, 2);
+    assert_eq!(living(&w), 3);
+    advance(&mut w, 225);
+    assert_eq!(living(&w), 4);
+}
+
+#[test]
 fn a_grazer_without_meat_does_not_bring_hunted_game_back() {
     use AnimalKind::{Deer, Monkey};
     let mut w = world();
