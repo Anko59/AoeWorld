@@ -26,6 +26,7 @@ impl GameWorld {
         self.clear_scalar_march(id);
         self.cancel_patrol(id);
         self.combat.resuming.remove(&id);
+        self.halt_held(id);
         if !self.combat.crowds.is_empty() {
             self.combat.crowds.remove(&id);
         }
@@ -231,6 +232,8 @@ impl GameWorld {
     }
 
     pub(in crate::game_world) fn kill_unit_with_cause(&mut self, index: usize, cause: Death) {
+        // He dies where he has walked to.
+        self.halt_held(self.units[index].state.id);
         let unit = self.units[index].state;
         self.deploy_file(unit.id);
         if unit.kind == crate::UnitKind::Monk {
@@ -435,6 +438,7 @@ impl GameWorld {
     /// A building at 0 HP disappears; its tiles become walkable and the
     /// population it supported goes away. Queued training is lost unrefunded.
     pub(crate) fn destroy_building(&mut self, id: EntityId) {
+        self.halt_held_at(id);
         self.remove_building(id);
     }
 }

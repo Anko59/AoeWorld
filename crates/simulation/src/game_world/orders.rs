@@ -110,6 +110,8 @@ impl GameWorld {
         precision: GoalPrecision,
         repeated: bool,
     ) -> Result<bool, GameWorldError> {
+        // His route is measured from where he has walked to.
+        self.halt_held(id);
         let result = self.issue_move_goal(id, destination, precision)?;
         // A kept route skips the goal's queue reset; a player's plain order still replaces it.
         if repeated {

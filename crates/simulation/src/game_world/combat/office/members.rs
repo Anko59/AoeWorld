@@ -1,19 +1,9 @@
 //! What a held battle may hold: units, and buildings as targets (sieges).
 use super::CONTACT_TILES;
+use super::walk::Way;
 use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileCoord, TileRect, WorldPosition};
-
-impl super::Member {
-    /// Ticks he still has to walk at `now`; none when his clock stands.
-    pub(super) fn left(&self, now: u64) -> u64 {
-        if self.from == u64::MAX {
-            0
-        } else {
-            self.from.saturating_sub(now)
-        }
-    }
-}
 
 /// Where a member stands and whose it is.
 #[derive(Clone, Copy)]
@@ -163,110 +153,6 @@ impl GameWorld {
             }
         }
         false
-    }
-
-    /// `goal` where `id` meets `enemy`. A held man stays on the map where he
-    /// entered the battle: who strikes him goes to where he stands once he
-    /// has arrived, and whom he strikes himself to where he is by now.
-    pub(super) fn met(&self, id: EntityId, enemy: EntityId, goal: Goal) -> Goal {
-        let held = &self.combat.held;
-        let battle = held.members.get(&enemy).and_then(|b| held.battles.get(b));
-        let member = battle.and_then(|b| b.members.get(&enemy));
-        let (Goal::Unit(_, radius), Some(member)) = (goal, member) else {
-            return goal;
-        };
-        let Some(unit) = self.unit(enemy) else {
-            return goal;
-        };
-        let attacker = self.combat.attackers.get(&enemy);
-        let left = if attacker.is_some_and(|a| a.target == id) {
-            member.left(self.tick.0)
-        } else {
-            0
-        };
-        Goal::Unit(self.come_to(&unit, member.way, left), radius)
-    }
-
-    /// Where `unit` set out in a battle and how far it has come by now. Both
-    /// are its place on the map as long as it is in none.
-    fn come_from(&self, unit: &crate::GameUnit) -> (WorldPosition, WorldPosition) {
-        let held = &self.combat.held;
-        let battle = held.members.get(&unit.id).and_then(|b| held.battles.get(b));
-        let member = battle.and_then(|b| b.members.get(&unit.id));
-        member.map_or((unit.position, unit.position), |m| {
-            let left = m.left(self.tick.0);
-            (m.way.out, self.come_to(unit, m.way, left))
-        })
-    }
-
-    /// Nobody jumps before a person's eyes: each man of this battle is let
-    /// go where he stands on the map.
-    pub(super) fn hold_ground(&mut self, battle: u64) {
-        let Some(entry) = self.combat.held.battles.get_mut(&battle) else {
-            return;
-        };
-        for (id, member) in &mut entry.members {
-            if let Some(&index) = self.lookup.get(id) {
-                member.way = Way::none(self.units[index].state.position);
-            }
-        }
-    }
-
-    /// Puts a man who leaves his battle where he has walked to in it, or as
-    /// far along as there is room for him. One with a move order keeps the
-    /// place his route was measured from, and one who never set out has not
-    /// walked: he may since have stepped aside.
-    pub(super) fn stand_where_come(&mut self, index: usize, member: &super::Member, now: u64) {
-        let way = member.way;
-        let stored = &self.units[index];
-        let unit = stored.state;
-        if way.out == way.stands && !self.combat.attackers.contains_key(&unit.id)
-            || stored.order.is_some()
-            || unit.moving
-            || unit.planning
-            || self.embarked(unit.id)
-        {
-            return;
-        }
-        // He walked no further than until his enemy fell.
-        let enemy = self.combat.attackers.get(&unit.id).map(|a| a.target);
-        let fell = enemy.and_then(|id| self.unit(id)?.death_tick);
-        let left = member.left(fell.map_or(now, |fell| fell.0.min(now)));
-        let come = self.come_to(&unit, way, left);
-        if come == unit.position
-            || !self.open_approach(unit.kind, unit.position, Goal::Unit(come, 0), 0)
-        {
-            return;
-        }
-        let whole = Goal::Unit(come, 0).distance_squared(unit.position).isqrt();
-        let pitch = i64::from(2 * unit.kind.collision_radius() + 8);
-        let free = (0..)
-            .map(|back| whole - back * pitch)
-            .take_while(|&far| far > 0)
-            .map(|far| towards(unit.position, come, far))
-            .find(|&at| {
-                !self.local_position_occupied(index, at)
-                    && self.interaction_static_clear(unit.kind, at)
-            });
-        let Some(at) = free else { return };
-        let state = &mut self.units[index].state;
-        state.position = at;
-        state.previous_position = at;
-        let after = *state;
-        self.track_unit_step(unit.id, unit.position.tile_floor(), &after);
-        if unit.position.tile_floor() != at.tile_floor() {
-            self.update_unit_vision(unit.id);
-        }
-    }
-
-    /// Where `unit` is on its `way`, with `left` ticks still to walk.
-    pub(super) fn come_to(&self, unit: &crate::GameUnit, way: Way, left: u64) -> WorldPosition {
-        let whole = Goal::Unit(way.stands, 0).distance_squared(way.out).isqrt();
-        let left = self.walked(unit, left);
-        if left >= whole {
-            return way.out;
-        }
-        towards(way.stands, way.out, left)
     }
 
     /// How much nearer to each other `unit` and `target` have marched than
@@ -419,31 +305,6 @@ impl GameWorld {
             })
             .map(|(id, _)| id)
     }
-}
-
-/// The way to the enemy a held man strikes.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Way {
-    /// Where he set out: where he turned from his last enemy.
-    pub(super) out: WorldPosition,
-    /// Where he stands once he has arrived.
-    pub(super) stands: WorldPosition,
-}
-
-impl Way {
-    pub(super) fn none(at: WorldPosition) -> Self {
-        Self {
-            out: at,
-            stands: at,
-        }
-    }
-}
-
-/// The point `far` away from `from` on the line to `to`.
-pub(super) fn towards(from: WorldPosition, to: WorldPosition, far: i64) -> WorldPosition {
-    let length = Goal::Unit(to, 0).distance_squared(from).isqrt().max(1);
-    let along = |a: i32, b: i32| a + (i64::from(b - a) * far / length) as i32;
-    WorldPosition::new(along(from.x, to.x), along(from.y, to.y))
 }
 
 /// Units whose blow is one ordinary hit: no conversion, explosion, splash,

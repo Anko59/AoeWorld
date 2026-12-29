@@ -32,9 +32,11 @@ mod muster;
 mod places;
 mod round;
 mod snapshot;
+mod walk;
+use members::held_weapon;
 pub(crate) use members::plain_weapon;
-use members::{Way, held_weapon};
 use muster::Muster;
+use walk::Way;
 #[cfg(test)]
 mod tests;
 
@@ -106,8 +108,7 @@ struct Battle {
 
 #[derive(Clone, Copy, Debug)]
 struct Member {
-    /// The tick from which its weapon time banks: when it would have walked
-    /// into reach of its target. `u64::MAX` while it has none: no clock.
+    /// When it is in reach and weapon time banks; `u64::MAX`: no clock.
     from: u64,
     /// Ticks of weapon time banked toward its next blow.
     charge: u64,

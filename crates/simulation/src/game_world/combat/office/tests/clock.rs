@@ -209,3 +209,55 @@ fn men_let_go_do_not_stand_in_each_other() {
         }
     }
 }
+
+/// A Champion walks at a man ten tiles off, is called off on the way and sent
+/// again. Returns where he stood and the seconds until the man was dead.
+fn called_off(watched: bool) -> (i32, u64) {
+    let mut world = field(watched);
+    let champion = world
+        .spawn_kind(US, UnitKind::Champion, at(96, 100))
+        .unwrap();
+    let villager = world
+        .spawn_kind(THEM, UnitKind::Villager, at(106, 100))
+        .unwrap();
+    world.issue_attack(US, champion, villager).unwrap();
+    if !watched {
+        assert!(world.hold_clash(&[champion], &[villager]));
+    }
+    let hz = u64::from(world.config().tick_hz);
+    for _ in 0..4 * hz {
+        world.advance();
+    }
+    world.cancel_attack(champion);
+    let index = world.lookup[&champion];
+    world.stop_movement(index);
+    for _ in 0..5 * hz {
+        world.advance();
+    }
+    let stood = world.unit(champion).unwrap().position.x;
+    world.issue_attack(US, champion, villager).unwrap();
+    for tick in 0..60 * hz {
+        world.advance();
+        if world.unit(villager).is_none_or(|u| u.hp == 0) {
+            return (stood, tick / hz);
+        }
+    }
+    (stood, 1000)
+}
+
+#[test]
+fn a_man_called_off_stands_as_far_as_he_has_walked_and_no_further() {
+    let (watched, took) = called_off(true);
+    let (held, held_took) = called_off(false);
+    eprintln!("called off: watched {watched} then {took}s, held {held} then {held_took}s");
+    let tile = aoe_core::FIXED_SUBUNITS_PER_TILE;
+    assert!(held > at(97, 100).x, "held stood at {held}");
+    assert!(
+        (watched - held).abs() <= 3 * tile / 2,
+        "stood at {held} held, {watched} watched"
+    );
+    assert!(
+        held_took.abs_diff(took) <= 4,
+        "took {held_took}s held, {took}s watched"
+    );
+}

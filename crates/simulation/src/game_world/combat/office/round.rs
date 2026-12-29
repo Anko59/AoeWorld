@@ -1,8 +1,8 @@
 //! One round of a held battle: members that left go back to detail, each
 //! fighter turns its banked weapon time into blows on its target, and a
 //! battle with nobody left to strike ends.
-use super::members::towards;
-use super::{Member, ROUND_TICKS, Way};
+use super::walk::{Way, towards};
+use super::{Member, ROUND_TICKS};
 use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
 use aoe_core::EntityId;
@@ -257,7 +257,7 @@ impl GameWorld {
             if self.hand_radius(&unit).is_none() || self.held_goal(&unit, by).is_none() {
                 continue;
             }
-            let at = self.come_to(&unit, member.way, member.from - now);
+            let at = self.reached(&unit, member, now);
             let Some(a) = self.combat.attackers.get_mut(&id) else {
                 continue;
             };
@@ -390,8 +390,10 @@ impl GameWorld {
         // from where he is by now to where his next enemy is met. One who
         // stands beside him already costs no second march.
         let now = self.tick.0;
-        let walking = member.from > now;
-        let at = self.come_to(&unit, member.way, member.from.saturating_sub(now));
+        // A walker turns where he was when his enemy fell.
+        let until = self.walk_ends(id, now);
+        let walking = member.from > until;
+        let at = self.reached(&unit, member, now);
         let met = self.met(id, next, goal);
         let distance = met.distance_squared(at).isqrt();
         let walk = self.closing_ticks(&unit, next, distance, range);
@@ -407,7 +409,7 @@ impl GameWorld {
             let round = self.config.ticks(ROUND_TICKS);
             let stands = last.is_some_and(|a| self.spot(a.target).is_some());
             let start = match former.and_then(|u| u.death_tick) {
-                _ if walking => now,
+                _ if walking => until,
                 Some(fell) => fell.0.max(member.from),
                 None if stands && member.from + round <= now => now,
                 None => member.from,

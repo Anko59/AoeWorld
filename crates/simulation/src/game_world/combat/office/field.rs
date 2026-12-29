@@ -90,9 +90,8 @@ impl GameWorld {
                     (corner, corner, false)
                 },
                 |u| {
-                    let left = member.left(now);
-                    let strikes = left == 0 && self.strikes_by_hand(&u, member);
-                    (self.come_to(&u, member.way, left), u.position, strikes)
+                    let strikes = member.from <= now && self.strikes_by_hand(&u, member);
+                    (self.reached(&u, member, now), u.position, strikes)
                 },
             );
             let k = field.bodies.len() as u32;
