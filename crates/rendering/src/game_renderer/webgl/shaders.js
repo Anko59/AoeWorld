@@ -1,5 +1,4 @@
-// Direct GLSL ES 3.00 translation of sprites.wgsl. Six generated vertices keep
-// quads and surfaces in one ordered draw; a surface's second triangle degenerates.
+// GLSL ES 3.00 counterpart of sprites.wgsl, six vertices per packet.
 const VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
@@ -64,8 +63,7 @@ void main() {
     vShade = 0.0;
     vFog = 1.0;
     if (color.w < 0.0) {
-        // The second triangle of a surface packet is degenerate. Skip its
-        // atlas directory and varyings before they reach the software driver.
+        // Skip the degenerate second triangle before any atlas fetch.
         if (vertex >= 3u) { gl_Position = vec4(2,2,2,1); return; }
         uint corner = vertex;
         if ((pages.z & 2147483648u) != 0u) {
@@ -104,7 +102,7 @@ void main() {
                     if ((uint(terrainBlend0.z) & 3u) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
                 } else {
                     vUv2 = terrainAtlasUv(terrainBlend0, local);
-                    vUv3 = terrainAtlasUv(terrainBlend1, local);
+                    vUv3 = vRect3.w < 0. ? local : terrainAtlasUv(terrainBlend1, local);
                 }
                 vec3 weights[3] = vec3[3](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1));
                 vWeights = weights[corner];
@@ -367,9 +365,12 @@ vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
     // vTint carries wear and slope shade above its five tint bits.
     vec4 worn = shaded(texel, vColor, vTint % 32u, vPages.w);
     if (coverageOnly) return worn;
-    if ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u) {
-        uint bits = (vPages.x >> 19u) & 2047u;
-        float cover = roadCover(bits, vUv - .5);
+    bool slope = vSolid == 3u && (vPages.w & 1u) != 0u && vRect3.w < 0.;
+    if (slope || ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u)) {
+        uint bits = slope ? uint(-vRect3.w) : (vPages.x >> 19u) & 2047u;
+        if (slope) { tile = ivec2(vRect3.xy); local = vUv3; }
+        vec2 p = vec2(local.x + local.y - 1., local.y - local.x);
+        float cover = roadCover(bits, p);
         if (cover > 0.) worn = mix(worn, sampleLayer(tiledLayer(sheet(18u), tile, local, gx, gy), true), cover);
     }
     float lit = 1.0 + vShade * .04;
@@ -489,7 +490,6 @@ void main() {
     result = terrainColour(texel, tile, local, gx, gy);
 }`;
 
-// Registered directly with wasm-bindgen so both local modules are packaged.
 export function terrainShaders() {
     return [VERTEX, FRAGMENT];
 }

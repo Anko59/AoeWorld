@@ -49,6 +49,7 @@ fn surface(a: &ProjectedSurfaceTriangle, b: &ProjectedSurfaceTriangle) -> bool {
         && a.material == b.material
         && a.appearance == b.appearance
         && a.floor_strengths == b.floor_strengths
+        && a.road == b.road
         && a.mix == b.mix
         && a.texture_mode == b.texture_mode
         && a.tint == b.tint

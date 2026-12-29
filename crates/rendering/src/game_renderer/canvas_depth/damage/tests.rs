@@ -8,30 +8,7 @@ fn unchanged_packed_nan_texture_words_are_not_animation_damage() {
         page: 0,
         uv: [f32::from_bits(0x7fc0_1234); 4],
     };
-    let layer = WorldLayer::Surface(crate::ProjectedSurfaceTriangle {
-        points: [[0.0, 0.0], [128.0, 0.0], [64.0, 128.0]].map(|[x, y]| {
-            crate::surface_mesh::SurfacePoint {
-                world: [x, y, 0.0],
-                screen: aoe_core::ScreenPoint { x, y },
-            }
-        }),
-        color: [0.4; 3],
-        tile: [0; 2],
-        skirt: false,
-        material: 0,
-        appearance: 0,
-        floor_strengths: None,
-        road: 0,
-        mix: [0; 6],
-        texture_mode: 0,
-        tint: 0,
-        texture_uv: None,
-        texture_blend: Some([address; 2]),
-        texture_tile: [0; 2],
-        texture_materials: None,
-        pickable: true,
-        order: 0,
-    });
+    let layer = surface(address);
     let mut damage = Damage::default();
     damage.remember(&[layer], &[[1.0; 3]], [128.0; 2], [128; 2], false, &[]);
     assert!(
@@ -175,4 +152,54 @@ fn canvas_damage_invalidates_size_viewport_and_atlas_and_bounds_retained_layers(
         damage.regions(&layers, &lights, [128.0; 2], [128; 2], false, &[]),
         vec![[0, 0, 128, 128]]
     );
+}
+
+fn surface(address: crate::AtlasAddress) -> WorldLayer {
+    WorldLayer::Surface(crate::ProjectedSurfaceTriangle {
+        points: [[0.0, 0.0], [128.0, 0.0], [64.0, 128.0]].map(|[x, y]| {
+            crate::surface_mesh::SurfacePoint {
+                world: [x, y, 0.0],
+                screen: aoe_core::ScreenPoint { x, y },
+            }
+        }),
+        color: [0.4; 3],
+        tile: [0; 2],
+        skirt: false,
+        material: 0,
+        appearance: 0,
+        floor_strengths: None,
+        road: 0,
+        mix: [0; 6],
+        texture_mode: 0,
+        tint: 0,
+        texture_uv: None,
+        texture_blend: Some([address; 2]),
+        texture_tile: [0; 2],
+        texture_materials: None,
+        pickable: true,
+        order: 0,
+    })
+}
+
+#[wasm_bindgen_test]
+fn laying_and_removing_a_road_damages_an_otherwise_identical_surface() {
+    let mut damage = Damage::default();
+    let mut bare = surface(crate::AtlasAddress::WHITE);
+    let WorldLayer::Surface(ref mut face) = bare else {
+        unreachable!()
+    };
+    face.texture_mode = crate::surface_mesh::directory::TILED;
+    let mut paved = bare;
+    let WorldLayer::Surface(ref mut face) = paved else {
+        unreachable!()
+    };
+    face.road = 33;
+    for (before, after) in [(bare, paved), (paved, bare)] {
+        damage.remember(&[before], &[[1.0; 3]], [128.0; 2], [128; 2], false, &[]);
+        assert!(
+            !damage
+                .regions(&[after], &[[1.0; 3]], [128.0; 2], [128; 2], false, &[])
+                .is_empty()
+        );
+    }
 }

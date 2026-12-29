@@ -337,35 +337,42 @@ fn steep_faces_stream_cliff_art_without_changing_the_walkable_mesh() {
             sample.surface.kind = SceneTerrainSurface::RAMP;
             sample.surface.triangulation = diagonal;
             sample.surface.corner_game_height_levels = [6, 5, 4, 5];
-            let faces = projected_surface_triangles(&[sample], camera);
-            assert_eq!(scene_cliff_native_frames(&art, &faces), vec![stream]);
-            let plan = PreparedTerrain::textured(&art, &faces);
-            assert_eq!(faces.len(), 2);
-            for page in [None, Some(3), None, Some(8)] {
-                art.resident[stream as usize - 1] = page.map(|page| crate::AtlasAddress {
-                    page,
-                    ..crate::AtlasAddress::WHITE
-                });
-                let resolved = plan.surfaces(&art).collect::<Vec<_>>();
-                assert_eq!(resolved[0].texture_uv, resolved[1].texture_uv);
-                for (source, painted) in faces.iter().zip(resolved) {
-                    assert!(painted.pickable && !painted.skirt);
-                    assert_eq!(
-                        source.points.map(|p| p.world),
-                        painted.points.map(|p| p.world)
-                    );
-                    assert_eq!(painted.texture_uv.unwrap().page, page.unwrap_or(0));
-                    assert!(painted.tint <= 3);
-                    if page.is_some() {
-                        assert_eq!(painted.mode(), source.mode());
-                        assert!(painted.texture_materials.is_none());
-                        let ground = painted.texture_blend.unwrap()[0];
-                        if material == 7 {
-                            assert_eq!(ground.page, 6);
-                            assert_eq!(ground.uv[2], 0.125 / 8.0);
+            for road in [0u16, 33] {
+                sample.appearance.as_mut().unwrap().road = road;
+                let faces = projected_surface_triangles(&[sample], camera);
+                assert_eq!(scene_cliff_native_frames(&art, &faces), vec![stream]);
+                let plan = PreparedTerrain::textured(&art, &faces);
+                assert_eq!(faces.len(), 2);
+                for page in [None, Some(3), None, Some(8)] {
+                    art.resident[stream as usize - 1] = page.map(|page| crate::AtlasAddress {
+                        page,
+                        ..crate::AtlasAddress::WHITE
+                    });
+                    let resolved = plan.surfaces(&art).collect::<Vec<_>>();
+                    assert_eq!(resolved[0].texture_uv, resolved[1].texture_uv);
+                    for (source, painted) in faces.iter().zip(resolved) {
+                        assert!(painted.pickable && !painted.skirt);
+                        assert_eq!(
+                            source.points.map(|p| p.world),
+                            painted.points.map(|p| p.world)
+                        );
+                        assert_eq!(painted.texture_uv.unwrap().page, page.unwrap_or(0));
+                        assert!(painted.tint <= 3);
+                        if page.is_some() {
+                            assert_eq!(painted.mode(), source.mode());
+                            assert!(painted.texture_materials.is_none());
+                            let ground = painted.texture_blend.unwrap()[0];
+                            if material == 7 {
+                                assert_eq!(ground.page, 6);
+                                assert_eq!(ground.uv[2], 0.125 / 8.0);
+                            }
+                            let packet =
+                                crate::web::surface_instance(&painted, camera.viewport, 0.0);
+                            assert_ne!(packet.pages[3] & landscape::INTERPOLATED_FLOOR, 0);
+                            if road != 0 {
+                                assert_eq!(packet.terrain_blend[1], [0.0, 0.0, 0.0, -33.0]);
+                            }
                         }
-                        let packet = crate::web::surface_instance(&painted, camera.viewport, 0.0);
-                        assert_ne!(packet.pages[3] & landscape::INTERPOLATED_FLOOR, 0);
                     }
                 }
             }

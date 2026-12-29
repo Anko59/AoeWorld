@@ -276,7 +276,16 @@ pub(crate) fn surface_instance(
             ],
             terrain_blend: tiled.map_or(
                 blend
-                    .map(|addresses| addresses.map(|address| address.uv))
+                    .map(|addresses| {
+                        let mut layers = addresses.map(|address| address.uv);
+                        // Native slopes use two cropped textures. The spare third
+                        // rectangle holds the tile and a negative road mask.
+                        if tiled.is_none() && triangle.road != 0 {
+                            let [x, y] = triangle.texture_tile;
+                            layers[1] = [x as f32, y as f32, 0.0, -f32::from(triangle.road)];
+                        }
+                        layers
+                    })
                     .unwrap_or([[0.0; 4]; 2]),
                 |packet| packet.1,
             ),

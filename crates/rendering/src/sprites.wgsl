@@ -125,7 +125,7 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
                     }
                 } else {
                     out.uv2 = terrain_atlas_uv(sprite.terrain_blend[0], atlas_uv);
-                    out.uv3 = terrain_atlas_uv(sprite.terrain_blend[1], atlas_uv);
+                    out.uv3 = select(terrain_atlas_uv(sprite.terrain_blend[1], atlas_uv), atlas_uv, out.rect3.w < 0.0);
                 }
                 let weights = array<vec3<f32>, 3>(
                     vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0));
@@ -436,9 +436,17 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
     }
     // Packet tint_kind carries wear and slope shade above its five tint bits.
     var worn = shaded(texel, in.color, in.tint_kind % 32u, in.pages.w);
-    if tiled && (in.pages.x >> 30u) == 1u {
-        let bits = (in.pages.x >> 19u) & 2047u;
-        let cover = road_cover(bits, in.uv - vec2<f32>(0.5));
+    let slope = !tiled && landscape && blend && in.rect3.w < 0.0;
+    if slope || (tiled && (in.pages.x >> 30u) == 1u) {
+        var bits = (in.pages.x >> 19u) & 2047u;
+        var p = in.uv - vec2<f32>(0.5);
+        if slope {
+            bits = u32(-in.rect3.w);
+            tile = vec2<i32>(in.rect3.xy);
+            local = in.uv3;
+            p = vec2<f32>(local.x + local.y - 1.0, local.y - local.x);
+        }
+        let cover = road_cover(bits, p);
         let material = 18u;
         if cover > 0.0 {
             let layer = tiled_layer(sheet(material), tile, local, gx, gy);

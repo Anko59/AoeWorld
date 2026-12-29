@@ -285,3 +285,46 @@ fn road_packets_leave_dry_grass_canopy_and_mixed_ground_intact() {
         assert_eq!(count, 2);
     }
 }
+
+#[wasm_bindgen_test]
+fn per_tile_road_links_survive_sparse_and_fully_paved_chunks() {
+    use aoe_core::TileRect;
+    let mut terrain = crate::surface_mesh::mix::fixture::terrain(0);
+    for tile in &mut terrain {
+        tile.position = tile.position.map(|p| p + 8.0);
+    }
+    let region = TileRect::from_xywh(0, 0, 16, 16);
+    for offset in 0..=16 {
+        for tile in &mut terrain {
+            let [x, y] = tile.position.map(|v| v as i32);
+            tile.appearance.as_mut().unwrap().road = if offset == 16 {
+                31
+            } else if (x - y).rem_euclid(16) == offset {
+                289
+            } else {
+                0
+            };
+        }
+        for size in [1, 2, 4, 8, 16] {
+            let faces = chunk_surface_triangles(&terrain, region, size, true);
+            assert!(faces.len() <= MAX_SURFACE_TRIANGLES);
+            let mut covered = [0; 256];
+            for face in faces.iter().filter(|f| f.road != 0 && !f.skirt) {
+                let [x, y] = face.texture_tile.map(|n| n as usize);
+                let idx = y * 16 + x;
+                assert_eq!(face.road, terrain[idx].appearance.unwrap().road);
+                covered[idx] += 1;
+            }
+            for (count, tile) in covered.into_iter().zip(&terrain) {
+                assert_eq!(
+                    count,
+                    if tile.appearance.unwrap().road == 0 {
+                        0
+                    } else {
+                        2
+                    }
+                );
+            }
+        }
+    }
+}
