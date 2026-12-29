@@ -57,7 +57,7 @@ fn pick_box(client: &Client, start: ScreenPoint, end: ScreenPoint) -> Vec<aoe_co
                 map::screen_position(client, position_at(client, u.id)),
             )
         }),
-        super::village::owner(client),
+        super::village::mine(client),
         start,
         end,
     )
