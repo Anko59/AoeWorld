@@ -263,6 +263,10 @@ fn tiles_of(rect: TileRect) -> impl Iterator<Item = TileCoord> {
 }
 
 impl Turn {
+    pub(crate) fn read_chunk_again(&mut self, key: (i32, i32)) {
+        self.walked.chunks.remove(&key);
+    }
+
     pub(crate) fn read_again(&mut self) {
         self.tick = None;
     }

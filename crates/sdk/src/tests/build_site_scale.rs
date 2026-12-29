@@ -332,7 +332,7 @@ fn every_answer_of_the_kept_walk_is_the_answer_of_a_fresh_one() {
     let raised = |n: u32| {
         let at = |m: u32| 6 + (n * m % 170) as i32;
         let mut building = building(300 + n, ME, ConstructionState::Complete);
-        let (width, height) = if n % 3 == 0 {
+        let (width, height) = if n.is_multiple_of(3) {
             (1, 14)
         } else if n % 3 == 1 {
             (14, 1)
@@ -351,14 +351,14 @@ fn every_answer_of_the_kept_walk_is_the_answer_of_a_fresh_one() {
         tick(&mut world, decision, |d| {
             d.units
                 .extend((0..60).map(|id| villager(id, decision as i32 / 3)));
-            if n % 3 == 0 {
+            if n.is_multiple_of(3) {
                 d.buildings.push(raised(n / 3));
             }
-            if n % 7 == 0 {
+            if n.is_multiple_of(7) {
                 d.building_removals.push(EntityId(300 + n / 7));
             }
         });
-        if n % 9 == 0 {
+        if n.is_multiple_of(9) {
             // Every third felling takes from the wood round the clearing.
             let changes = (0..3)
                 .map(|k| &trees[((n * 13 + k * 101) as usize) % trees.len()])
@@ -372,7 +372,7 @@ fn every_answer_of_the_kept_walk_is_the_answer_of_a_fresh_one() {
                 snapshot_page: None,
             }));
         }
-        if n % 5 == 0 {
+        if n.is_multiple_of(5) {
             let shown = decision as i32 / 5;
             world.apply(M::FogState(FogState {
                 revision: 1,

@@ -411,7 +411,7 @@ impl World {
 
     fn refresh_observed_land(&mut self, key: (i32, i32)) {
         // A node beyond the explored edge can still be in the requested gap.
-        self.site_search.forget_miss();
+        self.site_search.chunk_arrived(key);
         if self.fog.disabled() || self.fog.exact_chunk(key).is_some() {
             self.invalidate_land([key]);
         }

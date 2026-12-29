@@ -48,6 +48,14 @@ impl SiteSearch {
         }
     }
 
+    /// The terrain and resources of chunk `key` came in: read them again.
+    pub(crate) fn chunk_arrived(&mut self, key: (i32, i32)) {
+        self.forget_miss();
+        if let Ok(Some(turn)) = self.turn.get_mut() {
+            turn.read_chunk_again(key);
+        }
+    }
+
     /// The ground or an obstacle changed in `areas`. The walk holds unless
     /// one of them touches land it has reached.
     pub(crate) fn ground_changed(&mut self, areas: &[TileRect]) {
