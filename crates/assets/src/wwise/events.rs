@@ -92,12 +92,17 @@ impl Graph {
 
     /// Whether the event speaks differently for each civilisation.
     pub fn by_civilisation(&self, event: u32) -> Result<bool, Error> {
-        for target in self.targets(event)? {
-            if let Some(Object { kind: SWITCH, body }) = self.objects.get(&target)
-                && self.choice(target, body)?.is_some()
+        let (mut open, mut seen) = (self.targets(event)?, BTreeSet::new());
+        while let Some(id) = open.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            if let Some(Object { kind: SWITCH, body }) = self.objects.get(&id)
+                && self.choice(id, body)?.is_some()
             {
                 return Ok(true);
             }
+            open.extend(self.children.get(&id).into_iter().flatten());
         }
         Ok(false)
     }

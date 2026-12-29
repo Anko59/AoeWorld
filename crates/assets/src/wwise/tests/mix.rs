@@ -1,5 +1,9 @@
 use super::*;
-use crate::wwise::events::Graph;
+use crate::dat::de_civ::{decode_inflated, fixture};
+use crate::wwise::{
+    catalogue::{Set, Voice, build},
+    events::Graph,
+};
 
 const PLAY: u32 = 100;
 const VOICE: u32 = 200;
@@ -144,4 +148,62 @@ fn truncated_objects_are_refused() {
     for len in 0..bytes.len() {
         assert!(Graph::default().add(&bytes[..len]).is_err());
     }
+}
+
+#[test]
+fn a_switch_inside_a_container_still_speaks_by_civilisation() {
+    let mut all = speaking();
+    all[1] = action(101, 4, 400);
+    all.push(random(400, 0, &[VOICE]));
+    let at = all.iter().position(|o| o.0 == 6).unwrap();
+    all[at].1[12..16].copy_from_slice(&400_u32.to_le_bytes());
+    let graph = graph(&all);
+    assert!(graph.by_civilisation(PLAY).unwrap());
+    assert_eq!(graph.recordings(PLAY, "Franks").unwrap()[0].media, 3);
+}
+
+#[test]
+fn units_get_their_sounds_and_an_odd_recording_costs_only_itself() {
+    let mut all = speaking();
+    all.extend([
+        event(103, 104),
+        action(104, 4, 500),
+        sound(500, 4, 0, -6.0),
+        event(105, 106),
+        action(106, 4, 501),
+        sound(501, 5, 0, 0.0),
+    ]);
+    let bank = chunk(b"HIRC", &objects(&all));
+    let media = [
+        (1, pcm(1, 40)),
+        (2, pcm(1, 80)),
+        (3, pcm(2, 40)),
+        (4, pcm(1, 8000)),
+        (5, riff(&[9; 18], &[0; 8], &[])),
+    ];
+    let input = Cursor::new(package(&bank, &media));
+    let (mut library, graph) = Library::open([input]).unwrap();
+    let bytes = fixture();
+    let dat = decode_inflated(&bytes).unwrap();
+    let voices = ["Britons", "Franks"].map(Voice::new);
+    let pack = tempfile::tempdir().unwrap();
+    let list = build(&mut library, &graph, &dat, &voices, pack.path()).unwrap();
+
+    let row = list.units["1"];
+    let [created, selected, attack, moving, hit, die, work] = row;
+    assert_eq!((attack, hit, work), (None, None, None));
+    assert_eq!(created, moving);
+    assert_eq!(selected, die, "the dying graphic names the same event");
+    let Set::Spoken(civs) = &list.sets[created.unwrap()] else {
+        panic!("a voice for each civilisation");
+    };
+    assert_eq!((civs["Britons"].len(), civs["Franks"].len()), (2, 1));
+    let Set::Shared(clips) = &list.sets[selected.unwrap()] else {
+        panic!("one sound for all");
+    };
+    let (file, gain, seconds) = &list.clips[clips[0]];
+    assert!(pack.path().join(file).is_file());
+    assert_eq!((*gain, *seconds), (0.501, 1.0));
+    assert_eq!(list.skipped.len(), 1, "{:?}", list.skipped);
+    assert!(build(&mut library, &graph, &dat, &voices[..1], pack.path()).is_err());
 }

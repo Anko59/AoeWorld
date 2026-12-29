@@ -64,6 +64,10 @@ export function scoreboard() {
 
   // Each realm falls once; those that had fallen when the board first came are old news.
   function announceLosses() {
+    if (!points.length) {
+      lost = undefined;
+      return;
+    }
     const known = lost;
     lost = new Set();
     for (let i = 0; i + 7 < points.length; i += 8) if (points[i + 3]) lost.add(points[i]);

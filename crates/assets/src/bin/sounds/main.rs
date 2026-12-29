@@ -130,6 +130,10 @@ fn installed(install: &Path, pack: &Path) -> std::result::Result<Catalogue, Box<
         out.units.len(),
         out.clips.iter().map(|clip| clip.2).sum::<f64>() / 60.0
     );
+    println!("{} skipped", out.skipped.len());
+    for line in out.skipped.iter().take(20) {
+        println!("  {line}");
+    }
     Ok(out)
 }
 

@@ -8,9 +8,10 @@ test("private effects unlock on click and follow the selected actor", async ({
   request,
 }) => {
   await gameAssets(page, true);
-  const [select, order, click] = ["a", "b", "c"].map(
-    (letter) => `sound-${letter.repeat(32)}.wav`,
-  );
+  const file = (letter: string) => `sound-${letter.repeat(32)}.wav`;
+  const select = file("a");
+  const order = file("b");
+  const click = file("c");
   const list = `sounds-${"d".repeat(32)}.json`;
   const food = {
     page: "fixture-color.png",
@@ -84,8 +85,8 @@ test("private effects unlock on click and follow the selected actor", async ({
   await freshHud(page);
   await page.keyboard.press("h");
   await expect(page.locator("body")).toHaveAttribute("data-started", /^0\.1/);
-  expect(requests.some((url) => url.endsWith(select!))).toBe(true);
-  expect(requests.some((url) => url.endsWith(click!))).toBe(true);
+  expect(requests.some((url) => url.endsWith(select))).toBe(true);
+  expect(requests.some((url) => url.endsWith(click))).toBe(true);
   const before = requests.length;
   // Fallback renderers clone the canvas, which drops node listeners.
   await page.locator("#scene").evaluate((original) => {
@@ -100,7 +101,7 @@ test("private effects unlock on click and follow the selected actor", async ({
     }
   });
   await expect.poll(() => requests.length).toBe(before + 1);
-  expect(requests.at(-1)).toContain(order!);
+  expect(requests.at(-1)).toContain(order);
 });
 
 test("idle buildings are silent and losses never introduce a speaker", async ({
@@ -185,7 +186,7 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
         actors: Building[],
         width: number,
         height: number,
-      ): { gone?: Building };
+      ): { gone?: Building; now: Map<number, Building> };
     };
     const { buttonCues } = buttons as {
       buttonCues(button: HTMLButtonElement): string[];
@@ -213,7 +214,11 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
     };
     const house = { id: 1, kind: "House", hp: 10, maxHp: 900, x: 40, y: 90 };
     const mill = { ...house, id: 2, kind: "Mill", hp: 900 };
-    const before = new Map([house, mill].map((b) => [b.id, b]));
+    // A sample earlier the house was whole; the foundation never was.
+    const first = [{ ...house, hp: 900 }, mill];
+    const hurt = fell(new Map(), first, 100, 200).now;
+    const before = fell(hurt, [house, mill], 100, 200).now;
+    const site = fell(new Map(), [house, mill], 100, 200).now;
     const button = document.createElement("button");
     button.id = "market-buy-wood";
     return {
@@ -232,6 +237,7 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
       walk: orderRows("Archer", "move")[0],
       fallen: fell(before, [mill], 100, 200).gone?.kind,
       moved: fell(before, [{ ...mill, x: 90 }], 100, 200).gone ?? null,
+      cancelled: fell(site, [mill], 100, 200).gone ?? null,
       button: buttonCues(button),
     };
   });
@@ -245,6 +251,7 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
     walk: [4, 3],
     fallen: "House",
     moved: null,
+    cancelled: null,
     button: [
       "click-market-buy-wood",
       "click-market-buy",

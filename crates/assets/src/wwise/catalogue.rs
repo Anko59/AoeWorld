@@ -56,6 +56,9 @@ pub struct Catalogue {
     pub cues: BTreeMap<String, usize>,
     /// By DE unit number; `125:Persians` where a civilisation differs.
     pub units: BTreeMap<String, Row>,
+    /// What could not be read; one odd recording must not cost all the others.
+    #[serde(skip)]
+    pub skipped: Vec<String>,
 }
 
 impl Catalogue {
@@ -196,7 +199,8 @@ impl<R: Read + Seek> Builder<'_, R> {
         }
         let mut spoken = false;
         for &event in events {
-            spoken |= self.graph.by_civilisation(event)?;
+            // An unreadable event is reported by `clips`.
+            spoken |= self.graph.by_civilisation(event).unwrap_or(false);
         }
         let set = if spoken {
             let mut civs = BTreeMap::new();
@@ -224,8 +228,13 @@ impl<R: Read + Seek> Builder<'_, R> {
     fn clips(&mut self, events: &BTreeSet<u32>, civ: &str) -> Result<Vec<usize>, Error> {
         let mut out = BTreeSet::new();
         for &event in events {
-            for recording in self.graph.recordings(event, civ)? {
-                out.extend(self.clip(recording)?);
+            match self.graph.recordings(event, civ) {
+                Ok(recordings) => {
+                    for recording in recordings {
+                        out.extend(self.clip(recording)?);
+                    }
+                }
+                Err(error) => self.out.skipped.push(format!("event {event}: {error}")),
             }
         }
         Ok(out.into_iter().collect())
@@ -237,15 +246,19 @@ impl<R: Read + Seek> Builder<'_, R> {
             return Ok(Some(index));
         }
         if !self.files.contains_key(&recording.media) {
-            let file = match self.library.recording(recording.media)? {
-                Some(bytes) => {
-                    let clip = convert(&bytes, recording.media)?;
+            let id = recording.media;
+            let file = match self.library.recording(id)?.map(|b| convert(&b, id)) {
+                Some(Ok(clip)) => {
                     let name = store(self.pack, &clip.bytes, clip.extension)?;
                     Some((name, clip.seconds))
                 }
+                Some(Err(error)) => {
+                    self.out.skipped.push(format!("recording {id}: {error}"));
+                    None
+                }
                 None => None,
             };
-            self.files.insert(recording.media, file);
+            self.files.insert(id, file);
         }
         let Some((name, seconds)) = self.files[&recording.media].clone() else {
             return Ok(None);

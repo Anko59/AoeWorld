@@ -1,6 +1,6 @@
 import { isBuilding, portraitIds, unitKind } from '../menu/catalog.js';
 import managers from '../menu/manager-icons.js';
-import { active, cue } from './mixer.js';
+import { active, answers, cue } from './mixer.js';
 
 // Positions in a unit's row of the pack's sound list (crates/assets/src/wwise/catalogue.rs).
 const [MADE, SELECT, ATTACK, MOVE, HIT, DIE, WORK] = [0, 1, 2, 3, 4, 5, 6];
@@ -95,15 +95,18 @@ function rowsOf(key, { kind, task, load }) {
   return job ? [[job, WORK], [job, HIT]] : [];
 }
 
-// A damaged building that is gone while its neighbours stand still has fallen: a moving
-// camera takes the neighbours along.
+// A building that was losing health and is gone while its neighbours stand still has fallen:
+// a moving camera takes the neighbours along, and a cancelled foundation was never hurt.
 export function fell(before, actors, width, height) {
-  const now = new Map(actors.filter(a => isBuilding(a.kind)).map(a => [a.id, a]));
+  const now = new Map(actors.filter(a => isBuilding(a.kind)).map(({ id, kind, x, y, hp, maxHp }) => {
+    const known = before.get(id);
+    return [id, { id, kind, x, y, hp, maxHp, hurt: !!known && (known.hurt || hp < known.hp) }];
+  }));
   const still = [...before.values()].some(b => {
     const a = now.get(b.id);
     return a && Math.abs(a.x - b.x) < 4 && Math.abs(a.y - b.y) < 4;
   });
-  const gone = still && [...before.values()].find(b => !now.has(b.id) && b.hp < b.maxHp / 4 &&
+  const gone = still && [...before.values()].find(b => !now.has(b.id) && b.hurt && b.hp < b.maxHp / 4 &&
     b.x > 0 && b.y > 54 && b.x < width && b.y < height);
   return { gone, now };
 }
@@ -131,7 +134,7 @@ export function soundUpdate(state, bottom) {
   if (now < nextWorld) return;
   nextWorld = now + 500;
   const civ = window.aoeCivilisations?.viewerName?.()?.replace(/[^a-z0-9]/gi, '');
-  if (civ && state.seconds < JINGLE_SECONDS && !greeted) {
+  if (civ && state.seconds < JINGLE_SECONDS && !greeted && answers(['jingle'])) {
     greeted = true;
     cue('Alerts', ['jingle'], 60_000, { civ });
   } else if (state.seconds >= JINGLE_SECONDS) greeted = false;

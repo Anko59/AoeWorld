@@ -132,7 +132,7 @@ function open(file, buffer) {
     return { source, ends: source, start: () => source.start() };
   }
   const media = new Audio('/asset-pack/' + file);
-  return { source: context.createMediaElementSource(media), media, ends: media, start: () => media.play().catch(() => {}) };
+  return { source: context.createMediaElementSource(media), media, ends: media, start: () => media.play() };
 }
 
 export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ } = {}) {
@@ -170,8 +170,9 @@ export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ } = {}
       stereo.pan.value = pan;
       gain.connect(stereo).connect(buses[bus]);
     } else gain.connect(buses[bus]);
-    ends.onended = () => voices.delete(voice);
-    start();
+    const done = () => voices.delete(voice);
+    ends.onended = ends.onerror = done;
     voices.add(voice);
+    try { await start(); } catch { done(); }
   } catch { /* Missing or undecodable effects never interrupt play. */ }
 }

@@ -8,6 +8,8 @@ use super::de_survey::{Effect, debug, inflate, read_effect};
 use super::reader::Reader;
 use crate::Error;
 use serde::Serialize;
+#[cfg(test)]
+pub(crate) use tests::fixture;
 pub use units::{Combat, Unit};
 
 pub const DAT_PATH: &str = "resources/_common/dat/empires2_x2_p1.dat";
