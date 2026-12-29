@@ -147,9 +147,15 @@ def enter(league, login, pull, commit, sources, wrong):
         "family": league.cards[parents[0]]["family"] if parents and parents[0] != "reference" else f"by {login}",
         "kind": "improve" if parents else "scratch", "brief": "", "parents": parents,
         "author": {"name": model, "family": "guest", "cli": "guest", "model": model, "effort": "", "by": login},
+        "written_on": revision(told),
         "commit": commit, "pull": pull, "round": store.control()["round"], "created": store.now(), "decision_hz": hz,
         "state": "failed" if wrong else "new", "why": wrong or "waiting for its first test",
     }
     store.save(card)
     league.cards[ident] = card
     return card
+
+
+def revision(card):
+    value = card.get("written_on")
+    return value if isinstance(value, str) and re.fullmatch(r"[a-f0-9]{16}|[a-f0-9]{40}", value) else "unknown"

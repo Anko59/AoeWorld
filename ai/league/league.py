@@ -5,6 +5,7 @@ import math
 import random
 
 from . import finals, games, pick, rating, store, style
+from .history import patches
 from .authors import cost, lineage, mutators, practice, sittings
 
 RANKED = "ffa20"  # the games that make the ranking: all against all on large maps
@@ -436,10 +437,12 @@ class League:
             spent = self.spent()
             store.write(store.ROOT / "spent.json", {**spent, name: spent.get(name, 0.0) + usd})
 
-    def notebook(self):
+    @staticmethod
+    def notebook():
         try:
             lines = (store.ROOT / "notebook.md").read_text().splitlines(keepends=True)
-            return "".join(line for line in lines if "(the league)" not in line.split(": ", 1)[0]
+            history = patches.summaries()
+            return "".join(patches.annotated(line, history) for line in lines if "(the league)" not in line.split(": ", 1)[0]
                            and "`league`:" not in line.split(": ", 1)[0] + ":"
                            and not line.startswith("- 2026-12-26: "))
         except FileNotFoundError:
@@ -448,7 +451,7 @@ class League:
     def write_down(self, who, text):
         """One fact in the notebook all mutators share."""
         with open(store.ROOT / "notebook.md", "a") as out:
-            out.write(f"- {store.now()} `{who}`: {' '.join(text.split())[:1000]}\n")
+            out.write(f"- {store.now()} `{who}`: [engine {patches.current()[:12]}] {' '.join(text.split())[:1000]}\n")
 
     def postpone(self, job):
         """The mutator's subscription was out before it had anything: the same brief comes again."""
@@ -459,12 +462,12 @@ class League:
     def lessons(self):
         costs = cost.report(self)
         rows = ["CPU µs per tick and realm, 20 realms. Means over seat ticks. — means unavailable.",
-                "ID | rating ± deviation | games | class | status | reason | selection µs/decision | sample µs/decision | sampled games | units | thinking | estimated server | server/unit | estimated total"]
+                "ID | rating ± deviation | games | class | status | reason | selection µs/decision | sample µs/decision | sampled games | units | thinking | estimated server | server/unit | estimated total | written on"]
         for name, card in sorted(self.cards.items()):
             points, error = self.rated(name)
             rows.append(f"{name} | {points:.0f} ± {error:.0f} | {self.played(name)} | "
                         f"{card.get('weight', 'unknown')} | {card['state']} | {card['why']} "
-                        f"| {card.get('cost', {}).get('cpu_us_per_decision', '—')} | {cost.figures(costs.get(name))}")
+                        f"| {card.get('cost', {}).get('cpu_us_per_decision', '—')} | {cost.figures(costs.get(name))} | {patches.written(card)}")
         return "\n".join(rows)
 
 

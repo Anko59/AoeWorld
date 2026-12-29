@@ -25,3 +25,23 @@ The controller needs an exclusive build turn only for the staging step.
 4. Keep one previous installation. The next successful switch removes it.
    A failed stage can be rebuilt in the next turn. Do not start two timer
    instances on the same root.
+
+## Review before installation
+
+In the clean worktree for the new engine, before the build turn, run
+`PYTHONPATH=$PWD/ai AOE_LEAGUE_ROOT=$live python3 -m league.history.patches`.
+The command uses Git and authenticated read access through gh. It writes
+`$live/patches/<sha>.draft.json`. The first run continues the reviewed history
+from 22 December in `history/december.md`. Dates are UTC installation times
+from the engine manifests. A plus suffix identifies a modified build by the
+start of its binary digest. Older author dates are matched to these intervals.
+
+A person or reviewing agent reads every candidate against its changed paths.
+Keep only changes visible in play, orders, values, civilisations, managers or
+the SDK. Delete speed, art, test and harness entries. Replace missing or wrong
+text with one or two plain factual sentences about what changed. Select the
+relevant source path from paths. Fill short with a public summary, including
+when nothing changed in play. Give no advice or hints about usage. Save as
+`<sha>.reviewed.json` beside the draft. Installation checks the revisions and
+paths before copying the engine. Without a review it leaves a draft and stops.
+The live league continues on the previous build.

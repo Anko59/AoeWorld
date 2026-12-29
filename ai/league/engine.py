@@ -24,8 +24,12 @@ def git(*words):
     return subprocess.run(["git", "-C", str(REPOSITORY), *words], capture_output=True, text=True, check=True).stdout
 
 
-def install(binary):
+def install(binary, live=None):
     """Copies the harness at `binary`, its source, the crates it needs and the league."""
+    from .history import patches
+
+    revision = git("rev-parse", "HEAD").strip()
+    history = patches.reviewed(live or store.ROOT, revision)
     engine = store.ENGINE
     engine.mkdir(parents=True, exist_ok=True)
     # The installed league runs outside the checkout, including after a reboot.
@@ -74,6 +78,7 @@ def install(binary):
     digest = hashlib.sha256((engine / "aoe-harness").read_bytes()).hexdigest()
     about = {"commit": git("rev-parse", "HEAD").strip(), "changed": bool(git("status", "--porcelain").strip()),
              "harness_sha256": digest, "installed_at": store.now()}
+    (engine / "PATCHNOTES.md").write_text(history.replace("@installed@", about["installed_at"], 1))
     store.write(engine / "engine.json", about)
     print(json.dumps(about, indent=1))
 

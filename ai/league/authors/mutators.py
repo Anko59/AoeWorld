@@ -17,6 +17,7 @@ import uuid
 from pathlib import Path
 
 from .. import build, store
+from ..history import patches
 from . import box, briefs, lineage, sittings
 
 SILENT_SECONDS = 170  # without a first answer
@@ -152,6 +153,7 @@ class Mutator:
         if job.get("previous"):
             sittings.restore(self, job["previous"])
         (self.dir / "LESSONS.md").write_text(lessons)
+        (self.dir / "PATCHNOTES.md").write_text(patches.notes())
         (self.dir / "NOTEBOOK.md").write_text(notebook)
         extra = "" if budget is None else f"Budget USD {budget:.2f}."
         if job["model"]["cli"] == "pi":
@@ -448,6 +450,7 @@ class Mutator:
                 "waited": round(self.waited), "plays": self.plays, "checks": self.checks, "large": getattr(self, "large", 0),
             },
             "round": job["round"],
+            "written_on": patches.current(),
             "created": store.now(),
             "decision_hz": hz,
             "state": "new",

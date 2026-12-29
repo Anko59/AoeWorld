@@ -125,6 +125,8 @@ class Desk:
         name, said = words[0], words[1:]
         if name in ("query", "state"):
             return events.answer(name, *said)
+        if name == "orders":
+            return (KIT / "ORDERS.md").read_text()
         if name == "notes":
             return (KIT / "NOTEBOOK.md").read_text()
         if name == "losses":
@@ -264,7 +266,11 @@ class Desk:
             return ("Not sent yet: this version has not beaten the old AI in a whole game. Play ./tool play reference duel, find out from the game why it "
                     "loses, and improve it. If the person wants it sent as it is: ./tool submit anyway")
         files = {str(f.relative_to(TAKEN)): f.read_text() for f in build.sources(TAKEN)}
-        files["card.json"] = json.dumps({key: card[key] for key in ("name", "idea", "assistant", "decision_hz", "parents") if key in card})
+        sent = {key: card[key] for key in ("name", "idea", "assistant", "decision_hz", "parents") if key in card}
+        matched = store.read(KIT / "revision.json", [])
+        image = os.environ.get("AOE_ENGINE")
+        sent["written_on"] = matched[1] if matched and matched[0] == image else image
+        files["card.json"] = json.dumps(sent)
         (BOX / "title").write_text(" ".join(card["name"].split())[:60])
         store.write(BOX / "send.json", {"base_tree": "@BASE@", "tree": [{"path": f"submission/{path}", "mode": "100644", "type": "blob", "content": text} for path, text in files.items()]})
         done, said = self.outside("submit")
