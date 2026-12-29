@@ -52,14 +52,7 @@ fn world(
     civ: Civilisation,
     sites: &[(BuildingKind, i32, i32, i32)],
 ) -> (GameWorld, WorldConfig, Tech) {
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let rules = &catalog.civs[&1].1;
     let (tech, _) = rules
         .imported_technologies()
@@ -131,11 +124,7 @@ fn native_research_discount_uses_the_players_current_age_and_refunds_the_paid_pr
             commands: vec![],
         },
     );
-    let pack = CivilisationPack {
-        dat_blake3: "a".repeat(64),
-        civilisations: vec![civ],
-    };
-    let catalog = Catalog::from_pack(pack, Default::default()).unwrap();
+    let catalog = catalog_for(vec![civ]);
     let config = WorldConfig::new(72, 72, Seed(19)).unwrap();
     let initial = prices(1000, 0, 300, 0);
     for (age, gold) in [

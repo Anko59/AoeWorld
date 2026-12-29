@@ -1,66 +1,17 @@
 //! Firing positions must be reachable by the attacker, not by its target.
 use super::*;
 use crate::UnitKind;
-use aoe_map::{FieldPyramid, MapPackage, PyramidLevel, WaterPage, ordered_water_page_root};
 
 fn coast() -> (GameWorld, i32) {
-    (water_world(false), 102)
+    (coastal_world(false), 102)
 }
 
-fn water_world(island: bool) -> GameWorld {
-    let (mut package, pages, _) = super::super::economy::fixture::flat_fixture(true);
-    package.request.requested_side_meters = 15_360;
-    let mut water = Vec::new();
-    let mut levels = Vec::new();
-    for level in 0..=8 {
-        let axis = 256_u16 >> level;
-        let mut level_pages = Vec::new();
-        for py in 0..axis.div_ceil(64) {
-            for px in 0..axis.div_ceil(64) {
-                let side = axis.min(64) as u8;
-                let ocean = (0..u16::from(side) * u16::from(side))
-                    .map(|i| {
-                        let x = (px * 64 + i % u16::from(side)) << level;
-                        let y = (py * 64 + i / u16::from(side)) << level;
-                        if x <= 102 || (island && (x, y) == (105, 100)) {
-                            0
-                        } else {
-                            100
-                        }
-                    })
-                    .collect();
-                level_pages.push(WaterPage {
-                    level,
-                    x: px,
-                    y: py,
-                    width: side,
-                    height: side,
-                    ocean_coverage_percent: ocean,
-                    inland_coverage_percent: vec![0; usize::from(side).pow(2)],
-                });
-            }
-        }
-        levels.push(PyramidLevel {
-            samples_per_axis: axis,
-            ordered_page_root: ordered_water_page_root(&level_pages).unwrap(),
-        });
-        water.extend(level_pages);
-    }
-    package.environment.water = Some(FieldPyramid { levels });
-    let package = MapPackage::with_prepared_environment(
-        1,
-        package.request,
-        Vec::new(),
-        package.projection,
-        package.provenance,
-        package.environment,
-    )
-    .unwrap();
-    GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new()).unwrap()
+fn coastal_world(island: bool) -> GameWorld {
+    water_world(|x, y| x > 102 && !(island && (x, y) == (105, 100)))
 }
 
 fn island(kind: UnitKind) -> (GameWorld, EntityId, EntityId) {
-    let mut w = water_world(true);
+    let mut w = coastal_world(true);
     let attacker = w.spawn_kind(PlayerId(0), kind, at(100, 100)).unwrap();
     let target = w.spawn_villager(PlayerId(1), at(105, 100)).unwrap();
     // A real land tile surrounded by eight water tiles.
@@ -129,7 +80,7 @@ fn an_unchanged_firing_destination_keeps_the_one_second_repath_cadence() {
 
 #[test]
 fn a_hunter_whose_kill_lies_on_an_island_it_cannot_walk_to_gives_it_up() {
-    let mut w = water_world(true);
+    let mut w = coastal_world(true);
     w.set_fog_disabled(true);
     let hunter = w.spawn_villager(PlayerId(0), at(101, 100)).unwrap();
     let deer = w
@@ -153,7 +104,7 @@ fn a_hunter_whose_kill_lies_on_an_island_it_cannot_walk_to_gives_it_up() {
 /// the ground round it, and a hole in the wall is seen at once.
 #[test]
 fn a_foe_behind_a_wall_stays_refused_until_the_wall_has_a_hole() {
-    let mut w = water_world(false);
+    let mut w = coastal_world(false);
     w.set_fog_disabled(true);
     let foe = PlayerId(1);
     let target = w.spawn_militia(foe, at(80, 80)).unwrap();
@@ -207,7 +158,7 @@ fn a_move_queued_behind_an_attack_starts_wherever_the_attack_ends() {
         ("unreachable", UnitKind::Militia, 100, 105, false, left),
     ];
     for (name, kind, from, to, lasting, end) in cases {
-        let mut w = water_world(true);
+        let mut w = coastal_world(true);
         let attacker = w.spawn_kind(PlayerId(0), kind, at(from, 100)).unwrap();
         let spotter = w.spawn_militia(PlayerId(0), at(92, 102)).unwrap();
         let target = w.spawn_militia(PlayerId(1), at(to, 100)).unwrap();

@@ -5,6 +5,12 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+# The entry point has no unit tests. The network suite launches this binary.
+[[bin]]
+name = "aoe-server"
+path = "src/main.rs"
+test = false
+
 [features]
 bench-fixtures = ["dep:gungraun"]
 # Opt-in in-process sampling profiler (`scale-match --profile`); off in normal builds.
@@ -46,6 +52,7 @@ nix = { version = "0.32", features = ["signal", "process", "fs", "time", "poll"]
 perf-event2 = "=0.7.4"
 
 [dev-dependencies]
+tokio = { version = "1.47", features = ["test-util"] }
 tokio-tungstenite = "0.29"
 
 [[bench]]

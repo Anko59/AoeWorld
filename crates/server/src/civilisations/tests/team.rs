@@ -38,14 +38,7 @@ fn allied_creation_times_match_recipient_classes_once_per_civilisation() {
         node_type: None,
         ..unit(70, "House", 1, None, None)
     });
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![receiver, provider],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![receiver, provider]);
     let [player, first, second] = [PlayerId(0), PlayerId(1), PlayerId(2)];
     let config = WorldConfig::new(100, 100, Seed(19)).unwrap();
     let mut world = GameWorld::new(config).unwrap();
@@ -181,14 +174,7 @@ fn team_site_work_rate_scales_research_training_and_queued_upgrades() {
             commands: vec![],
         },
     );
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let player = PlayerId(0);
     let config = WorldConfig::new(100, 100, Seed(19)).unwrap();
     let mut world = GameWorld::new(config).unwrap();

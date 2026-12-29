@@ -25,14 +25,7 @@ fn creation_time_effects_compose_for_imported_training_sites() {
     civ.objects.insert(id, object);
     civ.passive = vec![(5, -1, 0, 101, 0.9), (4, id as i16, -1, 101, 0.4)];
 
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let (civ, profile) = &catalog.civs[&1];
     let times: Vec<_> = civ.objects[&id]
         .locations
@@ -126,14 +119,7 @@ fn creation_time_effect_changes_the_live_production_queue() {
     civ.tree.push(unit(83, "Villager", 1, None, None));
     civ.objects.insert(83, villager);
     civ.passive = vec![(0, 83, -1, 101, 2.0)];
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     let player = PlayerId(0);
     let config = WorldConfig::new(64, 64, Seed(1)).unwrap();
     let mut world = aoe_simulation::GameWorld::new(config).unwrap();
@@ -199,14 +185,7 @@ fn the_same_command_code_can_have_a_different_research_in_another_era() {
             commands: vec![(3, 77, 567, -1, 0.0)],
         },
     );
-    let catalog = Catalog::from_pack(
-        CivilisationPack {
-            dat_blake3: "a".repeat(64),
-            civilisations: vec![civ],
-        },
-        Default::default(),
-    )
-    .unwrap();
+    let catalog = catalog_for(vec![civ]);
     catalogue::walk_eras(&catalog);
 }
 

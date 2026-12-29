@@ -25,15 +25,7 @@ fn the_other_shore_costs_no_search_and_is_reached_once_a_bridge_stands() {
         (reachable, world.region_stats().searched - before)
     };
     assert_eq!(ask(&world), (Ok(false), 0));
-    let bridge = world
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(34, 20),
-            false,
-        )
-        .unwrap();
+    let bridge = build_crossing(&mut world, worker);
     advance(&mut world, 20 * 100);
     assert!(world.building(bridge).unwrap().is_complete());
     assert_eq!(ask(&world).0, Ok(true));
@@ -61,15 +53,7 @@ fn a_march_prices_the_road_to_the_other_shore_only_once_the_bridge_is_open() {
         planner.road_work()
     };
     assert_eq!(road_work(&world), 0);
-    let bridge = world
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(34, 20),
-            false,
-        )
-        .unwrap();
+    let bridge = build_crossing(&mut world, worker);
     advance(&mut world, 20 * 100);
     assert!(world.building(bridge).unwrap().is_complete());
     assert!(road_work(&world) > 0);

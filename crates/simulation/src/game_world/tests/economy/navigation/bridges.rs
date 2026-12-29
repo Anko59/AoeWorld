@@ -64,9 +64,7 @@ fn setup() -> (GameWorld, EntityId) {
     setup_axis(true)
 }
 
-#[test]
-fn army_attack_orders_use_live_bridge_components_instead_of_static_island_proofs() {
-    let (mut world, worker) = setup();
+fn build_crossing(world: &mut GameWorld, worker: EntityId) -> EntityId {
     world
         .issue_build_bridge(
             PlayerId(0),
@@ -75,7 +73,13 @@ fn army_attack_orders_use_live_bridge_components_instead_of_static_island_proofs
             TileCoord::new(34, 20),
             false,
         )
-        .unwrap();
+        .unwrap()
+}
+
+#[test]
+fn army_attack_orders_use_live_bridge_components_instead_of_static_island_proofs() {
+    let (mut world, worker) = setup();
+    build_crossing(&mut world, worker);
     advance(&mut world, 20 * 100);
     let attacker = world
         .spawn_kind(
@@ -138,15 +142,7 @@ fn vertical_bridge_crosses_only_its_axis() {
 #[test]
 fn bridge_combat_collapse_kills_deck_occupants_and_notifies_the_tick() {
     let (mut world, worker) = setup();
-    let bridge = world
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(34, 20),
-            false,
-        )
-        .unwrap();
+    let bridge = build_crossing(&mut world, worker);
     advance(&mut world, 20 * 100);
     let victim = world
         .spawn_villager(
@@ -215,15 +211,7 @@ fn bridge_crosses_shallow_coastal_water() {
             WaterKind::Shallow
         );
     }
-    let bridge = world
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(34, 20),
-            false,
-        )
-        .unwrap();
+    let bridge = build_crossing(&mut world, worker);
     advance(&mut world, 20 * 100);
     assert!(world.building(bridge).unwrap().is_complete());
     let deck = TileCoord::new(31, 20);

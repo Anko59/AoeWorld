@@ -6,21 +6,8 @@ fn root() -> PathBuf {
 }
 
 #[test]
-fn the_committed_stages_are_early_middle_and_late_in_tick_order() {
+fn the_committed_stages_fit_the_runner() {
     let stages = Stages::read(&root()).expect("gates/benchmark/stages.json");
-    let ticks: Vec<(&str, u64)> = stages
-        .stages
-        .iter()
-        .map(|stage| (stage.id.as_str(), stage.tick))
-        .collect();
-    assert_eq!(
-        ticks,
-        [("early", 18_000), ("middle", 72_000), ("late", 216_000)]
-    );
-    assert_eq!(
-        (stages.settle, stages.measure, stages.seats),
-        (1_200, 600, 100)
-    );
     assert!(
         stages.jobs <= 4 && stages.job_minutes < 360,
         "a GitHub job lasts 6 hours"

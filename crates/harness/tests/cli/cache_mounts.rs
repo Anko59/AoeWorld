@@ -1,6 +1,6 @@
 use std::{fs, os::unix::fs::MetadataExt, process::Command};
 
-mod make_fixture;
+use super::make_fixture;
 
 fn job_environment(target: &str, external: &std::path::Path) -> String {
     use std::os::unix::fs::PermissionsExt;

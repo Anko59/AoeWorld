@@ -15,6 +15,56 @@ mod visibility;
 mod visibility_ghosts;
 mod visibility_resources;
 
+/// A 256-tile map whose water is exactly `wet`, at full resolution.
+fn water_world(wet: impl Fn(u16, u16) -> bool) -> GameWorld {
+    use aoe_map::{FieldPyramid, PyramidLevel, WaterPage, ordered_water_page_root};
+    let (mut package, pages, _) = economy::fixture::flat_fixture(true);
+    package.request.requested_side_meters = 15_360;
+    let mut water = Vec::new();
+    let mut levels = Vec::new();
+    for level in 0..=8 {
+        let axis = 256_u16 >> level;
+        let mut level_pages = Vec::new();
+        for py in 0..axis.div_ceil(64) {
+            for px in 0..axis.div_ceil(64) {
+                let side = axis.min(64) as u8;
+                let ocean = (0..u16::from(side) * u16::from(side))
+                    .map(|i| {
+                        let x = (px * 64 + i % u16::from(side)) << level;
+                        let y = (py * 64 + i / u16::from(side)) << level;
+                        if wet(x, y) { 100 } else { 0 }
+                    })
+                    .collect();
+                level_pages.push(WaterPage {
+                    level,
+                    x: px,
+                    y: py,
+                    width: side,
+                    height: side,
+                    ocean_coverage_percent: ocean,
+                    inland_coverage_percent: vec![0; usize::from(side).pow(2)],
+                });
+            }
+        }
+        levels.push(PyramidLevel {
+            samples_per_axis: axis,
+            ordered_page_root: ordered_water_page_root(&level_pages).unwrap(),
+        });
+        water.extend(level_pages);
+    }
+    package.environment.water = Some(FieldPyramid { levels });
+    let package = MapPackage::with_prepared_environment(
+        1,
+        package.request,
+        Vec::new(),
+        package.projection,
+        package.provenance,
+        package.environment,
+    )
+    .unwrap();
+    GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new()).unwrap()
+}
+
 fn world() -> GameWorld {
     GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap()
 }
@@ -341,11 +391,9 @@ fn terminal_search_limit_stops_a_segment_after_resumable_polling() {
 }
 
 mod combat;
-#[path = "tests/movement/far_orders.rs"]
 mod far_orders;
 #[path = "tests/movement/pass_each_other.rs"]
 mod pass_each_other;
-#[path = "tests/movement/physical_movement.rs"]
 mod physical_movement;
 #[path = "tests/movement/queue.rs"]
 mod queue;
@@ -369,8 +417,7 @@ mod navy;
 #[path = "tests/movement/aoe2_model.rs"]
 mod aoe2_model;
 
-#[path = "tests/real_terrain/mod.rs"]
-mod real_terrain_formations;
+mod real_terrain;
 
 impl GameWorld {
     fn cancel_production_head_for_test(

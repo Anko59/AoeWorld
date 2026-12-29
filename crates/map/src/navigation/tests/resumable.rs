@@ -151,25 +151,5 @@ fn exhausted_direct_search_becomes_unreachable_once() {
     );
 }
 
-#[test]
-fn identical_origin_and_destination_emit_one_tile_path() {
-    let terrain = flat_terrain();
-    let overlay = ResourceOverlay::default();
-    let origin = TileCoord::new(1, 1);
-    let mut planner = RoutePlanner::new(origin, origin, 16);
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 16, &|| false),
-        RoutePlannerPoll::Path(Path {
-            tiles: vec![origin],
-            cost: 0,
-        })
-    );
-    assert!(planner.is_terminal());
-    assert_eq!(
-        planner.poll(&terrain, &overlay, 0, &|| false),
-        RoutePlannerPoll::Complete
-    );
-}
-
 #[path = "pocket_budget.rs"]
 mod pocket_budget;

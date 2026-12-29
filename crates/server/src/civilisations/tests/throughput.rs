@@ -27,11 +27,7 @@ fn operating_site_work_rate_keeps_native_training_and_research_in_step() {
     });
     civ.tree.push(unit(83, "Villager", 1, None, None));
     civ.passive = vec![(5, 109, -1, 13, 2.0)];
-    let pack = CivilisationPack {
-        dat_blake3: "a".repeat(64),
-        civilisations: vec![civ],
-    };
-    let catalog = Catalog::from_pack(pack, Default::default()).unwrap();
+    let catalog = catalog_for(vec![civ]);
     let player = PlayerId(0);
     let config = WorldConfig::new(64, 64, Seed(1)).unwrap();
     let mut world = aoe_simulation::GameWorld::new(config).unwrap();
@@ -91,11 +87,7 @@ fn unique_research_with_only_a_unit_creation_effect_changes_the_native_queue() {
             required_count: 0,
         },
     );
-    let pack = CivilisationPack {
-        dat_blake3: "a".repeat(64),
-        civilisations: vec![civ],
-    };
-    let catalog = Catalog::from_pack(pack, Default::default()).unwrap();
+    let catalog = catalog_for(vec![civ]);
     let rules = &catalog.civs[&1].1;
     let (tech, _) = rules
         .imported_technologies()
@@ -139,11 +131,7 @@ fn the_team_research_timer_applies_to_mutual_allies_without_speeding_up_training
     let mut civ = invented(1, "Northlanders", true);
     civ.tree.push(unit(83, "Villager", 1, None, None));
     civ.team = vec![(1, 86, 0, -1, 0.8)];
-    let pack = CivilisationPack {
-        dat_blake3: "a".repeat(64),
-        civilisations: vec![civ],
-    };
-    let catalog = Catalog::from_pack(pack, Default::default()).unwrap();
+    let catalog = catalog_for(vec![civ]);
     let config = WorldConfig::new(100, 100, Seed(1)).unwrap();
     let mut world = aoe_simulation::GameWorld::new(config).unwrap();
     let [owner, ally, stranger] = [PlayerId(0), PlayerId(1), PlayerId(2)];
@@ -225,11 +213,7 @@ fn the_operating_site_uses_the_native_building_record_for_its_current_age() {
         },
     );
     civ.passive = vec![(5, 109, -1, 13, 2.0), (5, 71, -1, 13, 4.0)];
-    let pack = CivilisationPack {
-        dat_blake3: "a".repeat(64),
-        civilisations: vec![civ],
-    };
-    let catalog = Catalog::from_pack(pack, Default::default()).unwrap();
+    let catalog = catalog_for(vec![civ]);
     let config = WorldConfig::new(100, 100, Seed(1)).unwrap();
     let mut world = aoe_simulation::GameWorld::new(config).unwrap();
     let player = PlayerId(0);

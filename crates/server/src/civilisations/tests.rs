@@ -8,6 +8,17 @@ mod missiles;
 mod passive;
 mod traits;
 
+fn catalog_for(civilisations: Vec<Civilisation>) -> Catalog {
+    Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "a".repeat(64),
+            civilisations,
+        },
+        Default::default(),
+    )
+    .unwrap()
+}
+
 fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
     Civilisation {
         id,

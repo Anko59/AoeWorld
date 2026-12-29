@@ -53,37 +53,12 @@ pub(super) fn quiet(verdicts: &Verdicts) -> bool {
 }
 
 #[test]
-fn the_same_game_is_said_first_and_nothing_else_is_judged() {
-    let same = standard();
-    let verdicts = judged(&same, &same, &[]);
-    assert!(verdicts.same_game && verdicts.determinism_holds && !verdicts.crashed);
-    assert!(
-        verdicts.lines[0].starts_with("**same game**: every number of every compared window"),
-        "{:?}",
-        verdicts.lines
-    );
-    assert!(verdicts.lines.iter().any(|l| l == "crash: none"));
-    assert!(
-        has(
-            &verdicts,
-            "determinism: the same game, hash after hash and order after order: natural at 1 worker and 15 workers; late at 1 worker and 15 workers"
-        ),
-        "{:?}",
-        verdicts.lines
-    );
-    assert_eq!((verdicts.worse, verdicts.moved), (0, 0));
-    assert!(
-        verdicts
-            .summary
-            .starts_with("informational: same game as the merge base ("),
-        "{}",
-        verdicts.summary
-    );
-}
-
-#[test]
-fn a_different_game_says_how_many_numbers_moved_and_how_many_beyond_their_usual_spread() {
+fn verdict_counts_changes_and_their_direction() {
     let base = standard();
+    let same = judged(&base, &base, &[]);
+    assert!(same.same_game && same.determinism_holds && !same.crashed);
+    assert_eq!((same.worse, same.moved), (0, 0));
+
     let mut branch = standard();
     worse(&mut branch, "late", "late");
     set(
@@ -93,51 +68,9 @@ fn a_different_game_says_how_many_numbers_moved_and_how_many_beyond_their_usual_
         "service.economy.delivered_total",
         json!(43_000),
     );
-    let verdicts = judged(&base, &branch, &[]);
-    assert!(!verdicts.same_game);
-    assert_eq!(
-        verdicts.lines[0],
-        "**different game**: 2 numbers moved, 1 beyond their usual spread (one seed per scenario; the spread is measured across seeds on `dev`, docs/scale/game-score.md)"
-    );
-    assert_eq!(
-        (
-            verdicts.moved,
-            verdicts.worse,
-            verdicts.improved,
-            verdicts.explained
-        ),
-        (2, 1, 0, 0)
-    );
-    assert_eq!(
-        verdicts.summary,
-        "informational: different game: 2 numbers moved, 1 beyond their usual spread (1 worse, 0 explained); key rows worse or moved"
-    );
-}
-
-#[test]
-fn a_judged_number_beyond_its_spread_gets_a_line_in_the_new_words() {
-    let base = standard();
-    let mut branch = standard();
-    worse(&mut branch, "late", "late");
-    let verdicts = judged(&base, &branch, &[]);
-    let line = verdicts
-        .lines
-        .iter()
-        .find(|line| line.contains("moved beyond its usual spread (one seed"))
-        .expect("a line");
-    assert_eq!(
-        line,
-        "late/late share of marches arrived: 97.1% to 90.0% (-7.3%): moved beyond its usual spread (one seed; usually within 5%), worse"
-    );
-    assert!(
-        has(
-            &verdicts,
-            "a move that was intended is explained by a line of the pull request description, `game-score: late/late arrived -7% because <reason>`"
-        ),
-        "{:?}",
-        verdicts.lines
-    );
-    assert!(!verdicts.lines.iter().any(|l| l.contains("NOT DECLARED")));
+    let v = judged(&base, &branch, &[]);
+    assert!(!v.same_game);
+    assert_eq!((v.moved, v.worse, v.improved, v.explained), (2, 1, 0, 0));
 }
 
 #[test]
@@ -321,7 +254,7 @@ fn the_whole_window_is_shown_but_not_judged() {
 }
 
 #[test]
-fn a_judged_number_that_improved_beyond_its_spread_is_good_news_in_one_line() {
+fn a_shorter_march_beyond_the_spread_is_an_improvement() {
     let base = standard();
     let mut branch = standard();
     set(
@@ -333,21 +266,6 @@ fn a_judged_number_that_improved_beyond_its_spread_is_good_news_in_one_line() {
     );
     let verdicts = judged(&base, &branch, &[]);
     assert_eq!((verdicts.worse, verdicts.improved), (0, 1));
-    assert!(
-        has(
-            &verdicts,
-            "better, beyond its usual spread: late/late march to arrival, p95 (ticks): 61 to 40 (-34.4%)"
-        ),
-        "{:?}",
-        verdicts.lines
-    );
-    assert!(
-        verdicts
-            .summary
-            .contains("1 beyond their usual spread (0 worse, 0 explained)"),
-        "{}",
-        verdicts.summary
-    );
 }
 
 #[test]

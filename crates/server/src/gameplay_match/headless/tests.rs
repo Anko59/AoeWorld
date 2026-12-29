@@ -2,8 +2,7 @@ mod world;
 
 use super::{HeadlessMatch, HeadlessPlan};
 
-#[tokio::test]
-async fn ai_seats_panicking_decision_fails_the_match() {
+fn two_seats() -> (tempfile::TempDir, HeadlessPlan) {
     let directory = tempfile::tempdir().unwrap();
     let plan = HeadlessPlan {
         package_directory: directory.path().to_owned(),
@@ -14,6 +13,12 @@ async fn ai_seats_panicking_decision_fails_the_match() {
         record_orders: false,
         human: false,
     };
+    (directory, plan)
+}
+
+#[tokio::test]
+async fn ai_seats_panicking_decision_fails_the_match() {
+    let (_directory, plan) = two_seats();
     let game = HeadlessMatch::start(&plan).await.unwrap();
     let session = game.seats.lock().await.fail_first_decision();
     for cap in [100, 100, 0] {
@@ -45,16 +50,7 @@ impl aoe_ai::Candidate for Greedy {
 
 #[tokio::test]
 async fn ai_seats_query_breach_fails_game() {
-    let directory = tempfile::tempdir().unwrap();
-    let plan = HeadlessPlan {
-        package_directory: directory.path().to_owned(),
-        map_hash: HeadlessMatch::store_square_package(directory.path(), 128, 3).unwrap(),
-        seats: 2,
-        seed: 3,
-        late_game_percent: None,
-        record_orders: false,
-        human: false,
-    };
+    let (_directory, plan) = two_seats();
     let greedy = aoe_ai::Config {
         strategy: &Greedy,
         ..Default::default()
@@ -76,16 +72,7 @@ async fn ai_seats_query_breach_fails_game() {
 
 #[tokio::test]
 async fn headless_limits_stop_silent_and_over_budget_games() {
-    let directory = tempfile::tempdir().unwrap();
-    let plan = HeadlessPlan {
-        package_directory: directory.path().to_owned(),
-        map_hash: HeadlessMatch::store_square_package(directory.path(), 128, 3).unwrap(),
-        seats: 2,
-        seed: 3,
-        late_game_percent: None,
-        record_orders: false,
-        human: false,
-    };
+    let (_directory, plan) = two_seats();
     for (idle, decisions, seconds, reason) in [
         (0, 100, 2, "idle"),
         (100, 1, 2, "decision limit"),
@@ -127,16 +114,7 @@ impl aoe_ai::Candidate for OneEconomyOrder {
 #[tokio::test]
 async fn a_seat_with_no_orders_whose_realm_keeps_working_is_not_idle() {
     static ONE: OneEconomyOrder = OneEconomyOrder(std::sync::atomic::AtomicBool::new(false));
-    let directory = tempfile::tempdir().unwrap();
-    let plan = HeadlessPlan {
-        package_directory: directory.path().to_owned(),
-        map_hash: HeadlessMatch::store_square_package(directory.path(), 128, 3).unwrap(),
-        seats: 2,
-        seed: 3,
-        late_game_percent: None,
-        record_orders: false,
-        human: false,
-    };
+    let (_directory, plan) = two_seats();
     let quiet = aoe_ai::Config {
         strategy: &ONE,
         ..Default::default()
@@ -425,16 +403,7 @@ mod saved_starts {
 
 #[tokio::test]
 async fn a_game_nobody_watches_has_no_person_in_it_and_repeats_exactly() {
-    let directory = tempfile::tempdir().unwrap();
-    let plan = HeadlessPlan {
-        package_directory: directory.path().to_owned(),
-        map_hash: HeadlessMatch::store_square_package(directory.path(), 128, 3).unwrap(),
-        seats: 2,
-        seed: 3,
-        late_game_percent: None,
-        record_orders: false,
-        human: false,
-    };
+    let (_directory, plan) = two_seats();
     let mut results = Vec::new();
     for unwatched in [false, true, true] {
         let game = HeadlessMatch::start(&plan).await.unwrap();

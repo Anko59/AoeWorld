@@ -174,4 +174,8 @@ fn zero_hop_reconstruction_completes_at_the_exact_work_cap() {
     );
     assert_eq!(planner.work(), 3);
     assert!(planner.is_terminal());
+    assert_eq!(
+        planner.poll(&terrain, &overlay, 0, &|| false),
+        RoutePlannerPoll::Complete
+    );
 }

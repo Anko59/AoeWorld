@@ -1,61 +1,13 @@
 //! A server-built message with one invalid entity degrades to the valid rest,
 //! and the violation names the rule and the entity. Encoding stays strict.
-use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect, WorldPosition};
+use aoe_core::{EntityId, Tick, TileCoord, TileRect};
 use aoe_protocol::*;
 
-fn unit(id: u32) -> GameplayUnitState {
-    GameplayUnitState {
-        id: EntityId(id),
-        player: PlayerId(0),
-        position: WorldPosition::new(1024, 1024),
-        moving: false,
-        planning: false,
-        facing: 3,
-        kind: UnitKind::Villager,
-        task: UnitTask::Idle,
-        gathering: None,
-        hp: 25,
-        max_hp: 25,
-        attack_target: None,
-        last_hit: None,
-        carried: None,
-        death_tick: None,
-        hunt_target: None,
-        death_hunt: None,
-        auto_scout: false,
-        can_auto_scout: false,
-        sergeant: false,
-        cargo: 0,
-        native_action: None,
-        home_castle: None,
-        managed_by: None,
-        commanded_by: None,
-        general: None,
-        stance: Default::default(),
-    }
-}
+use super::villager as unit;
 fn building(id: u32) -> GameplayBuildingState {
     GameplayBuildingState {
         id: EntityId(id),
-        player: PlayerId(0),
-        kind: BuildingKind::TownCenter,
-        footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(9, 9)),
-        construction: ConstructionState::Complete,
-        progress_permille: 1000,
-        hp: 2400,
-        max_hp: 2400,
-        los: 8,
-        food_remaining: None,
-
-        production_queue: Vec::new(),
-        last_hit: None,
-        flags: Default::default(),
-        rally_point: None,
-        farm_reseeds: 0,
-        upkeep: None,
-        garrison: Vec::new(),
-        bridge_span: None,
-        age: Age::Dark,
+        ..super::building()
     }
 }
 fn snapshot(

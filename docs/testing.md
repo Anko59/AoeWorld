@@ -77,9 +77,10 @@ packages `make test-wasm` runs; clippy is not denied for wasm32 yet). `make pre-
 the staged index with formatting, structure, architecture and docs, and compiles nothing. The
 agent Stop hook and `make ship` run the same light checks ([local gates](local-gates.md)).
 Standalone `make preflight` also builds WASM and runs native tests through pinned
-cargo-nextest, separate doctests, and a smoke benchmark. The test profile optimizes map, simulation, server, and procedural
-hashing (BLAKE3) code for the
-full-distance offline movement/replay regressions; debug assertions and integer
+cargo-nextest, separate doctests, and a smoke benchmark. The test profile uses optimization level 1 for map,
+level 2 for simulation and BLAKE3 and the ordinary test settings for the server.
+This limits the cost of rebuilding the workspace after checkout while keeping
+the movement and terrain loops optimized. Debug assertions and integer
 overflow checks remain enabled. Distances, tick limits, and gate floors are
 unchanged. Standalone `make preflight` runs `test-unit`
 only for the affected crates: the crates owning the files changed since the merge
@@ -118,8 +119,9 @@ pull requests only read it, so they cannot evict it from the repository's 10 GB.
 both nextest filtersets, so a test is in exactly one run; the new target fails
 when no test matches, and a harness test resolves every listed name's module
 path to a real test function in some workspace crate). The list's name is
-historical: its criterion is runtime over 20 s, not subject, so the full-scale
-benchmark and timing measurements live here too.
+historical. It includes long runs, full-scale benchmarks and timing measurements.
+The unit log shows slow cases from ten seconds onward so compiler output and
+failures fit in the bounded log. The per-test deadline remains 1,200 seconds.
 
 | Test | Crate | Quiet-machine time |
 | --- | --- | --- |
@@ -132,6 +134,19 @@ benchmark and timing measurements live here too.
 | `game_world::economy::benchmark::tests::sleep::work_sleep_replays_the_full_late_game_workload` | aoe-simulation | about 260 s |
 | `gameplay_match::tests::ai_seats::relics::a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish` | aoe-server | 511-516 s on CI (#1209); per-PR: `aoe-ai` `tests::relics` cover the AI's relic decisions, the full path has none |
 | `game_world::tests::scale_hooks::passes::idle::movement_tables_do_not_revisit_all_jobs_in_the_late_game` | aoe-simulation | 70-96 s on CI (#1209); no per-PR counterpart for the sleeping economy |
+
+The daily tier also runs the 12-seed obstruction check and the complete
+river-cut AI corpus. Seed 1 exposed blocked movers on 19 December and stays
+on pull requests with the same 4,000 units, 600 ticks and 128-tick bound.
+Two AIs still play the river cut on each pull request and must issue distinct orders.
+
+The same daily tier runs the 25,000-leg march, the 3,900-tile river detour,
+the repeated shore order on a fully indexed map, the town muster, the
+restarted group search and the watched versus unwatched distributions
+(16 starts for the march and gate, 96 for the fight). The long cases keep
+their full inputs and bounds. Each pull request checks fractional carry over
+ten legs, forest detours, small formations and cross-worker agreement.
+The full parity distributions and the exact large-map scenarios run only daily.
 
 The budget is 3600 s (`SOURCE_BUDGET`, `budget_s` in `gates/registry.json`; the CI job 75 minutes). `.config/nextest.toml` ends a hung test after 1200 s (3600 s for the benchmark and timing tests); the unit job's `UNIT_BUDGET` (2400 s) guards a hang, it does not judge runner speed.
 

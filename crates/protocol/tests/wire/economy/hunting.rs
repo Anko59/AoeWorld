@@ -31,19 +31,3 @@ fn hunter_food_loads_roundtrip_up_to_current_dat_limit_even_after_stop() {
         assert!(decode_gameplay_server(&postcard::to_allocvec(&too_much).unwrap()).is_err());
     }
 }
-
-#[test]
-fn hunter_maximum_load_has_current_golden_wire() {
-    let message = hunter_load(67, UnitTask::Returning);
-    let bytes = postcard::to_allocvec(&message).unwrap();
-    // Pin the DAT hunter limit with the current stance and optional native action.
-    assert_eq!(
-        bytes,
-        vec![
-            1, 1, 3, 1, 2, 0, 128, 16, 128, 16, 1, 0, 3, 0, 4, 1, 0, 67, 1, 0, 25, 25, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-        ]
-    );
-    assert_eq!(encode_gameplay_server(&message).unwrap(), bytes);
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
-}

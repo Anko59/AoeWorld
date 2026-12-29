@@ -1,6 +1,5 @@
-//! Equal melee cohorts meeting head on: the quality-metrics `melee` case at
-//! simulation scale. An attack-move must put most of the cohort into the fight
-//! and deal damage, not walk through an equal enemy force untouched.
+//! When equal melee cohorts meet head on, attack-move must put most of
+//! the cohort into the fight and deal damage.
 use super::*;
 use aoe_core::Formation;
 

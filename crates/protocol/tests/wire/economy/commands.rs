@@ -78,15 +78,15 @@ fn economy_commands_have_current_golden_wire_and_roundtrip() {
                 building_id: EntityId(3),
                 kind: UnitKind::ImportedLand000,
             },
-            vec![5, 9, 3, 60],
+            vec![5, 9, 3, 75],
         ),
         (
             GameplayClientMessage::TrainOrder {
                 sequence: 9,
                 building_id: EntityId(3),
-                kind: UnitKind::ImportedNaval011,
+                kind: UnitKind::from_imported_naval(11).unwrap(),
             },
-            vec![5, 9, 3, 255],
+            vec![5, 9, 3, 150, 3],
         ),
     ] {
         assert_eq!(encode_gameplay_client(&message).unwrap(), bytes);
@@ -100,7 +100,7 @@ fn economy_commands_have_current_golden_wire_and_roundtrip() {
             kind: UnitKind::FishingShip
         }
     );
-    // Every one-byte unit code is assigned, but a train order must contain it.
+    // A train order must contain the entire unit code.
     assert!(decode_gameplay_client(&[5, 9, 3]).is_err());
     assert!(decode_gameplay_client(&[4, 9, 3]).is_err());
     // A build order may name at most MAX_BUILD_GROUP villagers.

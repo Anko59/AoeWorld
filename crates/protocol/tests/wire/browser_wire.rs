@@ -11,14 +11,14 @@
 //! Unit tails append the authoritative combat stance (Aggressive = 0).
 use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect, WorldPosition};
 use aoe_protocol::{
-    BuildingKind, ConstructionState, GameplayBuildingState, GameplayClientMessage,
-    GameplayPlayerState, GameplayServerMessage, GameplayUnitState, Stockpile, UnitKind, UnitTask,
-    decode_gameplay_client, decode_gameplay_server, encode_gameplay_client, encode_gameplay_server,
+    BuildingKind, GameplayBuildingState, GameplayClientMessage, GameplayPlayerState,
+    GameplayServerMessage, GameplayUnitState, UnitKind, decode_gameplay_client,
+    decode_gameplay_server, encode_gameplay_client, encode_gameplay_server,
 };
 
 #[test]
 fn the_browser_welcome_uses_the_current_gameplay_version() {
-    let fixture = include_str!("../../../browser/tests/wire/handshake.ts");
+    let fixture = include_str!("../../../../browser/tests/wire/handshake.ts");
     let version = aoe_protocol::GAMEPLAY_VERSION;
     let declaration = format!("export const gameplayVersion = {version};");
     assert!(
@@ -45,14 +45,14 @@ fn the_browser_owners_fixture_sends_a_complete_diplomacy_view() {
     };
     let mut bytes = vec![15, 1];
     bytes.extend(hex(include_str!(
-        "../../../browser/tests/wire/owners-diplomacy.hex"
+        "../../../../browser/tests/wire/owners-diplomacy.hex"
     )));
     assert_wire(GameplayServerMessage::Diplomacy(view), bytes);
 }
 
 #[test]
 fn browser_selection_order_tags_match_the_gameplay_codec() {
-    let fixture = include_str!("../../../browser/tests/wire/handshake.ts");
+    let fixture = include_str!("../../../../browser/tests/wire/handshake.ts");
     let gather = GameplayClientMessage::GatherSelectionOrder {
         sequence: 1,
         entity_ids: vec![EntityId(2)],
@@ -109,60 +109,46 @@ fn browser_unit_combat_fragments_match_the_current_codec() {
             UnitKind::Villager,
             25,
             0,
-            include_str!("../../../browser/tests/wire/villager.hex"),
+            include_str!("../../../../browser/tests/wire/villager.hex"),
         ),
         (
             UnitKind::Scout,
             45,
             0,
-            include_str!("../../../browser/tests/wire/scout.hex"),
+            include_str!("../../../../browser/tests/wire/scout.hex"),
         ),
         (
             UnitKind::FishingShip,
             50,
             0,
-            include_str!("../../../browser/tests/wire/fishing-ship.hex"),
+            include_str!("../../../../browser/tests/wire/fishing-ship.hex"),
         ),
         (
             UnitKind::Militia,
             40,
             0,
-            include_str!("../../../browser/tests/wire/militia.hex"),
+            include_str!("../../../../browser/tests/wire/militia.hex"),
         ),
         (
             UnitKind::TransportShip,
             100,
             0,
-            include_str!("../../../browser/tests/wire/transport-ship-empty.hex"),
+            include_str!("../../../../browser/tests/wire/transport-ship-empty.hex"),
         ),
         (
             UnitKind::TransportShip,
             100,
             2,
-            include_str!("../../../browser/tests/wire/transport-ship-loaded.hex"),
+            include_str!("../../../../browser/tests/wire/transport-ship-loaded.hex"),
         ),
     ] {
         let unit = GameplayUnitState {
-            id: EntityId(7),
             player: PlayerId(1),
             position: WorldPosition::new(2048, 4096),
-            moving: false,
-            planning: false,
             facing: 2,
             kind,
-            task: UnitTask::Idle,
-            carried: None,
-            gathering: None,
             hp,
             max_hp: hp,
-            attack_target: None,
-            last_hit: None,
-            death_tick: None,
-            hunt_target: None,
-            death_hunt: None,
-            auto_scout: false,
-            can_auto_scout: false,
-            sergeant: false,
             cargo: u16::from_le_bytes([
                 cargo_count,
                 if kind == UnitKind::TransportShip {
@@ -171,12 +157,7 @@ fn browser_unit_combat_fragments_match_the_current_codec() {
                     0
                 },
             ]),
-            native_action: None,
-            home_castle: None,
-            managed_by: None,
-            commanded_by: None,
-            general: None,
-            stance: Default::default(),
+            ..super::villager(7)
         };
         let mut expected = vec![
             1, 1, 0, 1, 7, 1, 128, 32, 128, 64, 0, 0, 2, kind as u8, 0, 0, 0,
@@ -189,30 +170,10 @@ fn browser_unit_combat_fragments_match_the_current_codec() {
 
 #[test]
 fn browser_building_combat_fragment_matches_the_current_codec() {
-    let building = GameplayBuildingState {
-        id: EntityId(1),
-        player: PlayerId(0),
-        kind: aoe_protocol::BuildingKind::TownCenter,
-        footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(9, 9)),
-        production_queue: vec![],
-        hp: 2400,
-        max_hp: 2400,
-        last_hit: None,
-        age: aoe_protocol::Age::Dark,
-        flags: Default::default(),
-        rally_point: None,
-        farm_reseeds: 0,
-        upkeep: None,
-        garrison: Vec::new(),
-        bridge_span: None,
-        construction: ConstructionState::Complete,
-        progress_permille: 1000,
-        los: 8,
-        food_remaining: None,
-    };
+    let building = super::building();
     let mut expected = vec![1, 1, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18, 18];
     expected.extend(hex(include_str!(
-        "../../../browser/tests/wire/town-center.hex"
+        "../../../../browser/tests/wire/town-center.hex"
     )));
     assert_wire(combat_snapshot(vec![], vec![building]), expected);
 }
@@ -220,28 +181,14 @@ fn browser_building_combat_fragment_matches_the_current_codec() {
 #[test]
 fn browser_dock_fragment_matches_current_codec() {
     let building = GameplayBuildingState {
-        id: EntityId(1),
-        player: PlayerId(0),
         kind: BuildingKind::Dock,
-        age: aoe_protocol::Age::Dark,
-        flags: Default::default(),
-        rally_point: None,
-        farm_reseeds: 0,
-        upkeep: None,
-        garrison: Vec::new(),
-        bridge_span: None,
         footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(8, 8)),
-        production_queue: vec![],
         hp: 1800,
         max_hp: 1800,
-        last_hit: None,
-        construction: ConstructionState::Complete,
-        progress_permille: 1000,
-        los: 8,
-        food_remaining: None,
+        ..super::building()
     };
     let mut expected = vec![1, 1, 0, 0, 0, 1, 1, 0, 9, 10, 10, 16, 16];
-    expected.extend(hex(include_str!("../../../browser/tests/wire/dock.hex")));
+    expected.extend(hex(include_str!("../../../../browser/tests/wire/dock.hex")));
     assert_wire(combat_snapshot(vec![], vec![building]), expected);
 }
 
@@ -249,25 +196,13 @@ fn browser_dock_fragment_matches_current_codec() {
 fn upgraded_tower_kinds_have_current_wire_encodings() {
     for (kind, id) in [(BuildingKind::GuardTower, 26), (BuildingKind::Keep, 27)] {
         let tower = GameplayBuildingState {
-            id: EntityId(1),
-            player: PlayerId(0),
             kind,
             footprint: TileRect::from_xywh(5, 5, 1, 1),
-            construction: ConstructionState::Complete,
             age: aoe_protocol::Age::Imperial,
-            progress_permille: 1000,
             hp: 1000,
             max_hp: 1000,
             los: 10,
-            production_queue: vec![],
-            last_hit: None,
-            flags: Default::default(),
-            rally_point: None,
-            farm_reseeds: 0,
-            upkeep: None,
-            garrison: vec![],
-            bridge_span: None,
-            food_remaining: None,
+            ..super::building()
         };
         let message = combat_snapshot(vec![], vec![tower]);
         let bytes = encode_gameplay_server(&message).unwrap();
@@ -282,51 +217,13 @@ fn snapshot() -> GameplayServerMessage {
         tick: Tick(0),
         units: vec![],
         players: vec![GameplayPlayerState {
-            player: PlayerId(0),
-            stockpile: Stockpile {
-                food: 200,
-                wood: 200,
-                gold: 100,
-                stone: 200,
-            },
             population_used: 6,
             population_cap: 10,
-            age: aoe_protocol::Age::Dark,
-            researched: 0,
-            recent_deliveries: [0; 4],
-            unit_counts: [0; aoe_protocol::UnitKind::COUNT],
-            held_tiles: 0,
-            held_share_ppm: 0,
-            food_upkeep_per_minute: 0,
-            food_upkeep_shortage: false,
-            wood_upkeep_per_minute: 0,
-            wood_upkeep_shortage: false,
-            field_heroes: Vec::new(),
-            research_discounts: Vec::new(),
-            spies: Default::default(),
-            market_prices: aoe_protocol::MarketPrices::default(),
+            ..super::player()
         }],
         buildings: vec![GameplayBuildingState {
-            id: EntityId(1),
-            player: PlayerId(0),
-            kind: BuildingKind::TownCenter,
             footprint: TileRect::new(TileCoord::new(8190, 8190), TileCoord::new(8194, 8194)),
-            construction: ConstructionState::Complete,
-            progress_permille: 1000,
-            hp: 2400,
-            max_hp: 2400,
-            los: 8,
-            food_remaining: None,
-
-            production_queue: vec![],
-            last_hit: None,
-            age: aoe_protocol::Age::Dark,
-            flags: Default::default(),
-            rally_point: None,
-            farm_reseeds: 0,
-            upkeep: None,
-            garrison: Vec::new(),
-            bridge_span: None,
+            ..super::building()
         }],
     }
 }
@@ -336,16 +233,18 @@ fn browser_bytes() -> Vec<u8> {
         1, 1, 0, 0, // Snapshot, revision, tick, units.
         1, 0, 200, 1, 200, 1, 100, 200, 1, 6, 10, // Player, stockpile and housing.
     ];
-    bytes.extend(hex(include_str!("../../../browser/tests/wire/player.hex")));
     bytes.extend(hex(include_str!(
-        "../../../browser/tests/wire/player-economy-tail.hex"
+        "../../../../browser/tests/wire/player.hex"
+    )));
+    bytes.extend(hex(include_str!(
+        "../../../../browser/tests/wire/player-economy-tail.hex"
     ))); // Market prices: 100 gold per 100 units each.
     bytes.extend([
         1, 1, 0, 0, // Building count, id, player, TownCenter.
         252, 127, 252, 127, 132, 128, 1, 132, 128, 1, // Footprint.
     ]);
     bytes.extend(
-        include_str!("../../../browser/tests/wire/town-center.hex")
+        include_str!("../../../../browser/tests/wire/town-center.hex")
             .split_whitespace()
             .map(|byte| u8::from_str_radix(byte, 16).unwrap()),
     );
@@ -387,7 +286,7 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
     let economy_end = 17
         + 2
         + hex(include_str!(
-            "../../../browser/tests/wire/player-economy-tail.hex"
+            "../../../../browser/tests/wire/player-economy-tail.hex"
         ))
         .len();
     // Empty heroes, discounts and Spies quote and marks follow the upkeep.
@@ -413,9 +312,9 @@ fn browser_feudal_player_fragment_matches_the_current_codec() {
         }
         let mut expected = browser_bytes();
         let fragment = hex(if wheelbarrow {
-            include_str!("../../../browser/tests/wire/wheelbarrow-player.hex")
+            include_str!("../../../../browser/tests/wire/wheelbarrow-player.hex")
         } else {
-            include_str!("../../../browser/tests/wire/feudal-player.hex")
+            include_str!("../../../../browser/tests/wire/feudal-player.hex")
         });
         expected.splice(15..17, fragment); // Age and researched only.
         assert_wire(message, expected);
@@ -442,7 +341,9 @@ fn browser_wildlife_fixture_matches_the_current_codec() {
         }],
     };
     let mut expected = vec![7, 172, 2, 0, 1];
-    expected.extend(hex(include_str!("../../../browser/tests/wire/sheep.hex")));
+    expected.extend(hex(include_str!(
+        "../../../../browser/tests/wire/sheep.hex"
+    )));
     assert_wire(message, expected);
 }
 

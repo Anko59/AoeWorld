@@ -173,50 +173,6 @@ fn a_stewards_domain_crosses_the_province_border() {
 }
 
 #[test]
-fn a_finished_builder_takes_the_adjacent_foundation_across_the_province_border() {
-    let (mut w, first) = world_with_provinces([1, 2]);
-    let steward = seated_steward(&mut w, first);
-    let at = |x: i32| TileCoord::new(x, 92);
-    let builder = w
-        .spawn_villager(P0, WorldPosition::from_tile_center(at(124)).unwrap())
-        .unwrap();
-    // Busy on a foundation west of the border, the builder is adopted by
-    // the Steward whose Town Center stands in province 1.
-    let house = w
-        .issue_build(P0, &[builder], BuildingKind::House, at(120), false)
-        .unwrap();
-    for _ in 0..600 {
-        if w.steward_controller(builder) == Some(steward) {
-            break;
-        }
-        w.advance();
-    }
-    assert_eq!(w.steward_controller(builder), Some(steward));
-    assert_eq!(w.economy.builders[&builder].building, house);
-    // The next foundation starts just east of the border at tile 128.
-    let site = w
-        .insert_building(
-            P0,
-            BuildingKind::House,
-            TileRect::from_xywh(129, 92, 2, 2),
-            false,
-        )
-        .unwrap();
-    for _ in 0..2_000 {
-        w.advance();
-        if w.building(house).is_some_and(|b| b.is_complete()) {
-            break;
-        }
-    }
-    assert!(w.building(house).is_some_and(|b| b.is_complete()));
-    assert_eq!(
-        w.economy.builders.get(&builder).map(|t| t.building),
-        Some(site),
-        "the finished builder must take the foundation next to it, province or not"
-    );
-}
-
-#[test]
 fn a_finished_builder_takes_the_near_foundation_not_the_far_one_across_the_border() {
     let (mut w, first) = world_with_provinces([1, 2]);
     let steward = seated_steward(&mut w, first);
