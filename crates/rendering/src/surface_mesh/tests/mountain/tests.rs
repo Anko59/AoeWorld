@@ -407,7 +407,7 @@ fn downhill_band_shares_rock_across_the_ridge_and_fades_at_the_ends() {
     let faces = projected_surface_triangles(&terrain, camera);
     let mut weights = [None; 5];
     for face in faces.iter().filter(|face| !face.skirt) {
-        for (point, weight) in face.points.iter().zip(face.floor_strengths.unwrap()) {
+        for (point, weight) in face.points.iter().zip(face.slope_weights().unwrap()) {
             let at = &mut weights[point.world[0] as usize];
             if let Some(previous) = at.replace(weight) {
                 assert_eq!(previous, weight);
@@ -416,4 +416,36 @@ fn downhill_band_shares_rock_across_the_ridge_and_fades_at_the_ends() {
     }
     assert!(weights.iter().all(Option::is_some));
     assert!(weights[0] > weights[1] && weights[4] > weights[3]);
+}
+
+#[wasm_bindgen_test]
+fn missing_cliff_frame_keeps_both_sides_of_the_rock_snow_boundary() {
+    let art = art();
+    let camera = super::appearance_tests::camera([1.0, 1.0], 1.0, [1024.0, 512.0]);
+    for (west, east) in [(4, 7), (7, 4)] {
+        let mut terrain = (0..3)
+            .flat_map(|y| [ground(0, y, west), ground(1, y, east)])
+            .collect::<Vec<_>>();
+        terrain[3].surface.kind = SceneTerrainSurface::RAMP;
+        terrain[3].surface.corner_game_height_levels = [6, 5, 4, 5];
+        let mut faces = projected_surface_triangles(&terrain, camera);
+        assert!(
+            faces
+                .iter()
+                .any(|f| f.tile == [1, 1] && f.needs_cliff_art() && !f.skirt)
+        );
+        apply_terrain_textures(&mut faces, &art);
+        let mut checked = [false; 2];
+        for face in faces.iter().filter(|f| !f.skirt && f.tile[1] == 1) {
+            for (i, point) in face.points.iter().enumerate() {
+                if point.world[0] == 1.0 {
+                    assert_eq!(face.mix[i], 128);
+                    assert_eq!(face.mode(), directory::TILED);
+                    assert!(!face.needs_cliff_art());
+                    checked[face.tile[0] as usize] = true;
+                }
+            }
+        }
+        assert_eq!(checked, [true; 2]);
+    }
 }

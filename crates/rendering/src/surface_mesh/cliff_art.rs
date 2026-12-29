@@ -1,10 +1,10 @@
 //! Opaque rock interiors from the native cliff art, spread along the wall.
 use super::*;
 
-// Temporary mesh tints carry the lighting direction until the streamed
-// frame resolves. Both triangles of a slope must select the same crop.
-const EAST: u8 = 14;
-const SOUTH: u8 = 15;
+// The high mode bit marks an unresolved slope. Until texture resolution
+// its unused primary rectangle stores the three rock-to-ground weights
+// and lighting direction. Leave tint, floors and junctions to ground mixing.
+const SLOPE: u8 = 128;
 
 // The camera looks down the NW–SE diagonal. Exclude low banks and
 // steps where only a single corner breaks the level of the slope.
@@ -12,16 +12,26 @@ pub(super) fn steep([nw, ne, se, sw]: [f64; 4]) -> bool {
     nw >= 3.0 && (nw - se >= 2.0 || (nw - se >= 1.0 && ne != sw))
 }
 
-pub(super) fn slope_tint([_, ne, _, sw]: [f64; 4]) -> u8 {
-    if ne < sw { EAST } else { SOUTH }
-}
-
 impl ProjectedSurfaceTriangle {
+    pub(super) fn mark_slope(&mut self, weights: [u8; 3], east: bool) {
+        self.texture_mode |= SLOPE;
+        let [a, b, c] = weights.map(f32::from);
+        self.texture_uv = Some(AtlasAddress {
+            page: 0,
+            uv: [a, b, c, f32::from(u8::from(east))],
+        });
+    }
+
+    pub(super) fn slope_weights(&self) -> Option<[u8; 3]> {
+        let [a, b, c, _] = self.texture_uv?.uv;
+        Some([a, b, c].map(|v| v as u8))
+    }
+
     pub(crate) fn needs_cliff_art(&self) -> bool {
         if self.skirt {
             self.tint == 13
         } else {
-            matches!(self.tint, EAST | SOUTH)
+            self.texture_mode & SLOPE != 0
         }
     }
 }
@@ -30,7 +40,7 @@ fn along_axis(face: &ProjectedSurfaceTriangle) -> usize {
     usize::from(if face.skirt {
         face.order < 4
     } else {
-        face.tint == EAST
+        face.texture_uv.is_some_and(|a| a.uv[3] != 0.0)
     })
 }
 
@@ -154,14 +164,16 @@ pub(super) fn apply(face: &mut ProjectedSurfaceTriangle, art: &GameArt) -> bool 
             .environment
             .get(264)
             .and_then(|_| native_crop(face, art));
-        face.tint = 1;
-        let strengths = face.floor_strengths.take();
+        let strengths = face.slope_weights();
+        face.texture_mode &= !SLOPE;
+        face.texture_uv = None;
         let Some(address) = crop else { return false };
         let Some(ground) = slope_ground(face, art) else {
             return false;
         };
         paint(face, address);
         // Neutral landscape palette, with the ground as the second layer.
+        face.mix = [0; 6];
         face.floor_strengths = strengths;
         face.appearance = 1 | (5 << 1);
         face.texture_blend = Some([ground; 2]);

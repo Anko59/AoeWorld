@@ -195,7 +195,6 @@ fn mesh_surfaces(
             }
             let ramp =
                 sample.surface.water == 0 && sample.surface.kind == SceneTerrainSurface::RAMP;
-            let mut tint = u8::from(ramp);
             let mut ground = None;
             if size == 1
                 && sample.surface.water == 0
@@ -206,7 +205,6 @@ fn mesh_surfaces(
                     .map(|[x, y]| cliff_ground(&cells, grid, [tile[0] + x, tile[1] + y]));
                 // Fade the last row of exposed rock onto the adjoining top.
                 if weights.iter().any(|&w| w < 240) || (ramp && cliff_art::steep(patch_heights)) {
-                    tint = cliff_art::slope_tint(patch_heights);
                     ground = Some(weights);
                 }
             }
@@ -219,7 +217,7 @@ fn mesh_surfaces(
                     ],
                     color,
                     appearance,
-                    floor_strengths: ground.map(|weights| indices.map(|i| weights[i])),
+                    floor_strengths: None,
                     mix: [0; 6],
                     tile,
                     skirt: false,
@@ -232,7 +230,7 @@ fn mesh_surfaces(
                     } else {
                         texture_mode(sample.surface.triangulation, order as u8)
                     },
-                    tint,
+                    tint: u8::from(ramp),
                     texture_uv: None,
                     texture_blend: None,
                     texture_tile,
@@ -242,6 +240,12 @@ fn mesh_surfaces(
                     pickable: !sample.surface.is_cliff(),
                     order: order as u8,
                 };
+                if let Some(weights) = ground {
+                    face.mark_slope(
+                        indices.map(|i| weights[i]),
+                        patch_heights[1] < patch_heights[3],
+                    );
+                }
                 let relief = indices.map(|index| codes[index]);
                 // Flat ground keeps its colour bits and order untouched.
                 if relief != [0; 3] {
