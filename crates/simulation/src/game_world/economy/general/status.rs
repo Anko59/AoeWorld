@@ -7,6 +7,7 @@ pub enum SquadKind {
     Archers,
     Cavalry,
     Siege,
+    Engineers,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,7 +26,8 @@ pub struct GeneralStatus {
     pub queued: u16,
     pub mix: [u8; 5],
     pub counts: [u16; 5],
-    pub squads: [Option<SquadStatus>; 10],
+    pub squads: [Option<SquadStatus>; super::squads::SQUADS],
+    pub crossing: Option<aoe_core::Crossing>,
 }
 
 impl GameWorld {
@@ -52,7 +54,7 @@ impl GameWorld {
     pub fn general_status(&self, id: EntityId) -> Option<GeneralStatus> {
         let army = self.economy.generals.armies.get(&id)?;
         let counts = self.general_counts(id, army);
-        let mut squads = [None; 10];
+        let mut squads = [None; super::squads::SQUADS];
         for (out, squad) in squads.iter_mut().zip(&army.squads) {
             let &leader = squad.members.first()?;
             let (fighting, moving) = squad.members.iter().filter_map(|&id| self.unit(id)).fold(
@@ -80,6 +82,7 @@ impl GameWorld {
                     SquadKind::Archers,
                     SquadKind::Cavalry,
                     SquadKind::Siege,
+                    SquadKind::Engineers,
                 ][squad.arm],
                 size: squad.members.len() as u8,
                 state,
@@ -93,6 +96,7 @@ impl GameWorld {
             mix: army.mix,
             counts,
             squads,
+            crossing: army.crossing,
         })
     }
 

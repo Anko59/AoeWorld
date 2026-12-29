@@ -1,0 +1,127 @@
+//! Check the field list against the actual saved types.
+use super::{Value, WorldSnapshot, small_world};
+use aoe_simulation::UnitRecord;
+use serde::de::{self, Visitor};
+
+/// Answers a struct with its name and fields, as an error; an enum with its name
+/// and the fields of its case General.
+struct Shape;
+impl<'de> serde::Deserializer<'de> for Shape {
+    type Error = serde::de::value::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
+        Err(de::Error::custom("not a struct"))
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        fields: &'static [&'static str],
+        _: V,
+    ) -> Result<V::Value, Self::Error> {
+        Err(de::Error::custom(format!("{name} {fields:?}")))
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_some(self)
+    }
+
+    fn deserialize_enum<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        cases: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        let general = cases.iter().position(|case| *case == "General").unwrap();
+        visitor.visit_enum(Case(name, general as u32))
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+        unit unit_struct newtype_struct seq tuple tuple_struct map identifier ignored_any
+    }
+}
+
+struct Case(&'static str, u32);
+impl<'de> de::EnumAccess<'de> for Case {
+    type Error = serde::de::value::Error;
+    type Variant = Self;
+
+    fn variant_seed<S: de::DeserializeSeed<'de>>(
+        self,
+        seed: S,
+    ) -> Result<(S::Value, Self), Self::Error> {
+        let case = seed.deserialize(de::value::U32Deserializer::new(self.1))?;
+        Ok((case, self))
+    }
+}
+impl<'de> de::VariantAccess<'de> for Case {
+    type Error = serde::de::value::Error;
+
+    fn unit_variant(self) -> Result<(), Self::Error> {
+        Err(de::Error::custom("no fields"))
+    }
+
+    fn newtype_variant_seed<S: de::DeserializeSeed<'de>>(
+        self,
+        _: S,
+    ) -> Result<S::Value, Self::Error> {
+        Err(de::Error::custom("no fields"))
+    }
+
+    fn tuple_variant<V: Visitor<'de>>(self, _: usize, _: V) -> Result<V::Value, Self::Error> {
+        Err(de::Error::custom("no fields"))
+    }
+
+    fn struct_variant<V: Visitor<'de>>(
+        self,
+        fields: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        serde::Deserializer::deserialize_struct(Shape, self.0, fields, visitor)
+    }
+}
+
+fn shape<T: de::DeserializeOwned>() -> String {
+    <T as serde::Deserialize>::deserialize(Shape)
+        .err()
+        .unwrap()
+        .to_string()
+}
+
+/// The shape of the records in a list of the world.
+fn record<T: de::DeserializeOwned>(_: fn(&WorldSnapshot) -> &Vec<T>) -> String {
+    shape::<T>()
+}
+
+/// The shape of what a unit was set to.
+fn setting<T: de::DeserializeOwned>(_: fn(&UnitRecord) -> &Option<T>) -> String {
+    shape::<Option<T>>()
+}
+
+#[test]
+fn every_listed_field_exists_in_the_saved_types() {
+    let saved = [
+        shape::<WorldSnapshot>(),
+        record(|world| &world.players),
+        record(|world| &world.buildings),
+        record(|world| &world.units),
+        setting(|unit| &unit.management),
+    ];
+    for (_, owner, field, _) in super::super::older::NEW_FIELDS {
+        if owner == "SavedLabour" {
+            // The labour type is private, but the named export includes it.
+            let mut world = Value::serialized(&small_world(5)).unwrap();
+            let labour = super::super::field(&mut world, "labour").unwrap();
+            super::super::field(labour, field).unwrap();
+            continue;
+        }
+        let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
+        assert!(
+            saved
+                .iter()
+                .any(|shape| shape.starts_with(&owner) && shape.contains(&field)),
+            "{owner}{field}] is not saved"
+        );
+    }
+}

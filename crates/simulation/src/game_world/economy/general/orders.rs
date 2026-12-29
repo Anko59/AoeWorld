@@ -38,7 +38,7 @@ impl GameWorld {
                 self.economy.generals.manual.insert(id, self.tick.0);
             } else if self
                 .unit(id)
-                .is_some_and(|u| u.hp > 0 && self.soldier_role(u.player, u.kind).is_some())
+                .is_some_and(|u| u.hp > 0 && self.squad_arm(u.player, u.kind).is_some())
                 && self.vassal_controller(id).is_none()
             {
                 // Never in an army: it is detached all the same, so a General
@@ -121,22 +121,6 @@ impl GameWorld {
         }
         let mut accepted = false;
         let mut error = EconomyError::UnknownEntity;
-        if !independent.is_empty() {
-            match self.issue_formation_move(
-                player,
-                &independent,
-                form,
-                destination,
-                queued,
-                attack_move,
-            ) {
-                Ok(()) => {
-                    self.general_player_order(player, &independent, None);
-                    accepted = true;
-                }
-                Err(reason) => error = reason,
-            }
-        }
         for id in commanders {
             // A General walking alone queues like any unit: the next leg
             // follows his own walk and the army keeps its place.
@@ -154,7 +138,33 @@ impl GameWorld {
                 self.issue_owner_general_move(id, destination, queued, attack_move)
             };
             match issued {
-                Ok(()) => accepted = true,
+                Ok(()) => {
+                    if !solo_queue {
+                        self.engineers_follow_order(player, id, &independent);
+                        if !queued {
+                            self.release_selected_engineers(player, id, &ids);
+                        }
+                        self.enlist_engineers(id);
+                        independent.retain(|&member| self.general_controller(member) != Some(id));
+                    }
+                    accepted = true;
+                }
+                Err(reason) => error = reason,
+            }
+        }
+        if !independent.is_empty() {
+            match self.issue_formation_move(
+                player,
+                &independent,
+                form,
+                destination,
+                queued,
+                attack_move,
+            ) {
+                Ok(()) => {
+                    self.general_player_order(player, &independent, None);
+                    accepted = true;
+                }
                 Err(reason) => error = reason,
             }
         }
@@ -344,6 +354,7 @@ impl GameWorld {
         a.destination = None;
         a.owner_march = None;
         a.waypoints.clear();
+        a.crossing = None;
         a.routed = None;
         a.layout = None;
         a.commander_march = None;
@@ -356,13 +367,10 @@ impl GameWorld {
         a.retreat_until = 0;
         a.state = GeneralState::Idle;
         let mut members = [None; GENERAL_ARMY_LIMIT];
-        for (slot, &m) in members.iter_mut().zip(&a.members) {
-            *slot = Some(m);
+        for (slot, &member) in members.iter_mut().zip(&a.members) {
+            *slot = Some(member);
         }
-        for member in members.into_iter().flatten() {
-            if let Some(&index) = self.lookup.get(&member) {
-                self.stop_unit_orders(index);
-            }
-        }
+        let bridge = a.bridge;
+        self.stop_army_members(members.into_iter().flatten(), bridge);
     }
 }

@@ -8,7 +8,7 @@ const resources = [
 ];
 const orderHints = {
   Villager: 'Right-click: work or move · Ctrl+right-click: queue move',
-  Engineer: 'Right-click: build, repair or move · builds like three villagers',
+  Engineer: 'Right-click: build, repair or move · marches with a General and bridges rivers on his way',
   FishingShip: 'Right-click: fish or move',
   TransportShip: 'Load at the bank · sail · unload passengers',
   General: 'Right-click: march · Alt+right-click: solo',
