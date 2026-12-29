@@ -5,7 +5,7 @@
 //! and leaves the loop to the caller: every call of
 //! `HeadlessMatch::tick` is one `GameplayService::tick`, whenever the caller
 //! wants it. Every slot is an AI seat played by the Rust AI in process, except
-//! slot 0 when the plan asks for a person (`human`). This driver schedules
+//! the person's when the plan asks for one (`human`). This driver schedules
 //! those seats explicitly so game-score histories can be compared.
 mod challenge;
 mod events;

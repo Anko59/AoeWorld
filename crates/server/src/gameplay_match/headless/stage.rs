@@ -1,7 +1,8 @@
 //! A headless match laid from a stage list (#1109, step 5): the nightly benchmark game resumes
 //! from one between its chained jobs, and pull requests play from its stages. The list's players,
 //! finished buildings and units go onto the bare map; each player that still has a unit gets a
-//! seat, the first a person when the plan asks for one. The AIs start again from what they own.
+//! seat, one of them a person when the plan asks for one (`seat_person`). The AIs start again
+//! from what they own.
 //!
 //! The plan's seed is the order the units are laid in (#1109 step 11). A stage game uses no other
 //! randomness, so without it every seed played the same game and a row had no spread. Another
@@ -12,6 +13,7 @@ use crate::GameplayService;
 use crate::gameplay::SlotSetup;
 use crate::gameplay_match::MatchError;
 use crate::gameplay_match::places::Places;
+use aoe_core::PlayerId;
 use aoe_simulation::{GameWorld, StageApplied, StageList};
 
 impl HeadlessMatch {
@@ -57,11 +59,14 @@ impl HeadlessMatch {
                 applied.resources_skipped
             )));
         }
-        let setups = player_setups(&world, list, plan.human);
+        let mut setups = player_setups(&world, list);
         if setups.is_empty() {
             return Err(HeadlessError(
                 "the stage list leaves no player a unit".to_owned(),
             ));
+        }
+        if plan.human {
+            seat_person(&world, &mut setups);
         }
         if let Some(configs) = candidates {
             if configs.len() != setups.len() - usize::from(plan.human) {
@@ -88,7 +93,7 @@ impl HeadlessMatch {
 
     /// The players of `list` that own a unit, in the slot order the match seats them: the
     /// length and order of the candidates the stage starts expect.
-    pub fn seat_players(list: &StageList) -> Vec<aoe_core::PlayerId> {
+    pub fn seat_players(list: &StageList) -> Vec<PlayerId> {
         list.players
             .iter()
             .map(|player| player.player)
@@ -97,8 +102,22 @@ impl HeadlessMatch {
     }
 }
 
-/// One seat per player of `list` that owns a unit in `world`, the first a person when `human`.
-fn player_setups(world: &GameWorld, list: &StageList, human: bool) -> Vec<SlotSetup> {
+/// Makes one seat the scripted person's. The person keeps a seat that is no computer player's
+/// (a snapshot remembers which). On a freshly laid list that is player 0, the person of the
+/// nightly game, or once that realm is gone the smallest realm: a large computer realm under a
+/// person's Stewards, who manage 100 villagers each, would stand mostly idle.
+pub(super) fn seat_person(world: &GameWorld, setups: &mut [SlotSetup]) {
+    if let Some(person) = setups.iter_mut().min_by_key(|setup| {
+        let units = world.units().filter(|u| u.player == setup.player).count();
+        let computer = world.diplomacy_ai_seat(setup.player);
+        (computer, setup.player != PlayerId(0), units)
+    }) {
+        person.human = true;
+    }
+}
+
+/// One computer seat per player of `list` that owns a unit in `world`.
+fn player_setups(world: &GameWorld, list: &StageList) -> Vec<SlotSetup> {
     list.players
         .iter()
         .filter_map(|player| {
@@ -109,11 +128,10 @@ fn player_setups(world: &GameWorld, list: &StageList, human: bool) -> Vec<SlotSe
                 .min()
                 .map(|primary_unit_id| (player.player, primary_unit_id))
         })
-        .enumerate()
-        .map(|(slot, (player, primary_unit_id))| SlotSetup {
+        .map(|(player, primary_unit_id)| SlotSetup {
             player,
             primary_unit_id,
-            human: human && slot == 0,
+            human: false,
         })
         .collect()
 }
@@ -131,7 +149,7 @@ pub(in crate::gameplay_match) fn lay_on_world(
 ) -> Result<(GameplayService, u64), MatchError> {
     let list = in_seed_order(list, seed);
     let applied = world.apply_stage_list(&list);
-    let mut setups = player_setups(&world, &list, false);
+    let mut setups = player_setups(&world, &list);
     if setups.len() != humans.len() {
         return Err(MatchError::Stage(format!(
             "{} players own a unit after laying the stage, {} seats asked",
