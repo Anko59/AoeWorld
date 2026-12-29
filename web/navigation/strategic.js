@@ -329,6 +329,8 @@ export function initStrategic(fog, actors) {
     canvas.hidden = true;
     label.hidden = true;
     showControls(false);
+    // A cinematic can draw buildings while the controls are already hidden.
+    settlements.release();
     contacts.hide();
     intelligence.hide();
     reveal.show(false);

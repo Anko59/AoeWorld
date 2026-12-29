@@ -7,6 +7,7 @@ const id = (bx, by) => by * 65536 + bx;
 export function createTiles() {
   const blocks = new Map();
   return {
+    get bytes() { return blocks.size * SIDE * SIDE / 8; },
     // Applies `x, y` pairs and returns for each block that changed how many
     // tiles did and the box `[x0, y0, x1, y1]` they lie in.
     change(joined, left) {
@@ -24,6 +25,11 @@ export function createTiles() {
           entry.tiles++;
           box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
         }
+      }
+      // Regrowth or a replacement map can empty a block. Still return
+      // its damage box so any cached picture of the last tree is repainted.
+      if (left.length) for (const key of changed.keys()) {
+        if (!blocks.get(key).some(Boolean)) blocks.delete(key);
       }
       return [...changed.values()];
     },
