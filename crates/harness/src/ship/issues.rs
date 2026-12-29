@@ -103,7 +103,10 @@ fn allowed_label(label: &str) -> bool {
     PRIORITY.contains(&label)
         || label == "experiment"
         || label.strip_prefix("area:").is_some_and(|area| {
-            !area.is_empty() && area.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+            !area.is_empty()
+                && area
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         })
 }
 
