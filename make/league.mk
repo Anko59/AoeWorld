@@ -1,11 +1,14 @@
-# Tournament and guest kit scripts. No server, Rust build or credentials needed.
+# Tournament and guest kit scripts. Pass only the test process environment.
+# The Python image also exports build metadata such as its signing key ID.
 .PHONY: test-league
 test-league: resource-bootstrap
 	@$(call IMAGE_BUILD,league-tests,$(LEAGUE_IMAGE))
 	@$(RESOURCE_RUN) docker run --rm --init $(RESOURCE_CAP) --network none \
-	  --user $(UID):$(GID) -e HOME=/tmp -e $(call MOUNT_QUOTE,PYTHONPATH=$(ROOT)/ai) \
+	  --user $(UID):$(GID) \
 	  $(call BIND_MOUNT,$(ROOT),$(ROOT),ro) -w $(call MOUNT_QUOTE,$(ROOT)) \
-	  $(LEAGUE_IMAGE) $(RESOURCE_OBSERVER) python3 -B -m pytest -p no:cacheprovider ai/tests
+	  $(LEAGUE_IMAGE) $(RESOURCE_OBSERVER) env -i PATH=/usr/local/bin:/usr/bin:/bin \
+	  HOME=/tmp $(call MOUNT_QUOTE,PYTHONPATH=$(ROOT)/ai) \
+	  python3 -B -m pytest -p no:cacheprovider ai/tests
 
 # The real server at its promised scale (docs/scale/match.md): one human, 99 AIs, a
 # France-sized map, with the server's tick records and, with
