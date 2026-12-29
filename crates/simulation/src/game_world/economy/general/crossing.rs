@@ -8,6 +8,11 @@ use crate::{BuildingKind, EconomyError, Terrain};
 use aoe_core::{BridgeSpan, Crossing, TileCoord, TileRect};
 use aoe_map::WaterKind;
 
+// Reserve a bounded pass each for route search and frontier fallback.
+// A placement can inspect up to 42 cells several times and query units.
+const PASS_WORK: u64 = 65_536;
+const PLACEMENT_WORK: u64 = 128;
+
 /// Tiles around the bank an army reached in which a bridge is looked for.
 const SEARCH_TILES: i32 = 24;
 /// Armed enemies this close to either end keep the Engineers back.
@@ -237,7 +242,7 @@ impl GameWorld {
     /// The shortest good place near the bank: one that opens the way to the
     /// goal before one that only leads closer, over the next river.
     fn crossing_site(
-        &self,
+        &mut self,
         player: PlayerId,
         bucket: aoe_map::LandBucket,
         from: TileCoord,
@@ -253,18 +258,28 @@ impl GameWorld {
             .unwrap_or(from);
         let mut spans = Vec::new();
         let mut water = false;
+        let finish = self.economy.generals.survey_work + PASS_WORK;
+        // Reserve the last quarter for checking the most promising sites.
+        let limit = finish - PASS_WORK / 4;
+        let mut banks = Vec::new();
         for y in front.y - SEARCH_TILES..=front.y + SEARCH_TILES {
             for x in front.x - SEARCH_TILES..=front.x + SEARCH_TILES {
-                let bank = TileCoord::new(x, y);
-                if !self.tile_on_map(bank) || !self.tile_passable(bank) {
-                    continue;
-                }
-                let (wet, ends) = self.far_banks(bank);
-                water |= wet;
-                for far in ends {
-                    if (far.x - x) * (goal.x - x) + (far.y - y) * (goal.y - y) > 0 {
-                        spans.push((bank, far));
-                    }
+                banks.push(TileCoord::new(x, y));
+            }
+        }
+        banks.sort_unstable_by_key(|&bank| (apart(bank, front), bank));
+        for bank in banks {
+            if self.economy.generals.survey_work >= limit {
+                break;
+            }
+            if !self.tile_on_map(bank) || !self.tile_passable(bank) {
+                continue;
+            }
+            let (wet, ends) = self.far_banks(bank, limit);
+            water |= wet;
+            for far in ends {
+                if (far.x - bank.x) * (goal.x - bank.x) + (far.y - bank.y) * (goal.y - bank.y) > 0 {
+                    spans.push((bank, far));
                 }
             }
         }
@@ -294,13 +309,19 @@ impl GameWorld {
         sites.sort_unstable_by_key(|&(closed, cost, bank, far)| {
             (closed, cost, bank.y, bank.x, far.y, far.x)
         });
-        sites
-            .into_iter()
-            .find(|&(_, _, bank, far)| self.known_bridge_site(player, bank, far))
-            .map_or(Site::Closed, |(_, _, bank, far)| Site::At(bank, far))
+        for (_, _, bank, far) in sites {
+            if self.economy.generals.survey_work >= finish {
+                break;
+            }
+            if self.known_bridge_site(player, bank, far) {
+                return Site::At(bank, far);
+            }
+        }
+        Site::Closed
     }
 
-    fn known_bridge_site(&self, player: PlayerId, bank: TileCoord, far: TileCoord) -> bool {
+    fn known_bridge_site(&mut self, player: PlayerId, bank: TileCoord, far: TileCoord) -> bool {
+        self.economy.generals.survey_work += PLACEMENT_WORK;
         self.bridge_site_valid(player, bank, far)
             && BridgeSpan::new(bank, far).is_some_and(|span| {
                 span.tiles()

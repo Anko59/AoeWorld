@@ -46,7 +46,7 @@ somewhere stays there until he is ordered together with a General.
 
 At the bank the General compares walks to the goal, including later crossings.
 He chooses the shortest walk, breaking ties in favour of less new deck. If
-the route runs beyond the survey of 4,096 steps or reaches unexplored water,
+the route exceeds 4,096 steps or 65,536 weighted probes, or reaches unexplored water,
 he looks for a known crossing within 24 tiles of the frontier. Engineers lay
 the first bridge for the ordinary 25 wood and 5 stone per tile. The ranks wait,
 cross together and repeat the survey at the next river. If an optional bridge

@@ -72,6 +72,9 @@ impl Economy {
                 h.update(&[crossing as u8]);
                 h.update(&a.crossing_after.to_le_bytes());
                 h.update(&a.bridge.map_or(0, |id| id.0).to_le_bytes());
+            } else if let Some(site) = a.bridge {
+                h.update(b"paid bridge");
+                h.update(&site.0.to_le_bytes());
             }
             h.update(&(a.squads.len() as u64).to_le_bytes());
             for squad in &a.squads {

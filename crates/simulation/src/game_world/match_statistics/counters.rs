@@ -80,6 +80,10 @@ impl GameWorld {
             "general_retreats".to_owned(),
             self.economy.generals.retreats,
         );
+        counters.insert(
+            "army_survey_work".to_owned(),
+            self.economy.generals.survey_work,
+        );
         counters.insert("army_bridges".to_owned(), self.economy.generals.bridges);
         let skipped = self
             .passes

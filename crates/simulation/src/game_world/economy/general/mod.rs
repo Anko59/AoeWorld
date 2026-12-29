@@ -94,6 +94,8 @@ pub(crate) struct Manager {
     pub retreats: u64,
     /// Bridges armies laid on their way (cumulative); the benchmark counter.
     pub bridges: u64,
+    /// Bearing probes and weighted validation work, cumulative.
+    pub survey_work: u64,
     pub appearance_changes: IdTree,
 }
 /// Whether `p` lies inside a General's influence sphere centred on `centre`.

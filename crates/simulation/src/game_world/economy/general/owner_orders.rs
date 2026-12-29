@@ -162,6 +162,7 @@ impl GameWorld {
         let leg = army
             .routed
             .unwrap_or_else(|| self.march_bank(general, goal).unwrap_or(goal));
+        let army = &self.economy.generals.armies[&id];
         let mut available: Vec<_> = army
             .members
             .iter()

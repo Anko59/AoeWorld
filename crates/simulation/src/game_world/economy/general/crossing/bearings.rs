@@ -36,7 +36,7 @@ fn bearings() -> &'static Bearing {
 }
 
 impl GameWorld {
-    pub(super) fn far_banks(&self, bank: TileCoord) -> (bool, Vec<TileCoord>) {
+    pub(super) fn far_banks(&mut self, bank: TileCoord, limit: u64) -> (bool, Vec<TileCoord>) {
         let mut ends = Vec::new();
         let Terrain::Map { generator, .. } = &self.terrain else {
             return (false, ends);
@@ -45,6 +45,10 @@ impl GameWorld {
         let mut stack = vec![bearings()];
         while let Some(node) = stack.pop() {
             for (offset, child) in &node.steps {
+                if self.economy.generals.survey_work >= limit {
+                    return (wet, ends);
+                }
+                self.economy.generals.survey_work += 1;
                 let tile = TileCoord::new(bank.x + offset.x, bank.y + offset.y);
                 if !self.tile_on_map(tile) {
                     continue;

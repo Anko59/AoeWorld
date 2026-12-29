@@ -17,7 +17,7 @@ fn an_ai_army_uses_the_standing_bridge_without_an_engineer() {
 #[test]
 fn the_shortest_walk_over_two_rivers_can_require_a_diagonal_first_span() {
     let world = rivers_sized(true, &[28..31, 38..41], 100, None, 3_840);
-    let (world, _, _) = army(world, 2);
+    let (mut world, _, _) = army(world, 2);
     // Only the diagonal keeps the whole march on the direct line.
     assert_eq!(
         world.first_span(ME, TileCoord::new(24, 12), TileCoord::new(44, 32)),
@@ -89,7 +89,7 @@ fn engineers_on_source_river_take_the_whole_mixed_formation_across() {
 
 #[test]
 fn an_oblique_bridge_keeps_the_whole_walk_short() {
-    let (world, _, _) = army(river_width(true, 30..33), 2);
+    let (mut world, _, _) = army(river_width(true, 30..33), 2);
     assert_eq!(
         world.first_span(ME, TileCoord::new(29, 20), TileCoord::new(33, 22)),
         Some((TileCoord::new(29, 20), TileCoord::new(33, 22)))
@@ -160,4 +160,11 @@ fn a_short_detour_round_a_pond_costs_no_bridge() {
     march(&mut world, general, at(48, 14));
     assert!(until(&mut world, 180, |w| across(w, &soldiers, 40) == 6));
     assert_eq!(world.counters()["army_bridges"], 0);
+}
+
+#[test]
+fn the_survey_stops_at_its_work_limit_over_wide_water() {
+    let (mut world, _, _) = army(river_width(true, 23..60), 1);
+    let _ = world.first_span(ME, TileCoord::new(22, 20), TileCoord::new(61, 20));
+    assert!((1..=65_536 + 128).contains(&world.counters()["army_survey_work"]));
 }

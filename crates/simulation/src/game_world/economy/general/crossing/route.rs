@@ -47,7 +47,7 @@ impl GameWorld {
     }
 
     pub(in crate::game_world::economy::general) fn march_bank(
-        &self,
+        &mut self,
         general: GameUnit,
         goal: WorldPosition,
     ) -> Option<WorldPosition> {
@@ -95,7 +95,7 @@ impl GameWorld {
     /// walk, then the amount of new deck. Only the first bridge is ordered:
     /// the world can change while it is under construction.
     pub(in crate::game_world) fn first_span(
-        &self,
+        &mut self,
         player: PlayerId,
         from: TileCoord,
         goal: TileCoord,
@@ -104,7 +104,7 @@ impl GameWorld {
     }
 
     pub(super) fn shortcut_span(
-        &self,
+        &mut self,
         player: PlayerId,
         from: TileCoord,
         goal: TileCoord,
@@ -116,12 +116,13 @@ impl GameWorld {
     }
 
     fn survey_span(
-        &self,
+        &mut self,
         player: PlayerId,
         from: TileCoord,
         goal: TileCoord,
         optional: bool,
     ) -> Option<(TileCoord, TileCoord)> {
+        let limit = self.economy.generals.survey_work + PASS_WORK;
         let mut best = BTreeMap::from([(from, (0_i64, 0_i64))]);
         let mut queue = BinaryHeap::from([Reverse((walk(from, goal), 0_i64, 0_i64, from, None))]);
         for _ in 0..SURVEY_TILES {
@@ -144,7 +145,10 @@ impl GameWorld {
                     edges.push((step, built, first));
                 }
             }
-            for far in self.far_banks(at).1 {
+            for far in self.far_banks(at, limit).1 {
+                if self.economy.generals.survey_work >= limit {
+                    return None;
+                }
                 if self.known_bridge_site(player, at, far) {
                     edges.push((
                         far,
@@ -152,6 +156,9 @@ impl GameWorld {
                         first.or(Some((at, far))),
                     ));
                 }
+            }
+            if self.economy.generals.survey_work >= limit {
+                return None;
             }
             for (next, deck, span) in edges {
                 // An optional foundation must save five walking tiles
