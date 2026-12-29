@@ -1,6 +1,7 @@
 //! Bounded, canonical search for a firing tile in the attacker's component.
 use super::{MELEE_RANGE_SUBUNITS, tick::Goal};
 mod batch;
+mod closed;
 mod costs;
 use costs::{NEIGHBOURS, step_mask};
 mod crowd;
@@ -10,13 +11,16 @@ use aoe_map::RegionReachability;
 pub(crate) use crowd::Crowd;
 pub(crate) use refused::Refused;
 pub(crate) use sealed::{GroundChanges, Sealed};
-use std::{
-    cmp::Reverse,
-    collections::{BTreeSet, BinaryHeap},
-};
+use std::collections::BTreeSet;
 
 /// Bounds both search work and retained frontier entries, independent of map size.
 const MAX_ATTACK_SEARCH_TILES: usize = 1_024;
+/// The individual search and the shared proof must agree on when a
+/// search is full. This applies independently to each search.
+fn search_full(tiles: usize) -> bool {
+    tiles >= MAX_ATTACK_SEARCH_TILES
+}
+
 /// Extra walking worth taking instead of breaking a building along the line.
 const ATTACK_DETOUR_SLACK: u64 = 6 * MELEE_RANGE_SUBUNITS as u64;
 /// Targets within this many tiles are checked for reachability on the region layer.
@@ -180,13 +184,13 @@ impl GameWorld {
         Ok(search)
     }
 
-    /// The search itself, read-only so that several can run side by side.
-    pub(super) fn attack_search_core(
+    fn search_with_proof(
         &self,
         id: EntityId,
         goal: &Goal,
         crowd: &mut Option<Crowd>,
         batch: Option<&mut batch::Blocked>,
+        closed: bool,
     ) -> Result<AttackSearch, GameWorldError> {
         let unit = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
         let stats = self.unit_state_stats(&unit);
@@ -256,6 +260,9 @@ impl GameWorld {
         {
             return Ok(AttackSearch::to(Some(first), true));
         }
+        if closed && spots.is_some() && range <= MELEE_RANGE_SUBUNITS {
+            return self.far_search(&unit, goal, min, range, None);
+        }
         if let Some(points) = spots {
             free.extend(points.filter(|&at| self.contact_open(&unit, goal, at)));
             melee = Some(free);
@@ -265,9 +272,17 @@ impl GameWorld {
             .as_ref()
             .and_then(|p| p.movement_span("attack_position_search"));
         let mut free_tile = self.firing_check(&unit, batch);
-        if melee.is_none()
-            && let Some(previous) = self.combat.crowds.get(&id)
-            && previous.still_full(self, &unit, goal, (min, range), &mut free_tile)
+        // A capped search visits the same in-range tiles until its ground,
+        // origin or goal changes. Recheck those tiles against today's free
+        // contact points, including reservations from earlier attackers.
+        if let Some(previous) = self.combat.crowds.get(&id)
+            && previous.still_full(self, &unit, goal, (min, range), |at| {
+                if let Some(points) = &melee {
+                    points.iter().any(|p| p.tile_floor() == at.tile_floor())
+                } else {
+                    free_tile(at)
+                }
+            })
         {
             return self.far_search(&unit, goal, min, range, None);
         }
@@ -283,12 +298,7 @@ impl GameWorld {
         };
         // Only point reads and writes: the heap alone orders the search.
         let mut reached = costs::Costs::new(origin);
-        let mut frontier = BinaryHeap::from([Reverse((
-            estimate(unit.position),
-            0_u64,
-            origin.y,
-            origin.x,
-        ))]);
+        let mut frontier = costs::Frontier::new(origin, estimate(unit.position));
         let mut expanded = 0;
         let mut capped = false;
         // Every tile reached, and whether any of them was in range: the
@@ -296,8 +306,8 @@ impl GameWorld {
         let mut area = TileRect::new(origin, origin);
         let mut met_range = false;
         let detour_limit = estimate(unit.position) + ATTACK_DETOUR_SLACK;
-        'search: while let Some(Reverse((_, cost, y, x))) = frontier.pop() {
-            let tile = TileCoord::new(x, y);
+        'search: while let Some((cost, tile)) = frontier.pop() {
+            let TileCoord { x, y } = tile;
             if reached.get(tile) != cost {
                 continue;
             }
@@ -319,12 +329,12 @@ impl GameWorld {
                         ..AttackSearch::to(Some(destination), true)
                     });
                 }
-                if melee.is_none() && !unit.kind.is_naval() {
+                if !unit.kind.is_naval() {
                     occupied.push(((x - origin.x) as i16, (y - origin.y) as i16));
                 }
             }
             expanded += 1;
-            if expanded >= MAX_ATTACK_SEARCH_TILES {
+            if search_full(expanded) {
                 capped = true;
                 break;
             }
@@ -343,9 +353,7 @@ impl GameWorld {
                 }
                 // Count inserted entries as well as expansions, including stale
                 // heap entries, so the retained memory has a fixed ceiling.
-                if reached.len() >= MAX_ATTACK_SEARCH_TILES
-                    || frontier.len() >= MAX_ATTACK_SEARCH_TILES
-                {
+                if search_full(reached.len()) || search_full(frontier.len()) {
                     capped = true;
                     break 'search;
                 }
@@ -353,18 +361,12 @@ impl GameWorld {
                     .map_err(|_| GameWorldError::InvalidPosition)?;
                 reached.insert(next, next_cost);
                 area = sealed::include(area, next);
-                frontier.push(Reverse((
-                    next_cost + estimate(at),
-                    next_cost,
-                    next.y,
-                    next.x,
-                )));
+                frontier.push(next, next_cost, next_cost + estimate(at));
             }
         }
         if capped {
             let ground = || self.combat.ground.seal(origin, range, area);
-            let ranged = melee.is_none() && !unit.kind.is_naval();
-            if met_range && ranged {
+            if !unit.kind.is_naval() && (met_range || melee.is_some()) {
                 *crowd = Some(Crowd::new(ground(), unit.kind, *goal, min, occupied));
             }
             let sealed = (!met_range && melee.is_none() && !unit.kind.is_naval()).then(ground);
