@@ -285,7 +285,7 @@ preflight-unit-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory preflight-unit-steps
 
 preflight-unit-steps: disk-precheck
-	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(DOCKER_RUN)) $(JOB_PROGRAM) preflight --part unit
+	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP) -e AOE_TEST_GROUP,$(DOCKER_RUN)) $(JOB_PROGRAM) preflight --part unit
 
 # The pre-push hook: skip the preflight `make ship` just passed at this exact
 # commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run the light checks:

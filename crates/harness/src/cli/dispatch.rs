@@ -95,7 +95,9 @@ pub(super) fn run(
         Command::FmtCheck => format_commands(true)?,
         Command::Lint => native::lint()?,
         Command::Deny => native::deny()?,
-        Command::TestUnit => native::test_unit(native::affected::requested())?,
+        Command::TestUnit => {
+            native::test_unit(native::affected::requested(), None)?;
+        }
         Command::TestSourceQualification => native::test_source_qualification()?,
         Command::TestExhaustive => native::test_exhaustive()?,
         Command::Lease { target, minutes } => {
@@ -176,11 +178,18 @@ pub(super) fn run(
                 gates::scopes::static_checks_without_compilers(Path::new("."))?;
             }
             if part.runs_unit() {
-                {
+                let smoke = {
                     let _slot = jobs::guard::guard("test-unit", slots)?;
-                    native::test_unit(native::affected::preflight_base())?;
+                    let group = if slots.ci && part == native::part::PreflightPart::Unit {
+                        native::affected::real_env("AOE_TEST_GROUP")
+                    } else {
+                        None
+                    };
+                    native::test_unit(native::affected::preflight_base(), group)?
+                };
+                if smoke {
+                    run(Command::PerfSmoke, "perf-smoke", slots)?;
                 }
-                run(Command::PerfSmoke, "perf-smoke", slots)?;
             }
         }
         Command::HooksInstall => hooks::install(Path::new("."))?,

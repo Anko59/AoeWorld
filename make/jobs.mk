@@ -208,13 +208,13 @@ test-source-qualification: orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-source-qualification -- make --no-print-directory test-source-qualification-steps
 
 test-source-qualification-steps:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- test-source-qualification
+	@$(DOCKER_RUN) $(JOB_PROGRAM) test-source-qualification
 
 test-exhaustive: orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-exhaustive -- make --no-print-directory test-exhaustive-steps
 
 test-exhaustive-steps:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- test-exhaustive
+	@$(DOCKER_RUN) $(JOB_PROGRAM) test-exhaustive
 
 test-wasm-steps:
 	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) $(JOB_PROGRAM) test-wasm
@@ -281,13 +281,13 @@ fuzz-smoke: fuzz-tools orchestrator-tools job-bootstrap
 	@$(JOB_RUN) fuzz-smoke -- make --no-print-directory fuzz-smoke-steps
 
 fuzz-smoke-steps:
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT)/fuzz $(FUZZ_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked --manifest-path $(ROOT)/crates/harness/Cargo.toml -- fuzz-smoke
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT)/fuzz $(FUZZ_IMAGE) $(RESOURCE_OBSERVER) $(if $(filter true,$(GITHUB_ACTIONS)),../target/debug/aoe-harness,cargo run --locked --manifest-path $(ROOT)/crates/harness/Cargo.toml --) fuzz-smoke
 
 fuzz-nightly: fuzz-tools orchestrator-tools job-bootstrap
 	@$(JOB_RUN) fuzz-nightly -- make --no-print-directory fuzz-nightly-steps
 
 fuzz-nightly-steps:
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT)/fuzz $(FUZZ_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked --manifest-path $(ROOT)/crates/harness/Cargo.toml -- fuzz-nightly
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT)/fuzz $(FUZZ_IMAGE) $(RESOURCE_OBSERVER) $(if $(filter true,$(GITHUB_ACTIONS)),../target/debug/aoe-harness,cargo run --locked --manifest-path $(ROOT)/crates/harness/Cargo.toml --) fuzz-nightly
 
 perf-smoke: resource-bootstrap
 	@$(RESOURCE_LONG) perf-smoke -- $(MAKE) --no-print-directory perf-smoke-admitted
@@ -319,7 +319,7 @@ perf-late-game-steps:
 # release dependencies for game-stage in that job alone (rust-cache-save/action.yml).
 perf-bundle: perf-wasm-size job-bootstrap
 	@$(if $(filter push:refs/heads/dev,$(GITHUB_EVENT_NAME):$(GITHUB_REF)),$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release --locked -p aoe-harness))
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-bundle
+	@$(DOCKER_RUN) $(JOB_PROGRAM) perf-bundle
 
 perf-full: resource-bootstrap
 	@$(RESOURCE_LONG) perf-full -- $(MAKE) --no-print-directory perf-full-admitted
@@ -341,7 +341,7 @@ perf-pressure-admitted: job-bootstrap
 
 perf-pressure-steps:
 	@$(MAKE) --no-print-directory orchestrator-tools
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-pressure
+	@$(DOCKER_RUN) $(JOB_PROGRAM) perf-pressure
 
 perf-stress: resource-bootstrap
 	@$(RESOURCE_LONG) perf-stress -- $(MAKE) --no-print-directory perf-stress-admitted

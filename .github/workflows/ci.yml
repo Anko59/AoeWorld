@@ -27,13 +27,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     outputs:
-      harness: ${{ steps.paths.outputs.harness }}
-      engine: ${{ steps.paths.outputs.engine }}
-      server: ${{ steps.paths.outputs.server }}
-      client: ${{ steps.paths.outputs.client }}
-      web: ${{ steps.paths.outputs.web }}
-      docs: ${{ steps.paths.outputs.docs }}
-      workflows: ${{ steps.paths.outputs.workflows }}
       static: ${{ steps.paths.outputs.static }}
       browser: ${{ steps.paths.outputs.browser }}
       wasm: ${{ steps.paths.outputs.wasm }}
@@ -87,42 +80,50 @@ jobs:
           if $wasm || $server || $harness; then static='["lint","unit"]'; fi
           if $wasm; then static='["lint","unit","wasm"]'; fi
           if $server || $engine || $workflows; then static=${static%]}',"sdk"]'; fi
+          groups='[""]'
+          if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/dev ]] ||
+             { [[ $GITHUB_EVENT_NAME == pull_request && $GITHUB_BASE_REF != main ]] && { $engine || $workflows || $server; }; }; then
+            groups='["harness","simulation","sdk","rest"]'
+          fi
+          static=$(jq -c --argjson groups "$groups" 'map(if . == "unit" then ($groups[] | {part:"unit", group:.}) else {part:., group:""} end)' <<< "$static")
           for key in harness engine server client web docs workflows static browser wasm e2e post daily; do
             echo "$key=${!key}"
           done | tee -a "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
 
   warm:
-    needs: filter
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { fetch-depth: 0 }
+        with: { persist-credentials: false }
       - uses: ./.github/actions/docker-setup
-      - { uses: ./.github/actions/rust-cache-restore, with: { leg: checks } }
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: warm } }
       - run: make job-bootstrap
       - uses: ./.github/actions/harness-share
+      - { uses: ./.github/actions/rust-cache-save, with: { leg: warm } }
 
   static:
     needs: [filter, warm]
+    env:
+      LEG: ${{ matrix.part == 'wasm' && 'perf' || matrix.part == 'sdk' && 'sdk' || matrix.part == 'unit' && format('unit{0}', matrix.group || 'harness') || 'checks' }}
     strategy:
       fail-fast: false
-      matrix: { part: '${{ fromJSON(needs.filter.outputs.static) }}' }
+      matrix: { include: '${{ fromJSON(needs.filter.outputs.static) }}' }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
-      - { uses: ./.github/actions/rust-cache-restore, with: { leg: "${{ matrix.part == 'unit' && 'unit' || matrix.part == 'wasm' && 'perf' || 'checks' }}" } }
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: "${{ env.LEG }}" } }
       - run: make preflight-${{ matrix.part }}
-        env: { AOE_TEST_SELECT: "${{ github.base_ref != 'main' && github.event.pull_request.base.sha || '' }}" }
+        env: { AOE_TEST_GROUP: "${{ matrix.group }}", AOE_TEST_SELECT: "${{ github.base_ref != 'main' && github.event.pull_request.base.sha || '' }}" }
       - uses: ./.github/actions/rust-cache-save
-        if: matrix.part == 'lint' || matrix.part == 'unit'
-        with: { leg: "${{ matrix.part == 'lint' && 'checks' || 'unit' }}" }
+        if: matrix.part == 'lint' || matrix.part == 'unit' || matrix.part == 'sdk'
+        with: { leg: "${{ env.LEG }}" }
 
   native-coverage:
-    needs: [filter, warm]
+    needs: filter
     if: ${{ needs.filter.outputs.daily == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -223,14 +224,14 @@ jobs:
         with: { name: parser-fuzz-smoke, path: "reports/fuzz/\nfuzz/artifacts/", retention-days: 7, if-no-files-found: ignore }
 
   qualification:
-    needs: [filter, warm]
+    needs: filter
     if: ${{ needs.filter.outputs.daily == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps: [{uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'}, {uses: ./.github/actions/docker-setup}, {run: make test-source-qualification}]
 
   exhaustive:
-    needs: [filter, warm]
+    needs: filter
     if: ${{ needs.filter.outputs.daily == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
