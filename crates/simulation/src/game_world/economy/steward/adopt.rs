@@ -195,10 +195,10 @@ impl GameWorld {
         if !self.unit(worker).is_some_and(|u| {
             u.kind == UnitKind::Villager
                 && u.hp > 0
-                && !self.office_danger_at(u.player, u.position.tile_floor())
                 && !u.moving
                 && !u.planning
                 && matches!(u.task, crate::UnitTask::Idle | crate::UnitTask::Carrying)
+                && !self.office_danger_at(u.player, u.position.tile_floor())
         }) || self.economy.builders.contains_key(&worker)
             || self.economy.garrison_orders.contains_key(&worker)
             || self.embarked(worker)

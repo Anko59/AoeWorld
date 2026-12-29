@@ -230,8 +230,18 @@ impl GameWorld {
             return RegionReachability::Connected;
         }
         let points = self.static_work_positions(unit.kind, target);
-        let contacts = points.contact_tiles.iter().copied();
-        self.way_to_any(&unit, from, contacts.filter(|&tile| accepts_contact(tile)))
+        let Some(bucket) = aoe_map::LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return RegionReachability::Unreachable;
+        };
+        let contacts = || {
+            points
+                .contact_tiles
+                .iter()
+                .copied()
+                .filter(|&tile| accepts_contact(tile))
+        };
+        self.land_contact_way(unit.player, bucket, from, contacts())
+            .unwrap_or_else(|_| self.way_to_any(&unit, from, contacts()))
     }
 
     /// What one short search of the land says about the walk of a land unit
@@ -294,7 +304,8 @@ impl GameWorld {
         id: EntityId,
         target: TileCoord,
     ) -> Option<aoe_core::WorldPosition> {
-        self.ranked_work_spots(id, target).map(|(first, _)| first)
+        self.ranked_work_spots(id, target)
+            .map(|(first, _, _)| first)
     }
 
     /// Keep the free positions for an immediate move to the chosen resource.
@@ -302,15 +313,18 @@ impl GameWorld {
         &self,
         id: EntityId,
         target: TileCoord,
-    ) -> Option<(aoe_core::WorldPosition, Vec<aoe_core::WorldPosition>)> {
+    ) -> Option<(aoe_core::WorldPosition, bool, Vec<aoe_core::WorldPosition>)> {
         let unit = self.unit(id)?;
         let points = self.resource_work_positions(id, target);
         let first = points
             .iter()
             .copied()
-            .find(|&at| self.interaction_line_clear(unit.kind, unit.position, at))
-            .or_else(|| points.first().copied())?;
-        Some((first, points))
+            .find(|&at| self.interaction_line_clear(unit.kind, unit.position, at));
+        Some((
+            first.or_else(|| points.first().copied())?,
+            first.is_some(),
+            points,
+        ))
     }
 
     pub(super) fn resource_work_positions(

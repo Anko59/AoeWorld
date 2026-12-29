@@ -1,32 +1,11 @@
-//! Which cells of a chunk hold enemy buildings, read once per combat step and
-//! shared by every look there.
+//! One combat step lends its route refusals to each serial look.
+//! Worker looks keep their own scratch and read the live building index.
 use super::refusals::Refusals;
 use super::*;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
-fn enemy_cells(world: &GameWorld, masks: &[(PlayerId, u16)], viewer: PlayerId) -> u16 {
-    masks
-        .iter()
-        .filter(|(p, _)| world.is_enemy(viewer, *p))
-        .fold(0, |all, (_, bits)| all | bits)
-}
-
-fn mark(masks: &mut Vec<(PlayerId, u16)>, player: PlayerId, bits: u16) {
-    match masks.iter_mut().find(|(p, _)| *p == player) {
-        Some((_, old)) => *old |= bits,
-        None => masks.push((player, bits)),
-    }
-}
-
-pub(crate) use crate::game_world::unit_index::presence::cell_mask;
-
-/// Cells read during the current combat step; empty outside it.
 #[derive(Debug, Default)]
 pub(crate) struct ContactCache {
     live: bool,
-    /// Per chunk, the cells holding each owner's building tiles.
-    buildings: BTreeMap<ChunkCoord, BuildingCells>,
     /// Lent to one look at a time.
     refusals: Refusals,
 }
@@ -34,13 +13,11 @@ pub(crate) struct ContactCache {
 impl ContactCache {
     pub(crate) fn open(&mut self) {
         self.live = true;
-        self.buildings.clear();
         self.refusals = Refusals::default();
     }
 
     pub(crate) fn close(&mut self) {
         self.live = false;
-        self.buildings.clear();
         self.refusals = Refusals::default();
     }
 
@@ -58,19 +35,10 @@ impl ContactCache {
     }
 }
 
-/// Which 8-tile cells each owner's building tiles occupy in one chunk.
-type BuildingCells = Arc<Vec<(PlayerId, u16)>>;
-
-/// What one look read: the building cells the step did not hold yet, and how
-/// many units it scanned. A look only reads the world, so many can run side by
-/// side; `absorb_look` then keeps their cells for the step's later looks.
+/// Queries are read-only. Count the bodies each looked at.
 #[derive(Default)]
 pub(crate) struct Look {
-    /// A look on a worker: it asks for the cells the step lacks without keeping
-    /// them, so side-by-side looks never hold copies of the same chunks.
-    in_place: bool,
     scanned: u32,
-    buildings: Vec<(ChunkCoord, BuildingCells)>,
     pub(super) refusals: Refusals,
 }
 
@@ -84,10 +52,7 @@ impl Look {
     }
 
     pub(crate) fn in_place() -> Self {
-        Self {
-            in_place: true,
-            ..Self::default()
-        }
+        Self::default()
     }
 }
 
@@ -107,58 +72,40 @@ impl GameWorld {
             return;
         }
         self.combat.contacts.refusals = look.refusals;
-        for (chunk, cells) in look.buildings {
-            self.combat.contacts.buildings.entry(chunk).or_insert(cells);
-        }
     }
 
-    /// `enemy_buildings_near` from the cell bits of the step's contacts: each
-    /// chunk's cells are asked once per combat step, not once per look.
-    pub(in crate::game_world::combat) fn building_cells_near(
-        &self,
-        look: &mut Look,
-        bounds: TileRect,
-        player: PlayerId,
-    ) -> bool {
-        if !self.combat.contacts.live || look.in_place {
-            return self.enemy_buildings_near(bounds, player);
+    /// Scan only cells holding a hostile building. Every footprint tile is
+    /// indexed, including those across cell borders. The caller ranks the
+    /// candidates by an explicit key, independent of cell order.
+    pub(super) fn building_candidates(&self, bounds: TileRect, player: PlayerId) -> Vec<EntityId> {
+        use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES as CELL;
+        use aoe_core::TileCoord;
+        let mut ids = Vec::new();
+        if !self.vision.building_chunks.others_in_chunks(bounds, player) {
+            return ids;
         }
-        let size = SPATIAL_CHUNK_TILES;
-        for y in bounds.min.y.div_euclid(size)..=(bounds.max.y - 1).div_euclid(size) {
-            for x in bounds.min.x.div_euclid(size)..=(bounds.max.x - 1).div_euclid(size) {
-                let chunk = ChunkCoord { x, y };
-                if !self.enemies_present(&self.vision.building_chunks, chunk, player) {
+        for row in bounds.min.y.div_euclid(CELL)..=(bounds.max.y - 1).div_euclid(CELL) {
+            for col in bounds.min.x.div_euclid(CELL)..=(bounds.max.x - 1).div_euclid(CELL) {
+                let at = TileCoord::new(col * CELL, row * CELL);
+                if !self
+                    .vision
+                    .building_cells
+                    .players_at_cell(at)
+                    .any(|owner| self.is_enemy(player, owner))
+                {
                     continue;
                 }
-                let cells = match self.combat.contacts.buildings.get(&chunk) {
-                    Some(cells) => cells.clone(),
-                    None => match look.buildings.iter().find(|(c, _)| *c == chunk) {
-                        Some((_, cells)) => cells.clone(),
-                        None => {
-                            let cells = Arc::new(self.read_building_cells(chunk));
-                            look.buildings.push((chunk, cells.clone()));
-                            cells
+                for y in at.y.max(bounds.min.y)..(at.y + CELL).min(bounds.max.y) {
+                    for x in at.x.max(bounds.min.x)..(at.x + CELL).min(bounds.max.x) {
+                        if let Some(id) = self.building_at_tile(TileCoord::new(x, y))
+                            && !ids.contains(&id)
+                        {
+                            ids.push(id);
                         }
-                    },
-                };
-                if enemy_cells(self, &cells, player) & cell_mask(chunk, bounds) != 0 {
-                    return true;
+                    }
                 }
             }
         }
-        false
-    }
-
-    fn read_building_cells(&self, chunk: ChunkCoord) -> Vec<(PlayerId, u16)> {
-        let mut out = Vec::new();
-        let (x0, y0) = (chunk.x * SPATIAL_CHUNK_TILES, chunk.y * SPATIAL_CHUNK_TILES);
-        let cell = crate::game_world::unit_index::presence::PRESENCE_CELL_TILES;
-        for bit in 0..16 {
-            let at = aoe_core::TileCoord::new(x0 + bit % 4 * cell, y0 + bit / 4 * cell);
-            for player in self.vision.building_cells.players_at_cell(at) {
-                mark(&mut out, player, 1 << bit);
-            }
-        }
-        out
+        ids
     }
 }

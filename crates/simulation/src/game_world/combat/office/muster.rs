@@ -30,7 +30,21 @@ impl GameWorld {
     /// Read on the workers. Nobody is sent against a man who marches on: a bow
     /// can shoot over a wall while its victim still has to walk around it, and
     /// folding that victim in would stop the detour again every tick.
-    pub(super) fn muster(&self, side: &[EntityId], other: &[EntityId]) -> Muster {
+    pub(super) fn muster(&self, side: &[EntityId], other: &[EntityId]) -> Option<Muster> {
+        // For a duel there is nobody else to turn to. If either fighter
+        // marches on the whole clash fails. Test the defender first: the
+        // attacker has usually just passed its own contact check.
+        if let ([a], [b]) = (side, other) {
+            let defender = self.part_in_clash(*b, side);
+            if defender == Part::MarchesOn {
+                return None;
+            }
+            let attacker = self.part_in_clash(*a, other);
+            if attacker == Part::MarchesOn {
+                return None;
+            }
+            return self.muster_present(side, other, &[attacker], &[defender]);
+        }
         let parts = |men: &[EntityId], enemies: &[EntityId]| {
             let mut parts = Vec::new();
             par_map_into(men.len(), &mut parts, |k| {
@@ -58,8 +72,18 @@ impl GameWorld {
                 break;
             }
         }
+        self.muster_present(side, other, &ours, &theirs)
+    }
+
+    fn muster_present(
+        &self,
+        side: &[EntityId],
+        other: &[EntityId],
+        ours: &[Part],
+        theirs: &[Part],
+    ) -> Option<Muster> {
         let mut orders = Vec::new();
-        for (&id, part) in (side.iter().zip(&ours)).chain(other.iter().zip(&theirs)) {
+        for (&id, part) in (side.iter().zip(ours)).chain(other.iter().zip(theirs)) {
             if let Part::Fights {
                 target,
                 ordered: true,
@@ -74,11 +98,13 @@ impl GameWorld {
             men.filter_map(|(&id, part)| (*part != Part::MarchesOn).then_some(id))
                 .collect()
         };
-        Muster {
-            side: stay(side, &ours),
-            other: stay(other, &theirs),
+        let side = stay(side, ours);
+        let other = stay(other, theirs);
+        (!side.is_empty() && !other.is_empty()).then_some(Muster {
+            side,
+            other,
             orders,
-        }
+        })
     }
 
     fn part_in_clash(&self, id: EntityId, enemies: &[EntityId]) -> Part {

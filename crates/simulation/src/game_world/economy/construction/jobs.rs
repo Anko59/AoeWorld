@@ -27,6 +27,13 @@ impl Builders {
         self.members.get(&building)?.first().copied()
     }
 
+    pub(in super::super) fn assigned_to(
+        &self,
+        building: EntityId,
+    ) -> impl Iterator<Item = EntityId> + '_ {
+        self.members.get(&building).into_iter().flatten().copied()
+    }
+
     pub(in crate::game_world) fn assigned_count(&self, building: EntityId) -> usize {
         self.members.get(&building).map_or(0, IdList::len)
     }
