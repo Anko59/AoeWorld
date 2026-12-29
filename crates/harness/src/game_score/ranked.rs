@@ -109,7 +109,11 @@ fn report(
     let window = serde_json::to_value(window)?;
     let mut rows = BTreeMap::new();
     for (path, _) in numbers::labels() {
-        if path.starts_with("cost.viewer_ms.") || (seat.is_some() && !attributable(path)) {
+        // Only the built-in AI can report why it launched an attack.
+        if path == "fights.counter_attacks"
+            || path.starts_with("cost.viewer_ms.")
+            || (seat.is_some() && !attributable(path))
+        {
             continue;
         }
         let root = if path.starts_with("cost.") || path.starts_with("efficiency.") {

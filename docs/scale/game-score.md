@@ -143,6 +143,8 @@ It applies only to the same stage list.
 
 A ranked runner records one window from the start to the final tick, including a partial
 last minute. The stage recorder observes the whole game and the first reference seat.
+Peak memory includes the observer and its stored stages. The viewer clock and built-in
+AI retaliation count do not apply to these external programs.
 The separate observations artifact carries registered numeric rows, phase microseconds,
 engine, map, AIs in seat order, size, duration and the result digest. The league matches
 these to the issued main-branch draw and its score. A lane still has to pass the usual

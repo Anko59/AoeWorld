@@ -28,7 +28,7 @@ const panels = {
   ],
   Timing: [
     ['cost.tick_ms.p95', 'Tick · 95th percentile', (n) => `${n.toFixed(2)} ms`],
-    ['cost.peak_memory_mib', 'Peak memory', (n) => `${decimal(n)} MiB`],
+    ['cost.peak_memory_mib', 'Peak memory including observer', (n) => `${decimal(n)} MiB`],
     ['movement', 'Movement', micros], ['ai_seats', 'AI seats', micros],
     ['combat', 'Combat', micros], ['gathering', 'Gathering', micros],
     ['construction', 'Construction', micros], ['orders', 'Orders', micros],

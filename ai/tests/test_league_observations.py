@@ -71,9 +71,14 @@ def test_only_matching_verified_games_reach_the_public_scene_draw(tmp_path, monk
     assert draw.draw(kit, tmp_path, 1) is None
     arenas = {"ranked": [arena]}
     (kit / "arenas.json").write_text(json.dumps(arenas))
+    observations.publish(kit, arenas)
+    with tarfile.open(kit / f"maps/{package[:12]}.tar.xz", "w:xz") as archive:
+        archive.addfile(tarfile.TarInfo("../nightly.json"))
+    with pytest.raises(ValueError, match="Unexpected kit map entry"):
+        draw.draw(kit, tmp_path, 1)
+    assert not (tmp_path / "nightly.json").exists()
     with tarfile.open(kit / f"maps/{package[:12]}.tar.xz", "w:xz") as archive:
         archive.addfile(tarfile.TarInfo(package + ".json"))
-    observations.publish(kit, arenas)
     assert draw.draw(kit, tmp_path, 1) == dict(stage="early", package=package, seats=2)
     result = json.loads((tmp_path / "ranked/early.json").read_text())
     assert result["list"] == stage and result["commit"] == revision

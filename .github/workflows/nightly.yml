@@ -58,8 +58,13 @@ jobs:
       - run: make perf-scale-smoke
       - id: ranked
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/dev'
+        continue-on-error: true
         uses: ./.github/actions/ranked-scene
+      # Supplemental measurement only. The previous green kit can lag the stage format.
       - name: Count the same ranked start on both versions
+        id: paired
+        continue-on-error: true
+        timeout-minutes: 45
         if: steps.ranked.outputs.stage != ''
         env:
           STAGE: ${{ steps.ranked.outputs.stage }}
@@ -70,13 +75,17 @@ jobs:
           if ! git cat-file -e HEAD^1:ai/league/guest/lending/draw.py; then exit 0; fi
           parent=$(git rev-parse HEAD^1)
           scene=.cache/benchmark/ranked/$STAGE.json
-          sha256sum "$scene" | cut -d" " -f1 >> "$GITHUB_STEP_SUMMARY"
+          summary="$RUNNER_TEMP/ranked-cost"
+          sha256sum "$scene" | cut -d" " -f1 > "$summary"
           for revision in "$parent" "$GITHUB_SHA"; do
             git checkout --detach "$revision"
             out=".cache/ranked-cost/$revision/score.json"
             make game-score-counted GAME_SCORE_ARGS="--scenario stage-$STAGE --stage-directory .cache/benchmark/ranked --map-hash $MAP --package-directory .cache/benchmark/map --seats $SEATS --workers 1 --count-slice 20 --out $out"
-            jq -er --arg sha "$revision" '.scenarios[0].windows[] | select(.id == "measure") | .cost.counted | select(.slice_ticks == 20 and .per_tick > 0) | "\($sha) · \(.per_tick) instructions/tick · \(.per_tick_per_unit) per unit  "' "$out" >> "$GITHUB_STEP_SUMMARY"
+            jq -er --arg sha "$revision" '.scenarios[0].windows[] | select(.id == "measure") | .cost.counted | select(.slice_ticks == 20 and .per_tick > 0) | "\($sha) · \(.per_tick) instructions/tick · \(.per_tick_per_unit) per unit  "' "$out" >> "$summary"
           done
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.ranked.outcome == 'failure' || steps.paired.outcome == 'failure'
+        run: echo "::warning::Could not compare the published ranked start on both engines."
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -148,11 +157,21 @@ jobs:
         with: { save: 'true' }
       - id: ranked
         if: github.event_name == 'schedule' && github.ref == 'refs/heads/dev' && steps.scenes.outputs.ready == 'true'
+        continue-on-error: true
         uses: ./.github/actions/ranked-scene
+      - name: Check that the published arena still loads on this engine
+        id: arena
+        if: steps.ranked.outputs.stage != ''
+        continue-on-error: true
+        env:
+          STAGE: ${{ steps.ranked.outputs.stage }}
+        run: make fidelity FIDELITY_ARGS="--stage .cache/benchmark/ranked/$STAGE.json --package-directory .cache/benchmark/map --list --minutes 0 --scenario w1"
+      - if: steps.ranked.outcome == 'failure' || steps.arena.outcome == 'failure'
+        run: echo "::warning::Ranked kit unavailable or incompatible. Drawing from the nightly game alone."
       - if: steps.scenes.outputs.ready == 'true'
         timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 330 || 55 }}
         env:
-          RANKED: ${{ steps.ranked.outputs.stage && format('--ranked .cache/benchmark/ranked/{0}.json', steps.ranked.outputs.stage) || '' }}
+          RANKED: ${{ steps.arena.outcome == 'success' && format('--ranked .cache/benchmark/ranked/{0}.json', steps.ranked.outputs.stage) || '' }}
           SAMPLE: >-
             ${{ inputs.scene_chain && inputs.compare_whole && '--scenario w1 --moments 3 --whole-minutes 20'
             || inputs.scene_chain && '--scenario cuts --moments 6'

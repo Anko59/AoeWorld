@@ -16,10 +16,6 @@ on:
         description: Play the unwatched-unit and unwatched-economy probes with the reference
         type: boolean
         default: false
-      observation_trial:
-        description: Check two unranked public games and repeat one without the observer
-        type: boolean
-        default: false
       league_trial:
         description: Short unranked game on this branch with a forced handoff, no shared stage publication
         type: boolean
@@ -33,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ inputs.observation_trial && 'observation-trial' || inputs.league_trial && format('league-trial-{0}', github.ref) || inputs.film_trial && format('film-trial-{0}', github.ref) || inputs.freeze_reference && 'benchmark-reference-freeze' || 'benchmark-nightly' }}
+  group: ${{ inputs.league_trial && format('league-trial-{0}', github.ref) || inputs.film_trial && format('film-trial-{0}', github.ref) || inputs.freeze_reference && 'benchmark-reference-freeze' || 'benchmark-nightly' }}
   cancel-in-progress: false
 
 jobs:
@@ -56,7 +52,7 @@ jobs:
       - run: make benchmark-reference-data BENCHMARK_REFERENCE_DATA_ARGS="--place pannonia --freeze"
         env: { GH_TOKEN: "${{ github.token }}" }
   plan:
-    if: ${{ !inputs.observation_trial && !inputs.freeze_reference && !inputs.film_trial && (github.ref == 'refs/heads/dev' || inputs.league_trial) }}
+    if: ${{ !inputs.freeze_reference && !inputs.film_trial && (github.ref == 'refs/heads/dev' || inputs.league_trial) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -81,27 +77,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: ranking.json
           sparse-checkout-cone-mode: false
-  observation-trial:
-    if: github.event_name == 'workflow_dispatch' && inputs.observation_trial
-    runs-on: ubuntu-24.04
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { persist-credentials: false }
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: Anko59/AoeWorld-ais
-          ref: c886c37b7ac402dbcb2f37bc7bc40b1e185a7fc6
-          path: draw
-          persist-credentials: false
-      - run: |
-          mkdir game
-          git archive HEAD crates ai/league gates web fuzz/corpus Cargo.toml Cargo.lock LICENSE | tar xf - -C game
-          docker build --target ranked -f game/ai/league/guest/Dockerfile -t "aoeworld-ai-kit:${GITHUB_SHA:0:16}" game
-          docker build --target scene -f game/ai/league/guest/Dockerfile -t "aoeworld-scene:${GITHUB_SHA:0:16}" game
-          cp ai/league/guest/lending/{worker,trial,ranked}.py draw/
-          cd draw
-          PYTHONPATH=../game/ai AOE_LEAGUE_ROOT="$PWD" python3 trial.py
   league-check:
     if: inputs.league_trial
     runs-on: ubuntu-24.04
@@ -339,7 +314,7 @@ jobs:
         run: make client-frame-bench CLIENT_FRAME_BENCH_ARGS="--browser ${{ matrix.browser }} --package-directory .cache/benchmark/map --summary reports/browser-nightly/${{ matrix.browser }}.json"
   reference:
     needs: [browser, spread, freeze-reference]
-    if: ${{ !cancelled() && !inputs.observation_trial && !inputs.league_trial && !inputs.film_trial && (!inputs.freeze_reference || needs.freeze-reference.result == 'success') }}
+    if: ${{ !cancelled() && !inputs.league_trial && !inputs.film_trial && (!inputs.freeze_reference || needs.freeze-reference.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ (inputs.reference_probes || vars.AOE_REFERENCE_PROBES == 'true') && 350 || 120 }}
     strategy:

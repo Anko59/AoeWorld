@@ -63,5 +63,6 @@ async fn ranked_window_includes_the_partial_last_minute_and_leaves_play_unchange
     assert!(reference["size.units"].as_u64().unwrap() < rows["size.units"].as_u64().unwrap());
     assert!(reference["planning.stuck"].is_null());
     assert!(rows["cost.counted.per_tick"].is_null());
+    assert!(rows["fights.counter_attacks"].is_null());
     assert!(rows["planning.failed_route_samples"].is_null());
 }
