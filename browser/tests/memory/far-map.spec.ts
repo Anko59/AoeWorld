@@ -276,7 +276,8 @@ test("far roads join across blocks and a new bend removes the shortcut", async (
     const roads = createRoads();
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 80;
-    const context = canvas.getContext("2d")!;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Road test needs a 2D context");
     // Centre a block corner on pixel 40,40 at twenty pixels per tile.
     const matrix = new DOMMatrix([20, 0, 0, 20, -5080, -5080]);
     const probe = (tiles: [number, number][]) => {
