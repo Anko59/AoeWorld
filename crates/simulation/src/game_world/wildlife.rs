@@ -16,6 +16,7 @@ mod lure;
 mod map_herds;
 mod navigation;
 mod occupancy;
+mod ranges;
 mod recovery;
 mod spawning;
 pub use aoe_core::{AnimalKind, WILDLIFE_RULES, WildlifeRules};
