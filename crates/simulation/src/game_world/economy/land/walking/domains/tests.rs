@@ -22,14 +22,24 @@ fn fields(world: &GameWorld, seats: &[(EntityId, TileRect)]) -> Vec<(EntityId, F
         .collect()
 }
 
-/// A wall with a gate of the realm's own and a gate of another's.
+/// A wall with a gate of the realm's own and a gate of another's, one seat
+/// walled in on every side and one on two sides.
 fn wall(world: &mut GameWorld) {
-    for x in (90..100).chain(104..110).chain(114..140) {
+    let line = (90..100).chain(104..110).chain(114..140).map(|x| (x, 150));
+    // Round the seat at (104, 140): its own footprint stays its own.
+    let ring = (103..109)
+        .flat_map(|x| [(x, 139), (x, 144)])
+        .chain((140..144).flat_map(|y| [(103, y), (108, y)]));
+    // North and east of the seat at (120, 100).
+    let corner = (119..125)
+        .map(|x| (x, 99))
+        .chain((100..104).map(|y| (124, y)));
+    for (x, y) in line.chain(ring).chain(corner) {
         world
             .insert_building(
                 PLAYER,
                 BuildingKind::StoneWall,
-                TileRect::from_xywh(x, 150, 1, 1),
+                TileRect::from_xywh(x, y, 1, 1),
                 true,
             )
             .unwrap();
@@ -70,8 +80,8 @@ fn one_flood_gives_what_a_walking_field_for_each_seat_gave() {
     }
 }
 
-/// The flood against a field for each seat, on a seventh of the tiles and the
-/// column the last two seats share. Both ties and unreached tiles must occur.
+/// The flood against a field for each seat, on a seventh of the tiles, the
+/// column the last two seats share and the walled-in seat. Both ties and unreached tiles must occur.
 fn assert_as_by_fields(
     world: &GameWorld,
     seats: &[(EntityId, TileRect)],
@@ -80,10 +90,9 @@ fn assert_as_by_fields(
     let (claims, _) = near::claims(&Ground::new(world, PLAYER), seats, targets);
     let fields = fields(world, seats);
     let (mut ties, mut unreached) = (0, 0);
-    for &tile in targets
-        .iter()
-        .filter(|t| t.x == 172 || (3 * t.x + t.y) % 7 == 0)
-    {
+    for &tile in targets.iter().filter(|t| {
+        t.x == 172 || (3 * t.x + t.y) % 7 == 0 || TileRect::from_xywh(102, 138, 8, 8).contains(**t)
+    }) {
         let mut all: Vec<Claim> = fields
             .iter()
             .filter_map(|(id, field)| Some((u32::from(field.cost(tile)?), *id)))
