@@ -95,6 +95,7 @@ async function load(id) {
 
 function stop(voice) {
   voices.delete(voice);
+  voice.source.disconnect();
   voice.source.stop();
 }
 

@@ -4,7 +4,19 @@ import { active, cue } from './mixer.js';
 
 const wildlife = new Set(['Sheep', 'Deer', 'Wolf', 'Boar']);
 const work = new Set(['Gathering', 'Farming', 'Seeding', 'Hunting', 'Shepherding']);
-let selected, count = 0, nextWorld = 0;
+let selected, previous = [], nextWorld = 0;
+
+// The HUD preserves selection order. Losing members cannot add a new ID.
+export function addedMember(before, after) {
+  if (after.length > before.length) return true;
+  let at = 0;
+  for (const actor of after) {
+    while (at < before.length && before[at].id !== actor.id) at++;
+    if (at === before.length) return true;
+    at++;
+  }
+  return false;
+}
 
 function reply(event, actor) {
   const civ = window.aoeCivilisations?.nameOf?.(actor.player)?.replace(/[^a-z0-9]/gi, '');
@@ -30,6 +42,8 @@ export function nearest(actors, width, height, zoom) {
   for (const actor of actors) {
     const { x, y, hp, task, kind } = actor;
     if (hp <= 0 || x <= 0 || y <= 54 || x >= width || y >= height) continue;
+    // Buildings encode empty/busy production queues as tasks 5/6.
+    if (isBuilding(kind)) continue;
     const combat = task === 'Attacking';
     if (!combat && zoom < 0.5) continue;
     const pan = 2 * x / width - 1;
@@ -47,11 +61,11 @@ export function nearest(actors, width, height, zoom) {
 
 export function soundUpdate(state, bottom) {
   const first = state.selected[0];
-  const changed = selected?.id !== first?.id || selected?.kind !== first?.kind || count !== state.selected.length;
+  const before = previous;
   selected = first;
-  count = state.selected.length;
+  previous = state.selected;
   if (!active() || document.body.dataset.startState !== 'game' || document.body.dataset.paused === 'true') return;
-  if (changed && first) reply('select', first);
+  if (first && addedMember(before, previous)) reply('select', first);
   const now = performance.now();
   if (now < nextWorld) return;
   nextWorld = now + 500;

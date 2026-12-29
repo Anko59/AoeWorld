@@ -151,8 +151,8 @@ export function initArt() {
     fetch(`/asset-pack/${path}`).then(response => response.ok?response.json():null).catch(() => null)
   )).then(async ([base, overlay, civilisations]) => {
     if (!base && !overlay && !civilisations) return;
-    const data=base ?? {};
-    installSounds(data.sounds);
+    const { sounds, ...data } = base ?? {};
+    installSounds(sounds);
     // The theme loads its own pages on demand: its art is not preloaded with the menu atlas.
     // Families and theme panels may come from either pack: the DE import writes
     // them to the buildings overlay, so a fresh pack has them only there.

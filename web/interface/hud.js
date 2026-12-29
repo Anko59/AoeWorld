@@ -74,7 +74,9 @@ export function initInterface() {
   }).observe(panel);
   const labels = actorLabels(icon, playerTint);
   scene().addEventListener('pointerdown', event => {
-    if (event.button === 2 && !scene().dataset.orderMode) orderSound();
+    const mode = scene().dataset.orderMode;
+    if (event.button === 2 && mode !== 'build' && mode !== 'role') orderSound();
+    if (event.button === 0 && mode && mode !== 'attack-move' && mode !== 'patrol') orderSound();
   }, true);
   const update = state => {
     soundUpdate(state, bottom);

@@ -10,8 +10,17 @@ test("private effects unlock on click and follow the selected actor", async ({
   await gameAssets(page, true);
   const id = "a".repeat(64);
   const sounds = { "select-TownCenter": [id], order: ["b".repeat(64)] };
+  const food = {
+    page: "fixture-color.png",
+    x: 0,
+    y: 0,
+    width: 16,
+    height: 16,
+    page_width: 2048,
+    page_height: 2048,
+  };
   await page.route("**/asset-pack/interface.json", (route) =>
-    route.fulfill({ json: { sounds } }),
+    route.fulfill({ json: { sounds, resources: { food } } }),
   );
   const requests: string[] = [];
   await page.route("**/asset-pack/sound-*.wav", (route) => {
@@ -44,6 +53,10 @@ test("private effects unlock on click and follow the selected actor", async ({
   await page.goto("/?play=1#x=128&y=128&zoom=.8");
   await expect(page.locator("#connection")).toHaveText("connected");
   await expect(page.locator("#sound-toggle")).toBeEnabled();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-interface-art",
+    "icons",
+  );
   await freshHud(page);
   expect(requests).toHaveLength(0);
   await page.locator("#menu-toggle").click();
@@ -57,4 +70,45 @@ test("private effects unlock on click and follow the selected actor", async ({
   expect(requests[0]).toContain(id);
   await page.mouse.click(600, 300, { button: "right" });
   await expect.poll(() => requests.length).toBe(2);
+});
+
+test("idle buildings are silent and losses never introduce a speaker", async ({
+  page,
+}) => {
+  await gameAssets(page, true);
+  await page.goto("/?skipIntro=1&menu=1");
+  const actual = await page.evaluate(async (path) => {
+    const { nearest, addedMember } = (await import(path)) as {
+      nearest(
+        actors: object[],
+        width: number,
+        height: number,
+        zoom: number,
+      ): { kind: string }[];
+      addedMember(before: object[], after: object[]): boolean;
+    };
+    const town = {
+      kind: "TownCenter",
+      task: "Attacking",
+      hp: 10,
+      x: 50,
+      y: 80,
+    };
+    const archer = { ...town, kind: "Archer", x: 70 };
+    const army = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    return {
+      peace: nearest([town], 100, 100, 1),
+      battle: nearest([town, archer], 100, 100, 1).map((a) => a.kind),
+      far: nearest([archer], 100, 100, 0.1),
+      losses: addedMember(army, army.slice(1)),
+      reinforcement: addedMember(army, [{ id: 4 }]),
+    };
+  }, "/interface/sound/events.js");
+  expect(actual).toEqual({
+    peace: [],
+    battle: ["Archer"],
+    far: [],
+    losses: false,
+    reinforcement: true,
+  });
 });
