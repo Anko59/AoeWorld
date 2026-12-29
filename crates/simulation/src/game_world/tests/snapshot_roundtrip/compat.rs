@@ -248,6 +248,27 @@ fn busy() -> GameWorld {
     world
 }
 
+// The reserve and Captain branches recorded this game separately. Check the
+// three-way merge against the recorder itself before publishing the new pin.
+#[test]
+fn the_merged_fixture_matches_a_fresh_recording() {
+    let path = fixtures().join(format!("v{WORLD_SNAPSHOT_VERSION}.postcard"));
+    let merged = std::fs::read(path).unwrap();
+    let fresh = postcard::to_allocvec(&busy().snapshot([0; 32]).unwrap()).unwrap();
+    assert_eq!(merged.len(), fresh.len());
+    if merged != fresh {
+        let differences: Vec<_> = merged
+            .iter()
+            .zip(&fresh)
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .take(10)
+            .map(|(i, (_, b))| (i, b))
+            .collect();
+        panic!("recorded bytes {differences:?}");
+    }
+}
+
 #[test]
 fn the_snapshot_layout_cannot_change_without_a_version_bump() {
     let version = WORLD_SNAPSHOT_VERSION;
@@ -255,7 +276,6 @@ fn the_snapshot_layout_cannot_change_without_a_version_bump() {
     let bytes_path = fixtures().join(format!("v{version}.postcard"));
     if !bytes_path.exists() {
         // A new version: record both files and drop the old ones.
-        let previous = std::fs::read(fixtures().join("v102.postcard")).unwrap_or_default();
         std::fs::create_dir_all(fixtures()).unwrap();
         for entry in std::fs::read_dir(fixtures()).unwrap() {
             std::fs::remove_file(entry.unwrap().path()).unwrap();
@@ -263,32 +283,10 @@ fn the_snapshot_layout_cannot_change_without_a_version_bump() {
         let snapshot = busy().snapshot([0; 32]).expect("snapshot");
         std::fs::write(&bytes_path, postcard::to_allocvec(&snapshot).unwrap()).unwrap();
         std::fs::write(&schema_path, schema()).unwrap();
-        // The draft runner discards the synthetic game. Report the exact
-        // changes against its predecessor in the bounded panic excerpt.
-        let recorded = std::fs::read(&bytes_path).unwrap();
-        let mut delta = Vec::new();
-        let mut old = 0;
-        for (i, &byte) in recorded.iter().enumerate() {
-            if previous.get(old) != Some(&byte) {
-                if recorded
-                    .get(i + 1..i + 15)
-                    .is_some_and(|next| previous.get(old..old + 14) == Some(next))
-                {
-                    delta.push(format!("+{i}={byte}"));
-                    continue;
-                }
-                delta.push(format!("{i}={byte}"));
-            }
-            old += 1;
-        }
         panic!(
-            "recorded {} and {} for version {version} and removed older fixtures: commit them\n{} {} {}\n{}",
+            "recorded {} and {} for version {version} and removed older fixtures: commit them",
             shown(&schema_path),
-            shown(&bytes_path),
-            recorded.len(),
-            schema().trim(),
-            blake3::hash(&recorded),
-            delta.join(" ")
+            shown(&bytes_path)
         );
     }
     if !schema_path.exists() {
