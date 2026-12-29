@@ -22,7 +22,7 @@ impl ContactCache {
     }
 
     /// A look that knows what the step's earlier looks were refused.
-    pub(in crate::game_world::combat) fn look(&mut self) -> Look {
+    pub(super) fn look(&mut self) -> Look {
         Look {
             refusals: std::mem::take(&mut self.refusals),
             ..Look::default()
@@ -35,59 +35,20 @@ impl ContactCache {
     }
 }
 
-/// A batch sees fixed positions, allegiances and fog. A group alarm
-/// shares one view, but not the answer to whether a soldier can get there.
+/// Queries are read-only. Count the bodies each looked at.
 #[derive(Default)]
 pub(crate) struct Look {
-    pub(super) scanned: u32,
-    pub(super) choices: Choices,
+    scanned: u32,
     pub(super) refusals: Refusals,
-}
-
-type Rank = (u8, i64, EntityId);
-
-#[derive(Default)]
-pub(super) struct Choices {
-    pub area: Option<TargetArea>,
-    pub sampled: bool,
-    pub nearest: Option<Rank>,
-    others: Vec<Rank>,
-    sorted: bool,
-}
-
-impl Choices {
-    pub fn reset(&mut self, area: TargetArea) {
-        self.area = Some(area);
-        self.nearest = None;
-        self.others.clear();
-        self.sorted = false;
-    }
-
-    pub fn see(&mut self, mut rank: Rank, alternatives: bool) {
-        let Some(best) = &mut self.nearest else {
-            self.nearest = Some(rank);
-            return;
-        };
-        if rank < *best {
-            std::mem::swap(best, &mut rank);
-        }
-        if alternatives && rank != *best {
-            self.others.push(rank);
-        }
-    }
-
-    pub fn alternatives(&mut self) -> impl Iterator<Item = EntityId> {
-        if !self.sorted {
-            self.others.sort_unstable();
-            self.sorted = true;
-        }
-        self.others.iter().map(|rank| rank.2)
-    }
 }
 
 impl Look {
     pub(crate) fn scanned(self) -> u32 {
         self.scanned
+    }
+
+    pub(super) fn read_one(&mut self) {
+        self.scanned += 1;
     }
 
     pub(crate) fn in_place() -> Self {

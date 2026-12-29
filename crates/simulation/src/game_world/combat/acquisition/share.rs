@@ -13,9 +13,6 @@ impl GameWorld {
         from: WorldPosition,
         changed: &mut Vec<EntityId>,
     ) {
-        // Joining this attack changes orders and reservations but nobody
-        // moves or strikes until the group has finished looking.
-        let mut look = self.combat.contacts.look();
         for mate in mates {
             let Some(u) = self.unit(mate).filter(|u| {
                 u.hp > 0
@@ -33,15 +30,11 @@ impl GameWorld {
                 continue;
             };
             area.source = Goal::Unit(from, u.kind.collision_radius());
-            if let Some(target) = self
-                .acquire_target_in(&mut look, &area, BuildingTargets::Unit)
-                .target
-            {
+            if let Some(target) = self.acquire_target(&area, BuildingTargets::Unit).target {
                 self.combat.quiet.wake(mate);
                 self.begin_autonomous_attack(mate, target, u.position);
                 changed.push(mate);
             }
         }
-        self.absorb_look(look);
     }
 }

@@ -119,7 +119,7 @@ impl GameWorld {
             let u = self.units[index].state;
             self.combat.stats.acquisition_checks += 1;
             if (u.kind.is_naval() || u.kind == UnitKind::Villager)
-                && self.units[index].order.is_none()
+                && self.units[self.lookup[&id]].order.is_none()
             {
                 self.clear_scalar_march(id);
                 if u.kind == UnitKind::Villager {
@@ -163,9 +163,7 @@ impl GameWorld {
                 .copied()
                 .filter(|a| a.origin.is_some())
                 .and_then(|a| {
-                    self.economy
-                        .buildings
-                        .get(&a.target)
+                    self.building(a.target)
                         .map(|b| (a, b.kind.is_obstacle_target()))
                 });
             // Offensive movement is ordinary movement plus aggression: a
@@ -379,7 +377,7 @@ impl GameWorld {
         resume: Option<crate::game_world::formation::Resume>,
     ) {
         let resume = resume.map(|mut leg| {
-            leg.after_building |= self.economy.buildings.contains_key(&target);
+            leg.after_building |= self.building(target).is_some();
             leg
         });
         self.begin_attack(id, target);

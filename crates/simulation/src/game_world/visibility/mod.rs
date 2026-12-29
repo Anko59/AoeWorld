@@ -258,16 +258,14 @@ impl GameWorld {
     }
 
     pub fn unit_visible_to(&self, player: PlayerId, id: EntityId) -> bool {
-        self.unit(id).is_some_and(|u| self.visible_unit(player, &u))
-    }
-
-    pub(crate) fn visible_unit(&self, player: PlayerId, u: &GameUnit) -> bool {
-        !self.embarked(u.id)
-            && (u.player == player
-                || (self.visibility(player, u.position.tile_floor()) == TileVisibility::Visible
-                    && !(u.kind == UnitKind::Spy
-                        && self.is_enemy(player, u.player)
-                        && self.spy_hidden(u.id))))
+        !self.embarked(id)
+            && self.unit(id).is_some_and(|u| {
+                u.player == player
+                    || (self.visibility(player, u.position.tile_floor()) == TileVisibility::Visible
+                        && !(u.kind == UnitKind::Spy
+                            && self.is_enemy(player, u.player)
+                            && self.spy_hidden(id)))
+            })
     }
 
     /// Local footprint lookup shared by visibility and area damage.

@@ -76,30 +76,3 @@ fn enemy_cells_clip_crossing_footprints_and_keep_distance_ties_by_id() {
         Some(first)
     );
 }
-
-#[test]
-fn a_refused_soldier_leaves_the_nearest_civilian_in_the_same_look() {
-    let (mut world, actor, _, mut area) = scene(0);
-    area.max = area.sight;
-    world
-        .issue_stance(area.player, &[actor], aoe_core::CombatStance::StandGround)
-        .unwrap();
-    let at = area.source.centre();
-    let along = |dx| WorldPosition::new(at.x + dx * FIXED_SUBUNITS_PER_TILE, at.y);
-    // Soldiers rank first, but the scout will not move from its post.
-    let soldier = world.spawn_militia(PlayerId(1), along(2)).unwrap();
-    let close = world.spawn_villager(PlayerId(1), along(-1)).unwrap();
-    let mate = world.spawn_unit(area.player, along(1)).unwrap();
-    world
-        .issue_stance(area.player, &[mate], aoe_core::CombatStance::StandGround)
-        .unwrap();
-    assert!(!world.attack_spot_free(actor, soldier));
-    let mut look = Look::in_place();
-    let probe = world.acquire_target_in(&mut look, &area, BuildingTargets::Unit);
-    assert_eq!(probe.target, Some(close));
-    // The mate looks from the alarm too, but can reach the soldier.
-    area.actor = mate;
-    let second = world.acquire_target_in(&mut look, &area, BuildingTargets::Unit);
-    assert_eq!(second.target, Some(soldier));
-    assert_eq!(look.scanned(), 3);
-}
