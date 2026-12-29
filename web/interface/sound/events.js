@@ -111,15 +111,20 @@ export function fell(before, actors, width, height) {
   return { gone, now };
 }
 
-function trained(next) {
-  const before = queue;
-  queue = next;
+/** The kind that left the selected building's queue because its training ended. */
+export function finished(before, next, building) {
   const [entry] = before?.entries ?? [];
-  if (!entry || before.elapsed < before.total * 0.8 || !selected?.owned) return;
-  if (next && (next.id !== before.id || next.entries.length >= before.entries.length)) return;
-  if (!next && selected.id !== before.id) return;
-  const kind = unitKind(entry[2]);
-  cue('Replies', ['made-' + kind, native(kind, MADE)], 400, { civ: civOf(selected.player) });
+  if (!entry || before.elapsed < before.total * 0.8) return;
+  // Only a finished head moves the others up; a cancelled one behind it does not.
+  if (next ? next.id !== before.id || next.entries.length !== before.entries.length - 1 ||
+      String(next.entries[0]) === String(entry) : building !== before.id) return;
+  return unitKind(entry[2]);
+}
+
+function trained(next) {
+  const kind = selected?.owned && finished(queue, next, selected.id);
+  queue = next;
+  if (kind) cue('Replies', ['made-' + kind, native(kind, MADE)], 400, { civ: civOf(selected.player) });
 }
 
 export function soundUpdate(state, bottom) {
@@ -149,6 +154,7 @@ export function soundUpdate(state, bottom) {
   const { gone, now: buildings } = fell(standing, state.actors, width, height);
   standing = buildings;
   if (gone && zoom >= 0.5) {
-    cue('World', ['collapse-' + gone.kind, native(gone.kind, DIE), 'collapse'], 700, { pan: 2 * gone.x / width - 1 });
+    cue('World', ['collapse-' + gone.kind, native(gone.kind, DIE), 'collapse'], 700,
+      { pan: 2 * gone.x / width - 1, rare: true });
   }
 }

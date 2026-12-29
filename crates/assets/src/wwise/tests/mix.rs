@@ -173,6 +173,9 @@ fn units_get_their_sounds_and_an_odd_recording_costs_only_itself() {
         action(106, 4, 501),
         sound(501, 5, 0, 0.0),
     ]);
+    let mut effect = sound(600, 4, 0, 0.0);
+    effect.1[23] = 1;
+    all.push(effect);
     let bank = chunk(b"HIRC", &objects(&all));
     let media = [
         (1, pcm(1, 40)),
@@ -204,6 +207,6 @@ fn units_get_their_sounds_and_an_odd_recording_costs_only_itself() {
     let (file, gain, seconds) = &list.clips[clips[0]];
     assert!(pack.path().join(file).is_file());
     assert_eq!((*gain, *seconds), (0.501, 1.0));
-    assert_eq!(list.skipped.len(), 1, "{:?}", list.skipped);
+    assert_eq!(list.skipped.len(), 2, "{:?}", list.skipped);
     assert!(build(&mut library, &graph, &dat, &voices[..1], pack.path()).is_err());
 }

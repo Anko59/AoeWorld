@@ -172,7 +172,18 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
         civ?: string,
       ): { clips: number[] } | undefined;
     };
-    const { nearest, orderRows, fell } = events as {
+    type Queue = {
+      id: number;
+      elapsed: number;
+      total: number;
+      entries: number[][];
+    };
+    const { nearest, orderRows, fell, finished } = events as {
+      finished(
+        before: Queue,
+        next: Queue | null,
+        building: number,
+      ): string | undefined;
       nearest(
         actors: object[],
         width: number,
@@ -219,6 +230,10 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
     const hurt = fell(new Map(), first, 100, 200).now;
     const before = fell(hurt, [house, mill], 100, 200).now;
     const site = fell(new Map(), [house, mill], 100, 200).now;
+    const head = [1, 0, 0, 20];
+    const later = [2, 0, 0, 20];
+    const queue = { id: 5, elapsed: 19, total: 20, entries: [head, later] };
+    const alone = { ...queue, entries: [head] };
     const button = document.createElement("button");
     button.id = "market-buy-wood";
     return {
@@ -238,6 +253,15 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
       fallen: fell(before, [mill], 100, 200).gone?.kind,
       moved: fell(before, [{ ...mill, x: 90 }], 100, 200).gone ?? null,
       cancelled: fell(site, [mill], 100, 200).gone ?? null,
+      trained: [
+        finished(queue, { ...queue, elapsed: 0, entries: [later] }, 5),
+        finished(alone, null, 5),
+      ].map(Boolean),
+      untrained: [
+        finished(queue, alone, 5),
+        finished({ ...alone, elapsed: 3 }, null, 5),
+        finished(alone, null, 6),
+      ].map(Boolean),
       button: buttonCues(button),
     };
   });
@@ -252,6 +276,8 @@ test("civilisation, job, collapse and buttons choose their own sound", async ({
     fallen: "House",
     moved: null,
     cancelled: null,
+    trained: [true, true],
+    untrained: [false, false, false],
     button: [
       "click-market-buy-wood",
       "click-market-buy",

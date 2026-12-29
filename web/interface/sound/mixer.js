@@ -135,7 +135,7 @@ function open(file, buffer) {
   return { source: context.createMediaElementSource(media), media, ends: media, start: () => media.play() };
 }
 
-export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ } = {}) {
+export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ, rare = false } = {}) {
   if (!list || !active() || !levels[bus]) return;
   const chosen = choose(list, keys, civ);
   if (!chosen) return;
@@ -155,7 +155,12 @@ export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ } = {}
     for (const voice of voices) {
       if (voice.bus === bus && (reply || voice.key === key)) stop(voice);
     }
-    if (bus === 'World' && [...voices].filter(v => v.bus === bus).length >= 2) return;
+    const world = [...voices].filter(v => v.bus === 'World');
+    if (bus === 'World' && world.length >= 2) {
+      // Blows and deaths fill both places in a battle: something rare takes the oldest.
+      if (!rare) return;
+      stop(world[0]);
+    }
     if (voices.size >= 6) {
       const lowest = [...voices].sort((a, b) => priority[a.bus] - priority[b.bus])[0];
       if (priority[lowest.bus] > priority[bus]) return;

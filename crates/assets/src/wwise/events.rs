@@ -39,6 +39,8 @@ struct Head {
 pub struct Graph {
     objects: HashMap<u32, Object>,
     children: HashMap<u32, Vec<u32>>,
+    /// Nodes that name no parent the reader understands.
+    pub(super) unread: Vec<String>,
 }
 
 impl Graph {
@@ -62,10 +64,12 @@ impl Graph {
     /// A node names its parent; the parent's own list lies behind fields of changing length.
     pub(super) fn link(&mut self) {
         self.children.clear();
+        self.unread.clear();
         for (&id, object) in &self.objects {
-            // Effect plug-ins carry no recording and extra fields.
-            if let Some(Ok(head)) = head(object) {
-                self.children.entry(head.parent).or_default().push(id);
+            match head(object) {
+                Some(Ok(head)) => self.children.entry(head.parent).or_default().push(id),
+                Some(Err(error)) => self.unread.push(format!("object {id}: {error}")),
+                None => {}
             }
         }
         for ids in self.children.values_mut() {

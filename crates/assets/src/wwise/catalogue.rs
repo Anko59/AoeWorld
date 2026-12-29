@@ -131,7 +131,10 @@ pub fn build<R: Read + Seek, B: AsRef<[u8]>>(
         clips: HashMap::new(),
         sets: BTreeMap::new(),
         events: HashMap::new(),
-        out: Catalogue::default(),
+        out: Catalogue {
+            skipped: graph.unread.clone(),
+            ..Catalogue::default()
+        },
     };
     for (name, source) in NAMED {
         let events = match *source {
