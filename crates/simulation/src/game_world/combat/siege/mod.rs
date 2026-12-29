@@ -83,7 +83,13 @@ impl GameWorld {
             .query(rect)
             .0
             .into_iter()
-            .filter(|u| u.hp > 0 && u.player != p.player)
+            // Allies and neutrals on the line are spared, as in DE; the unit
+            // that was aimed at is hit whatever it is.
+            .filter(|u| {
+                u.hp > 0
+                    && u.player != p.player
+                    && (u.id == p.target || self.is_enemy(p.player, u.player))
+            })
             .filter(|u| {
                 let (px, py) = (i64::from(u.position.x) - fx, i64::from(u.position.y) - fy);
                 let along = (px * sx + py * sy).clamp(0, span);
