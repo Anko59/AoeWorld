@@ -16,7 +16,6 @@ fn game_paths_and_non_game_paths_file_under_their_own_area() {
         "crates/map/src/lib.rs",
         "crates/assets/src/lib.rs",
         "crates/sdk/src/lib.rs",
-        "crates/sdk-python/src/lib.rs",
         "ai/model.py",
         "browser/tests/village/commands.play.spec.ts",
         "web/interface/hud.js",

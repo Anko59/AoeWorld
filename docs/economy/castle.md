@@ -96,11 +96,6 @@ a present incomplete source remains an error.
 Castle Mill and Blacksmith ambient layers use two native poses to keep their
 large rectangles within the existing three object pages; construction is complete.
 
-The Python AI saves for Castle at 32 villagers once two qualifying kinds stand
-and a twelve-unit Feudal army is established. It reserves prerequisite wood,
-drains the Town Center queue, raises a Stable while advancing, then trains Knights. It researches
-Crossbowman and Pikeman and keeps its economy and army managers active in Castle.
-
 Research state now has 64 bits for the 33 technologies. Postcard varints retain
 small-value encodings; tests pin Castle orders and the high bit. Replay pins are
 regenerated because the canonical state hashes now include the wider bitset and
@@ -126,7 +121,7 @@ Villagers can construct additional Town Centers from Castle Age for 275 wood
 and 100 stone, with a 4×4 footprint and 150-second base build time. The economic
 build menu offers Town Center (C). Placement uses the ordinary explored-land,
 resource, occupancy and bounds checks; completing it opens the arches. AI clients use the existing build order and can query
-`building_buildable` and `building_required_age` in both Rust and Python.
+`building_buildable` and `building_required_age` in Rust.
 
 ## The Engineer
 

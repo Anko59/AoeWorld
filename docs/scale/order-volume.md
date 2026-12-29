@@ -9,7 +9,7 @@ ignored `.cache/order-volume/`; game assets and recordings are not Git inputs.
 ## Counter definitions
 
 `GET /admin/match/routes` exposes cumulative `order_demand.issuers` for player,
-Python AI, auto-scout, Steward, Vassal, General and rally/automation.
+external AI, auto-scout, Steward, Vassal, General and rally/automation.
 `decisions` counts source orders: every external command (including training,
 research and settings), manager order attempts, and automatic trip starts.
 Steward and General decisions use their existing order budgets; Vassal and
@@ -204,7 +204,7 @@ bounded local-refinement budget; its global search frontier and admission
 deadline survive. Simply keeping an old local segment changed retreat timing
 and failed the engagement gate. Repeating a live gather job preserves its
 phase, work credits, partial loads and return trip; failed trips remain retryable.
-Steward and Python AI productive rebalancing use a 20-game-second dwell and
+Steward and AI productive rebalancing use a 20-game-second dwell and
 leave workers in transit alone. Idle recovery and failed-job recovery retain
 their existing prompt paths. Steward assignment tenure is canonical replay
 state; diagnostic issuer history is not.

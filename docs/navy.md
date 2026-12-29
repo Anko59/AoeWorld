@@ -25,7 +25,7 @@ capacity and landing terrain are authoritative. Sinking a loaded transport
 kills its cargo. A new Move or Stop cancels a pending rendezvous.
 A second group called to a ship joins those still on their way when there is
 room for both; a soldier who dies on the way does not keep the others waiting.
-Transport orders use the ordinary Rust and Python SDKs too. Boarding
+Transport orders use the ordinary Rust SDK too. Boarding
 examines at most 4,096 land/water states and chooses the shortest combined
 approach with one boarding transition. Landing takes the nearest of the water
 tiles beside the chosen shore where no other ship rests, however far away the
@@ -41,7 +41,7 @@ their blast damages nearby enemy units and buildings.
 
 The example AI uses only public explored terrain: villagers approach bank fish,
 and known river food can prompt one Dock, one Fishing Ship and two Galleys.
-Fleet and search bounds live in `ai/aoe_ai/config.py`.
+Fleet and search bounds live in `crates/ai/src/config.rs`.
 
 ## Naval Warfare Overhaul rules
 

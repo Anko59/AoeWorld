@@ -18,7 +18,7 @@ describes the design for land outside the camera.
   cadences are intervals, neither is a performance cap.
 - The player can always command any manager or any unit directly, and the player's order wins.
 - No supply or attrition: armies fight anywhere at full strength.
-- AIs are Rust rulers (11-24); the Python SDK stays as a thin client over the same intents.
+- AIs are Rust rulers (11-24).
 
 ## 1. Vocabulary
 
@@ -250,7 +250,6 @@ read every seat and manager may use.
 - Every realm's AI is a Rust ruler that issues intents to its top offices; it runs in process on the worker pool like
   any other office decision. Strategy lives at the ruler (or the small council, section 8); everything below is the
   shared office engine, identical for AI and human realms.
-- The Python SDK keeps working as a client that sends intents and reads reports; it is no longer the default AI.
 - A later LLM counsel is just another ruler implementation over the same intent language.
 - AI realms hold a free economic office in every Town Center from the Dark Age on (no price, no villager cap; #1542).
   A person's Stewards keep their rules.
@@ -274,7 +273,7 @@ state 368 MiB at 233k units). The observation replaces the frame and the mirror 
 - **Who reads it.** `aoe-ai`'s `View` gains an implementation over the observation beside the one over the SDK
   `World`; the brain does not change. Land queries keep using the shared region layer.
 - **Fan-out.** Sessions marked `rust_ai` get no frame: the tick skips them when it collects views and when it
-  delivers; command acknowledgements still reach them. The Python SDK keeps frames and its mirror over a socket.
+  delivers; command acknowledgements still reach them.
 - **Slices.** (a) The observation type and its builder, with an oracle test: on a recorded match, every `View` answer
   over the observation equals the answer over the mirror at the same tick. (b) Rust seats switch to it and fan-out
   skips them. (c) The mirror code paths only Rust seats used are deleted.

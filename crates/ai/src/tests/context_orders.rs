@@ -1,4 +1,4 @@
-//! The order budget and `Context::order` (`ai/aoe_ai/context.py`).
+//! The order budget and `Context::order`.
 use aoe_sdk::{EntityId, Order};
 
 use super::fake::{FakeWorld, base, with_context};

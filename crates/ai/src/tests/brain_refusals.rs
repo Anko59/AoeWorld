@@ -1,4 +1,4 @@
-//! `on_rejected`: what the brain learns from each refusal (`ai/aoe_ai/brain.py`).
+//! `on_rejected`: what the brain learns from each refusal.
 use aoe_sdk::{BuildingKind, CommandResult as R, EntityId, Formation, Order, TileCoord, UnitKind};
 
 use super::brain_absorb::{absorb, tracked};

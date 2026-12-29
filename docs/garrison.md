@@ -62,7 +62,7 @@ selected villager whose load the building takes brings it there and is then
 free, the others walk beside it, or repair it when it is damaged. The building
 panel shows owner-visible occupants, their HP and ejection controls. The
 current bounded protocol carries occupant records only in their building;
-Rust and Python SDKs send the same Garrison/Ungarrison orders as the browser.
+The Rust SDK sends the same Garrison/Ungarrison orders as the browser.
 
 Castles require Castle Age. Defensive buildings automatically prefer units,
 then armed buildings and other structures. Explicit in-range attack orders

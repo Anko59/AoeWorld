@@ -1,5 +1,4 @@
-//! Bounded formation routing shared by the field army and staging orders
-//! (`ai/aoe_ai/play/combat/march.py`).
+//! Bounded formation routing shared by the field army and staging orders.
 use std::collections::BTreeMap;
 
 use aoe_sdk::{EntityId, Order, TileCoord};

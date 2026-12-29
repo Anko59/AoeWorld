@@ -32,8 +32,7 @@ Cog rate.
   closer than 12 tiles are not a route. A run first walks to the named
   building (no pay) and is paid only for a leg it departed and then finished.
 - Any manual order (move, attack, stop, delete) ends the run. `TradeOrder`
-  (right-click an own Market or Dock with traders selected; Python
-  `client.trade(unit, building)`) starts it again from that building, and
+  (right-click an own Market or Dock with traders selected) starts it again from that building, and
   `AlliedTradeOrder` (right-click a friend's) from the nearest own one to it.
 - A save keeps each run with its load, and a trader without a run stands still
   after a load (`trade/saved.rs`). A save older than snapshot 89 names no runs:

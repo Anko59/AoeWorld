@@ -1,5 +1,4 @@
-//! The slot's order channel, the Rust counterpart of the Python client's order
-//! methods (`move`, `attack`, `train`, ...: one `aoe_sdk::Order` variant each).
+//! The slot's order channel. Each action uses one `aoe_sdk::Order` variant.
 use aoe_sdk::Order;
 
 use crate::view::Tile;

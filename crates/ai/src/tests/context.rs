@@ -1,4 +1,4 @@
-//! `Context` (`ai/aoe_ai/context.py`): what one decision reads, spends and measures.
+//! `Context`: what one decision reads, spends and measures.
 use aoe_sdk::{BuildingKind, UnitKind};
 
 use super::fake::{FakeWorld, base, building, soldier, unit_of, with_context};

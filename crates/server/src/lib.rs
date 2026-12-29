@@ -18,7 +18,7 @@ mod static_files;
 pub use gameplay::replay;
 pub use gameplay_transport::nodelay;
 mod terrain_cache;
-pub use config::{AiRuntime, AppStateError, Config, SamplingProfile};
+pub use config::{AppStateError, Config, SamplingProfile};
 pub use gameplay::{GameplayService, PersistedDepletion, ResourceLifecycleError, SlotInfo};
 pub use gameplay_match::admin::client_perf::Cadence as FrameCadence;
 pub use gameplay_match::routes::{queue_json, scheduler_json};
@@ -101,8 +101,6 @@ pub struct AppState {
     /// The spectators' last table of players and armies.
     spectated: Arc<Mutex<gameplay_match::admin::spectate::Kept>>,
     skirmish: Arc<gameplay_match::Skirmish>,
-    /// Where AI seats are played (`AOE_AI_RUNTIME`).
-    ai_runtime: config::AiRuntime,
     /// Gzip bodies of the static files, made on first use.
     static_files: Arc<static_files::Cache>,
 }
@@ -141,8 +139,7 @@ impl AppState {
             client_perf: Arc::default(),
             spectated: Arc::default(),
             client_stops: Arc::default(),
-            skirmish: Arc::new(gameplay_match::Skirmish::from_env(config.bind.port())?),
-            ai_runtime: Config::ai_runtime_from_env().unwrap_or_default(),
+            skirmish: Arc::new(gameplay_match::Skirmish::from_env()?),
             static_files: Arc::default(),
         })
     }

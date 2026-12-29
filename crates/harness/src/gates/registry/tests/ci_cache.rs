@@ -74,7 +74,7 @@ fn each_consumer_uses_its_own_cargo_records() {
     assert_eq!(checks.matches("leg: \"${{ env.LEG }}\"").count(), 2);
     assert!(checks.contains("'wasm' && 'perf'"));
     assert!(checks.contains("format('unit{0}', matrix.group || 'harness') || 'checks'"));
-    assert!(checks.contains("matrix.part == 'unit' || matrix.part == 'sdk'"));
+    assert!(checks.contains("matrix.part == 'lint' || matrix.part == 'unit'"));
 }
 
 #[test]

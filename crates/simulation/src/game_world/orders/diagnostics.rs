@@ -6,7 +6,8 @@ use crate::game_world::IdMap;
 #[repr(u8)]
 pub enum OrderIssuer {
     Player,
-    PythonAi,
+    /// Socket and replay orders from AI seats. Historical reports call this row `python_ai`.
+    ExternalAi,
     AutoScout,
     Steward,
     Vassal,

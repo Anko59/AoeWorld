@@ -32,8 +32,7 @@ for every seat; `a_full_world_reports_a_world_limit_and_an_empty_group_a_too_lar
 | An empty, repeated or over-32 villager group; a wall over 64 segments | `RejectedQueueFull` | `RejectedOrderTooLarge` |
 | The session's or the server's pending order queue is full | `RejectedQueueFull` | unchanged (the only queue-full) |
 
-The Python SDK mirrors both results (`CommandResult.REJECTED_WORLD_LIMIT`,
-`REJECTED_ORDER_TOO_LARGE`). The example AI keeps a site refused for a world
+The AI keeps a site refused for a world
 limit (it is not a bad site) and stops placing buildings for
 `world_limit_wait_seconds` (30 s).
 

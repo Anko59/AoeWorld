@@ -86,8 +86,7 @@ and the Western families that legitimately share their earlier art.
 `UnitKind` to 34. Appended discriminators keep earlier wire values. Postcard tests
 pin `ImperialAge` (34), `StoneShaftMining` (52), `Onager` (33),
 `RejectedRequiresImperialAge` (38) and the age/technology consistency rules. The
-browser content asset stores a unit-kind training mask as two words. The Python and
-Rust SDKs mirror the enums.
+browser content asset stores a unit-kind training mask as two words. The Rust SDK mirrors the enums.
 
 The example AI is described in the [AI SDK guide](../ai-sdk.md): it raises a University and a
 Siege Workshop, saves gold, advances at 40 villagers and a 24-soldier army, then trains

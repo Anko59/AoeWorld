@@ -94,7 +94,7 @@ Coding agents write the AIs, the AIs fight on real maps, and the best are improv
 | 🏰 | **Kings and conquest** | Your capital is where your King sits. Take a town and its land goes with it; kill the King or take his seat and the whole kingdom is yours. |
 | 🕊️ | **Diplomacy and land deals** | Alliances, truces, tribute, and towns or whole provinces traded for peace or gold. |
 | ⚔️ | **Armies and formations** | Group formations, attack-move, and long-range pathfinding on real terrain. |
-| 🤖 | **AI opponents** | 199 at once in the largest games so far, written in Rust. They see only what their fog of war allows and send the same orders a person can. A Python SDK is there too. |
+| 🤖 | **AI opponents** | 199 at once in the largest games so far, written in Rust. They see only what their fog of war allows and send the same orders a person can. |
 | 🏆 | **AI tournament** | AIs written by coding agents and by guests play each other on real maps, day and night. [Watch the results](https://anko59.github.io/AoeWorld/ai.html) or [enter your own](ai/league/guest/README.md). |
 | 🔭 | **Strategic far view** | Zoom out to realms, provinces, armies, managers, economy, threats, resources, roads and bridges. |
 | 👁️ | **The Overseer** | The host's own screen: the whole world without fog, wars, economies and the history of every realm. |
@@ -109,7 +109,7 @@ flowchart LR
     G[("🌍 Real geodata<br/>elevation, rivers,<br/>vegetation, land use")] --> P["🗺️ Map package<br/>(aoe-geodata, aoe-map)"]
     P --> S["⚙️ Server simulation<br/>aoe-simulation<br/>deterministic"]
     S <-->|"WebSocket<br/>per-player fog-filtered views"| C["🖥️ WASM client<br/>aoe-client<br/>WebGPU / WebGL2 / Canvas"]
-    A["🤖 AI players<br/>aoe-ai (Rust), aoe_ai (Python)"] --> K["🦀 Rust SDK<br/>aoe-sdk, PyO3"]
+    A["🤖 AI players<br/>aoe-ai (Rust)"] --> K["🦀 Rust SDK<br/>aoe-sdk"]
     K <-->|"same gameplay protocol"| S
     L[("🎮 Your own game files<br/>kept locally")] -.->|"asset import<br/>(never in Git)"| C
 
@@ -268,9 +268,8 @@ AIs get the same units through the [AI SDK](docs/ai-sdk.md), so a bot can delega
 | `crates/map` | Map packages and chunks |
 | `crates/ai` | The AI opponents that come with the game |
 | `crates/sdk` | Rust AI SDK: protocol client, fog-filtered world model, bot loop |
-| `crates/sdk-python` | PyO3 / maturin Python bindings of the SDK |
 | `crates/harness` | Policy and command tooling (checks, gates, shipping) |
-| `ai/` | The AI tournament (`league`) and the `aoe_ai` Python host |
+| `ai/` | Tournament scripts and guest kit (`league`) |
 | `web/` | Page shell and interface scripts |
 | `docs/` | Documentation, ADRs and measurements |
 

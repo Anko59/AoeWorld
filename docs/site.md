@@ -138,7 +138,7 @@ The code is `crates/harness/src/site/changes/`.
 - GitHub's store lets a request fail or hang now and then: a film is asked for again after an error or 5 seconds, twice.
 - Before play a video is a still picture of about 10 KB, made by the collector with the ffmpeg of `make ship-tools`. A
   video without one shows an empty frame; the next collection tries again.
-- A change is in the game when it touches the sources of a game crate, `web/` or `ai/aoe_ai/`; tests, documents and tools are not.
+- A change is in the game when it touches the sources of a game crate, `web/` or the historical player path `ai/aoe_ai/`; tests, documents and tools are not.
 - A push to `dev` starts the site build, so a merge does not wait for CI to end. Of several waiting runs only the newest stays.
 
 ## Unseen land

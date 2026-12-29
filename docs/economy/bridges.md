@@ -38,8 +38,7 @@ destruction rebuild local component labels and border portals lazily under the
 ordinary deterministic preparation budgets. Unaffected static chunk graphs
 remain reusable; no package-wide flood or regenerated snapshot is needed.
 
-The public Rust SDK adds `Order::BuildBridge`, and Python adds
-`Client.build_bridge(builders, x1, y1, x2, y2)`. Completed bridge observations
+The Rust SDK exposes `Order::BuildBridge`. Completed bridge observations
 update the SDK's known land routes, including directional edges and removals.
 The example AI can enable `Config(build_bridges=True)` (default false). It
 tries a crossing toward a known enemy building after ordinary land routing

@@ -1,5 +1,4 @@
-//! Bounded ordinary market trades; proceeds are usable only after observation
-//! (`ai/aoe_ai/play/market.py`).
+//! Bounded ordinary market trades; proceeds are usable only after observation.
 use aoe_sdk::rules::{MARKET_PRICE_STEP, market_quote};
 use aoe_sdk::{BuildingKind, EntityId, Order, TradeResource};
 

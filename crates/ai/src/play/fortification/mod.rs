@@ -1,5 +1,4 @@
-//! Threat-funded defences on public resource sites and known enemy approaches
-//! (`ai/aoe_ai/play/fortification/__init__.py`).
+//! Threat-funded defences on public resource sites and known enemy approaches.
 pub mod threat;
 
 use std::collections::{BTreeMap, BTreeSet};

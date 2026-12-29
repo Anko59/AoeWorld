@@ -1,5 +1,4 @@
-//! What `Brain::decide` does before the managers: the peak stats and `absorb`
-//! (`ai/aoe_ai/brain.py`), against fake worlds.
+//! What `Brain::decide` does before the managers: the peak stats and `absorb`, against fake worlds.
 use aoe_sdk::{Age, BuildingKind, CommandResult, EntityId, Event, Order, UnitKind};
 
 use super::fake::{FakeWorld, Recorder, base, building, economy, order_result};

@@ -39,7 +39,6 @@ impl Config {
             "crates/map/",
             "crates/assets/",
             "crates/sdk/",
-            "crates/sdk-python/",
             "ai/",
             "browser/tests/",
             "web/",

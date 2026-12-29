@@ -104,12 +104,8 @@ any discount that applied when it was queued. Cancellation names the entry by
 its stable ID within the building.
 
 The Rust SDK exposes `Building.state.production_queue` and accepts
-`Order::CancelProduction` with the building and entry IDs. Python exposes
-`Building.production_queue` as ordered tuples of
-`(entry_id, unit_kind, technology, progress_ticks, total_ticks)`. Each entry has
-either a unit kind or a technology. Call `client.cancel_production(building,
-entry_id)` for one entry, or set `batch=True` to remove up to five matching
-waiting units. `queue_length` counts both kinds.
+`Order::CancelProduction` with the building and entry IDs. Each entry has
+either a unit kind or a technology. Queue length counts both kinds.
 
 New workers follow the building's rally point. At a used-up node they take the nearest of
 its kind within ten tiles (twenty for a tree rally). Unless a Steward employs them,
