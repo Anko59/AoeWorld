@@ -227,3 +227,32 @@ contiguous IDAT checks, bounded browser zlib streaming, all five PNG filters and
 Adam7 passes. It copies compressed input before yielding, so freeing the source
 or growing WASM memory cannot invalidate a pending decode. Exact unpremultiplied
 RGBA bytes return to Rust; canvas colour conversion does not enter this path.
+
+## Optional local sound effects
+
+Put only your own short WAV files in `local-assets/sounds/`. Run
+`make assets-import-sounds AOE_ASSET_PACK=local-assets/packs/<pack-hash>`
+after the art import and reload the game with that pack. The target needs an
+existing base interface.json. Like the graphics, audio is available to every
+browser with access to that server. Use a private server. Never publish the pack.
+
+Use standard 44-byte WAV headers, signed 16-bit mono PCM, 8–48 kHz, at most
+four seconds. Up to 2048 files are accepted. Use an optional dot suffix for
+variations, for example `select-Villager.1.wav` and `select-Villager.2.wav`.
+The game cycles variants in content hash order. Missing cues are silent.
+
+- Selection and right-click feedback try `select-Villager-Britons`,
+  `select-unit-Britons`, `select-Villager`, `select-unit`, then `select`.
+  Use the game's case-sensitive actor kind and civilisation name (ASCII
+  letters and digits only). Other families are building, manager and animal.
+  Replace select with order for orders. This acknowledges input only.
+- World cues try the kind suffix first, e.g. `battle-Archer`, then one of
+  `battle`, `work`, `build`, `water`, `animal`.
+- Use `click` for buttons or override by button ID, for example
+  `click-build-bridge`, `click-build-road`, `click-research-spies` and
+  `click-diplomacy-toggle`. New herald slips try `alert-KingdomTaken` or
+  the corresponding alert kind, then `urgent` for urgent alerts, then `alert`.
+
+The first click enables playback. Menu → Sound controls five local levels.
+Import an empty directory to disable the catalogue. Previous content-addressed
+sound-*.wav files remain in the private pack until removed.
