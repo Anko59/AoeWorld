@@ -65,10 +65,8 @@ export function initSettlements(portraitFor) {
     rows: () => snapshot,
     retained: () => plots.retained(),
     places,
-    show(value) {
-      layer.hidden = !value;
-      if (!value) plots.release();
-    },
+    show(value) { layer.hidden = !value; },
+    release() { plots.release(); },
     // The outer marker range and map zoom draw bases by tier instead of building symbols; see bases().
     draw(context, project, ownership, width, height, scale, plane, zoom, space, tiered = false, { buildings = true, roads = true } = {}) {
       const visible = [];

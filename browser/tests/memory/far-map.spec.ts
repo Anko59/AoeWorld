@@ -143,6 +143,8 @@ test("the town view keeps walls and counts, and releases individual plots", asyn
       draw(false),
     ];
     places.show(false);
+    draw(false);
+    places.release();
     const last = draw(false);
     places.update(
       Array.from({ length: 100 }, (_, i) => row(i, 10 + i * 512, 1)).flat(),
