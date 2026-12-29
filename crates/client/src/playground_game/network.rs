@@ -259,10 +259,10 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 client.village.players = players;
                 client.village.idle_villagers.clear();
                 client.village.idle_military.clear();
-                let owner = village::owner(&client);
+                let (owner, mine) = (village::owner(&client), village::mine(&client));
                 let Client { units, village, .. } = &mut *client;
                 for unit in units.values() {
-                    village.remember_idle(owner, unit);
+                    village.remember_idle(mine, unit);
                     village.remember_prey(owner, unit);
                 }
                 client.village.rubble.retain(|(_, life)| life.end > tick.0);

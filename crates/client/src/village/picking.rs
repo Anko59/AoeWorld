@@ -311,12 +311,14 @@ pub(in super::super) fn double_click(client: &mut Client, unit: EntityId) {
             )
         })
         .collect::<Vec<_>>();
-    client.selected.same_kind(candidates, owner(client), kind);
+    client
+        .selected
+        .same_kind(candidates, super::mine(client), kind);
 }
 
 pub(in super::super) fn double_building(client: &mut Client) {
     let Some(building) = client.village.buildings.iter().find(|b| {
-        Some(b.id) == client.selected.building_id && b.player == owner(client) && b.hp > 0
+        Some(b.id) == client.selected.building_id && b.player == super::mine(client) && b.hp > 0
     }) else {
         return;
     };
@@ -353,7 +355,7 @@ pub(in super::super) fn double_building(client: &mut Client) {
         .collect::<Vec<_>>();
     client
         .selected
-        .same_buildings(candidates, owner(client), kind, primary);
+        .same_buildings(candidates, super::mine(client), kind, primary);
 }
 
 /// The resource under the pointer, unless a nearer cliff face hides it. The

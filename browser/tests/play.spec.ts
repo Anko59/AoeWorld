@@ -65,6 +65,11 @@ async function watchedAlike(page: Page) {
       },
       `x=${town.x}&y=${town.y}&zoom=${zoom}`,
     );
+  // The first seat's row is shown first: blue, its own colour.
+  await expect(
+    page.locator('#spectator tr[data-shown="true"]'),
+  ).toHaveAttribute("style", /rgb\(65,\s*145,\s*245\)/);
+  await expect(page.locator("#kingdom-activity")).toBeHidden();
   await look(".04");
   const far = page.locator("#strategic-scene");
   await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
@@ -159,6 +164,11 @@ test("start a game, save it and return as player, spectator and admin", async ({
   await test.step("watch the running match without fog", async () => {
     await administer(page);
     await page.goto("/?skipIntro=1&menu=1");
+    // A chosen colour would swap the first seat's: a watcher has no seat.
+    await page.evaluate(() =>
+      localStorage.setItem("aoeworld.player-colour", "red"),
+    );
+    await page.reload();
     await page.getByRole("button", { name: "Watch Game" }).click();
     await expect(page.locator("#spectator tbody tr")).not.toHaveCount(0);
     await expect(page.locator("#see-everything")).toHaveAttribute(

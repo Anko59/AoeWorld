@@ -447,7 +447,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
     village_update(&values, map::feedback::connection_label(client));
     super::relics::update(client);
     super::building_panel::update(client, panel_scale);
-    let activity = crate::kingdom_activity::summarize(super::own_buildings(client, owner), owner);
+    let activity = crate::kingdom_activity::summarize(super::own_buildings(client, mine), mine);
     let mut rows = Vec::with_capacity(activity.len() * 5);
     for entry in activity {
         rows.extend_from_slice(&[
