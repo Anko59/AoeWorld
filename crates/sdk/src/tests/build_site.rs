@@ -309,7 +309,14 @@ fn tournament_walled_in_worker_cannot_reach_a_site() {
     let mut world = flat_with_trees(&[]);
     let from = TileCoord::new(80, 80);
     let to = TileCoord::new(90, 80);
+    let mut worker = unit(2, ME, UnitKind::Villager);
+    worker.position = WorldPosition::from_tile_center(from).unwrap();
+    tick(&mut world, 1, |d| d.units.push(worker));
     assert!(world.land_reachable(from, to));
+    assert_eq!(
+        world.find_build_site(BuildingKind::House, to, 0, 0, &[]),
+        Some(to)
+    );
     for (id, (x, y)) in [(79, 80), (81, 80), (80, 79), (80, 81)]
         .into_iter()
         .enumerate()
@@ -319,5 +326,11 @@ fn tournament_walled_in_worker_cannot_reach_a_site() {
         wall.footprint = TileRect::from_xywh(x, y, 1, 1);
         tick(&mut world, 2 + id as u64, |d| d.buildings.push(wall));
     }
-    assert!(!world.land_reachable(from, to));
+    // Army terrain ignores temporary obstacles. The worker's yard is closed.
+    assert!(world.land_reachable(from, to));
+    assert_eq!(world.closed_grounds(&[from]), vec![vec![from]]);
+    assert_eq!(
+        world.find_build_site(BuildingKind::House, to, 0, 0, &[]),
+        None
+    );
 }
