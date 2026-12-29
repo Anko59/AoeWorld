@@ -38,7 +38,7 @@ struct Head {
 #[derive(Default)]
 pub struct Graph {
     /// The number of the switch that chooses a civilisation's voice.
-    pub(super) voice_switch: u32,
+    voice_switch: u32,
     objects: HashMap<u32, Object>,
     children: HashMap<u32, Vec<u32>>,
     /// Nodes that name no parent the reader understands.
@@ -46,6 +46,13 @@ pub struct Graph {
 }
 
 impl Graph {
+    pub(super) fn new(voice_switch: &str) -> Self {
+        Self {
+            voice_switch: number(voice_switch),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn add(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let mut at = 4;
         for _ in 0..u32_at(bytes, 0)? {

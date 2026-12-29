@@ -1,5 +1,5 @@
 //! Sound banks inside packages, and where every recording lies.
-use super::{Error, Graph, Package, fail, number, package::Entry, u32_at};
+use super::{Error, Graph, Package, fail, package::Entry, u32_at};
 use std::{
     collections::HashMap,
     io::{Read, Seek},
@@ -22,10 +22,7 @@ impl<R: Read + Seek> Library<R> {
             packages: Vec::new(),
             media: HashMap::new(),
         };
-        let mut graph = Graph {
-            voice_switch: number(voice_switch),
-            ..Graph::default()
-        };
+        let mut graph = Graph::new(voice_switch);
         for input in inputs {
             let mut package = Package::open(input)?;
             let index = library.packages.len();

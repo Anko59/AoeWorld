@@ -97,10 +97,7 @@ fn speaking() -> Vec<(u8, Vec<u8>)> {
 }
 
 fn graph(all: &[(u8, Vec<u8>)]) -> Graph {
-    let mut graph = Graph {
-        voice_switch: number("Realm"),
-        ..Graph::default()
-    };
+    let mut graph = Graph::new("Realm");
     graph.add(&objects(all)).unwrap();
     graph.link();
     graph
