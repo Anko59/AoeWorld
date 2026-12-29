@@ -165,7 +165,8 @@ fn late_game_report_rejects_a_collapsed_workload_and_preserves_phases() {
         displaced: 4_000,
         exploring: 100,
         formation_members: 1_200,
-        garrisoned: 100,
+        garrisoned: 200,
+        seated_kings: 100,
         staffed_towers: 100,
         seated_stewards: 0,
         monks: 100,
@@ -173,7 +174,11 @@ fn late_game_report_rejects_a_collapsed_workload_and_preserves_phases() {
         mature_queues: 25,
     };
     result.validate().unwrap();
-    result.garrisoned = 104;
+    result.seated_kings = 99;
+    result.garrisoned = 199;
+    assert!(result.validate().is_err());
+    result.seated_kings = 100;
+    result.garrisoned = 204;
     assert!(result.validate().is_err());
     result.seated_stewards = 4;
     result.validate().unwrap();

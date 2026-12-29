@@ -92,6 +92,20 @@ pub(crate) struct Outcome {
     pub regressions: Vec<declare::Declaration>,
 }
 
+impl Outcome {
+    /// The verdict already filters out changes within the measured spread.
+    pub(crate) fn drops(&self) -> String {
+        self.regressions
+            .iter()
+            .map(|r| {
+                let window = r.window.as_deref().unwrap_or("all");
+                format!("{}/{} {} {:+.1}%", r.scenario, window, r.number, r.percent)
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
 /// Everything the run needs, decided from the repository before any process starts.
 pub(super) struct Run {
     pub root: PathBuf,

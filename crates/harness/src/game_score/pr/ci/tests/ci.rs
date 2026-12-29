@@ -9,11 +9,13 @@ fn context(event: &str, branch: &str) -> Context {
 }
 
 #[test]
-fn a_push_to_dev_or_main_is_the_reference_and_compares_with_nothing() {
+fn a_push_is_a_reference_and_can_compare_the_batch_with_the_last_green_push() {
     for branch in ["dev", "main"] {
-        let push = context("push", branch);
+        let mut push = context("push", branch);
         assert!(push.is_reference(), "{branch}");
         assert_eq!(push.base(None), None, "{branch}");
+        push.base_sha = Some("d".repeat(40));
+        assert_eq!(push.base(None), push.base_sha);
     }
     assert!(!context("push", "feature").is_reference());
     assert!(!context("workflow_dispatch", "dev").is_reference());

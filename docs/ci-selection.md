@@ -1,6 +1,10 @@
 # CI selection
 
 A pull request runs the jobs, the unit tests and the static checks its change can break, and the `select` job says why.
+Ordinary pull requests and feature dispatches run static, browser and e2e jobs as selected below.
+The performance bundle and pressure run, game stages and score, and parser fuzz smoke run on the
+batched push to dev and the daily full run. Release checks into main keep their full cadence.
+The selector validates its rules, tier membership and workflow wiring at the same revision.
 Three [tracks](#tracks) run fewer tests than the crate rule.
 The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push to `dev` runs everything but three slow jobs that feed nothing the dev build reads (see [the safety net](#safety-net)); the nightly runs its own long jobs and does not use the selection. The code is `crates/harness/src/gates/select/`; the data is
 [`gates/ci-rules.json`](../gates/ci-rules.json); `make ci-select` writes the manifest and
@@ -43,7 +47,12 @@ The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push t
 6. **A path no rule covers selects everything.** A test checks every tracked path against the rules, so a new
    top-level path fails it until someone writes its rule.
 
-## What each change runs
+## Job reach before trigger filtering
+
+This table shows which jobs a path can affect. On ordinary PRs, remove `target-performance` and
+`game-score` from every row and read `fuzz-smoke` as `sdk-python-bindings` only. Dev compares
+key rows against the last successful push and reports drops outside the spread on the performance
+page and in a single issue. The performance comment is now limited to release PRs.
 
 Unit scope is the changed crates plus every crate that depends on them, edges of any kind. The tests in
 `gates/select/tests/table.rs` pin each row.

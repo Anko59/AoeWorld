@@ -34,8 +34,7 @@ use std::{
 #[derive(Args, Debug, Clone)]
 pub struct Options {
     /// The ref whose merge base with HEAD the commit is compared with. Omitted: `AOE_BASE_SHA` (a
-    /// pull request's base), else the merge base with `origin/dev`; a push to `dev` compares with
-    /// nothing, it is the reference.
+    /// pull request's base), else the merge base with `origin/dev`; a dev push uses the last green push as its base.
     #[arg(long)]
     base: Option<String>,
     /// Where the section, the summary and the entry for pull requests are written.
@@ -78,7 +77,7 @@ impl Context {
     }
 
     /// A push to `dev` or `main`: the game state it plays is the reference of the pull requests
-    /// that follow, so there is nothing to compare it with.
+    /// that follow. Dev also compares with the last green push.
     fn is_reference(&self) -> bool {
         self.event == "push" && (self.branch == "dev" || self.branch == "main")
     }
@@ -89,7 +88,7 @@ impl Context {
             return Some(given.to_owned());
         }
         if self.is_reference() {
-            return None;
+            return self.base_sha.clone();
         }
         Some(
             self.base_sha
@@ -326,10 +325,13 @@ pub fn run(options: Options) -> Result<(), BoxError> {
                     }
                 }
                 // The entry a push to `dev` leaves is the one it played itself, not one it found.
-                if context.is_reference() && !known {
+                if context.is_reference() && (!known || !outcome.regressions.is_empty()) {
+                    let mut artifact = serde_json::to_value(&entry)?;
+                    artifact["revision"] = run.head.clone().into();
+                    artifact["drops"] = outcome.drops().into();
                     fs::write(
                         options.out.join(reference::FILE),
-                        serde_json::to_vec(&entry)?,
+                        serde_json::to_vec(&artifact)?,
                     )?;
                     write_output(&reference::artifact_name(&run.branch_key));
                 }

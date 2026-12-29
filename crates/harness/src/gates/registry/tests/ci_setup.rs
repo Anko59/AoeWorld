@@ -107,7 +107,10 @@ fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
     let stage = read(".github/actions/game-stage/action.yml");
     assert!(!stages.contains("github.token"), "{stages}");
     assert_eq!(stage.matches("github.token").count(), 1, "{stage}");
-    assert!(stage.contains("run: make game-score-ci"));
+    let score = stage.find("make game-score-ci").unwrap();
+    assert!(stage[..score].contains("branch=dev&event=push&status=success"));
+    assert!(stage[..score].contains("export AOE_BASE_SHA"));
+    assert!(stage[..score].contains("GITHUB_REF == refs/heads/dev"));
     let launch = read("crates/harness/src/game_score/pr/launch.rs");
     assert!(launch.contains(r#"["GITHUB_TOKEN", "GH_TOKEN"]"#));
     // The lists and the map come from the nightly game's cache; no list is not a failure.

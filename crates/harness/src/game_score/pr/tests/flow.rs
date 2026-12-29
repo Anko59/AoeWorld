@@ -1,5 +1,4 @@
-//! The flow with a scripted runner: what is played, what is found in the cache, what is stored,
-//! and what the outcome says. No build, no game, no repository (except for the two Git helpers).
+//! Scripted runner tests for played games, cached entries and their outcomes.
 use super::*;
 use crate::game_score::pr::fixtures::{MAP, diverging, set, spread, standard};
 use crate::perf_comment::blocks::{GAME_BEGIN as MARKER, GAME_END};
@@ -136,6 +135,8 @@ fn a_miss_plays_both_sides_stores_both_entries_and_compares() {
         "the section is one block of the performance comment"
     );
     assert_eq!(outcome.regressions[0].number, "arrived");
+    assert!(outcome.drops().contains("late/late arrived -"));
+    assert!(Outcome::default().drops().is_empty());
     assert_eq!(outcome.fault, None, "only the join checks explanations");
 }
 
@@ -161,8 +162,7 @@ fn the_branch_is_played_at_one_worker_and_four_not_at_every_core() {
         ]
     );
     assert_eq!(real::Real::LOCAL.workers, "1,4");
-    // An agent's machine keeps the merge base's build for the next one; a runner has none, and lends
-    // it the libraries it has.
+    // CI lends its libraries to the base build. Local runs keep the build between runs.
     let (local, ci) = std::hint::black_box((real::Real::LOCAL, real::Real::CI));
     assert!(!local.lends_libraries && ci.lends_libraries);
 }

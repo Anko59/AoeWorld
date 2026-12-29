@@ -129,6 +129,9 @@ pub(super) fn measure() -> Result<WorkloadResult, Box<dyn Error>> {
             world.advance();
         }
         eprintln!("late-game: warmup {:.3}s", warmup.elapsed().as_secs_f64());
+        // An initially blocked exit can clear during warmup. Start the
+        // measured interval with the same full queues as an ordinary refill.
+        replenish(&mut world)?;
         let before = Census::take(&world, wood, initial_bound);
         before.validate()?;
         if before.research != 100 {

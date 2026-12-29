@@ -318,7 +318,13 @@ pub(crate) fn decide(
         let (runs, reason) = if job == "static" {
             (true, "runs on every pull request".to_owned())
         } else if !eligible.contains(job) {
-            (false, after_merge_reason())
+            let reason = match job.as_str() {
+                "target-performance" | "game-score" | "fuzz-smoke" => {
+                    "skipped because the push to dev and the daily full run cover it".to_owned()
+                }
+                _ => after_merge_reason(),
+            };
+            (false, reason)
         } else {
             job_decision(rules, graph, job, &found, paths)
         };
