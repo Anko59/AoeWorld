@@ -216,7 +216,10 @@ impl GameWorld {
         if ready.is_empty() {
             return;
         }
-        for member in ready {
+        // A completed formation can still own the old slots. Release them
+        // before the company decides who needs its existing march.
+        self.leave_groups(&ready);
+        for &member in &ready {
             self.economy.captains.manual.remove(&member);
             self.economy.captains.controlled.mark([member]);
             self.economy.captains.returns += 1;
@@ -224,8 +227,45 @@ impl GameWorld {
         let Some(army) = self.economy.captains.armies.get_mut(&id) else {
             return;
         };
-        for c in &mut army.companies {
-            c.final_leg = false;
+        let mut regroup = Vec::new();
+        for company in &mut army.companies {
+            if company.members.iter().any(|m| ready.contains(m)) {
+                company.final_leg = false;
+                if army.destination.is_none() {
+                    regroup.push(company.members.clone());
+                }
+            }
+        }
+        // There may be no next march. Bring the returning companies to
+        // their officer without issuing an order to any individual man.
+        let Some(captain) = self.unit(id) else {
+            return;
+        };
+        if self.embarked(id) || self.navy_ferry_holds(id) {
+            return;
+        }
+        for company in regroup {
+            let group: Vec<_> = company
+                .into_iter()
+                .filter(|&m| {
+                    self.captain_controller(m) == Some(id)
+                        && !self.embarked(m)
+                        && !self.economy.builders.contains_key(&m)
+                        && self
+                            .unit(m)
+                            .is_some_and(|u| u.hp > 0 && !self.captain_unit_busy(&u))
+                })
+                .collect();
+            if !group.is_empty() {
+                let _ = self.issue_formation_move(
+                    captain.player,
+                    &group,
+                    aoe_core::Formation::Line,
+                    captain.position,
+                    false,
+                    false,
+                );
+            }
         }
     }
 

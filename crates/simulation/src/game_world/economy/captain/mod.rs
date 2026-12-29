@@ -183,6 +183,7 @@ impl GameWorld {
         if let Some(army) = self.economy.captains.armies.remove(&id) {
             self.vacate_army_office(id);
             for member in army.members {
+                self.economy.captains.manual.remove(&member);
                 self.set_sergeant(member, false);
                 self.economy.captains.controlled.remove(&member);
             }

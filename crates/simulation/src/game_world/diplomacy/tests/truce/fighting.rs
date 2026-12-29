@@ -195,7 +195,17 @@ fn a_captains_order_ends_for_the_whole_army_without_dismissing_it() {
         .unwrap();
     assert_eq!(w.captain_controller(soldier), Some(captain));
     w.issue_player_attack(FIRST, &[captain], enemy).unwrap();
-    w.advance();
+    // A Captain now sends a formation to clear the place. Sign only
+    // when the Captain and his soldier are both engaged.
+    for _ in 0..120 {
+        w.advance();
+        if [soldier, captain]
+            .iter()
+            .all(|&id| w.unit(id).unwrap().attack_target == Some(enemy))
+        {
+            break;
+        }
+    }
     for id in [soldier, captain] {
         assert_eq!(w.unit(id).unwrap().attack_target, Some(enemy));
     }

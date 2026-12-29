@@ -88,10 +88,13 @@ fn a_mixed_stop_cancels_the_army_order_but_not_a_soldiers_own_order() {
     assert!(w.movement_order(other).is_none());
     assert_eq!(w.movement_order(runner).unwrap().destination, target);
     assert_eq!(w.captain_status(g).unwrap().army_size, 2);
+    let mut reached = false;
     for _ in 0..1200 {
         w.advance();
+        reached |= w.unit(runner).unwrap().position == target;
     }
-    assert_eq!(w.unit(runner).unwrap().position, target);
+    assert!(reached, "his own order must finish before he returns");
+    assert!(w.unit(runner).unwrap().position.tile_floor().x < 30);
     assert_eq!(w.captain_controller(runner), Some(g));
 }
 

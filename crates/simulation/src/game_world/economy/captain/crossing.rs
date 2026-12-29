@@ -159,6 +159,16 @@ impl GameWorld {
             Site::At(bank, far) => (bank, far),
         };
         if free.is_empty() {
+            if self.economy.captains.armies[&captain.id]
+                .members
+                .iter()
+                .any(|&id| {
+                    self.economy.captains.manual.contains_key(&id)
+                        && self.unit(id).is_some_and(|u| u.kind == UnitKind::Engineer)
+                })
+            {
+                return self.wait_at_bank(captain.id, Crossing::NoEngineer);
+            }
             self.tell_crossing(captain.id, Some(Crossing::NoEngineer));
             return false;
         }

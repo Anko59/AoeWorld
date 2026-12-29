@@ -12,7 +12,7 @@ import { onRecordTotals } from '/interface/combat-statistics.js';
 const STANCES = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ORDERS = {
   move: 'Move', 'attack-move': 'Attack-move', patrol: 'Patrol', build: 'Place building',
-  unload: 'Unload', garrison: 'Garrison', 'captain-pacify': 'Solo move',
+  unload: 'Unload', garrison: 'Garrison', 'captain-pacify': 'Pacify',
 };
 const VIEWS = ['overview', 'details'];
 const OVERVIEW_CHIPS = 3;

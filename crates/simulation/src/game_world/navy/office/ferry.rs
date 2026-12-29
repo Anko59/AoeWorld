@@ -167,6 +167,11 @@ impl GameWorld {
 
     pub(crate) fn navy_ferry_holds(&self, captain: EntityId) -> bool {
         self.economy.navy.held_armies.contains(&captain)
+            || self
+                .economy
+                .transport_journeys
+                .values()
+                .any(|j| j.passengers.contains(&captain))
     }
 
     pub(in crate::game_world::navy) fn navy_ferry_boards(
