@@ -1,3 +1,5 @@
+import { watching } from '/interface/spectate/request.js';
+import { cue } from '../sound/mixer.js';
 import { actorColour } from '/minimap.js';
 import { playerLabel as renderPlayerLabel } from './civilisations.js';
 
@@ -15,6 +17,7 @@ export function scoreboard() {
   const panel = document.getElementById('scoreboard');
   const body = document.getElementById('scoreboard-players');
   const grouping = document.getElementById('scoreboard-teams');
+  let lost;
   let viewer, players = new Map(), renderedPlayers, points = [], last = '', sort = 0, sign = -1;
   // Which AI plays each realm, asked anew each time the scoreboard opens: another match may have begun.
   let playedBy = new Map(), question = 0;
@@ -35,9 +38,11 @@ export function scoreboard() {
     }
     line.append(heading);
     const stance = line.insertCell();
-    stance.dataset.stance = player.stance;
-    stance.textContent = surrendered ? 'Defeated' : player.id === viewer ? 'You' : stances[player.stance];
-    if (!surrendered && player.id !== viewer && toward !== player.stance) {
+    // A watcher has no stance toward anybody.
+    const watched = watching();
+    if (!watched) stance.dataset.stance = player.stance;
+    stance.textContent = surrendered ? 'Defeated' : watched ? '—' : player.id === viewer ? 'You' : stances[player.stance];
+    if (!watched && !surrendered && player.id !== viewer && toward !== player.stance) {
       const incoming = document.createElement('small');
       incoming.textContent = `Toward you: ${stances[toward]}`;
       stance.append(incoming);
@@ -58,6 +63,19 @@ export function scoreboard() {
     } catch {
       // Without the answer the realms stand there without their AIs until the next opening.
     }
+  }
+
+  // Each realm falls once; those that had fallen when the board first came are old news.
+  function announceLosses() {
+    if (!points.length) {
+      lost = undefined;
+      return;
+    }
+    const known = lost;
+    lost = new Set();
+    for (let i = 0; i + 7 < points.length; i += 8) if (points[i + 3]) lost.add(points[i]);
+    const news = known ? [...lost].filter(id => !known.has(id)) : [];
+    if (news.length) cue('Alerts', [news.includes(viewer) ? 'defeat' : 'player-out'], 3000);
   }
 
   function render() {
@@ -121,6 +139,7 @@ export function scoreboard() {
       if (players.size) return;
       panel.open = false;
       playedBy = new Map();
+      lost = undefined;
       question++;
     },
     update(values) {
@@ -131,6 +150,7 @@ export function scoreboard() {
       if (!seatsChanged && key === last) return;
       last = key;
       points = Array.from(values);
+      announceLosses();
       render();
     },
   };

@@ -48,7 +48,7 @@ pub(super) fn append(
             visual: SceneUnitVisual::new(false)
                 .with_player(
                     Some(building.player),
-                    super::super::super::village::owner(client),
+                    super::super::super::village::mine(client),
                     client.team_colour,
                     false,
                 )

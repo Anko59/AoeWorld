@@ -100,7 +100,10 @@ fn river_bank_bevel_preserves_straight_diagonal_cliff_height_and_halo_boundaries
         test_camera.viewport = [640.0, 480.0];
         for _ in 0..2 {
             let triangles = projected_surface_triangles(&samples, test_camera);
-            let points = triangles.iter().filter(|t| !t.skirt).flat_map(|t| t.points);
+            let points = triangles
+                .iter()
+                .filter(|t| !t.skirt())
+                .flat_map(|t| t.points);
             assert!(
                 points.clone().any(|p| p.world[..2] == [2.0, 2.0]),
                 "case {case}"

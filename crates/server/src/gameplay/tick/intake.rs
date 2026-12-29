@@ -23,3 +23,29 @@ pub(in crate::gameplay) struct Intake {
     /// Whether anybody sees everything.
     pub(super) everything: bool,
 }
+
+/// Council purchases of troops come last. This also handles spectator playback.
+pub(super) fn take_recruits(pending: &mut Vec<IntakeOrder>) -> Vec<IntakeOrder> {
+    let n = pending
+        .iter()
+        .rev()
+        .take_while(|order| order.command.action.after_town())
+        .count();
+    pending.split_off(pending.len() - n)
+}
+
+pub(super) fn train(
+    world: &mut aoe_simulation::GameWorld,
+    orders: Vec<IntakeOrder>,
+    council: &super::super::council::Council,
+) {
+    for order in orders {
+        let result = world.with_order_issuer(order.issuer, |w| {
+            w.record_order_decisions(order.command.action.decision_count());
+            super::super::commands::apply_prepared(w, order.player, order.command.action, None)
+        });
+        if order.session_id == u64::MAX - 1 {
+            council.verdict(order.command.sequence, result);
+        }
+    }
+}

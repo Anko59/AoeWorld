@@ -112,3 +112,40 @@ fn a_successful_trade_restarts_only_its_commodity_recovery_after_restore() {
     }
     assert_eq!(prices(&restored).food, 105);
 }
+
+#[test]
+fn reserve_follows_each_peak_even_when_the_king_spends_in_the_same_tick() {
+    let (mut w, _, _) = village();
+    let id = market(&mut w, 100);
+    let p = PlayerId(0);
+    set_stock(&mut w, 200, 1_001, 100, u32::MAX);
+    let initial = w.player_economy(p).unwrap();
+    assert_eq!(initial.reserve_share(), Some(10));
+    assert_eq!(initial.manager_reserve(), [20, 101, 10, 429_496_730]);
+    assert_eq!(
+        w.with_manager_funds(|w| w.issue_market_trade(p, id, ResourceKind::Wood, false, 10)),
+        Ok(9)
+    );
+    let state = w.player_economy(p).unwrap();
+    assert_eq!(state.stockpile.wood, 101);
+    assert_eq!(state.reserve_wait(w.tick().0), [false, true, false, false]);
+    w.issue_market_sell(p, id, ResourceKind::Wood).unwrap();
+    let peak = w.player_economy(p).unwrap().stockpile.gold;
+    w.issue_market_buy(p, id, ResourceKind::Food).unwrap();
+    let state = w.player_economy(p).unwrap();
+    assert_eq!(state.reserve_peaks(), [300, 1_001, peak, u32::MAX]);
+    assert_eq!(state.manager_funds()[1], 0);
+    assert_eq!(state.reserve_wait(w.tick().0), [false; 4]);
+    let before = w.canonical_hash();
+    assert_eq!(
+        w.issue_manager_reserve(p, Some(101)),
+        Err(EconomyError::InvalidReserve)
+    );
+    assert_eq!(w.canonical_hash(), before);
+    w.issue_manager_reserve(p, Some(0)).unwrap();
+    assert_ne!(w.canonical_hash(), before);
+    assert_eq!(
+        w.player_economy(p).unwrap().manager_funds(),
+        state.stockpile.amounts()
+    );
+}

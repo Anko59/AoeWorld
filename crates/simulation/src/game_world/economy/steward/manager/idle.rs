@@ -3,8 +3,9 @@ use crate::STEWARD_RULES;
 
 impl GameWorld {
     fn low_timber(&self, player: PlayerId) -> bool {
-        self.player_economy(player)
-            .is_some_and(|p| p.stockpile.wood < BuildingKind::Farm.rules().cost.wood)
+        self.player_economy(player).is_some_and(|p| {
+            p.manager_stock().wood < self.building_cost(player, BuildingKind::Farm).wood
+        })
     }
 
     /// The common retry is a deadline. An affordable field, an observer

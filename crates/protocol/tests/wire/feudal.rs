@@ -5,6 +5,7 @@ use aoe_protocol::*;
 #[test]
 fn dark_players_cannot_claim_feudal_techs_and_wheelbarrow_loads_round_trip() {
     let player = GameplayPlayerState {
+        reserve: Default::default(),
         stockpile: Stockpile::default(),
         population_used: 1,
         researched: Tech::DoubleBitAxe.bit(),

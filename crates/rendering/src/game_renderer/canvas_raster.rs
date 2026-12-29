@@ -8,7 +8,7 @@ use crate::{
 const WATER_TINT: [u8; 3] = [38, 113, 190];
 #[path = "canvas_raster/filter.rs"]
 mod filter;
-use filter::transform_sample;
+use filter::{transform_sample, wear_sample};
 #[path = "canvas_raster/junction.rs"]
 mod junction;
 #[path = "canvas_raster/mixing.rs"]
@@ -65,7 +65,7 @@ pub(super) fn raster_surface_region(
     let full = mix::support::packed(triangle).map(|packed| (packed, mix::support::palette(packed)));
     let appearance = triangle.appearance;
     let landscape =
-        appearance != 0 && triangle.tint <= 3 && triangle.vegetated() && !triangle.skirt;
+        appearance != 0 && triangle.tint <= 3 && triangle.vegetated() && !triangle.skirt();
     // Canonical endpoints are already quantized; normalize once per Canvas surface.
     let floor_endpoints = triangle
         .floor_strengths
@@ -106,10 +106,18 @@ pub(super) fn raster_surface_region(
     } else {
         None
     };
+    let road = (triangle.road() != 0)
+        .then(|| {
+            directory::sheet(
+                atlas,
+                crate::surface_mesh::appearance::road_sheet(triangle.road()),
+            )
+        })
+        .flatten();
     let shade = triangle.relief();
     let mut vertex_depths = [0.0; 3];
     for index in 0..3 {
-        vertex_depths[index] = surface_render_depth(triangle.points[index].world, triangle.skirt);
+        vertex_depths[index] = surface_render_depth(triangle.points[index].world, triangle.skirt());
     }
     for y in bounds[1]..bounds[3] {
         let screen_y = f64::from(y) + 0.5;
@@ -245,6 +253,12 @@ pub(super) fn raster_surface_region(
                     (triangle.color[2] * 255.0).round() as u8,
                     u8::MAX,
                 ]
+            };
+            let unlit = if let Some(sheet) = road {
+                let uv = [0, 1].map(|i| (0..3).map(|k| local_uv[k][i] * weights[k]).sum());
+                filter::paint_road(atlas, sheet, triangle, uv, unlit)
+            } else {
+                unlit
             };
             let vertex_shade = weights[0] * f64::from(shade[0])
                 + weights[1] * f64::from(shade[1])
@@ -409,25 +423,6 @@ fn sample_atlas(atlas: &[u8], page: u32, x: f64, y: f64) -> [u8; 4] {
         atlas[start + 2],
         atlas[start + 3],
     ]
-}
-
-/// Footprint wear darkens the sampled ground exactly as the GPU shaders do.
-fn wear_sample(texel: [u8; 4], wear: u8) -> [u8; 4] {
-    if wear == 0 {
-        return texel;
-    }
-    let strength = f32::from(wear) / f32::from(crate::surface_mesh::WEAR_LEVELS);
-    let [red, green, blue] = crate::surface_mesh::WEAR_DARKEN;
-    transform_sample(
-        texel,
-        [
-            1.0 - red * strength,
-            1.0 - green * strength,
-            1.0 - blue * strength,
-            1.0,
-        ],
-        [0.0; 4],
-    )
 }
 
 fn tint_sample(texel: [u8; 4], tint: u8) -> [u8; 4] {

@@ -51,6 +51,78 @@ async function painted(page: Page) {
     .toBeGreaterThan(8);
 }
 
+/** A watcher has no realm: none is marked, tinted or addressed as theirs. */
+async function watchedAlike(page: Page) {
+  const state = (await (await page.request.get("/spectate")).json()) as {
+    players: { town_centers: { x: number; y: number }[] }[];
+  };
+  const town = state.players.flatMap((player) => player.town_centers)[0];
+  if (!town) throw new Error("No town to watch");
+  const look = (zoom: string) =>
+    page.evaluate((hash) => {
+      location.hash = hash;
+    }, `x=${town.x}&y=${town.y}&zoom=${zoom}`);
+  // The first seat's row is shown first, in its own blue. A watcher's chosen
+  // colour (blue by default) swaps with nobody's.
+  await expect(
+    page.locator('#spectator tr[data-shown="true"]'),
+  ).toHaveAttribute("style", /rgb\(65,\s*145,\s*245\)/);
+  await expect(page.locator("#kingdom-activity")).toBeHidden();
+  await look(".04");
+  const far = page.locator("#strategic-scene");
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+  await expect(far).toHaveAttribute("data-province-fills", /[1-9]/);
+  await page.screenshot({ path: "../reports/e2e/watched-far.png" });
+  // No province is tinted as anybody's own.
+  await expect(far).toHaveAttribute("data-province-own", "0");
+  // A drag is not a click: it does not zoom in where it ends.
+  await page.mouse.move(600, 300);
+  await page.mouse.down();
+  await page.mouse.move(720, 380, { steps: 4 });
+  await page.mouse.up();
+  const before = Number(await far.getAttribute("data-redraws"));
+  await expect
+    .poll(async () => Number(await far.getAttribute("data-redraws")))
+    .toBeGreaterThan(before);
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+  const places = page.locator("#strategic-settlements .settlement-label");
+  await expect(places).not.toHaveCount(0);
+  await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
+  await expect(page.locator("#top-bar .stockpiles")).toBeHidden();
+  await expect(page.locator("#alert-bell")).toBeHidden();
+  await page.locator("#scoreboard").evaluate((board: HTMLDetailsElement) => {
+    board.hidden = false;
+    board.open = true;
+  });
+  const scores = page.locator("#scoreboard-players tr");
+  await expect(scores).not.toHaveCount(0);
+  await expect(page.locator("#scoreboard-players")).not.toContainText(/you/i);
+  await expect(page.locator("#strategic-map-key")).not.toContainText(
+    /your|no governor/i,
+  );
+  await expect(page.locator("#strategic-cockpit")).toBeHidden();
+  // Nor in the view of one player alone.
+  await page.locator("#spectator .spectator-name").first().click();
+  await expect(page.locator("#see-everything")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  const drawn = Number(await far.getAttribute("data-redraws"));
+  await expect
+    .poll(async () => Number(await far.getAttribute("data-redraws")))
+    .toBeGreaterThan(drawn);
+  await expect(far).toHaveAttribute("data-province-own", "0");
+  await expect(places.and(page.locator('[data-owned="true"]'))).toHaveCount(0);
+  await page.locator("#see-everything").click();
+  await expect(page.locator("#see-everything")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await look("1");
+  await expect.poll(async () => (await actors(page)).length).toBeGreaterThan(0);
+  expect((await actors(page)).filter((actor) => actor.owned)).toEqual([]);
+}
+
 test("start a game, save it and return as player, spectator and admin", async ({
   page,
   request,
@@ -86,6 +158,22 @@ test("start a game, save it and return as player, spectator and admin", async ({
       .toBe(true);
     await painted(page);
   });
+  await test.step("picture the player's own far view", async () => {
+    await page.evaluate(() => {
+      location.hash = "x=128&y=128&zoom=.04";
+    });
+    await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+    await expect(page.locator("#strategic-scene")).toHaveAttribute(
+      "data-province-fills",
+      /[1-9]/,
+    );
+    // Its player sees a province of their own, a watcher none.
+    await expect(page.locator("#strategic-scene")).toHaveAttribute(
+      "data-province-own",
+      /[1-9]/,
+    );
+    await page.screenshot({ path: "../reports/e2e/own-far.png" });
+  });
   await test.step("watch the running match without fog", async () => {
     await administer(page);
     await page.goto("/?skipIntro=1&menu=1");
@@ -96,6 +184,8 @@ test("start a game, save it and return as player, spectator and admin", async ({
       "true",
     );
   });
+  await test.step("no watched realm is the watcher's own", () =>
+    watchedAlike(page));
   await test.step("read the live admin dashboard", async () => {
     await page.goto("/admin/");
     await expect(

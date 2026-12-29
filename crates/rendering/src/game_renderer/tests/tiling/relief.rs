@@ -111,7 +111,7 @@ pub(crate) fn clipped_slope() -> (Vec<ProjectedSurfaceTriangle>, [[u32; 2]; 5]) 
     let mut probes = faces
         .iter()
         .filter(|face| {
-            !face.skirt && (0..=2).contains(&face.tile[0]) && (0..=2).contains(&face.tile[1])
+            !face.skirt() && (0..=2).contains(&face.tile[0]) && (0..=2).contains(&face.tile[1])
         })
         .map(|face| {
             let screen = face.points.map(|point| point.screen);
@@ -265,7 +265,7 @@ pub(crate) fn seam(
         untextured_faces(far, true, level)
     };
     let mut edges = std::collections::BTreeMap::<([i64; 2], [i64; 2]), Vec<usize>>::new();
-    for (index, face) in faces.iter().enumerate().filter(|(_, face)| !face.skirt) {
+    for (index, face) in faces.iter().enumerate().filter(|(_, face)| !face.skirt()) {
         for (a, b) in [(0, 1), (1, 2), (2, 0)] {
             let (a, b) = (vertex_key(&face.points[a]), vertex_key(&face.points[b]));
             edges.entry((a.min(b), a.max(b))).or_default().push(index);
@@ -323,7 +323,10 @@ fn shared_vertices_carry_identical_shade_at_near_and_far_zoom() {
     for far in [false, true] {
         let mut seen = std::collections::BTreeMap::new();
         let mut varied = std::collections::BTreeSet::new();
-        for face in faces_in(far, true, hills).iter().filter(|face| !face.skirt) {
+        for face in faces_in(far, true, hills)
+            .iter()
+            .filter(|face| !face.skirt())
+        {
             for (point, code) in face.points.iter().zip(face.relief()) {
                 varied.insert(code);
                 let first = *seen.entry(vertex_key(point)).or_insert(code);
@@ -344,7 +347,10 @@ fn shared_vertices_carry_identical_shade_at_near_and_far_zoom() {
 #[wasm_bindgen_test::wasm_bindgen_test]
 fn terrace_steps_shade_as_a_smooth_hillside_without_tents() {
     let faces = faces_with(false, |x, _y| x.div_euclid(4) as i16);
-    let ground = faces.iter().filter(|face| !face.skirt).collect::<Vec<_>>();
+    let ground = faces
+        .iter()
+        .filter(|face| !face.skirt())
+        .collect::<Vec<_>>();
     assert!(
         ground.len() >= 16,
         "terrace premise: {} faces",
@@ -374,7 +380,7 @@ fn gentle_rolling_hills_still_shade_visibly_and_stay_neutral_on_average() {
     let faces = crate::surface_mesh::projected_surface_triangles(&terrain(90, hills), camera);
     let codes = faces
         .iter()
-        .filter(|face| !face.skirt)
+        .filter(|face| !face.skirt())
         .flat_map(|face| face.relief())
         .map(i32::from)
         .collect::<Vec<_>>();

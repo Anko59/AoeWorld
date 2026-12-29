@@ -34,9 +34,45 @@ pub(super) struct Patches {
     footprint_patches: Vec<Footprint>,
     footprint_refinement: i32,
     footprint_tiles: HashMap<[i32; 2], u8>,
+    roads: HashMap<[i32; 2], SceneTerrain>,
 }
 
 impl Patches {
+    pub(super) fn surface(
+        &self,
+        sample: &mut SceneTerrain,
+        texture_tile: [i32; 2],
+        size: i32,
+        step: i32,
+        footprint: Option<u8>,
+    ) -> u16 {
+        // Refine the geometry like a footprint but retain the ground
+        // under the band for normal mixing, tint and canopy shading.
+        let mut road = 0;
+        if step == 1
+            && size > 1
+            && let Some(source) = self.roads.get(&texture_tile)
+        {
+            sample.material = source.material;
+            sample.appearance = source.appearance;
+            sample.surface.water = source.surface.water;
+            sample.surface.kind = source.surface.kind;
+            road = source.appearance.map_or(0, |a| a.road);
+        } else if size == 1 {
+            road = sample.appearance.map_or(0, |a| a.road);
+        } else if let Some(material) = footprint {
+            sample.material = material;
+            sample.appearance = None;
+            sample.surface.water = 0;
+            if sample.surface.is_cliff() {
+                sample.surface.kind = SceneTerrainSurface::PLATEAU;
+            }
+        } else if appearance::has_footprint(sample.material) {
+            sample.material = 2;
+        }
+        road
+    }
+
     pub(super) fn tiles(
         &self,
         tile: [i32; 2],
@@ -116,22 +152,34 @@ pub(super) fn plan(
     let mut masks = vec![0_u32; len];
     let join = region.is_some() && divisions == 2 && patch_grid.size > 1;
     let mut footprint_patches = Vec::new();
+    let mut roads = HashMap::new();
     let mut footprint_tiles = HashMap::new();
     if grid.size > 1 {
         for sample in terrain {
             let tile = tile_key(sample.position);
-            if has_footprint(sample.material) {
+            let road = sample.appearance.is_some_and(|a| a.road != 0);
+            if road || has_footprint(sample.material) {
                 // The halo supplies elevations and blend weights, but its
                 // footprints never emit faces or consume refinement budget.
                 if region.is_none_or(|rect| rect.contains(TileCoord::new(tile[0], tile[1])))
                     && let Some(index) = grid_index(patch_grid, cell_key(tile, patch_grid.size))
                     && let Entry::Vacant(entry) = footprint_tiles.entry(tile)
                 {
-                    entry.insert(sample.material);
+                    let material = if road {
+                        appearance::ROAD
+                    } else {
+                        sample.material
+                    };
+                    entry.insert(material);
                     if footprint_patches.is_empty() {
                         footprint_patches.resize(len, Footprint::default());
                     }
-                    footprint_patches[index].add(sample.material);
+                    footprint_patches[index].add(material);
+                    if road {
+                        // Even a full block can have different joins on each square.
+                        footprint_patches[index].material = None;
+                        roads.insert(tile, *sample);
+                    }
                 }
                 continue;
             }
@@ -223,6 +271,7 @@ pub(super) fn plan(
         footprint_patches,
         footprint_refinement,
         footprint_tiles,
+        roads,
     }
 }
 

@@ -1,5 +1,4 @@
 use super::*;
-use crate::Stockpile;
 use aoe_core::BridgeSpan;
 use std::collections::BinaryHeap;
 
@@ -27,40 +26,6 @@ impl GameWorld {
     /// Own pieces stand on the site's first tile and `site` replaces them.
     fn replaces_own(&self, player: PlayerId, site: &plan::Site) -> bool {
         self.replaces_at(player, site.kind, roads::footprint_of(site), site.tile)
-    }
-
-    /// The deliveries a Vassal's reserve follows; at the default speed it is
-    /// a fixed one.
-    pub(super) fn works_income(&self, id: EntityId, settings: VassalSettings) -> [u64; 4] {
-        if settings.speed == 50 {
-            return [0; 4];
-        }
-        self.economy
-            .office_income
-            .sites
-            .get(&id)
-            .map_or([0; 4], |income| {
-                income.recent(self.tick.0, self.config.tick_hz)
-            })
-    }
-
-    pub(in super::super) fn vassal_can_spend(
-        &self,
-        player: PlayerId,
-        reserve: Stockpile,
-        cost: Stockpile,
-        n: u32,
-    ) -> bool {
-        self.player_economy(player).is_some_and(|p| {
-            let available = p.stockpile;
-            let covers = |stock: u32, keep: u32, price: u32| {
-                u64::from(stock) >= u64::from(keep) + u64::from(price) * u64::from(n)
-            };
-            covers(available.food, reserve.food, cost.food)
-                && covers(available.wood, reserve.wood, cost.wood)
-                && covers(available.gold, reserve.gold, cost.gold)
-                && covers(available.stone, reserve.stone, cost.stone)
-        })
     }
 
     pub(super) fn vassal_develop(
@@ -140,7 +105,6 @@ impl GameWorld {
         let (player, cursor, anchor) = (d.player, d.cursor, d.center);
         let settings = d.status.settings;
         let limit = settings.foundation_limit();
-        let reserve = settings.reserve(self.works_income(id, settings));
         let threatened = d.hot.is_some();
         // Start near the castle while the road survey runs. Filling the entire
         // queue with distant walls first makes builders repeatedly cross the
@@ -306,12 +270,6 @@ impl GameWorld {
             if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
                 d.cursor = (i + run.len()) % site_count;
             }
-            let n = run.len() as u32;
-            let cost = kind.rules().cost;
-            if !self.vassal_can_spend(player, reserve, cost, n) {
-                wait = VassalWait::Reserve;
-                break;
-            }
             self.record_vassal_decision();
             let result = if kind.is_wall() || kind == BuildingKind::Road {
                 self.issue_build_wall(player, &[], kind, tile, run[run.len() - 1], false)
@@ -338,6 +296,10 @@ impl GameWorld {
                         d.request_replan(self.tick.0 + plan::REFUSED_REPLAN_TICKS);
                     }
                     placed.extend(run);
+                }
+                Err(EconomyError::InsufficientResources) => {
+                    wait = VassalWait::Reserve;
+                    break;
                 }
                 Err(error) => {
                     if matches!(

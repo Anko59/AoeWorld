@@ -28,7 +28,7 @@ impl ProjectedSurfaceTriangle {
     }
 
     pub(crate) fn needs_cliff_art(&self) -> bool {
-        if self.skirt {
+        if self.skirt() {
             self.tint == 13
         } else {
             self.texture_mode & SLOPE != 0
@@ -37,7 +37,7 @@ impl ProjectedSurfaceTriangle {
 }
 
 fn along_axis(face: &ProjectedSurfaceTriangle) -> usize {
-    usize::from(if face.skirt {
+    usize::from(if face.skirt() {
         face.order < 4
     } else {
         face.texture_uv.is_some_and(|a| a.uv[3] != 0.0)
@@ -73,7 +73,7 @@ fn native_variant(face: &ProjectedSurfaceTriangle) -> (usize, [f32; 4]) {
             (18, [58.0, 32.0, 178.0, 101.0]),
         ]
     };
-    let tile = if face.skirt {
+    let tile = if face.skirt() {
         face.tile
     } else {
         face.texture_tile
@@ -106,7 +106,7 @@ fn native_crop(face: &ProjectedSurfaceTriangle, art: &GameArt) -> Option<AtlasAd
         return None;
     }
     let parallel = along_axis(face);
-    if !face.skirt {
+    if !face.skirt() {
         // The native diamond spans 0..1 in both axes. Sample a half
         // frame per tile so its fractures stay visible at playing zoom.
         let mut address = frame.atlas;
@@ -159,7 +159,7 @@ pub(super) fn apply(face: &mut ProjectedSurfaceTriangle, art: &GameArt) -> bool 
     if !face.needs_cliff_art() {
         return false;
     }
-    if !face.skirt {
+    if !face.skirt() {
         let crop = art
             .environment
             .get(264)

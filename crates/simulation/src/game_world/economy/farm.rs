@@ -41,26 +41,36 @@ impl GameWorld {
             if count >= 99 {
                 return Err(EconomyError::Capacity);
             }
-            let stock = &mut self
+            let state = self
                 .economy
                 .players
                 .get_mut(&player)
-                .ok_or(EconomyError::NotOwner)?
-                .stockpile;
+                .ok_or(EconomyError::NotOwner)?;
+            let stock = &mut state.stockpile;
             if stock.wood < wood {
                 return Err(EconomyError::InsufficientResources);
             }
-            stock.wood -= wood;
+            if self.economy.managed {
+                state.check_reserve(
+                    crate::Stockpile {
+                        wood,
+                        ..Default::default()
+                    },
+                    self.tick.0,
+                    u64::from(self.config.tick_hz),
+                )?;
+            }
+            state.debit_stock().wood -= wood;
         } else {
             if count == 0 {
                 return Err(EconomyError::FarmUnavailable);
             }
-            let stock = &mut self
+            let state = self
                 .economy
                 .players
                 .get_mut(&player)
-                .ok_or(EconomyError::NotOwner)?
-                .stockpile;
+                .ok_or(EconomyError::NotOwner)?;
+            let stock = &mut state.stockpile;
             stock.wood = stock.wood.saturating_add(wood);
         }
         building.farm_reseeds = if add { count + 1 } else { count - 1 };

@@ -63,8 +63,7 @@ impl Priority {
 
 impl GameWorld {
     pub(super) fn steward_priority(&self, player: PlayerId, weights: [u8; 4]) -> Option<Priority> {
-        let stock = self.player_economy(player)?.stockpile;
-        let mut reserves = [stock.food, stock.wood, stock.gold, stock.stone].map(u64::from);
+        let mut reserves = self.player_economy(player)?.manager_funds().map(u64::from);
         if let Some(income) = self.economy.income.get(&player) {
             for (reserve, amount) in reserves
                 .iter_mut()
@@ -89,9 +88,10 @@ impl GameWorld {
         self.player_economy(player).is_some_and(|p| {
             let (food, wood) = (ResourceKind::Food, ResourceKind::Wood);
             let mut reserves = [0; 4];
-            reserves[food as usize] = u64::from(p.stockpile.food);
+            let stock = p.manager_stock();
+            reserves[food as usize] = u64::from(stock.food);
             reserves[wood as usize] =
-                u64::from(p.stockpile.wood) + self.recent_deliveries(player)[wood as usize];
+                u64::from(stock.wood) + self.recent_deliveries(player)[wood as usize];
             let store = Priority {
                 reserves,
                 weights: weights.map(u64::from),
@@ -117,7 +117,7 @@ impl GameWorld {
             }
         }
         if let Some(p) = self.player_economy(s.player) {
-            let a = p.stockpile;
+            let a = p.manager_stock();
             for kind in [
                 BuildingKind::House,
                 BuildingKind::Mill,
@@ -125,9 +125,8 @@ impl GameWorld {
                 BuildingKind::MiningCamp,
                 BuildingKind::Farm,
             ] {
-                let c = kind.rules().cost;
-                let paid =
-                    a.food >= c.food && a.wood >= c.wood && a.gold >= c.gold && a.stone >= c.stone;
+                let c = self.building_cost(s.player, kind);
+                let paid = super::super::construction::affordable(a, c);
                 h = mix(h, u64::from(paid));
             }
             let housing =

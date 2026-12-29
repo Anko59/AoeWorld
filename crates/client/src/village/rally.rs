@@ -1,5 +1,5 @@
 //! Rally input and the selected building's authoritative flag.
-use super::{Client, owner};
+use super::{Client, mine};
 use crate::playground::game::map;
 use aoe_core::{ScreenPoint, WorldPosition};
 use aoe_protocol::{GameplayClientMessage as Message, RallyTarget};
@@ -20,7 +20,7 @@ pub(super) fn rally_buildings(
 }
 
 pub(super) fn at_pointer(client: &mut Client, point: ScreenPoint) -> bool {
-    let ids = rally_buildings(&client.village.buildings, &client.selected, owner(client));
+    let ids = rally_buildings(&client.village.buildings, &client.selected, mine(client));
     if ids.is_empty() {
         return false;
     }
@@ -37,7 +37,7 @@ pub(super) fn at_pointer(client: &mut Client, point: ScreenPoint) -> bool {
         .village
         .buildings
         .iter()
-        .find(|b| b.player == owner(client) && b.footprint.contains(position.tile_floor()))
+        .find(|b| b.player == mine(client) && b.footprint.contains(position.tile_floor()))
         .map(|b| b.id);
     let resource = super::picking::resource(client, point).map(|r| r.0);
     let target = if let Some(id) = animal {
@@ -56,7 +56,7 @@ pub(super) fn at_pointer(client: &mut Client, point: ScreenPoint) -> bool {
 /// A rally on the ground, whatever stands on it. False when no selected
 /// building trains units.
 pub(super) fn at_ground(client: &mut Client, position: WorldPosition) -> bool {
-    let ids = rally_buildings(&client.village.buildings, &client.selected, owner(client));
+    let ids = rally_buildings(&client.village.buildings, &client.selected, mine(client));
     let found = !ids.is_empty();
     set(client, ids, RallyTarget::Ground(position));
     found
@@ -81,7 +81,7 @@ pub(in super::super) fn marker(client: &Client) -> Option<aoe_rendering::SceneRe
         .village
         .buildings
         .iter()
-        .find(|b| Some(b.id) == client.selected.building_id && b.player == owner(client))?
+        .find(|b| Some(b.id) == client.selected.building_id && b.player == mine(client))?
         .rally_point?;
     let position = rally.position.as_tiles();
     Some(aoe_rendering::SceneResource {
@@ -100,7 +100,7 @@ pub(super) fn present(client: &Client) {
         .village
         .buildings
         .iter()
-        .find(|b| Some(b.id) == client.selected.building_id && b.player == owner(client))
+        .find(|b| Some(b.id) == client.selected.building_id && b.player == mine(client))
         .and_then(|b| b.rally_point);
     let value = point
         .map(|r| format!("{},{}", r.position.x, r.position.y))

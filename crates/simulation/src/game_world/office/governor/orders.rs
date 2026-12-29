@@ -59,7 +59,12 @@ impl GameWorld {
                 }
                 (GovernorGoal::Focus(weights), seat)
             }
-            GovernorOrder::FoundTown(at) => (GovernorGoal::FoundTown, place(at)?),
+            GovernorOrder::FoundTown(at) => (
+                GovernorGoal::FoundTown {
+                    managed: self.economy.managed,
+                },
+                place(at)?,
+            ),
             GovernorOrder::TrainSteward(at) => (GovernorGoal::TrainSteward, place(at)?),
         };
         let intent = Intent {

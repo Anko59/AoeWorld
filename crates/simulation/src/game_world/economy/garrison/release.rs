@@ -4,10 +4,15 @@ use std::collections::BTreeSet;
 /// How far round a building its occupants look for a free tile.
 const EXIT_RINGS: i32 = 4;
 
-/// The tiles round one building where somebody stands. They are read once for
-/// everybody who leaves together: in a crowd each reading is long.
+/// The tiles round one building where somebody stands, and where those who
+/// leave are wanted. Read once for everybody who leaves together: in a crowd
+/// each reading is long.
 #[derive(Default)]
-struct Exits(Option<BTreeSet<aoe_core::TileCoord>>);
+struct Exits {
+    taken: Option<BTreeSet<aoe_core::TileCoord>>,
+    rally: Option<aoe_core::TileCoord>,
+    wanted: Option<Option<aoe_core::TileCoord>>,
+}
 
 impl GameWorld {
     /// `None` ejects all; `Some(id)` ejects one of this building's occupants.
@@ -50,8 +55,10 @@ impl GameWorld {
             return;
         };
         let footprint = shelter.footprint;
+        let rally = shelter.rally_point.map(|r| r.position.tile_floor());
         let occupants = std::mem::take(&mut shelter.garrison);
         let (mut retained, mut exits) = (Vec::new(), Exits::default());
+        exits.rally = rally;
         // They choose another farm once all the others are back at theirs.
         let mut displaced = Vec::new();
         for occupant in occupants {
@@ -93,7 +100,7 @@ impl GameWorld {
                 footprint.height() + 2 * margin,
             )
         };
-        let taken = exits.0.get_or_insert_with(|| {
+        let taken = exits.taken.get_or_insert_with(|| {
             let mut taken = BTreeSet::new();
             self.visit_units_in_rect(grown(EXIT_RINGS), |unit| {
                 taken.insert(unit.position.tile_floor());
@@ -101,15 +108,31 @@ impl GameWorld {
             taken
         });
         // Local, canonical rings. Expanding four rings leaves room even when
-        // the first exit is busy.
+        // the first exit is busy. A side that does not lead where the occupant
+        // is wanted is taken only when no other tile is free (#3170).
+        let (player, kind) = (occupant.unit.player, occupant.unit.kind);
+        let mut elsewhere = None;
         let tile = (0..EXIT_RINGS)
             .flat_map(|margin| perimeter(grown(margin)))
-            .find(|tile| {
-                self.unit_tile_passable(occupant.unit.kind, *tile, &|| false)
+            .find(|&tile| {
+                let free = self
+                    .unit_tile_passable(kind, tile, &|| false)
                     .unwrap_or(false)
-                    && !self.economy.blocked_tiles.contains(tile)
-                    && !taken.contains(tile)
+                    && !self.economy.blocked_tiles.contains(&tile)
+                    && !taken.contains(&tile);
+                if !free {
+                    return false;
+                }
+                let wanted = *exits.wanted.get_or_insert_with(|| {
+                    self.wanted_beyond_exits(player, kind, footprint, exits.rally)
+                });
+                let leads = wanted.is_none_or(|to| self.army_can_walk(player, kind, tile, to));
+                if !leads {
+                    elsewhere.get_or_insert(tile);
+                }
+                leads
             })
+            .or(elsewhere)
             .or_else(|| {
                 // Destruction may stack survivors on its newly opened footprint
                 // when every other exit is busy, rather than leave units hidden.

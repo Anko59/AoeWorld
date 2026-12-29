@@ -201,3 +201,38 @@ fn a_second_sale_rechecks_stock_after_the_first_market_executes() {
     assert_eq!(view::stock(&w, p)[1], threshold);
     assert_eq!(seat.orders[1].status, "refused: threshold not reached");
 }
+
+#[test]
+fn reserve_limits_the_palace_share_and_rechecks_queued_purchases() {
+    let (mut w, _) = GameWorld::trade_demo(Seed(13)).unwrap();
+    let p = PlayerId(0);
+    let game = GameplayService::new(Seed(1));
+    let market = w.tribute_market(p).unwrap();
+    let mut realm = Realm::default();
+    let mut seat = Seat {
+        share: 100,
+        ..Seat::default()
+    };
+    let mut next = 0;
+    let sale = Call {
+        tool: "market".into(),
+        actor: format!("Market {}", market.0),
+        item: "Wood".into(),
+        ..Call::default()
+    };
+    let mut pending = Vec::new();
+    seat.apply("MasterOfCoin", sale.clone(), &mut realm, &mut next);
+    seat.dispatch(&game, &w, p, "MasterOfCoin", &realm.held, &mut pending);
+    let order = pending.pop().unwrap();
+    let before = view::stock(&w, p);
+    w.issue_manager_reserve(p, None).unwrap();
+    assert_eq!(view::funds(&w, p), [0; 4]);
+    let recorded = serde_json::to_string(&order.command.action).unwrap();
+    let result = super::super::commands::apply(&mut w, p, serde_json::from_str(&recorded).unwrap());
+    assert_eq!(result, CommandResult::RejectedInsufficientResources);
+    assert_eq!(view::stock(&w, p), before);
+    seat.apply("MasterOfCoin", sale, &mut realm, &mut next);
+    seat.dispatch(&game, &w, p, "MasterOfCoin", &realm.held, &mut pending);
+    assert!(pending.is_empty());
+    assert!(seat.orders.iter().any(|o| o.status == "asks"));
+}

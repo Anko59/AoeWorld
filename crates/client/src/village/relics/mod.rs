@@ -1,4 +1,4 @@
-use super::{Client, owner};
+use super::{Client, mine};
 use aoe_core::EntityId;
 use aoe_protocol::{BuildingKind, GameplayClientMessage, GroundRelic, RelicAction, UnitKind};
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -83,7 +83,7 @@ pub(super) fn pick_up(client: &mut Client, relic: EntityId) -> bool {
 }
 
 pub(super) fn update(client: &Client) {
-    let viewer = owner(client);
+    let viewer = mine(client);
     let selected_unit = client
         .selected
         .units

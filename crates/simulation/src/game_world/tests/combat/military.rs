@@ -6,6 +6,7 @@ pub(super) fn feudal(w: &mut GameWorld) {
     w.economy.players.insert(
         PlayerId(0),
         crate::PlayerEconomy {
+            reserve: Default::default(),
             player: PlayerId(0),
             stockpile: Stockpile {
                 food: 10000,

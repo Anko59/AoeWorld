@@ -1,5 +1,4 @@
 use super::*;
-use crate::Stockpile;
 use serde::{Deserialize, Serialize};
 
 /// Percentages for an active Vassal. All three retain the standard plan at 50%.
@@ -40,25 +39,6 @@ impl VassalSettings {
             0 => 0,
             1..=50 => 12 + (standard - 12) * value / 50,
             _ => standard + (VASSAL_RADIUS - standard) * (value - 50) / 100,
-        }
-    }
-
-    pub(super) fn reserve(self, income: [u64; 4]) -> Stockpile {
-        // Shift the fixed reserve by the same percentage of local deliveries
-        // and twice the base. At 50% the reserve is exactly the existing fixed
-        // amount. At 100% all available stock can fund construction.
-        let protect = |base: u32, income: u64| {
-            let scale = i128::from(50 - i32::from(self.speed));
-            let reserve =
-                i128::from(base) + (2 * i128::from(base) + i128::from(income)) * scale / 100;
-            reserve.clamp(0, i128::from(u32::MAX)) as u32
-        };
-        let [food, wood, gold, stone] = income;
-        Stockpile {
-            food: protect(200, food),
-            wood: protect(200, wood),
-            gold: protect(100, gold),
-            stone: protect(200, stone),
         }
     }
 

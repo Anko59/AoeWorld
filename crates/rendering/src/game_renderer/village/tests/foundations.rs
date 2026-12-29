@@ -132,6 +132,7 @@ fn foundations_extend_one_tile_and_retain_the_landscape_mixer() {
                     elevation_meters: 0.0,
                     surface: SceneTerrainSurface::flat(0.0),
                     appearance: Some(crate::SceneTerrainAppearance {
+                        road: 0,
                         canopy_strength: 700,
                         floor_strength: 800,
                         palette: 2,

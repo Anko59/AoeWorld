@@ -17,7 +17,7 @@ pub(super) fn raster_surface(
     };
     let vertex_depths = triangle
         .points
-        .map(|point| surface_render_depth(point.world, triangle.skirt));
+        .map(|point| surface_render_depth(point.world, triangle.skirt()));
     for y in bounds[1]..bounds[3] {
         let screen_y = f64::from(y) + 0.5;
         let mut first =

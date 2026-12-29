@@ -1,8 +1,14 @@
+import { watching } from '/interface/spectate/request.js';
+
 export function initMapKey() {
   const key = document.createElement('div');
   key.id = 'strategic-map-key'; key.hidden = true;
   key.setAttribute('aria-label','Map legend and distance scale');
   key.innerHTML = '<div><span class="forest">Forests</span><span class="fishing-ground">Fishing grounds</span><span class="fields">Fields</span><span class="water">Water</span><span class="holdings">Your holdings</span><span class="foreign">Other realms</span><span class="governed">Your province</span><span class="ungoverned">No Governor yet</span></div><div class="map-scale"><i></i><b></b></div>';
+  if (watching()) {
+    for (const own of key.querySelectorAll('.holdings,.governed,.ungoverned')) own.remove();
+    key.querySelector('.foreign').textContent = 'Realms';
+  }
   (document.getElementById('playground') ?? document.body).append(key);
   const samples = [
     ['resources', key.querySelectorAll('.forest,.fishing-ground')],

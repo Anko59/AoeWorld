@@ -76,6 +76,8 @@ pub fn unit_profile(kind: UnitKind) -> UnitProfile {
 }
 
 /// Base class bonus against a unit. Does not read either player's research.
+/// Knows no civilisation-specific unit: ask
+/// [`Civilisation::unit_counter_bonus`](super::Civilisation::unit_counter_bonus).
 pub fn unit_counter_bonus(attacker: UnitKind, target: UnitKind) -> u16 {
     sim::class_bonus(native_unit(attacker), native_unit(target))
 }

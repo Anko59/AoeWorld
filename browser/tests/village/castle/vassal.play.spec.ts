@@ -45,3 +45,37 @@ test("Castle Overview shows Vassal orders and jumps to a work site", async ({
   await page.locator("#tab-details").click();
   await expect(page.locator("#garrison-panel")).toBeVisible();
 });
+
+test("the manager reserve follows the realm across menus", async ({
+  page,
+  request,
+}) => {
+  await gameAssets(page, true);
+  const reset = await request.post("/maps/reset?scenario=vassal-defense");
+  expect(reset.status()).toBe(204);
+  await page.goto("/?play=1&skipIntro=1#x=92&y=92&zoom=.8");
+  await expect(page.locator("#connection")).toHaveText("connected");
+  await expect
+    .poll(async () => (await actors(page)).map((actor) => actor.kind))
+    .toContain("Castle");
+  await select(page, "Castle");
+  const button = page.locator("#vassal-panel [data-open-reserve]");
+  await button.click();
+  const panel = page.getByRole("dialog", { name: "Manager reserve" });
+  await expect(panel.locator("output")).toHaveText("10%");
+  await expect(panel.locator("tbody tr")).toHaveCount(4);
+  await panel.getByRole("button", { name: "Keep today's stock" }).click();
+  await expect(panel.locator("output")).toHaveText("Fixed");
+  await panel.getByRole("button", { name: "Close reserve" }).click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator("#counter-wood").click();
+  await expect(panel.locator("output")).toHaveText("Fixed");
+  await panel.getByRole("slider").press("End");
+  await expect(panel.locator("output")).toHaveText("100%");
+  for (const cell of await panel.locator("tbody td:last-child").all()) {
+    await expect(cell).toHaveText("0");
+  }
+  await panel.getByRole("slider").press("Home");
+  await expect(panel.locator("output")).toHaveText("0%");
+  await expect(panel.locator("tbody td:nth-child(4)").first()).toHaveText("0");
+});

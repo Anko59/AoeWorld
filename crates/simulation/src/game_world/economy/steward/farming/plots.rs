@@ -171,6 +171,9 @@ impl GameWorld {
         let placed = self.issue_build(s.player, &[worker], kind, tile, false);
         work.founded(&placed);
         budget.order(work, Errand::Build, placed.is_ok());
+        if matches!(placed, Err(crate::EconomyError::InsufficientResources)) {
+            return FarmSite::Later;
+        }
         if let Ok(id) = placed {
             s.add_site(self, id);
             return FarmSite::Placed;

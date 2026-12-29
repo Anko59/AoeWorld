@@ -428,11 +428,12 @@ impl GameWorld {
         *balance = balance
             .checked_add(amount)
             .ok_or(EconomyError::InvalidTributeAmount)?;
-        self.economy
+        *self
+            .economy
             .players
             .get_mut(&from)
             .expect("validated sender")
-            .stockpile = debit;
+            .debit_stock() = debit;
         let recipient = self
             .economy
             .players

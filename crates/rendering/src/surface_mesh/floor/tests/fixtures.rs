@@ -15,9 +15,9 @@ pub(crate) fn faces(interpolated: bool) -> [ProjectedSurfaceTriangle; 2] {
         points: indices.map(|i| points[i]),
         color: [0.0; 3],
         tile: [0; 2],
-        skirt: false,
         material: 2,
         appearance: landscape::pack(Some(crate::SceneTerrainAppearance {
+            road: 0,
             floor_strength: 650,
             canopy_strength: 0,
             palette: 5,
@@ -33,7 +33,7 @@ pub(crate) fn faces(interpolated: bool) -> [ProjectedSurfaceTriangle; 2] {
         texture_blend: Some([address(1), address(2)]),
         texture_tile: [0; 2],
         texture_materials: None,
-        pickable: true,
+        flags: crate::surface_mesh::ProjectedSurfaceTriangle::flags(false, true, 0),
         order: 0,
     })
 }
@@ -114,6 +114,7 @@ pub(crate) fn forest_faces(
     for face in &mut faces {
         face.material = material;
         face.appearance = landscape::pack(Some(crate::SceneTerrainAppearance {
+            road: 0,
             floor_strength: floor,
             canopy_strength: 0,
             palette: 5,

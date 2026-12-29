@@ -55,7 +55,11 @@ impl GameWorld {
                 let Some(p) = self.player_economy(s.player) else {
                     return wait;
                 };
-                if p.stockpile.food < VILLAGE_RULES.villager_food_cost {
+                if let Some(training) = self.player_unit_training(s.player, UnitKind::Villager)
+                    && self
+                        .check_manager_funds(s.player, training.cost.into())
+                        .is_err()
+                {
                     return StewardWait::Food;
                 }
                 if p.population_used as usize + s.global_queued >= p.population_cap as usize {

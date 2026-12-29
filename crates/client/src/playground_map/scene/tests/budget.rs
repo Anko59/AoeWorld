@@ -44,7 +44,7 @@ fn bounded(
         expected_capacity,
         "the mesh retains the scene-sized triangle allocation"
     );
-    assert!(!mesh.iter().all(|t| t.skirt), "ground stays present");
+    assert!(!mesh.iter().all(|t| t.skirt()), "ground stays present");
     mesh
 }
 
@@ -65,13 +65,13 @@ fn wide_and_tall_coarse_scenes_keep_all_skirt_triangles_in_budget() {
             capacity,
         );
         assert_eq!(
-            mesh.iter().filter(|t| t.skirt).count(),
+            mesh.iter().filter(|t| t.skirt()).count(),
             height as usize,
             "{width} by {height} ridge"
         );
         assert!(
             mesh.iter()
-                .filter(|t| t.skirt)
+                .filter(|t| t.skirt())
                 .any(|t| t.points.iter().any(|p| p.world[2] == 8.0)),
             "{width} by {height} ridge loses its upper edge"
         );
@@ -104,7 +104,7 @@ fn review_f3_generated_mountain_rectangle_keeps_its_coarse_cliff_inside_budget()
         7_248,
     );
     assert!(
-        mesh.iter().any(|t| t.skirt
+        mesh.iter().any(|t| t.skirt()
             && t.tile == [128, 600]
             && t.points.iter().any(|p| p.world[2] == 184.0)),
         "generated ledge boundary must stay drawn"

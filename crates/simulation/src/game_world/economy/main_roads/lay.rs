@@ -61,10 +61,19 @@ impl GameWorld {
             let room = works.limit.saturating_sub(realm.sites.len());
             let mut run = self.straight_run(player, realm, room);
             let cost = self.building_cost(player, BuildingKind::Road);
-            let paid = (1..=run.len())
-                .rev()
-                .find(|&n| self.vassal_can_spend(player, works.reserve, cost, n as u32));
+            let Some(state) = self.player_economy(player) else {
+                return;
+            };
+            let free = state.manager_funds();
+            let paid = (1..=run.len()).rev().find(|&n| {
+                free.into_iter()
+                    .zip(cost.amounts())
+                    .all(|(have, price)| have >= price.saturating_mul(n as u32))
+            });
             let Some(paid) = paid else {
+                if !run.is_empty() {
+                    let _ = self.check_manager_funds(player, cost);
+                }
                 return;
             };
             run.truncate(paid);

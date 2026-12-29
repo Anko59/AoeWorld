@@ -1,4 +1,4 @@
-use super::{Client, building_center, owner};
+use super::{Client, building_center, mine, owner};
 use crate::playground::game::map;
 pub(crate) mod header;
 pub(super) mod spies;
@@ -39,7 +39,7 @@ pub(in super::super) fn flagged(
     client: &Client,
     building: &aoe_protocol::GameplayBuildingState,
 ) -> bool {
-    flag_count(client, building, owner(client)) != 0.0
+    flag_count(client, building, mine(client)) != 0.0
 }
 
 fn flag_count(
@@ -80,7 +80,7 @@ pub(in super::super) fn markers(client: &Client, css_viewport: [i32; 2]) {
 }
 
 pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
-    let owner = owner(client);
+    let (owner, mine) = (owner(client), mine(client));
     let mut fighters = super::selection::owned_units(client)
         .filter(|unit| super::orders::can_choose_stance(unit.kind));
     let stance = fighters
@@ -295,7 +295,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             capacity,
             range,
             f64::from(unit.player.0),
-            flag(unit.player == owner),
+            flag(unit.player == mine),
             rendered_colour(client, unit.player, owner),
         ]);
     }
@@ -333,7 +333,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             0.0,
             0.0,
             f64::from(building.player.0),
-            flag(building.player == owner),
+            flag(building.player == mine),
             rendered_colour(client, building.player, owner),
         ]);
     }
@@ -374,7 +374,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             0.0,
             0.0,
             animal.owner.map_or(-1.0, |p| f64::from(p.0)),
-            flag(animal.owner == Some(owner) && animal.hp > 0),
+            flag(animal.owner == Some(mine) && animal.hp > 0),
             animal
                 .owner
                 .map_or(0.0, |p| rendered_colour(client, p, owner)),
@@ -447,7 +447,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
     village_update(&values, map::feedback::connection_label(client));
     super::relics::update(client);
     super::building_panel::update(client, panel_scale);
-    let activity = crate::kingdom_activity::summarize(super::own_buildings(client, owner), owner);
+    let activity = crate::kingdom_activity::summarize(super::own_buildings(client, mine), mine);
     let mut rows = Vec::with_capacity(activity.len() * 5);
     for entry in activity {
         rows.extend_from_slice(&[
