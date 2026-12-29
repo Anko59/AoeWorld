@@ -268,8 +268,10 @@ fn one_scout_riding_about_sends_nobody_inside_but_a_raid_clears_the_field() {
     assert!(!w.office_danger_at(PlayerId(0), spot));
     assert_eq!(sheltered(&w, town_center), 0);
     assert!(!working(&w, steward).is_empty());
-    // Company makes it a raid.
-    raider(&mut w, spot.x + 6, spot.y);
+    // A raid beside whoever works now still clears the field.
+    let worker = working(&w, steward)[0];
+    let spot = w.unit(worker).unwrap().position.tile_floor();
+    raider(&mut w, spot.x + 3, spot.y);
     let ticks = seconds(&w, 30);
     advance(&mut w, ticks);
     assert!(sheltered(&w, town_center) >= 1);
