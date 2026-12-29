@@ -18,11 +18,10 @@ fn text(value: &Value, field: &str) -> String {
 
 /// The trailers of a commit message that the site keeps, by their row field.
 pub(crate) fn trailers(message: &str) -> Map<String, Value> {
-    const KEYS: [(&str, &str); 5] = [
+    const KEYS: [(&str, &str); 4] = [
         ("Agent-Session", "session"),
         ("Agent-Runtime", "runtime"),
         ("Agent-Model", "model"),
-        ("Lane", "lane"),
         ("Issue", "issue"),
     ];
     let mut out = Map::new();

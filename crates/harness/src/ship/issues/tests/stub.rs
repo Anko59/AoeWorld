@@ -41,16 +41,9 @@ case "$1" in
         *"$(printf '\033')"*) echo 'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway' >&2; exit 1 ;;
       esac
       printf '%s' "${GH_JOB_LOG-}" ;;
-    *graphql*) request=$(cat)
-      if [ -n "${GH_TRACE_PLACEMENT-}" ]; then printf '%s\n' "$request" >> "$GH_LOG"; fi
-      case "$request" in
-        *updateIssueIssueType*) if [ -n "${GH_FAIL_TYPE-}" ]; then exit 1; fi ;;
-        *'issue(number: $number)'*) if [ -n "${GH_PLACED-}" ]; then printf '%s' "$GH_PLACED"; exit 0; fi ;;
-      esac
-      printf '%s' '{"data":{"repository":{"id":"R","issueTypes":{"nodes":[{"id":"T","name":"Task"},{"id":"B","name":"Bug"}]},"issueFields":{"nodes":[{"id":"F","name":"Area","options":[{"id":"O","name":"harness"},{"id":"O2","name":"simulation"},{"id":"O3","name":"ci"}]},{"id":"F2","name":"Source","options":[{"id":"S1","name":"review-finding"},{"id":"S2","name":"nightly"},{"id":"S3","name":"agent"}]},{"id":"F3","name":"Priority","options":[{"id":"P2","name":"P2"}]}]},"planningStatuses":{"nodes":[{"id":"S","name":"Backlog"}]},"issue":{"id":"I","status":null},"parent":{"id":"P","issueType":{"name":"Goal"}}}}}' ;;
     *) printf '%s' "$GH_LIST_JSON" ;;
   esac ;;
-  issue|pr) case "$2" in
+  issue) case "$2" in
     create|edit)
       cat >> "$GH_BODY_LOG"; printf -- '\n===\n' >> "$GH_BODY_LOG"
       if [ "$2" = create ]; then printf 'https://github.com/project/checkout/issues/99\n'; fi ;;
@@ -151,9 +144,6 @@ impl Stub {
         stub.set("GITHUB_REPOSITORY", "wrong/override");
         stub.set("GH_REPO", "wrong/override");
         stub.unset("GH_FAIL");
-        stub.unset("GH_TRACE_PLACEMENT");
-        stub.unset("GH_FAIL_TYPE");
-        stub.unset("GH_PLACED");
         stub.unset("GH_FAIL_NUMBER");
         stub.unset("GH_VIEW_BODY");
         stub.unset("GH_VIEW_RESPONSES");

@@ -213,7 +213,7 @@ fn a_second_ship_of_the_same_pull_request_comments_its_findings_on_the_open_task
         "number": 7,
         "title": title,
         "body": marker,
-        "labels": [{"name": "agent-found"}],
+        "labels": [{"name": "next"}],
         "createdAt": "2026-01-01T00:00:00Z",
         "url": "https://api.github.com/repos/project/checkout/issues/7",
         "html_url": "https://github.com/project/checkout/issues/7"

@@ -25,7 +25,6 @@ const MAX_WORKERS: u32 = 8;
 type Failure = Box<dyn std::error::Error>;
 
 /// The worker count named by `AOE_E2E_WORKERS`, absent or empty meaning three.
-/// The duel's focused specs run on one.
 pub(super) fn worker_count(focused: bool) -> Result<u32, String> {
     select(
         &std::env::var("AOE_E2E_WORKERS").unwrap_or_default(),

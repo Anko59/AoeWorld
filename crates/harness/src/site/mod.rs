@@ -1,8 +1,7 @@
 //! `make site`: the public pages of AoeWorld's numbers (docs/site.md).
 //!
 //! The history lives on the `site-data` branch as JSON lines ([`store`]);
-//! `site build` turns it into static pages, with the charts of `make
-//! ci-report`, and checks that nothing private would be published
+//! `site build` turns it into static pages and checks that nothing private would be published
 //! ([`guard`]). `site backfill` seeds the history from the files behind the
 //! owner's first metrics page.
 mod backfill;

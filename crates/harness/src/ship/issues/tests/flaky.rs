@@ -148,9 +148,9 @@ fn a_flaky_test_has_one_open_issue_whatever_its_project_title_or_night() {
     let body = text(&repeat("webgpu"), "github.com/o/r", 3).1;
     let open = parse_issue_pages(
         serde_json::json!([
-            {"number": 1, "title": "other", "body": "x", "labels": [{"name": "agent-found"}]},
+            {"number": 1, "title": "other", "body": "x", "labels": [{"name": "next"}]},
             {"number": 2, "title": "Flaky e2e test: old title [webgl]", "body": body,
-             "labels": [{"name": "agent-found"}]},
+             "labels": [{"name": "next"}]},
             {"number": 3, "title": "no marker", "body": "x", "labels": []},
         ])
         .to_string()
@@ -165,17 +165,4 @@ fn a_flaky_test_has_one_open_issue_whatever_its_project_title_or_night() {
     );
     // No marker, no match: a title alone finds nothing.
     assert_eq!(existing(&open, "other", Some("other::test")), None);
-}
-
-#[test]
-fn a_flaky_report_is_a_p2_bug_under_the_goal_with_area_source_and_backlog() {
-    let placement = placement(1583);
-    assert_eq!(placement.kind.as_deref(), Some("Bug"));
-    assert_eq!(placement.parent, Some(1583));
-    assert_eq!(placement.status.as_deref(), Some("Backlog"));
-    for field in [("Area", "ci"), ("Source", "agent"), ("Priority", "P2")] {
-        assert!(placement.fields.contains(&(field.0.into(), field.1.into())));
-    }
-    let config = Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
-    assert_eq!(config.goal("ci").unwrap(), 1583);
 }

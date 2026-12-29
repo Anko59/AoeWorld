@@ -131,7 +131,7 @@ The uniform compatibility start has stockpiles; immutable-map resource nodes
 are available after activating a resource-bearing map. The [village interface](village-interface.md) presents current player/building
 state and dispatches these commands. The server remains the economy authority.
 
-Focused validation is `make duel-check HARNESS_DUEL_BASE=<merge base>` followed
+Use focused native tests followed
 by `make test-wasm` and `make test-e2e`. Economy tests cover exact tick rates,
 all resource deposits, depletion/replacement, persistence refusal, training,
 placement/collision, replay, wire fixtures/bounds and service lifecycle. The

@@ -121,8 +121,7 @@ LIGHT_GATE = $(LIGHT_FIND) $(DOCKER_RUN) $(LIGHT_PROGRAM)
   docs-check \
   fmt \
   fmt-check \
-  lint \
-  repo-policy-check
+  lint
 .PHONY: \
   tools \
   ci-select \
@@ -352,9 +351,6 @@ status: orchestrator-tools
 
 logs: orchestrator-tools
 	@$(DEV_ORCH_RUN) cargo run --locked -p aoe-harness -- dev logs
-
-repo-policy-check:
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- repo-policy-check
 
 .PHONY: cargo-fetch
 cargo-fetch:

@@ -1,5 +1,5 @@
 //! The record of each stop: a stamp naming the judged tree on every stop report, and one
-//! line per stop in `.cache/agent-hook/stops.log` (duel #1800: a pi tester called a report
+//! line per stop in `.cache/agent-hook/stops.log` (#1800: a pi tester called a report
 //! "stale"; the order of the stops could not be read back).
 use super::{
     context::RECORDS,

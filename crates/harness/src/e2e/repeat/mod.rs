@@ -174,7 +174,7 @@ fn attempt(args: &[String], options: &Options) -> Result<report::Summary, Failur
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
         _ => {}
     }
-    let mut retained = crate::ship::JsonOutput::create(&path, "Playwright")?;
+    let mut retained = crate::e2e::output::JsonOutput::create(&path, "Playwright")?;
     let mut docker = Command::new("docker");
     docker.args(args);
     let deadline = DEADLINE;

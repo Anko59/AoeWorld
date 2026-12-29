@@ -82,16 +82,9 @@ pub(crate) fn path(root: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(common).join("aoe-ship/ship.lock"))
 }
 
-/// The lock of one worktree, in its own Git directory: a duel commits only on its own branch, so
-/// it serializes with another duel in the same worktree, never with ships or duels elsewhere.
-pub(crate) fn worktree_path(root: &Path) -> Result<PathBuf> {
-    let own = git::git(root, &["rev-parse", "--absolute-git-dir"])?;
-    Ok(PathBuf::from(own).join("aoe-duel.lock"))
-}
-
-pub(crate) fn acquire_worktree(root: &Path, command: &str) -> Result<ShipLock> {
+pub(crate) fn acquire(root: &Path, command: &str) -> Result<ShipLock> {
     acquire_at(
-        &worktree_path(root)?,
+        &path(root)?,
         &Holder {
             worktree: root.display().to_string(),
             branch: git::branch(root).unwrap_or_else(|_| "(detached)".into()),
@@ -101,25 +94,6 @@ pub(crate) fn acquire_worktree(root: &Path, command: &str) -> Result<ShipLock> {
                 .map_or(0, |d| d.as_secs()),
         },
     )
-}
-
-pub(crate) fn acquire(root: &Path, command: &str) -> Result<ShipLock> {
-    acquire_stage(root, command, "lock-acquire")
-}
-fn acquire_stage(root: &Path, command: &str, stage: &str) -> Result<ShipLock> {
-    crate::timeline::stage(root, stage, serde_json::json!({"command":command}), || {
-        acquire_at(
-            &path(root)?,
-            &Holder {
-                worktree: root.display().to_string(),
-                branch: git::branch(root).unwrap_or_else(|_| "(detached)".into()),
-                command: command.into(),
-                started: SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |d| d.as_secs()),
-            },
-        )
-    })
 }
 
 pub(crate) fn acquire_at(path: &Path, holder: &Holder) -> Result<ShipLock> {

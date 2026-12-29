@@ -194,7 +194,7 @@ Case tracking, recovery and retry validation compare the file, line, column,
 project and title path as a list; flattened titles are for display and selection
 only. Playwright's global retry count stays zero. The initial shard applies once,
 so retry selection cannot move a case into another shard. Filtered local
-`make test-e2e` runs use quarantine too; duel checks do not.
+`make test-e2e` runs use quarantine too.
 The reporter supplies the selected test IDs, full-run status and raw step/error
 evidence. Every selected case must have a completed result; a runnable case
 reported as skipped fails the gate. Only assertion errors in `expect` steps
@@ -240,21 +240,14 @@ Incomplete or unrecognized diagnostics, compile errors, non-1 exits, cancellatio
 fail immediately. Complete failed-run stdout is kept
 under `reports/process/` for classification alongside the usual bounded excerpt;
 classification is limited to 8 MiB and requires a complete stderr tail. Native
-suites and the duel's focused checks do not retry. Browser-only regressions
+suites do not retry. Browser-only regressions
 must use `#[wasm_bindgen_test]`; native `#[test]` cases in WASM-only modules do
 not run in this gate. It writes
 `reports/wasm/browser.json`; a successful WASM compilation alone does not pass
 this gate. `make test-e2e` runs both an explicit WebGPU project under Xvfb with Vulkan
-SwiftShader and a game-only project with default browser launch settings. It and
-`make duel-check` first validate the stored packages in `local-assets/map-packages`;
+SwiftShader and a game-only project with default browser launch settings. It first validates the stored packages in `local-assets/map-packages`;
 packages from before a format change fail with an "invalid stored map package"
 error, which names the files and says to regenerate them or move the directory aside.
-In `make duel`, a wasm run that panics (a shared helper's assertion prints no test
-name) or aborts after printing tests is a failed run, saved in `check.json` with the
-panic's location and assertion. At green the implementer keeps its attempts and sees
-them. At red a nameless panic counts only inside a file the tester changed; a panic that
-follows a named, pre-existing failing test belongs to that test and never counts. Otherwise
-round 1 refuses the check and keeps the tester's work, and an attack round drops the attack.
 Game checks cover rendered pixels, movement, resize, and compatibility startup
 after a missing WebGPU API, null WebGPU context, or unavailable adapter. WebGL2
 checks require real shader pixels, depth/material parity, moving units, bound-
@@ -336,7 +329,7 @@ refuses unless every shard 1..n is present, passed and names one revision, then
 writes `pass.json` and uploads `release-e2e-evidence`. The shards together run
 every identity of their scope once. `make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
 `pass.json`. `make coverage` is native-only and runs no browser suite. `AOE_E2E_SHARD` must be
-`i/n` with `1 <= i <= n <= 16` (and n is the scope's count); it does not apply to the duel's focused specs.
+`i/n` with `1 <= i <= n <= 16` (and n is the scope's count).
 
 Regenerate `crates/harness/src/e2e/shard/durations.json` with
 `make e2e-durations E2E_DURATION_ARGS='path/to/shard-1.json path/to/shard-2.json path/to/shard-3.json path/to/shard-4.json'`
@@ -375,7 +368,7 @@ two workers share server-wide state. Every spec imports
 `test` from that file, not from `@playwright/test`. `--shard` and workers
 combine: each shard runs its tests on all workers. The coverage run keeps one
 instrumented server and one worker (`AOE_E2E_WORKERS` above 1 is refused with
-it), and the duel's focused specs run on one. Each worker also runs a software
+it). Each worker also runs a software
 WebGPU browser, so a loaded host can push a heavy test past its 30 s timeout;
 lower `AOE_E2E_WORKERS` there. CI sets it to 1: on GitHub's 4-core runner three
 servers per shard timed out heavy rendering and memory specs (#457's first run), so
@@ -397,7 +390,7 @@ the log path: the last line of console output is often not the cause.
 ## Rust test placement
 
 Tests live in `tests.rs`, `tests/` or `*_tests.rs` (`#[cfg(test)] mod tests;`), next to the module's existing tests
-and shared builders; a new file goes in an existing `tests/` directory declared by its `mod.rs` (`make duel` enforces this). Extending or folding existing tests is welcome; losing an assertion never is.
+and shared builders; a new file goes in an existing `tests/` directory declared by its `mod.rs`. Extending or folding existing tests is welcome; losing an assertion never is.
 
 ## CI image builds
 
@@ -438,14 +431,8 @@ request is tested before its parent merges; protected branch publication is unch
 
 ## Exact static inputs
 
-`make pre-commit` now checks an exported index tree, not unstaged working bytes.
-Formatting (including fuzz), structure, test placement, architecture and docs
-checks always run. Native workspace/all-target Clippy and wasm test compilation
-also run, with the [test-first exception](shipping.md#tester-and-implementer-make-duel). A nonempty
-Index change containing only Markdown paths classified as docs/static by the
-gate registry skips compiler checks only for additions and content edits. Deletions, renames,
-type or mode changes, instructions, unknown paths, data and
-mixed changes retain compiler checks. Git's effective hook index
+`make pre-commit` checks the exported index with the [local gates](local-gates.md).
+Git's effective hook index
 is forwarded into Docker: `commit -a` and pathspec commits use temporary indexes,
 not necessarily the ordinary index. No source `write-tree` or index refresh runs.
 Private Git metadata disables checkout conversions; raw file bytes and modes

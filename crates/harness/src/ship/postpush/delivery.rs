@@ -1,7 +1,6 @@
 //! Who shipped a pull request and what its review cost, for the site (docs/shipping.md#delivery-data).
 //! Two outputs: trailers on the squash commit that auto-merge makes, and one
 //! hidden line on the review-marker comment that the site's collector reads.
-//! The lane is `standard` for every change until the lane classifier exists.
 use crate::{review::Report, ship::git};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -10,8 +9,7 @@ use std::path::Path;
 /// The line of the review-marker comment that holds the delivery data.
 pub(crate) const TAG: &str = "<!-- aoe-delivery ";
 
-/// The agent that ships: its session, runtime and model, the issues it names
-/// and its lane. Values come from the environment, never from shell text.
+/// The agent that ships: its session, runtime and model, and the issues it names. Values come from the environment, never from shell text.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct Contributor {
     pub(crate) session: String,
@@ -19,14 +17,9 @@ pub(crate) struct Contributor {
     pub(crate) model: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) issues: Vec<u64>,
-    /// `SHIP_ISSUE=none:<reason>`: why the change delivers no issue (For AI section).
-    #[serde(skip)]
-    pub(crate) no_issue: Option<String>,
-    pub(crate) lane: String,
 }
 
-/// Runtimes as their own environment markers name them, the same markers
-/// `make duel` reads; the session id is the runtime's own where it has one.
+/// Runtime and session identifiers from the launching process.
 const RUNTIMES: [(&str, &str, Option<&str>); 4] = [
     ("CLAUDECODE", "claude", Some("CLAUDE_CODE_SESSION_ID")),
     ("CODEX_THREAD_ID", "codex", Some("CODEX_THREAD_ID")),
@@ -51,15 +44,7 @@ impl Contributor {
         let session = get("SHIP_SESSION")
             .or_else(|| detected.and_then(|entry| entry.2).and_then(&get))
             .unwrap_or_else(|| "unknown".into());
-        let none = get("SHIP_ISSUE")
-            .as_deref()
-            .and_then(|t| t.strip_prefix("none:"))
-            .map(clean_reason);
-        if none.as_ref().is_some_and(String::is_empty) {
-            return Err("SHIP_ISSUE=none:<reason>: say why no issue is delivered".into());
-        }
         let issues = get("SHIP_ISSUE")
-            .filter(|_| none.is_none())
             .map(|text| crate::planning::ship_issue::numbers(&text))
             .transpose()?
             .unwrap_or_default();
@@ -76,8 +61,6 @@ impl Contributor {
                     .unwrap_or_else(|| "unknown".into()),
             ),
             issues,
-            no_issue: none,
-            lane: "standard".into(),
         };
         if squash_body(&[], &contributor).chars().count() + SUBJECT_ROOM + 2 > MESSAGE_LIMIT {
             return Err("SHIP_ISSUE list will not fit in the merge commit".into());
@@ -91,7 +74,6 @@ impl Contributor {
             ("Agent-Session", self.session.clone()),
             ("Agent-Runtime", self.runtime.clone()),
             ("Agent-Model", self.model.clone()),
-            ("Lane", self.lane.clone()),
         ];
         if !self.issues.is_empty() {
             let names = self
@@ -137,16 +119,6 @@ pub(crate) fn model_from_transcript(projects: &Path, session: &str) -> Option<St
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-._[]".contains(c));
     plain.then_some(model)
-}
-
-/// A reason on one line, at most 300 printable characters.
-fn clean_reason(value: &str) -> String {
-    let line: String = value
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .take(300)
-        .collect();
-    line.trim().to_owned()
 }
 
 /// A trailer value: one line of at most 100 printable characters.
@@ -440,28 +412,17 @@ impl Delivery {
     }
 }
 
-/// Explicit links only. Check each issue again after review, including when
-/// several Tasks belong to one Story (docs/planning.md#ship).
-pub(crate) fn closing_lines(
-    contributor: Option<&Contributor>,
-    closes: impl Fn(u64) -> bool,
-) -> Vec<String> {
+/// Only issues explicitly named in SHIP_ISSUE close on merge.
+pub(crate) fn closing_lines(contributor: Option<&Contributor>) -> Vec<String> {
     contributor
         .into_iter()
         .flat_map(|c| &c.issues)
-        .map(|&n| {
-            let keyword = if closes(n) { "Closes" } else { "Refs" };
-            format!("{keyword} #{n}")
-        })
+        .map(|n| format!("Closes #{n}"))
         .collect()
 }
 
-pub(crate) fn close_issue(
-    path: &Path,
-    contributor: Option<&Contributor>,
-    closes: impl Fn(u64) -> bool,
-) -> std::io::Result<()> {
-    let links = closing_lines(contributor, closes);
+pub(crate) fn close_issue(path: &Path, contributor: Option<&Contributor>) -> std::io::Result<()> {
+    let links = closing_lines(contributor);
     if links.is_empty() {
         return Ok(());
     }

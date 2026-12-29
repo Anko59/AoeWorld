@@ -404,7 +404,6 @@ mod limits;
 mod make_review;
 mod pinned;
 mod retry;
-mod timeline;
 
 #[test]
 fn tooling_changes_review_only_and_a_policy_path_always_wins() {
@@ -424,7 +423,6 @@ fn tooling_changes_review_only_and_a_policy_path_always_wins() {
         "crates/harness/src/game_score/counters/sample.rs",
         "crates/harness/src/perf_scale/measure/mod.rs",
         "crates/harness/src/site/pages/game.rs",
-        "crates/harness/src/planning/next.rs",
     ] {
         assert!(
             registry
@@ -447,7 +445,7 @@ fn tooling_changes_review_only_and_a_policy_path_always_wins() {
         "crates/harness/src/review/mod.rs",
         "crates/harness/src/ship/mod.rs",
         "crates/harness/src/game_score/pr/ci/join.rs",
-        "crates/harness/src/planning/plan/hold.rs",
+        "crates/harness/src/planning/experiment/guard.rs",
         "crates/harness/src/site/AGENTS.md",
         "crates/harness/src/site/../review/mod.rs",
         "crates/harness/src/siteware/lib.rs",

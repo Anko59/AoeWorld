@@ -3,7 +3,8 @@ use super::stub::World;
 use crate::ship::{Options, git, review_gate::graded, ship_with, tests::run};
 use std::fs;
 
-const BODY: &str = "<!-- level: low -->\n## Why\n> \"CI alongside review\" — the owner\n## What\nStart CI during review.\n";
+const BODY: &str =
+    "## Why\n> \"CI alongside review\" — the owner\n## What\nStart CI during review.\n";
 pub(super) const GH: &str = r#####"#!/bin/sh
 printf '%s\n' "$*" >> "$GH_LOG"
 case "$1 $2" in
@@ -148,14 +149,6 @@ fn draft_push_precedes_review_then_status_ready_and_auto_merge() {
         calls.contains(&format!("head_sha={}", evidence.head)),
         "{calls}"
     );
-    let timeline =
-        fs::read_to_string(world.root.join(".git/aoe-ship/timeline/feature.jsonl")).unwrap();
-    for stage in ["draft-push", "ci-state"] {
-        assert!(
-            timeline.contains(&format!("\"stage\":\"{stage}\"")),
-            "{timeline}"
-        );
-    }
 }
 
 #[test]
@@ -248,7 +241,6 @@ printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
             options.body_file.as_ref().unwrap().to_str().unwrap(),
         );
         world.set("SHIP_TITLE", options.title.as_ref().unwrap());
-        world.set("SHIP_ISSUE", "none:test");
         world.set("CI_REVIEW_ANSWER", if grade == 7 {
             r#"{"findings":[{"severity":"major","claim":"scripted blocker","file":"README.md","line":1}]}"#
         } else {
@@ -453,7 +445,6 @@ printf 'AOE-REVIEW-BEGIN\n{"findings":[]}\nAOE-REVIEW-END\n'
             options.body_file.as_ref().unwrap().to_str().unwrap(),
         );
         world.set("SHIP_TITLE", options.title.as_ref().unwrap());
-        world.set("SHIP_ISSUE", "none:test");
         world.set("SHIP_FORCE", force);
         let output = world.cli("ship");
         let text = format!(

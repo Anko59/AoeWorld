@@ -389,7 +389,7 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
             };
             let (failed, complete) = failed_jobs(root, &target, latest)?;
             (
-                crate::planning::next::DEV_RED,
+                "CI on dev: red",
                 red_body(latest, green, &range, &failed, complete),
                 "red",
                 latest,
@@ -399,11 +399,7 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
     let merges = dev_checks::fetch(root, &target)?;
     let checks = dev_checks::checks(&merges);
     let red = state == "red" || checks.is_red();
-    let title = if red {
-        crate::planning::next::DEV_RED
-    } else {
-        title
-    };
+    let title = if red { "CI on dev: red" } else { title };
     let number_text = number.to_string();
     let issue: Snapshot = serde_json::from_str(&target.gh(
         root,

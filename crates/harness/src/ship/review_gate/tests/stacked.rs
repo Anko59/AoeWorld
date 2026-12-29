@@ -160,7 +160,7 @@ fn a_stacked_description_names_its_parent() {
     )
     .unwrap();
     let report = graded(&root, Tier::Low, 9);
-    let body = "<!-- level: low -->\n## Why\n> \"stack it\" — the user\nBecause.\n## What\nA README edit.\n";
+    let body = "## Why\n> \"stack it\" — the user\nBecause.\n## What\nA README edit.\n";
     let options = Options {
         base: "parent".into(),
         parent: Some(Parent {
@@ -173,7 +173,7 @@ fn a_stacked_description_names_its_parent() {
     let path = description(&root, &evidence, &options, &report, body).unwrap();
     let text = std::fs::read_to_string(path).unwrap();
     assert!(text.contains("Stacked on #12"), "{text}");
-    assert!(text.contains("# 🧑 For humans"), "{text}");
+    assert!(text.contains("## Why"), "{text}");
 }
 
 fn review_on(_root: &Path) -> Options {

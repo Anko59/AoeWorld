@@ -72,7 +72,7 @@ impl Role {
     /// is judged by the files a command names. Any other agent works as freely as the main session
     /// but for what `is_agent` protects: harness, gates, baselines, publishing and the network.
     /// Tester, Implementer and Reviewer never commit, push or move Git state:
-    /// the duel driver commits each step; the main session reviews and ships.
+    /// the main session commits, reviews and ships.
     pub(crate) fn duty_bound(self) -> bool {
         matches!(self, Self::Tester | Self::Implementer | Self::Reviewer)
     }

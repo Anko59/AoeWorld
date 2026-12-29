@@ -7,21 +7,13 @@
 mod check;
 pub(crate) mod compare;
 mod describe;
-mod duel;
-pub(crate) use duel::{detect_runtime, output::JsonOutput};
 pub(crate) mod evidence;
 pub(crate) mod film;
 pub(crate) mod git;
 mod github;
 mod issues;
 
-/// Files a `make issue` document (the planning commands build their own); the number of the issue opened or found.
-pub(crate) fn file_issue(root: &Path, document: &str) -> Result<Option<u64>> {
-    issues::issue_numbered(root, document.as_bytes())
-}
-mod levels;
 pub(crate) mod lock;
-mod metrics;
 mod postpush;
 pub(crate) mod prepush;
 mod recheck;
@@ -45,12 +37,6 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(clap::Subcommand)]
 pub(crate) enum Commands {
-    /// Run tester red then implementer green and commit each step (DUEL_*).
-    Duel,
-    /// Run only tester-changed Cargo packages and browser spec files in Docker.
-    DuelCheck,
-    /// Finish the focused check, running only selected browser specs when present.
-    DuelBrowserCheck,
     /// Run the preflight gates at HEAD, record evidence, push and open or update the PR.
     Ship(Box<Options>),
     /// Print the evidence recorded for HEAD, if any.
@@ -61,18 +47,10 @@ pub(crate) enum Commands {
     ReviewPr,
     /// File an out-of-scope task as a deduplicated GitHub issue.
     Issue,
-    /// Print the highest-priority unblocked open issue.
+    /// List open issues in priority order.
     Next,
-    /// File a Story under a Goal from a document on standard input (docs/planning.md#story).
-    Story,
-    /// Rewrite the "Roadmap health" issue from the planning tree (docs/planning.md#health).
-    RoadmapHealth,
     /// Check a pull request description (SHIP_BODY, SHIP_TITLE, SHIP_VIDEO) without shipping.
     DescribeCheck,
-    /// Print the lowest pull request level the change allows, and why.
-    LevelFloor,
-    /// Print the levels of the last merged pull requests against the target.
-    LevelStats,
     /// Screenshot bookmarked cameras on the build before and after the change (COMPARE_*).
     Compare,
     /// Film a recorded game through the real client (FILM_*, docs/spectator.md).
@@ -91,14 +69,12 @@ pub(crate) enum Commands {
     ShowcaseNarrate,
     /// Print the `agent-session` steps of a headless agent log (SESSION=<jsonl>).
     ShowcaseSession,
-    /// Record nightly failures in the configured workstream (NIGHTLY_RESULTS).
+    /// File labelled issues for nightly failures (NIGHTLY_RESULTS).
     NightlyTriage,
     /// Rewrite the tracking issue of CI on dev from the latest runs of ci.yml (docs/issues.md).
     DevCiStatus,
     /// Carry `harness/review` to the rebased head of pull request CARRY_PR when its patch and the policy are unchanged.
     CarryReview,
-    /// Write and print the metrics snapshot of HEAD or METRICS_REV.
-    Metrics,
     /// Pre-push: succeed only if `make ship` evidence covers the pushed HEAD.
     PrepushEvidence,
 }
@@ -139,9 +115,6 @@ pub(crate) struct Options {
     /// Tests only: skip the adversarial review.
     #[arg(skip)]
     pub(crate) no_review: bool,
-    /// The level, its floor and the reason, recorded in the evidence.
-    #[arg(skip)]
-    pub(crate) level: Option<Box<levels::Decision>>,
     /// Showcase video for the "What" section (SHIP_VIDEO).
     #[arg(long)]
     pub(crate) video: Option<PathBuf>,
@@ -155,11 +128,6 @@ pub(crate) struct Options {
     /// trailers (SHIP_SESSION, SHIP_AGENT, SHIP_MODEL, SHIP_ISSUE).
     #[arg(skip)]
     pub(crate) contributor: Option<Box<postpush::delivery::Contributor>>,
-    /// The lane reviews at the path floor, never above (docs/lanes.md#issue-lanes).
-    #[arg(skip)]
-    pub(crate) floor_review: bool,
-    #[arg(skip)]
-    pub(crate) notes: Vec<String>,
 }
 
 impl Default for Options {
@@ -176,13 +144,10 @@ impl Default for Options {
             tier: None,
             runtime: crate::agents::Runtime::Claude,
             no_review: false,
-            level: None,
             video: None,
             slots: Box::default(),
             lock: lock::Handoff::default(),
             contributor: None,
-            floor_review: false,
-            notes: Vec::new(),
         }
     }
 }
@@ -190,9 +155,6 @@ impl Default for Options {
 pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<()> {
     let root = PathBuf::from(git::git(Path::new("."), &["rev-parse", "--show-toplevel"])?);
     match command {
-        Commands::Duel => duel::execute(&root).map_err(Into::into),
-        Commands::DuelCheck => duel::stages::native(&root).map_err(Into::into),
-        Commands::DuelBrowserCheck => duel::stages::browser(&root).map_err(Into::into),
         Commands::Ship(mut options) => {
             *options.slots = slots.clone();
             // `make ship` passes these through the environment, never through shell text.
@@ -256,15 +218,10 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
         Commands::ReviewPr => review_pr::execute(&root),
         Commands::Issue => issues::issue(&root),
         Commands::Next => issues::next(&root),
-        Commands::Story => crate::planning::story::command(&root),
-        Commands::RoadmapHealth => Ok(crate::planning::health::command(&root)?),
         Commands::DescribeCheck => check::command(&root),
-        Commands::LevelFloor => levels::print_floor(&root),
-        Commands::LevelStats => levels::print_stats(&root),
         Commands::NightlyTriage => issues::triage::execute(&root),
         Commands::DevCiStatus => issues::dev_ci::execute(&root),
         Commands::CarryReview => postpush::carry::execute(&root),
-        Commands::Metrics => Ok(metrics::snapshot::command(&root)?),
     }
 }
 
@@ -296,7 +253,7 @@ pub(crate) fn ship_with(
     let started_head = git::git(root, &["rev-parse", "HEAD"])?;
     crate::planning::experiment::guard::refuse_ship(&branch)
         .and_then(|()| stack::refuse_base(&options.base, &branch))?;
-    // Suites, review diff and metrics measure against the base (origin or a local parent).
+    // Suites and review diff measure against the base (origin or a local parent).
     let _base = crate::review::base::scope(&options.base);
     let preflight = if !options.no_pr {
         github::preflight_pull_request(root, options)?
@@ -315,7 +272,6 @@ pub(crate) fn ship_with(
     let options = &Options {
         parent: preflight.parent,
         review_ahead: preflight.review_ahead || options.review_ahead,
-        level: preflight.level.map(Box::new),
         force: options.force || retarget,
         ..options.clone()
     };
@@ -324,9 +280,7 @@ pub(crate) fn ship_with(
     } else {
         crate::review::base::scope(&options.base)
     };
-    let base = crate::timeline::stage(root, "rebase", serde_json::json!({}), || {
-        recheck::start::prepare(root, options)
-    })?;
+    let base = recheck::start::prepare(root, options)?;
     // The start-of-ship rebase is done. Gates use resource admission and a separate lock for long
     // work, and their evidence is keyed by the exact commit, so the next ship may take the lock
     // and start meanwhile. The lock is taken again for the re-check and the push.
@@ -334,11 +288,8 @@ pub(crate) fn ship_with(
         eprintln!("ship: lock released for the gates and the review");
     }
     let _anchor = crate::review::base::scope_at(&options.base, &base);
-    let mut notes = crate::planning::ship_issue::notes(root, options, &branch)?;
-    notes.extend(crate::planning::duel::ship_notes(root, options)?);
     let options = &Options {
         no_fetch: true,
-        notes,
         ..options.clone()
     };
     if !options.no_review {
@@ -363,13 +314,7 @@ pub(crate) fn ship_with(
             );
         }
     }
-    // The lane (docs/lanes.md) is the harness's, from the diff and dev's rules.
-    let lane = crate::lanes::for_ship(root, &evidence, options.contributor.as_deref());
-    let contributor = lane.contributor;
-    let options = &Options {
-        floor_review: lane.floor_review,
-        ..options.clone()
-    };
+    let contributor = options.contributor.as_deref();
     let early_draft =
         !options.no_pr && !options.no_review && !options.review_ahead && options.base == "dev";
     if early_draft {
@@ -394,13 +339,6 @@ pub(crate) fn ship_with(
     } else {
         push_tip
     };
-    // A rule lane's check (revert, quarantine) answers the review in place of the models.
-    let rule =
-        |root: &Path, tier, _: crate::agents::Runtime, task: &str, _: &crate::review::Plan| {
-            let checked = lane.rule.as_deref().ok_or("no rule check holds")?;
-            crate::lanes::revert::report(root, &evidence, tier, task, checked).map_err(Into::into)
-        };
-    let reviewer: &review_gate::Reviewer<'_> = if lane.rule.is_some() { &rule } else { reviewer };
     let reviewed = if options.no_review {
         Ok(None)
     } else {
@@ -431,30 +369,26 @@ pub(crate) fn ship_with(
     let mut pushed_head = evidence.head.clone();
     let published = (|| {
         options.lock.reacquire(root, "make ship")?;
-        let rebased = crate::timeline::stage(root, "recheck", serde_json::json!({}), || {
-            recheck::before_push(root, &evidence, review.as_ref(), options, &started_head)
-        })?;
+        let rebased =
+            recheck::before_push(root, &evidence, review.as_ref(), options, &started_head)?;
         let (evidence, review, lease, _recheck_anchor) = match rebased {
             Some(r) => (r.evidence, r.review, r.lease, Some(r._anchor)),
             None => (evidence, review, None, None),
         };
-        crate::timeline::stage(root, "push", serde_json::json!({}), || {
-            postpush::draft::push(
-                root,
-                &evidence,
-                options,
-                &started_head,
-                push_tip.as_deref(),
-                lease,
-            )
-        })?;
+        postpush::draft::push(
+            root,
+            &evidence,
+            options,
+            &started_head,
+            push_tip.as_deref(),
+            lease,
+        )?;
         pushed_head = evidence.head.clone();
         if !options.no_pr {
             let mut options = options.clone();
             if let (Some(report), Some(body_text)) = (&review, body_text.as_deref()) {
                 let path = github::description(root, &evidence, &options, report, body_text)?;
-                let closes = |n| crate::planning::ship_issue::closes(root, n);
-                postpush::delivery::close_issue(&path, contributor.as_ref(), closes)?;
+                postpush::delivery::close_issue(&path, contributor)?;
                 options.body_file = Some(path);
             }
             let url = github::pull_request(root, &evidence, &options)?;
@@ -467,16 +401,10 @@ pub(crate) fn ship_with(
                             &url,
                             report,
                             &evidence.base_branch,
-                            contributor.as_ref(),
+                            contributor,
                         )
                     } else {
-                        review_gate::publish(
-                            root,
-                            &url,
-                            report,
-                            &evidence.base_branch,
-                            contributor.as_ref(),
-                        )
+                        review_gate::publish(root, &url, report, &evidence.base_branch, contributor)
                     }
                 };
                 postpush::cleanup::after_publication(root, &evidence.base_branch, publish)?;
@@ -495,6 +423,3 @@ pub(crate) fn ship_with(
 
 pub(crate) use github::account::gh as gh_command;
 pub(crate) use github::account::run as gh;
-pub(crate) use postpush::delivery::Contributor;
-#[cfg(test)]
-pub(crate) use postpush::delivery::close_issue;

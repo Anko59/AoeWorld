@@ -50,9 +50,7 @@ by the length of each suspend. A supervised child whose gap moved by more than
 The child receives its start gap in `AOE_HARNESS_BOOT_GAP`.
 
 - **Ship gates** (`make ship`) get one suspend retry per gate, per invocation. If stopping interrupted containers
-  fails, the gate is unavailable, names the containers, and starts no retry. **Duel steps** do not retry: an
-  interrupted one fails and its process group is killed; containers it started are
-  labelled (below) and `make recover` can stop them.
+  fails, the gate is unavailable, names the containers, and starts no retry.
 - **Containers** started by the harness carry the label
   `aoe.harness-boot-gap=<seconds>`, the gap when they started. These are the e2e
   browser run, the wasm driver, and the `DOCKER_RUN` recipes under

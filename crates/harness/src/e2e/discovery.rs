@@ -1,7 +1,7 @@
 //! Bound Playwright collection separately: no per-test timeout runs during import.
 use crate::{
+    e2e::output::JsonOutput,
     process::{self, Cancellation, CaptureExit},
-    ship::JsonOutput,
 };
 use std::{path::Path, process::Command, time::Duration};
 

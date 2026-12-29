@@ -19,7 +19,7 @@ fn run(listed: bool, retries: &[bool]) -> (Result<()>, usize, Vec<Value>) {
     let mut flakes = record::Log::new(path.clone()).unwrap();
     let mut calls = 0;
     let result = resolve(
-        Some(&policy),
+        &policy,
         &mut journal,
         &mut flakes,
         &[REPORTER.into()],
@@ -85,7 +85,7 @@ fn a_timeout_is_never_retried_or_recorded() {
     let mut flakes = record::Log::unsaved();
     let mut calls = 0;
     let result = resolve(
-        Some(&policy),
+        &policy,
         &mut journal,
         &mut flakes,
         &[REPORTER.into()],
@@ -140,7 +140,7 @@ fn more_than_three_failures_are_a_broken_change_and_earn_no_unlisted_retry() {
     let mut journal = flaky::Journal::create(&directory.path().join("run.jsonl")).unwrap();
     let mut calls = 0;
     let result = resolve(
-        Some(&policy),
+        &policy,
         &mut journal,
         &mut record::Log::unsaved(),
         &[REPORTER.into()],

@@ -125,21 +125,6 @@ fn ci_detection_uses_nonempty_ci_markers() {
     assert!(!in_ci(|name| (name == "CI").then(String::new)));
 }
 
-#[test]
-fn timeline_reports_one_gate_attempt_and_no_load_wait() {
-    let (_temp, root) = crate::ship::tests::fixture("true");
-    let result = run_one(&root, "echo run >> count; sleep 3", &policy());
-    assert_eq!(result.verdict, GateVerdict::Fail);
-    let text = fs::read_to_string(root.join(".git/aoe-ship/timeline/feature.jsonl")).unwrap();
-    let entries: Vec<serde_json::Value> = text
-        .lines()
-        .map(|s| serde_json::from_str(s).unwrap())
-        .collect();
-    assert_eq!(entries.len(), 2);
-    assert!(entries.iter().all(|e| e["stage"] == "gate/slow"));
-    assert_eq!(entries[1]["detail"]["timed_out"], true);
-}
-
 const REFUSED: &str = "echo run >> count; echo 'build pool busy: /w already runs 2 build containers, retry later' >&2; exit 75";
 
 #[test]

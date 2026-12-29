@@ -18,7 +18,6 @@ const ENV: &[&str] = &[
     "SHOWCASE_STORYBOARD",
     "SHOWCASE_OUT",
     "SHOWCASE_LEVEL",
-    "SHIP_LEVEL",
     "BROWSER_IMAGE",
     "SHIP_TOOLS_IMAGE",
     "AOE_SHOWCASE_NODE_MODULES",
@@ -161,7 +160,6 @@ case "$SHOWCASE_MAKE_MODE" in fail) exit 3;; esac
             std::env::set_var("SHOWCASE_STORYBOARD", &board);
             std::env::set_var("SHOWCASE_OUT", ".cache/showcase/final.webm");
             std::env::set_var("SHOWCASE_LEVEL", "high");
-            std::env::remove_var("SHIP_LEVEL");
             std::env::set_var("BROWSER_IMAGE", "browser:test");
             std::env::set_var("SHIP_TOOLS_IMAGE", "tools:test");
             std::env::set_var("AOE_SHOWCASE_NODE_MODULES", modules);
@@ -332,33 +330,6 @@ fn check_refuses_a_voiced_level_without_narration_before_side_effects() {
     let error = check(temp.path()).unwrap_err().to_string();
     assert!(error.contains("high showcases need at least one narrated scene"));
     assert!(!temp.path().join("invocations.log").exists());
-}
-
-#[test]
-fn check_reads_ship_level_and_pull_request_template_fallbacks() {
-    let _lock = ENV_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let (_env, temp) = Environment::setup();
-    unsafe {
-        std::env::remove_var("SHOWCASE_LEVEL");
-        std::env::remove_var("SHIP_LEVEL");
-    }
-    let missing = check(temp.path()).unwrap_err().to_string();
-    assert!(missing.contains("SHOWCASE_LEVEL is required"));
-
-    unsafe { std::env::set_var("SHIP_LEVEL", "medium") };
-    check(temp.path()).unwrap();
-    unsafe { std::env::remove_var("SHIP_LEVEL") };
-
-    let github = temp.path().join(".github");
-    std::fs::create_dir(&github).unwrap();
-    std::fs::write(
-        github.join("pull_request_template.md"),
-        "Describe the change.\n<!-- level: medium -->\n",
-    )
-    .unwrap();
-    check(temp.path()).unwrap();
 }
 
 #[test]

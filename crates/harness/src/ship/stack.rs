@@ -62,7 +62,7 @@ pub(crate) fn refuse_base(base: &str, branch: &str) -> std::result::Result<(), S
 
 /// Body markers of a description rendered by `make ship`.
 fn opened_by_the_harness(body: &str) -> bool {
-    body.contains("# 🤖 For AI") && body.contains("## Adversarial review")
+    body.contains("### ✅ How") && body.contains("## Adversarial review")
 }
 
 /// The open harness pull request whose head is `base`, or why there is none.

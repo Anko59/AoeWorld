@@ -111,16 +111,7 @@
     "crates/harness/src/perf_scale/**",
     "crates/harness/src/perf_comment/**",
     "crates/harness/src/site/**",
-    "crates/harness/src/ci_report/**",
-    "crates/harness/src/planning/health.rs",
-    "crates/harness/src/planning/next.rs",
-    "crates/harness/src/planning/roadmap.rs",
-    "crates/harness/src/planning/setup.rs",
-    "crates/harness/src/planning/story.rs",
-    "crates/harness/src/planning/experiment/report.rs",
-    "crates/harness/src/planning/tests/health.rs",
-    "crates/harness/src/planning/tests/roadmap.rs",
-    "crates/harness/src/planning/tests/story.rs"
+    "crates/harness/src/ci_report/**"
   ],
   "floors": {
     "tooling": "medium",

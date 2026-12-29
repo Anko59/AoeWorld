@@ -70,8 +70,4 @@ checks its attestations again, and marks its `build-<SHA>` prerelease as the
 latest promoted release. It does not build or retag the images. Check the job
 on the exact `main` revision before claiming promotion. The initial bootstrap
 commit on `main` was the one-time
-exception to the intended PR flow. `make repo-policy-check`
-audits the GitHub default branch, squash-only
-merges, strict `required` check, pull-request requirement, signed commits, and
-force-push/deletion restrictions on `dev` and `main`. Pass `GITHUB_TOKEN` for
-authenticated API access when needed.
+exception to the intended PR flow.

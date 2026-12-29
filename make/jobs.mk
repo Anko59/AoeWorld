@@ -253,13 +253,6 @@ test-harness-focused:
 	@test -n "$$HARNESS_TEST_FILTER"
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail "$$HARNESS_TEST_FILTER"
 
-duel-check: job-bootstrap
-	@$(JOB_RUN) duel-check -- make --no-print-directory duel-check-steps
-
-duel-check-steps:
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GIT_INDEX_FILE -e AOE_SHIP_EVIDENCE -e HARNESS_DUEL_BASE -e HARNESS_DUEL_REVISION $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- duel-check
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e HARNESS_DUEL_BASE -e HARNESS_DUEL_REVISION -e AOE_ASSET_PACK $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- duel-browser-check
-
 test-country-source: build-wasm browser-deps orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-country-source -- make --no-print-directory test-country-source-steps
 

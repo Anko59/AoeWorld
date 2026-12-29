@@ -113,15 +113,6 @@ pub(crate) fn hold(from: &Path, gate: &str, env: &JobEnv) -> Result<Guard> {
     hold_in(&root, &root, gate, env)
 }
 
-pub(crate) fn hold_timed(from: &Path, gate: &str, env: &JobEnv) -> Result<Guard> {
-    crate::timeline::stage(
-        from,
-        "job-admission",
-        serde_json::json!({"gate":gate}),
-        || hold(from, gate, env),
-    )
-}
-
 fn hold_in(root: &Path, source: &Path, gate: &str, env: &JobEnv) -> Result<Guard> {
     if !is_long(&Registry::load(root)?, gate, env) {
         return Ok(Guard::none());

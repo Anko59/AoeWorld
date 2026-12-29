@@ -19,7 +19,7 @@ secret-tool search --all --unlock service codex-api 2>&1 | grep '^attribute.name
 | `OPENROUTER_API_KEY` | `service codex-api name OPENROUTER_API_KEY` | Narrated showcase videos (Gemini TTS on OpenRouter) |
 | `LITELLM_MASTER_KEY` | `service codex-api name LITELLM_MASTER_KEY` | The person's local LiteLLM gateway, which DeepSeek Harness and the GLM models go through |
 | `DEEPSEEK_API_KEY`, `ZAI_API_KEY`, `MISTRAL_API_KEY` | `service codex-api name <VAR>` | Model providers behind that gateway; configured outside this repository |
-| `GITHUB_TOKEN` | `service gh:github.com username <GitHub login>` (gh's own keyring entry; `gh auth token` is refused by the hooks) | Commands that call the GitHub API themselves, such as `make repo-policy-check`; `gh` itself (`make ship`, issues) needs nothing |
+| `GITHUB_TOKEN` | `service gh:github.com username <GitHub login>` (gh's own keyring entry; `gh auth token` is refused by the hooks) | For direct GitHub API calls. The `gh` commands in `make ship` and `make issue` use the signed-in account. |
 
 The variables above are read on the host. A Make target that runs its
 command in Docker only sees the variables its recipe forwards (`-e …`), so a

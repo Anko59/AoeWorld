@@ -1,4 +1,4 @@
-use super::{ShipLock, acquire_stage};
+use super::{ShipLock, acquire};
 use crate::ship::Result;
 use std::{
     path::Path,
@@ -39,7 +39,7 @@ impl Handoff {
         if !held.released {
             return Ok(());
         }
-        held.lock = Some(acquire_stage(root, command, "lock-reacquire")?);
+        held.lock = Some(acquire(root, command)?);
         held.released = false;
         eprintln!("ship: lock reacquired for the push");
         Ok(())

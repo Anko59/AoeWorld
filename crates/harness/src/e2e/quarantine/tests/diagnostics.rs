@@ -8,7 +8,7 @@ fn error(value: Value) -> String {
     let mut journal = flaky::Journal::create(&directory.path().join("run.jsonl")).unwrap();
     let mut calls = 0;
     let error = resolve(
-        Some(&policy),
+        &policy,
         &mut journal,
         &mut record::Log::unsaved(),
         &[REPORTER.into()],
@@ -191,7 +191,7 @@ fn e2e_diagnostics_recovers_listed_assertion_alongside_unrecoverable_listed_time
         "steps":[{"category":"hook", "error":{"message":"context.close timed out"}, "steps":[]}]});
     let mut calls = 0;
     let error = resolve(
-        Some(&policy),
+        &policy,
         &mut journal,
         &mut record::Log::unsaved(),
         &[REPORTER.into()],
@@ -243,7 +243,7 @@ fn e2e_diagnostics_retry_interruption_keeps_other_initial_failures_visible() {
     retry["suites"][0]["specs"][0]["tests"][0]["results"][0]["status"] = json!("interrupted");
     let mut calls = 0;
     let error = resolve(
-        Some(&policy),
+        &policy,
         &mut journal,
         &mut record::Log::unsaved(),
         &[REPORTER.into()],

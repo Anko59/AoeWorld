@@ -8,6 +8,7 @@ pub(crate) mod evidence;
 mod filter;
 pub(crate) mod landscape;
 mod matrix;
+mod output;
 mod quarantine;
 mod repeat;
 mod scope;
@@ -145,7 +146,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let scope = scope::from_env()?;
     scope::check(scope.as_ref(), &specs, shard)?;
     if specs.is_empty() {
-        return run_specs(&[], None, shard, scope.as_ref(), true);
+        return run_specs(&[], None, shard, scope.as_ref());
     }
     if shard.is_some() {
         return Err("AOE_E2E_SPECS selects part of the suite; unset AOE_E2E_SHARD".into());
@@ -159,7 +160,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         Some(std::path::Path::new(filter::FILTERED_REPORT)),
         None,
         None,
-        true,
     )?;
     if let Some(report) = filter::expected_report(&selected) {
         filter::check_report(&root, report)?;
@@ -167,22 +167,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-pub(crate) fn run_focused(
-    specs: &[String],
-    report: &std::path::Path,
-) -> Result<(), Box<dyn std::error::Error>> {
-    if specs.is_empty() {
-        return Err("no focused browser specs".into());
-    }
-    run_specs(specs, Some(report), None, None, false)
-}
-
 fn run_specs(
     specs: &[String],
     report: Option<&std::path::Path>,
     shard: Option<shard::Shard>,
     tier: Option<&crate::gates::select::E2eScope>,
-    enable_quarantine: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::current_dir()?.canonicalize()?;
     // The browser specs write their evidence here; the harness makes the directory first.
@@ -220,62 +209,23 @@ fn run_specs(
         let worker_cancellation = cancellation.clone();
         let (sender, receiver) = mpsc::channel();
         scope.spawn(move || {
-            // `make test-e2e`, whole or filtered (AOE_E2E_SPECS), uses the quarantine; only the
-            // focused duel check runs without it.
-            let result = if Mode::of(specs, enable_quarantine) == Mode::Quarantined {
-                // A quarantined failure may be re-run (gates/flaky.json).
-                let report_path = match report {
-                    Some(path) => path.to_path_buf(),
-                    None => match shard {
-                        Some(shard) => shard.report_path(),
-                        None => std::path::PathBuf::from("reports/e2e/playwright.json"),
-                    },
-                };
-                let journal = report_path.with_extension("quarantine.jsonl");
-                quarantine::run(
-                    &args,
-                    &report_path,
-                    &journal,
-                    run_deadline,
-                    &worker_cancellation,
-                    enable_quarantine,
-                )
-                .map_err(|error| error.to_string())
-            } else {
-                // The focused duel check never uses the quarantine. Stream reporter stdout
-                // into the same bounded retention used for nextest.
-                (|| {
-                    let report = report.ok_or("focused Playwright report path missing")?;
-
-                    let mut listing = Command::new("docker");
-                    listing.args(&args).arg("--list");
-                    discovery::run(
-                        listing,
-                        &report.with_extension("discovery.json"),
-                        Duration::from_secs(60),
-                        &worker_cancellation,
-                    )
-                    .map_err(|e| e.to_string())?;
-
-                    let mut retained = crate::ship::JsonOutput::create(report, "Playwright")
-                        .map_err(|e| e.to_string())?;
-                    let mut command = Command::new("docker");
-                    command.args(&args);
-                    let captured = process::capture_command_retaining_stdout(
-                        command,
-                        run_deadline,
-                        &worker_cancellation,
-                        &mut retained,
-                    );
-                    match captured.exit {
-                        process::CaptureExit::Success => Ok(()),
-                        other => Err(format!(
-                            "focused Playwright check unavailable: {other:?}\n{}",
-                            stderr_tail(&captured.stderr)
-                        )),
-                    }
-                })()
+            // A quarantined failure may be re-run (gates/flaky.json).
+            let report_path = match report {
+                Some(path) => path.to_path_buf(),
+                None => match shard {
+                    Some(shard) => shard.report_path(),
+                    None => std::path::PathBuf::from("reports/e2e/playwright.json"),
+                },
             };
+            let journal = report_path.with_extension("quarantine.jsonl");
+            let result = quarantine::run(
+                &args,
+                &report_path,
+                &journal,
+                run_deadline,
+                &worker_cancellation,
+            )
+            .map_err(|error| error.to_string());
             let result = result.and_then(|()| match (shard, assigned) {
                 (Some(shard), Some(assigned)) => shard.verify(&assigned).map_err(|e| e.to_string()),
                 _ => Ok(()),
@@ -297,8 +247,6 @@ fn run_specs(
             }
         }
     });
-    // Always stop the server; focused failure reports remain available to the driver.
-
     server.shutdown()?;
     browser_result.map_err(|error| stale::annotate(error, &existing_maps))?;
     if !specs.is_empty() {
@@ -339,25 +287,6 @@ fn release_report(fixture_hash: &str) -> Result<serde_json::Value, Box<dyn std::
         },
         "result": "PASS"
     }))
-}
-
-/// How the browser container runs: through the flaky quarantine, or as the bounded focused
-/// duel check. Which specs were selected does not decide it: a filtered `make test-e2e`
-/// (AOE_E2E_SPECS) names specs and still uses the quarantine.
-#[derive(Debug, PartialEq, Eq)]
-enum Mode {
-    Quarantined,
-    Focused,
-}
-
-impl Mode {
-    fn of(_specs: &[String], enable_quarantine: bool) -> Self {
-        if enable_quarantine {
-            Self::Quarantined
-        } else {
-            Self::Focused
-        }
-    }
 }
 
 fn stderr_tail(stderr: &[u8]) -> String {

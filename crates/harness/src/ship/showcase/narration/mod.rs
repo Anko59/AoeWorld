@@ -6,7 +6,7 @@ mod tests;
 
 use super::workdir::create_new;
 use super::{Storyboard, TTS_MODEL, TTS_PCM_BUDGET, check_duration, durations};
-use crate::ship::describe::Level;
+use crate::ship::showcase::check::Level;
 use std::{
     fs,
     io::{Read, Write},

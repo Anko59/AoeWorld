@@ -1,7 +1,7 @@
 //! `make ship`'s GitHub side: `gh` checks, the pull request (found by head
 //! branch, on origin's repository), the description, and the
 //! showcase video probe.
-use super::{Evidence, Options, Result, describe, git, levels::Levels};
+use super::{Evidence, Options, Result, describe, git};
 pub(super) mod account;
 pub(crate) use account::run as gh;
 use std::{
@@ -52,8 +52,6 @@ pub(super) struct Preflight {
     pub(super) review_ahead: bool,
     /// The base the branch's open pull request targets now, if any.
     pub(super) current_base: Option<String>,
-    /// The chosen level, its floor and why.
-    pub(super) level: Option<super::levels::Decision>,
 }
 
 /// Before any gate runs: a usable `gh`, a valid base, and a title and
@@ -92,22 +90,18 @@ pub(super) fn preflight_pull_request(root: &Path, options: &Options) -> Result<P
     if situation.title_required() && (options.title.is_none() || options.body_file.is_none()) {
         return Err("a new pull request needs SHIP_TITLE and SHIP_BODY (a description file); nothing was run".into());
     }
-    let (template_text, level) = if let Some(body) = &options.body_file {
+    let template_text = if let Some(body) = &options.body_file {
         let request = super::check::Request {
             body,
             title: options.title.as_deref(),
             title_required: situation.title_required(),
             video: options.video.as_deref(),
-            base: &options.base,
-            fetch: true,
         };
-        let checked = super::check::run(root, &request)?;
-        (Some(checked.text), Some(checked.decision))
+        Some(super::check::run(root, &request)?)
     } else {
-        (None, None)
+        None
     };
     Ok(Preflight {
-        level,
         body: template_text,
         parent: parent.clone(),
         review_ahead: *review_ahead,
@@ -404,7 +398,7 @@ pub(super) fn probe_video(root: &Path, video: &Path) -> Result<(u32, bool)> {
         .ok_or_else(|| super::showcase::check::probe_failure(&video, &text).into())
 }
 
-/// Attaches the showcase video to the pull request at `url` and puts it in the `What` section of
+/// Attaches the showcase video to the pull request at `url` and puts it before the review in
 /// its description (`SHIP_VIDEO`); nothing to do without a video.
 pub(super) fn attach_video(root: &Path, url: &str, options: &Options) -> Result<()> {
     let (Some(video), Some(body)) = (&options.video, &options.body_file) else {
@@ -441,46 +435,22 @@ pub(super) fn attach_video(root: &Path, url: &str, options: &Options) -> Result<
         ],
     )?;
     let submitted_body = fs::read_to_string(&body)?;
-    let body_with_video = describe::place_video_in_what(&submitted_body, &remote_body);
+    let body_with_video = describe::place_video(&submitted_body, &remote_body);
     fs::write(&body, body_with_video)?;
     let args = edit_args(url, &repository, None, Some(&body), None);
     gh(root, &args.iter().map(String::as_str).collect::<Vec<_>>())?;
     Ok(())
 }
 
-/// The two-part description: the agent's template and the review.
+/// The author's description and the review.
 pub(super) fn description(
     root: &Path,
-    evidence: &Evidence,
+    _evidence: &Evidence,
     options: &Options,
     report: &crate::review::Report,
     body: &str,
 ) -> Result<PathBuf> {
-    let levels = Levels::load(root)?;
-    let mut template = describe::Template::parse(body, &levels)?;
-    template.for_ai += &crate::planning::duel::notes_text(&options.notes);
-    let video = options
-        .video
-        .as_ref()
-        .and_then(|v| v.file_name())
-        .map(|n| n.to_string_lossy().into_owned());
-    let metrics = super::metrics::table(
-        root,
-        &evidence.base_branch,
-        levels.spec(template.level).metrics,
-    )?;
-    let distribution = super::levels::stats::summary_line(root, &levels);
-    let text = describe::render(
-        &template,
-        video.as_deref(),
-        report,
-        evidence,
-        &describe::Extras {
-            footer: &describe::footer(options.runtime),
-            metrics: &metrics,
-            distribution: &distribution,
-        },
-    );
+    let text = describe::render(body, report, options.runtime);
     let text = match &options.parent {
         Some(parent) => format!("{}\n{text}", super::stack::note(parent)),
         None => text,

@@ -177,21 +177,15 @@ fn a_perf_comment_gives_devs_values_only_for_a_known_dev_commit() {
 
 #[test]
 fn trailers_and_the_delivery_line_fill_a_pull_row() {
-    let message = "Title\n\nBody.\n\nCo-authored-by: X <x@y>\nAgent-Session: s1\nAgent-Runtime: claude\nAgent-Model: m\nLane: standard\nIssue: #1544\n";
+    let message = "Title\n\nBody.\n\nCo-authored-by: X <x@y>\nAgent-Session: s1\nAgent-Runtime: claude\nAgent-Model: m\nIssue: #1544\n";
     let t = pulls::trailers(message);
     assert_eq!(
         (
             t["session"].clone(),
             t["runtime"].clone(),
-            t["lane"].clone(),
             t["issue"].clone()
         ),
-        (
-            json!("s1"),
-            json!("claude"),
-            json!("standard"),
-            json!("#1544")
-        )
+        (json!("s1"), json!("claude"), json!("#1544"))
     );
     let body = "<!-- aoe-harness:review-marker -->\n<!-- {} -->\ntext\n<!-- aoe-delivery {\"tier\":\"high\",\"grade\":8,\"rounds\":3,\"reships\":1,\"review_seconds\":900} -->";
     let d = pulls::delivery(body).unwrap();

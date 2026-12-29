@@ -17,7 +17,7 @@ fn harness_pr(number: u64, state: &str) -> HeadPr {
         number,
         state: state.into(),
         url: format!("https://github.com/o/r/pull/{number}"),
-        body: "# 🧑 For humans\n\n---\n\n# 🤖 For AI\n\n## Adversarial review\n".into(),
+        body: "### ✅ How\n\n## Adversarial review\n".into(),
         cross_repository: false,
     }
 }

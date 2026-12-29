@@ -1,9 +1,6 @@
-//! Record failing nightly jobs in the configured workstream. The failed-job description (its first
+//! File failing nightly jobs as labelled issues. The failed-job description (its first
 //! failed step linked to its log, then its failing lines) is shared with [`super::dev_ci`].
-use super::{
-    Result, Target,
-    routing::{self, Config},
-};
+use super::{Result, Target, routing};
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::Path};
 
@@ -65,7 +62,6 @@ pub(super) fn triage(root: &Path, raw: &str, run_id: Option<&str>) -> Result<()>
     if failures.is_empty() {
         return Ok(());
     }
-    let config = Config::load(root)?;
     let target = match Target::direct(root) {
         Ok(target) => target,
         Err(error) => {
@@ -84,7 +80,7 @@ pub(super) fn triage(root: &Path, raw: &str, run_id: Option<&str>) -> Result<()>
         }
     }
     let title = format!("Nightly failures of {run}");
-    routing::task(root, &config, ("ci", "nightly"), &title, &body);
+    routing::task(root, "ci", &title, &body);
     Ok(())
 }
 

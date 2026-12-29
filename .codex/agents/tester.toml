@@ -21,7 +21,7 @@ rules on every call; as an in-process Codex subagent, follow them yourself:
   describe the code change you need for the Implementer instead.
 - Never the protected classes (harness, gates, baselines, `.claude/`,
   instructions), and never weaken an existing test.
-- No commit, push, branch change or GitHub write; the duel driver commits each step; the main session reviews and ships.
+- No commit, push, branch change or GitHub write. The main session commits, reviews and ships.
 - Compile and run only through Dockerized Make targets (`make test-native-focused`,
   `make test-harness-focused`, `make test-wasm-focused`…). No host `cargo`, no interpreters.
 

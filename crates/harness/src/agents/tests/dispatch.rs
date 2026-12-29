@@ -51,72 +51,11 @@ fn only_the_main_session_runs_nightly_triage() {
 }
 
 #[test]
-fn duel_and_its_variables_belong_only_to_main() {
+fn only_main_may_sweep_bumps() {
     let fixture = Fixture::new();
+    allowed(&fixture, Role::Main, "make bump-sweep");
     for role in [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other] {
-        denied(&fixture, role, "make duel");
-        denied(&fixture, role, "make test-unit DUEL_CHECK=true");
-        denied(&fixture, role, "DUEL_RUNTIME=codex make test-unit");
-    }
-    allowed(
-        &fixture,
-        Role::Main,
-        "make duel DUEL_TASK=task.md DUEL_CHECK='make test-unit'",
-    );
-    allowed(&fixture, Role::Main, "DUEL_RUNTIME=codex make duel");
-}
-
-#[test]
-fn every_role_reads_metrics_but_only_the_main_session_files_regressions() {
-    let fixture = Fixture::new();
-    for role in [
-        Role::Main,
-        Role::Tester,
-        Role::Implementer,
-        Role::Reviewer,
-        Role::Other,
-    ] {
-        allowed(&fixture, role, "make metrics");
-    }
-    for role in [Role::Tester, Role::Implementer, Role::Reviewer] {
-        allowed(&fixture, role, "make metrics METRICS_REV=HEAD~1");
-    }
-}
-
-#[test]
-fn the_model_ledger_and_usage_are_main_session_only() {
-    let fixture = Fixture::new();
-    for role in [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other] {
-        denied(&fixture, role, "make ledger");
-        denied(&fixture, role, "make usage");
-    }
-    allowed(&fixture, Role::Main, "make ledger");
-    allowed(&fixture, Role::Main, "make usage");
-}
-
-#[test]
-fn level_floor_is_read_only_for_every_role_and_level_stats_is_main_only() {
-    let fixture = Fixture::new();
-    for role in [
-        Role::Main,
-        Role::Tester,
-        Role::Implementer,
-        Role::Reviewer,
-        Role::Other,
-    ] {
-        allowed(&fixture, role, "make level-floor");
-    }
-    for target in [
-        "make level-stats",
-        "make revert PR=1363",
-        "make bump-sweep",
-        "make planning-setup",
-        "make take ISSUE=1601",
-    ] {
-        allowed(&fixture, Role::Main, target);
-        for role in [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other] {
-            denied(&fixture, role, target);
-        }
+        denied(&fixture, role, "make bump-sweep");
     }
 }
 

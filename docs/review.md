@@ -52,11 +52,11 @@ strength; reports record `runtime_fallback`. Only both runtimes failing leaves a
 Docs-only and static changes allow `low`. Native, gameplay, browser, asset,
 performance and map/geodata changes need `medium`. The `tooling` list in
 `gates/review.json` also sets a `medium` floor for benchmark data
-(`gates/benchmark/rows.json`), game measurements, site reports and planning tools.
-CI selection and PR description levels still use the full registry.
+(`gates/benchmark/rows.json`), game measurements, and site reports.
+CI selection still uses the full registry.
 
-The rest of the harness and gates, including the review engine, hooks, lanes,
-game-score checks and planning guards, stay `high`, as do agent instructions,
+The rest of the harness and gates, including the review engine, hooks,
+and game-score checks, stay `high`, as do agent instructions,
 `.github/` and unclassified files. Mixed changes take the highest floor.
 Both sides of a rename count.
 
@@ -351,20 +351,3 @@ Why this policy, and not the alternatives:
 - Reviewers can be slow: a high-tier review can require multiple sessions.
 - Prompts are passed as one command-line argument, so each is kept under
   120 KB: the diff is cut first (reviewers read the rest with `git diff`).
-
-A Task of a planned Story gets a fourth (or higher) reviewer, `plan-conformance`
-(`gates/review/personas/plan-conformance.md`), who checks the diff against the
-plan ([planning](planning.md#plans)); it is not in any tier's list.
-
-## Plan review
-
-`make plan-review STORY=N` ([plans](plans/README.md)) runs
-the same machinery on a plan (in the Story body) instead of a diff: the high tier's model on
-`REVIEW_RUNTIME`, prompts read from `origin/dev`, the finding shape, votes,
-status and grade caps of the protocol above. Three reviewers, one lens each
-(`gates/review/lenses/`: player experience, maintainability, performance and
-scale) with the shared `gates/review/plan.md`. Round 1 is blind and each lens
-writes its grade; round 2 votes on the other lenses' findings (no new
-findings, no arbiter, so a split vote counts one severity lower). A lens grade
-is its written grade capped by the findings it reported. The plan passes when
-every session answered, every lens is at least 8/10 and no finding blocks.

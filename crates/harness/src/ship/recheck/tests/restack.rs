@@ -33,7 +33,7 @@ fn the_ship_command_reports_a_parent_merged_during_its_gates() {
     fs::write(root.join("Makefile"), "fmt-check:\n\t@git --git-dir=../origin.git update-ref refs/heads/dev refs/heads/parent\n\t@touch ../merged\n").unwrap();
     run(&root, &["commit", "-q", "-am", "merge parent during gates"]);
     let head = head(&root);
-    let task = "<!-- level: low -->\n## Why\n> \"explain a merged parent\" — the user\n## What\nRehearse the restack diagnostic.\n";
+    let task = "## Why\n> \"explain a merged parent\" — the user\n## What\nRehearse the restack diagnostic.\n";
     let body = temp.path().join("body.md");
     fs::write(&body, task).unwrap();
     {
@@ -59,19 +59,19 @@ fn the_ship_command_reports_a_parent_merged_during_its_gates() {
         (
             "gh",
             format!(
-                r##"#!/bin/sh
+                r####"#!/bin/sh
 case "$1 $2" in
   '--version ') echo 'gh version 2.100.0' ;;
   'pr list') case " $* " in
     *' --head parent '*)
       state=OPEN
       [ -f '{}/merged' ] && state=MERGED
-      printf '[{{"number":12,"state":"%s","url":"https://github.com/project/checkout/pull/12","body":"# 🤖 For AI\\n## Adversarial review","isCrossRepository":false}}]' "$state" ;;
+      printf '[{{"number":12,"state":"%s","url":"https://github.com/project/checkout/pull/12","body":"### ✅ How\\n## Adversarial review","isCrossRepository":false}}]' "$state" ;;
     *) : ;;
   esac ;;
   *) echo 'unexpected GitHub write' >&2; exit 99 ;;
 esac
-"##,
+"####,
                 temp.path().display()
             ),
         ),
@@ -92,7 +92,6 @@ esac
         .args(["ship", "--title", "Ship: parent diagnostic", "--body-file"])
         .arg(body)
         .env("SHIP_BASE", "parent")
-        .env("SHIP_ISSUE", "none:test")
         .env(
             "PATH",
             format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),

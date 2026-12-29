@@ -66,66 +66,57 @@ fn failed(conclusion: Option<&str>) -> bool {
 }
 
 fn read(root: &Path, head: &str) -> Result<State> {
-    crate::timeline::stage(
-        root,
-        "ci-state",
-        serde_json::json!({"pushed_head":head}),
-        || {
-            let repository = git::origin_repository(root)?;
-            let path = format!(
-                "repos/{repository}/actions/workflows/ci.yml/runs?head_sha={head}&per_page=100"
-            );
-            let runs: Runs = serde_json::from_value(api(root, &[&path])?)?;
-            // Ignore obsolete runs of the same head after a reship/reopen; also
-            // verify the returned head rather than trusting the API filter alone.
-            let run = runs
-                .workflow_runs
-                .into_iter()
-                .filter(|r| r.head_sha == head)
-                .max_by_key(|r| r.id);
-            let Some(run) = run else {
-                return Ok(State::default());
-            };
-            let path = format!(
-                "repos/{repository}/actions/runs/{}/jobs?filter=latest&per_page=100",
-                run.id
-            );
-            let pages: Vec<Jobs> =
-                serde_json::from_value(api(root, &["--paginate", "--slurp", &path])?)?;
-            let mut state = State::default();
-            for job in pages.into_iter().flat_map(|page| page.jobs) {
-                if job.status != "completed" || job.conclusion.is_none() {
-                    state.running += 1;
-                } else if failed(job.conclusion.as_deref()) {
-                    let steps = job
-                        .steps
-                        .iter()
-                        .filter(|step| failed(step.conclusion.as_deref()))
-                        .map(|step| step.name.clone())
-                        .collect();
-                    state.failed.push(Failed {
-                        id: job.id,
-                        name: job.name,
-                        steps,
-                    });
-                } else {
-                    state.passed += 1;
-                }
-            }
-            if state.failed.is_empty() && failed(run.conclusion.as_deref()) {
-                state.failed.push(Failed {
-                    id: 0,
-                    name: format!(
-                        "CI workflow ({})",
-                        run.conclusion.as_deref().unwrap_or_default()
-                    ),
-                    steps: Vec::new(),
-                });
-            }
-            state.run = Some(run);
-            Ok(state)
-        },
-    )
+    let repository = git::origin_repository(root)?;
+    let path =
+        format!("repos/{repository}/actions/workflows/ci.yml/runs?head_sha={head}&per_page=100");
+    let runs: Runs = serde_json::from_value(api(root, &[&path])?)?;
+    // Ignore obsolete runs of the same head after a reship/reopen; also
+    // verify the returned head rather than trusting the API filter alone.
+    let run = runs
+        .workflow_runs
+        .into_iter()
+        .filter(|r| r.head_sha == head)
+        .max_by_key(|r| r.id);
+    let Some(run) = run else {
+        return Ok(State::default());
+    };
+    let path = format!(
+        "repos/{repository}/actions/runs/{}/jobs?filter=latest&per_page=100",
+        run.id
+    );
+    let pages: Vec<Jobs> = serde_json::from_value(api(root, &["--paginate", "--slurp", &path])?)?;
+    let mut state = State::default();
+    for job in pages.into_iter().flat_map(|page| page.jobs) {
+        if job.status != "completed" || job.conclusion.is_none() {
+            state.running += 1;
+        } else if failed(job.conclusion.as_deref()) {
+            let steps = job
+                .steps
+                .iter()
+                .filter(|step| failed(step.conclusion.as_deref()))
+                .map(|step| step.name.clone())
+                .collect();
+            state.failed.push(Failed {
+                id: job.id,
+                name: job.name,
+                steps,
+            });
+        } else {
+            state.passed += 1;
+        }
+    }
+    if state.failed.is_empty() && failed(run.conclusion.as_deref()) {
+        state.failed.push(Failed {
+            id: 0,
+            name: format!(
+                "CI workflow ({})",
+                run.conclusion.as_deref().unwrap_or_default()
+            ),
+            steps: Vec::new(),
+        });
+    }
+    state.run = Some(run);
+    Ok(state)
 }
 
 impl State {

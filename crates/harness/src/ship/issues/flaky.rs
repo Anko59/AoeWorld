@@ -3,9 +3,8 @@
 //!
 //! The record is `reports/e2e/*.flaky.jsonl` of each CI e2e shard, uploaded as the artifact
 //! `e2e-flaky-<shard>` (kept 14 days) only when a shard saw a flake.
-use super::{AGENT_LABEL, Config, FLAKY_MARKER, Result, Target, triage::run_link};
+use super::{FLAKY_MARKER, Result, Target, triage::run_link};
 use crate::gates::flaky::date;
-use crate::planning::link::Placement;
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -160,26 +159,13 @@ fn key(repeat: &Repeat) -> String {
     plain(&repeat.test).replace("-->", "--")
 }
 
-/// The planning-tree placement of a flaky-test report (docs/planning.md#filing): a Bug under
-/// the Goal of area `ci` (`gates/issues.json`), Area ci, Source `agent`, Priority P2.
-fn placement(goal: u64) -> Placement {
-    Placement {
-        kind: Some("Bug".to_owned()),
-        parent: Some(goal),
-        fields: [("Area", "ci"), ("Source", "agent"), ("Priority", "P2")]
-            .map(|(field, value)| (field.to_owned(), value.to_owned()))
-            .to_vec(),
-        status: Some("Backlog".to_owned()),
-    }
-}
-
 /// The issue title (stable, so a later night comments instead of opening another), its
 /// body (ending in the `<!-- flaky: key -->` marker the next night finds it by), and the note
 /// a later night adds.
 fn text(repeat: &Repeat, repo: &str, flagged: usize) -> (String, String, String) {
     let title = format!(
         "{}{} [{}]",
-        crate::planning::next::FLAKY_PREFIX,
+        "Flaky e2e test: ",
         plain(&repeat.test),
         repeat.project
     );
@@ -249,7 +235,6 @@ fn list(root: &Path, target: &Target, path: &str, today: i64) -> Result<Vec<Arti
 
 /// Opens or comments on one issue per test flagged in three runs within seven days.
 pub(super) fn report(root: &Path, target: &Target) -> Result<()> {
-    let goal = Config::load(root)?.goal("ci")?;
     let path = target
         .repo
         .split_once('/')
@@ -278,15 +263,10 @@ pub(super) fn report(root: &Path, target: &Target) -> Result<()> {
             .collect::<BTreeSet<_>>()
             .len();
         let (title, body, note) = text(&repeat, &target.repo, flagged);
-        let labels = [AGENT_LABEL.to_owned()];
+        let labels = ["next".into(), "area:e2e".into()];
         // One test's failure does not stop the night's other reports.
-        let outcome = match target.file_in_tree(
-            root,
-            (&title, &labels, &body, &note),
-            &placement(goal),
-            Some(&key(&repeat)),
-        ) {
-            Ok((outcome, _)) => outcome,
+        let outcome = match target.file(root, &title, &labels, &body, &note, Some(&key(&repeat))) {
+            Ok(outcome) => outcome,
             Err(error) => {
                 eprintln!("flaky: {title}: {error}");
                 failures.push(title);

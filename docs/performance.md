@@ -378,7 +378,7 @@ What the simpler rules of unwatched play cost in truth, rather than how fast the
 `make fidelity` ([what simplified play costs](scale/fidelity.md)).
 
 On every pull request, CI posts one informational performance comment and rewrites it in place on later
-runs; `make ci-report` charts its numbers over time ([CI report page](ci-report.md)). It starts with the
+runs. It starts with the
 [game score](scale/game-score.md#in-ci), written by the `game-score` job (`make game-score-ci`): the verdict
 ("same game", or "different game: N numbers moved, M beyond their usual spread"), the numbers beyond their
 spread and the full table folded. The `target-performance` job (`make perf-comment`) writes the rest: the

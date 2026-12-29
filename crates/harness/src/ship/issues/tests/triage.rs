@@ -125,7 +125,7 @@ fn nightly_triage_concurrency_is_shared_across_refs_without_cancellation() {
 }
 
 #[test]
-fn failing_jobs_file_one_task_in_the_tree_without_closing_anything() {
+fn failing_jobs_file_one_issue_without_closing_anything() {
     let stub = Stub::new(&serde_json::json!([]));
     triage(
         &stub.root,
@@ -171,9 +171,7 @@ fn nightly_cli_files_a_task() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("filed Nightly failures of "), "{stdout}");
     assert!(stub.calls().contains("<issue>\n<create>"));
-    println!(
-        "CLI nightly-triage rehearsal (scripted GitHub): {stdout}ASSERT: one Task filed in the tree"
-    );
+    println!("CLI nightly-triage rehearsal (scripted GitHub): {stdout}ASSERT: one issue filed");
 }
 
 #[test]

@@ -56,7 +56,7 @@ fn a_change_the_game_cannot_feel_skips_the_job_and_says_why() {
         "browser/tests/smoke.spec.ts",
         "baselines/perf/README.md",
         "crates/harness/src/review/trusted.rs",
-        "crates/harness/src/ci_report/page.rs",
+        "crates/harness/src/ci_report/format.rs",
     ] {
         let (runs, reason) = runs(&[path]);
         assert!(!runs, "{path}: {reason}");

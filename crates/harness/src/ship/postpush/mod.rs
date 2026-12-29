@@ -12,7 +12,6 @@ pub(super) mod cleanup;
 pub(crate) mod delivery;
 pub(super) mod draft;
 pub(super) mod marker;
-pub(super) mod reship;
 
 #[cfg(test)]
 mod tests;

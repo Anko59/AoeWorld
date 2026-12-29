@@ -9,7 +9,6 @@ use crate::agents::{
 
 /// Make targets that belong to a person or change shared setup.
 const PERSON_TARGETS: &[&str] = &[
-    "duel",
     "hooks-install",
     "bootstrap",
     "agent-hook-build",
@@ -18,7 +17,6 @@ const PERSON_TARGETS: &[&str] = &[
     "agent",
     "release-publish",
     "release-build",
-    "repo-policy-check",
     // Showcase and ship-tools can make external requests or start containers.
     "showcase",
     "film",
@@ -27,39 +25,16 @@ const PERSON_TARGETS: &[&str] = &[
     "ship-tools",
     // It posts a status and arms auto-merge: GitHub writes, main session only.
     "review-pr",
-    // It lists merged pull requests through gh: the main session only.
-    "level-stats",
-    // It reads pull requests and dev's runs through gh and makes a branch: the main session only.
-    "revert",
     // It posts statuses, comments and arms auto-merge on Dependabot pull requests: CI and the main session.
     "bump-sweep",
-    // It creates issue types and fields on the owner's account: the main session only.
-    "planning-setup",
-    // It assigns an issue and moves its status: the main session only.
-    "take",
-    // They assign, tag and comment on an Experiment through gh: the main session only.
-    "experiment",
-    "report",
-    // It reads a Story through gh and writes its plan into the issue body: the main session only.
-    "plan",
-    // It posts a review on a Story and labels it: the main session only.
-    "plan-review",
-    // It comments on Stories that are done: the main session only.
-    "plan-check",
-    // It comments on the nightly workstream issue: CI and the main session.
+    // It files nightly failures: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.
     "dev-ci-status",
     // It replaces the public results of the AI tournament: the main session only.
     "ai-dashboard",
-    // It rewrites the "Roadmap health" issue, the same way: CI and the main session.
-    "roadmap-health",
     // It posts a status and comments on pull requests: the main session only.
     "carry-review",
-    // They read pull requests through gh and the providers' usage endpoints (usage
-    // takes the OpenRouter key from the keyring): the main session only.
-    "ledger",
-    "usage",
     // It lends a whole suite to launched sessions: the coordinator's decision.
     "lease",
 ];
@@ -239,7 +214,6 @@ fn reviewer_target(target: &str) -> bool {
             target,
             "help"
                 | "doctor"
-                | "level-floor"
                 | "lint"
                 | "deny"
                 | "test-native-focused"
@@ -259,7 +233,6 @@ fn reviewer_target(target: &str) -> bool {
                 | "geodata-test"
                 | "status"
                 | "logs"
-                | "metrics"
         )
 }
 

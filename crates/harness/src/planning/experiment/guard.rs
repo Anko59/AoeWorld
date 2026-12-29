@@ -1,16 +1,13 @@
-//! What keeps an experiment out of the product (docs/planning.md#experiments): `make ship` refuses
-//! an `exp/` branch, `make report` refuses a branch that carries recordings, saves or large binary
-//! files anywhere in its history (the rule of the public repository: game recordings never go to
-//! Git). An adopted Task ships like any game code.
+//! Keep recordings, saves and large binaries out of experiment commits.
 use std::path::Path;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
 /// The branches of experiments.
 pub(crate) const PREFIX: &str = "exp/";
-/// The largest binary file a report's branch may add (bytes).
+/// The largest binary file an experiment may add (bytes).
 pub(crate) const MAX_BINARY: u64 = 64 << 10;
-/// The largest file of any kind a report's branch may add (bytes).
+/// The largest file of any kind an experiment may add (bytes).
 pub(crate) const MAX_FILE: u64 = 1 << 20;
 /// Saves and archives, refused whatever their size, like videos and sounds.
 const FORBIDDEN: [&str; 8] = ["gz", "zip", "tar", "7z", "save", "sav", "aoesave", "rec"];
@@ -19,7 +16,7 @@ const FORBIDDEN: [&str; 8] = ["gz", "zip", "tar", "7z", "save", "sav", "aoesave"
 pub(crate) fn refuse_ship(branch: &str) -> Result<()> {
     if branch.starts_with(PREFIX) {
         return Err(format!(
-            "ship: {branch} is an experiment branch: experiments report, they do not ship; adopt via make report ISSUE=<n> REPORT=<file> DECISION=adopt"
+            "ship: {branch} is an experiment branch: ship the adopted change on a feature branch"
         ));
     }
     Ok(())
@@ -28,7 +25,7 @@ pub(crate) fn refuse_ship(branch: &str) -> Result<()> {
 /// A file of the branch's diff: path, binary or not, size in bytes.
 pub(crate) type Entry = (String, bool, u64);
 
-/// Why each file may not be pushed with a report, if it may not.
+/// Why each file may not be committed, if it may not.
 pub(crate) fn refused(entries: &[Entry]) -> Vec<String> {
     entries
         .iter()
@@ -51,21 +48,6 @@ pub(crate) fn refused(entries: &[Entry]) -> Vec<String> {
             }
         })
         .collect()
-}
-
-/// Every blob that commits of `base..HEAD` add, with its size: a tag or branch push publishes the
-/// whole history, so a file added and later deleted still counts. `binary` is judged only for
-/// blobs between [`MAX_BINARY`] and [`MAX_FILE`], the sizes where it decides.
-pub(crate) fn entries(root: &Path, base: &str) -> Result<Vec<Entry>> {
-    let git = |args: &[&str]| crate::ship::git::git(root, args);
-    let range = format!("{base}..HEAD");
-    let listed = git(&["rev-list", "--objects", &range])?;
-    let named: String = listed
-        .lines()
-        .filter(|line| line.contains(' '))
-        .map(|line| format!("{line}\n"))
-        .collect();
-    sized(root, &named)
 }
 
 /// The blobs of `named`, lines of `<sha> <path>`, with their sizes.
@@ -153,18 +135,13 @@ pub(crate) fn check_index(root: &Path) -> Result<()> {
     verdict(&sized(root, &named)?)
 }
 
-/// Refuses a branch whose history carries files that never go to Git.
-pub(crate) fn check_history(root: &Path, base: &str) -> Result<()> {
-    verdict(&entries(root, base)?)
-}
-
 fn verdict(entries: &[Entry]) -> Result<()> {
     let files = refused(entries);
     if files.is_empty() {
         return Ok(());
     }
     Err(format!(
-        "the branch carries files that never go to Git (every commit is published, so deleting them later does not help; rewrite the branch):\n- {}\nKeep recordings and saves outside the repository and give their path or URL under Evidence.",
+        "the branch carries files that never go to Git (every commit is published, so deleting them later does not help; rewrite the branch):\n- {}\nKeep recordings and saves outside the repository and link them from the issue.",
         files.join("\n- ")
     ))
 }

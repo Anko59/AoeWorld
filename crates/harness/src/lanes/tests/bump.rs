@@ -63,7 +63,7 @@ fn a_major_a_workflow_a_foreign_commit_or_a_fork_does_not_hold() {
     assert!(
         check(&rules, &Pull { value: &value })
             .unwrap_err()
-            .contains("lane harness")
+            .contains("protected path")
     );
     let value = pull("patch", &["docker/tools.Dockerfile"]);
     assert!(check(&rules, &Pull { value: &value }).is_err());
