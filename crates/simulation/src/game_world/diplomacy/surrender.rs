@@ -74,6 +74,11 @@ impl GameWorld {
         }
     }
 
+    /// Whether a computer plays this seat; a snapshot keeps it.
+    pub fn diplomacy_ai_seat(&self, player: PlayerId) -> bool {
+        self.diplomacy.conquests.ai_seats.contains(&player)
+    }
+
     pub fn surrendered_to(&self, player: PlayerId) -> Option<PlayerId> {
         self.diplomacy.conquests.surrendered.get(&player).copied()
     }
