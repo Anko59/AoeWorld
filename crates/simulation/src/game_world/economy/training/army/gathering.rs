@@ -55,8 +55,8 @@ impl GameWorld {
             self.lead_army_soldier(&mut order, unit);
             let destination = self.army_slot(&mut order, unit);
             if self.issue_move(unit, destination).is_ok() {
-                self.route_metrics
-                    .gathering
+                self.economy
+                    .army_marches
                     .insert(unit, (order.issued, destination.tile_floor()));
             }
         }
@@ -72,7 +72,7 @@ impl GameWorld {
     /// Sample only the men walking to their own slots. A cancelled march,
     /// death or diversion does not count as an arrival.
     pub(super) fn observe_army_arrivals(&mut self) {
-        let mut gathering = std::mem::take(&mut self.route_metrics.gathering);
+        let mut gathering = std::mem::take(&mut self.economy.army_marches);
         gathering.retain(|&id, &mut (start, slot)| {
             let Some(unit) = self.unit(id).filter(|unit| unit.hp > 0) else {
                 return false;
@@ -87,7 +87,7 @@ impl GameWorld {
             }
             false
         });
-        self.route_metrics.gathering = gathering;
+        self.economy.army_marches = gathering;
     }
 
     /// The next free tile around the place of the army.
@@ -103,6 +103,7 @@ impl GameWorld {
                     self.unit_tile_passable(kind, tile, &|| false)
                         .unwrap_or(false)
                 })
+                && kind.is_some_and(|kind| self.army_can_walk(order.player, kind, middle, tile))
                 && let Ok(at) = position(tile)
                 && self.config.valid_map_position(at)
             {
@@ -159,6 +160,14 @@ impl GameWorld {
         let nearest = free
             .filter_map(|(&id, _)| self.unit(id))
             .filter(|g| g.player == u.player && g.hp > 0)
+            .filter(|g| {
+                self.army_can_walk(
+                    g.player,
+                    g.kind,
+                    g.position.tile_floor(),
+                    order.place.tile_floor(),
+                )
+            })
             .filter_map(|g| {
                 let length = self.army_walk_length(
                     g.player,

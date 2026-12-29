@@ -21,14 +21,15 @@ impl GameWorld {
             let mut end = 0;
             for (index, e) in b.production_queue.iter().enumerate() {
                 end += e.total_ticks.saturating_sub(e.progress_ticks);
-                if index == 0 || e.progress_ticks != 0 {
-                    continue;
-                }
                 let Some(&line) = order.entries.get(&(id, e.id)) else {
                     continue;
                 };
                 let walk = offers[usize::from(line)].walk(self, order, trips, id);
-                let arrival = walk.map_or(u64::MAX, |walk| end + walk);
+                if index == 0 || e.progress_ticks != 0 {
+                    no_way |= walk.is_none();
+                    continue;
+                }
+                let arrival = walk.map_or(u64::MAX, |walk| self.army_queue_time(&b, end) + walk);
                 waiting.push((arrival, id, e.id, line, e.total_ticks));
             }
         }
@@ -61,7 +62,7 @@ impl GameWorld {
                     let _ = self.enqueue_army(order, offers, at, other);
                 }
             } else {
-                no_way = true
+                no_way = true;
             }
         }
         no_way
@@ -127,7 +128,8 @@ impl GameWorld {
             for e in &b.production_queue {
                 end += e.total_ticks.saturating_sub(e.progress_ticks);
                 if let Some(&line) = order.entries.get(&(id, e.id)) {
-                    let arrival = end + offers[usize::from(line)].walk(self, order, trips, id)?;
+                    let arrival = self.army_queue_time(&b, end)
+                        + offers[usize::from(line)].walk(self, order, trips, id)?;
                     first = first.min(arrival);
                     last = last.max(arrival);
                 }

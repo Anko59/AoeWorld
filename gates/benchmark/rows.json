@@ -279,7 +279,7 @@
   {"path": "counters.radial_visits", "label": "AI town visits using nearest centre jurisdiction", "kind": "effect", "better": "neither"},
   {"path": "counters.army_route_queries", "label": "army producer routes priced across all realms", "kind": "effect", "better": "neither"},
   {"path": "counters.army_arrivals", "label": "soldiers observed standing at their army slots", "kind": "effect", "better": "neither"},
-  {"path": "counters.army_mean_arrival_ticks", "label": "mean ticks from army order to standing at the gathering place", "kind": "effect", "better": "neither"},
+  {"path": "arrival.army_mean_ticks", "label": "mean ticks from army order to standing at the gathering place", "kind": "effect", "better": "neither"},
   {"path": "counters.army_soldiers", "label": "soldiers trained by orders to raise an army", "kind": "effect", "better": "neither"},
   {"path": "counters.ai_plans", "label": "AI Vassal plans completed with weighted road search", "kind": "effect", "better": "neither"},
   {"path": "counters.scout_reports_shared", "label": "AI sight changes covered by an occupied sector", "kind": "effect", "better": "neither"},
@@ -390,6 +390,7 @@
   {"path": "cost.viewer_ms.delivery", "label": "viewers: handing views to sockets (ms)", "kind": "timing", "better": "lower"}
  ],
  "hidden": [
+  {"path": "counters.army_arrival_ticks", "why": "total ticks for the recruits in arrival.army_mean_ticks"},
   {"path": "counters.seats_razed", "why": "the remaining fallen seats in fights.capture_percent, also available in the window JSON"},
   {"path": "counters.buildings_begun_*", "why": "the other kinds of building, available in the window JSON; those of the economy are shown"},
   {"path": "counters.spacing_tries_gatherer", "why": "three steps a turn at most; the turns are shown"},

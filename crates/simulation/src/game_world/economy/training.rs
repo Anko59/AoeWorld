@@ -183,6 +183,13 @@ impl GameWorld {
                                         .unit(*id)
                                         .is_some_and(|u| u.position.tile_floor() == *tile)
                             })
+                        && (army.is_none() || kind == UnitKind::Governor || {
+                            let joined = self.army_can_walk(player, kind, *tile, toward);
+                            // A bridge can reconnect a finished head without
+                            // any change at this building's perimeter.
+                            environment_pending |= !joined;
+                            joined
+                        })
                 })
             });
             #[cfg(test)]

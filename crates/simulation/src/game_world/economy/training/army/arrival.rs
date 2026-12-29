@@ -16,6 +16,7 @@ pub(super) struct Offers {
 struct Site {
     kind: UnitKind,
     train: u64,
+    rate: u64,
     walk: Option<u64>,
     arrival: u64,
 }
@@ -32,6 +33,27 @@ fn travel(world: &GameWorld, player: PlayerId, kind: UnitKind, length: u64) -> u
 }
 
 impl GameWorld {
+    /// Slow producers work only on even ticks during a wood shortage.
+    pub(super) fn army_queue_time(&self, building: &crate::GameBuilding, work: u64) -> u64 {
+        super::super::timers::WorkClock::finish(self.tick.0, work, self.queue_is_slow(building))
+            .saturating_sub(self.tick.0)
+    }
+
+    /// The same region answer selects an exit when quoting and spawning.
+    /// A wall can isolate the side facing the army from the other exits.
+    pub(in crate::game_world::economy::training) fn army_can_walk(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> bool {
+        self.with_unit_regions(kind, |regions, ground| {
+            regions.reachable(ground, player.0.into(), from, to)
+        })
+        .unwrap_or(false)
+    }
+
     /// Time the region walk, including diagonal steps and road pace. The
     /// sparse graph follows the same cliffs, bridges and gates as movement.
     pub(super) fn army_walk_length(
@@ -123,12 +145,13 @@ impl GameWorld {
                 } else {
                     travel(self, player, kind, road_cost(shortest))
                 };
-                let arrival = wait + train + bound;
+                let arrival = self.army_queue_time(&b, wait + train) + bound;
                 offers.sites.insert(
                     id,
                     Site {
                         kind,
                         train,
+                        rate: if self.queue_is_slow(&b) { 2 } else { 1 },
                         walk: seated.then_some(0),
                         arrival,
                     },
@@ -154,7 +177,7 @@ impl Offers {
     pub(super) fn changed(&mut self, id: EntityId, before: u64, after: u64) {
         if let Some(site) = self.sites.get_mut(&id) {
             self.by_time.remove(&(site.arrival, id));
-            site.arrival = site.arrival - before + after;
+            site.arrival = site.arrival - before * site.rate + after * site.rate;
             self.by_time.insert((site.arrival, id));
         }
     }
@@ -182,6 +205,7 @@ impl Offers {
                     && world
                         .unit_tile_passable(kind, *tile, &|| false)
                         .unwrap_or(false)
+                    && world.army_can_walk(order.player, kind, *tile, to)
             })?;
             trips.searches += 1;
             world.army_walk_length(order.player, kind, from, to)
@@ -198,7 +222,7 @@ impl Offers {
             .iter()
             .map(|e| e.total_ticks.saturating_sub(e.progress_ticks))
             .sum();
-        site.arrival = wait + site.train + walk;
+        site.arrival = world.army_queue_time(&b, wait + site.train) + walk;
         site.walk = Some(walk);
         self.by_time.insert((site.arrival, id));
         Some(walk)

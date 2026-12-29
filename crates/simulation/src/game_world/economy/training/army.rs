@@ -203,7 +203,7 @@ impl GameWorld {
         if !self.tick.0.is_multiple_of(u64::from(self.config.tick_hz)) {
             return;
         }
-        if !self.route_metrics.gathering.is_empty() {
+        if !self.economy.army_marches.is_empty() {
             self.observe_army_arrivals();
         }
         if self.economy.army_orders.open.is_empty() {

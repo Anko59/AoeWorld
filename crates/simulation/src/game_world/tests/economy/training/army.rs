@@ -219,7 +219,10 @@ fn new_barracks_takes_waiters_without_changing_the_payment_or_the_head() {
         .unwrap();
     let paid = world.player_economy(PLAYER).unwrap().stockpile;
     let new = build(&mut world, BuildingKind::Barracks, 800, 40);
-    advance(&mut world, 10);
+    let second = world.config().tick_hz;
+    advance(&mut world, second - 1);
+    assert_eq!(queued(&world, new), 0);
+    advance(&mut world, 1);
     assert_eq!((queued(&world, old), queued(&world, new)), (1, 6));
     let current = world.building(old).unwrap().production_queue[0];
     assert_eq!(head.id, current.id);
@@ -244,7 +247,10 @@ fn a_river_rules_out_the_closest_barracks_until_a_way_opens() {
     );
     assert_eq!(world.player_economy(PLAYER).unwrap().stockpile, stock);
     let same = build(&mut world, BuildingKind::Barracks, 52, 20);
-    advance(&mut world, 10);
+    let second = world.config().tick_hz;
+    advance(&mut world, second - 1);
+    assert_eq!(queued(&world, same), 0);
+    advance(&mut world, 1);
     assert_eq!((queued(&world, across), queued(&world, same)), (0, 2));
     assert_eq!(
         world.army_orders(PLAYER).0[0].waits,
@@ -307,7 +313,10 @@ fn a_full_near_queue_is_worth_waiting_for_but_a_shorter_queue_can_win() {
     assert_eq!(queued(&world, far), 0);
     assert_eq!(world.army_orders(PLAYER).0[0].lines[0].left(), 1);
     let middle = build(&mut world, BuildingKind::Barracks, 760, 50);
-    advance(&mut world, 10);
+    let second = world.config().tick_hz;
+    advance(&mut world, second - 1);
+    assert_eq!(queued(&world, middle), 0);
+    advance(&mut world, 1);
     assert_eq!(queued(&world, middle), 1);
     assert_eq!(queued(&world, near), VILLAGE_RULES.production_queue_limit);
 }
@@ -323,4 +332,45 @@ fn arrival_samples_include_the_wait_and_outlive_the_order() {
     finish(&mut world);
     assert_eq!(world.route_metrics.army_arrivals, 1);
     assert!(world.route_metrics.army_arrival_ticks > training);
+}
+
+#[test]
+fn the_exit_nearest_the_army_can_be_walled_off() {
+    let mut world = plain();
+    let barracks = build(&mut world, BuildingKind::Barracks, 40, 50);
+    // The usual exit (43, 51) is open but sealed against the Barracks.
+    for (x, y) in [(43, 50), (43, 52), (44, 50), (44, 51), (44, 52)] {
+        world
+            .insert_building(
+                PLAYER,
+                BuildingKind::PalisadeWall,
+                TileRect::from_xywh(x, y, 1, 1),
+                true,
+            )
+            .unwrap();
+    }
+    world
+        .issue_raise_army(PLAYER, at(60, 51), &ArmyMix(vec![(MILITIA, 1)]))
+        .unwrap();
+    assert_eq!(queued(&world, barracks), 1);
+    finish(&mut world);
+    assert_eq!(world.route_metrics.army_arrivals, 1);
+}
+
+#[test]
+fn a_new_barracks_beats_one_working_every_other_tick() {
+    let mut world = plain();
+    let slow = build(&mut world, BuildingKind::Barracks, 40, 50);
+    let fast = build(&mut world, BuildingKind::Barracks, 53, 50);
+    world.building_mut(slow).unwrap().upkeep_from = Some(0);
+    world
+        .economy
+        .players
+        .get_mut(&PLAYER)
+        .unwrap()
+        .wood_short_seconds = 1;
+    world
+        .issue_raise_army(PLAYER, at(47, 51), &ArmyMix(vec![(MILITIA, 1)]))
+        .unwrap();
+    assert_eq!((queued(&world, slow), queued(&world, fast)), (0, 1));
 }
