@@ -105,8 +105,7 @@ pub struct FormationRecord {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct HerdRecord {
     pub(crate) id: EntityId,
-    pub(crate) kind: AnimalKind,
-    pub(crate) capacity: u16,
+    pub(crate) roster: Vec<AnimalKind>,
     pub(crate) members: Vec<EntityId>,
     pub(crate) due: Option<u64>,
 }

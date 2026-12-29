@@ -1,4 +1,5 @@
 //! A birth is due only while an original herd has both a vacancy and a survivor.
+//! A mixed patch is one herd: a birth brings back the species that was lost.
 use super::{AnimalKind, GameAnimal, cell_of};
 use crate::GameWorld;
 use crate::game_world::snapshot::HerdRecord;
@@ -26,8 +27,8 @@ pub(super) struct HerdRecovery {
 
 #[derive(Debug)]
 struct Herd {
-    kind: AnimalKind,
-    capacity: u16,
+    /// The species the herd started with, sorted. Its length is the capacity.
+    roster: Vec<AnimalKind>,
     members: IdList,
     due: Option<u64>,
 }
@@ -61,8 +62,10 @@ impl HerdRecovery {
             hash.update(&(self.herds.len() as u64).to_le_bytes());
             for (&id, herd) in &self.herds {
                 hash.update(&id.0.to_le_bytes());
-                hash.update(&[herd.kind as u8]);
-                hash.update(&herd.capacity.to_le_bytes());
+                hash.update(&(herd.roster.len() as u16).to_le_bytes());
+                for &kind in &herd.roster {
+                    hash.update(&[kind as u8]);
+                }
                 hash.update(&herd.due.unwrap_or(u64::MAX).to_le_bytes());
                 hash.update(&(herd.members.len() as u16).to_le_bytes());
                 for member in &herd.members {
@@ -74,10 +77,19 @@ impl HerdRecovery {
 }
 
 impl GameWorld {
-    pub(crate) fn register_herd(&mut self, kind: AnimalKind, members: &[EntityId]) {
-        if members.len() < 2 || birth_seconds(kind).is_none() {
+    pub(crate) fn register_herd(&mut self, members: &[EntityId]) {
+        let mut roster: Vec<_> = members
+            .iter()
+            .filter_map(|&id| self.animal(id))
+            .map(|animal| animal.kind)
+            .collect();
+        if roster.len() < 2
+            || roster.len() != members.len()
+            || roster.iter().any(|&kind| birth_seconds(kind).is_none())
+        {
             return;
         }
+        roster.sort_unstable();
         let members = IdList::from_iter(members.iter().copied());
         let Some(&id) = members.first() else {
             return;
@@ -85,13 +97,26 @@ impl GameWorld {
         self.wildlife.recovery.insert(
             id,
             Herd {
-                kind,
-                capacity: members.len() as u16,
+                roster,
                 members,
                 due: None,
             },
         );
         self.wildlife.recovery.revision += 1;
+    }
+
+    /// The first species of the roster that no living member stands for.
+    fn missing_kind(&self, id: EntityId) -> Option<AnimalKind> {
+        let herd = self.wildlife.recovery.herds.get(&id)?;
+        let mut missing = herd.roster.clone();
+        for &member in &herd.members {
+            if let Some(animal) = self.animal(member)
+                && let Some(at) = missing.iter().position(|&kind| kind == animal.kind)
+            {
+                missing.remove(at);
+            }
+        }
+        missing.first().copied()
     }
 
     pub(super) fn herd_lost_member(&mut self, member: EntityId) {
@@ -108,7 +133,7 @@ impl GameWorld {
                 recovery.due.remove(&(due, id));
             }
             recovery.herds.remove(&id);
-        } else if let Some(seconds) = birth_seconds(herd.kind) {
+        } else if let Some(seconds) = herd.roster.first().copied().and_then(birth_seconds) {
             recovery.schedule(
                 id,
                 self.tick
@@ -133,7 +158,9 @@ impl GameWorld {
                 continue;
             };
             herd.due = None;
-            let kind = herd.kind;
+            let Some(kind) = self.missing_kind(id) else {
+                continue;
+            };
             let Some(seconds) = birth_seconds(kind) else {
                 continue;
             };
@@ -162,7 +189,7 @@ impl GameWorld {
             }
             let recovery = &mut self.wildlife.recovery;
             let herd = &recovery.herds[&id];
-            if herd.members.len() < usize::from(herd.capacity) {
+            if herd.members.len() < herd.roster.len() {
                 let delay = seconds * u64::from(self.config.tick_hz);
                 recovery.schedule(id, self.tick.0.saturating_add(delay));
             }
@@ -198,8 +225,7 @@ impl GameWorld {
             .iter()
             .map(|(&id, herd)| HerdRecord {
                 id,
-                kind: herd.kind,
-                capacity: herd.capacity,
+                roster: herd.roster.clone(),
                 members: herd.members.iter().copied().collect(),
                 due: herd.due,
             })
@@ -209,12 +235,19 @@ impl GameWorld {
     pub(crate) fn restore_herds(&mut self, records: &[HerdRecord]) -> bool {
         self.wildlife.recovery = HerdRecovery::default();
         for record in records {
-            let Some(seconds) = birth_seconds(record.kind) else {
+            // All species of one patch share a role, so one delay serves it.
+            let Some(seconds) = record.roster.first().copied().and_then(birth_seconds) else {
                 return false;
             };
             let recovery = &self.wildlife.recovery;
-            let capacity = usize::from(record.capacity);
+            let capacity = record.roster.len();
+            let mut unclaimed = record.roster.clone();
             if capacity < 2
+                || record.roster.windows(2).any(|kinds| kinds[0] > kinds[1])
+                || record
+                    .roster
+                    .iter()
+                    .any(|&kind| birth_seconds(kind).is_none())
                 || record.members.is_empty()
                 || record.members.len() > capacity
                 || (record.members.len() < capacity) != record.due.is_some()
@@ -223,9 +256,10 @@ impl GameWorld {
                 || record.members.iter().any(|id| {
                     *id < record.id
                         || recovery.membership.contains_key(id)
-                        || self
-                            .animal(*id)
-                            .is_some_and(|a| a.hp == 0 || a.kind != record.kind)
+                        || self.animal(*id).is_some_and(|a| {
+                            let claim = unclaimed.iter().position(|&kind| kind == a.kind);
+                            a.hp == 0 || claim.map(|at| unclaimed.remove(at)).is_none()
+                        })
                 })
             {
                 return false;
@@ -251,8 +285,7 @@ impl GameWorld {
             self.wildlife.recovery.insert(
                 record.id,
                 Herd {
-                    kind: record.kind,
-                    capacity: record.capacity,
+                    roster: record.roster.clone(),
                     members,
                     due,
                 },
@@ -269,7 +302,7 @@ impl HerdRecovery {
             + self
                 .herds
                 .values()
-                .map(|herd| herd.members.storage_bytes())
+                .map(|herd| herd.members.storage_bytes() + herd.roster.capacity())
                 .sum::<usize>()
             + self.membership.storage_bytes()
             + set(&self.due)

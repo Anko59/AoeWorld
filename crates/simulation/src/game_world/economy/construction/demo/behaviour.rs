@@ -116,8 +116,8 @@ impl GameWorld {
                 let spent = deer(&mut w, 105, 99)?;
                 let herdmate = deer(&mut w, 110, 96)?;
                 let near = [deer(&mut w, 106, 97)?, deer(&mut w, 107, 100)?];
-                w.register_herd(AnimalKind::Deer, &[spent, herdmate]);
-                w.register_herd(AnimalKind::Deer, &near);
+                w.register_herd(&[spent, herdmate]);
+                w.register_herd(&near);
                 w.issue_hunt(PlayerId(0), &[worker], spent)?;
                 w.strike_animal(spent, worker, u16::MAX);
                 // The carcass settles before it can be spent down.
@@ -247,7 +247,7 @@ impl GameWorld {
         for tile in sites {
             herd.push(self.spawn_animal(AnimalKind::Deer, kingdom_position(tile)?)?);
         }
-        self.register_herd(AnimalKind::Deer, &herd);
+        self.register_herd(&herd);
         self.strike_animal(herd[0], worker, u16::MAX);
         Ok(())
     }

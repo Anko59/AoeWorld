@@ -89,11 +89,11 @@ impl Habitat {
             Region::DryBelt
         } else if (112..=154).contains(&east) && (-44..=-10).contains(&north) {
             Region::Australia
-        } else if east >= 55 && (high || (north >= 35 && dry)) {
+        } else if east >= 55 && north >= 20 && (high || (north >= 35 && dry)) {
             Region::CentralAsia
-        } else if (95..=180).contains(&east) && north < 12 {
+        } else if (95..=180).contains(&east) && (-12..12).contains(&north) {
             Region::Islands
-        } else if east >= 60 && north < 36 {
+        } else if east >= 60 && (-12..36).contains(&north) {
             Region::Monsoon
         } else if north >= 56 || biome == Boreal {
             Region::NorthernForest

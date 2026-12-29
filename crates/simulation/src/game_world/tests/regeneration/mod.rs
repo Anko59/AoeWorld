@@ -72,7 +72,7 @@ fn herd(w: &mut GameWorld, x: i32) -> [EntityId; 2] {
         let at = WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
         w.spawn_animal(AnimalKind::Deer, at).unwrap()
     });
-    w.register_herd(AnimalKind::Deer, &members);
+    w.register_herd(&members);
     members
 }
 
@@ -113,4 +113,34 @@ fn a_tree_waits_while_a_unit_overlaps_from_the_adjacent_tile() {
     let unit = world.unit(unit).unwrap();
     assert!(world.body_position_clear(unit.kind, unit.position));
     assert_eq!(world.resource_remaining(edge.id), Some(0));
+}
+
+#[test]
+fn a_mixed_flock_breeds_back_each_species_it_lost() {
+    use AnimalKind::{ChickenA, CowA, Sheep};
+    let mut w = world();
+    let flock = [CowA, ChickenA, ChickenA, Sheep]
+        .into_iter()
+        .zip(100..)
+        .map(|(kind, x)| {
+            let at = WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+            w.spawn_animal(kind, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.register_herd(&flock);
+    for &id in [&flock[0], &flock[3]] {
+        assert!(w.strike_animal(id, EntityId(u32::MAX), u16::MAX));
+    }
+    let living = |w: &GameWorld| {
+        let mut kinds: Vec<_> = w.animals().filter(|a| a.hp > 0).map(|a| a.kind).collect();
+        kinds.sort_unstable();
+        kinds
+    };
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut w = world();
+    w.restore_snapshot(&snapshot, [0; 32], &|| false).unwrap();
+    advance(&mut w, 600);
+    let mut start = vec![CowA, ChickenA, ChickenA, Sheep];
+    start.sort_unstable();
+    assert_eq!(living(&w), start);
 }

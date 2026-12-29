@@ -1,8 +1,7 @@
-import { isBuilding } from '../menu/catalog.js';
+import { isBuilding, wildlife } from '../menu/catalog.js';
 import managers from '../menu/manager-icons.js';
 import { active, cue } from './mixer.js';
 
-const wildlife = new Set(['Sheep', 'Deer', 'Wolf', 'Boar']);
 const work = new Set(['Gathering', 'Farming', 'Seeding', 'Hunting', 'Shepherding']);
 let selected, previous = [], nextWorld = 0;
 

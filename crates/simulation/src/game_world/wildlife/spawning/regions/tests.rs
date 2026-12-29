@@ -210,3 +210,13 @@ fn australian_sites_exclude_island_monkeys_dragons_and_elephants() {
     let plan = sites(4, 3, 6).plan(&uniform(wet), 0, 3);
     assert_eq!(plan.quarry, [Boar; 3]);
 }
+
+#[test]
+fn the_southern_pacific_has_no_asian_mountain_game_or_island_dragons() {
+    let new_guinea = habitat(-5, 141, Biome::Alpine, 3500);
+    assert_eq!(new_guinea.region, Region::Islands);
+    for (north, meters) in [(-43, 2500), (-37, 100)] {
+        let new_zealand = habitat(north, 172, Biome::Temperate, meters);
+        assert_eq!(new_zealand.region, Region::Temperate);
+    }
+}

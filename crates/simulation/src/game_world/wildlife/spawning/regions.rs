@@ -3,7 +3,6 @@
 use super::habitat::{Habitat, Region, pick};
 use crate::{GameWorld, Terrain};
 use aoe_core::{AnimalKind, AnimalRole, EntityId, TileCoord, WorldPosition};
-use std::collections::BTreeMap;
 
 #[cfg(test)]
 mod tests;
@@ -223,19 +222,15 @@ impl Population {
     }
 }
 
-/// A mixed patch registers one birth clock per species. Only the species
-/// changes during seeding, before any observer, order or damage can exist.
+/// A patch breeds as one herd, mixed or not. Only the species changes during
+/// seeding, before any observer, order or damage can exist.
 fn bind(world: &mut GameWorld, members: Vec<EntityId>, kinds: Vec<AnimalKind>) {
-    let mut groups = BTreeMap::<AnimalKind, Vec<EntityId>>::new();
-    for (id, kind) in members.into_iter().zip(kinds) {
+    for (&id, kind) in members.iter().zip(kinds) {
         if let Some(animal) = world.wildlife.animals.get_mut(&id) {
             animal.state.kind = kind;
             animal.state.hp = kind.rules().hp;
             animal.state.food_remaining = kind.rules().food;
-            groups.entry(kind).or_default().push(id);
         }
     }
-    for (kind, group) in groups {
-        world.register_herd(kind, &group);
-    }
+    world.register_herd(&members);
 }
