@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { actors, select } from "../fixtures/actors.js";
+import { freshHud } from "../fixtures/resources.js";
 import { textFaults } from "../fixtures/text-boxes.js";
 
 async function open(page: Page, scenario: string, at: string) {
@@ -50,15 +51,20 @@ test("a Steward's Town Center panel texts neither overlap nor are cut", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await open(page, "steward-territory", "x=141&y=136&zoom=.5");
-  await appears(page, "Steward");
+  await open(page, "steward-economy", "x=141&y=136&zoom=.5");
+  await freshHud(page);
+  await select(page, "TownCenter");
+  await page.locator("#train-steward").click();
+  const steward = async () =>
+    (await actors(page)).find((a) => a.kind === "Steward");
+  await expect.poll(steward, { timeout: 35_000 }).toBeDefined();
   await select(page, "Steward");
+  await page.locator("#garrison").click();
   const town = (await actors(page)).find((a) => a.kind === "TownCenter");
   if (!town) throw new Error("Missing Town Center");
   await page.mouse.click(town.x, town.y, { button: "right" });
   await page.mouse.click(town.x, town.y);
-  await expect(page.locator("#steward-controls")).toBeVisible({
-    timeout: 45_000,
-  });
+  await expect.poll(steward, { timeout: 20_000 }).toBeUndefined();
+  await expect(page.locator("#steward-controls")).toBeVisible();
   await readable(page);
 });

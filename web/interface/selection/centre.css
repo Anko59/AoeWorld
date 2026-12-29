@@ -218,3 +218,12 @@
     & #vassal-jobs :is(.icon,.art-icon) { width:18px; height:18px; }
   }
 }
+
+/* The sheet is shorter than an office's controls: they scroll. */
+#bottom-panel #selection #selection-content > :is(#vassal-panel,#steward-controls):not([hidden]) { overflow-y:auto; max-height:100%; }
+/* A building's name, state and record share a short column: no banner, a small portrait. */
+#bottom-panel #selection[data-type=building] #selection-heading .eyebrow { display:none; }
+#bottom-panel #selection[data-type=building] #selection-heading #portrait-frame { width:52px; }
+#bottom-panel #selection[data-type=building]:has(:is(#vassal-panel,#steward-controls):not([hidden])) #selection-heading #portrait-frame { width:34px; }
+#bottom-panel #selection[data-type=building] #selection-identity { min-height:0; overflow-y:auto; }
+@media(max-width:1599px) { #bottom-panel #selection[data-type=building]:not(:has(:is(#vassal-panel,#steward-controls):not([hidden]))) #selection-heading { display:block; overflow-y:auto; } }
