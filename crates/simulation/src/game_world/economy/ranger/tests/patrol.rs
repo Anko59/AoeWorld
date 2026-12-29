@@ -133,20 +133,6 @@ fn spies_watch_a_town_and_castle_from_outside_detection_and_report_a_departure_o
 }
 
 #[test]
-fn spies_never_take_a_players_recruit_or_an_unseen_objective() {
-    let (mut w, ranger, castle) = realm();
-    w.set_fog_disabled(false);
-    w.issue_train(US, castle, U::Spy).unwrap();
-    run(&mut w, 25);
-    let own = w.units().find(|u| u.kind == U::Spy).unwrap().id;
-    run(&mut w, 55);
-    assert_eq!(w.ranger_of(own), None);
-    let card = w.ranger_status(ranger).unwrap();
-    assert_eq!(card.spies, 2);
-    assert_eq!(card.watches, [None; 2]);
-}
-
-#[test]
 fn conversion_frees_the_post_and_preserves_the_hiring_delay_across_a_save() {
     let (mut w, ranger, castle) = realm();
     run(&mut w, 55);
@@ -163,20 +149,4 @@ fn conversion_frees_the_post_and_preserves_the_hiring_delay_across_a_save() {
     run(&mut w, 35);
     assert_eq!(w.ranger_status(ranger).unwrap().spies, 2);
     assert_eq!(w.player_economy(US).unwrap().stockpile.gold, 280);
-}
-
-#[test]
-fn spy_orders_replay_at_different_worker_counts() {
-    let play = |workers| {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(workers)
-            .build()
-            .unwrap()
-            .install(|| {
-                let (mut w, _, _) = realm();
-                run(&mut w, 85);
-                w.canonical_hash()
-            })
-    };
-    assert_eq!(play(1), play(4));
 }

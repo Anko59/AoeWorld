@@ -61,15 +61,6 @@ impl ZoneCache {
         steps
     }
 
-    #[cfg(test)]
-    fn retained_ground_chunks(&self) -> usize {
-        self.ground
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .chunks
-            .len()
-    }
-
     /// The chunks that are not yet retained, among `keys`.
     fn missing_ground(&self, keys: &BTreeSet<Key>) -> Vec<Key> {
         let ground = self
@@ -122,11 +113,6 @@ impl Ground {
 }
 
 impl GameWorld {
-    #[cfg(test)]
-    pub(crate) fn retained_ground_chunks(&self) -> usize {
-        self.economy.walking.retained_ground_chunks()
-    }
-
     /// A load starts with no terrain steps retained, and the first look of
     /// every Steward and Vassal zone would sample its whole box on its own
     /// tick (#1849: 98% of the first minute's surplus). The chunks the

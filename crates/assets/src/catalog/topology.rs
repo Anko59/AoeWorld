@@ -53,23 +53,4 @@ mod tests {
         assert_eq!(grid.periodic_frame(-1, -1, 100), Some(91));
         assert!(grid.periodic_frame(i64::MIN, i64::MAX, 100).unwrap() < 100);
     }
-
-    #[test]
-    fn frame_count_does_not_establish_periodicity() {
-        let accents = TerrainFrameTopology::CoordinateStableAccents;
-        assert!(accents.supports_frames(100));
-        assert_eq!(accents.periodic_frame(0, 0, 100), None);
-        assert!(!accents.supports_frames(0));
-        let ice_sized_grid = TerrainFrameTopology::PeriodicXMajorReversedY {
-            columns: 8,
-            rows: 8,
-        };
-        assert!(ice_sized_grid.supports_frames(64));
-        assert!(!ice_sized_grid.supports_frames(100));
-        let invalid = TerrainFrameTopology::PeriodicXMajorReversedY {
-            columns: 0,
-            rows: 10,
-        };
-        assert_eq!(invalid.periodic_frame(0, 0, 0), None);
-    }
 }

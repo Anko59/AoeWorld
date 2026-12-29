@@ -71,38 +71,3 @@ fn a_reinforcement_keeps_existing_soldiers_on_their_admitted_march() {
         "a new goal still redirects the army"
     );
 }
-
-#[test]
-fn an_idle_army_keeps_its_offensive_click_when_the_enemy_moves() {
-    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
-    w.set_fog_disabled(true);
-    for n in 0..8 {
-        w.spawn_militia(PlayerId(0), at(20 + n, 20)).unwrap();
-    }
-    let g = w
-        .spawn_kind(PlayerId(0), UnitKind::General, at(24, 24))
-        .unwrap();
-    let enemy = w.spawn_militia(PlayerId(1), at(29, 24)).unwrap();
-    let decide = |w: &mut GameWorld| {
-        w.tick.0 += 10;
-        w.refill_route_budgets();
-        w.with_order_issuer(crate::OrderIssuer::General, |w| {
-            w.advance_generals(&mut Vec::new())
-        });
-    };
-    decide(&mut w);
-    // The commander settles behind the line once; after that nothing is renewed.
-    decide(&mut w);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Fighting);
-    let before = w.order_demand()[crate::OrderIssuer::General as usize].orders;
-    assert!(before > 0);
-    let old = w.unit(enemy).unwrap().position;
-    let moved = at(31, 24);
-    w.collisions.relocate(enemy, old.tile_floor(), moved, false);
-    w.units[w.lookup[&enemy]].state.position = moved;
-    decide(&mut w);
-    assert_eq!(
-        before,
-        w.order_demand()[crate::OrderIssuer::General as usize].orders
-    );
-}

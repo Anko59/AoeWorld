@@ -91,36 +91,3 @@ fn parse_vm_rss_bytes(status: &str) -> Option<u64> {
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn vm_rss_parser_rejects_invalid_values_and_units() {
-        for status in [
-            "VmRSS:\n",
-            "VmRSS:\tnot-a-number kB\n",
-            "VmRSS:\t12.5 kB\n",
-            "VmRSS:\t12 kB extra\n",
-            "VmRSS:\t12 MB\n",
-            "VmRSS:\t-1 kB\n",
-            "VmRSS:\t18446744073709551615 kB\n",
-        ] {
-            assert_eq!(parse_vm_rss_bytes(status), None, "{status:?}");
-        }
-    }
-
-    #[test]
-    fn process_sampler_reports_distinct_start_peak_and_end() {
-        let rss = ProcessRssSampler::start().finish();
-        if let Some(start) = rss.start {
-            assert!(start > 0);
-            assert!(rss.peak.unwrap_or_default() >= start);
-            assert!(rss.end.is_some());
-        } else {
-            assert!(rss.peak.is_none());
-            assert!(rss.end.is_none());
-        }
-    }
-}

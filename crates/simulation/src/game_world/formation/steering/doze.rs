@@ -66,12 +66,6 @@ impl GameWorld {
             .then_some("its carrier sleeps past its group")
     }
 
-    /// Whether `leader`'s group dozes as a rider (for the oracle's tests).
-    #[cfg(test)]
-    pub(crate) fn group_dozes_riding(&self, leader: EntityId) -> bool {
-        self.formations.dozing_ride(&leader)
-    }
-
     /// Groups whose doze ends this tick rejoin the active groups.
     pub(super) fn wake_due_groups(&mut self) {
         let mut due = Vec::new();

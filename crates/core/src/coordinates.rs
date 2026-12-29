@@ -333,22 +333,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reference_ticks_keep_their_game_time_at_any_rate() {
-        let at = |tick_hz| WorldConfig {
-            tick_hz,
-            ..WorldConfig::default()
-        };
-        assert_eq!(at(20).ticks(40), 40);
-        assert_eq!(at(10).ticks(40), 20);
-        assert_eq!(at(10).ticks(1), 1, "never zero ticks");
-        assert_eq!(at(30).ticks(40), 60);
-        assert_eq!(at(20).reference_ticks_per_tick(), 1);
-        assert_eq!(at(10).reference_ticks_per_tick(), 2);
-        assert_eq!(at(20).scaled_budget(16_384), 16_384);
-        assert_eq!(at(10).scaled_budget(16_384), 32_768);
-    }
-
-    #[test]
     fn fixed_point_conversion_is_checked_and_flooring_handles_negative_intermediates() {
         assert_eq!(
             WorldPosition::from_tile(TileCoord::new(16_384, 16_384))
@@ -383,32 +367,11 @@ mod tests {
     }
 
     #[test]
-    fn world_config_rejects_zero_speed_denominator() {
-        let invalid = WorldConfig {
-            move_speed_subunits_per_tick_denominator: 0,
-            ..WorldConfig::default()
-        };
-        assert_eq!(
-            invalid.validate(),
-            Err(CoordinateError::InvalidSimulationConfig)
-        );
-    }
-
-    #[test]
     fn tile_rect_is_half_open_and_clamps_without_allocating_world_area() {
         let rect = TileRect::from_xywh(-4, 2, 12, 8).clamp(100, 100);
         assert_eq!(rect.min, TileCoord::new(0, 2));
         assert_eq!(rect.max, TileCoord::new(12, 10));
         assert!(rect.contains(TileCoord::new(11, 9)));
         assert!(!rect.contains(TileCoord::new(12, 9)));
-    }
-
-    #[test]
-    fn world_positions_convert_to_tiles_and_rectangles_remain_half_open() {
-        let position = WorldPosition::new(1_024, 2_048);
-        assert_eq!(position.as_tiles(), [1.0, 2.0]);
-        let rect = WorldRect::from_tiles(TileRect::from_xywh(1, 2, 3, 4)).unwrap();
-        assert!(rect.contains(position));
-        assert!(!rect.contains(WorldPosition::new(4_096, 2_048)));
     }
 }

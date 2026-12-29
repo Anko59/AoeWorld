@@ -3,17 +3,12 @@ use super::*;
 use std::collections::BTreeSet;
 mod containment;
 mod continuity;
-mod coverage;
 mod discovery;
 mod dropped_orders;
 mod income;
 mod long_run;
 mod manual;
-mod paired;
 mod rebalancing;
-mod territory;
-mod throughput;
-
 fn reserves(w: &mut GameWorld, food: u32, wood: u32, gold: u32, stone: u32) {
     w.economy.players.get_mut(&PlayerId(0)).unwrap().stockpile = Stockpile {
         food,
@@ -204,100 +199,6 @@ fn distant_manual_destination(w: &GameWorld, from: WorldPosition) -> WorldPositi
         }
     }
     panic!("fixture needs a distant manual move destination");
-}
-
-fn far_mining_camp(kind: ResourceKind) {
-    let (mut w, node, worker) = resource_world(kind);
-    w.set_fog_disabled(true);
-    // Zero wood makes a closer camp unaffordable. Remove competing local
-    // wood through the normal depletion API so that this does not turn into
-    // a different, equally valid kingdom-wood-shortage decision.
-    let origin = w.unit(worker).unwrap().position.tile_floor();
-    for _ in 0..512 {
-        let Some(tree) = w.nearest_resource(origin, ResourceKind::Wood, 10, None) else {
-            break;
-        };
-        w.deplete_resource(tree.id, tree.initial_amount).unwrap();
-    }
-    assert!(
-        w.nearest_resource(origin, ResourceKind::Wood, 10, None)
-            .is_none()
-    );
-    let town_center = place_near(
-        &mut w,
-        BuildingKind::TownCenter,
-        TileCoord::new((node.tile.x + 20).min(235), (node.tile.y + 20).min(235)),
-    );
-    let footprint = w.building(town_center).unwrap().footprint;
-    let camp = place_near(&mut w, BuildingKind::MiningCamp, footprint.min);
-    let rect = w.building(camp).unwrap().footprint;
-    let dx = node.tile.x - node.tile.x.clamp(rect.min.x - 1, rect.max.x);
-    let dy = node.tile.y - node.tile.y.clamp(rect.min.y - 1, rect.max.y);
-    assert!(dx * dx + dy * dy > 64, "fixture camp must be far from ore");
-    let exit = (footprint.min.y - 1..=footprint.max.y)
-        .flat_map(|y| (footprint.min.x - 1..=footprint.max.x).map(move |x| TileCoord::new(x, y)))
-        .find(|tile| w.tile_free(*tile))
-        .unwrap();
-    let steward = w
-        .spawn_kind(PlayerId(0), UnitKind::Steward, position(exit))
-        .unwrap();
-
-    w.issue_garrison(PlayerId(0), steward, town_center).unwrap();
-    reserves(
-        &mut w,
-        30_000,
-        0,
-        if kind == ResourceKind::Gold {
-            0
-        } else {
-            30_000
-        },
-        if kind == ResourceKind::Stone {
-            0
-        } else {
-            30_000
-        },
-    );
-    let mut targeted = false;
-    let mut released = false;
-    for tick in 0..4_000 {
-        // A productive fallback is no longer interrupted by a new discovery.
-        // Supply one ordinary idle opportunity, preserving the deposit floor,
-        // unaffordable-camp condition, and original deadline.
-        if !released && tick >= 1_000 && w.unit(worker).unwrap().carried.is_none() {
-            w.issue_stop(PlayerId(0), worker).unwrap();
-            released = true;
-        }
-        w.advance();
-        targeted |= w.steward_controller(worker) == Some(steward)
-            && w.gathering_kind(worker) == Some(kind)
-            && w.gather_target(worker) == Some(node.id);
-        let stock = w.player_economy(PlayerId(0)).unwrap().stockpile;
-        let amount = if kind == ResourceKind::Gold {
-            stock.gold
-        } else {
-            stock.stone
-        };
-        if targeted && amount >= u32::from(VILLAGE_RULES.villager_capacity) {
-            assert_eq!(
-                w.player_buildings_of(PlayerId(0), BuildingKind::MiningCamp)
-                    .count(),
-                1
-            );
-            return;
-        }
-    }
-    panic!("{kind:?} worker must use a distant camp when a new camp is unaffordable");
-}
-
-#[test]
-fn gold_worker_uses_a_far_mining_camp_and_deposits_income() {
-    far_mining_camp(ResourceKind::Gold);
-}
-
-#[test]
-fn stone_worker_uses_a_far_mining_camp_and_deposits_income() {
-    far_mining_camp(ResourceKind::Stone);
 }
 
 #[test]

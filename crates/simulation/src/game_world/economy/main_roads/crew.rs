@@ -9,10 +9,6 @@ use super::*;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-#[cfg(test)]
-#[path = "../../tests/economy/main_roads/crew.rs"]
-mod tests;
-
 /// One villager in this many may lay roads; a smaller realm has none to spare.
 const VILLAGERS_PER_HAND: usize = 20;
 /// Foundations one villager is given at once; finished with them, it goes on

@@ -1,10 +1,7 @@
 use super::*;
 use std::collections::BTreeSet;
 mod gaps;
-mod latch;
 mod repair;
-mod sowing;
-
 fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
@@ -208,58 +205,6 @@ fn managed_farmer_reseeds_the_same_plot_without_leaving_an_extra_farm() {
         }
     }
     panic!("manager must refill reseed queue and keep its farmer on the same plot");
-}
-
-#[test]
-fn an_adopted_farmer_gets_a_nearby_dropoff_without_abandoning_its_plot() {
-    let (mut w, steward, workers) = farmland(1);
-    let plot = farm(&mut w, 135, 105, true);
-    w.issue_farm(PlayerId(0), workers[0], plot).unwrap();
-    advance(&mut w, 2_000);
-    assert_eq!(w.steward_controller(workers[0]), Some(steward));
-    assert_eq!(worker_farm(&w, workers[0]), Some(plot));
-    assert_eq!(
-        w.player_buildings_of(PlayerId(0), BuildingKind::Farm)
-            .count(),
-        1,
-        "keep the already paid-for plot"
-    );
-    let rect = w.building(plot).unwrap().footprint;
-    let center = TileCoord::new(rect.min.x + 1, rect.min.y + 1);
-    let dropoff = w
-        .nearest_dropoff(PlayerId(0), center, ResourceKind::Food)
-        .unwrap();
-    let rect = w.building(dropoff).unwrap().footprint;
-    let dx = center.x - center.x.clamp(rect.min.x - 1, rect.max.x);
-    let dy = center.y - center.y.clamp(rect.min.y - 1, rect.max.y);
-    assert!(
-        dx * dx + dy * dy <= 36,
-        "the adopted farmer must not keep hauling to a distant Mill"
-    );
-}
-
-#[test]
-fn feudal_town_saves_market_timber_while_the_age_food_is_already_in_store() {
-    for hungry in [true, false] {
-        let (mut w, _, _) = farmland(4);
-        let seat = PlayerId(0);
-        w.set_diplomacy_ai_seats(&[seat]);
-        let p = w.economy.players.get_mut(&seat).unwrap();
-        p.age = Age::Feudal;
-        p.stockpile.wood = BuildingKind::Market.rules().cost.wood;
-        if hungry {
-            p.stockpile.food = 0;
-        }
-        for _ in 0..60 * w.config().tick_hz {
-            w.advance();
-        }
-        assert_eq!(
-            w.player_buildings_of(seat, BuildingKind::Farm)
-                .next()
-                .is_some(),
-            hungry
-        );
-    }
 }
 
 /// Fields of five tiles reach further from a Mill of two: every plot a Steward

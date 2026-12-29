@@ -13,8 +13,7 @@ mod tests;
 pub(crate) use catalog::Catalog;
 pub use catalog::study_trees;
 pub(crate) use homelands::SeatCivilisations;
-#[cfg(test)]
-pub(crate) use homelands::homeland;
+
 pub(crate) use routes::routes;
 
 pub use imported::dropped::{Dropped, KNOWN, Kind, Side, Source, WaitingBonus, What, unlisted};

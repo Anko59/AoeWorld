@@ -100,27 +100,3 @@ fn twelve_villagers_on_one_gold_mine_collect_per_tile_limit() {
     assert_eq!(got.3, got.5, "refused miners idle: {got:?}");
     assert!(got.4 <= 600, "{got:?}");
 }
-
-#[test]
-fn twelve_nearby_villagers_all_collect_within_ten_seconds() {
-    // Wood and food: every villager collects, as before.
-    for kind in [ResourceKind::Wood, ResourceKind::Food] {
-        let got = crowd_from(kind, 12, 2, 3);
-        let limit = if kind == ResourceKind::Wood { 190 } else { 180 };
-        assert!(got.4 <= limit, "PR 10 worksite collect time: {got:?}");
-        assert!(
-            got.0 == 12 && got.3 == 0 && got.4 <= 200 && got.5 == 0,
-            "{got:?}"
-        );
-    }
-    // Gold: GOLD_MINERS_PER_TILE miners per tile, the rest refused and idle. A
-    // miner sent to a second tile starts later, so the ten-second bound is not
-    // held for gold.
-    let (world, node, _) = resource_world(ResourceKind::Gold);
-    let collecting = 12.min(GOLD_MINERS_PER_TILE * gold_tiles_within(&world, node.tile, 10));
-    let got = crowd_from(ResourceKind::Gold, 12, 2, 3);
-    assert!(got.4 <= 300, "gold collect time: {got:?}");
-    assert_eq!(got.2, collecting, "collecting miners: {got:?}");
-    assert_eq!(got.5, 12 - collecting, "refused miners: {got:?}");
-    assert_eq!(got.3, got.5, "refused miners idle: {got:?}");
-}

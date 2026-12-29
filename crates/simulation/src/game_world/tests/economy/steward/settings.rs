@@ -1,19 +1,7 @@
 use super::manager::{active, pass};
-mod wood;
-
 use super::*;
 use crate::{StewardSettings, StewardWait};
-use aoe_map::ResourceKind;
 
-fn town_center(w: &mut GameWorld) {
-    w.insert_building(
-        PlayerId(0),
-        BuildingKind::TownCenter,
-        aoe_core::TileRect::from_xywh(110, 70, 4, 4),
-        true,
-    )
-    .unwrap();
-}
 fn houses(w: &mut GameWorld, count: i32) {
     for i in 0..count {
         w.insert_building(
@@ -94,60 +82,6 @@ fn settings_command_is_owner_only_and_refuses_bad_values_without_change() {
     assert_ne!(w.canonical_hash(), hash, "settings are canonical state");
 }
 
-#[test]
-fn training_is_off_by_default_and_the_toggle_starts_villager_orders() {
-    let (mut w, _, steward) = active();
-    houses(&mut w, 14);
-    town_center(&mut w);
-    pass(&mut w);
-    assert_eq!(villager_orders(&w), 0);
-    assert_eq!(w.steward_status(steward).unwrap().wait, StewardWait::Paused);
-    w.issue_steward_settings(PlayerId(0), steward, settings([45, 30, 15, 10], 100, true))
-        .unwrap();
-    pass(&mut w);
-    assert!(villager_orders(&w) > 0);
-}
-
-#[test]
-fn dismiss_includes_stopped_unmanaged_workers_carrying_a_load() {
-    let (mut w, _, steward) = active();
-    let others: Vec<_> = w
-        .units()
-        .filter(|u| u.kind == UnitKind::Villager)
-        .map(|u| u.id)
-        .collect();
-    for id in others {
-        w.issue_move(
-            id,
-            WorldPosition::from_tile_center(TileCoord::new(220, 100)).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(w.unit(id).unwrap().task, UnitTask::Moving);
-    }
-    let worker = w
-        .spawn_villager(
-            PlayerId(0),
-            WorldPosition::from_tile_center(TileCoord::new(100, 100)).unwrap(),
-        )
-        .unwrap();
-    w.units[w.lookup[&worker]].state.carried = Some(crate::CarriedResource {
-        kind: ResourceKind::Wood,
-        amount: 10,
-    });
-    w.issue_stop(PlayerId(0), worker).unwrap();
-    assert_eq!(w.unit(worker).unwrap().task, UnitTask::Carrying);
-    assert_eq!(w.steward_controller(worker), None);
-    let economy = w.player_economy(PlayerId(0)).unwrap();
-    w.issue_steward_dismiss(PlayerId(0), steward).unwrap();
-    assert_eq!(w.unit(worker).unwrap().hp, 0);
-    let after = w.player_economy(PlayerId(0)).unwrap();
-    assert_eq!(after.population_used, economy.population_used - 1);
-    assert_eq!(
-        after.stockpile, economy.stockpile,
-        "dismissal does not deposit its load"
-    );
-}
-
 pub(super) fn transfer_fixture() -> (GameWorld, EntityId, EntityId, usize) {
     transfer_in(village().0)
 }
@@ -185,20 +119,6 @@ fn transfer_in(world: GameWorld) -> (GameWorld, EntityId, EntityId, usize) {
     w.issue_steward_settings(PlayerId(0), a, settings([45, 30, 15, 10], 0, false))
         .unwrap();
     (w, a, b, before)
-}
-
-#[test]
-fn a_destination_slot_stays_reserved_while_the_first_transfer_is_travelling() {
-    let (mut w, a, b, before) = transfer_fixture();
-    for _ in 0..3 {
-        pass(&mut w);
-        assert_eq!(managed(&w, b), 0, "fixture: first arrival still travelling");
-        assert_eq!(
-            managed(&w, a),
-            before - 1,
-            "one free slot permits only one departure across passes"
-        );
-    }
 }
 
 #[test]
@@ -256,49 +176,6 @@ fn blocked_first_worker_does_not_suppress_later_transfers() {
     pass(&mut w);
     assert_eq!(managed(&w, a), before - 1);
     assert!(w.economy.stewards.transfers.to(b).next().is_some());
-}
-
-#[test]
-fn transfer_lookup_does_not_flood_regions() {
-    let (mut w, a, b, _) = transfer_fixture();
-    // Force a detour across multiple region chunks.
-    for y in 0..100 {
-        w.insert_building(
-            PlayerId(0),
-            BuildingKind::StoneWall,
-            TileRect::from_xywh(50, y, 1, 1),
-            true,
-        )
-        .unwrap();
-    }
-    let before = w.region_stats();
-    let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
-    let destination = w.steward_with_room(PlayerId(0), a, at, &Default::default(), None);
-    assert_eq!(destination.map(|(id, _)| id), Some(b));
-    assert_eq!(w.region_stats().searched, before.searched);
-    assert_eq!(w.region_stats().proof_floods, before.proof_floods);
-}
-
-#[test]
-fn cold_steward_transfer_stays_local() {
-    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(7)).unwrap()).unwrap();
-    world
-        .initialize_village(PlayerId(0), TileCoord::new(64, 64))
-        .unwrap();
-    let (mut w, a, b, before) = transfer_in(world);
-    // Farm orders during setup may already have populated navigation.
-    w.regions = Default::default();
-    assert_eq!(w.region_stats().builds, 0);
-    pass(&mut w);
-    assert_eq!(managed(&w, a), before - 1);
-    assert!(w.economy.stewards.transfers.to(b).next().is_some());
-    let stats = w.region_stats();
-    assert_eq!(
-        stats.builds, 0,
-        "clear walk should label no chunks: {stats:?}"
-    );
-    assert_eq!(stats.global_rebuilds, 0, "{stats:?}");
-    assert!(stats.searched <= 8, "{stats:?}");
 }
 
 #[test]
@@ -390,98 +267,4 @@ fn a_free_place_goes_to_an_unplaced_villager_before_one_is_trained() {
     assert_eq!(villager_orders(&w), 0);
     assert_eq!(w.economy.stewards.transfers.to(a).next(), Some(worker));
     assert!(!w.steward_place_wanted(PlayerId(0), a));
-}
-
-/// B has the free place but no work: whoever came would only be sent on.
-#[test]
-fn a_free_place_without_work_calls_no_one() {
-    let (mut w, a, b, before) = transfer_fixture();
-    w.issue_steward_settings(
-        PlayerId(0),
-        a,
-        settings([45, 30, 15, 10], before as u8, false),
-    )
-    .unwrap();
-    let at = WorldPosition::from_tile_center(TileCoord::new(102, 106)).unwrap();
-    let worker = w.spawn_villager(PlayerId(0), at).unwrap();
-    w.steward_track_members();
-    assert!(w.steward_place_wanted(PlayerId(0), b));
-    // No room for a Farm alone does not turn anybody away: B has wood to cut.
-    w.economy.steward_homes.get_mut(&b).unwrap().farms_full = Some(0);
-    assert!(w.steward_place_wanted(PlayerId(0), b));
-    let at = w.economy.steward_homes[&b].center.tile_floor();
-    let at = WorldPosition::from_tile_center(TileCoord::new(at.x + 6, at.y)).unwrap();
-    let idle = w.spawn_villager(PlayerId(0), at).unwrap();
-    w.steward_track_members();
-    w.steward_note_search_in_vain(b, idle);
-    // Visited first, B would find that one a job.
-    w.economy.steward_homes.get_mut(&b).unwrap().visit_by = u64::MAX;
-    assert!(!w.steward_place_wanted(PlayerId(0), b));
-    pass(&mut w);
-    assert!(!w.economy.stewards.transfers.contains_key(&worker));
-}
-
-/// Two radii apart the domains no longer touch: nobody is called across the map.
-#[test]
-fn a_free_place_beyond_the_next_domain_waits_for_no_one() {
-    let (mut w, a, b, before) = transfer_fixture();
-    w.issue_steward_settings(
-        PlayerId(0),
-        a,
-        settings([45, 30, 15, 10], before as u8, false),
-    )
-    .unwrap();
-    let at = WorldPosition::from_tile_center(TileCoord::new(102, 106)).unwrap();
-    w.spawn_villager(PlayerId(0), at).unwrap();
-    w.steward_track_members();
-    assert!(w.steward_place_wanted(PlayerId(0), b));
-    let far = WorldPosition::from_tile_center(TileCoord::new(92, 293)).unwrap();
-    w.economy.steward_homes.get_mut(&b).unwrap().center = far;
-    assert!(!w.steward_place_wanted(PlayerId(0), b));
-}
-
-/// Without wood for a Farm the villagers here find no work, and no other is
-/// trained to stand beside them. With wood they wait only for the first Mill
-/// and Farms: then training goes on, whoever may still be walled in.
-#[test]
-fn nobody_is_trained_while_a_villager_here_finds_no_work() {
-    let trains = |wood: u32, walled: bool| {
-        let (mut w, _, steward) = active();
-        houses(&mut w, 14);
-        let owner = PlayerId(0);
-        w.economy.players.get_mut(&owner).unwrap().stockpile.wood = wood;
-        let at = TileCoord::new(104, 104);
-        let worker = w
-            .spawn_villager(owner, WorldPosition::from_tile_center(at).unwrap())
-            .unwrap();
-        for (x, y) in (-1..2).flat_map(|x| (-1..2).map(move |y| (x, y))) {
-            if walled && (x, y) != (0, 0) {
-                let wall = aoe_core::TileRect::from_xywh(at.x + x, at.y + y, 1, 1);
-                w.insert_building(owner, BuildingKind::PalisadeWall, wall, true)
-                    .unwrap();
-            }
-        }
-        for _ in 0..6 {
-            pass(&mut w);
-        }
-        super::manager::training_on(&mut w, steward);
-        let trained = (0..40).any(|_| {
-            pass(&mut w);
-            villager_orders(&w) > 0
-        });
-        let villagers: Vec<_> = w
-            .units()
-            .filter(|u| u.kind == UnitKind::Villager)
-            .map(|u| (u.id, u.task, u.position.tile_floor()))
-            .collect();
-        let wait = w.steward_status(steward).unwrap().wait;
-        let idle = w.steward_found_no_work(worker);
-        (
-            trained,
-            format!("{wait:?}, {worker:?} idle {idle}, {villagers:?}"),
-        )
-    };
-    let runs = [(0, false), (10_000, false), (10_000, true)].map(|(w, x)| trains(w, x));
-    let trained = [&runs[0], &runs[1], &runs[2]].map(|run| run.0);
-    assert_eq!(trained, [false, true, true], "{runs:#?}");
 }

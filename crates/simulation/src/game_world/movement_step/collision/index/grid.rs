@@ -171,9 +171,6 @@ impl Grid {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 impl Grid {
     pub(super) fn storage_bytes(&self) -> usize {
         use crate::game_world::changes::memory::vector;

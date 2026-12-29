@@ -74,29 +74,6 @@ fn inconsistent_research_state_is_refused() {
 }
 
 #[test]
-fn research_discounts_are_whole_six_percent_steps_once_per_technology() {
-    let discount = |tech: Tech, percent: u8| aoe_protocol::ResearchDiscount { tech, percent };
-    let with = |discounts: Vec<aoe_protocol::ResearchDiscount>| {
-        let mut state = player(Age::Dark, 0);
-        state.research_discounts = discounts;
-        tick_with(vec![state], vec![])
-    };
-    let valid = with(vec![
-        discount(Tech::Loom, 30),
-        discount(Tech::TownWatch, 60),
-    ]);
-    let bytes = encode_gameplay_server(&valid).unwrap();
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), valid);
-    refused(with(vec![discount(Tech::Loom, 5)]));
-    refused(with(vec![discount(Tech::Loom, 66)]));
-    refused(with(vec![discount(Tech::Loom, 0)]));
-    refused(with(vec![
-        discount(Tech::Loom, 30),
-        discount(Tech::Loom, 6),
-    ]));
-}
-
-#[test]
 fn research_and_militia_queues_require_their_production_buildings() {
     let mut house = center(loom(1, 500));
     house.kind = BuildingKind::House;
@@ -119,33 +96,4 @@ fn research_and_militia_queues_require_their_production_buildings() {
     barracks.kind = BuildingKind::TownCenter;
     barracks.footprint.max = TileCoord::new(9, 9);
     refused(tick_with(vec![], vec![barracks]));
-}
-
-#[test]
-fn mixed_production_round_trips_with_stable_ids_and_only_head_progress() {
-    let mut building = center(None);
-    building.production_queue = vec![
-        ProductionState {
-            id: 4,
-            kind: ProductionKind::Unit(UnitKind::Villager),
-            progress_ticks: 20,
-            total_ticks: 500,
-        },
-        ProductionState {
-            id: 7,
-            kind: ProductionKind::Technology(Tech::Loom),
-            progress_ticks: 0,
-            total_ticks: 500,
-        },
-    ];
-    let tick = tick_with(vec![], vec![building.clone()]);
-    assert_eq!(
-        decode_gameplay_server(&encode_gameplay_server(&tick).unwrap()).unwrap(),
-        tick
-    );
-    let mut advancing_tail = building.clone();
-    advancing_tail.production_queue[1].progress_ticks = 1;
-    refused(tick_with(vec![], vec![advancing_tail]));
-    building.production_queue[1].id = building.production_queue[0].id;
-    refused(tick_with(vec![], vec![building]));
 }

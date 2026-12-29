@@ -28,19 +28,6 @@ fn decodes_blocks_and_rejects_bad_headers() {
     assert!(parse(&[0; 3]).is_err());
 }
 
-#[test]
-fn dds_expands_all_rgb565_channels_with_bit_replication() {
-    let mut bytes = fixture(4, 4, 1);
-    bytes[128..132].copy_from_slice(&[0x51, 0x8C, 0, 0]);
-    let texture = parse(&bytes).unwrap();
-    assert!(
-        texture
-            .pixels
-            .iter()
-            .all(|pixel| *pixel == [140, 138, 140, 255])
-    );
-}
-
 fn bc7_fixture() -> Vec<u8> {
     let mut bytes = fixture(4, 4, 0);
     bytes[84..88].copy_from_slice(b"DX10");

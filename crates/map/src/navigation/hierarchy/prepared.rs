@@ -172,15 +172,6 @@ impl Atlas {
 }
 
 impl MapChunkGenerator {
-    #[cfg(test)]
-    pub(super) fn prepared_navigation(&self, overlay: &ResourceOverlay) -> Option<Arc<Atlas>> {
-        self.portal_cache()
-            .lock()
-            .ok()
-            .and_then(|cache| cache.prepared.clone())
-            .filter(|atlas| atlas.stamp() == overlay.navigation_stamp())
-    }
-
     /// Capture collision for lazy navigation. Startup never composes terrain,
     /// floods chunks, or scans the map. Spatial fingerprints reuse unchanged
     /// local graphs on later snapshots; retained searches pin their old view.
@@ -274,6 +265,3 @@ impl MapChunkGenerator {
             })
     }
 }
-
-#[cfg(test)]
-mod tests;

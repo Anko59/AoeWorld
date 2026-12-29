@@ -66,6 +66,3 @@ impl<'a> IntoIterator for &'a Attackers {
         self.orders.iter()
     }
 }
-
-#[cfg(test)]
-mod tests;

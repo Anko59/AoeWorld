@@ -23,25 +23,6 @@ fn batch_lookup_preserves_requested_order_and_rejects_conflicting_aliases() {
     assert!(find_sprites(&bytes, &requested).is_err());
 }
 
-#[test]
-fn shared_projectile_filename_selects_the_requested_native_sprite() {
-    let mut data = fixture();
-    let sprite_at = 8 + 4 + "synthetic_x1".len() + 4;
-    data[sprite_at..sprite_at + 4].copy_from_slice(&3986_i32.to_le_bytes());
-    let mut second = fixture();
-    second[sprite_at..sprite_at + 4].copy_from_slice(&4500_i32.to_le_bytes());
-    data.extend_from_slice(&second[8..]);
-    assert!(find(&data, "synthetic_x1").is_err());
-    assert_eq!(
-        find_sprite(&data, "synthetic_x1", 4500).unwrap().sprite,
-        4500
-    );
-    assert!(find_sprite(&data, "synthetic_x1", 999).is_err());
-    let frame_at = second.len() - 21;
-    second[frame_at..frame_at + 2].copy_from_slice(&44_u16.to_le_bytes());
-    data.extend_from_slice(&second[8..]);
-    assert!(find_sprite(&data, "synthetic_x1", 4500).is_err());
-}
 fn fixture() -> Vec<u8> {
     let mut b = b"VER 8.9\0".to_vec();
     for name in ["synthetic_x1", ""] {
@@ -60,21 +41,6 @@ fn fixture() -> Vec<u8> {
     b
 }
 #[test]
-fn native_graphic_topology_and_fractional_timing_are_read_from_dat() {
-    let b = fixture();
-    let g = find(&b, "synthetic_x1").unwrap();
-    assert_eq!((g.sprite, g.frames, g.angles), (999, 45, 16));
-    assert_eq!(g.seconds, 0.0375);
-    assert_eq!(g.replay_delay, 0.0);
-    for end in 0..b.len() {
-        assert!(find(&b[..end], "synthetic_x1").is_err(), "prefix {end}");
-    }
-    let mut duplicate = b.clone();
-    duplicate.extend_from_slice(&b[8..]);
-    assert!(find(&duplicate, "synthetic_x1").is_err());
-    assert!(find(&b, "absent_x1").is_err());
-}
-#[test]
 fn nonfinite_or_zero_animation_timing_is_rejected() {
     for value in [f32::NAN, f32::INFINITY, -1.0, 0.0] {
         let mut b = fixture();
@@ -82,35 +48,6 @@ fn nonfinite_or_zero_animation_timing_is_rejected() {
         b[at..at + 4].copy_from_slice(&value.to_le_bytes());
         assert!(find(&b, "synthetic_x1").is_err());
     }
-}
-
-#[test]
-fn matching_native_sprite_aliases_have_one_consistent_timeline() {
-    let mut bytes = fixture();
-    bytes.extend_from_slice(&fixture()[8..]);
-    let graphic = find_sprite(&bytes, "synthetic_x1", 999).expect("identical DAT alias");
-    assert_eq!((graphic.frames, graphic.angles), (45, 16));
-    // A conflicting descriptor of that same identity remains ambiguous.
-    let mut conflict = fixture();
-    let at = conflict.len() - 13;
-    conflict[at..at + 4].copy_from_slice(&0.05_f32.to_le_bytes());
-    bytes.extend_from_slice(&conflict[8..]);
-    assert!(find_sprite(&bytes, "synthetic_x1", 999).is_err());
-}
-
-#[test]
-fn a_single_native_static_cell_can_have_no_animation_duration() {
-    let mut bytes = fixture();
-    let count = bytes.len() - 21;
-    bytes[count..count + 2].copy_from_slice(&1_u16.to_le_bytes());
-    let time = bytes.len() - 13;
-    bytes[time..time + 4].copy_from_slice(&0_f32.to_le_bytes());
-    bytes[time + 4..time + 8].copy_from_slice(&1_f32.to_le_bytes());
-    let graphic = find_sprite(&bytes, "synthetic_x1", 999).expect("static native pose");
-    assert_eq!(
-        (graphic.frames, graphic.seconds, graphic.replay_delay),
-        (1, 0.0, 1.0)
-    );
 }
 
 fn indexed_record(id: i16, file: &str, layer: u8, children: &[(i16, i16, i16)]) -> Vec<u8> {

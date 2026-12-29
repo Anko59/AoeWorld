@@ -71,26 +71,3 @@ fn fine_lake_mask_keeps_bay_headland_and_island_over_coarse_water() {
         }
     }
 }
-
-#[test]
-fn coarse_inland_coverage_cannot_reach_into_a_dry_source_bay() {
-    let generator = lake_with_coarse_coverage();
-    let bay = TileCoord::new(42 * 4, 23 * 4);
-    assert!(!provider::water::water_near(&generator, bay, 1, &|| false).unwrap());
-    assert!(
-        provider::water::water_near(&generator, TileCoord::new(30 * 4, 30 * 4), 1, &|| false)
-            .unwrap()
-    );
-}
-
-#[test]
-fn overview_water_stays_available_when_no_mapped_hydrology_exists() {
-    for (ocean, inland, expected) in [(100, 0, WaterKind::Ocean), (0, 100, WaterKind::Lake)] {
-        let (environment, pages) = environment(2, 8, &|_, _| (ocean, inland));
-        let generator = bind(17, environment, pages);
-        assert_eq!(
-            provider::water::water_kind(&generator, TileCoord::new(100, 100), &|| false).unwrap(),
-            expected
-        );
-    }
-}

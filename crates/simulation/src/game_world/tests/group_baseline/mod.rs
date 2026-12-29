@@ -9,7 +9,6 @@ use aoe_core::{CombatStance, Formation};
 
 mod arrival;
 mod clash;
-mod front;
 mod jams;
 /// `count` militia of `player` in rows of `columns`, one tile apart.
 pub(super) fn block(

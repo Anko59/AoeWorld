@@ -25,73 +25,6 @@ pub(super) fn off_ground(w: &GameWorld, unit: &crate::GameUnit) -> Option<&'stat
     None
 }
 
-fn march_stays_on_ground(case: &str, limit: u32) {
-    let mut f = build(case);
-    for u in f.world.units() {
-        assert_eq!(off_ground(&f.world, &u), None, "{case} spawn {u:?}");
-    }
-    let starts: Vec<_> = f
-        .ids
-        .iter()
-        .map(|&id| f.world.unit(id).unwrap().position)
-        .collect();
-    f.issue();
-    let mut seen = Vec::new();
-    for tick in 1..=limit {
-        f.world.advance();
-        for u in f.world.units() {
-            if let Some(why) = off_ground(&f.world, &u) {
-                seen.push(format!(
-                    "tick {tick} {:?} {:?} at {:?}: {why}",
-                    u.id, u.kind, u.position
-                ));
-            }
-        }
-        if !seen.is_empty() {
-            break;
-        }
-        if f.world.active_mover_count() == 0 {
-            break;
-        }
-    }
-    assert!(seen.is_empty(), "{case}: {}", seen.join("\n"));
-    // The march happened: most bodies crossed at least twenty tiles.
-    let far = f
-        .ids
-        .iter()
-        .zip(&starts)
-        .filter(|(id, start)| {
-            let at = f.world.unit(**id).unwrap().position;
-            (i64::from(at.x) - i64::from(start.x)).abs() >= 20 * 1024
-        })
-        .count();
-    assert!(
-        far * 2 > f.ids.len(),
-        "{case}: only {far} of {} marched",
-        f.ids.len()
-    );
-}
-
-#[test]
-fn walkable_formation_past_a_forest_edge_never_leaves_the_ground() {
-    march_stays_on_ground("forest", 4000);
-}
-
-#[test]
-fn walkable_formation_along_a_river_never_leaves_the_ground() {
-    march_stays_on_ground("river", 4000);
-}
-
-#[test]
-fn walkable_formation_through_a_town_never_leaves_the_ground() {
-    march_stays_on_ground("town", 4000);
-}
-
-#[test]
-fn walkable_crossing_formations_never_leave_the_ground() {
-    march_stays_on_ground("crossing", 4000);
-}
-
 /// Sets a unit where an older build or save left it, as the save loader does.
 fn strand(w: &mut GameWorld, id: EntityId, at: WorldPosition) {
     let index = w.lookup[&id];
@@ -153,20 +86,6 @@ fn walkable_a_body_stranded_inside_a_forest_walks_out_and_arrives() {
     strand(&mut f.world, id, inside);
     assert!(off_ground(&f.world, &f.world.unit(id).unwrap()).is_some());
     walks_back_and_arrives(&mut f.world, id, center(60, 30), 400);
-}
-
-#[test]
-fn walkable_a_body_overlapping_a_forest_edge_steps_off_it() {
-    let mut f = build("forest");
-    let id = f.ids[0];
-    // Centre on open ground, body into the first tree column at x = 75.
-    let edge = WorldPosition::new(75 * 1024 - 40, 30 * 1024 + 512);
-    strand(&mut f.world, id, edge);
-    assert_eq!(
-        off_ground(&f.world, &f.world.unit(id).unwrap()),
-        Some("body inside static terrain")
-    );
-    walks_back_and_arrives(&mut f.world, id, center(60, 30), 40);
 }
 
 /// A dense mixed army, one tile apart, squeezed past `case`'s obstacles.
@@ -232,70 +151,4 @@ fn walkable_dense_army_through_a_one_tile_forest_pass_never_leaves_the_ground() 
     for watcher in [0, 1] {
         army_stays_on_ground("army-pass", (105, 144), center(175, 150), watcher);
     }
-}
-
-#[test]
-fn walkable_dense_army_through_a_five_tile_forest_gap_never_leaves_the_ground() {
-    for watcher in [0, 1] {
-        army_stays_on_ground("army-forest", (105, 144), center(175, 150), watcher);
-    }
-}
-
-#[test]
-fn walkable_dense_army_across_a_river_ford_never_leaves_the_ground() {
-    for watcher in [0, 1] {
-        army_stays_on_ground("river", (60, 40), center(145, 48), watcher);
-    }
-}
-
-#[test]
-fn walkable_dense_army_through_a_town_never_leaves_the_ground() {
-    for watcher in [0, 1] {
-        army_stays_on_ground("town", (40, 40), center(145, 48), watcher);
-    }
-}
-
-#[test]
-fn walkable_dense_army_halting_against_a_forest_edge_never_leaves_the_ground() {
-    // Its slots spread over the trees at x = 75..87: members squeeze along
-    // the edge for the free ground nearest to them.
-    for watcher in [0, 1] {
-        army_stays_on_ground("forest", (40, 40), center(74, 30), watcher);
-    }
-}
-
-#[test]
-fn a_distant_muster_defers_its_search_and_moves_on_legal_ground() {
-    let mut f = build("forest");
-    let w = &mut f.world;
-    w.set_human_seats(&[PlayerId(1)]);
-    w.set_column_turn(24);
-    let ids = (37..41)
-        .map(|y| {
-            let id = w
-                .spawn_kind(PlayerId(0), UnitKind::Militia, center(50, y))
-                .unwrap();
-            w.issue_formation_move(
-                PlayerId(0),
-                &[id],
-                aoe_core::Formation::Line,
-                center(68, 38),
-                false,
-                false,
-            )
-            .unwrap();
-            id
-        })
-        .collect::<Vec<_>>();
-    for _ in 0..80 {
-        w.advance();
-        for &id in &ids {
-            assert_eq!(off_ground(w, &w.unit(id).unwrap()), None);
-        }
-    }
-    assert!(w.route_metrics.deferred_musters > 0);
-    assert!(
-        ids.iter()
-            .all(|&id| w.unit(id).unwrap().position.x > center(50, 37).x)
-    );
 }

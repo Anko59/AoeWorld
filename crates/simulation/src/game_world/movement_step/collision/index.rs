@@ -285,21 +285,6 @@ impl CollisionIndex {
         }
     }
 
-    /// The indexed centre of a body, wherever its cell.
-    #[cfg(test)]
-    pub(crate) fn body_at(
-        &self,
-        id: EntityId,
-        tile: TileCoord,
-        naval: bool,
-    ) -> Option<WorldPosition> {
-        let slot = *self.slots.get(id.0 as usize)?;
-        let body = self.cells[usize::from(naval)]
-            .get(tile)?
-            .get(slot as usize)?;
-        (body.id == id).then_some(body.at)
-    }
-
     /// Takes the centres tests wrote straight into unit records between ticks.
     #[cfg(test)]
     pub(crate) fn resync_bodies(&mut self, centre: impl Fn(usize) -> WorldPosition) {

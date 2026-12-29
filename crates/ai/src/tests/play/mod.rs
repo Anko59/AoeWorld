@@ -8,12 +8,12 @@ mod market;
 mod recovery;
 mod upkeep;
 
-use aoe_sdk::{Age, BuildingKind, Event, Order, Tech, UnitKind};
+use aoe_sdk::{Age, Event, Order, Tech, UnitKind};
 
 use super::fake::{FakeWorld, Recorder, economy};
 use crate::brain::Brain;
 use crate::config::Config;
-use crate::view::{Economy, Tile};
+use crate::view::Economy;
 
 /// `test_logic.play`: one decision of `brain` against `world`.
 pub fn play(world: &FakeWorld, brain: &mut Brain, events: &[Event]) -> Recorder {
@@ -69,21 +69,6 @@ pub fn researches(seat: &Recorder) -> Vec<(u32, Tech)> {
             _ => None,
         })
         .collect()
-}
-
-/// `(kind, origin)` of every `Build` order, in the order sent.
-pub fn builds(seat: &Recorder) -> Vec<(BuildingKind, Tile)> {
-    seat.orders
-        .iter()
-        .filter_map(|o| match o {
-            Order::Build { kind, origin, .. } => Some((*kind, (origin.x, origin.y))),
-            _ => None,
-        })
-        .collect()
-}
-
-pub fn built_kinds(seat: &Recorder) -> Vec<BuildingKind> {
-    builds(seat).into_iter().map(|(kind, _)| kind).collect()
 }
 
 /// The 1-based sequence the recorder gave the first order matching `pick`.

@@ -32,8 +32,6 @@ pub(crate) mod slots;
 pub(crate) use settling::Obstruction;
 mod yielding;
 pub(crate) use yielding::Yields;
-#[cfg(test)]
-pub(crate) use yielding::{yield_candidate, yield_spot_for};
 
 /// A proposed tick of one mover.
 #[derive(Debug)]
@@ -212,15 +210,6 @@ impl GameWorld {
                 self.propose(index, tables, group_phase)
             });
         }
-    }
-
-    #[cfg(all(test, not(target_arch = "wasm32")))]
-    pub(crate) fn propose_steps(&self, movers: &[EntityId], start: usize) -> Vec<Option<FastStep>> {
-        let mut scratch = Scratch::default();
-        self.propose_steps_on(movers, start, &mut scratch);
-        (0..movers.len())
-            .map(|turn| scratch.take_step(turn))
-            .collect()
     }
 
     /// The single-position-update cases of the sequential waypoint loop. `None`

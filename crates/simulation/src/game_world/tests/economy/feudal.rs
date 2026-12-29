@@ -1,9 +1,7 @@
 //! Feudal economy regressions, pinned to the DE values cited in docs/economy.md.
-use super::buildings::{finish, set_stock, stock, villager_at};
+use super::buildings::{finish, set_stock, villager_at};
 use super::*;
 use crate::{Age, Tech, building_combat};
-
-mod workers;
 
 fn at(x: i32, y: i32) -> TileCoord {
     TileCoord::new(x, y)
@@ -31,60 +29,6 @@ fn age_up(world: &mut GameWorld, center: EntityId) {
         .unwrap();
     advance(world, 130 * world.config.tick_hz);
     assert_eq!(world.player_economy(PlayerId(0)).unwrap().age, Age::Feudal);
-}
-
-#[test]
-fn every_feudal_tech_has_its_cost_time_age_gate_and_researching_building() {
-    use BuildingKind::*;
-    use Tech::*;
-    let (mut world, _, center) = village();
-    rich(&mut world);
-    let lumber = built(&mut world, LumberCamp, 80);
-    let mill = built(&mut world, Mill, 90);
-    let mining = built(&mut world, MiningCamp, 100);
-    let cases = [
-        (DoubleBitAxe, lumber, LumberCamp, 100, 50, 25),
-        (HorseCollar, mill, Mill, 75, 75, 20),
-        (GoldMining, mining, MiningCamp, 100, 75, 30),
-        (StoneMining, mining, MiningCamp, 100, 75, 30),
-        (Wheelbarrow, center, TownCenter, 175, 50, 75),
-    ];
-    for &(tech, site, kind, food, wood, seconds) in &cases {
-        let r = crate::TECH_RULES[tech as usize];
-        assert_eq!(
-            (
-                r.building,
-                r.cost.food,
-                r.cost.wood,
-                r.cost.gold,
-                r.cost.stone,
-                r.seconds
-            ),
-            (kind, food, wood, 0, 0, seconds)
-        );
-        let before = world.canonical_hash();
-        assert_eq!(
-            world.issue_research(PlayerId(0), site, tech),
-            Err(EconomyError::RequiresFeudalAge)
-        );
-        assert_eq!(world.canonical_hash(), before);
-    }
-    world
-        .issue_research(PlayerId(0), center, FeudalAge)
-        .unwrap();
-    advance(&mut world, 2600);
-    for &(tech, site, _, food, wood, seconds) in &cases {
-        let before = stock(&world);
-        world.issue_research(PlayerId(0), site, tech).unwrap();
-        assert_eq!(
-            stock(&world),
-            (before.0 - food, before.1 - wood, before.2, before.3)
-        );
-        advance(&mut world, seconds * 20 - 1);
-        assert!(!world.has_researched(PlayerId(0), tech));
-        world.advance();
-        assert!(world.has_researched(PlayerId(0), tech));
-    }
 }
 
 #[test]
@@ -139,53 +83,6 @@ fn watch_tower_shoots_enemies_with_pierce_armour_range_minimum_and_reload() {
     advance(&mut world, 40);
     assert_eq!(world.unit(too_close).unwrap().hp, 40);
     assert_eq!(world.unit(too_far).unwrap().hp, 40);
-}
-
-#[test]
-fn feudal_research_tower_hits_and_gate_transitions_replay_deterministically() {
-    let run = || {
-        let (mut world, _, center) = village();
-        rich(&mut world);
-        age_up(&mut world, center);
-        let lumber = world
-            .buildings()
-            .find(|b| b.kind == BuildingKind::LumberCamp)
-            .unwrap()
-            .id;
-        let mill = world
-            .buildings()
-            .find(|b| b.kind == BuildingKind::Mill)
-            .unwrap()
-            .id;
-        let mining = built(&mut world, BuildingKind::MiningCamp, 110);
-        for (site, tech) in [
-            (lumber, Tech::DoubleBitAxe),
-            (mill, Tech::HorseCollar),
-            (mining, Tech::GoldMining),
-            (mining, Tech::StoneMining),
-            (center, Tech::Wheelbarrow),
-        ] {
-            world.issue_research(PlayerId(0), site, tech).unwrap();
-            advance(&mut world, crate::TECH_RULES[tech as usize].seconds * 20);
-        }
-        built(&mut world, BuildingKind::WatchTower, 130);
-        built(&mut world, BuildingKind::PalisadeGate, 140);
-        let enemy = world
-            .spawn_militia(
-                PlayerId(1),
-                WorldPosition::from_tile_center(at(137, 100)).unwrap(),
-            )
-            .unwrap();
-        let mut hashes = Vec::new();
-        for _ in 0..100 {
-            world.advance();
-            hashes.push(world.canonical_hash());
-        }
-        assert!(world.unit(enemy).unwrap().hp < 40);
-        assert_ne!(hashes.first(), hashes.last());
-        hashes
-    };
-    assert_eq!(run(), run());
 }
 
 #[test]

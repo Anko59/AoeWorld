@@ -158,15 +158,6 @@ impl GameWorld {
 
 #[cfg(test)]
 impl GameWorld {
-    /// The drop-off a trip of `id` started now would be bound for.
-    pub(crate) fn read_trip_dropoff(&mut self, id: EntityId) -> Option<EntityId> {
-        let unit = self.unit(id)?;
-        let task = self.economy.gatherers.get(&id)?;
-        let site = (task.tile, task.kind, task.fish.is_some());
-        let origin = task.trip_origin(unit.position);
-        self.trip_dropoff_at(&unit, site, origin).map(|(id, _)| id)
-    }
-
     /// The drop-off the running trip of `id` is bound for.
     pub(crate) fn running_trip_dropoff(&self, id: EntityId) -> Option<EntityId> {
         Some(self.economy.gatherers.get(&id)?.remote?.dropoff)

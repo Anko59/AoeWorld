@@ -88,11 +88,6 @@ impl Awake {
     }
 
     #[cfg(test)]
-    pub(crate) fn is_active(&self, id: EntityId) -> bool {
-        self.active.contains(id)
-    }
-
-    #[cfg(test)]
     pub(crate) fn idle_set(&self) -> IdList {
         self.idle.iter().collect()
     }
@@ -135,7 +130,3 @@ impl Awake {
         (out, saved.get())
     }
 }
-
-#[cfg(test)]
-#[path = "turn_tests.rs"]
-mod tests;

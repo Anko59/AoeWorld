@@ -92,12 +92,6 @@ impl Stamps {
         }
     }
 
-    /// Super-chunks that carry the stamps of their chunks.
-    #[cfg(test)]
-    pub(in super::super) fn paged(&self) -> usize {
-        self.pages.iter().flatten().count()
-    }
-
     /// Everything may have changed: every witness taken so far is void.
     pub(in super::super) fn edit_all(&mut self) {
         self.clock += 1;
@@ -166,12 +160,6 @@ impl Stamps {
     fn chunk_changed(&self, at: u32, chunk: u32, since: u64) -> bool {
         let page = self.pages.get(at as usize).and_then(Option::as_deref);
         page.is_some_and(|page| page[self.on_page(chunk)] > since)
-    }
-
-    /// True while nothing `witness` read has changed.
-    #[cfg(test)]
-    pub(in super::super) fn current(&self, witness: &mut Witness) -> bool {
-        self.hold(witness).is_some()
     }
 
     /// `Some` while nothing `witness` read has changed: `Some(true)` when

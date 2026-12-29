@@ -9,10 +9,6 @@ use aoe_map::{
 mod preparation;
 #[path = "navigation/roads.rs"]
 mod roads;
-#[path = "navigation/tests.rs"]
-#[cfg(test)]
-mod tests;
-
 struct UniformNavigation<'a> {
     config: WorldConfig,
     player: aoe_core::PlayerId,

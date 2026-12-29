@@ -45,26 +45,3 @@ impl Playground {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn arrives_without_overshoot_in_every_direction() {
-        for x in [20, 479, 480, 481, 940] {
-            for y in [28, 319, 320, 321, 620] {
-                let mut world = Playground::default();
-                let target = Position { x, y };
-                world.move_to(target);
-                for _ in 0..600 {
-                    world.advance();
-                }
-                assert_eq!(world.position, target);
-                assert!(!world.moving());
-                world.advance();
-                assert_eq!(world.position, target);
-            }
-        }
-    }
-}

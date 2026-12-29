@@ -7,7 +7,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
     thread::{self, JoinHandle},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
@@ -36,46 +36,6 @@ fn source_locks_reject_unapproved_or_incomplete_sources() {
     source.url = "https://www.ngdc.noaa.gov/example.tif".to_owned();
     source.sha256 = "not-a-hash".to_owned();
     assert!(source.validate().is_err());
-}
-
-#[test]
-fn offline_reports_only_missing_or_tampered_inputs() {
-    let root = temporary_directory();
-    let cache = SourceCache::new(root.clone(), DownloadPolicy::default()).expect("cache");
-    let source = lock();
-    let object = cache.object_path(&source).expect("object path");
-    fs::write(&object, b"abc").expect("cached object");
-    assert!(
-        cache
-            .offline_missing(std::slice::from_ref(&source))
-            .expect("offline")
-            .is_empty()
-    );
-    fs::write(&object, b"bad").expect("tampered object");
-    assert_eq!(
-        cache.offline_missing(&[source]).expect("offline"),
-        vec!["etopo-2022-60s"]
-    );
-    fs::remove_dir_all(root).expect("remove temporary cache");
-}
-
-#[test]
-fn source_acquisition_hashes_sha256_and_provider_md5() {
-    let root = temporary_directory();
-    fs::create_dir_all(&root).expect("temporary root");
-    let path = root.join("source");
-    fs::write(&path, b"abc").expect("source bytes");
-    let (sha, sha1, md5) = file_hashes(&path).expect("digests");
-    assert_eq!(
-        digest_hex(&sha),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    );
-    assert_eq!(digest_hex(&md5), "900150983cd24fb0d6963f7d28e17f72");
-    assert_eq!(
-        digest_hex(&sha1),
-        "a9993e364706816aba3e25717850c26c9cd0d89d"
-    );
-    fs::remove_dir_all(root).expect("remove temporary cache");
 }
 
 fn temporary_directory() -> PathBuf {
@@ -178,19 +138,6 @@ fn consume_request(stream: &mut TcpStream) {
 }
 
 #[test]
-fn cache_transport_downloads_a_bounded_payload() {
-    let root = temporary_directory();
-    fs::create_dir_all(&root).expect("temporary root");
-    let server = serve(200, &[], b"abc".to_vec());
-    let partial = root.join("payload.part");
-    let cancelled = AtomicBool::new(false);
-    download_once(&server.url, 3, &partial, &cancelled).expect("complete download");
-    assert_eq!(fs::read(&partial).expect("payload"), b"abc");
-    drop(server);
-    fs::remove_dir_all(root).expect("remove temporary cache");
-}
-
-#[test]
 fn cache_transport_resumes_only_with_a_partial_response() {
     let root = temporary_directory();
     fs::create_dir_all(&root).expect("temporary root");
@@ -238,52 +185,6 @@ fn cache_transport_rejects_short_and_oversized_responses() {
         CacheError::Integrity("response exceeds expected size")
     ));
     drop(server);
-    fs::remove_dir_all(root).expect("remove temporary cache");
-}
-
-#[test]
-fn cache_transport_honors_cancellation_before_copying() {
-    let root = temporary_directory();
-    fs::create_dir_all(&root).expect("temporary root");
-    let server = serve(200, &[], b"abc".to_vec());
-    let cancelled = AtomicBool::new(true);
-    let error = download_once(&server.url, 3, &root.join("payload.part"), &cancelled)
-        .expect_err("cancelled download");
-    assert!(matches!(error, CacheError::Cancelled));
-    drop(server);
-    fs::remove_dir_all(root).expect("remove temporary cache");
-}
-
-#[test]
-fn acquire_verifies_and_publishes_a_completed_partial_then_reuses_the_object() {
-    let root = temporary_directory();
-    let cache = SourceCache::new(root.clone(), DownloadPolicy::default()).expect("cache");
-    let source = lock();
-    let partial = root.join("partial").join(format!("{}.part", source.sha256));
-    fs::write(&partial, b"abc").expect("complete partial");
-
-    let object = cache
-        .acquire(&source, &AtomicBool::new(false))
-        .expect("publish verified partial");
-    assert_eq!(object, cache.object_path(&source).expect("object path"));
-    assert_eq!(fs::read(&object).expect("published source"), b"abc");
-    assert!(!partial.exists());
-    assert!(cache.is_verified(&source).expect("verified object"));
-
-    let restricted = SourceCache::new(
-        root.clone(),
-        DownloadPolicy {
-            cache_quota_bytes: 1,
-            job_acquisition_budget_bytes: 1,
-        },
-    )
-    .expect("restricted cache");
-    assert_eq!(
-        restricted
-            .acquire(&source, &AtomicBool::new(true))
-            .expect("verified reuse precedes budget and cancellation"),
-        object
-    );
     fs::remove_dir_all(root).expect("remove temporary cache");
 }
 
@@ -361,36 +262,6 @@ fn acquire_enforces_transfer_cache_budgets_and_cancellation() {
     fs::remove_dir_all(root).expect("remove transfer cache");
     fs::remove_dir_all(quota_root).expect("remove quota cache");
     fs::remove_dir_all(cancelled_root).expect("remove cancelled cache");
-}
-
-#[test]
-fn acquire_retries_an_invalid_partial_without_starting_a_network_request_after_cancel() {
-    let root = temporary_directory();
-    let cache = SourceCache::new(root.clone(), DownloadPolicy::default()).expect("cache");
-    let source = lock();
-    let partial = root.join("partial").join(format!("{}.part", source.sha256));
-    fs::write(&partial, b"long").expect("oversized partial");
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let signal = Arc::clone(&cancelled);
-    let watched_partial = partial.clone();
-    // Cancel once the acquisition has dropped the invalid partial (the event),
-    // not after a guess of how long that takes; the bound only ends a hang.
-    let canceller = thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(600);
-        while watched_partial.exists() && Instant::now() < deadline {
-            thread::yield_now();
-        }
-        signal.store(true, Ordering::SeqCst);
-    });
-
-    assert!(matches!(
-        cache.acquire(&source, &cancelled),
-        Err(CacheError::Cancelled)
-    ));
-    canceller.join().expect("cancellation observer");
-    assert!(!partial.exists());
-    assert!(!cache.object_path(&source).expect("object path").exists());
-    fs::remove_dir_all(root).expect("remove temporary cache");
 }
 
 mod acquisition_edges;

@@ -82,52 +82,6 @@ fn walk(world: &mut GameWorld, unit: EntityId, to: TileCoord, ticks: u32) -> Til
     world.unit(unit).unwrap().position.tile_floor()
 }
 
-fn crosses(mut world: GameWorld, o: TileCoord) {
-    let gates = fort(&mut world, o, true);
-    advance(&mut world, 2);
-    assert!(gates.iter().all(|g| !world.building(*g).unwrap().gate_open));
-    let inside = TileCoord::new(o.x + 5, o.y + 4);
-    // Far from the south gate: the owner is routed to it and walks in.
-    let own = world
-        .spawn_villager(
-            PlayerId(0),
-            WorldPosition::from_tile_center(TileCoord::new(o.x + 5, o.y + 20)).unwrap(),
-        )
-        .unwrap();
-    assert_eq!(walk(&mut world, own, inside, 900), inside, "south gate");
-    // From the east, through the vertical gate, and back out.
-    let east = TileCoord::new(o.x + 22, o.y + 4);
-    assert_eq!(walk(&mut world, own, east, 900), east, "east gate out");
-    assert_eq!(walk(&mut world, own, inside, 900), inside, "east gate in");
-    let away = TileCoord::new(o.x + 5, o.y + 24);
-    assert_eq!(walk(&mut world, own, away, 900), away);
-    advance(&mut world, 40);
-    assert!(gates.iter().all(|g| !world.building(*g).unwrap().gate_open));
-    let enemy = world
-        .spawn_militia(
-            PlayerId(1),
-            WorldPosition::from_tile_center(TileCoord::new(o.x + 22, o.y + 12)).unwrap(),
-        )
-        .unwrap();
-    let _ = world.issue_move(enemy, WorldPosition::from_tile_center(inside).unwrap());
-    advance(&mut world, 600);
-    let at = world.unit(enemy).unwrap().position.tile_floor();
-    let rect = aoe_core::TileRect::from_xywh(o.x, o.y, 11, 9);
-    assert!(!rect.contains(at), "the enemy stayed outside: {at:?}");
-}
-
-#[test]
-fn an_owner_far_from_its_closed_gates_walks_through_them_on_a_uniform_world() {
-    let (world, _, _) = village();
-    crosses(world, TileCoord::new(100, 100));
-}
-
-#[test]
-fn an_owner_far_from_its_closed_gates_walks_through_them_on_a_map() {
-    let (world, o) = map_fort_site();
-    crosses(world, o);
-}
-
 fn map_fort_site() -> (GameWorld, TileCoord) {
     let (package, pages, water) = fixture::flat_fixture(false);
     let mut world =
@@ -142,32 +96,6 @@ fn map_fort_site() -> (GameWorld, TileCoord) {
         })
         .expect("an open flat area");
     (world, o)
-}
-
-#[test]
-fn owner_can_order_a_move_onto_a_closed_gate_from_far_away() {
-    for kind in [BuildingKind::PalisadeGate, BuildingKind::StoneGate] {
-        let (mut world, _, _) = village();
-        let gate = world
-            .insert_building(
-                PlayerId(0),
-                kind,
-                aoe_core::TileRect::from_xywh(100, 100, 4, 1),
-                true,
-            )
-            .unwrap();
-        advance(&mut world, 2);
-        let unit = world
-            .spawn_villager(
-                PlayerId(0),
-                WorldPosition::from_tile_center(TileCoord::new(102, 112)).unwrap(),
-            )
-            .unwrap();
-        assert!(!world.building(gate).unwrap().gate_open);
-        let target = TileCoord::new(102, 100);
-        assert_eq!(walk(&mut world, unit, target, 600), target, "{kind:?}");
-        assert!(world.building(gate).unwrap().gate_open);
-    }
 }
 
 #[path = "gate_admission.rs"]

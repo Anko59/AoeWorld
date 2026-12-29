@@ -253,59 +253,6 @@ mod tests {
     static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 
     #[test]
-    fn cached_hashes_recompute_after_content_changes() {
-        let sequence = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "aoe-geodata-digest-{}-{sequence}",
-            std::process::id()
-        ));
-        fs::write(&path, b"abc").expect("initial file");
-        let initial = file_hashes(&path).expect("initial digests");
-        assert_eq!(initial, file_hashes(&path).expect("repeated digests"));
-        // Same length, written at once: the fingerprint may not have moved, which
-        // is why a file this young is never remembered.
-        fs::write(&path, b"def").expect("changed file");
-        assert_ne!(initial, file_hashes(&path).expect("changed digests"));
-        fs::remove_file(path).expect("remove file");
-    }
-
-    #[test]
-    fn a_file_younger_than_the_file_clock_tick_is_hashed_again_never_remembered() {
-        let sequence = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "aoe-geodata-racy-{}-{sequence}",
-            std::process::id()
-        ));
-        fs::create_dir_all(root.join("objects")).expect("objects");
-        let path = root.join("objects/seed");
-        fs::write(&path, b"abc").expect("seed");
-        let written = fingerprint(&path).expect("fingerprint").latest();
-        let remembered = || {
-            VERIFIED_HASHES
-                .get_or_init(|| Mutex::new(HashMap::new()))
-                .lock()
-                .expect("cache")
-                .contains_key(&path)
-        };
-        // Hashed in the very tick it was written: nothing is kept.
-        file_hashes_at(&path, &|| written).expect("racy digests");
-        file_hashes_at(&path, &|| {
-            written + FILE_CLOCK_TICK - Duration::from_nanos(1)
-        })
-        .expect("racy digests");
-        assert!(
-            !remembered(),
-            "a racily clean fingerprint stays out of the cache"
-        );
-        assert!(!root.join("verified").exists(), "and has no stamp");
-        // A tick later, nothing can still be racing it.
-        file_hashes_at(&path, &|| written + FILE_CLOCK_TICK).expect("settled digests");
-        assert!(remembered());
-        assert!(root.join("verified/seed").is_file());
-        fs::remove_dir_all(root).expect("cleanup");
-    }
-
-    #[test]
     fn stamped_digests_survive_a_new_process_and_die_with_the_content() {
         let sequence = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!(

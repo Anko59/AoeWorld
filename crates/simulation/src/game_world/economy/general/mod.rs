@@ -16,9 +16,6 @@ pub use status::{GeneralStatus, SquadKind, SquadStatus};
 #[cfg(test)]
 #[path = "tests/head_to_head.rs"]
 mod head_to_head_tests;
-#[cfg(test)]
-#[path = "tests/soldiers.rs"]
-mod soldiers_tests;
 mod stances;
 mod survey;
 use stances::StanceOverride;

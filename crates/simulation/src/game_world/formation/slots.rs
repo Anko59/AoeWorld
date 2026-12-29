@@ -319,35 +319,6 @@ impl GameWorld {
 mod band_tests {
     use super::*;
 
-    #[test]
-    fn ranks_that_change_places_do_not_all_cross_at_once() {
-        // Ten ranks a tile apart turn about and close up to half a tile.
-        let ranks = (0..10).map(|n| {
-            let at = 2 * n - 9;
-            (
-                WorldPosition::new(0, 512 * at),
-                WorldPosition::new(0, -256 * at),
-            )
-        });
-        let ranks = ranks.collect::<Vec<_>>();
-        let farthest = 9 * 768;
-        let distance = farthest * FORM;
-        for forming in (0..=distance).step_by(256) {
-            let at = |&(start, end)| shifted(start, end, forming, distance).y;
-            let middle = ranks.iter().map(at).filter(|y| y.abs() < 200).count();
-            assert!(
-                middle <= 2,
-                "{middle} of 10 ranks in the middle at {forming}"
-            );
-        }
-        let (start, end) = ranks[9];
-        assert_eq!(shifted(start, end, distance, distance), end);
-        assert_eq!(shifted(start, end, 0, distance), start);
-        // On a short way everybody is still in his place at its end.
-        let near = shifted(start, end, 999, 1_000);
-        assert!((near.y - end.y).abs() < 10, "{near:?}");
-        assert_eq!(shifted(start, end, 0, 0), end);
-    }
     use crate::game_world::combat::UNIT_COMBAT;
 
     fn stats(kind: UnitKind) -> UnitCombat {

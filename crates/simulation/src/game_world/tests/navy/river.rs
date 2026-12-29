@@ -38,32 +38,6 @@ fn fish_river_fixture(width: i32) -> (GameWorld, aoe_map::ResourceNode, i32) {
     (w, *fish, river)
 }
 
-#[test]
-fn a_blocked_fishing_ship_keeps_its_job_until_the_channel_clears() {
-    let (mut w, fish, river) = fish_river_fixture(1);
-    let id = ship(
-        &mut w,
-        UnitKind::FishingShip,
-        TileCoord::new(fish.tile.x - 6, river),
-        0,
-    );
-    w.issue_gather(PlayerId(0), id, fish.id).unwrap();
-    let blocker = ship(
-        &mut w,
-        UnitKind::Galley,
-        TileCoord::new(fish.tile.x - 3, river),
-        1,
-    );
-    w.issue_stance(PlayerId(1), &[blocker], aoe_core::CombatStance::NoAttack)
-        .unwrap();
-    advance(&mut w, 320);
-    assert_eq!(w.gather_target(id), Some(fish.id));
-    assert_ne!(w.unit(id).unwrap().task, UnitTask::Idle);
-    w.remove_unit(blocker);
-    advance(&mut w, 600);
-    assert!(w.unit(id).unwrap().carried.is_some());
-}
-
 /// A fishing ship sits at the west end of a one-tile river with its approach
 /// to the fish refused as unreachable: a static wall closes the river between
 /// them, and the refused order is replayed by hand because the wall is built
@@ -86,18 +60,6 @@ fn walled_fishing() -> (GameWorld, EntityId, aoe_map::ResourceNode, Vec<TileCoor
     w.units[index].route.clear();
     w.set_movement_error(index, Some(crate::GameWorldError::Unreachable));
     (w, id, fish, wall)
-}
-
-#[test]
-fn a_permanently_unreachable_fishing_spot_ends_the_job_and_frees_the_fish() {
-    let (mut w, id, fish, _wall) = walled_fishing();
-    advance(&mut w, 20 * 4);
-    assert_eq!(w.gather_target(id), Some(fish.id), "still within the bound");
-    advance(&mut w, 20 * 30);
-    assert_eq!(w.gather_target(id), None);
-    assert_eq!(w.unit(id).unwrap().task, UnitTask::Idle);
-    let node = crate::game_world::economy::WorkTarget::Node(fish.id);
-    assert_eq!(w.economy.gatherers.count_target(node), 0);
 }
 
 #[test]

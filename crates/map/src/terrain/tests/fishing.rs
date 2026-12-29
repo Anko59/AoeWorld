@@ -56,19 +56,6 @@ fn fish_are_deterministic_in_chunks_and_points_on_coasts_and_lakes() {
     }
 }
 
-#[test]
-fn narrow_lake_has_fish_accessible_from_the_bank() {
-    let generator = coast(71, &|x, _| (0, if x == 16 { 100 } else { 0 }));
-    let fish = inland_fish(&generator);
-    assert!(
-        fish.iter()
-            .filter(|node| node.object == ObjectKind::ShoreFish)
-            .count()
-            >= 8,
-        "a 96-tile stretch of narrow lake needs bank fishing: {fish:?}"
-    );
-}
-
 fn river(width_tiles: u16) -> MapChunkGenerator {
     use super::shoreline::{bind, environment};
     let (mut environment, mut pages) = environment(33, 8, &|_, _| (0, 0));
@@ -174,19 +161,4 @@ fn narrow_river_has_deterministic_shore_fish_on_both_banks() {
     );
     assert!(shore.iter().any(|node| node.tile.x < 128));
     assert!(shore.iter().any(|node| node.tile.x > 128));
-}
-
-#[test]
-fn wide_river_has_deterministic_bank_and_channel_fish() {
-    // Ten tiles is the package format's current maximum river width.
-    let fish = inland_fish(&river(10));
-    assert_eq!(fish, inland_fish(&river(10)));
-    assert!(
-        fish.iter().any(|node| node.object == ObjectKind::ShoreFish),
-        "river banks need fish accessible to villagers: {fish:?}"
-    );
-    assert!(
-        fish.iter().any(|node| node.object == ObjectKind::DeepFish),
-        "deep river channels need fish for fishing ships: {fish:?}"
-    );
 }

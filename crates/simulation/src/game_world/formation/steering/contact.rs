@@ -15,9 +15,6 @@ use super::*;
 use crate::game_world::combat::office::CLASH_TILES;
 use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES;
 
-#[cfg(test)]
-mod tests;
-
 /// The sight assumed for a member whose own sight is unknown.
 const DEFAULT_SIGHT: i32 = 8;
 

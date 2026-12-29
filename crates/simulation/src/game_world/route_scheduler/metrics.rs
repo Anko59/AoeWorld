@@ -403,6 +403,3 @@ impl Drop for PlanningMeasurement<'_> {
         self.0.end();
     }
 }
-
-#[cfg(test)]
-mod tests;

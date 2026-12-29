@@ -320,20 +320,6 @@ impl GameWorld {
             .filter_map(|&id| summaries.get(id, now).map(|(row, _)| (id, row.clone())))
             .collect()
     }
-
-    #[cfg(test)]
-    pub(crate) fn exact_combat_kills(&self, source: Source) -> u64 {
-        self.combat
-            .records
-            .live
-            .get(&source)
-            .map_or(0, |row| row.exact.kills)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn has_live_combat_record(&self, id: EntityId, owner: PlayerId) -> bool {
-        self.combat.records.live.contains_key(&(id, owner))
-    }
 }
 
 impl CombatRecords {

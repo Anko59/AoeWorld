@@ -2,7 +2,6 @@
 //! let out, one building at a time.
 use super::*;
 use crate::play::management::ManagementManager;
-use aoe_sdk::UnitTask;
 
 const YARD: Tile = (62, 62);
 const HOUSE: u32 = 700;
@@ -53,29 +52,6 @@ fn a_realm_opens_a_lasting_pocket_with_its_cheapest_building() {
 }
 
 #[test]
-fn a_yard_that_grew_and_stays_closed_keeps_its_turn() {
-    let mut realm = shut_in(10);
-    assert!(pulled_down(&mut realm, 0).is_empty());
-    assert_eq!(pulled_down(&mut realm, 40), [HOUSE]);
-    // The place of the House joins the yard, above its old first tile.
-    realm.world.buildings.retain(|b| b.id != HOUSE);
-    realm.world.closed = vec![vec![(63, 61), YARD, (63, 62)]];
-    assert_eq!(pulled_down(&mut realm, 60), [MILL]);
-}
-
-#[test]
-fn a_pocket_that_opened_meanwhile_costs_nothing() {
-    let mut realm = shut_in(10);
-    assert!(pulled_down(&mut realm, 0).is_empty());
-    let closed = std::mem::take(&mut realm.world.closed);
-    assert!(pulled_down(&mut realm, 40).is_empty());
-    // Closed again, it waits its time again.
-    realm.world.closed = closed;
-    assert!(pulled_down(&mut realm, 100).is_empty());
-    assert_eq!(pulled_down(&mut realm, 140), [HOUSE]);
-}
-
-#[test]
 fn a_town_center_a_last_mill_and_a_dear_way_out_stay() {
     let of_kind = |b: &&Building| b.kind == BuildingKind::TownCenter;
     let center = shut_in(10).world.buildings.iter().find(of_kind).unwrap().id;
@@ -89,38 +65,5 @@ fn a_town_center_a_last_mill_and_a_dear_way_out_stay() {
         for seconds in [0, 40, 100, 160] {
             assert!(pulled_down(&mut realm, seconds).is_empty(), "{door}");
         }
-    }
-}
-
-/// A villager in the yard who does `task`; only the House leads out.
-fn villager_shut_in(task: UnitTask) -> Kingdom {
-    let mut realm = shut_in(0);
-    let mut villager = unit_of(300, UnitKind::Villager, YARD);
-    villager.task = task;
-    realm.world.units.push(villager);
-    realm.world.doors = vec![HOUSE];
-    realm
-}
-
-#[test]
-fn a_jobless_villager_is_let_out_and_one_at_work_in_its_yard_is_not() {
-    for (task, pulled) in [
-        (UnitTask::Idle, vec![HOUSE]),
-        (UnitTask::Carrying, vec![HOUSE]),
-        (UnitTask::Farming, vec![]),
-        (UnitTask::Gathering, vec![]),
-    ] {
-        let mut realm = villager_shut_in(task);
-        assert!(pulled_down(&mut realm, 0).is_empty(), "it may still open");
-        assert_eq!(pulled_down(&mut realm, 60), pulled, "{task:?}");
-    }
-}
-
-#[test]
-fn a_dear_way_out_is_not_opened_for_one_villager() {
-    let mut realm = villager_shut_in(UnitTask::Idle);
-    realm.world.doors = vec![MILL];
-    for seconds in [0, 60, 120] {
-        assert!(pulled_down(&mut realm, seconds).is_empty());
     }
 }

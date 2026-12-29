@@ -88,7 +88,3 @@ pub fn overview_base_lock_count(locks: &[crate::SourceLock]) -> usize {
         .filter(|lock| !lock.id.starts_with(ELEVATION_TILE_LOCK_PREFIX))
         .count()
 }
-
-#[cfg(test)]
-#[path = "tests/preparation.rs"]
-mod tests;

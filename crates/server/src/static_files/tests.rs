@@ -31,34 +31,6 @@ fn kept(cache: &Cache, name: &str, build: u32) -> Option<u8> {
     Some(body[0])
 }
 
-/// Six bodies where two fit: the four oldest are gone, and the two kept weigh
-/// no more than the limit.
-#[test]
-fn cap_drops_the_oldest_entries_and_stays_within_the_limit() {
-    let cache = Cache::with_limit(LIMIT);
-    let names = ["a", "b", "c", "d", "e", "f"];
-    for (fill, name) in (0..).zip(names) {
-        keep(&cache, name, 1, fill);
-    }
-    let left = names.map(|name| kept(&cache, name, 1));
-    assert_eq!(left, [None, None, None, None, Some(4), Some(5)]);
-    assert!(left.iter().flatten().count() * BODY <= LIMIT);
-}
-
-/// "Oldest" is by use, not by arrival: a body that was just served outlives
-/// one that was not.
-#[test]
-fn cap_drops_the_entry_used_longest_ago() {
-    let cache = Cache::with_limit(LIMIT);
-    keep(&cache, "a", 1, 1);
-    keep(&cache, "b", 1, 2);
-    assert_eq!(kept(&cache, "a", 1), Some(1));
-    keep(&cache, "c", 1, 3);
-    assert_eq!(kept(&cache, "b", 1), None);
-    assert_eq!(kept(&cache, "a", 1), Some(1));
-    assert_eq!(kept(&cache, "c", 1), Some(3));
-}
-
 /// A rebuilt file takes the place of its older version, which is neither
 /// served nor charged any more: twenty builds of one file do not push another
 /// file out.

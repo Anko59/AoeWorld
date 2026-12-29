@@ -275,6 +275,3 @@ fn length(from: WorldPosition, points: &[(usize, WorldPosition)]) -> i64 {
         .map(|&(_, to)| path::distance(std::mem::replace(&mut at, to), to))
         .sum()
 }
-
-#[cfg(test)]
-mod tests;

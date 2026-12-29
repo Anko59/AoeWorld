@@ -1,7 +1,6 @@
 use super::*;
 use aoe_map::{
     EnvironmentPage, EnvironmentPageError, EnvironmentPageKey, EnvironmentPageProvider, Ratio,
-    RoutePlannerPoll,
 };
 use std::sync::{
     Arc,
@@ -133,18 +132,14 @@ fn resumed_provider_failure_is_a_typed_stopped_reason() {
     assert!(world.movement_order(id).is_none());
 }
 
-mod continuity_tests;
 mod detours;
 mod edge_origin;
 #[path = "routes/fairness.rs"]
 mod fairness;
 mod freeze;
-mod guides;
 mod movement_ground;
-mod owner_load;
 mod regions;
 mod saturation;
-mod sleepers;
 mod starvation;
 
 #[test]

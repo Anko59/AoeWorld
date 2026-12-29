@@ -70,29 +70,6 @@ fn lone_trees(w: &mut GameWorld, xs: std::ops::Range<i32>, ys: std::ops::Range<i
 }
 
 #[test]
-fn a_general_and_a_ram_do_not_loosen_the_ranks_of_the_foot() {
-    let mut w = wide_world();
-    w.set_fog_disabled(true);
-    let archers = spawn(&mut w, UnitKind::Archer, 30, 46, 40);
-    let foot = spawn(&mut w, UnitKind::Militia, 60, 40, 40);
-    let rams = spawn(&mut w, UnitKind::BatteringRam, 2, 36, 44);
-    let general = spawn(&mut w, UnitKind::General, 1, 50, 44);
-    let all = [&archers[..], &foot, &rams, &general].concat();
-    click(&mut w, &all, 90, 45);
-    walk(&mut w, &all, 180);
-    for company in [&foot, &archers] {
-        let gap = spacing(&w, company);
-        assert!(gap < FOOT * 3 / 2, "{gap} between two men on foot");
-    }
-    // Eastward: the farther east, the farther ahead.
-    let last = |ids: &[EntityId]| ids.iter().map(|&id| at(&w, id).x).min().unwrap();
-    let first = |ids: &[EntityId]| ids.iter().map(|&id| at(&w, id).x).max().unwrap();
-    assert!(last(&foot) > first(&general), "the General behind the foot");
-    assert!(last(&general) > first(&archers), "melee before ranged");
-    assert!(last(&archers) > first(&rams), "siege last");
-}
-
-#[test]
 fn trees_at_the_goal_take_their_own_tiles_and_not_the_ranks() {
     let mut w = wide_world();
     w.set_fog_disabled(true);

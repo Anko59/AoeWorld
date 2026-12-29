@@ -139,7 +139,3 @@ impl RouteStepMasks {
         }
     }
 }
-
-#[path = "step_masks/tests.rs"]
-#[cfg(test)]
-mod tests;

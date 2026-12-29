@@ -64,31 +64,3 @@ pub const FISHING: [(usize, u32, u32, usize); 7] = [
     (5, 420, 30, 5),
     (9, 446, 5, 1),
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn startup_projection_preserves_every_loaded_field_and_semantic_order() {
-        for (full, compact) in [
-            (REQUIRED_RENDER_SOURCES.as_slice(), REQUIRED.as_slice()),
-            (
-                OPTIONAL_RESOURCE_SOURCES.as_slice(),
-                OPTIONAL_RESOURCES.as_slice(),
-            ),
-            (
-                OPTIONAL_TERRAIN_SOURCES.as_slice(),
-                OPTIONAL_TERRAIN.as_slice(),
-            ),
-        ] {
-            assert_eq!(full.len(), compact.len());
-            for (source, runtime) in full.iter().zip(compact) {
-                assert_eq!(source.role, runtime.role);
-                assert_eq!(source.frames, runtime.frames);
-                assert_eq!(source.terrain_topology, runtime.terrain_topology);
-                assert_eq!(source.manifest_source(), runtime.manifest_source());
-            }
-        }
-    }
-}

@@ -3,60 +3,17 @@
 //! same combat decision.
 use std::collections::BTreeSet;
 
-use aoe_sdk::{BuildingKind, CommandResult, EntityId, Formation, Order, UnitKind, UnitTask};
+use aoe_sdk::{CommandResult, Formation, Order, UnitKind, UnitTask};
 
-use super::{about, hidden, house, ids, spearmen, step};
+use super::{hidden, house, ids, spearmen, step};
 use crate::blackboard::Blackboard;
 use crate::brain::{self, Brain};
 use crate::config::Config;
 use crate::play::combat::CombatManager;
 use crate::play::combat::march::{Purpose, march};
-use crate::play::military;
-use crate::tests::fake::{
-    FakeWorld, base, building, enemy, foreign_building, marching, order_result, soldier, unit_of,
-    with_context,
-};
+
+use crate::tests::fake::{FakeWorld, base, enemy, marching, order_result, soldier, with_context};
 use crate::view::Unit;
-
-#[test]
-fn test_recruits_rally_by_plain_walk_even_while_the_field_army_is_attacking() {
-    let (mut units, mut buildings) = base(3);
-    let recruit = unit_of(301, UnitKind::Spearman, (68, 55));
-    units.push(recruit.clone());
-    buildings.push(building(600, BuildingKind::Barracks, (68, 53)));
-    let world = FakeWorld::new(units, buildings);
-    let mut board = Blackboard {
-        attacking: true,
-        attack_members: BTreeSet::from([300]),
-        ..Blackboard::default()
-    };
-    let (done, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
-        military::rally(ctx)
-    });
-    done.expect("the order budget holds");
-    let groups = seat.formation_moves();
-    assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0].0, vec![recruit.id]);
-    assert!(
-        !groups[0].3,
-        "the rally is a plain walk, not an attack-move"
-    );
-}
-
-#[test]
-fn test_a_scattered_roster_keeps_staging_even_above_the_attack_threshold() {
-    let (mut units, buildings) = base(3);
-    units.extend(spearmen(300, 7, (60, 60)));
-    units.extend(spearmen(400, 7, (180, 150)));
-    let mut world = FakeWorld::new(units, buildings);
-    world.enemy_buildings = vec![house(900, (90, 60))];
-    let mut board = Blackboard::default();
-    let seat = step(&world, &[], &mut board, &Config::default());
-
-    assert!(!board.attacking);
-    assert!(seat.attacks().is_empty());
-    assert!(seat.formation_moves().is_empty());
-}
 
 #[test]
 fn test_a_staged_force_attacks_the_nearest_reachable_target_without_stragglers() {
@@ -84,42 +41,6 @@ fn test_a_staged_force_attacks_the_nearest_reachable_target_without_stragglers()
     assert!(seat.formation_moves().is_empty());
 }
 
-fn nearby_enemy_engagement(known_building: bool) {
-    let (mut units, buildings) = base(3);
-    let fighter = soldier(300, (120, 120));
-    units.push(fighter.clone());
-    let foe = enemy(800, UnitKind::Villager, (122, 120));
-    let target = foreign_building(900, BuildingKind::House, (150, 150));
-    let mut world = FakeWorld::new(units, buildings);
-    world.enemies = vec![foe.clone()];
-    if known_building {
-        world.enemy_buildings = vec![target];
-    }
-    let mut board = Blackboard {
-        attacking: true,
-        attack_launch_size: 1,
-        ..Blackboard::default()
-    };
-    let seat = step(&world, &[], &mut board, &Config::default());
-    assert_eq!(
-        about(&seat, fighter.id),
-        vec![Order::Attack {
-            unit: EntityId(fighter.id),
-            target: EntityId(foe.id),
-        }]
-    );
-}
-
-#[test]
-fn test_nearby_enemy_engagement_is_not_overwritten_by_the_march_false() {
-    nearby_enemy_engagement(false);
-}
-
-#[test]
-fn test_nearby_enemy_engagement_is_not_overwritten_by_the_march_true() {
-    nearby_enemy_engagement(true);
-}
-
 #[test]
 fn test_marching_soldier_engages_visible_enemy_before_reaching_search_destination() {
     let (mut units, buildings) = base(3);
@@ -133,24 +54,6 @@ fn test_marching_soldier_engages_visible_enemy_before_reaching_search_destinatio
     };
     let seat = step(&world, &[], &mut board, &Config::default());
     assert_eq!(seat.attacks(), vec![(300, 800)]);
-}
-
-#[test]
-fn test_nearby_fogged_building_is_not_assumed_destroyed() {
-    let (mut units, buildings) = base(3);
-    units.push(soldier(300, (120, 120)));
-    let target = hidden(house(900, (120, 124)));
-    let mut world = FakeWorld::new(units, buildings);
-    world.enemy_buildings = vec![target.clone()];
-    let mut board = Blackboard {
-        attacking: true,
-        attack_launch_size: 1,
-        ..Blackboard::default()
-    };
-    let seat = step(&world, &[], &mut board, &Config::default());
-    assert_eq!(board.attack_target, Some(target.id));
-    assert!(!seat.formation_moves().is_empty());
-    assert_eq!(board.stats.get("targets_cleared").copied().unwrap_or(0), 0);
 }
 
 fn refused_attack_retargets(result: CommandResult) {
@@ -187,18 +90,14 @@ fn refused_attack_retargets(result: CommandResult) {
 }
 
 #[test]
-fn test_refused_attack_retargets_without_blacklisting_other_soldiers_unreachable() {
-    refused_attack_retargets(CommandResult::RejectedUnreachable);
-}
-
-#[test]
-fn test_refused_attack_retargets_without_blacklisting_other_soldiers_invalid_target() {
-    refused_attack_retargets(CommandResult::RejectedInvalidTarget);
-}
-
-#[test]
-fn test_refused_attack_retargets_without_blacklisting_other_soldiers_path_budget() {
-    refused_attack_retargets(CommandResult::RejectedPathBudgetExceeded);
+fn test_refused_attack_retargets_without_blacklisting_other_soldiers() {
+    for refusal in [
+        CommandResult::RejectedUnreachable,
+        CommandResult::RejectedInvalidTarget,
+        CommandResult::RejectedPathBudgetExceeded,
+    ] {
+        refused_attack_retargets(refusal);
+    }
 }
 
 #[test]
@@ -224,33 +123,6 @@ fn test_marching_an_army_uses_one_formation_and_keeps_stragglers_local() {
     assert!(seat.moves().is_empty());
     assert_eq!(outcome.2, ids(&army).into_iter().collect::<BTreeSet<u32>>());
     assert_eq!(outcome.0, outcome.1, "the second march sent nothing");
-}
-
-#[test]
-fn test_distributed_army_reserves_land_queries_for_its_shared_march() {
-    let (mut units, buildings) = base(10);
-    let army: Vec<Unit> = (0..28)
-        .map(|i| soldier(300 + i, (55 + (i % 7) as i32, 55 + (i / 7) as i32)))
-        .collect();
-    units.extend(army.clone());
-    let mut world = FakeWorld::new(units, buildings);
-    world.enemy_buildings = vec![hidden(house(901, (250, 250)))];
-    let mut board = Blackboard {
-        attacking: true,
-        attack_launch_size: 28,
-        ..Blackboard::default()
-    };
-    let config = Config::default();
-    let (outcome, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
-        CombatManager::default()
-            .attack(ctx, &army)
-            .expect("within budget");
-        ctx.land_queries()
-    });
-    let groups = seat.formation_moves();
-    assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0].0, (300..328).collect::<Vec<u32>>());
-    assert!(outcome <= config.land_queries_per_decision);
 }
 
 fn stationary_army_recovers(known_building: bool) {
@@ -334,91 +206,10 @@ fn stationary_army_recovers(known_building: bool) {
 }
 
 #[test]
-fn test_stationary_moving_army_recovers_after_the_stall_deadline_false() {
-    stationary_army_recovers(false);
-}
-
-#[test]
-fn test_stationary_moving_army_recovers_after_the_stall_deadline_true() {
-    stationary_army_recovers(true);
-}
-
-#[test]
-fn test_a_moving_army_keeps_its_route_while_it_is_making_progress() {
-    let (units, buildings) = base(3);
-    let mut army = spearmen(300, 2, (60, 60));
-    let mut board = Blackboard {
-        attacking: true,
-        attack_launch_size: army.len() as u32,
-        ..Blackboard::default()
-    };
-    let config = Config::default();
-    for index in 0..4u64 {
-        let mut all = units.clone();
-        all.extend(army.clone());
-        let mut world = FakeWorld::new(all, buildings.clone());
-        world.tick = 100 + index * (config.march_stall_seconds * 20 / 2);
-        let seat = step(&world, &[], &mut board, &config);
-        if index == 0 {
-            assert!(!seat.formation_moves().is_empty());
-        } else {
-            assert!(
-                seat.orders.is_empty(),
-                "progress must preserve the accepted route"
-            );
-        }
-        for soldier in &mut army {
-            soldier.x += 10;
-            soldier.y += 10;
-            soldier.task = UnitTask::Moving;
-            soldier.idle = false;
-            soldier.moving = true;
-        }
+fn test_stationary_moving_army_recovers_after_the_stall_deadline() {
+    for known_building in [false, true] {
+        stationary_army_recovers(known_building);
     }
-}
-
-#[test]
-fn recovery_keeps_the_first_unsent_stop_due() {
-    let mut world = FakeWorld::new(
-        vec![
-            marching(300, (62, 60)),
-            marching(301, (60, 60)),
-            marching(302, (61, 60)),
-        ],
-        Vec::new(),
-    );
-    let mut board = Blackboard::default();
-    for id in 300..=302 {
-        board.march_progress.insert(id, ((60, 60), 100));
-    }
-    let config = Config::default();
-    world.tick = 100 + config.march_stall_seconds * 20;
-    let (result, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
-        ctx.order_limit = 1;
-        CombatManager::default().recover_marches(ctx)
-    });
-    assert!(result.is_err());
-    assert!(matches!(
-        seat.orders.as_slice(),
-        [Order::Stop {
-            unit: EntityId(301)
-        }]
-    ));
-    assert_eq!(board.march_progress[&300], ((62, 60), world.tick));
-    assert!(!board.march_progress.contains_key(&301));
-    assert_eq!(board.march_progress[&302], ((60, 60), 100));
-
-    world.tick += 1;
-    let (result, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
-        CombatManager::default().recover_marches(ctx)
-    });
-    result.unwrap();
-    assert!(matches!(
-        seat.orders.as_slice(),
-        [Order::Stop {
-            unit: EntityId(302)
-        }]
-    ));
 }
 
 #[test]

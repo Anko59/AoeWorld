@@ -1,6 +1,6 @@
 experimental = ["wrapper-scripts"]
 
-# Play all 1,500 ticks at 60 ticks per wall second. The server keeps its game clock at 10 Hz.
+# The SDK plays real matches at 60 ticks per wall second. Game time stays at 10 Hz.
 [scripts.wrapper.fast-match]
 command = ["env", "AOE_TICK_HZ=60"]
 
@@ -12,7 +12,7 @@ final-status-level = "slow"
 slow-timeout = { period = "10s", terminate-after = 120 }
 
 [[profile.default.scripts]]
-filter = "binary_id(=aoe-sdk::local_server) & test(=two_bots_join_their_slots_and_grow)"
+filter = "binary_id(=aoe-sdk::local_server)"
 run-wrapper = "fast-match"
 
 # The tier's benchmark and timing measurements: the navigation static measurement was observed

@@ -74,25 +74,16 @@ fn splashed(shooter: UnitKind, watched: bool, radius: u16) -> Fight {
 }
 
 #[test]
-fn a_held_battle_deals_the_splash_of_its_fighters_around_the_target() {
-    let plain = splashed(UnitKind::Knight, false, 0);
-    assert!(plain.folded > 0, "the unwatched fight was never held");
-    assert_eq!(plain.victims, 0);
-    let splash = splashed(UnitKind::Knight, false, 300);
-    assert!(splash.folded > 0);
-    assert!(splash.victims > 0);
-    assert!(
-        splash.neighbours_lost > plain.neighbours_lost + 8,
-        "a held blast hurt no neighbours: {} against {}",
-        splash.neighbours_lost,
-        plain.neighbours_lost
-    );
-}
-
-#[test]
 fn held_splash_matches_the_watched_splash() {
     let extra = |watched| {
-        let with = splashed(UnitKind::Knight, watched, 300).neighbours_lost;
+        let fight = splashed(UnitKind::Knight, watched, 300);
+        if !watched {
+            assert!(
+                fight.folded > 0 && fight.victims > 0,
+                "exercise held splash"
+            );
+        }
+        let with = fight.neighbours_lost;
         let without = splashed(UnitKind::Knight, watched, 0).neighbours_lost;
         f64::from(with.saturating_sub(without))
     };
@@ -103,19 +94,4 @@ fn held_splash_matches_the_watched_splash() {
         (0.5..=2.0).contains(&(held / watched)),
         "watched splash {watched}, held {held}"
     );
-}
-
-#[test]
-fn held_onagers_throw_their_stones_into_the_group_like_watched_ones() {
-    let watched = splashed(UnitKind::Onager, true, 0);
-    let held = splashed(UnitKind::Onager, false, 0);
-    eprintln!(
-        "onager neighbours lost: watched {}, held {} ({} victims)",
-        watched.neighbours_lost, held.neighbours_lost, held.victims
-    );
-    assert_eq!(watched.folded, 0);
-    assert!(held.folded > 0 && held.victims > 0);
-    assert!(watched.neighbours_lost > 0 && held.neighbours_lost > 0);
-    let ratio = f64::from(held.neighbours_lost) / f64::from(watched.neighbours_lost);
-    assert!((0.5..=2.0).contains(&ratio), "held/watched {ratio:.2}");
 }

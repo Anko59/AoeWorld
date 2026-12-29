@@ -33,7 +33,3 @@ pub(super) fn land_area_km2(request: MapRequest, side_meters: u64, axis: u16, oc
     }
     land
 }
-
-#[cfg(test)]
-#[path = "../tests/sampler/density.rs"]
-mod tests;

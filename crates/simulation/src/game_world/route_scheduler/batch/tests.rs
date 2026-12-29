@@ -7,6 +7,9 @@ fn a_thousand_seats_give_each_waiting_route_its_whole_slice() {
     // At 1,000 waiting seats, splitting u32::MAX left the first seat
     // 4,294,967 work. Even 66 near searches could not each get 65,536.
     let mut world = GameWorld::new(WorldConfig::default()).unwrap();
+    // Route admission needs all thousand shares, but no sight discs or
+    // pairwise introductions between the thousand scouts at the same spot.
+    world.set_fog_disabled(true);
     let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 10)).unwrap();
     let mut players = Vec::new();
     for seat in 0..1_000 {

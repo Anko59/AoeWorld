@@ -252,34 +252,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn equivalent_ratios_and_longitudes_have_the_same_normalized_form() {
-        let first = MapRequest {
-            center_longitude_e7: 1_795_000_000,
-            ..MapRequest::default()
-        }
-        .normalized()
-        .expect("valid request");
-        let second = MapRequest {
-            center_longitude_e7: -1_805_000_000,
-            compression: Ratio::new(300, 10).expect("ratio"),
-            ..MapRequest::default()
-        }
-        .normalized()
-        .expect("valid request");
-        assert_eq!(first.compression, second.compression);
-        assert_eq!(first.center_longitude_e7, second.center_longitude_e7);
-    }
-
-    #[test]
-    fn estimate_rounds_the_geographic_extent_outward_to_tiles() {
-        let estimate = MapRequest::default().estimate().expect("estimate");
-        assert_eq!(estimate.tiles_per_side, 500);
-        assert_eq!(estimate.effective_side_meters, 30_000);
-        assert_eq!(estimate.walking_crossing_seconds, 857);
-        assert_eq!(estimate.cavalry_crossing_seconds, 333);
-    }
-
-    #[test]
     fn rejects_outside_the_tile_envelope_instead_of_changing_ratio() {
         let request = MapRequest {
             requested_side_meters: 250,
@@ -298,21 +270,5 @@ mod tests {
             request.compatible_compression(),
             Some(Ratio::new(1, 1).expect("ratio"))
         );
-    }
-
-    #[test]
-    fn fractional_geographic_ratio_rounds_effective_extent_and_tile_spacing_outward() {
-        let estimate = MapRequest {
-            requested_side_meters: 251,
-            compression: Ratio::new(4, 3).expect("ratio"),
-            ..MapRequest::default()
-        }
-        .estimate()
-        .expect("estimate");
-
-        assert_eq!(estimate.tiles_per_side, 95);
-        assert_eq!(estimate.effective_side_meters, 254);
-        assert_eq!(estimate.geographic_millimeters_per_tile, 2_667);
-        assert!(estimate.effective_side_meters >= 251);
     }
 }

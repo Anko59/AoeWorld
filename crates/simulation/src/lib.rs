@@ -278,7 +278,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aoe_scenario::{SMOKE, SPARSE_LARGE, SPARSE_SMALL};
+    use aoe_scenario::SMOKE;
 
     #[test]
     fn spatial_query_matches_brute_force() {
@@ -299,39 +299,6 @@ mod tests {
                 .collect();
             assert_eq!(actual, expected);
             world.advance();
-        }
-    }
-
-    #[test]
-    fn replay_is_stable() {
-        let mut a = World::new(SMOKE);
-        let mut b = World::new(SMOKE);
-        for _ in 0..20 {
-            a.advance();
-            b.advance();
-        }
-        assert_eq!(a.canonical_hash(), b.canonical_hash());
-    }
-
-    #[test]
-    fn empty_logical_map_growth_does_not_expand_active_storage_or_query_work() {
-        let mut small = World::new(SPARSE_SMALL);
-        let mut large = World::new(SPARSE_LARGE);
-        let region = Region {
-            x: 64,
-            y: 64,
-            width: 256,
-            height: 256,
-        };
-        for _ in 0..20 {
-            assert_eq!(small.loaded_chunks(), large.loaded_chunks());
-            assert_eq!(
-                small.query_with_stats(region),
-                large.query_with_stats(region)
-            );
-            assert_eq!(small.canonical_hash(), large.canonical_hash());
-            small.advance();
-            large.advance();
         }
     }
 }

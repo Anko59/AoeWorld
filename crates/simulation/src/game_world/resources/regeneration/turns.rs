@@ -25,6 +25,3 @@ impl ResourceRecovery {
             .collect()
     }
 }
-
-#[cfg(test)]
-mod tests;

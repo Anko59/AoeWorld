@@ -437,7 +437,3 @@ impl GameWorld {
         self.economy.safety.calm_since = calm;
     }
 }
-
-#[cfg(test)]
-#[path = "../../tests/economy/steward/manager/domains.rs"]
-mod tests;

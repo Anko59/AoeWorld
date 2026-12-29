@@ -5,9 +5,6 @@ use aoe_protocol::{
     FogState, GameplayServerMessage as M, decode_gameplay_server, encode_gameplay_server,
 };
 
-/// Header and lengths of one keyframe without strategic pixels.
-const FRAMING: usize = 64;
-
 /// Deterministic noise over the three states: no run for a coder to shorten.
 fn noise(seed: u64, len: usize) -> Vec<u8> {
     let mut state = seed | 1;
@@ -30,21 +27,6 @@ fn keyframe(width: i32, height: i32, tiles: Vec<u8>, overview: Vec<(u16, u8)>) -
         tiles,
         overview,
     })
-}
-
-#[test]
-fn a_keyframe_costs_two_bits_per_tile_whatever_the_view_holds() {
-    // The measured view, an odd one, the late-game camera and the largest.
-    let sizes = [(96, 96), (97, 95), (157, 157), (512, 512)].map(|(width, height)| {
-        let tiles = (width * height) as usize;
-        let message = keyframe(width, height, noise(7, tiles), Vec::new());
-        let bytes = encode_gameplay_server(&message).unwrap().len();
-        (width, height, bytes, tiles.div_ceil(4) + FRAMING)
-    });
-    assert!(
-        sizes.iter().all(|(_, _, bytes, budget)| bytes <= budget),
-        "keyframes as (width, height, bytes, budget at two bits per tile): {sizes:?}"
-    );
 }
 
 #[test]

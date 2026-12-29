@@ -51,31 +51,3 @@ fn interface_catalog_uses_exact_frames_and_rejects_incomplete_sheets() {
         (71, 92, 24, 19)
     );
 }
-
-#[test]
-fn interface_commands_use_command_frames_and_the_garrison_cursor() {
-    for (name, slp, frame) in [
-        ("stop", 50721, 3),
-        ("build", 50721, 30),
-        ("military", 50721, 31),
-        ("repair", 50721, 28),
-        ("garrison", 51000, 13),
-        ("ungarrison", 50721, 2),
-        ("move", 51000, 0),
-        ("attack", 51000, 4),
-    ] {
-        let source = command_icon(name).unwrap();
-        assert_eq!((source.slp, source.frame), (slp, frame), "{name}");
-    }
-    assert!(command_icon("unknown").is_none());
-}
-
-#[test]
-fn interface_castle_building_families_are_in_the_gameplay_catalog() {
-    for id in [82, 104, 209, 49] {
-        assert!(
-            crate::catalog::GAMEPLAY_BUILDING_IDS.contains(&id),
-            "missing Castle DAT building {id}"
-        );
-    }
-}

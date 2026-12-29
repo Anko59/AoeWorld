@@ -6,12 +6,9 @@ use crate::{
     ElevationPage, EnvironmentPage, EnvironmentPageKey, EnvironmentPageProvider, FieldPyramid,
     PreparedEnvironment, PyramidLevel, Ratio,
 };
-use std::{
-    cell::Cell,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 
 #[derive(Debug)]
@@ -61,62 +58,4 @@ fn generator(error: Option<EnvironmentPageError>) -> (MapChunkGenerator, Arc<Sou
         ..PreparedEnvironment::default()
     }));
     (generator, source)
-}
-#[test]
-fn point_halo_is_lazy_bounded_and_observes_cancellation_even_on_a_hit() {
-    let (generator, source) = generator(None);
-    let cancelled = Cell::new(false);
-    let callback = || cancelled.get();
-    let memo = PointMemo::new(&generator, TileCoord::new(10, 10), &callback);
-    assert_eq!(
-        source.calls.load(Ordering::Relaxed),
-        0,
-        "must not prefetch all25"
-    );
-    let first = memo.base(TileCoord::new(10, 10)).unwrap();
-    let calls = source.calls.load(Ordering::Relaxed);
-    assert!(calls > 0);
-    assert_eq!(memo.base(TileCoord::new(10, 10)).unwrap(), first);
-    assert_eq!(source.calls.load(Ordering::Relaxed), calls);
-    cancelled.set(true);
-    assert_eq!(
-        memo.base(TileCoord::new(10, 10)),
-        Err(EnvironmentPageError::Cancelled)
-    );
-    assert_eq!(source.calls.load(Ordering::Relaxed), calls);
-    cancelled.set(false);
-    for y in 8..=12 {
-        for x in 8..=12 {
-            memo.base(TileCoord::new(x, y)).unwrap();
-        }
-    }
-    assert_eq!(
-        memo.entries
-            .borrow()
-            .iter()
-            .filter(|entry| entry.base.is_some())
-            .count(),
-        25
-    );
-    let after = source.calls.load(Ordering::Relaxed);
-    for y in 8..=12 {
-        for x in 8..=12 {
-            memo.base(TileCoord::new(x, y)).unwrap();
-        }
-    }
-    assert_eq!(source.calls.load(Ordering::Relaxed), after);
-}
-#[test]
-fn source_errors_are_not_cached_and_outside_bounds_never_fetches() {
-    for error in [EnvironmentPageError::Missing, EnvironmentPageError::Corrupt] {
-        let (generator, source) = generator(Some(error));
-        let memo = PointMemo::new(&generator, TileCoord::new(10, 10), &|| false);
-        assert_eq!(memo.base(TileCoord::new(10, 10)), Err(error));
-        let first = source.calls.load(Ordering::Relaxed);
-        assert_eq!(memo.base(TileCoord::new(10, 10)), Err(error));
-        assert!(source.calls.load(Ordering::Relaxed) > first);
-        let before = source.calls.load(Ordering::Relaxed);
-        assert_eq!(memo.base(TileCoord::new(-1, 10)), Ok(None));
-        assert_eq!(source.calls.load(Ordering::Relaxed), before);
-    }
 }

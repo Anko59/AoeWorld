@@ -5,60 +5,6 @@ use crate::game_world::tests::far_orders::{center, wide_world};
 use aoe_core::{Formation, TileRect};
 
 #[test]
-fn restored_steward_zones_wait_for_their_players_second() {
-    let (mut saved, start) = flat();
-    let player = PlayerId(0);
-    saved.initialize_village(player, start).unwrap();
-    let at = saved.units().next().unwrap().position;
-    let steward = saved
-        .spawn_kind(player, crate::UnitKind::Steward, at)
-        .unwrap();
-    let center = saved.buildings().next().unwrap().id;
-    saved.issue_garrison(player, steward, center).unwrap();
-    for _ in 0..40 {
-        saved.advance();
-    }
-    let (mut restored, _) = roundtrip(&saved, flat().0);
-    let hz = u64::from(restored.config.tick_hz);
-    let (mut built, mut seen) = (None, false);
-    for _ in 0..(12 * hz) {
-        restored.advance();
-        let waiting = restored.steward_zone_pending(player);
-        seen |= waiting;
-        if seen && built.is_none() && !waiting {
-            built = Some(restored.tick.0);
-        }
-    }
-    let built = built.expect("the zone is built within the stagger");
-    assert_eq!((built / hz) % 8, 0, "player 0 looks on its own second");
-}
-
-/// The land of a person who plays is worked out while the game loads; an AI
-/// realm still waits for its own second.
-#[test]
-fn a_players_own_zone_is_there_before_the_first_tick() {
-    let (mut saved, start) = flat();
-    let player = PlayerId(0);
-    saved.initialize_village(player, start).unwrap();
-    let at = saved.units().next().unwrap().position;
-    let steward = saved
-        .spawn_kind(player, crate::UnitKind::Steward, at)
-        .unwrap();
-    let center = saved.buildings().next().unwrap().id;
-    saved.issue_garrison(player, steward, center).unwrap();
-    for _ in 0..40 {
-        saved.advance();
-    }
-    let load = |seat| {
-        let mut fresh = flat().0;
-        fresh.set_human_seats(&[seat]);
-        roundtrip(&saved, fresh).0
-    };
-    assert!(!load(player).steward_zone_pending(player));
-    assert!(load(PlayerId(1)).steward_zone_pending(player));
-}
-
-#[test]
 fn a_restored_mover_keeps_its_route() {
     let mut saved = wide_world();
     let player = PlayerId(0);

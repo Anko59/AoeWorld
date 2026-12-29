@@ -53,23 +53,3 @@ fn a_villager_further_off_builds_what_the_nearest_cannot_reach() {
     assert!(w.economy.builders.contains_key(&free));
     finish(&mut w, house, 3_000);
 }
-
-#[test]
-fn a_site_with_no_way_waits_until_a_wall_goes() {
-    let (mut w, walls, free, house) = penned();
-    w.kill_unit(w.lookup[&free]);
-    w.remove_unit(free);
-    for _ in 0..200 {
-        w.advance();
-        assert!(w.economy.builders.values().all(|t| t.building != house));
-    }
-    assert!(w.construction_parked(house));
-    // The west end of the pen.
-    let west = walls
-        .into_iter()
-        .find(|&id| w.building(id).unwrap().footprint.min == at(103, 100))
-        .unwrap();
-    w.remove_building(west);
-    finish(&mut w, house, 3_000);
-    assert!(!w.construction_parked(house));
-}

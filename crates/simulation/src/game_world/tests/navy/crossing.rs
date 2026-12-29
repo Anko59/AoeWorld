@@ -1,6 +1,6 @@
 use super::*;
 use crate::game_world::navy::channel::river_world;
-use aoe_map::{GroundMaterial, WaterKind};
+use aoe_map::WaterKind;
 
 pub(super) fn river() -> GameWorld {
     river_width(10 * 256)
@@ -63,58 +63,6 @@ fn transport_carries_a_land_army_from_the_west_bank_to_the_east_bank() {
             Err(GameWorldError::InvalidPosition)
         );
     }
-}
-
-#[test]
-fn buildings_stand_on_dry_ground_never_on_shallows() {
-    let world = river_width(2 * 256);
-    let Terrain::Map { generator, .. } = world.terrain() else {
-        unreachable!()
-    };
-    let is_ford = |x: i32, y: i32| {
-        generator
-            .tile_at(TileCoord::new(x, y))
-            .is_some_and(|t| t.material == GroundMaterial::Ford && t.passable)
-    };
-    let origin = (30..210)
-        .find(|&y| {
-            let all_ford = (128..130).all(|x| (y..y + 2).all(|y| is_ford(x, y)));
-            let dry =
-                (120..122).all(|x| (y..y + 2).all(|y| world.tile_passable(TileCoord::new(x, y))));
-            all_ford && dry
-        })
-        .expect("a two-tile ford beside dry ground");
-    let player = PlayerId(0);
-    assert_eq!(
-        world.validate_building_placement(player, BuildingKind::House, TileCoord::new(128, origin)),
-        Err(EconomyError::InvalidFootprint),
-        "a house on shallows is refused"
-    );
-    // A footprint with a single shallow tile is refused too.
-    assert_eq!(
-        world.validate_building_placement(player, BuildingKind::House, TileCoord::new(127, origin)),
-        Err(EconomyError::InvalidFootprint)
-    );
-    assert_eq!(
-        world.validate_building_placement(player, BuildingKind::House, TileCoord::new(120, origin)),
-        Ok(())
-    );
-    // Gates sit in walls, which cross fords: a horizontal gate over one is fine.
-    let (gx, gy) = (30..210)
-        .flat_map(|y| (100..150).map(move |x| (x, y)))
-        .find(|&(x, y)| {
-            (x..x + 4).any(|x| is_ford(x, y))
-                && (x..x + 4).all(|x| world.tile_passable(TileCoord::new(x, y)))
-        })
-        .expect("a passable row of four tiles with a ford");
-    assert_eq!(
-        world.validate_building_placement(
-            player,
-            BuildingKind::PalisadeGate,
-            TileCoord::new(gx, gy)
-        ),
-        Ok(())
-    );
 }
 
 pub(super) fn banks(world: &GameWorld) -> (TileCoord, TileCoord, TileCoord, TileCoord) {

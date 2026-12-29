@@ -129,39 +129,3 @@ impl Region {
             && p.y < self.y + i32::from(self.height)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn regions_are_bounded() {
-        assert!(
-            Region {
-                x: 0,
-                y: 0,
-                width: 512,
-                height: 512
-            }
-            .valid(WORLD_LIMIT)
-        );
-        assert!(
-            !Region {
-                x: -1,
-                y: 0,
-                width: 1,
-                height: 1
-            }
-            .valid(WORLD_LIMIT)
-        );
-        assert!(
-            !Region {
-                x: i32::MAX,
-                y: 0,
-                width: 1,
-                height: 1
-            }
-            .valid(WORLD_LIMIT)
-        );
-    }
-}

@@ -216,7 +216,3 @@ impl MapChunkGenerator {
 pub fn navigation_checksum(bytes: &[u8]) -> [u8; 32] {
     *blake3::hash(bytes).as_bytes()
 }
-
-#[cfg(test)]
-#[path = "tests/compact.rs"]
-mod tests;

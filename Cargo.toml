@@ -85,3 +85,26 @@ overflow-checks = true
 opt-level = 2
 debug-assertions = true
 overflow-checks = true
+
+# The synthetic pack tests encode and verify full atlas pages, including all
+# four PNG layers, even for a single imported sprite.
+[profile.test.package.png]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+
+[profile.test.package.fdeflate]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+
+[profile.test.package.miniz_oxide]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+
+# The synthetic DE import streams and verifies over 180,000 native cells.
+[profile.test.package.aoe-assets]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true

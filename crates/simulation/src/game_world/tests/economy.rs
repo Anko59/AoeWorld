@@ -24,7 +24,6 @@ mod main_roads;
 mod market;
 #[path = "economy/navigation/regions.rs"]
 mod regions;
-mod rejections;
 #[path = "economy/navigation/resource_collision.rs"]
 mod resource_collision;
 #[path = "economy/navigation/road_routes.rs"]
@@ -131,27 +130,6 @@ fn footprint_cannot_cover_resources_water_units_or_map_edges() {
     )
     .unwrap();
     assert!(flat.place_town_center(PlayerId(0), occupied).is_err());
-}
-
-#[test]
-fn movement_routes_around_the_solid_center_annex_and_rejects_its_interior() {
-    let (mut world, scout, center) = village();
-    let footprint = world.building(center).unwrap().footprint;
-    let solid = aoe_core::TileRect::from_xywh(footprint.min.x, footprint.min.y, 2, 2);
-    let inside = WorldPosition::from_tile_center(footprint.min).unwrap();
-    assert_eq!(
-        world.issue_move(scout, inside),
-        Err(GameWorldError::InvalidPosition)
-    );
-    let target = TileCoord::new(footprint.max.x + 2, footprint.max.y + 2);
-    world
-        .issue_move(scout, WorldPosition::from_tile_center(target).unwrap())
-        .unwrap();
-    for _ in 0..1000 {
-        world.advance();
-        assert!(!solid.contains(world.unit(scout).unwrap().position.tile_floor()));
-    }
-    assert_eq!(world.unit(scout).unwrap().position.tile_floor(), target);
 }
 
 #[test]

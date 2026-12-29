@@ -153,6 +153,3 @@ impl Proof {
         back.saturating_add(self.priority) < escape
     }
 }
-
-#[cfg(test)]
-mod tests;

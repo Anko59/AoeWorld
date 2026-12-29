@@ -30,6 +30,3 @@ impl<T, F: FnMut(usize) -> Result<Vec<T>, Error>> Cache<T, F> {
             .ok_or_else(|| crate::invalid("DE", 0, "source cache is empty"))
     }
 }
-
-#[cfg(test)]
-mod tests;

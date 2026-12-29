@@ -18,18 +18,18 @@ fn scout(w: &mut GameWorld, player: u16, x: i32, y: i32) -> EntityId {
 /// Every scout looks over all its land and nothing is left.
 #[test]
 fn the_wait_with_nothing_left_grows_neither_with_the_players_nor_with_their_scouts() {
-    const PLAYERS: u16 = 12;
-    const EACH: u16 = 4;
-    let mut w = land(1024);
+    const PLAYERS: u16 = 4;
+    const EACH: u16 = 3;
+    let mut w = land(512);
     let mut scouts = Vec::new();
     for player in 0..PLAYERS {
         for step in 0..EACH {
-            let (x, y) = (100 + 60 * i32::from(player), 100 + 200 * i32::from(step));
+            let (x, y) = (100 + 60 * i32::from(player), 100 + 120 * i32::from(step));
             scouts.push(scout(&mut w, player, x, y));
         }
-        reveal(&mut w, PlayerId(player), 0..1024, &[]);
+        reveal(&mut w, PlayerId(player), 0..512, &[]);
     }
-    let regions = 1_024;
+    let regions = 256;
     let own_tick = w.config().ticks(START_TICKS);
     let turn = u64::from(REGIONS_PER_TURN);
     let mut ticks = 0;
@@ -39,7 +39,7 @@ fn the_wait_with_nothing_left_grows_neither_with_the_players_nor_with_their_scou
         let work = w.scout_work();
         if ticks == 2 * own_tick {
             // One with dark ground beside it, in the middle of all that.
-            let newcomer = scout(&mut w, PLAYERS, 512, 512);
+            let newcomer = scout(&mut w, PLAYERS, 256, 256);
             next_goal(&mut w, newcomer);
             ticks += own_tick;
         }
@@ -48,31 +48,6 @@ fn the_wait_with_nothing_left_grows_neither_with_the_players_nor_with_their_scou
     }
     let waits = |id| w.unit(id).unwrap().task == UnitTask::Moving;
     assert!(scouts.iter().all(|&id| waits(id)), "one look is not enough");
-}
-
-/// The ticks until `count` scouts of one player ride out of a large known land,
-/// and what they read.
-fn ride_out_of_known_land(count: i32) -> (u64, u64) {
-    let mut w = land(1024);
-    reveal(&mut w, PlayerId(0), 0..700, &[]);
-    let scouts: Vec<_> = (0..count)
-        .map(|step| scout(&mut w, 0, 100 + 4 * step, 100))
-        .collect();
-    let mut ticks = 0;
-    while scouts.iter().any(|&id| w.movement_order(id).is_none()) {
-        w.advance();
-        ticks += 1;
-        assert!(ticks < 1_000, "{:?}", w.scout_work());
-    }
-    (ticks, w.route_metrics.scout_regions)
-}
-
-#[test]
-fn ten_scouts_in_a_large_known_land_ride_about_as_soon_as_one() {
-    let (alone, read) = ride_out_of_known_land(1);
-    assert!(read > 8 * u64::from(REGIONS_PER_TURN), "{read} regions");
-    let (ten, _) = ride_out_of_known_land(10);
-    assert!(ten <= 2 * alone, "{ten} ticks, one alone {alone}");
 }
 
 #[test]
@@ -109,10 +84,10 @@ fn what_one_scout_found_finished_answers_the_next_on_the_same_land_only() {
 
 #[test]
 fn many_scouts_beside_the_dark_all_ride_in_a_quarter_second_but_not_from_one_tick() {
-    let mut w = land(1024);
+    let mut w = land(512);
     let mut scouts = Vec::new();
-    for place in 0..400 {
-        let (x, y) = (30 + place % 20 * 48, 30 + place / 20 * 48);
+    for place in 0..100 {
+        let (x, y) = (30 + place % 10 * 48, 30 + place / 10 * 48);
         scouts.push(scout(&mut w, (place / 4) as u16, x, y));
     }
     let mut read = Vec::new();

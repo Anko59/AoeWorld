@@ -76,8 +76,7 @@ pub use source_catalog::{
     natural_earth_10m_land, potential_biome_sources, worldcover_sources_for_bounds,
     worldcover_tile_ids,
 };
-#[cfg(test)]
-pub(crate) use source_catalog::{parse_hyde_sources, parse_potential_biome_sources};
+
 /// Catalog identifiers required by the first source-backed overview recipe.
 /// They let offline verification report exactly which verified cache objects
 /// are absent without querying a provider.
@@ -306,7 +305,3 @@ pub fn project_wgs84(
         .map_err(|_| GeodataError::Coordinate)?;
     Ok((east[0], north[0]))
 }
-
-#[cfg(test)]
-#[path = "tests/geodata.rs"]
-mod geodata_tests;

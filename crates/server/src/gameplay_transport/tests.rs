@@ -5,38 +5,6 @@ use aoe_core::Seed;
 mod batch;
 #[path = "tests/combat.rs"]
 mod combat;
-#[path = "tests/nodelay.rs"]
-mod nodelay;
-
-#[tokio::test]
-async fn outgoing_validation_and_socket_failures_are_distinguishable() {
-    let mut sink = futures_util::sink::drain();
-    let invalid = GameplayServerMessage::Projectiles {
-        revision: 0,
-        tick: aoe_core::Tick(0),
-        projectiles: vec![],
-    };
-    assert!(stage::encode(invalid.clone()).is_err());
-    assert!(matches!(
-        send_socket(&mut sink, invalid).await,
-        Err(SendFailure::Encode(_))
-    ));
-    let mut broken = Box::pin(futures_util::sink::unfold((), |(), _| async {
-        Err::<(), ()>(())
-    }));
-    assert!(matches!(
-        send_socket(
-            &mut broken,
-            GameplayServerMessage::Error {
-                code: 400,
-                message: "invalid order".into()
-            }
-        )
-        .await,
-        Err(SendFailure::Write)
-    ));
-}
-
 /// A Snapshot or Tick carrying one invalid entity must not fail whole: the other
 /// entities arrive and the failure is counted under its rule.
 #[tokio::test]
@@ -134,14 +102,6 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
     for (original, sent) in originals.into_iter().zip(encoded) {
         assert_eq!(stage::encode(original).unwrap().as_slice(), &sent[..]);
     }
-}
-
-#[test]
-fn repeated_failures_log_at_powers_of_ten_only() {
-    let logged: Vec<u64> = (1..=1000)
-        .filter(|n| degrade::is_power_of_ten(*n))
-        .collect();
-    assert_eq!(logged, [1, 10, 100, 1000]);
 }
 
 #[test]

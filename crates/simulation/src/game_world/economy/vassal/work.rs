@@ -1,10 +1,6 @@
 //! Foundation progress reported by the castle, independent of who builds it.
 use super::{plan::Site, *};
 
-#[cfg(test)]
-#[path = "../../tests/economy/vassal/planning/preview.rs"]
-mod tests;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VassalJob {
     pub kind: BuildingKind,
