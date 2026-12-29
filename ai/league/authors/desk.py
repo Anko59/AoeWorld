@@ -1,6 +1,7 @@
 """What the league tells an author about its games."""
 
-from .. import games
+from .. import games, store
+from ..history import reports
 
 
 def losses(league, name, most=4):
@@ -50,13 +51,18 @@ def tell(game, row, me, mutator):
     return "\n".join(lines)
 
 
-def read(league, mutator, command, said, me):
+def read(league, mutator, command, arguments, me):
     from . import events, results, study
 
+    said = str(arguments[0]) if arguments else ""
     if command == "settings":
         mutator.answer(study.settings(league))
     elif command == "split":
         mutator.answer(results.split(league, said))
+    elif command == "report":
+        job = mutator.job
+        mutator.answer(reports.record(arguments, me, [*league.games, *mutator.practice], store.ROOT / "bugs",
+                                      family=job.get("family"), model=job["model"].get("model")))
     elif command == "notes":
         mutator.answer(league.notebook())
     elif command == "note":
