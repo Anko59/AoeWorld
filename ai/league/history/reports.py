@@ -56,9 +56,12 @@ def append(folder, row):
         out.write(json.dumps(row) + "\n")
 
 
-def preserve(folder, game):
+def preserve(folder, game, guest):
     """Checks reuse a name. Keep the actual notes, including after event rotation."""
-    for root, suffix in [(store.GAMES, "json.gz"), (store.EVENTS, "tsv.gz")]:
+    files = [(store.GAMES, "json.gz")]
+    if not guest:
+        files.append((store.EVENTS, "tsv.gz"))
+    for root, suffix in files:
         source = root / f"{game}.{suffix}"
         if not source.is_file():
             continue
@@ -98,7 +101,7 @@ def record(words, author, games, folder, *, guest=False, family=None, model=None
             revision = patches.at(played.get("finished_at", ""))
     notes = {k: played[k] for k in FIELDS if k in played}
     try:
-        evidence = list(preserve(folder, game)) if game else []
+        evidence = list(preserve(folder, game, guest)) if game else []
         append(folder, dict(row, id=uuid.uuid4().hex, author=author, time=store.now(), engine=revision,
                             family=family, model=model, notes=notes, evidence=evidence))
     except OSError:
@@ -128,7 +131,7 @@ def receive(raw, card):
                 continue
             notes = {k: v for k, v in claim["notes"].items() if k in FIELDS}
             # Nested structures have no place in game notes from a public hand-in.
-            if any(not isinstance(item, (int, float, str)) for v in notes.values()
+            if any(item is not None and not isinstance(item, (int, float, str)) for v in notes.values()
                    for item in (v if isinstance(v, list) else [v])):
                 continue
         except (ValueError, KeyError, TypeError, RecursionError, AttributeError):

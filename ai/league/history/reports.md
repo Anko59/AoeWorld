@@ -13,8 +13,9 @@ text is grouped initially. Record evidence and the decision there. Set
 `closed` to true only after review. Evidence files under `bugs/evidence`
 are independent of game rotation and can serve multiple reports. Keep
 each one until all reports citing it are closed. Guest submissions carry
-game notes in their public hand-in. Full logs stay on the guest machine. The guest tool sends up to 8 MiB of
-reports per public hand-in and keeps the rest for the next one.
+game notes in their public hand-in. The guest keeps a separate copy of the
+game summary while bulky event logs rotate as usual. The guest tool sends up
+to 8 MiB of reports per public hand-in and keeps the rest for the next one.
 
 ## Game bugs
 

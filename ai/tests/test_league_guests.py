@@ -386,7 +386,12 @@ def test_public_report_travels_with_guest_submission_once(kit, tmp_path, monkeyp
     monkeypatch.setattr(store, "EVENTS", tmp_path / "events")
     monkeypatch.setenv("AOE_ENGINE", "a" * 16)
     store.write(tmp_path / "revision.json", ["a" * 16, "e" * 40])
-    kit.practice = [dict(id="mine-1", seed=3, arena="bay")]
+    store.GAMES.mkdir()
+    store.EVENTS.mkdir()
+    (store.GAMES / "mine-1.json.gz").write_bytes(b"practice notes")
+    (store.EVENTS / "mine-1.tsv.gz").write_bytes(b"practice events")
+    kit.practice = [dict(id="mine-1", seed=3, arena="bay", engine="e" * 40, stage="duel", game_minutes=10,
+                         seats=["mine", "reference"], places=[2, 1], civilisations=[None, None])]
     assert "public" in kit.do(["report", "bug", "claim", "mine-1", "tick=32", "1", "34"])
     monkeypatch.setattr(kit, "outside", lambda what: (True, "commit " + "a" * 40))
     store.write(serve.MINE / "card.json", dict(name="AI", assistant="model", idea="sea"))
@@ -405,6 +410,9 @@ def test_public_report_travels_with_guest_submission_once(kit, tmp_path, monkeyp
     row, = store.lines(tmp_path / "bugs/reports.jsonl")
     assert (row["guest"], row["author"], row["engine"], row["tick"], row["unit"]) == ("ann", "g_ann_bbbbbbbb", "e" * 40, 32, 34)
     assert row["notes"]["seed"] == 3 and not row["evidence"] and "closed" not in row
+    assert row["notes"]["civilisations"] == [None, None]
+    notes, = (serve.WORK / "bugs/evidence").iterdir()
+    assert notes.read_bytes() == b"practice notes"
 
 
 def test_guest_report_transfer_continues_on_the_next_hand_in(tmp_path, monkeypatch):
