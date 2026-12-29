@@ -42,6 +42,8 @@ pub(crate) struct Run {
     pub(crate) place: Option<usize>,
     pub(crate) sha: String,
     pub(crate) units: Option<f64>,
+    /// The starting list it was played from, if its report names it.
+    pub(crate) start: String,
     /// How its instructions were counted ([`game::way`]).
     pub(crate) way: Option<u64>,
     /// More words for the tip.
@@ -102,7 +104,12 @@ pub(crate) fn points(runs: &[Run], values: &[Option<f64>], per_unit: bool) -> Ve
 /// The visit of each run ([`game::visits`]): a line breaks between two.
 pub(crate) fn visits(runs: &[Run], counted: bool) -> Vec<usize> {
     let way = |run: &Run| run.way.filter(|_| counted);
-    game::visits(runs.iter().map(|run| (run.place, run.units, way(run))))
+    game::visits(runs.iter().map(|run| game::Played {
+        map: run.place,
+        start: &run.start,
+        units: run.units,
+        way: way(run),
+    }))
 }
 
 fn factors(points: &[scale::Point], places: usize) -> Value {

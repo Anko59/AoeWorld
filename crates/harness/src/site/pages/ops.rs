@@ -81,6 +81,7 @@ pub(crate) fn cost(site: &Site, sheet: &mut Sheet) -> String {
                 .position(|p| *p == display(text(r, "place"))),
             sha: text(r, "sha").to_owned(),
             units: number(r, "units"),
+            start: String::new(),
             way: Some(number(r, "over").map_or(0, |ticks| ticks as u64)),
             note: String::new(),
         });
