@@ -243,7 +243,7 @@ fn imported_building_respects_native_placement_cost_housing_and_age() {
 }
 
 #[test]
-fn the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
+fn tournament_the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
     let player = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(81)).unwrap()).unwrap();
     let scout = UnitKind::from_imported_land(0).unwrap();
@@ -285,6 +285,7 @@ fn the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
         .initialize_village(player, TileCoord::new(35, 35))
         .unwrap();
     assert_eq!(world.unit(primary).unwrap().kind, scout);
+    world.issue_auto_scout(player, primary, true).unwrap();
     world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
     assert_eq!(world.unit(primary).unwrap().kind, scout);
     world.complete_research(player, Tech::CastleAge, &mut Vec::new());

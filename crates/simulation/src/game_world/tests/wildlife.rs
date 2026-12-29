@@ -95,3 +95,14 @@ fn repeat_hunt_orders_do_not_accelerate_slaughter() {
         assert_eq!(a.animal(sheep).unwrap().hp, b.animal(sheep).unwrap().hp);
     }
 }
+
+#[test]
+fn tournament_bitten_villager_fights_the_wolf() {
+    let mut w = world();
+    let v = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
+    let wolf = w.spawn_animal(AnimalKind::Wolf, at(101, 100)).unwrap();
+    let hp = w.animal(wolf).unwrap().hp;
+    run(&mut w, 100);
+    assert!(w.unit(v).is_none_or(|u| u.last_hit.is_some()));
+    assert!(w.animal(wolf).is_none_or(|a| a.hp < hp));
+}

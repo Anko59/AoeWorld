@@ -138,3 +138,27 @@ fn bridge_combat_collapse_kills_deck_occupants_and_notifies_the_tick() {
     );
     assert!(!world.tile_passable(TileCoord::new(31, 20)));
 }
+
+#[test]
+fn tournament_bridge_builder_on_near_bank() {
+    let (mut w, _) = setup();
+    let bank = TileCoord::new(29, 20);
+    let worker = w
+        .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(bank).unwrap())
+        .unwrap();
+    let bridge = build_crossing(&mut w, worker);
+    advance(&mut w, 2000);
+    assert!(w.building(bridge).unwrap().is_complete());
+}
+
+#[test]
+fn tournament_hunt_across_unbridged_river() {
+    let (mut w, worker) = setup();
+    let sheep = w
+        .spawn_animal(
+            crate::AnimalKind::Sheep,
+            WorldPosition::from_tile_center(TileCoord::new(36, 20)).unwrap(),
+        )
+        .unwrap();
+    assert!(w.issue_hunt(PlayerId(0), &[worker], sheep).is_err());
+}

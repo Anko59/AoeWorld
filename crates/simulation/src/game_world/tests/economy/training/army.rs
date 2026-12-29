@@ -415,3 +415,58 @@ fn a_new_barracks_beats_one_working_every_other_tick() {
 }
 
 mod changes;
+
+#[test]
+fn tournament_regular_recruit_avoids_sealed_exit() {
+    let mut world = plain();
+    let barracks = build(&mut world, BuildingKind::Barracks, 40, 50);
+    for (x, y) in [(43, 50), (43, 52), (44, 50), (44, 51), (44, 52)] {
+        world
+            .insert_building(
+                PLAYER,
+                BuildingKind::PalisadeWall,
+                TileRect::from_xywh(x, y, 1, 1),
+                true,
+            )
+            .unwrap();
+    }
+    world
+        .issue_set_rally(PLAYER, barracks, crate::RallyTarget::Ground(at(60, 51)))
+        .unwrap();
+    world
+        .issue_train(PLAYER, barracks, UnitKind::Militia)
+        .unwrap();
+    advance(&mut world, 1000);
+    assert_eq!(
+        soldiers(&world, UnitKind::Militia)[0].position.tile_floor(),
+        TileCoord::new(60, 51)
+    );
+}
+
+#[test]
+fn tournament_ungarrison_avoids_sealed_exit() {
+    let mut w = plain();
+    let rect = TileRect::from_xywh(40, 50, 4, 4);
+    let center = w
+        .insert_building(PLAYER, BuildingKind::TownCenter, rect, true)
+        .unwrap();
+    let worker = w.spawn_villager(PLAYER, at(44, 51)).unwrap();
+    w.issue_garrison(PLAYER, worker, center).unwrap();
+    advance(&mut w, 5);
+    let pocket = crate::game_world::economy::placement::perimeter(rect)[0];
+    for tile in crate::game_world::economy::placement::perimeter(TileRect::from_xywh(
+        pocket.x, pocket.y, 1, 1,
+    )) {
+        if !rect.contains(tile) {
+            w.insert_building(
+                PLAYER,
+                BuildingKind::PalisadeWall,
+                TileRect::from_xywh(tile.x, tile.y, 1, 1),
+                true,
+            )
+            .unwrap();
+        }
+    }
+    w.issue_ungarrison(PLAYER, center, Some(worker)).unwrap();
+    assert_ne!(w.unit(worker).unwrap().position.tile_floor(), pocket);
+}
