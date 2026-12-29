@@ -64,3 +64,12 @@ The host uses gh to publish each result and recording on a public lend- branch o
 There is no pull request. The isolated games have no network, GitHub credentials or private civilisation file.
 The league checks one random game per group of ten and every game with your own AI before counting
 the group. A difference blocks the whole account and discards its pending results.
+
+## League runners
+
+The league dispatches Ranked games on the public main branch. Each new engine and round starts with two games on one
+runner. After a randomly chosen result matches the laptop, six runners split the next public list of 20-realm games.
+They use the same offline kit and Landlock check as a guest. Only the image download uses a read-only token.
+Each runner returns its reports and recordings as an artifact. The laptop checks one randomly chosen game from each
+group before accepting it. A mismatch discards the group and reports a bug. It has no effect on a guest account.
+When runners are unavailable the laptop keeps playing ranked games.
