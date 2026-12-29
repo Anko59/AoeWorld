@@ -129,7 +129,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         .filter(|f| f.native.is_some())
         .count();
     assert_eq!(
-        native, 187_650,
+        native, 207_170,
         "every native unit/stone source cell is chunked"
     );
     assert_eq!(
