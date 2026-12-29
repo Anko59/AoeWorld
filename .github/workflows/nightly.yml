@@ -100,6 +100,7 @@ jobs:
   # What the simpler rules of unwatched play cost in truth (docs/scale/fidelity.md): it reports, no gap fails it.
   # Keep three independent starts and two nudges. Only a pinned comparison runs long.
   fidelity:
+    name: ${{ matrix.version == 'parent' && 'fidelity-parent' || 'fidelity' }}
     strategy:
       fail-fast: false
       matrix:
