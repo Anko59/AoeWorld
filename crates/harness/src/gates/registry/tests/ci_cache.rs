@@ -137,3 +137,64 @@ fn only_a_workflow_without_pull_request_code_may_delete_caches() {
     // The game map package and the Docker layers are not Rust legs and are never listed.
     assert!(!action.contains("buildkit") && !action.contains("--key game-map"));
 }
+
+/// Exercise the composite's shell step without any Actions runtime or network access.
+fn run_cache_step(action: &str, step: &str, vars: &[(&str, &str)]) -> (bool, String) {
+    let source = read(&format!(".github/actions/{action}/action.yml"));
+    let step = source.split_once(&format!("    - id: {step}\n")).unwrap().1;
+    let script = step.split_once("      run: |\n").unwrap().1;
+    let script = script.split("\n    - ").next().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("output");
+    let result = std::process::Command::new("bash")
+        .current_dir(dir.path())
+        .args(["-eo", "pipefail", "-c", script])
+        .env("GITHUB_WORKSPACE", dir.path())
+        .env("GITHUB_OUTPUT", &output)
+        .env("GITHUB_STEP_SUMMARY", dir.path().join("summary"))
+        .envs(vars.iter().copied())
+        .output()
+        .unwrap();
+    (
+        result.status.success(),
+        std::fs::read_to_string(output).unwrap_or_default(),
+    )
+}
+
+#[test]
+fn the_scene_rebuild_uses_the_completed_game_unless_an_exact_attempt_was_requested() {
+    let lists = "benchmark-stages-thrace-abc-def-52415748233-1-spread";
+    for (pin, key, prefix) in [
+        ("", lists, "benchmark-chain-52415748233-1-"),
+        ("123-2", lists, "benchmark-chain-123-2-"),
+        ("123-2", "", "benchmark-chain-123-2-"),
+        ("", "", "benchmark-chain-"),
+    ] {
+        let vars = [("CHAIN", pin), ("LISTS", key)];
+        let actual = run_cache_step("night-scenes", "source", &vars);
+        assert_eq!(actual, (true, format!("prefix={prefix}\n")));
+    }
+}
+
+#[test]
+fn a_miss_cannot_publish_a_report_and_a_broken_hit_still_fails() {
+    for (key, built, ok) in [
+        ("", "skipped", true),
+        ("night-scenes-123-1", "skipped", false),
+        ("", "success", false),
+    ] {
+        let vars = [("CHAIN", ""), ("MATCH", key), ("BUILT", built)];
+        let actual = run_cache_step("night-scenes", "check", &vars);
+        assert_eq!(actual, (ok, String::new()));
+    }
+    let workflow = read(".github/workflows/nightly.yml");
+    let (_, after) = job(&workflow, "fidelity")
+        .split_once("uses: ./.github/actions/night-scenes")
+        .unwrap();
+    assert!(after.contains("make fidelity "));
+    assert!(after.contains("!cancelled() && steps.scenes.outputs.ready == 'true'"));
+    let action = read(".github/actions/night-scenes/action.yml");
+    assert!(!action.contains("fail-on-cache-miss") && !action.contains("TOKEN"));
+    assert!(action.contains("run: make benchmark-nightly-summary"));
+    assert!(action.contains("stages/checkpoint.json"));
+}
