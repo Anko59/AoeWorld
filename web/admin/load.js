@@ -49,7 +49,7 @@ const add = (...lists) => lists[0].map((_, i) => lists.reduce((all, list) => all
 function realmOf(player) {
   const { id, name, kind, status, age, score, units = {}, unit_names: names = {}, buildings = {}, resources = {}, town_centers = [], idle_villagers, waste, ai_name, level, colour, civ } = player;
   return {
-    id, civ, name: name ?? `Realm ${id}`, you: kind === 'human' && !watching(), alive: status === 'alive', age, score, units, names, buildings, stock: resources, idle: idle_villagers,
+    id, civ, name: name ?? `Realm ${id}`, you: kind === 'human' && !watching(), person: kind === 'human', alive: status === 'alive', age, score, units, names, buildings, stock: resources, idle: idle_villagers,
     castles: buildings.Castle ?? 0, tcs: town_centers.map(({ x, y }) => [x, y]), waste: waste?.per_minute, colour: colour == null ? undefined : actorColour(colour),
     plays: ai_name && [ai_name, level].filter(Boolean).join(', '),
   };
