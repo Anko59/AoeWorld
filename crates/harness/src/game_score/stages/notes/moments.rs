@@ -257,22 +257,22 @@ impl Moments {
 
 /// The pool archive carries the source terrain pages. A normal server builds
 /// their province layer on opening the store. A replay opens just the one map.
-fn prepare_map(packages: &Path, hash: &str) -> Result<()> {
+pub(in crate::game_score) fn prepare_map(packages: &Path, hash: &str) -> Result<()> {
     if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("invalid film map digest".into());
+        return Err("invalid replay map digest".into());
     }
     let path = packages.join(format!("{hash}.json"));
     let package = aoe_server::read_package(&path)?;
     if package.content_hash_hex() != hash {
-        return Err("the film map differs from the saved game".into());
+        return Err("the replay map differs from the saved game".into());
     }
     let atlas = aoe_map::ProvinceAtlas::file_name(hash);
     if !packages.join(&atlas).is_file() {
-        println!("night-moments: rebuilding missing {atlas} from the cached terrain");
+        println!("replay: rebuilding missing {atlas} from the cached terrain");
         aoe_server::bake_package_provinces(packages, &package)?;
     }
     aoe_server::verify_package(&path)?;
-    println!("night-moments: verified {hash}.json, terrain and {atlas}");
+    println!("replay: verified {hash}.json, terrain and {atlas}");
     Ok(())
 }
 
