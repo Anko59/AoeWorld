@@ -22,7 +22,7 @@ from .. import engine, games, store
 from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
-from .lending import plan
+from .lending import hosted, plan
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
@@ -32,6 +32,8 @@ BUILT_FROM = ["crates", "ai/league", "gates", "web", "fuzz/corpus", "Cargo.toml"
 SHOWN = ("id", "name", "idea", "family", "kind", "parents", "state", "decision_hz")
 OWN = {"tool": "tool", "try.sh": "try.sh", "parity.py": "parity.py", "AGENTS.md": "AGENTS.md", "CLAUDE.md": "CLAUDE.md", "README.md": "README.md", "kit.yml": ".github/workflows/kit.yml"}
 OWN["lending/worker.py"] = "worker.py"
+OWN["lending/ranked.py"] = "ranked.py"
+OWN["lending/ranked.yml"] = ".github/workflows/ranked.yml"
 NEVER = {
     "a key": r"\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w+|AKIA[0-9A-Z]{16})|-----BEGIN [A-Z ]*PRIVATE KEY",
     "a path of this machine": r"/(home|Users)/(?!someone\b)\w|/tmp/[c]laude",
@@ -116,6 +118,7 @@ def shown(league):
         "cards": [{**c, "large_games": league.counts.get(c["id"], {}).get("games", 0)} for c in league.cards.values() if c["id"] not in BUILT_IN and c["state"] not in ("new", "building", "failed")],
         "living": living,
         "upcoming": plan.upcoming(league),
+        "ranked": plan.upcoming(league, ranked=True),
         "rated": [{"id": n, "name": league.cards[n]["name"], "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
         "games": [*league.games],
     }
@@ -133,6 +136,7 @@ def ais(there, folder):
             out[card["id"]] = wrong
             shutil.rmtree(home)
     plan.publish(folder, there.get("upcoming", {}), set(out))
+    plan.publish(folder, there.get("ranked", {}), set(out), "ranked.json")
     living = there["living"] - set(out)
     store.write(folder / "ranking.json", sorted((row for row in there["rated"] if row["id"] in living), key=lambda row: -row["rating"]))
     lost = {}
@@ -177,7 +181,7 @@ def api(method, path, body=None):
     return json.loads(done.stdout)
 
 
-def publish(folder, branch="main"):
+def publish(folder, branch="main", dispatch=False):
     folder = Path(folder)
     if wrong := found(folder):
         raise ValueError("not published, " + "; ".join(wrong[:20]))
@@ -205,7 +209,13 @@ def publish(folder, branch="main"):
         api("PATCH", "git/refs/heads/main", {"sha": commit, "force": False})
     else:
         api("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
-    return f"{REPOSITORY} is at {commit}: {len(tree)} files, {new} of them new"
+    said = f"{REPOSITORY} is at {commit}: {len(tree)} files, {new} of them new"
+    if dispatch and branch == "main":
+        try:
+            said += ". " + hosted.dispatch(folder, commit)
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+            said += f". Playing locally: {error}"
+    return said
 
 
 def refresh(there):
@@ -214,7 +224,7 @@ def refresh(there):
     shutil.rmtree(folder, ignore_errors=True)
     left_out = make(folder, there)
     plan.remember(folder)
-    said = publish(folder)
+    said = publish(folder, dispatch=True)
     shutil.rmtree(folder)
     return f"{said}. {left_out}" if left_out else said
 

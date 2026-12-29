@@ -204,3 +204,105 @@ def test_broken_local_replay_is_not_requested_again(home, monkeypatch):
     batch.finish(service, SimpleNamespace(spec=dict(id=name)), None)
     monkeypatch.setattr(worker, "api", lambda *_: pytest.fail("fetched a broken game again"))
     assert service.checking is None and intake.allowed() == ["Guest"] and intake.fetch(set()) is None
+
+
+def issued_games(home, count=50):
+    batch = "a" * 16
+    games = {}
+    for i in range(count):
+        name = f"lend-{batch}-3-{i:02}"
+        games[name] = dict(id=name, seats=["ai"] * 20, minutes=60, stage="ffa20", arena={}, public=True, final=False)
+    return dict(batch=batch, engine=plan.identity()[0], games=games, identity=plan.identity(), pilot=False, commit="b" * 40)
+
+
+def test_pilot_and_six_disjoint_lanes_reject_private_games(home):
+    from league.guest.lending import ranked
+
+    issued = issued_games(home)
+    names = list(issued["games"])
+    args = issued, issued["engine"], issued["batch"]
+    assert ranked.assigned(*args, True, 0) == names[:2]
+    assert sorted(n for i in range(6) for n in ranked.assigned(*args, False, i)) == names
+    issued["games"][names[0]]["arena"]["save"] = {"file": "private"}
+    with pytest.raises(ValueError):
+        ranked.assigned(*args, False, 0)
+
+
+def test_dispatch_begins_with_a_pilot_and_checks_the_engine_again(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home)
+    store.write(home / "ranked.json", issued)
+    sent = []
+    monkeypatch.setattr(hosted.subprocess, "run", lambda *a, **k: sent.append(json.loads(k["input"])) or SimpleNamespace(returncode=0))
+    hosted.dispatch(home, issued["commit"])
+    assert sent[-1] == dict(ref="main", inputs=dict(batch=issued["batch"], pilot=True))
+    store.write(hosted.root() / "verified.json", plan.identity())
+    hosted.dispatch(home, issued["commit"])
+    assert not sent[-1]["inputs"]["pilot"]
+    store.write(store.ENGINE / "engine.json", {"commit": "new"})
+    assert not hosted.proven()
+
+
+def test_only_the_issued_main_dispatch_can_supply_an_artifact(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home)
+    store.write(hosted.root() / "a.issued", issued)
+    run = dict(head_sha=issued["commit"], head_branch="main", event="workflow_dispatch", head_repository={"full_name": worker.REPO},
+               path=".github/workflows/ranked.yml", id=3, status="in_progress")
+    queries = []
+    bad = [dict(run, **change) for change in (dict(head_branch="dev"), dict(head_sha="other"), dict(event="pull_request"),
+                                              dict(path="other"), dict(head_repository={"full_name": "fork"}))]
+    monkeypatch.setattr(worker, "api", lambda url: queries.append(url) or dict(workflow_runs=bad, artifacts=[]))
+    assert hosted.fetch(set(), intake.unpack) == (False, None)
+    assert len(queries) == 1
+    bad.append(run)
+    store.write(hosted.root() / "verified.json", plan.identity())
+    assert hosted.fetch(set(), intake.unpack) == (True, None)
+    assert queries[-1].endswith("/runs/3/artifacts")
+
+
+def test_no_zip_paths_wrong_lane_or_half_pilot(home):
+    import io
+    import zipfile
+    from league.guest.lending import hosted
+
+    issued = issued_games(home)
+    first, second = list(issued["games"])[:2]
+
+    def read(names):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            for name in names:
+                archive.writestr(name, b"report")
+        return hosted.read_group(data.getvalue(), issued, 0, set(), lambda data, spec: (None, spec, None, None))
+
+    for name in ("../outside", second):
+        with pytest.raises(ValueError):
+            read([name])
+    issued["pilot"] = True
+    with pytest.raises(ValueError):
+        read([first])
+    assert list(read([first, second])) == [first, second]
+
+
+@pytest.mark.parametrize("match", [True, False])
+def test_hosted_replay_checks_one_game_without_blocking_a_guest(home, monkeypatch, match):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home, 2)
+    report = {"result": {"series": [1]}}
+    monkeypatch.setattr(intake, "unpack", lambda *_: (report, {}, {}, "start"))
+    monkeypatch.setattr(games, "stored", lambda _: report if match else {"result": {"series": [2]}})
+    group = {n: (spec, b"report", dict(id=n)) for n, spec in issued["games"].items()}
+    batch = intake.Batch(hosted.ORIGIN, plan.identity(), group, {}, 0)
+    assert len(batch.checks) == 1
+    accepted, said = [], []
+    service = SimpleNamespace(league=SimpleNamespace(games=[], add=accepted.append), checking=batch, note=said.append)
+    name = next(iter(batch.checks))
+    batch.finish(service, SimpleNamespace(spec=group[name][0]), dict(id=name, failed=[]))
+    assert service.checking is None and intake.allowed() == ["Guest"]
+    assert not (home / "lending/stopped.json").exists()
+    assert len(accepted) == (2 if match else 0)
+    assert hosted.proven() == match and ("BUG" in said[0]) != match

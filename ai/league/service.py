@@ -11,7 +11,7 @@ from concurrent import futures
 
 from . import build, dashboard, engine, finals, games, guests, rating, store, worlds
 from .authors import desk, events, lineage, mutators, practice, sittings, study
-from .guest.lending import intake
+from .guest.lending import hosted, intake
 from .league import BUILT_IN, League
 from .store import free_memory, guest
 
@@ -375,7 +375,7 @@ class Service:
         if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
-        if practice and self.workers > 1 and not any(game.spec["purpose"] == "league" for game, _ in self.games):
+        if practice and self.workers > 1 and (getattr(self, "checking", None) or not hosted.active(self)) and not any(game.spec["purpose"] == "league" for game, _ in self.games):
             used += 1
         need = max(MIN_FREE_MB[kind], MIN_FREE_MB["extra"] if used >= SURE_PLACES else 0)
         return used < (self.workers and self.workers + (check or kind == "build")) and free_memory() > need
@@ -393,7 +393,7 @@ class Service:
             full = ranked >= max(1, self.workers - (settings["kept"] if self.mutators and settings["plays"] else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
             if not full and intake.start(self, running, settings["large"] and free_memory() > MIN_FREE_MB["big"]):
                 continue
-            if not (spec := self.league.next_trial(running) or (None if full else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
+            if not (spec := self.league.next_trial(running) or (None if full or (hosted.active(self) and not finals.running()) else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
         if len(self.mutators) < settings["mutators"] and free_memory() > MIN_FREE_MB["mutator"]:

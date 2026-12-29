@@ -7,10 +7,11 @@ import random
 import re
 import subprocess
 import time
+import zipfile
 import zlib
 
 from ... import games, store
-from . import plan, worker
+from . import hosted, plan, worker
 
 BAD = (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError, RecursionError, EOFError, OSError, zlib.error)
 MAX_REPORT = 8 << 20
@@ -123,28 +124,49 @@ def look(service):
         return
     service.fetching = True
 
-    def received(found):
+    def poll(played):
+        try:
+            active, group = hosted.fetch(played, unpack)
+            return active, group, None if group else fetch(played)
+        except (*BAD, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+            return False, None, f"Ranked runners unavailable, playing locally: {error}"
+
+    def received(answer):
+        active, group, found = answer
+        service.ranked_until = time.monotonic() + 660 if active else 0
         service.fetching = False
-        if isinstance(found, str):
+        if group:
+            issued, lane, returned = group
+            if issued["identity"] == plan.identity():
+                service.checking = Batch(hosted.ORIGIN, issued["identity"], returned, {}, lane)
+        elif isinstance(found, str):
             service.note(found)
         elif found:
             login, identity, returned = found
             if login in allowed() and identity == plan.identity():
                 service.checking = Batch(login, identity, returned, service.league.cards)
 
-    service.beside((fetch, {row["id"] for row in service.league.games}), received)
+    service.beside((poll, {row["id"] for row in service.league.games}), received)
 
 
 class Batch:
-    def __init__(self, login, identity, returned, cards):
+    def __init__(self, login, identity, returned, cards, lane=None):
+        self.lane = lane
         self.login, self.identity, self.returned = login, identity, returned
         own = {name for name, card in cards.items() if card["author"].get("by", "").lower() == login.lower()}
         self.checks = {name for name, (spec, _, _) in returned.items() if own.intersection(spec["seats"])}
         if others := sorted(returned.keys() - self.checks):
             self.checks.add(random.SystemRandom().choice(others))
 
+    def valid(self):
+        return (self.lane is not None or self.login in allowed()) and self.identity == plan.identity()
+
     def finish(self, service, game, row):
         name = game.spec["id"]
+        if not row and self.lane is not None:
+            service.note(f"Cannot replay {name} yet, retrying later.")
+            service.checking = None
+            return
         if not row:
             batch = name.split("-")[1]
             path = store.ROOT / "lending" / (batch + ".failed")
@@ -152,11 +174,22 @@ class Batch:
             service.note(f"Cannot verify {name} locally. Dropped this game without blocking {self.login}.")
             service.checking = None
             return
-        if self.login not in allowed() or plan.identity() != self.identity:
+        if not self.valid():
             service.checking = None
             return
         expected, _, _, _ = unpack(self.returned[name][1], game.spec)
-        if row["failed"] or games.stored(name)["result"] != expected["result"]:
+        local = games.stored(name)["result"]
+        if self.lane is not None:
+            group = hosted.root() / (name.split("-")[1] + f".lane{self.lane}")
+            here, there = hosted.digest(local), hosted.digest(expected["result"])
+            if row["failed"] or here != there:
+                store.write(group, dict(bug=name, laptop=here, runner=there))
+                service.note(f"BUG: {name} differed, laptop {here}, GitHub {there}. Discarded the group.")
+                service.ranked_until = 0
+                service.checking = None
+                return
+            service.note(f"{name} matched GitHub SHA-256 {here}, accepting {len(self.returned)} games.")
+        elif row["failed"] or local != expected["result"]:
             path = store.ROOT / "lending" / "stopped.json"
             store.write(path, {**store.read(path, {}), self.login.lower(): name})
             service.note(f"{name} differed here. Stopped {self.login} and discarded the batch.")
@@ -166,6 +199,9 @@ class Batch:
         self.returned[name] = (game.spec, None, row)
         if not self.checks:
             self.release(service)
+            if self.lane is not None:
+                store.write(group, dict(checked=name, sha256=here, accepted=list(self.returned)))
+                store.write(hosted.root() / "verified.json", self.identity)
             service.checking = None
 
     def release(self, service):
@@ -189,7 +225,7 @@ def start(service, running, big):
     batch = getattr(service, "checking", None)
     if not batch or any(spec.get("public") for spec in running):
         return False
-    if batch.login not in allowed() or batch.identity != plan.identity():
+    if not batch.valid():
         service.checking = None
         return False
     spec = batch.returned[next(iter(batch.checks))][0]
