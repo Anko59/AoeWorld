@@ -1,6 +1,7 @@
 //! Conquest and land deals divide the realm by all its seats, including
-//! vacant ones. Within office reach reuse the office's weighted walking
-//! field. Distant sites share one directed search over terrain regions.
+//! vacant ones. Within office reach one flood from every seat measures as an
+//! office's walking field would. Distant sites share one directed search over
+//! terrain regions.
 use super::{Field, GameWorld, field, ground, neighbors, page};
 use crate::Terrain;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
@@ -9,6 +10,8 @@ use aoe_map::{
 };
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+
+mod near;
 
 type Claim = (u32, EntityId);
 const AREA: usize = (CHUNK_TILES * CHUNK_TILES) as usize;
@@ -23,34 +26,12 @@ impl GameWorld {
         targets: impl Iterator<Item = TileCoord>,
     ) -> Option<(BTreeMap<TileCoord, EntityId>, u64)> {
         let targets = targets.collect::<BTreeSet<_>>();
-        let mut nearest = BTreeMap::<TileCoord, Claim>::new();
-        for &(id, origin) in seats {
-            let bounds = Field::bounds(self, origin);
-            let strip =
-                TileCoord::new(bounds.min.x, i32::MIN)..TileCoord::new(bounds.max.x, i32::MIN);
-            let mut local = targets
-                .range(strip)
-                .copied()
-                .filter(|&t| bounds.contains(t))
-                .peekable();
-            if local.peek().is_none() {
-                continue;
-            }
-            let terrain = field::TerrainKey::new(self, player, origin, bounds);
-            let field = Field::new(self, terrain)?;
-            for tile in local {
-                if let Some(distance) = field.cost(tile) {
-                    let claim = (u32::from(distance), id);
-                    let best = nearest.entry(tile).or_insert(claim);
-                    *best = (*best).min(claim);
-                }
-            }
-        }
+        let ground = Ground::new(self, player);
+        let (mut nearest, _) = near::claims(&ground, seats, &targets);
         let far: Vec<_> = targets
             .into_iter()
             .filter(|t| !nearest.contains_key(t))
             .collect();
-        let ground = Ground::new(self, player);
         if !far.is_empty() && !seats.is_empty() {
             ground.distant(seats, far, &mut nearest);
         }
@@ -160,7 +141,6 @@ impl<'a> Ground<'a> {
     /// and hostile gates in the chunk and its one-tile halo, including
     /// their diagonal corners. Read each terrain chunk once per search.
     fn steps(&self, key: (i32, i32), size: (i32, i32)) -> [Option<u8>; AREA] {
-        self.tiles.set(self.tiles.get() + AREA as u64);
         let walking = &self.world.economy.walking;
         let mut steps = self
             .region
@@ -217,6 +197,8 @@ impl RegionGround for Ground<'_> {
     }
 
     fn chunk(&self, key: (i32, i32), size: (i32, i32)) -> Option<RegionChunk> {
+        // The statistic counts the ground of the distant search only.
+        self.tiles.set(self.tiles.get() + AREA as u64);
         Some(RegionChunk::from_open_steps(&self.steps(key, size)))
     }
 
@@ -232,3 +214,6 @@ impl RegionGround for Ground<'_> {
         unreachable!("territory resolves gates before labelling")
     }
 }
+
+#[cfg(test)]
+mod tests;
