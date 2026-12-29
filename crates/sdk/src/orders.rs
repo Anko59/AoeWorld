@@ -85,18 +85,18 @@ pub enum Order {
         unit: EntityId,
         to: TileCoord,
     },
-    /// Walk the General alone: his army holds its place and is not led.
-    GeneralMove {
+    /// Clear the route and destination with this Captain’s companies.
+    CaptainPacify {
         unit: EntityId,
         to: WorldPosition,
     },
-    /// Move selected Generals together without leading their armies.
-    GeneralMoveAloneSelection {
+    /// Give each selected Captain the same objective for his own army.
+    CaptainPacifySelection {
         units: Vec<EntityId>,
         to: WorldPosition,
     },
-    /// Press (or release) the General's Train button.
-    GeneralTrain {
+    /// Press (or release) the Captain's Train button.
+    CaptainTrain {
         unit: EntityId,
         enabled: bool,
     },
@@ -120,10 +120,10 @@ pub enum Order {
         unit: EntityId,
         settings: [u8; 3],
     },
-    /// An Abbot follows a General so its monks heal the army; held by the King.
-    AbbotAttachGeneral {
+    /// An Abbot follows a Captain so its monks heal the army; held by the King.
+    AbbotAttachCaptain {
         unit: EntityId,
-        general: EntityId,
+        captain: EntityId,
     },
     /// An Abbot stands in the town at a tile and its monks fetch relics for its Monastery.
     AbbotAttachTown {
@@ -171,9 +171,9 @@ pub enum Order {
     GovernorRelease {
         unit: EntityId,
     },
-    /// Set the General's unit-mix sliders, 0..=100 per role (infantry,
+    /// Set the Captain's unit-mix sliders, 0..=100 per role (infantry,
     /// archers, cavalry, siege, scouts).
-    GeneralMix {
+    CaptainMix {
         unit: EntityId,
         mix: [u8; 5],
     },

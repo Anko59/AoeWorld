@@ -38,24 +38,21 @@ function focusPage(focus) {
 const focusOrder = (cell, key) => order('role-focus', 'Focus · choose a resource',
   ['resources', 'food', 'food'], 'focus', cell, key);
 
-function general(state, keep) {
+function captain(state, keep) {
   return [
-    order('general-march', 'March · the army walks to the place you click', art('move', 'move'), [3, 2], 'Q', 'M'),
-    order('general-attack', 'Attack · the army fights its way to the place you click',
-      art('attack-move', 'soldier'), [6, 0], 'W', 'A'),
-    order('general-retreat', 'Retreat · march home to his Castle', ['entity', 'Castle'], [30, 0], 'E', 'R'),
-    order('general-hold', 'Hold · stop here', art('stop', 'stop'), [3, 1], 'R', 'G'),
-    order('general-recruit', state.training ? 'Stop recruiting' : 'Recruit · fill the squad vacancies',
+    order('captain-pacify', 'Pacify · destroy enemies on the way and at the destination',
+      art('attack-move', 'soldier'), [8, 0], 'Q', 'A'),
+    order('captain-hold', 'Hold · stop here', art('stop', 'stop'), [3, 1], 'R', 'G'),
+    order('captain-recruit', state.training ? 'Stop recruiting' : 'Recruit · fill the company vacancies',
       ['entity', 'Militia'], [9, Number(!state.training)], 'T', 'C', { pressed: String(state.training) }),
-    order('general-only-move', 'General only · move without the army', ['entity', 'General'], [8, 0], 'A', 'E'),
     ...keep,
   ];
 }
 
 const heroOrders = {
   Abbot: [
-    order('abbot-attach-general', 'Attach to a General · click him: the monks heal his army',
-      ['entity', 'General'], [31, 7], 'Q', 'Q'),
+    order('abbot-attach-captain', 'Attach to a Captain · click him: the monks heal his army',
+      ['entity', 'Captain'], [31, 7], 'Q', 'Q'),
     order('abbot-attach-town', 'Serve a town · click it: the monks fetch relics for its Monastery',
       ['entity', 'Monastery'], [31, 8], 'W', 'W'),
     order('abbot-collect-relics', 'Collect relics around the Abbot', ['entity', 'Monk'], [18, 9], 'E', 'E'),
@@ -89,8 +86,8 @@ function governor(building, page, state, send) {
 // The grid for this selection: `commands` unchanged unless a manager is what is selected.
 export function roleCommands(card, commands, page, view) {
   const single = card.count === 1 && card.owned;
-  if (single && card.kind === 'General' && roles.has('General')) {
-    return general(roles.get('General'), commands.filter(entry => entry.id === 'delete-units'));
+  if (single && card.kind === 'Captain' && roles.has('Captain')) {
+    return captain(roles.get('Captain'), commands.filter(entry => entry.id === 'delete-units'));
   }
   if (single && heroOrders[card.kind] && roles.has(card.kind)) return hero(card, commands);
   if (!single || !card.building) return commands;

@@ -31,7 +31,7 @@ fn villager(task: UnitTask, gathering: Option<ResourceKind>) -> GameplayUnitStat
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        general: None,
+        captain: None,
         stance: Default::default(),
     }
 }
@@ -344,19 +344,19 @@ fn soldiers_swing_only_with_their_target_in_reach() {
 }
 
 #[wasm_bindgen_test]
-fn general_native_clock_visits_every_attack_and_death_cell_between_server_ticks() {
+fn captain_native_clock_visits_every_attack_and_death_cell_between_server_ticks() {
     use crate::unit_visuals::{Pose, packed_frame};
     // DE attack: 45 cells in 1.6 s; death: 45 cells in 1.85 s.
     for phase in 0..45 {
         let attack = (f64::from(phase) + 0.5) * 1600.0 / 45.0;
         assert_eq!(
-            packed_frame(Pose::GeneralAttack, 2, attack, None, 0.0, 20) >> 4,
+            packed_frame(Pose::CaptainAttack, 2, attack, None, 0.0, 20) >> 4,
             phase
         );
         let tick = 100.0 + (f64::from(phase) + 0.5) * 1.85 / 45.0 * 20.0;
         assert_eq!(
             packed_frame(
-                Pose::GeneralDie,
+                Pose::CaptainDie,
                 2,
                 0.0,
                 Some(aoe_core::Tick(100)),

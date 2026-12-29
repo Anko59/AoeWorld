@@ -370,7 +370,8 @@ impl GameWorld {
                     || u.task != UnitTask::Idle
                     || self.soldier_role(u.player, u.kind).is_none()
                     || self.vassal_controller(u.id).is_some()
-                    || self.general_controller(u.id).is_some()
+                    || self.captain_of(u.id).is_some()
+                    || self.awaiting_captain(u.id)
                     || self.ranger_of(u.id).is_some()
                     || self.economy.vassals.manual.contains(&u.id)
                     || self.economy.garrison_orders.contains_key(&u.id)
@@ -420,7 +421,7 @@ fn owns(
     )
 }
 fn within(center: TileCoord, at: WorldPosition, radius: i32) -> bool {
-    super::general::distance(WorldPosition::new(center.x * 1024, center.y * 1024), at)
+    super::captain::distance(WorldPosition::new(center.x * 1024, center.y * 1024), at)
         <= (i64::from(radius) * 1024).pow(2)
 }
 

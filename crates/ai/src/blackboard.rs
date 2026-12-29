@@ -179,8 +179,8 @@ pub struct Blackboard {
     /// stands, so a goal that drifts with the army does not renew every order.
     pub attack_goal: Option<(u32, Tile)>,
     pub attacking: bool,
-    /// Generals that marched their army out and have not come home since.
-    pub generals_marching: BTreeSet<u32>,
+    /// Captains that marched their army out and have not come home since.
+    pub captains_marching: BTreeSet<u32>,
     pub attack_members: BTreeSet<u32>,
     pub search_index: usize,
     /// Destinations a move order was refused for.
@@ -219,7 +219,7 @@ pub struct Blackboard {
     pub stats: BTreeMap<String, u64>,
     /// Management unit -> building it was sent to garrison in.
     pub seated: BTreeMap<u32, u32>,
-    pub generals: BTreeSet<u32>,
+    pub captains: BTreeSet<u32>,
     /// Realm soldier -> tick it was first seen idle (the muster's clock).
     pub muster_idle: BTreeMap<u32, u64>,
     /// Soldier -> tick it was ordered to muster; rally leaves it there.
@@ -234,7 +234,7 @@ pub struct Blackboard {
     pub vassal_workers: BTreeMap<u32, BTreeSet<u32>>,
     /// Steward or Vassal id -> (weights, cap, training) last sent.
     pub manager_settings: BTreeMap<u32, ([u8; 4], u8, bool)>,
-    pub general_training: BTreeMap<u32, bool>,
+    pub captain_training: BTreeMap<u32, bool>,
     pub military_cursor: usize,
     pub military_rally_cursor: usize,
     pub production_cursor: usize,
@@ -307,7 +307,7 @@ impl Default for Blackboard {
             attack_target: None,
             attack_goal: None,
             attacking: false,
-            generals_marching: BTreeSet::new(),
+            captains_marching: BTreeSet::new(),
             attack_members: BTreeSet::new(),
             search_index: 0,
             bad_moves: BTreeSet::new(),
@@ -329,7 +329,7 @@ impl Default for Blackboard {
             enemy_hp: BTreeMap::new(),
             stats: BTreeMap::new(),
             seated: BTreeMap::new(),
-            generals: BTreeSet::new(),
+            captains: BTreeSet::new(),
             muster_idle: BTreeMap::new(),
             mustered: BTreeMap::new(),
             shut_in: BTreeMap::new(),
@@ -338,7 +338,7 @@ impl Default for Blackboard {
             producing: BTreeMap::new(),
             vassal_workers: BTreeMap::new(),
             manager_settings: BTreeMap::new(),
-            general_training: BTreeMap::new(),
+            captain_training: BTreeMap::new(),
             military_cursor: 0,
             military_rally_cursor: 0,
             production_cursor: 0,

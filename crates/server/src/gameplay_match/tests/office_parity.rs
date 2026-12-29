@@ -193,15 +193,15 @@ fn towns(world: &mut GameWorld) -> Vec<March> {
                 .collect::<Vec<_>>();
             assert_eq!(members.len(), 24);
             let start = pos(tiles.next().unwrap());
-            let commander = world.spawn_kind(player, UnitKind::General, start).unwrap();
+            let commander = world.spawn_kind(player, UnitKind::Captain, start).unwrap();
             assert!(
                 members
                     .iter()
-                    .all(|&id| world.general_controller(id) == Some(commander))
+                    .all(|&id| world.captain_controller(id) == Some(commander))
             );
             let members = world
                 .units()
-                .filter(|unit| world.general_controller(unit.id) == Some(commander))
+                .filter(|unit| world.captain_controller(unit.id) == Some(commander))
                 .map(|unit| unit.id)
                 .collect();
             world

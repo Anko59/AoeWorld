@@ -56,7 +56,7 @@ impl Model for Endpoint {
 pub(super) fn wake(model: &dyn Model, role: &str, context: Value) -> Option<Vec<Call>> {
     let duties = match role {
         "Marshal" => {
-            "Read armies. Command Generals. march, attack (attack march), defend, hold, retreat, siege (attack march), recruit (Militia or Archer at Barracks or ArcheryRange), raise_general at Castle."
+            "Read armies. Command Captains. pacify (destroy enemies on the way and at the destination), hold, recruit (Militia or Archer at Barracks or ArcheryRange), raise_captain at Castle."
         }
         "Chancellor" => {
             "Read province_ledger. Direct Governors. governor_focus (weights food wood gold stone), found_town, send_pioneer, build (House or Farm), fortify (PalisadeWall), road, research (Wheelbarrow at TownCenter)."
@@ -87,7 +87,7 @@ pub(super) fn wake(model: &dyn Model, role: &str, context: Value) -> Option<Vec<
                 "relics" if role == "HighChaplain" && call.actor.is_empty() => {
                     Some(context["places"].clone())
                 }
-                "fleets" if role == "Admiral" => Some(context["places"].clone()),
+                "fleets" if role == "HighAdmiral" => Some(context["places"].clone()),
                 "threat_map" if role == "Spymaster" => Some(context["places"].clone()),
                 "trade" if role == "MasterOfCoin" => Some(context["realm"].clone()),
                 "armies" if role == "Marshal" => Some(context["places"].clone()),

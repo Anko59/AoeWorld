@@ -14,7 +14,7 @@ pub(in crate::game_score) const ISSUERS: [&str; 8] = [
     "auto_scout",
     "steward",
     "vassal",
-    "general",
+    "captain",
     "automation",
     "rust_ai",
 ];

@@ -50,8 +50,8 @@ pub struct ArmyReport {
     pub waits: ArmyWait,
     /// Estimated seconds to the first and last arrivals still in queues.
     pub arrival_seconds: Option<[u64; 2]>,
-    /// Generals who lead men of this order.
-    pub generals: u8,
+    /// Captains who lead men of this order.
+    pub captains: u8,
 }
 
 /// The open orders of one player, the oldest first.

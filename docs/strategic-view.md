@@ -1,10 +1,10 @@
 # Strategic play
 
-Below sprite zoom, a General has a selectable army token with its authoritative
+Below sprite zoom, a Captain has a selectable army token with its authoritative
 soldier count, actual unit mix, stance and current state. An arrow follows its
 first reported movement destination. Click selects without changing zoom and
-opens the ordinary Captain/Trainer panel. Right-click ground uses the ordinary
-orders, including Ctrl for waypoints and Alt to move the General alone. Enemy
+opens the ordinary Army/Trainer panel. Right-click ground to clear the route and
+destination. Hold Ctrl to queue another destination. Enemy
 armies show as army symbols and never reveal who leads them.
 Other actor clusters still zoom into their location. Returning to sprite zoom
 hides tokens and restores ordinary selection and rendering.
@@ -38,8 +38,8 @@ The far view has an original-art kingdom panel with held resources,
 population used/cap, recent credited deliveries, held tile area and map share, and
 living owned military/support units by type, including embarked/garrisoned units and
 commanders. Villagers, Fishing Ships, trade units, unarmed transports, Stewards and Vassals are excluded from the army.
-The General token counts its soldiers; the kingdom total also counts the
-General himself. A missing economic report is shown as `?`.
+The Captain token counts its soldiers; the kingdom total also counts the
+Captain himself. A missing economic report is shown as `?`.
 
 Collection numbers are actual deposits in the simulation's twelve live
 five-second buckets (55–60 seconds), without extrapolation. Spending, trade,
@@ -62,8 +62,8 @@ average gold per lot and the final price before sending, using the same rules.
 At far zoom, Ctrl+F1–F4 save the camera position and zoom for this world;
 Shift+F1–F4 recall them. On-screen slot buttons recall a saved view (an empty slot saves).
 Plain F1–F7 and F9 still control layers. H uses the existing main-base command.
-End jumps to the largest reported owned General army (soldier count, then
-lowest General ID). Space jumps to the newest alert, at any zoom: the first blow
+End jumps to the largest reported owned Captain army (soldier count, then
+lowest Captain ID). Space jumps to the newest alert, at any zoom: the first blow
 of the latest battle that the minimap marked with a star
 ([village interface](village-interface.md)). Further blows of a battle are no new
 alert. Space also works under the whole map, but does not jump while a button has
@@ -72,7 +72,7 @@ Missing targets stay disabled. Bookmarks and alerts clear when the world resets
 and when the client connects again.
 Typing in a form or opening a dialog suppresses these shortcuts.
 
-The alert and the selected unit or General show the active fight. A reported
+The alert and the selected unit or Captain show the active fight. A reported
 hostile impact starts a fight and subsequent impacts within 24 tiles of its
 first blow keep it active. It expires after 30 quiet simulation seconds.
 The split includes military units nearby and civilians that took or dealt
@@ -105,7 +105,7 @@ the trained men; a man taken out of a queue by hand is wanted no more, and men
 lost with a building are ordered again elsewhere.
 
 Only the men of the order go to its place. The producers' rally points and the
-entries others put in their queues stay as they were. Free Generals with the
+entries others put in their queues stay as they were. Free Captains with the
 quickest routes lead the men and gather there with them; without one the men stand around
 the place. Orders are kept with the match and its saves. The form lists every
 open order with its progress, and a flag on the far view shows it at the place.

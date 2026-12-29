@@ -35,7 +35,7 @@ pub struct ArtReport {
 /// Every DAT unit `aoe_core::manager_art_unit` can name (a client test pins the two together).
 pub const MANAGER_ART_UNITS: [i16; 86] = [
     434, 125, 1572, 1186, // king, monk, merchant, envoy
-    // Heroes, as General, Vassal and Captain.
+    // Heroes, as Captain, Vassal and Admiral.
     193, 223, 432, 437, 439, 453, 629, 632, 698, 702, 749, 777, 932, 943, 1035, 1036, 1066, 1074,
     1080, 1106, 1109, 1157, 1160, 1165, 1178, 1180, 1265, 1266, 1267, 1268, 1275, 1281, 1669, 1671,
     1673, 1675, 1677, 1679, 1681, 1683, 1685, 1687, 1713, 1715, 1718, 1721, 1725, 1727, 1764, 1766,

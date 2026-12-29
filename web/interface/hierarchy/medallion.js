@@ -7,7 +7,7 @@ export const METAL = {
   gold: ['#f1cf73', '#7a5a14'], silver: ['#e4e6ea', '#5d636b'],
   bronze: ['#e6a066', '#6a3a17'], pewter: ['#9a9a96', '#4a4a48'],
 };
-const COUNCIL = ['chancellor', 'marshal', 'admiral', 'spymaster', 'highchaplain', 'masterofcoin'];
+const COUNCIL = ['chancellor', 'marshal', 'highadmiral', 'spymaster', 'highchaplain', 'masterofcoin'];
 // 'High Chaplain', 'HighChaplain' and 'highchaplain' are one role.
 export const roleKey = role => String(role).replaceAll(' ', '').toLowerCase();
 export const tierOfRole = role => COUNCIL.includes(roleKey(role)) ? 'gold'
@@ -18,15 +18,15 @@ export const isSmall = size => size <= 40;
 export const CHARGES = {
   chancellor: '<path d="M30 14a9 9 0 1 0 0.1 0z M30 31v26 M30 44h8 M30 51h6" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>',
   marshal: '<path d="M16 50L44 14 M44 50L16 14" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle cx="16" cy="50" r="5" fill="currentColor"/><circle cx="44" cy="50" r="5" fill="currentColor"/>',
-  admiral: '<path d="M30 12v38 M18 22h24 M12 38c2 12 12 16 18 16s16-4 18-16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="30" cy="11" r="4" fill="none" stroke="currentColor" stroke-width="3"/>',
+  highadmiral: '<path d="M30 12v38 M18 22h24 M12 38c2 12 12 16 18 16s16-4 18-16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="30" cy="11" r="4" fill="none" stroke="currentColor" stroke-width="3"/>',
   spymaster: '<path d="M8 32c8-12 36-12 44 0c-8 12-36 12-44 0z" fill="none" stroke="currentColor" stroke-width="4.5"/><circle cx="30" cy="32" r="7" fill="currentColor"/>',
   highchaplain: '<path d="M30 10v12 M24 16h12" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M18 52V32c0-6 24-6 24 0v20z" fill="currentColor"/><path d="M30 26v-4" stroke="currentColor" stroke-width="3"/>',
   masterofcoin: '<ellipse cx="30" cy="44" rx="16" ry="6" fill="currentColor"/><ellipse cx="30" cy="35" rx="16" ry="6" fill="currentColor" opacity=".85"/><ellipse cx="30" cy="26" rx="16" ry="6" fill="none" stroke="currentColor" stroke-width="4"/>',
   governor: '<path d="M16 54V24h6v-8h5v8h6v-8h5v8h6v30z" fill="currentColor"/><rect x="26" y="40" width="8" height="14" fill="#1d140a"/>',
   steward: '<path d="M30 54V18 M30 30c-8-2-12-8-12-14 M30 30c8-2 12-8 12-14 M30 40c-8-2-12-8-12-14 M30 40c8-2 12-8 12-14 M22 54h16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
   vassal: '<path d="M16 22h22v10H16z" fill="currentColor"/><path d="M27 32v22" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>',
-  general: '<path d="M30 6l6 8v28h-12V14z" fill="currentColor"/><path d="M17 42h26 M30 44v11" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>',
-  captain: '<circle cx="30" cy="32" r="14" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M30 10v44 M8 32h44 M15 17l30 30 M45 17L15 47" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>',
+  captain: '<path d="M30 6l6 8v28h-12V14z" fill="currentColor"/><path d="M17 42h26 M30 44v11" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>',
+  admiral: '<circle cx="30" cy="32" r="14" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M30 10v44 M8 32h44 M15 17l30 30 M45 17L15 47" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>',
   abbot: '<path d="M14 18c8-4 12-2 16 2c4-4 8-6 16-2v30c-8-4-12-2-16 2c-4-4-8-6-16-2z" fill="currentColor"/><path d="M30 20v30" stroke="#1d140a" stroke-width="2.5"/>',
   ranger: '<path d="M12 22c10 0 30 6 34 24l6-2-2 10-10-2 4-4C40 34 26 30 12 30z" fill="currentColor"/>',
   merchant: '<path d="M30 12v40 M12 22h36 M20 52h20" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M12 22l-6 14h12z M48 22l-6 14h12z" fill="currentColor"/>',

@@ -4,7 +4,7 @@ use crate::config::Config;
 #[test]
 fn candidate_zero_is_valid_except_for_divisors_and_group_sizes() {
     let disabled = Config {
-        generals: 0,
+        captains: 0,
         ..Config::default()
     };
     disabled.validate_against_default().unwrap();

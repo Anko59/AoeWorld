@@ -7,12 +7,12 @@ fn alert(id: u64, kind: AlertKind) -> HierarchyAlert {
         urgency: kind.urgency(),
         tick: Tick(40),
         subject: Some(EntityId(7)),
-        role: Some(AlertRole::General),
+        role: Some(AlertRole::Captain),
         place: AlertPlace {
             tile: TileCoord::new(12, 30),
             province: Some(3),
         },
-        text: "Your General is engaged in province 3.".into(),
+        text: "Your Captain is engaged in province 3.".into(),
     }
 }
 

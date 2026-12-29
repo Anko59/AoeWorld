@@ -90,7 +90,7 @@ Coding agents write the AIs, the AIs fight on real maps, and the best are improv
 | 🌾 | **Economy** | Villagers, gathering, farms, mills, markets, trade carts, food for soldiers and wood for the upkeep of buildings. |
 | ⚓ | **Navy and fishing** | Docks, fishing boats, galleys, transports and auto-scout, on rivers, lakes and coasts. |
 | 🧱 | **Fortifications and roads** | Walls, gates, towers, castles, bridges and roads. |
-| 👑 | **Management units** | **Governor**, **Steward**, **Vassal**, **General**, **Ranger** and **Abbot** run work for you, and the small council sits in the Palace, so one human can govern a huge map. |
+| 👑 | **Management units** | **Governor**, **Steward**, **Vassal**, **Captain**, **Ranger** and **Abbot** run work for you, and the small council sits in the Palace, so one human can govern a huge map. |
 | 🏰 | **Kings and conquest** | Your capital is where your King sits. Take a town and its land goes with it; kill the King or take his seat and the whole kingdom is yours. |
 | 🕊️ | **Diplomacy and land deals** | Alliances, truces, tribute, and towns or whole provinces traded for peace or gold. |
 | ⚔️ | **Armies and formations** | Group formations, attack-move, and long-range pathfinding on real terrain. |
@@ -227,7 +227,7 @@ Hotkeys are ignored inside text fields and open dialogs. The client code in `web
 ## 👑 Management units
 
 <details>
-<summary><b>👑 Governor, 🧑‍🌾 Steward, 🛡️ Vassal, ⚔️ General and the others explained</b></summary>
+<summary><b>👑 Governor, 🧑‍🌾 Steward, 🛡️ Vassal, ⚔️ Captain and the others explained</b></summary>
 
 <br>
 
@@ -236,10 +236,10 @@ Hotkeys are ignored inside text fields and open dialogs. The client code in `web
 | 👑 **Governor** | Town Center or Castle | Seated in a province, he founds towns, staffs them with Stewards and Vassals, and keeps lookouts at the borders. See [holding a kingdom](docs/village-interface.md#hold-a-kingdom). |
 | 🧑‍🌾 **Steward** | Town Center | Garrisoned in a Town Center, it runs the villagers in a 100-tile circle around it: resource weights, a cap and training controls. See [Steward economy](docs/economy/steward.md). |
 | 🛡️ **Vassal** | Castle | Garrisoned in a Castle, it takes over a Steward-sized domain (100 tiles): walls the sides enemies come from, sets gates, towers near work sites and production behind the castle, links it all with roads and bridges, and defends it. See [economy](docs/economy.md#defensive-vassal). |
-| ⚔️ **General** | Castle (Castle Age) | Leads an army of up to 200 soldiers with Captain and Trainer modes, five unit-mix sliders and a Train button that recruits from nearby production buildings. See [the General](docs/gameplay/general.md). |
+| ⚔️ **Captain** | Castle (Castle Age) | Leads up to ten companies. Click a destination to clear it and the route there. Trainer sets the mix of recruits. See [the Captain](docs/gameplay/captain.md). |
 | 🏹 **Ranger** | Stable | Trains and leads up to eight scouts to explore a region or watch a border. |
 | ✝️ **Abbot** | Monastery (Castle Age) | Leads about ten monks: healing an army, or relics and conversion. |
-| 🏛️ **Small council** | Palace | Six seats, each its own language model once you give the server a key: the Marshal commands the Generals, the Chancellor the Governors, others the fleet, spies, monks and trade. Talk to them and approve what goes over their budget. See [the Palace audience](docs/council-runner.md). |
+| 🏛️ **Small council** | Palace | Six seats, each its own language model once you give the server a key: the Marshal commands the Captains, the Chancellor the Governors, others the fleet, spies, monks and trade. Talk to them and approve what goes over their budget. See [the Palace audience](docs/council-runner.md). |
 
 AIs get the same units through the [AI SDK](docs/ai-sdk.md), so a bot can delegate work exactly as a human does.
 
@@ -308,13 +308,13 @@ Focused tests per crate, for example `make test-native-focused AOE_NATIVE_TEST_P
 | ✅ | Real-world maps, progress bar, minimap | Working |
 | ✅ | Dark to Imperial ages, 62 civilisations, economy, farms, markets | Working |
 | ✅ | Navy, fishing, bridges, walls, gates, towers, castles | Working |
-| ✅ | Governor, Steward, Vassal, General, Ranger, Abbot, small council | Working, still being refined |
+| ✅ | Governor, Steward, Vassal, Captain, Ranger, Abbot, small council | Working, still being refined |
 | ✅ | Kings, conquest, provinces, land deals | Working |
 | ✅ | AI opponents (199 at once) and the AI tournament | Working |
 | ✅ | Pause, save, resume, fog of war, strategic far view | Working |
 | 🔧 | Group pathfinding and formations at scale on real terrain (rivers, forests, bridges) | In progress |
 | 🔧 | Tick rate in huge late-game matches | In progress |
-| 🧭 | Captain, Merchant and Pioneer as units you can train | Planned |
+| 🧭 | Admiral, Merchant and Pioneer as units you can train | Planned |
 
 **Scale, honestly.** The goal is real time at 10 ticks per second with up to two million units on one ordinary computer, and later 1,000 players and ten million units. A game of 200 kingdoms on the whole world holds close to full speed for its first hour and falls to about seven ticks per second in the second, so it is still being optimised. The [nightly game](https://anko59.github.io/AoeWorld/) plays 100 kingdoms for six hours and shows whether it gets better. Details: [scale](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/capacity.md), [performance](docs/performance.md).
 

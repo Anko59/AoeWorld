@@ -9,7 +9,7 @@ impl GameWorld {
         let allowed = matches!(
             (from.rank, intent.goal),
             (
-                OfficeRank::General | OfficeRank::Steward | OfficeRank::Prefect,
+                OfficeRank::Captain | OfficeRank::Steward | OfficeRank::Prefect,
                 Goal::WorksOrder(WorksGoal::Build(_)),
             )
         );

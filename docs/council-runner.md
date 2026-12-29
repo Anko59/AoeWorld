@@ -6,7 +6,7 @@ appear here. Use the share slider to set the seat's spending limit. Costs are
 shown as food, wood, gold and stone. Approve a request to allow that particular
 order above its share. Release an officer to let the seat give the held order.
 
-The Marshal directs armies and the Chancellor directs Governors. The Admiral
+The Marshal directs armies and the Chancellor directs Governors. The High Admiral
 orders ships and landings. The Spymaster sends Rangers to watch and scout.
 The High Chaplain assigns Abbots and directs monks. The Master of Coin runs
 trade routes and buys or sells a lot against a stock threshold. **Tribute

@@ -14,13 +14,13 @@ use std::sync::OnceLock;
 /// Ticks between an attack-move group's looks; groups are staggered by id.
 const ENGAGE_CADENCE: u64 = 4;
 /// Shared contacts only expand the local pursuit window around each soldier.
-const GENERAL_CONTACT_RANGE: i64 = 12 * FIXED_SUBUNITS_PER_TILE as i64;
-/// Beyond any soldier's sight and the General's contact range: a look never
+const CAPTAIN_CONTACT_RANGE: i64 = 12 * FIXED_SUBUNITS_PER_TILE as i64;
+/// Beyond any soldier's sight and the Captain's contact range: a look never
 /// reaches a contact farther than this from a member.
 const LOOK_MARGIN_TILES: i32 = 24;
 
 #[derive(Clone, Copy)]
-struct GeneralSight {
+struct CaptainSight {
     id: EntityId,
     position: WorldPosition,
     radius: i64,
@@ -42,7 +42,7 @@ struct Lookout {
     strategic: bool,
     after_building: bool,
     marker: WorldPosition,
-    general: Option<GeneralSight>,
+    captain: Option<CaptainSight>,
     breach: Option<(EntityId, Goal)>,
     soldiers: Vec<Looker>,
 }
@@ -53,7 +53,7 @@ struct Looker {
     resume: Resume,
     tile: TileCoord,
     sight: i64,
-    /// Whether he also answers what his General sees.
+    /// Whether he also answers what his Captain sees.
     led: bool,
     /// Tiles his look reaches to each side.
     reach: i32,

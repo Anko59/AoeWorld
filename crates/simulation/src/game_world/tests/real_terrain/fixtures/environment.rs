@@ -71,7 +71,7 @@ pub(super) fn base(name: &str) -> Fixture {
     if bridge_rivers.is_some()
         || matches!(
             name,
-            "river" | "bridge" | "long" | "general-river" | "general-far-bank"
+            "river" | "bridge" | "long" | "captain-river" | "captain-far-bank"
         )
     {
         let segment = |x, from, to| RiverSegment {
@@ -84,7 +84,7 @@ pub(super) fn base(name: &str) -> Fixture {
             source_station_delta: i64::from(to - from) * 256,
         };
         let segments = bridge_rivers.unwrap_or_else(|| match name {
-            "river" | "general-river" | "general-far-bank" => {
+            "river" | "captain-river" | "captain-far-bank" => {
                 vec![segment(88, -1, 82), segment(88, 94, 258)]
             }
             "bridge" => vec![segment(88, -1, 258)],
@@ -217,7 +217,7 @@ pub(super) fn mixed(w: &mut GameWorld, x: i32, y: i32, count: usize) -> Vec<Enti
         })
         .collect()
 }
-/// Ten columns at one-tile spacing: a compact block that a General's 24-tile
+/// Ten columns at one-tile spacing: a compact block that a Captain's 24-tile
 /// census adopts whole, unlike the two-tile grid of `mixed`.
 pub(super) fn block(w: &mut GameWorld, x: i32, y: i32, count: usize) -> Vec<EntityId> {
     (0..count)

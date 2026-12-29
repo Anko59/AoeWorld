@@ -5,7 +5,7 @@ import { FOE, OWN, SEEN } from '/navigation/landscape/layout/group.js';
 import { leadShare } from '/navigation/landscape/groups.js';
 import { CLEAR } from '/navigation/landscape/space.js';
 
-// Command buttons retain the General portrait. Map hosts use the unit portraits.
+// Command buttons retain the Captain portrait. Map hosts use the unit portraits.
 export function drawPortraitToken(context, x, y, size, type, colour, art) {
   const w = size * .5, h = size * .44;
   const rim = new Path2D();

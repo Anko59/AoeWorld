@@ -94,7 +94,7 @@ pub(super) fn unit(id: u32, player: PlayerId, kind: UnitKind) -> GameplayUnitSta
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        general: None,
+        captain: None,
         stance: Default::default(),
     }
 }

@@ -4,7 +4,7 @@ use aoe_simulation::UnitRecord;
 use serde::de::{self, Visitor};
 
 /// Answers a struct with its name and fields, as an error; an enum with its name
-/// and the fields of its General or FoundTown case.
+/// and the fields of its Captain or FoundTown case.
 struct Shape;
 impl<'de> serde::Deserializer<'de> for Shape {
     type Error = serde::de::value::Error;
@@ -35,7 +35,7 @@ impl<'de> serde::Deserializer<'de> for Shape {
         let variant = if name == "GovernorGoal" {
             "FoundTown"
         } else {
-            "General"
+            "Captain"
         };
         let index = cases.iter().position(|case| *case == variant).unwrap();
         visitor.visit_enum(Case(name, index as u32))

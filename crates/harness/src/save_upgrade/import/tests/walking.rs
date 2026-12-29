@@ -1,4 +1,4 @@
-//! A save of snapshot 102 kept a held man's clock and not the way he walks.
+//! A save of snapshot 103 kept a held man's clock and not the way he walks.
 use super::{Value, WorldSnapshot, encode, place};
 use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, HumanView, UnitKind, WORLD_SNAPSHOT_VERSION};
@@ -38,7 +38,7 @@ pub(super) fn clocks(world: &mut Value) -> Vec<&mut Value> {
 }
 
 #[test]
-fn a_held_clock_from_snapshot_102_loads_without_a_way() {
+fn a_held_clock_from_snapshot_103_loads_without_a_way() {
     let (config, world) = held_fight();
     let mut named = Value::serialized(&world).unwrap();
     let mut engaged = clocks(&mut named);
@@ -51,7 +51,7 @@ fn a_held_clock_from_snapshot_102_loads_without_a_way() {
     // The byte that says whether there is a way did not exist.
     let tag = place(&without, |other| other.clone_from(&world));
     let mut then = without.clone();
-    then.version = 102;
+    then.version = 103;
     let mut bytes = encode(&then);
     assert_eq!(bytes.remove(tag), 0);
 

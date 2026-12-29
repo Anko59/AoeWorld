@@ -23,7 +23,7 @@ pub enum AlertUrgency {
 /// Appended variants only: the discriminant is the wire value.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum AlertKind {
-    /// A General, Captain or Governor's force is engaged.
+    /// A Captain, Admiral or Governor's force is engaged.
     ManagerAttacked,
     ManagerKilled,
     /// A completed Town Center was captured or destroyed.
@@ -64,8 +64,8 @@ impl AlertKind {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum AlertRole {
-    General,
     Captain,
+    Admiral,
     Governor,
     Vassal,
     Abbot,
@@ -73,7 +73,7 @@ pub enum AlertRole {
     Merchant,
     Chancellor,
     Marshal,
-    Admiral,
+    HighAdmiral,
     Spymaster,
     HighChaplain,
     MasterOfCoin,
@@ -84,8 +84,8 @@ impl AlertRole {
     pub const fn title(self) -> &'static str {
         match self {
             Self::Steward => "Steward",
-            Self::General => "General",
             Self::Captain => "Captain",
+            Self::Admiral => "Admiral",
             Self::Governor => "Governor",
             Self::Vassal => "Vassal",
             Self::Abbot => "Abbot",
@@ -93,7 +93,7 @@ impl AlertRole {
             Self::Merchant => "Merchant",
             Self::Chancellor => "Chancellor",
             Self::Marshal => "Marshal",
-            Self::Admiral => "Admiral",
+            Self::HighAdmiral => "High Admiral",
             Self::Spymaster => "Spymaster",
             Self::HighChaplain => "High Chaplain",
             Self::MasterOfCoin => "Master of Coin",
@@ -108,15 +108,15 @@ impl AlertRole {
     /// Where a dead manager of this role is trained again.
     pub const fn retrained_at(self) -> &'static str {
         match self {
-            Self::General | Self::Governor | Self::Vassal => "a Castle",
+            Self::Captain | Self::Governor | Self::Vassal => "a Castle",
             Self::Steward => "a Town Center",
-            Self::Captain => "a Dock",
+            Self::Admiral => "a Dock",
             Self::Abbot => "a Monastery",
             Self::Ranger => "a Stable",
             Self::Merchant => "a Market",
             Self::Chancellor
             | Self::Marshal
-            | Self::Admiral
+            | Self::HighAdmiral
             | Self::Spymaster
             | Self::HighChaplain
             | Self::MasterOfCoin => "the Palace",

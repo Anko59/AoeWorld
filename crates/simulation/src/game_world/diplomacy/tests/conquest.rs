@@ -432,3 +432,24 @@ fn the_inherited_army_watches_for_the_winners_enemies() {
     game.spawn_militia(third, at(53, 150)).unwrap();
     assert!(!game.combat.quiet.resting(distant));
 }
+
+#[test]
+fn a_conquered_engineer_no_longer_waits_for_the_losers_captain() {
+    let mut game = world();
+    let worker = game
+        .spawn_kind(SECOND, UnitKind::Engineer, at(110, 150))
+        .unwrap();
+    let captain = game
+        .spawn_kind(SECOND, UnitKind::Captain, at(111, 150))
+        .unwrap();
+    assert_eq!(game.captain_controller(worker), Some(captain));
+    game.kill_unit(game.lookup[&captain]);
+    assert!(game.awaiting_captain(worker));
+    game.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+    let saved = game.snapshot([0; 32]).unwrap();
+    let mut loaded = crate::GameWorld::new(game.config).unwrap();
+    loaded.restore_snapshot(&saved, [0; 32], &|| false).unwrap();
+    assert_eq!(loaded.unit(worker).unwrap().player, FIRST);
+    assert!(!loaded.awaiting_captain(worker));
+    assert!(loaded.economy.captains.vacancies.is_empty());
+}

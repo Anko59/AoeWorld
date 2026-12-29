@@ -77,7 +77,7 @@ export function createSpace() {
 // panel: its frame is a clear full-width strip that hides nothing. Re-observe at HUD cadence because
 // a fully visible panel can move without crossing an intersection threshold.
 // Every panel that can lie over the far view.
-export const PANELS = '#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel > section,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard,#kingdom-activity,#governor-panel,#manager-card,#minimap';
+export const PANELS = '#strategic-cockpit,#cockpit-details,#far-dock,#captain-panel,#bottom-panel > section,#strategic-map-key,#strategic-label,#performance-overlay,#scoreboard,#kingdom-activity,#governor-panel,#manager-card,#minimap';
 
 export function observeHud(initialScene, changed) {
   let scene = initialScene, cssWidth = scene.clientWidth, rects = [];

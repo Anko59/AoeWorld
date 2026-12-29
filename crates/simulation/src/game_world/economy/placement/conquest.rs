@@ -41,7 +41,7 @@ impl GameWorld {
                 .retire((id, from), false, self.statistics_tick());
             self.wake_construction(id);
             self.forget_queues(id);
-            self.cancel_general_recruit(id);
+            self.cancel_captain_recruit(id);
             self.economy.town_bells.remove(&id);
             self.forget_works_damage(id);
             self.retire_construction_site(id);
@@ -124,6 +124,7 @@ impl GameWorld {
                 .collect::<Vec<_>>();
             for (id, old, kind) in occupants {
                 if old == from {
+                    self.forget_captain(id);
                     self.combat
                         .records
                         .retire((id, from), false, self.statistics_tick());

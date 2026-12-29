@@ -1,4 +1,4 @@
-use super::{Client, general_alone, map, pan};
+use super::{Client, map, pan};
 use crate::playground::game::village::{construction, diplomacy, orders, selection};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, closure::Closure, prelude::wasm_bindgen};
@@ -85,7 +85,7 @@ extern "C" {
     pub(in super::super) fn navigation_stars(places: &[f64]);
     /// A report of the far view: its kind, world x and y and the words for it.
     pub(in super::super) fn navigation_report(kind: &str, x: f64, y: f64, label: &str, age_ms: f64);
-    /// One of the viewer's Generals died at this world tile.
+    /// One of the viewer's Captains died at this world tile.
     pub(in super::super) fn navigation_fallen(x: f64, y: f64);
     /// The world whose alerts follow; empty when it was reset.
     pub(in super::super) fn navigation_alerts_world(world: &str);
@@ -150,7 +150,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) {
 
 /// What the map does with a press: 0 drags or jumps, 1 shows nothing, and 2, 3
 /// and 4 ping a move, an attack-move and a patrol. NaN is outside the world.
-fn press(client: &mut Client, world: [f64; 2], left: bool, queued: bool, alt: bool) -> u32 {
+fn press(client: &mut Client, world: [f64; 2], left: bool, queued: bool, _alt: bool) -> u32 {
     let placing = client.village.placement.is_some();
     if client.village.role_order.is_some() {
         if left {
@@ -174,9 +174,6 @@ fn press(client: &mut Client, world: [f64; 2], left: bool, queued: bool, alt: bo
     }
     if world.iter().any(|value| value.is_nan()) {
         return 1;
-    }
-    if !left {
-        general_alone(client, alt);
     }
     let ping = if client.village.patrol_move {
         4

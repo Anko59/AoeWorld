@@ -48,7 +48,7 @@ impl WorldSnapshot {
             carcass.died = at(carcass.died);
         }
         for record in &mut self.units {
-            if let Some(Management::General { crossing_after, .. }) = &mut record.management {
+            if let Some(Management::Captain { crossing_after, .. }) = &mut record.management {
                 *crossing_after = at(*crossing_after);
             }
             if let Some(Management::Spy { reveal_left }) = &mut record.management {
@@ -68,7 +68,7 @@ impl WorldSnapshot {
             record.transform_until = record.transform_until.map(at);
             record.trip = record.trip.map(|(start, due)| (at(start), at(due)));
             record.swing_started = record.swing_started.map(at);
-            record.general_order_tick = record.general_order_tick.map(at);
+            record.captain_order_tick = record.captain_order_tick.map(at);
             record.unit.death_tick = record.unit.death_tick.map(|t| aoe_core::Tick(at(t.0)));
             if let Some(hit) = &mut record.unit.last_hit {
                 hit.tick = aoe_core::Tick(at(hit.tick.0));

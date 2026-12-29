@@ -6,7 +6,7 @@ use super::*;
 mod armies;
 mod bridge_march;
 mod budget;
-mod general_control;
+mod captain_control;
 mod landscapes;
 mod lane_tests;
 mod metrics;

@@ -56,7 +56,7 @@ impl GameWorld {
             .any(|(&id, job)| !job.valid(self, id))
             || snapshot.orders.iter().any(|(&id, intent)| {
                 !matches!(intent.goal, Goal::Navy(_))
-                    || self.office_held_by(OfficeRank::Captain, id).is_none()
+                    || self.office_held_by(OfficeRank::Skipper, id).is_none()
             })
         {
             return false;

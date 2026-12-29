@@ -14,13 +14,13 @@ impl super::UnitKind {
                     | Self::Governor
                     | Self::Abbot
                     | Self::Ranger
-                    | Self::Captain
+                    | Self::Admiral
                     | Self::Merchant
                     | Self::King
                     | Self::Pioneer
                     | Self::Chancellor
                     | Self::Marshal
-                    | Self::Admiral
+                    | Self::HighAdmiral
                     | Self::Spymaster
                     | Self::HighChaplain
                     | Self::MasterOfCoin

@@ -139,7 +139,7 @@ fn berries(client: &mut Client, tile: TileCoord) {
     }));
 }
 
-/// A mode a click can be given in: attack-move, patrol, General alone, queued.
+/// A mode a click can be given in: attack-move, patrol, Captain pacify, queued.
 type Mode = (bool, bool, bool, bool);
 const MODES: [Mode; 8] = [
     (false, false, false, false),
@@ -152,11 +152,11 @@ const MODES: [Mode; 8] = [
     (false, false, true, true),
 ];
 
-fn arm(client: &mut Client, (attack, patrol, alone, _): Mode) {
+fn arm(client: &mut Client, (attack, patrol, pacify, _): Mode) {
     client.village.clear_move_cursor();
     client.village.attack_move = attack;
     client.village.patrol_move = patrol;
-    client.village.general_only = alone;
+    client.village.captain_pacify = pacify;
     client.village.move_cursor = attack || patrol;
 }
 
@@ -165,7 +165,7 @@ fn armed(client: &Client) -> [bool; 4] {
         client.village.move_cursor,
         client.village.attack_move,
         client.village.patrol_move,
-        client.village.general_only,
+        client.village.captain_pacify,
     ]
 }
 
@@ -175,7 +175,7 @@ async fn a_world_point_orders_exactly_what_a_right_click_on_that_empty_ground_or
     client.village.formation = Formation::Box;
     for (id, kind) in [
         (2, UnitKind::Knight),
-        (3, UnitKind::General),
+        (3, UnitKind::Captain),
         (4, UnitKind::Villager),
         (5, UnitKind::Galley),
     ] {

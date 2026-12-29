@@ -61,13 +61,13 @@ impl GameWorld {
             .0
             .saturating_sub(u64::from(self.config.tick_hz) * SIGHTING_SECONDS);
         let mut report = IntelReport::default();
-        for captain in self
+        for skipper in self
             .player_buildings_of(player, BuildingKind::Dock)
             .flat_map(|dock| offices.children(OfficeId::new(dock.id, OfficeRank::Admiral)))
             .flat_map(|flotilla| offices.children(flotilla))
         {
             if let Some(survey) = self
-                .office(captain)
+                .office(skipper)
                 .and_then(|office| office.last_report.as_ref())
                 .and_then(OfficeReport::intelligence)
             {

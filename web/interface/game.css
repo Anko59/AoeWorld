@@ -210,33 +210,33 @@ html[data-interface-art=original] #steward-status { color:#4b3218; font-weight:6
 #strategic-tokens { position:fixed; inset:0; pointer-events:none; z-index:2; }
 #strategic-tokens button { position:absolute; transform:translate(-50%,-50%); box-sizing:border-box; pointer-events:auto; }
 html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain { visibility:hidden; }
-#general-squads { list-style:none; padding:0; margin:6px 0 0; max-height:320px; overflow:auto; }
-#general-squads li { display:flex; align-items:center; gap:8px; min-height:30px; padding:3px 0; border-top:1px solid #80765855; }
-#general-squads .art-icon { width:28px; height:28px; flex:none; }
-#general-squads .icon { width:28px; height:28px; }
-#general-squads li>span:last-child { flex:1; }
-#general-squads b { float:right; font-variant-numeric:tabular-nums; }
-#general-squads small { display:block; color:#c5c5ad; }
-#general-panel { padding:6px 8px 8px; }
-#general-modes { display:flex; gap:4px; margin-bottom:6px; }
-#general-modes button { flex:1; --button-height:24px; --button-font-size:11px; padding:3px 0; }
-#general-submodes { display:flex; gap:4px; margin-bottom:4px; }
+#captain-companies { list-style:none; padding:0; margin:6px 0 0; max-height:320px; overflow:auto; }
+#captain-companies li { display:flex; align-items:center; gap:8px; min-height:30px; padding:3px 0; border-top:1px solid #80765855; }
+#captain-companies .art-icon { width:28px; height:28px; flex:none; }
+#captain-companies .icon { width:28px; height:28px; }
+#captain-companies li>span:last-child { flex:1; }
+#captain-companies b { float:right; font-variant-numeric:tabular-nums; }
+#captain-companies small { display:block; color:#c5c5ad; }
+#captain-panel { padding:6px 8px 8px; }
+#captain-modes { display:flex; gap:4px; margin-bottom:6px; }
+#captain-modes button { flex:1; --button-height:24px; --button-font-size:11px; padding:3px 0; }
+#captain-submodes { display:flex; gap:4px; margin-bottom:4px; }
 .submode { flex:1; text-align:center; padding:2px 0; border:1px solid #5d6350; color:#9b9f8e; }
 .submode[aria-current=true] { color:#f5e1a5; border-color:#d9bd7d; background:#4c563e; }
-#general-army { color:#f0d48c; margin:2px 0 4px; }
-#general-crossing { color:#ffd27a; margin:0 0 4px; }
+#captain-army { color:#f0d48c; margin:2px 0 4px; }
+#captain-crossing { color:#ffd27a; margin:0 0 4px; }
 .menu-slider { display:grid; grid-template-columns:minmax(0,100px) minmax(0,1fr) 4ch; align-items:center; gap:6px; }
 .office-sliders { display:grid; align-content:start; gap:3px; min-width:0; }
 .menu-slider input { width:100%; }
 .menu-slider output { text-align:right; color:#f5e1a5; }
-#general-train { width:100%; margin-top:5px; --button-height:24px; --button-font-size:11px; padding:4px 0; }
-#general-train-note { color:#c0c3ab; font-size:10px; margin-top:3px; }
+#captain-train { width:100%; margin-top:5px; --button-height:24px; --button-font-size:11px; padding:4px 0; }
+#captain-train-note { color:#c0c3ab; font-size:10px; margin-top:3px; }
 
 #steward-controls:not([hidden]) { display:grid; margin-top:5px; font-size:12px; }
 #steward-controls label:has(input[type=checkbox]) { display:flex; align-items:center; gap:6px; }
-#selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); column-gap:12px; align-items:start; }
-#selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel):not([hidden])) > :not(#manager-card,#steward-controls,#general-panel,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel) { grid-column:1; }
-#selection-content :is(#steward-controls,#general-panel,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel) { grid-column:2; grid-row:1 / span 12; margin-top:0; }
+#selection-content:has(:is(#steward-controls,#captain-panel,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); column-gap:12px; align-items:start; }
+#selection-content:has(:is(#steward-controls,#captain-panel,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel):not([hidden])) > :not(#manager-card,#steward-controls,#captain-panel,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel) { grid-column:1; }
+#selection-content :is(#steward-controls,#captain-panel,#vassal-panel,#governor-panel,#abbot-panel,#ranger-panel) { grid-column:2; grid-row:1 / span 12; margin-top:0; }
 #steward-controls button { --button-height:22px; font-size:11px; padding:3px 6px; }
 #selection-content:has(#steward-controls:not([hidden])) #governor-panel { grid-row:13 / span 12; }
 #governor-chooser { display:flex; align-items:center; gap:6px; }
@@ -260,7 +260,7 @@ html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain {
 #vassal-panel:not([hidden]) { display:grid; align-content:start; row-gap:3px; }
 #vassal-heading { display:flex; justify-content:space-between; align-items:start; gap:4px; }
 #vassal-chooser { flex:none; }
-:is(#general-panel,#vassal-panel) { color:var(--text); font-size:11px; background:linear-gradient(135deg,#454b3b,#242a22); border:1px solid #807658; box-shadow:inset 0 0 0 2px #1117,0 2px 8px #0008; }
+:is(#captain-panel,#vassal-panel) { color:var(--text); font-size:11px; background:linear-gradient(135deg,#454b3b,#242a22); border:1px solid #807658; box-shadow:inset 0 0 0 2px #1117,0 2px 8px #0008; }
 #vassal-status, .vassal-effect { margin:0; }
 .vassal-effect { font-variant-numeric:tabular-nums; }
 #vassal-jobs { list-style:none; margin:0 0 3px; padding:0; }
@@ -280,7 +280,7 @@ html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain {
 
 .combat-statistics { margin:3px 0; font-size:11px; line-height:1.25; }
 :is(#unit-record, #fallen-record) { white-space:pre-line; max-height:3.75em; overflow:auto; }
-:is(#selection-battle, #general-battle):not([hidden]) { display:grid; gap:2px; }
+:is(#selection-battle, #captain-battle):not([hidden]) { display:grid; gap:2px; }
 #alert-battle { align-self:center; margin:0 0 0 4px; }
 #alert-battle b { display:block; }
 

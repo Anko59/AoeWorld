@@ -9,7 +9,7 @@ export function initViews(jump) {
   nav.setAttribute('aria-label', 'Jump to view');
   nav.innerHTML = `<button type="button" class="dock-btn" data-home aria-label="Main base H" title="Main base (H)">${entityIcon('TownCenter')}<kbd>H</kbd></button>
     <button type="button" class="dock-btn" data-alert disabled aria-label="Last alert Space" title="Last alert (Space)">${icon('commands', 'attack', 'soldier')}<kbd>␣</kbd></button>
-    <button type="button" class="dock-btn" data-army disabled aria-label="Largest army End" title="Largest army (End)">${entityIcon('General')}<kbd>End</kbd></button>
+    <button type="button" class="dock-btn" data-army disabled aria-label="Largest army End" title="Largest army (End)">${entityIcon('Captain')}<kbd>End</kbd></button>
     ${[1, 2, 3, 4].map(n => `<button type="button" class="dock-btn dock-slot" data-view="${n - 1}" aria-label="View ${n}" title="Empty · click to save this view (Ctrl+F${n}); recall with Shift+F${n}">${n}<kbd>F${n}</kbd></button>`).join('')}`;
   nav.insertAdjacentHTML('beforeend', '<div id="alert-battle" class="combat-statistics" hidden></div>');
   document.body.append(nav);
@@ -18,7 +18,7 @@ export function initViews(jump) {
   const saved = index => Boolean(slots[index]);
   const alertButton = nav.querySelector('[data-alert]');
   const armyButton = nav.querySelector('[data-army]');
-  armyButton.title = 'Largest reported own General army';
+  armyButton.title = 'Largest reported own Captain army';
   let camera = null, army = null, alert = null, alertTick = -1;
   function focus(view) {
     if (!view || !camera) return;

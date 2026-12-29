@@ -38,7 +38,7 @@ pub use diplomacy::{
     ConquestEvent, ConquestKind, CrownState, DiplomacyEntry, DiplomacyLog, DiplomacyMessage,
     DiplomacyNotice, MAX_DIPLOMACY_LOG, ResourceKind,
 };
-pub use economy_kinds::UnitClass;
+pub use economy_kinds::{CompanyKind, UnitClass};
 mod coordinates;
 mod tile_line;
 pub use combat::{CombatStance, DiplomaticStance};
