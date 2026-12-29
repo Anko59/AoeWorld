@@ -176,7 +176,8 @@ async function still(browser, view, folder, pack) {
 async function battle(scene, trees, hz) {
   for (let n = 0; n <= 24; n++) {
     const now = await state();
-    const fight = best(now.fights, scene.realms, scene, REACH, trees);
+    const fresh = now.fights.filter((fight) => newPlace(fight, filmed));
+    const fight = best(fresh, scene.realms, scene, REACH, trees);
     if (fight) return fight;
     if (n < 24) {
       await step(5 * hz);

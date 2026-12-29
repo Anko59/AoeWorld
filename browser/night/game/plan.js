@@ -1,6 +1,6 @@
 // What the film of the night shows (docs/scale/nightly-film.md): a few kept moments of the game in
 // time order, where to look in each, and one sentence of it. Every sentence is a fact of the notes.
-import { clock, story } from "../story.js";
+import { clock, story, TICKS_A_MINUTE } from "../story.js";
 
 /// Scenes at most, battles among them, and the least time between two scenes: ten minutes, less in
 /// a short game.
@@ -121,6 +121,17 @@ export function timeline(input, moments, failed = new Set()) {
   const selected = film.scenes.filter(({ kind }) => kind !== "rise");
   for (const one of hours) {
     if (selected.some(({ folder }) => folder === one.folder)) continue;
+    // The penultimate note and the exact hour can both be kept.
+    // Show the final result once, at its own time.
+    if (
+      selected.some(
+        (end) =>
+          end.kind === "end" &&
+          end.tick >= one.tick &&
+          end.tick - one.tick < TICKS_A_MINUTE,
+      )
+    )
+      continue;
     const realms = order(input.notes, one.tick);
     if (!realms.length) continue;
     const leader = realms[0][0];

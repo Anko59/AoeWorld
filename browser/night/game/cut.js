@@ -171,7 +171,9 @@ export async function draw(n) {
   const { part, t } = find(all, n);
   const at = part.scene;
   if (part.kind === "title") {
-    await over(at, "whole.jpg", 1);
+    pen.globalAlpha = 1;
+    const scale = 1 + 0.1 * (1 - ease(t / part.long));
+    put(await image(at, "whole.jpg"), { scale, x: 0, y: 0 });
     title(t / part.long);
   } else if (part.kind === "map") {
     await over(at, "whole.jpg", 1);

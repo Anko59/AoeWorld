@@ -365,3 +365,13 @@ test("a delayed heartbeat may recover but a crash still stops the game", async (
   assert.equal(health.frame(), false);
   assert.equal(local.dataset.clientStop, "panic");
 });
+
+test("the 5:59 checkpoint gives way to the six hour result", async () => {
+  const { timeline } = await import("./plan.js");
+  const { scenes } = timeline({ head, notes }, [...hours, hour(216000)]);
+  assert.deepEqual(
+    scenes.map(({ tick }) => tick),
+    [1200, 36000, 72000, 108000, 144000, 180000, 216000],
+  );
+  assert.equal(scenes.at(-1).kind, "end");
+});
