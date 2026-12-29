@@ -7,7 +7,6 @@ use super::play::Run;
 use super::scenarios::{Kind, SCENARIOS};
 use super::scene::{everybody, share};
 use aoe_core::{EntityId, PlayerId};
-use aoe_server::HeadlessMatch;
 use aoe_simulation::{BuildingKind, GameWorld, UnitKind, army_class};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -206,9 +205,7 @@ async fn play(
     seed: u64,
     mut run: Run,
 ) -> Result<(Run, People), BoxError> {
-    let started =
-        HeadlessMatch::start_saved(&stage.start, None, packages, seed, &[], false).await?;
-    let game = started.game;
+    let game = games::resume(&stage.start, packages, seed).await?;
     run.realm_names = game.realm_names();
     run.provinces = game.province_labels(packages, None).await;
     if !run.watched {
