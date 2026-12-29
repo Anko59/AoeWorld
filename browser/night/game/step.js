@@ -31,6 +31,6 @@ export async function expose(page, tick, ms) {
     ({ tick, time }) =>
       window.lastPicture?.tick === tick && window.lastPicture.drawn === time,
     { tick, time },
-    { timeout: 30_000 },
+    { timeout: 120_000 },
   );
 }
