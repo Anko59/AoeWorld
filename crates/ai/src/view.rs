@@ -1,6 +1,4 @@
-//! What the AI reads of the world: plain snapshots ported field for field from
-//! `crates/sdk-python/src/types.rs`, and the `View` trait every manager reads
-//! the world through (the SDK's `World` implements it in `sdk_view`).
+//! The snapshots and `View` trait the managers read. The SDK's `World` implements it in `sdk_view`.
 use aoe_sdk::{
     Age, AnimalKind, AnimalTask, BuildingKind, CombatStance, GeneralState, ResearchDiscount,
     ResourceKind, Tech, UnitKind, UnitTask, Visibility,
@@ -201,7 +199,7 @@ impl From<aoe_sdk::Building> for Building {
     }
 }
 
-/// `ResourceNode` of the Python SDK.
+/// A resource node known to the seat.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub id: u64,

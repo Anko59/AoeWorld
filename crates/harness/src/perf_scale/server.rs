@@ -175,7 +175,7 @@ pub(super) fn measure(
         .enable_all()
         .build()?;
     runtime.block_on(async move {
-        // One person and the rest AI processes, the promised match.
+        // One person and the rest Rust AI seats, the promised match.
         let seats = players
             .iter()
             .enumerate()

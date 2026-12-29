@@ -1,4 +1,4 @@
-//! `Config` keeps every tunable and default of `ai/aoe_ai/config.py`, by the same names.
+//! Strategy defaults and tunables.
 use crate::config::Config;
 
 #[test]

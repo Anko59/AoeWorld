@@ -72,9 +72,7 @@ pub(super) async fn report(
     };
     drop(kept);
     // The AIs are the server's own knowledge: the world does not hold them.
-    if state.ai_runtime == crate::AiRuntime::Rust {
-        summary::name_ai(&mut table, &service.ai_choices());
-    }
+    summary::name_ai(&mut table, &service.ai_choices());
     colour_seats(&mut table, &service, &viewer);
     table["recorded"] = json!(service.playback());
     // Whether this page may pause and change speed; outside the shared table.

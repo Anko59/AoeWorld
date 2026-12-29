@@ -88,7 +88,7 @@ pub struct GameplayService {
     pub(super) speed: Arc<std::sync::atomic::AtomicU32>,
     /// Each human session's latest admitted view: an input of the next tick.
     pub(super) human_views: Arc<std::sync::Mutex<BTreeMap<u64, aoe_simulation::HumanView>>>,
-    /// Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
+    /// Rust AI seats played inside the server.
     pub(super) ai_seats: Arc<crate::gameplay_match::AiSeats>,
 }
 #[path = "gameplay/commands/pending_action.rs"]

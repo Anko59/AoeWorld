@@ -59,8 +59,7 @@ const MADE_UP: &[Entry] = &[
 
 /// A server that plays its own AI and has the made-up levels.
 fn levelled() -> AppState {
-    let mut state = state(None);
-    state.ai_runtime = crate::AiRuntime::Rust;
+    let mut state = state();
     Arc::get_mut(&mut state.skirmish).unwrap().ai_levels = MADE_UP;
     state
 }
@@ -137,12 +136,6 @@ async fn each_seat_plays_its_level_and_a_loaded_save_keeps_it() {
             json!({ "player": 2, "ai": "Today's AI" })
         ]
     );
-    let mut python = state.clone();
-    python.ai_runtime = crate::AiRuntime::Python;
-    assert!(players(State(python.clone())).await.0.is_empty());
-    let unknown = summary(&python).await;
-    assert!(unknown.iter().all(|(_, _, ai)| ai.is_null()));
-
     let folder = saves::directory(&state).expect("save directory");
     let card = service
         .save_game(folder, "Levels".to_owned())

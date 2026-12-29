@@ -30,10 +30,9 @@ Use the F6 Roads & bridges layer to inspect crossings.
 ## Production queue
 
 Clear a blocked training queue by adding housing or freeing an exit tile.
-Cancel an entry to refund its original cost. Use the entry ID from the
-building's production queue. In Python, call
-`client.cancel_production(building, entry_id)` for one entry or pass
-`batch=True` to remove up to five matching waiting units.
+Cancel an entry to refund its original cost. In Rust, send `Order::CancelProduction`
+with the building ID and the entry ID from its production queue. Set `batch` to
+`false` for one entry or `true` for up to five matching waiting units.
 
 ## Defensive Vassal
 

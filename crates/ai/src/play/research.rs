@@ -1,5 +1,4 @@
-//! Age advances and research from the public technology tree
-//! (`ai/aoe_ai/play/research.py`).
+//! Age advances and research from the public technology tree.
 use std::collections::BTreeSet;
 
 use aoe_sdk::rules::Technology;

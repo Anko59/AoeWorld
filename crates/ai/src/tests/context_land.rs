@@ -1,4 +1,4 @@
-//! Land-query budget and caches, and the build-site budget (`ai/aoe_ai/context.py`).
+//! Land-query budget and caches, and the build-site budget.
 use aoe_sdk::BuildingKind;
 
 use super::fake::{FakeWorld, base, economy, with_context};

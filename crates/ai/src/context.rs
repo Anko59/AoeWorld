@@ -1,5 +1,4 @@
-//! One decision's view: the world, the budget and the order helpers
-//! (`ai/aoe_ai/context.py`).
+//! One decision's view: the world, the budget and the order helpers.
 mod bill;
 mod civilisation;
 mod enemies;
@@ -68,7 +67,7 @@ fn dropoff_kinds(kind: ResourceKind) -> [BuildingKind; 2] {
     [BuildingKind::TownCenter, camp]
 }
 
-/// Units an order gives work to (Python's `UNIT_ORDERS`).
+/// Units an order gives work to.
 fn worked_units(order: &Order) -> Vec<u32> {
     let ids = |list: &[EntityId]| list.iter().map(|id| id.0).collect();
     match order {
