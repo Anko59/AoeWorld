@@ -356,14 +356,14 @@ vec2 roadCover(uint bits, vec2 p, ivec2 tile) {
     if (centre && (bits & (p.x + p.y < 0. ? 256u : 32u)) != 0u) d = min(d, .70710678 * abs(p.x - p.y));
     if (centre && (bits & (p.x - p.y < 0. ? 64u : 128u)) != 0u) d = min(d, .70710678 * abs(p.x + p.y));
     if (!centre && (bits & (32u << (sx + sy * 2u))) != 0u) d = .70710678 * (1. - a.x - a.y);
-    float verge = value(tile, p + .5, 6);
-    bool square = (bits & 31u) == 31u;
-    if (square) d = min(d, length(p) - .14);
+    vec2 q = (vec2(tile & ivec2(15)) + p + .5) / 16.;
+    vec3 phase = q.x * vec3(59., -35., 29.) + q.y * vec3(21., 69., -51.);
+    float verge = dot(abs(fract(phase) - .5), vec3(1., .6, .4));
+    if ((bits & 31u) == 31u) d = min(d, length(p) - .14);
     float cover = 1. - smoothstep(.255, .35, d + .095 * verge * verge);
-    return vec2(cover, square ? 0. : .21 * (1. - smoothstep(.012, .062, abs(d - .14))));
+    return vec2(cover, (bits & 31u) == 31u ? 0. : .21 * (1. - smoothstep(.012, .062, abs(d - .14))));
 }
 vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
-    // vTint carries wear and slope shade above its five tint bits.
     vec4 worn = shaded(texel, vColor, vTint % 32u, vPages.w);
     if (coverageOnly) return worn;
     bool slope = vSolid == 3u && (vPages.w & 1u) != 0u && vRect3.w < 0.;
@@ -372,7 +372,7 @@ vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
         if (slope) { tile = ivec2(vRect3.xy); local = vUv3; }
         // A rounded shore can extend past its tile. Only texture coordinates wrap.
         vec2 p = slope ? vec2(local.x + local.y - 1., local.y - local.x) : vUv - .5;
-        vec2 band = roadCover(bits, p, tile);
+        vec2 band = roadCover(bits, p, slope ? tile : tile - ivec2(floor(vUv)));
         uint material = bits >> 9u == 1u ? 2u : bits >> 9u == 2u ? 24u : 18u;
         if (band.x > 0.) {
             vec4 road = sampleLayer(tiledLayer(sheet(material), tile, local, gx, gy), true);

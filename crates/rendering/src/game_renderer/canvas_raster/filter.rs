@@ -191,8 +191,11 @@ pub(super) fn wear_sample(texel: [u8; 4], wear: u8) -> [u8; 4] {
 /// Same tile-space metric as the two fragment shaders. The caller supplies
 /// the diamond UV before any native frame or mip transform.
 pub(super) fn road_cover(bits: u32, [u, v]: [f64; 2], tile: [i32; 2]) -> (f64, f64) {
-    let inside = [(u + v - 0.5) as f32, (v - u + 0.5) as f32];
-    let verge = f64::from(crate::surface_mesh::mix::value(tile, inside, 6));
+    // Same 16-tile phase and coefficients as both GPU programs.
+    let x = (f64::from(tile[0] & 15) + u + v - 0.5) / 16.0;
+    let y = (f64::from(tile[1] & 15) + v - u + 0.5) / 16.0;
+    let wave = |a: f64, b: f64| ((a * x + b * y).rem_euclid(1.0) - 0.5).abs();
+    let verge = wave(59.0, 21.0) + 0.6 * wave(-35.0, 69.0) + 0.4 * wave(29.0, -51.0);
     road_band(bits, [u, v], verge)
 }
 

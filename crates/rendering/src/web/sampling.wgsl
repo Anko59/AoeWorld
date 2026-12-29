@@ -122,7 +122,11 @@ fn road_cover(bits: u32, p: vec2<f32>, tile: vec2<i32>) -> vec2<f32> {
     } else if (bits & (32u << (sx + sy * 2u))) != 0u {
         d = 0.70710678 * (1.0 - a.x - a.y);
     }
-    let verge = value(tile, p + vec2<f32>(0.5), 6);
+    // Three triangle waves with integer cycles per 16 tiles. Stay continuous
+    // across tiles without pulling ground blending into the ordinary shader.
+    let q = (vec2<f32>(tile & vec2<i32>(15)) + p + vec2<f32>(0.5)) / 16.0;
+    let phase = q.x * vec3<f32>(59.0, -35.0, 29.0) + q.y * vec3<f32>(21.0, 69.0, -51.0);
+    let verge = dot(abs(fract(phase) - vec3<f32>(0.5)), vec3<f32>(1.0, 0.6, 0.4));
     let square = (bits & 31u) == 31u;
     if square { d = min(d, length(p) - 0.14); }
     let cover = 1.0 - smoothstep(0.255, 0.35, d + 0.095 * verge * verge);
