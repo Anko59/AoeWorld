@@ -367,13 +367,10 @@ impl GameWorld {
         a.retreat_until = 0;
         a.state = GeneralState::Idle;
         let mut members = [None; GENERAL_ARMY_LIMIT];
-        for (slot, &m) in members.iter_mut().zip(&a.members) {
-            *slot = Some(m);
+        for (slot, &member) in members.iter_mut().zip(&a.members) {
+            *slot = Some(member);
         }
-        for member in members.into_iter().flatten() {
-            if let Some(&index) = self.lookup.get(&member) {
-                self.stop_unit_orders(index);
-            }
-        }
+        let bridge = a.bridge;
+        self.stop_army_members(members.into_iter().flatten(), bridge);
     }
 }

@@ -72,6 +72,25 @@ impl GameWorld {
             .tile_floor();
         let to = goal.tile_floor();
         let connected = self.land_reachable(general.player, bucket, from, to).ok()?;
+        let army = &self.economy.generals.armies[&general.id];
+        if army.crossing == Some(Crossing::Laying) {
+            return Some(general.position);
+        }
+        let paid = army
+            .bridge
+            .and_then(|id| self.building(id))
+            .filter(|b| !b.is_complete() && b.player == general.player)
+            .and_then(|b| b.bridge_span)
+            .and_then(|span| {
+                [(span.from, span.to), (span.to, span.from)]
+                    .into_iter()
+                    .find(|&(bank, far)| {
+                        !connected
+                            && self.land_reachable(general.player, bucket, from, bank) == Ok(true)
+                            && (self.land_reachable(general.player, bucket, far, to) == Ok(true)
+                                || apart(far, to) < apart(bank, to))
+                    })
+            });
         if connected
             && (!self.economy.generals.armies[&general.id]
                 .members
@@ -84,7 +103,9 @@ impl GameWorld {
         {
             return None;
         }
-        let bank = if connected {
+        let bank = if let Some((bank, _)) = paid {
+            bank
+        } else if connected {
             self.shortcut_span(general.player, from, to)?.0
         } else if let Site::At(bank, _) = self.crossing_site(general.player, bucket, from, to) {
             bank

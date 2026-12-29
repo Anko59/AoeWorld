@@ -228,6 +228,27 @@ impl GameWorld {
             }
         }
     }
+    /// Only the army's own bridge is part of the command being stopped.
+    fn stop_army_members(
+        &mut self,
+        members: impl Iterator<Item = EntityId>,
+        bridge: Option<EntityId>,
+    ) {
+        for member in members {
+            if self
+                .economy
+                .builders
+                .get(&member)
+                .is_some_and(|job| Some(job.building) != bridge)
+            {
+                continue;
+            }
+            if let Some(&index) = self.lookup.get(&member) {
+                self.stop_unit_orders(index);
+            }
+        }
+    }
+
     pub(crate) fn stop_general(&mut self, id: EntityId) {
         self.set_army_intent(id, None);
         self.restore_general_stances(id);
@@ -250,15 +271,12 @@ impl GameWorld {
         a.state = GeneralState::Idle;
         a.retreat_until = 0;
         let mut members = [None; GENERAL_ARMY_LIMIT];
-        for (slot, &id) in members.iter_mut().zip(&a.members) {
-            *slot = Some(id);
+        for (slot, &member) in members.iter_mut().zip(&a.members) {
+            *slot = Some(member);
         }
+        let bridge = a.bridge;
         self.cancel_general_recall(id);
-        for member in members.into_iter().flatten() {
-            if let Some(&index) = self.lookup.get(&member) {
-                self.stop_unit_orders(index);
-            }
-        }
+        self.stop_army_members(members.into_iter().flatten(), bridge);
     }
     pub(crate) fn general_march(&mut self, id: EntityId, destination: WorldPosition) {
         if let Some(a) = self.economy.generals.armies.get_mut(&id) {

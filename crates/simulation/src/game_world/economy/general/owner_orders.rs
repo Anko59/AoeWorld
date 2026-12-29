@@ -119,8 +119,10 @@ impl GameWorld {
             .get_mut(&id)
             .ok_or(GameWorldError::UnknownEntity)?;
         army.owner_march = Some(attack_move);
-        army.crossing = None;
-        army.crossing_after = 0;
+        if changed {
+            army.crossing = None;
+            army.crossing_after = 0;
+        }
         army.solo = false;
         army.state = GeneralState::Marching;
         army.retreat_until = 0;

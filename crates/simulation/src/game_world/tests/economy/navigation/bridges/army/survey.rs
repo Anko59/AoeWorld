@@ -213,3 +213,23 @@ fn selecting_the_builder_with_his_general_replaces_the_build_order() {
         .x
         > 20));
 }
+
+#[test]
+fn stopping_or_moving_the_general_alone_keeps_a_castle_builder_at_work() {
+    let (mut world, general, _) = army(river_width(true, 30..34), 1);
+    let builder = engineers(&world)[0];
+    assert_eq!(world.general_controller(builder), Some(general));
+    let castle = world
+        .issue_build(
+            ME,
+            &[builder],
+            BuildingKind::Castle,
+            TileCoord::new(14, 26),
+            false,
+        )
+        .unwrap();
+    world.issue_stop(ME, general).unwrap();
+    assert_eq!(world.economy.builders[&builder].building, castle);
+    world.issue_general_move(ME, general, at(25, 16)).unwrap();
+    assert_eq!(world.economy.builders[&builder].building, castle);
+}
