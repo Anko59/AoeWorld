@@ -160,6 +160,8 @@ button.mc-link { cursor: pointer; }
   & > #selection-heading { display: block; position: absolute; z-index: 1; left: 22px; bottom: 22px; width: var(--identity); border: 0; padding: 0; }
   & #selection-identity { display: block; }
   & #selection-identity :is(#selection-portrait, #selection-text > :not(#unit-hp)) { display: none; }
+  /* A Captain's second line says how he fights; his card names him but not that. */
+  &[data-kind=Captain] #selection-identity #selection-text > #selection-task { display: block; }
   & #selection-record { display: grid; margin: 0; border: 0; padding: 0; }
   & #selection-heading > :is(#captain-chain, #steward-status) { display: none; }
   & .manager-card > :is(.mc-up, .mc-go) { margin-bottom: 36px; }

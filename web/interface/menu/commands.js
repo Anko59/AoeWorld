@@ -148,8 +148,10 @@ function buildingCommands(card, state, shelter, rules) {
     const entry = entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
       'Train ' + names[kind], kind, [1, index], key,
       { cost: price(cost), costData: cost, eats, batch: !singles.includes(kind), ...withCode(code) });
-    if (kind === 'Captain' && ownCaptainLeads()) entry.tooltip = ownCaptainLeads();
-    if (tradeSite[kind]) entry.reason = [`earns gold only with a friend's ${tradeSite[kind]}`, entry.reason].filter(Boolean).join(' · ');
+    // What the tooltip says before the price's upkeep and the key.
+    const note = tradeSite[kind] ? `earns gold only with a friend's ${tradeSite[kind]}`
+      : kind === 'Captain' ? ownCaptainLeads() : '';
+    if (note) entry.reason = [note, entry.reason].filter(Boolean).join(' · ');
     (cell >= gridKeys.length || [...general, ...train].some(row => row.cell === key)
       ? extra : train).push(entry);
   }
