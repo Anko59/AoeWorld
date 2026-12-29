@@ -4,7 +4,6 @@ import { buildingKind, names, techArt, techTitle, unitKind } from './catalog.js'
 import { byId, escapeMarkup, renderFields, show } from './render.js';
 import { batchesOf, clock, timelineMarkup } from '../selection/queue.js';
 import { buildingsOverview } from '../selection/buildings-overview.js';
-import { cancelled } from '../sound/events.js';
 
 export function shelterRows(send) {
   const occupants = byId('garrison-units');
@@ -106,11 +105,7 @@ function pageCapacity(host) {
   return Math.max(1, rows * columns);
 }
 
-export function productionRows(order) {
-  const send = (action, ...values) => {
-    if (action === 25) cancelled(values[0], values[2], values[3]);
-    order(action, ...values);
-  };
+export function productionRows(send) {
   const overview = buildingsOverview();
   const list = byId('training-multi');
   const [host, pager] = list.children;

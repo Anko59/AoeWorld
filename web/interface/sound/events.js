@@ -118,13 +118,8 @@ export function collapseSound(kind, x, y) {
     { pan: 2 * x / width - 1, volume: Math.min(1, zoom * 2), place: 'collapse' });
 }
 
-/** The player took this entry off a queue; with `batch` also others of its kind. */
-export function cancelled(low, high, batch) {
-  const now = performance.now(), entries = queue?.entries ?? [];
-  const kind = entries.find(e => e[0] === low && e[1] === high)?.[2];
-  dropped.set(low + ',' + high, now);
-  if (batch) for (const e of entries) if (e[2] === kind) dropped.set(e[0] + ',' + e[1], now);
-}
+/** The player took this entry off a queue. */
+export const cancelled = (low, high) => { dropped.set(low + ',' + high, performance.now()); };
 
 /** The kind that left the selected building's queue because its training ended. */
 export function finished(before, next, building, dropped = new Map(), now = 0) {

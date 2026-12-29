@@ -364,6 +364,69 @@ test("civilisation, job, battle and buttons choose their own sound", async ({
   });
 });
 
+test("a death and a falling building keep no blow from its place", async ({
+  page,
+}) => {
+  await gameAssets(page, true);
+  const clip = `sound-${"a".repeat(32)}.wav`;
+  const list = `sounds-${"b".repeat(32)}.json`;
+  const names = ["blow", "shot", "hammer", "cry", "scream", "crash", "bang"];
+  await page.route(`**/asset-pack/${list}`, (route) =>
+    route.fulfill({
+      json: {
+        clips: names.map(() => [clip, 1, 4]),
+        sets: names.map((_, at) => [at]),
+        cues: Object.fromEntries(names.map((name, at) => [name, at])),
+        units: {},
+      },
+    }),
+  );
+  await page.route(`**/asset-pack/${clip}`, (route) =>
+    route.fulfill({ contentType: "audio/wav", body: wave(4) }),
+  );
+  await page.goto("/?skipIntro=1&menu=1");
+  const path = "/interface/sound/mixer.js";
+  await page.evaluate(
+    async ([path, list]) => {
+      const { installSounds } = (await import(path)) as {
+        installSounds(name: string): void;
+      };
+      installSounds(list);
+    },
+    [path, list] as const,
+  );
+  const answer = page.waitForResponse(`**/asset-pack/${list}`);
+  await page.mouse.click(2, 2);
+  await answer;
+  const played = await page.evaluate(async (path) => {
+    const { cue, answers } = (await import(path)) as {
+      answers(keys: string[]): boolean;
+      cue(
+        bus: string,
+        keys: string[],
+        cooldown: number,
+        options?: { place?: string },
+      ): Promise<true | undefined>;
+    };
+    while (!answers(["blow"])) await new Promise((next) => setTimeout(next));
+    const heard: string[] = [];
+    for (const [name, place] of [
+      ["cry", "death"],
+      ["scream", "death"],
+      ["blow", undefined],
+      ["shot", undefined],
+      ["hammer", undefined],
+      ["crash", "collapse"],
+      ["bang", "collapse"],
+    ] as const) {
+      if (await cue("World", [name], 0, place ? { place } : {}))
+        heard.push(name);
+    }
+    return heard;
+  }, path);
+  expect(played).toEqual(["cry", "blow", "shot", "crash", "bang"]);
+});
+
 test("the last realm that stands hears the victory", async ({ page }) => {
   await gameAssets(page, true);
   await page.goto("/?skipIntro=1&menu=1");
