@@ -195,7 +195,7 @@ fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
 }
 
 #[test]
-fn the_searches_of_one_turn_walk_no_tile_twice() {
+fn the_searches_of_one_turn_go_on_from_one_walk() {
     let mut world = map(|_, _| (true, false), |_, _| true);
     for id in 0..64 {
         let mut worker = unit(100 + id, ME, UnitKind::Villager);
@@ -207,15 +207,17 @@ fn the_searches_of_one_turn_walk_no_tile_twice() {
         world.find_build_site(BuildingKind::House, TileCoord::new(x, y), 6, 1, &[])
     };
     assert!(search(&world, 40, 40).is_some());
-    let first = world.walked_tiles();
+    let (first, reuses) = world.walked();
     assert!(first > 0);
+    assert_eq!(reuses, 0);
     for _ in 0..20 {
         assert!(search(&world, 40, 40).is_some());
     }
-    assert_eq!(world.walked_tiles(), first);
+    assert_eq!(world.walked(), (first, 20), "no search started afresh");
     for x in (10..180).step_by(10) {
         assert!(search(&world, x, 180 - x).is_some());
     }
-    let walked = world.walked_tiles();
+    let (walked, reuses) = world.walked();
+    assert_eq!(reuses, 37);
     assert!(walked <= (SIDE * SIDE) as usize, "{walked} tiles walked");
 }

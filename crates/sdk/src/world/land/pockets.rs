@@ -49,6 +49,9 @@ struct Walked {
     seen: ByTile<usize>,
     /// The tiles of a closed ground, or `None` for an open one.
     grounds: Vec<Option<Vec<TileCoord>>>,
+    /// The searches that took this walk over from an earlier one.
+    #[cfg(test)]
+    reuses: usize,
 }
 
 impl<'a> Footing<'a> {
@@ -304,6 +307,12 @@ impl World {
             .ok()
             .and_then(|mut turn| turn.take());
         if let Some(turn) = kept.filter(|turn| turn.tick == self.tick) {
+            #[cfg(test)]
+            let turn = {
+                let mut turn = turn;
+                turn.walked.reuses += 1;
+                turn
+            };
             return Some(Builders {
                 footing: Footing {
                     world: self,
@@ -338,12 +347,16 @@ impl World {
         })
     }
 
-    /// The tiles the build-site searches of this turn have walked.
+    /// The tiles the build-site searches of this turn have walked, and how
+    /// many of those searches went on from an earlier one's walk.
     #[cfg(test)]
-    pub(crate) fn walked_tiles(&self) -> usize {
+    pub(crate) fn walked(&self) -> (usize, usize) {
         let turn = self.site_search.turn.lock().ok();
-        turn.and_then(|turn| turn.as_ref().map(|turn| turn.walked.seen.len()))
-            .unwrap_or(0)
+        turn.and_then(|turn| {
+            let walked = &turn.as_ref()?.walked;
+            Some((walked.seen.len(), walked.reuses))
+        })
+        .unwrap_or_default()
     }
 
     /// Whether villagers standing as `now` reach nothing that they did not
