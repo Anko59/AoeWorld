@@ -2,6 +2,7 @@
 //! cut out of real games, and each is played watched, every unit in full, and unwatched. Several
 //! moments and several nudges of each make the runs: a nudge moves everybody by a hair, so two
 //! watched runs of one moment show how much chance alone changes. See docs/scale/fidelity.md.
+pub(crate) mod captains;
 mod draw;
 pub(crate) use draw::keep_night;
 mod encounters;

@@ -165,3 +165,11 @@ thread-stage: resource-bootstrap
 .PHONY: ai-pool
 ai-pool:
 	@$(MAKE) --no-print-directory ai-games AI_GAMES_ARGS=--build-pool
+
+.PHONY: captains-bench captains-bench-admitted
+captains-bench: resource-bootstrap
+	@$(RESOURCE_LONG) captains-bench -- $(MAKE) --no-print-directory captains-bench-admitted
+
+captains-bench-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory analysis-tools
+	@$(GAME_SCORE_RUN) env CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo run --release --locked -j 1 -p aoe-harness -- captains-bench $(CAPTAINS_ARGS)
