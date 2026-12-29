@@ -393,7 +393,7 @@ class Service:
             full = ranked >= max(1, self.workers - (settings["kept"] if self.mutators and settings["plays"] else 0)) or any(g.spec.get("stage") == "ffa50" and g.frozen for g, _ in self.games)
             if not full and intake.start(self, running, settings["large"] and free_memory() > MIN_FREE_MB["big"]):
                 continue
-            if not (spec := self.league.next_trial(running) or (None if full or (hosted.active(self) and not finals.running()) else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
+            if not (spec := self.league.next_trial(running) or (None if full or not hosted.local(self, running) else self.league.next_game(running, settings["large"] and free_memory() > MIN_FREE_MB["big"]))):
                 break
             self.start(spec)
         if len(self.mutators) < settings["mutators"] and free_memory() > MIN_FREE_MB["mutator"]:

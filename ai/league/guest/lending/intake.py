@@ -127,12 +127,14 @@ def look(service):
     def poll(played):
         try:
             active, group = hosted.fetch(played, unpack)
-            return active, group, None if group else fetch(played)
+            return active, group, None if group else fetch(played), None
         except (*BAD, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
-            return False, None, f"Ranked runners unavailable, playing locally: {error}"
+            return False, None, fetch(played), f"Ranked runners unavailable, playing locally: {error}"
 
     def received(answer):
-        active, group, found = answer
+        active, group, found, error = answer
+        if error:
+            service.note(error)
         service.ranked_until = time.monotonic() + 660 if active else 0
         service.fetching = False
         if group:

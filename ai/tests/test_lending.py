@@ -211,7 +211,7 @@ def issued_games(home, count=50):
     games = {}
     for i in range(count):
         name = f"lend-{batch}-3-{i:02}"
-        games[name] = dict(id=name, seats=["ai"] * 20, minutes=60, stage="ffa20", arena={}, public=True, final=False)
+        games[name] = dict(id=name, round=plan.identity()[2], seats=["ai"] * 20, minutes=60, stage="ffa20", arena={}, public=True, final=False)
     return dict(batch=batch, engine=plan.identity()[0], games=games, identity=plan.identity(), pilot=False, commit="b" * 40)
 
 
@@ -306,3 +306,57 @@ def test_hosted_replay_checks_one_game_without_blocking_a_guest(home, monkeypatc
     assert not (home / "lending/stopped.json").exists()
     assert len(accepted) == (2 if match else 0)
     assert hosted.proven() == match and ("BUG" in said[0]) != match
+
+
+def test_changed_round_prevents_dispatch_of_stale_games(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home)
+    store.write(home / "ranked.json", issued)
+    monkeypatch.setattr(store, "control", lambda: {"round": issued["identity"][2] + 1})
+    monkeypatch.setattr(hosted.subprocess, "run", lambda *a, **k: pytest.fail("stale dispatch"))
+    with pytest.raises(ValueError, match="round"):
+        hosted.dispatch(home, issued["commit"])
+
+
+@pytest.mark.parametrize("conclusion", ["success", "failure"])
+def test_completed_runs_return_games_but_reserve_no_slots(home, monkeypatch, conclusion):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home)
+    store.write(hosted.root() / "a.issued", issued)
+    store.write(hosted.root() / "verified.json", plan.identity())
+    run = dict(head_sha=issued["commit"], head_branch="main", event="workflow_dispatch", head_repository={"full_name": worker.REPO},
+               path=".github/workflows/ranked.yml", id=3, status="completed", conclusion=conclusion)
+    monkeypatch.setattr(worker, "api", lambda url: dict(workflow_runs=[run], artifacts=[dict(name="ranked-0", expired=False)]))
+    monkeypatch.setattr(hosted, "download", lambda *_: b"artifact")
+    monkeypatch.setattr(hosted, "read_group", lambda *_: {"game": "returned"})
+    busy, (_, lane, returned) = hosted.fetch(set(), intake.unpack)
+    assert not busy and lane == 0 and returned == {"game": "returned"}
+
+
+def test_actions_outage_keeps_guest_intake_and_local_games(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    def outage(*_):
+        raise RuntimeError("HTTP 403")
+
+    (home / "lending").mkdir()
+    league = SimpleNamespace(games=[], cards={})
+    service = SimpleNamespace(league=league, note=lambda _: None, ranked_until=float("inf"),
+                              beside=lambda work, then: then(work[0](*work[1:])))
+    monkeypatch.setattr(hosted, "fetch", outage)
+    monkeypatch.setattr(intake, "fetch", lambda _: ("Guest", plan.identity(), {"one": ({"seats": []}, None, {})}))
+    intake.look(service)
+    assert service.checking.login == "Guest" and hosted.local(service, [])
+
+
+def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    final = dict(series=["f"], since="yesterday", of_games=10)
+    service = SimpleNamespace(league=SimpleNamespace(games=[], open_series=lambda: []), ranked_until=float("inf"))
+    monkeypatch.setattr(hosted.finals, "running", lambda: final)
+    monkeypatch.setattr(hosted.finals, "turns", lambda _: 2)
+    assert hosted.local(service, [])
+    assert not hosted.local(service, [dict(purpose="league", series="f")])

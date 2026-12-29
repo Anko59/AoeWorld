@@ -7,7 +7,7 @@ import subprocess
 import time
 import zipfile
 
-from ... import store
+from ... import finals, store
 from . import plan, ranked, worker
 
 API = f"repos/{worker.REPO}/actions"
@@ -33,6 +33,8 @@ def dispatch(folder, commit):
         raise ValueError("unmatched engine")
     if public["engine"] != identity[0] or not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError("unmatched publication")
+    if any(game["round"] != identity[2] for game in public["games"].values()):
+        raise ValueError("The round changed during publication")
     pilot = not proven()
     batch = public["batch"]
     names = ranked.assigned(public, identity[0], batch, pilot, 0)
@@ -118,7 +120,7 @@ def fetch(played, unpack):
                     path.with_suffix(f".lane{lane}").write_text(str(error))
                     raise
                 if group:
-                    return busy or (not issued["pilot"] and proven()), (issued, lane, group)
+                    return busy, (issued, lane, group)
             if not running:
                 path.with_suffix(".done").touch()
             break
@@ -127,3 +129,11 @@ def fetch(played, unpack):
 
 def active(service):
     return time.monotonic() < getattr(service, "ranked_until", 0)
+
+
+def local(service, running):
+    """Only a due final needs a local ranked seat while the runners are playing."""
+    if not active(service):
+        return True
+    final = finals.running()
+    return bool(final and finals.due(service.league, final, running))
