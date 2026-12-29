@@ -59,12 +59,9 @@ async function watchedAlike(page: Page) {
   const town = state.players.flatMap((player) => player.town_centers)[0];
   if (!town) throw new Error("No town to watch");
   const look = (zoom: string) =>
-    page.evaluate(
-      (hash) => {
-        location.hash = hash;
-      },
-      `x=${town.x}&y=${town.y}&zoom=${zoom}`,
-    );
+    page.evaluate((hash) => {
+      location.hash = hash;
+    }, `x=${town.x}&y=${town.y}&zoom=${zoom}`);
   // The first seat's row is shown first: blue, its own colour.
   await expect(
     page.locator('#spectator tr[data-shown="true"]'),
@@ -177,8 +174,7 @@ test("start a game, save it and return as player, spectator and admin", async ({
     );
   });
   await test.step("no watched realm is the watcher's own", () =>
-    watchedAlike(page),
-  );
+    watchedAlike(page));
   await test.step("read the live admin dashboard", async () => {
     await page.goto("/admin/");
     await expect(

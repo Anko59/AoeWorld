@@ -7,7 +7,7 @@ mod near;
 #[path = "picking/select.rs"]
 mod select;
 
-use super::{Client, owner};
+use super::{Client, mine, owner};
 use crate::playground::game::{map, position_at};
 use aoe_core::{EntityId, ScreenPoint};
 use aoe_protocol::ResourceKind;
@@ -311,14 +311,12 @@ pub(in super::super) fn double_click(client: &mut Client, unit: EntityId) {
             )
         })
         .collect::<Vec<_>>();
-    client
-        .selected
-        .same_kind(candidates, super::mine(client), kind);
+    client.selected.same_kind(candidates, mine(client), kind);
 }
 
 pub(in super::super) fn double_building(client: &mut Client) {
     let Some(building) = client.village.buildings.iter().find(|b| {
-        Some(b.id) == client.selected.building_id && b.player == super::mine(client) && b.hp > 0
+        Some(b.id) == client.selected.building_id && b.player == mine(client) && b.hp > 0
     }) else {
         return;
     };
@@ -355,7 +353,7 @@ pub(in super::super) fn double_building(client: &mut Client) {
         .collect::<Vec<_>>();
     client
         .selected
-        .same_buildings(candidates, super::mine(client), kind, primary);
+        .same_buildings(candidates, mine(client), kind, primary);
 }
 
 /// The resource under the pointer, unless a nearer cliff face hides it. The
