@@ -71,7 +71,7 @@ fn an_upgrade_out_of_reach_does_not_stop_the_recruits() {
     // Food for many Spearmen, no gold and none coming in: the Pikeman upgrade
     // cannot be bought for a long time.
     let recruits = |deliveries: [u64; 4]| {
-        let mut economy = with_age(eco(600, 900, 0, 46, 120), Age::Castle, &CASTLE);
+        let mut economy = with_age(eco(3_000, 900, 0, 46, 120), Age::Castle, &CASTLE);
         economy.recent_deliveries = deliveries;
         let w = world(castle_base(40, 6), economy);
         trains(&play(&w, &mut Brain::new(Config::default()), &[]))
