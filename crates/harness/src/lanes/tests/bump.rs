@@ -127,7 +127,7 @@ fn a_failed_ci_on_an_old_base_asks_for_one_rebase_per_head() {
     value["comments"] = json!([{"body": body}]);
     let (said, calls) = plan(&rules(), "o/r", &Pull { value: &value });
     assert!(
-        calls.is_empty() && said.contains("left for make review-pr"),
+        calls.is_empty() && said.contains("left for manual review"),
         "{said}"
     );
 }

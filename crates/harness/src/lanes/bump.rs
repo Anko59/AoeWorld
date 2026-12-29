@@ -4,7 +4,7 @@
 //! never a pull request's, checks each open Dependabot pull request into `dev`
 //! with a fixed rule, posts `harness/review` and arms auto-merge pinned to the
 //! checked commit. CI's `required` check still gates the merge. Majors and
-//! workflow or Docker bumps are left to `make review-pr`.
+//! workflow or Docker bumps are left to `manual review`.
 use super::Rules;
 use serde_json::Value;
 
@@ -110,7 +110,7 @@ pub(crate) fn check(rules: &Rules, pull: &Pull) -> Result<String> {
         .iter()
         .find(|k| k.as_str() != "patch" && k.as_str() != "minor")
     {
-        return Err(format!("a {major} update: make review-pr reviews it"));
+        return Err(format!("a {major} update: needs manual review"));
     }
     let paths: Vec<String> = pull
         .list("files")
@@ -188,7 +188,7 @@ pub(crate) fn plan(rules: &Rules, repository: &str, pull: &Pull) -> (String, Vec
     };
     if check_state(pull, "required") == Some("FAILURE") {
         // A base weeks old fails CI's selection: Dependabot rebases on request,
-        // once per head; a second failure is left for make review-pr.
+        // once per head; a second failure is left for manual review.
         let request = rebase_request(&head);
         let asked = pull
             .list("comments")
@@ -196,7 +196,7 @@ pub(crate) fn plan(rules: &Rules, repository: &str, pull: &Pull) -> (String, Vec
             .any(|c| c.get("body").and_then(Value::as_str) == Some(request.as_str()));
         if asked {
             return (
-                format!("#{number}: CI failed again at {short}; left for make review-pr"),
+                format!("#{number}: CI failed again at {short}; left for manual review"),
                 vec![],
             );
         }

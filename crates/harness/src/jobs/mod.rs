@@ -1,7 +1,7 @@
 //! Short work starts immediately; long jobs share N kernel-lock slots.
 pub(crate) mod guard;
 pub(crate) mod lock;
-pub(crate) use guard::{cap_args, hold, run_forced};
+pub(crate) use guard::{cap_args, run_forced};
 use std::{ffi::OsString, path::Path};
 #[cfg(test)]
 mod tests;
@@ -39,8 +39,4 @@ impl JobEnv {
 
 pub(crate) fn run_here(gate: &str, argv: &[String], env: &JobEnv) -> Result<i32> {
     run_forced(Path::new("."), gate, argv, env)
-}
-
-pub(crate) fn print_status(root: &Path, env: &JobEnv) -> Result<()> {
-    crate::resources::cpu::print_status(|| guard::lock_dir(root, env), env.slots.as_deref())
 }

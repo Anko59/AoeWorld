@@ -3,7 +3,7 @@ use crate::{
     agents, ai_games, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map,
     game_score, gates, hooks, jobs, native, perf, perf_hardware, perf_pressure, perf_scale,
     perf_size, perf_soak, perf_stress, policy, process, release, release_promotion,
-    release_publish, review, ship, wasm_test,
+    release_publish, ship, wasm_test,
 };
 use std::{
     path::{Path, PathBuf},
@@ -189,8 +189,7 @@ pub(super) fn run(
         Command::HooksInstall => hooks::install(Path::new("."))?,
         Command::HooksCheck => hooks::check(Path::new("."))?,
         Command::Agents(command) => agents::execute(command, slots)?,
-        Command::Ship(command) => ship::execute(command, slots)?,
-        Command::Review(command) => review::execute(command, slots)?,
+        Command::Ship(command) => ship::execute(command)?,
         Command::ReleaseBuild => release::build()?,
         Command::ReleasePublish => release_publish::publish()?,
         Command::ReleaseSourceCheck => release_promotion::source()?,

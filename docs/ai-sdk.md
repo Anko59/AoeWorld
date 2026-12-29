@@ -36,7 +36,7 @@ preserving its route. `Order::SetStance` changes its combat posture.
 `garrison_capacity()` gives the limit. Occupants leave map-unit queries while
 remaining in the player's population.
 
-The server enforces [shelter rules](garrison.md) and ownership.
+The server enforces [shelter rules](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/garrison.md) and ownership.
 A Steward in a completed Town Center activates its [domain economy](economy/steward.md).
 Manual worker orders release management until the worker becomes idle.
 
@@ -64,7 +64,7 @@ else. Every slot has a 192-bit token (48 hex digits) created with the match.
 * A controller's commands apply to its player only: an order naming another
   player's unit is answered `RejectedNotOwner`. Snapshots, tick deltas, the
   fog state, wildlife, projectiles and resource amounts are computed per
-  slot ([fog of war](fog-of-war.md)); another player's economy never appears.
+  slot ([fog of war](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/fog-of-war.md)); another player's economy never appears.
   Enemy buildings remain in memory. Rust seats refresh fog early when one leaves sight.
 * AI slots get 100 orders per second with a burst of 200 (humans get 10 and 20),
   a half-second heartbeat instead of idle `Tick` messages and normally at most
@@ -88,7 +88,7 @@ Optional `"start_units": {"villagers": n, "militia": m}` adds units beside
 standard kits for tests and [scale proofs](scale/match.md). The sum must be at
 most 65,532 per seat to bound startup allocation; it never limits later
 training. The response reports `seeded_units`. Population has no gameplay cap.
-[Capacities](scale/capacity.md) documents independent storage and view bounds.
+[Capacities](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/capacity.md) documents independent storage and view bounds.
 
 `GET /match/stats?since=n` (same secret) returns the per-tick records of the
 server (`[tick, total_us, sim_us, late_us, orders, units, missed, planning_us]`)
@@ -141,11 +141,11 @@ its terrain warm-ups. Live order arrival varies, so recordings store applied ord
 The arena and headless game score step Rust seats explicitly for repeatable comparisons.
 `make scale-match` uses Rust seats.
 
-`make ai-games AI_GAMES_ARGS="--games 1 --candidates seats.json"` plays one game with `[{},{"code":"default","decision_hz":1}]` (default vs 1 Hz).
+`make ai-games AI_GAMES_ARGS="--games 1 --candidates seats.json --rotate"` plays both orders of `[{},{"code":"default","decision_hz":1}]` (default vs 1 Hz).
 See [code candidates](../crates/harness/src/ai_games/registry.rs) for registration and JSONL hashes. Keep seats.json outside the map package directory.
 Add `--source-package <hash>.json` with `--cut river20 --seats 20` or `--cut ffa50 --seats 50` on the 10k world, or `--cut x,y,width,height --seats 10` on any prepared package. Cuts require the saved source province atlas. They clip
-it to the selected rectangle and never regenerate the source atlas. JSONL includes the source hash, half-open tile rectangle and river tile count. For the next round see [starts](ai-games-starts.md).
-See [decision cost](scale/ai-cost.md) for saved inputs, Callgrind and the seat query limit.
+it to the selected rectangle and never regenerate the source atlas. JSONL includes the source hash, half-open tile rectangle and river tile count. Saves and stages: [starts](ai-games-starts.md).
+See [decision cost](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/ai-cost.md) for saved inputs, Callgrind and the seat query limit.
 
 Rust seats check visible threats around their Town Centers on every decision
 and check other occupied sites on a short cadence. A single scout draws a
@@ -173,5 +173,5 @@ AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepa
 * `make test-league` runs the tournament and guest kit tests.
 * `make test-unit` covers the Rust SDK, server and AI crates.
 * `make scale-match` runs the [server benchmark](scale/match.md).
-  See [session scaling](scale/sdk-sessions.md) for socket measurements
+  See [session scaling](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/sdk-sessions.md) for socket measurements
   and [where AIs run](ai-league.md#where-ais-run) for tournament isolation.

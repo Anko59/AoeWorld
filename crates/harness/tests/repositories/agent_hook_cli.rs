@@ -4,12 +4,8 @@ use super::{command, git};
 use std::{io::Write, path::Path, process::Stdio};
 
 fn hook(root: &Path, event: &str, input: &[u8]) -> (bool, String) {
-    hook_named(root, &["agent-hook", "--runtime", "claude", event], input)
-}
-
-fn hook_named(root: &Path, args: &[&str], input: &[u8]) -> (bool, String) {
     let mut child = command(env!("CARGO_BIN_EXE_aoe-harness"))
-        .args(args)
+        .args(["agent-hook", "--runtime", "claude", event])
         .env("AOE_AGENT_HOOK_ROOT", root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -61,7 +57,7 @@ fn allowed_calls_print_nothing_and_denials_name_the_remedy() {
     assert_eq!(output["hookEventName"], "PreToolUse");
     assert_eq!(output["permissionDecision"], "deny");
     let reason = output["permissionDecisionReason"].as_str().unwrap();
-    assert!(reason.contains("pull request against `dev`"), "{reason}");
+    assert!(reason.contains("make ship"), "{reason}");
     let tester = bash(root.path(), Some("tester"), "git commit -m x");
     assert_eq!(tester["hookSpecificOutput"]["permissionDecision"], "deny");
 }
@@ -73,76 +69,4 @@ fn garbage_input_is_denied_with_exit_zero() {
     assert!(ok);
     let answer: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "deny");
-}
-
-#[test]
-fn the_old_claude_hook_name_still_answers() {
-    let root = checkout();
-    let input = serde_json::json!({
-        "session_id": "s",
-        "hook_event_name": "PreToolUse",
-        "cwd": root.path(),
-        "tool_name": "Bash",
-        "tool_input": {"command": "git push origin dev"},
-    });
-    let (ok, stdout) = hook_named(
-        root.path(),
-        &["claude-hook", "pre-tool-use"],
-        input.to_string().as_bytes(),
-    );
-    assert!(ok);
-    assert!(stdout.contains("\"deny\""), "{stdout}");
-}
-
-#[test]
-fn six_red_stops_direct_autonomous_recovery_through_the_cli() {
-    let root = checkout();
-    git(root.path(), &["commit", "--allow-empty", "-m", "fixture"]);
-    std::fs::create_dir(root.path().join("gates")).unwrap();
-    std::fs::write(root.path().join("gates/registry.json"), "invalid registry").unwrap();
-    let input = serde_json::json!({"session_id":"red-budget", "agent_id":"worker", "agent_type":"implementer", "hook_event_name":"SubagentStop", "cwd":root.path()}).to_string();
-    let stop = || {
-        let (ok, stdout) = hook(root.path(), "stop", input.as_bytes());
-        assert!(ok, "the hook always exits 0");
-        serde_json::from_str::<serde_json::Value>(&stdout).unwrap()
-    };
-    for round in 1..=5 {
-        let answer = stop();
-        assert_eq!(answer["decision"], "block");
-        assert!(
-            answer["reason"]
-                .as_str()
-                .unwrap()
-                .contains(&format!("Red round {round}/5"))
-        );
-    }
-    let sixth = stop();
-    assert_eq!(sixth["decision"], "block");
-    let reason = sixth["reason"].as_str().unwrap();
-    for required in [
-        "BLOCKED.md",
-        "Narrow the task",
-        "make issue",
-        "evidence",
-        "last green commit",
-        "make next",
-        "main session",
-        "gates/registry.json",
-    ] {
-        assert!(reason.contains(required), "missing {required}: {reason}");
-    }
-    assert!(!reason.contains("then stop"));
-    std::fs::write(
-        root.path().join(".cache/agent-hook/BLOCKED.md"),
-        "Evidence retained for the main session's autonomous recovery.",
-    )
-    .unwrap();
-    let recorded = stop();
-    assert!(recorded.get("decision").is_none());
-    assert!(
-        recorded["systemMessage"]
-            .as_str()
-            .unwrap()
-            .contains("make next")
-    );
 }

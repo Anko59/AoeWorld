@@ -11,14 +11,6 @@ agent-hook-build:
 	@install -D -m 0755 '$(AGENT_HOOK_HOME)/target/debug/aoe-harness' '$(AGENT_HOOK_OUTPUT)'
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(if $(AGENT_HOOK_REVISION),$(AGENT_HOOK_HOME)/source,$(ROOT)) $(TOOL_IMAGE) '$(AGENT_HOOK_OUTPUT)' agent-prune --home '$(AGENT_HOOK_HOME)' --keep '$(notdir $(patsubst %/,%,$(dir $(AGENT_HOOK_OUTPUT))))'
 
-# Run a runtime's own CLI headless as a launched implementer and check that its
-# tool calls reach the judge: RUNTIME=claude|codex|dsh|pi.
-.PHONY: agent-smoke
-agent-smoke:
-	@test -n '$(RUNTIME)' || { echo 'usage: make agent-smoke RUNTIME=claude|codex|dsh|pi' >&2; exit 2; }
-	@$(DOCKER_RUN) cargo build --locked -p aoe-harness
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' agent-smoke --runtime '$(RUNTIME)'
-
 # A coordinator lends one whole suite to its agents and launched sessions.
 .PHONY: lease
 lease:
@@ -36,12 +28,3 @@ endif
 override HARNESS_TEST_FILTER := $(value HARNESS_TEST_FILTER)
 export HARNESS_TEST_FILTER
 .PHONY: test-harness-focused
-
-# One delegated headless agent (docs/agent-runtimes.md#delegating): AGENT_RUNTIME=codex|pi|claude,
-# AGENT_ROLE=tester|implementer|reviewer|other, AGENT_PROMPT=<file>, optional AGENT_MODEL
-# (pi: provider/model), AGENT_EFFORT and AGENT_MINUTES (default 60).
-.PHONY: agent
-agent:
-	@.agents/hooks/harness.sh exec agent-run
-
-export AGENT_RUNTIME AGENT_ROLE AGENT_PROMPT AGENT_MODEL AGENT_EFFORT AGENT_MINUTES

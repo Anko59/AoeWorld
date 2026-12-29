@@ -126,7 +126,7 @@ The stage jobs restore the latest `benchmark-stages-…` lists and map.
 `make game-score-ci` plays each list on the current code and on the
 last green push. It reuses results keyed by game code, map, scenario
 and list hash. Every stage counts instructions with Callgrind. The daily
-run also [profiles phases and functions](phases.md).
+run also [profiles phases and functions](https://github.com/Anko59/AoeWorld/blob/7185549df0c353d40faf0d92d5cb9afa199e70d7/docs/scale/phases.md).
 
 `make game-score-join` requires all three outcomes and checks for
 crashes and different games at two worker counts.

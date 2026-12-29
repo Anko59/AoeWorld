@@ -70,7 +70,6 @@ DOCKER_RUN := \
   -e RUST_TEST_THREADS \
   -e NEXTEST_TEST_THREADS \
   $(TMP_MOUNT) \
-  -e AOE_SHIP_EVIDENCE \
   $(ROOT_MOUNTS) \
   -w $(ROOT) \
   $(TOOL_IMAGE) $(RESOURCE_OBSERVER)
@@ -280,11 +279,8 @@ preflight-unit-admitted: job-bootstrap
 preflight-unit-steps: disk-precheck
 	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP) -e AOE_TEST_GROUP,$(DOCKER_RUN)) $(JOB_PROGRAM) preflight --part unit
 
-# The pre-push hook: skip the preflight `make ship` just passed at this exact
-# commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run the light checks:
-# CI compiles and tests (docs/shipping.md).
-pre-push:
-	@$(LIGHT_GATE) prepush-evidence || $(MAKE) --no-print-directory preflight-light
+# Check the actual push once. No receipt or skip path.
+pre-push: preflight-light
 
 .PHONY: test-memory-source
 test-memory-source: build-wasm browser-deps job-bootstrap

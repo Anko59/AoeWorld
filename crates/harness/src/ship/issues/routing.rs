@@ -23,38 +23,6 @@ impl Config {
         }
         Ok(config)
     }
-
-    /// The Area a review finding at `path` is filed under: game code or the rest.
-    pub(super) fn review_area(path: &str) -> &'static str {
-        let path = path.strip_prefix("./").unwrap_or(path);
-        let game = [
-            "crates/core/",
-            "crates/scenario/",
-            "crates/protocol/",
-            "crates/geodata/",
-            "crates/simulation/",
-            "crates/server/",
-            "crates/client/",
-            "crates/rendering/",
-            "crates/map/",
-            "crates/assets/",
-            "crates/sdk/",
-            "ai/",
-            "browser/tests/",
-            "web/",
-        ];
-        if !path.ends_with(".md")
-            && !path.starts_with("web/dev/")
-            // Harness tooling specs belong to delivery, not to gameplay.
-            && !path.starts_with("browser/tests/tooling/")
-            && !path.starts_with("browser/tests/showcase/")
-            && game.iter().any(|prefix| path.starts_with(prefix))
-        {
-            "simulation"
-        } else {
-            "harness"
-        }
-    }
 }
 
 pub(super) fn warn(what: &str, error: &dyn std::fmt::Display) {

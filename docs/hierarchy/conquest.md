@@ -2,8 +2,7 @@
 
 A capital is where the King sits. A domain is the territory that goes with a
 Town Center or Castle. A province is the Governor's administrative area.
-A single province can hold several independent domains. The [rules](spec.md#the-capital-and-conquest)
-apply to every player.
+A single province can hold several independent domains. See [kingdom management](spec.md).
 
 ## Under siege
 
