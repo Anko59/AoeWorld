@@ -477,5 +477,5 @@ def test_notebook_excludes_central_notes_without_truncating_author_records(root)
     central = "- (the league) advice\n- 2026-12-26T20:49:47Z `league`: suggestion\n"
     path = root / "notebook.md"
     path.write_text(central + authored)
-    assert league.League().notebook() == authored.replace("`: ", "`: [engine 8da675b131ce+51c77dfd] ")
+    assert league.League().notebook() == authored.replace("`r3_002`", "[engine 8da675b131ce+51c77dfd] `r3_002`")
     assert path.read_text() == central + authored

@@ -57,10 +57,10 @@ def test_engine_on_each_note_and_candidate(home):
     (home / "notebook.md").write_text(legacy)
     League.write_down(None, "next", "A later note")
     assert League.notebook().splitlines() == [
-        legacy.rstrip().replace("observation", "[engine ce54080755d1] observation"),
+        legacy.rstrip().replace("`first`", "[engine ce54080755d1] `first`"),
         (home / "notebook.md").read_text().splitlines()[-1],
     ]
-    assert "[engine abc] A later note" in League.notebook()
+    assert "[engine abc] `next`: A later note" in League.notebook()
     card = dict(id="first", name="first", family="", idea="", kind="scratch", parents=[], author=dict(cli="", model="", effort=""),
                 created="2026-12-28T07:00:00Z", state="active", why="")
     assert dashboard.shown(card, None)["written_on"] == "ce54080755d1"

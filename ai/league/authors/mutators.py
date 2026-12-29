@@ -134,6 +134,7 @@ class Mutator:
     capped = early = False  # ended by its spending limit; ended by the league at all
 
     def __init__(self, job, lessons, notebook, parents=(), budget=None):
+        job = {**job, "written_on": patches.current()}
         if job["model"]["cli"] == "pi":
             job = {**job, "price": price(job["model"])}
         self.job, self.dir, self.budget = job, store.workspace(job["id"]), budget
@@ -450,7 +451,7 @@ class Mutator:
                 "waited": round(self.waited), "plays": self.plays, "checks": self.checks, "large": getattr(self, "large", 0),
             },
             "round": job["round"],
-            "written_on": patches.current(),
+            "written_on": job.get("written_on") or patches.at(job.get("started_at", "")),
             "created": store.now(),
             "decision_hz": hz,
             "state": "new",

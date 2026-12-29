@@ -10,7 +10,7 @@ from .. import store
 FIRST = "2026-12-22"
 SEED = Path(__file__).with_name("december.md")
 DAWN = "a30cca4cb3675f1fb586d8b65afd9e84242c025d"
-SOURCE = re.compile(r"crates/(?:(?:simulation|sdk|protocol|core)/src/|server/src/gameplay/|[^/]+/src/.*civili[sz]ation)")
+SOURCE = re.compile(r"crates/(?:(?:simulation|sdk|protocol|core)/src/|server/src/gameplay(?:_match)?[./]|[^/]+/src/.*civili[sz]ation)")
 EXCLUDE = re.compile(r"(?:^|/)(?:tests?|benches|fixtures|snapshots)(?:/|[._])|_tests?\.rs$")
 
 
@@ -104,7 +104,7 @@ def installed(history, meta):
     if history.startswith("## @installed@"):
         return history.replace("@installed@", stamp, 1).replace(meta["commit"][:12], revision, 1)
     if revision != history.split(" · ", 2)[1]:
-        return f"## {stamp} · {revision} · Same revision. Local changes are outside the merged history.\n\n" + history
+        return f"## {stamp} · {revision} · Same revision, different build. Only merged changes are listed.\n\n" + history
     return history
 
 
@@ -122,8 +122,8 @@ def written(card):
 
 
 def annotated(line, history):
-    match = re.match(r"^- (\S+) `[^`]+`: ", line)
-    if not match or line.startswith("[engine ", match.end()):
+    match = re.match(r"^- (\S+) (?=`[^`]+`: )", line)
+    if not match:
         return line
     return line[:match.end()] + f"[engine {at(match[1], history)}] " + line[match.end():]
 
