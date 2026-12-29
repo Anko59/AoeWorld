@@ -4,7 +4,159 @@
 //! once per question.
 use super::*;
 
+use super::flood::Node;
+use aoe_core::TileRect;
+
+/// Local pieces of ground around one footprint. Only geometry is shared:
+/// gate access, the nearest tile and reachability depend on the caller.
+#[derive(Debug)]
+pub(super) struct Border {
+    rect: TileRect,
+    witness: witness::Witness,
+    tiles: Vec<(Node, TileCoord)>,
+}
+
 impl Regions {
+    fn read_border(&mut self, ground: &dyn RegionGround, rect: TileRect) -> Box<Border> {
+        let mut chunks = Vec::new();
+        let mut tiles = Vec::new();
+        for tile in rect.border_tiles() {
+            if let Some(chunk) = self.chunk_of(tile)
+                && !chunks.contains(&chunk)
+            {
+                // A blocked door may open, even on an entirely closed side.
+                chunks.push(chunk);
+            }
+            if let Some(node) = self.lazy_node(ground, tile) {
+                tiles.push((node, tile));
+            }
+        }
+        tiles.sort_unstable_by_key(|&(node, _)| node);
+        Box::new(Border {
+            rect,
+            witness: self.proofs.stamps.witness(chunks),
+            tiles,
+        })
+    }
+
+    /// A walk to the outermost tiles of a rectangle. Ask the nearest tile
+    /// on each distinct piece of ground. That endpoint matters: a straight
+    /// ray can settle an otherwise inconclusive bounded search.
+    pub fn reachable_border_bounded(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        rect: TileRect,
+        limit: u32,
+    ) -> RegionReachability {
+        use std::hash::{Hash, Hasher};
+        let mut hash = TileHasher::default();
+        rect.min.hash(&mut hash);
+        if self.borders.is_empty() {
+            self.borders.resize_with(4096, || None);
+        }
+        let slot = hash.finish() as usize % self.borders.len();
+        let border = self.borders[slot]
+            .take()
+            .and_then(|mut b| {
+                (b.rect == rect && self.proofs.stamps.hold(&mut b.witness).is_some()).then_some(b)
+            })
+            .unwrap_or_else(|| self.read_border(ground, rect));
+        let groups = border.tiles.chunk_by(|a, b| a.0 == b.0);
+        let mut way = RegionReachability::Unreachable;
+        for group in groups {
+            let Some(&(goal, first)) = group.first() else {
+                continue;
+            };
+            let nearest = || {
+                group
+                    .iter()
+                    .map(|&(_, tile)| tile)
+                    .min_by_key(|tile| {
+                        let (dx, dy) = (tile.x.abs_diff(from.x), tile.y.abs_diff(from.y));
+                        (dx.max(dy), dx.min(dy), tile.y, tile.x)
+                    })
+                    .unwrap_or(first)
+            };
+            match self.contact_way(ground, player, from, goal, nearest, limit) {
+                RegionReachability::Unreachable => {}
+                RegionReachability::Unknown => way = RegionReachability::Unknown,
+                _ => {
+                    way = RegionReachability::Connected;
+                    break;
+                }
+            }
+        }
+        if ground.available() {
+            self.borders[slot] = Some(border);
+        }
+        way
+    }
+
+    /// As above for work spots in caller preference order.
+    pub fn reachable_contacts_bounded(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        contacts: impl Iterator<Item = TileCoord>,
+        limit: u32,
+    ) -> RegionReachability {
+        use RegionReachability::{Connected, Unknown, Unreachable};
+        let mut result = Unreachable;
+        let mut first = None;
+        let mut rest = Vec::new();
+        for tile in contacts {
+            let Some(goal) = self.lazy_node(ground, tile) else {
+                continue;
+            };
+            if Some(goal) == first || rest.contains(&goal) {
+                continue;
+            }
+            if first.is_none() {
+                first = Some(goal);
+            } else {
+                rest.push(goal);
+            }
+            match self.contact_way(ground, player, from, goal, || tile, limit) {
+                Unknown => result = Unknown,
+                Unreachable => {}
+                _ => return Connected,
+            }
+        }
+        result
+    }
+
+    /// Only connectivity matters. A current flood within budget suffices
+    /// without testing a ray. Other rays and exhausted searches do not.
+    fn contact_way(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        goal: Node,
+        tile: impl FnOnce() -> TileCoord,
+        limit: u32,
+    ) -> RegionReachability {
+        use RegionReachability::{Connected, Unknown, Unreachable};
+        if limit == 0 {
+            return Unknown;
+        }
+        if let Some(start) = self.current_lazy_node(from) {
+            if start == goal && self.allowed_node(player, start, start) {
+                return Connected;
+            }
+            if let Some((yes, steps)) = self.proofs.get_steps(proofs::Query(player, start, goal))
+                && steps != u32::MAX
+                && steps <= limit
+            {
+                return if yes { Connected } else { Unreachable };
+            }
+        }
+        self.reachable_bounded(ground, player, from, tile(), limit)
+    }
+
     /// `reachable` from one origin to each of `to`, with the same answers.
     /// The origin's reachable closure, which visits every gated link, is
     /// built once rather than once per goal.
