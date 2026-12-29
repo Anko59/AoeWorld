@@ -226,7 +226,6 @@ fn reviewer_target(target: &str) -> bool {
                 | "pre-commit"
                 | "preflight"
                 | "scope-check"
-                | "ci-select"
                 | "build"
                 | "build-wasm"
                 | "map-test"

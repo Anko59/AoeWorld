@@ -53,8 +53,8 @@ still have 120 seconds for the actual files.
 
 ## Data pins
 
-`make docs-check` checks the nightly cadence against `nightly.yml`. CI checks path rules and
-the mapping of jobs to `required` during selection using the same revision as the workflow.
+`make docs-check` verifies that the nightly cadence matches the commands in
+`nightly.yml`. [CI selection](ci-selection.md) happens inside GitHub Actions.
 
 ## The failure loop
 

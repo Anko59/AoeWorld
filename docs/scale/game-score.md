@@ -261,127 +261,13 @@ lists, `.cache/benchmark/map`. The geodata sources (7 GB) stay in `.cache/geodat
 
 ## In CI
 
-On a push to dev, [validation](../../.github/workflows/ci.yml) compares key rows with the last
-successful dev push. Several merges can land between these runs. A drop outside the measured
-spread appears on the performance page and in one issue for follow-up. A dev batch may include
-several authors, so the report names the compared commits. The check for explanations in the
-PR description and the PR performance comment apply only to release PRs into main.
-`make game-score-pr` plays the comparison locally.
-
-1. **When it runs.** Batched dev pushes, daily runs and release checks play the game.
-2. **The stages and their map.** The stages of the nightly benchmark game play one after the other in one
-   `game-stage` job on a release pull request (60, 90 and 180 minutes at most). A push and a run by hand play them in
-   two: early then middle (150) and late (180), 240 and 300 when counted by phase (every stage counts instructions). Then `game-score` joins their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
-   A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
-   and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
-   is published. Without a list its part says "not played" and the job passes. The owner's
-   Anatolia map and its four scenes (`natural`, `late`, `march`, `battle`) are no longer in CI:
-   `make game-map` and `make game-score` play them by hand.
-3. **The branch.** Its stage's scenario (by hand: every scenario of the set) at 1 and 4 workers (the determinism check: two different
-   counts; `Real::CI` in `crates/harness/src/game_score/pr/real.rs`), every run in a process of its own
-   one after the other (not `--parallel`: the late stage's children peak at about 1.8 GiB each, #1408), by the release binary the job built (`make game-score-ci`). The
-   commit is the one the runner checks out: for a pull request, GitHub's merge of the branch into
-   its base.
-4. **The merge base, without paying for it every time.** The `service` numbers are a function of the
-   game's code, the map and the scenarios, so a result is stored under a hash of exactly those, not
-   under a commit: every file (path and Git object id) of every crate in the build closure of the
-   server and of `crates/harness/src/game_score` (scenarios, counters, report schema), `Cargo.toml`,
-   `Cargo.lock`, `rust-toolchain.toml` and `crates/harness/Cargo.toml`, the map hash and the report
-   schema, less the files the rule's `ignore` globs name (tests, benches, examples and `.md` files
-   of a crate): a change to those does not run the job, so it cannot change the key either. Two
-   commits with the same game code share one entry. A push to `dev` plays its game state unless an
-   entry for the key exists, and uploads it as the artifact `game-score-<16 digits of the key>`
-   (30 days). A pull request looks for the artifact of its merge base's key, made by a run of
-   `dev` and not expired, and uses it. It looks again just before it would build the merge base, as `dev` may have
-   finished meanwhile; that look takes only what that very commit made. Without one, the job builds the merge base in a scratch worktree, into
-   its own `target/` with copies of the outside libraries, and plays it at one worker, then compares.
-5. **The comparison.** A table per scenario, always visible: one line per row of
-   `gates/benchmark/rows.json` (costs first), one column per window, each cell the merge
-   base's value then this branch's ([benchmark rows](benchmark-rows.md)). `service` numbers
-   are compared exactly. Wall time and memory are the cost rows, never judged: a reference made
-   on another runner has other wall times. The terminal lists every number that changed. A cost per unit of
-   service (`efficiency`) is judged only when both sides counted instructions
-   (`cost.instructions`), which no run does yet. A scenario whose definition differs between the
-   two sides (ticks, seats, seed, windows) is not compared, and says why.
-6. **The verdict.** The section's first lines say which case it is.
-   - **Same game**: every `service` number is the merge base's. Nothing is judged (a cost per
-     unit of service on instruction counts will be, exactly, once a run has them).
-   - **Different game: N numbers moved, M beyond their usual spread.** A deterministic game is still
-     chaotic: any change of behaviour perturbs every number a little, and one seed is one sample. That
-     holds for the instruction total too, and the table says so under it: #2834 moved the late total by
-     +6.7 percent, and by -8.6 percent one base later (#2911). So a judged number (share of marches
-     arrived, march to arrival and order to first step p95, movers waiting, wait for a route, route orders
-     stuck or expired, idle villagers, resources delivered; in the staged scenarios units across the line,
-     the crossing rate, standing still in the neck, units waiting, first blow, units that only queued)
-     gets a row of the second table only when it moved beyond what it does across seeds on the same code
-     ([the usual spread](#the-usual-spread)): by more than twice its measured spread, never under 5
-     percent, and by more than a minimum absolute move (the range it showed across the seeds, and for a
-     small count 10, for a delay 3 ticks). Better moves are held to the same tolerance.
-   - **A red stage is played again**: when a key effect of a nightly stage is worse beyond its spread,
-     both sides play seeds 2 to 5 too and the middle values are compared, at the same tolerance (`ci/seeds.rs`). Only the two rows that one unit decides (`ONE_UNIT` in `pr/spread.rs`: the longest wait for a route, the longest stand still in a neck) take the wider of two ranges as their least move: the measured one, or that of the merge base's own five games. Such a wait is 7 ticks in one game and 1,239 in the next. Sums, shares and counts keep the measured range.
-   - Determinism (the same at 1 and 4 workers) and crash lines follow either way.
-7. **What fails the job.** A crash, worker disagreement, a breached limit, a missing stage outcome
-   or a worse key row beyond its tolerance without a PR explanation. A failed PR read blocks a flagged run.
-   Reference and comment errors are logged. When the map is the package of `dev`'s
-   generator and the branch changes map generation, a crash may be that old package: the section
-   says so and the job passes.
-8. **Where it shows.** The performance comment of the pull request
-   (`<!-- aoe-perf-comment -->`, one per pull request, edited in place) starts with the game
-   section: the [cost against recent pull requests](benchmark-stages.md#the-cost-against-recent-pull-requests), the verdict, the numbers beyond their usual spread, the full table folded, and what the
-   run cost. The `target-performance` job writes the rest of the comment. Each of the two jobs
-   writes its own part when it ends and keeps the other's part as it finds it, when that part
-   is of the same run (`crates/harness/src/perf_comment/blocks.rs`): a part the other job has not
-   written yet is a sentence that says whether the job is running, did not run for this change,
-   or ended badly, so a pull request that selects only one of the two jobs still gets its
-   comment. Two writes within a second of each other can land one over the other: five seconds
-   after its write a job reads the comment again and, when its own part is gone, writes once
-   more from what it now reads (`settle.rs`, `AOE_COMMENT_SETTLE_MS`). The job summary of a run shows the section and the terminal table too.
-
-The job's token reaches the orchestrating process (the reference, the comment) and not the build or
-the games of the code under test: the build runs in a container that has no token, and the orchestrator takes
-the token out of the environment of every child it starts. Only a run of the repository's own `dev` makes a
-reference.
-
-### What it costs
-
-Measured on a runner of GitHub Actions (`ubuntu-24.04`, four cores) through the job's own runs on 2026-11-30
-(the games play eight at a time, `1,4` workers, in a container capped at 4 GiB; the memory of the eight is about
-1.7 GiB). The first run of this change had a cold Rust cache, which is the worst case; with a warm cache the
-release build loses the compile of the dependencies (about the 1 min 10 s that the merge base's build, which
-finds them, is shorter than the first build).
-
-| case | job | its parts |
-| --- | --- | --- |
-| real map, no reference of `dev` for the merge base (run 46339598304) | 12 min 35 s | release build 3 min 59 s; the branch's eight runs 3 min 7 s (`natural` at one worker 187 s, 34 s of them its start; `late` 165 s; `march` 9 s; `battle` 28 s); the merge base's build 2 min 48 s and its two runs 1 min 49 s |
-| a reference exists for the merge base | about 7 min cold, 6 min warm (the parts above less the merge base's build and runs, 4 min 37 s) | release build, the branch's eight runs |
-| no map in the cache (run 46338450755) | 6 min 8 s | the release build, then "map unavailable" |
-
-`natural` keeps its 10,000 ticks: the miss path fits the budget of 12 minutes with a warm cache, and 1 against 4
-workers is not too slow on four cores, so neither the scenario nor the pair of worker counts was cut.
-
-### Explaining a move that was intended
-
-For each worse key row beyond its usual spread, fix the regression or explain it in the PR
-description and rerun the failed job. The join checks the live description against the stage
-artifacts. Changes in hits and kills have no better side and need no explanation.
-
-```text
-game-score: stage-late/measure arrived -12% because the AI now waits for its escort before it marches
-game-score: natural/early first-step-p95 +20% because orders go through the new planner queue
-```
-
-`<scenario>` or `<scenario>/<window>`, the number's name, the change in percent against the
-merge base, `because`, a reason. Without a window the line covers every named window of the
-scenario (`whole` is shown but not judged). The names: `arrived`, `arrival-p95`,
-`first-step-p95`, `waiting`, `wait-p95`, `stuck`, `expired`, `idle`, `delivered`,
-`crossed`, `crossing-rate`, `first-crossing`, `last-crossing`, `waiting-near-side`,
-`still-inside`, `at-goal`, `first-blow`, `queued`,
-`cost.counted.per_tick_per_unit`, `cost-per-arrival`, `cost-per-resources`, `cost-per-hit`, `cost-per-unit`. A move with such a
-line is shown as explained, with the reason; one without says "moved beyond its usual spread
-(one seed)", or "(the middle of five seeds)" after a replay, and the line it would take. A line that understates the move says so, one that
-matches no move beyond its spread is listed, and so is one whose name is unknown. The job reads
-the description of the pull request from GitHub when it runs, so a line added later counts at
-the next run.
+The batched push to dev plays the stages of the nightly benchmark.
+The reference is the preceding green dev push run. Each stage compares against
+that revision on the same map, using the results cache or building the base when
+needed. The joined result reports stage faults. Drops on key rows beyond the
+measured spread appear on the game metrics page and in one tracking issue.
+Inspect the individual outcomes in the stage artifacts. The daily run counts
+instructions by phase. `make game-score-pr` remains available for a local comparison.
 
 ### The usual spread
 

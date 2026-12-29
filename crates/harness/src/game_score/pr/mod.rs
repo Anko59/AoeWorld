@@ -1,5 +1,5 @@
 //! The game score of a pull request, against its merge base: what the `game-score` job of CI runs
-//! on every pull request that can affect the game (`ci`, `gates/ci-rules.json`), and what an agent
+//! on batched pushes to dev, and what an agent
 //! runs by hand with `make game-score-pr` to see the same table before it ships.
 //!
 //! The `service` numbers of a game are a function of the game's code, the map and the scenarios
@@ -38,8 +38,24 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-/// The job of `gates/ci-rules.json` whose inputs the results cache hashes.
-const JOB: &str = "game-score";
+// Include every workspace crate so a new server dependency cannot reuse a stale result.
+fn game_inputs() -> Vec<String> {
+    ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates"]
+        .map(str::to_owned)
+        .into()
+}
+
+fn ignored(path: &str) -> bool {
+    path.ends_with(".md")
+        || path.contains("/tests/")
+        || path.contains("/benches/")
+        || path.contains("/examples/")
+        || path.starts_with("crates/client/")
+        || path.starts_with("crates/rendering/")
+        || (path.starts_with("crates/harness/")
+            && path != "crates/harness/Cargo.toml"
+            && !path.starts_with("crates/harness/src/game_score/"))
+}
 /// How long a merge base waits for the scratch worktree another ship is using: about the time that
 /// ship needs for its own merge base.
 const WAIT: Duration = if cfg!(test) {
@@ -181,7 +197,7 @@ pub(super) struct Request<'a> {
 /// Decides from the repository what to play and the keys of both sides. Nothing is played when
 /// the map is not there.
 pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError> {
-    let inputs = crate::gates::select::job_inputs_at(root, JOB)?;
+    let inputs = game_inputs();
     let home = home::directory(root)?;
     // Absolute: the merge base's games run in the scratch worktree, another current directory.
     let package_directory = root.join(
@@ -202,13 +218,12 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         .base
         .map(|base| merge_base(root, base))
         .transpose()?;
-    let ignored = |path: &str| inputs.ignores(path);
     let keyed = |rev: &str| -> Result<String, BoxError> {
         // A stage is another game than the map's scenarios: its scenario and list join the key.
         let played = request
             .stage
             .map_or_else(|| map_hash.clone(), |stage| stage.keyed_map());
-        Ok(key::Inputs::read(root, rev, &played, &inputs.paths, &ignored)?.key())
+        Ok(key::Inputs::read(root, rev, &played, &inputs, &ignored)?.key())
     };
     let description = match request.description {
         Some(path) => fs::read_to_string(path)
@@ -220,7 +235,7 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         home,
         branch_key: keyed("HEAD")?,
         base_key: base.as_deref().map(keyed).transpose()?,
-        dirty: key::dirty(root, &inputs.paths, &ignored)?,
+        dirty: key::dirty(root, &inputs, &ignored)?,
         head,
         base,
         map_hash,
@@ -235,9 +250,8 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
 /// The key of the game code at `rev` on the map `map_hash`: what the numbers of a game are a
 /// function of (`key.rs`). The nightly benchmark game skips a night when it is unchanged.
 pub(crate) fn game_key(root: &Path, rev: &str, map_hash: &str) -> Result<String, BoxError> {
-    let inputs = crate::gates::select::job_inputs_at(root, JOB)?;
-    let ignored = |path: &str| inputs.ignores(path);
-    Ok(key::Inputs::read(root, rev, map_hash, &inputs.paths, &ignored)?.key())
+    let inputs = game_inputs();
+    Ok(key::Inputs::read(root, rev, map_hash, &inputs, &ignored)?.key())
 }
 
 fn unix_now() -> u64 {

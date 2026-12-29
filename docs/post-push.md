@@ -81,19 +81,11 @@ unchanged-patch reuse (#386).
 
 ## 3. The `required` status of a dispatched run
 
-A `ci.yml` run started by hand (`workflow_dispatch`) on a pull request branch
-selects its gates against the merge base of the head with `origin/dev`, with the
-`pr` cadence, just like a pull request. Dispatches on `dev`/`main` and other
-events without a base select all gates; an unavailable comparison also selects
-all.
-
-[GitHub does not evaluate dispatch-run workflow-job checks for pull requests](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#checks-from-some-workflow-jobs-are-not-evaluated).
-The `required` job therefore finishes every dispatch with `make ci-dispatch-status`:
-it posts a commit status named `required` on `GITHUB_SHA`, using the workflow's
-`GITHUB_TOKEN` and the GitHub Actions app. Only this job gets `statuses: write`.
-The status is success only when the aggregate job succeeded, otherwise failure,
-and links to the workflow run. The command refuses other events, execution
-outside GitHub Actions, and the `dev`/`main` refs.
+A manual dispatch on a feature branch runs the full set of ordinary PR checks.
+[GitHub ignores dispatch job checks on pull requests](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#checks-from-some-workflow-jobs-are-not-evaluated).
+The final step of `required` uses `gh api` to report the aggregate as a commit status
+on the dispatched SHA, with a link to the run. Only this job gets `statuses: write`.
+The step excludes tags, dev and main.
 
 Before every push, including without SHIP_FORCE and with an unchanged dev, ship fetches the branch again. If its only additions since
 the ship's starting head are two-parent merges committed by `GitHub
