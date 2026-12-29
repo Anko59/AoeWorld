@@ -16,7 +16,7 @@ const DECK_LIFT: f64 = 1.0;
 /// line stands at the middle of its tile along the bridge, and sorts by that
 /// tile's centre: it covers its own tile's water and hides no actor there.
 pub(super) fn depth(position: [f64; 2], elevation: f64) -> f64 {
-    let on_line = position.iter().any(|p| p.fract() == 0.5);
+    let on_line = position.iter().any(|p| (p - p.floor() - 0.5).abs() < 1e-6);
     let centre = if on_line {
         position.map(|p| p.floor() + 0.5)
     } else {

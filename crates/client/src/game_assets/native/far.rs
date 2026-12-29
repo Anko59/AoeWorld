@@ -30,7 +30,14 @@ pub(in crate::game_assets) fn thumbnails(
     for building in &manifest.buildings {
         let parts = js_sys::Array::new();
         for part in &building.parts {
-            let Some(record) = part.record else { continue };
+            let Some(mut record) = part.record else {
+                continue;
+            };
+            // A baked bridge piece starts at its steepest slope; show the
+            // straight one.
+            if (605..=610).contains(&building.unit_id) {
+                record += usize::from(part.angles / 2);
+            }
             let [ne, se] = part.misplacement.map(f64::from);
             parts.push(&part_recipe(
                 manifest,
