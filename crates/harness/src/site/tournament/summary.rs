@@ -102,6 +102,7 @@ pub(crate) struct Against {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct PlayedGame {
+    pub(crate) engine: Option<String>,
     pub(crate) id: String,
     round: Option<u64>,
     finished: String,
@@ -236,6 +237,9 @@ fn games(records: &Records, settled: &Settled) -> Vec<PlayedGame> {
                 .filter_map(|&i| game.realms.get(i).cloned())
                 .collect();
             PlayedGame {
+                engine: game.engine.clone().filter(|sha| {
+                    sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+                }),
                 id: game.id.clone(),
                 round: game.round,
                 finished: game.finished.clone(),

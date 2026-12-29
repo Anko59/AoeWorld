@@ -10,6 +10,7 @@ final N  the N best AIs and the old one play every second ranked game, until it 
 pause    freeze the league's games, end all others and start nothing until `resume`; frozen ones are given up only when memory is short"""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -74,8 +75,9 @@ UNIT = """[Unit]
 Description=AoeWorld AI league
 
 [Service]
-ExecStart=/usr/bin/python3 -u -m league run
-WorkingDirectory={code}
+ExecStartPre=/usr/bin/env PYTHONPATH={root}/controller /usr/bin/python3 -B -m league.worlds.daily recover
+ExecStart=/usr/bin/env --chdir={code} /usr/bin/python3 -u -m league run
+WorkingDirectory={root}
 Environment=PATH={path} AOE_LEAGUE_ROOT={root}
 Restart=always
 RestartSec=10
@@ -97,6 +99,7 @@ def start():
     store.set_control(state="run")
     home = Path.home() / ".config" / "systemd" / "user"
     home.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(store.ROOT / "code/league", store.ROOT / "controller/league", dirs_exist_ok=True)
     unit = UNIT.format(code=store.ROOT / "code", path=os.environ["PATH"], root=store.ROOT)
     (home / "aoe-league.service").write_text(unit)
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)

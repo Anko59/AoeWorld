@@ -411,6 +411,7 @@ def summary(spec, line, wall, began):
     standing = sum(place == 1 for place in places(line))
     return {
         "id": spec["id"],
+        "engine": store.read(store.ENGINE / "engine.json", {}).get("commit"),
         "round": spec["round"],
         "stage": spec["stage"],
         "purpose": spec.get("purpose", "league"),

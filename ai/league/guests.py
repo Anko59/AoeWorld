@@ -121,7 +121,7 @@ def said(card, key, most):
 def answer(card):
     """What the guest is told in his pull request."""
     words = {"active": "It works, passed its trial and plays in the ranking now", "failed": "It does not take part", "duplicate": "It does not take part",
-             "dropped": "It plays no more"}[card["state"]]
+             "paused": "It will be tried again on the next engine", "dropped": "It plays no more"}[card["state"]]
     return f"{card['name']}: {words}: {card['why']}. Its results: `./tool status`, or https://anko59.github.io/AoeWorld/ai.html"[:MOST]
 
 

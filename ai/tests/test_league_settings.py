@@ -139,7 +139,9 @@ def test_a_realm_of_a_game_that_goes_on_is_not_its_seat():
     assert games.places(line([3, 7, 12], [0, 30, 0], 60000, winners=[7])) == [2, 1, 2]
 
 
-def test_a_game_that_goes_on_is_written_down_with_the_numbers_of_its_realms():
+def test_a_game_that_goes_on_is_written_down_with_the_numbers_of_its_realms(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ENGINE", tmp_path)
+    store.write(tmp_path / "engine.json", {"commit": "a" * 40})
     left = line([3, 7, 12], [30, 0, 10], 90000)  # from minute 90 to 150: not one sample of its first 45 minutes
     for row in left["result"]["series"][0]["seats"]:
         row |= {"closeness": 0.5, "features": {"military": 0, "age": 2, "kills": 1, "losses": 0}}
@@ -150,6 +152,7 @@ def test_a_game_that_goes_on_is_written_down_with_the_numbers_of_its_realms():
     spec = {"id": "s2-00", "round": 3, "stage": "ffa20", "arena": arena, "seed": 1, "seats": ["a", "b", "c"], "minutes": 60}
     left["realm_names"] = {"7": "İzmir", "12": "Bursa", "3": "Ankara"}
     row = games.summary(spec, left, 5, "")
+    assert dashboard.game_row(row)["engine"] == "a" * 40
     assert dashboard.game_row(row)["realms"] == ["Ankara", "İzmir", "Bursa"]
     assert (row["game_minutes"], row["from_minute"], row["players"]) == (60, 90, [3, 7, 12])
     assert set(row["styles"][0]) == style.NAMES and not style.whole(row), "it is measured, and no AI is compared by it"
