@@ -215,14 +215,9 @@ pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) 
         } else {
             super::decks::DECK_CLEARANCE
         };
-        // A deck shifted onto its centre line is never deeper than one at the
-        // tile centre, so it cannot hide an actor at the tile's far corner.
-        let position = if bridge_deck(unit) {
-            unit.position.map(|p| p.min(p.floor() + 0.5))
-        } else {
-            unit.position
-        };
-        crate::ground_contact::depth(position, elevation) + clearance
+        // A deck piece sorts by its place on the centre line, so the pieces
+        // of a slanted bridge overlap in their order along it.
+        crate::ground_contact::depth(unit.position, elevation) + clearance
     } else {
         footprint_depth(unit.position, elevation, building_half_extent(unit, art))
     }

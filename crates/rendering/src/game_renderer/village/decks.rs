@@ -1,13 +1,14 @@
 //! Actors on a bridge stay in front of the flat deck pieces beneath them.
 use super::*;
 
-/// Depth of a deck piece above the ground at its tile centre.
-pub(super) const DECK_CLEARANCE: f64 = 1.25;
+/// Depth of a deck piece above the ground at its place on the bridge's centre
+/// line, at most half a unit beyond its tile centre.
+pub(super) const DECK_CLEARANCE: f64 = 0.75;
 /// Extra depth for an actor standing on a deck tile. A piece is one flat depth
 /// while an actor's depth follows its position inside the tile: in the far half
 /// the unit was shallower than the deck it stands on, and the deck hid its feet.
 /// Half a tile of travel is one depth unit, so one unit more clears every corner
-/// (`1.5 - 1.0 + 1.0` against the deck's `1.25`).
+/// (`1.5 - 1.0 + 1.0` against the deck's `1.25` at most).
 const DECK_LIFT: f64 = 1.0;
 
 /// The sorted tiles of the bridge pieces in a scene.

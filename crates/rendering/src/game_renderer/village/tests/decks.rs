@@ -125,3 +125,25 @@ fn slanted_decks_sit_on_the_bank_line_and_pick_the_baked_slope() {
         }
     }
 }
+
+#[wasm_bindgen_test]
+fn slanted_decks_are_drawn_in_their_order_along_the_line() {
+    use aoe_core::{BridgeSpan, TileCoord};
+    let art = art();
+    // A shallow and a steep fall: tile by tile these step backwards in depth.
+    for (dx, dy) in [(8, -6), (-6, 8)] {
+        let start = TileCoord::new(20, 20);
+        let span = BridgeSpan::new(start, TileCoord::new(20 + dx, 20 + dy)).unwrap();
+        let tiles = span.tiles();
+        let depths: Vec<_> = (0..tiles.len())
+            .map(|i| {
+                let kind = SceneUnitKind::bridge(dx >= dy, 1);
+                let deck = unit(kind).along_bridge(&tiles, i, false);
+                super::super::scene_unit_depth(&art, deck)
+            })
+            .collect();
+        let rising = depths.windows(2).all(|d| d[0] < d[1]);
+        let falling = depths.windows(2).all(|d| d[0] > d[1]);
+        assert!(rising || falling, "{dx},{dy}: {depths:?}");
+    }
+}
