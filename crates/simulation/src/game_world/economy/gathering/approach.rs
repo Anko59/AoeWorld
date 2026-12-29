@@ -352,8 +352,11 @@ impl GameWorld {
         {
             candidates.push(unit.position);
         }
+        // A parked gatherer's share of the time, not its body, says what
+        // room it leaves (`office_work_spot`).
+        let solid = |other| !self.shares_a_spot(other);
         let free = |at: aoe_core::WorldPosition| {
-            !self.destination_point_reserved(at, id) && !self.position_occupied(index, at, true)
+            !self.point_reserved_by(at, id, solid) && !self.occupied_by(index, at, true, solid)
         };
         candidates.retain(|&at| free(at));
         if !unit.kind.is_naval() {

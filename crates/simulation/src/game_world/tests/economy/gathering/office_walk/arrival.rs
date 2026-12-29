@@ -49,6 +49,17 @@ fn unwatched_gold_and_farm_work_start_at_the_site_after_travel() {
         }
     }
     assert_eq!(seen, [true; 2]);
+    let arrived = w.unit(miner).unwrap();
+    let mut facing = arrived;
+    facing.face_tile(mine.tile);
+    assert_eq!(arrived.facing, facing.facing, "faces its mine");
+    // Another worker may still take the place the parked miner shares.
+    let other = w.spawn_villager(player, arrived.position).unwrap();
+    assert!(w.destination_point_reserved(arrived.position, other));
+    assert_eq!(
+        w.resource_work_spot(other, mine.tile),
+        Some(arrived.position)
+    );
 }
 
 #[test]

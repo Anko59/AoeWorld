@@ -48,8 +48,8 @@ impl GameWorld {
         task.is_some_and(|task| task.remote.is_some() && task.office_spot.is_some())
     }
 
-    /// The walk is over: the worker of `trip` stands at its site from now on.
-    /// On a site with no clear place left it stands on the spot it shares.
+    /// The walk is over: the worker of `trip` stands at its site from now on,
+    /// facing its work. False when its place there is gone.
     pub(super) fn arrive_at_work(
         &mut self,
         id: EntityId,
@@ -80,6 +80,8 @@ impl GameWorld {
         self.economy
             .gatherers
             .update_progress(&id, |task| task.work_position = Some(spot));
+        self.index_destination(id);
+        self.units[index].state.face_tile(tile);
         self.units[index].state.task = at_work;
         trip.unit = self.units[index].state;
         changed.push(id);
