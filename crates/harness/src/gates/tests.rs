@@ -152,17 +152,6 @@ fn documentation_gate_rejects_drift_and_missing_local_links() {
         include_bytes!("../../../../gates/registry.json"),
     )
     .expect("fixture registry");
-    fs::write(
-        root.join("gates/ci-rules.json"),
-        include_bytes!("../../../../gates/ci-rules.json"),
-    )
-    .expect("fixture ci rules");
-    fs::write(
-        root.join("gates/e2e-tiers.json"),
-        include_bytes!("../../../../gates/e2e-tiers.json"),
-    )
-    .expect("fixture e2e tiers");
-    fs::create_dir_all(root.join("browser/tests")).expect("browser tests");
     let registry =
         parse(&fs::read(root.join("gates/registry.json")).expect("registry")).expect("parsed");
     fs::write(root.join("docs/gates.md"), table(&registry)).expect("generated docs");
@@ -173,16 +162,6 @@ fn documentation_gate_rejects_drift_and_missing_local_links() {
     .expect("guide");
     fs::write(root.join("gates/flaky.json"), "[]").expect("quarantine");
     docs_check(root).expect("valid docs");
-    fs::write(root.join("gates/ci-rules.json"), "{}").expect("broken rules");
-    assert!(
-        docs_check(root).is_err(),
-        "broken ci rules fail the documentation gate"
-    );
-    fs::write(
-        root.join("gates/ci-rules.json"),
-        include_bytes!("../../../../gates/ci-rules.json"),
-    )
-    .expect("repaired rules");
     fs::write(root.join("docs/nested/guide.md"), "[missing](gone.md)").expect("broken link");
     assert!(docs_check(root).is_err());
     fs::write(root.join("docs/nested/guide.md"), "[gates](../gates.md)").expect("repaired link");
@@ -227,15 +206,11 @@ fn unavailable_ci_base_selects_all_and_retains_requested_identity() {
             .expect("conservative selection");
         assert_eq!(manifest.base, None);
         assert_eq!(manifest.requested_base.as_deref(), Some(reference));
-        // Every pull-request job: a request with a base is a pull request even
-        // when the base cannot be resolved, so only coverage (push and the daily run)
-        // and the post-merge qualification tier stay out.
         for (job, selected) in &manifest.jobs {
-            let after_merge =
-                ["native-coverage", "qualification", "exhaustive"].contains(&job.as_str());
-            assert_eq!(*selected, !after_merge, "{job}");
+            let on_pr = ["static", "browser", "e2e"].contains(&job.as_str());
+            assert_eq!(*selected, on_pr, "{job}");
         }
-        assert!(manifest.gates.contains(&"fuzz-smoke".to_owned()));
+        assert!(manifest.gates.contains(&"test-e2e".to_owned()));
     }
 }
 
@@ -250,7 +225,7 @@ fn pull_requests_skip_coverage_and_pushes_keep_it() {
     let code = vec!["crates/map/src/terrain.rs".to_owned()];
     let pull_request = selection("a".repeat(40), Some("b".repeat(40)), code.clone());
     assert_eq!(pull_request.jobs.get("native-coverage"), Some(&false));
-    for job in ["static", "browser", "target-performance"] {
+    for job in ["static", "browser", "e2e"] {
         assert_eq!(pull_request.jobs.get(job), Some(&true), "{job}");
     }
     let push = selection("a".repeat(40), None, code);
@@ -272,7 +247,7 @@ fn a_pull_request_whose_base_cannot_be_resolved_still_skips_coverage() {
     )
     .expect("selection");
     assert_eq!(unresolved.jobs.get("native-coverage"), Some(&false));
-    for job in ["static", "browser", "target-performance", "fuzz-smoke"] {
+    for job in ["static", "browser", "e2e"] {
         assert_eq!(unresolved.jobs.get(job), Some(&true), "{job}");
     }
 }
@@ -422,8 +397,6 @@ fn a_change_without_rust_code_lists_only_the_checks_that_compile_nothing() {
         "browser-check",
         "test-wasm",
         "test-e2e",
-        "perf-bundle",
-        "perf-wasm-size",
     ] {
         assert!(client.gates.contains(&gate.to_owned()), "{gate}");
     }

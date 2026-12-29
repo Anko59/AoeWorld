@@ -1,13 +1,4 @@
-//! Data pins: checks that only read the repository's tracked files and its data files
-//! (`gates/`, `.github/`), take about a second and compile nothing.
-//!
-//! They used to be harness unit tests, which fail in CI after 20 minutes. Now the light gates run
-//! them (`make docs-check`: the stop hook, the commit hook, `make preflight-light`), and the unit
-//! tests of the harness still call the same functions.
-//!
-//! A light gate runs dev's judge, not the build of the branch: nothing here is embedded at
-//! compile time. Every input is read from the checkout at run time, so a branch that adds a file
-//! together with its rule passes, and a file without a rule is refused.
+//! Validate selection inputs with the branch's selector and the nightly cadence locally.
 mod rules;
 mod workflow;
 
@@ -20,7 +11,10 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 /// Run every pin on the checkout at `root`: the problems of all of them, one instruction each.
 pub(crate) fn check(root: &Path) -> Result<()> {
-    let problems = problems(root)?;
+    verify(problems(root)?)
+}
+
+pub(crate) fn verify(problems: Vec<String>) -> Result<()> {
     if problems.is_empty() {
         return Ok(());
     }

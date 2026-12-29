@@ -1,6 +1,10 @@
 # CI selection
 
 A pull request runs the jobs, the unit tests and the static checks its change can break, and the `select` job says why.
+Ordinary pull requests and feature dispatches run static, browser and e2e jobs as selected below.
+The performance bundle and pressure run, game stages and score, and parser fuzz smoke run on the
+batched push to dev and the daily full run. Release checks into main keep their full cadence.
+The selector validates its rules, tier membership and workflow wiring at the same revision.
 Three [tracks](#tracks) run fewer tests than the crate rule.
 The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push to `dev` runs everything but three slow jobs that feed nothing the dev build reads (see [the safety net](#safety-net)); the nightly runs its own long jobs and does not use the selection. The code is `crates/harness/src/gates/select/`; the data is
 [`gates/ci-rules.json`](../gates/ci-rules.json); `make ci-select` writes the manifest and

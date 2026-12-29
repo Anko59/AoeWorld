@@ -20,12 +20,29 @@ fn dispatch_base_and_cadence_are_recomputed_by_both_cli_commands() {
         include_bytes!("../../../../gates/ci-rules.json"),
     )
     .unwrap();
+    fs::create_dir_all(root.join(".github/workflows")).unwrap();
+    for file in ["ci.yml", "nightly.yml"] {
+        let path = format!(".github/workflows/{file}");
+        fs::copy(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../")
+                .join(&path),
+            root.join(path),
+        )
+        .unwrap();
+    }
     fs::write(
         root.join("gates/e2e-tiers.json"),
-        include_bytes!("../../../../gates/e2e-tiers.json"),
+        json!({
+            "version": 1, "shards": {"min": 1, "full": 4, "target_seconds": 600},
+            "client_paths": ["browser/**"], "areas": [],
+            "pull_request": ["tests/play.spec.ts"], "post_merge": []
+        })
+        .to_string(),
     )
     .unwrap();
     fs::create_dir_all(root.join("browser/tests")).unwrap();
+    fs::write(root.join("browser/tests/play.spec.ts"), "").unwrap();
     // The selection reads the crate graph: a one-crate workspace is enough.
     fs::create_dir_all(root.join("crates/fixture/src")).unwrap();
     fs::write(
@@ -131,4 +148,6 @@ fn dispatch_base_and_cadence_are_recomputed_by_both_cli_commands() {
             assert!(!proof(&mut check).status.success());
         }
     }
+    fs::write(root.join("gates/ci-rules.json"), "{}").unwrap();
+    assert!(!proof(&mut command(root, "ci-select")).status.success());
 }

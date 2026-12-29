@@ -14,17 +14,23 @@ fn has(selection: &Selection, gate: &str) -> bool {
 }
 
 #[test]
-fn the_performance_job_of_a_client_change_lists_the_bundle_size_alone() {
-    let client = gates(&["crates/client/src/lib.rs"]);
-    let size = ["perf-bundle", "perf-wasm-size"];
-    let browser = ["test-wasm", "browser-check"];
-    assert!(!has(&client, "perf-pressure"));
-    for gate in size.into_iter().chain(browser) {
-        assert!(has(&client, gate), "{gate}");
-    }
-    let simulation = gates(&["crates/simulation/src/lib.rs"]);
-    for gate in ["perf-pressure", "perf-bundle"] {
-        assert!(has(&simulation, gate), "{gate}");
+fn benchmarks_and_fuzzing_wait_for_the_dev_push() {
+    for path in ["crates/client/src/lib.rs", "crates/simulation/src/lib.rs"] {
+        let pr = gates(&[path]);
+        for job in ["game-score", "target-performance", "fuzz-smoke"] {
+            assert!(!pr.jobs[job], "{job}");
+        }
+        for gate in [
+            "perf-pressure",
+            "perf-bundle",
+            "game-score-ci",
+            "fuzz-smoke",
+        ] {
+            assert!(!has(&pr, gate), "{gate}");
+        }
+        for gate in ["test-wasm", "browser-check", "test-e2e"] {
+            assert!(has(&pr, gate), "{gate}");
+        }
     }
 }
 

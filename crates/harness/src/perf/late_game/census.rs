@@ -23,6 +23,7 @@ pub(in crate::perf) struct Census {
     pub(in crate::perf) formation_members: usize,
     pub(in crate::perf) garrisoned: usize,
     pub(in crate::perf) staffed_towers: usize,
+    pub(in crate::perf) seated_kings: usize,
     pub(in crate::perf) seated_stewards: usize,
     pub(in crate::perf) monks: usize,
     pub(in crate::perf) naval: usize,
@@ -55,6 +56,16 @@ impl Census {
                 .filter(|u| world.formation(u.id).is_some())
                 .count(),
             garrisoned: world.buildings().map(|b| b.garrison.len()).sum(),
+            seated_kings: world
+                .buildings()
+                .filter(|b| {
+                    b.kind == BuildingKind::TownCenter
+                        && b.garrison.iter().any(|g| {
+                            g.unit.kind == UnitKind::King
+                                && world.king(b.player) == Some((g.unit.id, Some(b.id)))
+                        })
+                })
+                .count(),
             seated_stewards: world
                 .buildings()
                 .filter(|b| {
@@ -151,7 +162,8 @@ impl Census {
             || self.exploring != 100
             || self.formation_members != 1_200
             || self.staffed_towers != 100
-            || self.garrisoned != self.staffed_towers + self.seated_stewards
+            || self.seated_kings != self.players
+            || self.garrisoned != self.staffed_towers + self.seated_stewards + self.seated_kings
             || self.monks != 100
             || self.naval != 200
             || self.mature_queues < 15
