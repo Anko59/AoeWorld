@@ -2,7 +2,7 @@
 
 Use [scale-match](scale/match.md) for the Rust server and [decision cost](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/ai-cost.md)
 for individual seats. The long-run benchmark below is archived. Its runner
-has been retired. The figures describe the revisions named in each section.
+has been retired. The table records the original start positions.
 
 ## Historical workload
 
