@@ -42,7 +42,7 @@ const seatTile = town => {
   const state = town.seated ? `${town.managed} / ${town.cap} villagers` : 'training a Steward';
   return `<div class="seat" role="listitem" data-town="${town.id}">
     <span class="seat-face">${entityIcon('Steward')}</span>
-    <b>${town.name}</b><span>${state}</span><small>${town.seated ? focusName(town.weights) : ' '}</small></div>`;
+    <b><button type="button" data-jump="${town.id}" title="Show ${town.name} on the map">${town.name}</button></b><span>${state}</span><small>${town.seated ? focusName(town.weights) : ' '}</small></div>`;
 };
 
 const vacantTile = town => `<div class="seat vacant" role="listitem">
@@ -57,7 +57,7 @@ function vassalTile(vassal) {
   }
   const work = vassal.total ? `${vassal.completed} / ${vassal.total} works` : 'no works';
   return `<div class="seat vassal" role="listitem"><span class="seat-face">${entityIcon('Vassal')}</span>
-    <b>Vassal</b><span>crew ${vassal.crew ?? 0}</span><small>${work}</small></div>`;
+    <b><button type="button" data-jump="${vassal.castle}" title="Show the Castle on the map">Vassal</button></b><span>crew ${vassal.crew ?? 0}</span><small>${work}</small></div>`;
 }
 
 const row = town => `<tr data-town="${town.id}"><th scope="row">${town.name}</th>

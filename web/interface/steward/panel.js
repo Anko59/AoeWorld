@@ -5,6 +5,7 @@ import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { reportRole } from '/interface/menu/roles.js';
 import { reportManager } from '/interface/hierarchy/mount.js';
 import { stewardManager } from '/interface/hierarchy/sources.js';
+import { medallion } from '/interface/hierarchy/medallion.js';
 import { entityIcon } from '/interface/ui-art.js';
 
 const send = code => window.aoeBuildings?.command?.(18, code);
@@ -117,6 +118,7 @@ const jobGroups = ['Current', 'Planned', 'Finished'];
 export function initVassal() {
   const panel = mountPanel('vassal-panel', `
     <div id="vassal-heading">
+      <strong class="vassal-title">Vassal</strong>
       <p id="vassal-status" role="status"></p>
       <label id="vassal-chooser" hidden>Vassal <select aria-label="Vassal"></select></label>
     </div>
@@ -125,6 +127,7 @@ export function initVassal() {
       <ul id="vassal-jobs" aria-label="Vassal jobs"></ul>
       <ul id="vassal-squads" aria-label="Defence squads" hidden></ul>
     </div>`);
+  panel.querySelector('.vassal-title').prepend(medallion('Vassal', 28));
   const select = panel.querySelector('select');
   const controls = sliders(byId('vassal-controls'), [
     ['Fortification strength', 'Plan more towers, wall tiles and gates and extend the wall ring farther from the Castle. Age, terrain and exploration affect where defences fit.', 'Fortification'],
@@ -146,6 +149,12 @@ export function initVassal() {
   document.body.append(details);
   const list = byId('vassal-jobs');
   const squadList = byId('vassal-squads');
+  list.addEventListener('click', event => {
+    const target = event.target.closest('button[data-job]');
+    if (!target) return;
+    const { x, y } = target.dataset;
+    window.aoeNavigation?.views?.go(Number(x) + .5, Number(y) + .5);
+  });
   let current, signature, roster, hovered, focused, pending, synced;
   const showDetails = () => {
     const row = hovered ?? focused;
@@ -162,8 +171,8 @@ export function initVassal() {
     row.tabIndex = 0;
     row.addEventListener('pointerenter', () => { hovered = row; showDetails(); });
     row.addEventListener('pointerleave', () => { hovered = undefined; showDetails(); });
-    row.addEventListener('focus', () => { focused = row; showDetails(); });
-    row.addEventListener('blur', () => { focused = undefined; showDetails(); });
+    row.addEventListener('focusin', () => { focused = row; showDetails(); });
+    row.addEventListener('focusout', () => { focused = undefined; showDetails(); });
     list.append(row);
     return row;
   });
@@ -217,13 +226,27 @@ export function initVassal() {
       });
       const lines = jobs.split('\n');
       rows.forEach((row, i) => {
-        const entries = (lines[i] || '').split('\t').filter(Boolean);
+        const line = lines[i] || '';
+        if (row.dataset.line === line && row.dataset.count === String(counts[i])) return;
+        row.dataset.line = line;
+        row.dataset.count = counts[i];
+        const entries = line.split('\t').filter(Boolean);
         const count = counts[i] || 0;
         const heading = `${jobGroups[i]} ${count}`;
-        row.textContent = count >= 10_000 ? `${jobGroups[i]} ${Math.floor(count / 1000)}k+` : heading;
+        const total = document.createElement('b');
+        total.textContent = count >= 10_000 ? `${jobGroups[i]} ${Math.floor(count / 1000)}k+` : heading;
+        row.replaceChildren(total);
         const names = entries.map(entry => entry.replace(/([a-z])([A-Z])/g, '$1 $2'));
         for (const entry of entries) {
-          const token = document.createElement('span');
+          // jobs_text supplies the tile of each recent work, including finished sites.
+          const place = / at (-?\d+), (-?\d+)$/.exec(entry);
+          const token = document.createElement(place ? 'button' : 'span');
+          if (place) {
+            token.type = 'button';
+            token.dataset.x = place[1];
+            token.dataset.y = place[2];
+            token.setAttribute('aria-label', 'Show ' + entry + ' on the map');
+          }
           token.className = 'vassal-job';
           token.dataset.job = entry;
           token.innerHTML = entityIcon(entry.split(' at ')[0]);

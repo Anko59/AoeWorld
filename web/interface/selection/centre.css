@@ -173,3 +173,46 @@
   #selection :is(#ranger-chain,#abbot-chain) { font-size:12px; gap:3px; }
   #selection :is(#ranger-chain,#abbot-chain) .art-icon { width:17px; height:17px; }
 }
+
+/* Castle Overview gives the Vassal the sheet. Details keeps the building,
+   garrison and queue, as does the Governor's explicit Building view. */
+.vassal-title { display:none; }
+#bottom-panel #selection-content #vassal-panel .vassal-job {
+  display:inline-grid; place-items:center; padding:0; min-height:0; height:auto;
+  border:0; background:none; box-shadow:none;
+}
+#bottom-panel #vassal-jobs button:is(:hover,:focus-visible) { outline:2px solid var(--accent); }
+#bottom-panel #selection[data-view=overview]:not([data-minimized]) >
+#selection-content:has(> #vassal-panel:not([hidden])):is([data-card=vassal], :not([data-card=building]):not(:has(> #governor-panel:not([hidden])))) {
+  display:block; zoom:1;
+  & > :not(#vassal-panel) { display:none; }
+  & > #vassal-panel:not([hidden]) {
+    display:grid; height:calc(100% - 8px); padding:0; align-content:stretch;
+    grid-template:"head head" auto "orders work" minmax(0,1fr) / minmax(0,1.25fr) minmax(0,1fr);
+    gap:8px 18px; font:14px/1.2 var(--font-body);
+  }
+  & #vassal-heading { grid-area:head; align-items:center; gap:10px; padding-bottom:4px; border-bottom:var(--rule); }
+  & .vassal-title { display:flex; align-items:center; gap:6px; font:600 19px var(--font-heading); }
+  & #vassal-status { flex:1; }
+  & #vassal-panel[data-alert=true] #vassal-status { color:#7a2415; font-weight:bold; }
+  & #vassal-controls { grid-area:orders; display:grid; align-content:space-evenly; gap:2px; }
+  & .menu-slider { grid-template-columns:8em minmax(0,1fr) 4ch; font-size:inherit; }
+  & .vassal-effect { display:block; color:var(--muted); font:12px/1.15 var(--font-body); }
+  & #vassal-activity { grid-area:work; display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; }
+  & #vassal-jobs { grid-row:2; margin:0; display:grid; grid-template-rows:repeat(3,1fr); gap:3px; }
+  & #vassal-jobs li { background:#fbf0d64c; border-left:3px solid #8c7350; gap:6px; padding:0 6px; }
+  & #vassal-jobs li:first-child { border-color:var(--accent); }
+  & #vassal-jobs b { flex:1; }
+  & #vassal-jobs :is(.icon,.art-icon) { width:26px; height:26px; }
+  & #vassal-squads { grid-row:1; margin:0 0 3px; font:12px/1.2 var(--font-body); }
+  @media(max-width:1599px) {
+    & > #vassal-panel:not([hidden]) { gap:3px 8px; font-size:11px; height:calc(100% - 6px); }
+    & #vassal-heading { gap:5px; padding-bottom:1px; }
+    & .vassal-title { font-size:14px; }
+    & .vassal-title svg { width:20px; height:20px; }
+    & .vassal-effect, & #vassal-squads { font-size:10px; line-height:11px; }
+    & #vassal-controls { gap:0; }
+    & #vassal-controls input[type=range] { height:14px; }
+    & #vassal-jobs :is(.icon,.art-icon) { width:18px; height:18px; }
+  }
+}
