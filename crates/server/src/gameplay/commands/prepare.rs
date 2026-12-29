@@ -30,6 +30,7 @@ fn invalidates_preparation(action: &PendingAction) -> bool {
                 ..
             }
             | PendingAction::Relic(_)
+            | PendingAction::CouncilPurchase(_)
             | PendingAction::Each(_)
     )
 }

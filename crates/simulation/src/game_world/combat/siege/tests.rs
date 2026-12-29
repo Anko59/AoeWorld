@@ -18,6 +18,7 @@ fn imperial(researched: &[Tech]) -> GameWorld {
         w.economy.players.insert(
             player,
             PlayerEconomy {
+                reserve: Default::default(),
                 player,
                 stockpile: Stockpile {
                     food: 10_000,

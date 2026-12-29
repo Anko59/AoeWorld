@@ -22,3 +22,19 @@ the new realm.
 
 There is no global population ceiling. Completed Houses, Castles and
 Town Centers provide space; training waits when that space is full.
+
+## Manager reserve
+
+Choose Reserve in the Steward or Vassal settings, open the Palace Treasury,
+or click a resource in the top bar. One slider applies to the whole realm.
+The default protects 10% of each resource’s highest stock, rounded up.
+Keep today's stock holds four fixed amounts until you move the slider.
+The bar names resources that recently stopped a purchase. It clears as
+the money becomes available.
+
+The Palace divides what is available above the reserve. Repairs and Steward
+work such as farms and houses run before army reinforcement. Local repairs,
+fortifications and defenders can use protected stock where the town’s
+offices see armed enemies. Your own purchases, including raising an army
+from the map and personally approving a Council request, can use it too.
+The reserve does not stop upkeep.

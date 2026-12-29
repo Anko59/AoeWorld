@@ -308,10 +308,11 @@ impl GameWorld {
             return;
         }
         for [food, wood, gold, stone] in &resources[state.age as usize..age as usize] {
-            state.stockpile.food = state.stockpile.food.saturating_add_signed(*food);
-            state.stockpile.wood = state.stockpile.wood.saturating_add_signed(*wood);
-            state.stockpile.gold = state.stockpile.gold.saturating_add_signed(*gold);
-            state.stockpile.stone = state.stockpile.stone.saturating_add_signed(*stone);
+            let stock = state.debit_stock();
+            stock.food = stock.food.saturating_add_signed(*food);
+            stock.wood = stock.wood.saturating_add_signed(*wood);
+            stock.gold = stock.gold.saturating_add_signed(*gold);
+            stock.stone = stock.stone.saturating_add_signed(*stone);
         }
         state.clear_funded_shortage();
     }

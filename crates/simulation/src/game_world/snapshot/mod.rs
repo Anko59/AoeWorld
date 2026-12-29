@@ -99,7 +99,12 @@ impl GameWorld {
         {
             return Err(SnapshotError::Diplomacy);
         }
-        if !snapshot.civilisation_balances_are_valid(&players) {
+        if snapshot
+            .players
+            .iter()
+            .any(|p| p.reserve_share().is_some_and(|s| s > 100))
+            || !snapshot.civilisation_balances_are_valid(&players)
+        {
             return Err(SnapshotError::Civilisation);
         }
         let mut snapshot = snapshot

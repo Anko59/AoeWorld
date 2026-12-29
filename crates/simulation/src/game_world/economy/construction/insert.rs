@@ -35,6 +35,7 @@ impl GameWorld {
         self.economy.players.entry(player).or_insert(PlayerEconomy {
             player,
             stockpile,
+            reserve: Default::default(),
             population_used,
             upkeep_remainder: 0,
             upkeep_shortage: false,
