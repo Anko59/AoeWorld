@@ -68,7 +68,7 @@ pub(super) async fn resume(
     start: &SavedStart,
     packages: &Path,
     seed: u64,
-) -> Result<HeadlessMatch, BoxError> {
+) -> Result<HeadlessMatch, aoe_server::HeadlessError> {
     let plan = HeadlessPlan {
         package_directory: packages.to_owned(),
         map_hash: start.map_hash.clone(),
