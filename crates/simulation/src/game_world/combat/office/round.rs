@@ -130,6 +130,9 @@ impl GameWorld {
             }
             if now < member.from {
                 // Still walking into reach: its banked time waits.
+                if let Some(entry) = self.combat.held.battles.get_mut(&battle) {
+                    entry.members.insert(id, member);
+                }
                 strikes.push((id, target, 0, 0, member));
                 continue;
             }
@@ -212,18 +215,15 @@ impl GameWorld {
         }
     }
 
-    /// A man who had nobody to strike starts his clock when he has, with his
-    /// weapon as ready as it is: nothing from the time he stood idle.
-    fn start_clock(&self, id: EntityId, mut member: Member) -> Member {
+    /// A man who had nobody to strike starts his clock when he has, as one
+    /// who joins: he walks to his enemy with his weapon as ready as it is,
+    /// and saves up nothing from the time he stood idle.
+    fn start_clock(&self, id: EntityId, member: Member) -> Member {
         if member.from == u64::MAX
-            && self.combat.attackers.contains_key(&id)
+            && let Some(a) = self.combat.attackers.get(&id)
             && let Some(&index) = self.lookup.get(&id)
         {
-            let now = self.tick.0;
-            let ready = self.weapon_ready_tick(index).saturating_sub(now);
-            let period = self.strike_period(&self.units[index].state);
-            member.from = now;
-            member.charge = period.saturating_sub(ready);
+            return self.walk_in(index, a.target, &Default::default()).0;
         }
         member
     }

@@ -4,6 +4,17 @@ use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileCoord, TileRect, WorldPosition};
 
+impl super::Member {
+    /// Ticks he still has to walk at `now`; none when his clock stands.
+    pub(super) fn left(&self, now: u64) -> u64 {
+        if self.from == u64::MAX {
+            0
+        } else {
+            self.from.saturating_sub(now)
+        }
+    }
+}
+
 /// Where a member stands and whose it is.
 #[derive(Clone, Copy)]
 pub(super) struct Spot {
@@ -169,7 +180,7 @@ impl GameWorld {
         };
         let attacker = self.combat.attackers.get(&enemy);
         let left = if attacker.is_some_and(|a| a.target == id) {
-            member.from.saturating_sub(self.tick.0)
+            member.left(self.tick.0)
         } else {
             0
         };
@@ -183,19 +194,19 @@ impl GameWorld {
         let battle = held.members.get(&unit.id).and_then(|b| held.battles.get(b));
         let member = battle.and_then(|b| b.members.get(&unit.id));
         member.map_or((unit.position, unit.position), |m| {
-            let left = m.from.saturating_sub(self.tick.0);
+            let left = m.left(self.tick.0);
             (m.way.out, self.come_to(unit, m.way, left))
         })
     }
 
     /// Puts a man who leaves his battle where he has walked to in it, or as
     /// far along as there is room for him. One with a move order keeps the
-    /// place his route was measured from, and one who never attacked has not
+    /// place his route was measured from, and one who never set out has not
     /// walked: he may since have stepped aside.
     pub(super) fn stand_where_come(&mut self, index: usize, way: Way, left: u64) {
         let stored = &self.units[index];
         let unit = stored.state;
-        if !self.combat.attackers.contains_key(&unit.id)
+        if way.out == way.stands && !self.combat.attackers.contains_key(&unit.id)
             || stored.order.is_some()
             || unit.moving
             || unit.planning

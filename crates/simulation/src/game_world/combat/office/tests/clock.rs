@@ -50,7 +50,9 @@ fn raze_then_turn(watched: bool) -> u16 {
         }
     }
     assert_eq!(world.combat.held.folded > 0, !watched);
-    world.unit(champion).map_or(0, |u| u.hp)
+    let left = world.unit(champion).map_or(0, |u| u.hp);
+    assert!(left == 0 || world.unit(villager).is_none_or(|u| u.hp == 0));
+    left
 }
 
 #[test]

@@ -12,6 +12,7 @@ impl GameWorld {
             && self.spot(a.target).is_some()
             && let Some(entry) = held.battles.get(key)
             && let Some(member) = entry.members.get(&id)
+            && member.from != u64::MAX
         {
             let period = self.config.ticks(ROUND_TICKS);
             let delay = period - (self.tick.0 % period + period - entry.phase) % period;
