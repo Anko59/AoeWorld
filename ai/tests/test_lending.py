@@ -212,7 +212,8 @@ def issued_games(home, count=50):
     for i in range(count):
         name = f"lend-{batch}-3-{i:02}"
         games[name] = dict(id=name, round=plan.identity()[2], seats=["ai"] * 20, minutes=60, stage="ffa20", arena={}, public=True, final=False)
-    return dict(batch=batch, engine=plan.identity()[0], games=games, identity=plan.identity(), pilot=False, commit="b" * 40)
+    return dict(batch=batch, engine=plan.identity()[0], games=games, revision=plan.identity()[1],
+                identity=plan.identity(), pilot=False, lanes=6, commit="b" * 40)
 
 
 def test_pilot_and_six_disjoint_lanes_reject_private_games(home):
@@ -232,11 +233,13 @@ def test_dispatch_begins_with_a_pilot_and_checks_the_engine_again(home, monkeypa
     from league.guest.lending import hosted
 
     issued = issued_games(home)
+    del issued["lanes"]
     store.write(home / "ranked.json", issued)
     sent = []
+    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 6)
     monkeypatch.setattr(hosted.subprocess, "run", lambda *a, **k: sent.append(json.loads(k["input"])) or SimpleNamespace(returncode=0))
     hosted.dispatch(home, issued["commit"])
-    assert sent[-1] == dict(ref="main", inputs=dict(batch=issued["batch"], pilot=True))
+    assert sent[-1] == dict(ref="main", inputs=dict(batch=issued["batch"], pilot=True, lanes="1"))
     store.write(hosted.root() / "verified.json", plan.identity())
     hosted.dispatch(home, issued["commit"])
     assert not sent[-1]["inputs"]["pilot"]
@@ -360,3 +363,79 @@ def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch):
     monkeypatch.setattr(hosted.finals, "turns", lambda _: 2)
     assert hosted.local(service, [])
     assert not hosted.local(service, [dict(purpose="league", series="f")])
+
+
+@pytest.mark.parametrize("busy, expected", [(0, 6), (4, 6), (5, 4), (7, 3), (9, 1), (10, 0), (20, 0)])
+def test_shared_runner_capacity(monkeypatch, busy, expected):
+    from league.guest.lending import capacity
+
+    def api(path):
+        if "/jobs?" in path:
+            count = 1 if "-ais/" in path else busy - 1
+            return dict(total_count=count, jobs=[dict(status="in_progress", runner_name="runner")] * count)
+        runs = [dict(id=1)] if busy and "status=in_progress" in path else []
+        return dict(total_count=len(runs), workflow_runs=runs)
+
+    monkeypatch.setattr(worker, "api", api)
+    assert capacity.allowance() == expected
+
+
+def test_a_queued_job_in_a_running_workflow_prevents_dispatch(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    def api(path):
+        if "/jobs?" in path:
+            return dict(total_count=1, jobs=[dict(status="queued")])
+        runs = [dict(id=1)] if "status=in_progress" in path else []
+        return dict(total_count=len(runs), workflow_runs=runs)
+
+    monkeypatch.setattr(worker, "api", api)
+    issued = issued_games(home)
+    store.write(home / "ranked.json", issued)
+    assert "stay local" in hosted.dispatch(home, issued["commit"])
+    assert not list(hosted.root().glob("*.issued"))
+    assert list(hosted.root().glob("*.pending"))
+    monkeypatch.setattr(worker, "api", lambda url: dict(object=dict(sha="c" * 40)))
+    hosted.retry()
+    assert not list(hosted.root().glob("*.pending"))
+
+
+def test_current_draw_survives_queue_and_failed_dispatch(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home, 5)
+    store.write(home / "ranked.json", issued)
+    store.write(hosted.root() / "verified.json", plan.identity())
+    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 0)
+    hosted.dispatch(home, issued["commit"])
+    pending = next(hosted.root().glob("*.pending"))
+    monkeypatch.setattr(hosted.time, "time", lambda: pending.stat().st_mtime + 7 * 3600)
+    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 6)
+    monkeypatch.setattr(worker, "api", lambda url: dict(object=dict(sha=issued["commit"]), workflow_runs=[]))
+    sent = []
+
+    def send(*args, **kwargs):
+        sent.append(json.loads(kwargs["input"]))
+        return SimpleNamespace(returncode=int(len(sent) == 1), stderr="unavailable")
+
+    monkeypatch.setattr(hosted.subprocess, "run", send)
+    with pytest.raises(RuntimeError):
+        hosted.retry()
+    assert pending.exists()
+    hosted.retry()
+    assert not pending.exists() and len(sent) == 2
+    assert sent[-1]["inputs"]["lanes"] == "4"
+
+
+def test_collect_only_this_games_observation(home, monkeypatch):
+    from league.guest.lending import ranked
+
+    monkeypatch.chdir(home)
+    source = home / ".work/observation.json"
+    sample = dict(id="one", engine="abc", ticks=41)
+    store.write(source, sample)
+    ranked.collect(home, "two", "abc")
+    ranked.collect(home, "one", "def")
+    assert not (home / "observations").exists()
+    ranked.collect(home, "one", "abc")
+    assert store.read(home / "observations/one.json") == sample

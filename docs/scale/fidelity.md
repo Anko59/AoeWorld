@@ -47,7 +47,10 @@ complete cache. It never uses a fixed reference or an owner save.
 After verifying each digest, the offline converter puts any supported older
 snapshot in a temporary directory for the comparison. The cache stays unchanged.
 For a specific league game, dispatch nightly validation with `scene_chain` set
-to the run number and attempt joined by a dash. This plays the cuts alone.
+to the run number and attempt joined by a dash. This plays the cuts alone
+unless you select `compare_whole`. That repeats only the twenty-minute games at
+the selected revision and its first parent. Check the draw fingerprints match.
+The parent report stays in the `fidelity-parent` artifact, outside Pages.
 Only results from dev enter the site. Starts count distinct cuts, runs include
 their repeated nudges.
 

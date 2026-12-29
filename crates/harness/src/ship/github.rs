@@ -135,6 +135,9 @@ fn push(root: &Path, subject: &git::Subject) -> Result<(f64, String)> {
             *times.entry(name).or_default() += t;
         }
     }
+    if times.is_empty() {
+        return Err("no pre-push gate timings found".into());
+    }
     let mut gates = String::new();
     for (name, t) in &times {
         gates.push_str(&format!("| {name} | PASS | {t:.3}s |\n"));
@@ -155,6 +158,7 @@ pub(super) fn publish(
     let repo = git::origin_repository(root)?;
     let branch = &subject.branch;
     let head = &subject.head;
+    crate::hooks::check(root)?;
     let existing = current(root, &repo, branch)?;
     if let Some(pr) = &existing
         && pr.auto_merge_request.is_some()

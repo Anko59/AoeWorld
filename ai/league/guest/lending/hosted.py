@@ -8,7 +8,7 @@ import time
 import zipfile
 
 from ... import finals, store
-from . import plan, ranked, worker
+from . import capacity, plan, ranked, worker
 
 API = f"repos/{worker.REPO}/actions"
 WORKFLOW = API + "/workflows/ranked.yml"
@@ -25,30 +25,62 @@ def proven():
 
 
 def dispatch(folder, commit):
-    public = store.read(folder / "ranked.json", {})
+    return start(store.read(folder / "ranked.json", {}), commit)
+
+
+def start(public, commit):
     if not public.get("games"):
         return "No public ranked games available."
     identity = plan.identity()
     if store.read(store.ROOT / "kit/matched.json") != identity[:2]:
         raise ValueError("unmatched engine")
-    if public["engine"] != identity[0] or not re.fullmatch("[0-9a-f]{40}", commit):
+    if public["engine"] != identity[0] or public["revision"] != identity[1] or not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError("unmatched publication")
     if any(game["round"] != identity[2] for game in public["games"].values()):
         raise ValueError("The round changed during publication")
     pilot = not proven()
     batch = public["batch"]
-    names = ranked.assigned(public, identity[0], batch, pilot, 0)
+    names = ranked.assigned(dict(public, lanes=1), identity[0], batch, pilot, 0)
     if pilot and len(names) != 2:
         return "Need two games to verify the runner."
-    issued = dict(public, identity=identity, commit=commit, pilot=pilot)
+    lanes = min(1 if pilot else len(public["games"]), capacity.allowance())
+    if lanes == 5:
+        lanes = 4
+    pending = root() / (batch + ".pending")
+    if not lanes:
+        if not pending.exists():
+            store.write(pending, dict(public=public, commit=commit, identity=identity))
+        return "Ranked games stay local while Actions is busy."
+    issued = dict(public, identity=identity, commit=commit, pilot=pilot, lanes=lanes)
     # Bind every artifact to the commit we just published, even across a service restart.
     store.write(root() / (batch + ".issued"), issued)
-    body = {"ref": "main", "inputs": {"batch": batch, "pilot": pilot}}
+    body = {"ref": "main", "inputs": {"batch": batch, "pilot": pilot, "lanes": str(lanes)}}
     result = subprocess.run(["gh", "api", WORKFLOW + "/dispatches", "--input", "-"], input=json.dumps(body),
                             capture_output=True, text=True, timeout=60)
     if result.returncode:
         raise RuntimeError(f"Ranked dispatch failed: {result.stderr[-240:]}")
-    return f"Dispatched {batch} on {1 if pilot else 6} runners."
+    pending.unlink(missing_ok=True)
+    return f"Dispatched {batch} on {lanes} runners."
+
+
+def retry():
+    for path in root().glob("*.pending"):
+        waiting = store.read(path)
+        if waiting["identity"] != plan.identity():
+            path.unlink(missing_ok=True)
+            continue
+        head = worker.api(f"repos/{worker.REPO}/git/ref/heads/main")
+        if head["object"]["sha"] != waiting["commit"]:
+            path.unlink(missing_ok=True)
+            continue
+        # A timed-out POST may have reached GitHub. Never dispatch that commit twice.
+        if path.with_suffix(".issued").exists():
+            runs = worker.api(f"{WORKFLOW}/runs?branch=main&event=workflow_dispatch&head_sha={waiting['commit']}")
+            if runs["workflow_runs"]:
+                path.unlink(missing_ok=True)
+                continue
+        start(waiting["public"], waiting["commit"])
+        break
 
 
 def digest(result):
@@ -110,6 +142,8 @@ def fetch(played, unpack):
                 if not match or artifact["expired"] or (issued["pilot"] and match[1] != "0"):
                     continue
                 lane = int(match[1])
+                if lane >= issued["lanes"]:
+                    continue
                 names = ranked.assigned(issued, issued["engine"], issued["batch"], issued["pilot"], lane)
                 if not set(names) - played or path.with_suffix(f".lane{lane}").exists():
                     continue
@@ -124,6 +158,8 @@ def fetch(played, unpack):
             if not running:
                 path.with_suffix(".done").touch()
             break
+    if not busy:
+        retry()
     return busy, None
 
 

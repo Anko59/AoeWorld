@@ -33,7 +33,7 @@ struct Step {
     conclusion: String,
 }
 
-fn failed(conclusion: &str) -> bool {
+pub(super) fn failed(conclusion: &str) -> bool {
     !matches!(conclusion, "" | "success" | "neutral" | "skipped")
 }
 

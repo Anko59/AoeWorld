@@ -21,6 +21,8 @@ mod destination;
 mod pace;
 mod snapshot;
 mod spots;
+#[cfg(test)]
+mod tests;
 pub(crate) use pace::WalkPace;
 pub(crate) use spots::ParkedSpots;
 
@@ -328,10 +330,7 @@ impl GameWorld {
         let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
             let from = unit.position.tile_floor();
-            let tiles = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
-            way_there = self.office_walk_ticks(&unit, u64::from(tiles))
-                * self.road_share(unit.kind, from, to)
-                / 1_000;
+            way_there = self.trip_leg(&unit)(from, to);
             let at_work = self.working_task(task);
             self.economy.gatherers.update_progress(&id, |task| {
                 task.phase = GatherPhase::Gathering;
@@ -399,15 +398,14 @@ impl GameWorld {
         unit: &crate::GameUnit,
         dropoff: aoe_core::TileRect,
     ) -> impl Fn(TileCoord) -> u64 {
-        let clock = self.office_clock(unit);
-        let kind = unit.kind;
+        let leg = self.trip_leg(unit);
         move |from| {
-            let tiles = super::super::dropoff::ring_distance(dropoff, from).isqrt();
+            // The nearest receiving tile lies on the ring outside the building.
             let door = TileCoord::new(
-                from.x.clamp(dropoff.min.x, dropoff.max.x - 1),
-                from.y.clamp(dropoff.min.y, dropoff.max.y - 1),
+                from.x.clamp(dropoff.min.x - 1, dropoff.max.x),
+                from.y.clamp(dropoff.min.y - 1, dropoff.max.y),
             );
-            2 * clock(tiles) * self.road_share(kind, from, door) / 1_000
+            2 * leg(from, door)
         }
     }
 }

@@ -57,3 +57,44 @@ fn description_keeps_optional_scores_and_limits_human_sections() {
         assert!(parse(&bad).is_err());
     }
 }
+
+mod showcase_security;
+#[test]
+fn the_watcher_reports_failures_before_the_rest_of_ci_finishes() {
+    for conclusion in ["failure", "cancelled", "timed_out"] {
+        assert!(super::ci::failed(conclusion));
+    }
+    for conclusion in ["", "success", "neutral", "skipped"] {
+        assert!(!super::ci::failed(conclusion));
+    }
+}
+
+#[test]
+fn large_harness_changes_need_high_and_a_high_video_needs_narration() {
+    use super::{
+        describe::{Level, level_problems},
+        levels::{Change, Levels},
+    };
+    let levels = Levels::embedded().unwrap();
+    let registry =
+        crate::gates::registry::Registry::parse(include_bytes!("../../../../gates/registry.json"))
+            .unwrap();
+    let change = Change::from_parts(
+        levels,
+        &registry,
+        vec![("crates/harness/src/main.rs".into(), 200)],
+    );
+    let (errors, floor) = level_problems(Level::Medium, levels, &change, None);
+    assert_eq!(floor.level, Level::High);
+    assert!(!errors.is_empty());
+    assert!(
+        !level_problems(Level::High, levels, &change, Some(Some((60, false))))
+            .0
+            .is_empty()
+    );
+    assert!(
+        level_problems(Level::High, levels, &change, Some(Some((60, true))))
+            .0
+            .is_empty()
+    );
+}

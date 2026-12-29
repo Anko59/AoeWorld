@@ -247,3 +247,76 @@ impl ErrorText for Result<Snapshot> {
         }
     }
 }
+
+#[test]
+fn a_dirty_working_tree_with_stale_stat_data_is_still_one_source() {
+    // `git diff` rewrites the index to store refreshed stat data (a touched file, a tree built by
+    // another machine's git); the two probes of one preparation must not read that as an edit.
+    let repo = repo();
+    let root = repo.path();
+    put(root, "code.rs", "pub fn edited() {}\n");
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    for name in ["Cargo.lock", "fuzz/Cargo.lock"] {
+        let file = fs::File::options()
+            .write(true)
+            .open(root.join(name))
+            .unwrap();
+        file.set_modified(later).unwrap();
+    }
+    let before = index_bytes(root);
+    let snapshot = Snapshot::prepare(root, Kind::Working).expect("dirty tree");
+    assert!(!snapshot.identity.clean_commit);
+    assert_ne!(before, index_bytes(root), "the probes refreshed the index");
+    snapshot.run_checked(|_| Ok(())).expect("same source");
+    put(root, "code.rs", "pub fn edited_again() {}\n");
+    assert!(snapshot.verify_source().is_err(), "a real edit still shows");
+}
+#[test]
+fn locks_fuzz_and_tracked_assets_are_index_only_no_ignored_or_untracked_copy() {
+    let repo = repo();
+    let root = repo.path();
+    put(root, "Cargo.lock", "# staged Cargo.lock\n");
+    put(root, "fuzz/Cargo.lock", "# staged fuzz lock\n");
+    put(root, "assets/manifest.json", "{\"staged\":true}\n");
+    run(
+        root,
+        &[
+            "add",
+            "Cargo.lock",
+            "fuzz/Cargo.lock",
+            "assets/manifest.json",
+        ],
+    );
+    put(root, "Cargo.lock", "# unstaged lock\n");
+    put(root, "fuzz/Cargo.lock", "# unstaged fuzz lock\n");
+    put(root, "assets/manifest.json", "worktree-only asset bytes\n");
+    put(root, "untracked.rs", "not part of index\n");
+    put(root, "reports/forged.json", "fake evidence\n");
+    put(root, "local-assets/game.dat", "original game asset\n");
+    put(root, ".cache/cargo/cache.dat", "cache\n");
+    let snapshot = Snapshot::prepare(root, Kind::Index).unwrap();
+    assert_eq!(
+        fs::read(snapshot.root().join("Cargo.lock")).unwrap(),
+        b"# staged Cargo.lock\n"
+    );
+    assert_eq!(
+        fs::read(snapshot.root().join("fuzz/Cargo.lock")).unwrap(),
+        b"# staged fuzz lock\n"
+    );
+    assert_eq!(
+        fs::read(snapshot.root().join("assets/manifest.json")).unwrap(),
+        b"{\"staged\":true}\n"
+    );
+    assert!(
+        snapshot
+            .root()
+            .join("fuzz/fuzz_targets/example.rs")
+            .is_file()
+    );
+    for excluded in ["untracked.rs", "reports", "local-assets", ".cache"] {
+        assert!(!snapshot.root().join(excluded).exists(), "{excluded}");
+    }
+    // Index scope intentionally never probes/reads unstaged source file bytes.
+    put(root, "code.rs", "totally different worktree\n");
+    snapshot.verify_source().unwrap();
+}

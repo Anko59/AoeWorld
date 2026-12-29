@@ -1,4 +1,4 @@
-//! Executable gate policy: strict selection and dependency-first cadence plans.
+//! Gate registry validation and path classification.
 pub(crate) mod glob;
 pub(crate) mod helpers;
 use glob::glob;
@@ -87,16 +87,6 @@ pub(crate) struct Registry {
 pub(crate) struct Classification {
     pub(crate) suites: BTreeSet<String>,
     pub(crate) reasons: BTreeMap<String, BTreeSet<String>>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize, Eq, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Plan {
-    pub(crate) cadence: Cadence,
-    pub(crate) suites: BTreeSet<String>,
-    /// Dependency-first gate IDs; lexicographic tie breaking.
-    pub(crate) gates: Vec<String>,
-    pub(crate) jobs: BTreeMap<String, bool>,
 }
 
 impl Registry {
@@ -318,86 +308,6 @@ impl Registry {
             }
         }
         result
-    }
-
-    /// `selected` gates, dependency-first with lexicographic tie breaking. A prerequisite
-    /// outside `selected` is not run, so it does not hold a gate back.
-    pub(crate) fn dependency_order(&self, selected: &BTreeSet<String>) -> Result<Vec<String>> {
-        let graph: BTreeMap<_, _> = self
-            .gates
-            .iter()
-            .map(|g| (g.id.clone(), g.requires.clone()))
-            .collect();
-        let mut remaining = selected.clone();
-        let mut done = BTreeSet::new();
-        let mut gates = Vec::new();
-        while !remaining.is_empty() {
-            let next = remaining
-                .iter()
-                .find(|id| {
-                    graph[*id]
-                        .iter()
-                        .all(|d| done.contains(d) || !selected.contains(d))
-                })
-                .cloned()
-                .ok_or("unresolved gate plan")?;
-            remaining.remove(&next);
-            done.insert(next.clone());
-            gates.push(next);
-        }
-        Ok(gates)
-    }
-
-    pub(crate) fn plan(&self, cadence: Cadence, suites: &BTreeSet<String>) -> Result<Plan> {
-        self.validate()?;
-        let known = self.suites.iter().map(|s| s.id.clone()).collect();
-        let mut problems = Vec::new();
-        references(
-            &suites.iter().cloned().collect::<Vec<_>>(),
-            &known,
-            "plan",
-            "suite",
-            &mut problems,
-        );
-        if !problems.is_empty() {
-            return Err(problems.join("\n").into());
-        }
-        let mut initial = suites.clone();
-        initial.insert("static".into());
-        let suites = self.expand(&initial);
-        let graph: BTreeMap<_, _> = self
-            .gates
-            .iter()
-            .map(|g| (g.id.clone(), g.requires.clone()))
-            .collect();
-        let seeds = self
-            .gates
-            .iter()
-            .filter(|g| g.cadences.contains(&cadence))
-            .filter(|g| {
-                let selected = g.suites.iter().any(|s| suites.contains(s));
-                // Preflight runs its gates whatever changed, except a gate of
-                // the performance suite alone, which runs when the change
-                // selects performance (a client change, not a docs change).
-                selected
-                    || (cadence == Cadence::Preflight
-                        && g.suites.iter().any(|s| s != "performance"))
-            })
-            .map(|g| g.id.clone())
-            .collect();
-        let selected = dependency_closure(&seeds, &graph);
-        let gates = self.dependency_order(&selected)?;
-        let jobs = self
-            .jobs
-            .iter()
-            .map(|(job, members)| (job.clone(), members.iter().any(|id| selected.contains(id))))
-            .collect();
-        Ok(Plan {
-            cadence,
-            suites,
-            gates,
-            jobs,
-        })
     }
 }
 

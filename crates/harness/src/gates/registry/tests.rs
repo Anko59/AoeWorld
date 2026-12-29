@@ -188,3 +188,56 @@ fn publication_cannot_be_reached_by_generic_cadence_or_hidden_dependency() {
             .contains("reaches privileged")
     );
 }
+
+/// Expected job membership from the registry, independent of the workflow.
+struct Plan {
+    suites: BTreeSet<String>,
+    gates: Vec<String>,
+    jobs: BTreeMap<String, bool>,
+}
+impl Registry {
+    fn plan(&self, cadence: Cadence, suites: &BTreeSet<String>) -> Result<Plan> {
+        self.validate()?;
+        let suites = self.expand(suites);
+        let graph = self
+            .gates
+            .iter()
+            .map(|g| (g.id.clone(), g.requires.clone()))
+            .collect();
+        let seeds = self
+            .gates
+            .iter()
+            .filter(|g| {
+                g.cadences.contains(&cadence) && g.suites.iter().any(|s| suites.contains(s))
+            })
+            .map(|g| g.id.clone())
+            .collect();
+        let selected = dependency_closure(&seeds, &graph);
+        let jobs = self
+            .jobs
+            .iter()
+            .map(|(job, members)| (job.clone(), members.iter().any(|id| selected.contains(id))))
+            .collect();
+        Ok(Plan {
+            suites,
+            gates: selected.into_iter().collect(),
+            jobs,
+        })
+    }
+}
+#[test]
+fn code_selects_implied_suites_without_unrelated_jobs() {
+    let registry = registry();
+    for (path, expected) in [
+        (
+            "crates/simulation/src/lib.rs",
+            "static gameplay native performance browser",
+        ),
+        ("docs/guide.md", "static docs"),
+    ] {
+        assert_eq!(
+            registry.classify(&paths(&[path])).suites,
+            suite_set(&expected.split_whitespace().collect::<Vec<_>>())
+        );
+    }
+}

@@ -81,6 +81,17 @@ fi"#,
         fs::remove_file(dir.path().join("log")).unwrap();
         (out, calls)
     };
+    let (out, calls) = publish(&head);
+    assert!(!out.status.success() && !calls.contains("push origin"));
+    assert!(
+        command(env!("CARGO_BIN_EXE_aoe-harness"))
+            .current_dir(&root)
+            .arg("hooks-install")
+            .env("CI", "1")
+            .status()
+            .unwrap()
+            .success()
+    );
     let (out, calls) = publish("changed");
     assert!(!out.status.success());
     assert!(

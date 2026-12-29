@@ -325,3 +325,6 @@ impl Storyboard {
         Ok(board)
     }
 }
+
+#[cfg(test)]
+pub(crate) use workdir::create_work_dir;

@@ -123,3 +123,60 @@ fn runtimes_refuse_hook_edits_and_unreadable_input() {
         assert!(check(runtime, None));
     }
 }
+
+mod prune;
+#[test]
+fn shell_destinations_and_roles_are_checked_after_path_resolution() {
+    let fixture = Fixture::new();
+    let root = fixture.root();
+    std::os::unix::fs::symlink(root.join("gates"), root.join("innocent")).unwrap();
+    for role in ROLES {
+        for command in [
+            "cargo test -p aoe-map",
+            "env cargo build",
+            "npx playwright test",
+            "bash -c 'cargo fmt'",
+            "echo $(cargo --version)",
+            "MAKEFLAGS=-i make lint",
+        ] {
+            denied(&fixture, role, command);
+        }
+    }
+    for role in [Role::Tester, Role::Implementer, Role::Reviewer] {
+        denied(
+            &fixture,
+            role,
+            r#"target=GNUMAKEFLAGS; declare -n ref="$target"; ref=-i make preflight"#,
+        );
+    }
+    allowed(&fixture, Role::Tester, "echo x >> crates/map/src/tests.rs");
+    denied(&fixture, Role::Tester, "echo x >> crates/map/src/lib.rs");
+    allowed(
+        &fixture,
+        Role::Implementer,
+        "echo x >> crates/map/src/lib.rs",
+    );
+    for command in [
+        "echo x >> crates/map/src/tests.rs",
+        "echo x > innocent/registry.json",
+        "echo x > crates/../gates/registry.json",
+        "rm -r crates/map/tests",
+    ] {
+        denied(&fixture, Role::Implementer, command);
+    }
+    denied(&fixture, Role::Reviewer, "echo x >> crates/map/src/lib.rs");
+}
+use super::{context::Access, runtime::patch_targets};
+#[test]
+fn codex_patches_name_every_file_they_touch() {
+    let patch = "*** Begin Patch\n*** Add File: a.rs\n+x\n*** Update File: b.rs\n*** Move to: c.rs\n@@\n*** Delete File: d.rs\n*** End Patch\n";
+    assert_eq!(
+        patch_targets(patch),
+        vec![
+            ("a.rs".into(), Access::Put),
+            ("b.rs".into(), Access::Put),
+            ("c.rs".into(), Access::Put),
+            ("d.rs".into(), Access::Remove),
+        ]
+    );
+}
