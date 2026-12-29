@@ -104,9 +104,11 @@ fn timber_posts_stay_upright() {
     let width = usize::from(cell.width);
     let grey: Vec<_> = cell
         .color
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
-        .filter(|(_, p)| p[..] == [90, 90, 90, 255])
+        .filter(|(_, p)| **p == [90, 90, 90, 255])
         .map(|(i, _)| i % width)
         .collect();
     let mut columns = grey.clone();
