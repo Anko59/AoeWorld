@@ -46,6 +46,20 @@ fn first_post(w: &mut GameWorld) -> (EntityId, TileCoord) {
 }
 
 #[test]
+fn reserve_reports_a_governor_waiting_to_pay_for_a_lookout() {
+    let (mut w, town) = border(Some(TileCoord::new(127, 90)));
+    governor_at(&mut w, town);
+    one_post(&mut w);
+    w.issue_manager_reserve(P0, Some(100)).unwrap();
+    let hz = tick_hz(&w);
+    advance(&mut w, 6 * hz);
+    assert_eq!(w.governor_outposts_funded(), 0);
+    let player = w.player_economy(P0).unwrap();
+    assert!(player.reserve_wait(w.tick.0)[1]);
+    assert!(player.reserve_refusals() > 0);
+}
+
+#[test]
 fn the_pass_gets_real_sight_and_a_replacement_after_its_lookout_is_lost() {
     let pass = TileCoord::new(127, 90);
     let (mut w, town) = border(Some(pass));

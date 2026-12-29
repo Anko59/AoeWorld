@@ -486,6 +486,7 @@ impl GameWorld {
                 }
             }
             let ordered = self.governor_ordered(id);
+            self.note_governor_reserve(player, plan.stops);
             self.keep_governor_stops(id, ordered, plan.stops);
             self.economy.offices.report(id, plan.report);
             if let Some(holder) = self.office(id).and_then(|office| office.holder) {

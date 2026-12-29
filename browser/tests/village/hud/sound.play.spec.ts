@@ -8,8 +8,11 @@ test("private effects unlock on click and follow the selected actor", async ({
   request,
 }) => {
   await gameAssets(page, true);
-  const id = "a".repeat(64);
-  const sounds = { "select-TownCenter": [id], order: ["b".repeat(64)] };
+  const file = (letter: string) => `sound-${letter.repeat(32)}.wav`;
+  const select = file("a");
+  const order = file("b");
+  const click = file("c");
+  const list = `sounds-${"d".repeat(32)}.json`;
   const food = {
     page: "fixture-color.png",
     x: 0,
@@ -20,7 +23,21 @@ test("private effects unlock on click and follow the selected actor", async ({
     page_height: 2048,
   };
   await page.route("**/asset-pack/interface.json", (route) =>
-    route.fulfill({ json: { sounds, resources: { food } } }),
+    route.fulfill({ json: { sounds: list, resources: { food } } }),
+  );
+  await page.route(`**/asset-pack/${list}`, (route) =>
+    route.fulfill({
+      json: {
+        clips: [
+          [select, 0.5, 0.1],
+          [order, 1, 0.1],
+          [click, 1, 0.1],
+        ],
+        sets: [{ Britons: [0] }, [1], [2]],
+        cues: { "select-TownCenter": 0, order: 1, "click-resume": 2 },
+        units: {},
+      },
+    }),
   );
   const requests: string[] = [];
   await page.route("**/asset-pack/sound-*.wav", (route) => {
@@ -67,7 +84,9 @@ test("private effects unlock on click and follow the selected actor", async ({
   await freshHud(page);
   await page.keyboard.press("h");
   await expect(page.locator("body")).toHaveAttribute("data-started", /^0\.1/);
-  expect(requests[0]).toContain(id);
+  expect(requests.some((url) => url.endsWith(select))).toBe(true);
+  expect(requests.some((url) => url.endsWith(click))).toBe(true);
+  const before = requests.length;
   // Fallback renderers clone the canvas, which drops node listeners.
   await page.locator("#scene").evaluate((original) => {
     const copy = original.cloneNode() as HTMLCanvasElement;
@@ -80,7 +99,8 @@ test("private effects unlock on click and follow the selected actor", async ({
       copy.replaceWith(original);
     }
   });
-  await expect.poll(() => requests.length).toBe(2);
+  await expect.poll(() => requests.length).toBe(before + 1);
+  expect(requests.at(-1)).toContain(order);
 });
 
 test("idle buildings are silent and losses never introduce a speaker", async ({
@@ -121,5 +141,158 @@ test("idle buildings are silent and losses never introduce a speaker", async ({
     far: [],
     losses: false,
     reinforcement: true,
+  });
+});
+
+test("civilisation, job, collapse and buttons choose their own sound", async ({
+  page,
+}) => {
+  await gameAssets(page, true);
+  await page.goto("/?skipIntro=1&menu=1");
+  const actual = await page.evaluate(async () => {
+    type Key = string | [number | string, number];
+    type Building = {
+      id: number;
+      kind: string;
+      hp: number;
+      maxHp: number;
+      x: number;
+      y: number;
+    };
+    const [mixer, events, buttons] = await Promise.all(
+      ["mixer", "events", "buttons"].map(
+        (name) => import(`/interface/sound/${name}.js`),
+      ),
+    );
+    const { choose } = mixer as {
+      choose(
+        list: object,
+        keys: Key[],
+        civ?: string,
+      ): { clips: number[] } | undefined;
+    };
+    type Queue = {
+      id: number;
+      elapsed: number;
+      total: number;
+      entries: number[][];
+    };
+    const { nearest, orderRows, fell, finished } = events as {
+      finished(
+        before: Queue,
+        next: Queue | null,
+        building: number,
+      ): string | undefined;
+      nearest(
+        actors: object[],
+        width: number,
+        height: number,
+        zoom: number,
+        known?: Set<number>,
+        blows?: Map<string, number>,
+      ): { key: string; kind: string; rows: Key[] }[];
+      orderRows(kind: string, target: string): Key[];
+      fell(
+        before: Map<number, Building>,
+        actors: Building[],
+        width: number,
+        height: number,
+      ): { gone?: Building; now: Map<number, Building> };
+    };
+    const { buttonCues } = buttons as {
+      buttonCues(button: HTMLButtonElement): string[];
+    };
+    const list = {
+      sets: [{ Britons: [0], Franks: [1] }, [2]],
+      cues: { battle: 1 },
+      units: { guard: [null, 0], "guard:Persians": [null, 1] },
+    };
+    const clip = (key: Key, civ?: string) => choose(list, [key], civ)?.clips[0];
+    const dying = {
+      id: 7,
+      kind: "Archer",
+      task: "Dying",
+      hp: 0,
+      x: 50,
+      y: 80,
+    };
+    const chopper = {
+      ...dying,
+      kind: "Villager",
+      task: "Gathering",
+      hp: 25,
+      load: ["wood", 3],
+    };
+    const house = { id: 1, kind: "House", hp: 10, maxHp: 900, x: 40, y: 90 };
+    const mill = { ...house, id: 2, kind: "Mill", hp: 900 };
+    // A sample earlier the house was whole; the foundation never was.
+    const first = [{ ...house, hp: 900 }, mill];
+    const hurt = fell(new Map(), first, 100, 200).now;
+    const before = fell(hurt, [house, mill], 100, 200).now;
+    const site = fell(new Map(), [house, mill], 100, 200).now;
+    const head = [1, 0, 0, 20];
+    const later = [2, 0, 0, 20];
+    const queue = { id: 5, elapsed: 19, total: 20, entries: [head, later] };
+    const alone = { ...queue, entries: [head] };
+    const fighter = { ...dying, kind: "Knight", task: "Attacking", hp: 9 };
+    const fight = [fighter, { ...fighter, kind: "Archer", x: 10 }];
+    const blows = new Map<string, number>();
+    const button = document.createElement("button");
+    button.id = "market-buy-wood";
+    return {
+      voices: [
+        clip(["guard", 1], "Franks"),
+        clip(["guard", 1], "Persians"),
+        clip(["guard", 1]),
+        clip("battle"),
+        clip(["other", 1]) ?? null,
+      ],
+      death: nearest([dying], 100, 200, 1).map((a) => a.key),
+      heard: nearest([dying], 100, 200, 1, new Set([7])).length,
+      turns: [1, 2, 3].map(() =>
+        nearest(fight, 100, 200, 1, new Set(), blows).map((a) => [
+          a.key,
+          a.kind,
+        ]),
+      ),
+      wood: nearest([chopper], 100, 200, 1)[0]?.rows[0],
+      chop: orderRows("Villager", "chop")[0],
+      attack: orderRows("Archer", "attack")[0]?.[1],
+      walk: orderRows("Archer", "move")[0]?.[1],
+      fallen: fell(before, [mill], 100, 200).gone?.kind,
+      moved: fell(before, [{ ...mill, x: 90 }], 100, 200).gone ?? null,
+      cancelled: fell(site, [mill], 100, 200).gone ?? null,
+      trained: [
+        finished(queue, { ...queue, elapsed: 0, entries: [later] }, 5),
+        finished(alone, null, 5),
+      ].map(Boolean),
+      untrained: [
+        finished(queue, alone, 5),
+        finished({ ...alone, elapsed: 3 }, null, 5),
+        finished(alone, null, 6),
+      ].map(Boolean),
+      button: buttonCues(button),
+    };
+  });
+  expect(actual).toEqual({
+    voices: [1, 2, 0, 2, null],
+    death: ["death"],
+    heard: 0,
+    turns: ["Knight", "Archer", "Knight"].map((kind) => [["battle", kind]]),
+    wood: ["Villager-wood", 6],
+    chop: ["Villager-wood", 2],
+    attack: 2,
+    walk: 3,
+    fallen: "House",
+    moved: null,
+    cancelled: null,
+    trained: [true, true],
+    untrained: [false, false, false],
+    button: [
+      "click-market-buy-wood",
+      "click-market-buy",
+      "click-market",
+      "click",
+    ],
   });
 });

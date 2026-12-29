@@ -112,6 +112,25 @@ impl GameWorld {
         free
     }
 
+    /// Plans can stop before they reach a debit. Report only prices that
+    /// stock would cover without the reserve, ignoring unrelated unpaid bills.
+    pub(super) fn note_governor_reserve(&mut self, player: PlayerId, stops: GovernorStops) {
+        for work in GovernorWork::ALL {
+            if !matches!(stops[work as usize], Some(GovernorStop::Kept(_))) {
+                continue;
+            }
+            let cost = match work {
+                GovernorWork::Steward => self.appointment(player, UnitKind::Steward),
+                GovernorWork::Vassal => self.appointment(player, UnitKind::Vassal),
+                GovernorWork::TownCenter => self.town_price(player),
+                GovernorWork::Outpost => self.site_price(player, BuildingKind::Outpost),
+            };
+            if let Ok(cost) = cost {
+                let _ = self.check_manager_funds(player, cost);
+            }
+        }
+    }
+
     /// What `cost` lacks: money the realm has not got, or money kept for earlier bills.
     fn purse_stop(&self, player: PlayerId, cost: Stockpile) -> Result<(), GovernorStop> {
         let have = self
