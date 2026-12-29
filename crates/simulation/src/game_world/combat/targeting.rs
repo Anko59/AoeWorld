@@ -59,7 +59,9 @@ impl TargetArea {
         }
     }
     pub(super) fn accepts(&self, goal: Goal) -> bool {
-        let d = self.distance(goal);
+        self.accepts_distance(self.distance(goal))
+    }
+    fn accepts_distance(&self, d: i64) -> bool {
         d >= self.min * self.min && d <= self.max * self.max
     }
     pub(super) fn bounds(&self, world: &GameWorld) -> TileRect {
@@ -192,7 +194,7 @@ impl GameWorld {
             return false;
         }
         let mut sampled_hostile = false;
-        for y in bounds.min.y.div_euclid(SPATIAL_CHUNK_TILES)
+        'rows: for y in bounds.min.y.div_euclid(SPATIAL_CHUNK_TILES)
             ..=(bounds.max.y - 1).div_euclid(SPATIAL_CHUNK_TILES)
         {
             for x in bounds.min.x.div_euclid(SPATIAL_CHUNK_TILES)
@@ -204,6 +206,7 @@ impl GameWorld {
                     continue;
                 }
                 sampled_hostile = true;
+                break 'rows;
             }
         }
         if !sampled_hostile {
@@ -212,7 +215,8 @@ impl GameWorld {
         self.enemy_bodies_in(area.player, bounds, |c| {
             look.read_one();
             let goal = Goal::Unit(c.position, c.kind.collision_radius());
-            if area.accepts(goal)
+            let distance = area.distance(goal);
+            if area.accepts_distance(distance)
                 && self
                     .lookup
                     .get(&c.id)
@@ -224,7 +228,7 @@ impl GameWorld {
             {
                 visit((
                     u8::from(super::targeting::contacts::civilian(c.kind)),
-                    area.distance(goal),
+                    distance,
                     c.id,
                 ));
             }
@@ -317,52 +321,36 @@ impl GameWorld {
         } else {
             bounds
         };
-        // A few buildings at most: a list beats a tree for the repeats.
-        let mut seen = Vec::new();
         let mut best = None;
         let mut alternatives = Vec::new();
         let check_alternatives = matches!(area.source, Goal::Unit(..));
-        let tiles = if self.building_cells_near(look, building_bounds, area.player) {
-            building_bounds.min.y..building_bounds.max.y
-        } else {
-            0..0
-        };
-        for y in tiles {
-            for x in building_bounds.min.x..building_bounds.max.x {
-                let Some(id) = self.building_at_tile(aoe_core::TileCoord::new(x, y)) else {
-                    continue;
-                };
-                if seen.contains(&id) {
-                    continue;
-                }
-                seen.push(id);
-                let Some(b) = self
-                    .building(id)
-                    .filter(|b| b.hp > 0 && self.is_enemy(area.player, b.player))
-                else {
-                    continue;
-                };
-                let obstacle = b.kind.is_obstacle_target();
-                let goal = Goal::Building(b.footprint);
-                if b.kind == BuildingKind::Bridge
-                    || (obstacle
-                        && !matches!(buildings, BuildingTargets::Unit | BuildingTargets::Marching))
-                    || !building_area.accepts(goal)
-                    || !self.building_visible_to(area.player, b.footprint)
-                {
-                    continue;
-                }
-                let key = (
-                    obstacle,
-                    !obstacle && self.building_arrow_count(id) == 0,
-                    area.distance(goal),
-                    id,
-                );
-                if check_alternatives {
-                    alternatives.push(key);
-                }
-                best = Some(best.map_or(key, |old| std::cmp::min(old, key)));
+        for id in self.building_candidates(building_bounds, area.player) {
+            let Some(b) = self
+                .building(id)
+                .filter(|b| b.hp > 0 && self.is_enemy(area.player, b.player))
+            else {
+                continue;
+            };
+            let obstacle = b.kind.is_obstacle_target();
+            let goal = Goal::Building(b.footprint);
+            if b.kind == BuildingKind::Bridge
+                || (obstacle
+                    && !matches!(buildings, BuildingTargets::Unit | BuildingTargets::Marching))
+                || !building_area.accepts(goal)
+                || !self.building_visible_to(area.player, b.footprint)
+            {
+                continue;
             }
+            let key = (
+                obstacle,
+                !obstacle && self.building_arrow_count(id) == 0,
+                area.distance(goal),
+                id,
+            );
+            if check_alternatives {
+                alternatives.push(key);
+            }
+            best = Some(best.map_or(key, |old| std::cmp::min(old, key)));
         }
         if let Some(first @ (_, _, _, target)) = best
             && !self.target_fits_actor(area, target)
