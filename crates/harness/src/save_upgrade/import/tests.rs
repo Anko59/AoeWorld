@@ -16,6 +16,16 @@ fn place(world: &WorldSnapshot, change: impl Fn(&mut WorldSnapshot)) -> usize {
     bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap()
 }
 
+/// `world` with one species listed in herd `at`, or None past the last herd.
+fn with_other(world: &WorldSnapshot, at: usize) -> Option<WorldSnapshot> {
+    let mut named = Value::serialized(world).unwrap();
+    let herds = super::field(&mut named, "herd_recovery").unwrap();
+    let herd = herds.as_array_mut().unwrap().get_mut(at)?;
+    let kind = super::field(herd, "kind").unwrap().clone();
+    *super::field(herd, "others").unwrap() = Value::Array(vec![kind]);
+    Some(named.deserialized().unwrap())
+}
+
 /// Write a fixture without the fields its version lacked. Before 89 we
 /// also have to remove fields from individual players, buildings and units,
 /// so those fixtures have at most one unit and no villages.
@@ -66,6 +76,14 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
         later.push(place(&empty, |w| {
             w.units[0].build_queue.push(EntityId(1));
         }));
+    }
+    if empty.version < 104 {
+        for at in 0.. {
+            let Some(other) = with_other(&empty, at) else {
+                break;
+            };
+            later.push(place(&empty, |w| *w = other.clone()));
+        }
     }
     later.sort_unstable();
     for at in later.into_iter().rev() {

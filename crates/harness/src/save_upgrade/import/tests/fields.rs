@@ -1,6 +1,7 @@
 //! Check the field list against the actual saved types.
 use super::{Value, WorldSnapshot, small_world};
-use aoe_simulation::UnitRecord;
+use aoe_core::Seed;
+use aoe_simulation::{GameWorld, UnitRecord};
 use serde::de::{self, Visitor};
 
 /// Answers a struct with its name and fields, as an error; an enum with its name
@@ -115,6 +116,14 @@ fn every_listed_field_exists_in_the_saved_types() {
             let mut world = Value::serialized(&small_world(5)).unwrap();
             let labour = super::super::field(&mut world, "labour").unwrap();
             super::super::field(labour, field).unwrap();
+            continue;
+        }
+        if owner == "HerdRecord" {
+            // Private too; a village starts with herds.
+            let (game, _) = GameWorld::default_with_village(Seed(5));
+            let mut world = Value::serialized(&game.snapshot([0; 32]).unwrap()).unwrap();
+            let herds = super::super::field(&mut world, "herd_recovery").unwrap();
+            super::super::field(&mut herds.as_array_mut().unwrap()[0], field).unwrap();
             continue;
         }
         let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
