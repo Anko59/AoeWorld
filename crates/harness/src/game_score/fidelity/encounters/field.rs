@@ -56,7 +56,7 @@ impl Game {
         if !self.public || !self.people.is_empty() {
             return Ok(Vec::new());
         }
-        let world = play::bare(packages, &self.map)?;
+        let world = play::bare(packages, &self.map, self.cut)?;
         Ok(self.fronts(kind, |tile| match world.terrain() {
             Terrain::Map { generator, .. } => generator
                 .walk_at_with_cancel(tile, &|| false)

@@ -58,6 +58,52 @@ fn a_completed_night_gives_reproducible_draws_and_rejects_a_replaced_save() {
         first.fingerprint().unwrap(),
         sample().unwrap().fingerprint().unwrap()
     );
+    let ranked = temp.path().join("early.json");
+    let cut = Some(TileRect::from_xywh(32, 32, 320, 320));
+    let mut arena = play::bare(maps.path(), &hash, cut).unwrap();
+    arena
+        .initialize_village(PlayerId(0), field(&arena))
+        .unwrap();
+    let mut list = arena.stage_list();
+    list.tick = 6000;
+    let mut stored = serde_json::json!({
+        "ai_game": true, "cut": cut, "place": "lend-0123456789abcdef-3-00",
+        "package_hash": hash, "commit": "a".repeat(40),
+        "stage":"early", "tick":6000, "list":list,
+    });
+    std::fs::write(&ranked, stored.to_string()).unwrap();
+    let stage = games::list(&ranked).unwrap();
+    games::runtime().unwrap().block_on(async {
+        let game = stage.launch(maps.path(), 1).await.unwrap();
+        game.tick().await.unwrap();
+        let data = game.snapshot_bytes().await.unwrap();
+        let restored = HeadlessMatch::from_snapshot(&plan, &data, stage.cut, None)
+            .await
+            .unwrap();
+        let width = restored
+            .gameplay()
+            .inspect_scale_world(|world| world.config().width_tiles)
+            .await;
+        assert_eq!(width, 320);
+    });
+    let args = Args::try_parse_from([
+        "test",
+        "--nightly",
+        "draws",
+        "--scenario",
+        "w1",
+        "--minutes",
+        "0",
+        "--ranked",
+        ranked.to_str().unwrap(),
+    ])
+    .unwrap();
+    let mixed = draw::select(&args.options, &draws, maps.path()).unwrap();
+    assert_eq!(mixed.whole.len(), 3);
+    assert_ne!(mixed.fingerprint().unwrap(), first.fingerprint().unwrap());
+    stored["ai_game"] = false.into();
+    std::fs::write(&ranked, stored.to_string()).unwrap();
+    assert!(draw::select(&args.options, &draws, maps.path()).is_err());
     std::fs::write(&first.whole[0], b"replaced").unwrap();
     assert!(sample().is_err());
 }

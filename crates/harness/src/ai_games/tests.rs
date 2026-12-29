@@ -1,4 +1,6 @@
 mod corpus;
+mod ranked;
+
 use super::{Options, run};
 
 pub(super) fn options(games: u32, seats: usize) -> Options {
@@ -9,6 +11,7 @@ pub(super) fn options(games: u32, seats: usize) -> Options {
         cut: None,
         candidates: None,
         programs: None,
+        observe_reference: None,
         no_pacts: false,
         civilisations: None,
         seat_civilisations: Vec::new(),

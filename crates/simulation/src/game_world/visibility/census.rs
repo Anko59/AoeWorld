@@ -74,6 +74,12 @@ impl GameWorld {
 
     /// One pass over every unit; for a report's sample ticks, not the tick.
     pub fn state_census(&self) -> StateCensus {
+        self.state_census_for(None)
+    }
+
+    /// Restrict the census to one realm for a tournament sample. Contact counts
+    /// require the whole field and are unavailable on a single realm.
+    pub fn state_census_for(&self, realm: Option<PlayerId>) -> StateCensus {
         let mut census = StateCensus::default();
         let mut by_chunk = BTreeMap::<(i32, i32), Vec<(PlayerId, TileCoord, bool)>>::new();
         let mut waits = Vec::new();
@@ -97,7 +103,7 @@ impl GameWorld {
         };
         for (index, stored) in self.units.iter().enumerate() {
             let unit = &stored.state;
-            if unit.hp == 0 {
+            if unit.hp == 0 || realm.is_some_and(|id| id != unit.player) {
                 continue;
             }
             let tile = unit.position.tile_floor();
