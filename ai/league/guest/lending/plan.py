@@ -10,8 +10,8 @@ def identity():
     return [path.read_text().split()[0], store.read(store.ENGINE / "engine.json", {}).get("commit"), store.control()["round"]]
 
 
-def upcoming(league):
-    if not store.read(store.ROOT / "guests.json") or len(league.living()) < 2:
+def upcoming(league, ranked=False):
+    if (not ranked and not store.read(store.ROOT / "guests.json")) or len(league.living()) < 2:
         return {}
     engine, revision, number = identity()
     if not revision or store.read(store.ROOT / "kit" / "matched.json") != [engine, revision]:
@@ -19,6 +19,8 @@ def upcoming(league):
     league.weigh()
     gains = pick.gains(league.estimate, league.living(), league.draws, random.Random(len(league.games)), league.family)
     able = [kind for kind in gains if pick.form(kind) != "save" and league.arenas.get(pick.pool(kind))]
+    if ranked:
+        able = [kind for kind in able if kind.startswith("ffa20-")]
     if not able:
         return {}
     batch = secrets.token_hex(8)
@@ -42,12 +44,15 @@ def upcoming(league):
                               purpose="league", arena=arena, minutes=pick.length(kind), record=True, public=True, final=False,
                               pacts=bool(store.control()["pacts"]), families={n: games.ancestors(league.cards, n) for n in seats})
         index += 1
-    return dict(batch=batch, engine=engine, games=rows)
+    draw = dict(batch=batch, engine=engine, games=rows)
+    if ranked:
+        draw["revision"] = revision
+    return draw
 
 
-def publish(folder, plan, excluded):
+def publish(folder, plan, excluded, filename="upcoming.json"):
     ready = {name: spec for name, spec in plan.get("games", {}).items() if not excluded.intersection(spec["seats"])}
-    store.write(folder / "upcoming.json", {**plan, "games": ready})
+    store.write(folder / filename, {**plan, "games": ready})
 
 
 def remember(folder):
