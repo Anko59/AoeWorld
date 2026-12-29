@@ -6,7 +6,7 @@ Git lists both sides of renames, including deletions, with NUL separators.
 A failed checkout, wrong parent or failed diff fails the filter. Unknown paths,
 workflow changes and an empty diff run all ordinary checks.
 
-| Change | PR jobs after the shared harness build |
+| Change | PR checks |
 |---|---|
 | Markdown under docs, README, license | Light static checks |
 | Harness and agent tooling | Checks and unit tests |
@@ -14,10 +14,12 @@ workflow changes and an empty diff run all ordinary checks.
 | Server, SDK or AI | Checks, unit tests and e2e |
 | Engine, client, rendering, browser configuration, test runners, shared or unknown | Checks, unit tests, browser tooling, WASM and e2e |
 
-A mixed change takes the union. Server, engine, SDK, AI and shared changes run the Python
-binding tests against the local server. The optimized WASM build and lint run in parallel
-for engine, client and shared changes. The unit leg uses the same affected-crate calculation
-as local tests with the base SHA. If it cannot narrow the workspace it tests everything.
+Browser tooling starts after selection. WASM tests use the shared harness
+and run independently of browser tooling. A mixed change takes the union.
+Server, engine, SDK, AI and shared changes run Python bindings against the
+local server. For engine, client and shared changes the optimized WASM
+build and lint run in parallel. Unit tests use the same affected crates as
+local tests against the base SHA, falling back to the full workspace.
 For broad changes and dev pushes, separate runners take the harness, simulation,
 SDK with server and AI, and remaining crates. Each runs its own doctests.
 The last group also runs smoke. The daily run tests the workspace together.

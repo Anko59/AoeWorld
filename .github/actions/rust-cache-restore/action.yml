@@ -17,7 +17,7 @@ runs:
         key: rust-shared-${{ inputs.leg }}-v2-${{ github.sha }}
         restore-keys: |
           rust-shared-${{ inputs.leg }}-
-          rust-shared-${{ startsWith(inputs.leg, 'unit') && 'unit' || inputs.leg == 'sdk' && 'e2e-dev' || 'checks' }}-
+          rust-shared-${{ inputs.leg == 'sdk' && 'e2e-dev' || startsWith(inputs.leg, 'unit') && 'unitharness' || 'checks' }}-
     - shell: bash
       run: |
         echo "rust-cache matched=${{ steps.restore.outputs.cache-matched-key }}"

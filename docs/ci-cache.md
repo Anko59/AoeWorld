@@ -1,21 +1,23 @@
 # CI caches and their budget
 
-Only push jobs on dev save Rust outputs. A PR can read the newest dev entry
-for its job even after the manifest changes. The key contains the leg and
-revision. Cargo decides which profiles, features and dependencies still match.
-On a miss the job can start from the checks cache, or the end-to-end server
-build for SDK bindings. The 10 GB cache also holds Docker layers and the
-private league snapshots. Cache trim keeps one dev generation per Rust leg.
+Only dev pushes save Rust builds. A PR can read the newest dev entry for
+its job even after the manifest changes. On a miss, unit groups can use
+the harness test cache, SDK bindings can use the end-to-end build and
+other jobs can use the checks cache.
 
-Dev discards old workspace builds before compiling. Each successful job
-stores the Git index entries with its own Cargo records. On a PR the restore
-step backdates only paths with identical mode and blob ID. Added and changed
-files keep their checkout dates. Cargo checks dependencies and missing files.
-The warm job builds the harness once in parallel with path selection.
-Consumers verify its Git tree before installing the executable. They keep
-their own fingerprints, libraries and test binaries.
+During [the first split build](https://github.com/Anko59/AoeWorld/actions/runs/52467357686)
+the repository reached 9.95 GiB of its 10 GiB budget. Refresh the builder,
+harness tests, simulation tests and browser tests on every dev push.
+Other jobs refresh on a miss or when manifests, locks, Dockerfiles or the
+toolchain change. Cache trim keeps the latest generation of each active leg.
 
-## Measurements before splitting native tests
+Dev discards old workspace builds before compiling. Each cache holds
+the Git index entries and Cargo records of the same job. A PR backdates
+only files with identical mode and blob ID. Cargo checks dependencies and
+missing files. The warm job builds the harness once alongside path selection.
+Consumers verify its Git tree before installing the executable.
+
+## Timings
 
 | PR run | Cache | Wall time | Native build | Native execution |
 |---|---|---:|---:|---:|
@@ -23,16 +25,16 @@ their own fingerprints, libraries and test binaries.
 | [#3133](https://github.com/Anko59/AoeWorld/actions/runs/52449735578) | miss | 20m39s | 399s | 517s |
 | [#3134](https://github.com/Anko59/AoeWorld/actions/runs/52453272745) | miss | 11m15s | 266s | 165s |
 | [#3135](https://github.com/Anko59/AoeWorld/actions/runs/52460285342/attempts/1) | dev | 9m23s (failed) | 64s | 117s |
+| [#3137](https://github.com/Anko59/AoeWorld/actions/runs/52465561191) | fallback | 12m55s | 314s | 259s |
+| [#3138](https://github.com/Anko59/AoeWorld/actions/runs/52468797698) | dev | 10m19s | 240s | 166s |
 
-Native tests finished last on the three cold runs. The first build is estimated from
-elapsed time minus test execution. #3134 selected only the harness. A change
-to Cargo.toml twice invalidated the entire cache prefix. #3135 also selected
-only the harness. Even with the checks cache the builder compiled 217 crates
-in 125s. The browser games finished last, with builds of 72s and 117s in
-parallel, then 150s of play including a screenshot timeout. For comparison,
-[the preceding workflow](https://github.com/Anko59/AoeWorld/actions/runs/52442428556)
-hit the dependencies cache, yet took 15m20s for six native crates, including
-387s in tests. It used the previous profile and selector.
+Native tests finished last on the cold runs. #3132's build is estimated by
+subtracting test execution. #3134 and #3135 selected only the harness.
+On #3135 the builder compiled 217 crates in 125s and the browser games
+finished last with a screenshot timeout. After splitting, the table gives
+the longest native group's times. Both were simulation. The first run
+used the old fallback. The second changed server and simulation code
+and the builder compiled five crates in 63s. These are individual runs.
 
 ### Laptop
 
