@@ -350,7 +350,6 @@ fn range_commits(
 
 fn drops(root: &Path) -> Result<()> {
     let mut notes = Vec::new();
-    let mut stages = Vec::new();
     for stage in ["early", "middle", "late"] {
         let path = root.join(format!(
             "reports/game-stages/game-stage-{stage}/outcome.json"
@@ -368,10 +367,6 @@ fn drops(root: &Path) -> Result<()> {
                 outcome.base.as_deref().unwrap_or("unknown")
             ));
         }
-        stages.push((stage, outcome));
-    }
-    if let Err(error) = crate::perf_comment::publish(root, &stages) {
-        eprintln!("performance comment: {error}");
     }
     if !notes.is_empty() {
         let title = "Game performance on dev dropped beyond the measured spread";

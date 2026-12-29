@@ -350,7 +350,7 @@ pub(crate) fn table(spread: &Spread) -> String {
 #[derive(Args, Debug, Clone)]
 pub struct Options {
     /// The directory of the reports, one per seed, named `seed-<n>.json` (`make game-score
-    /// GAME_SCORE_ARGS='--seed <n> --workers 1 --parallel --out <directory>/seed-<n>.json'`).
+    /// GAME_SCORE_ARGS='--seed <n> --workers 1 --out <directory>/seed-<n>.json'`).
     #[arg(long)]
     reports: PathBuf,
     /// The commit the reports were measured on.

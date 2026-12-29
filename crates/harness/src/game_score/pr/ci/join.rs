@@ -26,7 +26,9 @@ pub(super) fn faults(outcomes: &[(String, Option<Outcome>)]) -> Vec<String> {
         .collect()
 }
 
-pub fn run(options: Options) -> Result<(), BoxError> {
+pub(crate) type Outcomes = Vec<(String, Option<Outcome>)>;
+
+pub(crate) fn read(options: Options) -> Result<Outcomes, BoxError> {
     let root = PathBuf::from(super::super::git(
         std::path::Path::new("."),
         &["rev-parse", "--show-toplevel"],
@@ -46,7 +48,11 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             (stage.id.clone(), outcome)
         })
         .collect();
-    let faults = faults(&outcomes);
+    Ok(outcomes)
+}
+
+pub fn run(options: Options) -> Result<(), BoxError> {
+    let faults = faults(&read(options)?);
     if faults.is_empty() {
         Ok(())
     } else {

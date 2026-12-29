@@ -30,7 +30,11 @@ fn the_batch_is_named_and_only_the_merge_suffix_identifies_a_pull_request() {
         7,
         "abc",
         "def",
-        &[("early", Outcome::default()), ("late", outcome)],
+        &[
+            ("early".into(), Some(Outcome::default())),
+            ("middle".into(), None),
+            ("late".into(), Some(outcome)),
+        ],
     );
     assert!(comment.starts_with(MARKER));
     for part in [
@@ -38,6 +42,7 @@ fn the_batch_is_named_and_only_the_merge_suffix_identifies_a_pull_request() {
         "/compare/abc...def",
         "/actions/runs/7",
         "No comparable tick count",
+        "**middle** · Stage left no outcome",
         "Instructions per tick +4.0%",
         "arrived -7.0%",
     ] {

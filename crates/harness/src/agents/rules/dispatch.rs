@@ -27,6 +27,7 @@ const PERSON_TARGETS: &[&str] = &[
     "review-pr",
     // It posts statuses, comments and arms auto-merge on Dependabot pull requests: CI and the main session.
     "bump-sweep",
+    "perf-comment",
     // It files nightly failures: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.

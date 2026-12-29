@@ -197,6 +197,8 @@ enum Command {
     GameScoreCi(game_score::pr::ci::Options),
     /// The `game-score` job of CI after its stage jobs: fails on a missing or faulty stage (`make game-score-join`).
     GameScoreJoin(game_score::pr::ci::join::Options),
+    /// Post the merged PR reports in the trusted bumps workflow.
+    PerfComment(game_score::pr::ci::join::Options),
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
     #[command(name = "perf-soak-10")]

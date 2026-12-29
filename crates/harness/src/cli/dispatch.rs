@@ -150,6 +150,7 @@ pub(super) fn run(
             entry: None,
         } => ai_games::play_seat(config.as_deref())?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
+        Command::PerfComment(options) => crate::perf_comment::publish(Path::new("."), options)?,
         Command::GameScoreJoin(options) => game_score::pr::ci::join::run(options)?,
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,

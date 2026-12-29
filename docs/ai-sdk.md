@@ -174,8 +174,8 @@ through its `aoe_sdk::Mirror` and submits orders through socket dispatch. The
 simulation applies the ready orders at intake and never joins a brain or awaits
 its terrain warm-ups. Live order arrival varies, so recordings store applied orders and their ticks.
 The arena and headless game score step Rust seats explicitly for repeatable comparisons.
-`python` uses the hosts above. `make ai-compare` plays each seed with both, and
-`make scale-match SCALE_MATCH_ARGS="--ai python"` uses Python.
+`python` uses the hosts above. `make ai-compare` plays each seed with both.
+`make scale-match` uses Rust seats.
 
 `make ai-games AI_GAMES_ARGS="--games 1 --candidates seats.json"` plays one game with `[{},{"code":"default","decision_hz":1}]` (default vs 1 Hz).
 See [code candidates](../crates/harness/src/ai_games/registry.rs) for registration and JSONL hashes. Keep seats.json outside the map package directory.

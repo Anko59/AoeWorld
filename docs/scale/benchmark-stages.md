@@ -130,7 +130,9 @@ run also [profiles phases and functions](phases.md).
 
 `make game-score-join` requires all three outcomes and checks for
 crashes and different games at two worker counts.
-Dev status reports tick costs and key regressions in one comment per
+The game-score job saves only the stage outcomes under its dev run ID and attempt.
+The trusted bumps workflow already has pull request write access. It reads those
+outcomes and reports tick costs and key regressions in one comment per
 merged pull request. The comparison covers the entire batch.
 
 A stage's seed is the order its units are

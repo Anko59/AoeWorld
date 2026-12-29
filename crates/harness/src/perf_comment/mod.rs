@@ -1,12 +1,12 @@
 //! One comment per merged pull request from the trusted dev push.
-//! Only the serialized dev status job writes it, including on reruns.
+//! The trusted bumps job already has permission to write on pull requests.
 pub(crate) mod browser;
 pub(crate) mod reports;
 #[cfg(test)]
 mod tests;
 
 use crate::{
-    game_score::pr::Outcome,
+    game_score::pr::{Outcome, ci::join},
     ship::{gh, git::git},
 };
 use serde::Deserialize;
@@ -103,11 +103,23 @@ fn merged(subject: &str) -> Option<u64> {
         .ok()
 }
 
-fn body(repo: &str, id: u64, base: &str, head: &str, stages: &[(&str, Outcome)]) -> String {
+fn body(
+    repo: &str,
+    id: u64,
+    base: &str,
+    head: &str,
+    stages: &[(String, Option<Outcome>)],
+) -> String {
     let mut text = format!(
         "{MARKER}\n## Game performance\n\n[Dev batch](https://github.com/{repo}/compare/{base}...{head}) · [stage reports](https://github.com/{repo}/actions/runs/{id})\n\nChanges include **all merges** in this batch. Positive instruction changes mean more work per tick.\n"
     );
     for (stage, result) in stages {
+        let Some(result) = result else {
+            text.push_str(&format!(
+                "\n- **{stage}** · Stage left no outcome, see the run."
+            ));
+            continue;
+        };
         let cost = result
             .tick_cost
             .as_deref()
@@ -124,10 +136,12 @@ fn body(repo: &str, id: u64, base: &str, head: &str, stages: &[(&str, Outcome)])
     text
 }
 
-pub(crate) fn publish(root: &Path, stages: &[(&str, Outcome)]) -> Result<()> {
-    let Some(base) = stages.iter().find_map(|(_, o)| o.base.as_deref()) else {
-        return Ok(());
-    };
+pub(crate) fn publish(root: &Path, options: join::Options) -> Result<()> {
+    let stages = join::read(options)?;
+    let outcomes = || stages.iter().filter_map(|(_, o)| o.as_ref());
+    let base = outcomes()
+        .find_map(|o| o.base.as_deref())
+        .ok_or("no dev comparison base in stage reports")?;
     let event: serde_json::Value =
         serde_json::from_slice(&fs::read(std::env::var("GITHUB_EVENT_PATH")?)?)?;
     let run = &event["workflow_run"];
@@ -140,9 +154,7 @@ pub(crate) fn publish(root: &Path, stages: &[(&str, Outcome)]) -> Result<()> {
         || ![base, head]
             .iter()
             .all(|sha| sha.len() == 40 && sha.bytes().all(|c| c.is_ascii_hexdigit()))
-        || stages
-            .iter()
-            .any(|(_, o)| o.ran && (o.head != head || o.base.as_deref() != Some(base)))
+        || outcomes().any(|o| o.ran && (o.head != head || o.base.as_deref() != Some(base)))
     {
         return Err("unrelated stage reports".into());
     }
@@ -156,11 +168,16 @@ pub(crate) fn publish(root: &Path, stages: &[(&str, Outcome)]) -> Result<()> {
             &format!("{base}..{head}"),
         ],
     )?;
-    let text = body(&repo, id, base, head, stages);
+    let text = body(&repo, id, base, head, &stages);
+    let mut failed = Vec::new();
     for pr in subjects.lines().filter_map(merged) {
         if let Err(error) = upsert(root, &repo, pr, &text) {
-            eprintln!("performance comment on #{pr}: {error}");
+            failed.push(format!("performance comment on #{pr}: {error}"));
         }
     }
-    Ok(())
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join("\n").into())
+    }
 }

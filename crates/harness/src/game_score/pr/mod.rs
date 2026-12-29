@@ -1,6 +1,6 @@
 //! Each CI job compares one saved stage with the merge base. Cache entries
 //! are keyed by game inputs and the stage list. Only deterministic runs
-//! enter the cache. Dev status reports the measured batch to each merged PR.
+//! enter the cache. The bumps workflow reports the measured batch to each merged PR.
 mod base;
 mod cache;
 pub(crate) mod ci;

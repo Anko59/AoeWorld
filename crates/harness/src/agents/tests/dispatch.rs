@@ -54,8 +54,10 @@ fn only_the_main_session_runs_nightly_triage() {
 fn only_main_may_sweep_bumps() {
     let fixture = Fixture::new();
     allowed(&fixture, Role::Main, "make bump-sweep");
+    allowed(&fixture, Role::Main, "make perf-comment");
     for role in [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other] {
         denied(&fixture, role, "make bump-sweep");
+        denied(&fixture, role, "make perf-comment");
     }
 }
 
