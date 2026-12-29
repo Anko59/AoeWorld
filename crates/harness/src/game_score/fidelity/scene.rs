@@ -57,6 +57,7 @@ enum Seen {
         last_loss: u64,
     },
     Siege(Siege),
+    Trade(super::encounters::field::Route),
     Landing(Landing),
     Fishery {
         realm: PlayerId,
@@ -172,6 +173,7 @@ impl Scene {
                 first_loss: None,
                 last_loss: 0,
             },
+            Cast::Trade(_, boats) => Seen::Trade(super::encounters::field::Route::new(boats)),
             Cast::Fishery(realm) => Seen::Fishery {
                 realm: *realm,
                 idle: 0,
@@ -278,6 +280,10 @@ impl Scene {
                     *alive = now;
                 }
                 second >= BATTLE_SECONDS.min(*last_loss + CALM_SECONDS) || living.contains(&0)
+            }
+            Seen::Trade(route) => {
+                route.observe(world);
+                second >= TOWN_SECONDS
             }
             Seen::Siege(siege) => siege.look(world, second),
             Seen::Landing(landing) => landing.look(world, second),
@@ -423,6 +429,7 @@ impl Scene {
                     put("length", (last_loss - first) as f64);
                 }
             }
+            Seen::Trade(route) => route.figures(world, put),
             Seen::Siege(siege) => siege.figures(world, put),
             Seen::Landing(landing) => landing.figures(world, put),
             Seen::Fishery { realm, idle, looks } => {
@@ -449,6 +456,11 @@ impl Scene {
             Some((tile.x - self.place.min.x, tile.y - self.place.min.y, side))
         };
         match &self.seen {
+            Seen::Trade(route) => route
+                .boats
+                .iter()
+                .filter_map(|&id| of(id, "blue"))
+                .collect(),
             Seen::Fishery { realm, .. } => boats(world, *realm)
                 .filter_map(|boat| of(boat.id, "blue"))
                 .collect(),

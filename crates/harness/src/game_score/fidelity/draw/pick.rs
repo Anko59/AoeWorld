@@ -38,7 +38,7 @@ impl Pool {
             if s.glances || s.kind == Kind::Whole || !s.is(&options.scenario) {
                 continue;
             }
-            let places = game.found(s.kind);
+            let places = game.on_map(s.kind, packages)?;
             let world = if s.kind == Kind::Passage && !places.is_empty() {
                 let mut world = play::bare(packages, &game.map)?;
                 play::lay(&mut world, &game.map, Cow::Borrowed(&game.world))?;
@@ -54,6 +54,7 @@ impl Pool {
                     continue;
                 }
                 let (player, n) = match &found.cast {
+                    Cast::Trade(owner, cogs) => (*owner, cogs.len()),
                     Cast::March(men) => (owners[&men[0].0], men.len()),
                     Cast::Battle(sides) => (owners[&sides[0][0].0], sides[1].len()),
                     Cast::Siege(owner, sides) | Cast::Landing(owner, _, _, sides) => {

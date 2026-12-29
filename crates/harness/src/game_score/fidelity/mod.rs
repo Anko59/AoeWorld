@@ -97,6 +97,13 @@ fn find(options: &Options, directory: &std::path::Path) -> Result<Vec<Vec<Moment
                 let (count, seed) = (options.moments, options.seed);
                 found.push(match scenario.kind {
                     Kind::Passage => passage::moments(&game, directory, count, seed)?,
+                    Kind::Uphill => {
+                        let found = game.on_map(scenario.kind, directory)?;
+                        game.apart(&found, count, seed, |_| true)
+                            .into_iter()
+                            .map(|f| game.cut(f))
+                            .collect()
+                    }
                     kind => game.moments(kind, count, seed),
                 });
             }
@@ -157,9 +164,12 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
         .clone()
         .unwrap_or_else(default_packages);
     let started = std::time::Instant::now();
+    // Keep converted inputs alive through whole-game playback.
+    let _copies;
     let moments = if let Some(dir) = &options.nightly {
         let drawn = draw::select(&options, dir, &directory)?;
         options.plan = drawn.fingerprint()?;
+        _copies = drawn.copies;
         options.seed = drawn.seed;
         options.night = Some(drawn.night);
         options.whole = drawn.whole;

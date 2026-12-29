@@ -48,6 +48,7 @@ fn different_town_sizes_share_one_history_and_nudges_do_not_shrink_the_draw_band
     let rows = by_kind(&runs, &moments, "2026-12-28");
     assert_eq!(rows.len(), 1);
     let row = &rows[0];
+    assert_eq!(row.starts, 2);
     assert_eq!(
         (row.kind, row.id, row.night.as_str()),
         ("town", "town", "2026-12-28")
@@ -88,12 +89,24 @@ fn confirmation_requires_matched_draws_and_measured_improvement() {
 }
 
 #[test]
-fn the_nine_history_keys_cover_every_recipe() {
+fn the_history_keys_cover_every_recipe() {
     let groups: std::collections::BTreeSet<_> = SCENARIOS.iter().map(|s| s.kind.group()).collect();
     assert_eq!(
         groups,
         [
-            "town", "raid", "march", "battle", "siege", "relief", "landing", "fishing", "whole"
+            "town",
+            "raid",
+            "march",
+            "battle",
+            "siege",
+            "relief",
+            "landing",
+            "fishing",
+            "whole",
+            "uphill",
+            "reinforced",
+            "combined",
+            "trade"
         ]
         .into()
     );

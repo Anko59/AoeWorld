@@ -29,6 +29,7 @@ impl Scenario {
     pub fn is(&self, wanted: &str) -> bool {
         let rest = self.id.strip_prefix(wanted);
         wanted.is_empty()
+            || (wanted == "cuts" && self.kind != Kind::Whole)
             || self.kind.group() == wanted
             || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
     }
@@ -65,6 +66,10 @@ pub(super) enum Kind {
     /// Two armies that fight each other, the smaller of this size.
     Battle(Size),
     Mixed,
+    Uphill,
+    Reinforced,
+    Combined,
+    Trade,
     /// A town with walls, Towers or a Castle and an enemy army that strikes in it.
     Siege,
     Relief,
@@ -234,6 +239,38 @@ pub(super) const SCENARIOS: &[Scenario] = &[
         ARMIES[3],
     ),
     Scenario {
+        id: "f2-uphill",
+        name: "Uphill fights",
+        what: "A soldier targets an enemy on higher ground.",
+        kind: Kind::Uphill,
+        glances: false,
+        figures: BATTLE,
+    },
+    Scenario {
+        id: "f2-reinforced",
+        name: "Reinforced fights",
+        what: "Call nearby reserves into an ongoing fight.",
+        kind: Kind::Reinforced,
+        glances: false,
+        figures: BATTLE,
+    },
+    Scenario {
+        id: "f3-field",
+        name: "Siege and healers",
+        what: "Mixed troops, siege and Monks already in the field.",
+        kind: Kind::Combined,
+        glances: false,
+        figures: BATTLE,
+    },
+    Scenario {
+        id: "n3-trade",
+        name: "Sea trade",
+        what: "Trade Cogs sailing between two realms’ Docks.",
+        kind: Kind::Trade,
+        glances: false,
+        figures: TRADE,
+    },
+    Scenario {
         id: "f3",
         name: "Mixed armies at a tower",
         what: "Two real armies with siege. Their lines advance against one another, each with wounded men and two extra Monks. More troops within twelve tiles of the tower hold the ground.",
@@ -336,6 +373,10 @@ impl Kind {
             Self::Relief => "relief",
             Self::Landing | Self::Expedition => "landing",
             Self::Fishing => "fishing",
+            Self::Uphill => "uphill",
+            Self::Reinforced => "reinforced",
+            Self::Combined => "combined",
+            Self::Trade => "trade",
             Self::Whole => "whole",
         }
     }

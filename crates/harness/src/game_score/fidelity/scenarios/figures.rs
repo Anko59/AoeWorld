@@ -222,7 +222,17 @@ pub(super) const RELIEF: &[Figure] = &[
 /// The kinds of men as `aoe_simulation::army_class` numbers them.
 pub(in super::super) const CLASSES: [&str; 5] = ["foot", "archers", "horse", "siege", "others"];
 
+pub(super) const TRADE: &[Figure] = &[
+    main("sea_gold", "Gold earned by Trade Cogs", "gold"),
+    main("cogs", "Starting Trade Cogs still afloat", "ships"),
+    also("idle", "Starting Trade Cogs idle", "% of time afloat"),
+];
+
 pub(super) const BATTLE: &[Figure] = &[
+    main("joined", "Called reserves reaching the fight", "%"),
+    also("called", "Reserves called", "soldiers"),
+    also("arrival", "First reserve arrives after", "seconds"),
+    also("monks", "Monks still in the field", "Monks"),
     main("holds_large", "Larger army holds the tower ground", "won"),
     main("holds_small", "Smaller army holds the tower ground", "won"),
     also(

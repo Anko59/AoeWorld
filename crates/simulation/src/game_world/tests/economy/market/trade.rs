@@ -77,6 +77,7 @@ fn trade_cart_shuttles_and_is_paid_on_arrival_at_each_end() {
         }
     }
     assert_eq!(paid, vec![expected, expected], "paid at b, then back at a");
+    assert_eq!(world.counters()["sea_trade_gold"], 0);
     let unit = world.unit(cart).unwrap();
     let (fa, fb) = (
         world.building(a).unwrap().footprint,

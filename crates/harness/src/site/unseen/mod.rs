@@ -84,6 +84,7 @@ pub(crate) struct Scenario {
     pub(crate) night: String,
     /// Runs each way.
     pub(crate) runs: u64,
+    pub(crate) starts: u64,
     pub(crate) game_minutes: Option<f64>,
     pub(crate) units: Option<u64>,
     pub(crate) figures: Vec<Figure>,
@@ -123,9 +124,9 @@ fn activity(kind: &str) -> Option<usize> {
     Some(match kind {
         "town" | "raid" => 0,
         "march" => 1,
-        "battle" => 2,
+        "battle" | "uphill" | "reinforced" | "combined" => 2,
         "siege" | "relief" => 3,
-        "landing" | "fishing" => 4,
+        "landing" | "fishing" | "trade" => 4,
         "whole" => 5,
         _ => return None,
     })

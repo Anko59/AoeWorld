@@ -135,6 +135,8 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
     let mut frontier = (SCENARIOS[job.scenario].kind == super::scenarios::Kind::Frontier)
         .then(|| super::encounters::crowns::Frontier::begin(&mut world, moment))
         .transpose()?;
+    let mut field =
+        super::encounters::field::Field::begin(&mut world, moment, SCENARIOS[job.scenario].kind)?;
     let mut scene = Scene::new(&mut world, moment)?;
     if let Some(alarm) = &raid {
         world.deploy_view(moment.place);
@@ -168,6 +170,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
             (Some(sum), Some(from), Some(to)) => Some(sum + to - from),
             _ => None,
         };
+        if let Some(field) = &mut field {
+            field.observe(&world, run.ticks / hz);
+        }
         if let Some(contact) = &mut contact {
             contact.observe(&world);
         }
@@ -200,6 +205,9 @@ pub(super) fn play(mut world: GameWorld, moment: &Moment, job: Job) -> Result<Ru
         run.ground = ground(&world, moment.place);
     }
     run.figures = scene.figures(&mut world);
+    if let Some(field) = field {
+        field.finish(&world, &mut run.figures);
+    }
     if let Some(contact) = contact {
         contact.finish(&mut world, &mut run.figures);
     }
