@@ -32,7 +32,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| option_env!("AOE_BUILD_SHA").unwrap_or("local").to_owned());
     let state = AppState::at_boot(&config, build).await?;
-    if let Some(folder) = Config::watched_game_from_env() {
+    if let Some(folder) = Config::film_moment_from_env() {
+        state
+            .film_moment(&folder)
+            .await
+            .map_err(|e| e.to_string())?;
+    } else if let Some(folder) = Config::watched_game_from_env() {
         state.play_recorded_game(&folder, 0, false).await?;
         tracing::info!(folder = %folder.display(), "playing a recorded game");
     }
