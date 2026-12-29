@@ -300,7 +300,7 @@ pub fn import(
         hasher.finalize().to_hex().to_string(),
         &sprites,
         Vec::new(),
-        Vec::new(),
+        crate::pack::atlas::Extras::default(),
         |index, _| crate::pack::atlas::Storage::native(index < streamed),
         |index, frame| {
             if index >= streamed {

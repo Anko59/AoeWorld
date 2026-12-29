@@ -1,7 +1,11 @@
 //! Verify generated metadata against the live licensed DAT before importing.
-use crate::{Error, catalog::units::SPRITES};
+use crate::{
+    Error,
+    catalog::units::{NAMED_SLOTS, SPRITES},
+};
 pub(super) fn validate_catalog(selected: &[super::unit_catalog::Selected]) -> Result<(), Error> {
-    for g in selected {
+    // Regional animals are described by the pack itself.
+    for g in selected.iter().filter(|g| g.pose < NAMED_SLOTS) {
         let source = SPRITES
             .get(g.pose)
             .ok_or_else(|| crate::invalid("DE unit", 0, "regenerate unit catalog"))?;

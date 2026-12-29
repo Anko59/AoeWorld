@@ -1,5 +1,6 @@
 //! Match the runtime's supplemental building and ambient selections.
 use super::*;
+use crate::catalog::units::{ActorSource, wildlife::with_clips};
 use crate::pack::{FrameRecord, frame_chunks};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -158,6 +159,7 @@ pub(super) fn overlay(
         manifest.pages.extend(extra.pages);
         manifest.frames.extend(extra.frames);
         manifest.buildings.extend(extra.buildings);
+        manifest.animals.extend(extra.animals);
     }
     let bytes = manifest
         .chunks
@@ -174,13 +176,14 @@ pub(super) fn overlay(
 /// A camera seeing a species may request only its own or shared animations.
 fn isolated_animals(manifest: &Manifest) -> Result<(), String> {
     let mut users = BTreeMap::<String, BTreeSet<i16>>::new();
+    let actors = actor_sources(manifest)?;
     let ids: BTreeSet<_> = aoe_core::AnimalKind::ALL
         .iter()
         .map(|k| k.rules().native_id as i16)
         .collect();
     for b in crate::de::unit_catalog::BINDINGS {
         if ids.contains(&b.unit) {
-            let source = super::super::units::SPRITES[b.pose as usize].manifest_source();
+            let source = actors[b.pose as usize].manifest_source();
             users.entry(source).or_default().insert(b.unit);
         }
     }
@@ -199,27 +202,34 @@ fn isolated_animals(manifest: &Manifest) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn duplicate_actor(index: usize) -> bool {
-    let source = super::super::units::SPRITES[index];
-    super::super::units::SPRITES[..index]
-        .iter()
-        .enumerate()
-        .any(|(i, old)| {
-            old.id == source.id
-                && old.stride == source.stride
-                && old.sample_step() == source.sample_step()
-                && super::super::runtime::actor_maskable(i)
-                    == super::super::runtime::actor_maskable(index)
-        })
+/// The actors as the client draws them with this pack.
+pub(super) fn actor_sources(manifest: &Manifest) -> Result<Vec<ActorSource>, String> {
+    Ok(with_clips(&manifest.animals)?)
 }
 
-pub(super) fn actor_frames() -> usize {
-    super::super::units::SPRITES
+pub(super) fn duplicate_actor(actors: &[ActorSource], index: usize) -> bool {
+    let source = actors[index];
+    actors[..index].iter().enumerate().any(|(i, old)| {
+        old.id == source.id
+            && old.stride == source.stride
+            && old.sample_step() == source.sample_step()
+            && super::super::runtime::actor_maskable(i)
+                == super::super::runtime::actor_maskable(index)
+    })
+}
+
+pub(super) fn actor_frames_of(actors: &[ActorSource]) -> usize {
+    actors
         .iter()
         .enumerate()
-        .filter(|(index, _)| !duplicate_actor(*index))
+        .filter(|(index, _)| !duplicate_actor(actors, *index))
         .map(|(_, s)| s.selected_frames())
         .sum()
+}
+
+/// Without a licensed pack: the test sheets.
+pub(super) fn actor_frames() -> usize {
+    actor_frames_of(&super::super::units::SPRITES)
 }
 
 #[test]
@@ -285,6 +295,7 @@ fn the_pack_proof_rejects_mixed_species_and_startup_animal_pixels() {
         anchor_y: 0,
     };
     let mut manifest = Manifest {
+        animals: Vec::new(),
         terrains: Vec::new(),
         chunks: Vec::new(),
         version: 1,

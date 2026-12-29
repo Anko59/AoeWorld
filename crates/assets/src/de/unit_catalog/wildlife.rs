@@ -1,5 +1,6 @@
 //! Species identity and human-readable names are authored. All game values
 //! come from that object's Gaia record in the same DAT as the native poses.
+use crate::catalog::units::{NAMED_SLOTS, wildlife::AnimalClip};
 use crate::{Error, dat::de_civ, invalid};
 use aoe_core::AnimalKind;
 
@@ -76,22 +77,23 @@ pub(super) fn roster(bytes: &[u8], regenerate: bool) -> Result<(), Error> {
     Ok(())
 }
 
-pub(super) fn write_sources(selected: &[super::Selected], named: usize) -> Result<(), Error> {
-    let rows: Vec<_> = selected
+/// The regional animal poses, as the actor pack's manifest keeps them.
+pub(in crate::de) fn clips(selected: &[super::Selected]) -> Vec<AnimalClip> {
+    selected
         .iter()
-        .filter(|s| s.pose >= named)
-        .map(|s| {
-            (
-                s.pose, s.unit, s.sprite, s.cells, s.frames, s.angles, s.seconds, s.replay,
-                s.terminal,
-            )
+        .filter(|s| s.pose >= NAMED_SLOTS)
+        .map(|s| AnimalClip {
+            pose: s.pose as u16,
+            unit: s.unit,
+            sprite: s.sprite,
+            cells: s.cells,
+            frames: s.frames,
+            angles: s.angles,
+            seconds: s.seconds,
+            replay: s.replay,
+            terminal: s.terminal,
         })
-        .collect();
-    std::fs::write(
-        "local-assets/wildlife-poses.json",
-        serde_json::to_vec(&rows)?,
-    )?;
-    Ok(())
+        .collect()
 }
 
 #[cfg(test)]

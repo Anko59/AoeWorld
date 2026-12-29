@@ -8,7 +8,7 @@ use super::{
     },
 };
 use crate::pack::Manifest;
-use selection::actor_frames;
+use selection::{actor_frames, actor_frames_of, actor_sources};
 use std::io::Read;
 
 const MAX_MANIFEST_BYTES: u64 = 128 * 1024 * 1024;
@@ -20,7 +20,9 @@ mod occupancy;
 #[path = "private_selection.rs"]
 mod selection;
 
-fn reviewed_sources() -> impl Iterator<
+fn reviewed_sources(
+    actors: &[super::units::ActorSource],
+) -> impl Iterator<
     Item = (
         String,
         u32,
@@ -28,7 +30,7 @@ fn reviewed_sources() -> impl Iterator<
         usize,
         Option<super::units::ActorSource>,
     ),
-> {
+> + '_ {
     REQUIRED_RENDER_SOURCES
         .iter()
         .chain(&OPTIONAL_RESOURCE_SOURCES)
@@ -48,10 +50,10 @@ fn reviewed_sources() -> impl Iterator<
             )
         })
         .chain(
-            super::units::SPRITES
+            actors
                 .iter()
                 .enumerate()
-                .filter(|(index, _)| !selection::duplicate_actor(*index))
+                .filter(move |(index, _)| !selection::duplicate_actor(actors, *index))
                 .map(|(index, s)| {
                     (
                         s.manifest_source(),
@@ -161,7 +163,8 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
     // Validate complete prefixes, then pack the client's actual selection:
     // the drawn reviewed sheets and the sampled native actor/projectile cells.
     // Neutral/owned palette copies still occupy separate semantic entries.
-    for (identity, count, domain, step, actor) in reviewed_sources() {
+    let actors = actor_sources(manifest)?;
+    for (identity, count, domain, step, actor) in reviewed_sources(&actors) {
         if actor.is_some_and(|s| s.is_native()) && sources.get(&identity).len() != count as usize {
             return Err("unsupported native hero topology".into());
         }
@@ -220,7 +223,7 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
             }
         }
     }
-    let actor_count = actor_frames();
+    let actor_count = actor_frames_of(&actors);
     // Every reviewed cell is drawn: 115 objects beside the ground sheets.
     if extents.len() + streamed != MAX_REVIEWED_FRAMES as usize + actor_count
         || counts != [1474, 115 + actor_count]
@@ -360,6 +363,7 @@ fn synthetic_manifest() -> Manifest {
         height: PAGE_SIDE,
     };
     let mut manifest = Manifest {
+        animals: Vec::new(),
         terrains: Vec::new(),
         chunks: Vec::new(),
         version: 1,
@@ -371,7 +375,7 @@ fn synthetic_manifest() -> Manifest {
         building_data: "00".into(),
     };
     let mut seen = std::collections::BTreeSet::new();
-    for (identity, count, _, _, _) in reviewed_sources() {
+    for (identity, count, _, _, _) in reviewed_sources(&super::units::SPRITES) {
         // Neutral sheep reuse each owned source with another runtime palette.
         // A source manifest contains those frames once.
         if !seen.insert(identity.clone()) {

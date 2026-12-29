@@ -1,5 +1,6 @@
 // Distinct, synthetic animation identities exercise the same native addressing
 // without requiring the licensed game. Neutral livestock share the owned clip.
+// A licensed pack brings its own descriptions (`wildlife::with_clips`).
 macro_rules! action_code {
     (Idle) => {0};
     (Walk) => {1};
@@ -10,7 +11,7 @@ macro_rules! action_code {
 }
 macro_rules! portable {
     ($(($animal:ident, $id:literal, $action:ident),)*) => {
-        const PORTABLE: [ActorSource; COUNT] = {
+        pub(super) const SOURCES: [ActorSource; COUNT] = {
             let mut clips=[generated::SPRITES[0];COUNT];
             $(if Pose::$animal as usize >= NAMED_SLOTS {
                 let action=action_code!($action);

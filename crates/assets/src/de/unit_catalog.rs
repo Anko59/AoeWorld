@@ -267,7 +267,6 @@ pub fn generate(install: &Path) -> Result<(), Error> {
     let selected = select(install, true)?;
     inventory::write(install, &selected)?;
     let named = crate::catalog::units::NAMED_SLOTS;
-    wildlife::write_sources(&selected, named)?;
     let mut unique = BTreeMap::new();
     for s in selected.iter().filter(|s| s.pose < named) {
         if let Some(old) = unique.insert(s.sprite, s)

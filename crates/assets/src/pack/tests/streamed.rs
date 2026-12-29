@@ -10,7 +10,7 @@ fn mixed_pack(root: &Path) -> PathBuf {
             frames: 3,
         }],
         Vec::new(),
-        Vec::new(),
+        atlas::Extras::default(),
         |_, frame| atlas::Storage::native(frame != 0),
         |_, frame| {
             let mut planes = atlas::Planes::blank(2, 1, -8, 30 + frame as i32);
@@ -98,7 +98,7 @@ fn native_building_composite_reads_chunk_pixels_instead_of_the_empty_png_page() 
             frames: 1,
         }],
         Vec::new(),
-        Vec::new(),
+        atlas::Extras::default(),
         |_, _| atlas::Storage::Stream(0),
         |_, _| {
             let mut p = atlas::Planes::blank(1, 1, 0, 0);
@@ -135,7 +135,7 @@ fn an_animal_stream_fetches_no_unrelated_pixels_even_for_shared_blank_cells() {
         "d".repeat(64),
         &sprites,
         Vec::new(),
-        Vec::new(),
+        atlas::Extras::default(),
         |i, _| atlas::Storage::Stream(i as u32 + 1),
         |_, _| Ok(atlas::Planes::blank(1, 1, 0, 0)),
     )

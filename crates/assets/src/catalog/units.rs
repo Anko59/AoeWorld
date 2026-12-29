@@ -413,7 +413,7 @@ use source::sprite;
 mod generated;
 mod regional {
     use super::*;
-    include!(concat!(env!("OUT_DIR"), "/regional.rs"));
+    include!("units/portable.rs");
 }
 
 const COUNT: usize = NAMED_SLOTS + regional::SOURCES.len();

@@ -77,15 +77,11 @@ and simulation at one and four workers.
 ## Gameplay and artwork
 
 The [gameplay profiles](../../crates/core/src/economy_kinds/wildlife.rs)
-share health, food and movement rules across similar species. Run
-`make assets-unit-table-de` before importing or building with local art.
-The import verifies each profile against the installation. The animation
-descriptors stay private in `local-assets/wildlife-poses.json`, and
-`local-assets/wildlife.json` records the installed values for inspection. Without a local installation the
-portable build exercises pose indexing with synthetic descriptors.
-Descriptors made before a later pose or species change no longer stop the
-build: rows that no longer fit use the synthetic ones until the table is
-regenerated.
+share health, food and movement rules across similar species. The import
+verifies each profile against the installation. `make assets-import-de` also
+writes how each regional pose is drawn into the actor pack's manifest, where
+the client reads it with the frames; none of it enters Git or the build.
+Without such a pack the client draws a placeholder for these species.
 
 ## Storage and residency
 

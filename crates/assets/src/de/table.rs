@@ -57,11 +57,12 @@ pub(super) fn write(path: &Path, report: &Report) -> Result<(), Error> {
 /// Count each compressed chunk once. A shared clip already required by a
 /// named actor costs no further bytes when another species uses it.
 fn wildlife_sizes(actors: &Path) -> Result<String, Error> {
-    use crate::catalog::units::{NAMED_SLOTS, SPRITES};
+    use crate::catalog::units::{NAMED_SLOTS, SPRITES, wildlife::with_clips};
     use std::collections::BTreeSet;
 
     let bytes = fs::read(actors.join("manifest.json"))?;
     let manifest = crate::pack::parse_manifest(&bytes)?;
+    let all = with_clips(&manifest.animals).map_err(|reason| crate::invalid("DE", 0, reason))?;
     let named: BTreeSet<_> = SPRITES[..NAMED_SLOTS]
         .iter()
         .map(|s| s.manifest_source())
@@ -73,7 +74,7 @@ fn wildlife_sizes(actors: &Path) -> Result<String, Error> {
     let sources: BTreeSet<_> = super::unit_catalog::BINDINGS
         .iter()
         .filter(|b| animals.contains(&b.unit))
-        .map(|b| SPRITES[b.pose as usize].manifest_source())
+        .map(|b| all[b.pose as usize].manifest_source())
         .collect();
     let mut animal = BTreeSet::new();
     let mut existing = BTreeSet::new();

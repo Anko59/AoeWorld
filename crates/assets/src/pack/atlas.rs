@@ -191,7 +191,7 @@ pub(crate) fn write_pack(
         hash,
         sprites,
         buildings,
-        Vec::new(),
+        Extras::default(),
         |_, _| Storage::Page,
         render,
     )
@@ -210,13 +210,20 @@ impl Storage {
     }
 }
 
+/// What a manifest holds beside its frames and buildings.
+#[derive(Default)]
+pub(crate) struct Extras {
+    pub terrains: Vec<super::TerrainSheet>,
+    pub animals: Vec<crate::catalog::units::wildlife::AnimalClip>,
+}
+
 /// Static cells use PNG pages; native timelines use independently decoded chunks.
 pub(crate) fn write_pack_streamed(
     output_root: &Path,
     hash: String,
     sprites: &[SpriteRef],
     buildings: Vec<crate::dat::BuildingComposition>,
-    terrains: Vec<super::TerrainSheet>,
+    extras: Extras,
     stream: impl Fn(usize, usize) -> Storage,
     mut render: impl FnMut(usize, usize) -> Result<Planes, Error>,
 ) -> Result<PathBuf, Error> {
@@ -306,7 +313,8 @@ pub(crate) fn write_pack_streamed(
             chunks: chunks.finish()?,
             frames,
             buildings,
-            terrains,
+            terrains: extras.terrains,
+            animals: extras.animals,
         };
         fs::write(
             temporary.join("manifest.json"),
