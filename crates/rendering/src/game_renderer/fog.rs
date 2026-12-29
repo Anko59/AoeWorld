@@ -54,13 +54,15 @@ fn pack(packet: &mut Sprite, levels: [u32; 3]) {
     }
 }
 
-/// Neighbouring faces share corners, even across a material seam. Keep
-/// their quantized light only for this pass. A collision costs one lookup.
-pub(super) struct CornerLight([([f64; 2], u32); 512]);
+/// Neighbouring faces share corners. Keep their quantized light only for
+/// this pass. Ground is painted diagonal by diagonal (`x + y`), and a face
+/// spans at most three of them, so the slots hold four diagonals of up to 256
+/// corners each. A collision costs one more lookup, never a wrong value.
+pub(super) struct CornerLight([([f64; 2], u32); 1024]);
 
 impl CornerLight {
     pub(super) fn new() -> Self {
-        Self([([f64::NAN; 2], 0); 512])
+        Self([([f64::NAN; 2], 0); 1024])
     }
 
     pub(super) fn shade(
@@ -71,8 +73,9 @@ impl CornerLight {
     ) {
         let levels = face.points.map(|point| {
             let [x, y, _] = point.world;
-            // Spread quarter-tile steps. Only the exact position can hit.
-            let slot = (x * 4.0 + y * 124.0) as i32 as usize & 511;
+            // Only the exact position can hit.
+            let (column, diagonal) = (x as i32, (x + y) as i32);
+            let slot = (column & 255 | (diagonal & 3) << 8) as usize;
             let entry = &mut self.0[slot];
             if entry.0 != [x, y] {
                 *entry = ([x, y], code(light([x, y])));
