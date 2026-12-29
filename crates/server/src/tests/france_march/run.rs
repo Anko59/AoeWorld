@@ -76,7 +76,7 @@ pub(super) fn spawn(
     field: &WalkingField,
     start: TileCoord,
     army: Army,
-    general: bool,
+    captain: bool,
 ) -> (Vec<EntityId>, Vec<EntityId>) {
     let gap = army.lattice();
     let mut tiles = Vec::new();
@@ -100,18 +100,18 @@ pub(super) fn spawn(
         }
     }
     assert_eq!(soldiers.len(), 100, "the army must fit on the start ground");
-    // A General leads at most ten squads of five rams: fifty, so a ram army has two.
-    let generals = match (general, army) {
+    // A Captain leads at most ten companies of five rams: fifty, so a ram army has two.
+    let captains = match (captain, army) {
         (false, _) => &[][..],
         (true, Army::Rams) => &[(0, 0), (1, 1)][..],
         (true, _) => &[(0, 0)][..],
     };
-    let commanders = generals
+    let commanders = captains
         .iter()
         .map(|&(x, y)| {
             let at = TileCoord::new(start.x + x, start.y + y);
             world
-                .spawn_kind(PlayerId(0), UnitKind::General, centre(at))
+                .spawn_kind(PlayerId(0), UnitKind::Captain, centre(at))
                 .unwrap()
         })
         .collect();
@@ -142,14 +142,14 @@ pub(super) fn setup(pair: Pair) -> Setup {
 }
 
 /// Marches, records the row, and returns the final hash for replay checks.
-pub(super) fn march(pair: Pair, army: Army, general: bool, mut setup: Setup) -> [u8; 32] {
+pub(super) fn march(pair: Pair, army: Army, captain: bool, mut setup: Setup) -> [u8; 32] {
     let world = &mut setup.world;
     let field = &setup.field;
     let start = TileCoord::new(pair.start.0, pair.start.1);
     let goal_tile = TileCoord::new(pair.goal.0, pair.goal.1);
     let goal = centre(goal_tile);
     let truth = u64::from(field.cost(start).unwrap());
-    let (soldiers, commanders) = spawn(world, field, start, army, general);
+    let (soldiers, commanders) = spawn(world, field, start, army, captain);
     let mut bodies = soldiers.clone();
     let order = |world: &mut GameWorld| {
         if commanders.is_empty() {
@@ -284,7 +284,7 @@ pub(super) fn march(pair: Pair, army: Army, general: bool, mut setup: Setup) -> 
     let label = format!(
         "{}\t{army:?}\t{}",
         pair.name,
-        if general { "general" } else { "plain" }
+        if captain { "captain" } else { "plain" }
     );
     let line = format!(
         "{label}\t{}\t{:.0}\t{}/{n}\t{idle}\t{stuck}\t{}\t{}\t{last}\t{ideal}\t{ratio:.2}\t{ticks}\t{}\t{}\t{}\t{}\t{}\tslot {at_slot}/{n}",
@@ -306,7 +306,7 @@ pub(super) fn march(pair: Pair, army: Army, general: bool, mut setup: Setup) -> 
     world.canonical_hash()
 }
 
-/// General and army, in walking tiles from the goal.
+/// Captain and army, in walking tiles from the goal.
 fn snapshot(
     world: &GameWorld,
     field: &WalkingField,
@@ -374,7 +374,7 @@ fn write_out(
                 u.planning,
                 u.task,
                 world.formation(id),
-                world.general_controller(id),
+                world.captain_controller(id),
                 world.movement_failure(id),
             );
             let _ = writeln!(diag, "    {}", world.formation_member_status(id));

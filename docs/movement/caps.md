@@ -28,7 +28,7 @@ assignment and is marked *(assigned)*.
 | 10 | Target inspections | 16,384 per tick, shared with towers (half for acquisition, 3/4 stop, 2,048 reserved for towers) | `combat/targeting.rs:9,11,91,151`, `acquisition.rs:32,135,197`, `towers.rs:116` | world, per tick | 6 |
 | 11 | Formation looks | 16 engagements and 128 members per look; looks every 4 ticks; 256 candidates, 2,048 inspections, 128 per bucket, 1,024 building tiles | `formation/combat.rs:5-19`, used `:65-68,166-220` | world, per tick | 6 |
 | 12 | Scouting | Removed (#2847): no count; each scout begins a search on its own tick, over map regions | was `economy/scouting/mod.rs` | was world, per tick | Done |
-| 13 | Generals | Admission cap removed. One decision every 10 ticks per General | `economy/general/mod.rs` | Per General, staggered by seat | Done |
+| 13 | Captains | Admission cap removed. One decision every 10 ticks per Captain | `economy/captain/mod.rs` | Per Captain, staggered by seat | Done |
 | 14 | Server commands: per tick | 32 per tick match-wide | `server/src/gameplay/tick.rs:114,127` | world, per tick | 4 |
 | 14 | Server commands: queues | 64 pending per connection, 1,024 global (scaled by seats), 256 per AI, 4,096 unacked | `protocol/src/gameplay.rs:42,45`, `server/src/gameplay/commands.rs:13`, `commands/queue.rs:25-49`, `deliver.rs:84` | capacity | 4 |
 | 15 | `MAX_ECONOMY_PLAYERS` | 128; also sizes animals (`MAX_ANIMALS` 4,096 = 128 × 32) | `simulation/src/game_world/economy/limits/mod.rs:3`, `protocol/src/gameplay/economy.rs:17`, `wildlife.rs:19-21`, `protocol/src/gameplay/wildlife.rs:7` | capacity | 0 raises it at the simulation level; 7c lifts the wire cap |
@@ -50,8 +50,8 @@ Rows 1, 10 and 14 span several constants. The original inventory matched the pla
 | Navigation cache | 8,192 entries, 128 MiB | `navigation_cache.rs:8,11` | capacity | 4 (corridors replace it) |
 | Resource cache | 8,192 entries, 32 MiB | `game_cache/resources.rs:6,7` | capacity | 4 *(assigned)* |
 | Clearance pages | 4,096 | `terrain/clearance.rs:11` | capacity | 4 *(assigned: overlay pages)* |
-| Army size | 200 members (squads of 10) | `economy/general/mod.rs`, `general/squads.rs` | game rule | Kept |
-| Army survey | 1,024 visits | `economy/general/survey.rs:33,39` | world, per decision | 6 |
+| Army size | 200 members (companies of 10) | `economy/captain/mod.rs`, `captain/companies.rs` | game rule | Kept |
+| Army survey | 1,024 visits | `economy/captain/survey.rs:33,39` | world, per decision | 6 |
 | Gather approach | 8 failures, 8 candidates | `economy/gathering.rs:11`, `gathering/approach.rs`, `gathering/replacement.rs` | per unit | 4 *(assigned)* |
 | Detach retries | 8, every few ticks | `formation/detach.rs:14` | per unit | 4 |
 | Build groups and queues | 16,384 builder IDs per message and 2,048 queued foundations per villager | `protocol/src/gameplay/economy.rs`, `economy/construction/continuation.rs` | decode and queue storage | Kept |

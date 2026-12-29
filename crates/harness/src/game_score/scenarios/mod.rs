@@ -74,7 +74,7 @@ pub(super) const NATURAL: Scenario = Scenario {
 /// The owner's late game seeded on every village (about 9,600 units at the
 /// full recipe), every seat played by the Rust AI. The first game minute is
 /// the warm-up: the 3,800 villagers all walk to work at once and the AI
-/// brains take their first decisions. The Steward and the General start
+/// brains take their first decisions. The Steward and the Captain start
 /// working and the armies meet in the second minute, which is the window.
 pub(super) const LATE: Scenario = Scenario {
     id: "late",

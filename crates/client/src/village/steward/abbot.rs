@@ -1,6 +1,6 @@
 //! The card of a selected Abbot: its crew against the design capacity, the relics it carries,
 //! its intent, and the King's four orders. Map-click targets come with the interface step of
-//! the hierarchy (#1967); today an order names the nearest General or town.
+//! the hierarchy (#1967); today an order names the nearest Captain or town.
 use super::*;
 use aoe_protocol::{AbbotCommand, AbbotIntent, AbbotStatus, HeroCard};
 
@@ -38,7 +38,7 @@ fn selected(client: &Client) -> Option<(EntityId, AbbotStatus)> {
 fn intent_text(intent: Option<AbbotIntent>) -> String {
     match intent {
         None => "own judgement: relics near it".into(),
-        Some(AbbotIntent::AttachGeneral(general)) => format!("healing with General {}", general.0),
+        Some(AbbotIntent::AttachCaptain(captain)) => format!("healing with Captain {}", captain.0),
         Some(AbbotIntent::AttachTown(at)) => format!("serving the town at {}, {}", at.x, at.y),
         Some(AbbotIntent::CollectRelics) => "collecting relics where it stands".into(),
     }
@@ -83,7 +83,7 @@ fn nearest(
         .map(|(_, id)| id)
 }
 
-/// Codes 7 to 10: attach to the General or the town nearest the clicked place, collect relics,
+/// Codes 7 to 10: attach to the Captain or the town nearest the clicked place, collect relics,
 /// release.
 pub(super) fn order(client: &mut Client, code: u32, place: Option<aoe_core::WorldPosition>) {
     let Some((id, _)) = selected(client) else {
@@ -93,18 +93,18 @@ pub(super) fn order(client: &mut Client, code: u32, place: Option<aoe_core::Worl
     let from = place.unwrap_or_default();
     let command = match code {
         7 => {
-            let general = nearest(
+            let captain = nearest(
                 from,
                 client
                     .units
                     .values()
-                    .filter(|u| u.player == player && u.kind == UnitKind::General && u.hp > 0)
+                    .filter(|u| u.player == player && u.kind == UnitKind::Captain && u.hp > 0)
                     .map(|u| (u.position, u.id)),
             );
-            let Some(general) = general else {
+            let Some(captain) = captain else {
                 return;
             };
-            AbbotCommand::AttachGeneral { general }
+            AbbotCommand::AttachCaptain { captain }
         }
         8 => {
             let town = client

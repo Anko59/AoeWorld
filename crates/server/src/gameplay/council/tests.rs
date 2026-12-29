@@ -45,7 +45,7 @@ fn no_cross_role_tools_age_ups_or_unnamed_targets() {
     let mut realm = Realm::default();
     let mut seat = Seat::default();
     let mut next = 0;
-    for tool in ["raise_general", "research", "build"] {
+    for tool in ["raise_captain", "research", "build"] {
         seat.apply(
             "Chancellor",
             Call {
@@ -78,7 +78,7 @@ fn cancel_drops_an_uncommitted_order_and_expired_orders_are_refused() {
     let mut realm = Realm::default();
     let mut seat = Seat::default();
     let mut next = 0;
-    for tool in ["march", "hold"] {
+    for tool in ["pacify", "hold"] {
         seat.apply(
             "Marshal",
             Call {
@@ -138,8 +138,8 @@ fn tribute_requires_the_kings_approval_even_with_a_full_share() {
 }
 
 #[test]
-fn the_spymaster_can_watch_with_a_ranger_but_the_admiral_cannot() {
-    let (mut w, _) = GameWorld::general_demo(Seed(13)).unwrap();
+fn the_spymaster_can_watch_with_a_ranger_but_the_high_admiral_cannot() {
+    let (mut w, _) = GameWorld::captain_demo(Seed(13)).unwrap();
     let p = PlayerId(0);
     let at = WorldPosition::from_tile_center(TileCoord::new(120, 120)).unwrap();
     let ranger = w.spawn_kind(p, U::Ranger, at).unwrap();
@@ -162,7 +162,7 @@ fn the_spymaster_can_watch_with_a_ranger_but_the_admiral_cannot() {
             _
         ))
     ));
-    assert!(roles::resolve(&w, p, "Admiral", &call, &places).is_err());
+    assert!(roles::resolve(&w, p, "HighAdmiral", &call, &places).is_err());
 }
 
 #[test]

@@ -33,7 +33,7 @@ impl Ferry {
                 office.player == ship.player && office.id.rank == OfficeRank::Admiral
             })
             && world.office(self.army).is_some_and(|office| {
-                office.player == ship.player && office.id.rank == OfficeRank::General
+                office.player == ship.player && office.id.rank == OfficeRank::Captain
             })
             && self.from != self.to
             && world.transport_accepts_manifest(ship.player, self.passengers.len())
@@ -62,11 +62,11 @@ impl GameWorld {
                 let affected = match office.rank {
                     OfficeRank::Admiral => job.port == office,
                     OfficeRank::Commodore => {
-                        self.office(OfficeId::new(ship, OfficeRank::Captain))
-                            .and_then(|captain| captain.parent)
+                        self.office(OfficeId::new(ship, OfficeRank::Skipper))
+                            .and_then(|skipper| skipper.parent)
                             == Some(office)
                     }
-                    OfficeRank::Captain => office.anchor == ship,
+                    OfficeRank::Skipper => office.anchor == ship,
                     _ => false,
                 };
                 (affected && !job.matches(intent) && self.transport_cargo(ship).is_empty())
@@ -91,7 +91,7 @@ impl GameWorld {
         if self.navy_ferry_holds(holder) {
             return;
         }
-        let Some(roster) = self.economy.generals.armies.get(&holder) else {
+        let Some(roster) = self.economy.captains.armies.get(&holder) else {
             return;
         };
         let near_pickup = |id| {
@@ -121,12 +121,12 @@ impl GameWorld {
                 })
             })
             .flat_map(|group| self.economy.offices.children(group))
-            .filter_map(|captain| {
-                let captain = self.office(captain)?;
-                captain
+            .filter_map(|skipper| {
+                let skipper = self.office(skipper)?;
+                skipper
                     .direct_intent(self.tick.0)
                     .is_none()
-                    .then_some(captain.holder)
+                    .then_some(skipper.holder)
                     .flatten()
             })
             .filter(|&ship| {
@@ -165,8 +165,8 @@ impl GameWorld {
         }
     }
 
-    pub(crate) fn navy_ferry_holds(&self, general: EntityId) -> bool {
-        self.economy.navy.held_armies.contains(&general)
+    pub(crate) fn navy_ferry_holds(&self, captain: EntityId) -> bool {
+        self.economy.navy.held_armies.contains(&captain)
     }
 
     pub(in crate::game_world::navy) fn navy_ferry_boards(
@@ -236,11 +236,11 @@ impl GameWorld {
             let held_by_command = self
                 .economy
                 .offices
-                .held_by(OfficeRank::Captain, ship)
+                .held_by(OfficeRank::Skipper, ship)
                 .and_then(|id| self.office(id))
-                .is_some_and(|captain| {
-                    captain.direct_intent(self.tick.0).is_some()
-                        || captain
+                .is_some_and(|skipper| {
+                    skipper.direct_intent(self.tick.0).is_some()
+                        || skipper
                             .parent
                             .and_then(|id| self.office(id))
                             .is_none_or(|group| {

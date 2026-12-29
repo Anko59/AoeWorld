@@ -32,8 +32,8 @@ fn an_abbot_on_its_own_judgement_says_so() {
 }
 
 #[wasm_bindgen_test]
-fn a_general_is_named_by_its_id() {
+fn a_captain_is_named_by_its_id() {
     let mut healing = card(3);
-    healing.intent = Some(AbbotIntent::AttachGeneral(EntityId(12)));
-    assert!(describe(healing).contains("healing with General 12"));
+    healing.intent = Some(AbbotIntent::AttachCaptain(EntityId(12)));
+    assert!(describe(healing).contains("healing with Captain 12"));
 }

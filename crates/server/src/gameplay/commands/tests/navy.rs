@@ -27,10 +27,10 @@ fn ordering_an_empty_transport_to_a_shore_ferries_the_nearby_army() {
     let soldier = world
         .spawn_kind(player, UnitKind::Militia, tile(dock.min.x - 4, dock.min.y))
         .unwrap();
-    let general = world
+    let captain = world
         .spawn_kind(
             player,
-            UnitKind::General,
+            UnitKind::Captain,
             tile(dock.min.x - 3, dock.min.y + 2),
         )
         .unwrap();
@@ -42,7 +42,7 @@ fn ordering_an_empty_transport_to_a_shore_ferries_the_nearby_army() {
         )
         .unwrap();
     assert!(world.tile_passable(landing));
-    assert_eq!(world.general_controller(soldier), Some(general));
+    assert_eq!(world.captain_controller(soldier), Some(captain));
     assert_eq!(
         apply(
             &mut world,
@@ -56,13 +56,13 @@ fn ordering_an_empty_transport_to_a_shore_ferries_the_nearby_army() {
     );
     assert!(
         world
-            .office_held_by(OfficeRank::Captain, transport)
+            .office_held_by(OfficeRank::Skipper, transport)
             .is_some()
     );
     let mut boarded = false;
     for _ in 0..1_400 {
         world.advance();
-        boarded |= world.transport_cargo(transport).contains(&general);
+        boarded |= world.transport_cargo(transport).contains(&captain);
         if world.navy_passengers_landed() == 2 {
             break;
         }
@@ -70,5 +70,5 @@ fn ordering_an_empty_transport_to_a_shore_ferries_the_nearby_army() {
     assert!(boarded);
     assert!(world.transport_cargo(transport).is_empty());
     assert_eq!(world.navy_passengers_landed(), 2);
-    assert_eq!(world.general_controller(soldier), Some(general));
+    assert_eq!(world.captain_controller(soldier), Some(captain));
 }

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 struct March {
     player: PlayerId,
     form: u8,
-    general: Option<EntityId>,
+    captain: Option<EntityId>,
     marker: WorldPosition,
     order_id: u32,
     after_building: bool,
@@ -26,7 +26,7 @@ impl GameWorld {
         let marker = resume.marker;
         if !marker.attack_move
             || self.combat.patrols.contains_key(&id)
-            || self.economy.generals.armies.contains_key(&id)
+            || self.economy.captains.armies.contains_key(&id)
         {
             return None;
         }
@@ -52,7 +52,7 @@ impl GameWorld {
         Some(March {
             player: unit.player,
             form: resume.form as u8,
-            general: self.general_controller(id),
+            captain: self.captain_controller(id),
             marker: marker.position,
             order_id: if distant { 0 } else { marker.order_id },
             after_building: resume.after_building,

@@ -130,7 +130,7 @@ impl GameWorld {
         {
             return Some(ResourceKind::Food);
         }
-        // General construction and housing may use idle helpers. A Farm
+        // Captain construction and housing may use idle helpers. A Farm
         // foundation is considered only when Food wins resource selection.
         let p = self.player_economy(s.player)?;
         if s.complete

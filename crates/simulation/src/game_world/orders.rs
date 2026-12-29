@@ -136,9 +136,9 @@ impl GameWorld {
             };
         }
         if !self.economy.stewards.automatic
-            && self.unit(id).is_some_and(|u| u.kind == UnitKind::General)
+            && self.unit(id).is_some_and(|u| u.kind == UnitKind::Captain)
         {
-            self.general_march(id, destination);
+            self.captain_march(id, destination);
         }
         Ok(result)
     }

@@ -75,7 +75,7 @@ pub(crate) struct Economy {
     pub(crate) vassals: super::vassal::Manager,
     /// Roads between the towns of a player; not saved (see `main_roads`).
     pub(crate) main_roads: super::main_roads::Manager,
-    pub(crate) generals: super::general::Manager,
+    pub(crate) captains: super::captain::Manager,
     pub(crate) abbots: super::abbot::Manager,
     pub(crate) rangers: super::ranger::Manager,
     pub(crate) spies: super::spies::Manager,

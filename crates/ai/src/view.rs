@@ -1,6 +1,6 @@
 //! The snapshots and `View` trait the managers read. The SDK's `World` implements it in `sdk_view`.
 use aoe_sdk::{
-    Age, AnimalKind, AnimalTask, BuildingKind, CombatStance, GeneralState, ResearchDiscount,
+    Age, AnimalKind, AnimalTask, BuildingKind, CaptainState, CombatStance, ResearchDiscount,
     ResourceKind, Tech, UnitKind, UnitTask, Visibility,
 };
 
@@ -28,7 +28,7 @@ pub struct Unit {
     pub managed_by: Option<u32>,
     pub commanded_by: Option<u32>,
     pub army_size: Option<u16>,
-    pub general_state: Option<GeneralState>,
+    pub captain_state: Option<CaptainState>,
     pub idle: bool,
     pub alive: bool,
     pub military: bool,
@@ -68,8 +68,8 @@ impl From<aoe_sdk::Unit> for Unit {
             home_castle: unit.state.home_castle.map(|id| id.0),
             managed_by: unit.state.managed_by.map(|id| id.0),
             commanded_by: unit.state.commanded_by.map(|id| id.0),
-            army_size: unit.state.general.map(|g| g.army_size),
-            general_state: unit.state.general.map(|g| g.state),
+            army_size: unit.state.captain.map(|g| g.army_size),
+            captain_state: unit.state.captain.map(|g| g.state),
             stance: unit.state.stance,
             idle: unit.idle(),
             alive: unit.alive(),

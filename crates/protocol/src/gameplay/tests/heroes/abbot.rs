@@ -13,8 +13,8 @@ fn order(command: AbbotCommand) -> ClientMessage {
 #[test]
 fn abbot_orders_round_trip_and_refuse_off_map_towns() {
     for command in [
-        AbbotCommand::AttachGeneral {
-            general: EntityId(4),
+        AbbotCommand::AttachCaptain {
+            captain: EntityId(4),
         },
         AbbotCommand::AttachTown {
             at: TileCoord::new(40, 50),
@@ -37,7 +37,7 @@ fn card(crew: u8) -> AbbotStatus {
         crew,
         carrying: crew.min(2),
         held_by_king: true,
-        intent: Some(AbbotIntent::AttachGeneral(EntityId(3))),
+        intent: Some(AbbotIntent::AttachCaptain(EntityId(3))),
     }
 }
 

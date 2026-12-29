@@ -13,7 +13,7 @@ use aoe_simulation::{Tech, TradeRecord, UnitKind, WorldSnapshot};
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 19] = [
+pub(super) const NEW_FIELDS: [Field; 20] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -27,7 +27,6 @@ pub(super) const NEW_FIELDS: [Field; 19] = [
     // Nothing known of the work behind the current one, nor of meat on the ground.
     (89, "UnitRecord", "build_queue", &[0]),
     (89, "WorldSnapshot", "carcasses", &[0]),
-    // Filled by `start_trades`.
     (89, "WorldSnapshot", "trades", &[0]),
     (89, "WorldSnapshot", "vassal_released", &[0]),
     // No released workers or scouts, patrols, loans or hires.
@@ -37,12 +36,12 @@ pub(super) const NEW_FIELDS: [Field; 19] = [
     // No Ranger watches a realm yet, and no King was found.
     (98, "SavedLabour", "patrols", &[0]),
     (98, "WorldSnapshot", "intelligence", &[0, 0, 0, 0]),
-    // Earlier saves kept no record of first contact.
     (99, "WorldSnapshot", "meetings", &[0]),
     (100, "Management", "crossing", &[0]),
     (100, "Management", "crossing_after", &[0]),
     (100, "Management", "bridge", &[0]),
     (101, "BridgeSpan", "wooden", &[0]),
+    (102, "Management", "companies", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];

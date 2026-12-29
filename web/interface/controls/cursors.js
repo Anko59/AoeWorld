@@ -50,10 +50,10 @@ const RULES = [
   [command('trade'), 'action', 'pointer'],
   [command('rally'), 'flag', 'crosshair'],
   [armed('move'), 'action', 'crosshair'],
-  [armed('general-move'), 'action', 'crosshair'],
+  [armed('captain-pacify'), 'action', 'crosshair'],
   // A move onto ground nothing can stand on still says so.
   [`${armed('move')}[data-command-cursor="forbidden"]`, null, 'not-allowed'],
-  [`${armed('general-move')}[data-command-cursor="forbidden"]`, null, 'not-allowed'],
+  [`${armed('captain-pacify')}[data-command-cursor="forbidden"]`, null, 'not-allowed'],
   [armed('attack-move'), 'attack_move', 'crosshair'],
   [armed('patrol'), 'patrol', 'crosshair'],
   [armed('build'), 'build', 'crosshair'],

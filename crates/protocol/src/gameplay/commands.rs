@@ -218,11 +218,11 @@ pub enum ClientMessage {
         #[serde(deserialize_with = "bounded_members")]
         entity_ids: Vec<EntityId>,
     },
-    /// A command addressed to the General himself, not to his army.
-    GeneralOrder {
+    /// Set the Captain’s objective or recruitment policy.
+    CaptainOrder {
         sequence: u64,
         entity_id: EntityId,
-        command: GeneralCommand,
+        command: CaptainCommand,
     },
     /// Set one owned Steward's resource-mix weights (food, wood, gold, stone),
     /// villager cap and training switch. Refused values change nothing.
@@ -317,8 +317,8 @@ pub enum ClientMessage {
         entity_ids: Vec<EntityId>,
         building_id: EntityId,
     },
-    /// Generals walk alone; each leaves its army where it stands.
-    GeneralMoveAloneSelectionOrder {
+    /// Each selected Captain leads his own companies to clear the destination.
+    CaptainPacifySelectionOrder {
         sequence: u64,
         #[serde(deserialize_with = "bounded_members")]
         entity_ids: Vec<EntityId>,
@@ -460,8 +460,8 @@ pub enum RangerCommand {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum AbbotCommand {
-    /// Follow a General so the crew heals its army.
-    AttachGeneral { general: EntityId },
+    /// Follow a Captain so the crew heals its army.
+    AttachCaptain { captain: EntityId },
     /// Stand in the town at a place and fetch relics for its Monastery.
     AttachTown { at: TileCoord },
     /// Fetch relics around where the Abbot stands now.
@@ -483,9 +483,9 @@ pub enum GovernorCommand {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum GeneralCommand {
-    /// Walk alone; the army holds its place and is not led.
-    MoveAlone { destination: WorldPosition },
+pub enum CaptainCommand {
+    /// Clear the route and destination with the army.
+    Pacify { destination: WorldPosition },
     /// The Train button: buy recruits toward the army limit, or stop.
     SetTraining { enabled: bool },
     /// Unit-mix sliders, 0..=100 per role (infantry, archers, cavalry, siege, scouts).

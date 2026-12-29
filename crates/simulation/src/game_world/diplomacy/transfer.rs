@@ -41,7 +41,7 @@ impl GameWorld {
             let extra = file.len() as u32;
             people += 1 + extra;
             for soldier in &file {
-                self.forget_general(soldier.id);
+                self.forget_captain(soldier.id);
             }
             self.remove_unit(id);
             self.ranks.put(id, file);
@@ -62,7 +62,7 @@ impl GameWorld {
             }
             self.change_unit_census(to, None, Some(unit.kind), 1);
             match unit.kind {
-                UnitKind::General => self.register_general(id),
+                UnitKind::Captain => self.register_captain(id),
                 UnitKind::Steward => self.register_steward(id, to, unit.position),
                 UnitKind::Abbot => self.register_abbot(id, to),
                 UnitKind::Ranger => self.register_ranger(id, to),

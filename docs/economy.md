@@ -6,7 +6,7 @@ advancing. Build two different qualifying building types for each age.
 
 - [Feudal](economy/feudal.md) unlocks the Market and Blacksmith.
 - [Castle](economy/castle.md) lets you train a [Steward](economy/steward.md)
-  to run a town and a [General](gameplay/general.md) to lead soldiers.
+  to run a town and a [Captain](gameplay/captain.md) to lead soldiers.
 - [Imperial](economy/imperial.md) opens the last upgrades.
 - On a river, try [bank fishing](fishing.md) or build a [Dock](navy.md).
 
@@ -42,5 +42,5 @@ with the building ID and the entry ID from its production queue. Set `batch` to
 ## Defensive Vassal
 
 Garrison a Vassal in an owned Castle to build defences and roads. Leave
-some soldiers idle if you want the Vassal to recruit them. A General's
+some soldiers idle if you want the Vassal to recruit them. A Captain's
 soldiers and manually commanded units keep their orders.

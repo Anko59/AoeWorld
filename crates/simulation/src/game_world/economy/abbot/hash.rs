@@ -16,9 +16,9 @@ impl Economy {
             match abbot.goal {
                 None => h.update(&[0]),
                 Some(AbbotGoal::Relics) => h.update(&[1]),
-                Some(AbbotGoal::General(general)) => {
+                Some(AbbotGoal::Captain(captain)) => {
                     h.update(&[2]);
-                    h.update(&general.0.to_le_bytes())
+                    h.update(&captain.0.to_le_bytes())
                 }
                 Some(AbbotGoal::Town(at)) => {
                     h.update(&[3]);

@@ -31,37 +31,37 @@
 /* Text on parchment. */
 #bottom-panel[data-frame=native] #selection { color:#302418; }
 #bottom-panel[data-frame=native] #selection-content { display:block; }
-#bottom-panel[data-frame=native] #selection-content:where(:not(:has(>#building-panel:not([hidden])))):has(:is(#steward-controls,#general-panel,#vassal-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); }
-#bottom-panel[data-frame=native] #selection-content:has(#general-panel:not([hidden])) { grid-template-columns:minmax(250px,560px); }
-#bottom-panel[data-frame=native] #selection-content>#general-panel:not([hidden]) { grid-column:1; }
-#bottom-panel[data-frame=native] #selection-content>:is(#general-panel,#vassal-panel,#steward-controls) { align-self:stretch; min-width:0; min-height:0; overflow:hidden; }
-#bottom-panel[data-frame=native] #selection-content:where(:not(:has(>#building-panel:not([hidden])))):has(:is(#steward-controls,#general-panel,#vassal-panel):not([hidden]))>#steward-status { grid-column:1; white-space:normal; overflow:hidden; text-overflow:clip; line-height:12px; margin:3px 0 0; }
-#bottom-panel[data-frame=native] :is(#general-panel,#vassal-panel) { background:none; border:0; box-shadow:none; padding:0 8px 0 2px; color:#302418; font-size:11px; }
+#bottom-panel[data-frame=native] #selection-content:where(:not(:has(>#building-panel:not([hidden])))):has(:is(#steward-controls,#captain-panel,#vassal-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); }
+#bottom-panel[data-frame=native] #selection-content:has(#captain-panel:not([hidden])) { grid-template-columns:minmax(250px,560px); }
+#bottom-panel[data-frame=native] #selection-content>#captain-panel:not([hidden]) { grid-column:1; }
+#bottom-panel[data-frame=native] #selection-content>:is(#captain-panel,#vassal-panel,#steward-controls) { align-self:stretch; min-width:0; min-height:0; overflow:hidden; }
+#bottom-panel[data-frame=native] #selection-content:where(:not(:has(>#building-panel:not([hidden])))):has(:is(#steward-controls,#captain-panel,#vassal-panel):not([hidden]))>#steward-status { grid-column:1; white-space:normal; overflow:hidden; text-overflow:clip; line-height:12px; margin:3px 0 0; }
+#bottom-panel[data-frame=native] :is(#captain-panel,#vassal-panel) { background:none; border:0; box-shadow:none; padding:0 8px 0 2px; color:#302418; font-size:11px; }
 #bottom-panel[data-frame=native] #vassal-panel[data-alert=true] { color:#7a2415; }
-#bottom-panel[data-frame=native] #general-army { color:#5b3a14; font-weight:600; margin:2px 0; }
-#bottom-panel[data-frame=native] #general-train-note { color:#5d4a2c; }
-#bottom-panel[data-frame=native] #general-squads li { border-top-color:#5d4a2c55; }
-#bottom-panel[data-frame=native] #general-squads small { color:#675126; }
-#bottom-panel[data-frame=native] #general-squads .art-icon,#bottom-panel[data-frame=native] #general-squads .icon { width:20px; height:20px; }
-/* General: the mode tabs stand in a left rail, the roster flows down five rows then across. */
-#bottom-panel[data-frame=native] #general-panel:not([hidden]) { display:grid; grid-template-columns:70px minmax(0,1fr); column-gap:8px; align-content:start; }
-#bottom-panel[data-frame=native] #general-modes { grid-column:1; flex-direction:column; gap:4px; margin:0; align-self:start; }
-#bottom-panel[data-frame=native] #general-modes button { flex:none; padding:6px 2px; }
-#bottom-panel[data-frame=native] :is(#general-captain-view,#general-trainer-view):not([hidden]) { grid-column:2; min-width:0; }
-#bottom-panel[data-frame=native] #general-captain-view:not([hidden]) { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; column-gap:8px; }
-#bottom-panel[data-frame=native] #general-submodes { margin:0; gap:6px; }
+#bottom-panel[data-frame=native] #captain-army { color:#5b3a14; font-weight:600; margin:2px 0; }
+#bottom-panel[data-frame=native] #captain-train-note { color:#5d4a2c; }
+#bottom-panel[data-frame=native] #captain-companies li { border-top-color:#5d4a2c55; }
+#bottom-panel[data-frame=native] #captain-companies small { color:#675126; }
+#bottom-panel[data-frame=native] #captain-companies .art-icon,#bottom-panel[data-frame=native] #captain-companies .icon { width:20px; height:20px; }
+/* Captain: the mode tabs stand in a left rail, the roster flows down five rows then across. */
+#bottom-panel[data-frame=native] #captain-panel:not([hidden]) { display:grid; grid-template-columns:70px minmax(0,1fr); column-gap:8px; align-content:start; }
+#bottom-panel[data-frame=native] #captain-modes { grid-column:1; flex-direction:column; gap:4px; margin:0; align-self:start; }
+#bottom-panel[data-frame=native] #captain-modes button { flex:none; padding:6px 2px; }
+#bottom-panel[data-frame=native] :is(#captain-army-view,#captain-trainer-view):not([hidden]) { grid-column:2; min-width:0; }
+#bottom-panel[data-frame=native] #captain-army-view:not([hidden]) { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; column-gap:8px; }
+#bottom-panel[data-frame=native] #captain-submodes { margin:0; gap:6px; }
 #bottom-panel[data-frame=native] .submode { padding:2px 8px; white-space:nowrap; flex:none; }
-#bottom-panel[data-frame=native] #general-army { margin:0; font-size:10px; line-height:11px; }
-#bottom-panel[data-frame=native] #general-crossing { color:#7a1f10; margin:0; font-size:10px; line-height:11px; }
-#bottom-panel[data-frame=native] #general-squads { grid-column:1 / -1; margin:3px 0 0; max-height:none; overflow:visible; display:grid; grid-auto-flow:column; grid-template-rows:repeat(5,24px); grid-auto-columns:minmax(0,1fr); column-gap:3px; }
-#bottom-panel[data-frame=native] #general-squads li { height:24px; min-height:0; padding:0; box-sizing:border-box; gap:3px; line-height:11px; font-size:10px; }
-#bottom-panel[data-frame=native] #general-squads li>span:last-child { min-width:0; white-space:nowrap; }
-#bottom-panel[data-frame=native] #general-squads b { float:none; margin-left:3px; }
-#bottom-panel[data-frame=native] #general-squads small { display:block; margin:0; font-size:9px; line-height:10px; }
-#bottom-panel[data-frame=native] #general-trainer-view:not([hidden]) { display:grid; grid-template-columns:92px minmax(0,1fr); gap:4px 10px; align-items:center; }
-#bottom-panel[data-frame=native] #general-trainer-view>#general-sliders { grid-column:1 / -1; }
-#bottom-panel[data-frame=native] #general-trainer-view>#general-train-note { font-size:9px; line-height:1.2; margin:0; }
-#bottom-panel[data-frame=native] #general-train { margin:0; }
+#bottom-panel[data-frame=native] #captain-army { margin:0; font-size:10px; line-height:11px; }
+#bottom-panel[data-frame=native] #captain-crossing { color:#7a1f10; margin:0; font-size:10px; line-height:11px; }
+#bottom-panel[data-frame=native] #captain-companies { grid-column:1 / -1; margin:3px 0 0; max-height:none; overflow:visible; display:grid; grid-auto-flow:column; grid-template-rows:repeat(5,24px); grid-auto-columns:minmax(0,1fr); column-gap:3px; }
+#bottom-panel[data-frame=native] #captain-companies li { height:24px; min-height:0; padding:0; box-sizing:border-box; gap:3px; line-height:11px; font-size:10px; }
+#bottom-panel[data-frame=native] #captain-companies li>span:last-child { min-width:0; white-space:nowrap; }
+#bottom-panel[data-frame=native] #captain-companies b { float:none; margin-left:3px; }
+#bottom-panel[data-frame=native] #captain-companies small { display:block; margin:0; font-size:9px; line-height:10px; }
+#bottom-panel[data-frame=native] #captain-trainer-view:not([hidden]) { display:grid; grid-template-columns:92px minmax(0,1fr); gap:4px 10px; align-items:center; }
+#bottom-panel[data-frame=native] #captain-trainer-view>#captain-sliders { grid-column:1 / -1; }
+#bottom-panel[data-frame=native] #captain-trainer-view>#captain-train-note { font-size:9px; line-height:1.2; margin:0; }
+#bottom-panel[data-frame=native] #captain-train { margin:0; }
 #bottom-panel[data-frame=native] .submode { border-color:#6a5632; color:#6a5632; }
 #bottom-panel[data-frame=native] .submode[aria-current=true] { color:#2b1d0c; border-color:#2b1d0c; background:#e0b96633; }
 

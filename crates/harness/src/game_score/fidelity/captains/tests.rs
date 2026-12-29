@@ -14,7 +14,7 @@ fn paired_draws_keep_ground_and_chance_and_swap_only_the_minds() {
 
 #[test]
 fn expensive_leaders_and_partial_damage() {
-    let price = ground::price(UnitKind::General).unwrap();
+    let price = ground::price(UnitKind::Captain).unwrap();
     assert_eq!(trial::damage(0, 100, price), 1600.);
     assert_eq!(trial::damage(75, 100, price), 400.);
     assert_eq!(trial::damage(101, 100, price), 0.);
@@ -41,7 +41,7 @@ fn controls_keep_the_same_units_but_only_today_has_a_commander() {
         let army = trial::deploy(&mut world, job, 0, &[UnitKind::Archer; 8]).unwrap();
         assert_eq!(world.units().count(), 9);
         assert_eq!(
-            world.general_controller(army.ids[0]),
+            world.captain_controller(army.ids[0]),
             (mind == Today).then_some(army.leader)
         );
     }
@@ -73,7 +73,7 @@ fn the_idle_army_cannot_win_a_march() {
 #[test]
 fn the_contest_counts_control_code_without_changing_the_regular_profile() {
     let mut costs = crate::game_score::profile::Costs::default();
-    costs.add("positions: line\nfl=/w/crates/harness/src/game_score/fidelity/captains/controls.rs\nfn=aoe_harness::controls\n1 10\nfl=/w/crates/simulation/src/game_world/economy/general/orders.rs\nfn=aoe_simulation::general\n1 20\n");
+    costs.add("positions: line\nfl=/w/crates/harness/src/game_score/fidelity/captains/controls.rs\nfn=aoe_harness::controls\n1 10\nfl=/w/crates/simulation/src/game_world/economy/captain/orders.rs\nfn=aoe_simulation::captain\n1 20\n");
     assert_eq!(costs.contest().unwrap().phases["mind"], 30);
     assert_eq!(costs.profile().unwrap().phases["offices"], 20);
 }

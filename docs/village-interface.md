@@ -76,11 +76,11 @@ is skipped when reached; later valid destinations still execute deterministicall
 
 Right-click on the minimap or the whole map sends the selection to that point,
 as a right-click on empty ground does: units move, attack-move or patrol,
-Shift or Ctrl queues, Alt moves a General alone, and production buildings set
+Shift or Ctrl queues. Captains clear the way. Production buildings set
 a ground rally, which also ends an order left armed. It never attacks, gathers,
 garrisons, repairs, trades or unloads, never moves the camera, and does nothing
-outside the world. While an order is armed (Move, Attack move, Patrol, General
-alone) the left button orders too if an own living unit or sheep is selected;
+outside the world. While an order is armed (Move, Attack move, Patrol, Captain
+Pacify) the left button orders too if an own living unit or sheep is selected;
 otherwise it ends that order and jumps. The latest eight orders are marked on the
 map for 0.7 s: four ivory chevrons close on a move, four orange ones between the
 axes on an attack-move, and two gold arrowheads part from a patrol. With reduced

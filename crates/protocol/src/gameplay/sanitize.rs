@@ -14,7 +14,7 @@ fn repair_unit(rule: &str, u: &mut UnitState) -> bool {
         "unit.home_castle" => u.home_castle = None,
         "unit.managed_by" => u.managed_by = None,
         "unit.commanded_by" => u.commanded_by = None,
-        "unit.general" => u.general = None,
+        "unit.captain" => u.captain = None,
         "unit.sergeant" => u.sergeant = false,
         "unit.cargo_count" => u.cargo = 0,
         "unit.facing" => u.facing &= 7,

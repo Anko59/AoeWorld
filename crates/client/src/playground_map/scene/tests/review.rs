@@ -272,7 +272,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
                 home_castle: None,
                 managed_by: None,
                 commanded_by: None,
-                general: None,
+                captain: None,
                 stance: Default::default(),
             },
         )]),

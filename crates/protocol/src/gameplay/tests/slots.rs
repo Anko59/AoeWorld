@@ -7,7 +7,7 @@ fn join_slot_is_an_appended_variant_with_a_pinned_wire_form() {
         version: VERSION,
         resume_token: None,
     };
-    assert_eq!(encode_client(&hello).unwrap(), [0, 85, 0]);
+    assert_eq!(encode_client(&hello).unwrap(), [0, 86, 0]);
     let mut token = [0_u8; 24];
     for (index, byte) in token.iter_mut().enumerate() {
         *byte = index as u8;
@@ -16,7 +16,7 @@ fn join_slot_is_an_appended_variant_with_a_pinned_wire_form() {
         version: VERSION,
         token: ResumeToken(token),
     };
-    let mut expected = vec![19, 85];
+    let mut expected = vec![19, 86];
     expected.extend(0..24_u8);
     assert_eq!(encode_client(&join).unwrap(), expected);
     assert_eq!(decode_client(&expected).unwrap(), join);
@@ -116,7 +116,7 @@ fn selection_orders_take_a_bounded_unit_list() {
                 entity_ids: ids(count),
                 building_id: EntityId(1),
             },
-            ClientMessage::GeneralMoveAloneSelectionOrder {
+            ClientMessage::CaptainPacifySelectionOrder {
                 sequence: 5,
                 entity_ids: ids(count),
                 destination: at,

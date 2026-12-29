@@ -114,7 +114,7 @@ fn steward_poses_use_the_king_for_standing_walking_and_death() {
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        general: None,
+        captain: None,
         stance: Default::default(),
     };
     assert_eq!(unit_pose(&u, None), Pose::KingStand);
@@ -134,7 +134,7 @@ fn steward_poses_use_the_king_for_standing_walking_and_death() {
 }
 
 #[wasm_bindgen_test]
-fn general_poses_use_mounted_hero_for_standing_walking_and_death() {
+fn captain_poses_use_mounted_hero_for_standing_walking_and_death() {
     use crate::unit_visuals::{Pose, lifecycle_pose, unit_pose};
     use aoe_protocol::{GameplayUnitState, UnitTask};
     let mut u = GameplayUnitState {
@@ -144,7 +144,7 @@ fn general_poses_use_mounted_hero_for_standing_walking_and_death() {
         moving: false,
         planning: false,
         facing: 0,
-        kind: UnitKind::General,
+        kind: UnitKind::Captain,
         task: UnitTask::Idle,
         carried: None,
         gathering: None,
@@ -163,25 +163,25 @@ fn general_poses_use_mounted_hero_for_standing_walking_and_death() {
         home_castle: Some(EntityId(8)),
         managed_by: None,
         commanded_by: None,
-        general: None,
+        captain: None,
         stance: Default::default(),
     };
-    assert_eq!(unit_pose(&u, None), Pose::GeneralStand);
+    assert_eq!(unit_pose(&u, None), Pose::CaptainStand);
     u.moving = true;
-    assert_eq!(unit_pose(&u, None), Pose::GeneralWalk);
+    assert_eq!(unit_pose(&u, None), Pose::CaptainWalk);
     u.moving = false;
     u.task = UnitTask::Attacking;
-    assert_eq!(unit_pose(&u, None), Pose::GeneralAttack);
+    assert_eq!(unit_pose(&u, None), Pose::CaptainAttack);
     u.hp = 0;
     u.task = UnitTask::Dying;
     u.death_tick = Some(aoe_core::Tick(10));
-    assert_eq!(unit_pose(&u, None), Pose::GeneralDie);
+    assert_eq!(unit_pose(&u, None), Pose::CaptainDie);
     assert_eq!(
-        lifecycle_pose(Pose::GeneralDie, u.death_tick, 47, 20),
-        Pose::GeneralDie
+        lifecycle_pose(Pose::CaptainDie, u.death_tick, 47, 20),
+        Pose::CaptainDie
     );
     assert_eq!(
-        lifecycle_pose(Pose::GeneralDie, u.death_tick, 48, 20),
-        Pose::GeneralDecay
+        lifecycle_pose(Pose::CaptainDie, u.death_tick, 48, 20),
+        Pose::CaptainDecay
     );
 }

@@ -150,7 +150,7 @@ fn a_repaired_walking_field_matches_a_fresh_one_as_walls_rise_and_fall() {
 
 #[test]
 fn a_box_scan_of_ownership_matches_asking_tile_by_tile() {
-    let mut world = build("general-forest").world;
+    let mut world = build("captain-forest").world;
     let player = PlayerId(0);
     let sources = [
         (EntityId(1), TileRect::from_xywh(61, 27, 4, 4)),
@@ -186,7 +186,7 @@ fn published_shape(
 fn an_enclosed_forest_clearing_is_in_the_published_shape_up_to_sixteen_tiles() {
     use crate::game_world::terrain_fixtures::trees;
 
-    let mut world = build("general-forest").world;
+    let mut world = build("captain-forest").world;
     let player = PlayerId(0);
     let office = EntityId(1000);
     // Trees carry their entire resource patch past the 100-tile walking

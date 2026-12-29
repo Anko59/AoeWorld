@@ -1,6 +1,6 @@
-//! The men of an army order as they leave the building: their General and their
+//! The men of an army order as they leave the building: their Captain and their
 //! place around the point where the army gathers.
-use super::super::super::{general::GeneralState, placement::position};
+use super::super::super::{captain::CaptainState, placement::position};
 use super::ArmyOrder;
 use crate::{GameWorld, UnitKind};
 use aoe_core::{ArmyLine, EntityId, PlayerId, TileCoord, WorldPosition};
@@ -135,29 +135,29 @@ impl GameWorld {
         position(ground).unwrap_or(u.position)
     }
 
-    /// Puts the man under a General of this army. When theirs are full, the
-    /// free General nearest to the place comes; without one he stands alone.
+    /// Puts the man under a Captain of this army. When theirs are full, the
+    /// free Captain nearest to the place comes; without one he stands alone.
     fn lead_army_soldier(&mut self, order: &mut ArmyOrder, unit: EntityId) {
         let Some(u) = self.unit(unit) else {
             return;
         };
-        // A General of the order itself leads its next men.
-        if u.kind == UnitKind::General {
-            order.generals.push(unit);
+        // A Captain of the order itself leads its next men.
+        if u.kind == UnitKind::Captain {
+            order.captains.push(unit);
             return;
         }
-        for &general in &order.generals {
+        for &captain in &order.captains {
             if self
-                .unit(general)
+                .unit(captain)
                 .is_some_and(|g| g.hp > 0 && g.player == u.player)
             {
-                self.claim_general_unit(general, u);
-                if self.economy.generals.controlled.contains_key(&unit) {
+                self.claim_captain_unit(captain, u);
+                if self.economy.captains.controlled.contains_key(&unit) {
                     return;
                 }
             }
         }
-        let armies = self.economy.generals.armies.iter();
+        let armies = self.economy.captains.armies.iter();
         let free = armies.filter(|(id, army)| {
             // He adopts the village's scout when he appears; that is no army.
             army.members.iter().all(|&id| {
@@ -167,19 +167,19 @@ impl GameWorld {
                 && !army.training
                 && self
                     .unit(**id)
-                    .is_some_and(|general| !self.general_has_owner_order(general))
-                && army.state == GeneralState::Idle
+                    .is_some_and(|captain| !self.captain_has_owner_order(captain))
+                && army.state == CaptainState::Idle
                 && self.army_has_room(army, u.player, u.kind)
-                && !order.generals.contains(id)
+                && !order.captains.contains(id)
                 && !self
                     .economy
                     .army_orders
                     .open
                     .values()
-                    .any(|other| other.generals.contains(id))
+                    .any(|other| other.captains.contains(id))
                 && self.vassal_controller(**id).is_none()
         });
-        let Some(goal) = self.army_ground(UnitKind::General, order.place) else {
+        let Some(goal) = self.army_ground(UnitKind::Captain, order.place) else {
             return;
         };
         let nearest = free
@@ -192,15 +192,15 @@ impl GameWorld {
                 Some((length, g.id))
             })
             .min();
-        let Some((_, general)) = nearest else { return };
-        self.claim_general_unit(general, u);
-        if self.economy.generals.controlled.contains_key(&unit) {
-            let _ = self.issue_general_move(
+        let Some((_, captain)) = nearest else { return };
+        self.claim_captain_unit(captain, u);
+        if self.economy.captains.controlled.contains_key(&unit) {
+            let _ = self.issue_captain_move(
                 order.player,
-                general,
+                captain,
                 position(goal).unwrap_or(order.place),
             );
-            order.generals.push(general);
+            order.captains.push(captain);
         }
     }
 }

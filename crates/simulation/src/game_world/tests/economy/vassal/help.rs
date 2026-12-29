@@ -1,4 +1,4 @@
-//! A Vassal under fire from a building calls its soldiers and Generals.
+//! A Vassal under fire from a building calls its soldiers and Captains.
 use super::*;
 
 #[test]
@@ -10,8 +10,8 @@ fn vassal_calls_for_help_when_an_enemy_tower_attacks_its_territory() {
         .unwrap();
     w.issue_stance(PlayerId(0), &[soldier], aoe_core::CombatStance::StandGround)
         .unwrap();
-    let general = w
-        .spawn_kind(PlayerId(0), UnitKind::General, at(118, 92))
+    let captain = w
+        .spawn_kind(PlayerId(0), UnitKind::Captain, at(118, 92))
         .unwrap();
     let tower = w
         .insert_building(
@@ -26,5 +26,5 @@ fn vassal_calls_for_help_when_an_enemy_tower_attacks_its_territory() {
     assert!(w.unit(soldier).unwrap().last_hit.is_some());
     assert!(w.vassal_status(v).unwrap().alert);
     assert_eq!(w.vassal_status(v).unwrap().responding, 1);
-    assert!(w.economy.generals.armies[&general].destination.is_some());
+    assert!(w.economy.captains.armies[&captain].destination.is_some());
 }

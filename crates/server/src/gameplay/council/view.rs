@@ -57,10 +57,10 @@ pub(super) fn roster(w: &GameWorld, p: PlayerId) -> Vec<Place> {
     }
     for u in w
         .player_units(p)
-        .filter(|u| matches!(u.kind, U::General | U::Pioneer) && u.hp > 0)
+        .filter(|u| matches!(u.kind, U::Captain | U::Pioneer) && u.hp > 0)
     {
         let report = w
-            .general_status(u.id)
+            .captain_status(u.id)
             .map(|s| {
                 format!(
                     "{} soldiers, {:?}, {} queued",
@@ -82,11 +82,11 @@ pub(super) fn roster(w: &GameWorld, p: PlayerId) -> Vec<Place> {
 fn relevant(role: &str, alert: Option<AlertRole>) -> bool {
     match alert {
         None => true,
-        Some(AlertRole::Marshal | AlertRole::General) => role == "Marshal",
+        Some(AlertRole::Marshal | AlertRole::Captain) => role == "Marshal",
         Some(
             AlertRole::Steward | AlertRole::Governor | AlertRole::Vassal | AlertRole::Chancellor,
         ) => role == "Chancellor",
-        Some(AlertRole::Captain | AlertRole::Admiral) => role == "Admiral",
+        Some(AlertRole::Admiral | AlertRole::HighAdmiral) => role == "HighAdmiral",
         Some(AlertRole::Ranger | AlertRole::Spymaster) => role == "Spymaster",
         Some(AlertRole::Abbot | AlertRole::HighChaplain) => role == "HighChaplain",
         Some(AlertRole::Merchant | AlertRole::MasterOfCoin) => role == "MasterOfCoin",
@@ -128,7 +128,7 @@ impl Seat {
                         .iter()
                         .filter(|u| {
                             u.hp > 0
-                                && u.kind.may_lead_squad()
+                                && u.kind.may_lead_company()
                                 && w.diplomatic_stance(p, u.player)
                                     == aoe_core::DiplomaticStance::Enemy
                                 && w.unit_visible_to(p, u.id)
@@ -162,11 +162,11 @@ impl Seat {
         // Reuse the last audience report instead of scanning the world on every UI poll.
         let roster = roster(w, p);
         let ranks: &[&str] = match role {
-            "Marshal" => &["General"],
+            "Marshal" => &["Captain"],
             "Chancellor" => &["Governor", "Steward", "Vassal"],
             "Spymaster" => &["Ranger"],
             "HighChaplain" => &["Abbot"],
-            "Admiral" => &["Captain"],
+            "HighAdmiral" => &["Admiral"],
             "MasterOfCoin" => &["Merchant"],
             _ => &[],
         };

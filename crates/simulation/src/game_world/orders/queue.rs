@@ -60,7 +60,7 @@ impl GameWorld {
             return;
         }
         if !self.economy.stewards.automatic
-            || !self.economy.generals.armies.contains_key(&id)
+            || !self.economy.captains.armies.contains_key(&id)
             || self.unit(id).is_none_or(|unit| unit.hp == 0)
         {
             self.move_queues.remove(&id);
@@ -185,7 +185,7 @@ impl GameWorld {
     }
 
     /// Begin a player leg now. Attack-move runs as the unit's own one-member
-    /// formation, the route type that acquires targets on the way; Generals
+    /// formation, the route type that acquires targets on the way; Captains
     /// keep their army march and ordinary moves stay scalar.
     fn start_leg(
         &mut self,
@@ -226,7 +226,7 @@ impl GameWorld {
             return Ok(moving);
         }
         if attack_move
-            && !self.economy.generals.armies.contains_key(&id)
+            && !self.economy.captains.armies.contains_key(&id)
             && let Some(player) = self.unit(id).map(|u| u.player)
             && self
                 .issue_formation_move(
@@ -310,8 +310,8 @@ impl GameWorld {
 
     /// Visible waypoint identities survive a formation member leaving to fight.
     pub fn movement_waypoints(&self, id: EntityId) -> Vec<MovementWaypoint> {
-        if !self.economy.generals.armies.is_empty()
-            && let Some(waypoints) = self.owner_general_waypoints(id)
+        if !self.economy.captains.armies.is_empty()
+            && let Some(waypoints) = self.owner_captain_waypoints(id)
         {
             return waypoints;
         }
@@ -366,25 +366,23 @@ impl GameWorld {
                 .and_then(|&index| self.units[index].formation)
                 .and_then(|leader| self.formation_movement_goal(id, leader))
                 .is_some()
-            || self.economy.generals.armies.get(&id).is_some_and(|army| {
+            || self.economy.captains.armies.get(&id).is_some_and(|army| {
                 !army.solo
-                    && (matches!(
-                        army.state,
-                        crate::GeneralState::Fighting | crate::GeneralState::Retreating
-                    ) || army.destination.is_some_and(|goal| {
-                        // A temporary or absent route after restore does not
-                        // complete the retained player march. Terminal route
-                        // failures can still skip to a later queued leg.
-                        match self.formation_queue_summary(id) {
-                            Some((current, _)) => !near_goal(current, goal),
-                            None => {
-                                self.movement_failure(id).is_none()
-                                    && self
-                                        .unit(id)
-                                        .is_some_and(|unit| !near_goal(unit.position, goal))
+                    && (matches!(army.state, crate::CaptainState::Fighting)
+                        || army.destination.is_some_and(|goal| {
+                            // A temporary or absent route after restore does not
+                            // complete the retained player march. Terminal route
+                            // failures can still skip to a later queued leg.
+                            match self.formation_queue_summary(id) {
+                                Some((current, _)) => !near_goal(current, goal),
+                                None => {
+                                    self.movement_failure(id).is_none()
+                                        && self
+                                            .unit(id)
+                                            .is_some_and(|unit| !near_goal(unit.position, goal))
+                                }
                             }
-                        }
-                    }))
+                        }))
             })
     }
 
@@ -418,15 +416,15 @@ impl GameWorld {
                     .start_leg(id, next, attack_move, None)
                     .is_ok_and(|moving| moving)
                 {
-                    // Owner army waypoints advance only after the squads settle.
+                    // Owner army waypoints advance only after the companies settle.
                     if self
                         .economy
-                        .generals
+                        .captains
                         .armies
                         .get(&id)
                         .is_some_and(|army| !army.solo && army.owner_march.is_none())
                     {
-                        self.general_march(id, next);
+                        self.captain_march(id, next);
                     }
                     queue.current = (leg.order_id != 0).then_some(leg);
                     if leg.order_id != 0 {

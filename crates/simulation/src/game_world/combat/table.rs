@@ -47,7 +47,7 @@ pub struct UnitCombat {
 }
 
 impl UnitCombat {
-    /// General's strength estimate at the unit's remaining hit points.
+    /// Captain's strength estimate at the unit's remaining hit points.
     /// Two seconds of attacks at its own rate, scaled by durability.
     pub fn strength_at(&self, hp: u16) -> u64 {
         u64::from(hp) * u64::from(self.attack.max(1)) * 200

@@ -122,8 +122,7 @@ async fn a_press_with_only_a_building_selected_disarms_and_rallies_on_the_right_
     assert_eq!(sent(&shared.borrow()), [rally(1, center(4000, 6000))]);
     assert_disarmed(&shared.borrow(), "right");
 
-    // Alt names a General; the rally takes the press, so the next order must
-    // not walk one alone.
+    // Alt on a rally must leave the next order unarmed.
     at(RIGHT, true);
     assert_eq!(sent(&shared.borrow()), [rally(2, center(4000, 6000))]);
     assert_disarmed(&shared.borrow(), "Alt on the map");
@@ -138,14 +137,14 @@ async fn an_armed_left_press_orders_only_owned_units_inside_the_world() {
     let shared = bound().await;
     let canvas = shared.borrow().canvas.clone();
     let ground = center(4000, 6000);
-    let (knight, general, foreign, sheep) = {
+    let (knight, captain, foreign, sheep) = {
         let mut client = shared.borrow_mut();
         let knight = add(&mut client, 2, UnitKind::Knight, [9000, 9000]);
-        let general = add(&mut client, 3, UnitKind::General, [9000, 9000]);
+        let captain = add(&mut client, 3, UnitKind::Captain, [9000, 9000]);
         let foreign = add(&mut client, 4, UnitKind::Knight, [101, 101]);
         client.units.get_mut(&foreign).unwrap().player = PlayerId(2);
         let sheep = animal(&mut client, 6, aoe_protocol::AnimalKind::Sheep, 1);
-        (knight, general, foreign, sheep)
+        (knight, captain, foreign, sheep)
     };
     let select = |units: Vec<EntityId>, mode, name| {
         let mut client = shared.borrow_mut();
@@ -161,20 +160,20 @@ async fn an_armed_left_press_orders_only_owned_units_inside_the_world() {
     assert!(sent(&shared.borrow()).is_empty());
     assert_disarmed(&shared.borrow(), "foreign");
 
-    // The button of a General alone, not Alt, armed this press.
-    select(vec![knight, general], MODES[6], "general-move");
+    // The Captain’s Pacify button armed this press.
+    select(vec![knight, captain], MODES[6], "captain-pacify");
     assert_ne!(at(LEFT, false), 0);
     assert_eq!(
         sent(&shared.borrow()),
-        [Message::GeneralOrder {
+        [Message::CaptainOrder {
             sequence: 1,
-            entity_id: general,
-            command: aoe_protocol::GeneralCommand::MoveAlone {
+            entity_id: captain,
+            command: aoe_protocol::CaptainCommand::Pacify {
                 destination: ground,
             },
         }]
     );
-    assert_disarmed(&shared.borrow(), "General alone");
+    assert_disarmed(&shared.borrow(), "Captain pacify");
 
     // An owned sheep can be moved too, though it is no unit of the army.
     select(vec![sheep], MODES[0], "move");
@@ -186,8 +185,8 @@ async fn an_armed_left_press_orders_only_owned_units_inside_the_world() {
 #[wasm_bindgen_test]
 async fn a_world_order_ends_the_other_cursors_and_reports_only_what_was_sent() {
     let mut client = recorded().await;
-    let general = add(&mut client, 3, UnitKind::General, [9000, 9000]);
-    client.selected.units(vec![EntityId(1), general]);
+    let captain = add(&mut client, 3, UnitKind::Captain, [9000, 9000]);
+    client.selected.units(vec![EntityId(1), captain]);
     for mode in MODES {
         arm(&mut client, mode);
         client.village.garrison_cursor = true;

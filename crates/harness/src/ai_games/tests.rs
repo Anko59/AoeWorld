@@ -63,7 +63,7 @@ fn seeded_games_repeat_across_worker_counts() {
     let dir = dir.path();
     std::fs::write(
         dir.join("seats.json"),
-        r#"[{"generals":0},{"decision_hz":1}]"#,
+        r#"[{"captains":0},{"decision_hz":1}]"#,
     )
     .unwrap();
     for workers in ["1", "4"] {

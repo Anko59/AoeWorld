@@ -430,7 +430,7 @@ export function initStrategic(fog, actors) {
       canvas.dataset.relief = terrain ? 'source-shaded' : 'schematic';
       terrainRevision++;
     },
-    // One of your Generals died at tile (x, y).
+    // One of your Captains died at tile (x, y).
     fallen: fallen.add,
     charted: () => symbols.resources.charted,
     resources: symbols.resources.add,

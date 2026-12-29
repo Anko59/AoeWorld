@@ -1,0 +1,254 @@
+//! A player's army waypoints belong to the command roster. Individual companies
+//! can pause to fight or finish at different times without consuming the FIFO.
+use super::*;
+use crate::{EconomyError, GameWorldError, MovementWaypoint};
+
+impl GameWorld {
+    pub(super) fn issue_owner_captain_move(
+        &mut self,
+        id: EntityId,
+        destination: WorldPosition,
+        queued: bool,
+    ) -> Result<(), EconomyError> {
+        let attack_move = true;
+        let destination = if self.config.valid_map_position(destination) {
+            let unit = self.unit(id).ok_or(EconomyError::UnknownEntity)?;
+            self.muster_destination(
+                unit.player,
+                &[id],
+                unit.position,
+                self.config.snap_ground_position(destination),
+            )?
+        } else {
+            destination
+        };
+        let destination = self.validate_queued_leg(id, destination, attack_move)?;
+        let army = self
+            .economy
+            .captains
+            .armies
+            .get_mut(&id)
+            .ok_or(EconomyError::UnknownEntity)?;
+        if queued && army.owner_march.is_some() {
+            if army.waypoints.len() + 1 >= Self::move_queue_width() {
+                return Err(EconomyError::OrderTooLarge);
+            }
+            army.waypoints.push_back((destination, attack_move));
+            return Ok(());
+        }
+        self.start_owner_captain_move(id, destination)?;
+        self.economy
+            .captains
+            .armies
+            .get_mut(&id)
+            .ok_or(EconomyError::UnknownEntity)?
+            .waypoints
+            .clear();
+        Ok(())
+    }
+
+    pub(super) fn start_owner_captain_move(
+        &mut self,
+        id: EntityId,
+        destination: WorldPosition,
+    ) -> Result<(), EconomyError> {
+        let attack_move = true;
+        let prior = &self.economy.captains.armies[&id];
+        let changed =
+            prior.destination != Some(destination) || prior.owner_march != Some(attack_move);
+        if changed {
+            let commander = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
+            self.issue_formation_move(
+                commander.player,
+                &[id],
+                aoe_core::Formation::Line,
+                destination,
+                false,
+                true,
+            )?;
+            self.cancel_transport_journey(id);
+            self.move_queues.remove(&id);
+            let army = self
+                .economy
+                .captains
+                .armies
+                .get_mut(&id)
+                .ok_or(GameWorldError::UnknownEntity)?;
+            army.destination = Some(destination);
+            army.routed = None;
+            army.layout = None;
+            army.commander_march = None;
+            army.follow = None;
+            for company in &mut army.companies {
+                company.march = None;
+                company.final_leg = false;
+            }
+        }
+        let army = self
+            .economy
+            .captains
+            .armies
+            .get_mut(&id)
+            .ok_or(GameWorldError::UnknownEntity)?;
+        army.owner_march = Some(attack_move);
+        if changed {
+            army.crossing = None;
+            army.crossing_after = 0;
+        }
+        army.solo = false;
+        army.state = CaptainState::Marching;
+        self.cancel_captain_recall(id);
+        self.set_army_intent(
+            id,
+            Some(crate::ArmyGoal::March {
+                destination,
+                attack_move,
+            }),
+        );
+        Ok(())
+    }
+
+    pub(crate) fn owner_captain_waypoints(&self, id: EntityId) -> Option<Vec<MovementWaypoint>> {
+        let army = self.economy.captains.armies.get(&id)?;
+        let at = army.destination?;
+        let attack_move = army.owner_march?;
+        Some(
+            std::iter::once((at, attack_move))
+                .chain(army.waypoints.iter().copied())
+                .map(|(at, attack_move)| MovementWaypoint::individual(at, attack_move))
+                .collect(),
+        )
+    }
+
+    pub(super) fn advance_owner_captain_move(
+        &mut self,
+        captain: GameUnit,
+        changed: &mut Vec<EntityId>,
+        work: &mut CaptainWork,
+    ) {
+        let id = captain.id;
+        let army = &self.economy.captains.armies[&id];
+        let Some(goal) = army.destination else { return };
+        // Survey before asking the formation planner for a frontier. On a
+        // winding river that frontier can be a long march along the shore,
+        // beyond the bridge the Engineers could have laid directly ahead.
+        let leg = army
+            .routed
+            .unwrap_or_else(|| self.march_bank(captain, goal).unwrap_or(goal));
+        let army = &self.economy.captains.armies[&id];
+        let available = self.live_army(captain);
+        let fighting = available.iter().any(|u| u.attack_target.is_some());
+        let reached_or_failed = |id| {
+            self.unit(id).is_none_or(|u| u.hp == 0 || self.embarked(id))
+                || self.movement_failure(id).is_some()
+        };
+        let finished = (army.routed == Some(leg) || reached_or_failed(id))
+            && army.companies.iter().all(|s| {
+                (s.final_leg && s.march.is_some_and(|(objective, _)| objective == leg))
+                    || s.members.iter().copied().all(reached_or_failed)
+            })
+            && available.iter().all(|u| !self.captain_unit_busy(u));
+        if !finished {
+            let Some(army) = self.economy.captains.armies.get_mut(&id) else {
+                return;
+            };
+            army.state = if fighting {
+                CaptainState::Fighting
+            } else {
+                CaptainState::Marching
+            };
+            self.march_companies(id, &available, leg, changed, work);
+            return;
+        }
+        if self.bridge_the_way(captain, goal, changed, work) {
+            return;
+        }
+        let Some(army) = self.economy.captains.armies.get_mut(&id) else {
+            return;
+        };
+        let mut waypoints = std::mem::take(&mut army.waypoints);
+        while let Some((destination, _)) = waypoints.pop_front() {
+            if self.start_owner_captain_move(id, destination).is_ok() {
+                if let Some(army) = self.economy.captains.armies.get_mut(&id) {
+                    army.waypoints = waypoints;
+                }
+                return;
+            }
+        }
+        if let Some(army) = self.economy.captains.armies.get_mut(&id) {
+            army.owner_march = None;
+            army.destination = None;
+            army.state = CaptainState::Idle;
+        }
+        self.set_army_intent(id, None);
+    }
+
+    /// Only members of a due office are considered, in roster order.
+    pub(super) fn return_to_company(&mut self, id: EntityId) {
+        if self.economy.captains.manual.is_empty() {
+            return;
+        }
+        let Some(army) = self.economy.captains.armies.get(&id) else {
+            return;
+        };
+        let ready: Vec<_> = army
+            .members
+            .iter()
+            .copied()
+            .filter(|m| {
+                self.economy.captains.manual.contains_key(m)
+                    && self.unit(*m).is_some_and(|u| {
+                        !self.captain_unit_busy(&u)
+                            && !u.auto_scout
+                            && !self.embarked(*m)
+                            && !self.combat.patrols.contains_key(m)
+                            && !self.move_queues.contains_key(m)
+                            && !self.economy.builders.contains_key(m)
+                            && !self.economy.garrison_orders.contains_key(m)
+                            && !self
+                                .economy
+                                .transport_journeys
+                                .values()
+                                .any(|j| j.passengers.contains(m))
+                    })
+            })
+            .collect();
+        if ready.is_empty() {
+            return;
+        }
+        for member in ready {
+            self.economy.captains.manual.remove(&member);
+            self.economy.captains.controlled.mark([member]);
+            self.economy.captains.returns += 1;
+        }
+        let Some(army) = self.economy.captains.armies.get_mut(&id) else {
+            return;
+        };
+        for c in &mut army.companies {
+            c.final_leg = false;
+        }
+    }
+
+    pub(super) fn captain_unit_busy(&self, u: &GameUnit) -> bool {
+        u.moving
+            || u.planning
+            || u.attack_target.is_some()
+            || self.combat.resuming.contains_key(&u.id)
+            || self.movement_goal(u.id).is_some()
+    }
+
+    pub(crate) fn captain_has_owner_order(&self, u: GameUnit) -> bool {
+        let army = &self.economy.captains.armies[&u.id];
+        army.owner_march.is_some()
+            || self.economy.garrison_orders.contains_key(&u.id)
+            || (army.solo && self.captain_unit_busy(&u))
+            || self.captain_has_explicit_attack(u.id)
+    }
+
+    pub(super) fn captain_has_explicit_attack(&self, id: EntityId) -> bool {
+        self.combat
+            .attackers
+            .get(&id)
+            .is_some_and(|attack| attack.origin.is_none() && attack.resume.is_none())
+    }
+}

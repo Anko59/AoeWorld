@@ -238,12 +238,12 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     let alive = unit.hp > 0;
     // Seat-defined land classes are checked by the simulation when it
     // promotes a soldier. The wire has no seat catalogue.
-    if unit.sergeant && unit.kind != UnitKind::Engineer && !unit.kind.may_lead_squad() {
+    if unit.sergeant && unit.kind != UnitKind::Engineer && !unit.kind.may_lead_company() {
         return Some("unit.sergeant");
     }
     if unit
         .home_castle
-        .is_some_and(|id| !(unit.kind == UnitKind::General && alive && id != unit.id))
+        .is_some_and(|id| !(unit.kind == UnitKind::Captain && alive && id != unit.id))
     {
         return Some("unit.home_castle");
     }
@@ -263,60 +263,60 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                     | UnitKind::Governor
                     | UnitKind::Abbot
                     | UnitKind::Ranger
-                    | UnitKind::Captain
+                    | UnitKind::Admiral
                     | UnitKind::Merchant
                     | UnitKind::King
                     | UnitKind::Pioneer
                     | UnitKind::Chancellor
                     | UnitKind::Marshal
-                    | UnitKind::Admiral
+                    | UnitKind::HighAdmiral
                     | UnitKind::Spymaster
                     | UnitKind::HighChaplain
                     | UnitKind::MasterOfCoin
-                    | UnitKind::General
+                    | UnitKind::Captain
                     | UnitKind::Monk
             )
             || unit.kind.is_naval()
     }) {
         return Some("unit.commanded_by");
     }
-    if unit.general.is_some_and(|g| {
-        !(unit.kind == UnitKind::General
+    if unit.captain.is_some_and(|g| {
+        let (crews, fighting) =
+            g.companies
+                .iter()
+                .flatten()
+                .fold((0, 0), |(crews, fighting), c| {
+                    if c.kind == crate::CompanyKind::Engineers {
+                        (crews + 1, fighting)
+                    } else {
+                        (crews, fighting + 1)
+                    }
+                });
+        !(unit.kind == UnitKind::Captain
             && alive
             && g.army_size <= 210
-            && g.squads
-                .iter()
-                .flatten()
-                .filter(|s| s.kind == crate::SquadKind::Engineers)
-                .count()
-                <= 1
-            && g.squads
-                .iter()
-                .flatten()
-                .filter(|s| s.kind != crate::SquadKind::Engineers)
-                .count()
-                <= 10
+            && crate::CompanyKind::roster_fits(fighting, crews)
             && g.mix.iter().all(|&share| share <= 100)
             && g.counts.iter().map(|&n| usize::from(n)).sum::<usize>() <= 200
-            && g.squads
+            && g.companies
                 .iter()
                 .flatten()
                 .map(|s| u16::from(s.size))
                 .sum::<u16>()
                 == g.army_size
-            && g.squads.iter().enumerate().all(|(n, s)| {
+            && g.companies.iter().enumerate().all(|(n, s)| {
                 s.is_none_or(|s| {
                     s.size > 0
                         && s.size <= s.kind.capacity()
                         && s.leader != unit.id
-                        && !g.squads[..n]
+                        && !g.companies[..n]
                             .iter()
                             .flatten()
                             .any(|old| old.leader == s.leader)
                 })
             }))
     }) {
-        return Some("unit.general");
+        return Some("unit.captain");
     }
     if unit.cargo_count() > unit.transport_capacity()
         || (unit.cargo != 0 && !(unit.kind == UnitKind::TransportShip && alive))

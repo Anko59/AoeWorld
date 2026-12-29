@@ -5,7 +5,7 @@ fn at(x: i32, y: i32) -> WorldPosition {
 }
 
 #[test]
-fn a_saved_detached_soldier_keeps_his_queued_owner_destination() {
+fn a_saved_soldier_completes_his_queued_order_then_returns_to_command() {
     let mut world = world();
     let soldier = world
         .spawn_kind(PlayerId(0), UnitKind::Militia, at(10, 11))
@@ -13,30 +13,40 @@ fn a_saved_detached_soldier_keeps_his_queued_owner_destination() {
     world
         .spawn_kind(PlayerId(0), UnitKind::Militia, at(11, 11))
         .unwrap();
-    let general = world
-        .spawn_kind(PlayerId(0), UnitKind::General, at(10, 10))
+    let captain = world
+        .spawn_kind(PlayerId(0), UnitKind::Captain, at(10, 10))
         .unwrap();
-    world.issue_move(general, at(30, 10)).unwrap();
+    world.issue_move(captain, at(30, 10)).unwrap();
     for _ in 0..20 {
         world.advance();
     }
     world.issue_queued_move(soldier, at(30, 30)).unwrap();
-    world.general_player_order(PlayerId(0), &[soldier], None);
+    world.captain_player_order(PlayerId(0), &[soldier], None);
     assert!(world.formation(soldier).is_some());
     let snapshot = world.snapshot([0; 32]).unwrap();
     let mut restored = super::world();
     restored
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
-    assert_eq!(restored.general_controller(soldier), None);
+    assert_eq!(restored.captain_controller(soldier), None);
     assert_eq!(
         restored.move_destinations(soldier).last(),
         Some(&at(30, 30))
     );
+    let mut reached = false;
     for _ in 0..2000 {
         restored.advance();
+        reached |= restored.unit(soldier).unwrap().position == at(30, 30);
+        if restored.captain_controller(soldier).is_some() {
+            assert!(
+                reached,
+                "the owner has priority through the last queued leg"
+            );
+            break;
+        }
     }
-    assert_eq!(restored.unit(soldier).unwrap().position, at(30, 30));
+    assert!(reached);
+    assert_eq!(restored.captain_controller(soldier), Some(captain));
 }
 
 #[test]

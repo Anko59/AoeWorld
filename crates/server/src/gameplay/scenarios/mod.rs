@@ -62,7 +62,7 @@ impl GameplayService {
     }
     /// Seed the existing geographic world off the async runtime. Its package,
     /// page provider and immutable navigation remain the source for the film.
-    pub(crate) async fn prepare_general_river_demo(
+    pub(crate) async fn prepare_captain_river_demo(
         &self,
         engineers: usize,
     ) -> Result<Self, String> {
@@ -70,13 +70,13 @@ impl GameplayService {
             return Err("activate a source map first".to_owned());
         }
         let mut world = self.world.clone().write_owned().await;
-        let (general, span, goal) =
-            tokio::task::spawn_blocking(move || world.prepare_general_river_demo(engineers))
+        let (captain, span, goal) =
+            tokio::task::spawn_blocking(move || world.prepare_captain_river_demo(engineers))
                 .await
                 .map_err(|e| e.to_string())?
                 .map_err(|e| e.to_string())?;
         tracing::info!(
-            ?general,
+            ?captain,
             ?span,
             ?goal,
             "source river recording prepared; four-times clock"
@@ -86,7 +86,7 @@ impl GameplayService {
             std::sync::Arc::new(tokio::sync::Mutex::new(std::collections::BTreeMap::new()));
         service.slots = vec![super::Slot {
             player: aoe_core::PlayerId(0),
-            primary_unit_id: general,
+            primary_unit_id: captain,
             human: true,
             token: self.slots[0].token,
             name: None,
@@ -133,8 +133,8 @@ impl GameplayService {
         Ok(Self::from_world(world, primary, None, None))
     }
 
-    pub fn general_appearance_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
-        let (world, primary) = GameWorld::general_appearance_demo(seed)?;
+    pub fn captain_appearance_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::captain_appearance_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
     pub(crate) fn army_orders_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
@@ -146,8 +146,8 @@ impl GameplayService {
         let (world, primary) = GameWorld::walk_crowd_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
-    pub fn general_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
-        let (world, primary) = GameWorld::general_demo(seed)?;
+    pub fn captain_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::captain_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
     pub fn trade_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {

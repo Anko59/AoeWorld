@@ -49,7 +49,7 @@ impl GameWorld {
         };
         let mut free = state.stockpile;
         let offices = &self.economy.offices;
-        let first = OfficeId::new(EntityId(0), OfficeRank::General);
+        let first = OfficeId::new(EntityId(0), OfficeRank::Captain);
         for &(owner, id) in offices.bills.range((player, first)..) {
             if owner != player {
                 break;

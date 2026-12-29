@@ -1,6 +1,6 @@
 import { mountPanel } from '/interface/menu/render.js';
 import { managerCard, isMenu } from './card.js';
-import { generalManager, governorManager } from './sources.js';
+import { captainManager, governorManager } from './sources.js';
 
 // Where the card shows: the selection centre (the panels report the selected manager here)
 // and the far-view hover (tokens.js hands over the node's manager). Both use managerCard.
@@ -44,8 +44,8 @@ export function reportManager(role, manager) {
 
 export const reportGovernor = (province, label) =>
   reportManager('Governor', province ? governorManager(JSON.parse(province), label) : null);
-export const reportGeneral = values =>
-  reportManager('General', values?.length ? generalManager(Array.from(values)) : null);
+export const reportCaptain = values =>
+  reportManager('Captain', values?.length ? captainManager(Array.from(values)) : null);
 
 // Far view: a compact card beside the token the pointer is over.
 export function initManagerHover(layer) {

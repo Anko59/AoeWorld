@@ -282,11 +282,11 @@ impl GameWorld {
                 self.units[at].formation = None;
             }
         }
-        // A General's squad must not stay marked as routed: its next decision
+        // A Captain's company must not stay marked as routed: its next decision
         // orders the march again (bounded by the unreachable memory).
         for &member in &ids {
-            let general = self.general_controller(member).unwrap_or(member);
-            if let Some(army) = self.economy.generals.armies.get_mut(&general) {
+            let captain = self.captain_controller(member).unwrap_or(member);
+            if let Some(army) = self.economy.captains.armies.get_mut(&captain) {
                 army.routed = None;
             }
         }

@@ -45,16 +45,9 @@ impl GameWorld {
             .into_iter()
             .map(|(id, node, farm)| (id, (node, farm)))
             .collect();
-        let stances = self.stances_before_generals();
         let mut units = par_map_each(&self.units, |stored| {
-            (stored.state.hp > 0 && stored.state.death_tick.is_none()).then(|| {
-                let mut record = self.unit_record(stored, &assignments);
-                // Its General decides again after a load.
-                if let Some(&own) = stances.get(&stored.state.id) {
-                    record.unit.stance = own;
-                }
-                record
-            })
+            (stored.state.hp > 0 && stored.state.death_tick.is_none())
+                .then(|| self.unit_record(stored, &assignments))
         });
         for building in self.economy.buildings.values() {
             for held in &building.garrison {
@@ -174,8 +167,8 @@ impl GameWorld {
             garrison_order: None,
             shelter_intent: held.intent,
             embarked_in: None,
-            general_controller: self.general_controller(held.unit.id),
-            general_order_tick: self.saved_order_tick(held.unit.id),
+            captain_controller: self.captain_of(held.unit.id),
+            captain_order_tick: self.saved_order_tick(held.unit.id),
             management: self.management_of(held.unit.id, held.unit.kind),
         }
     }
@@ -270,14 +263,14 @@ impl GameWorld {
                 .copied()
                 .unwrap_or_default(),
             embarked_in: self.economy.embarked.get(&stored.state.id).copied(),
-            general_controller: self.general_controller(stored.state.id),
-            general_order_tick: self.saved_order_tick(stored.state.id),
+            captain_controller: self.captain_of(stored.state.id),
+            captain_order_tick: self.saved_order_tick(stored.state.id),
             management: self.management_of(stored.state.id, stored.state.kind),
         }
     }
 
     fn saved_order_tick(&self, id: EntityId) -> Option<u64> {
-        let soldier = self.economy.generals.manual.get(&id).copied();
+        let soldier = self.economy.captains.manual.get(&id).copied();
         soldier.or_else(|| self.villager_post_tick(id))
     }
 }

@@ -35,11 +35,11 @@ pub(super) struct Cell {
     pub shape: Shape,
     pub kind: UnitKind,
     pub count: usize,
-    pub general: bool,
+    pub captain: bool,
 }
 
 /// The owner's late army: four infantry, three heavy and two light cavalry,
-/// one ram. `UnitKind::General` as a cell's kind stands for this mix.
+/// one ram. `UnitKind::Captain` as a cell's kind stands for this mix.
 const MIX: [UnitKind; 10] = [
     UnitKind::Champion,
     UnitKind::Paladin,
@@ -53,10 +53,10 @@ const MIX: [UnitKind; 10] = [
     UnitKind::Champion,
 ];
 
-/// Soldiers one General can lead, by what squads allow for this arm.
-pub(super) fn per_general(kind: UnitKind) -> usize {
+/// Soldiers one Captain can lead, by what companies allow for this arm.
+pub(super) fn per_captain(kind: UnitKind) -> usize {
     match kind {
-        UnitKind::General => 100,
+        UnitKind::Captain => 100,
         k if k.is_siege() => 50,
         UnitKind::Paladin | UnitKind::Knight | UnitKind::Cavalier | UnitKind::Hussar => 100,
         _ => 200,
@@ -65,7 +65,7 @@ pub(super) fn per_general(kind: UnitKind) -> usize {
 
 fn spacing(kind: UnitKind) -> i32 {
     match kind {
-        UnitKind::General => 2,
+        UnitKind::Captain => 2,
         k if k.is_siege() => 3,
         UnitKind::Paladin | UnitKind::Knight | UnitKind::Cavalier | UnitKind::Hussar => 2,
         _ => 1,
@@ -83,17 +83,17 @@ pub(super) const BANK_GOAL: (i32, i32) = (132, 300);
 pub(super) struct Scene {
     pub fixture: Fixture,
     pub soldiers: Vec<EntityId>,
-    pub generals: Vec<EntityId>,
+    pub captains: Vec<EntityId>,
     pub goal: WorldPosition,
 }
 
 impl Scene {
     pub fn new(cell: Cell) -> Self {
         let mut fixture = build(cell.shape.fixture());
-        let (mut soldiers, mut generals) = (Vec::new(), Vec::new());
+        let (mut soldiers, mut captains) = (Vec::new(), Vec::new());
         let gap = spacing(cell.kind);
-        let chunk = if cell.general {
-            per_general(cell.kind)
+        let chunk = if cell.captain {
+            per_captain(cell.kind)
         } else {
             cell.count
         };
@@ -106,7 +106,7 @@ impl Scene {
             let start_y = block_y - side * gap / 2;
             for i in 0..n as i32 {
                 let at = tile(30 + (i % side) * gap, start_y + (i / side) * gap);
-                let kind = if cell.kind == UnitKind::General {
+                let kind = if cell.kind == UnitKind::Captain {
                     MIX[i as usize % MIX.len()]
                 } else {
                     cell.kind
@@ -117,19 +117,19 @@ impl Scene {
             left -= n;
             block_y += side * gap + 3;
         }
-        if cell.general {
+        if cell.captain {
             for (x, y) in spawned {
                 let id = fixture
                     .world
-                    .spawn_kind(PlayerId(0), UnitKind::General, tile(x, y))
+                    .spawn_kind(PlayerId(0), UnitKind::Captain, tile(x, y))
                     .unwrap();
-                generals.push(id);
+                captains.push(id);
             }
         }
         Self {
             fixture,
             soldiers,
-            generals,
+            captains,
             goal: if cell.shape == Shape::Bank {
                 tile(BANK_GOAL.0, BANK_GOAL.1)
             } else {
@@ -140,7 +140,7 @@ impl Scene {
 
     /// What a player's right click on the whole army does.
     pub fn order(&mut self) -> Result<(), crate::EconomyError> {
-        if self.generals.is_empty() {
+        if self.captains.is_empty() {
             return self.fixture.world.issue_formation_move(
                 PlayerId(0),
                 &self.soldiers,
@@ -150,7 +150,7 @@ impl Scene {
                 false,
             );
         }
-        for &g in &self.generals {
+        for &g in &self.captains {
             self.fixture
                 .world
                 .issue_move(g, self.goal)

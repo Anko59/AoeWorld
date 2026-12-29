@@ -175,3 +175,11 @@ AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepa
 * `make scale-match` runs the [server benchmark](scale/match.md).
   See [session scaling](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/sdk-sessions.md) for socket measurements
   and [where AIs run](ai-league.md#where-ais-run) for tournament isolation.
+
+### Army command
+
+Send `Order::CaptainPacify { unit, to }` or use `CaptainPacifySelection` for several
+Captains. A normal ground order to a Captain also clears enemies along the
+route and at the destination. A selection containing one of his soldiers and
+the Captain orders only the Captain. Separately ordered soldiers finish their
+queue and then rejoin. See [companies and recruitment](gameplay/captain.md).

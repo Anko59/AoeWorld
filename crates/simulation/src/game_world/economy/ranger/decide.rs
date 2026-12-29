@@ -241,9 +241,9 @@ impl GameWorld {
         kept
     }
 
-    /// A General or a Vassal leads it.
+    /// A Captain or a Vassal leads it.
     fn commanded(&self, scout: EntityId) -> bool {
-        self.general_controller(scout).is_some() || self.vassal_controller(scout).is_some()
+        self.captain_of(scout).is_some() || self.vassal_controller(scout).is_some()
     }
 
     /// The nearest scouts of the player that no one leads yet: idle ones, or

@@ -20,7 +20,7 @@ impl Economy {
             }
         }
         self.hash_steward_manager(hash);
-        self.hash_generals(hash);
+        self.hash_captains(hash);
         self.army_orders.hash(hash);
         self.hash_abbots(hash);
         self.hash_rangers(hash);

@@ -13,7 +13,7 @@ impl GameWorld {
                 .queues
                 .project(economy.construction.project(building));
             let mut record = BuildingRecord::from(building.as_ref());
-            record.general_recruit = economy.generals.recruits.get(&building.id).copied();
+            record.captain_recruit = economy.captains.recruits.get(&building.id).copied();
             record
         })
     }

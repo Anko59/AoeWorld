@@ -240,7 +240,7 @@ fn a_staged_scenario_alone_shows_its_choke_and_not_a_village_that_is_not_there()
     }
     for village in [
         "management.steward.orders",
-        "management.general.orders",
+        "management.captain.orders",
         "management.orders_by_issuer.rust_ai.orders",
         "economy.delivered_total",
         "size.idle_villagers_permille",

@@ -3,35 +3,6 @@ use super::*;
 #[path = "apply/selections.rs"]
 mod selections;
 
-/// Accepted overrides apply detachment after the order succeeds. Formation
-/// marches and attacks resolve commandership within their simulation paths.
-fn commanded_units(
-    action: &PendingAction,
-) -> Option<(Vec<EntityId>, Option<aoe_core::WorldPosition>)> {
-    match action {
-        PendingAction::Formation {
-            unit_ids,
-            destination: march @ None,
-            ..
-        } => Some((unit_ids.clone(), *march)),
-        PendingAction::StopSelection(ids) => Some((ids.clone(), None)),
-        PendingAction::AutoScout {
-            entity_id,
-            enabled: true,
-        } => Some((vec![*entity_id], None)),
-        PendingAction::GeneralMoveAlone { entity_id, .. } => Some((vec![*entity_id], None)),
-        PendingAction::Load { unit_ids, .. } | PendingAction::Hunt { unit_ids, .. } => {
-            Some((unit_ids.clone(), None))
-        }
-        PendingAction::Patrol(entity_id, _)
-        | PendingAction::Move { entity_id, .. }
-        | PendingAction::Stop { entity_id }
-        | PendingAction::DropOff { entity_id, .. }
-        | PendingAction::Garrison { entity_id, .. } => Some((vec![*entity_id], None)),
-        _ => None,
-    }
-}
-
 pub(in crate::gameplay) fn apply(
     world: &mut aoe_simulation::GameWorld,
     player: aoe_core::PlayerId,
@@ -63,7 +34,9 @@ fn apply_with_slots(
     if world.defeated(player) && !matches!(&action, PendingAction::MatchChat { .. }) {
         return CommandResult::RejectedNotOwner;
     }
-    let commanded = commanded_units(&action);
+    let mut action = action;
+    selections::keep_commanders(world, &mut action);
+    let commanded = selections::commanded_units(&action);
     let ordered = selections::ordered_units(&action);
     let result = match action {
         PendingAction::Deal(other, action) => world.deal_order(player, other, action),
@@ -204,7 +177,7 @@ fn apply_with_slots(
                 player,
                 abbot_id,
                 match command {
-                    C::AttachGeneral { general } => O::AttachGeneral(general),
+                    C::AttachCaptain { captain } => O::AttachCaptain(captain),
                     C::AttachTown { at } => O::AttachTown(at),
                     C::CollectRelics => O::CollectRelics,
                     C::Release => O::Release,
@@ -258,20 +231,20 @@ fn apply_with_slots(
         ),
         PendingAction::Stop { entity_id } => world.issue_stop(player, entity_id),
         PendingAction::Delete { entity_ids } => world.issue_delete(player, &entity_ids),
-        PendingAction::GeneralMoveAlone {
+        PendingAction::CaptainPacify {
             entity_id,
             destination,
         } => {
             if !world.config().valid_map_position(destination) {
                 return CommandResult::RejectedInvalidDestination;
             }
-            world.issue_general_move(player, entity_id, destination)
+            world.issue_captain_pacify(player, entity_id, destination)
         }
-        PendingAction::GeneralTraining { entity_id, enabled } => {
-            world.issue_general_training(player, entity_id, enabled)
+        PendingAction::CaptainTraining { entity_id, enabled } => {
+            world.issue_captain_training(player, entity_id, enabled)
         }
-        PendingAction::GeneralMix { entity_id, mix } => {
-            world.issue_general_mix(player, entity_id, mix)
+        PendingAction::CaptainMix { entity_id, mix } => {
+            world.issue_captain_mix(player, entity_id, mix)
         }
         PendingAction::Hunt {
             unit_ids,
@@ -311,7 +284,7 @@ fn apply_with_slots(
             if !world.config().valid_map_position(destination) {
                 return CommandResult::RejectedInvalidDestination;
             }
-            if unit.kind == aoe_simulation::UnitKind::General {
+            if unit.kind == aoe_simulation::UnitKind::Captain {
                 world.issue_player_formation_move(
                     player,
                     &[entity_id],
@@ -445,7 +418,7 @@ fn apply_with_slots(
     if result.is_ok()
         && let Some((ids, march)) = commanded
     {
-        world.general_player_order(player, &ids, march);
+        world.captain_player_order(player, &ids, march);
     }
     match result {
         Ok(()) => CommandResult::Accepted,

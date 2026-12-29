@@ -12,7 +12,7 @@ impl GameWorld {
     /// Off-tick local showcase setup. It samples the existing map, never
     /// replaces terrain pages, and leaves the march for an ordinary UI order.
     /// At most 16,384 sample origins, two diagonal axes and 24 tiles per half-span.
-    pub fn prepare_general_river_demo(
+    pub fn prepare_captain_river_demo(
         &mut self,
         engineers: usize,
     ) -> Result<(EntityId, BridgeSpan, WorldPosition), EconomyError> {
@@ -52,7 +52,7 @@ impl GameWorld {
                     {
                         continue;
                     }
-                    let general = TileCoord::new(from.x - dx * 20, from.y - dy * 20);
+                    let captain = TileCoord::new(from.x - dx * 20, from.y - dy * 20);
                     let goal = TileCoord::new(to.x + dx * 24, to.y + dy * 24);
                     let clear = |t| {
                         position(t).is_ok_and(|p| {
@@ -64,16 +64,16 @@ impl GameWorld {
                                     .unwrap_or(false)
                         })
                     };
-                    if !clear(general) || !clear(goal) {
+                    if !clear(captain) || !clear(goal) {
                         continue;
                     }
                     if engineers > 0 {
                         let bucket =
-                            aoe_map::LandBucket::for_radius(UnitKind::General.collision_radius())?;
+                            aoe_map::LandBucket::for_radius(UnitKind::Captain.collision_radius())?;
                         // Open ground at two sample points need not belong to
                         // the same walkable banks. Both approaches must work.
                         if !self.bridge_site_valid(PlayerId(0), from, to)
-                            || self.land_reachable(PlayerId(0), bucket, general, from) != Ok(true)
+                            || self.land_reachable(PlayerId(0), bucket, captain, from) != Ok(true)
                             || self.land_reachable(PlayerId(0), bucket, to, goal) != Ok(true)
                         {
                             continue;
@@ -95,14 +95,14 @@ impl GameWorld {
                         ((t.x - centre.x).pow(2) + (t.y - centre.y).pow(2), t.y, t.x)
                     });
                     soldiers.truncate(100);
-                    if soldiers.len() == 100 && !soldiers.contains(&general) {
-                        return Some((span, general, goal, soldiers));
+                    if soldiers.len() == 100 && !soldiers.contains(&captain) {
+                        return Some((span, captain, goal, soldiers));
                     }
                 }
                 None
             })
             .ok_or(EconomyError::InvalidFootprint)?;
-        let (span, general, goal, soldiers) = found;
+        let (span, captain, goal, soldiers) = found;
         for id in self.units().map(|u| u.id).collect::<Vec<_>>() {
             if let Some(&index) = self.lookup.get(&id)
                 && self.units[index].state.hp > 0
@@ -132,7 +132,7 @@ impl GameWorld {
             };
             self.spawn_kind(PlayerId(0), kind, position(tile)?)?;
         }
-        let g = self.spawn_kind(PlayerId(0), UnitKind::General, position(general)?)?;
+        let g = self.spawn_kind(PlayerId(0), UnitKind::Captain, position(captain)?)?;
         if engineers > 0 {
             // Keep the destination free for a march click instead of an attack.
             return Ok((g, span, position(goal)?));

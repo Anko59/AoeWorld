@@ -12,6 +12,7 @@ use aoe_map::{ResourceKind, ResourceNode};
 #[path = "economy/navigation/bridges.rs"]
 mod bridges;
 mod buildings;
+mod captain;
 mod construction;
 mod farming;
 mod fishing;
@@ -19,7 +20,6 @@ pub(crate) mod fixture;
 #[path = "economy/navigation/gate_routes.rs"]
 mod gate_routes;
 mod gathering;
-mod general;
 mod main_roads;
 mod market;
 #[path = "economy/navigation/regions.rs"]

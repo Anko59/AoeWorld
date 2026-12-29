@@ -168,7 +168,7 @@ impl GameWorld {
                 });
             // Offensive movement is ordinary movement plus aggression: a
             // marching attack-move member — a lone unit, a formation member or
-            // a General's soldier — strikes what is already in its weapon's
+            // a Captain's soldier — strikes what is already in its weapon's
             // reach instead of walking past it. The group's engage
             // look still decides who leaves the march to chase.
             let marching = (u.moving || u.planning || matches!(u.task, UnitTask::Moving))

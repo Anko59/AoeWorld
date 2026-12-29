@@ -169,16 +169,16 @@ export function initSpectator() {
       return;
     }
     if (following.kind === 'army') {
-      const army = state.armies.find(value => value.general === following.id);
+      const army = state.armies.find(value => value.captain === following.id);
       if (army) {
         show(army.player);
-        look(army.x, army.y, army.general);
+        look(army.x, army.y, army.captain);
       } else stopFollowing();
       return;
     }
     const army = largestArmy(following.id);
     const place = army || state.players.find(player => player.id === following.id)?.army?.centroid;
-    if (place) look(place.x, place.y, army?.general);
+    if (place) look(place.x, place.y, army?.captain);
   }
 
   function row(player) {
@@ -197,7 +197,7 @@ export function initSpectator() {
     const list = part('army');
     if (document.activeElement === list) return; // open: it must not change under the pointer
     const chosen = following?.kind === 'army' ? String(following.id) : '';
-    const options = state.armies.map(army => new Option(`${nameOf(army.player)}: ${army.size.toLocaleString('en-US')}`, army.general));
+    const options = state.armies.map(army => new Option(`${nameOf(army.player)}: ${army.size.toLocaleString('en-US')}`, army.captain));
     list.replaceChildren(new Option('Follow an army', ''), ...options);
     list.value = chosen;
   }

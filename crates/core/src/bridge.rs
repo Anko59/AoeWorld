@@ -101,7 +101,7 @@ pub fn raster_bridge_line(from: TileCoord, to: TileCoord) -> Option<Vec<TileCoor
     )
 }
 
-/// What a General does about the water between his army and its goal.
+/// What a Captain does about the water between his army and its goal.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum Crossing {

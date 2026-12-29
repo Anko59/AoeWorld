@@ -75,13 +75,10 @@ impl GameWorld {
         if unit.kind.is_naval() {
             self.navy_player_override(id);
         }
-        if let Some(g) = self.general_controller(id) {
-            self.restore_general_stance(g, id);
-        }
         self.stop_unit_orders(index);
         self.move_queues.remove(&id);
-        if unit.kind == crate::UnitKind::General {
-            self.stop_general(id);
+        if unit.kind == crate::UnitKind::Captain {
+            self.stop_captain(id);
         }
         Ok(())
     }
@@ -92,6 +89,7 @@ impl GameWorld {
         player: aoe_core::PlayerId,
         ids: &[EntityId],
     ) -> Result<(), crate::EconomyError> {
+        let ids = self.captain_selection(ids);
         let members: Vec<_> = ids
             .iter()
             .copied()
@@ -284,7 +282,7 @@ impl GameWorld {
         self.forget_vassal_unit(id);
         self.forget_steward(id);
         self.unseat_governor(id);
-        self.forget_general(id);
+        self.forget_captain(id);
         self.forget_abbot(id);
         self.forget_ranger(id);
         self.forget_spy(id);
@@ -352,10 +350,7 @@ impl GameWorld {
         self.forget_vassal_unit(id);
         self.forget_steward_worker(id);
         self.stop_stray_clock(id);
-        self.stop_general(id);
-        if let Some(g) = self.general_controller(id) {
-            self.restore_general_stance(g, id);
-        }
+        self.stop_captain(id);
         self.economy.embarked.remove(&id);
         self.cancel_auto_scout(id);
         self.leave_group(id);

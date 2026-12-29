@@ -99,7 +99,7 @@ const YODIT: u16 = 1066;
 const ZHANG_FEI: u16 = 2038;
 const ZIZKA: u16 = 1713;
 
-/// Each civilisation's General, Vassal and Captain, sorted by name: a civilisation's own
+/// Each civilisation's Captain, Vassal and Admiral, sorted by name: a civilisation's own
 /// hero where the DAT has one, else one of its region's.
 #[rustfmt::skip]
 const HEROES: &[(&str, [u16; 3])] = &[
@@ -180,9 +180,9 @@ pub fn unit_for(civ: &str, role: &str) -> Option<u16> {
         "Steward" | "Merchant" => Some(MERCHANT),
         "Abbot" => Some(MONK),
         "Ranger" => Some(ENVOY),
-        "General" => heroes(civ).map(|own| own[0]),
+        "Captain" => heroes(civ).map(|own| own[0]),
         "Vassal" => heroes(civ).map(|own| own[1]),
-        "Captain" => heroes(civ).map(|own| own[2]),
+        "Admiral" => heroes(civ).map(|own| own[2]),
         _ => None,
     }
 }

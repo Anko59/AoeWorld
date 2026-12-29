@@ -74,8 +74,8 @@ pub(crate) struct Village {
     pub formation: aoe_core::Formation,
     pub attack_move: bool,
     pub patrol_move: bool,
-    /// The next order walks the selected General alone (his army holds).
-    pub general_only: bool,
+    /// The next click sets the selected Captain’s objective.
+    pub captain_pacify: bool,
     /// A manager's order waiting for its place to be clicked (`steward/targeting.rs`).
     pub role_order: Option<(u32, (Vec<aoe_core::EntityId>, Option<aoe_core::EntityId>))>,
     pub hovered_resource: std::cell::Cell<Option<u64>>,
@@ -142,7 +142,7 @@ impl Village {
         self.move_cursor = false;
         self.attack_move = false;
         self.patrol_move = false;
-        self.general_only = false;
+        self.captain_pacify = false;
         self.role_order = None;
     }
 

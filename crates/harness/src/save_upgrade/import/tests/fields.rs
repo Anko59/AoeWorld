@@ -4,7 +4,7 @@ use aoe_simulation::UnitRecord;
 use serde::de::{self, Visitor};
 
 /// Answers a struct with its name and fields, as an error; an enum with its name
-/// and the fields of its case General.
+/// and the fields of its case Captain.
 struct Shape;
 impl<'de> serde::Deserializer<'de> for Shape {
     type Error = serde::de::value::Error;
@@ -32,8 +32,8 @@ impl<'de> serde::Deserializer<'de> for Shape {
         cases: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Self::Error> {
-        let general = cases.iter().position(|case| *case == "General").unwrap();
-        visitor.visit_enum(Case(name, general as u32))
+        let captain = cases.iter().position(|case| *case == "Captain").unwrap();
+        visitor.visit_enum(Case(name, captain as u32))
     }
 
     serde::forward_to_deserialize_any! {

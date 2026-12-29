@@ -271,7 +271,7 @@ mod shapes {
         pub rules: (u8, Vec<Option<u8>>),
         pub economy: (u64, u32),
         pub building: (u8, Option<u8>),
-        pub general: (u32, bool, Option<u8>),
+        pub captain: (u32, bool, Option<u8>),
         pub conquests: u8,
         pub offers: u16,
     }
@@ -282,7 +282,7 @@ mod shapes {
         pub rules: CivilisationRules,
         pub economy: PlayerEconomy,
         pub building: BuildingRecord,
-        pub general: Management,
+        pub captain: Management,
         pub conquests: u8,
         pub camps: BTreeMap<u8, u8>,
         pub army_orders: (u32, BTreeMap<u32, u8>),
@@ -309,7 +309,7 @@ mod shapes {
     #[derive(Debug, Deserialize, PartialEq, Serialize)]
     pub enum Management {
         Steward,
-        General {
+        Captain {
             training: bool,
             crossing: Option<u8>,
             goal: Option<u8>,
@@ -328,7 +328,7 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
         rules: (9, vec![Some(4); 73]),
         economy: (3, 200),
         building: (5, Some(7)),
-        general: (1, true, Some(7)),
+        captain: (1, true, Some(7)),
         conquests: 6,
         offers: 300,
     })
@@ -359,7 +359,7 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
             rally: Some(7),
             upkeep_from: None,
         },
-        general: shapes::Management::General {
+        captain: shapes::Management::Captain {
             training: true,
             crossing: None,
             goal: Some(7),
