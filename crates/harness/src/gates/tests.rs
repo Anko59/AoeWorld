@@ -207,7 +207,7 @@ fn unavailable_ci_base_selects_all_and_retains_requested_identity() {
         assert_eq!(manifest.base, None);
         assert_eq!(manifest.requested_base.as_deref(), Some(reference));
         for (job, selected) in &manifest.jobs {
-            let on_pr = ["static", "browser", "e2e"].contains(&job.as_str());
+            let on_pr = ["static", "browser", "e2e", "fuzz-smoke"].contains(&job.as_str());
             assert_eq!(*selected, on_pr, "{job}");
         }
         assert!(manifest.gates.contains(&"test-e2e".to_owned()));

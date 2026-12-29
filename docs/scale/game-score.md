@@ -137,7 +137,7 @@ The window then holds:
 `--count-twice` counts every slice in a second, separate play (`again`), and
 the comment says how many windows gave the same count. The CI job counts 20
 ticks wherever Valgrind is installed (its image has it), and twice on a push
-to `dev`, so every pull request's merge-base column carries the proof. By hand,
+to `dev`, so every release pull request's merge-base column carries the proof. By hand,
 `make game-score-counted` plays `GAME_SCORE_ARGS` in an image that has Valgrind.
 
 Measured on the owner's Mac (arm64, OrbStack) on the `late` game of about 9,600
@@ -261,24 +261,16 @@ lists, `.cache/benchmark/map`. The geodata sources (7 GB) stay in `.cache/geodat
 
 ## In CI
 
-GitHub CI runs the game score as the `game-score` job of
-[`ci.yml`](../../.github/workflows/ci.yml), and its result is the first section of the
-performance comment that CI already writes on every pull request. `make ship` does not run it.
-The job checks for [unexplained key regressions](#explaining-a-move-that-was-intended). The game is deterministic,
-so the `service` numbers do not depend on the machine.
+On a push to dev, [validation](../../.github/workflows/ci.yml) compares key rows with the last
+successful dev push. Several merges can land between these runs. A drop outside the measured
+spread appears on the performance page and in one issue for follow-up. A dev batch may include
+several authors, so the report names the compared commits. The check for explanations in the
+PR description and the PR performance comment apply only to release PRs into main.
+`make game-score-pr` plays the comparison locally.
 
-```sh
-make ci-explain             # says "game-score: runs because ..." or "skipped because ..." for this branch
-make game-score-pr          # by hand: the same table, played on this machine (no comment, no job)
-```
-
-1. **When it runs.** The job is selected like the others, by the `game-score` rule of
-   [`gates/ci-rules.json`](../../gates/ci-rules.json) ([CI selection](../ci-selection.md)): a changed
-   path in the build closure of `aoe-server` (simulation, Rust AI, map, protocol, SDK, core, scenario),
-   or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
-   `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
+1. **When it runs.** Batched dev pushes, daily runs and release checks play the game.
 2. **The stages and their map.** The stages of the nightly benchmark game play one after the other in one
-   `game-stage` job on an ordinary pull request (60, 90 and 180 minutes at most). A push and a run by hand play them in
+   `game-stage` job on a release pull request (60, 90 and 180 minutes at most). A push and a run by hand play them in
    two: early then middle (150) and late (180), 240 and 300 when counted by phase (every stage counts instructions). Then `game-score` joins their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
    A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
    and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata

@@ -349,10 +349,46 @@ fn range_commits(
     commits(&commits_json.to_string())
 }
 
+fn drops(root: &Path) -> Result<()> {
+    let mut notes = Vec::new();
+    for stage in ["early", "middle", "late"] {
+        let path = root.join(format!(
+            "reports/game-stages/game-stage-{stage}/outcome.json"
+        ));
+        if !path.try_exists()? {
+            continue;
+        }
+        let outcome: crate::game_score::pr::Outcome =
+            serde_json::from_slice(&std::fs::read(path)?)?;
+        let rows = outcome.drops();
+        if !rows.is_empty() {
+            notes.push(format!(
+                "* `{}` against `{}` · {rows}",
+                outcome.head,
+                outcome.base.as_deref().unwrap_or("unknown")
+            ));
+        }
+    }
+    if !notes.is_empty() {
+        let title = "Game performance on dev dropped beyond the measured spread";
+        let body = notes.join("\n");
+        Target::load(root)?.file(root, title, &["next".to_owned()], &body, &body, None)?;
+    }
+    Ok(())
+}
+
 pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
     if !crate::agents::main_session() {
         return Err("make dev-ci-status is available only to the main session and CI".into());
     }
+    status_issue(root)?;
+    if std::env::var("GITHUB_EVENT_NAME").as_deref() == Ok("workflow_run") {
+        drops(root)?;
+    }
+    Ok(())
+}
+
+fn status_issue(root: &Path) -> Result<()> {
     let number = Config::load(root)?.dev_ci;
     let target = Target::direct(root)?;
     let endpoint = format!(

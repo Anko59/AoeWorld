@@ -53,20 +53,8 @@ still have 120 seconds for the actual files.
 
 ## Data pins
 
-`make docs-check` also runs the data pins (`crates/harness/src/gates/pins`): checks that read only
-tracked files and repository data and compile nothing, about a second. They were harness unit
-tests, which failed in CI after 20 minutes and about 170 runner-minutes. Now they fail in the
-stop hook, the commit hook and `make preflight-light`, with the entry to add or edit:
-
-- every tracked path has a rule in `gates/ci-rules.json`;
-- every `*.spec.ts` under `browser/tests` is in exactly one tier of `gates/e2e-tiers.json`, and
-  every listed path exists;
-- every job of `gates/registry.json` is a job of `ci.yml` that `required` waits for, and the
-  nightly cadence lists the gates `nightly.yml` runs.
-
-The judge reads the rules, the tiers and the workflows from the checkout at run time and embeds
-none of them, so a branch that adds a file with its rule passes under dev's judge. The harness unit
-tests still call the same functions.
+`make docs-check` checks the nightly cadence against `nightly.yml`. CI checks path rules, tiers and
+the mapping of jobs to `required` during selection using the same revision as the workflow.
 
 ## The failure loop
 

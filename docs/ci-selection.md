@@ -47,7 +47,12 @@ The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push t
 6. **A path no rule covers selects everything.** A test checks every tracked path against the rules, so a new
    top-level path fails it until someone writes its rule.
 
-## What each change runs
+## Job reach before trigger filtering
+
+This table shows which jobs a path can affect. On ordinary PRs, remove `target-performance` and
+`game-score` from every row and read `fuzz-smoke` as `sdk-python-bindings` only. Dev compares
+key rows against the last successful push and reports drops outside the spread on the performance
+page and in a single issue. The performance comment is now limited to release PRs.
 
 Unit scope is the changed crates plus every crate that depends on them, edges of any kind. The tests in
 `gates/select/tests/table.rs` pin each row.

@@ -219,7 +219,7 @@ fn executed_gates(
                 .gates
                 .iter()
                 .any(|g| &g.id == id && g.cadences.contains(&cadence));
-            if left_out.contains(&id.as_str()) {
+            if left_out.contains(&id.as_str()) || (cadence == Cadence::Pr && id == "fuzz-smoke") {
                 continue;
             }
             if in_cadence && (job != "static" || leg(id)) {

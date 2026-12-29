@@ -48,7 +48,7 @@ impl Trigger {
     pub(crate) fn eligible(self, registry: &Registry) -> BTreeSet<String> {
         let mut jobs = eligible(registry, self.cadence());
         if self == Self::PullRequest {
-            for job in ["target-performance", "game-score", "fuzz-smoke"] {
+            for job in ["target-performance", "game-score"] {
                 jobs.remove(job);
             }
         } else if self == Self::DevPush {

@@ -55,13 +55,30 @@ pub(crate) fn scoreboard(site: &Site) -> String {
             cells
         })
         .collect();
-    table(
+    let mut html = String::new();
+    for stage in STAGES {
+        if let Some(row) = site
+            .stage_rows
+            .iter()
+            .rev()
+            .find(|r| text(r, "stage") == stage && !text(r, "drops").is_empty())
+        {
+            let _ = write!(
+                html,
+                "<p>Latest drop beyond the usual spread on <code>{}</code> · {}</p>",
+                escape(text(row, "sha")),
+                escape(text(row, "drops"))
+            );
+        }
+    }
+    html.push_str(&table(
         &[
             "Metric", "Early", "Change", "Middle", "Change", "Late", "Change",
         ],
         &[false, true, true, true, true, true, true],
         &rows,
-    )
+    ));
+    html
 }
 
 const STAGES_AT: [&str; 3] = ["30 min", "2 hours", "6 hours"];
@@ -75,7 +92,7 @@ pub(crate) fn runs(rows: &[&Row]) -> Vec<Run> {
             sha: text(r, "sha").to_owned(),
             units: number(r, "size.units"),
             way: game::way(r),
-            note: String::new(),
+            note: text(r, "drops").to_owned(),
         })
         .collect()
 }

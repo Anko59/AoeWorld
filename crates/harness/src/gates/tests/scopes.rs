@@ -15,9 +15,17 @@ fn has(selection: &Selection, gate: &str) -> bool {
 
 #[test]
 fn benchmarks_and_fuzzing_wait_for_the_dev_push() {
+    for path in [
+        "crates/sdk-python/src/lib.rs",
+        "crates/simulation/src/lib.rs",
+    ] {
+        let pr = gates(&[path]);
+        assert!(pr.jobs["fuzz-smoke"] && has(&pr, "sdk-python-bindings"));
+        assert!(!has(&pr, "fuzz-smoke"));
+    }
     for path in ["crates/client/src/lib.rs", "crates/simulation/src/lib.rs"] {
         let pr = gates(&[path]);
-        for job in ["game-score", "target-performance", "fuzz-smoke"] {
+        for job in ["game-score", "target-performance"] {
             assert!(!pr.jobs[job], "{job}");
         }
         for gate in [
