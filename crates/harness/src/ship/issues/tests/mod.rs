@@ -40,6 +40,12 @@ fn priorities_are_unique_and_experiments_can_have_an_area() {
         ["next", "area:ci", "experiment"]
     );
     assert!(parse_issue_input("Fix\n\nDetails").unwrap().1.is_empty());
+    assert_eq!(
+        parse_issue_input("Flaky map\nlabels: next, area:e2e\n\nDetails")
+            .unwrap()
+            .1,
+        ["next", "area:e2e"]
+    );
     for invalid in [
         "now, later",
         "area:",
