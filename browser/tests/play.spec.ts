@@ -9,6 +9,7 @@ import { saveMatch } from "./start/saves/flow.js";
 import { actors, select } from "./village/fixtures/actors.js";
 import { sentByRightClick } from "./village/fixtures/orders-sent.js";
 import { centerVillage, freshHud } from "./village/fixtures/resources.js";
+import { textFaults } from "./village/fixtures/text-boxes.js";
 
 test.beforeEach(async ({ page }) => {
   await gameAssets(page, true);
@@ -413,6 +414,12 @@ test("train, move and seat a Steward in a Castle Age town", async ({
   await expect(page.locator("#manager-card .mc-chain")).toContainText(
     "Steward",
   );
+  // The seated Town Center's panel: no two texts overlap, none is cut.
+  await expect(page.locator("#manager-card")).toBeVisible();
+  for (const width of [1920, 1280]) {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    await expect.poll(() => page.evaluate(textFaults)).toEqual([]);
+  }
 });
 
 test("turn an enemy into an ally through diplomacy", async ({
