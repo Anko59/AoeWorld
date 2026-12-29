@@ -110,3 +110,12 @@ fn dock_build_sites_reject_loaded_but_unexplored_banks() {
         );
     }
 }
+
+#[test]
+fn tournament_houses_cannot_stand_on_a_ford() {
+    let world = shoreline(WaterKind::River, true, true);
+    assert_eq!(
+        world.find_build_site(BuildingKind::House, TileCoord::new(18, 10), 0, 0, &[]),
+        None
+    );
+}

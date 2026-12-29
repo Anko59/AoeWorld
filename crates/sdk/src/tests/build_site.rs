@@ -303,3 +303,21 @@ fn starting_nodes_follow_snapshot_pages_regrowth_and_each_seats_updates() {
     assert_eq!(world.resources(food).len(), 1);
     assert_eq!(before.resources(food).len(), 2);
 }
+
+#[test]
+fn tournament_walled_in_worker_cannot_reach_a_site() {
+    let mut world = flat_with_trees(&[]);
+    let from = TileCoord::new(80, 80);
+    let to = TileCoord::new(90, 80);
+    assert!(world.land_reachable(from, to));
+    for (id, (x, y)) in [(79, 80), (81, 80), (80, 79), (80, 81)]
+        .into_iter()
+        .enumerate()
+    {
+        let mut wall = building(100 + id as u32, ME, ConstructionState::Complete);
+        wall.kind = BuildingKind::PalisadeWall;
+        wall.footprint = TileRect::from_xywh(x, y, 1, 1);
+        tick(&mut world, 2 + id as u64, |d| d.buildings.push(wall));
+    }
+    assert!(!world.land_reachable(from, to));
+}
