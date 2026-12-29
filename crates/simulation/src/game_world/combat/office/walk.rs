@@ -126,6 +126,11 @@ impl GameWorld {
         if !self.combat.attackers.contains_key(&id) {
             return;
         }
+        // His weapon keeps the time it has banked.
+        if member.from <= self.tick.0 {
+            let period = self.strike_period(&self.units[index].state);
+            self.set_weapon_cooldown(index, period.saturating_sub(member.charge));
+        }
         self.stand_where_come(index, &member, self.tick.0);
         let at = self.units[index].state.position;
         if let Some(entry) = self.combat.held.battles.get_mut(&battle)

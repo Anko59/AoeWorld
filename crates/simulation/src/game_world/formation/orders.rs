@@ -41,6 +41,12 @@ impl GameWorld {
         attack_move: bool,
         prepared: Option<PreparedFormationMove>,
     ) -> Result<(), EconomyError> {
+        // The route starts where held men have walked to.
+        for &id in ids {
+            if self.unit(id).is_some_and(|u| u.player == player) {
+                self.halt_held(id);
+            }
+        }
         // Every refusal counts: members, destination and the route's issue.
         self.formation_move(
             player,

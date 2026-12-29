@@ -18,6 +18,7 @@ impl GameWorld {
         id: EntityId,
         destination: WorldPosition,
     ) -> Result<bool, GameWorldError> {
+        self.halt_held(id);
         self.issue_move_goal(id, destination, GoalPrecision::Contact)
     }
 

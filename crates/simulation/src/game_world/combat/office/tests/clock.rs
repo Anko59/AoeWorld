@@ -261,3 +261,38 @@ fn a_man_called_off_stands_as_far_as_he_has_walked_and_no_further() {
         "took {held_took}s held, {took}s watched"
     );
 }
+
+/// A Champion called into his Barracks on the way to a fight gets inside.
+fn sheltered(watched: bool) -> bool {
+    let mut world = field(watched);
+    let rect = TileRect::from_xywh(92, 99, 3, 3);
+    let barracks = world
+        .insert_building(US, BuildingKind::TownCenter, rect, true)
+        .unwrap();
+    let champion = world
+        .spawn_kind(US, UnitKind::Champion, at(95, 100))
+        .unwrap();
+    let villager = world
+        .spawn_kind(THEM, UnitKind::Villager, at(106, 100))
+        .unwrap();
+    world.issue_attack(US, champion, villager).unwrap();
+    if !watched {
+        assert!(world.hold_clash(&[champion], &[villager]));
+    }
+    let hz = u64::from(world.config().tick_hz);
+    for _ in 0..4 * hz {
+        world.advance();
+    }
+    world.issue_garrison(US, champion, barracks).unwrap();
+    for _ in 0..30 * hz {
+        world.advance();
+    }
+    let inside = &world.building(barracks).unwrap().garrison;
+    inside.iter().any(|g| g.unit.id == champion)
+}
+
+#[test]
+fn a_man_ordered_to_shelter_from_a_held_fight_gets_inside() {
+    assert!(sheltered(true));
+    assert!(sheltered(false));
+}
