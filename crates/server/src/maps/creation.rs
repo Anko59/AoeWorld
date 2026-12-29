@@ -23,7 +23,7 @@ pub(crate) async fn estimate(
     Query(options): Query<EstimateOptions>,
     Json(input): Json<map_jobs::CreationRequest>,
 ) -> Result<Json<CreationEstimate>, (StatusCode, String)> {
-    let limit = max_opponents(state.ai_runtime);
+    let limit = max_opponents();
     if options.opponents > limit {
         return Err((
             StatusCode::BAD_REQUEST,

@@ -67,7 +67,7 @@ fn run_jobs() -> String {
          "html_url": "https://github.com/project/checkout/actions/runs/123/job/22",
          "steps": [
             {"name": "Run make preflight", "number": 5, "conclusion": "success"},
-            {"name": "Run make sdk-python-test", "number": 7, "conclusion": "failure"},
+            {"name": "Run make test-league", "number": 7, "conclusion": "failure"},
             {"name": "Run make test-e2e", "number": 8, "conclusion": "skipped"}
          ]}
     ]})
@@ -108,7 +108,7 @@ fn a_failing_job_names_its_step_its_failing_tests_and_links_the_log() {
     );
     let body = stub.bodies();
     assert!(
-        body.contains("- [ ] `full-functional` failed at step `Run make sdk-python-test`: https://github.com/project/checkout/actions/runs/123/job/22#step:7:1"),
+        body.contains("- [ ] `full-functional` failed at step `Run make test-league`: https://github.com/project/checkout/actions/runs/123/job/22#step:7:1"),
         "{body}"
     );
     assert!(

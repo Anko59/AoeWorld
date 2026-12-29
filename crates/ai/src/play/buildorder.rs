@@ -1,5 +1,4 @@
-//! The build order: which stage the game is in and what it asks for next
-//! (`ai/aoe_ai/play/buildorder.py`).
+//! The build order: which stage the game is in and what it asks for next.
 //!
 //! Dark Age: boom (villagers without pause, a Lumber Camp and a Mill), Loom,
 //! then at about twenty villagers save 500 food and click Feudal Age. Feudal

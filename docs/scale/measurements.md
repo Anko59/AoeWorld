@@ -2,7 +2,7 @@
 
 ## Commands
 
-The end-to-end proof with the real server, 99 Python AIs and the browser is
+The end-to-end proof with the real server, 99 Rust AIs and the browser is
 `make scale-match` ([match](match.md)).
 
 - `make perf-scale` (default workload) or

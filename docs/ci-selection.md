@@ -9,8 +9,8 @@ Mixed changes take the union. Empty diffs, unknown paths and workflow changes ru
 | Markdown under docs, README, license | Light static checks |
 | Harness and agent tooling | Checks and unit tests |
 | Web, browser tests or browser/night | Light checks, unit tests, browser tooling and e2e |
-| Server, SDK or AI | Checks, unit tests, Python bindings and e2e |
-| Engine, client, rendering, browser configuration, test runners, shared or unknown | Checks, unit tests, browser tooling, WASM and e2e. Engine and shared changes also test Python bindings |
+| Server, SDK or AI | Checks, unit tests and e2e |
+| Engine, client, rendering, browser configuration, test runners, shared or unknown | Checks, unit tests, browser tooling, WASM and e2e |
 
 Web checks start after selection. Other jobs [share the harness build](ci-cache.md).
 PRs run and report client and rendering WASM packages separately. Other runs combine them.
@@ -23,7 +23,7 @@ The required job always checks the filter, shared build and static matrix for su
 Selected jobs must pass and deselected jobs must report skipped. Missing results and cancellations fail.
 Manual feature branch runs report all ordinary checks against the head SHA.
 Dev pushes add performance, game benchmarks and parser fuzz smoke. GitHub keeps the current and newest pending runs.
-Daily runs, main and manual dev validation add coverage, source qualification, exhaustive sweeps and Python SDK tests.
+Daily runs, main and manual dev validation add coverage, source qualification, exhaustive sweeps and league tests.
 Only a [release dispatch](release.md) on dev publishes builds. Per-merge static checks and [daily issues](issues.md) track regressions.
 
 ## Auto-merge

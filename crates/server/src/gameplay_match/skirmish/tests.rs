@@ -3,9 +3,8 @@ use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_protocol::GameplayServerMessage;
 use axum::http::HeaderValue;
 
-mod hosts;
 mod levels;
-fn state(launch: Option<Launch>) -> AppState {
+fn state() -> AppState {
     let config = crate::Config {
         bind: "127.0.0.1:0".parse().expect("address"),
         scenario: aoe_scenario::SMOKE,
@@ -17,10 +16,7 @@ fn state(launch: Option<Launch>) -> AppState {
         geodata_cache_directory: ".cache/geodata".into(),
     };
     let mut state = AppState::new(&config, "skirmish-test").expect("state");
-    state.skirmish = Arc::new(Skirmish::new(launch));
-    // These tests cover the Python hosts the skirmish launches; the Rust AI's
-    // seats are covered in `gameplay_match/tests/ai_seats.rs`.
-    state.ai_runtime = crate::config::AiRuntime::Python;
+    state.skirmish = Arc::new(Skirmish::new());
     state
 }
 
@@ -78,7 +74,7 @@ async fn until(state: &AppState, phase: Phase) -> Status {
 
 #[tokio::test]
 async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() {
-    let state = state(None);
+    let state = state();
     let hash = small_map(&state).await;
     let starter = controller(&state).await;
     let _ = start(
@@ -96,9 +92,9 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
     .await
     .unwrap();
     until(&state, Phase::Ready).await;
-    // The original starter may cancel its own replacement, without a fleet.
+    // The original starter may cancel its own replacement.
     assert!(authorize(&state, &starter).await.is_ok());
-    let replacement = self::state(None).gameplay.read().await.clone();
+    let replacement = self::state().gameplay.read().await.clone();
     *state.gameplay.write().await = replacement;
     // A page that reloads now must not wait for the replaced match.
     assert_eq!(status(&state).await.phase, Phase::Stopped);
@@ -123,4 +119,21 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
     );
     let current = controller(&state).await;
     assert!(authorize(&state, &current).await.is_ok());
+}
+
+#[tokio::test]
+async fn replacement_while_seating_opponents_stops_the_old_skirmish() {
+    let state = state();
+    let original = state.gameplay.read().await.world_id();
+    {
+        let mut inner = state.skirmish.lock();
+        inner.status.id = 1;
+        inner.status.phase = Phase::ConnectingAi;
+        inner.starter_world = Some(original);
+    }
+    let replacement = self::state().gameplay.read().await.clone();
+    assert_ne!(replacement.world_id(), original);
+    *state.gameplay.write().await = replacement;
+    watch(&state, 1).await;
+    assert_eq!(state.skirmish.lock().status.phase, Phase::Stopped);
 }

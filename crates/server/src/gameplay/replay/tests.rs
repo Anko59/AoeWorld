@@ -11,8 +11,8 @@ async fn replay_reproduces_recorded_orders_from_live_rust_seats() {
     let state = ai_test_state(7).await;
     let live = state.gameplay.read().await.clone();
     live.start_recording(&path, 120).await.unwrap();
-    assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 2);
-    assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 0);
+    assert_eq!(play_ai_seats(&state).await, 2);
+    assert_eq!(play_ai_seats(&state).await, 0);
     // Let the first order reach intake before running the remaining ticks as
     // fast as possible. The recorded tick of each order is authoritative.
     tokio::time::timeout(Duration::from_secs(10), async {

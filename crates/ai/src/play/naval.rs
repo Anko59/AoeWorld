@@ -1,5 +1,4 @@
-//! Fishing and dock defence using only explored public river food and terrain
-//! (`ai/aoe_ai/play/naval.py`).
+//! Fishing and dock defence using only explored public river food and terrain.
 use aoe_sdk::{BuildingKind, EntityId, Order, ResourceKind, UnitKind};
 
 use super::constructor;
@@ -106,7 +105,7 @@ impl Fishery {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NavalManager {
-    /// Python's manager keeps nothing: its state is on the blackboard.
+    /// The manager's state lives on the blackboard.
     stateless: std::marker::PhantomData<()>,
 }
 

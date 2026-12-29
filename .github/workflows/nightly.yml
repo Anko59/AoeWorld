@@ -140,7 +140,7 @@ jobs:
           retention-days: 30
 
   # Pushes to dev and the daily full run (04:13 UTC) of ci.yml already run the functional tiers
-  # (coverage, exhaustive, qualification, the Python AI games, the browser games); the nightly
+  # (coverage, exhaustive, qualification, league tests, the browser games); the nightly
   # keeps what neither runs (the long fuzz, scaling and soak) and the advisory audit.
   # File one comment for the run’s failures.
   triage:

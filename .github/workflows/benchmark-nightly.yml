@@ -109,7 +109,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
       - uses: ./.github/actions/docker-setup
-      - run: make sdk-python-logic-test
+      - run: make test-league
   leg-1:
     needs: plan
     permissions: { contents: write }

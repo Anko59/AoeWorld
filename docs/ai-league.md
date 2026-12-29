@@ -338,8 +338,7 @@ sentences, if you write one) what the page should say is wrong in this round,
 
 ## Where AIs run
 
-By default the server plays its AI seats itself, in native Rust (`aoe_ai::Candidate`). With
-`AOE_AI_RUNTIME=python` they are Python programs that join over the socket ([SDK](ai-sdk.md)).
+The server plays its own AI seats in native Rust through the [SDK](ai-sdk.md).
 In the tournament every AI is a program of its own in a sandbox without network and with a limit on
 time and memory. Guests write theirs with [the guest kit](../ai/league/guest/README.md).
 

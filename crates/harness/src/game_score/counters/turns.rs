@@ -42,7 +42,7 @@ impl From<OrderIssuer> for Giver {
     fn from(issuer: OrderIssuer) -> Self {
         match issuer {
             OrderIssuer::Player => Self::Person,
-            OrderIssuer::PythonAi | OrderIssuer::RustAi => Self::Ai,
+            OrderIssuer::ExternalAi | OrderIssuer::RustAi => Self::Ai,
             OrderIssuer::General => Self::General,
             OrderIssuer::AutoScout
             | OrderIssuer::Steward

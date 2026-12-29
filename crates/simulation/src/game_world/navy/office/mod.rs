@@ -279,7 +279,7 @@ impl GameWorld {
         if self.economy.navy.automatic
             || !matches!(
                 self.order_diagnostics.issuer,
-                OrderIssuer::Player | OrderIssuer::PythonAi | OrderIssuer::RustAi
+                OrderIssuer::Player | OrderIssuer::ExternalAi | OrderIssuer::RustAi
             )
         {
             return;

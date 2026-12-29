@@ -16,8 +16,6 @@ members = [
   "crates/ai",
 ]
 
-exclude = ["crates/sdk-python"]
-
 [workspace.package]
 edition = "2024"
 license = "MIT"

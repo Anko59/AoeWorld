@@ -1,7 +1,6 @@
 //! Fighting: defend the base, mass an army, attack the nearest enemy when
-//! strong, and pull back when the attack is failing
-//! (`ai/aoe_ai/play/combat/__init__.py`). The manager keeps no state of its
-//! own: like Python's, it lives on the blackboard.
+//! strong, and pull back when the attack is failing. The manager keeps no state of its
+//! own. Its state lives on the blackboard.
 mod defence;
 mod garrison;
 pub mod march;
@@ -71,7 +70,7 @@ fn next_stalled(
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CombatManager {
-    /// Python's manager keeps nothing: its state is on the blackboard.
+    /// The manager's state lives on the blackboard.
     stateless: std::marker::PhantomData<()>,
 }
 

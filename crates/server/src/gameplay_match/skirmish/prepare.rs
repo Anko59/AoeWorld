@@ -1,7 +1,7 @@
 use super::{Phase, StartRequest, levels};
 use crate::{
     AppState,
-    gameplay_match::{MatchPaths, MatchRules, fresh_seed, hex, play_ai_seats, saves},
+    gameplay_match::{MatchPaths, MatchRules, fresh_seed, play_ai_seats, saves},
     maps,
 };
 use aoe_map::{EnvironmentPageProvider, MapPackage};
@@ -13,7 +13,7 @@ use std::{
     time::Instant,
 };
 
-/// Makes the match, swaps it in and starts the AI hosts.
+/// Makes the match, swaps it in and seats the AI players.
 pub(super) async fn prepare(
     state: &AppState,
     id: u64,
@@ -36,8 +36,7 @@ pub(super) async fn prepare(
         Some(loaded) => levels::saved(list, &loaded.card.ai),
         None => {
             let names = request.levels.as_deref();
-            let play = (state.ai_runtime, seed);
-            let ai = levels::requested(list, names, opponents, false, play)?;
+            let ai = levels::requested(list, names, opponents, false, seed)?;
             (ai, None)
         }
     };
@@ -91,13 +90,6 @@ pub(super) async fn prepare(
     if !state.skirmish.advance(id, Phase::StartingAi) {
         return Ok(());
     }
-    let tokens: Vec<String> = service
-        .slot_infos()
-        .await
-        .into_iter()
-        .filter(|slot| !slot.human)
-        .map(|slot| hex(slot.token))
-        .collect();
     let world_id = service.world_id();
     let previous = {
         let mut gameplay = state.gameplay.write().await;
@@ -113,15 +105,7 @@ pub(super) async fn prepare(
     };
     previous.retire(world_id).await;
     state.generation.fetch_add(1, Ordering::SeqCst);
-    let rust = play_ai_seats(state, state.ai_runtime).await > 0;
-    let launch = state.skirmish.launch.as_ref();
-    if let Some(launch) = launch.filter(|_| opponents > 0 && !rust) {
-        let fleet = launch.spawn(world_id, &tokens)?;
-        let mut inner = state.skirmish.lock();
-        if inner.status.id == id && inner.status.phase.active() {
-            inner.fleet = Some(fleet);
-        }
-    }
+    play_ai_seats(state).await;
     state.skirmish.advance(id, Phase::ConnectingAi);
     Ok(())
 }

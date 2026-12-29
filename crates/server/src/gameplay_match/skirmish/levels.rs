@@ -1,7 +1,7 @@
 //! The AI level of each opponent of a new or resumed game (docs/ai-league.md). A
 //! level names an entry of the server's own list, never a program or a path. `mix`
 //! gives the seat one of the AIs of the mix, spread evenly by the seed of the game.
-use crate::{AiRuntime, AppState};
+use crate::AppState;
 use aoe_ai::levels::{self, Entry, TODAY, TODAY_NAME};
 use axum::{Json, extract::State};
 use serde_json::{Value, json};
@@ -31,11 +31,8 @@ pub(super) fn mix_names(list: &'static [Entry]) -> Vec<&'static str> {
 }
 
 /// `GET /skirmish/players`: the name of the AI that plays each AI seat of this match,
-/// for the scoreboard. The Python hosts are programs of their own: they have none.
+/// for the scoreboard.
 pub(super) async fn players(State(state): State<AppState>) -> Json<Vec<Value>> {
-    if state.ai_runtime != AiRuntime::Rust {
-        return Json(Vec::new());
-    }
     let service = state.gameplay.read().await.clone();
     let seats = service.ai_choices().into_iter();
     let named = seats.map(|(player, entry)| {
@@ -58,18 +55,14 @@ pub(super) fn requested(
     names: Option<&[Option<String>]>,
     opponents: usize,
     resuming: bool,
-    (runtime, seed): (AiRuntime, u64),
+    seed: u64,
 ) -> Result<Vec<Option<&'static Entry>>, String> {
     let usual = levels::usual(list).filter(|entry| entry.id != TODAY);
     let Some(names) = names else {
-        let own = !resuming && runtime == AiRuntime::Rust;
-        return Ok(vec![usual; if own { opponents } else { 0 }]);
+        return Ok(vec![usual; if resuming { 0 } else { opponents }]);
     };
     if resuming {
         return Err("a saved match already has its AI players".into());
-    }
-    if runtime != AiRuntime::Rust {
-        return Err("AI levels need the server's own AI players (AOE_AI_RUNTIME=rust)".into());
     }
     if names.len() != opponents {
         return Err(format!(

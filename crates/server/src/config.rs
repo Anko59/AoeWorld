@@ -25,16 +25,6 @@ pub struct Config {
     pub geodata_cache_directory: PathBuf,
 }
 
-/// Where AI seats are played (`AOE_AI_RUNTIME`).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum AiRuntime {
-    /// Python hosts joining over the gameplay socket (tournaments use these).
-    Python,
-    /// The Rust AI, inside the server process: the default for ordinary games.
-    #[default]
-    Rust,
-}
-
 /// The opt-in sampling profiler (`--features sampling-profiler`): where it
 /// writes, how long after start it begins and how many seconds it samples.
 /// With `every_seconds`, a window starts that often (start to start), each
@@ -109,40 +99,11 @@ impl Config {
     pub fn arena_from_env() -> bool {
         env::var("AOE_ARENA").is_ok_and(|value| value == "1")
     }
-    /// The variable of the hosting secret, which no AI host inherits.
-    pub(crate) const MATCH_TOKEN: &str = "AOE_MATCH_TOKEN";
     /// `AOE_MATCH_TOKEN`: the secret that enables `POST /match`.
     pub(crate) fn match_admin_token_from_env() -> Option<String> {
-        env::var(Self::MATCH_TOKEN)
+        env::var("AOE_MATCH_TOKEN")
             .ok()
             .filter(|value| value.len() >= 16)
-    }
-    /// `AOE_AI_COMMAND`: the program, split on whitespace, that hosts skirmish
-    /// AI players (`python3 -m aoe_ai host`, docs/ai-sdk.md). Unset, a skirmish
-    /// has no AI opponents.
-    pub(crate) fn ai_command_from_env() -> Option<Vec<String>> {
-        let command: Vec<String> = env::var("AOE_AI_COMMAND")
-            .ok()?
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        (!command.is_empty()).then_some(command)
-    }
-    /// `AOE_AI_RUNTIME=rust|python`: where AI seats are played. Unset or
-    /// `rust`, the server plays them itself; `python`, every AI seat is a
-    /// Python host (`AOE_AI_COMMAND`) joining over the socket.
-    pub fn ai_runtime_from_env() -> Result<AiRuntime, String> {
-        Self::ai_runtime_from(env::var("AOE_AI_RUNTIME").ok().as_deref())
-    }
-
-    pub fn ai_runtime_from(value: Option<&str>) -> Result<AiRuntime, String> {
-        match value.map(str::trim) {
-            None | Some("" | "rust") => Ok(AiRuntime::Rust),
-            Some("python") => Ok(AiRuntime::Python),
-            Some(other) => Err(format!(
-                "AOE_AI_RUNTIME must be `rust` or `python`, not `{other}`"
-            )),
-        }
     }
     pub const DEFAULT_MAP_PACKAGE_DIRECTORY: &'static str = "local-assets/map-packages";
     pub const DEFAULT_GEODATA_CACHE_DIRECTORY: &'static str = ".cache/geodata";

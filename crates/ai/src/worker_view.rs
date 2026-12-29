@@ -1,5 +1,4 @@
-//! Refresh the public view over idle settlements away from the army
-//! (`ai/aoe_ai/worker_view.py`).
+//! Refresh the public view over idle settlements away from the army.
 use std::collections::BTreeMap;
 
 use crate::context::Context;

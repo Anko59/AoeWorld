@@ -1,5 +1,4 @@
-//! Management units and the buildings they need
-//! (`ai/aoe_ai/play/management.py`).
+//! Management units and the buildings they need.
 //!
 //! * Castles (stone) host Vassals (defence, towers, walls, roads) and Generals.
 //! * Every Town Center holds an economic office: a Steward the realm trains and

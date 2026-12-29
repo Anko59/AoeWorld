@@ -1,9 +1,10 @@
-# Long-run AI scaling benchmark
+# AI scaling measurements
 
-The scaling workload runs the ordinary Python Brain through the public SDK on
-an unmodified source-backed France or Mekong package. Measurement uses the
-admin API for authoritative kills and the bot's own economy and buildings for
-its development. Admin observations are never passed into a Brain.
+Use [scale-match](scale/match.md) for the Rust server and [decision cost](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/scale/ai-cost.md)
+for individual seats. The long-run benchmark below is archived. Its runner
+has been retired. The table records the original start positions.
+
+## Historical workload
 
 Required samples are 30, 60 and 120 game minutes, including eliminated slots.
 A missing checkpoint/timing record, bot error, lost connection or timeout makes the
@@ -35,8 +36,6 @@ A p95 tick over 50 ms is outside the 20 Hz tick budget on the measured host.
 Keep full JSON measurements, map packages, geodata and recordings outside Git.
 Only the reproducible workload definition and measured summary belong here.
 
-## Reproduce
-
 The checked-in [France workload](../qa/ai-scaling.json) fixes four starts:
 
 | slot | case | anchor | actual scout start | natural trees within 32 tiles |
@@ -45,27 +44,3 @@ The checked-in [France workload](../qa/ai-scaling.json) fixes four starts:
 | 1 | forest | 1200, 600 | 1200, 600 | 576 |
 | 2 | inland forest | 1000, 1200 | 1000, 1200 | 752 |
 | 3 | open land | 700, 850 | 700, 850 | 0 |
-
-Use the ignored map packages/geodata from the owner's play13 checkout, then run:
-
-```sh
-make ai-benchmark AI_BENCHMARK_ARGS='--map-hash fdc59853e2404cb5c7fb245f21768970aeb01febe20fd4f15dc96ff522fc9a49 --starts qa/ai-scaling.json --wall-minutes 100 --out .cache/ai-scaling/baseline.json'
-```
-
-`--check-starts` validates the start cases without advancing the game. Output
-paths must be fresh. The result JSON retains incomplete status until all three
-checkpoints arrive. The adjacent `.ticks.jsonl` contains the full timing stream.
-The server and SDK wheel use release builds; the benchmark runs one ordinary
-Brain per slot, at the default two decisions per game second.
-
-During a live run, `.cache/ai-scaling/live.json` identifies its local server.
-`/pkg/ai-view.html` opens slot 1 through the ordinary browser slot token for
-filming with `make showcase`. This ignored temporary bootstrap contains a local
-slot credential and is removed on exit. It sends no orders and keeps fog on.
-Keep the recording outside Git and attach it with `SHIP_VIDEO` when shipping.
-
-```sh
-make sdk-python-test SDK_PYTHON_TEST_ARGS=--bindings-only
-make sdk-python-logic-test
-make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-sdk AOE_NATIVE_TEST_FILTER='test(technology_catalog_covers) | test(management_settings_use) | test(market_quotes_include) | test(rules::) | test(orders::) | test(steward::)'
-```

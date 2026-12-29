@@ -1,8 +1,7 @@
 # Trading land for peace
 
 Offer a spare town for ten minutes of peace, ask for a province in exchange
-for gold, or settle several things in one deal. The page, a guest program and
-a Python player all negotiate as the realm they control.
+for gold, or settle several things in one deal. The page and guest programs negotiate as the realm they control.
 
 ## In the game
 
@@ -91,36 +90,6 @@ sending `DealAction::Accept { offer: incoming.id }` or `Refuse` to that player.
 Use `Withdraw` for your own offer. All three take the same ID field. Look
 for `DiplomacyNotice::Deal { offer, outcome }` in `view.log` and read
 `view.truce_seconds(other)` for the time left.
-
-## Python
-
-For the same offer, first call `client.list_deal_seats(world.me)`. On a later
-decision, use `owner, seats = world.listed_seats()` once a result is available.
-Check the owner, then select the town to offer.
-
-```python
-from aoeworld import DealClauses
-
-client.offer_deal(other, give=DealClauses(domains=[town.id]), truce_seconds=600)
-```
-
-On the other side, this counter asks for that land and offers 50 gold,
-neutrality and a longer truce. Send it once for the incoming ID.
-
-```python
-client.offer_deal(incoming.sender, want=incoming.give,
-                  give=DealClauses(resources=(0, 0, 50, 0)),
-                  truce_seconds=900, stance="neutral")
-```
-
-Read `world.deals()` on each decision. Inspect `sender`, `recipient`, `give`,
-`want`, `truce_seconds`, `stance`, `domain_counts` and `seconds_left`.
-Use `client.accept_deal(other, offer.id)`, `client.refuse_deal(other, offer.id)`
-or `client.withdraw_deal(other, offer.id)` as appropriate.
-`world.deal_events()` gives recent `(entry_id, from_player, to_player,
-offer_id, outcome)` tuples. Outcomes are `offered`, `countered`, `accepted`,
-`refused`, `withdrawn`, `expired` and `invalidated`.
-`world.truce_seconds(other)` gives the remaining time.
 
 ## How the computer decides
 

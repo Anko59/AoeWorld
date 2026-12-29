@@ -1,6 +1,6 @@
 # Saved-match command replay
 
-`make save-replay` measures recorded simulation work without Python execution,
+`make save-replay` measures recorded simulation work without AI decisions,
 clients, networking or a scheduled tick clock. The reference below was grown by
 the ordinary Python AIs on a Mekong package of the current recipe, then saved
 through the server; it describes the one revision named with it, not whatever
