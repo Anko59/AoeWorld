@@ -9,6 +9,10 @@ on:
         description: Compare scenes from this completed AI game (run-attempt)
         type: string
         default: ''
+      compare_revision:
+        description: Optional full dev commit for the pinned whole-game comparison
+        type: string
+        default: ''
       compare_whole:
         description: Compare twenty-minute continuations alone at this revision and its first parent
         type: boolean
@@ -97,9 +101,45 @@ jobs:
       - run: make bootstrap
       - run: make deny
 
+  # Both sides of a comparison must play the very same saves. The map
+  # alone stays private. A replay has its own six-hour runner budget.
+  prepare-scenes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    outputs:
+      draw: ${{ steps.draw.outputs.name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - id: scenes
+        uses: ./.github/actions/night-scenes
+        with: { chain: "${{ inputs.scene_chain }}" }
+      - id: replay
+        if: steps.scenes.outputs.ready != 'true'
+        uses: ./.github/actions/night-replay
+      - if: steps.replay.outcome == 'success'
+        run: make benchmark-nightly-summary
+      - id: draw
+        run: |
+          test -s .cache/benchmark/draws/night.json
+          echo "name=fidelity-input-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: map-${{ steps.draw.outputs.name }}
+          path: .cache/benchmark/map
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.draw.outputs.name }}
+          path: .cache/benchmark/draws
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2
+
   # What the simpler rules of unwatched play cost in truth (docs/scale/fidelity.md): it reports, no gap fails it.
   # Keep three independent starts and two nudges. Only a pinned comparison runs long.
   fidelity:
+    needs: prepare-scenes
     name: ${{ matrix.version == 'parent' && 'fidelity-parent' || 'fidelity' }}
     strategy:
       fail-fast: false
@@ -110,21 +150,43 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.scene_chain && github.sha || 'dev' }}
-          fetch-depth: ${{ matrix.version == 'parent' && 2 || 1 }}
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.compare_revision && '0' || matrix.version == 'parent' && 2 || 1 }}
           persist-credentials: false
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ needs.prepare-scenes.outputs.draw }}
+          path: .cache/benchmark/draws
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: map-${{ needs.prepare-scenes.outputs.draw }}
+          path: .cache/benchmark/map
       - id: scenes
-        uses: ./.github/actions/night-scenes
-        with: { chain: "${{ inputs.scene_chain }}" }
-      - if: steps.scenes.outputs.ready == 'true' && matrix.version == 'parent'
-        run: git checkout --detach HEAD^1
-      - if: steps.scenes.outputs.ready == 'true'
-        uses: ./.github/actions/place-names
+        env:
+          SHA: ${{ inputs.compare_revision }}
+          WHOLE: ${{ inputs.scene_chain != '' && inputs.compare_whole }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          map=$(jq -er .map .cache/benchmark/draws/night.json)
+          [[ "$map" =~ ^[a-f0-9]{64}$ ]]
+          if [[ ! -f .cache/benchmark/map/$map.json ]]; then
+            place=$(jq -er --arg hash "$map" '.places[] | select(.package_hash == $hash) | .id' gates/benchmark/pool.json)
+            [[ "$place" =~ ^[a-z0-9_-]+$ ]]
+            make benchmark-pool BENCHMARK_POOL_ARGS="--place $place --packages .cache/benchmark/map"
+            test -f ".cache/benchmark/map/$map.json"
+          fi
+          if [[ -n "$SHA" ]]; then
+            [[ "$WHOLE" == true && "$SHA" =~ ^[a-f0-9]{40}$ ]]
+            git merge-base --is-ancestor "$SHA" origin/dev
+            git checkout --detach "$SHA"
+          fi
+          if [[ "$VERSION" == parent ]]; then git checkout --detach HEAD^1; fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/place-names
         with: { save: 'true' }
-      - if: steps.scenes.outputs.ready == 'true'
-        timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 330 || 55 }}
+      - timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 330 || 55 }}
         env:
           SAMPLE: >-
             ${{ inputs.scene_chain && inputs.compare_whole && '--scenario w1 --moments 3 --whole-minutes 20'
@@ -145,7 +207,7 @@ jobs:
   # File one comment for the run’s failures.
   triage:
     if: always() && inputs.scene_chain == ''
-    needs: [parser-fuzz, target-performance, network-soak, dependency-audit, fidelity]
+    needs: [parser-fuzz, target-performance, network-soak, dependency-audit, prepare-scenes, fidelity]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     concurrency:

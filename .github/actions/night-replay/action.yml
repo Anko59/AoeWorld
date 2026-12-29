@@ -1,0 +1,60 @@
+name: Replay a missing league game
+description: Play the full AI match without credentials, using a private map or regenerating it.
+inputs:
+  place:
+    description: Place from the original plan, or empty for a fresh draw
+    default: ''
+  kit:
+    description: Public AI kit pinned by the plan
+    default: main
+runs:
+  using: composite
+  steps:
+    - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+    - uses: ./.github/actions/place-names
+      with: { save: 'true' }
+    - id: map
+      shell: bash
+      env: { PLACE: "${{ inputs.place }}" }
+      run: |
+        root=.cache/benchmark
+        if [[ -d $root/stages ]]; then mv "$root/stages" "$root/old-game"; fi
+        if [[ ! -d $root/map && -d $root/list-map ]]; then mv "$root/list-map" "$root/map"; fi
+        if [[ -z "$PLACE" ]]; then
+          while read -r place hash; do
+            if [[ -f $root/map/$hash.json ]]; then PLACE=$place; break; fi
+          done < <(jq -r '.places[] | select(.good) | [.id,.package_hash] | @tsv' gates/benchmark/pool.json)
+        fi
+        if [[ -z "$PLACE" ]]; then
+          # Even the map was evicted. Use the normal generator, never a draft token.
+          make benchmark-nightly-plan
+        else
+          [[ "$PLACE" =~ ^[a-z0-9_-]+$ ]]
+          echo "place=$PLACE" >> "$GITHUB_OUTPUT"
+          echo "present=true" >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.map.outputs.present != 'true'
+      shell: bash
+      env: { PLACE: "${{ steps.map.outputs.place }}" }
+      run: |
+        [[ "$PLACE" =~ ^[a-z0-9_-]+$ ]]
+        make benchmark-pool BENCHMARK_POOL_ARGS="--place $PLACE --packages .cache/benchmark/map"
+    - id: ais
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: Anko59/AoeWorld-ais
+        ref: ${{ inputs.kit }}
+        path: .cache/night-ais
+        persist-credentials: false
+        sparse-checkout: ais
+    - shell: bash
+      env:
+        KIT: ${{ steps.ais.outputs.commit }}
+        PLACE: ${{ steps.map.outputs.place }}
+      run: |
+        echo "Playing a new league game for run $GITHUB_RUN_ID on $PLACE ($KIT)." >> "$GITHUB_STEP_SUMMARY"
+        make benchmark-tournament BENCHMARK_STAGES_ARGS="--league $KIT --run-id $GITHUB_RUN_ID --place $PLACE --package-directory .cache/benchmark/map"
+        if [[ -d .cache/benchmark/stages/league/resume ]]; then
+          echo "::error::The replay reached its time budget before the late stage."
+          exit 1
+        fi

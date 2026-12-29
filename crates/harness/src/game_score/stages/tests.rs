@@ -220,7 +220,7 @@ fn a_saved_game_is_written_for_the_map_its_card_names() {
 }
 
 #[test]
-fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg() {
+fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_enters_the_league() {
     let plan = nightly_job("plan");
     assert!(!plan.contains("lookup-only"));
     assert!(plan.contains("github.run_id") && plan.contains("steps.ais.outputs.commit"));
@@ -238,4 +238,40 @@ fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg
         .find(|line| line.contains("target/release/aoe-harness benchmark-stages"))
         .unwrap();
     assert!(runner.contains("docker run --network none") && !runner.contains("TOKEN"));
+}
+
+#[test]
+fn the_handoff_contains_ai_game_state_without_maps_lists_notes_or_art() {
+    let action = |name: &str| {
+        fs::read_to_string(root().join(format!(".github/actions/{name}/action.yml"))).unwrap()
+    };
+    let save = action("night-save");
+    let (upload, cache) = save.split_once("uses: actions/cache/save").unwrap();
+    assert_eq!(
+        sent(upload),
+        [
+            ".cache/benchmark/stages/league/night.json",
+            ".cache/benchmark/stages/league/result.json",
+            ".cache/benchmark/stages/league/resume",
+            ".cache/benchmark/stages/moments",
+        ]
+    );
+    assert!(upload.contains("retention-days: 2") && upload.contains("if-no-files-found: error"));
+    assert!(!cache.contains("moments") && !cache.contains("resume"));
+    let download = action("night-handoff");
+    assert!(download.contains("actions/download-artifact@"));
+    assert!(download.contains("pattern: ${{ inputs.name }}"));
+    assert!(!download.contains("run-id:") && !download.contains("restore-keys:"));
+    for private in ["notes.jsonl", "early.json", "middle.json", "late.json"] {
+        assert!(cache.contains(private) && download.contains(private));
+    }
+    let leg = fs::read_to_string(root().join(".github/workflows/benchmark-leg.yml")).unwrap();
+    assert!(leg.contains("actions/night-handoff") && leg.contains("actions/night-save"));
+    for job in ["summary", "game-film", "film"].map(nightly_job) {
+        assert!(job.contains("actions/night-handoff") && !job.contains("benchmark-chain-"));
+    }
+    for n in 2..=4 {
+        let job = nightly_job(&format!("leg-{n}"));
+        assert!(job.contains(&format!("needs.leg-{}.outputs.handoff", n - 1)));
+    }
 }

@@ -34,9 +34,10 @@ that finds no room is counted as skipped.
 
 A GitHub job lasts six hours at most. `make benchmark-tournament` plays until the
 last stage, or until its budget runs out (`job_minutes`, 320: the build, the map and the caches take the rest of six hours). In that case it
-writes `checkpoint.json`, the drawn field, scores so far and a save of this
-job's game in the private chain cache. The next leg restores the full save,
-keeping the original seat numbers and defeated players. Programs start again
+writes the drawn field, scores so far and a save in `league/resume`.
+That save is the checkpoint. The next leg checks the engine, AI kit, run,
+place, map and last census tick before continuing with the original seats
+and defeated players. Programs start again
 with no private memory. A forfeit stays out. There are four jobs at most.
 The lists go to `.cache/benchmark/stages`.
 Each one records the place, the map's hash, the commit and the game's tick.
@@ -79,8 +80,11 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
   - checks out public AI sources without retaining credentials, restores
     the preceding leg by its exact key and plays with `--resume` in a
     networkless container. The fetch token belongs to the map step alone.
-  - leaves its lists in the cache. Only the completed league score sheet
-    leaves the job as the `nightly-league` artifact.
+  - uploads the AI game's saves, score sheet and UTC night for two days. The
+    handoff name includes the run, plan attempt, leg and producing attempt.
+    A retry uses the exact name from its predecessor. If that artifact has
+    expired, the job starts play again. Only the separate completed
+    `nightly-league` score sheet counts for ranking.
 - **The summary job** writes the morning summary to the run's page: the place,
   the map, the commit, and each stage's tick, players, buildings and units
   (`make benchmark-nightly-summary`). When the game reached its last stage, it
@@ -88,7 +92,13 @@ as planned for 15:47 UTC (GitHub starts it hours later), and by hand.
 
 - **The film job** draws the [film of the night](nightly-film.md) from the notes the legs left.
 
-The lists stay in the Actions cache, never in an artifact. For a branch check,
+The lists and film notes stay in the Actions cache, never in an artifact.
+The notes contain a land picture. The handoff contains the same game state
+that the server saves, including resource changes bound to the map hash.
+It contains no map package, owner input or original art. It comes from
+headless play, before the separate film job has any access to art.
+
+For a branch check,
 dispatch with `league_trial=true`. The legs hand off at tick 900 and end at
 1,800. The trial film and scores have separate names and publish no PR lists.
 

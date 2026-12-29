@@ -262,13 +262,21 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
     stored.sort_by_key(|one| one.tick);
     // The film job has its own copy of the map notes; every pull request restores what stays here.
     let moments = directory.join(super::notes::moments::FOLDER);
-    if directory.join("league/result.json").is_file()
+    let unfinished = directory.join("league/resume").is_dir();
+    if !unfinished
+        && directory.join("league/result.json").is_file()
         && !directory.join("checkpoint.json").exists()
-        && stored.iter().any(|stage| stage.stage == "late")
         && stored.iter().all(|stage| stage.ai_game)
     {
         let result: serde_json::Value =
             serde_json::from_slice(&fs::read(directory.join("league/result.json"))?)?;
+        // The leg artifact is sufficient even when GitHub has evicted all
+        // private lists. Never promote a trial or an unfinished result.
+        let stages = super::Stages::read(&std::env::current_dir()?)?;
+        let late = stages.stages.last().ok_or("no final stage")?.tick;
+        if result["result"]["ended_at_tick"].as_u64() != Some(late) {
+            return Err("league game did not reach the final tick".into());
+        }
         let run = result["run"]
             .as_u64()
             .ok_or("missing nightly game number")?;
@@ -282,6 +290,9 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
     let _ = fs::remove_file(directory.join(super::notes::FILE));
     let mut text = summary(&stored);
     let league = directory.join("league");
+    if unfinished {
+        text.push_str("\nThe league ran out of legs before the last stage.\n");
+    }
     if league.exists() {
         text.push_str(&super::league::report(&league)?);
         // Pull requests need only the ordinary stage lists.

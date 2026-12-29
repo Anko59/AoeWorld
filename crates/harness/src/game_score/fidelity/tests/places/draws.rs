@@ -61,3 +61,28 @@ fn a_completed_night_gives_reproducible_draws_and_rejects_a_replaced_save() {
     std::fs::write(&first.whole[0], b"replaced").unwrap();
     assert!(sample().is_err());
 }
+
+#[test]
+fn the_handoff_date_is_enough_to_rebuild_a_draw_without_private_film_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let stages = dir.path().join("stages");
+    let moments = stages.join("moments");
+    std::fs::create_dir_all(stages.join("league")).unwrap();
+    std::fs::write(
+        stages.join("league/night.json"),
+        r#"{"night":"2026-12-29"}"#,
+    )
+    .unwrap();
+    for tick in [1200, 36000] {
+        let path = moments.join(format!("{tick}-0-0"));
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("moment.save"), tick.to_string()).unwrap();
+    }
+    keep_night(&moments, 123, "map").unwrap();
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("draws/night.json")).unwrap())
+            .unwrap();
+    assert_eq!(manifest["night"], "2026-12-29");
+    assert_eq!(manifest["files"].as_object().unwrap().len(), 2);
+    assert!(!dir.path().join("draws/notes.jsonl").exists());
+}

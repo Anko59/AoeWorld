@@ -1,5 +1,5 @@
-//! Only the score sheet goes to the league. The map, saves and lists stay in the chain cache.
-use super::{Result, Stored};
+//! Only a completed score sheet enters the standings. The job handoff holds AI game state.
+use super::Result;
 use crate::game_score::tournament::{self, Entry};
 use aoe_core::PlayerId;
 use aoe_server::{GameResult, HeadlessMatch, HeadlessPlan, SeatReport};
@@ -34,13 +34,13 @@ pub(super) struct Sheet {
 impl Sheet {
     pub(super) async fn start(
         plan: &HeadlessPlan,
-        stored: Option<&Stored>,
+        resume: bool,
         out: &Path,
         place: &str,
         engine: &str,
         kit: &str,
         run: u64,
-    ) -> Result<(HeadlessMatch, Self)> {
+    ) -> Result<(HeadlessMatch, Self, u64)> {
         let repo = Path::new(".cache/night-ais");
         let dir = out.join("league");
         let count = plan.seats - 1;
@@ -50,7 +50,7 @@ impl Sheet {
         {
             return Err("night needs two pinned commits".into());
         }
-        let mut sheet = if let Some(checkpoint) = stored {
+        let mut sheet = if resume {
             let state: Self = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
             if state.engine != engine
                 || state.kit != kit
@@ -58,9 +58,7 @@ impl Sheet {
                 || state.place != place
                 || state.map_hash != plan.map_hash
                 || state.field.len() != count
-                || checkpoint.commit != engine
-                || checkpoint.stage != "checkpoint"
-                || state.result.as_ref().map(|r| r.ended_at_tick) != Some(checkpoint.tick)
+                || state.result.is_none()
             {
                 return Err("night checkpoint differs from its draw".into());
             }
@@ -99,13 +97,11 @@ impl Sheet {
                 ..Default::default()
             })
             .collect();
-        let programs = tournament::build(
-            repo,
-            kit,
-            &sheet.field,
-            &mut sheet.programs.seats,
-            stored.map_or(0, |s| s.tick),
-        )?;
+        // A league resumes from its own save. No stage list needs to travel
+        // with it. The save tick is checked against the last census below.
+        let start = sheet.result.as_ref().map_or(0, |r| r.ended_at_tick);
+        let programs =
+            tournament::build(repo, kit, &sheet.field, &mut sheet.programs.seats, start)?;
         let game = if let Some(result) = &sheet.result {
             let last = result.series.last().ok_or("missing previous census")?;
             let combat = last
@@ -119,7 +115,7 @@ impl Sheet {
                 .find(|path| path.extension().is_some_and(|ext| ext == "save"))
                 .ok_or("missing night save")?;
             let game = HeadlessMatch::resume_night(plan, &configs, &save, combat).await?;
-            if game.seats_now().await.0 != last.tick {
+            if start != last.tick || game.seats_now().await.0 != last.tick {
                 return Err("night save at wrong tick".into());
             }
             game
@@ -127,11 +123,11 @@ impl Sheet {
             HeadlessMatch::start_with_candidates(plan, Some(&configs)).await?
         };
         game.run_seat_programs(&programs).await?;
-        if stored.is_none() {
+        if !resume {
             sheet.realm_names = game.realm_names();
             sheet.sample(&game).await;
         }
-        Ok((game, sheet))
+        Ok((game, sheet, start))
     }
 
     pub(super) async fn sample(&mut self, game: &HeadlessMatch) {

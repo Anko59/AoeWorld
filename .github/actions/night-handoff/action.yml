@@ -1,0 +1,51 @@
+name: Read one leg of this run
+description: Restore the private lists and film notes separately from the playable AI saves.
+inputs:
+  name:
+    description: Exact artifact name published by the preceding job
+    required: true
+  notes-only:
+    description: The drawn film does not use game saves
+    default: 'false'
+outputs:
+  found:
+    description: The preceding job left a playable handoff
+    value: ${{ steps.check.outputs.found }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env: { HANDOFF: "${{ inputs.name }}" }
+      run: '[[ "$HANDOFF" =~ ^night-play-[0-9]+-[0-9]+-[1-4]-[0-9]+$ ]]'
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key: private-${{ inputs.name }}
+        path: |
+          .cache/benchmark/stages/early.json
+          .cache/benchmark/stages/middle.json
+          .cache/benchmark/stages/late.json
+          .cache/benchmark/stages/notes.jsonl
+    # An exact pattern gives an empty result on expiry. A broken download
+    # remains a real error. No prefix, token or cross-run lookup.
+    - if: inputs.notes-only != 'true'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: ${{ inputs.name }}
+        merge-multiple: true
+        path: .cache/benchmark/stages
+    - id: check
+      if: inputs.notes-only != 'true'
+      shell: bash
+      run: |
+        dir=.cache/benchmark/stages
+        if [[ ! -f $dir/league/result.json ]]; then
+          echo "::warning::Game handoff expired. Play from the start."
+          if [[ -d $dir ]]; then mv "$dir" .cache/benchmark/expired; fi
+          exit 0
+        fi
+        if [[ -d $dir/league/resume ]]; then
+          compgen -G "$dir/league/resume/*.save" >/dev/null
+        else
+          compgen -G "$dir/moments/*/*.save" >/dev/null
+        fi
+        echo 'found=true' >> "$GITHUB_OUTPUT"

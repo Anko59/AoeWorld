@@ -1,0 +1,42 @@
+name: Hand off the league game
+description: Save just this job's generated game for its successors.
+inputs:
+  chain: { description: Run and plan attempt, required: true }
+  leg: { description: Leg number, required: true }
+outputs:
+  done: { description: No checkpoint remains, value: "${{ steps.done.outputs.done }}" }
+  handoff: { description: Name of the handoff, value: "${{ steps.done.outputs.handoff }}" }
+runs:
+  using: composite
+  steps:
+    - id: done
+      shell: bash
+      run: |
+        cd .cache/benchmark/stages
+        # The date survives loss of the private film notes. Their land picture stays here.
+        if [[ ! -f league/night.json ]]; then
+          head -n1 notes.jsonl | jq -ec '{night: .night}' > league/night.json
+        fi
+        echo "done=$([ -d league/resume ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+        echo "handoff=night-play-${{ inputs.chain }}-${{ inputs.leg }}-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+    # Only the headless game's own state. The map, notes, PR lists and
+    # film workspace must never be in a public artifact.
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: ${{ steps.done.outputs.handoff }}
+        path: |
+          .cache/benchmark/stages/league/night.json
+          .cache/benchmark/stages/league/result.json
+          .cache/benchmark/stages/league/resume
+          .cache/benchmark/stages/moments
+        retention-days: 2
+        include-hidden-files: true
+        if-no-files-found: error
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key: private-${{ steps.done.outputs.handoff }}
+        path: |
+          .cache/benchmark/stages/early.json
+          .cache/benchmark/stages/middle.json
+          .cache/benchmark/stages/late.json
+          .cache/benchmark/stages/notes.jsonl

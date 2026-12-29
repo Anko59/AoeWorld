@@ -2,8 +2,8 @@
 //! the day, and the game is kept at the ticks of `gates/benchmark/stages.json` as stage lists.
 //!
 //! A GitHub job lasts six hours at most, so the game runs as a chain of jobs. A job that reaches
-//! its time budget writes a checkpoint, a stage list of where it stopped, and the next job lays the
-//! job-created save for the league, or the bare list for a stage exercise. The AIs start again from what they own, exactly as a pull request does
+//! its time budget saves the match for the league, or the bare list for a stage exercise.
+//! The AIs start again from what they own, exactly as a pull request does
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
 pub(crate) mod art;
 mod league;
@@ -129,7 +129,7 @@ pub(crate) struct Options {
     /// The checkpoint to resume from (a stored list); omitted, a fresh start.
     #[arg(long)]
     from: Option<PathBuf>,
-    /// Resume from `checkpoint.json` of the output directory when one is there: the legs of the
+    /// Resume the league save or standalone checkpoint from the output directory. The legs of the
     /// nightly chain all run the same command.
     #[arg(long)]
     resume: bool,
@@ -177,10 +177,9 @@ pub(crate) fn run(options: Options) -> Result<()> {
     }
     let (locations, pool) = (Locations::read(&root)?, Pool::read(&root)?);
     let checkpoint = options.out.join("checkpoint.json");
-    let from = options
-        .from
-        .clone()
-        .or_else(|| (options.resume && checkpoint.is_file()).then_some(checkpoint));
+    let from = options.from.clone().or_else(|| {
+        (options.league.is_none() && options.resume && checkpoint.is_file()).then_some(checkpoint)
+    });
     let resumed: Option<Stored> = match &from {
         Some(path) => Some(serde_json::from_slice(&fs::read(path)?)?),
         None => None,
@@ -237,9 +236,11 @@ pub(crate) fn run(options: Options) -> Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let start = resumed.as_ref().map_or(0, |s| s.tick);
+        let mut start = resumed.as_ref().map_or(0, |s| s.tick);
+        let resume_game = options.resume && options.out.join("league/resume").is_dir();
         let (game, mut sheet) = if let (Some(kit),Some(run)) = (&options.league, options.run_id) {
-            let (game,sheet) = league::Sheet::start(&plan,resumed.as_ref(),&options.out,&place,&commit,kit,run).await?;
+            let (game,sheet,tick) = league::Sheet::start(&plan,resume_game,&options.out,&place,&commit,kit,run).await?;
+            start = tick;
             (game,Some(sheet))
         } else { match &resumed {
             Some(stored) => {
@@ -276,11 +277,11 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .or_else(|| sheet.as_ref().map(|_| 36_000))
                 .map(|every| (every, stages.stages.last().map_or(0, |stage| stage.tick))),
         };
-        let mut notes = notes::Notes::open(&options.out, about, &game, resumed.is_some()).await?;
+        let mut notes = notes::Notes::open(&options.out, about, &game, start > 0).await?;
         let began = Instant::now();
         let last = stages.stages.last().map_or(0, |stage| stage.tick);
         let mut tick = start;
-        let restarted = resumed.as_ref().map(|_| start);
+        let restarted = (start > 0).then_some(start);
         while tick < last {
             // The ticks before a stage are timed, as many as a pull request measures after it.
             let next = stages.stages.iter().find(|stage| stage.tick > tick);
@@ -324,11 +325,14 @@ pub(crate) fn run(options: Options) -> Result<()> {
             }
             // Out of time on a stage tick too: the next job resumes from the checkpoint alone.
             if out_of_time && tick < last {
-                write(&options.out, "checkpoint", &stored("checkpoint"))?;
-                if let Some(s) = &mut sheet {s.end(&game,&options.out,began,start,true).await?;}
+                if let Some(s) = &mut sheet {
+                    s.end(&game,&options.out,began,start,true).await?;
+                } else {
+                    write(&options.out, "checkpoint", &stored("checkpoint"))?;
+                }
                 notes.end(&options.out, began.elapsed())?;
                 eprintln!(
-                    "benchmark-stages: out of time at tick {tick} after {:.0} min; the next job resumes from checkpoint.json",
+                    "benchmark-stages: out of time at tick {tick} after {:.0} min; the next job resumes from the checkpoint",
                     began.elapsed().as_secs_f64() / 60.0
                 );
                 return Ok(());

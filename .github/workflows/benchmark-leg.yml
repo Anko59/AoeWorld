@@ -1,23 +1,24 @@
 name: AoeWorld benchmark game leg
 
-# One job of the nightly benchmark game's chain (benchmark-nightly.yml, docs/scale/benchmark-stages.md): it
-# fetches the map of the place from the private draft release `benchmark-pool`, takes the lists the previous
-# leg left in the Actions cache, plays on until the last stage or its budget, and leaves its lists in the
-# cache for the next leg. Maps and lists stay in caches and the draft only: one map layer is CC BY-SA 4.0
-# (docs/geodata/licences.md).
+# A run passes its AI game saves through short-lived artifacts. Only the private
+# stage lists and the film's land picture use the cache. The map is fetched per leg.
 on:
   workflow_call:
     inputs:
       chain: { type: string, required: true }
       kit: { type: string, required: true }
       trial: { type: boolean, required: true }
+      previous: { type: string, default: "" }
       leg: { type: number, required: true }
       place: { type: string, required: true }
       package_hash: { type: string, required: true }
       sha: { type: string, required: true, description: "The commit the plan read; every leg plays it." }
     outputs:
+      handoff:
+        description: Exact run, plan attempt, leg and producing attempt
+        value: ${{ jobs.play.outputs.handoff }}
       done:
-        description: "'true' when the game reached its last stage (no checkpoint left)."
+        description: "'true' when the game reached its last stage (no resume save left)."
         value: ${{ jobs.play.outputs.done }}
 
 permissions:
@@ -32,6 +33,7 @@ jobs:
       contents: write
     outputs:
       done: ${{ steps.done.outputs.done }}
+      handoff: ${{ steps.done.outputs.handoff }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ inputs.sha }}", persist-credentials: false }
@@ -41,16 +43,9 @@ jobs:
         with: { save: 'true' }
       - run: make benchmark-nightly-fetch BENCHMARK_NIGHTLY_FETCH_ARGS="--place ${{ inputs.place }} --package-hash ${{ inputs.package_hash }}"
         env: { GH_TOKEN: "${{ github.token }}" }
-      # Expressions have no arithmetic: the shell names the previous leg.
       - if: inputs.leg > 1
-        id: previous
-        run: echo "leg=$(( ${{ inputs.leg }} - 1 ))" >> "$GITHUB_OUTPUT"
-      - if: inputs.leg > 1
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .cache/benchmark/stages
-          key: benchmark-chain-${{ inputs.chain }}-${{ steps.previous.outputs.leg }}
-          fail-on-cache-miss: true
+        uses: ./.github/actions/night-handoff
+        with: { name: "${{ inputs.previous }}" }
       # Public sources only. Neither checkout retains credentials. Only the earlier fetch step has a token.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -60,13 +55,10 @@ jobs:
           persist-credentials: false
           sparse-checkout: ais
       - run: make benchmark-tournament BENCHMARK_STAGES_ARGS="--league ${{ inputs.kit }} --run-id ${{ github.run_id }} ${{ inputs.trial && '--league-trial' || '' }} --place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume ${{ vars.NIGHT_ART == 'on' && '--moments 36000' || '' }}"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .cache/benchmark/stages
-          key: benchmark-chain-${{ inputs.chain }}-${{ inputs.leg }}
       - id: done
-        run: echo "done=$([ -f .cache/benchmark/stages/checkpoint.json ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
-      # Only completed score sheets leave the game job. No positions, saves, lists or map.
+        uses: ./.github/actions/night-save
+        with: { chain: "${{ inputs.chain }}", leg: "${{ inputs.leg }}" }
+      # Only a final score sheet enters the standings.
       - if: steps.done.outputs.done == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

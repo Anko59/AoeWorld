@@ -177,24 +177,55 @@ fn the_scene_rebuild_uses_the_completed_game_unless_an_exact_attempt_was_request
 }
 
 #[test]
-fn a_miss_cannot_publish_a_report_and_a_broken_hit_still_fails() {
-    for (key, built, ok) in [
-        ("", "skipped", true),
-        ("night-scenes-123-1", "skipped", false),
-        ("", "success", false),
+fn a_cold_draw_plays_again_but_a_broken_hit_or_missing_pin_still_fails() {
+    for (pin, key, built, ok) in [
+        ("", "", "skipped", true),
+        ("123-1", "", "skipped", false),
+        ("", "night-scenes-123-1", "skipped", false),
+        ("", "", "success", false),
     ] {
-        let vars = [("CHAIN", ""), ("MATCH", key), ("BUILT", built)];
+        let vars = [("CHAIN", pin), ("MATCH", key), ("BUILT", built)];
         let actual = run_cache_step("night-scenes", "check", &vars);
         assert_eq!(actual, (ok, String::new()));
     }
     let workflow = read(".github/workflows/nightly.yml");
-    let (_, after) = job(&workflow, "fidelity")
+    let prepare = job(&workflow, "prepare-scenes");
+    let (_, after) = prepare
         .split_once("uses: ./.github/actions/night-scenes")
         .unwrap();
-    assert!(after.contains("make fidelity "));
-    assert!(after.contains("!cancelled() && steps.scenes.outputs.ready == 'true'"));
+    let replay = after.find("uses: ./.github/actions/night-replay").unwrap();
+    assert!(after[..replay].contains("steps.scenes.outputs.ready != 'true'"));
+    assert!(after[replay..].contains("run: make benchmark-nightly-summary"));
+    assert!(after[replay..].contains("test -s .cache/benchmark/draws/night.json"));
+    let (_, upload) = prepare.split_once("uses: actions/upload-artifact").unwrap();
+    assert!(upload.contains("path: .cache/benchmark/draws\n"));
+    assert!(upload.contains("retention-days: 2") && !upload.contains("benchmark/map"));
+    let measure = job(&workflow, "fidelity");
+    assert!(measure.contains("name: ${{ needs.prepare-scenes.outputs.draw }}"));
+    assert!(measure.contains("make fidelity "));
+    assert!(measure.contains("!cancelled() && steps.scenes.outputs.ready == 'true'"));
+    for action in [
+        "night-scenes",
+        "night-replay",
+        "night-handoff",
+        "night-save",
+    ] {
+        let action = read(&format!(".github/actions/{action}/action.yml"));
+        for forbidden in [
+            "fail-on-cache-miss",
+            "TOKEN",
+            "secrets.",
+            ": write",
+            "github.token",
+        ] {
+            assert!(!action.contains(forbidden), "{forbidden}");
+        }
+    }
     let action = read(".github/actions/night-scenes/action.yml");
-    assert!(!action.contains("fail-on-cache-miss") && !action.contains("TOKEN"));
     assert!(action.contains("run: make benchmark-nightly-summary"));
     assert!(action.contains("stages/checkpoint.json"));
+    let replay = read(".github/actions/night-replay/action.yml");
+    assert!(replay.contains("make benchmark-tournament"));
+    assert!(replay.contains("persist-credentials: false"));
+    assert!(!replay.contains("--league-trial"));
 }

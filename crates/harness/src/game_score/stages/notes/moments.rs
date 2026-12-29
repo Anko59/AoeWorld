@@ -1,6 +1,6 @@
 //! Saves of the night's game for its film (docs/scale/nightly-film.md): some at fixed times, and
-//! its largest battles. A save is as private as a stage list: it stays in the caches of the
-//! nightly run. It names its map and holds neither the map nor any art.
+//! its largest battles. Only these AI snapshots and the league checkpoint enter the temporary
+//! handoff. A save names its map and holds neither the map nor any art.
 use super::{
     SQUARE, Seen,
     battles::{Battles, near},

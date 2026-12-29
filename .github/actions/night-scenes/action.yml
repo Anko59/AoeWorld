@@ -1,5 +1,5 @@
 name: Restore the completed league game
-description: Rebuild evicted draws from the film's private chain and the matching map.
+description: Check the cross-run draw and any surviving pre-handoff game cache.
 inputs:
   chain:
     description: Exact run-attempt, or empty for the latest completed night
@@ -105,8 +105,11 @@ runs:
             echo "::error::Missing manifest in the completed game"
             exit 1
           fi
-          echo "::warning::No complete cached league game and map for ${CHAIN:-the latest night}. No fidelity measurement."
-          echo "Fidelity unavailable for ${CHAIN:-the latest night}. The next complete league game supplies fresh scenes." >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$CHAIN" ]]; then
+            echo "::error::No surviving game for pinned attempt $CHAIN. A fresh game would change the comparison."
+            exit 1
+          fi
+          echo "::notice::Both copies are gone. Playing a new league game."
           exit 0
         fi
         if [[ -n "$CHAIN" ]]; then

@@ -45,19 +45,24 @@ from the first leg, the run number, ticks and save digests. The only human slot
 in this game belongs to the scripted player. The nightly job restores the latest
 complete cache. It never uses a fixed reference or an owner save.
 
-If GitHub evicts the draw, the job rebuilds the same manifest from the completed
-league leg and the matching map in the stage or film cache. Checkpoints, short
-trials and stage lists alone cannot supply a draw. A pinned comparison only
-accepts its requested run and attempt. Only an unpinned rebuild on dev writes
-the cache back. When no complete source survives, the job warns in the run
-summary and publishes no measurement. A broken manifest still fails validation.
+The preparation job checks any remaining game from the previous cache format
+when a draw is missing. If neither survives, it plays a new full league game using
+a cached map or regenerates one from the pool recipe. The public AI kit is pinned
+before play. The game runs without network access and has a separate runner budget.
+Only the benchmark game supplies official rankings. A corrupt draw still fails.
+
+Both comparison jobs download one two-day artifact containing the AI saves and
+manifest. The map stays in a separate private cache. A new play never substitutes
+for an explicitly requested historical attempt. An unavailable pin fails with
+the requested run and attempt in the log.
 
 After verifying each digest, the offline converter puts any supported older
 snapshot in a temporary directory for the comparison. The cache stays unchanged.
 For a specific league game, dispatch nightly validation with `scene_chain` set
 to the run number and attempt joined by a dash. This plays the cuts alone
 unless you select `compare_whole`. That repeats only the twenty-minute games at
-the selected revision and its first parent. Check the draw fingerprints match.
+the selected revision and its first parent. To select a previous commit on dev,
+set `compare_revision` to its full SHA. Check the draw fingerprints match.
 The parent report stays in the `fidelity-parent` artifact, outside Pages.
 Only results from dev enter the site. Starts count distinct cuts, runs include
 their repeated nudges.

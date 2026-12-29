@@ -30,7 +30,13 @@ struct Night {
 pub(crate) fn keep_night(folder: &Path, run: u64, map: &str) -> Result<(), BoxError> {
     use std::io::BufRead;
     let stages = folder.parent().ok_or("missing stages")?;
-    let first = std::io::BufReader::new(fs::File::open(stages.join("notes.jsonl"))?)
+    let stamp = stages.join("league/night.json");
+    let header = if stamp.is_file() {
+        stamp
+    } else {
+        stages.join("notes.jsonl")
+    };
+    let first = std::io::BufReader::new(fs::File::open(header)?)
         .lines()
         .next()
         .ok_or("no night header")??;
