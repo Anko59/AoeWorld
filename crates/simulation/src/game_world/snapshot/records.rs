@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 102;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 103;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -327,6 +327,9 @@ pub(crate) struct Engagement {
     pub(crate) from: u64,
     pub(crate) charge: u64,
     pub(crate) round: u64,
+    /// Where a walking man set out and where he will stand; a save older
+    /// than this field has none.
+    pub(crate) way: Option<(WorldPosition, WorldPosition)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

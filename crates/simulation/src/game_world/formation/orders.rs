@@ -41,9 +41,12 @@ impl GameWorld {
         attack_move: bool,
         prepared: Option<PreparedFormationMove>,
     ) -> Result<(), EconomyError> {
-        // The route starts where held men have walked to.
+        // The route starts where held men have walked to. A queued march
+        // leaves a busy man to his fight.
         for &id in ids {
-            if self.unit(id).is_some_and(|u| u.player == player) {
+            if self.unit(id).is_some_and(|u| u.player == player)
+                && !(queued && self.queued_move_active(id))
+            {
                 self.halt_held(id);
             }
         }

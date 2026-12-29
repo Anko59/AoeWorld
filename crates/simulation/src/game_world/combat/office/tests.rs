@@ -3,6 +3,7 @@
 mod clock;
 mod places;
 mod reach;
+mod resume;
 mod splash;
 use crate::{GameWorld, HumanView, UnitKind};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};

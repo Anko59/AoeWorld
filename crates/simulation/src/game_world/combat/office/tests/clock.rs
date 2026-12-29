@@ -358,3 +358,20 @@ fn an_attack_order_places_a_walking_man_first() {
     assert_eq!(unit.position, come);
     assert!(!unit.moving && !unit.planning, "he set out again");
 }
+
+#[test]
+fn a_shift_queued_march_leaves_a_held_man_to_his_fight() {
+    let (mut kept, marksman) = marksman_on_his_way();
+    kept.halt_held(marksman);
+    let come = kept.unit(marksman).unwrap().position;
+
+    let (mut world, marksman) = marksman_on_his_way();
+    let joined = world.unit(marksman).unwrap().position;
+    let form = aoe_core::Formation::Line;
+    world
+        .issue_formation_move(US, &[marksman], form, at(80, 100), true, false)
+        .unwrap();
+    assert_eq!(world.unit(marksman).unwrap().position, joined);
+    world.halt_held(marksman);
+    assert_eq!(world.unit(marksman).unwrap().position, come);
+}

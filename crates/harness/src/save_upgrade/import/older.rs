@@ -13,7 +13,7 @@ use aoe_simulation::UnitKind;
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 21] = [
+pub(super) const NEW_FIELDS: [Field; 22] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -51,6 +51,8 @@ pub(super) const NEW_FIELDS: [Field; 21] = [
         &[0, 0, 0, 0, 1, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ),
     (102, "GovernorGoal", "managed", &[0]),
+    // A walking held man sets out from where the map shows him.
+    (103, "Engagement", "way", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];
