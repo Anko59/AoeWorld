@@ -60,7 +60,12 @@ runs:
       env: { PLACE: "${{ steps.map.outputs.place }}" }
       run: |
         [[ "$PLACE" =~ ^[a-z0-9_-]+$ ]]
+        hash=$(jq -er --arg place "$PLACE" '.places[] | select(.id == $place) | .package_hash' gates/benchmark/pool.json)
         make benchmark-pool BENCHMARK_POOL_ARGS="--place $PLACE --packages .cache/benchmark/map"
+        if [[ ! -f .cache/benchmark/map/$hash.json ]]; then
+          echo "::error::Regenerated map for $PLACE differs from the planned map."
+          exit 1
+        fi
     - if: inputs.handoff != ''
       uses: ./.github/actions/night-handoff
       with: { name: "${{ inputs.handoff }}" }

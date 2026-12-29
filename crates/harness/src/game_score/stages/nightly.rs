@@ -243,7 +243,7 @@ pub(crate) fn summary(stored: &[Stored]) -> String {
     out
 }
 
-pub(crate) fn run_summary(directory: &Path) -> Result<()> {
+pub(super) fn finish(root: &Path, directory: &Path) -> Result<String> {
     let mut stored: Vec<Stored> = Vec::new();
     let mut paths: Vec<PathBuf> = fs::read_dir(directory)
         .map(|entries| {
@@ -273,7 +273,7 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
             serde_json::from_slice(&fs::read(directory.join("league/result.json"))?)?;
         // The leg artifact is sufficient even when GitHub has evicted all
         // private lists. Never promote a trial or an unfinished result.
-        let stages = super::Stages::read(&std::env::current_dir()?)?;
+        let stages = super::Stages::read(root)?;
         let late = stages.stages.last().ok_or("no final stage")?.tick;
         if result["result"]["ended_at_tick"].as_u64() != Some(late) {
             return Err("league game did not reach the final tick".into());
@@ -313,6 +313,11 @@ pub(crate) fn run_summary(directory: &Path) -> Result<()> {
         // Pull requests need only the ordinary stage lists.
         fs::remove_dir_all(league)?;
     }
+    Ok(text)
+}
+
+pub(crate) fn run_summary(directory: &Path) -> Result<()> {
+    let text = finish(&std::env::current_dir()?, directory)?;
     print!("{text}");
     if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         fs::OpenOptions::new()

@@ -151,3 +151,18 @@ fn failure_lines_are_capped_and_cannot_break_the_markdown() {
     }
     assert!(failure_lines("nothing wrong here\n").is_empty());
 }
+
+#[test]
+fn the_failing_reusable_job_keeps_its_step_and_link() {
+    let mut stub = Stub::new(&serde_json::json!([]));
+    let jobs = run_jobs().replace("full-functional", "prepare-scenes / prepare");
+    stub.set("GH_JOBS_JSON", &jobs);
+    stub.set("GH_JOB_LOG", JOB_LOG);
+    triage(
+        &stub.root,
+        &needs(&[("prepare-scenes", "failure")]),
+        Some("123"),
+    )
+    .unwrap();
+    assert!(stub.bodies().contains("job/22#step:7:1"));
+}

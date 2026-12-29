@@ -211,8 +211,13 @@ jobs:
           path: .cache/benchmark/map
           key: night-map-${{ github.run_id }}
           fail-on-cache-miss: true
-      - uses: ./.github/actions/night-handoff
+      - id: game
+        uses: ./.github/actions/night-handoff
         with: { name: "${{ needs.summary.outputs.handoff }}" }
+      - if: steps.game.outputs.found != 'true' || hashFiles('.cache/benchmark/stages/notes.jsonl') == ''
+        run: |
+          echo "::error::Film inputs expired. Rerun the league and summary to regenerate them before filming."
+          exit 1
       # Built before the key is there: the one step that has it only downloads.
       - run: make night-game-film-build
       - run: make night-disk

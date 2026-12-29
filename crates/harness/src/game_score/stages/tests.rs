@@ -99,6 +99,8 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
     assert!(job.contains("run: make night-game-film NIGHT_NEEDS_ART=1"));
     // The drawn film is there first; this one takes its place only when it is finished.
     assert!(job.contains("overwrite: true"));
+    let ready = job.find("steps.game.outputs.found").unwrap();
+    assert!(ready < job.find("run: make night-art").unwrap());
     let path = root().join(".github/workflows/benchmark-nightly.yml");
     let text = fs::read_to_string(path).unwrap();
     assert_eq!(text.matches("secrets.").count(), 1, "no other job has it");
@@ -276,5 +278,42 @@ fn the_handoff_contains_ai_game_state_without_maps_lists_notes_or_art() {
     for n in 2..=4 {
         let job = nightly_job(&format!("leg-{n}"));
         assert!(job.contains(&format!("needs.leg-{}.outputs.handoff", n - 1)));
+    }
+}
+
+#[test]
+fn the_score_sheet_can_finish_without_the_lists_but_never_before_the_final_tick() {
+    let late = Stages::read(&root()).unwrap().stages.last().unwrap().tick;
+    for (tick, resume) in [(late, false), (900, true), (1800, false)] {
+        let temp = tempfile::tempdir().unwrap();
+        let stages = temp.path().join("stages");
+        let league = stages.join("league");
+        fs::create_dir_all(&league).unwrap();
+        if resume {
+            fs::create_dir(league.join("resume")).unwrap();
+        }
+        let sheet = serde_json::json!({
+            "engine": "engine", "kit": "kit", "run": 42, "place": "thrace", "map_hash": "map",
+            "field": [], "realm_names": {}, "programs": {"seats": [], "waste": [], "civilisations": []},
+            "wall_seconds": 1.0, "peak_bytes": 1, "legs": 1,
+            "result": {"schema": 2, "tick_hz": 10, "condition": "tick_cap", "ended_at_tick": tick,
+                "winners": [], "elimination_order": [], "series": []}
+        });
+        fs::write(league.join("result.json"), sheet.to_string()).unwrap();
+        fs::write(league.join("night.json"), r#"{"night":"2026-12-29"}"#).unwrap();
+        for start in [1, 2] {
+            let folder = stages.join(format!("moments/{start}-0-0"));
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("moment.save"), start.to_string()).unwrap();
+        }
+        let report = nightly::finish(&root(), &stages);
+        if resume {
+            assert!(report.unwrap().contains("ran out of legs"));
+        } else if tick == late {
+            assert!(report.unwrap().contains("private stage lists are missing"));
+        } else {
+            assert!(report.unwrap_err().to_string().contains("final tick"));
+        }
+        assert_eq!(temp.path().join("draws/night.json").is_file(), tick == late);
     }
 }

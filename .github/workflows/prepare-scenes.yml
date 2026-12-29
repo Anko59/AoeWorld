@@ -3,6 +3,8 @@ on:
   workflow_call:
     inputs:
       chain: { type: string, default: '' }
+      revision: { type: string, default: '' }
+      whole: { type: boolean, default: false }
       leg: { type: number, required: true }
       handoff: { type: string, default: '' }
       kit: { type: string, default: main }
@@ -28,6 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ github.sha }}", persist-credentials: false }
+      - if: inputs.revision != ''
+        env:
+          SHA: ${{ inputs.revision }}
+          WHOLE: ${{ inputs.chain != '' && inputs.whole }}
+        run: |
+          if [[ "$WHOLE" != true || ! "$SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "::error::compare_revision needs a full SHA, scene_chain and compare_whole."
+            exit 1
+          fi
       - uses: ./.github/actions/docker-setup
       - id: scenes
         if: inputs.leg == 1

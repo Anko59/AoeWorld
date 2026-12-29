@@ -70,7 +70,11 @@ pub(super) fn triage(root: &Path, raw: &str, run_id: Option<&str>) -> Result<()>
     let mut body = format!("### Nightly results for {run}\n");
     body.push_str("\nNightly failures:\n");
     for job in failures {
-        match jobs.iter().find(|candidate| candidate.name == job) {
+        // GitHub prefixes a reusable workflow's job with the calling job id.
+        let nested = format!("{job} / ");
+        match jobs.iter().find(|candidate| {
+            candidate.name == job || (candidate.failed() && candidate.name.starts_with(&nested))
+        }) {
             Some(found) => body.push_str(&describe(root, &target, found)),
             None => body.push_str(&format!("- [ ] `{job}` failed\n")),
         }

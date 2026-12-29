@@ -105,7 +105,11 @@ jobs:
   # alone stays private. A replay has its own six-hour runner budget.
   prepare-scenes:
     uses: ./.github/workflows/prepare-scenes.yml
-    with: { chain: "${{ inputs.scene_chain }}", leg: 1 }
+    with:
+      chain: ${{ inputs.scene_chain || '' }}
+      revision: ${{ inputs.compare_revision || '' }}
+      whole: ${{ inputs.compare_whole || false }}
+      leg: 1
   replay-2:
     needs: prepare-scenes
     if: needs.prepare-scenes.outputs.handoff != ''
@@ -168,7 +172,6 @@ jobs:
       - id: scenes
         env:
           SHA: ${{ inputs.compare_revision }}
-          WHOLE: ${{ inputs.scene_chain != '' && inputs.compare_whole }}
           VERSION: ${{ matrix.version }}
         run: |
           map=$(jq -er .map .cache/benchmark/draws/night.json)
@@ -180,7 +183,6 @@ jobs:
             test -f ".cache/benchmark/map/$map.json"
           fi
           if [[ -n "$SHA" ]]; then
-            [[ "$WHOLE" == true && "$SHA" =~ ^[a-f0-9]{40}$ ]]
             git merge-base --is-ancestor "$SHA" origin/dev
             git checkout --detach "$SHA"
           fi
