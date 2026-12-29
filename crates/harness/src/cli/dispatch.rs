@@ -89,12 +89,8 @@ pub(super) fn run(
             coverage::check(&file.unwrap_or_else(|| PathBuf::from("reports/coverage/native.lcov")))?
         }
         Command::Impact { base, paths } => gates::impact(base.as_deref(), paths)?,
-        Command::CiSelect => gates::ci_select()?,
         Command::BumpSweep => crate::lanes::sweep(Path::new("."))?,
         Command::Site { command } => crate::site::run(Path::new("."), command)?,
-        Command::CiExplain { base } => gates::ci_explain(&base)?,
-        Command::CiCheck => gates::ci_check()?,
-        Command::CiDispatchStatus => gates::dispatch_status::run()?,
         Command::Fmt => format_commands(false)?,
         Command::FmtCheck => format_commands(true)?,
         Command::Lint => native::lint()?,
@@ -180,18 +176,11 @@ pub(super) fn run(
                 gates::scopes::static_checks_without_compilers(Path::new("."))?;
             }
             if part.runs_unit() {
-                // CI: the select job's manifest names the crates and says whether to smoke.
-                let scope = gates::select::scope_from_env(native::affected::real_env)?;
                 {
                     let _slot = jobs::guard::guard("test-unit", slots)?;
-                    match &scope {
-                        Some(scope) => native::test_unit_selection(Some(scope.selection.clone()))?,
-                        None => native::test_unit(native::affected::preflight_base())?,
-                    }
+                    native::test_unit(native::affected::preflight_base())?;
                 }
-                if scope.as_ref().is_none_or(|scope| scope.perf_smoke) {
-                    run(Command::PerfSmoke, "perf-smoke", slots)?;
-                }
+                run(Command::PerfSmoke, "perf-smoke", slots)?;
             }
         }
         Command::HooksInstall => hooks::install(Path::new("."))?,

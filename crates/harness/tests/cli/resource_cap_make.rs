@@ -21,7 +21,12 @@ fn e2e_parallel_setup_is_hosted_only_and_follows_disk_admission() {
         assert!(before.contains("aoe-harness' disk-precheck"), "{before}");
         assert_eq!(before.ends_with(" -j3"), hosted, "{before}");
         // The goals of the setup may print in any order; the suite starts after all of them.
-        let (setup, _) = after.split_once(" -- test-e2e").unwrap();
+        let suite = if hosted {
+            "target/debug/aoe-harness test-e2e"
+        } else {
+            "cargo run --locked -p aoe-harness -- test-e2e"
+        };
+        let (setup, _) = after.split_once(suite).unwrap();
         for goal in [
             "npm ci --ignore-scripts",
             "cargo build --locked -p aoe-server",

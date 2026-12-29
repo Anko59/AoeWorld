@@ -119,7 +119,7 @@ build-wasm: job-bootstrap
 	@$(JOB_RUN) build-wasm -- make --no-print-directory build-wasm-steps
 
 build-wasm-steps:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- assets browser-shaders
+	@$(DOCKER_RUN) $(JOB_PROGRAM) assets browser-shaders
 	@$(DOCKER_RUN) cargo build --locked --profile wasm-release --target wasm32-unknown-unknown -p aoe-client
 	@$(DOCKER_RUN) wasm-bindgen --target web --remove-name-section --out-dir web/pkg --out-name aoe_client target/wasm32-unknown-unknown/wasm-release/aoe_client.wasm
 	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir target/named-client --out-name aoe_client target/wasm32-unknown-unknown/wasm-release/aoe_client.wasm
@@ -150,14 +150,14 @@ E2E_HARNESS_COMMAND ?= test-e2e
 # release LTO, the named profiling copy, or a second optimized server build.
 test-e2e-steps: disk-precheck
 	@$(MAKE) --no-print-directory $(if $(filter true,$(GITHUB_ACTIONS)),-j3) e2e-client e2e-server browser-deps orchestrator-tools
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_ASSET_PACK -e GITHUB_EVENT_NAME -e AOE_E2E_PORT_RANGE -e AOE_E2E_SPECS -e AOE_E2E_REPEAT_SPECS -e AOE_E2E_REPEAT_PROJECTS -e AOE_E2E_REPEAT -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(E2E_PACKAGES_ENV) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- $(E2E_HARNESS_COMMAND)
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_ASSET_PACK -e GITHUB_EVENT_NAME -e AOE_E2E_PORT_RANGE -e AOE_E2E_SPECS -e AOE_E2E_REPEAT_SPECS -e AOE_E2E_REPEAT_PROJECTS -e AOE_E2E_REPEAT -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(E2E_PACKAGES_ENV) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) $(JOB_PROGRAM) $(E2E_HARNESS_COMMAND)
 
 .PHONY: e2e-server e2e-client
 e2e-server: job-bootstrap
 	@$(DOCKER_RUN) cargo build --locked -p aoe-server
 
 e2e-client: job-bootstrap
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- assets browser-shaders
+	@$(DOCKER_RUN) $(JOB_PROGRAM) assets browser-shaders
 	@$(DOCKER_RUN) cargo build --locked --target wasm32-unknown-unknown -p aoe-client
 	@$(DOCKER_RUN) wasm-bindgen --target web --remove-name-section --out-dir web/pkg --out-name aoe_client target/wasm32-unknown-unknown/debug/aoe_client.wasm
 	@$(DOCKER_RUN) wasm-bindgen --target web --out-dir web/diagnostics-pkg --out-name aoe_client target/wasm32-unknown-unknown/debug/aoe_diagnostics.wasm
@@ -217,7 +217,7 @@ test-exhaustive-steps:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- test-exhaustive
 
 test-wasm-steps:
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-wasm
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) $(JOB_PROGRAM) test-wasm
 
 .PHONY: test-wasm-focused test-wasm-focused-steps
 test-wasm-focused: disk-precheck browser-tools orchestrator-tools job-bootstrap

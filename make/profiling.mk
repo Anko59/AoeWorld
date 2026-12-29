@@ -164,7 +164,7 @@ game-score-pr-steps:
 # orchestrator image has `gh` (the reference of `dev`, the comment). The release harness is built first, in a
 # container that has no token (a build script of the code under test never sees it), and then plays: the second
 # container has the token for the orchestrating process, which takes it out of the environment of every child.
-# The workflow's variables reach it by name, as for `perf-comment` and `ci-select`. Both containers build with
+# The workflow's variables reach it by name, as for `perf-comment`. Both containers build with
 # CALLGRIND_ENV: the image has Valgrind, and the counted plays need real client requests (#1109 step 4b).
 .PHONY: game-score-ci
 game-score-ci: orchestrator-tools

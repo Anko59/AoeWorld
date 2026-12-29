@@ -1,6 +1,4 @@
-//! The legs of `preflight`, which CI runs in parallel in its `static` job (issue #388),
-//! chosen by the selection manifest (`static_parts`); locally `all` keeps the single
-//! sequential run.
+//! Parallel legs of preflight.
 
 /// Which gates of the preflight a run executes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]

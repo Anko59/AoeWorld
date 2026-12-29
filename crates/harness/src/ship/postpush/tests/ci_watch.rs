@@ -163,7 +163,7 @@ fn jobs_that_passed_do_not_end_the_watch_while_the_run_is_still_going() {
     jobs(
         &world,
         "jobs",
-        serde_json::json!([job(10, "select", Some("success"), "ci-select")]),
+        serde_json::json!([job(10, "filter", Some("success"), "paths")]),
     );
     let error = watch(
         &world.root,

@@ -12,9 +12,9 @@
 //! The comment has two writers: this one, and the `game-score` job, which writes the game section
 //! that comes first (`blocks`, `publish_game`). Each keeps the other's part as it finds it.
 pub(crate) mod blocks;
-mod browser;
+pub(crate) mod browser;
 mod render;
-mod reports;
+pub(crate) mod reports;
 mod settle;
 #[cfg(test)]
 mod tests;

@@ -12,7 +12,6 @@ use super::{
     routing::Config,
     triage::{self, RunJob},
 };
-use crate::gates::{registry::Registry, trigger::after_merge_jobs};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -112,11 +111,11 @@ fn held_by_daily<'a>(
     {
         return Ok(None);
     }
-    let left_out = after_merge_jobs(&Registry::load(root)?);
+    let left_out = ["native-coverage", "qualification", "exhaustive"];
     let jobs = triage::fetch_jobs(root, target, &daily.id.to_string())?;
     Ok(jobs
         .iter()
-        .any(|job| job.failed() && left_out.contains(&job.name))
+        .any(|job| job.failed() && left_out.contains(&job.name.as_str()))
         .then_some(daily))
 }
 

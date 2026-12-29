@@ -110,7 +110,6 @@ enum Command {
         base: Option<String>,
         paths: Vec<String>,
     },
-    CiSelect,
     /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).
     BumpSweep,
     /// The public site: `build` its pages from the `site-data` history, `backfill` that history (docs/site.md).
@@ -118,13 +117,6 @@ enum Command {
         #[command(subcommand)]
         command: crate::site::Command,
     },
-    /// What CI will run for this branch against a base, and why, job by job.
-    CiExplain {
-        #[arg(long, default_value = "origin/dev")]
-        base: String,
-    },
-    CiCheck,
-    CiDispatchStatus,
     Fmt,
     FmtCheck,
     Lint,

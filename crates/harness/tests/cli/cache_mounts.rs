@@ -70,7 +70,7 @@ fn fresh_default_workspace_does_not_precreate_root_owned_cache_mounts() {
     let workspace = workspace();
     let render = |extra: &[String]| {
         let result = make(&workspace)
-            .args(["--dry-run", "ci-select"])
+            .args(["--dry-run", "lint"])
             .args(extra)
             .output()
             .unwrap();
@@ -107,7 +107,7 @@ fn overridden_caches_create_their_mount_targets_as_the_invoking_user() {
     fs::create_dir(&target).unwrap();
     let root = workspace.path().display();
     let projected = make(&workspace)
-        .args(["--dry-run", "ci-select"])
+        .args(["--dry-run", "lint"])
         .args([format!("HARNESS_CARGO_CACHE={}", cargo.display())])
         .args([format!("HARNESS_TARGET_CACHE={}", target.display())])
         .output()
@@ -131,7 +131,7 @@ fn overridden_caches_create_their_mount_targets_as_the_invoking_user() {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(&docker, fs::Permissions::from_mode(0o755)).unwrap();
     let result = make(&workspace)
-        .args(["ci-select"])
+        .args(["lint"])
         .env(
             "PATH",
             format!(
@@ -189,7 +189,7 @@ fn make(workspace: &tempfile::TempDir) -> Command {
 fn showcase_colon_checkout_uses_an_unambiguous_root_bind() {
     let workspace = workspace_named("showcase:root-");
     let result = make(&workspace)
-        .args(["--dry-run", "ci-select"])
+        .args(["--dry-run", "lint"])
         .output()
         .unwrap();
     assert!(
@@ -291,7 +291,7 @@ fn focused_test_filter_reaches_docker_as_literal_data() {
 fn cargo_cache_default_is_the_repository_common_directory() {
     let workspace = workspace();
     let result = make(&workspace)
-        .args(["--dry-run", "ci-select"])
+        .args(["--dry-run", "lint"])
         .output()
         .unwrap();
     assert!(result.status.success(), "{result:?}");
@@ -393,7 +393,7 @@ fn cache_mount_options_keep_spaces_in_cargo_and_target_paths() {
         .unwrap()
         .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(86400))
         .unwrap();
-    for recipe in ["ci-select", "job-bootstrap", "test-harness-focused"] {
+    for recipe in ["lint", "job-bootstrap", "test-harness-focused"] {
         let result = make(&workspace)
             .arg(recipe)
             .arg(format!("HARNESS_CARGO_CACHE={}", cargo.display()))

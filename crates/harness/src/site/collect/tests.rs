@@ -1,4 +1,4 @@
-use super::{Reader, comments, pulls, runs, stages};
+use super::{Reader, pulls, runs, stages};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 
@@ -156,24 +156,6 @@ fn a_run_row_names_its_longest_and_failed_jobs_and_job_days_take_medians() {
         (json!(15.0), json!(2))
     );
     assert!(!days.iter().any(|d| d["job"] == json!("required")));
-}
-
-#[test]
-fn a_perf_comment_gives_devs_values_only_for_a_known_dev_commit() {
-    let dev = "b".repeat(40);
-    let body = format!(
-        "<!-- aoe-perf-comment -->\ngame\n<!-- /aoe-game-score -->\nrevision `{}`\nrevision `{dev}`\n| metric | dev | pr | change |\n|---|---|---|---|\n| Optimized WASM gzip (bytes) | 487326 | 487400 | +74 |\n",
-        "a".repeat(40)
-    );
-    let commits = HashMap::from([(dev.clone(), "2026-12-04T00:00:00Z".to_owned())]);
-    let rows = comments::comment_rows(&body, &commits);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(
-        (rows[0]["metric"].clone(), rows[0]["value"].clone()),
-        (json!("Optimized WASM gzip (bytes)"), json!(487326))
-    );
-    assert!(comments::comment_rows(&body, &HashMap::new()).is_empty());
-    assert!(comments::comment_rows("no marker", &commits).is_empty());
 }
 
 #[test]

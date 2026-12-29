@@ -31,9 +31,9 @@ Local image IDs are content hashes on this Docker host; they are not published
 registry digests. Running CI workflows on `dev` and `main` finish before the
 newest pending run starts; superseded pending runs are replaced. Pull requests,
 including release PRs, still cancel superseded runs; release branch pushes do
-not trigger CI, and release branch dispatches retain cancellation. On a `dev`
-push, `dev-artifacts` waits for the same run's `required` check and `e2e`, then downloads
-`release-e2e-evidence` (the revision-bound `pass.json` from the browser job) and `performance-report` (including
+not trigger CI, and release branch dispatches retain cancellation. To publish a release candidate, dispatch `ci.yml` on `dev` with
+`release=true`. After the same run's required checks pass, `dev-artifacts` downloads
+`release-e2e-evidence` (the revision-bound `pass.json`) and `performance-report` (including
 `perf-bundle`'s `bundle.json`). It reuses those reports without repeating validation;
 `release-build` still rejects stale or failing evidence and dirty performance
 reports. Coverage remains uploaded by `native-coverage`; the artifact job's
@@ -46,7 +46,7 @@ registry digests, and writes `published.json`, `bundle.tar`, and checksums.
 Pinned GitHub Actions use OIDC to attest the image digests, SBOMs, bundle,
 and published manifest. The job attaches the manifest, evidence, bundle, SBOMs,
 and checksums to a `build-<dev commit>` prerelease. It has write permissions
-only on the trusted `dev` push, after the aggregate required check passes.
+only on the trusted `dev` release dispatch, after the aggregate required check passes.
 
 Published digests, signatures, and SBOMs must be verified from the exact
 `dev-artifacts` run before they are reported as evidence. A release

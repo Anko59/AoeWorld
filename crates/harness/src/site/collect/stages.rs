@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 
 /// The unexpired artifacts of `run` whose name starts with `prefix`. A failed
 /// listing is an error: the run must be read again, never skipped.
-fn artifacts(reader: &Reader, run: u64, prefix: &str) -> Result<Vec<(u64, String)>> {
+pub(super) fn artifacts(reader: &Reader, run: u64, prefix: &str) -> Result<Vec<(u64, String)>> {
     let path = format!("repos/{}/actions/runs/{run}/artifacts", reader.repository);
     Ok(reader
         .pages(&path, "artifacts", 1)?

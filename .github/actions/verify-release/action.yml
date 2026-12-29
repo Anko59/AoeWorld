@@ -1,0 +1,39 @@
+name: Verify release
+description: Check the published build and its image and file attestations.
+inputs:
+  source: { required: true, description: Verified commit on dev }
+  branch: { required: true, description: Release branch }
+runs:
+  using: composite
+  steps:
+    - name: Download the verified dev build
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: >-
+        gh release download "build-${{ inputs.source }}"
+        --dir "reports/release/${{ inputs.source }}"
+    - id: verified
+      env:
+        AOE_RELEASE_BRANCH: ${{ inputs.branch }}
+        AOE_RELEASE_SOURCE_SHA: ${{ inputs.source }}
+        GITHUB_TOKEN: ${{ github.token }}
+      shell: bash
+      run: make release-verify-published
+    - name: Authenticate for attestation verification
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    - name: Verify image and file OIDC attestations
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        gh attestation verify "oci://${{ steps.verified.outputs.server_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci
+        gh attestation verify "oci://${{ steps.verified.outputs.browser_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci
+        gh attestation verify "oci://${{ steps.verified.outputs.server_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci --predicate-type https://spdx.dev/Document/v2.3
+        gh attestation verify "oci://${{ steps.verified.outputs.browser_image }}" --repo "$GITHUB_REPOSITORY" --bundle-from-oci --predicate-type https://spdx.dev/Document/v2.3
+        gh attestation verify "reports/release/${{ inputs.source }}/bundle.tar" --repo "$GITHUB_REPOSITORY" --predicate-type https://spdx.dev/Document/v2.3
+        gh attestation verify "reports/release/${{ inputs.source }}/published.json" --repo "$GITHUB_REPOSITORY"

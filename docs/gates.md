@@ -48,13 +48,11 @@ Elsewhere CI uses the same caps and immediate admission; each job has its own ru
 | release-verify | `make release-verify` | release-build | release | [] | 1800 | — | exact local images, bundle, and report hashes |
 | release-publish | `make release-publish` | release-verify | release | [] | 3600 | — | registry digests, SBOM hashes, bundle export, and GitHub outputs |
 | release-rehearse | `make release-rehearse` | release-verify | release | [] | 5400 | — | local exact-image promotion and rollback health checks |
-| release-source-check | `make release-source-check` | ci-check | release | [] | 600 | — | release branch SHA, dev ancestry, and exact source-tree match |
-| release-main-source-check | `make release-main-source-check` | ci-check | release | [] | 600 | — | unique dev commit whose tree equals the promoted main tree |
+| release-source-check | `make release-source-check` | — | release | [] | 600 | — | release branch SHA, dev ancestry, and exact source-tree match |
+| release-main-source-check | `make release-main-source-check` | — | release | [] | 600 | — | unique dev commit whose tree equals the promoted main tree |
 | release-verify-published | `make release-verify-published` | release-source-check | release | [] | 1800 | — | published manifest, evidence, SBOM, bundle, and registry digest verification |
 | release-smoke-published | `make release-smoke-published` | release-verify-published | release | [] | 3600 | — | initial published candidate health; rollback unavailable |
 | release-rehearse-published | `make release-rehearse-published` | release-verify-published | release | [] | 5400 | — | previous, candidate, and rollback stacks use exact published digests |
-| ci-select | `make ci-select` | — | everything | [] | 120 | — | revision-bound job selection manifest |
-| ci-check | `make ci-check` | ci-select | everything | [] | 120 | — | selected job results and manifest recomputation |
 | build-wasm | `make build-wasm` | — | browser | [Pr, Ci] | 900 | — | wasm-release client and wasm-bindgen web package |
 | perf-wasm-size | `make perf-wasm-size` | build-wasm | performance | [Pr, Ci] | 300 | — | optimized and deterministic gzip WASM artifacts |
 | perf-wasm-cap | `make perf-wasm-cap` | perf-wasm-size | performance | [] | 300 | — | optimized gzip WASM, measured in this gate's snapshot, reported against baselines/perf/wasm.json; blocks only a jump over +25% |
