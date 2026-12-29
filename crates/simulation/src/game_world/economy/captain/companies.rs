@@ -414,7 +414,10 @@ impl GameWorld {
             return;
         }
         let stopped = !self.captain_unit_busy(&captain);
-        if !(fresh || (stopped && marching && (troops.is_empty() || at < centre))) {
+        // Let the column clear him by a tile. Starting shoulder to shoulder
+        // lets the faster officer overtake it as he slots back into line.
+        let passed = troops.is_empty() || centre - at >= 1024;
+        if !(fresh || (stopped && marching && passed)) {
             return;
         }
         // Never farther back than half the way to the objective: a Captain who
