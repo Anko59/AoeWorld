@@ -63,7 +63,7 @@ fn a_look_at_a_crowded_mine_and_a_farm_leaves_everybody_able_to_work() {
     assert!(field.contains(w.unit(farmer).unwrap().position.tile_floor()));
     let places = positions(&w, miners);
     for (n, &id) in miners.iter().enumerate() {
-        assert!(away(&w, id) <= 3, "{} tiles from the mine", away(&w, id));
+        assert!(away(&w, id) <= 2, "{} tiles from the mine", away(&w, id));
         assert!(!places[..n].contains(&places[n]), "two bodies on one place");
     }
     let mut mined = vec![false; miners.len()];

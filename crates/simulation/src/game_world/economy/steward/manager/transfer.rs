@@ -94,7 +94,7 @@ impl GameWorld {
     }
     /// Require a witness to the exact arrival tile. An unknown result
     /// leaves the worker eligible for a later management pass.
-    pub(super) fn steward_domain_walk_reachable(
+    pub(in crate::game_world::economy) fn steward_domain_walk_reachable(
         &self,
         player: PlayerId,
         kind: UnitKind,
@@ -374,8 +374,7 @@ impl GameWorld {
             .find(|&p| {
                 self.interaction_static_clear(kind, p)
                     && !self.position_occupied(index, p, true)
-                    && (p == at
-                        || self.steward_domain_walk_reachable(unit.player, kind, unit.position, p))
+                    && (p == at || self.steward_domain_walk_reachable(unit.player, kind, at, p))
             });
         let Some(spot) = spot else {
             return false;

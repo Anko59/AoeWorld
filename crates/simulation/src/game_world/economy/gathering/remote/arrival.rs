@@ -1,8 +1,8 @@
 //! Where a person finds the workers nobody watched (#2529). On trips a body
 //! stays where it was sent from and holds only a share of its place at the
 //! work (`ParkedSpots`), so it stands in nobody's way there. The moment
-//! somebody looks, it takes that place, or the clear ground next to it when
-//! another worker who shares the place was first, and the share ends.
+//! somebody looks, it takes that place, or another one round the same resource
+//! when a worker who shares the place was first, and the share ends.
 use super::*;
 
 impl GameWorld {
@@ -35,8 +35,25 @@ impl GameWorld {
         } else {
             task.office_spot.map(|(at, _)| at).or(task.work_position)
         };
-        let share = task.office_spot;
-        if !place.is_some_and(|at| self.office_set_down(index, at)) {
+        let (share, work) = (task.office_spot, task.tile);
+        let Some(mut place) = place else {
+            return;
+        };
+        if self.position_occupied(index, place, false) {
+            let unit = self.units[index].state;
+            let points = self.static_work_positions(unit.kind, work);
+            place = points
+                .inner
+                .iter()
+                .chain(&points.outer)
+                .copied()
+                .find(|&at| {
+                    !self.position_occupied(index, at, false)
+                        && self.steward_domain_walk_reachable(unit.player, unit.kind, place, at)
+                })
+                .unwrap_or(place);
+        }
+        if !self.office_set_down(index, place) {
             return;
         }
         let at = self.units[index].state.position;
