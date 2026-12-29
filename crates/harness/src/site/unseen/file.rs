@@ -71,6 +71,8 @@ struct Run {
 
 #[derive(Deserialize)]
 struct Played {
+    #[serde(default)]
+    starts: u64,
     id: String,
     name: String,
     #[serde(default)]
@@ -188,6 +190,7 @@ impl Played {
         let played = ticks > 0.0 && tick_hz > 0.0;
         Scenario {
             runs: watched.len() as u64,
+            starts: self.starts,
             game_minutes: played.then(|| {
                 let minutes = ticks / watched.len() as f64 / tick_hz / 60.0;
                 (minutes * 10.0).round() / 10.0

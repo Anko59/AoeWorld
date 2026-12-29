@@ -2,6 +2,7 @@
 //! intervening ground and every bystander. Add the same medical support on both sides.
 mod assault;
 pub(super) mod crowns;
+pub(super) mod field;
 pub(super) mod raid;
 pub(super) mod relief;
 use super::BoxError;

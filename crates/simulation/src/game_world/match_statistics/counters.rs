@@ -71,6 +71,7 @@ impl GameWorld {
             self.agenda.visited(crate::game_world::agenda::Phase::Trade),
         );
         counters.insert("trade_gold".to_owned(), self.economy.trade_gold);
+        counters.insert("sea_trade_gold".to_owned(), self.economy.sea_trade_gold);
         counters.insert("upkeep_food_paid".to_owned(), self.economy.upkeep_food_paid);
         counters.insert("upkeep_wood_paid".to_owned(), self.economy.wood.paid);
         counters.insert("members_steered".to_owned(), self.members_steered());

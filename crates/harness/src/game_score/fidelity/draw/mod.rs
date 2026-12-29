@@ -89,6 +89,7 @@ pub(super) struct Draw {
     pub moments: Vec<Vec<Moment>>,
     pub whole: Vec<PathBuf>,
     pub ticks: Vec<u64>,
+    pub copies: tempfile::TempDir,
 }
 
 pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<Draw, BoxError> {
@@ -100,6 +101,7 @@ pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<D
     let seed = verdict::partition(options, &mut sources, night.run, &mut mix)?;
     let mut pool = pick::Pool::default();
     let mut paths = Vec::new();
+    let copies = tempfile::tempdir()?;
     for (tick, (file, hash)) in sources {
         if !Path::new(&file)
             .components()
@@ -108,9 +110,14 @@ pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<D
             return Err("bad moment path".into());
         }
         let path = dir.join(file);
-        if blake3::hash(&fs::read(&path)?).to_hex().as_str() != hash {
+        let bytes = fs::read(&path)?;
+        if blake3::hash(&bytes).to_hex().as_str() != hash {
             return Err("night snapshot changed".into());
         }
+        #[cfg(any(test, feature = "save-upgrade"))]
+        let path =
+            crate::save_upgrade::league_copy(path, &bytes, copies.path().join(tick.to_string()))?;
+        drop(bytes);
         let game = load(&path, tick, &night.map)?;
         pool.add(&game, paths.len(), packages, options)?;
         paths.push((tick, path));
@@ -138,6 +145,7 @@ pub(super) fn select(options: &Options, dir: &Path, packages: &Path) -> Result<D
         moments,
         whole,
         ticks,
+        copies,
     })
 }
 

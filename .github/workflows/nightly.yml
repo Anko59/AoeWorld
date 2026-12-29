@@ -4,16 +4,22 @@ on:
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
+    inputs:
+      scene_chain:
+        description: Compare only the cuts from this completed AI game (run-attempt)
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: nightly-${{ github.workflow }}-${{ github.ref }}
+  group: nightly-${{ github.workflow }}-${{ github.ref }}-${{ inputs.scene_chain }}
   cancel-in-progress: true
 
 jobs:
   parser-fuzz:
+    if: inputs.scene_chain == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -33,6 +39,7 @@ jobs:
           if-no-files-found: ignore
 
   target-performance:
+    if: inputs.scene_chain == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -52,6 +59,7 @@ jobs:
           if-no-files-found: ignore
 
   network-soak:
+    if: inputs.scene_chain == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -74,6 +82,7 @@ jobs:
   # The advisory database moves without a push: only a timer sees a new advisory
   # against an unchanged dev (the push jobs run `make deny` too, but only on pushes).
   dependency-audit:
+    if: inputs.scene_chain == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -91,7 +100,7 @@ jobs:
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { ref: dev, persist-credentials: false }
+        with: { ref: "${{ inputs.scene_chain && github.sha || 'dev' }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
       - uses: ./.github/actions/place-names
@@ -101,11 +110,13 @@ jobs:
           path: |
             .cache/benchmark/draws
             .cache/benchmark/map
-          key: night-scenes-
-          restore-keys: night-scenes-
+          key: night-scenes-${{ inputs.scene_chain }}
+          restore-keys: ${{ !inputs.scene_chain && 'night-scenes-' || '' }}
           fail-on-cache-miss: true
       - timeout-minutes: 330
-        run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --moments 6 --nudges 2 --jobs 2"
+        env:
+          CUTS: ${{ inputs.scene_chain && '--scenario cuts' || '' }}
+        run: make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --moments 6 --nudges 2 --jobs 2 $CUTS"
       # Also when the time ran out: every finished moment is in the file.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() }}
@@ -119,7 +130,7 @@ jobs:
   # keeps what neither runs (the long fuzz, scaling and soak) and the advisory audit.
   # File one comment for the run’s failures.
   triage:
-    if: always()
+    if: always() && inputs.scene_chain == ''
     needs: [parser-fuzz, target-performance, network-soak, dependency-audit, fidelity]
     runs-on: ubuntu-24.04
     timeout-minutes: 30

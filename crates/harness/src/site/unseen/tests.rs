@@ -222,3 +222,22 @@ fn the_source_night_and_ground_belong_to_the_scene_only() {
     assert!(!html.contains("class=\"land-w\"") && !html.contains("secret"));
     assert!(html.contains("Measured 2026-12-26"));
 }
+
+#[test]
+fn night_cuts_show_independent_starts_in_their_own_group() {
+    for (kind, group) in [
+        ("uphill", "Fights"),
+        ("reinforced", "Fights"),
+        ("combined", "Fights"),
+        ("trade", "Ships"),
+    ] {
+        let mut current = file("300b5a49", "2026-12-26T03:00:00Z", 5.0);
+        let scene = &mut current["scenarios"][0];
+        scene["id"] = json!(kind);
+        scene["kind"] = json!(kind);
+        scene["starts"] = json!(2);
+        let html = page::body(&rows(&current), &mut Sheet::default());
+        assert!(html.contains(&format!("<h2>{group}</h2>")));
+        assert!(html.contains("2 starts"));
+    }
+}

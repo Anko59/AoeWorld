@@ -118,6 +118,7 @@ pub(crate) struct Economy {
     pub(crate) market_lots_traded: u64,
     /// Gold earned by trade legs since this world was made or loaded (observation only).
     pub(crate) trade_gold: u64,
+    pub(crate) sea_trade_gold: u64,
     /// Food paid to standing armies for upkeep since this world was made or
     /// loaded (observation only). Not hashed and not snapshotted.
     pub(crate) upkeep_food_paid: u64,

@@ -266,6 +266,13 @@ fn over_time(all: &[Measured], scenario: &Scenario, sheet: &mut Sheet) -> String
 fn scene(all: &[Measured], one: &Measured, sheet: &mut Sheet) -> String {
     let scenario = &one.scenario;
     let mut facts = Vec::new();
+    if scenario.starts > 0 {
+        facts.push(format!(
+            "{} start{}",
+            scenario.starts,
+            if scenario.starts == 1 { "" } else { "s" }
+        ));
+    }
     if scenario.runs > 0 {
         facts.push(format!("{} runs each way", scenario.runs));
     }

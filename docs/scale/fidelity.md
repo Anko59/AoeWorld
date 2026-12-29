@@ -19,6 +19,9 @@ make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-director
 | `m1-100`, `m1-300`, `m1-1000`, `m1-2000` | 55 to 173, to 547, to 1,413 or to 5,000 men of one realm that stand together with the same goal 90 to 320 tiles away, and hardly an enemy between | when half and 95 of 100 have arrived, how many never do |
 | `m2` | 55 men or more on such a way of which every one leads through a gap of at most about five tiles | when the first arrives and how long the others take, how many never do, whether they come in the order they stood |
 | `f1-100`, `f1-300`, `f1-1000`, `f1-2000` | two armies that fight each other in the same square, as many men in the smaller one | who wins, the share of men each loses, how long men fall |
+| `f2-uphill` | a soldier targeting a higher enemy within 16 tiles | battle losses, participation and duration |
+| `f2-reinforced` | call a nearby reserve into a fight | battle figures, share reaching it and time to first arrival |
+| `f3-field` | a mixed army already supported by siege and Monks | battle figures, health recovered and Monks remaining |
 | `f3` | two mixed armies around a finished tower, with siege, ordered forward in lines and given two Monks per side | battle figures, recovered health, towers left, deliveries and who outnumbers the other near the tower |
 | `b1` | a town with three walls, Towers or Castles at least and 30 enemies or more in it, of whom a tenth strikes | when the first of them falls, the share of buildings lost, the share of men each side loses |
 | `b2` | a Castle with walls, gate, Town Center and relief column | losses, breach time, relief arrivals, deliveries and ground held |
@@ -26,6 +29,7 @@ make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-director
 | `n1` | two fleets that fight each other in the same square, 5 warships or more in the smaller one | who wins, the share of ships each loses, how long ships sink |
 | `n2` | 5 soldiers of a realm or more aboard ships within 48 tiles of an enemy's building, with enemy soldiers, Towers or a Castle there; the runner orders the landing and the attack, the same both ways | men who step ashore and when, men each side loses |
 | `n4` | two added transports off a defended shore | landing time, losses, deliveries and ground held |
+| `n3-trade` | a Trade Cog with a route between two realms’ working Docks | gold earned by sea in the cut, starting ships still afloat and time idle |
 | `n3` | a Dock with 3 fishing boats of its realm or more around it and no enemy warship, for 30 minutes | fish a boat brings in a minute, idle boats, boats at the end |
 | `w1` | every realm of a nightly game from a sampled start, played on by its computer player for `--whole-minutes` | whether the same realms become the larger ones, all four deliveries and stores, empty stores, soldiers and villagers lost, original towns held |
 | `t1-town`, `t1-march`, `t1-battle` | the moments of `e1-60`, `m1-300` and `f1-300`, looked at every other minute instead of never | as there |
@@ -94,6 +98,24 @@ Carrying goods alone does not count as working. Among those seen inside, the del
 The share of runs in which any return counts failures too. A held town keeps its Town Center with
 none of the original raiders within twelve tiles at the end of the thirty minutes.
 
+## Field engagements and sea trade
+
+Only public AI games qualify for the four new searches. Centre a 129-tile square
+on the target of an attack between opposing soldiers at most 16 tiles apart.
+Require at least four soldiers a side. Count every member of a marching file
+and deploy them in both runs. Compare the same terrain levels as combat.
+For reinforcement, take up to 32 foot, archers or horse without attack targets
+24 to 56 tiles from contact, from the side with more eligible troops up to that
+limit. Require at least four. Order them to attack-move to the target tile.
+Count each arrival within twelve tiles once. Both searches use square distances.
+For the mixed field battle one side must already have at least two of foot,
+archers and horse, siege and a Monk. Measure positive one-second HP changes.
+
+Keep both ends of a live sea route and the ships going either way, plus
+sixteen tiles around them. Play for thirty minutes. Count all Cog earnings
+in the cut, including other routes through it. Idle time and survival follow
+only the starting ships of the selected route. Land trade never counts.
+
 ## Mixed armies at a tower
 
 The search keeps a 64 by 64 square around a Watch Tower, Guard Tower or Keep of one side.
@@ -135,6 +157,12 @@ The summary checks that every stage came from AI play and records the UTC date
 from the first leg, the run number, ticks and save digests. The only human slot
 in this game belongs to the scripted player. The nightly job restores the latest
 complete cache. It never uses a fixed reference or an owner save.
+After verifying each digest, the offline converter puts any supported older
+snapshot in a temporary directory for the comparison. The cache stays unchanged.
+For a specific league game, dispatch nightly validation with `scene_chain` set
+to the run number and attempt joined by a dash. This plays the cuts alone.
+Only results from dev enter the site. Starts count distinct cuts, runs include
+their repeated nudges.
 
 A seed from the UTC day and run number shuffles eligible places. Draw up to six
 per kind across snapshot times, sizes, recipes, realms, recorded civilisations
@@ -152,7 +180,7 @@ the economy from what the tournament left on the map. They do not replay
 the tournament programs or preserve their pending orders.
 
 `fidelity.json` reports each of town, raid, march, battle, siege, relief, landing,
-fishing and whole under a stable `id` and `kind`, with the source `night`.
+fishing, uphill, reinforced, combined, trade and whole under a stable `id` and `kind`, with the source `night`.
 A paired observation requires both values. For each measure, `draws` counts
 distinct contributing starts. The approximate 95% `draw_band` is a half-width
 in the measure's units around unwatched minus watched. Sum the deviations of

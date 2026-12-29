@@ -95,6 +95,7 @@
         "crates/harness/src/jobs/**", "crates/harness/src/gates.rs", "crates/harness/src/gates/trigger.rs",
         "crates/harness/src/gates/paths.rs", "crates/harness/src/hooks/mod.rs",
         "crates/harness/src/native/affected.rs", "crates/harness/src/process/**",
+        "crates/harness/src/save_upgrade/**",
         "crates/harness/src/resources/**", "crates/harness/src/ship/run.rs", "crates/harness/src/review/base.rs",
         "crates/harness/src/ship/git.rs",
         "crates/harness/src/ship/git/alias.rs", "crates/harness/src/ship/git/patch.rs",
