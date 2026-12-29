@@ -142,3 +142,22 @@ fn an_unaffordable_shortcut_does_not_stop_a_reachable_march() {
     assert_eq!(bridges(&world), 0);
     assert_eq!(crossing(&world, general), None);
 }
+
+#[test]
+fn retargeting_beyond_the_river_keeps_the_paid_foundation() {
+    let (mut world, general, soldiers) = army(river_width(true, 30..34), 1);
+    march(&mut world, general, at(48, 20));
+    assert!(until(&mut world, 60, |w| crossing(w, general)
+        == Some(Crossing::Laying)));
+    march(&mut world, general, at(48, 24));
+    assert!(until(&mut world, 240, |w| across(w, &soldiers, 40) == 6));
+    assert_eq!(world.counters()["army_bridges"], 1);
+}
+
+#[test]
+fn a_short_detour_round_a_pond_costs_no_bridge() {
+    let (mut world, general, soldiers) = army(river_lane(false, 13..16, 100, Some(30)), 2);
+    march(&mut world, general, at(48, 14));
+    assert!(until(&mut world, 180, |w| across(w, &soldiers, 40) == 6));
+    assert_eq!(world.counters()["army_bridges"], 0);
+}

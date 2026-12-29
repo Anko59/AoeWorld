@@ -51,6 +51,8 @@ he looks for a known crossing within 24 tiles of the frontier. Engineers lay
 the first bridge for the ordinary 25 wood and 5 stone per tile. The ranks wait,
 cross together and repeat the survey at the next river. If an optional bridge
 cannot be built, they take the existing land route.
+On connected land a new bridge must save more than five tiles of walking
+plus one per paid deck tile, and the army must be able to afford it.
 `GeneralStatus.crossing` and his panel say what happens or why it does not:
 
 | State | Meaning |

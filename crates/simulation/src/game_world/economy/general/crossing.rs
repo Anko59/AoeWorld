@@ -57,11 +57,34 @@ impl GameWorld {
             .filter(|u| u.kind == UnitKind::Engineer && u.hp > 0 && !self.embarked(u.id))
             .map(|u| u.id)
             .collect();
+        let Some(bucket) = aoe_map::LandBucket::for_radius(general.kind.collision_radius()) else {
+            return false;
+        };
+        let from = self
+            .route_origin(general.kind, general.position)
+            .tile_floor();
+        let to = goal.tile_floor();
+        let connected = !self.has_route_navigation()
+            || self
+                .land_reachable(general.player, bucket, from, to)
+                .unwrap_or(true);
         let begun = army.bridge.and_then(|id| {
             let building = self.building(id)?;
             let span = building.bridge_span?;
-            (!building.is_complete() && building.player == general.player)
-                .then_some((id, [span.from, span.to]))
+            if building.is_complete() || building.player != general.player {
+                return None;
+            }
+            // A retarget can still need the bridge paid for on the last
+            // order. A destination on this bank releases the wait.
+            let useful = !connected
+                && [(span.from, span.to), (span.to, span.from)]
+                    .into_iter()
+                    .any(|(bank, far)| {
+                        self.land_reachable(general.player, bucket, from, bank) == Ok(true)
+                            && (self.land_reachable(general.player, bucket, far, to) == Ok(true)
+                                || apart(far, to) < apart(bank, to))
+                    });
+            (told == Some(Crossing::Laying) || useful).then_some((id, [span.from, span.to]))
         });
         if let Some((site, _)) = begun {
             if self.somebody_builds(&engineers, site) {
@@ -79,17 +102,6 @@ impl GameWorld {
             .copied()
             .filter(|id| !self.economy.builders.contains_key(id))
             .collect();
-        let Some(bucket) = aoe_map::LandBucket::for_radius(general.kind.collision_radius()) else {
-            return false;
-        };
-        let from = self
-            .route_origin(general.kind, general.position)
-            .tile_floor();
-        let to = goal.tile_floor();
-        let connected = !self.has_route_navigation()
-            || self
-                .land_reachable(general.player, bucket, from, to)
-                .unwrap_or(true);
         if let Some((site, ends)) = begun
             && !free.is_empty()
         {
@@ -114,7 +126,7 @@ impl GameWorld {
             if !staged || free.is_empty() || !self.water_ahead(general.player, from, to) {
                 return (staged || told.is_some()) && self.walk_around(general.id, goal);
             }
-            let Some(span) = self.first_span(general.player, from, to) else {
+            let Some(span) = self.shortcut_span(general.player, from, to) else {
                 return self.walk_around(general.id, goal);
             };
             Some(span)
@@ -216,6 +228,7 @@ impl GameWorld {
         };
         let attack_move = army.owner_march.unwrap_or(false);
         // The same goal is a new order: the ground behind it has changed.
+        army.bridge = None;
         army.destination = None;
         self.start_owner_general_move(general, goal, attack_move)
             .is_ok()

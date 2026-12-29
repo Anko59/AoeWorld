@@ -102,7 +102,6 @@ impl GameWorld {
                 .armies
                 .get_mut(&id)
                 .ok_or(GameWorldError::UnknownEntity)?;
-            army.bridge = None;
             army.destination = Some(destination);
             army.routed = None;
             army.layout = None;

@@ -64,13 +64,16 @@ impl GameWorld {
             && (!self.economy.generals.armies[&general.id]
                 .members
                 .iter()
-                .any(|&id| self.unit(id).is_some_and(|u| u.kind == UnitKind::Engineer))
+                .any(|&id| {
+                    !self.economy.builders.contains_key(&id)
+                        && self.unit(id).is_some_and(|u| u.kind == UnitKind::Engineer)
+                })
                 || !self.water_ahead(general.player, from, to))
         {
             return None;
         }
         let bank = if connected {
-            self.first_span(general.player, from, to)?.0
+            self.shortcut_span(general.player, from, to)?.0
         } else if let Site::At(bank, _) = self.crossing_site(general.player, bucket, from, to) {
             bank
         } else {
@@ -96,6 +99,28 @@ impl GameWorld {
         player: PlayerId,
         from: TileCoord,
         goal: TileCoord,
+    ) -> Option<(TileCoord, TileCoord)> {
+        self.survey_span(player, from, goal, false)
+    }
+
+    pub(super) fn shortcut_span(
+        &self,
+        player: PlayerId,
+        from: TileCoord,
+        goal: TileCoord,
+    ) -> Option<(TileCoord, TileCoord)> {
+        let (bank, far) = self.survey_span(player, from, goal, true)?;
+        self.check_buildable(player, BuildingKind::Bridge, (apart(bank, far) - 1) as u32)
+            .ok()?;
+        Some((bank, far))
+    }
+
+    fn survey_span(
+        &self,
+        player: PlayerId,
+        from: TileCoord,
+        goal: TileCoord,
+        optional: bool,
     ) -> Option<(TileCoord, TileCoord)> {
         let mut best = BTreeMap::from([(from, (0_i64, 0_i64))]);
         let mut queue = BinaryHeap::from([Reverse((walk(from, goal), 0_i64, 0_i64, from, None))]);
@@ -129,7 +154,15 @@ impl GameWorld {
                 }
             }
             for (next, deck, span) in edges {
-                let distance = cost + walk(at, next);
+                // An optional foundation must save five walking tiles
+                // for setup plus one per paid deck tile. Mandatory spans
+                // still minimise the complete walk across successive rivers.
+                let setup = if optional && deck > built {
+                    50 + 10 * (deck - built)
+                } else {
+                    0
+                };
+                let distance = cost + walk(at, next) + setup;
                 if best.get(&next).is_some_and(|&old| old <= (distance, deck)) {
                     continue;
                 }
