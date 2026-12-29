@@ -251,7 +251,8 @@
     & #vassal-controls { display:contents; }
     & .menu-slider { grid-row:2; height:19px; scroll-snap-align:start; }
     & .vassal-effect { grid-row:3 / span 2; scroll-snap-align:start; overflow:hidden; }
-    & #vassal-activity { grid-area:5 / 1 / 6 / -1; display:flex; gap:12px; overflow:hidden; }
+    & #vassal-status { font-size:9px; line-height:9px; }
+    & #vassal-activity { grid-area:5 / 1 / 6 / -1; display:flex; gap:12px; }
     & #vassal-jobs { display:flex; gap:10px; margin:0; }
     & #vassal-squads { margin:0; }
   }
