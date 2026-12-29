@@ -15,7 +15,7 @@ impl Contacts {
     pub(super) fn new(triangles: &[ProjectedSurfaceTriangle]) -> Self {
         let width = triangles
             .iter()
-            .filter(|triangle| !triangle.skirt)
+            .filter(|triangle| !triangle.skirt())
             .map(|triangle| {
                 let (min, max) = bounds(triangle);
                 (max[0] - min[0]).max(max[1] - min[1])
@@ -26,7 +26,7 @@ impl Contacts {
         let mut range = [0.0_f64; 2];
         let mut keys = WorldKeyIndex::default();
         let mut buckets = Vec::<Vec<usize>>::new();
-        for (index, triangle) in triangles.iter().enumerate().filter(|(_, t)| !t.skirt) {
+        for (index, triangle) in triangles.iter().enumerate().filter(|(_, t)| !t.skirt()) {
             let source = triangle.source_ground_points().into_iter().flatten();
             for [_, _, z] in triangle.points.iter().map(|p| p.world).chain(source) {
                 range = [range[0].min(z), range[1].max(z)];

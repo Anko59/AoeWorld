@@ -40,6 +40,10 @@ your fork. There is no pull request. The league counts each game once.
 
 ## Running it
 
+Before installing a new engine, use authenticated `gh` access in the checkout to
+[generate and review patch notes](../ai/league/worlds/daily.md#review-before-installation).
+The installer requires a reviewed list for that revision.
+
 Run these as `python3 -m league <command>` in `ai`, or in the league's own copy `code/`, which the
 background service uses:
 

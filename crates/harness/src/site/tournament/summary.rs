@@ -70,6 +70,7 @@ pub(crate) struct Ai {
     seconds: Option<f64>,
     usd: Option<f64>,
     created: String,
+    written_on: String,
     state: String,
     why: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -316,6 +317,7 @@ fn ais(records: &Records) -> Vec<Ai> {
                 seconds: one.author.as_ref().and_then(|a| a.seconds),
                 usd: one.author.as_ref().and_then(|a| a.usd),
                 created: one.created.clone(),
+                written_on: one.written_on.clone(),
                 state: one.state.clone(),
                 by: one.author.as_ref().and_then(|a| a.by.clone()),
                 commit: one.commit.clone(),

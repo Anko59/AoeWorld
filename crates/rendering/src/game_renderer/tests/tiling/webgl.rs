@@ -78,8 +78,13 @@ fn native_cliff_wall_uses_opaque_rock_above_the_source_silhouette_notch() {
         ),
     ];
     for (index, face) in faces.iter_mut().enumerate() {
-        face.skirt = true;
-        face.pickable = false;
+        face.flags = crate::surface_mesh::ProjectedSurfaceTriangle::flags(
+            true,
+            face.pickable(),
+            face.road(),
+        );
+        face.flags =
+            crate::surface_mesh::ProjectedSurfaceTriangle::flags(face.skirt(), false, face.road());
         face.material = 4;
         face.tint = 13;
         face.texture_mode = 4 + index as u8;

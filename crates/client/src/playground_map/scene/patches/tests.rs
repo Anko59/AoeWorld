@@ -183,7 +183,7 @@ async fn sea_level_keeps_coast_closed_and_mixed_cells_at_source_height() {
     client.terrain_chunks.insert((0, 0), chunk.into());
     for size in [1, 2] {
         let patch = Patch::build(&client, (0, 0), size, false);
-        assert!(!patch.faces.iter().any(|face| face.skirt));
+        assert!(!patch.faces.iter().any(|face| face.skirt()));
         for (x, expected) in [
             (6, 4.0),
             (10, 0.0),

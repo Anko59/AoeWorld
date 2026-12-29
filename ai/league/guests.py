@@ -1,6 +1,6 @@
 """AIs of other people, each a pull request in the public repository of the kit (ai/league/guest). Anybody can open one there,
 so only accounts named in `guests.json` on this machine are looked at; all others are neither fetched nor answered. Only
-`ai.rs`, files under `ai/` and the card are taken, as text; nothing of a branch is ever run or checked out. From then on such an AI goes the way of all others: source check, sandboxed build, copy check, trial."""
+`ai.rs`, files under `ai/`, the card and optional reports are taken, as text; nothing of a branch is ever run or checked out. From then on such an AI goes the way of all others: source check, sandboxed build, copy check, trial."""
 
 import base64
 import json
@@ -11,6 +11,7 @@ import time
 
 from . import build, store
 from .guest import REPOSITORY
+from .history import reports
 from .guest.lending import intake
 
 LOOK_SECONDS = 300
@@ -54,7 +55,14 @@ def files(tree):
     blobs = {path: e for path, e in named if path == "card.json" or SOURCE.fullmatch(path)}
     if len(blobs) > FILES or sum(e["size"] for e in blobs.values()) > 2 * build.MAX_SOURCE:
         raise ValueError("too many files, or too large")
-    return {path: text(e["sha"]) for path, e in blobs.items()}
+    result = {path: text(e["sha"]) for path, e in blobs.items()}
+    for path, e in named:
+        if path == "reports.jsonl" and e["size"] <= reports.TRANSFER:
+            try:
+                result[path] = text(e["sha"])
+            except UnicodeDecodeError:
+                pass  # a malformed report must not disqualify an AI
+    return result
 
 
 def look(service):
@@ -136,6 +144,7 @@ def enter(league, login, pull, commit, sources, wrong):
     ident = f"g_{re.sub('[^a-z0-9]', '', login.lower())}_{commit[:8]}"
     home = store.CANDIDATES / ident
     shutil.rmtree(home, ignore_errors=True)
+    claims = sources.pop("reports.jsonl", "")
     for path, code in sources.items():
         (home / "src" / path).parent.mkdir(parents=True, exist_ok=True)
         (home / "src" / path).write_text(code)
@@ -147,9 +156,16 @@ def enter(league, login, pull, commit, sources, wrong):
         "family": league.cards[parents[0]]["family"] if parents and parents[0] != "reference" else f"by {login}",
         "kind": "improve" if parents else "scratch", "brief": "", "parents": parents,
         "author": {"name": model, "family": "guest", "cli": "guest", "model": model, "effort": "", "by": login},
+        "written_on": revision(told),
         "commit": commit, "pull": pull, "round": store.control()["round"], "created": store.now(), "decision_hz": hz,
         "state": "failed" if wrong else "new", "why": wrong or "waiting for its first test",
     }
+    reports.receive(claims, card)
     store.save(card)
     league.cards[ident] = card
     return card
+
+
+def revision(card):
+    value = card.get("written_on")
+    return value if isinstance(value, str) and re.fullmatch(r"[a-f0-9]{40}", value) else "unknown"

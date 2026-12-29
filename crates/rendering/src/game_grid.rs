@@ -122,7 +122,7 @@ pub(crate) fn grid_lines<'a>(
         step *= 2.0;
     }
     let mut lines = Vec::new();
-    for triangle in surfaces.into_iter().filter(|triangle| !triangle.skirt) {
+    for triangle in surfaces.into_iter().filter(|triangle| !triangle.skirt()) {
         let points = triangle.points;
         for index in 0..3 {
             let [start, end, apex] = [

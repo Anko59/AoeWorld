@@ -1,4 +1,4 @@
-//! The scripted person of a headless match (#1109, step 3): slot 0 watches the
+//! The scripted person of a headless match (#1109, step 3): their seat watches the
 //! game the way a browser does and gives a few orders. Everything it does is
 //! decided by the tick number, never by the clock, so two runs of one match
 //! stay the same game.
@@ -75,7 +75,7 @@ fn camera(tick: u64, home: TileCoord, width: i32, height: i32) -> TileRect {
 }
 
 impl Human {
-    /// Takes slot 0, the human seat, as a browser's `Hello` would.
+    /// Takes the human seat, as a browser's `Hello` would.
     pub(super) async fn join(gameplay: &GameplayService) -> Self {
         let (sender, receiver) = mpsc::channel(CHANNEL);
         let (session, welcome) = gameplay.register(None, sender.clone()).await;

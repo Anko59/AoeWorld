@@ -169,7 +169,7 @@ pub(crate) fn surface_instance(
             viewport[0].max(1.0),
             viewport[1].max(1.0),
         );
-        depths[index] = (crate::surface_mesh::surface_render_depth(point.world, triangle.skirt)
+        depths[index] = (crate::surface_mesh::surface_render_depth(point.world, triangle.skirt())
             - depth_origin) as f32;
     }
     let cliff_blend = matches!(triangle.material, 4 | 7)
@@ -177,7 +177,7 @@ pub(crate) fn surface_instance(
         && triangle.texture_materials.is_none();
     let landscape = (triangle.vegetated() || cliff_blend)
         && triangle.tint <= 3
-        && !triangle.skirt
+        && !triangle.skirt()
         && triangle.appearance & 1 != 0;
     let floors = if landscape && triangle.texture_blend.is_some() {
         triangle.floor_strengths
@@ -238,7 +238,15 @@ pub(crate) fn surface_instance(
                 ],
             ],
             [
-                triangle.texture_tile[0] as u32,
+                // Tiled packets carry a signed x. A 01 prefix tags a road,
+                // leaving eleven link/style bits and nineteen coordinate bits.
+                if triangle.road() == 0 {
+                    triangle.texture_tile[0] as u32
+                } else {
+                    1 << 30
+                        | u32::from(triangle.road()) << 19
+                        | (triangle.texture_tile[0] as u32 & 0x7ffff)
+                },
                 triangle.texture_tile[1] as u32,
                 layers[0] | layers[1] << 8 | third << 16,
             ],
@@ -268,7 +276,16 @@ pub(crate) fn surface_instance(
             ],
             terrain_blend: tiled.map_or(
                 blend
-                    .map(|addresses| addresses.map(|address| address.uv))
+                    .map(|addresses| {
+                        let mut layers = addresses.map(|address| address.uv);
+                        // Native slopes use two cropped textures. The spare third
+                        // rectangle holds the tile and a negative road mask.
+                        if tiled.is_none() && triangle.road() != 0 {
+                            let [x, y] = triangle.texture_tile;
+                            layers[1] = [x as f32, y as f32, 0.0, -f32::from(triangle.road())];
+                        }
+                        layers
+                    })
                     .unwrap_or([[0.0; 4]; 2]),
                 |packet| packet.1,
             ),
