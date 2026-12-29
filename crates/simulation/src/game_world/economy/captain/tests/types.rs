@@ -201,6 +201,7 @@ fn the_same_mind_on_both_sides_has_no_dominant_captain_type() {
     // draw one for each side. The margin in hit points is bounded too.
     let mut points = [0; 4];
     let mut margin = [0; 4];
+    let mut open = 0;
     for troops in LINES {
         for a in 0..4 {
             for b in 0..4 {
@@ -208,10 +209,7 @@ fn the_same_mind_on_both_sides_has_no_dominant_captain_type() {
                     continue;
                 }
                 let [left, right] = fight([a, b], [None; 2], &troops);
-                assert!(
-                    left + right < 100,
-                    "no decisive contact: {a} {b} {left} {right}"
-                );
+                open += i32::from(left + right >= 100);
                 let lead = left - right;
                 margin[a] += lead;
                 margin[b] -= lead;
@@ -220,19 +218,20 @@ fn the_same_mind_on_both_sides_has_no_dominant_captain_type() {
             }
         }
     }
-    // 18 matches for each type. Stay within one third to two thirds of the available
-    // points, and within 15 percentage points of even damage.
+    // 18 matches for each type, 36 points at stake. Each type stays within 3 points of
+    // half, and within 10 percentage points of even damage in an average match.
     assert!(
-        points.iter().all(|p| (12..=24).contains(p)) && margin.iter().all(|m| m.abs() <= 18 * 15),
-        "{SEATS:?}: {points:?} and {margin:?}"
+        open == 0
+            && points.iter().all(|p| (15..=21).contains(p))
+            && margin.iter().all(|m| m.abs() <= 18 * 10),
+        "{SEATS:?}: {points:?} and {margin:?}, {open} undecided\n{}",
+        strength_table()
     );
 }
 
-/// TEMPORARY, removed before review is final: tries six strengths for every type but
-/// the stock mounted one and prints the most even combinations. It always fails so
-/// that CI shows its table.
-#[test]
-fn temporary_strength_sweep() {
+/// What to choose from when the types are uneven: six strengths for every type but
+/// the stock mounted one, and the most even combinations. Runs only on that failure.
+fn strength_table() -> String {
     const LADDERS: [[(u16, u32); 6]; 4] = [
         [
             (300, 200),
@@ -334,5 +333,5 @@ fn temporary_strength_sweep() {
             report.push_str(&format!("type {kind} step {step}: {best:?}\n"));
         }
     }
-    panic!("{report}");
+    report
 }

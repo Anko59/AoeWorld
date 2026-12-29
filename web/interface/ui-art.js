@@ -106,8 +106,8 @@ export function entityIcon(kind, tint) {
   return icon('units', portraitIds[kind] ?? -1, symbol, -1, isUnit(kind) ? (tint ?? playerTint()) : '');
 }
 // A manager's hero art, empty until the pack supplies it: nothing stands in.
-export function portraitArt(kind) {
-  const id = portraitIds[kind] ?? -1, art = catalog?.units?.[id];
+export function portraitArt(kind, face) {
+  const id = face ?? portraitIds[kind] ?? -1, art = catalog?.units?.[id];
   return `<span class="art-icon" data-ui-group="units" data-ui-id="${id}" data-native-only="true">${validArt(art)?original(art):''}</span>`;
 }
 // Officers use imported hero portraits only; absent art is never substituted.

@@ -18,7 +18,7 @@ export function managerTitle(role, civ) {
 export const ownTitle = role => managerTitle(role, window.aoeCivilisations?.viewerName?.());
 export const titleOfPlayer = (role, player) => managerTitle(role, window.aoeCivilisations?.nameOf?.(player));
 
-// How a civilisation's Captain fights, in the words the client sends with its roster.
-const leadsOf = civ => window.aoeCaptainLeads?.get(civ) ?? '';
-export const ownCaptainLeads = () => leadsOf(window.aoeCivilisations?.viewerName?.());
-export const captainLeadsOfPlayer = player => leadsOf(window.aoeCivilisations?.nameOf?.(player));
+// A civilisation's Captain as the client sends him with its roster: [how he fights, hero].
+const captainOf = civ => window.aoeCaptains?.get(civ);
+export const ownCaptainLeads = () => captainOf(window.aoeCivilisations?.viewerName?.())?.[0] ?? '';
+export const captainOfPlayer = player => captainOf(window.aoeCivilisations?.nameOf?.(player));

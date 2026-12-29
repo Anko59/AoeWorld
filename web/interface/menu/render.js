@@ -66,10 +66,11 @@ export function selectionCard() {
       : first && ['entity', first.kind, playerTint(first.player, first.owned, first.colour)];
     // A manager shows the same framed portrait as on its card (#2022).
     const manager = count === 1 && !card.building && ROLES.includes(roleKey(first?.kind)) ? first.kind : '';
-    const key = manager || (art?.join('|') ?? '');
+    // A Captain's face is his civilisation's hero, a rival's too.
+    const key = manager ? manager + (card.face ?? '') : art?.join('|') ?? '';
     if (key !== portraitKey) {
       portraitKey = key;
-      if (manager) portrait.replaceChildren(framed({ role: manager, image: portraitArt(manager) }));
+      if (manager) portrait.replaceChildren(framed({ role: manager, image: portraitArt(manager, card.face) }));
       else portrait.innerHTML = art ? drawIcon(art) : '';
     }
     // Army stacks (#1996): a multi-unit selection that is not villagers-only
