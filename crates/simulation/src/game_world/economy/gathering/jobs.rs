@@ -2,7 +2,7 @@
 //! Mutations go through insert/remove so cancellation cannot leak occupancy.
 use super::*;
 use crate::game_world::movement_step::CellHasher;
-use crate::game_world::{IdMap, IdTree};
+use crate::game_world::{IdList, IdMap, IdTree};
 use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 use std::ops::Deref;
@@ -62,11 +62,19 @@ impl GatherTask {
     }
 }
 
+/// A job keeps its reservation through every sleep. Keep the sorted
+/// subscribers here too, so a lone worker can reuse its list each trip.
+#[derive(Debug, Default)]
+pub(super) struct Reservations {
+    count: usize,
+    pub(super) asleep: IdList,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Gatherers {
-    tasks: crate::game_world::changes::Reports<GatherTask>,
+    pub(super) tasks: crate::game_world::changes::Reports<GatherTask>,
     members: HashMap<u64, u64, BuildHasherDefault<CellHasher>>,
-    targets: HashMap<WorkTarget, usize, BuildHasherDefault<CellHasher>>,
+    pub(super) targets: HashMap<WorkTarget, Reservations, BuildHasherDefault<CellHasher>>,
     pub(super) dozes: super::dozing::Dozes,
     pub(super) parked: super::remote::ParkedSpots,
 }
@@ -118,7 +126,7 @@ impl Gatherers {
     }
 
     pub(crate) fn count_target(&self, target: WorkTarget) -> usize {
-        self.targets.get(&target).copied().unwrap_or(0)
+        self.targets.get(&target).map_or(0, |jobs| jobs.count)
     }
 
     pub(super) fn reserved_target(&self, id: &EntityId) -> Option<WorkTarget> {
@@ -146,7 +154,7 @@ impl Gatherers {
         } else {
             *self.members.entry(u64::from(id.0) >> 6).or_default() |= 1_u64 << (id.0 % 64);
         }
-        *self.targets.entry(target).or_default() += 1;
+        self.targets.entry(target).or_default().count += 1;
         if self.count_target(target) > 10 {
             self.wake_uncrowded(target);
         }
@@ -154,9 +162,9 @@ impl Gatherers {
     }
 
     fn release_target(&mut self, target: WorkTarget) {
-        if let Some(count) = self.targets.get_mut(&target) {
-            *count -= 1;
-            if *count == 0 {
+        if let Some(jobs) = self.targets.get_mut(&target) {
+            jobs.count -= 1;
+            if jobs.count == 0 {
                 self.targets.remove(&target);
             }
         }
@@ -474,6 +482,11 @@ impl Gatherers {
         self.tasks.storage_bytes()
             + hash(&self.members)
             + hash(&self.targets)
+            + self
+                .targets
+                .values()
+                .map(|j| j.asleep.storage_bytes())
+                .sum::<usize>()
             + self.dozes.storage_bytes()
             + self.parked.storage_bytes()
     }

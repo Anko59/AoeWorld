@@ -3,12 +3,11 @@
 //! per tick.
 use super::acquisition::ContactLook;
 use super::tick::Goal;
-use crate::{BuildingKind, GameWorld, UnitKind};
+use crate::{BuildingKind, GameWorld};
 use aoe_core::{
     ChunkCoord, EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, SPATIAL_CHUNK_TILES, TileRect,
     WorldPosition,
 };
-use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(crate) mod contacts;
 pub(crate) use contacts::Look;
@@ -156,25 +155,20 @@ impl GameWorld {
                 &self.group_work,
                 |id| {
                     scanned += 1;
-                    let u = self.units[self.collisions.unit_index(id)].state;
+                    let u = &self.units[self.collisions.unit_index(id)].state;
                     let goal = Goal::Unit(u.position, u.kind.collision_radius());
                     if !self.is_enemy(area.player, u.player)
                         || u.hp == 0
-                        || self.embarked(id)
                         || !area.accepts(goal)
-                        || !self.unit_visible_to(area.player, id)
-                        || self.spy_hidden(id)
+                        || !self.visible_unit(area.player, u)
                     {
                         return false;
                     }
-                    let civilian = matches!(
-                        u.kind,
-                        UnitKind::Villager
-                            | UnitKind::Engineer
-                            | UnitKind::FishingShip
-                            | UnitKind::TransportShip
-                    );
-                    visit((u8::from(civilian), area.distance(goal), id));
+                    visit((
+                        u8::from(contacts::civilian(u.kind)),
+                        area.distance(goal),
+                        id,
+                    ));
                     false
                 },
                 |_| false,
@@ -185,7 +179,7 @@ impl GameWorld {
 
     fn visit_unit_targets(
         &self,
-        look: &mut Look,
+        scanned: &mut u32,
         area: &TargetArea,
         bounds: TileRect,
         mut visit: impl FnMut((u8, i64, EntityId)),
@@ -213,7 +207,7 @@ impl GameWorld {
             return false;
         }
         self.enemy_bodies_in(area.player, bounds, |c| {
-            look.read_one();
+            *scanned += 1;
             let goal = Goal::Unit(c.position, c.kind.collision_radius());
             let distance = area.distance(goal);
             if area.accepts_distance(distance)
@@ -221,16 +215,13 @@ impl GameWorld {
                     .lookup
                     .get(&c.id)
                     .map(|&at| &self.units[at].state)
-                    .is_some_and(|u| u.hp > 0 && self.is_enemy(area.player, u.player))
-                && !self.embarked(c.id)
-                && self.unit_visible_to(area.player, c.id)
-                && !(c.kind == crate::UnitKind::Spy && self.spy_hidden(c.id))
+                    .is_some_and(|u| {
+                        u.hp > 0
+                            && self.is_enemy(area.player, u.player)
+                            && self.visible_unit(area.player, u)
+                    })
             {
-                visit((
-                    u8::from(super::targeting::contacts::civilian(c.kind)),
-                    distance,
-                    c.id,
-                ));
+                visit((u8::from(contacts::civilian(c.kind)), distance, c.id));
             }
             false
         });
@@ -239,11 +230,6 @@ impl GameWorld {
 
     pub(super) fn target_fits_actor(&self, area: &TargetArea, target: EntityId) -> bool {
         matches!(area.source, Goal::Building(_)) || self.attack_spot_free(area.actor, target)
-    }
-
-    fn fits_among(&self, look: &mut Look, area: &TargetArea, target: EntityId) -> bool {
-        matches!(area.source, Goal::Building(_))
-            || self.attack_spot_among(&mut look.refusals, area.actor, target)
     }
 
     /// Units precede structures, in stable (class, distance, id) order.
@@ -268,31 +254,33 @@ impl GameWorld {
     ) -> TargetProbe {
         let bounds = area.bounds(self);
         look.refusals.next_asker();
-        let mut nearest = None;
-        let sampled_hostile = self.visit_unit_targets(look, area, bounds, |key| {
-            nearest = Some(nearest.map_or(key, |old| std::cmp::min(old, key)));
-        });
+        let choices = &mut look.choices;
+        // Only the asker can differ. Keep alternatives on the first scan
+        // and rank them only when the preferred target is out of reach.
+        let tower = matches!(area.source, Goal::Building(_));
+        if !choices.area.is_some_and(|last| {
+            TargetArea {
+                actor: area.actor,
+                ..last
+            } == *area
+        }) {
+            choices.reset(*area);
+            choices.sampled = self.visit_unit_targets(&mut look.scanned, area, bounds, |key| {
+                choices.see(key, !tower);
+            });
+        }
         let mut result = TargetProbe {
-            sampled_hostile,
+            sampled_hostile: choices.sampled,
             ..Default::default()
         };
-        let unit_target = nearest.and_then(|key @ (_, _, target)| {
-            if self.fits_among(look, area, target) {
-                return Some(target);
-            }
-            // Only a rejected first choice needs the alternative list.
-            // Collect once, then test in preference order until one fits.
-            let mut alternatives = Vec::new();
-            self.visit_unit_targets(look, area, bounds, |candidate| {
-                if candidate != key {
-                    alternatives.push(Reverse(candidate));
-                }
-            });
-            let mut alternatives = BinaryHeap::from(alternatives);
-            std::iter::from_fn(|| alternatives.pop())
-                .map(|Reverse((_, _, id))| id)
-                .find(|&id| self.fits_among(look, area, id))
-        });
+        let nearest = choices.nearest;
+        let mut fits = |&target: &EntityId| {
+            tower || self.attack_spot_among(&mut look.refusals, area.actor, target)
+        };
+        let unit_target = nearest
+            .map(|key| key.2)
+            .filter(&mut fits)
+            .or_else(|| choices.alternatives().find(fits));
         if let Some(id) = unit_target {
             result.target = Some(id);
             return result;

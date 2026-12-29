@@ -40,7 +40,10 @@ impl GameWorld {
         let Some(unit) = self.unit(worker) else {
             return false;
         };
-        let Some((steward, load)) = self.steward_controller(worker).zip(unit.carried) else {
+        let Some(load) = unit.carried else {
+            return false;
+        };
+        let Some(steward) = self.steward_controller(worker) else {
             return false;
         };
         let recovering = self.economy.stewards.ordering == Some(steward)
@@ -261,9 +264,7 @@ impl GameWorld {
             budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
                 self.steward_site_cursor(s, cursor, 0);
-                if let Some(b) = self.building(id) {
-                    s.buildings.push(b.into_owned());
-                }
+                s.add_site(self, id);
                 return true;
             }
         }
@@ -303,14 +304,10 @@ impl GameWorld {
             return false;
         };
         let from = self.route_origin(unit.kind, unit.position).tile_floor();
-        let contacts: Vec<_> = super::super::placement::perimeter(depot)
-            .into_iter()
-            .filter(|&tile| self.tile_passable(tile) && s.home.connects_contact(from, tile))
-            .collect();
-        !contacts.is_empty()
-            && self
-                .land_reachable_each(s.player, bucket, from, &contacts)
-                .is_ok_and(|reachable| reachable.contains(&true))
+        let contacts = super::super::placement::perimeter_tiles(depot)
+            .filter(|&tile| self.cached_tile_passable(tile) && s.home.connects_contact(from, tile));
+        self.land_reachable_noted(s.player, bucket, from, contacts, &mut Default::default())
+            .unwrap_or(false)
     }
 
     fn steward_site_cursor(&mut self, s: &mut Snapshot, cursor: SiteCursor, next: usize) {
@@ -392,7 +389,7 @@ impl GameWorld {
         let candidates: Vec<_> = camps
             .iter()
             .filter(|b| {
-                b.production_queue.is_empty()
+                b.queue_len == 0
                     && camps.iter().any(|new| {
                         new.id > b.id
                             && s.home.connects(

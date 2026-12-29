@@ -137,9 +137,7 @@ impl GameWorld {
             work.founded(&placed);
             budget.order(work, Errand::Build, placed.is_ok());
             if let Ok(id) = placed {
-                if let Some(building) = self.building(id) {
-                    s.buildings.push(building.into_owned());
-                }
+                s.add_site(self, id);
                 return true;
             }
         }

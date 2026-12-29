@@ -41,14 +41,14 @@ impl GameWorld {
             if b.kind != BuildingKind::TownCenter
                 || !b.is_complete()
                 || !s.home.covers(b.footprint, 1)
-                || b.rally_point.is_some_and(|r| !s.home.owns(r.position))
+                || b.rally.is_some_and(|r| !s.home.owns(r))
             {
                 continue;
             }
             wait = StewardWait::Growing;
             // Keep the Town Center busy: a villager in training and the next
             // one waiting, as far as food, housing and the cap allow.
-            for _ in b.production_queue.len()..pace {
+            for _ in b.queue_len..pace {
                 if places >= s.home.cap() {
                     break;
                 }
@@ -144,9 +144,9 @@ impl GameWorld {
             .iter()
             .filter_map(|u| {
                 let task = self.economy.gatherers.get(&u.id)?;
-                (self.steward_controller(u.id) == Some(s.steward)
-                    && task.kind == aoe_map::ResourceKind::Wood
-                    && u.carried.is_none())
+                (task.kind == aoe_map::ResourceKind::Wood
+                    && u.carried.is_none()
+                    && self.steward_controller(u.id) == Some(s.steward))
                 .then_some((u.id, task.tile))
             })
             .collect();

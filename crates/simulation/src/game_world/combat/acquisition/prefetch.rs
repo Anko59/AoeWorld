@@ -122,7 +122,9 @@ impl GameWorld {
             .copied()
             .filter(|a| a.origin.is_some())
             .and_then(|a| {
-                self.building(a.target)
+                self.economy
+                    .buildings
+                    .get(&a.target)
                     .map(|b| (a, b.kind.is_obstacle_target()))
             });
         let marching = (u.moving || u.planning || matches!(u.task, UnitTask::Moving))

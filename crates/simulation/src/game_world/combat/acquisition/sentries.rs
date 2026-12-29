@@ -7,7 +7,7 @@ impl GameWorld {
     /// Formation alarms serve a sleeping escort. The remaining soldiers
     /// take their ordinary turns, including rechecks after detachment.
     pub(super) fn patrol_rotation(&mut self, tick: u64, period: u64) -> Vec<EntityId> {
-        let (mut ids, escorts) = if self.vision.human_seats.is_empty() {
+        let (ids, escorts) = if self.vision.human_seats.is_empty() {
             (self.combat.quiet.awake.turn(tick, period), 0)
         } else {
             self.combat
@@ -16,20 +16,6 @@ impl GameWorld {
                 .unescorted_turn(tick, period, &self.formations.escorted)
         };
         self.route_metrics.escort_turns += escorts;
-        if !self.vision.human_seats.is_empty() {
-            let before = ids.len();
-            let looks = crate::game_world::parallel::scan(&ids, |&id| self.has_collective_look(id));
-            let mut looks = looks.into_iter();
-            ids.retain(|&id| {
-                if looks.next().unwrap_or(false) {
-                    self.combat.quiet.awake.delegated.insert(id);
-                    return false;
-                }
-                self.combat.quiet.leave_patrol(id);
-                true
-            });
-            self.route_metrics.collective_turns += (before - ids.len()) as u64;
-        }
         ids
     }
 
@@ -51,12 +37,18 @@ impl GameWorld {
         // What each soldier's turn is, read side by side; the shared lookouts
         // are then agreed in id order.
         enum Turn {
+            Delegated,
             Gone,
             Look,
             Rest,
             Watch((aoe_core::PlayerId, i32, i32)),
         }
         let turns = crate::game_world::parallel::scan(ids, |&id| {
+            // Delegation and the sentry test read the same formation and
+            // position. Decide both while the unit is on this worker.
+            if self.has_collective_look(id) {
+                return Turn::Delegated;
+            }
             let Some(&index) = self.lookup.get(&id) else {
                 return Turn::Gone;
             };
@@ -87,15 +79,23 @@ impl GameWorld {
             Turn::Watch((u.player, tile.x.div_euclid(6), tile.y.div_euclid(6)))
         });
         let mut turns = turns.into_iter();
+        let mut delegated = 0;
         ids.retain(|&id| {
-            let cell = match turns.next() {
+            let turn = turns.next();
+            if matches!(turn, Some(Turn::Delegated)) {
+                self.combat.quiet.awake.delegated.insert(id);
+                delegated += 1;
+                return false;
+            }
+            self.combat.quiet.leave_patrol(id);
+            let cell = match turn {
                 Some(Turn::Watch(cell)) => cell,
                 Some(Turn::Look) => return true,
                 Some(Turn::Rest) => {
                     self.combat.quiet.awake.idle(id);
                     return false;
                 }
-                Some(Turn::Gone) | None => return false,
+                Some(Turn::Gone | Turn::Delegated) | None => return false,
             };
             let lookout = *sentries.entry(cell).or_insert(id);
             // Everyone sees their own sector at least once every four
@@ -109,7 +109,8 @@ impl GameWorld {
             reserves.push((id, lookout));
             false
         });
-        self.route_metrics.outpost_turns += (before - ids.len()) as u64;
+        self.route_metrics.collective_turns += delegated as u64;
+        self.route_metrics.outpost_turns += (before - ids.len() - delegated) as u64;
         self.route_metrics.outpost_relays += reserves.len() as u64;
         reserves
     }

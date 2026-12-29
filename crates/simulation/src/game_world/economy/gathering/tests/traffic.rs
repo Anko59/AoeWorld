@@ -92,3 +92,38 @@ fn five_crowded_workers_can_repick_in_the_same_tick() {
     }
     assert_eq!(world.gather_work().replacements - before, 5);
 }
+
+#[test]
+fn a_walkers_last_blocker_leaving_between_ticks_releases_the_work_spot() {
+    let (mut world, node) = replacement::cleared_work_area(ResourceKind::Gold);
+    let at = position(node.tile).unwrap();
+    let beside = WorldPosition::new(
+        node.tile.x * aoe_core::FIXED_SUBUNITS_PER_TILE
+            - UnitKind::Villager.collision_radius()
+            - 64,
+        at.y,
+    );
+    let worker = world.spawn_villager(PlayerId(0), beside).unwrap();
+    let away = position(TileCoord::new(node.tile.x - 6, node.tile.y)).unwrap();
+    world.issue_move(worker, away).unwrap();
+    let blocker = world.spawn_villager(PlayerId(1), beside).unwrap();
+    let task = GatherTask::new(node.id, node.tile, node.kind, None);
+    let index = world.lookup[&worker];
+    assert!(world.gather_contact_geometry(index, &task));
+    assert!(world.gatherer_walks(index, &task));
+    world.economy.gatherers.insert(worker, task);
+    world.sleep_walking_gatherer(worker);
+    assert!(world.economy.gatherers.walking(worker));
+
+    // Only the old tile touches the worker. Multiple changes to the
+    // blocker must still wake the worker before this gathering pass.
+    world
+        .collisions
+        .relocate(blocker, beside.tile_floor(), away, false);
+    let moved = &mut world.units[world.lookup[&blocker]].state;
+    moved.previous_position = beside;
+    moved.position = away;
+    world.economy.late_changed = vec![blocker, blocker];
+    world.wake_before_gathering(&[]);
+    assert_eq!(world.economy.gatherers.next_awake(None), Some(worker));
+}
