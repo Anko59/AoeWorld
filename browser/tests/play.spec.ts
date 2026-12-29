@@ -144,9 +144,8 @@ test("start a game, save it and return as player, spectator and admin", async ({
     await painted(page);
   });
   await test.step("picture the player's own far view", async () => {
-    const { hash } = new URL(page.url());
     await page.evaluate(() => {
-      location.hash = location.hash.replace(/zoom=[^&]*/, "zoom=.04");
+      location.hash = "x=128&y=128&zoom=.04";
     });
     await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
     await expect(page.locator("#strategic-scene")).toHaveAttribute(
@@ -154,9 +153,6 @@ test("start a game, save it and return as player, spectator and admin", async ({
       /[1-9]/,
     );
     await page.screenshot({ path: "../reports/e2e/own-far.png" });
-    await page.evaluate((back) => {
-      location.hash = back;
-    }, hash);
   });
   await test.step("watch the running match without fog", async () => {
     await administer(page);
