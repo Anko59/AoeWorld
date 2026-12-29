@@ -47,6 +47,13 @@ export function textFaults(): string[] {
           !beside &&
           /auto|scroll/.test(style.overflowY) &&
           parent.scrollHeight > parent.clientHeight;
+        // A row half in view reads as cut, however far the box scrolls.
+        if (
+          scrolled &&
+          box.top < frame.bottom - 1 &&
+          box.bottom > frame.bottom + 1
+        )
+          faults.push(`half: "${text}" in ${parent.id || parent.className}`);
         if (!scrolled)
           faults.push(`cut: "${text}" by ${parent.id || parent.className}`);
         break;
