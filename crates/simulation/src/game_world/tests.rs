@@ -16,7 +16,7 @@ mod visibility_ghosts;
 mod visibility_resources;
 
 /// A 256-tile map whose water is exactly `wet`, at full resolution.
-fn water_world(wet: impl Fn(u16, u16) -> bool) -> GameWorld {
+pub(in crate::game_world) fn water_world(wet: impl Fn(u16, u16) -> bool) -> GameWorld {
     use aoe_map::{FieldPyramid, PyramidLevel, WaterPage, ordered_water_page_root};
     let (mut package, pages, _) = economy::fixture::flat_fixture(true);
     package.request.requested_side_meters = 15_360;
