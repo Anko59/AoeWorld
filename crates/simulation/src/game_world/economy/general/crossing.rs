@@ -356,6 +356,11 @@ impl GameWorld {
                 self.claim_general_unit(general, unit);
                 if self.general_controller(id) == Some(general) {
                     self.economy.generals.manual.remove(&id);
+                    // A repeated objective must replace any independent walk
+                    // the newly selected Engineer still has in progress.
+                    if let Some(army) = self.economy.generals.armies.get_mut(&general) {
+                        army.commander_march = None;
+                    }
                 }
             }
         }

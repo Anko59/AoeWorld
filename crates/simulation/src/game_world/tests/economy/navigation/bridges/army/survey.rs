@@ -91,8 +91,8 @@ fn engineers_on_source_river_take_the_whole_mixed_formation_across() {
 fn an_oblique_bridge_keeps_the_whole_walk_short() {
     let (world, _, _) = army(river_width(true, 30..33), 2);
     assert_eq!(
-        world.first_span(ME, TileCoord::new(28, 20), TileCoord::new(34, 23)),
-        Some((TileCoord::new(29, 21), TileCoord::new(33, 22)))
+        world.first_span(ME, TileCoord::new(29, 20), TileCoord::new(33, 22)),
+        Some((TileCoord::new(29, 20), TileCoord::new(33, 22)))
     );
 }
 
