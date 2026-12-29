@@ -108,6 +108,8 @@ impl GameWorld {
         vacancy.replacement = Some(id);
         m.waiting.insert(id, dead);
         if let Some(army) = m.armies.get_mut(&id) {
+            // Inherit once, before the player can edit the replacement.
+            army.mix = vacancy.mix;
             army.state = CaptainState::Marching;
         }
         self.reach_company(id);
@@ -160,7 +162,6 @@ impl GameWorld {
         };
         self.combat.quiet.wake(id);
         m.waiting.remove(&id);
-        army.mix = vacancy.mix;
         army.state = CaptainState::Idle;
         for (arm, members) in vacancy.companies {
             for &member in &members {

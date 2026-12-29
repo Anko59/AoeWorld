@@ -137,3 +137,39 @@ fn a_replacement_lost_en_route_leaves_the_same_companies_waiting() {
     assert!(w.economy.captains.waiting.is_empty());
     assert!(w.economy.captains.vacancies.is_empty());
 }
+
+#[test]
+fn a_converted_soldier_cannot_leave_a_ghost_company_after_a_loss() {
+    let (mut w, _) = setup();
+    let man = soldier(&mut w, UnitKind::Militia, 110, 110);
+    let worker = soldier(&mut w, UnitKind::Engineer, 111, 110);
+    let old = soldier(&mut w, UnitKind::Captain, 109, 110);
+    assert_eq!(w.captain_controller(man), Some(old));
+    assert!(w.convert_unit(man, PlayerId(1), &mut Vec::new()));
+    assert_eq!(w.captain_of(man), None);
+    assert_eq!(w.captain_status(old).unwrap().army_size, 1);
+    w.kill_unit(w.lookup[&old]);
+    let mut w = reload(&w);
+    assert!(w.awaiting_captain(worker));
+    assert!(w.convert_unit(worker, PlayerId(1), &mut Vec::new()));
+    assert!(reload(&w).economy.captains.vacancies.is_empty());
+}
+
+#[test]
+fn a_replacements_own_mix_survives_the_walk() {
+    let (mut w, castle) = setup();
+    let soldier_id = soldier(&mut w, UnitKind::Militia, 146, 104);
+    let old = soldier(&mut w, UnitKind::Captain, 147, 106);
+    w.kill_unit(w.lookup[&old]);
+    w.issue_train(ME, castle, UnitKind::Captain).unwrap();
+    let ticks = 60 * w.config.tick_hz;
+    advance(&mut w, ticks + 80);
+    let next = *w.economy.captains.armies.keys().next().unwrap();
+    assert!(w.awaiting_captain(next));
+    let mix = [0, 0, 100, 0, 0];
+    w.issue_captain_mix(ME, next, mix).unwrap();
+    let mut w = reload(&w);
+    advance(&mut w, ticks);
+    assert_eq!(w.captain_controller(soldier_id), Some(next));
+    assert_eq!(w.captain_status(next).unwrap().mix, mix);
+}

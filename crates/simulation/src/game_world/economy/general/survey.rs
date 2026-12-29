@@ -84,6 +84,9 @@ impl GameWorld {
         let mut visits = 0;
         let mut wide = 0;
         let (mut chunk, mut offset) = self.economy.captains.armies.get(&id)?.scan;
+        if chunk >= watch.len() {
+            (chunk, offset) = (0, 0);
+        }
         let mut chunks = watch.iter().skip(chunk);
         while chunk < watch.len() && visits < 1024 {
             let Some((key, observers)) = chunks.next() else {

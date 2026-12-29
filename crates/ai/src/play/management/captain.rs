@@ -120,7 +120,17 @@ impl ManagementManager {
                 continue;
             }
             let led = u32::from(captain.army_size.unwrap_or(0));
-            if led < cfg.captain_attack_army {
+            // The threshold starts a sortie. A distant army that already
+            // set out keeps its objective even after taking losses. Only
+            // wait for recruits where a trainer can actually supply them.
+            if led < cfg.captain_attack_army
+                && (!ctx.board.captains_marching.contains(&captain.id)
+                    || ctx.buildings.iter().any(|b| {
+                        b.complete
+                            && MUSTER_BUILDINGS.contains(&b.kind)
+                            && dist(at, b.center()) <= 50.0
+                    }))
+            {
                 ctx.board.captains_marching.remove(&captain.id);
                 continue;
             }
@@ -163,7 +173,7 @@ impl ManagementManager {
     }
 
     /// Send the realm's idle soldiers that belong to no army to the muster
-    /// point: the Captain's army when one leads soldiers, else the main
+    /// point: an army ready to march, else the main
     /// military building. Only soldiers idle for `muster_idle_seconds` count,
     /// and each order batches them all. Runs on the Captain's turn, after
     /// `lead`.
@@ -224,14 +234,18 @@ impl ManagementManager {
     }
 }
 
-/// Where idle soldiers muster: the Captain's army when a Captain leads one
+/// Where idle soldiers muster: a Captain leading an attack-sized army
 /// (the lowest id), else the military building nearest the Town Center: its
 /// rally point, or its centre.
 fn muster_point(ctx: &Context<'_>) -> Option<Tile> {
     let captain = ctx
         .units
         .iter()
-        .filter(|u| u.kind == UnitKind::Captain && u.alive && u.army_size.unwrap_or(0) > 0)
+        .filter(|u| {
+            u.kind == UnitKind::Captain
+                && u.alive
+                && u32::from(u.army_size.unwrap_or(0)) >= ctx.config.captain_attack_army.max(1)
+        })
         .min_by_key(|u| u.id);
     if let Some(captain) = captain {
         return Some(captain.tile());

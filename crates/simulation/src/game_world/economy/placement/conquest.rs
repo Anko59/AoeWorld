@@ -124,6 +124,7 @@ impl GameWorld {
                 .collect::<Vec<_>>();
             for (id, old, kind) in occupants {
                 if old == from {
+                    self.forget_captain(id);
                     self.combat
                         .records
                         .retire((id, from), false, self.statistics_tick());

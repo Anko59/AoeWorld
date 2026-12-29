@@ -113,3 +113,23 @@ fn a_depleted_army_is_not_ordered_back_home() {
             .all(|(units, ..)| !units.contains(&902))
     );
 }
+
+#[test]
+fn losses_in_the_field_do_not_strand_an_attack_between_march_orders() {
+    let (mut units, buildings) = castle_base(40, 24);
+    units.push(captain(3, CaptainState::Idle, (150, 150)));
+    let mut world = world_of(units, buildings, rich());
+    world.enemy_buildings = vec![foreign_building(800, BuildingKind::House, (180, 180))];
+    let mut board = Blackboard::default();
+    board.captains_marching.insert(902);
+    let (done, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        ManagementManager::default().lead(ctx, &crate::play::combat::CombatManager::default())
+    });
+    done.unwrap();
+    assert!(
+        seat.orders
+            .formation_moves()
+            .iter()
+            .any(|(ids, to, attack)| { ids == &[902] && *attack && to.0 > 150 && to.1 > 150 })
+    );
+}

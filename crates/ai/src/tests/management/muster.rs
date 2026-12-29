@@ -61,3 +61,16 @@ fn test_muster_sends_a_soldier_idle_a_minute_to_the_captains_army() {
     assert_eq!(muster[0].1, ARMY_TILE, "the Captain's army position");
     assert!(muster[0].2, "the muster is an attack move");
 }
+
+#[test]
+fn unassigned_soldiers_do_not_trickle_out_to_an_understrength_captain() {
+    let (mut units, buildings) = castle_base(40, 0);
+    units.push(captain(3, ARMY_TILE));
+    units.push(soldier(SOLDIER, (150, 150)));
+    let mut world = world_of(units, buildings, rich());
+    let mut brain = Brain::new(Config::default());
+    let moves = decide_twice(&mut world, &mut brain, 61);
+    let orders = sent_to_muster(&moves, SOLDIER);
+    assert_eq!(orders.len(), 1);
+    assert_ne!(orders[0].1, ARMY_TILE);
+}

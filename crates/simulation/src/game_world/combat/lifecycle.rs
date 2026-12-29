@@ -336,6 +336,9 @@ impl GameWorld {
     /// Removes a unit from every index. Its slot is filled by the last unit.
     pub(crate) fn remove_unit(&mut self, id: EntityId) {
         if let Some(unit) = self.unit(id).filter(|u| u.hp > 0) {
+            // Conversion and handover retire a live identity. A temporary
+            // detach (for example boarding) must keep its company instead.
+            self.forget_captain(id);
             self.combat
                 .records
                 .retire((id, unit.player), false, self.statistics_tick());

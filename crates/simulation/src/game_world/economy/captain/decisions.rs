@@ -28,6 +28,15 @@ impl GameWorld {
             return None;
         }
         let units = self.live_army(u);
+        // An empty window of the rotating survey is not evidence that
+        // the fighting is over. Never interrupt a company still in combat.
+        if army.state == CaptainState::Fighting
+            && survey.enemies.is_empty()
+            && survey.buildings.is_empty()
+            && units.iter().any(|u| u.attack_target.is_some())
+        {
+            return None;
+        }
         let completed = units
             .iter()
             .filter(|v| units.len() == 1 || v.id != u.id)
