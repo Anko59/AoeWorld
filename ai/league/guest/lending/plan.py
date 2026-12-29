@@ -44,7 +44,10 @@ def upcoming(league, ranked=False):
                               purpose="league", arena=arena, minutes=pick.length(kind), record=True, public=True, final=False,
                               pacts=bool(store.control()["pacts"]), families={n: games.ancestors(league.cards, n) for n in seats})
         index += 1
-    return dict(batch=batch, engine=engine, games=rows)
+    draw = dict(batch=batch, engine=engine, games=rows)
+    if ranked:
+        draw["revision"] = revision
+    return draw
 
 
 def publish(folder, plan, excluded, filename="upcoming.json"):
