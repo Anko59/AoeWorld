@@ -24,6 +24,4 @@ The harness enforces these rules on every call:
   `make test-native-focused`, `make test-harness-focused`…). No host `cargo`, no interpreters.
 - Files stay within 500 lines and directories within 14 code/config files.
 
-When you stop, check-fast runs; you are held while it is red, for five rounds,
-then asked to write `.cache/agent-hook/BLOCKED.md`. Report the exact commands
-and results.
+Report the exact commands and results.

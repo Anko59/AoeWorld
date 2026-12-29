@@ -1,5 +1,4 @@
-//! The SDK's fog-filtered `World` as a `View`, mirroring
-//! `crates/sdk-python/src/world.rs`.
+//! The SDK's fog-filtered `World` as a `View`.
 use aoe_sdk::{BuildingKind, ResourceKind, TileCoord, Visibility, World};
 
 use crate::view::{Animal, Building, Economy, Node, Tile, Unit, View};

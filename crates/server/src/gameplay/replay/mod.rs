@@ -287,7 +287,7 @@ impl GameplayService {
             {
                 aoe_simulation::OrderIssuer::Player
             } else {
-                aoe_simulation::OrderIssuer::PythonAi
+                aoe_simulation::OrderIssuer::ExternalAi
             };
             let before = probe.read()?;
             let result = world.with_order_issuer(issuer, |w| {

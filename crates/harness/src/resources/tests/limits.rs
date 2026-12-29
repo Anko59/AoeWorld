@@ -35,7 +35,11 @@ fn a_missing_meminfo_stays_an_error_on_linux_and_never_admits_work_elsewhere() {
 #[test]
 fn a_status_without_meminfo_points_to_the_vm_instead_of_failing() {
     let nowhere = std::path::Path::new("/no-such-checkout");
-    crate::jobs::print_status(nowhere, &crate::jobs::JobEnv::default()).unwrap();
+    crate::resources::cpu::print_status(
+        || crate::jobs::guard::lock_dir(nowhere, &crate::jobs::JobEnv::default()),
+        None,
+    )
+    .unwrap();
 }
 
 #[test]

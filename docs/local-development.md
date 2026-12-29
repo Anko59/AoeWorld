@@ -117,15 +117,13 @@ selects a VM other than `default`.
 ### Shipping from the Mac itself
 
 With Colima, `AOE_NATIVE_SHIP=1` (exported, or on the `make` command line) runs
-`make ship`, `ship-status`, `describe-check`, `review`, `review-floor`,
-`review-pr`, `issue`, `next` and `carry-review` on the Mac, with its
+`make ship`, `describe-check`, `review`, `issue` and `next` on the Mac, with its
 own `gh`, `claude`, Git, SSH and commit signing, so the VM needs no login. A
 `make` command that also names another goal runs in the VM. It is opt-in: a person
 may be logged in inside the VM with another account. OrbStack ignores it, since
 its machine already uses the Mac's programs.
 
-The Mac then needs `gh`, the `docker` client (ship asks `docker info` before a
-gate) and [rustup](https://rustup.rs) with the toolchain of `rust-toolchain.toml`
+The Mac then needs `gh`, the `docker` client and [rustup](https://rustup.rs) with the toolchain of `rust-toolchain.toml`
 (`rustup toolchain install <channel> --profile minimal`; nothing is installed for
 you). `.agents/hooks/mac-judge.sh` compiles the judge from `origin/dev`, never from
 the checkout, and caches it under the same key as the Linux one, apart from it, in
@@ -150,9 +148,7 @@ configuration, the reviewers or the gates.
 - The judge of `AOE_NATIVE_SHIP=1` is compiled by the Mac's own toolchain and
   linker, not in the pinned image, and its dependencies' build scripts run on the
   Mac. CI does not build macOS: a change on `dev` can break that build.
-- Each system has its own kernel locks: do not run a ship on the Mac and a ship in the VM at once. `make load-status` shows the VM's slots; `ship-status` on
-  the Mac does not. Work a killed gate or game score started in the VM may
-  outlive it.
+- Avoid simultaneous ships from the Mac and VM.
 - `SHIP_VIDEO` must be under `$HOME` for the VM to read it.
 - `make dev` listens in the VM; Colima forwards its loopback port to the Mac, so
   the published game link works from the Mac's browser.
@@ -162,8 +158,7 @@ configuration, the reviewers or the gates.
   another container starts or stops in the VM, so a spec then waits on
   "Loading…" until it times out.
 - Keep 15 GiB free on the VM's Docker disk (`colima ssh -- df -h
-  /var/lib/docker`): below that floor the disk pre-check refuses to start jobs
-  and four harness tests that run the real ship command fail.
+  /var/lib/docker`): below that floor the disk pre-check refuses to start jobs.
 - On Apple Silicon the VM and the tool images are arm64. The Rust tools image
   pins arm64 builds of `cargo-nextest` and `sccache`; Chrome for Testing
   publishes no Linux arm64 `chromedriver`, so `make test-wasm` runs in CI only.

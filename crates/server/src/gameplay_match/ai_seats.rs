@@ -1,4 +1,4 @@
-//! Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
+//! Rust AI seats played inside the server.
 //!
 //! A seat joins its slot like a socket client (`join_slot`, with an in-memory
 //! queue instead of a socket), sees the same fog-filtered message stream,
@@ -6,7 +6,7 @@
 //! dispatch as a socket client's requests. The live tick takes ready orders
 //! without waiting for a seat. Replaying a match uses its recorded orders,
 //! since live order arrival depends on wall-clock timing.
-use crate::{AppState, GameplayService, config::AiRuntime};
+use crate::{AppState, GameplayService};
 use aoe_core::PlayerId;
 use aoe_protocol::CommandResult;
 use serde_json::{Value, json};
@@ -47,7 +47,7 @@ struct SeatStats {
 pub(super) struct Stats {
     decisions: AtomicU64,
     cpu_nanos: AtomicU64,
-    /// Each seat's own counters (the Python AI's `board.stats`), by session.
+    /// Each seat's own counters, by session.
     seats: std::sync::Mutex<std::collections::BTreeMap<u64, SeatStats>>,
 }
 
@@ -241,13 +241,8 @@ impl GameplayService {
     }
 }
 
-/// Seats every non-human slot of the state's current match in process and
-/// returns how many; with `Python` it seats none (the Python hosts join over
-/// the socket instead).
-pub(crate) async fn play_ai_seats(state: &AppState, runtime: AiRuntime) -> usize {
-    if runtime != AiRuntime::Rust {
-        return 0;
-    }
+/// Seats every non-human slot of the state's current match in process.
+pub(crate) async fn play_ai_seats(state: &AppState) -> usize {
     let gameplay = state.gameplay.read().await.clone();
     if crate::gameplay::arena::enabled() {
         let mut arena = gameplay.ai_seats.arena.lock().await;

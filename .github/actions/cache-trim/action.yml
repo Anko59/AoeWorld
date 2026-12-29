@@ -1,5 +1,5 @@
 name: Trim the Rust build caches
-description: Retain the newest dev entry of each Rust leg and retire the unsplit unit cache.
+description: Retain the newest dev entry of each active Rust leg.
 runs:
   using: composite
   steps:
@@ -8,8 +8,14 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        gh cache list --ref refs/heads/dev --key rust-shared- --limit 100 --json id,key,createdAt,sizeInBytes \
-          --jq 'group_by(.["key"] | split("-")[2]) | .[] | sort_by(.createdAt) | reverse | (if .[0].key | startswith("rust-shared-unit-") then . else .[1:] end)[] | "\(.id) \(.sizeInBytes) \(.["key"])"' |
+        # Give runs on the old workflow a full day after their last read.
+        retired=unit
+        if [[ ! -d crates/sdk-python ]]; then retired='unit|sdk'; fi
+        gh cache list --ref refs/heads/dev --key rust-shared- --limit 100 --json id,key,createdAt,lastAccessedAt,sizeInBytes |
+          jq -r --arg retired "^rust-shared-($retired)-" --arg cutoff "$(date -u -d yesterday +%FT%TZ)" '
+            group_by(.key | split("-")[2])[] | sort_by(.createdAt) | reverse |
+            if .[0].key | test($retired) then .[] | select(.lastAccessedAt and .lastAccessedAt < $cutoff)
+            else .[1:][] end | "\(.id) \(.sizeInBytes) \(.key)"' |
           while read -r id size name; do
             echo "delete $name ($((size / 1048576)) MiB)"
             gh cache delete "$id"

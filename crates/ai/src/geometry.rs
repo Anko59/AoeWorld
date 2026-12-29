@@ -1,4 +1,4 @@
-//! Small tile-geometry helpers shared by the managers (`ai/aoe_ai/geometry.py`).
+//! Small tile-geometry helpers shared by the managers.
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
@@ -34,7 +34,7 @@ pub fn nearest<T>(items: &[T], origin: Tile, key: impl Fn(&T) -> Tile) -> Option
     best.map(|(item, _)| item)
 }
 
-/// The mean tile, rounded down like Python's integer division.
+/// The mean tile, rounded down.
 pub fn centroid(tiles: &[Tile]) -> Option<Tile> {
     if tiles.is_empty() {
         return None;

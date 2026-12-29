@@ -230,7 +230,7 @@ error, which names the files and says to regenerate them or move the directory a
 `AOE_POLISH_SOURCE_URL`, and `AOE_POLISH_SOURCE_HASH`. It checks a bounded camera
 route on WebGPU, forced Canvas and default Chromium; missing inputs fail this
 focused target. Ordinary E2E skips that external qualification when inputs are
-absent. See [render polish](geodata/render-polish.md) for RSS bounds and limits.
+absent. See [render polish](https://github.com/Anko59/AoeWorld/blob/d360f8325084651748fa3c7d787f5a06ad2b06aa/docs/geodata/render-polish.md) for RSS bounds and limits.
 `make coverage` records LCOV and JSON, excludes inline test modules from the
 production-line denominator, and reports counts and missing sources for the
 overall total, protocol, asset parsers, and policy/report logic.

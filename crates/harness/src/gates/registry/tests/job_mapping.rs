@@ -82,8 +82,8 @@ fn the_aggregate_sees_every_job_and_the_filter_is_not_optional() {
     }
     let make = super::ci_setup::read("Makefile");
     assert!(make.contains("preflight-wasm: build-wasm"));
-    assert!(make.contains("preflight-sdk: sdk-python-bindings"));
-    assert!(workflow.contains("if $server || $engine || $workflows; then static="));
+    assert!(make.contains("preflight-lint: disk-precheck"));
+    assert!(workflow.contains(r#"groups='["harness","simulation","sdk","rest"]'"#));
     assert!(workflow.contains(r#"if $wasm; then static='["lint","unit","wasm"]'"#));
     assert!(
         workflow_job(&workflow, "release-candidate")
@@ -147,16 +147,18 @@ fn the_exhaustive_job_runs_after_merge_and_never_on_pull_requests() {
     assert!(ci.jobs["exhaustive"], "pushes to dev run the tier");
     assert_eq!(
         registry.jobs["exhaustive"],
-        ["test-exhaustive", "sdk-python-test"]
+        ["test-exhaustive", "test-league"]
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let nightly = std::fs::read_to_string(root.join(".github/workflows/nightly.yml")).unwrap();
     let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
     assert!(workflow.contains("run: make test-exhaustive"));
-    assert!(workflow.contains("run: make sdk-python-test"));
+    assert!(workflow.contains("run: make test-league"));
+    let benchmark = super::ci_setup::read(".github/workflows/benchmark-nightly.yml");
+    assert!(workflow_job(&benchmark, "league-check").contains("run: make test-league"));
     // Pushes to dev run the tier; the nightly keeps no copy of it.
     let nightly_plan = registry.plan(Cadence::Nightly, &impact.suites).unwrap();
-    for gate in ["test-exhaustive", "sdk-python-test"] {
+    for gate in ["test-exhaustive", "test-league"] {
         assert!(!nightly.contains(&format!("make {gate}")), "{gate}");
         assert!(!nightly_plan.gates.contains(&gate.into()), "{gate}");
     }

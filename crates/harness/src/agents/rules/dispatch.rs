@@ -12,9 +12,6 @@ const PERSON_TARGETS: &[&str] = &[
     "hooks-install",
     "bootstrap",
     "agent-hook-build",
-    "agent-smoke",
-    // It launches a delegated agent: the main session only.
-    "agent",
     "release-publish",
     "release-build",
     // Showcase and ship-tools can make external requests or start containers.
@@ -23,8 +20,6 @@ const PERSON_TARGETS: &[&str] = &[
     "showcase-check",
     "showcase-narrate",
     "ship-tools",
-    // It posts a status and arms auto-merge: GitHub writes, main session only.
-    "review-pr",
     // It posts statuses, comments and arms auto-merge on Dependabot pull requests: CI and the main session.
     "bump-sweep",
     "perf-comment",
@@ -34,8 +29,6 @@ const PERSON_TARGETS: &[&str] = &[
     "dev-ci-status",
     // It replaces the public results of the AI tournament: the main session only.
     "ai-dashboard",
-    // It posts a status and comments on pull requests: the main session only.
-    "carry-review",
     // It lends a whole suite to launched sessions: the coordinator's decision.
     "lease",
 ];
@@ -90,20 +83,8 @@ pub(crate) fn make(context: &Context, rest: &[Word]) -> Verdict {
         return Err("do not pretend Make targets are up to date; run them".into());
     }
     let agent = context.role.is_agent();
-    if agent
-        && !matches!(context.role, Role::Tester | Role::Implementer)
-        && parsed
-            .positionals
-            .iter()
-            .any(|word| matches!(word.text.as_str(), "issue" | "next"))
-    {
-        return Err(
-            "issue commands are available only to the main session, testers and implementers"
-                .into(),
-        );
-    }
     let mut targets = Vec::new();
-    let mut assignments = Vec::new();
+
     for word in &parsed.positionals {
         if !word.plain() && agent {
             return Err(format!(
@@ -133,7 +114,7 @@ pub(crate) fn make(context: &Context, rest: &[Word]) -> Verdict {
                     "the value of `{name}` contains `$`, which Make would expand; pass a plain value"
                 ));
             }
-            Some((name, value)) => assignments.push((name, value)),
+            Some(_) => {}
             None => targets.push(word.text.as_str()),
         }
     }
@@ -151,7 +132,7 @@ pub(crate) fn make(context: &Context, rest: &[Word]) -> Verdict {
         );
     }
     for target in targets {
-        super::budget::check(context, target, &assignments)?;
+        super::budget::check(context, target)?;
         if agent && PERSON_TARGETS.contains(&target) {
             return Err(format!(
                 "`make {target}` belongs to the main session or a person"
@@ -164,21 +145,6 @@ pub(crate) fn make(context: &Context, rest: &[Word]) -> Verdict {
                 "issue commands are available only to the main session, testers and implementers"
                     .into(),
             );
-        }
-        // It starts servers and browsers for minutes: the main session and
-        // role-less agents only, not the roles that write tests, code or reviews.
-        if target == "compare" && context.role.duty_bound() {
-            return Err(format!(
-                "the {} does not run `make compare`; report back and the main session runs it",
-                context.role.name()
-            ));
-        }
-        // It builds for minutes and starts or stops a server every session shares.
-        if matches!(target, "dev-server" | "dev-server-stop") && context.role.duty_bound() {
-            return Err(format!(
-                "the {} does not run `make {target}`; report back and the main session runs it",
-                context.role.name()
-            ));
         }
         if target == "ship" && context.role.duty_bound() {
             return Err(format!(

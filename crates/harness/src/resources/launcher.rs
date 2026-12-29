@@ -204,13 +204,6 @@ fn common_dir() -> std::io::Result<std::path::PathBuf> {
 
 fn load_status() -> Result<(), Box<dyn std::error::Error>> {
     let dir = common_dir()?;
-    let ship = dir.join("ship.lock");
-    if let Some(file) = lock::held_file(&ship)? {
-        // The ship lock holds JSON, not the proof and holder pair of a build.
-        println!("ship lock: held by {}", std::io::read_to_string(file)?);
-    } else {
-        println!("ship lock: free");
-    }
     cpu::print_status(
         || Ok(cpu::inherited_dir()?.unwrap_or(dir)),
         std::env::var("AOE_LONG_SLOTS").ok().as_deref(),

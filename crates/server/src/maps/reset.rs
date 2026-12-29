@@ -292,7 +292,7 @@ pub(crate) async fn reset(
         options.scenario.as_deref(),
         Some("diplomacy" | "diplomacy-conquest" | "ai-raid")
     ) {
-        crate::gameplay_match::play_ai_seats(&state, crate::AiRuntime::Rust).await;
+        crate::gameplay_match::play_ai_seats(&state).await;
     }
     StatusCode::NO_CONTENT
 }

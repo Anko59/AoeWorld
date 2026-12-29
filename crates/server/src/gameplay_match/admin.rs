@@ -42,10 +42,7 @@ pub(super) async fn match_state(
     let world = service.world.read().await;
     let mut report = summary::match_state(&world, &seats, tick_hz);
     drop(world);
-    // The Python hosts are programs of their own: the server does not know their AI.
-    if state.ai_runtime == crate::AiRuntime::Rust {
-        summary::name_ai(&mut report, &service.ai_choices());
-    }
+    summary::name_ai(&mut report, &service.ai_choices());
     report["telemetry"] = state.latest_match_telemetry(&service).await;
     Ok(Json(report))
 }

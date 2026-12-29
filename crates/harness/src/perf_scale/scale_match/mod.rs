@@ -37,7 +37,7 @@ pub struct Options {
     /// Resume a .save and its sibling JSON card; seats and map come from the save.
     #[arg(long, conflicts_with_all = ["players", "humans", "tiles", "map", "map_hash", "seed", "start_villagers", "start_militia", "late_game", "browser"])]
     pub save: Option<PathBuf>,
-    /// Match seats; the first `--humans` are people, the rest Python AIs.
+    /// Match seats; the first `--humans` are people, the rest Rust AIs.
     #[arg(long, default_value_t = 100)]
     pub players: usize,
     #[arg(long, default_value_t = 1)]

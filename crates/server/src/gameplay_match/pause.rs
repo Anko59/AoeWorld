@@ -1,5 +1,5 @@
 //! Pause: the person stops the match clock from the game menu. The server
-//! stops stepping the match, so AI processes get no frames and their orders
+//! stops stepping the match, so AI seats get no frames and their orders
 //! only fill their bounded queues; nothing advances until the person resumes.
 use super::skirmish;
 use crate::{AppState, GameplayService};

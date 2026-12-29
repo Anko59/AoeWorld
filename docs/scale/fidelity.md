@@ -36,119 +36,6 @@ make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-director
 
 These are recipe identifiers for inspecting individual cases locally. Nightly history combines sizes and recipes by kind.
 
-## Where the moments come from
-
-- `--save`: a saved game (current save format; `save-upgrade` converts an older one), read from the
-  file without loading the whole world. A person's save stays on the machine: the file for the site
-  gets figures only, never where anybody stood.
-- `--stage`: a stage list of the [nightly benchmark game](benchmark-stages.md). A list has no orders,
-  so the computer players play it on for `--minutes` first.
-- `--whole`: a stage list for `w1`. Nothing is cut out of it: the whole game is played on, one game after
-  the other on all cores, and each nudge gives the computer players another seed instead.
-  The default is twenty minutes. At each minute end count realms with a completed Town Center
-  and how many have zero food or zero wood. The percentages use all such realm-minutes.
-  End stores sum the original participants' remaining goods. Control counts original Town Centers
-  still standing under the same owner. Soldier and worker losses compare identities each second,
-  including every member of a marching file. A birth and death within one second can be missed.
-
-For `m2` the ground is read too: of all ways inside the place the widest is taken, and its narrowest spot
-says whether there is a gap to pass. Local searches exclude places where a person owns anything. Nightly draws exclude overlapping places within each kind and snapshot. The place is cut out with everybody in it: their
-orders, wounds, armies, managers, buildings, animals and felled trees (`WorldSnapshot::cut`). The map,
-the realms' techs and their stores stay whole.
-
-## An expedition from sea
-
-Stage lists do not preserve loaded transports. For n4 use a fishing boat ten to 46 tiles
-from a completed Town Center, Castle, Barracks or Mill with at least five defenders nearby.
-Give a hostile realm two transports there with four Men-at-Arms, four Archers and four Knights
-each in both runs. Follow the same orders as n2. Count the beachhead held when surviving
-landed troops outnumber the original defenders within twelve tiles of the target.
-Count all deliveries to the defending realm during the landing.
-
-## A frontier between kingdoms
-
-Only a late AI stage qualifies. The stage writer marks fresh AI games and preserves the
-mark on restart. Save conversions and unknown sources are private, regardless of the stage name.
-Around a Town Center look within 80 or 144 tiles for three
-to five realms with towns, no more than five realms present and at least twelve hostile soldiers
-from other town-owning realms. Restore missing Kings, Governors where a province is available
-and Stewards at one Town Center per realm, subject to room. Report the actual initial counts.
-Order the hostile armies against the central town. Every second check which starting towns
-have changed hands. Count each town once, including towns retaken, and report end ownership
-separately. Time to first capture is conditional. Use the same stopping rule as b1.
-
-## Relief of a Castle
-
-Within 48 tiles of a Castle the defenders need a wall, gate, Town Center and at least four
-front-line soldiers at least 24 tiles away. Thirty to five thousand enemies attack the nearest gate. A refused attack gets an approach order and a retry every five seconds.
-Up to 32 outer defenders stop and get a call to return one minute in. Count survivors called
-outside twelve tiles and those seen within twelve tiles after the call. The time to first arrival
-is conditional on somebody making it. The defenders hold if they keep the Castle and none of
-the original attackers remain within twelve tiles. As in b1 the attack can end before the call
-if all attackers die.
-
-## A town takes shelter
-
-The town needs a Steward, at least three villagers at work outdoors and three to sixty raiders.
-Both runs start after the same simulated blow removes a quarter of the Town Center’s remaining health.
-The raiders get orders to attack it. The ten nearest working villagers, or all if fewer, get orders to
-shelter there. A minute later they are released. Every ten seconds until accepted, a repair order
-goes to up to two surviving workers. Restored health is the sum of positive one-second changes.
-Carrying goods alone does not count as working. Among those seen inside, the delay to the first worker back at work is reported when one returns.
-The share of runs in which any return counts failures too. A held town keeps its Town Center with
-none of the original raiders within twelve tiles at the end of the thirty minutes.
-
-## Field engagements and sea trade
-
-Only public AI games qualify for the four new searches. Centre a 129-tile square
-on the target of an attack between opposing soldiers at most 16 tiles apart.
-Require at least four soldiers a side. Count every member of a marching file
-and deploy them in both runs. Compare the same terrain levels as combat.
-For reinforcement, take up to 32 foot, archers or horse without attack targets
-24 to 56 tiles from contact, from the side with more eligible troops up to that
-limit. Require at least four. Order them to attack-move to the target tile.
-Count each arrival within twelve tiles once. Both searches use square distances.
-For the mixed field battle one side must already have at least two of foot,
-archers and horse, siege and a Monk. Measure positive one-second HP changes.
-
-Keep both ends of a live sea route and the ships going either way, plus
-sixteen tiles around them. Play for thirty minutes. Count all Cog earnings
-in the cut, including other routes through it. Idle time and survival follow
-only the starting ships of the selected route. Land trade never counts.
-
-## Mixed armies at a tower
-
-The search keeps a 64 by 64 square around a Watch Tower, Guard Tower or Keep of one side.
-The opponents must be at war. Each needs 24 or more foot, archers or horse of at least two classes.
-At least one army has siege. All eligible pairs enter the nightly draw.
-The terrain, forces and buildings come from the game. The following intervention is repeated in both runs.
-Each marching file counts every soldier and deploys before either run. Up to four front-line file heads or individual soldiers per side start at half their current health. Two extra Monks stand with each
-line. Foot, archers and horse attack-move in line towards the opposing leader. Siege keeps its orders.
-Recovered HP sums positive changes between one-second samples. Damage between samples can hide healing.
-The side with more live foot, archers and horse in the 25 by 25 square around the tower site holds it.
-A tie gives neither side the ground. Goods count all four resources delivered by villagers in the cut.
-
-## How it is measured
-
-- **Watched** means a person who owns nothing looks at the whole map with single units drawn;
-  **unwatched** means the same person looks at nothing (in `t1`: looks a minute, then looks away for one).
-  Everything else is the same start.
-- Each moment is played `--nudges` times both ways. The first time it is exactly as it was, then
-  everybody stands up to an eighth of a tile elsewhere: the engine repeats a start to the last number, so
-  this is what makes chance visible.
-- **Gap**: the unwatched mean against the watched mean.
-- **Spread**: the standard deviation between watched runs of the *same* moment. Two moments differ for good
-  reasons, so that difference is not counted as chance.
-- **More than chance** requires the gap to exceed two standard errors from the nudges and the draw band below. One nightly draw cannot establish that.
-- **Price**: instructions per unit and tick of the ticks alone. Each run is played on one thread with a map
-  of its own, whose counter sees all the work; `--jobs` only sets how many runs go side by side. Without a
-  hardware counter the table shows the time of a core instead.
-
-It writes `fidelity.json` (what the site shows, [the site](../site.md)), `table.md`, which names the game, the
-minute and the place of every moment, and `runs.json` (every run by itself, to fit a formula on) to
-`.cache/fidelity`: after every finished moment, and after every pair of the whole games of `w1`, which come last. Whoever
-stops it keeps what was played.
-
 ## Every night
 
 The completed 100-realm league game keeps its initial, hourly, end and battle
@@ -157,6 +44,14 @@ The summary checks that every stage came from AI play and records the UTC date
 from the first leg, the run number, ticks and save digests. The only human slot
 in this game belongs to the scripted player. The nightly job restores the latest
 complete cache. It never uses a fixed reference or an owner save.
+
+If GitHub evicts the draw, the job rebuilds the same manifest from the completed
+league leg and the matching map in the stage or film cache. Checkpoints, short
+trials and stage lists alone cannot supply a draw. A pinned comparison only
+accepts its requested run and attempt. Only an unpinned rebuild on dev writes
+the cache back. When no complete source survives, the job warns in the run
+summary and publishes no measurement. A broken manifest still fails validation.
+
 After verifying each digest, the offline converter puts any supported older
 snapshot in a temporary directory for the comparison. The cache stays unchanged.
 For a specific league game, dispatch nightly validation with `scene_chain` set

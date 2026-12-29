@@ -1,6 +1,6 @@
 # Saved-match command replay
 
-`make save-replay` measures recorded simulation work without Python execution,
+`make save-replay` measures recorded simulation work without AI decisions,
 clients, networking or a scheduled tick clock. The reference below was grown by
 the ordinary Python AIs on a Mekong package of the current recipe, then saved
 through the server; it describes the one revision named with it, not whatever
@@ -140,116 +140,6 @@ Replay uses a private `.cache/save-replay/target` per worktree even when
 metadata from selecting a stale simulation library through the normalized source
 alias. The content-addressed compiler object cache can still be reused.
 
-## Current save format
-
-Save envelope 62 retains the match statistics checkpoint and sealed journal
-cursor. World snapshot 69 stores each moving unit's committed route and each
-army group's path, so a loaded game continues them instead of searching again.
-It also stores Farm production progress along with native
-research prices, production-time effects, structure durability rules and
-per-seat harvest and combat reward balances. It retains each seat's recent
-chat and the next message ID, Allied Victory choices, relic winners, active
-allied flares, diplomatic notices, civilisation rules, territorial offices,
-Vassal settings, and delivery histories. It also retains the native blast
-research active when an in-flight projectile launched. The gameplay
-WebSocket protocol is version 50.
-
-## Measured reference
-
-These figures describe runtime revision
-`269c69d6fde4b75d8697ec86fd3cfe952e4e3c65`, measured 2026-11-14 on a clean
-tree. They are **not** a running baseline for whatever `dev` currently holds:
-each later merge moves the number. The save, packages and command stream stay
-valid across merges, so re-run the command above on the revision you care
-about and compare against your own run rather than against this table.
-
-**This reference starts a new series.** The previous one
-(`1794572640-mekong-dev-late.save`, 391.5M down to 251.3M instructions/tick
-across 2026-11-13) became unreadable when #828 added
-`FormationRecord::pace_limit` without bumping `WORLD_SNAPSHOT_VERSION`; see
-#839, which bumped the snapshot to 6 and the save to 2 and made the failure
-say so. That save cannot be re-measured, and this one is a different world
-state with 9,667 units against 10,761, different building and army
-composition. **Do not subtract the two.** The earlier improvements were valid
-comparisons on identical inputs at the time they were taken; nothing about
-them can be confirmed or denied from the table below.
-
-The report's source-diff BLAKE3 is
-`af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262` (an empty
-diff: the tree was clean). The save's BLAKE3 is
-`aa555443c84d44e59ddb91723093f79e7fc3655ff3b741aabad2c20c2a493d20` and the
-recording's `7096491314985242a2669f1d63f4f66491b59d07bf74853912d29746ebeaa90e`.
-One measurement invocation, three independent restores and 1,500-tick replays.
-All three produced the same final canonical hash
-`e816c9e6475a398ec5289b4daa71811320a2639356a642a29f5c326556973a14` with no
-divergence tick, and the recording applied 9,644 commands in each run.
-
-| Run | Mean instructions/tick | p50 | p95 | Mean thread CPU ms/tick | Instructions/tick/restored unit |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | 241,749,297.46 | 222,037,665 | 364,585,398 | 140.713 | 25,007.69 |
-| 2 | 241,752,335.66 | 222,047,113 | 364,488,511 | 129.386 | 25,008.00 |
-| 3 | 241,759,285.32 | 221,988,424 | 364,490,445 | 154.933 | 25,008.72 |
-| Mean of run means | 241,753,639.48 | — | — | 141.677 | 25,008.13 |
-
-Instruction spread: **0.0041%**. Thread CPU-time spread: **18.0318%**. Spread
-is `(max run mean - min run mean) / average run mean * 100`. Normalization uses
-the **9,667 initially restored units**, with **5,381 buildings** retained
-alongside that count. Population can change during the window; this is not
-normalization by each tick's live count.
-
-Phase instructions per tick, mean of the three runs. Phases nest, so they do
-not sum to the total: the planning and search phases run inside movement's
-span, and `late` covers work after the unit frame.
-
-| Phase | Mean instructions/tick | Three-run spread |
-| --- | ---: | ---: |
-| `movement` | 149,905,533 | 0.0007% |
-| `plan_serve` | 47,726,763 | 0.0019% |
-| `combat` | 38,348,723 | 0.0046% |
-| `plan_fast` | 36,089,455 | 0.0016% |
-| `apply_loop` | 36,003,229 | 0.0003% |
-| `search` | 33,255,504 | 0.0018% |
-| `steward_economy` | 22,184,589 | 0.0040% |
-| `propose` | 19,999,517 | 0.0003% |
-| `plan_fair` | 18,929,827 | 0.0015% |
-| `terrain_point` | 15,785,010 | 0.0081% |
-| `group_propose` | 14,855,869 | 0.0005% |
-| `sidestep` | 14,789,814 | 0.0002% |
-| `group_apply` | 14,705,543 | 0.0004% |
-| `gathering` | 14,410,490 | 0.0011% |
-| `hierarchy` | 13,470,284 | 0.0036% |
-| `issuer_vassal` | 12,504,219 | 0.0073% |
-| `attack_position_search` | 11,780,924 | 0.0042% |
-| `orders` | 8,933,251 | 0.0020% |
-
-Movement remains the dominant phase at 62% of the tick.
-
-All three restores report:
-
-```text
-RestoreReport { buildings: 5381, units: 9667, buildings_lost: 0, units_lost: 0, jobs_resumed: 6456, jobs_lost: 118, animals: 453, animals_lost: 0, formations: 501, managers: 55 }
-```
-
-All units, buildings and animals restored. The ordinary loader dropped 118
-jobs before timing; those losses are retained here rather than hidden.
-
-### Live tick rate of the source match
-
-The capture run that produced the command stream reported, from the live server
-with all 99 Python AI hosts on the same machine, **7.57 ticks/s** at 9,730
-units: total tick 120.6 ms p50 and 216.9 ms p95, with `movement` 48.8 ms p50 of
-that and `late` 98.3 ms p50. This is a shared-host wall-clock observation
-alongside the bot hosts, not a counter measurement, and it is **indicative
-only**; the instruction table above is the repeatable figure. It is recorded
-because it is the closest thing here to what a player experiences at this
-population.
-
-The same capture reported route-planning starvation worth reading before
-optimizing anything else: 66 of 72 `attack_approach` requests were `unplanned`
-with waits up to 700 ticks, `oldest_wait_ticks` 1,308, `players_at_search_cap`
-34, `slot_refusals` 53,654, and all 179 detour requests declined
-(`detours_at_capacity` 179). Armies ordered to attack were waiting for routes.
-
 ## Counter and qualification limits
 
 `make save-replay-counter-check` passed the real PMU thread-ownership,
@@ -279,29 +169,3 @@ under the repeatability aim of 1%; the 18.0318% CPU-time spread also records
 shared-host frequency/cache/runtime variation. Neither metric nor this
 9,667-unit workload qualifies real time at 100 players/100k units,
 1000 players/1M units or 1000 players/10M units, or dedicated hardware.
-
-## Local evidence and historical inputs
-
-`.cache/rec-inputs.md` lists exact absolute input paths and SHA-256s, with a
-full page/asset inventory for other sessions to hard-link. Keep the save/card,
-package pages/navigation and relative pack links together. Reports and inputs
-remain private ignored artifacts.
-
-No footage was taken of this reference. The previous window's local clip
-`.cache/showcase/current-dev-war.webm` described below belongs to the obsolete
-save and is kept only as a record: 39.64 seconds,
-1280×720 VP9, decoded and visually inspected. It shows the source match after
-the reference save with fog disabled for observation; the 0/0 Dark Age HUD
-belongs to the eliminated human. It is outside the captured command window and
-instruction measurement. It was recorded with `make showcase` using
-`.cache/showcase/current-dev-war.json`, then trimmed from the full take;
-`make video-probe` verified the final encoding and duration. Attach the final
-clip later with `SHIP_VIDEO`; never commit footage or original game assets.
-
-Every earlier window is obsolete and none can be read by current code. The old
-mid (`1794451672-mekong.save`) and late (`1794535945-mekong-2.save`) windows use
-snapshot 3 and recipe 3; `1794572640-mekong-dev-late.save` uses snapshot 5,
-which #828 made unreadable before #839 named the break. They are not
-current-dev inputs and there is no reader for them. Regenerate inputs instead
-of adding compatibility readers. The fresh window is a different workload;
-its cost is not an optimization speedup against those obsolete windows.

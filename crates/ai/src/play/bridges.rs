@@ -1,5 +1,4 @@
-//! Optional local crossing heuristic, using only explored public terrain
-//! (`ai/aoe_ai/play/bridges.py`).
+//! Optional local crossing heuristic, using only explored public terrain.
 use aoe_sdk::{BuildingKind, EntityId, Order, TileCoord, UnitKind, UnitTask};
 
 use crate::blackboard::Plan;
@@ -12,7 +11,7 @@ const ENGINEERS: usize = 2;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BridgeManager {
-    /// Python's manager keeps nothing: its state is on the blackboard.
+    /// The manager's state lives on the blackboard.
     stateless: std::marker::PhantomData<()>,
 }
 

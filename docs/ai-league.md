@@ -14,7 +14,7 @@ are `make ai-games` with `--programs`, and everything it makes stays in one dire
 [Results and games](https://anko59.github.io/AoeWorld/ai.html) are public.
 Use the [guest kit](https://github.com/Anko59/AoeWorld-ais) on Linux or macOS.
 Allow about 10 GB of disk and 6 GB of container memory. Start Docker
-(Colima on a Mac), sign in with `gh` and follow the [setup](../README.md#enter-the-ai-tournament).
+(Colima on a Mac), sign in with `gh` and follow the [setup](../README.md).
 
 1. Work in the kit's `mine` directory. Write the AI in Rust and fill in its card.
 2. Run `./tool check` from the kit root. When it reports **READY**, run
@@ -338,8 +338,7 @@ sentences, if you write one) what the page should say is wrong in this round,
 
 ## Where AIs run
 
-By default the server plays its AI seats itself, in native Rust (`aoe_ai::Candidate`). With
-`AOE_AI_RUNTIME=python` they are Python programs that join over the socket ([SDK](ai-sdk.md)).
+The server plays its own AI seats in native Rust through the [SDK](ai-sdk.md).
 In the tournament every AI is a program of its own in a sandbox without network and with a limit on
 time and memory. Guests write theirs with [the guest kit](../ai/league/guest/README.md).
 

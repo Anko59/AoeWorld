@@ -42,7 +42,6 @@ mod resources;
 mod review;
 #[cfg(any(test, feature = "save-upgrade"))]
 mod save_upgrade;
-mod sdk_python;
 mod ship;
 mod site;
 mod wasm_test;

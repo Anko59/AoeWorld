@@ -1,9 +1,6 @@
-//! Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
+//! Rust AI seats played inside the server.
 //!
 //! The interface these tests pin, for the implementer:
-//! - `crate::config::AiRuntime { Python, Rust }` (`Debug`, `PartialEq`, `Copy`)
-//!   and `Config::ai_runtime_from(Option<&str>) -> Result<AiRuntime, String>`,
-//!   the parser behind `Config::ai_runtime_from_env`; unset means `Rust`.
 //! - `GameplayService::ai_order_log() -> Vec<AppliedOrder>` lists every order
 //!   an in-process seat had applied, in application order, with the tick it
 //!   was applied on (`tick: u64`) and its seat (`player: PlayerId`); the type
@@ -11,7 +8,6 @@
 //! - `aoe_simulation::OrderIssuer::RustAi` labels those orders.
 use super::super::ai_seats::SteppedSeats;
 use super::*;
-use crate::config::AiRuntime;
 use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_simulation::{BuildingKind, OrderIssuer, UnitKind};
 
@@ -63,21 +59,6 @@ pub(crate) async fn match_state_with_rules(rules: MatchRules) -> AppState {
 }
 
 #[tokio::test]
-async fn with_the_python_runtime_no_seat_is_played_in_process() {
-    let state = match_state(7).await;
-    let seated = crate::gameplay_match::play_ai_seats(&state, AiRuntime::Python).await;
-    assert_eq!(seated, 0);
-    let gameplay = state.gameplay.read().await.clone();
-    gameplay.tick().await;
-    assert!(gameplay.ai_order_log().is_empty());
-    let world = gameplay.world.read().await;
-    assert_eq!(
-        world.order_demand()[OrderIssuer::RustAi as usize].decisions,
-        0
-    );
-}
-
-#[tokio::test]
 async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
     let state = match_state(21).await;
     let gameplay = state.gameplay.read().await.clone();
@@ -105,9 +86,9 @@ async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
     assert!(trained, "the Town Center never trained a villager");
     assert!(world.order_demand()[OrderIssuer::RustAi as usize].decisions > 0);
     assert_eq!(
-        world.order_demand()[OrderIssuer::PythonAi as usize].decisions,
+        world.order_demand()[OrderIssuer::ExternalAi as usize].decisions,
         0,
-        "in-process orders are not Python's"
+        "in-process orders must not count as external orders"
     );
     let log = gameplay.ai_order_log();
     assert!(!log.is_empty());

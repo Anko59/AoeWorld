@@ -79,21 +79,6 @@ impl GameWorld {
             .copied()
             .filter(|id| !self.economy.builders.contains_key(id))
             .collect();
-        if let Some((site, ends)) = begun
-            && !free.is_empty()
-        {
-            if ends
-                .iter()
-                .any(|&end| self.bank_guarded(general.player, end))
-            {
-                return self.wait_at_bank(general.id, Crossing::Enemies);
-            }
-            work.orders += 1;
-            if self.issue_construct(general.player, &free, site).is_ok() {
-                changed.extend(&free);
-                return self.wait_for_bridge(general.id, site);
-            }
-        }
         let Some(bucket) = aoe_map::LandBucket::for_radius(general.kind.collision_radius()) else {
             return false;
         };
@@ -105,14 +90,32 @@ impl GameWorld {
             || self
                 .land_reachable(general.player, bucket, from, to)
                 .unwrap_or(true);
+        if let Some((site, ends)) = begun
+            && !free.is_empty()
+        {
+            if ends
+                .iter()
+                .any(|&end| self.bank_guarded(general.player, end))
+            {
+                if connected {
+                    return self.walk_around(general.id, goal);
+                }
+                return self.wait_at_bank(general.id, Crossing::Enemies);
+            }
+            work.orders += 1;
+            if self.issue_construct(general.player, &free, site).is_ok() {
+                changed.extend(&free);
+                return self.wait_for_bridge(general.id, site);
+            }
+        }
         // A winding river can have a land route around its end. Only a
         // previously surveyed shortcut justifies building on connected land.
         let shortcut = if connected {
-            if !staged || engineers.is_empty() || !self.water_ahead(general.player, from, to) {
-                return (staged || told.is_some()) && self.resume_march(general.id, goal);
+            if !staged || free.is_empty() || !self.water_ahead(general.player, from, to) {
+                return (staged || told.is_some()) && self.walk_around(general.id, goal);
             }
             let Some(span) = self.first_span(general.player, from, to) else {
-                return self.resume_march(general.id, goal);
+                return self.walk_around(general.id, goal);
             };
             Some(span)
         } else {
@@ -138,6 +141,9 @@ impl GameWorld {
             return false;
         }
         if self.bank_guarded(general.player, bank) || self.bank_guarded(general.player, far) {
+            if connected {
+                return self.walk_around(general.id, goal);
+            }
             return self.wait_at_bank(general.id, Crossing::Enemies);
         }
         work.orders += 1;
@@ -147,6 +153,7 @@ impl GameWorld {
                 changed.extend(&free);
                 self.wait_for_bridge(general.id, site)
             }
+            Err(_) if connected => self.walk_around(general.id, goal),
             Err(EconomyError::InsufficientResources) => {
                 self.wait_at_bank(general.id, Crossing::NoMaterials)
             }
@@ -187,6 +194,18 @@ impl GameWorld {
         self.tell_crossing(general, Some(why));
         if let Some(army) = self.economy.generals.armies.get_mut(&general) {
             army.crossing_after = next;
+        }
+        true
+    }
+
+    /// Commit this leg to the existing road so the next tick cannot
+    /// divert the army back to the same optional construction site.
+    fn walk_around(&mut self, general: EntityId, goal: WorldPosition) -> bool {
+        if !self.resume_march(general, goal) {
+            return false;
+        }
+        if let Some(army) = self.economy.generals.armies.get_mut(&general) {
+            army.routed = Some(goal);
         }
         true
     }

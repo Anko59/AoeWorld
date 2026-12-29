@@ -67,46 +67,4 @@ pub(crate) fn probe_failure(video: &std::path::Path, text: &str) -> String {
     }
 }
 
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize, serde::Serialize,
-)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Level {
-    Low,
-    Medium,
-    High,
-    Max,
-}
-
-impl Level {
-    pub(crate) fn parse(text: &str) -> Option<Self> {
-        match text.trim() {
-            "low" => Some(Self::Low),
-            "medium" => Some(Self::Medium),
-            "high" => Some(Self::High),
-            "max" => Some(Self::Max),
-            _ => None,
-        }
-    }
-    /// Longest video in seconds; `None`: no video at this level.
-    pub(crate) fn video_limit(self) -> Option<u32> {
-        match self {
-            Self::Low => None,
-            Self::Medium => Some(60),
-            Self::High => Some(120),
-            Self::Max => Some(300),
-        }
-    }
-    /// Whether the video needs a voice-over.
-    pub(crate) fn voiced(self) -> bool {
-        matches!(self, Self::High | Self::Max)
-    }
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::Low => "low",
-            Self::Medium => "medium",
-            Self::High => "high",
-            Self::Max => "max",
-        }
-    }
-}
+pub(crate) use super::super::describe::Level;

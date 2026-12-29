@@ -1,5 +1,4 @@
-//! Compose an army from completed production buildings and rally it
-//! (`ai/aoe_ai/play/military.py`).
+//! Compose an army from completed production buildings and rally it.
 use std::collections::BTreeMap;
 
 use aoe_sdk::{BuildingKind, EntityId, Order, RallyTarget, TileCoord, UnitKind, WorldPosition};

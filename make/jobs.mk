@@ -1,7 +1,7 @@
 # Jobs run on the host before any workload container. Only long jobs lock.
 JOB_BINARY := $(HARNESS_TARGET_CACHE)/debug/aoe-harness
 JOB_TARGET := $(subst :,\:,$(JOB_BINARY))
-JOB_SOURCES := $(shell find crates -name target -prune -o \( -name '*.rs' -o -name Cargo.toml \) -print) Cargo.toml Cargo.lock
+JOB_SOURCES := $(shell find crates -name target -prune -o \( -name '*.rs' -o -name Cargo.toml \) -print) Cargo.toml Cargo.lock gates/levels.json
 JOB_RUN = env $(call MOUNT_QUOTE,HARNESS_CARGO_CACHE=$(HARNESS_CARGO_CACHE)) $(call MOUNT_QUOTE,HARNESS_TARGET_CACHE=$(HARNESS_TARGET_CACHE)) '$(JOB_BINARY)' job
 JOB_CARGO_ENV = $(if $(CARGO_BUILD_JOBS),env $(call MOUNT_QUOTE,CARGO_BUILD_JOBS=$(CARGO_BUILD_JOBS)))
 .PHONY: job-bootstrap perf-wasm-cap
@@ -252,7 +252,7 @@ test-country-source-steps:
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_ASSET_PACK $(ROOT_MOUNTS) $(SOURCE_QUAL_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- source-country-probe --package-directory '$(AOE_SOURCE_QUAL_PACKAGE_DIRECTORY)' --content-hash '$(AOE_SOURCE_QUAL_CONTENT_HASH)' --browser
 
-dev-build: job-bootstrap sdk-python-tools
+dev-build: job-bootstrap
 	@$(JOB_RUN) dev-build -- make --no-print-directory dev-build-steps
 
 # Opt into in-process CPU sampling for the release dev server; line tables name inlined frames.
@@ -260,7 +260,6 @@ DEV_SAMPLING_PROFILER ?= 0
 dev-build-steps:
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server $(if $(filter 1,$(DEV_SAMPLING_PROFILER)),--features sampling-profiler --config 'profile.release.debug="line-tables-only"')
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-geodata --bin aoe-map-worker
-	@make --no-print-directory sdk-python-steps
 
 # Single-command and release-compile targets use the same container caps and admission.
 # resources/tests/makefile.rs audits the launch boundaries.

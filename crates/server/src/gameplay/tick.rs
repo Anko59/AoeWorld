@@ -56,7 +56,7 @@ impl GameplayService {
                 } else if session.rust_ai {
                     OrderIssuer::RustAi
                 } else {
-                    OrderIssuer::PythonAi
+                    OrderIssuer::ExternalAi
                 };
                 taken.orders.push(IntakeOrder {
                     session_id: id,

@@ -49,11 +49,10 @@ jobs:
               case "$path" in
                 crates/harness/src/e2e*|crates/harness/src/browser_ports/*|crates/harness/src/wasm_test/*)
                   harness=true web=true client=true ;;
-                crates/harness/src/sdk_python/*) harness=true server=true ;;
                 crates/harness/src/jobs/*|crates/harness/src/cli/*|crates/harness/src/main.rs) workflows=true ;;
                 crates/harness/*|.agents/*|.claude/*|skills/*) harness=true ;;
                 crates/client/*|crates/rendering/*) client=true ;;
-                crates/server/*|crates/ai/*|crates/sdk/*|crates/sdk-python/*|ai/*) server=true ;;
+                crates/server/*|crates/ai/*|crates/sdk/*|ai/*) server=true ;;
                 crates/*|fuzz/*|baselines/*|qa/*) engine=true ;;
                 browser/tests/*|browser/night/*|web/*) web=true ;;
                 browser/*) web=true client=true ;;
@@ -76,7 +75,6 @@ jobs:
           if $web; then static='["light","unit"]'; fi
           if $wasm || $server || $harness; then static='["lint","unit"]'; fi
           if $wasm; then static='["lint","unit","wasm"]'; fi
-          if $server || $engine || $workflows; then static=${static%]}',"sdk"]'; fi
           groups='[""]'
           if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/dev ]] ||
              { [[ $GITHUB_EVENT_NAME == pull_request && $GITHUB_BASE_REF != main ]] && { $engine || $workflows || $server; }; }; then
@@ -101,7 +99,7 @@ jobs:
   static:
     needs: [filter, warm]
     env:
-      LEG: ${{ matrix.part == 'wasm' && 'perf' || matrix.part == 'sdk' && 'sdk' || matrix.part == 'unit' && format('unit{0}', matrix.group || 'harness') || 'checks' }}
+      LEG: ${{ matrix.part == 'wasm' && 'perf' || matrix.part == 'unit' && format('unit{0}', matrix.group || 'harness') || 'checks' }}
     strategy:
       fail-fast: false
       matrix: { include: '${{ fromJSON(needs.filter.outputs.static) }}' }
@@ -114,7 +112,7 @@ jobs:
       - run: make preflight-${{ matrix.part }}
         env: { AOE_TEST_GROUP: "${{ matrix.group }}", AOE_TEST_SELECT: "${{ github.base_ref != 'main' && github.event.pull_request.base.sha || '' }}" }
       - uses: ./.github/actions/rust-cache-save
-        if: matrix.part == 'lint' || matrix.part == 'unit' || matrix.part == 'sdk'
+        if: matrix.part == 'lint' || matrix.part == 'unit'
         with: { leg: "${{ env.LEG }}" }
 
   native-coverage:
@@ -235,7 +233,7 @@ jobs:
     if: ${{ needs.filter.outputs.daily == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100
-    steps: [{uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'}, {uses: ./.github/actions/docker-setup}, {run: make test-exhaustive}, {run: make sdk-python-test}]
+    steps: [{uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'}, {uses: ./.github/actions/docker-setup}, {run: make test-exhaustive}, {run: make test-league}]
 
   required:
     permissions: { contents: read, statuses: write }

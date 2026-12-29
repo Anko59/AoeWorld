@@ -1,8 +1,6 @@
 mod dispatch;
 
-use crate::{
-    agents, ai_games, assets, e2e, game_map, game_score, jobs, native, perf_scale, review, ship,
-};
+use crate::{agents, ai_games, assets, e2e, game_map, game_score, jobs, native, perf_scale, ship};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::path::PathBuf;
 
@@ -172,7 +170,7 @@ enum Command {
     PerfStress,
     /// Headless 100-player, 100,000-unit tick and server fan-out measurement.
     PerfScale(perf_scale::Options),
-    /// The real server at scale: one human, Python AIs, a browser frame rate.
+    /// The real server at scale: one human, Rust AIs, a browser frame rate.
     ScaleMatch(perf_scale::scale_match::Options),
     /// Replay recorded owner-save commands without AIs, measuring instructions and thread CPU time.
     SaveReplay(perf_scale::save_replay::Options),
@@ -232,8 +230,6 @@ enum Command {
     Agents(agents::Commands),
     #[command(flatten)]
     Ship(ship::Commands),
-    #[command(flatten)]
-    Review(review::Commands),
     ReleaseBuild,
     ReleasePublish,
     ReleaseSourceCheck,
@@ -247,11 +243,6 @@ enum Command {
     ReleaseRehearse {
         candidate: Option<PathBuf>,
         previous: Option<PathBuf>,
-    },
-    /// Build or test the Python bindings of the AI SDK (`make sdk-python`, `make sdk-python-test`).
-    SdkPython {
-        #[command(subcommand)]
-        action: crate::sdk_python::Action,
     },
     SourceCountryProbe(e2e::CountryProbeArgs),
     SourceQualify {

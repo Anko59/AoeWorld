@@ -132,3 +132,13 @@ fn the_selected_engineer_gets_the_last_place_on_a_repeated_order() {
         .x
         > 16));
 }
+
+#[test]
+fn an_unaffordable_shortcut_does_not_stop_a_reachable_march() {
+    let (mut world, general, soldiers) = army(river_lane(false, 3..56, 100, Some(30)), 2);
+    world.economy.players.get_mut(&ME).unwrap().stockpile.stone = 0;
+    march(&mut world, general, at(48, 14));
+    assert!(until(&mut world, 240, |w| across(w, &soldiers, 40) == 6));
+    assert_eq!(bridges(&world), 0);
+    assert_eq!(crossing(&world, general), None);
+}

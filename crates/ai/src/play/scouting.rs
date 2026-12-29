@@ -1,8 +1,7 @@
 //! The scout reveals the starting area, then rides the circle around the map
 //! centre that passes through our own base, opposite side first: with villages
 //! spread evenly over the map that is where the enemies are. What it uncovers
-//! lands in the fog memory the SDK keeps; the combat manager targets from there
-//! (`ai/aoe_ai/play/scouting.py`).
+//! lands in the fog memory the SDK keeps; the combat manager targets from there.
 use std::f64::consts::TAU;
 
 use aoe_sdk::{EntityId, Order, TileCoord, UnitTask, Visibility};
@@ -43,7 +42,7 @@ pub fn plausible_destinations(ctx: &Context<'_>, goal: Tile) -> impl Iterator<It
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ScoutManager {
-    /// Python's manager keeps nothing: its state is on the blackboard.
+    /// The manager's state lives on the blackboard.
     stateless: std::marker::PhantomData<()>,
 }
 

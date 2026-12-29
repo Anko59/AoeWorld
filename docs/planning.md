@@ -27,5 +27,5 @@ Ship an adopted change on a feature branch with its tests.
 
 ## Ship
 
-Name only issues the merge finishes in `SHIP_ISSUE`. Mention ongoing work
-in the description. See [shipping](shipping.md).
+Name only issues the merge finishes in `SHIP_ISSUE`. Use a standalone
+`Refs #N` for work that stays open. See [shipping](shipping.md).
