@@ -1,9 +1,8 @@
 //! The `performance-report` artifact: the files `make perf-bundle` and
 //! `make perf-pressure` wrote into `reports/perf/`. Reading only; nothing
 //! here measures again, and a missing file is an absent value.
-use serde::Deserialize;
 use serde_json::Value;
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{fs, path::Path};
 
 pub(crate) struct Timing {
     pub(crate) p50: Option<u64>,
@@ -21,8 +20,6 @@ pub(crate) struct Report {
     pub(crate) revision: String,
     pub(crate) wasm_raw: Option<u64>,
     pub(crate) wasm_gzip: Option<u64>,
-    /// Scenario name to tick p50/p95 in nanoseconds.
-    pub(crate) ticks: BTreeMap<String, Timing>,
     pub(crate) pressure: Option<Pressure>,
     /// The browser counters (`browser.json`), when the job measured them.
     pub(crate) browser: Option<super::browser::Browser>,
@@ -48,25 +45,6 @@ fn timing(samples: &[u64]) -> Timing {
         p50: percentile(samples, 50),
         p95: percentile(samples, 95),
     }
-}
-
-fn ticks(report: &Value) -> BTreeMap<String, Timing> {
-    let mut ticks = BTreeMap::new();
-    let Some(workloads) = report.get("workloads").and_then(Value::as_array) else {
-        return ticks;
-    };
-    for workload in workloads {
-        let Some(name) = workload.get("scenario").and_then(Value::as_str) else {
-            continue;
-        };
-        let samples: Vec<u64> = workload
-            .get("tick_duration_ns")
-            .and_then(Value::as_array)
-            .map(|values| values.iter().filter_map(Value::as_u64).collect())
-            .unwrap_or_default();
-        ticks.insert(name.to_owned(), timing(&samples));
-    }
-    ticks
 }
 
 fn pressure(dir: &Path) -> Option<Pressure> {
@@ -102,33 +80,7 @@ pub(crate) fn read(dir: &Path) -> Result<Report, String> {
         revision: revision(&report),
         wasm_raw: file_size(dir, "optimized.wasm"),
         wasm_gzip: file_size(dir, "optimized.wasm.gz"),
-        ticks: ticks(&report),
         pressure: pressure(dir),
         browser: super::browser::read(dir),
     })
-}
-
-/// The WASM size rule the pull request's own gate applies: the baseline in
-/// `baselines/perf/wasm.json` of the checked-out revision and the cap the
-/// gate's comparison threshold derives from it.
-#[derive(Debug, PartialEq)]
-pub(crate) struct WasmRule {
-    pub(crate) baseline: u64,
-    pub(crate) cap: u64,
-}
-
-pub(crate) fn wasm_rule_at(path: &Path) -> Option<WasmRule> {
-    #[derive(Deserialize)]
-    struct Baseline {
-        optimized_gzip_bytes: u64,
-    }
-    let bytes = fs::read(path).ok()?;
-    serde_json::from_slice::<Baseline>(&bytes)
-        .ok()
-        .map(|baseline| WasmRule {
-            baseline: baseline.optimized_gzip_bytes,
-            // The largest size the gate still passes: one below the smallest
-            // value it calls a regression.
-            cap: crate::perf::regression_floor(baseline.optimized_gzip_bytes) - 1,
-        })
 }

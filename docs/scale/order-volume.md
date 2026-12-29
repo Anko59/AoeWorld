@@ -57,7 +57,7 @@ carriers: one formation carrier can represent many moving units.
 ```sh
 SCALE_MATCH_ARGS="--save .cache/order-volume/maps/saves/1794176817-first.save \
   --minutes 5 --port 8185 --package-directory .cache/order-volume/maps \
-  --label orders-regions-before --no-summary --out .cache/order-volume/resumed/regions/before.json" make scale-match
+  --label orders-regions-before --out .cache/order-volume/resumed/regions/before.json" make scale-match
 ```
 
 The copied map store already contains the same verified saved pair. Select

@@ -1,4 +1,4 @@
-use super::{backfill, game, guard, look, pages, store};
+use super::{game, guard, look, pages, store};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -46,16 +46,6 @@ fn a_line_that_is_not_an_object_fails_the_read_with_its_place() {
     fs::write(store::path(dir.path(), source), "{\"number\":1}\n[1]\n").unwrap();
     let error = store::read(dir.path(), source).unwrap_err();
     assert!(error.contains("pulls.jsonl:2"), "{error}");
-}
-
-#[test]
-fn backfill_rows_get_a_key_from_their_fields_and_lose_the_derived_list() {
-    let text = r#"{"rows":[{"day":"2026-12-03","job":"browser","median_minutes":8.4,"list":1}],"meta":[]}"#;
-    let rows = backfill::rows(text, Some(&["day", "job"])).unwrap();
-    assert_eq!(rows[0]["id"], json!("2026-12-03|browser"));
-    assert!(!rows[0].contains_key("list"));
-    assert!(backfill::rows(r#"{"rows":[{"day":"x"}]}"#, Some(&["day", "job"])).is_err());
-    assert!(backfill::rows("{}", None).is_err());
 }
 
 #[test]

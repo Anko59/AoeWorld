@@ -1,7 +1,5 @@
-//! The labelled corpus (`aoe_ai::corpus`) finishes games on a river cut with distinct records
-//! (#2409). The whole corpus on the real river cut is
-//! `ai-games --corpus all --source-package <world>.json --cut river20 --seats 20`.
-//!
+//! Exercise the same candidates interface as individual games, including
+//! every entry in the nightly tier (#2409).
 //! Each canary's style is asserted decision by decision in `aoe-ai` (`tests::combat::corpus`),
 //! not here. A game here is two minutes long, and in two minutes a seat's own decisions change
 //! nothing its result shows (measured: the hoarder and the reference both bank 394). That an
@@ -20,17 +18,24 @@ async fn play(which: &str, record: Option<std::path::PathBuf>) -> Vec<Value> {
     let mut batch = options(1, 2);
     batch.source_package = Some(dir.path().join(format!("{hash}.json")));
     batch.cut = Some("64,96,320,288".parse().unwrap());
-    batch.corpus = Some(which.to_owned());
+    let seats = dir.path().join("candidates.json");
+    batch.candidates = Some(seats.clone());
     batch.ticks = TICKS;
     batch.sample_ticks = 300;
     batch.record = record;
-    super::super::play_all(&batch)
-        .await
-        .unwrap()
-        .lines
+    let entries: Vec<Value> =
+        serde_json::from_str(include_str!("../../../../ai/src/corpus/corpus.json")).unwrap();
+    let mut games = Vec::new();
+    for entry in entries
         .iter()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
+        .filter(|e| which == "all" || e["name"] == which)
+    {
+        std::fs::write(&seats, serde_json::json!([entry, {}]).to_string()).unwrap();
+        let played = super::super::play_all(&batch).await.unwrap();
+        assert_eq!(played.lines.len(), 1);
+        games.push(serde_json::from_str(&played.lines[0]).unwrap());
+    }
+    games
 }
 
 /// Every order the entry `which` gives in its game, with the tick it was given at.

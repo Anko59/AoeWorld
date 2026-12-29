@@ -1,7 +1,6 @@
-//! What one run of a scenario hands back: the numbers of its windows and of
-//! each game minute, the cost of the run as a whole, and the hashes that let
+//! What one run of a scenario hands back: the numbers of its windows, the cost of the run as a whole, and the hashes that let
 //! two runs be compared.
-use super::windows::{Minute, Service, WindowReport};
+use super::windows::{Service, WindowReport};
 use aoe_simulation::GameWorld;
 use serde::{Deserialize, Serialize};
 
@@ -23,25 +22,9 @@ pub(super) struct Digest {
 /// One run in one process at one worker count.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Measurement {
-    pub scenario: String,
     pub workers: usize,
-    pub ticks: u64,
-    pub seats: usize,
-    /// Seconds to load the package, place the villages, seed the recipe and
-    /// seat the AIs.
-    pub setup_seconds: f64,
-    /// Seconds spent inside the ticks (hashing, sampling and observing are
-    /// outside).
-    pub tick_seconds: f64,
-    /// Seconds of the whole run: start, ticks, observing, hashing, sampling.
-    pub native_seconds: f64,
-    pub ticks_per_second: f64,
-    /// Which tick was the slowest (1 is the first), to tell a warm-up from
-    /// the steady state.
-    pub slowest_tick: u64,
     pub peak_memory_mib: u64,
     pub windows: Vec<WindowReport>,
-    pub series: Vec<Minute>,
     pub digests: Vec<Digest>,
     /// Orders the seats had applied and a hash of their log; `None` when the
     /// run did not record orders.
@@ -55,11 +38,7 @@ impl Measurement {
     /// The deterministic numbers of the run: what two runs of one match at
     /// any worker counts must agree on.
     pub fn numbers(&self) -> Vec<&Service> {
-        self.windows
-            .iter()
-            .map(|window| &window.service)
-            .chain(self.series.iter().map(|minute| &minute.service))
-            .collect()
+        self.windows.iter().map(|window| &window.service).collect()
     }
 }
 

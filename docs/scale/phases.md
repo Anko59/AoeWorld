@@ -83,10 +83,8 @@ one, `counters.town_maps` the maps of all towns built to tell who stands outside
 
 ## Where it runs
 
-Every pull request counts instructions on all three stages (#1109 step 12c); the
-phases need a build with line tables, which misses the compile cache, so a stage
-is counted by phase only when it is asked for (#1109 step 12b). Valgrind replays a
-stage in about 6 (early), 13 (middle) and 35 (late, 137k units, 12-08) minutes per side:
+The batched dev run counts instructions on all three stages. The daily
+run also builds with line tables to identify the work in each phase.
 
 From a snapshot (#1109 step 12d): replaying the 1,200 ticks of lead-in under Valgrind
 took 35 minutes a side on the late stage, so the first one-worker native play writes the
@@ -96,18 +94,8 @@ world at the window's first tick (`--snapshot-out`) and the counted play restore
 That is a different number from the replayed window's; a window with no snapshot is
 still counted by replay.
 
-- **On a pull request**, by one line of its description, for instance
-  `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
-  prefix: a `game-score:` line explains a move. Those stage jobs build the
-  branch and the merge base with line tables and count both; the job's log
-  then names the functions of both sides, the largest difference first. The job of
-  the early and middle stages has a 240-minute deadline, that of the late
-  stage 300, as its counted play alone may take two hours; the comment comes
-  when the slowest ends.
-- **Every day on `dev`**, by the daily full run of `ci.yml` (04:13 UTC), which
-  sets `AOE_COUNT_STAGES=early,middle,late`: every stage of the newest list,
-  counted by phase, in its stage jobs' outcome on the run page. At most two
-  of those jobs run at once.
+The daily full run of `ci.yml` sets `AOE_COUNT_STAGES=early,middle,late`.
+Each job records the phase counts in its stage outcome.
 
 ## Function profile
 

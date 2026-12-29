@@ -410,16 +410,16 @@ fn a_native_ship_finds_the_game_score_and_the_vm_gets_its_flags() {
     let probe = make(&["-rRqp"]).output().unwrap();
     let listed = String::from_utf8_lossy(&probe.stdout).into_owned();
     let has = |goal: &str| listed.lines().any(|line| line.starts_with(goal));
-    assert!(has("game-score-pr:"));
+    assert!(has("game-score:"));
     assert!(!has("no-such-goal:"));
     assert_eq!(mac.read("vm"), "", "asking runs nothing");
-    let flags = "--base abc --out .cache/game-score/pr.json";
-    let mut score = make(&["--no-print-directory", "game-score-pr"]);
-    score.env("GAME_SCORE_PR_ARGS", flags);
+    let flags = "--scenario stage-late --out .cache/game-score/late.json";
+    let mut score = make(&["--no-print-directory", "game-score"]);
+    score.env("GAME_SCORE_ARGS", flags);
     assert!(score.status().unwrap().success());
     let sent = mac.read("vm");
     assert_eq!(sent.lines().count(), 1, "{sent}");
-    for word in [&format!("GAME_SCORE_PR_ARGS={flags}"), "game-score-pr"] {
+    for word in [&format!("GAME_SCORE_ARGS={flags}"), "game-score"] {
         assert!(sent.contains(&format!("'{word}'")), "{word}: {sent}");
     }
 }

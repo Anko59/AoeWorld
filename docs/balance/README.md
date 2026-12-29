@@ -1,5 +1,8 @@
 # Measuring long matches
 
+The balance runner used for these historical measurements has been retired.
+
+
 `make balance-match` starts ordinary Dark Age villages on a local map package.
 It uses the same in-process Rust AI and match setup as the server, via
 [game score](../scale/game-score.md), and advances the game without a

@@ -23,7 +23,6 @@ runs:
       env:
         AOE_STAGE: ${{ inputs.stage }}
         GITHUB_TOKEN: ${{ github.token }}
-        AOE_PR_NUMBER: ${{ github.event.pull_request.number }}
         AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         AOE_COUNT_STAGES: ${{ github.event_name == 'schedule' && 'early,middle,late' || '' }}
     - if: always()

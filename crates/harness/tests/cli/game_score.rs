@@ -96,6 +96,33 @@ fn game_score_natural_one_worker_and_three_workers_play_the_same_game() {
     );
     let whole = window(natural, "whole");
     assert_eq!(whole["to_tick"], 150);
+    assert_eq!(natural["measured_at_workers"], 1);
+    assert_eq!(runs[1]["workers"], 3);
+    assert!(whole["cost"]["tick_seconds"].is_number());
+    for name in [
+        "arrival",
+        "size",
+        "planning",
+        "management",
+        "fights",
+        "economy",
+    ] {
+        assert!(whole["service"][name].is_object(), "service.{name}");
+    }
+    let service = whole["service"].to_string();
+    for clock in [
+        "tick_seconds",
+        "tick_ms",
+        "peak_memory",
+        "resident",
+        "nanos",
+        "instructions",
+    ] {
+        assert!(
+            !service.contains(clock),
+            "clock data in service rows: {clock}"
+        );
+    }
     assert!(units_in(whole) > 0);
     assert!(
         whole["service"]["arrival"]["orders_given"]
@@ -110,8 +137,9 @@ fn game_score_natural_one_worker_and_three_workers_play_the_same_game() {
     );
     assert_eq!(whole["cost"]["instructions"], Value::Null);
     assert_eq!(whole["efficiency"]["basis"], "wall_time");
-    assert_eq!(natural["series"].as_array().map(Vec::len), Some(1));
-    assert!(report["table"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(runs[0]["workers"], 1);
+    assert_eq!(runs[1]["workers"], 3);
+    assert!(report.get("table").is_none() && natural.get("series").is_none());
 }
 
 #[test]
@@ -197,49 +225,6 @@ fn game_score_refuses_a_missing_package() {
         .output()
         .expect("the harness runs");
     assert!(!output.status.success());
-}
-
-#[test]
-fn game_score_parallel_runs_play_the_same_games_as_runs_one_after_the_other() {
-    let flags = ["--ticks", "60", "--late-percent", "5", "--workers", "1,2"];
-    let (one_by_one, sequential, _a) = game_score(&flags);
-    let (at_once, parallel, _b) = game_score(&[&flags[..], &["--parallel"]].concat());
-    assert!(one_by_one.status.success(), "{}", stderr(&one_by_one));
-    assert!(at_once.status.success(), "{}", stderr(&at_once));
-    let ids = |report: &Value| -> Vec<String> {
-        report["scenarios"]
-            .as_array()
-            .expect("scenarios")
-            .iter()
-            .map(|scenario| scenario["id"].as_str().unwrap_or("").to_owned())
-            .collect()
-    };
-    assert_eq!(
-        ids(&parallel),
-        ["natural", "late"],
-        "the order of the report"
-    );
-    assert_eq!(ids(&sequential), ids(&parallel));
-    for id in ["natural", "late"] {
-        let (a, b) = (scenario(&sequential, id), scenario(&parallel, id));
-        assert_eq!(b["determinism"]["holds"], true, "{id}");
-        let (before, after) = (
-            a["windows"].as_array().expect("a"),
-            b["windows"].as_array().expect("b"),
-        );
-        assert_eq!(before.len(), after.len());
-        for (before, after) in before.iter().zip(after) {
-            assert_eq!(
-                before["service"], after["service"],
-                "{id}: the numbers of the game do not move"
-            );
-        }
-        assert_eq!(
-            a["determinism"]["runs"][0]["final_hash"],
-            b["determinism"]["runs"][0]["final_hash"]
-        );
-        assert_eq!(b["determinism"]["runs"].as_array().map(Vec::len), Some(2));
-    }
 }
 
 #[test]

@@ -14,25 +14,17 @@ the place to find hot spots.
    admin secret, `target/scale-match/server.log`).
 2. `POST /match` with 100 slots (slot 0 human, 1-99 `ai`), a France map, the
    optional start units, timing the creation.
-3. With `--ai rust` (the default) the server plays the 99 AI seats itself.
-   With `--ai python` it builds the release wheel (`sdk-python-steps`, under the
-   same inherited long-job lock) and starts the bots in `--hosts` sibling
-   `aoeworld/sdk-python` containers, each one Python process running
-   `python -m aoe_ai host` (many bots on one native runtime and one thread).
-   A Rust run's summary reports the seats' decisions and CPU per decision
-   (`rust_ai` of `/admin/perf`, sampled every minute). It also reports the
-   former tick waits, which are zero with asynchronous seats.
+3. The server plays the AI seats itself. The JSON report includes the
+   Rust seats’ decisions and CPU per decision from `/admin/perf`.
 4. For `--minutes` of wall time, once a second reads the server's own per-tick
    records (`GET /match/stats`: whole tick, `advance`, start lateness, orders
-   applied, units alive), and every 5 s the server's CPU and RSS (`/proc`) and
-   the bot containers' CPU and memory (`docker stats`).
+   applied, units alive), and every five seconds reads server CPU and RSS from `/proc`.
 5. With `--browser`, after `--browser-delay` seconds starts Chromium 1.64
    (software WebGPU, the real art pack) in a sibling container, opens the game
    as the human (a plain `Hello` claims slot 0) and records
    `requestAnimationFrame` intervals: first around the human's village, then
    zoomed out over it, for `--browser-minutes` in total.
-6. Writes `reports/scale/match/match-<label>-<revision>.json` and rewrites the
-   "latest run" block below.
+6. Writes `reports/scale/match/match-<label>-<revision>.json`.
 
 ```sh
 make scale-match                         # defaults: 100 slots, 16,000 tiles, cap 1,000, 20 min
@@ -41,52 +33,11 @@ make scale-match-smoke                   # 4 players, 1 minute, flat 500-tile ma
 ```
 
 Options (`aoe-harness scale-match --help`): `--players --humans --tiles
---start-villagers --start-militia --minutes --hosts --map
+--start-villagers --start-militia --minutes --map
 procedural|package|flat --map-hash --package-directory --port --seed
---asset-pack --browser --browser-minutes --browser-delay --out --summary
---no-summary --label --march-probe --march-minute --march-scatter --march-no-ai --late-game --save`. The browser step needs `make build-wasm` (the server serves `web/`) and
+--asset-pack --browser --browser-minutes --browser-delay --out
+--label --late-game --save`. The browser step needs `make build-wasm` (the server serves `web/`) and
 an original-art pack (`AOE_ASSET_PACK=local-assets/packs/<hash>`).
-
-## March probe: group movement in the real match
-
-`--march-probe` plays slot 0 with a scripted human on the SDK client (the
-browser's wire protocol and its `FormationOrder`, formation Line, no Generals):
-
-1. Slot 0 alone gets `start_units.probe_army` (820 militia, 560 archers, 470
-   knights, 40 rams, 40 mangonels, every second tile of a ring 60 to 110 tiles
-   from its village), and each soldier is first sent up to `--march-scatter`
-   tiles (default 40) from where it stands.
-2. At `--march-minute` (wall minutes after the bots connect) it records the
-   route scheduler (`GET /admin/match/routes`: waiting units, oldest wait, fair
-   work, and the attribution below), draws groups from the shuffled army as it
-   stands (40, 150 and 400 to 200, 500 and 1,000 straight tiles, and 40 with
-   half siege to 200 and 500), and asks `POST /admin/match/route_probe` for a
-   destination in up to eight directions whose route is proven to the tile
-   (read-only, outside the game's budgets). A group with no proven direction is
-   kept and labelled `UNPROVEN`. Orders go out 5 s apart.
-3. It follows every member until the run ends: first motion (ticks and wall
-   seconds), the first time it stands still or does something else short of the
-   goal (`dropped`), speed against its kind's nominal, stall ticks (under 20% of
-   nominal), distance over time, and arrival within the slot radius (farthest
-   formation slot plus 3 tiles). Arrivals are counted at 1.3x, 2x and 3x of the
-   ideal time (route length at the slowest member's nominal speed, at 20 Hz) on
-   the tick clock and on the wall clock; a limit the run did not reach is `null`.
-
-`--march-no-ai` seats the same 99 AI slots with no bot: the same map, villages
-and orders without AI route demand. The report (`march`, and
-`planning_per_minute`: route planning's share of the tick) stays local, e.g.
-`--out .cache/probe/<label>.json`; a table is printed at the end.
-
-The scheduler log line and `/admin/match/routes` carry the attribution
-(diagnostics, never hashed): orders, fast/fair/look-ahead work, found, failed
-and expired by unit category (villager, soldier, siege, ship) and straight
-distance (64, 256, 1,024 tiles, beyond); failures by the call site that issued
-the order, with the reasons and categories of the 1 to 4 Ki failures; and
-formation orders ended by the wait bound apart from single units. Its
-`group_ends` counts how formation orders end short of their destination
-(`wait_expired`, `near_exhausted`, `carrier_stopped` with `carrier_failures`
-by reason, `replanned`, `rejected_at_issue`, `members_left_out`); the probe
-table prints it.
 
 ## Benchmark a saved game
 
@@ -105,13 +56,12 @@ pass its stored `.save` path directly.
 ```sh
 SCALE_MATCH_ARGS="--save .cache/save-benchmark/input/1794176817-first.save \
   --minutes 10 --port 8160 --package-directory local-assets/map-packages \
-  --label owner-save --no-summary --out .cache/save-benchmark/owner-save.json" make scale-match
+  --label owner-save --out .cache/save-benchmark/owner-save.json" make scale-match
 ```
 
-The save determines seats, map and initial world. Creation/seeding flags,
-`--hosts`, browser and march modes conflict with `--save`. The skirmish starts
-its ordinary AI hosts (13 seats per process), and the harness holds a passive
-human connection so the skirmish remains active; it sends no human orders.
+The save determines seats, map and initial world. Creation flags and browser
+mode conflict with `--save`. The harness keeps a human connection open
+without sending orders.
 AI decisions and simulation wall time can vary between repetitions.
 `setup.save` records the input card and `setup.skirmish` records readiness.
 Reports retain actual wall-minute tick windows (ticks/s, missed ticks and
@@ -175,7 +125,7 @@ row) must be 0; the match response carries the same counter.
   server runs the game slower than real time: `game speed` is ticks per second
   divided by the tick rate (1.0 holds real time). Runs before 11-26 below were
   at 20 Hz (50 ms).
-* Server CPU is the process; the bots' CPU and memory are the containers'.
+* Server CPU includes the Rust AI seats.
   Everything shares the development machine (12 cores) with whatever else is
   running; the report records the machine's core count only, so note the load
   when comparing runs.
@@ -196,9 +146,9 @@ time; machine load 10 to 13 from other agents.
 Historical invocation; the removed `--population-cap` option is no longer accepted:
 
 ```sh
-SCALE_MATCH_ARGS="--players 100 --humans 1 --population-cap 200 --minutes 25 --hosts 8 \
+SCALE_MATCH_ARGS="--players 100 --humans 1 --population-cap 200 --minutes 25 \
   --map package --map-hash cf55200686bf3117e7ac33d48c3b8ae0354c8709cb33d54ba070def4fed12910 \
-  --package-directory local-assets/map-packages --label world-capacity --no-summary" make scale-match
+  --package-directory local-assets/map-packages --label world-capacity" make scale-match
 ```
 
 | Ticks | Game time | Tick p50 / p95 / p99 (ms) | `advance` p50 / p95 | Missed | Units at end | Bot buildings | Feudal |

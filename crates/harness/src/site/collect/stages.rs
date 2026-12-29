@@ -142,57 +142,37 @@ pub(crate) fn rows(
     Ok(best.into_values().collect())
 }
 
-/// The part of the tick an instruction row names, as the daily count words it.
-pub(crate) fn part_of(what: &str) -> Option<String> {
-    let what = what.trim();
-    if what.starts_with(", all threads") {
-        return Some("all parts".into());
-    }
-    let rest = what.strip_prefix(':')?;
-    Some(rest.split('(').next()?.trim().to_owned())
-}
-
-/// The rows of one daily `outcome.json` section: one per part of the tick.
+/// One row per part of the tick in the daily stage outcome.
 pub(crate) fn daily_rows(
     day: &str,
     stage: &str,
     outcome: &Value,
     names: &BTreeMap<String, String>,
 ) -> Vec<Row> {
-    let section = outcome.get("section").and_then(Value::as_str).unwrap_or("");
-    let sha: String = outcome
-        .get("head")
-        .and_then(Value::as_str)
+    let daily = &outcome["daily"];
+    let Some(parts) = daily["parts"].as_array() else {
+        return vec![];
+    };
+    let parts: Vec<_> = parts
+        .iter()
+        .filter_map(|row| Some((row[0].as_str()?, row[1].as_u64()?)))
+        .collect();
+    let sha: String = outcome["head"]
+        .as_str()
         .unwrap_or("")
         .chars()
         .take(8)
         .collect();
-    let map = section.split("on map ").nth(1).map(|rest| {
-        rest.chars()
-            .take_while(char::is_ascii_hexdigit)
-            .take(8)
-            .collect::<String>()
-    });
-    let place = map.map(|m| names.get(&m).cloned().unwrap_or(m));
-    let int = |text: &str| text.trim().replace(',', "").parse::<u64>().ok();
-    let (mut units, mut over) = (None, None);
-    let mut parts: Vec<(String, u64)> = Vec::new();
-    for line in section.lines() {
-        let cells: Vec<&str> = line.trim().trim_matches('|').split('|').collect();
-        let [label, value, ..] = cells[..] else {
-            continue;
-        };
-        if label.trim() == "units alive at the end" {
-            units = int(value);
-        } else if label.trim() == "ticks from the first counted one to the last" {
-            over = int(value);
-        } else if let Some(what) = label.trim_start().strip_prefix("instructions per tick")
-            && let (Some(part), Some(value)) = (part_of(what), int(value))
-        {
-            parts.push((part, value));
-        }
-    }
-    let Some(total) = parts.iter().find(|(p, _)| p == "all parts").map(|p| p.1) else {
+    let map: String = daily["map"]
+        .as_str()
+        .unwrap_or("")
+        .chars()
+        .take(8)
+        .collect();
+    let place = names.get(&map).unwrap_or(&map);
+    let units = daily["units"].as_u64();
+    let over = daily["over"].as_u64();
+    let Some(total) = parts.iter().find(|(p, _)| *p == "all parts").map(|p| p.1) else {
         return vec![];
     };
     if parts.len() < 3 || total == 0 {

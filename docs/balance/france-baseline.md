@@ -1,5 +1,8 @@
 # Long-game balance baseline on France
 
+The balance runner used for these historical measurements has been retired.
+
+
 Both matches produced Imperial realms with five Town Centers. All 102 seats
 with a sighting had one TC at first contact, with median times of 21.18
 minutes at eight seats and 8.06 at 100. Late food and gold availability

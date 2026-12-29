@@ -398,7 +398,6 @@
   {"path": "cost.instructions", "why": "the old whole-window count, never filled: the counted slice (cost.counted) replaced it"},
   {"path": "cost.counted.instructions", "why": "the slice's total; shown per tick"},
     {"path": "counters.start_landmasses", "why": "set once when villages are placed, before any window starts, so a window's difference is always zero; the absolute value is in the counters and the seats tests pin it"},
-  {"path": "cost.counted.again", "why": "the second count of the same slice: the comment says whether it repeats"},
   {"path": "cost.tick_ms.*", "why": "the mean, median, p99 and max repeat what the seconds and the p95 say"},
   {"path": "size.idle_villagers", "why": "shown as the share idle"},
   {"path": "arrival.short_orders.*", "why": "orders that begin within eight tiles of their goal nearly always arrive; the window's JSON has them"},

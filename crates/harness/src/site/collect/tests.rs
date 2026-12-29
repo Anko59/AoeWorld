@@ -62,15 +62,16 @@ fn an_entry_gives_one_row_per_measured_stage_with_tracked_values_and_its_place()
 }
 
 #[test]
-fn the_daily_section_splits_instructions_by_part_with_shares() {
-    let section = "Stage late on map 12d6a125 at tick 216000\n\
-        | units alive at the end | 69,230 |\n\
-        | ticks from the first counted one to the last | 210 |\n\
-        | instructions per tick, all threads | 1,000,000 | x |\n\
-        | instructions per tick, the loop's thread | 400,000 | x |\n\
-        | instructions per tick: movement (steps) | 600,000 | x |\n\
-        | instructions per tick: economy | 250,000 | x |\n";
-    let outcome = json!({"section": section, "head": "629334d3ffff"});
+fn the_daily_report_splits_instructions_by_part_with_shares() {
+    let report = json!({"header":{"map_hash":"12d6a125abcd"}, "scenarios":[{"windows":[
+        {"id":"warmup"},
+        {"id":"measure","service":{"size":{"units":69230}}, "cost":{"counted":{
+            "over_ticks":210,"per_tick":1000000,"per_tick_main":400000,
+            "phases":{"movement":600000,"economy":250000}
+        }}}
+    ]}]});
+    let outcome =
+        json!({"daily":crate::game_score::pr::daily_counts(&report), "head":"629334d3ffff"});
     let rows = stages::daily_rows("2026-12-05", "late", &outcome, &BTreeMap::new());
     let parts: Vec<_> = rows
         .iter()
@@ -92,7 +93,7 @@ fn the_daily_section_splits_instructions_by_part_with_shares() {
         stages::daily_rows(
             "d",
             "late",
-            &json!({"section": "| instructions per tick, all threads | 5 |"}),
+            &json!({"daily":{"parts":[["all parts",5]]}}),
             &BTreeMap::new()
         )
         .is_empty()
@@ -305,35 +306,6 @@ fn the_collector_runs_devs_code_one_run_at_a_time_and_never_for_a_pull_request()
             "{line}"
         );
     }
-}
-
-#[test]
-fn only_a_draft_seed_release_is_used_and_a_seeded_history_is_never_seeded_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut answers = HashMap::new();
-    answers.insert(
-        "repos/o/r/releases".to_owned(),
-        json!([{"name": "site-backfill", "draft": false, "assets": []}]),
-    );
-    let git = HashMap::new();
-    let error = crate::site::collect::seed(&reader(&answers, &git), dir.path()).unwrap_err();
-    assert!(error.contains("not a draft"), "{error}");
-    answers.insert("repos/o/r/releases".to_owned(), json!([]));
-    assert!(crate::site::collect::seed(&reader(&answers, &git), dir.path()).is_ok());
-    let source = crate::site::store::source("stage_rows").unwrap();
-    let row = json!({"id": "a", "when": "w"})
-        .as_object()
-        .cloned()
-        .unwrap();
-    crate::site::store::append(dir.path(), source, vec![row]).unwrap();
-    answers.insert(
-        "repos/o/r/releases".to_owned(),
-        json!([{"name": "site-backfill", "draft": false}]),
-    );
-    assert!(
-        crate::site::collect::seed(&reader(&answers, &git), dir.path()).is_ok(),
-        "never read again"
-    );
 }
 
 #[test]

@@ -172,21 +172,13 @@ enum Command {
     PerfStress,
     /// Headless 100-player, 100,000-unit tick and server fan-out measurement.
     PerfScale(perf_scale::Options),
-    /// Hundreds of armies crossing on open ground: the movement span split for group movement.
-    PerfGroups(perf_scale::groups::Options),
-    /// Callgrind instructions and last-level misses per movement stage, from `make perf-groups-instructions`.
-    PerfStageCounters(perf_scale::stages::Options),
     /// The real server at scale: one human, Python AIs, a browser frame rate.
     ScaleMatch(perf_scale::scale_match::Options),
     /// Replay recorded owner-save commands without AIs, measuring instructions and thread CPU time.
     SaveReplay(perf_scale::save_replay::Options),
-    /// The save replay at the merge base and the head, one table posted on the issue (`make measure ISSUE=N`).
-    Measure,
     #[cfg(any(test, feature = "save-upgrade"))]
     /// Convert a save from snapshot 77 to 78 offline.
     SaveUpgrade(crate::save_upgrade::Options),
-    /// Closed-loop in-process late-game match with Rust bots: ticks/s, hashes per worker count, Callgrind stages.
-    MatchBench(perf_scale::match_bench::Options),
     /// A real game on a real map played by the Rust AI in process, measured and checked for determinism.
     GameScore(game_score::Options),
     /// What simplified play of land nobody looks at costs: moments of real games, watched and unwatched (docs/scale/fidelity.md).
@@ -201,13 +193,9 @@ enum Command {
         /// A config file of today's AI.
         config: Option<std::path::PathBuf>,
     },
-    /// Track economy, contact and research in long natural Rust AI matches.
-    BalanceMatch(game_score::balance::Options),
-    /// The game score of a pull request against its merge base, from the results cache or a build of the merge base (`make game-score-pr`).
-    GameScorePr(game_score::pr::Options),
     /// The `game-score` job of CI: this commit against its merge base on the map of the Actions cache, written into the performance comment (`make game-score-ci`).
     GameScoreCi(game_score::pr::ci::Options),
-    /// The `game-score` job of CI after its stage jobs: joins their sections into the performance comment and fails on a stage's fault (`make game-score-join`).
+    /// The `game-score` job of CI after its stage jobs: fails on a missing or faulty stage (`make game-score-join`).
     GameScoreJoin(game_score::pr::ci::join::Options),
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
@@ -215,13 +203,9 @@ enum Command {
     PerfSoak10,
     #[command(name = "perf-soak-30")]
     PerfSoak30,
-    /// Keep one game server up while clients come and go, and record its memory (`make perf-soak-game`).
-    PerfSoakGame(crate::perf_soak::game::Options),
     PerfBaselinePropose,
     /// Fail when the optimized gzip WASM is over its baseline cap (the perf-bundle rule).
     PerfWasmSizeCheck,
-    /// Post or rewrite the pull request's one informational CI performance comment.
-    PerfComment,
     PerfHardwareCheck {
         #[arg(long, default_value = "reports/perf/hardware-environment.json")]
         environment: PathBuf,

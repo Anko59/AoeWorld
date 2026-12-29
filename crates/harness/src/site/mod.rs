@@ -2,9 +2,7 @@
 //!
 //! The history lives on the `site-data` branch as JSON lines ([`store`]);
 //! `site build` turns it into static pages and checks that nothing private would be published
-//! ([`guard`]). `site backfill` seeds the history from the files behind the
-//! owner's first metrics page.
-mod backfill;
+//! ([`guard`]).
 mod changes;
 mod collect;
 pub(crate) mod game;
@@ -72,13 +70,6 @@ pub(crate) enum Command {
     },
     /// Publish the AI tournament's results for `ai.html` (the `ai-results` branch).
     Tournament(tournament::Options),
-    /// Add the rows of the first metrics page's files in FROM to the history in DATA.
-    Backfill {
-        #[arg(long)]
-        from: Option<PathBuf>,
-        #[arg(long)]
-        data: Option<PathBuf>,
-    },
 }
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -117,10 +108,6 @@ pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
             collect_command(root, &root.join(pick(data, "SITE_DATA", Some(DATA))?))
         }
         Command::Tournament(options) => tournament::run(options),
-        Command::Backfill { from, data } => Ok(backfill::run(
-            &root.join(pick(from, "SITE_FROM", None)?),
-            &root.join(pick(data, "SITE_DATA", Some(DATA))?),
-        )?),
     }
 }
 

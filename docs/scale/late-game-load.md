@@ -9,9 +9,9 @@ minutes, 100 seats, 9.5-10.1 ticks/s, evidence in the play checkout's
 profile of a real late game can be reproduced and optimised:
 
 ```sh
-SCALE_MATCH_ARGS="--late-game --players 100 --hosts 8 --minutes 12 --port 8145 \
+SCALE_MATCH_ARGS="--late-game --players 100 --minutes 12 --port 8145 \
   --map package --map-hash dc7e0d4b253af4e7e7106b69eba61169ef2f8f6b0fd7781fbe5a3ed6ccc60e68 \
-  --package-directory local-assets/map-packages --label late-game --no-summary \
+  --package-directory local-assets/map-packages --label late-game \
   --out .cache/late/late.json" make scale-match
 ```
 

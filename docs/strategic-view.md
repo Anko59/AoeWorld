@@ -341,9 +341,6 @@ open order with its progress, and a flag on the far view shows it at the place.
 The authoritative census is initialized on demand and then maintained by unit
 births, deaths, upgrades and garrison transfers. Reports reuse it across ticks;
 with fog enabled, only connected viewers receive their own player report.
-`make perf-census-instructions` counts the serial report kernel over 20 calls
-with 100,000 units, 1,000 economy players and zero, one or 1,000 viewers. Setup,
-the initial census, simulation advancement and transport are outside the count.
 
 ## Building from the cockpit
 

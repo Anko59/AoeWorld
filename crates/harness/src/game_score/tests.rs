@@ -1,8 +1,8 @@
-use super::judge::{self, Comparison};
+use super::judge;
 use super::measure::{Digest, Measurement};
-use super::scenarios::{self, LATE, NATURAL};
-use super::windows::{Cost, Efficiency, Minute, Service, WindowReport};
-use super::{Options, Plan, counts_for, resolve_hash, worker_counts};
+use super::scenarios;
+use super::windows::{Cost, Efficiency, Service, WindowReport};
+use super::{Options, Plan, resolve_hash};
 use clap::Parser;
 use std::path::PathBuf;
 
@@ -40,31 +40,12 @@ pub(super) fn window(id: &str, from: u64, to: u64) -> WindowReport {
     }
 }
 
-pub(super) fn minute(index: u64) -> Minute {
-    Minute {
-        minute: index,
-        from_tick: (index - 1) * 600,
-        to_tick: index * 600,
-        service: Service::default(),
-        cost: Cost::default(),
-    }
-}
-
 /// A run of the `natural` scenario at `workers`, with `digests`.
 pub(super) fn run(workers: usize, digests: Vec<Digest>) -> Measurement {
     Measurement {
-        scenario: "natural".to_owned(),
         workers,
-        ticks: 100,
-        seats: 3,
-        setup_seconds: 1.5,
-        tick_seconds: 2.0,
-        native_seconds: 4.5,
-        ticks_per_second: 50.0,
-        slowest_tick: 2,
         peak_memory_mib: 210,
         windows: vec![window("whole", 0, 100)],
-        series: vec![minute(1)],
         digests,
         order_count: None,
         order_log_hash: None,
@@ -244,22 +225,9 @@ fn the_game_is_the_same_when_hashes_and_orders_agree_and_numbers_are_only_report
 fn wall_time_and_memory_are_not_numbers_of_the_game() {
     let base = run(1, hashes(&[(0, "a")]));
     let mut slower = run(4, hashes(&[(0, "a")]));
-    slower.windows[0].cost.tick_seconds = 9.0;
     slower.windows[0].cost.peak_memory_mib = 9_000;
-    slower.series[0].cost.tick_seconds = 9.0;
+    slower.windows[0].cost.tick_seconds = 9.0;
     assert!(judge::compare(&base, &slower, (None, None)).same_numbers);
-}
-
-pub(super) fn verdict(base: &Measurement, other: &Measurement) -> (judge::Verdict, Comparison) {
-    let comparison = judge::compare(base, other, (None, None));
-    (
-        judge::Verdict {
-            holds: comparison.holds(),
-            against: vec![comparison.clone()],
-            diagnosis: None,
-        },
-        comparison,
-    )
 }
 
 #[derive(Parser)]
@@ -306,48 +274,7 @@ fn a_childs_plan_comes_back_the_same_through_the_command_line() {
 }
 
 #[test]
-fn a_plan_without_flags_takes_everything_from_its_scenario() {
-    let cli = Cli::try_parse_from(["test"]).expect("the defaults parse");
-    assert_eq!(cli.options.scenario, None);
-    let natural = cli.options.plan(&NATURAL, "hash", 1);
-    assert_eq!(
-        (
-            natural.ticks,
-            natural.hash_every,
-            natural.sample_every,
-            natural.late_percent
-        ),
-        (
-            NATURAL.ticks,
-            NATURAL.hash_every,
-            NATURAL.sample_every,
-            None
-        )
-    );
-    let late = cli.options.plan(&LATE, "hash", 1);
-    assert_eq!(late.ticks, LATE.ticks);
-    let flags = Cli::try_parse_from([
-        "test",
-        "--scenario",
-        "late",
-        "--ticks",
-        "99",
-        "--late-percent",
-        "5",
-        "--hash-every",
-        "3",
-    ])
-    .expect("flags parse");
-    let plan = flags.options.plan(&LATE, "hash", 1);
-    assert_eq!(
-        (plan.ticks, plan.late_percent, plan.hash_every),
-        (99, Some(5), 3)
-    );
-    assert_eq!(plan.sample_every, LATE.sample_every);
-}
-
-#[test]
-fn no_scenario_flag_plays_the_pull_request_set_and_a_flag_plays_one() {
+fn no_scenario_flag_plays_the_calibration_set_and_a_flag_plays_one() {
     let anatolia = scenarios::MARCH.map().expect("staged on a map");
     let all = Cli::try_parse_from(["test"]).expect("parse");
     let ids = |options: &Options, map: &str| -> Vec<&'static str> {
@@ -378,29 +305,6 @@ fn no_scenario_flag_plays_the_pull_request_set_and_a_flag_plays_one() {
         .scenarios(anatolia)
         .expect_err("no such scenario");
     assert!(error.to_string().contains("siege"), "{error}");
-}
-
-#[test]
-fn defaults_play_one_worker_against_this_machines_cores() {
-    let cli = Cli::try_parse_from(["test"]).expect("the defaults parse");
-    assert_eq!(cli.options.workers, vec![1, 0]);
-    assert_eq!(
-        worker_counts(&cli.options.workers, 6).expect("counts"),
-        vec![1, 6]
-    );
-    assert_eq!(worker_counts(&[2, 2], 6).expect("counts"), vec![2, 2]);
-    assert_eq!(worker_counts(&[0], 0).expect("counts"), vec![1]);
-    assert!(worker_counts(&[], 6).is_err());
-}
-
-#[test]
-fn a_scenario_that_is_not_the_same_game_at_every_count_is_played_twice_at_its_own() {
-    assert_eq!(counts_for(&NATURAL, &[1, 4]), vec![1, 4]);
-    let fixed = scenarios::Scenario {
-        fixed_workers: Some(2),
-        ..scenarios::LATE
-    };
-    assert_eq!(counts_for(&fixed, &[1, 4]), vec![2, 2]);
 }
 
 #[test]
@@ -467,13 +371,6 @@ fn an_order_logged_at_a_tick_is_replayed_through_the_call_that_applies_it() {
         ..plan.clone()
     };
     assert_eq!(last.replay(&failed).ticks, 37);
-}
-
-#[test]
-fn the_slowest_tick_is_counted_from_one() {
-    assert_eq!(super::play::slowest_tick(&[1.0, 30.0, 2.0]), 2);
-    assert_eq!(super::play::slowest_tick(&[9.0]), 1);
-    assert_eq!(super::play::slowest_tick(&[]), 0);
 }
 
 #[test]

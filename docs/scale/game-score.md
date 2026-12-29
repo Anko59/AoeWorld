@@ -1,156 +1,48 @@
 # Game score
 
-The game score measures what the server's Rust AI achieves on real maps
-and how much work it takes. Compare movement, combat and gathering at
-different stages. The [scoreboard](scoreboard.md) replays a saved game.
-
-Four scenarios exist. `natural` and `late` are played by the Rust AI, except seat 0: a
-scripted person who watches like a browser and gives a few orders ([below](#the-scripted-person));
-the headless driver schedules the AI clients in game time before calling the
-tick. Live matches run the same brains asynchronously and can apply orders on
-different ticks across runs. Replays use the applied order stream.
-`march` and `battle` are staged at a real choke of the map, with no AI seat
-([the choke scenarios](game-score-chokes.md)). A fifth, `scouts`, is played by hand only.
-Instructions are counted by Callgrind in a short slice of every window
-([below](#counted-instructions)). The `game-score` job of CI
-writes the game score into the pull request's performance comment ([below](#in-ci)).
+The game score plays real maps in process with the server’s Rust AI.
+[Benchmark rows](benchmark-rows.md) names the measurements and
+[benchmark stages](benchmark-stages.md) describes the nightly game and its film.
 
 ## Run it
 
 ```sh
-make game-score                                 # the four scenarios, 1 worker and this machine's cores
+make game-map
 make game-score GAME_SCORE_ARGS='--scenario late --workers 1,4'
 make game-score GAME_SCORE_ARGS='--scenario natural --ticks 3000'
-make game-score GAME_SCORE_ARGS='--package-directory <dir> --map-hash <64 hex digits>'
-make game-score-pr                              # this branch against its merge base, by hand: the table of the CI comment
+make game-score-counted GAME_SCORE_ARGS='--scenario stage-late --stage-directory .cache/benchmark/stages --package-directory .cache/benchmark/map --workers 1 --count-slice 20'
 ```
 
-The package is the owner's Anatolia map: centre 39N 34E, 960 km a side,
-compression 240:1, 2,000 tiles, year 600, seed 1, profile `circa600_v1`. It is
-generated from the cached geodata sources (`make game-map`, see
-[the geodata workflow](../geodata/workflow.md#the-owners-pinned-map-make-game-map))
-and never published: one source layer is CC BY-SA 4.0. CI gets it from the Actions cache, seeded
-from a private draft release ([in CI](#in-ci)). The default directory is
-`packages` in the [shared home](#the-shared-home), which every worktree and every
-container sees. Any other package works too, down to a synthetic one.
-
-| flag | meaning | default |
-| --- | --- | --- |
-| `--scenario` | `natural`, `late`, `march`, `battle` or `scouts`; one flag, one scenario | every scenario of the map but `scouts` |
-| `--package-directory` | where `<hash>.json` and its pages are | `packages` of the shared home |
-| `--map-hash` | the package to play on | the only package of the directory |
-| `--seats` | seats, all played by the Rust AI (a staged scenario has the seats of its armies) | 100 |
-| `--ticks` | ticks played (ten ticks are one game second); a window that does not fit is left out | the scenario's own |
-| `--seed` | seeds the village layout | 1 |
-| `--late-percent` | scale of the late-game recipe in percent | the scenario's (100) |
-| `--workers` | worker counts, 0 for this machine's cores; one process each | `1,0` |
-| `--hash-every` | hash the world every this many ticks | the scenario's (10) |
-| `--sample-every` | take the census every this many ticks | the scenario's (50) |
-| `--no-orders` | keep no order log: time the run as a live server runs | off |
-| `--parallel` | play every run at once, one process each (all scenarios at all worker counts): by hand only: a pull request plays them in turn, as the late stage's games do not fit 4 GiB together (#1408) | off |
-| `--out` | the JSON report | `.cache/game-score/game-score.json` |
-| `--survey-chokes`, `--survey-at x,y` | survey the map for chokes instead of playing it (written to `chokes.txt` beside `--out`), and measure the neck at a tile in full | off |
+The last command needs a stage list and its matching map. With several packages
+in the directory, select one with `--map-hash`. Keep maps, recordings and
+reports outside Git.
 
 ## Scenarios
 
-A scenario is data (`game_score/scenarios/`): how the match starts, how many
-ticks are played, which windows of them are reported. The runner plays every
-scenario the same way, so a new one is one more constant, plus a `Start` when it
-needs another beginning.
-The whole run is always reported too, as the window `whole`.
+`natural` starts with villages and `late` seeds the owner’s late game.
+On the map with the recorded ford, [march and battle](game-score-chokes.md)
+also measure passage through the ford and combat there. Omitting `--scenario`
+plays the applicable scenarios in this set. Use `--seed` to change the layout.
 
-| scenario | start | ticks | windows (ticks) | why these |
-| --- | --- | --- | --- | --- |
-| `natural` | one village per seat, as `POST /match` places them; 100 seats, seed 1 | 10,000 (16 min 40 s) | `early` 1,000 to 3,000, `middle` 8,000 to 10,000 | 200 ticks show nothing: 400 units, no delivery, no fight. From tick 1,000 on, deliveries and orders fill the early window; the first real fights are in the middle one |
-| `late` | the owner's late game on every village (`late_game.rs`) at 100 percent: about 9,600 units; 100 seats | 1,200 (2 minutes) | `late` 600 to 1,200 | the first minute is the warm-up: 3,800 villagers walk to work at once and the AI brains take their first decisions. The Steward and the General start working and the armies meet in the second minute |
-| `march` | 800 Militia on one bank of a real choke (a river ford), one formation move to the other | 2,400 (4 minutes) | `crossing` | the ability to cross a choke, with nothing else going on ([chokes](game-score-chokes.md)) |
-| `battle` | two armies of 400 (melee and ranged) sent across the same choke from opposite banks, attack-moving | 4,500 (7.5 minutes) | `fight` | a fight that always happens, in the narrows |
-| `scouts` | `late` with 400 scouts more, four a seat, that explore on their own; played only when named, by hand | 1,200 (2 minutes) | `start` 0 to 600, `riding` 600 to 1,200 | a change of how scouts choose where to ride: the rows `scout_regions`, `scout_rides`, `scout_failures` and `scout_escapes` show next to nothing in the other scenarios |
+CI plays `stage-early`, `stage-middle` and `stage-late` separately. Each starts
+the AIs from the buildings, units and resources in the saved position. The
+measurement window opens after two game minutes of settling.
 
-`late` runs at the full recipe: it starts in 7 s, so the scenario takes under a
-minute at one worker (see the measured times below). Nothing is scaled and no
-nightly copy is needed.
+## Reading the files
 
-The Steward, the General and the Vassal do no work in `natural`: in 16 game
-minutes no seat gets one (each costs a castle and 1,000 food and 1,000 gold, see
-`crates/ai/src/play/management.rs`). `late` shows the Steward and the General.
-The Vassal does nothing in either: the AI sends one only where a castle is
-threatened.
-
-## The numbers
-
-Each is a whole number per window (`service`), the same at any worker count.
-
-| number | how it is measured |
-| --- | --- |
-| units alive, buildings standing, villagers, villagers standing idle | the census at the end of the window; idle is a mean of the samples inside |
-| units produced, buildings begun | ids that showed for the first time (ids only grow, so no count of deaths is needed); a building counts as soon as its foundation stands, and by kind in `counters.buildings_begun_<kind>` |
-| arrival: marches given and how they ended, share arrived, march to arrival (p50, p95 in ticks); short orders and chases apart | [marches, short orders and chases](game-score-orders.md) |
-| order to first step (p50, p95 in ticks) | ticks from an order showing to the unit's position changing. An order the engine answers when given steps in the same tick: 0 |
-| movement and planning work | route orders, searches started, answers when given, cache hits, orders stuck, expired and approached (differences of `RouteMetrics`); movers waiting for a route, their wait p95 and the longest wait, at the end and the worst at a sample |
-| management units | the Steward's and the General's `StewardWork` and `GeneralWork`, summed over the ticks; orders by issuer (`OrderDemand`) for the Vassal, the Rust AI, the automations and the others. The Vassal keeps no per-tick work counter: its orders are its work. The Rust AI's applied commands by kind (`ai_commands`) come from the order log, so they are empty with `--no-orders` |
-| fights | hits, attacker-ticks, attack searches, first blows after contact and the ticks they waited (all summed over the ticks), kills and losses of every seat (a loss may be a building) |
-| economy | food, wood, gold and stone delivered, every tick, from `recent_deliveries` (below) |
-| viewer | in `natural` and `late`: the messages and encoded bytes the scripted person received, and the bytes per tick; beside them, in the costs, the server's fan-out phases (`fanout_wait`, `viewers`, `frame`, `session_views`, `delivery`) in milliseconds |
-| choke, battle | in `march` and `battle` only: units across the line of the choke, the neck's throughput, standing still in the neck, arrival at the goal; the first blow, who fought and who only queued, who survived ([chokes](game-score-chokes.md#the-numbers)) |
-
-The cost of a window (`cost`) is twofold:
-
-- **The instructions counted**, `cost.counted`, when the run counts. They are
-  the cost rows that compare between runs (below).
-- **Wall time and memory.** These are noisy and never compared between runs:
-  seconds inside the ticks, tick milliseconds (mean, p50, p95, p99, max), and
-  peak resident memory at a census sample. The pull-request comment shows them
-  last, under a label that says they are runner timings and are not comparable.
+`--out` defaults to `.cache/game-score/game-score.json`. The report contains a
+header and one entry per scenario. Each window covers ticks after `from_tick`
+through `to_tick`. Read `service` for what the players got, `cost` for the
+work it took and `efficiency` for cost per unit of service. A missing value,
+such as cost per arrival when nobody arrived, contributes no comparison.
 
 ### Counted instructions
 
-Count instructions to compare shared runners (#1109, step 4b). With
-`--count-slice <ticks>`, every scenario is played once more per window at one
-worker, under `valgrind --tool=callgrind` with instrumentation off
-(`game_score/counted.rs`). Each play counts `<ticks>` ticks of its window, 11
-apart (side by side until 2026-12-26: those counts do not compare):
-instrumentation, which every thread shares, is on during those and off between
-them. At the end Callgrind writes one file per thread, added up.
-
-**Every thread since 2026-12-03 (#1109 step 10).** The tick works on the
-runtime's blocking threads and the rayon pool, not on the thread that runs the
-loop. Callgrind's collect switch and its zero and dump requests act on the
-calling thread alone, so until then the row counted the loop's glue: on the
-early stage of england, 5.2M instructions a tick, against 105M a tick for every
-thread (2,096,739,609 over ticks 1,201 to 1,220, the same as Valgrind's own
-total). Two counts of that window differed by 0.07%: thread scheduling under
-Valgrind is not exactly repeatable. The `whole` window is not counted: its first
-ticks are, in a game laid from a list, the start-up of the restored game (4.0G
-instructions a tick on that early stage), not a tick of the game.
-
-The window then holds:
-
-- `cost.counted.per_tick`, every thread;
-- `cost.counted.per_tick_main`, the loop's thread only (Callgrind's thread 1);
-- `cost.counted.phases.*`, by phase of the tick, in a build with line tables
-  ([phases](phases.md));
-- `cost.counted.per_tick_per_unit`, per unit alive at the window's end, so
-  that a game that does more is not read as a regression;
-- the total, the ticks counted and the ticks they span, hidden.
-
-`--count-twice` counts every slice in a second, separate play (`again`), and
-the comment says how many windows gave the same count. The CI job counts 20
-ticks wherever Valgrind is installed (its image has it), and twice on a push
-to `dev`, so every release pull request's merge-base column carries the proof. By hand,
-`make game-score-counted` plays `GAME_SCORE_ARGS` in an image that has Valgrind.
-
-Measured on the owner's Mac (arm64, OrbStack) on the `late` game of about 9,600
-units: 200 ticks took 17 s natively and 117 s under Valgrind with counting off.
-Setup takes about 86 s of that. A counted tick takes about fifty times its
-native time.
-
-The efficiency rows (`efficiency`) are the cost for each unit of service: per
-arrival, per 1,000 resources delivered, per hit, per unit produced. They are
-computed from the instructions when the window has them and from the tick
-milliseconds otherwise, and `basis` says which. Wall time on a shared machine
-moves by tens of percent, so read them as a ratio between two runs of one
-machine.
+Callgrind counts one worker’s replay of each window, including all runtime
+threads. It samples 20 ticks in CI, 11 apart. A counted stage can restart
+from a temporary snapshot taken at the window boundary. Native times
+depend on the runner. Compare instruction counts for the same position,
+and check the unit count and the service rows alongside them.
 
 ### Why deliveries are read every tick
 
@@ -174,68 +66,14 @@ every 30 ticks. Every 300 ticks it moves its four lowest-id units to where it lo
 follows the tick number and its order budget counts game ticks, so two runs stay one game.
 The messages are encoded after the timed tick, since a socket encodes on its own task.
 The other 99 seats are the Rust AI.
-`--unwatched still` (row 3 of #1370) keeps every unit outside that view in place;
-`--unwatched no-economy` (row 4) also stops the economy of land outside it: no Steward visit,
-no villager job, no villager route. Probes only, never a real game. The rows `size.units_in_detail` and `size.units_as_groups` count units inside and outside the watched set of #1370 B1 (`watched_provinces`: the provinces of the view's chunks and the ring around them, and of every fight of the person's units): what office mode would group.
-
-## Reading the files
-
-`.cache/game-score/game-score.json` is the report, `"schema": 1`:
-
-```text
-schema, name, table                    the table is what the terminal shows
-header                                 revision, command, map_hash, cores, load, orders_recorded
-scenarios[]
-  id, what, note, seats, seed, ticks, hash_every, sample_every
-  start                                {kind: "fresh"} or {kind: "late_game", percent}
-  measured_at_workers                  the numbers below come from the first run
-  windows[]
-    id, from_tick, to_tick             ticks from_tick + 1 through to_tick
-    service                            whole numbers, the same at any worker count
-      size, arrival, planning, management, fights, economy
-      choke, battle                    only in a staged scenario (march, battle)
-    cost                               wall time and memory: instructions, tick_seconds, tick_ms, peak_memory_mib
-    efficiency                         basis, unit, per_arrival, per_thousand_resources_delivered, per_hit, per_unit_produced
-  series[]                             one entry per game minute (600 ticks; the last may be shorter)
-    minute, from_tick, to_tick, service, cost
-  determinism
-    holds, fixed_workers
-    runs[]                             workers, native_seconds, setup_seconds, tick_seconds, ticks_per_second,
-                                       slowest_tick, peak_memory_mib, orders, final_hash
-    against[]                          each run against the first: same_hashes, same_orders, same_numbers, first difference
-    diagnosis                          the replay with a hash at every tick, when runs differ
-```
-
-A reader compares two reports by `service` exactly and by `cost` and
-`efficiency` as ratios. Percentiles are nearest-rank over whole ticks. The
-children's own files, with the order log of each run, are in
-`.cache/game-score/children/`.
-
-## The table
-
-The terminal table is the one the pull-request comment shows: a block per
-scenario, one line per number, one column per window, in plain words, about
-thirty lines a scenario. The per-minute line under it shows resources
-delivered over the game.
 
 ## Determinism
 
-The same match at 1 worker and at N workers must give the same hash at every
-hashed tick, the same orders in the same order and the same numbers: that is
-the rule of [the working agreement](../../AGENTS.md), and it is the first thing
-the game score proves, for every scenario. `make game-score` fails when two
-runs differ. It then replays both with a hash at every tick, up to the first
-tick that differed, and says in the report which tick that is, whether the unit
-and building counts differ there or only the world state, and the first order
-that differs. Numbers that differ while the hashes agree are reported and do
-not fail the run.
-
-A scenario that is not the same game at every worker count carries
-`fixed_workers`: it is played twice at that count and the report says so in its
-`note`. All four scenarios are the same game at 1 and 4 workers today.
-
-The engine fixes its thread pool once per process, so each worker count plays
-in a child process of its own.
+Each worker count plays in a separate process, in sequence. Zero means
+the number of cores. The first run supplies the window rows. The others
+must agree on world hashes, applied orders and deterministic service rows.
+When hashes or orders differ the runner repeats the comparison with finer
+hashing to locate the first difference. `--no-orders` omits the order log.
 
 ## The shared home
 
@@ -251,8 +89,7 @@ whose common directory is on a slow disk).
 aoe-game-score/
   packages/            the map package: `make game-map` writes it, `make game-score` reads it
   results/<key>.json   the results cache, one entry per game state (see below)
-  base/                the scratch worktree the merge base is built and played in
-  base.lock/           present while a run uses base/: one merge base at a time
+  base-*/              private detached worktree removed at the end of the job
 ```
 
 `make game-map` and `make game-score` use `packages` by default; `--package-directory`
@@ -266,8 +103,16 @@ The reference is the preceding green dev push run. Each stage compares against
 that revision on the same map, using the results cache or building the base when
 needed. The joined result reports stage faults. Drops on key rows beyond the
 measured spread appear on the game metrics page and in one tracking issue.
-Inspect the individual outcomes in the stage artifacts. The daily run counts
-instructions by phase. `make game-score-pr` remains available for a local comparison.
+Each merged PR gets one comment with the instruction cost per tick and
+per unit alive and the worse key rows. The comparison covers all changes
+in the linked range. Inspect the individual outcomes in the stage artifacts. The daily run counts
+instructions by phase.
+
+When all comparable service rows agree, the comparison judges increases in
+cost per unit of service exactly. In a different game the verdict compares
+service changes against the spread across seeds. The key rows are checked
+in either case. A flagged stage can play four more seeds on both sides and
+compare the medians. The stage report notes a failed replay.
 
 ### The usual spread
 
@@ -283,80 +128,10 @@ judged at 25 percent.
 
 ```sh
 for n in 1 2 3 4 5 6 7 8; do
-  make game-score GAME_SCORE_ARGS="--seed $n --workers 1 --parallel --out <directory>/seed-$n.json"
+  make game-score GAME_SCORE_ARGS="--seed $n --workers 1 --out <directory>/seed-$n.json"
 done
 make game-score-spread GAME_SCORE_SPREAD_ARGS="--reports <directory> --commit <sha> --date <YYYY-MM-DD>"
 ```
 
-Measured on 2026-12-25 at `0990d2573` (the branch of #2706 on `dev` `b60ff58e9`, which changes how
-the score counts and nothing a game does), on the Anatolia map, seeds 1 to 8, one worker. The 100-seat scenarios of this page
-are below; `march` and `battle` are in [the choke scenarios](game-score-chokes.md#the-usual-spread):
-
-| scenario | window | number | median | spread (MAD / median) | range | tolerance |
-|---|---|---|---|---|---|---|
-| late | late | share of marches arrived | 84.5% | 1.4% | 82.8% to 89.6% | 5% and 6.8% |
-| late | late | march to arrival, p95 (ticks) | 768 | 8.5% | 679 to 871 | 17% and 192 |
-| late | late | order to first step, p95 (ticks) | 9 | 0.0% | 8 to 9 | 5% and 3 |
-| late | late | resources delivered | 12,405 | 1.8% | 12,042 to 13,138 | 5% and 1,096 |
-| late | late | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
-| late | late | route orders stuck | 26.5 | 28.3% | 18 to 170 | 57% and 152 |
-| late | late | wait for a route, p95 at the worst sample (ticks) | 7 | 7.1% | 6 to 636 | 14% and 630 |
-| late | late | movers waiting for a route, peak | 4.5 | 11.1% | 4 to 6 | 22% and 10 |
-| late | late | villagers standing idle | 3.0% | 27.9% | 2.1% to 6.0% | 56% and 3.9% |
-| natural | early | share of marches arrived | 88.8% | 1.7% | 86.5% to 94.6% | 5% and 8.1% |
-| natural | early | march to arrival, p95 (ticks) | 1,224 | 11.0% | 850 to 1,526 | 22% and 676 |
-| natural | early | order to first step, p95 (ticks) | 8.5 | 5.9% | 8 to 9 | 12% and 3 |
-| natural | early | resources delivered | 32,447 | 0.3% | 31,863 to 32,813 | 5% and 950 |
-| natural | early | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
-| natural | early | route orders stuck | 36 | 27.8% | 12 to 63 | 56% and 51 |
-| natural | early | wait for a route, p95 at the worst sample (ticks) | 1 | 100.0% | 0 to 64 | 200% and 64 |
-| natural | early | movers waiting for a route, peak | 1 | 0.0% | 0 to 1 | 5% and 10 |
-| natural | early | villagers standing idle | 0.1% | 100.0% | 0.0% to 0.4% | 200% and 1.0% |
-| natural | middle | share of marches arrived | 89.8% | 1.4% | 86.0% to 91.5% | 5% and 5.5% |
-| natural | middle | march to arrival, p95 (ticks) | 411.5 | 1.7% | 358 to 440 | 5% and 82 |
-| natural | middle | order to first step, p95 (ticks) | 9 | 0.0% | 9 to 9 | 5% and 3 |
-| natural | middle | resources delivered | 101,485 | 2.4% | 96,130 to 105,734 | 5% and 9,604 |
-| natural | middle | route orders expired | 0 | 0.0% | 0 to 0 | 5% and 10 |
-| natural | middle | route orders stuck | 430.5 | 34.3% | 279 to 1,026 | 69% and 747 |
-| natural | middle | wait for a route, p95 at the worst sample (ticks) | 5.5 | 45.5% | 3 to 729 | 91% and 726 |
-| natural | middle | movers waiting for a route, peak | 1 | 0.0% | 1 to 3 | 5% and 10 |
-| natural | middle | villagers standing idle | 0.5% | 11.1% | 0.4% to 0.7% | 22% and 1.0% |
-
-What it says. Stable across seeds, so a move of them is worth a line: the share of marches
-that arrived (spread 1.4 to 1.7 percent, though one seed of `early` is 6 points over the median)
-and the resources delivered (0.3 to 2.4 percent). The march to arrival p95 is as stable in the
-`middle` of `natural` (2 percent) and less so in `late` (8 percent) and `early` (11). The share of
-idle villagers is small: a move under a percentage point is nothing. Not stable at all, so a move of
-them says little on one seed: the route orders stuck (28 to 34 percent), the p95 of the wait
-for a route at the worst sample (7 to 100 percent, and up to 729 ticks on one seed), the hits
-landed (11 to 30 percent) and the kills (22 to 40 percent). Their tolerance is wide on purpose:
-the verdict looks at them only for a move no seed showed.
-
-
-## What it measured on the owner's map
-
-Seed 1, 100 seats, 2026-11-27, the OrbStack machine of the owner's Mac (14
-cores), through `make game-score`. The numbers per window are in the pull
-request that added the scenarios.
-
-| scenario | 1 worker | 4 workers | of which start |
-| --- | --- | --- | --- |
-| `natural`, 10,000 ticks | 54 s | 46 s | 5 to 6 s |
-| `late`, 1,200 ticks | 55 s | 44 s | 7 s |
-| `march`, 2,400 ticks | 1.3 s | 1.4 s | 0.5 s |
-| `battle`, 4,500 ticks | 5.6 s | 5.7 s | 0.8 s and 0.4 s |
-
-These are runs on a quiet machine (load average 2.6 to 4.4). The same scenarios
-took 86 s and 107 s (`natural`) and 91 s and 77 s (`late`) on a machine shared
-with other builds, so wall time moves by half and more, and at 4 workers a busy
-machine can be slower than at 1. The game numbers are the same on a busy and a
-quiet machine; they change when the game changes (the route planning of #1122
-moved them a little). Every scenario is inside the two-minute budget of a
-pull-request scenario at one worker count; the two staged ones need no world of 100 villages
-and cost seconds ([the choke scenarios](game-score-chokes.md)).
-
-## What is not here yet
-
-Memory per unit; a measured spread for the counted rows, so that one can be
-bold; benchmark states taken from nightly long games (#1109, steps 5 and 6),
-which count the same way; the gate.
+The nightly workflow measures the spread for each saved stage separately.
+It applies only to the same stage list.

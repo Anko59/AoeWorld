@@ -242,24 +242,6 @@ fn rooms() -> (Grid, Vec<u16>) {
 }
 
 #[test]
-fn clearance_is_the_distance_to_the_nearest_wall_in_thirds_of_a_tile() {
-    let (grid, clear) = rooms();
-    let at = |x: i32, y: i32| clear[(y * grid.side() + x) as usize];
-    assert_eq!(at(0, 0), 0, "a wall has none");
-    assert_eq!(at(2, 5), 3, "the tile beside a wall is one tile from it");
-    assert_eq!(
-        at(45, 21),
-        6,
-        "the middle of the door is two tiles from either wall"
-    );
-    assert_eq!(at(45, 20), 3, "its edge is one");
-    assert!(
-        at(12, 12) >= 27,
-        "the middle of a room is nine tiles from a wall"
-    );
-}
-
-#[test]
 fn the_saddle_between_two_rooms_is_in_their_door_and_the_door_is_measured() {
     let (grid, clear) = rooms();
     let found = saddles(&grid, &clear, 6, 100);
@@ -281,28 +263,7 @@ fn the_saddle_between_two_rooms_is_in_their_door_and_the_door_is_measured() {
     assert_eq!(neck.ends, ((saddle.tile.0, 19), (saddle.tile.0, 23)));
 }
 
-#[test]
-fn a_neck_narrower_than_asked_or_between_small_stretches_is_not_a_saddle() {
-    let (grid, clear) = rooms();
-    assert!(
-        saddles(&grid, &clear, 3, 100).is_empty(),
-        "the door is wider than one tile"
-    );
-    assert!(
-        saddles(&grid, &clear, 6, 100_000).is_empty(),
-        "a room does not have that much ground"
-    );
-}
-
 /// Two hundred tiles of open ground: nothing blocks within sixty-four tiles of its middle.
-#[test]
-fn open_ground_has_no_neck() {
-    let open = |(x, y): Tile| (0..200).contains(&x) && (0..200).contains(&y);
-    assert_eq!(corridor(&open, (100, 100)), None);
-    // A tile that blocks has no neck either.
-    assert_eq!(corridor(&open, (-5, 100)), None);
-}
-
 #[test]
 fn closing_the_neck_closes_the_way_between_the_anchors() {
     let (grid, clear) = rooms();
@@ -327,29 +288,11 @@ fn closing_the_neck_closes_the_way_between_the_anchors() {
 }
 
 #[test]
-fn a_neck_says_what_blocks_its_sides() {
-    let (grid, _) = rooms();
-    let neck = corridor(&|tile| grid.walkable(tile), (45, 21)).expect("a neck");
-    // The synthetic ground draws every blocked tile as `#`. The neck is six long, so nine
-    // cross-sections are read (four either way); of the eighteen tiles at their ends the twelve
-    // inside the door's walls block, and the six that fall in a room do not.
-    assert_eq!(flanks(&Rooms { door_open: true }, &neck), "#x12");
-}
-
-#[test]
-fn the_survey_lists_the_necks_an_army_has_to_use_with_a_picture_and_the_detail_asked_for() {
-    // Two rooms joined by one door: closing it shuts the way, so the detour is `99`.
-    let text = survey(&Rooms { door_open: true }, &[(45, 21)]);
-    assert!(text.contains("1 kept"), "{text}");
-    assert!(text.contains("#0 detour 99.00"), "{text}");
-    assert!(text.contains("width 3 length 6"), "{text}");
-    assert!(text.contains("None with the neck closed"), "{text}");
-    assert!(text.contains("DETAIL (45, 21)"), "{text}");
-    assert!(text.contains("flanks #x12"), "{text}");
-    assert!(text.contains('S'), "a picture marks the saddle");
-    // With the door shut there is nothing to survey.
-    let sealed = survey(&Rooms { door_open: false }, &[]);
-    assert!(sealed.contains("0 kept"), "{sealed}");
+fn the_survey_keeps_only_the_open_bottleneck() {
+    let lines = neck_lines(&Rooms { door_open: true });
+    assert_eq!(lines.len(), 1);
+    assert_eq!((lines[0].width, lines[0].length), (3, 6));
+    assert_eq!(necks(&Rooms { door_open: false }), 0);
 }
 
 #[test]

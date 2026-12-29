@@ -27,7 +27,7 @@ Elsewhere CI uses the same caps and immediate admission; each job has its own ru
 | deny | `make deny` | — | native | [Pr, Ci, Nightly] | 600 | — | Cargo advisory, source, license, and bans audit |
 | test-unit | `make test-unit` | lint | native | [Pr, Ci] | 900 | — | native unit, integration, and doctest results |
 | coverage | `make coverage` | test-unit, build-wasm | native | [Ci] | 3600 | yes | LCOV production-line counts and JSON report |
-| game-score-ci | `make game-score-ci` | — | performance | [Pr, Ci] | 2400 | — | the game played on the owner's real map and compared with its merge base, written into the performance comment; checks crashes, determinism and limits, with required explanations for worse key rows in the PR join |
+| game-score-ci | `make game-score-ci` | — | performance | [Pr, Ci] | 2400 | — | compares the saved game stages with the last green dev push and checks crashes and determinism |
 | fuzz-smoke | `make fuzz-smoke` | test-unit | native, assets, release | [Pr, Ci] | 1800 | — | 512 bounded libFuzzer runs per parser and JSON report |
 | fuzz-nightly | `make fuzz-nightly` | fuzz-smoke | native, assets, release | [Nightly] | 5400 | — | 300-second libFuzzer campaign per parser and JSON report |
 | browser-check | `make browser-check` | — | browser | [Stop, Commit, Pr, Ci] | 600 | — | TypeScript, ESLint, and Prettier results |
@@ -38,7 +38,6 @@ Elsewhere CI uses the same caps and immediate admission; each job has its own ru
 | perf-scale-smoke | `make perf-scale-smoke` | — | performance | [Nightly] | 900 | yes | 4-player, 2,000-unit, 50-tick run of the scale benchmark writing valid JSON |
 | client-frame-bench | `make client-frame-bench` | — | performance | [] | 3600 | yes | fixed camera script integer work counters; three idle and optional three compiling runs |
 | perf-scale | `make perf-scale` | — | performance | [] | 3600 | yes | per-phase tick times, memory and server fan-out for 100 players and 100k units, as JSON |
-| perf-groups | `make perf-groups` | — | performance | [] | 1800 | yes | movement phase times and movement span split for about 11,000 movers in 200 armies, as JSON |
 | perf-pressure | `make perf-pressure` | perf-bundle | performance | [Pr, Ci] | 1800 | yes | clock-scheduled subscriptions, backlog, slow reader, and reconnect report |
 | perf-stress | `make perf-stress` | perf-bundle | performance | [Weekly] | 2700 | yes | 256k-entity protocol load and explicit overload report |
 | perf-soak-10 | `make perf-soak-10` | perf-bundle | performance | [Nightly] | 2700 | yes | 10-minute target network lifecycle and retained-memory report |
@@ -68,8 +67,6 @@ Elsewhere CI uses the same caps and immediate admission; each job has its own ru
 | preflight | `make preflight` | — | performance | [] | 3600 | yes | local checks, unit tests and smoke benchmark |
 | preflight-unit | `make preflight-unit` | — | performance | [] | 1800 | yes | native unit tests and smoke benchmark |
 | perf-late-game | `make perf-late-game` | — | performance | [] | 1800 | yes | late-game profile measurements |
-| perf-groups-instructions | `make perf-groups-instructions` | — | performance | [] | 1800 | yes | group-movement Callgrind instruction report and per-stage instruction and LL-miss counters |
-| perf-groups-profile | `make perf-groups-profile` | — | performance | [] | 3600 | yes | qualified movement timing and instruction reports |
 | scale-match | `make scale-match` | — | performance | [] | 3600 | yes | real server, AI hosts and browser scale measurements |
 | perf-baseline-propose | `make perf-baseline-propose` | — | performance | [] | 3600 | yes | benchmark observations and baseline proposal |
 | scale-match-smoke | `make scale-match-smoke` | — | performance | [] | 1800 | yes | bounded real server, AI and browser scale smoke measurement |

@@ -15,11 +15,11 @@ fn a_run_with_nothing_to_compare_with_is_the_reference_for_the_pull_requests() {
     let outcome = execute(&run, &runner, &spread(1.0)).expect("outcome");
     assert_eq!((runner.branch_calls.get(), runner.base_calls.get()), (1, 0));
     assert!(
-        outcome.terminal.contains(
+        outcome.section.contains(
             "merge base: not available (nothing to compare with: this run is the reference for pull requests)"
         ),
         "{}",
-        outcome.terminal
+        outcome.section
     );
     assert_eq!(outcome.base, None);
     assert!(
@@ -50,7 +50,7 @@ fn only_a_crash_and_a_difference_between_runs_are_faults_never_a_number_that_mov
         &spread(1.0),
     )
     .expect("moved");
-    assert_eq!((moved.fault, moved.crashed), (None, false));
+    assert_eq!(moved.fault, None);
 
     let differ = execute(
         &run_for(apart.path()),
@@ -66,13 +66,11 @@ fn only_a_crash_and_a_difference_between_runs_are_faults_never_a_number_that_mov
         "{:?}",
         differ.fault
     );
-    assert!(!differ.crashed);
 
     let mut scripted = Scripted::new(Value::Null, standard());
     scripted.branch = RefCell::new(None);
     scripted.crash = Some("the game score of this branch did not finish: panic".to_owned());
     let crashed = execute(&run_for(elsewhere.path()), &scripted, &spread(1.0)).expect("crashed");
-    assert!(crashed.crashed);
     assert!(
         crashed
             .fault

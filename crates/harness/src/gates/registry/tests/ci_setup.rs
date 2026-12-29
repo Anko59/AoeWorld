@@ -18,11 +18,11 @@ fn only_the_release_build_runs_make_bootstrap() {
 
 #[test]
 fn goals_that_run_in_an_image_build_it_themselves() {
-    let makefile = read("Makefile");
+    let makefile = read("make/profiling.mk");
     let head = makefile
         .lines()
-        .find(|line| line.starts_with("perf-comment:"))
-        .expect("perf-comment rule");
+        .find(|line| line.starts_with("game-score-ci:"))
+        .expect("game-score-ci rule");
     assert!(head.contains("orchestrator-tools"), "{head}");
 }
 

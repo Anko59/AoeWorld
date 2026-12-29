@@ -37,8 +37,8 @@ mkdir -p .cache/bench5x/shim && printf '#!/bin/sh\nexit 0\n' > .cache/bench5x/sh
 make scale-match-smoke   # builds target/release/aoe-server and aoe-harness (any other build that leaves both works)
 PATH=$PWD/.cache/bench5x/shim:$PATH .cache/resource-runner --long scale-match -- \
   target/release/aoe-harness scale-match --late-game --no-march --scale 28.5 --players 100 --humans 1 \
-  --tiles 2000 --map package --map-hash <hash> --package-directory .cache/sr/packages --hosts 8 \
-  --minutes 125 --port 9388 --nice --save-as bench5x --label bench5x --no-summary --out .cache/bench5x/growth.json
+  --tiles 2000 --map package --map-hash <hash> --package-directory .cache/sr/packages \
+  --minutes 125 --port 9388 --nice --save-as bench5x --label bench5x --out .cache/bench5x/growth.json
 ```
 
 Retry on exit 75/76 (slots busy). Log every 10 minutes: `GET /match/stats` (last row: tick, units),
