@@ -38,7 +38,7 @@ impl GameWorld {
                 self.economy.generals.manual.insert(id, self.tick.0);
             } else if self
                 .unit(id)
-                .is_some_and(|u| u.hp > 0 && self.soldier_role(u.player, u.kind).is_some())
+                .is_some_and(|u| u.hp > 0 && self.squad_arm(u.player, u.kind).is_some())
                 && self.vassal_controller(id).is_none()
             {
                 // Never in an army: it is detached all the same, so a General
@@ -121,22 +121,6 @@ impl GameWorld {
         }
         let mut accepted = false;
         let mut error = EconomyError::UnknownEntity;
-        if !independent.is_empty() {
-            match self.issue_formation_move(
-                player,
-                &independent,
-                form,
-                destination,
-                queued,
-                attack_move,
-            ) {
-                Ok(()) => {
-                    self.general_player_order(player, &independent, None);
-                    accepted = true;
-                }
-                Err(reason) => error = reason,
-            }
-        }
         for id in commanders {
             // A General walking alone queues like any unit: the next leg
             // follows his own walk and the army keeps its place.
@@ -154,7 +138,29 @@ impl GameWorld {
                 self.issue_owner_general_move(id, destination, queued, attack_move)
             };
             match issued {
-                Ok(()) => accepted = true,
+                Ok(()) => {
+                    if !solo_queue {
+                        self.engineers_follow_order(player, id, &independent);
+                        independent.retain(|&member| self.general_controller(member) != Some(id));
+                    }
+                    accepted = true;
+                }
+                Err(reason) => error = reason,
+            }
+        }
+        if !independent.is_empty() {
+            match self.issue_formation_move(
+                player,
+                &independent,
+                form,
+                destination,
+                queued,
+                attack_move,
+            ) {
+                Ok(()) => {
+                    self.general_player_order(player, &independent, None);
+                    accepted = true;
+                }
                 Err(reason) => error = reason,
             }
         }
@@ -344,6 +350,7 @@ impl GameWorld {
         a.destination = None;
         a.owner_march = None;
         a.waypoints.clear();
+        a.crossing = None;
         a.routed = None;
         a.layout = None;
         a.commander_march = None;

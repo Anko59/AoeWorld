@@ -1,0 +1,150 @@
+//! Look through successive rivers before committing the first span. A short
+//! crossing can leave the army a long walk from the next usable bank.
+use super::*;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+// One survey on reaching a bank, never a search per soldier. A distant or
+// unexplored destination can exceed this window. In that case the frontier
+// survey supplies the next leg, and the next bank gets a fresh look.
+const SURVEY_TILES: usize = 4096;
+
+/// Octile distance in tenths of a tile. The same scale applies on a deck.
+fn walk(a: TileCoord, b: TileCoord) -> i64 {
+    let x = i64::from(a.x.abs_diff(b.x));
+    let y = i64::from(a.y.abs_diff(b.y));
+    10 * x.max(y) + 4 * x.min(y)
+}
+
+impl GameWorld {
+    /// A known stretch of water on the direct approach can warrant a
+    /// shortcut. Reuse an existing local bridge before spending again.
+    pub(super) fn water_ahead(&self, player: PlayerId, from: TileCoord, to: TileCoord) -> bool {
+        let Terrain::Map { generator, .. } = &self.terrain else {
+            return false;
+        };
+        let Some(line) = aoe_core::raster_bridge_line(from, to) else {
+            return false;
+        };
+        let Some(water) = line.into_iter().find(|&tile| {
+            self.visibility(player, tile) != crate::TileVisibility::Unexplored
+                && generator
+                    .water_at_with_cancel(tile, &|| false)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|w| w != WaterKind::None)
+        }) else {
+            return false;
+        };
+        !self
+            .player_buildings_of(player, BuildingKind::Bridge)
+            .any(|b| {
+                b.is_complete()
+                    && b.bridge_span.is_some_and(|s| {
+                        apart(s.from, water).min(apart(s.to, water)) <= SEARCH_TILES
+                    })
+            })
+    }
+
+    pub(in crate::game_world::economy::general) fn march_bank(
+        &self,
+        general: GameUnit,
+        goal: WorldPosition,
+    ) -> Option<WorldPosition> {
+        if !self.has_route_navigation() {
+            return None;
+        }
+        let bucket = aoe_map::LandBucket::for_radius(general.kind.collision_radius())?;
+        let from = self
+            .route_origin(general.kind, general.position)
+            .tile_floor();
+        let to = goal.tile_floor();
+        let connected = self.land_reachable(general.player, bucket, from, to).ok()?;
+        if connected
+            && (!self.economy.generals.armies[&general.id]
+                .members
+                .iter()
+                .any(|&id| self.unit(id).is_some_and(|u| u.kind == UnitKind::Engineer))
+                || !self.water_ahead(general.player, from, to))
+        {
+            return None;
+        }
+        let bank = if connected {
+            self.first_span(general.player, from, to)?.0
+        } else if let Site::At(bank, _) = self.crossing_site(general.player, bucket, from, to) {
+            bank
+        } else {
+            return None;
+        };
+        // Leave the bank itself clear for the foundation.
+        let bank = WorldPosition::from_tile_center(bank).ok()?;
+        let stand = crate::game_world::formation::group_step(bank, general.position, 4 * 1024);
+        Some(
+            if self.land_reachable(general.player, bucket, from, stand.tile_floor()) == Ok(true) {
+                stand
+            } else {
+                bank
+            },
+        )
+    }
+
+    /// A* on walking steps and legal bank-to-bank edges. Minimise the whole
+    /// walk, then the amount of new deck. Only the first bridge is ordered:
+    /// the world can change while it is under construction.
+    pub(in crate::game_world) fn first_span(
+        &self,
+        player: PlayerId,
+        from: TileCoord,
+        goal: TileCoord,
+    ) -> Option<(TileCoord, TileCoord)> {
+        let mut best = BTreeMap::from([(from, (0_i64, 0_i64))]);
+        let mut queue = BinaryHeap::from([Reverse((walk(from, goal), 0_i64, 0_i64, from, None))]);
+        for _ in 0..SURVEY_TILES {
+            let Reverse((_, built, cost, at, first)) = queue.pop()?;
+            if best.get(&at) != Some(&(cost, built)) {
+                continue;
+            }
+            if at == goal {
+                return first;
+            }
+            for direction @ (dx, dy) in DIRECTIONS {
+                let step = TileCoord::new(at.x + dx, at.y + dy);
+                if !self.tile_on_map(step) {
+                    continue;
+                }
+                let (next, deck, span) = if self.route_tile_admitted(player, step)
+                    && self
+                        .unit_step_clear(UnitKind::General, at, step)
+                        .unwrap_or(false)
+                {
+                    (step, built, first)
+                } else {
+                    let Some(far) = self.far_bank(at, direction) else {
+                        continue;
+                    };
+                    if !self.known_bridge_site(player, at, far) {
+                        continue;
+                    }
+                    (
+                        far,
+                        built + i64::from(apart(at, far) - 1),
+                        first.or(Some((at, far))),
+                    )
+                };
+                let distance = cost + walk(at, next);
+                if best.get(&next).is_some_and(|&old| old <= (distance, deck)) {
+                    continue;
+                }
+                best.insert(next, (distance, deck));
+                queue.push(Reverse((
+                    distance + walk(next, goal),
+                    deck,
+                    distance,
+                    next,
+                    span,
+                )));
+            }
+        }
+        None
+    }
+}

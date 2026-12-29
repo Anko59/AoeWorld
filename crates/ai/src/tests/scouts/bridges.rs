@@ -1,5 +1,5 @@
 //! `ai/tests/test_bridges.py`: the optional local crossing heuristic.
-use aoe_sdk::{Age, BuildingKind, UnitKind};
+use aoe_sdk::{Age, BuildingKind, Order, UnitKind};
 
 use crate::blackboard::Blackboard;
 
@@ -54,4 +54,84 @@ fn castle(mut world: FakeWorld) -> FakeWorld {
 fn test_a_castle_age_seat_bridges_to_a_target_across_the_water() {
     let seat = bridges_of(&castle(setup(200)), &enabled());
     assert_eq!(seat.bridges().len(), 1);
+}
+
+#[test]
+fn test_engineers_lay_the_bridge_and_leave_the_villagers_at_work() {
+    let mut world = castle(setup(200));
+    for id in [300, 301] {
+        world.units.push(unit_of(id, UnitKind::Engineer, (60, 48)));
+    }
+    let seat = bridges_of(&world, &enabled());
+    assert_eq!(seat.bridges().len(), 1);
+    assert_eq!(seat.bridges()[0].0, [300, 301]);
+}
+
+/// A Castle Age realm that can pay an Engineer, and `engineers` it has.
+fn workshop(engineers: u32) -> FakeWorld {
+    let mut world = castle(setup(200));
+    world
+        .buildings
+        .push(building(510, BuildingKind::SiegeWorkshop, (54, 54)));
+    world.economy = world.economy.map(|e| Economy {
+        food: 500,
+        gold: 500,
+        population_cap: 50,
+        ..e
+    });
+    for id in 0..engineers {
+        world
+            .units
+            .push(unit_of(300 + id, UnitKind::Engineer, (60, 48)));
+    }
+    world
+}
+
+fn trained(seat: &Recorder) -> usize {
+    let engineer = |order: &&Order| {
+        matches!(
+            order,
+            Order::Train {
+                kind: UnitKind::Engineer,
+                ..
+            }
+        )
+    };
+    seat.orders.iter().filter(engineer).count()
+}
+
+#[test]
+fn test_water_before_the_army_trains_engineers_up_to_two() {
+    let orders = [0, 1, 2].map(|engineers| {
+        let seat = bridges_of(&workshop(engineers), &enabled());
+        (trained(&seat), seat.bridges().len())
+    });
+    assert_eq!(orders, [(1, 1), (1, 1), (0, 1)]);
+}
+
+#[test]
+fn test_one_decision_trains_the_engineer_and_still_sends_the_villager() {
+    let (_, seat) = crate::tests::play::play_fresh(&workshop(0));
+    assert_eq!((trained(&seat), seat.bridges().len()), (1, 1));
+}
+
+#[test]
+fn a_standing_crossing_needs_neither_a_new_bridge_nor_an_engineer() {
+    let mut world = workshop(0);
+    world.route_fn = Some(Box::new(|from, to| Some(vec![from, to])));
+    let seat = bridges_of(&world, &enabled());
+    assert_eq!((trained(&seat), seat.bridges().len()), (0, 0));
+}
+
+#[test]
+fn the_bridge_crew_leaves_another_generals_engineer_in_ranks() {
+    let mut world = workshop(2);
+    world
+        .units
+        .iter_mut()
+        .find(|u| u.id == 300)
+        .unwrap()
+        .commanded_by = Some(120);
+    let seat = bridges_of(&world, &enabled());
+    assert_eq!(seat.bridges()[0].0, [301]);
 }

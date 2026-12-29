@@ -6,8 +6,14 @@ use super::*;
 #[path = "tests/march_churn.rs"]
 mod march_churn_tests;
 
+/// Squads that fight; the one of Engineers comes on top, so a full army still
+/// takes its Engineers along.
 pub(super) const SQUAD_LIMIT: usize = 10;
-const CAPACITY: [usize; 4] = [20, 15, 10, 5];
+pub(super) const SQUADS: usize = 11;
+const CAPACITY: [usize; 5] = [20, 15, 10, 5, 10];
+/// The one squad that builds: Engineers fill no fighting role, so an army
+/// neither buys them nor counts them in its mix.
+pub(super) const ENGINEERS: usize = 4;
 
 #[derive(Debug)]
 pub(crate) struct Squad {
@@ -18,15 +24,32 @@ pub(crate) struct Squad {
     pub final_leg: bool,
 }
 
+impl Squad {
+    fn accepts(&self, arm: usize) -> bool {
+        self.arm == arm && self.members.len() < CAPACITY[arm]
+    }
+}
+
 impl GameWorld {
-    /// The squad arm of a soldier: scouts ride with the cavalry.
+    /// The squad arm of a unit an army takes: scouts ride with the cavalry,
+    /// Engineers, who are no soldiers, walk in a squad of their own.
     pub(super) fn squad_arm(&self, player: PlayerId, kind: UnitKind) -> Option<usize> {
+        if kind == UnitKind::Engineer {
+            return Some(ENGINEERS);
+        }
         self.unit_class(player, kind).squad()
     }
 
     /// Include prepaid soldiers before admitting another body. Reservations
     /// fill existing offices first, then consume one of the ten free offices.
     pub(crate) fn army_has_room(&self, army: &Army, player: PlayerId, kind: UnitKind) -> bool {
+        if kind == UnitKind::Engineer {
+            return army
+                .squads
+                .iter()
+                .find(|s| s.arm == ENGINEERS)
+                .is_none_or(|s| s.accepts(ENGINEERS));
+        }
         self.army_has_class_room(army, player, self.unit_class(player, kind))
     }
 
@@ -39,6 +62,7 @@ impl GameWorld {
         let mut offices: Vec<_> = army
             .squads
             .iter()
+            .filter(|s| s.arm != ENGINEERS)
             .map(|s| (s.arm, s.members.len()))
             .collect();
         let pending = army
@@ -70,11 +94,7 @@ impl Army {
         id: EntityId,
         arm: usize,
     ) -> Option<(Option<EntityId>, EntityId)> {
-        if let Some(squad) = self
-            .squads
-            .iter_mut()
-            .find(|s| s.arm == arm && s.members.len() < CAPACITY[arm])
-        {
+        if let Some(squad) = self.squads.iter_mut().find(|s| s.accepts(arm)) {
             let old = squad.members.first().copied();
             if let Err(at) = squad.members.binary_search(&id) {
                 squad.members.insert(at, id);
@@ -82,7 +102,7 @@ impl Army {
             let new = *squad.members.first()?;
             (old != Some(new)).then_some((old, new))
         } else {
-            debug_assert!(self.squads.len() < SQUAD_LIMIT);
+            debug_assert!(self.squads.len() < SQUADS);
             self.squads.push(Squad {
                 arm,
                 members: vec![id],

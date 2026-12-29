@@ -71,6 +71,38 @@ until the next army march or Stop, and the General is no longer in the shared
 block. He uses the same offensive movement and friendly collision recovery as any
 other single-unit group.
 
+## Engineers and rivers
+
+An Engineer (Siege Workshop, Castle Age, 60 food and 40 gold, 25 seconds) is a
+soldier without a weapon who builds. He builds and repairs all a villager may,
+as fast as three villagers, and never gathers, farms or fights. Up to ten walk
+with a General in a squad of their own behind the archers, on top of the ten
+squads that fight. A General takes idle
+Engineers within 24 tiles along at each march order; one his owner sent
+somewhere stays there until he is ordered together with a General.
+
+At the bank the General compares walks to the goal, including later crossings.
+He chooses the shortest walk, breaking ties in favour of less new deck. If
+the route runs beyond the survey of 4,096 steps or reaches unexplored water,
+he looks for a known crossing within 24 tiles of the frontier. Engineers lay
+the first bridge for the ordinary 25 wood and 5 stone per tile. The ranks wait,
+cross together and repeat the survey at the next river.
+`GeneralStatus.crossing` and his panel say what happens or why it does not:
+
+| State | Meaning |
+| --- | --- |
+| Laying | The Engineers are at work on the bridge he waits for |
+| NoEngineer | No free Engineer in this army; the march ends at the bank |
+| NoPlace | No known site near the bank; the march ends there |
+| NoMaterials | He waits and looks again every three seconds |
+| Enemies | Visible armed enemies, soldiers or towers, within eight tiles of either end; he waits too |
+
+A new order or Stop ends the wait. An Engineer at work on something else keeps
+that job. `economy/general/crossing.rs` holds the rule,
+and the counter `army_bridges` counts the bridges laid this way. An AI realm
+whose army finds water in its way trains Engineers until it has two and sends
+those it has to the bridge; without one it sends a villager, as before.
+
 ## March and combat
 
 Right-clicking ground with a General selected sends an ordinary move order.
@@ -129,7 +161,7 @@ The estimator is deliberately simple, with no opponent-state or fog bypass.
 
 All state uses integers and ordered indexes and participates in canonical
 hashing: homes, destinations, membership, army waypoints, queued recruits, scan cursors, rotation
-and retreat deadlines, plus the original stances and override reasons in 201
+and retreat deadlines, plus the original stances and override reasons in 211
 inline slots per army. Stance bookkeeping allocates nothing per decision.
 No randomness, wall clock, network or client decisions.
 
@@ -142,7 +174,7 @@ by squad vacancies and the owner's resources and population.
 Partial spatial censuses resume on the next admission and conservatively
 refuse a fight. The global census bounds per admission pass are 8,192 unit
 entries and 6,024 building or tile visits. Army membership is at most 200
-soldiers plus the General.
+soldiers and ten Engineers, plus the General.
 More than eight active Generals share the admission budget; their decisions
 become less frequent. This bounds work, but is not 1,000-player qualification.
 

@@ -111,6 +111,7 @@ export function portraitArt(kind) {
 }
 // Officers use imported hero portraits only; absent art is never substituted.
 export function squadIcon(kind) {
+  if (kind === 4) return entityIcon('Engineer');
   const id = [432,200,198,170][kind], art = catalog?.units?.[id];
   return `<span class="art-icon" data-ui-group="units" data-ui-id="${id}" data-native-only="true">${validArt(art)?original(art):''}</span>`;
 }

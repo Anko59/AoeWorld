@@ -238,7 +238,7 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     let alive = unit.hp > 0;
     // Seat-defined land classes are checked by the simulation when it
     // promotes a soldier. The wire has no seat catalogue.
-    if unit.sergeant && !unit.kind.may_lead_squad() {
+    if unit.sergeant && unit.kind != UnitKind::Engineer && !unit.kind.may_lead_squad() {
         return Some("unit.sergeant");
     }
     if unit
@@ -283,7 +283,19 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
     if unit.general.is_some_and(|g| {
         !(unit.kind == UnitKind::General
             && alive
-            && g.army_size <= 200
+            && g.army_size <= 210
+            && g.squads
+                .iter()
+                .flatten()
+                .filter(|s| s.kind == crate::SquadKind::Engineers)
+                .count()
+                <= 1
+            && g.squads
+                .iter()
+                .flatten()
+                .filter(|s| s.kind != crate::SquadKind::Engineers)
+                .count()
+                <= 10
             && g.mix.iter().all(|&share| share <= 100)
             && g.counts.iter().map(|&n| usize::from(n)).sum::<usize>() <= 200
             && g.squads

@@ -3,6 +3,7 @@ use crate::game_world::{IdList, IdMap, IdTree};
 use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+mod crossing;
 mod decisions;
 mod fight;
 mod hash;
@@ -20,7 +21,8 @@ mod stances;
 mod survey;
 use stances::StanceOverride;
 
-pub const GENERAL_ARMY_LIMIT: usize = 200;
+/// Ten squads of at most twenty who fight, and ten Engineers on top of them.
+pub const GENERAL_ARMY_LIMIT: usize = 210;
 /// Tiles around a General within which he picks production buildings.
 pub const GENERAL_INFLUENCE_TILES: i64 = 50;
 /// Infantry:archers:heavy cavalry:siege:scouts a new General aims for.
@@ -67,6 +69,11 @@ pub(crate) struct Army {
     pub follow: Option<WorldPosition>,
     /// The player is moving the General alone; the army holds and is not led.
     pub solo: bool,
+    /// The water ahead and what is done about it, and when to look again.
+    pub crossing: Option<aoe_core::Crossing>,
+    pub crossing_after: u64,
+    /// The bridge an army that says `Laying` waits for.
+    pub bridge: Option<EntityId>,
     /// The player pressed Train: recruits are bought until the army is full.
     pub training: bool,
     /// Unit-mix sliders per role; a role at zero is never bought.
@@ -85,6 +92,8 @@ pub(crate) struct Manager {
     pub work: GeneralWork,
     /// Armies a General has sent home (cumulative); the benchmark counter.
     pub retreats: u64,
+    /// Bridges armies laid on their way (cumulative); the benchmark counter.
+    pub bridges: u64,
     pub appearance_changes: IdTree,
 }
 /// Whether `p` lies inside a General's influence sphere centred on `centre`.
@@ -141,6 +150,9 @@ impl GameWorld {
                 commander_march: None,
                 follow: None,
                 solo: false,
+                crossing: None,
+                crossing_after: 0,
+                bridge: None,
                 training: false,
                 mix: DEFAULT_MIX,
                 stances: [None; GENERAL_ARMY_LIMIT + 1],
@@ -223,6 +235,7 @@ impl GameWorld {
         a.destination = None;
         a.owner_march = None;
         a.waypoints.clear();
+        a.crossing = None;
         a.routed = None;
         a.layout = None;
         a.commander_march = None;
@@ -255,6 +268,7 @@ impl GameWorld {
                 return;
             }
             a.destination = Some(destination);
+            a.crossing = None;
             a.routed = None;
             a.layout = None;
             a.commander_march = None;
@@ -265,7 +279,7 @@ impl GameWorld {
     }
     pub(crate) fn claim_general_unit(&mut self, g: EntityId, u: GameUnit) {
         if self.vassal_controller(u.id).is_some()
-            || self.soldier_role(u.player, u.kind).is_none()
+            || self.squad_arm(u.player, u.kind).is_none()
             || u.hp == 0
             || self.embarked(u.id)
             || self.economy.generals.controlled.contains_key(&u.id)

@@ -95,13 +95,14 @@ fn general_summary_and_command_tags_are_bounded_owner_only_state() {
         mix: [35, 30, 20, 10, 5],
         counts: [200, 0, 0, 0, 0],
         squads: std::array::from_fn(|n| {
-            Some(crate::SquadStatus {
+            (n < 10).then_some(crate::SquadStatus {
                 leader: EntityId(100 + n as u32),
                 kind: crate::SquadKind::Infantry,
                 size: 20,
                 state: crate::GeneralState::Retreating,
             })
         }),
+        crossing: None,
     });
     assert_eq!(u.for_viewer(PlayerId(0)), u);
     let foreign = u.for_viewer(PlayerId(1));
@@ -136,7 +137,7 @@ fn general_summary_and_command_tags_are_bounded_owner_only_state() {
     let roster: Vec<u8> = (100..110).flat_map(|id| [1, id, 0, 20, 3]).collect();
     let mut tail = vec![0, 1, 200, 1, 3, 1, 3, 35, 30, 20, 10, 5, 200, 1, 0, 0, 0, 0];
     tail.extend_from_slice(&roster);
-    tail.extend_from_slice(&[0, 0, 0]);
+    tail.extend_from_slice(&[0, 0, 0, 0, 0]);
     assert_eq!(&bytes[bytes.len() - tail.len()..], tail);
     assert_eq!(decode_server(&bytes).unwrap(), message(u));
     u.general.as_mut().unwrap().state = crate::GeneralState::Idle;
