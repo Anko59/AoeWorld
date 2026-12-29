@@ -95,6 +95,8 @@ test("defend and expand a Feudal village", async ({ page, request }) => {
   await page.mouse.wheel(0, 288);
   await freshHud(page);
   const scene = page.locator("#scene");
+  // The HUD can publish zoomed coordinates before the frame used for picking.
+  await expect(scene).toHaveAttribute("data-view-painted", "true");
   const unit = async (kind: string) =>
     (await actors(page)).find((a) => a.owned && a.kind === kind);
   await expect
