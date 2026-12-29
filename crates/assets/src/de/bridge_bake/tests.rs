@@ -172,8 +172,11 @@ fn bridge_recipes_name_one_cell_for_every_slope() {
         ],
         damage: Vec::new(),
     };
+    let mut bare = [recipe(605)];
+    mark(&mut bare, |_| false);
+    assert_eq!(bare[0].parts[0].angles, 1);
     let mut recipes = [recipe(605), recipe(109)];
-    mark(&mut recipes);
+    mark(&mut recipes, |_| true);
     assert_eq!(recipes[0].parts[0].angles, CELLS as u16);
     assert_eq!(recipes[0].states[0].parts[0].angles, 1);
     assert_eq!(recipes[0].states[1].parts[0].angles, CELLS as u16);

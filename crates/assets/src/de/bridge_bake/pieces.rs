@@ -85,8 +85,9 @@ impl Piece {
     }
 }
 
-/// Every straight piece of a bridge recipe gets one cell per slope.
-pub(in crate::de) fn mark(recipes: &mut [dat::BuildingComposition]) {
+/// Every straight piece of a bridge recipe gets one cell per slope. A piece
+/// without its middle art is not baked, so it keeps its one cell.
+pub(in crate::de) fn mark(recipes: &mut [dat::BuildingComposition], has: impl Fn(&str) -> bool) {
     for recipe in recipes.iter_mut().filter(|r| BRIDGES.contains(&r.unit_id)) {
         let states = recipe.states.iter_mut().filter(|s| s.role == 5);
         for part in recipe
@@ -100,7 +101,9 @@ pub(in crate::de) fn mark(recipes: &mut [dat::BuildingComposition]) {
                 .and_then(|s| s.strip_suffix(".sld"));
             if part.available
                 && part.source.starts_with(SOURCE)
-                && stem.and_then(Piece::parse).is_some()
+                && stem
+                    .and_then(Piece::parse)
+                    .is_some_and(|piece| has(&piece.middle_stem()))
             {
                 part.angles = CELLS as u16;
             }
