@@ -107,6 +107,7 @@ Each command starts with {tool}. The game allowance is {plays} including studies
   Table definitions are in {code}/authors/events.py. One minute is 600 ticks.
 - state <game> <minute> <realm> gives the recorded state.
 - orders lists games, realms and refusals per order and engine in recorded league games.
+- Optional `report bug|tournament|balance "<text>" [game [minute|tick=N [realm [unit|x,y]]]]` tells the makers about a game bug, tournament idea or balance suggestion and counts neither for nor against you.
 - notes reads the shared notebook. note "<text>" adds up to 1000 characters.
 - wait retrieves the result of a pending request.
 """
