@@ -123,6 +123,13 @@ fn every_listed_field_exists_in_the_saved_types() {
             super::super::field(labour, field).unwrap();
             continue;
         }
+        if owner == "Engagement" {
+            // The clock type is private too.
+            let mut world = Value::serialized(&super::walking::held_fight().1).unwrap();
+            let clock = super::walking::clocks(&mut world).pop().unwrap();
+            super::super::field(clock, field).unwrap();
+            continue;
+        }
         let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
         assert!(
             saved
