@@ -88,7 +88,7 @@ def morning():
     runs = json.loads(gh("run", "list", "--repo", REPO, "--workflow", "benchmark-nightly.yml", "--branch", "dev",
                          "--limit", "14", "--json", "databaseId,headSha,createdAt,updatedAt,event,status"))
     for run in reversed(runs):
-        if run["event"] not in ("schedule", "workflow_dispatch") or run["createdAt"] < engine["installed_at"]:
+        if run["event"] not in ("schedule", "workflow_dispatch") or run["createdAt"] < engine.get("round_started", engine["installed_at"]):
             continue
         ident = run["databaseId"]
         home = store.ROOT / "worlds" / f"world-{ident}"

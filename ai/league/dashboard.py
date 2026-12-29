@@ -35,6 +35,7 @@ def game_row(game):
     row = {
         "id": game["id"], "round": game["round"], "finished": game["finished_at"], "stage": game["stage"],
         "purpose": game["purpose"],
+        "engine": game.get("engine"),
         "realms": game.get("realms", []),
         "map": {"name": game["arena"], "water": bool(game.get("water"))}, "from_minute": game.get("from_minute", 0), "seats": game["seats"], "places": game["places"],
         "end": "last_standing" if game["ended"] == "won" else "cap",

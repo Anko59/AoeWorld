@@ -60,3 +60,42 @@ impl GameWorld {
         }
     }
 }
+
+impl GameWorld {
+    /// Work contacts in preference order. The iterator must not re-enter the region lock.
+    pub(crate) fn land_contact_way(
+        &self,
+        player: PlayerId,
+        bucket: LandBucket,
+        from: TileCoord,
+        contacts: impl Iterator<Item = TileCoord>,
+    ) -> Result<RegionReachability, GameWorldError> {
+        self.with_regions(bucket, |regions, ground| {
+            regions.reachable_contacts_bounded(
+                ground,
+                u32::from(player.0),
+                from,
+                contacts,
+                REGION_PROOF_NODES,
+            )
+        })
+    }
+
+    pub(crate) fn land_border_way(
+        &self,
+        player: PlayerId,
+        bucket: LandBucket,
+        from: TileCoord,
+        rect: aoe_core::TileRect,
+    ) -> Result<RegionReachability, GameWorldError> {
+        self.with_regions(bucket, |regions, ground| {
+            regions.reachable_border_bounded(
+                ground,
+                u32::from(player.0),
+                from,
+                rect,
+                REGION_PROOF_NODES,
+            )
+        })
+    }
+}

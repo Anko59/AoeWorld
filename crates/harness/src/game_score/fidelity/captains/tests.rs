@@ -61,6 +61,7 @@ fn the_idle_army_cannot_win_a_march() {
         for side in 0..2 {
             trial::fight(plain(), &[UnitKind::Militia; 8], &[side], &mut row, false).unwrap();
         }
+        assert_eq!(row.hz, 10);
         assert!(row.grades[0].t90.is_some());
         assert_eq!(row.grades[1].arrival, 0.);
         assert!(!row.grades[1].goal);
@@ -101,4 +102,39 @@ fn a_moving_opponent_can_take_the_field_while_the_stationary_side_cannot() {
         assert_eq!(idle.arrival, 0.);
         assert!(row.soldier_ticks > 0);
     }
+}
+
+#[test]
+fn the_report_scores_fields_and_preserves_a_physical_seat_advantage() {
+    let mut rows = Vec::new();
+    for kind in KINDS {
+        for field in 0..2 {
+            for draw in 0..3 {
+                for minds in PAIRS {
+                    for job in pair(kind, field, draw, minds) {
+                        let mut grades = [Grade::default(); 2];
+                        if minds[0] == minds[1] {
+                            grades[0].goal = true;
+                        } else if kind == Kind::Passage {
+                            grades[usize::from(job.swapped)].goal = true;
+                        }
+                        rows.push(ResultRow {
+                            job,
+                            grades,
+                            hz: 10,
+                            soldier_ticks: 1,
+                            cpu_ns: 1,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    let mut table = String::new();
+    report::grades(&rows, &mut table).unwrap();
+    assert!(table.contains("100.0% left and 0.0% right"));
+    assert!(table.contains("fields 2 won, 0 lost, 0 tied"));
+    assert!(table.contains("Passage at -100.0 goal pp"));
+    rows[1].grades[0].goal = false;
+    assert!(report::grades(&rows, &mut String::new()).is_err());
 }

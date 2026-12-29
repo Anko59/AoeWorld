@@ -57,7 +57,8 @@ pub(super) fn sign_p(wins: usize, losses: usize) -> f64 {
 
 pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxError> {
     let hz = rows[0].hz as f64;
-    let mut worst = 100_f64;
+    let mut worst = f64::INFINITY;
+    let mut worst_kind = KINDS[0];
     for kind in KINDS {
         writeln!(
             table,
@@ -80,6 +81,22 @@ pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxEr
                 if sides.chunks_exact(2).any(|s| s[0] != [s[1][1], s[1][0]]) {
                     return Err("self replay changed under label swap".into());
                 }
+                let field_scores: Vec<_> = sides
+                    .chunks_exact(6)
+                    .map(|field| mean(field.iter().map(|g| f64::from(g[0].goal))))
+                    .collect();
+                let low = field_scores.iter().copied().fold(1_f64, f64::min);
+                let high = field_scores.iter().copied().fold(0_f64, f64::max);
+                let seat =
+                    |i: usize| 100. * mean(sides.iter().step_by(2).map(|g| f64::from(g[i].goal)));
+                writeln!(
+                    notes,
+                    "Self goals by physical seat {:.1}% left and {:.1}% right. Paired field rates range from {:.1}% to {:.1}%.",
+                    seat(0),
+                    seat(1),
+                    100. * low,
+                    100. * high
+                )?;
                 let bias = mean(sides.iter().map(|s| f64::from(s[0].goal != s[1].goal)));
                 let noise = mean(sides.chunks_exact(6).map(|s| {
                     let net = |i: usize| s[i][0].destroyed - s[i][0].lost;
@@ -107,8 +124,9 @@ pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxEr
             let wins = deltas.iter().filter(|&&d| d > 0).count();
             let losses = deltas.iter().filter(|&&d| d < 0).count();
             let pp = 100. * mean(deltas.iter().map(|&d| f64::from(d) / 6.));
-            if pair == [Mind::Today, Mind::Nearest] {
-                worst = worst.min(-pp);
+            if pair == [Mind::Today, Mind::Nearest] && -pp < worst {
+                worst = -pp;
+                worst_kind = kind;
             }
             writeln!(
                 notes,
@@ -123,7 +141,7 @@ pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxEr
     }
     writeln!(
         table,
-        "Worst kind for Nearest versus Today {worst:+.1} goal pp. Exploratory only. At 5% across 18 contrasts require p ≤ 0.05/18 on independent fields, at least 10 unanimous non-ties.\n"
+        "Worst kind for Nearest versus Today is {worst_kind:?} at {worst:+.1} goal pp. Exploratory only. At 5% across 18 contrasts require p ≤ 0.05/18 on independent fields, at least 10 unanimous non-ties.\n"
     )?;
     Ok(())
 }

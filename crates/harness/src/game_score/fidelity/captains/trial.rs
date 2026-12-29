@@ -206,6 +206,7 @@ pub(super) fn fight(
     row: &mut ResultRow,
     count: bool,
 ) -> Result<(), BoxError> {
+    w.set_tick_hz(aoe_server::Config::DEFAULT_SIM_HZ);
     w.set_human_seats(&[PlayerId(2)]);
     let views = play::views(&w, true);
     w.set_human_views(&views);

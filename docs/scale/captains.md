@@ -35,7 +35,7 @@ staged encounters, not reconstructions of the original orders.
 Only Passage uses the narrow set. Each field gets three seeds changing simulation
 chance and initial positions. Exchange minds without moving either army. Repeat
 Today against itself and play all three distinct pairs. One start per kind costs
-144 legs, including 24 with two separate marches. Everything runs on one worker
+144 legs, including 24 with two separate marches. Everything runs at the server default of 10 ticks per second on one worker
 with the whole cut in view. Any held fight or simplified route placement fails.
 
 ## Reading the numbers

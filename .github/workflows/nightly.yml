@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
       - uses: ./.github/actions/docker-setup
       - run: make fuzz-nightly
       - if: always()
@@ -49,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
       - uses: ./.github/actions/docker-setup
       - run: make bootstrap
       - run: make perf-full
@@ -69,7 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
       - uses: ./.github/actions/docker-setup
       - run: make bootstrap
       - run: make perf-soak-10
@@ -92,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
       - uses: ./.github/actions/docker-setup
       - run: make bootstrap
       - run: make deny
@@ -110,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ inputs.scene_chain && github.sha || 'dev' }}
+          ref: ${{ (inputs.scene_chain || github.event_name == 'schedule') && github.sha || 'dev' }}
           fetch-depth: ${{ matrix.version == 'parent' && 2 || 1 }}
           persist-credentials: false
       - uses: ./.github/actions/docker-setup
@@ -159,7 +159,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'schedule' && github.sha || 'dev' }}
           fetch-depth: 0
       - uses: ./.github/actions/docker-setup
       - run: make tools

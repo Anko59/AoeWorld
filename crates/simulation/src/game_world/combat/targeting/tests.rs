@@ -43,3 +43,36 @@ fn a_dense_own_crowd_cannot_hide_an_enemy_from_one_look() {
     assert_eq!(probe.target, Some(enemy));
     assert!(probe.sampled_hostile);
 }
+
+#[test]
+fn enemy_cells_clip_crossing_footprints_and_keep_distance_ties_by_id() {
+    let (mut world, _, _, area) = scene(0);
+    // The lower id is to the right, across a cell edge. Only one
+    // column of the left house is inside the search. Both are four tiles away.
+    let house = |world: &mut GameWorld, x| {
+        world
+            .insert_building(
+                PlayerId(1),
+                BuildingKind::House,
+                TileRect::from_xywh(x, 35, 2, 2),
+                true,
+            )
+            .unwrap()
+    };
+    let first = house(&mut world, 40);
+    let second = house(&mut world, 30);
+    let area = TargetArea {
+        buildings_only: true,
+        max: 4 * i64::from(FIXED_SUBUNITS_PER_TILE),
+        ..area
+    };
+    let ids = world.building_candidates(area.bounds(&world), area.player);
+    assert_eq!(ids.len(), 2);
+    assert!(ids.contains(&first) && ids.contains(&second));
+    assert_eq!(
+        world
+            .acquire_target(&area, BuildingTargets::Ordinary)
+            .target,
+        Some(first)
+    );
+}

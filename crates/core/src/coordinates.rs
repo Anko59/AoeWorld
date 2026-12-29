@@ -119,6 +119,17 @@ pub struct TileRect {
 }
 
 impl TileRect {
+    /// The outermost tiles of a rectangle in row order, including each corner once.
+    pub fn border_tiles(self) -> impl Iterator<Item = TileCoord> {
+        let across = (self.width() - 1).max(1) as usize;
+        (self.min.y..self.max.y).flat_map(move |y| {
+            let edge = y == self.min.y || y + 1 == self.max.y;
+            (self.min.x..self.max.x)
+                .step_by(if edge { 1 } else { across })
+                .map(move |x| TileCoord::new(x, y))
+        })
+    }
+
     pub const fn new(min: TileCoord, max: TileCoord) -> Self {
         Self { min, max }
     }
