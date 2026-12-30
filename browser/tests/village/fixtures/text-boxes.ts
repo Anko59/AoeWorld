@@ -22,6 +22,10 @@ export function textFaults(): string[] {
       })
     )
       continue;
+    // Text that ends in dots is cut too, though its rectangles do not say so.
+    const dots = getComputedStyle(element).textOverflow === "ellipsis";
+    if (dots && element.scrollWidth > element.clientWidth + 1)
+      faults.push(`shortened: "${text}"`);
     const range = document.createRange();
     range.selectNodeContents(node);
     for (const rect of range.getClientRects()) {

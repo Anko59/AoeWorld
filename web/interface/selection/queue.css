@@ -17,14 +17,15 @@
 #production-queue { display: flex; flex: 1 1 0; flex-wrap: wrap; align-content: flex-start; gap: 4px; min-width: 0; }
 .batch-count { position: absolute; right: 1px; bottom: 4px; padding: 0 3px; font: 600 11px/14px var(--font-body); color: #f4ead0; background: #2a1c0e; border-radius: 3px; }
 #production-queue .unit-token { position: relative; }
+@media (max-width: 1599px) { #production-queue .batch-count { padding: 0 1px; font-size: 9px; line-height: 11px; } }
 
 /* Details: the timeline replaces the Overview while its tab is open. */
 #production-timeline { display: none; position: relative; height: 98px; overflow: auto; scrollbar-width: thin; margin-top: 6px; }
 #selection[data-view=details] #production-overview { display: none; }
 #selection[data-view=details] #production-timeline { display: block; }
-/* Scroll both scales together. Three compact rows fit above the sticky axis. */
+/* Scroll both scales together. Three compact rows fit above the sticky axis and the sideways scrollbar. */
 .tl-track, .tl-axis { min-width: 180px; }
-.tl-track { position: relative; --row-height: clamp(22px, 66px / var(--rows), 46px); height: calc(var(--rows) * var(--row-height)); }
+.tl-track { position: relative; --row-height: clamp(18px, 56px / var(--rows), 46px); height: calc(var(--rows) * var(--row-height)); }
 .tl-run { position: absolute; left: var(--left); top: calc(var(--row) * var(--row-height)); width: calc(var(--end) - var(--left)); height: var(--row-height); box-sizing: border-box; min-width: 36px; padding: 0; overflow: hidden; background: #e8d9b5; border: 1px solid #8c7350; border-radius: 3px; cursor: pointer; }
 .tl-run.research { background: #ddd0ec; }
 .tl-run.current { border-bottom: 3px solid var(--player-colour, #bba15e); }

@@ -137,7 +137,7 @@
 #bottom-panel[data-frame=native] #garrison-units { flex:1 1 0; min-height:0; max-height:none; overflow:hidden; align-content:flex-start; gap:2px; }
 #bottom-panel[data-frame=native] #garrison-units button { position:relative; width:var(--token,28px); height:var(--token,28px); min-height:0; padding:0; line-height:0; }
 #bottom-panel[data-frame=native] #garrison-units .art-icon { position:absolute; inset:1px; width:auto; height:auto; }
-#bottom-panel[data-frame=native] #production-queue { flex:1 1 0; flex-wrap:wrap; align-content:flex-start; gap:2px; min-height:0; overflow:hidden; margin-top:3px; }
+#bottom-panel[data-frame=native] #production-queue { flex:1 1 0; flex-wrap:wrap; align-content:flex-start; gap:2px; min-height:0; overflow:hidden; margin:3px 0 4px; }
 #bottom-panel[data-frame=native] #production-queue .unit-token { flex:none; width:var(--token,28px); height:var(--token,28px); max-width:none; box-sizing:border-box; overflow:hidden; }
 #bottom-panel[data-frame=native] #production-queue .icon { width:100%; height:100%; }
 /* Token art always fills its token exactly, whatever the intrinsic size of the art. */

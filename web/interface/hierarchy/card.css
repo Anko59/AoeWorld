@@ -238,6 +238,9 @@ button.mc-link { cursor: pointer; }
 #manager-card[data-menu] .mc-pips { flex: none; height: 4px; }
 #manager-card[data-menu] .mc-pips i.on { background: var(--board-colour, var(--player-colour, #3f66c8)); }
 
+/* A Steward's order names four shares: beside the tabs it and its source may take two lines. */
+#manager-card[data-menu][data-role=Steward] .mc-order :is(.mc-text, .mc-chip) { padding-block: 0; font-size: 12px; line-height: 1.1; white-space: normal; }
+
 /* A narrower screen: the same layout with a shorter sheet. */
 @media (max-width: 1599px) {
   #manager-card[data-menu] .manager-card { --mc-portrait: 48px; gap: 2px 20px; font-size: 11px; grid-template-rows: 28px auto auto minmax(0, 1fr) auto; }
