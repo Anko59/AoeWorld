@@ -1,5 +1,5 @@
 use super::{
-    BoxError, KINDS, Mind, PAIRS,
+    BoxError, CANDIDATES, KINDS, Mind, pairs,
     trial::{Grade, ResultRow},
 };
 use std::fmt::Write;
@@ -59,13 +59,15 @@ pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxEr
     let hz = rows[0].hz as f64;
     let mut worst = f64::INFINITY;
     let mut worst_kind = KINDS[0];
+    let pairs = pairs(CANDIDATES.len());
+    let contrasts = KINDS.len() * pairs.iter().filter(|p| p[0] != p[1]).count();
     for kind in KINDS {
         writeln!(
             table,
             "## {kind:?}\n\n| Mind v opponent | Goal | Destroyed | Lost | Spent | Held from s (n) | Arrival | t90 s (n) | Leader alive | Men alive |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
         )?;
         let mut notes = String::new();
-        for pair in PAIRS {
+        for &pair in &pairs {
             let games: Vec<_> = rows
                 .iter()
                 .filter(|r| r.job.kind == kind && oriented(r.job.minds, r.job.swapped) == pair)
@@ -150,7 +152,7 @@ pub(super) fn grades(rows: &[ResultRow], table: &mut String) -> Result<(), BoxEr
     }
     writeln!(
         table,
-        "Worst kind for Nearest versus Today is {worst_kind:?} at {worst:+.1} goal pp. Exploratory only. At 5% across 18 contrasts require p ≤ 0.05/18 on independent fields, at least 10 unanimous non-ties.\n"
+        "Worst kind for Nearest versus Today is {worst_kind:?} at {worst:+.1} goal pp. Exploratory only. At 5% across {contrasts} contrasts require p ≤ 0.05/{contrasts} on independent fields.\n"
     )?;
     Ok(())
 }

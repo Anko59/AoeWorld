@@ -8,9 +8,10 @@ mod tests;
 mod trial;
 
 use super::{BoxError, games, passage, play};
+use aoe_simulation::CaptainMind;
 use ground::Field;
 use serde::Serialize;
-use std::{fs, path::Path, time::Instant};
+use std::{fs, path::Path, sync::Arc, time::Instant};
 use trial::Job;
 
 const OUT: &str = ".cache/captains";
@@ -23,19 +24,44 @@ pub(crate) struct Options {
     profile: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// A mind that competes, by name.
+type Candidate = (&'static str, fn() -> Arc<dyn CaptainMind>);
+/// Add a mind here. It meets today's and every other one in the same scenes.
+const CANDIDATES: &[Candidate] = &[];
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 enum Mind {
     Today,
     Still,
     Nearest,
+    Candidate(usize),
 }
-use Mind::*;
-const PAIRS: [[Mind; 2]; 4] = [
-    [Today, Today],
-    [Today, Still],
-    [Today, Nearest],
-    [Nearest, Still],
-];
+impl std::fmt::Debug for Mind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match *self {
+            Today => "Today",
+            Still => "Still",
+            Nearest => "Nearest",
+            Self::Candidate(i) => CANDIDATES.get(i).map_or("unlisted", |c| c.0),
+        })
+    }
+}
+use Mind::{Nearest, Still, Today};
+
+/// The controls that test the yardstick, then every pairing of today's mind and the candidates.
+fn pairs(candidates: usize) -> Vec<[Mind; 2]> {
+    let mut pairs = vec![
+        [Today, Today],
+        [Today, Still],
+        [Today, Nearest],
+        [Nearest, Still],
+    ];
+    for i in 0..candidates {
+        pairs.push([Today, Mind::Candidate(i)]);
+        pairs.extend((i + 1..candidates).map(|j| [Mind::Candidate(i), Mind::Candidate(j)]));
+    }
+    pairs
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 enum Kind {
@@ -84,7 +110,7 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     for kind in KINDS {
         for (i, field) in sets[usize::from(kind == Kind::Passage)].iter().enumerate() {
             for draw in 0..3 {
-                for minds in PAIRS {
+                for minds in pairs(CANDIDATES.len()) {
                     for job in pair(kind, i, draw, minds) {
                         let row = pool.install(|| {
                             trial::run(source, field, job, false)
