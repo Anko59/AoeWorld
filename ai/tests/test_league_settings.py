@@ -150,13 +150,19 @@ def test_a_broken_list_of_maps_keeps_the_last_good_one(tmp_path, monkeypatch):
 
 def test_a_broken_list_of_maps_is_said_once_and_again_after_a_repair(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
-    monkeypatch.setattr(games, "reloaded", lambda kept: (kept, (tmp_path / "problem").read_text() or None))
+    monkeypatch.setattr(store, "MAPS", tmp_path / "maps")
+    store.write(tmp_path / "maps" / "flat.json", {"environment": {"elevation": {"levels": [1]}}})
+    arena = {"name": "flat", "package": "flat", "cut": [0, 0, 480, 480]}
+    good = {"duel": [arena], "ffa20": [arena]}
     said = []
-    runner = SimpleNamespace(league=SimpleNamespace(arenas={"duel": []}), note=said.append)
-    for problem in ("broken", "broken", "", "broken"):
-        (tmp_path / "problem").write_text(problem)
-        games.reload(runner)
-    assert said == ["broken", "broken"] and runner.league.arenas == {"duel": []}
+    runner = SimpleNamespace(league=SimpleNamespace(arenas={"duel": [{"name": "unchecked"}]}), note=said.append)
+    assert games.reload(runner) and not said, "no file, nothing to say"
+    seen = []
+    for text in ("{", "{", json.dumps(good), "{", "{", json.dumps(good), "{"):
+        (tmp_path / "arenas.json").write_text(text)
+        seen.append((games.reload(runner), runner.league.arenas, len(said)))
+    assert seen[:2] == [(False, {}, 1)] * 2, "a restart on a broken file plays nothing"
+    assert seen[2:] == [(True, good, 1), (True, good, 2), (True, good, 2), (True, good, 2), (True, good, 3)]
 
 
 def test_every_region_is_drawn_once_before_any_comes_again():

@@ -379,8 +379,7 @@ class Service:
     def launch(self, settings):
         if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20 or not self.basics():
             return
-        games.reload(self)
-        if not self.league.arenas and (store.ROOT / "arenas.json").exists():
+        if not games.reload(self):
             return
         self.big = settings["large"] and free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
         while self.room("game"):

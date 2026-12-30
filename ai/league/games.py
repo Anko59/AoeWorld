@@ -262,7 +262,7 @@ def waits(game, free):
 
 def has_heights(arena):
     """Whether the map package carries height data. Flat land counts too."""
-    package = store.read(store.MAPS / f"{arena['package']}.json", {})
+    package = store.read(store.MAPS / f"{arena.get('package')}.json", {})
     return bool(package.get("environment", {}).get("elevation", {}).get("levels"))
 
 
@@ -297,11 +297,19 @@ def reloaded(kept):
 
 
 def reload(runner):
-    """A changed list counts from the next game on; what is wrong with a broken one is said once."""
-    runner.league.arenas, problem = reloaded(runner.league.arenas)
-    if problem and problem != getattr(runner, "arenas_problem", None):
+    """A changed list counts from the next game on; what is wrong with a broken one is said once. Only a list that passed
+    is ever kept. False while there is none to play on."""
+    good = getattr(runner, "good_arenas", {})
+    if not good and not (store.ROOT / "arenas.json").exists():
+        runner.league.arenas = {}
+        return True
+    runner.league.arenas, problem = reloaded(good)
+    if not problem:
+        runner.good_arenas = runner.league.arenas
+    elif problem != getattr(runner, "arenas_problem", None):
         runner.note(problem)
     runner.arenas_problem = problem
+    return bool(runner.league.arenas)
 
 
 def ends_kept():
