@@ -193,7 +193,7 @@ impl GameWorld {
     }
 
     /// No unit near and no person's view on `at`.
-    fn unnoticed(&self, at: WorldPosition) -> bool {
+    pub(super) fn unnoticed(&self, at: WorldPosition) -> bool {
         let tile = at.tile_floor();
         self.out_of_sight(at)
             && !self.watched_rect(TileRect::new(tile, TileCoord::new(tile.x + 1, tile.y + 1)))

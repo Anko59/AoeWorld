@@ -4,7 +4,7 @@
 use super::AnimalKind;
 use aoe_core::{AnimalRole, TileCoord};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 mod land;
 mod seed;
@@ -12,7 +12,7 @@ mod seed;
 mod tests;
 mod world;
 
-pub(super) const RANGE_TILES: i32 = 64;
+pub(crate) const RANGE_TILES: i32 = 64;
 const WHOLE: u64 = 1_000_000;
 /// Growth per game minute of the logistic curve: ln 81 / 180, so a tenth
 /// comes back to nine tenths in three game hours.
@@ -104,8 +104,6 @@ impl Default for Range {
 #[derive(Debug, Default)]
 pub(super) struct Ranges {
     ranges: BTreeMap<RangeId, Range>,
-    /// Ranges where a step can change something.
-    due: BTreeSet<RangeId>,
 }
 
 impl Ranges {
@@ -126,7 +124,6 @@ impl Ranges {
             });
         stock.alive += number;
         stock.first += number;
-        self.changed(range_of(anchor));
     }
 
     pub fn get(&self, id: RangeId) -> Option<&Range> {
@@ -163,7 +160,6 @@ impl Ranges {
 
     pub fn set_seeded(&mut self, id: RangeId) {
         self.ranges.entry(id).or_default().seeded = true;
-        self.changed(id);
     }
 
     /// Newcomers are about to join a seeded range: as many of those living
@@ -182,7 +178,6 @@ impl Ranges {
                 stock.first -= 1;
             }
         }
-        self.changed(id);
     }
 
     pub fn set_anchor(&mut self, id: RangeId, kind: AnimalKind, anchor: TileCoord) {
@@ -199,8 +194,6 @@ impl Ranges {
     pub fn take_back(&mut self, from: RangeId, to: RangeId, kind: AnimalKind, number: u32) {
         self.shift(to, kind, 0, number);
         self.shift(from, kind, number, 0);
-        self.changed(from);
-        self.changed(to);
     }
 
     pub fn records(&self) -> Vec<(RangeId, Range)> {
@@ -211,20 +204,15 @@ impl Ranges {
     }
 
     pub fn restore(records: &[(RangeId, Range)]) -> Self {
-        let mut ranges = Self::default();
-        for (id, range) in records {
-            // A settled range drops out again at its first step.
-            ranges.due.insert(*id);
-            ranges.ranges.insert(*id, range.clone());
+        Self {
+            ranges: records.iter().cloned().collect(),
         }
-        ranges
     }
 
     pub fn storage_bytes(&self) -> usize {
         let stocks: usize = self.ranges.values().map(|range| range.stocks.len()).sum();
         self.ranges.len() * std::mem::size_of::<(RangeId, Range)>()
             + stocks * std::mem::size_of::<(AnimalKind, Stock)>()
-            + self.due.len() * std::mem::size_of::<RangeId>()
     }
 
     pub fn stock(&self, id: RangeId, kind: AnimalKind) -> Option<&Stock> {
@@ -242,7 +230,6 @@ impl Ranges {
             return false;
         };
         stock.alive -= 1;
-        self.changed(id);
         true
     }
 
@@ -259,26 +246,14 @@ impl Ranges {
     }
 
     pub fn set_land(&mut self, id: RangeId, free_permille: u16) {
-        if let Some(range) = self.ranges.get_mut(&id)
-            && range.free_permille != free_permille
-        {
+        if let Some(range) = self.ranges.get_mut(&id) {
             range.free_permille = free_permille.min(1000);
-            self.changed(id);
         }
     }
 
     pub fn set_awake(&mut self, id: RangeId, awake: bool) {
         if let Some(range) = self.ranges.get_mut(&id) {
             range.awake = awake;
-        }
-    }
-
-    /// Prey lost here or land taken here also moves what the neighbours hold.
-    fn changed(&mut self, id: RangeId) {
-        for at in neighbours(id).into_iter().chain([id]) {
-            if self.ranges.contains_key(&at) {
-                self.due.insert(at);
-            }
         }
     }
 
@@ -306,24 +281,18 @@ impl Ranges {
         land.min(prey / PREY_PER_PREDATOR)
     }
 
-    /// One game minute.
+    /// One game minute. Every range, so a restored game steps like the one
+    /// that saved it.
     pub fn step(&mut self) -> Vec<Change> {
         let mut changes = Vec::new();
-        let due: Vec<_> = self.due.iter().copied().collect();
-        for id in due {
+        let ids: Vec<_> = self.ranges.keys().copied().collect();
+        for id in ids {
             let kinds: Vec<_> = self.ranges[&id].stocks.keys().copied().collect();
             // Livestock neither breeds nor wanders off.
-            let wild = |kind: &AnimalKind| kind.role() != AnimalRole::Herdable;
-            for &kind in kinds.iter().filter(|kind| wild(kind)) {
-                self.step_stock(id, kind, &mut changes);
-            }
-            // Judged after all kinds: a prey birth moves what the predators may be.
-            let settled = kinds
-                .iter()
-                .filter(|kind| wild(kind))
-                .all(|&kind| self.ranges[&id].stocks[&kind].alive == self.capacity(id, kind));
-            if settled {
-                self.due.remove(&id);
+            for kind in kinds {
+                if kind.role() != AnimalRole::Herdable {
+                    self.step_stock(id, kind, &mut changes);
+                }
             }
         }
         changes
@@ -355,7 +324,6 @@ impl Ranges {
             }
             if born > 0 {
                 changes.push(Change::Born);
-                self.changed(id);
             }
         }
     }
@@ -388,7 +356,6 @@ impl Ranges {
                 self.shift(id, kind, 0, moved);
                 surplus -= moved;
                 changes.push(Change::Moved(id, at, kind, moved));
-                self.changed(at);
             }
         }
         if surplus == 0 {
@@ -398,7 +365,6 @@ impl Ranges {
             changes.push(Change::Surplus(id, kind, surplus));
         } else {
             self.shift(id, kind, 0, surplus);
-            self.changed(id);
         }
     }
 
@@ -424,7 +390,6 @@ impl Ranges {
             stock.fraction -= WHOLE;
             stock.alive += 1;
             changes.push(Change::Born);
-            self.changed(id);
         }
     }
 

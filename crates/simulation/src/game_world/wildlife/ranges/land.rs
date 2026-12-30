@@ -8,6 +8,18 @@ use std::collections::{BTreeMap, BTreeSet};
 /// How close to a building an animal will not live.
 const SHY_TILES: i32 = 4;
 const CELLS: i32 = RANGE_TILES / CELL_TILES;
+/// Where animals can stand apart within one free cell.
+const SPOTS: [(i32, i32); 9] = [
+    (0, 0),
+    (2, 0),
+    (0, 2),
+    (-2, 0),
+    (0, -2),
+    (2, 2),
+    (-2, 2),
+    (2, -2),
+    (-2, -2),
+];
 
 /// By cell, the ground near a building.
 pub(super) type Settled = BTreeMap<(i32, i32), Vec<TileRect>>;
@@ -56,12 +68,14 @@ impl GameWorld {
         settled
     }
 
-    /// The nearest open ground of the range that no building is near.
+    /// The nearest open ground of the range that no building is near and no
+    /// other animal of it has made its home.
     fn open_ground(
         &self,
         id: RangeId,
         settled: &Settled,
         from: WorldPosition,
+        taken: &BTreeSet<(i32, i32)>,
     ) -> Option<TileCoord> {
         let mut free: Vec<_> = (0..CELLS * CELLS)
             .map(|n| (id.0 * CELLS + n % CELLS, id.1 * CELLS + n / CELLS))
@@ -77,8 +91,14 @@ impl GameWorld {
             .collect();
         free.sort_unstable_by_key(|&(gap, tile)| (gap, tile.y, tile.x));
         free.into_iter()
-            .map(|(_, tile)| tile)
-            .find(|&tile| self.tile_free(tile) && self.animal_spawn_open(tile))
+            .flat_map(|(_, centre)| {
+                SPOTS.map(|(dx, dy)| TileCoord::new(centre.x + dx, centre.y + dy))
+            })
+            .find(|&tile| {
+                !taken.contains(&(tile.x, tile.y))
+                    && self.tile_free(tile)
+                    && self.animal_spawn_open(tile)
+            })
     }
 
     /// Wild animals near a building make their home elsewhere in their range.
@@ -100,6 +120,18 @@ impl GameWorld {
                         .is_some_and(|a| near_building(settled, a.position.tile_floor()))
             })
             .collect();
+        // Every home a wild animal has, so no two get the same one.
+        let mut taken: BTreeSet<(i32, i32)> = self
+            .wildlife
+            .members
+            .values()
+            .flat_map(|ids| ids.iter())
+            .filter_map(|id| self.wildlife.animals.get(id))
+            .map(|animal| {
+                let home = animal.home.tile_floor();
+                (home.x, home.y)
+            })
+            .collect();
         for id in close {
             let Some(animal) = self.wildlife.animals.get(&id).copied() else {
                 continue;
@@ -107,14 +139,15 @@ impl GameWorld {
             let at = animal.state.position;
             let range = range_of(animal.home.tile_floor());
             let Some(spot) = self
-                .open_ground(range, settled, at)
+                .open_ground(range, settled, at, &taken)
                 .and_then(|tile| self.herd_place(tile))
             else {
                 continue;
             };
             let tile = at.tile_floor();
-            let jump =
-                !self.tile_passable(tile) || !self.animal_spawn_open(tile) || self.out_of_sight(at);
+            let jump = !self.tile_passable(tile)
+                || !self.animal_spawn_open(tile)
+                || (self.unnoticed(at) && self.unnoticed(spot));
             // A boar has no walk of its own: it waits until nobody looks.
             if !jump && animal.state.kind.is_quarry() {
                 continue;
@@ -122,6 +155,7 @@ impl GameWorld {
             self.wildlife
                 .ranges
                 .set_anchor(range, animal.state.kind, spot.tile_floor());
+            taken.insert((spot.tile_floor().x, spot.tile_floor().y));
             let Some(a) = self.wildlife.animals.get_mut(&id) else {
                 continue;
             };

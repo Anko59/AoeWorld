@@ -51,6 +51,10 @@ fn no_animal_stays_inside_a_town_built_over_its_herd() {
         );
     }
     assert_eq!(living(&w, AnimalKind::Deer), 4);
+    let mut places: Vec<_> = w.animals().map(|a| a.position.tile_floor()).collect();
+    places.sort_unstable_by_key(|t| (t.x, t.y));
+    places.dedup();
+    assert_eq!(places.len(), 4, "animals stand on one another");
 }
 
 #[test]
@@ -122,6 +126,45 @@ fn a_walk_away_from_a_new_town_goes_on_after_a_restore() {
         seconds(w, 10);
     }
     assert_eq!(places(&w), places(&restored));
+}
+
+#[test]
+fn a_restored_game_steps_its_numbers_like_the_one_that_saved_it() {
+    let mut w = world();
+    // Prey in one square, their predators in the next.
+    for n in 0..24 {
+        w.spawn_animal(AnimalKind::HareA, at(40 + n % 6, 40 + n / 6))
+            .unwrap();
+    }
+    for n in 0..3 {
+        w.spawn_animal(AnimalKind::Wolf, at(70 + n, 40)).unwrap();
+    }
+    let of = |w: &GameWorld, kind| {
+        w.animals()
+            .filter(move |a| a.kind == kind)
+            .map(|a| a.id)
+            .collect::<Vec<_>>()
+    };
+    // One wolf and eight hares die: two wolves are all that sixteen hares feed.
+    let mut dead = of(&w, AnimalKind::Wolf)[..1].to_vec();
+    dead.extend(&of(&w, AnimalKind::HareA)[..8]);
+    for id in dead {
+        assert!(w.strike_animal(id, EntityId(u32::MAX), u16::MAX));
+    }
+    seconds(&mut w, 90);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = world();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    let minute = 60 * u64::from(w.config().tick_hz);
+    for n in 2..=200 {
+        for w in [&mut w, &mut restored] {
+            w.tick.0 = n * minute;
+            w.advance_wildlife_ranges();
+        }
+        assert_eq!(w.range_records(), restored.range_records(), "minute {n}");
+    }
 }
 
 #[test]

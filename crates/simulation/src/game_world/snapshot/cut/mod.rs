@@ -3,6 +3,7 @@
 //! place of a real game again without the rest of the world (`make fidelity`, #2578).
 use super::{Management, UnitRecord, WorldSnapshot};
 use crate::game_world::visibility::resources::resource_tile;
+use crate::game_world::wildlife::RANGE_TILES;
 use aoe_core::{DiplomaticStance, EntityId, PlayerId, TileRect, WorldPosition};
 use std::collections::BTreeSet;
 
@@ -134,10 +135,10 @@ impl WorldSnapshot {
         }
         // Squares of land the place touches keep their numbers, awake or not.
         self.wildlife_ranges.retain(|((x, y), _)| {
-            x * 64 < place.max.x
-                && (x + 1) * 64 > place.min.x
-                && y * 64 < place.max.y
-                && (y + 1) * 64 > place.min.y
+            x * RANGE_TILES < place.max.x
+                && (x + 1) * RANGE_TILES > place.min.x
+                && y * RANGE_TILES < place.max.y
+                && (y + 1) * RANGE_TILES > place.min.y
         });
         self.projectiles
             .retain(|shot| inside(shot.from) && inside(shot.to));

@@ -22,7 +22,7 @@ pub use aoe_core::{AnimalKind, WILDLIFE_RULES, WildlifeRules};
 use cells::CellUnits;
 pub(crate) use cells::{CellUnit, Stride};
 pub use map_herds::MapHerdSnapshot;
-pub(crate) use ranges::{Range, RangeId};
+pub(crate) use ranges::{RANGE_TILES, Range, RangeId};
 
 /// Animals born or woken later cannot renumber units or buildings and change their
 /// deterministic scheduling phase.
