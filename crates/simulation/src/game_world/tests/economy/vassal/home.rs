@@ -182,3 +182,41 @@ fn a_few_soldiers_are_not_sent_at_an_enemy_captain() {
     );
     they_stay(&mut w, &captain);
 }
+
+#[test]
+fn a_group_falling_back_at_home_is_not_sent_in_again() {
+    let (mut w, _) = keep();
+    // Opposite the raid, where they gather when it stands on the usual point.
+    let soldiers = ours(&mut w, UnitKind::Militia, &line(87, 90, 4));
+    let first = theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &line(101, 91, 2),
+    );
+    toughen(&mut w, &first, 100);
+    seconds(&mut w, 6);
+    for &id in &soldiers {
+        assert!(east(&w, id) > -5, "they went out: {}", east(&w, id));
+    }
+    let more = theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &line(100, 89, 6),
+    );
+    toughen(&mut w, &more, 400);
+    seconds(&mut w, 3);
+    for _ in 0..(10 * w.config().tick_hz) {
+        w.advance();
+        for &id in &soldiers {
+            assert!(
+                w.offensive_continuation(id).is_none(),
+                "sent back by attack-move"
+            );
+        }
+    }
+    for &id in &soldiers {
+        assert!(east(&w, id) <= 0, "did not fall back: {}", east(&w, id));
+    }
+}

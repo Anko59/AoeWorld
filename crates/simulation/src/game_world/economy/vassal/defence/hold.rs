@@ -22,12 +22,12 @@ impl GameWorld {
         let Some(u) = self.unit(soldier) else {
             return;
         };
-        // Already on the way there, perhaps with the group falling back.
+        // Already on the way there. One falling back, or called off a chase,
+        // walks on without being turned round to fight again.
         let coming = (u.moving || u.planning)
             && self
                 .movement_goal(soldier)
-                .is_some_and(|goal| within(muster, goal, GATHERED_TILES))
-            && (!home || self.offensive_continuation(soldier).is_some());
+                .is_some_and(|goal| within(muster, goal, GATHERED_TILES));
         let leave = match u.attack_target {
             Some(target) => self
                 .unit(target)

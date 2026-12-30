@@ -351,7 +351,15 @@ impl GameWorld {
         };
         if !retreat.is_empty() {
             self.record_vassal_decision();
-            self.move_together(player, &retreat, muster, false);
+            if home && let Ok(point) = WorldPosition::from_tile_center(muster) {
+                // Each to the point itself: a formation's far places would
+                // read as strayed, and be attack-moved back into the raid.
+                for &id in &retreat {
+                    let _ = self.issue_move(id, point);
+                }
+            } else {
+                self.move_together(player, &retreat, muster, false);
+            }
         }
         if !called.is_empty() && too_weak(own + all, raid, home) {
             self.finish_vassal_recall(id);
