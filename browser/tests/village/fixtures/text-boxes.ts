@@ -1,3 +1,5 @@
+import { expect, type Page } from "@playwright/test";
+
 /**
  * Runs in the page: every text of `#selection` that lies on another text or is
  * cut by a box that does not scroll.
@@ -13,7 +15,13 @@ export function textFaults(): string[] {
     const text = node.textContent?.trim();
     const element = node.parentElement;
     if (!text || !element || element.closest("select, svg")) continue;
-    if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    if (
+      !element.checkVisibility({
+        visibilityProperty: true,
+        opacityProperty: true,
+      })
+    )
+      continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     for (const rect of range.getClientRects()) {
@@ -42,19 +50,12 @@ export function textFaults(): string[] {
         const above = box.top < frame.top - 1;
         const beside = box.left < frame.left - 1 || box.right > frame.right + 1;
         if (!below && !above && !beside) continue;
-        const reached = (out: boolean, overflow: string, more: boolean) =>
-          !out || (/auto|scroll/.test(overflow) && more);
         scrolled =
-          reached(
-            below || above,
-            style.overflowY,
-            parent.scrollHeight > parent.clientHeight,
-          ) &&
-          reached(
-            beside,
-            style.overflowX,
-            parent.scrollWidth > parent.clientWidth,
-          );
+          (!(below || above) ||
+            (/auto|scroll/.test(style.overflowY) &&
+              parent.scrollHeight > parent.clientHeight)) &&
+          // Only the queue's timeline is meant to scroll sideways.
+          (!beside || parent.id === "production-timeline");
         // A row half in view reads as cut, however far the box scrolls.
         if (
           scrolled &&
@@ -77,4 +78,19 @@ export function textFaults(): string[] {
         faults.push(`overlap: "${a.text}" and "${b.text}"`);
     }
   return faults;
+}
+
+/** At each width, no text of the selection lies on another or is cut. */
+export async function readable(page: Page, scrolls = false) {
+  for (const width of [1920, 1600, 1440, 1280]) {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    // A line at the edge of a scrolling box may stand half in view.
+    await expect
+      .poll(async () =>
+        (await page.evaluate(textFaults)).filter(
+          (fault) => !scrolls || !fault.startsWith("half"),
+        ),
+      )
+      .toEqual([]);
+  }
 }

@@ -210,6 +210,7 @@ export function initArt() {
     // The native minimap frame is a 2:1 rhombus, the isometric projection itself.
     if (native && !document.getElementById('minimap').classList.contains('expanded')) document.getElementById('minimap-map').setAttribute('preserveAspectRatio','none');
     paintBackground('selection-portrait', catalog.panels?.portrait);
+    document.documentElement.toggleAttribute('data-top-art', hasTop);
     document.documentElement.dataset.interfaceArt=native && hasTop ? 'original' : 'icons';
   }).catch(()=>{ /* A missing local pack retains the complete SVG interface. */ });
 }

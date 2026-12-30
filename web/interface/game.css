@@ -184,12 +184,12 @@ html[data-interface-art=original] #building-panel { font-size:10px; gap:3px 8px;
 html[data-interface-art=original] #selection-empty { padding:0; color:#685532; }
 html[data-interface-art=original] #selection-empty h2 { color:#4c3a24; }
 html[data-interface-art=original] .crest { display:none; }
-html[data-interface-art=original] #top-bar { border-bottom:2px solid #8b8062; }
+html[data-top-art] #top-bar { border-bottom:2px solid #8b8062; }
 
 html[data-interface-art=original] #command-grid .trade-side { position:absolute; right:3px; bottom:0; width:auto; height:auto; clip-path:none; color:#fff0a0; font-size:15px; text-shadow:1px 1px #000; }
 
 .original-icon image { image-rendering:pixelated; }
-html[data-interface-art=original] #top-bar .counter, html[data-interface-art=original] #age, html[data-interface-art=original] #game-clock { background:#090b08e6; box-shadow:inset 0 0 0 1px #a6936966; text-shadow:0 1px #000; }
+html[data-top-art] :is(#top-bar .counter,#age,#game-clock) { background:#090b08e6; box-shadow:inset 0 0 0 1px #a6936966; text-shadow:0 1px #000; }
 
 #garrison-panel { display:flex; align-items:center; gap:8px; margin-top:3px; font-size:10px; }
 #garrison-panel>b { flex:none; }
