@@ -13,6 +13,7 @@ mod diffusion;
 pub(crate) use diffusion::DiffusionCache;
 pub use diffusion::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
 mod effects;
+mod era_price;
 mod generic;
 mod generic_effects;
 pub(crate) use generic_effects::researched_building_kind;

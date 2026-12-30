@@ -28,26 +28,17 @@ fn emitted(frames: &[(Sprite, GameFrame, f64, u64)], id: u64) -> Vec<f64> {
 }
 
 #[wasm_bindgen_test]
-fn an_actor_on_a_bridge_deck_stays_in_front_of_the_flat_piece_at_every_corner() {
+fn a_finished_deck_is_ground_art_and_a_ghost_stands() {
     let art = art_with_archer();
     let mut deck = unit(SceneUnitKind::building(66));
     deck.id = EntityId(10);
     deck.position = [4.5, 4.5];
-    let deck_depth = super::super::scene_unit_depth(&art, deck);
-    // The far corner of the tile is a whole depth unit shallower than its centre,
-    // which left the actor behind the deck that it stands on.
-    for corner in [[4.02, 4.02], [4.98, 4.02], [4.02, 4.98], [4.98, 4.98]] {
-        let mut actor = unit(SceneUnitKind::ArcherStand);
-        actor.id = EntityId(11);
-        actor.position = corner;
-        let frames = super::super::world_sprite_frames(&art, &[], &[], &[deck, actor], camera(), 0);
-        let depths = emitted(&frames, 11);
-        assert!(!depths.is_empty(), "actor drawn at {corner:?}");
-        assert!(
-            depths.iter().all(|d| *d > deck_depth),
-            "{corner:?} behind the deck: {depths:?} vs {deck_depth}"
-        );
-    }
+    let drawn = |deck| super::super::world_sprite_frames(&art, &[], &[], &[deck], camera(), 0);
+    let frames = drawn(deck);
+    assert!(!frames.is_empty());
+    assert!(frames.iter().all(|f| f.0.is_ground()));
+    deck.visual = deck.visual.with_ghost(true);
+    assert!(drawn(deck).iter().any(|f| !f.0.is_ground()));
 }
 
 #[wasm_bindgen_test]
@@ -96,4 +87,54 @@ fn wooden_deck_and_ghost_share_the_alternate_and_fall_back_to_stone() {
         ),
         timber
     );
+}
+
+#[wasm_bindgen_test]
+fn slanted_decks_sit_on_the_bank_line_and_pick_the_baked_slope() {
+    use aoe_core::{BridgeSpan, TileCoord};
+    for (dx, dy, step) in [
+        (8, 4, 16),
+        (8, -4, -16),
+        (4, 8, 16),
+        (4, -8, -16),
+        (8, 8, 32),
+        (8, -8, -32),
+        (10, 3, 10),
+        (8, 0, 0),
+    ] {
+        let span = BridgeSpan::new(TileCoord::new(0, 10), TileCoord::new(dx, 10 + dy)).unwrap();
+        let tiles = span.tiles();
+        for (i, tile) in tiles.iter().enumerate() {
+            let deck = unit(SceneUnitKind::bridge(dx >= dy.abs(), 1)).along_bridge(&tiles, i, true);
+            assert_eq!(deck.position.map(|v| v.floor() as i32), [tile.x, tile.y]);
+            let [x, y] = deck.position;
+            let off = (x - 0.5) * f64::from(dy) - (y - 10.5) * f64::from(dx);
+            assert!(off.abs() < 1e-5, "{dx},{dy} tile {i}");
+            assert_eq!(deck.slant_cell(65) as i32, 32 + step, "{dx},{dy}");
+            assert_eq!(deck.slant_cell(1), 0);
+            assert_ne!(deck.facing & SceneUnit::WOODEN_DECK, 0);
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn slanted_decks_are_drawn_in_their_order_along_the_line() {
+    use aoe_core::{BridgeSpan, TileCoord};
+    // A shallow and a steep fall: tile by tile these step backwards in depth.
+    for (dx, dy) in [(8, -6), (-6, 8)] {
+        let start = TileCoord::new(20, 20);
+        let span = BridgeSpan::new(start, TileCoord::new(20 + dx, 20 + dy)).unwrap();
+        let tiles = span.tiles();
+        // Ground art sorts by the depth of the ground where it stands.
+        let depths: Vec<_> = (0..tiles.len())
+            .map(|i| {
+                let kind = SceneUnitKind::bridge(dx >= dy, 1);
+                let deck = unit(kind).along_bridge(&tiles, i, false);
+                crate::ground_contact::depth(deck.position, 0.0)
+            })
+            .collect();
+        let rising = depths.windows(2).all(|d| d[0] < d[1]);
+        let falling = depths.windows(2).all(|d| d[0] > d[1]);
+        assert!(rising || falling, "{dx},{dy}: {depths:?}");
+    }
 }

@@ -93,12 +93,13 @@ export const techTitle = code => listedTechs.get(code)?.name ??
 export const techArt = code => listedTechs.get(code)?.art ?? techIds[code] ?? -1;
 
 /** The seat's technologies from the rows Rust sends, built in and imported alike:
- *  code, site, card cell, four costs, then an imported one's name and art. */
+ *  code, site, card cell, four costs, an imported one's name, art and effect, then seconds. */
 export function listTechs(rows) {
-  const techs = Array.from(rows, ([index, site, cell, food, wood, gold, stone, imported, art]) => {
+  const techs = Array.from(rows, ([index, site, cell, food, wood, gold, stone, imported, art, effect, seconds]) => {
     const kind = techKinds[index], name = kind ? techName(kind) : imported ?? 'Civilisation upgrade';
     const cost = [food, wood, gold, stone];
     return { index, site, cell, cost, name, art: art ?? techIds[index] ?? -1,
+      effect: effect ?? undefined, seconds,
       id: 'research-' + (kind ? id(kind) : id(name) + '-' + index),
       label: [name, price(cost)].filter(Boolean).join(' · ') };
   });

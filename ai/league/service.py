@@ -379,7 +379,8 @@ class Service:
     def launch(self, settings):
         if shutil.disk_usage(store.ROOT).free < MIN_DISK_MB << 20 or not self.basics():
             return
-        self.league.arenas = games.maps()  # a list changed while the league runs counts from the next game on
+        if not games.reload(self):
+            return
         self.big = settings["large"] and free_memory() > MIN_FREE_MB["big"] or any(game.spec["stage"] == "ffa50" for game, _ in self.games)  # for the page
         while self.room("game"):
             running = [g.spec for g, _ in self.games if g.spec["purpose"] != "practice"]

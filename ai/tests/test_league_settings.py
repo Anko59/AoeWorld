@@ -1,6 +1,8 @@
 """Which kind of game is played next, and how well each kind predicts the biggest ones."""
 
+import json
 import random
+from types import SimpleNamespace
 
 import pytest
 from test_league import card
@@ -117,6 +119,50 @@ def test_a_map_must_carry_heights_and_may_be_flat(tmp_path, monkeypatch):
     assert games.maps() == {"ffa20": arenas[:1]}
     store.write(tmp_path / "series.json", [{"id": n, "arena": a} for n, a in enumerate(arenas)])
     assert [s["arena"]["name"] for s in league.League.open_series(None)] == ["flat"]
+
+
+def test_land_and_water_alternate_in_each_region_on_its_own():
+    maps = [{"name": f"{r} {k}", "region": r, "water": k == "sea"} for r in "ab" for k in ("sea", "land")]
+    for cycle in range(4):
+        drawn = [pick.in_turn(maps, turn) for turn in (2 * cycle, 2 * cycle + 1)]
+        assert sum(a["water"] for a in drawn) == 1, "not every region on water at once"
+    for name in "ab":
+        wet = [a["water"] for t in range(8) if (a := pick.in_turn(maps, t))["region"] == name]
+        assert wet in ([True, False] * 2, [False, True] * 2)
+
+
+def test_a_broken_list_of_maps_keeps_the_last_good_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "MAPS", tmp_path / "maps")
+    store.write(tmp_path / "maps" / "flat.json", {"environment": {"elevation": {"levels": [1]}}})
+    arena = {"name": "flat", "package": "flat", "cut": [0, 0, 480, 480]}
+    good = {"duel": [arena], "ffa20": [arena]}
+    store.write(tmp_path / "arenas.json", good)
+    assert games.reloaded({}) == (good, None)
+    bad = ({"name": "x", "cut": arena["cut"]}, {**arena, "cut": "abcd"}, {**arena, "cut": [None] * 4}, {"name": "x"})
+    broken = ['{"ffa20": [', "{}", "[1]", json.dumps({"ffa20": [arena]}), json.dumps({**good, "duel": []})]
+    for text in broken + [json.dumps({**good, "ffa20": [arena, one]}) for one in bad]:
+        (tmp_path / "arenas.json").write_text(text)
+        lists, warning = games.reloaded(good)
+        assert lists == good and "last good list" in warning, text
+    assert "no list is loaded" in games.reloaded({})[1]
+
+
+def test_a_broken_list_of_maps_is_said_once_and_again_after_a_repair(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "MAPS", tmp_path / "maps")
+    store.write(tmp_path / "maps" / "flat.json", {"environment": {"elevation": {"levels": [1]}}})
+    arena = {"name": "flat", "package": "flat", "cut": [0, 0, 480, 480]}
+    good = {"duel": [arena], "ffa20": [arena]}
+    said = []
+    runner = SimpleNamespace(league=SimpleNamespace(arenas={"duel": [{"name": "unchecked"}]}), note=said.append)
+    assert games.reload(runner) and not said, "no file, nothing to say"
+    seen = []
+    for text in ("{", "{", json.dumps(good), "{", "{", json.dumps(good), "{"):
+        (tmp_path / "arenas.json").write_text(text)
+        seen.append((games.reload(runner), runner.league.arenas, len(said)))
+    assert seen[:2] == [(False, {}, 1)] * 2, "a restart on a broken file plays nothing"
+    assert seen[2:] == [(True, good, 1), (True, good, 2), (True, good, 2), (True, good, 2), (True, good, 3)]
 
 
 def test_every_region_is_drawn_once_before_any_comes_again():

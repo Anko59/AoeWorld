@@ -66,6 +66,8 @@ pub struct NativeBrowserBuilding {
 pub struct NativeBrowserResearch {
     pub native_id: u16,
     pub name: String,
+    /// `CivilisationRules::research_effect`, for the card's tooltip.
+    pub effect: String,
 }
 
 fn lookup<K: Copy + Ord, V>(entries: &[(K, V)], key: K) -> Option<&V> {
@@ -302,6 +304,7 @@ impl NativeBrowserSeat {
                         NativeBrowserResearch {
                             native_id: row.native_id,
                             name: row.name.clone(),
+                            effect: rules.research_effect(tech),
                         },
                     )
                 })

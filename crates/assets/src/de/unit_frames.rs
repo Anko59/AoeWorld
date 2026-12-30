@@ -26,6 +26,7 @@ pub(super) struct Decoder {
     parts: Vec<Cells>,
     textures: Vec<crate::dds::Texture>,
     particle: Option<Sheet>,
+    bridge: Option<super::bridge_bake::Baker>,
 }
 
 enum Cells {
@@ -58,7 +59,17 @@ impl Decoder {
             parts: vec![Cells::Sequential(sld::Stream::new(bytes)?)],
             textures: Vec::new(),
             particle: None,
+            bridge: None,
         })
+    }
+    pub fn bridge(baker: super::bridge_bake::Baker) -> Self {
+        Self {
+            source: None,
+            parts: Vec::new(),
+            textures: Vec::new(),
+            particle: None,
+            bridge: Some(baker),
+        }
     }
     pub fn particle(install: &Path, particle: &Sheet) -> Result<Self, Error> {
         Ok(Self {
@@ -66,6 +77,7 @@ impl Decoder {
             parts: Vec::new(),
             textures: particle.load(install)?,
             particle: Some(particle.clone()),
+            bridge: None,
         })
     }
     pub fn new(install: &Path, source: &Selected) -> Result<Self, Error> {
@@ -113,9 +125,13 @@ impl Decoder {
             textures: Vec::new(),
             parts,
             particle: None,
+            bridge: None,
         })
     }
     pub fn len(&self) -> usize {
+        if self.bridge.is_some() {
+            return super::bridge_bake::CELLS;
+        }
         if let Some(particle) = &self.particle {
             return particle.len();
         }
@@ -124,6 +140,9 @@ impl Decoder {
             .map_or_else(|| self.parts[0].len(), |s| usize::from(s.cells))
     }
     pub fn frame(&mut self, index: usize) -> Result<Planes, Error> {
+        if let Some(bridge) = &self.bridge {
+            return bridge.frame(index);
+        }
         if let Some(particle) = &self.particle {
             return particle.frame(&self.textures, index);
         }

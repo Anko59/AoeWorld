@@ -184,8 +184,8 @@ function researchCommand(tech, code) {
   return action(tech.id, 'Research ' + tech.name, ['technologies', tech.art, 'technology'],
     [0, tech.index], cell, { page: Math.floor(tech.cell / gridKeys.length),
       cost: price(tech.cost), ...withCode(code), hidden: code === 0 || code === 3,
-      className: 'research-command', tooltip: tech.intel ?? tech.tooltip,
-      ...(tech.intel && { title: tech.name + ' · ' + tech.intel, costData: tech.cost }) });
+      className: 'research-command', tooltip: tech.intel ?? [tech.tooltip, tech.seconds + ' s'].join(' · '),
+      costData: tech.cost, ...(tech.intel && { title: tech.name + ' · ' + tech.intel }) });
 }
 
 export function placeOverflow(commands, extra) {

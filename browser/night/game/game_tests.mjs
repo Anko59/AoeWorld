@@ -22,7 +22,7 @@ import {
   seconds,
   steady,
 } from "./fights.js";
-import { next, plan, said } from "./plan.js";
+import { busy, next, plan, said } from "./plan.js";
 
 const head = {
   name: "Testland",
@@ -89,11 +89,8 @@ test("the film has the start, the largest battles, the winner's rise and the end
     battles.map(({ folder }) => folder),
     ["52000-9-90", "90000-9-30", "150000-9-60"],
   );
-  // The men are those the picture shows, a minute after the moment was kept.
-  assert.equal(
-    said(battles[0], [1_300, 90], 600),
-    "1:27 h: Ash and Birch fight here, 1,300 men against 90.",
-  );
+  // The two sides and the time, without treating attack orders as a headcount.
+  assert.equal(said(battles[0], 600), "1:27 h: Ash and Birch fight here.");
   assert.deepEqual([film.scenes[0].x, film.scenes[0].y], [300, 310]);
   assert.match(
     said(film.scenes[0]),
@@ -265,6 +262,14 @@ test("a night without a battle, or cut short, still has its scenes", () => {
   );
 });
 
+test("the ending needs the winner's workers and never freezes the last picture", () => {
+  const end = { kind: "end", shown: 0, ground: [{ at: 0 }, { at: 5 }] };
+  assert.ok(!busy(end, { workers: { 1: 20 } }));
+  assert.ok(!busy(end, { workers: { 0: 2 } }));
+  assert.ok(busy(end, { workers: { 0: 3 } }));
+  assert.equal(parts([end]).at(-1).still, 0);
+});
+
 test("the parts of the film follow each other without a gap", () => {
   const ground = [{ at: 0 }, { at: 4 }, { at: 8 }];
   const all = parts([{ ground }, { ground }]);
@@ -378,6 +383,30 @@ test("neither early paint nor a late stop can pass a whole-map exposure", async 
   error.dataset.clientStop = "panic";
   error.dataset.clientFatal = "true";
   assert.equal(check(true), "stopped");
+});
+
+test("a stopped exposure never waits for recovery or retries in place", async () => {
+  const { capture } = await import("./looks.js");
+  for (const [before, after] of [
+    ["stopped", true],
+    [true, "stopped"],
+    [true, true],
+  ]) {
+    const checks = [before, after];
+    let shots = 0;
+    const page = {
+      evaluate: (_, options) => {
+        assert.ok(!options.loading);
+        return checks.shift();
+      },
+      screenshot: () => ++shots,
+    };
+    assert.equal(
+      await capture(page, false),
+      before === true && after === true ? 1 : null,
+    );
+    assert.equal(shots, before === true ? 1 : 0);
+  }
 });
 
 test("a delayed heartbeat may recover but a crash still stops the game", async () => {

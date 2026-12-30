@@ -55,3 +55,11 @@ export function ready({ whole, loading = false }) {
     (!whole || (Number(data.realmNames) > 0 && Number(data.holdingRuns) > 0))
   );
 }
+
+// Only opening a view can wait for recovery. A warning during a take
+// discards the take, even if the same page would recover a moment later.
+export async function capture(page, whole) {
+  if ((await page.evaluate(ready, { whole })) !== true) return null;
+  const bytes = await page.screenshot({ type: "jpeg", quality: 90 });
+  return (await page.evaluate(ready, { whole })) === true ? bytes : null;
+}

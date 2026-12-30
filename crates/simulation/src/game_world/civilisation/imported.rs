@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 mod browser;
 mod building;
 mod catalogue;
+mod describe;
 mod source;
 pub use building::BuildingEntry;
 pub use catalogue::{Catalogue, UnitEntry};
