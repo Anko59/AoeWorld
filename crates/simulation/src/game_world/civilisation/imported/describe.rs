@@ -106,8 +106,8 @@ impl CivilisationRules {
         let units: Vec<_> = Catalogue(Some(self)).units().collect();
         let mut changes = Changes::new();
         for unit in &units {
-            for effect in one_attack(netted(unit.effects, tech), Some(unit.combat)) {
-                let text = stat_change(&effect, Some(unit.combat));
+            let rows = one_attack(netted(unit.effects, tech), Some(unit.combat));
+            for text in stat_texts(&rows, Some(unit.combat)) {
                 add(&mut changes, unit.name, text);
             }
             let target = PriceTarget::Unit(unit.kind);
@@ -122,9 +122,10 @@ impl CivilisationRules {
         let unpacked = UnitKind::TrebuchetUnpacked;
         if self.unit_available(UnitKind::Trebuchet) && !self.unit_available(unpacked) {
             let effects = self.bonuses.stock_unit_effects.get(&unpacked);
-            for effect in one_attack(netted(effects.into_iter().flatten(), tech), None) {
+            let rows = one_attack(netted(effects.into_iter().flatten(), tech), None);
+            for text in stat_texts(&rows, None) {
                 let name = self.unit_name(UnitKind::Trebuchet);
-                add(&mut changes, &name, stat_change(&effect, None));
+                add(&mut changes, &name, text);
             }
         }
         let classes: Vec<_> = units.iter().map(|u| (u.name, u.class)).collect();
@@ -237,18 +238,15 @@ fn percent(permyriad: i32) -> String {
 }
 
 /// One "+25% attack" where the base attack and every listed target class gain
-/// the same share, within one point, or the same amount.
+/// the same share, within one point. Flat bonuses stack, so they stay apart.
 fn one_attack(
     mut rows: Vec<NativeUnitEffect>,
     combat: Option<&UnitCombat>,
 ) -> Vec<NativeUnitEffect> {
-    use NativeStatChange::{Add, Multiply};
-    let primary = combat.map(|c| match c.attack_kind {
-        DamageKind::Melee => 4,
-        DamageKind::Pierce => 3,
-    });
+    use NativeStatChange::Multiply;
+    let primary = primary_class(combat);
     let mut base = None;
-    let (mut added, mut multiplied) = (Vec::new(), Vec::new());
+    let mut multiplied = Vec::new();
     let mut attacks = 0;
     for row in &rows {
         let NativeUnitStat::Attack(class) = row.stat else {
@@ -258,17 +256,12 @@ fn one_attack(
         if primary.map_or(class == 3 || class == 4, |p| p == class) {
             base = Some(class);
         }
-        match row.change {
-            Add(amount) => added.push(amount),
-            Multiply(factor) => multiplied.push(factor),
-            _ => {}
+        if let Multiply(factor) = row.change {
+            multiplied.push(factor);
         }
     }
-    added.sort_unstable();
     multiplied.sort_unstable();
-    let change = if added.len() == attacks && added.first() == added.last() {
-        added.first().copied().map(Add)
-    } else if multiplied.len() == attacks
+    let change = if multiplied.len() == attacks
         && multiplied.last() <= multiplied.first().map(|low| low + 100).as_ref()
     {
         multiplied.get(attacks / 2).copied().map(Multiply)
@@ -318,13 +311,54 @@ fn class_name(class: i16) -> &'static str {
     }
 }
 
+/// The armour class of the unit's own attack.
+fn primary_class(combat: Option<&UnitCombat>) -> Option<i16> {
+    combat.map(|c| match c.attack_kind {
+        DamageKind::Melee => 4,
+        DamageKind::Pierce => 3,
+    })
+}
+
+/// Each change in words. A flat class bonus stacks on a flat attack bonus, so
+/// it reads "+2 more against cavalry", classes with one figure together.
+fn stat_texts(rows: &[NativeUnitEffect], combat: Option<&UnitCombat>) -> Vec<String> {
+    use NativeStatChange::Add;
+    let primary = primary_class(combat);
+    let raised = rows.iter().any(|row| {
+        matches!((row.stat, row.change), (NativeUnitStat::Attack(class), Add(n))
+            if n > 0 && primary.map_or(class == 3 || class == 4, |p| p == class))
+    });
+    let mut texts = Vec::new();
+    let mut more: Vec<(i32, Vec<&str>)> = Vec::new();
+    for row in rows {
+        match (row.stat, row.change) {
+            (NativeUnitStat::Attack(class), Add(n))
+                if raised && n > 0 && class != 3 && class != 4 =>
+            {
+                let target = class_name(class);
+                match more.iter_mut().find(|group| group.0 == n) {
+                    Some(group) if group.1.contains(&target) => {}
+                    Some(group) => group.1.push(target),
+                    None => more.push((n, vec![target])),
+                }
+            }
+            _ => texts.push(stat_change(row, combat)),
+        }
+    }
+    for (amount, targets) in more {
+        let listed = match targets.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => targets.concat(),
+        };
+        texts.push(format!("{} more against {listed}", signed(amount)));
+    }
+    texts
+}
+
 fn stat_change(effect: &NativeUnitEffect, combat: Option<&UnitCombat>) -> String {
     use NativeStatChange::{Add, Multiply, Set};
     use NativeUnitStat::*;
-    let primary = combat.map(|c| match c.attack_kind {
-        DamageKind::Melee => 4,
-        DamageKind::Pierce => 3,
-    });
+    let primary = primary_class(combat);
     let label = match effect.stat {
         HitPoints => "HP".into(),
         LineOfSight => "sight".into(),

@@ -216,12 +216,17 @@ fn a_text_says_what_the_player_gets() {
         (5, 4, -1, 9, 2173.0),
     ];
     assert_eq!(text_of(share), "Archer: +25% attack");
+    // Flat bonuses stack; the Archer's own attack is its melee class here.
     let flat = vec![
-        (4, 4, -1, 9, 770.0),
         (4, 4, -1, 9, 1026.0),
         (4, 4, -1, 9, 2050.0),
+        (4, 4, -1, 9, 2820.0),
+        (4, 4, -1, 9, 7682.0),
     ];
-    assert_eq!(text_of(flat), "Archer: +2 attack");
+    assert_eq!(
+        text_of(flat),
+        "Archer: +2 attack, +2 more against cavalry and camels, +4 more against buildings"
+    );
     let prices = vec![(4, 4, -1, 104, 50.0), (4, 4, -1, 106, -50.0)];
     assert_eq!(text_of(prices), "Archer: costs 50 more wood, 50 less stone");
     let fixed = vec![(0, 4, -1, 105, 0.0), (0, 4, -1, 103, 80.0)];
