@@ -100,6 +100,10 @@ impl Economy {
                 h.update(&to.y.to_le_bytes());
                 h.update(&[u8::from(attack_move)]);
             }
+            if a.strayed > 0 {
+                h.update(b"strayed");
+                h.update(&[a.strayed]);
+            }
             h.update(&(a.companies.len() as u64).to_le_bytes());
             for company in &a.companies {
                 h.update(&[company.arm as u8, u8::from(company.final_leg)]);

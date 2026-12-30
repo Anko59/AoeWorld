@@ -3,6 +3,10 @@
 use super::*;
 use crate::{EconomyError, GameWorldError, MovementWaypoint};
 
+/// Turns of one march on which a mind may do something else than carry it out. After them
+/// today's march carries it to its end, so no mind can hold the player's order open.
+const STRAY_TURNS: u8 = 60;
+
 impl GameWorld {
     pub(super) fn issue_owner_captain_move(
         &mut self,
@@ -197,7 +201,10 @@ impl GameWorld {
         work: &mut CaptainWork,
     ) {
         let id = captain.id;
-        let mind = self.captain_mind(captain.player);
+        let strayed = self.economy.captains.armies[&id].strayed;
+        let mind = self
+            .captain_mind(captain.player)
+            .filter(|_| strayed < STRAY_TURNS);
         let looks = mind.as_ref().is_some_and(|m| m.watches_march());
         let survey = looks.then(|| self.captain_survey(id)).flatten();
         if let Some((_, visits)) = &survey {
@@ -212,13 +219,28 @@ impl GameWorld {
             return;
         };
         let plan = mind::command(&mind, &view);
-        let routed = self.economy.captains.armies[&id].routed;
+        let marches = plan.march.is_some_and(|march| march.to == leg);
+        // Whether the whole plan serves the march: as one army, or company by company.
+        let carries = plan.orders.iter().all(|o| o.to == leg)
+            && (marches
+                || plan.march.is_none()
+                    && !plan.orders.is_empty()
+                    && view.companies.iter().all(|c| {
+                        let who = mind::CaptainActor::Company(c.leader);
+                        plan.orders.iter().any(|o| o.who == who)
+                    }));
         let one_by_one = plan.march.is_none();
-        let followed = plan.march.is_some_and(|march| march.to == leg)
-            || plan
-                .orders
-                .iter()
-                .any(|o| o.who == mind::CaptainActor::Captain && o.to == leg);
+        let Some(army) = self.economy.captains.armies.get_mut(&id) else {
+            return;
+        };
+        let routed = army.routed;
+        // Back from a detour: it is not the march, however close to it, so order afresh.
+        if strayed > 0 && marches && army.commander_march.is_some_and(|(to, _)| to != leg) {
+            army.commander_march = None;
+        }
+        if !carries {
+            army.strayed = strayed.saturating_add(1);
+        }
         self.apply_captain_plan(captain, plan, changed, work);
         // A company with nobody to order is not in the view. It must not hold up the march.
         if one_by_one {
@@ -227,17 +249,20 @@ impl GameWorld {
         let Some(army) = self.economy.captains.armies.get_mut(&id) else {
             return;
         };
-        // `routed` is the player's leg. A detour of the mind's own leaves it.
-        if !followed {
+        // `routed` is the player's leg. Only the army's march to it may move it.
+        if !marches {
             army.routed = routed;
         }
-        // Companies sent to the leg one by one end the march like the whole army.
-        if !army.companies.is_empty()
-            && army
-                .companies
+        // A lone Captain ordered there is as good as the march, and so are companies
+        // sent to the leg one by one.
+        let all_sent = if army.companies.is_empty() {
+            !marches && carries
+        } else {
+            army.companies
                 .iter()
                 .all(|c| c.final_leg && c.march.is_some_and(|(to, _)| to == leg))
-        {
+        };
+        if all_sent {
             army.routed = Some(leg);
         }
     }

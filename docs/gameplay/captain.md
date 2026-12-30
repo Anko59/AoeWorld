@@ -100,7 +100,14 @@ the running match. It is not saved.
 An order to one company stands: repeating it sends on only the men who stopped
 short. It ends when the army marches as one, or when the player stops, holds or
 redirects the Captain. It is not saved either, so after loading the mind's next
-turn gives it again, as today's march is given again.
+turn gives it again, as today's march is given again: a loaded game asks the mind
+again.
+
+The player's march comes first. A detour never changes where he sent the army. A
+mind has 60 of its turns in each march to do anything else than carry it out, as
+one army to the leg or every company and the Captain to it; after them today's
+march takes it to its end. A new march, Stop, hold or loading gives the turns
+back.
 
 The view has no terrain, no allies, no own buildings and no memory of earlier
 sightings yet.

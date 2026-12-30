@@ -217,9 +217,10 @@ impl GameWorld {
             })
             .map(|v| v.id)
             .collect();
+        let mut refused = false;
         if !members.is_empty() {
             work.orders += 1;
-            if self
+            refused = self
                 .issue_formation_move(
                     player,
                     &members,
@@ -228,13 +229,13 @@ impl GameWorld {
                     false,
                     order.attack_move,
                 )
-                .is_err()
-            {
-                return;
+                .is_err();
+            if !refused {
+                changed.extend(&members);
             }
-            changed.extend(&members);
         }
-        // Marked even when nobody needed sending: a recruit's arrival clears the mark.
+        // Marked even when nobody needed sending or the move was refused, as the army's march
+        // is: a company must not hold the player's march open. A refused order is tried again.
         if let Some(company) = self
             .economy
             .captains
@@ -243,7 +244,7 @@ impl GameWorld {
             .and_then(|a| a.companies.iter_mut().find(|c| c.members[0] == leader))
         {
             company.march = Some((order.to, goal));
-            company.order = Some((order.to, order.attack_move));
+            company.order = (!refused).then_some((order.to, order.attack_move));
             company.final_leg = true;
         }
     }

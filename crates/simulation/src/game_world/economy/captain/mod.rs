@@ -75,6 +75,8 @@ pub(crate) struct Army {
     pub follow: Option<WorldPosition>,
     /// Another mind's standing order to the Captain himself. Not saved.
     pub order: Option<(WorldPosition, bool)>,
+    /// Turns of the player's current march on which a mind did something else. Not saved.
+    pub strayed: u8,
     /// The office is repositioning its own holder while the army holds.
     pub solo: bool,
     /// The water ahead and what is done about it, and when to look again.
@@ -110,6 +112,16 @@ pub(crate) struct Manager {
     /// Fallen leader to companies, and the reverse index for members and successors.
     pub vacancies: BTreeMap<EntityId, WaitingArmy>,
     pub waiting: BTreeMap<EntityId, EntityId>,
+}
+impl Army {
+    /// The player spoke: whatever a mind ordered before no longer stands.
+    fn forget_standing_orders(&mut self) {
+        self.order = None;
+        self.strayed = 0;
+        for company in &mut self.companies {
+            company.order = None;
+        }
+    }
 }
 /// Whether `p` lies inside a Captain's influence sphere centred on `centre`.
 pub(super) fn in_influence(centre: WorldPosition, p: WorldPosition) -> bool {
@@ -162,6 +174,7 @@ impl GameWorld {
                 commander_march: None,
                 follow: None,
                 order: None,
+                strayed: 0,
                 solo: false,
                 crossing: None,
                 crossing_after: 0,

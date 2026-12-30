@@ -7,7 +7,8 @@ use aoe_core::{EntityId, PlayerId, WorldPosition};
 use std::sync::Arc;
 
 /// One realm's Captains. It must be pure: the same view gives the same answer, at every worker
-/// count, so it keeps nothing between two calls.
+/// count, so it keeps nothing between two calls. Its orders are not saved: a loaded game asks
+/// it again. On the player's march it has a limited number of turns for anything else.
 pub trait CaptainMind: std::fmt::Debug + Send + Sync {
     /// Orders for one Captain's army, asked once a second.
     fn command(&self, view: &CaptainView) -> CaptainPlan;
