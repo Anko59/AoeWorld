@@ -11,6 +11,7 @@ import {
   parts,
   pictures,
   inspect,
+  inspectScenes,
 } from "./cut.js";
 import {
   AROUND,
@@ -192,7 +193,9 @@ test("a warning or missing land refuses the film even over colourful activity", 
     }
   };
   fill(false);
-  const check = (map) => inspect({ width, height, data: pixels }, pixels, map);
+  const frame = { width, height, data: pixels };
+  const check = (map) =>
+    inspect(frame, frame, map && { x: 320, y: 320, tiles: 640, zoom: 0.02 });
   assert.doesNotThrow(() => check(true));
   for (let y = 16; y < 21; y++)
     for (let x = 5; x < 138; x++)
@@ -204,6 +207,34 @@ test("a warning or missing land refuses the film even over colourful activity", 
   assert.throws(() => check(true), /dark map/);
   pixels.fill(0);
   assert.throws(() => check(false), /empty/);
+});
+
+test("approaches check only the land inside the world, even by a corner", async () => {
+  const whole = { name: "whole", x: 320, y: 320, zoom: 0.02 };
+  const corner = { name: "z1", x: 0, y: 0, zoom: 0.05 };
+  const scene = { views: [whole, corner], ground: [] };
+  const make = (kind) => {
+    const data = new Uint8ClampedArray(128 * 64 * 4);
+    for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 128; x++) {
+        const outside = kind !== "whole" && y - 32 < Math.abs(x - 64) / 2;
+        const light = outside ? 41 : (kind === "dark" ? 56 : 120) + (x % 16);
+        data.set([light, light, light], 4 * (128 * y + x));
+      }
+    const middle = { width: 128, height: 64, data };
+    return { top: middle, middle };
+  };
+  const read = (kind) => (_at, name) =>
+    make(name === "whole.jpg" ? "whole" : kind);
+  await inspectScenes([scene], read("land"));
+  await assert.rejects(
+    inspectScenes([scene], read("dark")),
+    /dark map in scene 1, picture 2/,
+  );
+  await assert.rejects(
+    inspectScenes([{ ...scene, views: [corner] }], read("land")),
+    /missing map/,
+  );
 });
 
 test("the winner's place among the realms is told as it was then", () => {

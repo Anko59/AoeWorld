@@ -238,24 +238,59 @@ function banner({ width, height, data }) {
 
 export function inspect(top, middle, map) {
   if (banner(top)) throw new Error("night film refused: warning banner");
-  if (empty(middle)) throw new Error("night film refused: empty view");
+  if (empty(middle.data)) throw new Error("night film refused: empty view");
   if (!map) return;
-  // The middle half lies inside the map diamond. When the land was
-  // missing in Thrace the icons still passed the contrast check, but
+  // Icons passed the contrast check over missing land in Thrace, but
   // 36–40% was dark grey (#292929 or #383e3c), against 1–2% with land.
+  const { width, height, data } = middle;
+  const { x, y, zoom, tiles } = map;
   let grey = 0,
-    light = 0;
-  for (let i = 0; i < middle.length; i += 4) {
-    const r = middle[i],
-      g = middle[i + 1],
-      b = middle[i + 2];
-    const high = Math.max(r, g, b);
-    if (high < 80 && high - Math.min(r, g, b) < 20) grey++;
-    light += r + g + b;
+    light = 0,
+    count = 0;
+  // Invert lay() around the centre of the crop. Close to a corner, most
+  // of the rectangle can be the grey surround outside the world.
+  for (let row = 0; row < height; row++) {
+    const down = (row + 0.5 - height / 2) / (64 * zoom);
+    for (let col = 0; col < width; col++) {
+      const across = (col + 0.5 - width / 2) / (128 * zoom);
+      const u = x + down + across,
+        v = y + down - across;
+      if (!(u >= 0 && u < tiles && v >= 0 && v < tiles)) continue;
+      count++;
+      const i = 4 * (row * width + col);
+      const r = data[i],
+        g = data[i + 1],
+        b = data[i + 2];
+      const high = Math.max(r, g, b);
+      if (high < 80 && high - Math.min(r, g, b) < 20) grey++;
+      light += r + g + b;
+    }
   }
-  const count = middle.length / 4;
-  if (grey > count / 4 || light < 70 * 3 * count)
+  if (!count || grey > count / 4 || light < 70 * 3 * count)
     throw new Error("night film refused: dark map");
+}
+
+export async function inspectScenes(scenes, read) {
+  for (const [at, scene] of scenes.entries()) {
+    const world = scene.views[0];
+    if (world?.name !== "whole")
+      throw new Error("night film refused: missing map");
+    for (const [index, name] of looked(scene).entries()) {
+      const { top, middle } = await read(at, name);
+      const view = scene.views[index];
+      // shoot.mjs centres the whole view at half the map's side.
+      const map = view &&
+        view.name !== "ground" && { ...view, tiles: 2 * world.x };
+      try {
+        inspect(top, middle, map);
+      } catch (error) {
+        throw new Error(
+          `${error.message} in scene ${at + 1}, picture ${index + 1}`,
+          { cause: error },
+        );
+      }
+    }
+  }
 }
 
 export async function start() {
@@ -276,18 +311,13 @@ export async function start() {
   // shoot.mjs left a partial film.json after reaching its time limit.
   if (film.scenes.length < LEAST)
     throw new Error(`only ${film.scenes.length} scenes`);
-  for (const [at, scene] of film.scenes.entries()) {
-    if (scene.views[0]?.name !== "whole")
-      throw new Error("night film refused: missing map");
-    for (const name of looked(scene)) {
-      await over(at, name, 1);
-      inspect(
-        pen.getImageData(0, 0, W, H / 4),
-        pen.getImageData(W / 4, H / 4, W / 2, H / 2).data,
-        name === "whole.jpg" || name.startsWith("z"),
-      );
-    }
-  }
+  await inspectScenes(film.scenes, async (at, name) => {
+    await over(at, name, 1);
+    return {
+      top: pen.getImageData(0, 0, W, H / 4),
+      middle: pen.getImageData(W / 4, H / 4, W / 2, H / 2),
+    };
+  });
   all = parts(film.scenes);
   const battle = film.scenes.findIndex((scene) => scene.kind === "battle");
   const featured =

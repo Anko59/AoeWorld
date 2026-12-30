@@ -79,7 +79,8 @@ films of the tournament. The drawn film above goes away when the first one is up
    Before encoding, `cut.js` checks every source picture for the warning
    strip and empty views. It also checks the map and approach views for
    dark or missing ground. Any failure here rejects the entire cut before
-   upload. The last published film stays, with its date.
+   upload. A scheduled run keeps its drawn map instead. A failed film-only
+   run leaves the previous publication in place.
 
 A game that went on in another job counts its own clock from there; the film hides
 that clock, also in the spectator's panel, and says the true time in its sentence.
