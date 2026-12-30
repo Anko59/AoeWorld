@@ -1,6 +1,8 @@
+mod window;
+
 use crate::{GeodataError, MAX_LANDSCAPE_DIRECT_ELEVATION_SAMPLES_PER_AXIS};
 use aoe_map::{
-    ENVIRONMENT_PAGE_SAMPLES, FieldPyramid, MapRequest, PyramidLevel, WaterPage,
+    ENVIRONMENT_PAGE_SAMPLES, ElevationPage, FieldPyramid, MapRequest, PyramidLevel, WaterPage,
     ordered_water_page_root,
 };
 use gdal::{
@@ -15,6 +17,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
+use window::{clipped_land, geographic_window, near_footprint};
 
 const COASTLINE_SUPERSAMPLE: u16 = 4;
 
@@ -22,6 +25,50 @@ const COASTLINE_SUPERSAMPLE: u16 = 4;
 pub struct PreparedWater {
     pub field: FieldPyramid,
     pub pages: Vec<WaterPage>,
+}
+
+/// No dry land on Earth lies below about -430 m (the Dead Sea shore), so a
+/// depth of -500 m cannot refuse the dry depressions, however small the map.
+const DEEP_SEA_CENTIMETERS: i32 = -50_000;
+const DEEP_SHARE_PERCENT: usize = 10;
+const WATER_SHARE_PERCENT: usize = 2;
+
+impl PreparedWater {
+    /// Refuses a map whose ground is largely sea floor but which shows next to
+    /// no water: its coastline preparation failed.
+    pub(crate) fn with_sea_checked(
+        self,
+        elevation: &[ElevationPage],
+    ) -> Result<Self, GeodataError> {
+        let heights = move || {
+            elevation
+                .iter()
+                .filter(|page| page.level == 0)
+                .flat_map(|page| &page.geographic_height_centimeters)
+        };
+        let deep = heights()
+            .filter(|&&height| height < DEEP_SEA_CENTIMETERS)
+            .count();
+        let (mut water, mut samples) = (0_usize, 0_usize);
+        for page in self.pages.iter().filter(|page| page.level == 0) {
+            water += page
+                .ocean_coverage_percent
+                .iter()
+                .chain(&page.inland_coverage_percent)
+                .map(|&percent| usize::from(percent))
+                .sum::<usize>();
+            samples += page.ocean_coverage_percent.len();
+        }
+        if deep * 100 >= heights().count() * DEEP_SHARE_PERCENT
+            && deep > 0
+            && water < samples * WATER_SHARE_PERCENT
+        {
+            return Err(GeodataError::Preparation(
+                "ground far below sea level has no water: coastline preparation failed",
+            ));
+        }
+        Ok(self)
+    }
 }
 
 /// Rasterizes verified Natural Earth land polygons in the map's local
@@ -63,6 +110,7 @@ pub fn prepare_ocean_coverage(
         },
     )?;
     let window = geographic_window(request, estimate.effective_side_meters);
+    let mut source_polygons = 0_usize;
     let geometries = {
         let mut layer = vector.layer(0)?;
         let mut parts = Vec::new();
@@ -81,8 +129,17 @@ pub fn prepare_ocean_coverage(
                 } else {
                     geometry.clone()
                 };
-                if near_footprint(&window, &part.envelope()) {
+                source_polygons += 1;
+                if !near_footprint(&window, &part.envelope()) {
+                    continue;
+                }
+                // The whole world's projection has no antipode to avoid.
+                if request.is_whole_world() {
                     parts.push(part.transform(&transform)?);
+                    continue;
+                }
+                for piece in clipped_land(&part, &window)? {
+                    parts.push(piece.transform(&transform)?);
                 }
             }
         }
@@ -90,7 +147,7 @@ pub fn prepare_ocean_coverage(
     };
     drop(vector);
     fs::remove_file(alias)?;
-    if geometries.is_empty() {
+    if source_polygons == 0 {
         return Err(GeodataError::Preparation(
             "coastline source has no land polygons",
         ));
@@ -105,13 +162,16 @@ pub fn prepare_ocean_coverage(
         driver.create_with_band_type::<u8, _>("", usize::from(axis), usize::from(axis), 1)?;
     raster.set_geo_transform(&[-side / 2.0, spacing, 0.0, side / 2.0, 0.0, -spacing])?;
     raster.set_spatial_ref(&target)?;
-    rasterize(
-        &mut raster,
-        &[1],
-        &geometries,
-        &vec![100.0; geometries.len()],
-        None,
-    )?;
+    // Open sea far from any coast has no land to draw.
+    if !geometries.is_empty() {
+        rasterize(
+            &mut raster,
+            &[1],
+            &geometries,
+            &vec![100.0; geometries.len()],
+            None,
+        )?;
+    }
     let land = raster
         .rasterband(1)?
         .read_as::<u8>(
@@ -144,48 +204,6 @@ pub fn prepare_ocean_coverage(
     Ok(PreparedWater {
         field: FieldPyramid { levels },
         pages,
-    })
-}
-
-/// Longitude/latitude boxes, `[west, south, east, north]`, around the
-/// footprint with a degree of margin; two boxes where it wraps the antimeridian.
-/// Land polygons outside them are skipped before projection: a far polygon that
-/// contains the map's antipode (Peru for the Mekong) turns inside out in the
-/// azimuthal projection and would rasterize the whole map as land.
-fn geographic_window(request: MapRequest, side_meters: u64) -> Vec<[f64; 4]> {
-    if request.is_whole_world() {
-        return vec![[-180.0, -60.0, 180.0, 90.0]];
-    }
-    let latitude = f64::from(request.center_latitude_e7) / 10_000_000.0;
-    let longitude = f64::from(request.center_longitude_e7) / 10_000_000.0;
-    let reach = side_meters as f64 * std::f64::consts::FRAC_1_SQRT_2 / 111_000.0 + 1.0;
-    let south = latitude - reach;
-    let north = latitude + reach;
-    if south <= -90.0 || north >= 90.0 {
-        return vec![[-180.0, south.max(-90.0), 180.0, north.min(90.0)]];
-    }
-    let widest = south.abs().max(north.abs()).to_radians().cos();
-    let half_width = reach / widest;
-    if half_width >= 180.0 {
-        return vec![[-180.0, south, 180.0, north]];
-    }
-    let (west, east) = (longitude - half_width, longitude + half_width);
-    let mut boxes = vec![[west.max(-180.0), south, east.min(180.0), north]];
-    if west < -180.0 {
-        boxes.push([west + 360.0, south, 180.0, north]);
-    }
-    if east > 180.0 {
-        boxes.push([-180.0, south, east - 360.0, north]);
-    }
-    boxes
-}
-
-fn near_footprint(window: &[[f64; 4]], envelope: &gdal::vector::Envelope) -> bool {
-    window.iter().any(|[west, south, east, north]| {
-        envelope.MinX <= *east
-            && envelope.MaxX >= *west
-            && envelope.MinY <= *north
-            && envelope.MaxY >= *south
     })
 }
 
@@ -301,131 +319,4 @@ fn reduce_coverage(axis: u16, values: &[u8]) -> Result<Vec<u8>, GeodataError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use gdal::{DriverManager, spatial_ref::SpatialRef, vector::LayerOptions};
-    use std::{
-        io::Write,
-        sync::atomic::{AtomicU64, Ordering},
-    };
-    use zip::{ZipWriter, write::SimpleFileOptions};
-
-    #[test]
-    fn land_window_wraps_the_antimeridian_and_excludes_the_antipode() {
-        let mekong = MapRequest {
-            center_latitude_e7: 145_000_000,
-            center_longitude_e7: 1_048_000_000,
-            requested_side_meters: 960_000,
-            ..MapRequest::default()
-        };
-        let window = geographic_window(mekong, 960_000);
-        let envelope = |west, south, east, north| gdal::vector::Envelope {
-            MinX: west,
-            MaxX: east,
-            MinY: south,
-            MaxY: north,
-        };
-        // Peru holds the Mekong antipode (14.5 S, 75.2 W); Indochina is kept.
-        assert!(!near_footprint(
-            &window,
-            &envelope(-81.0, -18.0, -68.0, 0.0)
-        ));
-        assert!(near_footprint(&window, &envelope(-10.0, 1.0, 180.0, 77.0)));
-        let fiji = MapRequest {
-            center_latitude_e7: -170_000_000,
-            center_longitude_e7: 1_790_000_000,
-            ..mekong
-        };
-        let window = geographic_window(fiji, 960_000);
-        assert_eq!(window.len(), 2);
-        assert!(near_footprint(
-            &window,
-            &envelope(-179.9, -17.0, -179.0, -16.0)
-        ));
-        let pole = MapRequest {
-            center_latitude_e7: 880_000_000,
-            ..mekong
-        };
-        let window = geographic_window(pole, 960_000);
-        assert_eq!(window.len(), 1);
-        assert_eq!(
-            [window[0][0], window[0][2], window[0][3]],
-            [-180.0, 180.0, 90.0]
-        );
-    }
-
-    #[test]
-    fn coastline_supersampling_preserves_partial_ocean_coverage() {
-        let land = [
-            0, 0, 100, 100, 0, 0, 100, 100, 0, 0, 100, 100, 0, 0, 100, 100,
-        ];
-        assert_eq!(
-            ocean_coverage(2, 4, &land).expect("coverage"),
-            [100, 0, 100, 0]
-        );
-        assert!(ocean_coverage(2, 4, &land[..15]).is_err());
-    }
-
-    #[test]
-    fn native_vector_zip_is_rasterized_and_pyramided() {
-        let root = temporary_directory();
-        fs::create_dir_all(&root).expect("temporary directory");
-        let geojson = root.join("land.geojson");
-        let driver = DriverManager::get_driver_by_name("GeoJSON").expect("GeoJSON driver");
-        let mut dataset = driver
-            .create_vector_only(&geojson)
-            .expect("GeoJSON dataset");
-        let wgs84 = SpatialRef::from_epsg(4326).expect("WGS84");
-        {
-            let mut layer = dataset
-                .create_layer(LayerOptions {
-                    name: "land",
-                    srs: Some(&wgs84),
-                    ty: gdal::vector::OGRwkbGeometryType::wkbPolygon,
-                    ..Default::default()
-                })
-                .expect("land layer");
-            layer
-                .create_feature(
-                    gdal::vector::Geometry::from_wkt(
-                        "POLYGON ((2.0 48.0, 2.35 48.0, 2.35 50.0, 2.0 50.0, 2.0 48.0))",
-                    )
-                    .expect("land polygon"),
-                )
-                .expect("land feature");
-        }
-        dataset.flush_cache().expect("flush GeoJSON");
-        drop(dataset);
-
-        let archive = root.join("land.zip");
-        let mut zip = ZipWriter::new(fs::File::create(&archive).expect("vector archive"));
-        zip.start_file("land.geojson", SimpleFileOptions::default())
-            .expect("vector member");
-        zip.write_all(&fs::read(&geojson).expect("GeoJSON bytes"))
-            .expect("vector bytes");
-        zip.finish().expect("finish vector archive");
-
-        let prepared =
-            prepare_ocean_coverage(&archive, MapRequest::default(), 2, vec![60, 60, 60, 60])
-                .expect("prepared coastline");
-        assert_eq!(prepared.field.levels.len(), 2);
-        assert_eq!(prepared.pages.len(), 2);
-        let page = &prepared.pages[0];
-        assert!(page.ocean_coverage_percent.contains(&0));
-        assert!(page.ocean_coverage_percent.contains(&100));
-        assert!(page.inland_coverage_percent.contains(&60));
-        assert!(
-            page.ocean_coverage_percent
-                .iter()
-                .zip(&page.inland_coverage_percent)
-                .any(|(ocean, inland)| *ocean == 0 && *inland == 60)
-        );
-        fs::remove_dir_all(root).expect("remove vector fixture");
-    }
-
-    fn temporary_directory() -> PathBuf {
-        static SERIAL: AtomicU64 = AtomicU64::new(0);
-        let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-        std::env::temp_dir().join(format!("aoe-water-test-{}-{serial}", std::process::id()))
-    }
-}
+mod tests;
