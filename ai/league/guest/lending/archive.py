@@ -19,13 +19,16 @@ else:
 API = f"repos/{worker.REPO}/actions"
 WORKFLOW = API + "/workflows/ranked.yml"
 EVENTS = ("push", "workflow_dispatch", "schedule")
-LIMIT = 32 << 20
+LIMIT = 256 << 20  # 90 days of hourly 50-game draws including twenty public seat IDs per game
+
+
+def source(run):
+    return (run["head_repository"]["full_name"] == worker.REPO and run["head_branch"] == "main"
+            and run["path"] == ".github/workflows/ranked.yml" and run["event"] in EVENTS)
 
 
 def trusted(run):
-    return (run["head_repository"]["full_name"] == worker.REPO and run["head_branch"] == "main"
-            and run["path"] == ".github/workflows/ranked.yml" and run["event"] in EVENTS
-            and run["status"] == "completed" and run["conclusion"] in ("success", "failure", "timed_out"))
+    return source(run) and run["status"] == "completed" and run["conclusion"] in ("success", "failure", "timed_out")
 
 
 def recent():

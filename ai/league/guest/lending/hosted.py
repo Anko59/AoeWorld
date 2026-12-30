@@ -70,15 +70,35 @@ def download(artifact):
     return result.stdout
 
 
+def playing():
+    """Only give up local seats after a match, and only for this exact public kit."""
+    if not proven() or not any(root().glob("*.public")):
+        return False
+    runs = worker.api(f"{WORKFLOW}/runs?branch=main&status=in_progress")["workflow_runs"]
+    for run in runs:
+        if not archive.source(run) or run["status"] != "in_progress":
+            continue
+        published = store.read(root() / (run["head_sha"] + ".public"))
+        if not published:
+            continue
+        data = published["data"]
+        if [data["engine"], data["revision"], data["round"]] != plan.identity():
+            continue
+        files = archive.artifacts(run)
+        if "decision" not in files:
+            continue
+        draw = archive.read(files["decision"], "decision.json")
+        if (draw.get("kit") == run["head_sha"] and draw.get("data") == data and draw.get("lanes")
+                and draw.get("batch") == f"{int(run['id']):016x}"):
+            return True
+    return False
+
+
 def fetch(played, unpack):
     """One random comparison per runner's group. Ignore forks, other workflows and unissued commits."""
     returns.collect()
     recent = sorted(root().glob("*.issued"), key=lambda p: p.stat().st_mtime)
-    busy = False
-    if any(root().glob("*.public")):
-        runs = worker.api(f"{WORKFLOW}/runs?branch=main&status=in_progress")["workflow_runs"]
-        busy = any(run["event"] in archive.EVENTS and run["head_repository"]["full_name"] == worker.REPO
-                   and (root() / (run["head_sha"] + ".public")).exists() for run in runs)
+    busy = playing()
     for path in recent:
         if time.time() - path.stat().st_mtime > 90 * DAY:
             continue

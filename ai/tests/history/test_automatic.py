@@ -148,3 +148,52 @@ def test_tenth_and_eleventh_need_ninety_percent_even_when_nearly_tied():
     few = automatic.assess(source(), games[:10])[0]
     many = automatic.assess(source(), games)[0]
     assert many.doubts()[0] < few.doubts()[0]
+
+
+def test_scheduled_run_only_reserves_local_seats_after_proof_and_on_matching_kit(tmp_path, monkeypatch):
+    from league import store
+    from league.guest.lending import hosted
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    data = source()
+    identity = [data["engine"], "new", 1]
+    monkeypatch.setattr(plan, "identity", lambda: identity)
+    folder = hosted.root()
+    sha = "a" * 40
+    run = dict(id=10, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha=sha,
+               path=".github/workflows/ranked.yml", event="schedule", status="in_progress")
+    decision = dict(kit=sha, data=data, batch=f"{10:016x}", lanes=6)
+    store.write(folder / (sha + ".public"), dict(data=data))
+    monkeypatch.setattr(worker, "api", lambda url: dict(workflow_runs=[run]))
+    monkeypatch.setattr(archive, "artifacts", lambda run: {"decision": 1})
+    monkeypatch.setattr(archive, "read", lambda *args: decision)
+    assert not hosted.playing()
+    store.write(folder / "verified.json", identity)
+    assert hosted.playing()
+    decision["kit"] = "b" * 40
+    assert not hosted.playing()
+    decision["kit"] = sha
+    store.write(folder / (sha + ".public"), dict(data=dict(data, round=2)))
+    assert not hosted.playing()
+
+
+def test_completed_scheduled_draw_reaches_replay_queue(tmp_path, monkeypatch):
+    from league import store
+    from league.guest.lending import hosted
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    data = source()
+    monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 1])
+    arenas = {"ffa20": [dict(name="west")]}
+    sha, batch = "a" * 40, f"{12:016x}"
+    decision = dict(automatic.decide(data, [], arenas, batch), data=data, kit=sha, history=[], lanes=2, arenas=arenas)
+    store.write(hosted.root() / (sha + ".public"), dict(data=data, arenas=arenas))
+    run = dict(id=12, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha=sha,
+               path=".github/workflows/ranked.yml", event="schedule", status="completed", conclusion="failure")
+    monkeypatch.setattr(archive, "recent", lambda: [run])
+    monkeypatch.setattr(archive, "artifacts", lambda run: {"decision": 1})
+    monkeypatch.setattr(archive, "read", lambda *args: decision)
+    monkeypatch.setattr(worker, "api", lambda url: dict(artifacts=[dict(name="ranked-0", expired=False)])
+                        if url.endswith("/artifacts") else run)
+    monkeypatch.setattr(hosted, "download", lambda *_: b"artifact")
+    monkeypatch.setattr(hosted, "read_group", lambda *_: {"game": "returned"})
+    busy, (issued, lane, returned) = hosted.fetch(set(), None)
+    assert not busy and issued["run"] == 12 and lane == 0 and returned == {"game": "returned"}
