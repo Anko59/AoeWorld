@@ -167,7 +167,8 @@ impl GameWorld {
     pub(super) fn herd_place(&self, tile: TileCoord) -> Option<WorldPosition> {
         let at = WorldPosition::from_tile_center(tile).ok()?;
         let roll = self.start_roll(tile, 217);
-        let off = |bits: u64| (bits % 769) as i32 - 384;
+        // A quarter tile at most: on the edge of the world that is still ground.
+        let off = |bits: u64| (bits % 513) as i32 - 256;
         Some(WorldPosition::new(at.x + off(roll), at.y + off(roll >> 32)))
     }
 

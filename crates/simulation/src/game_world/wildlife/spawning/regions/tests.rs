@@ -168,7 +168,7 @@ fn every_species_with_opening_combat_values_can_appear_in_a_regional_kit() {
         habitat(43, 82, Alpine, 2400),
         habitat(41, 90, Desert, 800),
         habitat(24, 81, Woodland, 400),
-        habitat(-8, 120, Tropical, 100),
+        habitat(-9, 120, Tropical, 100),
         habitat(-24, 132, Desert, 400),
         habitat(60, 25, Boreal, 50),
         habitat(39, 15, Woodland, 700),
