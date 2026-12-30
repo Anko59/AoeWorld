@@ -1,4 +1,4 @@
-use super::{SaveCard, check_archive, is_source};
+use super::{SaveCard, check_archive, field, is_source};
 use aoe_core::{EntityId, PlayerId, Seed, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, TradeRecord, UnitKind, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
@@ -14,6 +14,13 @@ fn place(world: &WorldSnapshot, change: impl Fn(&mut WorldSnapshot)) -> usize {
     change(&mut other);
     let (bytes, other) = (encode(world), encode(&other));
     bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap()
+}
+
+/// `world` as a save from before the numbers of the land holds it.
+fn without_ranges(world: &WorldSnapshot) -> WorldSnapshot {
+    let mut named = Value::serialized(world).unwrap();
+    *field(&mut named, "wildlife_ranges").unwrap() = Value::Array(Vec::new());
+    named.deserialized().unwrap()
 }
 
 /// Write a fixture without the fields its version lacked. Before 89 we
@@ -71,14 +78,6 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
         later.push(place(&empty, |w| {
             w.units[0].build_queue.push(EntityId(1));
         }));
-    }
-    if empty.version < 105 {
-        for at in 0.. {
-            let Some(other) = fields::with_other(&empty, at) else {
-                break;
-            };
-            later.push(place(&empty, |w| *w = other.clone()));
-        }
     }
     // An empty district ledger precedes units: fill one to test removal.
     let units = if empty.units.is_empty() {
@@ -452,7 +451,7 @@ fn a_king_stays_a_king_from_snapshot_97_onward() {
     let (king, Some(capital)) = game.king(PlayerId(0)).unwrap() else {
         panic!("no seated King")
     };
-    let mut world = game.snapshot([0; 32]).unwrap();
+    let mut world = without_ranges(&game.snapshot([0; 32]).unwrap());
     for version in [97, 98, 101, 102] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
@@ -470,7 +469,7 @@ fn a_king_stays_a_king_from_snapshot_97_onward() {
 fn only_spies_research_from_before_targets_were_saved_is_stopped() {
     use aoe_simulation::{ProductionEntry, ProductionKind, Tech};
     let (game, _) = GameWorld::default_with_village(Seed(7));
-    let mut world = game.snapshot([0; 32]).unwrap();
+    let mut world = without_ranges(&game.snapshot([0; 32]).unwrap());
     let entry = |id, kind| ProductionEntry {
         id,
         kind,

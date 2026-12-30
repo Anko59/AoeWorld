@@ -96,7 +96,7 @@ impl GameWorld {
         }
         probe(TickPhase::Spacing);
         self.advance_wildlife(&mut changed);
-        self.advance_herd_recovery();
+        self.advance_wildlife_ranges();
         if self.economy.resource_recovery.ready(self.tick.0) {
             self.advance_resource_recovery(sink);
         }

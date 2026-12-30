@@ -2,7 +2,7 @@ use super::Wildlife;
 
 impl Wildlife {
     pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
-        self.recovery.update_hash(hash);
+        self.ranges.update_hash(hash);
         if self.graze_steps != 0 {
             hash.update(b"graze steps");
             hash.update(&self.graze_steps.to_le_bytes());

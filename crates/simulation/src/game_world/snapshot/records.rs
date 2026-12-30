@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 105;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 106;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -68,7 +68,11 @@ pub struct WorldSnapshot {
     pub(crate) intelligence: super::super::economy::spies::Intelligence,
     pub(crate) graze_steps: u64,
     pub(crate) relics: super::super::relics::Relics,
-    pub(crate) herd_recovery: Vec<HerdRecord>,
+    /// The numbers of wild animals on the land that has been visited.
+    pub(crate) wildlife_ranges: Vec<(
+        crate::game_world::wildlife::RangeId,
+        crate::game_world::wildlife::Range,
+    )>,
     pub(crate) next_herd_recruit: u32,
     /// Rung town bells, and where offices see danger (`economy/garrison/office.rs`).
     pub(crate) shelters: super::super::economy::ShelterRecords,
@@ -102,18 +106,6 @@ pub struct FormationRecord {
     pub attack_move: bool,
     pub pace_limit: Option<(u64, u64)>,
     pub(crate) route: Option<SavedFormationRoute>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct HerdRecord {
-    pub(crate) id: EntityId,
-    pub(crate) kind: AnimalKind,
-    pub(crate) capacity: u16,
-    pub(crate) members: Vec<EntityId>,
-    pub(crate) due: Option<u64>,
-    /// The species of a mixed patch other than `kind`, one for each animal.
-    #[serde(default)]
-    pub(crate) others: Vec<AnimalKind>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

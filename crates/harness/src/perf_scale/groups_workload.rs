@@ -137,7 +137,6 @@ pub(super) fn build(o: &Parameters) -> Result<(GameWorld, Armies), BoxError> {
         gatherers: 1 << 20,
         builders: 1 << 20,
         hunters: 1 << 20,
-        animals: 1 << 20,
         projectiles: 1 << 20,
     });
     world.set_fog_disabled(o.fog_off);

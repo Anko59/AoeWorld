@@ -41,8 +41,8 @@ impl WorldSnapshot {
         for office in &mut self.offices {
             office.retime(at);
         }
-        for herd in &mut self.herd_recovery {
-            herd.due = herd.due.map(at);
+        for (_, range) in &mut self.wildlife_ranges {
+            range.seen = at(range.seen);
         }
         for carcass in &mut self.carcasses {
             carcass.died = at(carcass.died);

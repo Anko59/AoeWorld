@@ -9,6 +9,8 @@ use std::{cell::Cell, fmt};
 
 use aoe_simulation::UnitKind;
 
+mod herds;
+
 /// `(first version that has it, type, field, its empty value as bytes)`. A
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
@@ -53,8 +55,8 @@ pub(super) const NEW_FIELDS: [Field; 25] = [
     (103, "WorldSnapshot", "waiting_armies", &[0]),
     // A walking held man sets out from where the map shows him.
     (104, "Engagement", "way", &[0]),
-    // Every earlier herd was of one species.
-    (105, "HerdRecord", "others", &[0]),
+    // No numbers of the land yet: the game counts its living animals.
+    (106, "WorldSnapshot", "wildlife_ranges", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];
@@ -462,6 +464,7 @@ impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for Fields<'_, A> {
             return Ok(None);
         };
         self.fields = rest;
+        herds::read_past(self.changes, self.owner, field, &mut self.inner)?;
         if let Some(bytes) = self.changes.missing(self.owner, field) {
             return empty(seed, bytes).map(Some);
         }

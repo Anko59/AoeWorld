@@ -85,7 +85,6 @@ fn every_regional_species_responds_to_the_same_pressure_as_its_role() {
             }
             Prey => {
                 let mate = w.spawn_animal(kind, at(103, 100)).unwrap();
-                w.register_herd(&[animal, mate]);
                 w.advance();
                 for id in [animal, mate] {
                     assert_eq!(

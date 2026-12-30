@@ -15,7 +15,6 @@ pub struct WorldLimits {
     pub gatherers: usize,
     pub builders: usize,
     pub hunters: usize,
-    pub animals: usize,
     /// Arrows and javelins in flight; a shot past it is not launched.
     pub projectiles: usize,
 }
@@ -31,7 +30,6 @@ impl WorldLimits {
             gatherers: seats * JOBS_PER_PLAYER,
             builders: seats * JOBS_PER_PLAYER,
             hunters: seats * JOBS_PER_PLAYER,
-            animals: seats * crate::ANIMALS_PER_PLAYER,
             projectiles: seats * JOBS_PER_PLAYER,
         }
     }

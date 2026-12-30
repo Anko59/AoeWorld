@@ -1,4 +1,4 @@
-mod habitat;
+pub(super) mod habitat;
 mod regions;
 use super::{AnimalKind, AnimalTask, GameAnimal, HERD_RECRUIT_ID_START, StoredAnimal, cell};
 use crate::game_world::snapshot::AnimalRecord;
@@ -91,8 +91,6 @@ impl GameWorld {
         reserved: Option<EntityId>,
         preserve_position: bool,
     ) -> Option<EntityId> {
-        // The saved game held these animals already: its limit is not applied again.
-        let limit = std::mem::replace(&mut self.economy.limits.animals, usize::MAX);
         let recruit = record.id.0 >= HERD_RECRUIT_ID_START;
         if recruit {
             self.wildlife.next_herd_recruit = record.id.0 - HERD_RECRUIT_ID_START;
@@ -122,8 +120,9 @@ impl GameWorld {
                 }
             }
         }
-        self.economy.limits.animals = limit;
         let id = spawned.ok()?;
+        // Its saved home may lie in another range than where it stands.
+        self.unlist_animal(id);
         if let Some(animal) = self.wildlife.animals.get_mut(&id) {
             animal.state.owner = record.owner;
             animal.state.hp = record.hp;
@@ -143,6 +142,7 @@ impl GameWorld {
                 }
             }
         }
+        self.list_animal(id);
         Some(id)
     }
     fn saved_animal_can_stay(&self, position: WorldPosition) -> bool {
@@ -172,12 +172,15 @@ impl GameWorld {
         Some(WorldPosition::new(at.x + off(roll), at.y + off(roll >> 32)))
     }
 
+    /// A wild animal placed this way adds to the numbers of its land.
     pub fn spawn_animal(
         &mut self,
         kind: AnimalKind,
         at: WorldPosition,
     ) -> Result<EntityId, EconomyError> {
-        self.spawn_animal_in(kind, at, false, None)
+        let id = self.spawn_animal_in(kind, at, false, None)?;
+        self.count_wildlife(&[id]);
+        Ok(id)
     }
 
     pub(super) fn spawn_herd_recruit(
@@ -202,9 +205,6 @@ impl GameWorld {
         recruit: bool,
         reserved: Option<EntityId>,
     ) -> Result<EntityId, EconomyError> {
-        if self.wildlife.animals.len() >= self.economy.limits.animals {
-            return Err(EconomyError::Capacity);
-        }
         if !self.config.valid_ground_position(at)
             || !self.tile_passable(at.tile_floor())
             || (kind.is_predator() && !self.animal_spawn_open(at.tile_floor()))
@@ -261,6 +261,7 @@ impl GameWorld {
         );
         self.wildlife.wake_animal(id);
         self.wildlife.cells.entry(cell(at)).or_default().insert(id);
+        self.list_animal(id);
         Ok(id)
     }
 
@@ -279,12 +280,16 @@ impl GameWorld {
             .map(|(id, a)| (*id, cell(a.state.position)))
             .collect();
         for (id, key) in found {
+            // Removed on purpose: it leaves the numbers, so it never wakes again.
+            if let Some((range, kind)) = self.unlist_animal(id) {
+                self.wildlife.ranges.forget(range, kind);
+            }
             self.drop_animal(id, key);
         }
     }
 
-    fn drop_animal(&mut self, id: EntityId, key: (i32, i32)) {
-        self.herd_lost_member(id);
+    pub(super) fn drop_animal(&mut self, id: EntityId, key: (i32, i32)) {
+        self.unlist_animal(id);
         self.wildlife.forget_animal(id, self.config.tick_hz);
         self.wildlife.animals.remove(&id);
         self.wildlife.engaged.remove(&id);
@@ -428,7 +433,7 @@ impl GameWorld {
                 .collect::<Vec<_>>()
             {
                 if let Some(at) = self.herd_place(tile)
-                    && let Ok(id) = self.spawn_animal(kind, at)
+                    && let Ok(id) = self.spawn_animal_in(kind, at, false, None)
                 {
                     used.insert(tile);
                     members.push(id);

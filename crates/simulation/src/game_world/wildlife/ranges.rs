@@ -3,10 +3,14 @@
 //! order, so it does not depend on the number of workers.
 use super::AnimalKind;
 use aoe_core::{AnimalRole, TileCoord};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod land;
+mod seed;
 #[cfg(test)]
 mod tests;
+mod world;
 
 pub(super) const RANGE_TILES: i32 = 64;
 const WHOLE: u64 = 1_000_000;
@@ -17,7 +21,7 @@ const RATE: u64 = 24_412;
 const REMNANT: u32 = 2;
 const PREY_PER_PREDATOR: u32 = 8;
 
-pub(super) type RangeId = (i32, i32);
+pub(crate) type RangeId = (i32, i32);
 
 pub(super) fn range_of(tile: TileCoord) -> RangeId {
     (
@@ -51,8 +55,17 @@ fn rate(kind: AnimalKind) -> u64 {
     }
 }
 
+/// What a step did to the numbers, for the animals on the map to follow.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Stock {
+pub(super) enum Change {
+    Born(RangeId, AnimalKind, u32),
+    Moved(RangeId, RangeId, AnimalKind, u32),
+    /// More than an awake range holds, with nowhere to go: still counted.
+    Surplus(RangeId, AnimalKind, u32),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct Stock {
     pub alive: u32,
     /// The number on the first tick, never passed.
     pub first: u32,
@@ -62,13 +75,17 @@ pub(super) struct Stock {
     pub anchor: TileCoord,
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct Range {
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub(crate) struct Range {
     pub stocks: BTreeMap<AnimalKind, Stock>,
     /// The share of the land no building, field or road takes, in thousandths.
     pub free_permille: u16,
-    /// A person or a hunt can meet its animals: none may vanish.
+    /// Its animals are on the map; otherwise they are only these numbers.
     pub awake: bool,
+    /// The wild numbers of its land have been added.
+    pub seeded: bool,
+    /// The last tick somebody was near.
+    pub seen: u64,
 }
 
 impl Default for Range {
@@ -77,6 +94,8 @@ impl Default for Range {
             stocks: BTreeMap::new(),
             free_permille: 1000,
             awake: false,
+            seeded: false,
+            seen: 0,
         }
     }
 }
@@ -106,6 +125,105 @@ impl Ranges {
             });
         stock.alive += number;
         stock.first += number;
+        self.changed(range_of(anchor));
+    }
+
+    pub fn get(&self, id: RangeId) -> Option<&Range> {
+        self.ranges.get(&id)
+    }
+
+    pub fn ids(&self) -> impl Iterator<Item = RangeId> + '_ {
+        self.ranges.keys().copied()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ranges.is_empty()
+    }
+
+    /// Somebody is near `id` at `tick`; `land` says its wild numbers can be
+    /// read. True when the range must wake for them.
+    pub fn want(&mut self, id: RangeId, tick: u64, land: bool) -> bool {
+        if !land && !self.ranges.contains_key(&id) {
+            return false;
+        }
+        let range = self.ranges.entry(id).or_default();
+        range.seen = tick;
+        !range.awake || (land && !range.seeded)
+    }
+
+    /// Awake ranges nobody has been near since before `tick`.
+    pub fn idle_since(&self, tick: u64) -> Vec<RangeId> {
+        self.ranges
+            .iter()
+            .filter(|(_, range)| range.awake && range.seen < tick)
+            .map(|(&id, _)| id)
+            .collect()
+    }
+
+    pub fn set_seeded(&mut self, id: RangeId) {
+        self.ranges.entry(id).or_default().seeded = true;
+        self.changed(id);
+    }
+
+    /// Newcomers are about to join a seeded range: as many of those living
+    /// there give way.
+    pub fn make_room(&mut self, id: RangeId, number: u32) {
+        let Some(range) = self.ranges.get_mut(&id) else {
+            return;
+        };
+        for _ in 0..number {
+            let largest = range
+                .stocks
+                .values_mut()
+                .filter(|stock| stock.first > 0)
+                .max_by_key(|stock| stock.first);
+            if let Some(stock) = largest {
+                stock.first -= 1;
+            }
+        }
+        self.changed(id);
+    }
+
+    pub fn set_anchor(&mut self, id: RangeId, kind: AnimalKind, anchor: TileCoord) {
+        if let Some(stock) = self
+            .ranges
+            .get_mut(&id)
+            .and_then(|range| range.stocks.get_mut(&kind))
+        {
+            stock.anchor = anchor;
+        }
+    }
+
+    /// Moved animals that could not leave go back.
+    pub fn take_back(&mut self, from: RangeId, to: RangeId, kind: AnimalKind, number: u32) {
+        self.shift(to, kind, 0, number);
+        self.shift(from, kind, number, 0);
+        self.changed(from);
+        self.changed(to);
+    }
+
+    pub fn records(&self) -> Vec<(RangeId, Range)> {
+        self.ranges
+            .iter()
+            .map(|(&id, range)| (id, range.clone()))
+            .collect()
+    }
+
+    pub fn restore(records: &[(RangeId, Range)]) -> Self {
+        let mut ranges = Self::default();
+        for (id, range) in records {
+            // A settled range drops out again at its first step.
+            ranges.due.insert(*id);
+            ranges.ranges.insert(*id, range.clone());
+        }
+        ranges
+    }
+
+    pub fn storage_bytes(&self) -> usize {
+        let stocks: usize = self.ranges.values().map(|range| range.stocks.len()).sum();
+        self.ranges.len() * std::mem::size_of::<(RangeId, Range)>()
+            + stocks * std::mem::size_of::<(AnimalKind, Stock)>()
+            + self.due.len() * std::mem::size_of::<RangeId>()
     }
 
     pub fn stock(&self, id: RangeId, kind: AnimalKind) -> Option<&Stock> {
@@ -125,6 +243,18 @@ impl Ranges {
         stock.alive -= 1;
         self.changed(id);
         true
+    }
+
+    /// One animal of `kind` never was: it leaves the first number too.
+    pub fn forget(&mut self, id: RangeId, kind: AnimalKind) {
+        if self.take(id, kind)
+            && let Some(stock) = self
+                .ranges
+                .get_mut(&id)
+                .and_then(|range| range.stocks.get_mut(&kind))
+        {
+            stock.first = stock.first.saturating_sub(1);
+        }
     }
 
     pub fn set_land(&mut self, id: RangeId, free_permille: u16) {
@@ -159,7 +289,8 @@ impl Ranges {
         let Some(stock) = range.stocks.get(&kind) else {
             return 0;
         };
-        let land = (u64::from(stock.first) * u64::from(range.free_permille) / 1000) as u32;
+        // Rounded up: one house does not drive an animal away.
+        let land = (u64::from(stock.first) * u64::from(range.free_permille)).div_ceil(1000) as u32;
         if kind.role() != AnimalRole::Predator {
             return land;
         }
@@ -175,7 +306,8 @@ impl Ranges {
     }
 
     /// One game minute.
-    pub fn step(&mut self) {
+    pub fn step(&mut self) -> Vec<Change> {
+        let mut changes = Vec::new();
         let due: Vec<_> = self.due.iter().copied().collect();
         for id in due {
             let kinds: Vec<_> = self.ranges[&id].stocks.keys().copied().collect();
@@ -183,7 +315,7 @@ impl Ranges {
             for kind in kinds {
                 // Livestock neither breeds nor wanders off.
                 if kind.role() != AnimalRole::Herdable {
-                    self.step_stock(id, kind);
+                    self.step_stock(id, kind, &mut changes);
                     settled &= self.ranges[&id].stocks[&kind].alive == self.capacity(id, kind);
                 }
             }
@@ -191,16 +323,17 @@ impl Ranges {
                 self.due.remove(&id);
             }
         }
+        changes
     }
 
-    fn step_stock(&mut self, id: RangeId, kind: AnimalKind) {
+    fn step_stock(&mut self, id: RangeId, kind: AnimalKind, changes: &mut Vec<Change>) {
         let stock = self.ranges[&id].stocks[&kind];
         let capacity = self.capacity(id, kind);
         if stock.alive > capacity {
-            self.leave(id, kind, capacity.max(REMNANT.min(stock.first)));
+            self.leave(id, kind, capacity.max(REMNANT.min(stock.first)), changes);
         } else if stock.alive == 0 {
             if capacity >= REMNANT {
-                self.arrive(id, kind);
+                self.arrive(id, kind, changes);
             }
         } else if stock.alive >= REMNANT && stock.alive < capacity {
             let growth = rate(kind) * u64::from(stock.alive) * u64::from(capacity - stock.alive)
@@ -220,6 +353,7 @@ impl Ranges {
                 };
             }
             if born > 0 {
+                changes.push(Change::Born(id, kind, born));
                 self.changed(id);
             }
         }
@@ -237,7 +371,7 @@ impl Ranges {
     }
 
     /// Surplus walks to neighbours with room; unseen, the rest is gone.
-    fn leave(&mut self, id: RangeId, kind: AnimalKind, keep: u32) {
+    fn leave(&mut self, id: RangeId, kind: AnimalKind, keep: u32, changes: &mut Vec<Change>) {
         let mut surplus = self.ranges[&id].stocks[&kind].alive.saturating_sub(keep);
         if surplus == 0 {
             return;
@@ -252,17 +386,23 @@ impl Ranges {
                 self.shift(at, kind, moved, 0);
                 self.shift(id, kind, 0, moved);
                 surplus -= moved;
+                changes.push(Change::Moved(id, at, kind, moved));
                 self.changed(at);
             }
         }
-        if !self.ranges[&id].awake && surplus > 0 {
+        if surplus == 0 {
+            return;
+        }
+        if self.ranges[&id].awake {
+            changes.push(Change::Surplus(id, kind, surplus));
+        } else {
             self.shift(id, kind, 0, surplus);
             self.changed(id);
         }
     }
 
     /// Two come from a neighbour more than half full that can spare them.
-    fn arrive(&mut self, id: RangeId, kind: AnimalKind) {
+    fn arrive(&mut self, id: RangeId, kind: AnimalKind, changes: &mut Vec<Change>) {
         let donor = neighbours(id).into_iter().find(|&at| {
             self.stock(at, kind).is_some_and(|stock| {
                 stock.alive >= 2 * REMNANT && stock.alive * 2 > self.capacity(at, kind)
@@ -271,6 +411,7 @@ impl Ranges {
         if let Some(donor) = donor {
             self.shift(donor, kind, 0, REMNANT);
             self.shift(id, kind, REMNANT, 0);
+            changes.push(Change::Moved(donor, id, kind, REMNANT));
             self.changed(donor);
         }
     }
@@ -285,7 +426,8 @@ impl Ranges {
             hash.update(&x.to_le_bytes());
             hash.update(&y.to_le_bytes());
             hash.update(&range.free_permille.to_le_bytes());
-            hash.update(&[u8::from(range.awake)]);
+            hash.update(&[u8::from(range.awake), u8::from(range.seeded)]);
+            hash.update(&range.seen.to_le_bytes());
             hash.update(&(range.stocks.len() as u16).to_le_bytes());
             for (&kind, stock) in &range.stocks {
                 hash.update(&[kind as u8]);

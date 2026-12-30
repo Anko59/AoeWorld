@@ -5,7 +5,7 @@ use aoe_core::TileCoord;
 use aoe_map::{Biome, MapChunkGenerator, WaterKind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Region {
+pub(in crate::game_world::wildlife) enum Region {
     Arctic,
     NorthAmerica,
     Neotropics,
@@ -26,7 +26,7 @@ pub(super) enum Region {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Habitat {
+pub(in crate::game_world::wildlife) struct Habitat {
     pub region: Region,
     pub biome: Biome,
     pub high: bool,

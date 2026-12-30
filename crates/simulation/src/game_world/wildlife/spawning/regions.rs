@@ -64,11 +64,7 @@ impl Kit {
             predator: local(&self.predator),
         };
         let seed = world.start_roll(center, 216);
-        let available = world
-            .limits()
-            .animals
-            .saturating_sub(world.wildlife.animals.len());
-        let mut population = self.plan(&sites, seed, available);
+        let mut population = self.plan(&sites, seed, usize::MAX);
         // Probe only the extra sites this particular exchange needs.
         let requested = population.game.len() - self.game.len();
         let spare: Vec<_> = self
@@ -100,11 +96,13 @@ impl Kit {
             self.game.extend(extra.into_iter().map(|(id, _)| id));
         }
         for (members, kinds) in self.flocks.into_iter().zip(population.flocks) {
-            bind(world, members, kinds);
+            bind(world, &members, kinds);
         }
-        bind(world, self.game, population.game);
-        bind(world, self.quarry, population.quarry);
-        bind(world, self.predator, population.predator);
+        bind(world, &self.game, population.game);
+        bind(world, &self.quarry, population.quarry);
+        bind(world, &self.predator, population.predator);
+        // The whole kit at once, into the numbers of its land.
+        world.count_wildlife(&[self.game, self.quarry, self.predator].concat());
     }
 
     fn plan(&self, sites: &Sites, roll: u64, spare: usize) -> Population {
@@ -222,9 +220,9 @@ impl Population {
     }
 }
 
-/// A patch breeds as one herd, mixed or not. Only the species changes during
-/// seeding, before any observer, order or damage can exist.
-fn bind(world: &mut GameWorld, members: Vec<EntityId>, kinds: Vec<AnimalKind>) {
+/// Sets the species during seeding, before any observer, order or damage can
+/// exist.
+fn bind(world: &mut GameWorld, members: &[EntityId], kinds: Vec<AnimalKind>) {
     for (&id, kind) in members.iter().zip(kinds) {
         if let Some(animal) = world.wildlife.animals.get_mut(&id) {
             animal.state.kind = kind;
@@ -232,5 +230,4 @@ fn bind(world: &mut GameWorld, members: Vec<EntityId>, kinds: Vec<AnimalKind>) {
             animal.state.food_remaining = kind.rules().food;
         }
     }
-    world.register_herd(&members);
 }

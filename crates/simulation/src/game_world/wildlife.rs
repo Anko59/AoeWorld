@@ -17,20 +17,16 @@ mod map_herds;
 mod navigation;
 mod occupancy;
 mod ranges;
-mod recovery;
 mod spawning;
 pub use aoe_core::{AnimalKind, WILDLIFE_RULES, WildlifeRules};
 use cells::CellUnits;
 pub(crate) use cells::{CellUnit, Stride};
 pub use map_herds::MapHerdSnapshot;
+pub(crate) use ranges::{Range, RangeId};
 
-/// Animals per seat: up to 22 in a full regional kit, with room to spare.
-pub const ANIMALS_PER_PLAYER: usize = 32;
-/// Herd recruitment cannot renumber units or buildings and change their
+/// Animals born or woken later cannot renumber units or buildings and change their
 /// deterministic scheduling phase.
 pub(crate) const HERD_RECRUIT_ID_START: u32 = 1 << 31;
-/// The animal capacity of a world with every seat of the default limits.
-pub const MAX_ANIMALS: usize = super::economy::MAX_ECONOMY_PLAYERS * ANIMALS_PER_PLAYER;
 pub(super) const CELL_TILES: i32 = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -110,7 +106,11 @@ pub struct WildlifeStats {
 pub(crate) struct Wildlife {
     animals: IdMap<StoredAnimal>,
     pub(super) next_herd_recruit: u32,
-    recovery: recovery::HerdRecovery,
+    ranges: ranges::Ranges,
+    /// Living wild animals by the range of their home.
+    members: BTreeMap<ranges::RangeId, IdList>,
+    /// Marks wild animals that changed, for the map-only journal.
+    revision: u64,
     /// Living animals and retained carcasses, for local food replacement.
     cells: BTreeMap<(i32, i32), IdList>,
     /// Chasing/fleeing animals get a cleanup step if nearby units disappear.

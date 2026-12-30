@@ -225,9 +225,7 @@ impl GameWorld {
         for record in &snapshot.carcasses {
             self.restore_carcass(record);
         }
-        if !self.restore_herds(&snapshot.herd_recovery) {
-            return Err(SnapshotError::Recovery);
-        }
+        self.restore_ranges(&snapshot.wildlife_ranges);
         self.wildlife.next_herd_recruit = snapshot.next_herd_recruit;
         self.wildlife.graze_steps = snapshot.graze_steps;
         self.next_entity_id = snapshot.next_entity_id;

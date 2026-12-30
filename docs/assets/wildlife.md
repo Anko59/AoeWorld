@@ -63,9 +63,7 @@ before gathering or decay.
 
 Extra prey use free, reachable game sites and recruit IDs. If a group
 cannot fit or the game sites lie in different regions, the corresponding
-exchange is skipped. A mixed patch
-breeds as one herd and each birth brings back a species it lost. A birth takes
-time in proportion to its food, so every patch regrows the same food per hour.
+exchange is skipped.
 The same number of animals retaliate when struck (75 HP, 7 damage,
 eight-tile chase) and the original patrol site still holds at most one
 predator (25 HP, 3 damage, six-tile acquisition). Both attack every two
@@ -74,8 +72,32 @@ guarantee identical travel, hunting time or yield after decay.
 
 The scale rows are `wildlife_graze_steps` and `ai_commands.hunt` in
 [the benchmark catalogue](../../gates/benchmark/rows.json). Recipe tests
-exercise incomplete sites and a prepared map test compares herd restoration
+exercise incomplete sites and a prepared map test compares wildlife restoration
 and simulation at one and four workers.
+
+## Numbers on the land
+
+The land is divided into squares of 64 tiles. A square keeps, for each wild
+species, how many live there and how many lived there at first. The first
+number is never passed. Village animals count into it. The rest of a square is
+read from its habitat the first time a unit or a person's view comes within a
+square of it: two to six grazers by biome, and in some squares small game, two
+boar-like defenders or two predators. Livestock is not counted. It never
+breeds and stays where it is.
+
+Animals are on the map while somebody is near. After five minutes alone they
+are only numbers, and they are placed again round the same spot when somebody
+returns. Once a game minute:
+
+- a square with two or more of a species and room grows on a logistic curve,
+  from a tenth to nine tenths in about three game hours (large beasts half as
+  fast, hares and birds twice as fast);
+- an empty square receives two from a neighbour that is more than half full;
+- buildings, with four tiles round them, take land from a square. Animals move
+  away from them, and the surplus walks to a neighbour or, unseen, is gone,
+  down to two;
+- predators are also limited to one for every eight prey in the square and its
+  neighbours.
 
 ## Gameplay and artwork
 

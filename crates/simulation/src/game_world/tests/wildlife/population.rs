@@ -1,0 +1,123 @@
+//! The numbers of wild animals, and the animals that follow them.
+use super::*;
+
+fn living(w: &GameWorld, kind: AnimalKind) -> usize {
+    w.animals().filter(|a| a.kind == kind && a.hp > 0).count()
+}
+
+fn seconds(w: &mut GameWorld, count: u32) {
+    run(w, count * w.config().tick_hz);
+}
+
+fn herd(w: &mut GameWorld, size: i32) -> Vec<EntityId> {
+    (0..size)
+        .map(|n| {
+            w.spawn_animal(AnimalKind::Deer, at(101 + n % 4, 101 + n / 4))
+                .unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn a_killed_wolf_does_not_return_when_the_map_game_is_restored() {
+    let seeded = || {
+        let mut w = world();
+        let wolf = w.spawn_animal(AnimalKind::Wolf, at(100, 100)).unwrap();
+        (w, wolf)
+    };
+    let (mut before, wolf) = seeded();
+    assert!(before.strike_animal(wolf, EntityId(999), 255));
+    let checkpoint = before.map_herd_snapshot();
+    let (mut after, _) = seeded();
+    after.restore_map_herds(checkpoint).unwrap();
+    assert_eq!(living(&after, AnimalKind::Wolf), 0);
+}
+
+#[test]
+fn no_animal_stays_inside_a_town_built_over_its_herd() {
+    let mut w = world();
+    herd(&mut w, 4);
+    w.place_town_center(PlayerId(0), TileCoord::new(100, 100))
+        .unwrap();
+    seconds(&mut w, 61);
+    let side = aoe_core::VILLAGE_RULES.town_center_side;
+    let town = 100..100 + side;
+    for animal in w.animals() {
+        let t = animal.position.tile_floor();
+        assert!(
+            !(town.contains(&t.x) && town.contains(&t.y)),
+            "{:?} still at {t:?}",
+            animal.id
+        );
+    }
+    assert_eq!(living(&w, AnimalKind::Deer), 4);
+}
+
+#[test]
+fn land_left_alone_keeps_only_numbers_until_somebody_comes_near() {
+    let mut w = world();
+    herd(&mut w, 4);
+    seconds(&mut w, 302);
+    assert_eq!(living(&w, AnimalKind::Deer), 0);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = world();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for w in [&mut w, &mut restored] {
+        w.spawn_villager(PlayerId(0), at(170, 170)).unwrap();
+        seconds(w, 2);
+        assert_eq!(living(w, AnimalKind::Deer), 4);
+    }
+}
+
+#[test]
+fn a_wounded_animal_and_a_carcass_outlast_the_five_minutes_alone() {
+    let mut w = world();
+    let deer = herd(&mut w, 2);
+    assert!(!w.strike_animal(deer[0], EntityId(u32::MAX), 1));
+    let boar = w.spawn_animal(AnimalKind::Boar, at(30, 30)).unwrap();
+    assert!(w.strike_animal(boar, EntityId(u32::MAX), u16::MAX));
+    let food = w.animal(boar).unwrap().food_remaining;
+    assert!(food > 0);
+    seconds(&mut w, 302);
+    assert_eq!(living(&w, AnimalKind::Deer), 2);
+    assert!(w.animal(boar).is_some_and(|a| a.food_remaining > 0));
+}
+
+#[test]
+fn a_hunted_herd_comes_back_and_never_passes_its_first_number() {
+    let mut w = world();
+    w.spawn_villager(PlayerId(0), at(170, 101)).unwrap();
+    let deer = herd(&mut w, 8);
+    for &id in &deer[2..] {
+        assert!(w.strike_animal(id, EntityId(u32::MAX), u16::MAX));
+    }
+    seconds(&mut w, 2);
+    let minute = 60 * u64::from(w.config().tick_hz);
+    for n in 1..=600 {
+        w.tick.0 = n * minute;
+        w.advance_wildlife_ranges();
+        assert!(living(&w, AnimalKind::Deer) <= 8);
+    }
+    assert_eq!(living(&w, AnimalKind::Deer), 8);
+}
+
+#[test]
+fn folding_and_waking_are_the_same_at_any_worker_count() {
+    let play = |workers| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut w = world();
+                herd(&mut w, 8);
+                seconds(&mut w, 302);
+                w.spawn_villager(PlayerId(0), at(130, 130)).unwrap();
+                seconds(&mut w, 60);
+                w.canonical_hash()
+            })
+    };
+    assert_eq!(play(1), play(4));
+}

@@ -1,5 +1,5 @@
 //! Map-only wildlife journal. Stock changes checkpoint independently of terrain
-//! harvests. Between stock changes only the pending birth clock is written.
+//! harvests.
 use super::{ResourceLifecycleError, persistence_succeeded, store};
 use aoe_simulation::{GameWorld, MapHerdSnapshot};
 use serde::{Deserialize, Serialize};
@@ -38,19 +38,17 @@ impl HerdPersistence {
         world: &mut GameWorld,
     ) -> Result<Self, ResourceLifecycleError> {
         let directory = overlays.join("herds");
-        // Worst-case JSON for each animal and its membership, plus metadata.
-        let byte_limit = world.limits().animals as u64 * 512 + 1024;
+        // Far above every animal and square of land of the largest map.
+        let byte_limit = 1 << 28;
         let checkpoint = load(&directory, hash, byte_limit)?;
         let mut written = Written::default();
         let mut clock_origin = 0;
         if let Some(checkpoint) = checkpoint {
             clock_origin = checkpoint.tick;
             written.generation = checkpoint.generation;
-            written.retry = checkpoint.stock.has_pending_births()
-                && checkpoint.stock.tick_hz() != world.config().tick_hz;
             world.restore_map_herds(checkpoint.stock)?;
         }
-        written.live_revision = world.herd_recovery_revision();
+        written.live_revision = world.wildlife_revision();
         Ok(Self {
             directory,
             hash,
@@ -69,7 +67,7 @@ impl HerdPersistence {
             .written
             .lock()
             .map_err(|_| ResourceLifecycleError::Task)?;
-        let revision = world.herd_recovery_revision();
+        let revision = world.wildlife_revision();
         let tick = self.clock_origin.saturating_add(world.tick().0);
         if written.retry || revision != written.live_revision {
             let stock = world.map_herd_snapshot();
@@ -90,8 +88,6 @@ impl HerdPersistence {
                 retry: !synced,
             };
             Ok(synced)
-        } else if world.herd_recovery_pending() {
-            store::save_clock(&self.directory, self.hash, written.generation, tick)
         } else {
             Ok(true)
         }
@@ -106,19 +102,11 @@ fn load(
     let _guard = store::SAVE_LOCK
         .lock()
         .map_err(|_| ResourceLifecycleError::Task)?;
-    let Some(mut checkpoint) = read(directory, hash, byte_limit)? else {
+    let Some(checkpoint) = read(directory, hash, byte_limit)? else {
         return Ok(None);
     };
     if checkpoint.generation == 0 {
         return Err(aoe_map::ResourceOverlayError::InvalidSnapshot.into());
-    }
-    if checkpoint.stock.has_pending_births()
-        && let Some((generation, tick)) = store::load_clock(directory, hash)?
-        && generation == checkpoint.generation
-        && tick > checkpoint.tick
-    {
-        checkpoint.stock.elapse(tick - checkpoint.tick)?;
-        checkpoint.tick = tick;
     }
     Ok(Some(checkpoint))
 }
@@ -152,8 +140,6 @@ fn save(
     let previous = current.as_ref().map_or(0, |state| state.generation);
     if previous.checked_add(1) != Some(checkpoint.generation)
         || current.is_some_and(|state| state.tick > checkpoint.tick)
-        || store::load_clock(directory, hash)?
-            .is_some_and(|clock| clock > (previous, checkpoint.tick))
     {
         return Err(ResourceLifecycleError::StaleRevision);
     }

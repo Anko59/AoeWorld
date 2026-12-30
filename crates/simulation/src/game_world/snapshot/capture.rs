@@ -127,7 +127,7 @@ impl GameWorld {
             transport_trips: self.saved_journeys(),
             graze_steps: self.wildlife_graze_steps(),
             relics: self.relics.clone(),
-            herd_recovery: self.herd_records(),
+            wildlife_ranges: self.range_records(),
             next_herd_recruit: self.wildlife.next_herd_recruit,
             explored: self.explored_records(),
             building_memory: self.building_memory_records(),

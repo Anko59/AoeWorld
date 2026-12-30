@@ -1,3 +1,4 @@
+use super::ranges::range_of;
 use super::{AnimalTask, StoredAnimal, Wildlife, WildlifeStats, cell, distance, radius};
 use crate::GameWorld;
 use crate::game_world::IdTree;
@@ -80,23 +81,18 @@ impl GameWorld {
     pub(super) fn grazing_goal(&self, a: &StoredAnimal) -> Option<WorldPosition> {
         let hz = u64::from(self.config.tick_hz);
         let id = a.state.id;
-        let herd = self
-            .wildlife
-            .recovery
-            .membership
-            .get(&id)
-            .copied()
-            .unwrap_or(id);
+        // One square's animals of a species graze as one herd.
+        let (x, y) = range_of(a.home.tile_floor());
+        let herd = u64::from(
+            (x as u32).wrapping_mul(31) ^ (y as u32).wrapping_mul(131) ^ a.state.kind as u32,
+        );
         let second = self.tick.0 / hz;
-        if second == 0
-            || self.tick.0 % hz != u64::from(id.0) % hz
-            || second % 6 != u64::from(herd.0) % 6
-        {
+        if second == 0 || self.tick.0 % hz != u64::from(id.0) % hz || second % 6 != herd % 6 {
             return None;
         }
         // Mates follow the same changing offset from their individual homes.
         // Pull stragglers back toward it one short walk at a time.
-        let mut seed = (second / 6).wrapping_add(u64::from(herd.0).wrapping_mul(31));
+        let mut seed = (second / 6).wrapping_add(herd.wrapping_mul(31));
         seed = seed.wrapping_mul(0x9e3779b97f4a7c15);
         seed ^= seed >> 32;
         let offset = |n: u64| ((n % 5) as i32 - 2) * FIXED_SUBUNITS_PER_TILE;
@@ -136,14 +132,14 @@ impl GameWorld {
         }
         let length = i64::from(crate::game_path::segment_length(dx, dy));
         let stride = 2 * i64::from(FIXED_SUBUNITS_PER_TILE);
-        let membership = &self.wildlife.recovery.membership;
+        let home = range_of(self.wildlife.animals[&id].home.tile_floor());
         let mates: Vec<_> = self
             .wildlife
             .local_animals(at)
             .filter(|a| {
                 a.state.kind.is_prey()
                     && a.state.task != AnimalTask::Fleeing
-                    && membership.get(&id) == membership.get(&a.state.id)
+                    && range_of(a.home.tile_floor()) == home
                     && distance(at, a.state.position) <= radius(4)
             })
             .map(|a| a.state.id)

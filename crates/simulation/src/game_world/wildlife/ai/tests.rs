@@ -76,7 +76,6 @@ fn herd_grazes_together_within_home_range_at_any_worker_count() {
                 w.spawn_unit(PlayerId(0), at(95, 100)).unwrap();
                 let herd =
                     [100, 101].map(|x| w.spawn_animal(AnimalKind::Deer, at(x, 100)).unwrap());
-                w.register_herd(&herd);
                 let mut moved = [false; 2];
                 for _ in 0..60 * w.config.tick_hz {
                     w.advance();
