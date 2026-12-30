@@ -18,8 +18,8 @@ const clamp = (u) => Math.max(0, Math.min(1, u));
 /// The parts of the film in seconds: `kind`, the scene's place in the list, and how long.
 export function parts(scenes) {
   const all = [{ kind: "title", scene: 0, long: TITLE }];
-  for (const [scene, { ground }] of scenes.entries()) {
-    const end = scene === scenes.length - 1 ? LAST : 0;
+  for (const [scene, { ground, kind }] of scenes.entries()) {
+    const end = scene === scenes.length - 1 && kind !== "end" ? LAST : 0;
     all.push({ kind: "map", scene, long: MAP });
     if (!ground.length) continue;
     all.push({ kind: "down", scene, long: DOWN });
