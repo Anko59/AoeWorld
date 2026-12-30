@@ -1,4 +1,4 @@
-use super::{Night, Pin, measured_window, modes, profile_details};
+use super::{Night, Pin, current_names, measured_window, modes, profile_details};
 use crate::game_score::{counted::Counted, plan::Unwatched, profile::FunctionCost};
 use serde_json::json;
 
@@ -32,6 +32,17 @@ fn the_frozen_ref_checks_source_map_tick_and_unit_count() {
     }
     let pin = Pin { units: 1, ..pin };
     assert!(pin.check(source.to_string().as_bytes()).is_err());
+}
+
+#[test]
+fn an_older_list_gets_the_current_names_of_its_officers() {
+    let list = |kinds: [&str; 3]| json!(kinds.map(|kind| json!({"kind": kind}))).to_string();
+    let current = list(["Captain", "Admiral", "HighAdmiral"]);
+    assert_eq!(
+        current_names(list(["General", "Captain", "Admiral"])),
+        current
+    );
+    assert_eq!(current_names(current.clone()), current);
 }
 
 #[test]
