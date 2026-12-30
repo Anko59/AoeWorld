@@ -12,6 +12,7 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) -> u32 {
         let mut people = 0;
+        let captain_hp = self.captain_hit_points(to);
         // Every soldier of the realm leaves its group. One at a time, each
         // departure would rewrite all the members still in it.
         self.leave_groups(units);
@@ -47,6 +48,7 @@ impl GameWorld {
             self.ranks.put(id, file);
             self.change_unit_census(from, Some(unit.kind), None, extra);
             self.change_unit_census(to, None, Some(unit.kind), extra);
+            keep_health_share(&mut unit, captain_hp);
             reset_conquered_unit(&mut unit, to);
             if unit.kind == UnitKind::Spy {
                 self.register_spy(id, to);
@@ -90,12 +92,14 @@ impl GameWorld {
 
         self.transfer_conquered_buildings(from, to);
         let mut sheltered = Vec::new();
+        let captain_hp = self.captain_hit_points(to);
         for (_, occupants) in self.economy.ejections.values_mut() {
             for occupant in occupants
                 .iter_mut()
                 .filter(|occupant| occupant.unit.player == from)
             {
                 sheltered.push((occupant.unit.id, occupant.unit.kind));
+                keep_health_share(&mut occupant.unit, captain_hp);
                 reset_conquered_unit(&mut occupant.unit, to);
                 occupant.intent = Default::default();
                 occupant.steward = None;
@@ -136,6 +140,17 @@ impl GameWorld {
         self.refresh_population_cap(from);
         self.refresh_population_cap(to);
     }
+}
+
+/// A won Captain fights with his new seat's figures and keeps the share of his
+/// health. Other units keep their hit points.
+pub(crate) fn keep_health_share(unit: &mut GameUnit, captain_hp: u16) {
+    if unit.kind != UnitKind::Captain || unit.hp == 0 || unit.max_hp == 0 {
+        return;
+    }
+    let share = u32::from(unit.hp) * u32::from(captain_hp) / u32::from(unit.max_hp);
+    unit.hp = share.max(1) as u16;
+    unit.max_hp = captain_hp;
 }
 
 pub(crate) fn reset_conquered_unit(unit: &mut GameUnit, to: PlayerId) {

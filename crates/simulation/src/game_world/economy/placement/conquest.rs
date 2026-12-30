@@ -1,5 +1,5 @@
 use super::*;
-use crate::game_world::diplomacy::reset_conquered_unit;
+use crate::game_world::diplomacy::{keep_health_share, reset_conquered_unit};
 
 impl GameWorld {
     /// Keep the existing footprint, construction progress and entity identity.
@@ -97,6 +97,7 @@ impl GameWorld {
                     _ => {}
                 }
             }
+            let captain_hp = self.captain_hit_points(to);
             let upkeep = self.end_upkeep(id);
             let Some(building) = self.building_mut(id) else {
                 continue;
@@ -113,6 +114,7 @@ impl GameWorld {
                     let old = occupant.unit.player;
                     let kind = occupant.unit.kind;
                     if old == from {
+                        keep_health_share(&mut occupant.unit, captain_hp);
                         reset_conquered_unit(&mut occupant.unit, to);
                         occupant.intent = Default::default();
                         occupant.steward = None;

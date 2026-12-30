@@ -12,15 +12,16 @@ His soldiers keep their own figures and civilisation bonuses.
 
 | Type | Example | HP | Attack | Melee / pierce armour | Range | Seconds per hit | Tiles per second |
 | --- | --- | ---: | --- | --- | ---: | ---: | ---: |
-| Infantry | Goths | 360 | 22 melee | 6 / 6 | 1 | 1.90 | 1.06 |
+| Infantry | Goths | 390 | 23 melee | 6 / 5 | 1 | 2.00 | 1.06 |
 | Cavalry | Franks | 350 | 22 melee | 5 / 6 | 1 | 1.80 | 1.40 |
-| Archer | Britons | 310 | 22 pierce | 4 / 6 | 5 | 1.65 | 1.05 |
-| Cavalry archer | Mongols | 315 | 21 pierce | 4 / 5 | 4 | 1.60 | 1.40 |
+| Archer | Britons | 355 | 22 pierce | 5 / 4 | 5 | 1.60 | 1.05 |
+| Cavalry archer | Mongols | 385 | 22 pierce | 3 / 4 | 4 | 1.60 | 1.40 |
 
 Spears counter both mounted types. Skirmishers counter both archers, and Elite
 Skirmishers deal extra damage to cavalry archers. A realm without a
 civilisation has the cavalry Captain. Whatever he fights as, he counts as an
-officer in an army. His Castle portrait and field figure are the same hero
+officer in an army. A Captain won by conquest or surrender takes his new
+realm's type and keeps the share of health he had. His Castle portrait and field figure are the same hero
 when the civilisation pack is installed. His name stays the civilisation's title.
 His second line in the selection panel and the tooltip on the Castle button say
 how he fights.

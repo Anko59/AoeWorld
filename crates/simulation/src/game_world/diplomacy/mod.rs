@@ -22,7 +22,7 @@ pub(crate) use flares::SavedFlares;
 pub use handover::{DomainHandover, HandoverError};
 pub(crate) use messages::History;
 pub(crate) use surrender::Conquests;
-pub(crate) use transfer::reset_conquered_unit;
+pub(crate) use transfer::{keep_health_share, reset_conquered_unit};
 pub(crate) use truce::Peace;
 pub use truce::{DiplomacyEvent, DiplomacyEventKind};
 #[cfg(test)]

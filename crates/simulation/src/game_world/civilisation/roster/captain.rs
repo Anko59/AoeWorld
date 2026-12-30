@@ -13,31 +13,34 @@ impl CivilisationRules {
             return;
         };
         let mut combat = *stock.combat;
-        // The stock mounted Captain is the reference. Ranged leaders trade durability
-        // for the first shots. Foot soldiers trade speed for armour.
+        // The stock mounted Captain is the reference, and the mirrored fights of
+        // `captain/tests/types.rs` set the others beside him. Ranged leaders have the
+        // first shots and wear less armour. Foot leaders are slow and hard to kill.
         match speciality {
             Infantry => {
-                combat.hp = 360;
+                combat.hp = 390;
+                combat.attack = 23;
                 combat.melee_armour = 6;
-                combat.attack_period_centiseconds = 190;
+                combat.pierce_armour = 5;
+                combat.attack_period_centiseconds = 200;
                 combat.speed_hundredths = Some(106);
             }
             Cavalry => {}
             Archer => {
-                combat.hp = 310;
+                combat.hp = 355;
                 combat.attack_kind = DamageKind::Pierce;
                 combat.range = 5;
-                combat.melee_armour = 4;
-                combat.attack_period_centiseconds = 165;
+                combat.melee_armour = 5;
+                combat.pierce_armour = 4;
+                combat.attack_period_centiseconds = 160;
                 combat.speed_hundredths = Some(105);
             }
             CavalryArcher => {
-                combat.hp = 315;
+                combat.hp = 385;
                 combat.attack_kind = DamageKind::Pierce;
-                combat.attack = 21;
                 combat.range = 4;
-                combat.melee_armour = 4;
-                combat.pierce_armour = 5;
+                combat.melee_armour = 3;
+                combat.pierce_armour = 4;
                 combat.attack_period_centiseconds = 160;
             }
         }

@@ -23,21 +23,12 @@ fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
-/// Hit points and hundredths of a second per hit tried in place of the type's own.
-type Figures = Option<(u16, u32)>;
-
-fn world(seats: [usize; 2], figures: [Figures; 2]) -> GameWorld {
+fn world(seats: [usize; 2]) -> GameWorld {
     let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
     w.set_fog_disabled(true);
     for (i, index) in seats.into_iter().enumerate() {
         let mut rules = CivilisationRules::new(i as u16 + 1);
         rules.set_name(SEATS[index].into());
-        if let Some((hp, period)) = figures[i] {
-            let mut combat = *rules.unit(UnitKind::Captain).unwrap();
-            combat.hp = hp;
-            combat.attack_period_centiseconds = period;
-            rules.set_unit(combat);
-        }
         w.set_civilisation_rules(PlayerId(i as u16), rules).unwrap();
     }
     w
@@ -75,7 +66,7 @@ fn a_restored_captain_takes_the_counters_of_his_own_arm() {
         .enumerate()
     {
         assert_eq!(aoe_core::captain(SEATS[i]).unwrap().0, expected);
-        let mut w = world([i, 0], [None; 2]);
+        let mut w = world([i, 0]);
         let id = w
             .spawn_kind(PlayerId(0), UnitKind::Captain, at(52, 50))
             .unwrap();
@@ -154,8 +145,8 @@ fn an_imported_weapon_hits_only_the_captains_actual_armour_classes() {
 
 /// Both Captains get the same order to the middle of a plain. Returns the share of
 /// its hit points, in percent, that each side has left.
-fn fight(seats: [usize; 2], figures: [Figures; 2], troops: &[UnitKind]) -> [i32; 2] {
-    let mut w = world(seats, figures);
+fn fight(seats: [usize; 2], troops: &[UnitKind]) -> [i32; 2] {
+    let mut w = world(seats);
     let mut armies = [vec![], vec![]];
     for (side, army) in armies.iter_mut().enumerate() {
         let player = PlayerId(side as u16);
@@ -208,7 +199,7 @@ fn the_same_mind_on_both_sides_has_no_dominant_captain_type() {
                 if a == b {
                     continue;
                 }
-                let [left, right] = fight([a, b], [None; 2], &troops);
+                let [left, right] = fight([a, b], &troops);
                 open += i32::from(left + right >= 100);
                 let lead = left - right;
                 margin[a] += lead;
@@ -224,114 +215,6 @@ fn the_same_mind_on_both_sides_has_no_dominant_captain_type() {
         open == 0
             && points.iter().all(|p| (15..=21).contains(p))
             && margin.iter().all(|m| m.abs() <= 18 * 10),
-        "{SEATS:?}: {points:?} and {margin:?}, {open} undecided\n{}",
-        strength_table()
+        "{SEATS:?}: {points:?} and {margin:?}, {open} undecided"
     );
-}
-
-/// What to choose from when the types are uneven: six strengths for every type but
-/// the stock mounted one, and the most even combinations. Runs only on that failure.
-fn strength_table() -> String {
-    const LADDERS: [[(u16, u32); 6]; 4] = [
-        [
-            (300, 200),
-            (330, 195),
-            (360, 190),
-            (400, 190),
-            (440, 180),
-            (480, 180),
-        ],
-        [(350, 180); 6],
-        [
-            (260, 180),
-            (280, 175),
-            (310, 165),
-            (340, 165),
-            (370, 160),
-            (400, 150),
-        ],
-        [
-            (265, 180),
-            (290, 170),
-            (315, 160),
-            (345, 160),
-            (375, 155),
-            (405, 150),
-        ],
-    ];
-    let steps = |kind: usize| if kind == 1 { 1 } else { 6 };
-    let mut jobs = Vec::new();
-    for a in 0..4 {
-        for b in 0..4 {
-            for i in 0..steps(a) {
-                for j in 0..steps(b) {
-                    if a != b {
-                        jobs.push([a, b, i, j]);
-                    }
-                }
-            }
-        }
-    }
-    let run = |job: &[usize; 4]| {
-        let [a, b, i, j] = *job;
-        let figures = [(a, i), (b, j)].map(|(k, v)| (k != 1).then(|| LADDERS[k][v]));
-        let mut sum = [0; 3];
-        for troops in LINES {
-            let [left, right] = fight([a, b], figures, &troops);
-            sum[0] += 1 + (left - right).signum();
-            sum[1] += left - right;
-            sum[2] += i32::from(left + right >= 100);
-        }
-        ([a, b, i, j], sum)
-    };
-    let run = &run;
-    let results: std::collections::BTreeMap<[usize; 4], [i32; 3]> = std::thread::scope(|scope| {
-        let workers: Vec<_> = jobs
-            .chunks(jobs.len().div_ceil(4))
-            .map(|chunk| scope.spawn(move || chunk.iter().map(run).collect::<Vec<_>>()))
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().unwrap())
-            .collect()
-    });
-    let mut table = Vec::new();
-    for i in 0..6 {
-        for k in 0..6 {
-            for l in 0..6 {
-                let chosen = [i, 0, k, l];
-                let (mut points, mut margin, mut open) = ([0; 4], [0; 4], 0);
-                for a in 0..4 {
-                    for b in 0..4 {
-                        if a == b {
-                            continue;
-                        }
-                        let [won, lead, undecided] = results[&[a, b, chosen[a], chosen[b]]];
-                        points[a] += won;
-                        points[b] += 6 - won;
-                        margin[a] += lead;
-                        margin[b] -= lead;
-                        open += undecided;
-                    }
-                }
-                let off = points.map(|p: i32| (p - 18).abs()).into_iter().max();
-                let wide = margin.map(|m: i32| m.abs()).into_iter().max();
-                table.push((open, off, wide, chosen, points, margin));
-            }
-        }
-    }
-    let current = table.iter().find(|row| row.3 == [2, 0, 2, 2]).copied();
-    table.sort_unstable();
-    let mut report = format!("open, off, wide, steps, points, margin\ncurrent {current:?}\n");
-    for row in table.iter().take(20) {
-        report.push_str(&format!("{row:?}\n"));
-    }
-    // Also the best combination for each step of each tuned type.
-    for kind in [0, 2, 3] {
-        for step in 0..6 {
-            let best = table.iter().find(|row| row.3[kind] == step);
-            report.push_str(&format!("type {kind} step {step}: {best:?}\n"));
-        }
-    }
-    report
 }
