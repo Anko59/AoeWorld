@@ -78,6 +78,28 @@ Use **Trainer** to set a mix of infantry, archers, heavy cavalry, siege and
 scouts. Train buys recruits from production buildings within 50 tiles until
 the army is full or you stop recruiting.
 
+## Exchanging the mind
+
+A Captain's decisions come from a `CaptainMind`, one for each realm, as a
+computer player does. A match sets one with `GameWorld::set_captain_mind`;
+without it the realm has `TodaysCaptain`, which plays as described here.
+
+A mind is shown a `CaptainView`: the Captain, the companies he can order with
+their soldiers, the destination of the march and the enemies and enemy
+buildings his company sees now. It answers with a `CaptainPlan`: march the
+army as one formation, order a company or the Captain apart with a move or
+attack-move, or divide a company. When recruiting, it is shown a `RecruitView`
+for each idle production building and names the units to try.
+
+The player's orders stay the player's: the game asks no mind while a Captain
+is held or under a direct attack order, and checks places, the training switch
+and the mix itself. A mind keeps nothing between two calls, and the same view
+must give the same answer at every worker count. The choice of mind belongs to
+the running match. It is not saved.
+
+The view has no terrain, no allies, no own buildings and no memory of earlier
+sightings yet.
+
 ## Engineers and rivers
 
 An Engineer (Siege Workshop, Castle Age, 60 food and 40 gold, 25 seconds) is a

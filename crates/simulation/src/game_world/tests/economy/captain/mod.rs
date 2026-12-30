@@ -4,6 +4,7 @@ use crate::{Age, CaptainState, Stockpile};
 mod companies;
 mod engage;
 mod group_commands;
+mod mind;
 mod orders;
 mod snapshot;
 mod stances;

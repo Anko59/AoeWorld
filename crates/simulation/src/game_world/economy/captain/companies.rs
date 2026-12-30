@@ -18,6 +18,8 @@ pub(crate) struct Company {
     /// Retained objective and the projected final ordinary formation goal.
     pub march: Option<(WorldPosition, WorldPosition)>,
     pub final_leg: bool,
+    /// The kind of the order in `march`.
+    pub attack_move: bool,
 }
 
 impl Company {
@@ -127,6 +129,7 @@ impl GameWorld {
             members,
             march: c.march,
             final_leg: c.final_leg,
+            attack_move: c.attack_move,
         };
         army.companies.insert(index + 1, other);
         self.set_sergeant(promoted, true);
@@ -176,6 +179,7 @@ impl Army {
                 members: vec![id],
                 march: None,
                 final_leg: false,
+                attack_move: true,
             });
             Some((None, id))
         }
@@ -200,7 +204,7 @@ const BEHIND: i64 = 24 * 1024;
 /// A new objective this close to the army's current one keeps its order.
 const NEAR_OBJECTIVE: i64 = 16 * 1024;
 /// A soldier this close to the objective needs no new click.
-const ARRIVED: i64 = 12 * 1024;
+pub(super) const ARRIVED: i64 = 12 * 1024;
 
 impl GameWorld {
     /// The army marches as one ordinary formation, exactly as a plain
@@ -212,6 +216,7 @@ impl GameWorld {
         g: EntityId,
         army: &[GameUnit],
         to: WorldPosition,
+        apart: &BTreeMap<mind::CaptainActor, mind::CaptainOrder>,
         changed: &mut Vec<EntityId>,
         work: &mut CaptainWork,
     ) {
@@ -241,9 +246,20 @@ impl GameWorld {
                 || w.combat.resuming.contains_key(&u.id)
                 || w.formation(u.id).is_some()
         };
+        // A company that had an order of its own joins the march again.
+        let elsewhere: BTreeSet<EntityId> = a
+            .companies
+            .iter()
+            .filter(|c| !c.attack_move || c.march.is_some_and(|(objective, _)| objective != to))
+            .flat_map(|c| c.members.iter().copied())
+            .collect();
         let pending: Vec<EntityId> = troops
             .iter()
-            .filter(|u| !same || (!busy(self, u) && distance(u.position, goal) > ARRIVED * ARRIVED))
+            .filter(|u| {
+                !same
+                    || elsewhere.contains(&u.id)
+                    || (!busy(self, u) && distance(u.position, goal) > ARRIVED * ARRIVED)
+            })
             .map(|u| u.id)
             .collect();
         if let Some(army) = self.economy.captains.armies.get_mut(&g) {
@@ -251,7 +267,11 @@ impl GameWorld {
             army.commander_march = Some((to, goal));
             army.routed = Some(to);
             for company in &mut army.companies {
+                if apart.contains_key(&mind::CaptainActor::Company(company.members[0])) {
+                    continue;
+                }
                 company.march = Some((to, goal));
+                company.attack_move = attack_move;
                 company.final_leg = true;
             }
         }
@@ -294,7 +314,9 @@ impl GameWorld {
         let marching = troops
             .iter()
             .any(|u| u.moving || u.planning || u.attack_target.is_some());
-        self.follow_army(captain, &troops, lead, heading, marching, changed, work);
+        if !apart.contains_key(&mind::CaptainActor::Captain) {
+            self.follow_army(captain, &troops, lead, heading, marching, changed, work);
+        }
     }
 
     /// Whether the formation can stage an approach to `at`: the question the

@@ -1,13 +1,14 @@
 //! The existing Captain command and its delegated tactical decisions.
-use super::{
-    decisions::{Decision, DecisionView},
-    *,
-};
+use super::{mind::*, *};
 use crate::game_world::office::worker::DecisionJob;
 use crate::game_world::office::worker::map_due;
 use crate::{
     ArmyGoal, Goal, Intent, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat,
 };
+
+fn decide((mind, view): &(Mind, CaptainView)) -> CaptainPlan {
+    command(mind, view)
+}
 
 fn captain(id: EntityId) -> OfficeId {
     OfficeId::new(id, OfficeRank::Captain)
@@ -225,7 +226,7 @@ impl GameWorld {
                     work.building_visits += visits.tiles;
                     threat = detected;
                     if let Some(decision) = decision {
-                        self.apply_captain_decision(unit, decision.finish(), changed, &mut work);
+                        self.apply_captain_plan(unit, decision.finish(), changed, &mut work);
                     }
                 }
                 Tactics::Hold => {}
@@ -304,9 +305,14 @@ impl GameWorld {
                 Tactics::Survey {
                     visits,
                     detected,
-                    decision: self.captain_decision_view(unit, survey).map(|view| {
-                        let background = view.has_contacts();
-                        DecisionJob::start(view, DecisionView::decide, background)
+                    decision: self.captain_decision_view(unit, &survey).map(|view| {
+                        let background =
+                            !view.enemies.is_empty() || !view.enemy_buildings.is_empty();
+                        DecisionJob::start(
+                            (self.captain_mind(unit.player), view),
+                            decide,
+                            background,
+                        )
                     }),
                 }
             }
@@ -340,7 +346,7 @@ enum Tactics {
     Survey {
         visits: super::survey::Visits,
         detected: Option<aoe_core::TileCoord>,
-        decision: Option<DecisionJob<DecisionView, Decision>>,
+        decision: Option<DecisionJob<(Mind, CaptainView), CaptainPlan>>,
     },
     Hold,
 }

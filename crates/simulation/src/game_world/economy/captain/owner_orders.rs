@@ -150,7 +150,6 @@ impl GameWorld {
             .unwrap_or_else(|| self.march_bank(captain, goal).unwrap_or(goal));
         let army = &self.economy.captains.armies[&id];
         let available = self.live_army(captain);
-        let fighting = available.iter().any(|u| u.attack_target.is_some());
         let reached_or_failed = |id| {
             self.unit(id).is_none_or(|u| u.hp == 0 || self.embarked(id))
                 || self.movement_failure(id).is_some()
@@ -162,15 +161,7 @@ impl GameWorld {
             })
             && available.iter().all(|u| !self.captain_unit_busy(u));
         if !finished {
-            let Some(army) = self.economy.captains.armies.get_mut(&id) else {
-                return;
-            };
-            army.state = if fighting {
-                CaptainState::Fighting
-            } else {
-                CaptainState::Marching
-            };
-            self.march_companies(id, &available, leg, changed, work);
+            self.command_march(captain, leg, changed, work);
             return;
         }
         if self.bridge_the_way(captain, goal, changed, work) {
@@ -194,6 +185,43 @@ impl GameWorld {
             army.state = CaptainState::Idle;
         }
         self.set_army_intent(id, None);
+    }
+
+    /// Ask the mind how to get on with the player's march.
+    fn command_march(
+        &mut self,
+        captain: GameUnit,
+        leg: WorldPosition,
+        changed: &mut Vec<EntityId>,
+        work: &mut CaptainWork,
+    ) {
+        let id = captain.id;
+        let mind = self.captain_mind(captain.player);
+        let looks = mind.as_ref().is_some_and(|m| m.watches_march());
+        let survey = looks.then(|| self.captain_survey(id)).flatten();
+        if let Some((_, visits)) = &survey {
+            if let Some(army) = self.economy.captains.armies.get_mut(&id) {
+                army.scan = visits.next;
+            }
+            work.unit_visits += visits.units;
+            work.building_visits += visits.tiles;
+        }
+        let seen = survey.as_ref().map(|(seen, _)| seen);
+        let Some(view) = self.captain_view(captain, seen, Some(leg)) else {
+            return;
+        };
+        let plan = mind::command(&mind, &view);
+        self.apply_captain_plan(captain, plan, changed, work);
+        // Companies sent to the leg one by one end the march like the whole army.
+        if let Some(army) = self.economy.captains.armies.get_mut(&id)
+            && !army.companies.is_empty()
+            && army
+                .companies
+                .iter()
+                .all(|c| c.final_leg && c.march.is_some_and(|(to, _)| to == leg))
+        {
+            army.routed = Some(leg);
+        }
     }
 
     /// Only members of a due office are considered, in roster order.
