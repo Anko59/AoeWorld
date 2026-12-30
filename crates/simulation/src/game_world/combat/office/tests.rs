@@ -1,7 +1,9 @@
 //! Held battles: plausibility against detail combat (spec section 6), the
 //! transition back to detail when a person looks, and the clash entry point.
+mod clock;
 mod places;
 mod reach;
+mod resume;
 mod splash;
 use crate::{GameWorld, HumanView, UnitKind};
 use aoe_core::{EntityId, PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};

@@ -117,9 +117,10 @@ impl GameWorld {
             .unwrap_or_else(|| self.shelter_intent(actor.kind, unit));
         intent.bell = None;
         let footprint = shelter.footprint;
-        if !adjacent(footprint, actor.position.tile_floor())
-            && !footprint.contains(actor.position.tile_floor())
-        {
+        // A man in a held fight is first put where he has walked to.
+        self.halt_held(unit);
+        let at = self.units[self.lookup[&unit]].state.position.tile_floor();
+        if !adjacent(footprint, at) && !footprint.contains(at) {
             self.approach_garrison(unit, footprint)?;
         } else {
             self.stop_movement(self.lookup[&unit]);

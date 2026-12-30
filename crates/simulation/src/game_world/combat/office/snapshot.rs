@@ -1,5 +1,7 @@
 //! Restore the outstanding weapon time of fighters still in contact.
+use super::walk::Way;
 use super::{EntityId, GameWorld, ROUND_TICKS};
+use crate::game_world::combat::tick::Goal;
 use crate::game_world::snapshot::{Engagement, SavedWork, UnitRecord};
 
 impl GameWorld {
@@ -12,6 +14,7 @@ impl GameWorld {
             && self.spot(a.target).is_some()
             && let Some(entry) = held.battles.get(key)
             && let Some(member) = entry.members.get(&id)
+            && member.from != u64::MAX
         {
             let period = self.config.ticks(ROUND_TICKS);
             let delay = period - (self.tick.0 % period + period - entry.phase) % period;
@@ -19,6 +22,7 @@ impl GameWorld {
                 from: member.from,
                 charge: member.charge,
                 round: self.tick.0.saturating_add(delay),
+                way: Some((member.way.out, member.way.stands)),
             }));
         }
         SavedWork::Idle
@@ -74,13 +78,32 @@ impl GameWorld {
             }
             let stats = self.unit_state_stats(&record.unit);
             let period = u64::from(self.attack_period_ticks(stats.attack_period_centiseconds));
-            if let Some(entry) = self.combat.held.battles.get_mut(&key)
-                && let Some(member) = entry.members.get_mut(&id)
+            let Some(&member) = self
+                .combat
+                .held
+                .battles
+                .get(&key)
+                .and_then(|b| b.members.get(&id))
+            else {
+                continue;
+            };
+            let mut member = member;
+            let mut latest = member.from.max(now);
+            if let Some((out, stands)) = clock.way
+                && self.config.valid_map_position(out)
+                && self.config.valid_map_position(stands)
+                && let Some(unit) = self.unit(id)
             {
-                member.from = clock
-                    .from
-                    .clamp(now.saturating_sub(interval), member.from.max(now));
-                member.charge = clock.charge.min(period);
+                // He may have turned on his way: the walk goes on from
+                // there, not from where the map shows him.
+                let far = Goal::Unit(stands, 0).distance_squared(out).isqrt();
+                latest = latest.max(now + self.closing_ticks(&unit, target, far, 0));
+                member.way = Way { out, stands };
+            }
+            member.from = clock.from.clamp(now.saturating_sub(interval), latest);
+            member.charge = clock.charge.min(period);
+            if let Some(entry) = self.combat.held.battles.get_mut(&key) {
+                entry.members.insert(id, member);
                 entry.phase = clock.round % interval;
             }
         }
