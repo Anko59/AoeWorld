@@ -116,9 +116,9 @@ impl CaptainType {
     pub const fn leads(self) -> &'static str {
         match self {
             Infantry => "Leads on foot, hand to hand",
-            Cavalry => "Leads on horseback, hand to hand",
-            Archer => "Leads on foot, shooting from range",
-            CavalryArcher => "Leads on horseback, shooting from range",
+            Cavalry => "Leads mounted, hand to hand",
+            Archer => "Leads on foot, ranged",
+            CavalryArcher => "Leads mounted, ranged",
         }
     }
 
