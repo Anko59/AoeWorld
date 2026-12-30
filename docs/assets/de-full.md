@@ -125,7 +125,7 @@ and all five SLDs, requiring distinct animation cells in every direction.
 against the same runtime packer. Real assets never become portable fixtures.
 
 Per-commit measurements, commands and local video paths are recorded in
-`reports/assets/de-full.json`. The General conversion's DE overlay is about
+`reports/assets/de-full.json`. The Captain conversion's DE overlay is about
 131 MiB, compared with the earlier approximately 103 MiB overlay. This does not
 include the trial base pack, which is still required by other art categories.
 
@@ -137,7 +137,7 @@ plus render targets). Median castle-view frame-callback CPU time was 9.8 versus
 WebGPU runs are observations, not a controlled benchmark. The retained before
 binary's exact source revision is unverified; the local report records that limit.
 
-General footage uses ordinary training and game orders. Performance gates use
+Captain footage uses ordinary training and game orders. Performance gates use
 their existing synthetic workloads and do not qualify dedicated RTS hardware.
 ## Siege stones
 

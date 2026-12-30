@@ -326,8 +326,8 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
         Order::StewardSettings { unit, .. } | Order::VassalSettings { unit, .. } => {
             mem.manager_settings.remove(&unit.0);
         }
-        Order::GeneralTrain { unit, .. } => {
-            mem.general_training.remove(&unit.0);
+        Order::CaptainTrain { unit, .. } => {
+            mem.captain_training.remove(&unit.0);
         }
         _ => {}
     }

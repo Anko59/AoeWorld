@@ -167,7 +167,7 @@ impl GameWorld {
         self.refund_production_cost(player, entry.paid);
         if index == 0 {
             self.stop_production_head(building);
-            self.cancel_general_recruit(building);
+            self.cancel_captain_recruit(building);
             self.start_production_head(building);
         }
         self.mark_building_changed(building);

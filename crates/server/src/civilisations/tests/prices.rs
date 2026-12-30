@@ -167,3 +167,85 @@ fn native_research_price_changes_apply_to_new_training_and_cancel_refunds_origin
         prices(300, 200, 275, 300)
     );
 }
+
+#[test]
+fn a_civilisations_own_technology_costs_by_its_age_and_says_what_it_does() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.objects.insert(4, row(45));
+    civ.tree.push(unit(4, "Archer", 2, None, None));
+    research(&mut civ, vec![(4, 4, -1, 0, 10.0)]);
+    civ.research.get_mut(&TECH).unwrap().cost = prices(50, 0, 0, 0);
+    let (mut world, config, tech) = world(civ, &[(BuildingKind::Castle, 10, 10, 4)]);
+    let rules = world.civilisation_rules(PLAYER).unwrap();
+    assert_eq!(rules.research_effect(tech), "Archer: +10 HP");
+    // A Castle Age technology costs four times the source's price.
+    finish(&mut world, config, tech);
+    assert_eq!(
+        world.player_economy(PLAYER).unwrap().stockpile,
+        prices(100, 300, 300, 300)
+    );
+}
+
+/// The text of a technology made of `commands`, for one Archer.
+fn text_of(commands: Vec<NativeEffectCommand>) -> String {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.objects.insert(4, row(45));
+    civ.tree.push(unit(4, "Archer", 2, None, None));
+    research(&mut civ, commands);
+    let (world, _, tech) = world(civ, &[(BuildingKind::Castle, 10, 10, 4)]);
+    world
+        .civilisation_rules(PLAYER)
+        .unwrap()
+        .research_effect(tech)
+}
+
+#[test]
+fn a_text_says_what_the_player_gets() {
+    // Two changes to one stat are told as their sum.
+    let netted = vec![
+        (4, 4, -1, 0, 30.0),
+        (4, 4, -1, 0, -30.0),
+        (4, 4, -1, 1, 1.0),
+        (4, 4, -1, 1, 1.0),
+    ];
+    assert_eq!(text_of(netted), "Archer: +2 sight");
+    // An attack value names its class: class * 256 + amount.
+    let share = vec![
+        (5, 4, -1, 9, 892.0),
+        (5, 4, -1, 9, 1149.0),
+        (5, 4, -1, 9, 2173.0),
+    ];
+    assert_eq!(text_of(share), "Archer: +25% attack");
+    let flat = vec![
+        (4, 4, -1, 9, 770.0),
+        (4, 4, -1, 9, 1026.0),
+        (4, 4, -1, 9, 2050.0),
+    ];
+    assert_eq!(text_of(flat), "Archer: +2 attack");
+    let prices = vec![(4, 4, -1, 104, 50.0), (4, 4, -1, 106, -50.0)];
+    assert_eq!(text_of(prices), "Archer: costs 50 more wood, 50 less stone");
+    let fixed = vec![(0, 4, -1, 105, 0.0), (0, 4, -1, 103, 80.0)];
+    assert_eq!(text_of(fixed), "Archer: costs 0 gold, 80 food");
+    assert_eq!(text_of(vec![(5, 4, -1, 0, 1.2695)]), "Archer: +27% HP");
+    let reload = vec![(5, 4, -1, 10, 0.8333)];
+    assert_eq!(text_of(reload), "Archer: -17% time between attacks");
+}
+
+#[test]
+fn a_technology_that_would_do_nothing_is_not_offered() {
+    let mut civ = invented(1, "Northlanders", true);
+    let mut trader = row(70);
+    trader.cost = prices(0, 100, 50, 0);
+    civ.objects.insert(2999, trader);
+    civ.tree.push(unit(2999, "Trader", 3, None, None));
+    // It has a card, for an upgrade to a unit that does not exist.
+    research(&mut civ, vec![(3, 2999, 8888, -1, 0.0)]);
+    let catalog = catalog_for(vec![civ]);
+    let rules = &catalog.civs[&1].1;
+    let (tech, _) = rules
+        .imported_technologies()
+        .find(|(_, row)| row.native_id == TECH)
+        .expect("the technology has a card");
+    assert_eq!(rules.research_effect(tech), "");
+    assert!(!rules.tech_available(tech));
+}

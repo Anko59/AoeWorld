@@ -7,10 +7,10 @@ const resources = [
 ];
 const orderHints = {
   Villager: 'Right-click: work or move · Ctrl+right-click: queue move',
-  Engineer: 'Right-click: build, repair or move · marches with a General and bridges rivers on his way',
+  Engineer: 'Right-click: build, repair or move · marches with a Captain and bridges rivers on his way',
   FishingShip: 'Right-click: fish or move',
   TransportShip: 'Load at the bank · sail · unload passengers',
-  General: 'Right-click: march · Alt+right-click: solo',
+  Captain: 'Right-click to clear the route and destination',
   King: 'Choose your Town Center, Castle or Palace as capital. If your King dies, you lose the kingdom.',
   Steward: 'Garrison in an owned Town Center to manage the economy',
   Vassal: 'Garrison in an owned Castle to manage its domain',
@@ -70,7 +70,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
   if (fighters.length) commands.push('patrol-units');
   if (fighters.length) commands.push('stance');
   if (selected.filter(a => available(a) && unitCommandRules(a.kind, unitRules)?.formation).length > 1) commands.push('formation');
-  if (owned && count === 1 && first.kind === 'General') commands.push('general-only-move');
+  if (owned && count === 1 && first.kind === 'Captain') commands.push('captain-pacify');
   const baseName = names[first.kind] ?? (isBuilding(first.kind) ? 'Civilisation building' : 'Civilisation unit');
   const firstName = isBuilding(first.kind) ? baseName : titleOfPlayer(baseName, first.player);
   const groupKind = buildings === count ? 'buildings' : buildings ? 'units and buildings' : 'units';

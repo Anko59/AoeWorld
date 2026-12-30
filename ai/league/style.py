@@ -27,7 +27,7 @@ LINES = {
 }
 PARTS = ((0, 30), (30, 60), (60, 90))  # minutes, each looked at alone
 COUNTED = "Villager Farm TownCenter Castle Market Dock Monastery".split()
-MANAGERS = "Admiral Steward Vassal Governor General Captain Abbot Ranger Marshal Chancellor Merchant".split()
+MANAGERS = "HighAdmiral Steward Vassal Governor Captain Admiral Abbot Ranger Marshal Chancellor Merchant".split()
 TRAINERS = "Barracks ArcheryRange Stable SiegeWorkshop Dock Monastery Castle".split()
 WALLS = ("Wall", "Tower", "Gate", "Outpost")
 CIVILIAN = {"Villager", "Engineer", "Scout", "FishingShip", "TransportShip", "TradeCart", "TradeCog", "Pioneer"}

@@ -10,6 +10,8 @@ import {
   looked,
   parts,
   pictures,
+  inspect,
+  inspectScenes,
 } from "./cut.js";
 import {
   AROUND,
@@ -20,7 +22,7 @@ import {
   seconds,
   steady,
 } from "./fights.js";
-import { next, plan, said } from "./plan.js";
+import { busy, next, plan, said } from "./plan.js";
 
 const head = {
   name: "Testland",
@@ -87,11 +89,8 @@ test("the film has the start, the largest battles, the winner's rise and the end
     battles.map(({ folder }) => folder),
     ["52000-9-90", "90000-9-30", "150000-9-60"],
   );
-  // The men are those the picture shows, a minute after the moment was kept.
-  assert.equal(
-    said(battles[0], [1_300, 90], 600),
-    "1:27 h: Ash and Birch fight here, 1,300 men against 90.",
-  );
+  // The two sides and the time, without treating attack orders as a headcount.
+  assert.equal(said(battles[0], 600), "1:27 h: Ash and Birch fight here.");
   assert.deepEqual([film.scenes[0].x, film.scenes[0].y], [300, 310]);
   assert.match(
     said(film.scenes[0]),
@@ -172,15 +171,67 @@ test("a pause of the machine is cut out, and the clock of the page is read", () 
   assert.equal(seconds("1:07:05"), 4_025);
 });
 
-test("pictures from all over a scene are looked at", () => {
+test("the cut checks every exposure, including those between whole seconds", () => {
   const ground = Array.from({ length: 60 }, (_, n) => ({ file: `g${n}` }));
   assert.deepEqual(looked({ views: [{ name: "whole" }], ground }), [
     "whole.jpg",
-    "g0",
-    "g25",
-    "g50",
-    "g59",
+    ...Array.from({ length: 60 }, (_, n) => "g" + n),
   ]);
+});
+
+test("a warning or missing land refuses the film even over colourful activity", () => {
+  const width = 400;
+  const height = 224;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  const fill = (dark) => {
+    for (let n = 0; n < width * height; n++) {
+      const land = dark && n % 3 === 0 ? [56, 62, 60] : [162, 153, 94];
+      pixels.set(n % 7 ? land : [32, 90, 138], n * 4);
+    }
+  };
+  fill(false);
+  const frame = { width, height, data: pixels };
+  const check = (map) =>
+    inspect(frame, frame, map && { x: 320, y: 320, tiles: 640, zoom: 0.02 });
+  assert.doesNotThrow(() => check(true));
+  for (let y = 16; y < 21; y++)
+    for (let x = 5; x < 138; x++)
+      pixels.set([101, 30, 30], 4 * (y * width + x));
+  assert.throws(() => check(false), /banner/);
+  assert.throws(() => check(true), /banner/);
+  fill(true);
+  assert.ok(!empty(pixels));
+  assert.throws(() => check(true), /dark map/);
+  pixels.fill(0);
+  assert.throws(() => check(false), /empty/);
+});
+
+test("approaches check only the land inside the world, even by a corner", async () => {
+  const whole = { name: "whole", x: 320, y: 320, zoom: 0.02 };
+  const corner = { name: "z1", x: 0, y: 0, zoom: 0.05 };
+  const scene = { views: [whole, corner], ground: [] };
+  const make = (kind) => {
+    const data = new Uint8ClampedArray(128 * 64 * 4);
+    for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 128; x++) {
+        const outside = kind !== "whole" && y - 32 < Math.abs(x - 64) / 2;
+        const light = outside ? 41 : (kind === "dark" ? 56 : 120) + (x % 16);
+        data.set([light, light, light], 4 * (128 * y + x));
+      }
+    const middle = { width: 128, height: 64, data };
+    return { top: middle, middle };
+  };
+  const read = (kind) => (_at, name) =>
+    make(name === "whole.jpg" ? "whole" : kind);
+  await inspectScenes([scene], read("land"));
+  await assert.rejects(
+    inspectScenes([scene], read("dark")),
+    /dark map in scene 1, picture 2/,
+  );
+  await assert.rejects(
+    inspectScenes([{ ...scene, views: [corner] }], read("land")),
+    /missing map/,
+  );
 });
 
 test("the winner's place among the realms is told as it was then", () => {
@@ -209,6 +260,14 @@ test("a night without a battle, or cut short, still has its scenes", () => {
     film.scenes.map(({ kind }) => kind),
     ["start", "end"],
   );
+});
+
+test("the ending needs the winner's workers and never freezes the last picture", () => {
+  const end = { kind: "end", shown: 0, ground: [{ at: 0 }, { at: 5 }] };
+  assert.ok(!busy(end, { workers: { 1: 20 } }));
+  assert.ok(!busy(end, { workers: { 0: 2 } }));
+  assert.ok(busy(end, { workers: { 0: 3 } }));
+  assert.equal(parts([end]).at(-1).still, 0);
 });
 
 test("the parts of the film follow each other without a gap", () => {
@@ -298,8 +357,9 @@ test("neither early paint nor a late stop can pass a whole-map exposure", async 
     "#strategic-scene": { dataset: map },
     "#game-error": error,
   };
-  const check = () =>
-    runInNewContext(`(${ready})(true)`, {
+  const check = (loading = false) =>
+    runInNewContext(`(${ready})({whole:true, loading})`, {
+      loading,
       document: { querySelector: (id) => nodes[id] },
       getComputedStyle: (node) => node,
     });
@@ -308,11 +368,45 @@ test("neither early paint nor a late stop can pass a whole-map exposure", async 
   assert.equal(check(), false);
   map.realmNames = "12";
   assert.equal(check(), true);
+  map.detailPreview = "true";
+  assert.equal(check(), false);
+  delete map.detailPreview;
   error.dataset.clientStop = "frame-timeout";
   assert.equal(check(), "stopped");
+  assert.equal(check(true), false);
   delete error.dataset.clientStop;
   nodes["#game-frame-timeout"] = { opacity: "1" };
   assert.equal(check(), "stopped");
+  assert.equal(check(true), false);
+  nodes["#game-frame-timeout"].opacity = "0";
+  assert.equal(check(true), true);
+  error.dataset.clientStop = "panic";
+  error.dataset.clientFatal = "true";
+  assert.equal(check(true), "stopped");
+});
+
+test("a stopped exposure never waits for recovery or retries in place", async () => {
+  const { capture } = await import("./looks.js");
+  for (const [before, after] of [
+    ["stopped", true],
+    [true, "stopped"],
+    [true, true],
+  ]) {
+    const checks = [before, after];
+    let shots = 0;
+    const page = {
+      evaluate: (_, options) => {
+        assert.ok(!options.loading);
+        return checks.shift();
+      },
+      screenshot: () => ++shots,
+    };
+    assert.equal(
+      await capture(page, false),
+      before === true && after === true ? 1 : null,
+    );
+    assert.equal(shots, before === true ? 1 : 0);
+  }
 });
 
 test("a delayed heartbeat may recover but a crash still stops the game", async () => {

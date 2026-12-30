@@ -7,7 +7,7 @@ use aoe_core::{AlertKind, TileRect};
 const SEATS: [UnitKind; 6] = [
     UnitKind::Chancellor,
     UnitKind::Marshal,
-    UnitKind::Admiral,
+    UnitKind::HighAdmiral,
     UnitKind::Spymaster,
     UnitKind::HighChaplain,
     UnitKind::MasterOfCoin,
@@ -76,7 +76,7 @@ fn a_second_seat_of_one_role_is_refused_while_the_first_is_queued_or_sitting() {
         Err(EconomyError::CouncillorExists),
         "sitting"
     );
-    w.issue_train(PlayerId(0), palace, UnitKind::Admiral)
+    w.issue_train(PlayerId(0), palace, UnitKind::HighAdmiral)
         .unwrap();
 }
 

@@ -31,7 +31,7 @@ pub(super) struct Row {
     pub tick_us: u64,
     pub tick_p99_us: u64,
     pub movement_us: u64,
-    pub generals_us: u64,
+    pub captains_us: u64,
     pub route_work: u64,
     pub orders: u64,
     pub hash: String,
@@ -61,7 +61,7 @@ impl Row {
             self.tick_us,
             self.tick_p99_us,
             self.movement_us,
-            self.generals_us,
+            self.captains_us,
             self.route_work,
             self.orders,
             self.hash,
@@ -72,8 +72,8 @@ impl Row {
 
 pub(super) fn run_cell(cell: Cell, wall_limit_seconds: u64) -> Row {
     let mut scene = Scene::new(cell);
-    // The General's first census adopts the block before the march starts.
-    let refused = if scene.generals.is_empty() {
+    // The Captain's first census adopts the block before the march starts.
+    let refused = if scene.captains.is_empty() {
         scene.order().is_err()
     } else {
         for _ in 0..40 {
@@ -86,7 +86,7 @@ pub(super) fn run_cell(cell: Cell, wall_limit_seconds: u64) -> Row {
 
 pub(super) fn run_scene(cell: Cell, mut scene: Scene, refused: bool, wall_seconds: u64) -> Row {
     let w = &mut scene.fixture.world;
-    let slowest = if cell.kind == UnitKind::General {
+    let slowest = if cell.kind == UnitKind::Captain {
         UnitKind::SiegeRam
     } else {
         cell.kind
@@ -117,7 +117,7 @@ pub(super) fn run_scene(cell: Cell, mut scene: Scene, refused: bool, wall_second
             cell.shape,
             cell.kind,
             cell.count,
-            if cell.general { "general" } else { "plain" }
+            if cell.captain { "captain" } else { "plain" }
         ),
         total: count,
         refused,
@@ -128,7 +128,7 @@ pub(super) fn run_scene(cell: Cell, mut scene: Scene, refused: bool, wall_second
     let metrics = w.route_scheduler_stats().metrics;
     let work0 = metrics.issue_work + metrics.fair_work + metrics.lookahead_work;
     let mut costs = Vec::with_capacity(limit as usize);
-    let (mut cross, mut movement, mut generals) = (0_u64, 0_u64, 0_u64);
+    let (mut cross, mut movement, mut captains) = (0_u64, 0_u64, 0_u64);
     for tick in 1..=limit {
         let start = Instant::now();
         let mut phase_at = start;
@@ -137,13 +137,13 @@ pub(super) fn run_scene(cell: Cell, mut scene: Scene, refused: bool, wall_second
             let spent = now.duration_since(phase_at).as_micros() as u64;
             match phase {
                 TickPhase::Movement => movement += spent,
-                TickPhase::StewardEconomy => generals += spent,
+                TickPhase::StewardEconomy => captains += spent,
                 _ => {}
             }
             phase_at = now;
         });
         costs.push(start.elapsed().as_micros() as u64);
-        row.orders += w.general_work().orders as u64;
+        row.orders += w.captain_work().orders as u64;
         let mut pending = 0;
         for (i, id) in scene.soldiers.iter().enumerate() {
             let Some(u) = w.unit(*id) else { continue };
@@ -229,7 +229,7 @@ pub(super) fn run_scene(cell: Cell, mut scene: Scene, refused: bool, wall_second
     row.tick_us = costs.iter().sum::<u64>() / ticks;
     row.tick_p99_us = costs[(costs.len() * 99 / 100).min(costs.len() - 1)];
     row.movement_us = movement / ticks;
-    row.generals_us = generals / ticks;
+    row.captains_us = captains / ticks;
     row.cross_mean = cross as f64 / ticks as f64;
     let metrics = w.route_scheduler_stats().metrics;
     row.route_work =
@@ -269,7 +269,7 @@ fn diagnose(
             u.moving,
             u.planning,
             w.formation(*id).is_some(),
-            w.general_controller(*id).is_some(),
+            w.captain_controller(*id).is_some(),
             w.is_detached_member(w.lookup[id]),
             ticks - moved_at[i] >= STUCK_TICKS,
         );

@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 /// What an Abbot was last told to do.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum AbbotIntent {
-    /// Follow a General so the crew heals its army.
-    AttachGeneral(EntityId),
+    /// Follow a Captain so the crew heals its army.
+    AttachCaptain(EntityId),
     /// Stand in the town at a place and fetch relics for its Monastery.
     AttachTown(TileCoord),
     /// Fetch relics around where the Abbot stands.

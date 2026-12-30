@@ -99,7 +99,7 @@ impl GameWorld {
             motion.obstructed = true;
             position = group_step(from, motion.center, motion.budget);
         }
-        // An unseen bystander's squad moves as one body: terrain and
+        // An unseen bystander's company moves as one body: terrain and
         // buildings stop it (checked above), other bodies do not.
         motion.unseen = primary_static && self.unseen_bystander(index);
         // Static terrain/buildings do not mutate during the movement phase.
@@ -180,7 +180,7 @@ impl GameWorld {
             if !terrain_clear {
                 proposed = group_step(from, motion.center, motion.budget);
             }
-            // An unseen bystander's squad moves as one body even round terrain:
+            // An unseen bystander's company moves as one body even round terrain:
             // other bodies never stop it, so it needs no sidestep, only ground.
             let position = if self.unseen_bystander(index) {
                 if terrain_clear

@@ -72,7 +72,7 @@ impl GameWorld {
                     if let Some(tech) = Tech::from_code(code)
                         && let Some(row) =
                             crate::civilisation::Catalogue(self.civilisation_rules(player))
-                                .technology(tech)
+                                .listed_technology(tech)
                     {
                         technology += resources(row.cost) / 5;
                     }

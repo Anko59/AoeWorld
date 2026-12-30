@@ -9,14 +9,14 @@ use aoe_map::ResourceKind;
 
 #[path = "snapshot_roundtrip/bulk.rs"]
 mod bulk;
+#[path = "snapshot_roundtrip/captain.rs"]
+mod captain;
 #[path = "snapshot_roundtrip/compat.rs"]
 mod compat;
 #[path = "snapshot_roundtrip/cut.rs"]
 mod cut;
 #[path = "snapshot_roundtrip/fog.rs"]
 mod fog;
-#[path = "snapshot_roundtrip/general.rs"]
-mod general;
 #[path = "snapshot_roundtrip/stagger.rs"]
 mod stagger;
 pub(super) fn flat() -> (GameWorld, TileCoord) {
@@ -417,7 +417,7 @@ fn route_failure_issuer_survives_queueing_but_is_unknown_after_restore() {
         assert!(world.waiting_for_route(index));
         // Exhaust the planner on its next poll without changing the queued order.
         world.store_planner(index, Some(aoe_map::RoutePlanner::new(origin, target, 0)));
-        world.with_order_issuer(OrderIssuer::General, |w| w.advance());
+        world.with_order_issuer(OrderIssuer::Captain, |w| w.advance());
         assert_eq!(
             world.movement_failure(id),
             Some(GameWorldError::PathBudgetExceeded)

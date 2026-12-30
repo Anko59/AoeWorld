@@ -167,3 +167,61 @@ fn the_nearest_players_are_taken_nearest_first_and_only_players_with_a_town_cent
     lone.refresh_diffusion();
     assert!(lone.nearest_town_players(PlayerId(9)).is_empty());
 }
+
+#[test]
+fn every_built_in_technology_is_priced_by_its_age() {
+    let catalogue = crate::civilisation::Catalogue(None);
+    for &tech in Tech::ALL.iter() {
+        let row = catalogue.technology(tech).unwrap();
+        let source = crate::TECH_RULES[tech as usize].cost;
+        let age_up = matches!(
+            tech,
+            Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge | Tech::Spies
+        );
+        let factor = match row.age {
+            Age::Castle if !age_up => 4,
+            Age::Imperial if !age_up => 12,
+            _ => 1,
+        };
+        assert_eq!(
+            (row.cost.food, row.cost.wood, row.cost.gold, row.cost.stone),
+            (
+                source.food * factor,
+                source.wood * factor,
+                source.gold * factor,
+                source.stone * factor
+            ),
+            "{tech:?}"
+        );
+    }
+}
+
+#[test]
+fn age_price_civilisation_factor_and_neighbour_discount_all_apply_and_refund() {
+    // A civilisation is seated before its town.
+    let mut world = super::world();
+    let mut civ = crate::civilisation::CivilisationRules::new(1);
+    civ.set_research_cost_factors([10_000, 10_000, 9_000, 10_000]);
+    world.set_civilisation_rules(PlayerId(0), civ).unwrap();
+    world
+        .initialize_village(PlayerId(0), TileCoord::new(64, 64))
+        .unwrap();
+    let center = world.buildings().next().unwrap().id;
+    let player = world.economy.players.get_mut(&PlayerId(0)).unwrap();
+    player.age = Age::Castle;
+    player.researched |= Tech::FeudalAge.bit() | Tech::CastleAge.bit() | Tech::Wheelbarrow.bit();
+    for i in 1..=3_u16 {
+        town_center_for(&mut world, i, 100 + 10 * i32::from(i), 100);
+        world.complete_research(PlayerId(i), Tech::HandCart, &mut Vec::new());
+    }
+    world.refresh_diffusion();
+    set_stock(&mut world, 2000, 2000, 0, 0);
+    research(&mut world, center, Tech::HandCart).unwrap();
+    // 300 food and 200 wood, x4 in the Castle Age, 90% for the civilisation,
+    // then 18% off for three neighbours.
+    assert_eq!(stock(&world), (2000 - 885, 2000 - 590, 0, 0));
+    world
+        .cancel_production_head_for_test(PlayerId(0), center)
+        .unwrap();
+    assert_eq!(stock(&world), (2000, 2000, 0, 0));
+}

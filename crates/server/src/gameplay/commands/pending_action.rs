@@ -83,15 +83,15 @@ pub(super) enum PendingAction {
     Delete {
         entity_ids: Vec<EntityId>,
     },
-    GeneralMoveAlone {
+    CaptainPacify {
         entity_id: EntityId,
         destination: WorldPosition,
     },
-    GeneralTraining {
+    CaptainTraining {
         entity_id: EntityId,
         enabled: bool,
     },
-    GeneralMix {
+    CaptainMix {
         entity_id: EntityId,
         mix: [u8; 5],
     },

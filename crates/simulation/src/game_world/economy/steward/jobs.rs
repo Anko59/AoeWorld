@@ -9,7 +9,7 @@ use aoe_map::ResourceKind;
 // Reserve large startup teams for simultaneous housing and farming shortages.
 // An established village keeps the small teams that leave idle workers free
 // for other jobs.
-fn builder_limit(building: &crate::GameBuilding, starting_village: bool) -> usize {
+fn builder_limit(building: &super::snapshot::Site, starting_village: bool) -> usize {
     match building.kind {
         BuildingKind::Farm => 1,
         BuildingKind::House | BuildingKind::Mill if starting_village => {
@@ -130,7 +130,7 @@ impl GameWorld {
         {
             return Some(ResourceKind::Food);
         }
-        // General construction and housing may use idle helpers. A Farm
+        // Captain construction and housing may use idle helpers. A Farm
         // foundation is considered only when Food wins resource selection.
         let p = self.player_economy(s.player)?;
         if s.complete

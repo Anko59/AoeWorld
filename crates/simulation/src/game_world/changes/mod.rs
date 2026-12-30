@@ -370,18 +370,18 @@ impl GameWorld {
         ids.extend(self.economy.gatherers.take_changes());
         ids.extend(self.wildlife.take_unit_changes());
         ids.extend(self.economy.cargo.take_changes());
-        ids.extend(self.economy.generals.armies.take_changes());
+        ids.extend(self.economy.captains.armies.take_changes());
         ids.extend(self.economy.abbots.records.take_changes());
         ids.extend(self.economy.rangers.records.take_changes());
-        ids.extend(self.economy.generals.controlled.take_changes());
+        ids.extend(self.economy.captains.controlled.take_changes());
         ids.extend(self.economy.stewards.controlled.take_changes());
-        // A member's movement, attack or HP changes its General's squad report.
+        // A member's movement, attack or HP changes its Captain's company report.
         // Without controlled members, even an initial population needs no
-        // per-id lookup. Appended generals need not be revisited themselves.
-        if !self.economy.generals.controlled.is_empty() {
+        // per-id lookup. Appended captains need not be revisited themselves.
+        if !self.economy.captains.controlled.is_empty() {
             for at in 0..ids.ids.len() {
-                if let Some(general) = self.economy.generals.controlled.get(&ids.ids[at]) {
-                    ids.insert(*general);
+                if let Some(captain) = self.economy.captains.controlled.get(&ids.ids[at]) {
+                    ids.insert(*captain);
                 }
             }
         }

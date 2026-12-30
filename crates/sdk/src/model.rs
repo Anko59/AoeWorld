@@ -41,8 +41,8 @@ impl Unit {
     pub fn commanded_by(&self) -> Option<EntityId> {
         self.state.commanded_by
     }
-    pub fn general(&self) -> Option<aoe_protocol::GeneralStatus> {
-        self.state.general
+    pub fn captain(&self) -> Option<aoe_protocol::CaptainStatus> {
+        self.state.captain
     }
     pub fn transport_capacity(&self) -> u8 {
         self.state.transport_capacity()
@@ -75,13 +75,13 @@ impl Unit {
                 | UnitKind::Governor
                 | UnitKind::Abbot
                 | UnitKind::Ranger
-                | UnitKind::Captain
+                | UnitKind::Admiral
                 | UnitKind::Merchant
                 | UnitKind::King
                 | UnitKind::Pioneer
                 | UnitKind::Chancellor
                 | UnitKind::Marshal
-                | UnitKind::Admiral
+                | UnitKind::HighAdmiral
                 | UnitKind::Spymaster
                 | UnitKind::HighChaplain
                 | UnitKind::MasterOfCoin
@@ -185,6 +185,20 @@ impl Economy {
     pub fn can_afford(&self, cost: Stockpile) -> bool {
         let s = self.state.stockpile;
         s.food >= cost.food && s.wood >= cost.wood && s.gold >= cost.gold && s.stone >= cost.stone
+    }
+    /// Whether the stockpile and a minute of harvest like the last bring
+    /// `cost`: only then is it worth keeping from everything else.
+    pub fn within_reach(&self, cost: Stockpile) -> bool {
+        let (s, flow) = (self.state.stockpile, self.state.recent_deliveries);
+        [
+            (cost.food, s.food),
+            (cost.wood, s.wood),
+            (cost.gold, s.gold),
+            (cost.stone, s.stone),
+        ]
+        .into_iter()
+        .zip(flow)
+        .all(|((cost, have), flow)| u64::from(cost) <= u64::from(have) + flow)
     }
 }
 

@@ -42,7 +42,7 @@ pub use aoe_protocol::{
     AllianceOffer, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacySeat,
     DiplomacyView, DiplomaticStance,
 };
-pub use aoe_protocol::{CombatStance, GeneralState, GeneralStatus, SquadKind, SquadStatus};
+pub use aoe_protocol::{CaptainState, CaptainStatus, CombatStance, CompanyKind, CompanyStatus};
 pub use aoe_protocol::{
     DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, ListedSeats, OpenDeal,
 };

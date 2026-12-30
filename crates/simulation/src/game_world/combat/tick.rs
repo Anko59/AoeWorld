@@ -1,9 +1,12 @@
 //! Per-tick attack resolution for units that hold an attack order.
+mod prepare;
 #[path = "tick/pursuit.rs"]
 mod pursuit;
-use super::{Attacker, acquisition::ContactLook, targeting::BuildingTargets, unit_combat};
+use super::{Attacker, acquisition::ContactLook, targeting::BuildingTargets};
 use crate::{GameWorld, UnitTask};
-use aoe_core::{CombatStance, EntityId, FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
+pub(super) use prepare::AttackRead;
+use prepare::{Fighter, Weapon};
 
 #[cfg(test)]
 mod tests;
@@ -106,30 +109,31 @@ impl GameWorld {
         // Held fighters strike in their battle's rounds instead (`office`).
         let span = self.combat_span("combat_pick");
         let world = &*self;
+        let predict = world.prefetch_fight(world.combat.attackers.len());
         let fights = world.combat.attackers.par_filter_map(|id, order| {
             (!world.combat.held.holds(id)
-                // One travelling to a far target looks again when its
-                // ride is moved, not on the ticks it is under way.
                 && world
                     .rides
                     .since(id)
                     .map_or_else(|| !world.field_approach_waiting(id), |since| since == now))
-            .then(|| {
-                let waiting = world.between_blows(id, order).then_some(order.target);
-                let look = || world.look_for_contact(id, order);
-                (id, waiting, waiting.is_none().then(look).flatten())
-            })
+            .then(|| world.prepare_fighter(id, order, predict))
         });
-        let ids: Vec<_> = fights
-            .iter()
-            .filter_map(|&(id, waiting, _)| waiting.is_none().then_some(id))
-            .collect();
         drop(span);
         let span = self.combat_span("combat_prefetch");
-        self.prefetch_attack_searches(&ids, now);
+        let active = fights.iter().filter(|f| f.waiting.is_none()).count();
+        if self.prefetch_fight(active) {
+            self.prepare_searches(fights.iter().filter_map(|f| Some((f.id, f.search?))));
+        }
         drop(span);
         let span = self.combat_span("combat_attackers");
-        for (id, waiting, looked) in fights {
+        for Fighter {
+            id,
+            waiting,
+            looked,
+            weapon,
+            ..
+        } in fights
+        {
             // An earlier blow may have killed this target since the workers
             // looked. The survivor must release or replace it on this tick.
             if let Some(target) = waiting
@@ -149,8 +153,8 @@ impl GameWorld {
                 self.combat.stats.attackers += 1;
                 self.combat.stats.attackers_waiting += 1;
             } else {
-                self.step_attacker(id, now, looked, changed);
-                self.search_reopened(now);
+                self.step_attacker(id, now, looked, weapon, changed);
+                self.search_reopened();
             }
         }
         drop(span);
@@ -178,66 +182,13 @@ impl GameWorld {
             .and_then(|probe| probe.movement_span(name))
     }
 
-    /// Whether `step_attacker` would leave everything as it is: the fighter
-    /// stands in reach of a living target, faces it, and its weapon is not
-    /// ready. In doubt the answer is no.
-    fn between_blows(&self, id: EntityId, attacker: &Attacker) -> bool {
-        let Some(&index) = self.lookup.get(&id) else {
-            return false;
-        };
-        let unit = self.units[index].state;
-        let now = self.tick.0;
-        if attacker.in_reach_since.is_none()
-            || unit.hp == 0
-            || unit.task != UnitTask::Attacking
-            || unit.moving
-            || unit.planning
-            || self.units[index].order.is_some()
-            || unit.kind.is_trebuchet()
-            || now >= self.weapon_ready_tick(index)
-            || (unit.kind.is_siege() && self.ranks.count(id) > 0)
-            || (attacker.origin.is_some() && unit.stance != CombatStance::Aggressive)
-        {
-            return false;
-        }
-        if let Some(delay) = self.attack_windup(unit.player, unit.kind) {
-            let delay = (delay * u64::from(self.config.tick_hz)).div_ceil(1_000);
-            let ready = self.weapon_ready_tick(index);
-            let begins =
-                attacker.swing_started == 0 || attacker.swing_started.saturating_add(delay) < ready;
-            if begins && now.saturating_add(delay) >= ready {
-                return false;
-            }
-        }
-        let autonomous = attacker.origin.is_some() || attacker.resume.is_some();
-        let Some(goal) = self.attack_order_goal(attacker.target, unit.player, autonomous) else {
-            return false;
-        };
-        let mut faced = unit;
-        match goal {
-            Goal::Unit(target, _) => faced.face_towards(target),
-            Goal::Building(footprint) => faced.face_footprint(footprint),
-        }
-        let stats = self.unit_state_stats(&unit);
-        let (min, range) = self.native_attack_ranges(unit.player, &stats);
-        let distance = goal.distance_squared(unit.position);
-        faced == unit
-            && distance >= min * min
-            && distance <= range * range
-            && !self.approaching_melee_slot(index)
-            && ((stats.attack_kind != super::DamageKind::Pierce
-                && self.unit_projectile(unit.player, unit.kind).is_none()
-                && !unit.kind.is_artillery()
-                && !unit.kind.is_cannon_ship())
-                || self.firing_target_visible(unit.player, id, attacker.target))
-    }
-
     /// `looked` is what a worker saw within its reach before the first turn.
     fn step_attacker(
         &mut self,
         id: EntityId,
         now: u64,
         looked: Option<ContactLook>,
+        prepared: Option<Weapon>,
         changed: &mut Vec<EntityId>,
     ) {
         let (Some(&index), Some(attacker)) = (
@@ -254,10 +205,22 @@ impl GameWorld {
         }
         let autonomous = attacker.origin.is_some() || attacker.resume.is_some();
         let original_goal = self.attack_order_goal(attacker.target, source.player, autonomous);
-        let stats = self.unit_state_stats(&source);
+        // An earlier fighter can kill or convert a target. Always read
+        // the live goal. Only the weapon of an unchanged owner and kind
+        // survives the read pass.
+        let weapon = prepared
+            .filter(|w| w.matches(&source))
+            .unwrap_or_else(|| self.fighter_weapon(&source));
+        let stats = weapon.stats;
         let original_target = attacker.target;
-        let attacker =
-            self.refresh_contact_target(index, attacker, original_goal, &stats, looked, changed);
+        let attacker = self.refresh_contact_target(
+            index,
+            attacker,
+            original_goal,
+            weapon.ranges,
+            looked,
+            changed,
+        );
         let before = self.units[index].state;
         self.combat.stats.attackers += 1;
         let goal = if attacker.target == original_target {
@@ -291,7 +254,7 @@ impl GameWorld {
             self.end_attack(id, changed);
             return;
         }
-        let (min, range) = self.native_attack_ranges(before.player, &stats);
+        let (min, range) = weapon.ranges;
         let distance = goal.distance_squared(before.position);
         // Outside reach this branch must approach regardless of endpoint space.
         let approaching_slot = distance <= range * range && self.approaching_melee_slot(index);
@@ -362,7 +325,7 @@ impl GameWorld {
         if ready {
             let period = self.attack_period_ticks(stats.attack_period_centiseconds);
             self.set_weapon_cooldown(index, u64::from(period));
-            self.strike(id, attacker.target, changed);
+            self.strike(id, attacker.target, stats, changed);
             if let Some(since) = since.take().filter(|&since| since != u64::MAX) {
                 self.combat.stats.first_hits += 1;
                 self.combat.stats.first_hit_wait_ticks += now - since;
@@ -383,6 +346,7 @@ impl GameWorld {
     /// Stops the attack: the target is gone, unreachable or friendly.
     pub(crate) fn end_attack(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
         self.combat.crowds.remove(&id);
+        self.halt_held(id);
         let ended = self.combat.attackers.remove(&id);
         let Some(&index) = self.lookup.get(&id) else {
             return;
@@ -409,14 +373,17 @@ impl GameWorld {
         changed.push(self.units[index].state.id);
     }
 
-    fn strike(&mut self, attacker_id: EntityId, target: EntityId, changed: &mut Vec<EntityId>) {
+    fn strike(
+        &mut self,
+        attacker_id: EntityId,
+        target: EntityId,
+        stats: super::UnitCombat,
+        changed: &mut Vec<EntityId>,
+    ) {
         self.reveal_spy(attacker_id);
         let Some(&attacker_index) = self.lookup.get(&attacker_id) else {
             return;
         };
-        let stats = self
-            .unit_stats(attacker_id)
-            .unwrap_or(*unit_combat(self.units[attacker_index].state.kind));
         let class_bonus = self.unit_damage_bonus(stats.kind, target);
         let bonus = class_bonus
             + self.tech_attack_bonus(

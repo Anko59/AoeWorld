@@ -19,7 +19,8 @@ fn stock_values(stock: Stockpile) -> [f64; 4] {
 
 /// The one technology list every menu reads: each technology of the seat, built
 /// in or imported, as `[code, site, card cell, food, wood, gold, stone, name,
-/// art]`. Name and art are null for the built-in ones, which the page names.
+/// art, effect, seconds]`. The price is what the viewer pays now. Name, art and
+/// effect are null for the built-in ones, which the page names and describes.
 pub(super) fn research(researched: u128, discounts: &[ResearchDiscount]) -> Array {
     let rules = building_ui::content::menu_rules();
     let native = building_ui::content::native_roster();
@@ -47,6 +48,8 @@ pub(super) fn research(researched: u128, discounts: &[ResearchDiscount]) -> Arra
         row.push(&imported.map_or(JsValue::NULL, |row| {
             JsValue::from_f64(f64::from(row.native_id))
         }));
+        row.push(&imported.map_or(JsValue::NULL, |row| JsValue::from_str(&row.effect)));
+        row.push(&JsValue::from_f64(f64::from(tech.seconds)));
         rows.push(&row);
     }
     rows

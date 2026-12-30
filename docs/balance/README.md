@@ -41,7 +41,7 @@ without a footer is incomplete.
   Dark, Feudal, Castle, Imperial for ages and the header catalog order for
   technologies. A null means the milestone had yet to be observed.
 - The census counts completed standing Town Centers and living villagers and
-  army, including garrisons. The army includes scouts, monks and Generals.
+  army, including garrisons. The army includes scouts, monks and Captains.
   Transports, fishing and trade units, Stewards and Vassals are excluded.
 - Food upkeep is the current bill per game minute. Shortage means a
   payment was missed and the stockpile still has no food. Samples capture

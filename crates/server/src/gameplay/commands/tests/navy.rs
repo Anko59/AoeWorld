@@ -27,10 +27,10 @@ fn ordering_an_empty_transport_to_a_shore_ferries_the_nearby_army() {
     let soldier = world
         .spawn_kind(player, UnitKind::Militia, tile(dock.min.x - 4, dock.min.y))
         .unwrap();
-    let general = world
+    let captain = world
         .spawn_kind(
             player,
-            UnitKind::General,
+            UnitKind::Captain,
             tile(dock.min.x - 3, dock.min.y + 2),
         )
         .unwrap();
@@ -42,7 +42,7 @@ fn ordering_an_empty_transport_to_a_shore_ferries_the_nearby_army() {
         )
         .unwrap();
     assert!(world.tile_passable(landing));
-    assert_eq!(world.general_controller(soldier), Some(general));
+    assert_eq!(world.captain_controller(soldier), Some(captain));
     assert_eq!(
         apply(
             &mut world,
@@ -56,13 +56,13 @@ fn ordering_an_empty_transport_to_a_shore_ferries_the_nearby_army() {
     );
     assert!(
         world
-            .office_held_by(OfficeRank::Captain, transport)
+            .office_held_by(OfficeRank::Skipper, transport)
             .is_some()
     );
     let mut boarded = false;
     for _ in 0..1_400 {
         world.advance();
-        boarded |= world.transport_cargo(transport).contains(&general);
+        boarded |= world.transport_cargo(transport).contains(&captain);
         if world.navy_passengers_landed() == 2 {
             break;
         }
@@ -70,5 +70,49 @@ fn ordering_an_empty_transport_to_a_shore_ferries_the_nearby_army() {
     assert!(boarded);
     assert!(world.transport_cargo(transport).is_empty());
     assert_eq!(world.navy_passengers_landed(), 2);
-    assert_eq!(world.general_controller(soldier), Some(general));
+    assert_eq!(world.captain_controller(soldier), Some(captain));
+}
+
+#[test]
+fn a_mixed_load_keeps_the_company_on_the_passenger_manifest() {
+    let (mut world, _) = GameWorld::navy_offices_demo(Seed(7)).unwrap();
+    let player = PlayerId(0);
+    let dock = world
+        .player_buildings_of(player, BuildingKind::Dock)
+        .next()
+        .unwrap()
+        .footprint;
+    let tile = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let soldier = world
+        .spawn_kind(player, UnitKind::Militia, tile(dock.min.x - 4, dock.min.y))
+        .unwrap();
+    let captain = world
+        .spawn_kind(
+            player,
+            UnitKind::Captain,
+            tile(dock.min.x - 3, dock.min.y + 2),
+        )
+        .unwrap();
+    let transport = world
+        .spawn_kind(
+            player,
+            UnitKind::TransportShip,
+            tile(dock.max.x + 5, dock.min.y + 5),
+        )
+        .unwrap();
+    assert_eq!(world.captain_controller(soldier), Some(captain));
+    let load = PendingAction::Load {
+        unit_ids: vec![soldier, captain],
+        transport_id: transport,
+    };
+    assert_eq!(apply(&mut world, player, load), CommandResult::Accepted);
+    for _ in 0..1400 {
+        world.advance();
+        if world.transport_cargo(transport).len() == 2 {
+            break;
+        }
+    }
+    assert!(world.transport_cargo(transport).contains(&captain));
+    assert!(world.transport_cargo(transport).contains(&soldier));
+    assert_eq!(world.captain_controller(soldier), Some(captain));
 }

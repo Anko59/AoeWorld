@@ -77,3 +77,27 @@ fn seated_research_prices_use_completed_ages() {
         rules::tech_cost(Tech::ImperialAge)
     );
 }
+
+#[test]
+fn tournament_imported_class_bonus_matches_native_damage() {
+    use aoe_simulation::civilisation::{CivilisationRules, NativeDamage};
+    let mut rules = CivilisationRules::new(1);
+    let kind = aoe_simulation::UnitKind::from_imported_land(0).unwrap();
+    let attack = NativeDamage {
+        attacks: vec![(8, 11)],
+        ..Default::default()
+    };
+    let armour = NativeDamage {
+        armours: vec![(8, 6)],
+        ..Default::default()
+    };
+    let expected = attack.damage_against(&armour);
+    rules.set_unit_damage(kind, attack);
+    rules.set_unit_damage(aoe_simulation::UnitKind::Knight, armour);
+    let civ = rules::Civilisation::from_rules(rules);
+    let imported = crate::UnitKind::CODES[kind as usize];
+    assert_eq!(
+        civ.unit_counter_bonus(imported, crate::UnitKind::Knight),
+        expected
+    );
+}

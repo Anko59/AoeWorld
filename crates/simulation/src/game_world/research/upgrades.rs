@@ -114,13 +114,13 @@ impl UnitKind {
             Self::Steward
                 | Self::Governor
                 | Self::Abbot
-                | Self::Captain
+                | Self::Admiral
                 | Self::Merchant
                 | Self::King
                 | Self::Pioneer
                 | Self::Chancellor
                 | Self::Marshal
-                | Self::Admiral
+                | Self::HighAdmiral
                 | Self::Spymaster
                 | Self::HighChaplain
                 | Self::MasterOfCoin
@@ -194,12 +194,12 @@ impl GameWorld {
                 continue;
             };
             self.vision.dirty_buildings.insert(id);
-            // The first item may be a General's prepaid recruit. The army
+            // The first item may be a Captain's prepaid recruit. The army
             // indexes its current kind for admission and ratio checks.
             if b.training_head()
                 .is_some_and(|head| head.kind.unit() == Some(from))
-                && let Some(general) = self.economy.generals.recruits.get(&id)
-                && let Some(army) = self.economy.generals.armies.get_mut(general)
+                && let Some(captain) = self.economy.captains.recruits.get(&id)
+                && let Some(army) = self.economy.captains.armies.get_mut(captain)
             {
                 army.pending.insert(id, to);
             }

@@ -50,7 +50,7 @@ impl GameWorld {
         .clamp(self.config.width_tiles, self.config.height_tiles);
         let mut closest = None;
         self.visit_units_in_rect(area, |unit| {
-            if unit.kind != UnitKind::General || unit.player != player || unit.hp == 0 {
+            if unit.kind != UnitKind::Captain || unit.player != player || unit.hp == 0 {
                 return;
             }
             let from = unit.position.tile_floor();
@@ -62,7 +62,7 @@ impl GameWorld {
             {
                 return;
             }
-            if let Some(army) = self.office_held_by(OfficeRank::General, unit.id)
+            if let Some(army) = self.office_held_by(OfficeRank::Captain, unit.id)
                 && self.tile_passable(from)
                 && self.boarding_shore(from, bank).is_some()
             {

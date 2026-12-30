@@ -19,7 +19,7 @@ impl GameWorld {
             .buildings
             .iter()
             .find(|b| b.kind == BuildingKind::Dock)
-            .cloned()
+            .copied()
         {
             if !dock.is_complete() {
                 let attended = s.units.iter().any(|u| {
@@ -48,9 +48,9 @@ impl GameWorld {
                     .is_some_and(|p| p.kinds()[0] == ResourceKind::Food)
                 // Boats that cannot fish are no food supply: never add more.
                 && !s.boats.iter().any(|b| self.steward_boat_unproductive(b.id))
-                && dock.production_queue.is_empty()
+                && dock.queue_len == 0
                 && let Some(training) = self.player_unit_training(s.player, UnitKind::FishingShip)
-                && self.check_manager_funds(s.player,training.cost.into()).is_ok()
+                && self.check_manager_funds(s.player, training.cost.into()).is_ok()
                 && budget.order(
                     work,
                     Errand::Other,
@@ -121,9 +121,7 @@ impl GameWorld {
             if let Ok(id) = placed {
                 self.claim_steward_worker(s.steward, worker, ResourceKind::Food);
                 changed.push(worker);
-                if let Some(building) = self.building(id) {
-                    s.buildings.push(building.into_owned());
-                }
+                s.add_site(self, id);
                 break;
             }
         }

@@ -1,7 +1,7 @@
 # Native DE unit graphics
 
 The VER 8.9 DE DAT is authoritative for every unit kind spawned by the game,
-including workers, wildlife, naval units, promotion tiers, the General and
+including workers, wildlife, naval units, promotion tiers, the Captain and
 Vassal and Steward. `make assets-unit-table-de` regenerates the one current numeric catalog
 from the owner's installed DAT. The semantic binding table names DAT unit IDs
 and actions; it contains no image names, frame counts or timing constants.
@@ -55,7 +55,7 @@ those two poses use the idle graphic.
 Two-Handed Swordsman (473), Champion (567), Halberdier (359), Arbalester (492),
 Cavalier (283), Paladin (569), Hussar (441), Capped Ram (422), Siege Ram (548)
 and Onager (550) each bind their own DAT idle, walk, attack, death and corpse
-references. The generated catalog contains 278 semantic poses (`Pose` is 16 bits wide). General retains
+references. The generated catalog contains 278 semantic poses (`Pose` is 16 bits wide). Captain retains
 DAT hero 632 and Vassal and Steward use Western King 434; their HUD icons use those
 same identities. The DE overlay exports native DDS icons selected by DAT index,
 without substituting an earlier unit tier's icon. Arbalester releases at DAT

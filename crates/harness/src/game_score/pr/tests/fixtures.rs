@@ -32,9 +32,9 @@ pub(crate) fn service() -> Value {
             "first_blows": 6, "hits": 25, "kills": 1, "losses": 2
         },
         "management": {
-            "general": {"building_visits": 0, "generals": 0, "orders": 0, "unit_visits": 0},
+            "captain": {"building_visits": 0, "captains": 0, "orders": 0, "unit_visits": 0},
             "orders_by_issuer": {
-                "auto_scout": issuer(0), "automation": issuer(14518), "general": issuer(0),
+                "auto_scout": issuer(0), "automation": issuer(14518), "captain": issuer(0),
                 "player": issuer(0), "python_ai": issuer(0), "rust_ai": issuer(3429),
                 "steward": issuer(0), "vassal": issuer(0)
             },

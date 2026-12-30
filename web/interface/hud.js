@@ -1,4 +1,4 @@
-import { initOrderSounds, soundUpdate } from './sound/events.js';
+import { collapseSound, initOrderSounds, soundUpdate } from './sound/events.js';
 import { initReserve } from '/interface/steward/reserve.js';
 import { actorLabels } from '/interface/dom/actors.js';
 import { set, attribute } from '/interface/dom/update.js';
@@ -6,7 +6,7 @@ import { initBuildings } from '/interface/buildings.js';
 import { initArt, playerTint, icon as packIcon } from '/interface/ui-art.js';
 import { actorKind, isBuilding, names } from '/interface/menu/catalog.js';
 import { initSteward, initVassal } from '/interface/steward/panel.js';
-import { initGeneralPanel } from '/interface/general-panel.js';
+import { initCaptainPanel } from '/interface/captain-panel.js';
 import { initGovernor } from '/interface/governor/panel.js';
 import { initManagerCard } from '/interface/hierarchy/mount.js';
 import { initAlerts } from '/interface/alerts/feed.js';
@@ -44,7 +44,7 @@ export function initInterface() {
   initGovernor();
   initAbbot();
   initRanger();
-  initGeneralPanel();
+  initCaptainPanel();
   initArt();
   const scene = () => byId('scene');
   const menu = byId('game-menu');
@@ -131,7 +131,7 @@ export function initInterface() {
     labels.idle(state.actors.filter(a=>onMap(a) && a.owned && a.task==='Idle' && (a.kind==='Villager' || a.kind==='FishingShip')));
     labels.loads(state.actors.filter(a=>onMap(a) && a.load));
   };
-  window.aoeInterface = { details: updateDetails, numeric(values,status) {
+  window.aoeInterface = { details: updateDetails, fell: (kind, x, y) => collapseSound(actorKind(kind), x, y), numeric(values,status) {
     const tasks=['Idle','Moving','Gathering','Carrying','Returning to drop-off','Attacking','Dying','Building','Farming','Hunting','Shepherding','Fishing','Seeding','Idle','Fleeing','Attacking','Dying','Carcass','Packing','Unpacking'];
     const resources=['food','wood','gold','stone',''];
     const state={stockpile:values.slice(0,4),population:values.slice(4,6),workers:values.slice(6,10),seconds:values[10],art:values[11]===1,status,actors:[],selected:[],queue:null,trainingRows:[]};

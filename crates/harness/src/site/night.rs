@@ -6,7 +6,11 @@ use crate::ci_report::format::escape;
 use serde_json::Value;
 use std::{fs, io::Read, path::Path};
 
-const ARTIFACT: &str = "nightly-film";
+const ARTIFACT: &str = "nightly-film-checked";
+// A nightly run was already in flight when the cut started refusing bad frames.
+// Until the first checked upload, only the film reviewed from run 52590616182
+// may be used. Re-running that workflow produces a different artifact ID.
+const REVIEWED: u64 = 18_182_690_074;
 /// The files of a film: their names, and the most bytes each may have.
 pub(crate) const FILES: [(&str, u64); 3] = [
     ("night/film.mp4", 12 << 20),
@@ -53,18 +57,26 @@ fn from_dev(artifact: &Value) -> bool {
         && artifact.get("expired").and_then(Value::as_bool) != Some(true)
 }
 
+pub(super) fn latest(reader: &Reader) -> Result<Option<u64>> {
+    let path = format!("repos/{}/actions/artifacts?name=", reader.repository);
+    let found = reader.pages(&format!("{path}{ARTIFACT}"), "artifacts", 1)?;
+    if let Some(newest) = found
+        .iter()
+        .filter(|artifact| from_dev(artifact) && artifact["name"] == ARTIFACT)
+        .max_by_key(|artifact| artifact.get("created_at").and_then(Value::as_str))
+    {
+        return Ok(newest["id"].as_u64());
+    }
+    let prior = reader.pages(&format!("{path}nightly-film"), "artifacts", 1)?;
+    Ok(prior
+        .iter()
+        .any(|a| from_dev(a) && a["name"] == "nightly-film" && a["id"] == REVIEWED)
+        .then_some(REVIEWED))
+}
+
 /// Puts the newest film into `data`; false when there is none.
 pub(crate) fn fetch(reader: &Reader, data: &Path) -> Result<bool> {
-    let path = format!(
-        "repos/{}/actions/artifacts?name={ARTIFACT}",
-        reader.repository
-    );
-    let found = reader.pages(&path, "artifacts", 1)?;
-    let newest = found
-        .iter()
-        .filter(|artifact| from_dev(artifact))
-        .max_by_key(|artifact| artifact.get("created_at").and_then(Value::as_str));
-    let Some(id) = newest.and_then(|artifact| artifact.get("id")?.as_u64()) else {
+    let Some(id) = latest(reader)? else {
         return Ok(false);
     };
     let archive = (reader.bytes)(&format!(
@@ -145,7 +157,7 @@ mod tests {
     }
 
     fn artifact(id: u64, at: &str, branch: &str, from: u64) -> Value {
-        json!({"id": id, "created_at": at, "expired": false,
+        json!({"id": id, "name": ARTIFACT, "created_at": at, "expired": false,
             "workflow_run": {"head_branch": branch, "repository_id": 1, "head_repository_id": from}})
     }
 

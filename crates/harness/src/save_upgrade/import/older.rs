@@ -1,5 +1,6 @@
 //! Reads an older snapshot into the current types: fields it lacks take their
 //! empty value, and imported unit codes move up past the kinds added since.
+//!
 //! Each type supplies its field names to the reader as it decodes Postcard.
 use serde::de::{
     self, DeserializeSeed, Deserializer, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor,
@@ -12,7 +13,7 @@ use aoe_simulation::UnitKind;
 /// variant with fields goes by the name of its enum.
 type Field = (u16, &'static str, &'static str, &'static [u8]);
 
-pub(super) const NEW_FIELDS: [Field; 22] = [
+pub(super) const NEW_FIELDS: [Field; 25] = [
     (84, "WorldSnapshot", "camps", &[0]),
     // No order given yet, and none open.
     (86, "WorldSnapshot", "army_orders", &[0, 0]),
@@ -26,7 +27,7 @@ pub(super) const NEW_FIELDS: [Field; 22] = [
     // Nothing known of the work behind the current one, nor of meat on the ground.
     (89, "UnitRecord", "build_queue", &[0]),
     (89, "WorldSnapshot", "carcasses", &[0]),
-    (89, "WorldSnapshot", "trades", &[0]), // Filled by `start_trades`.
+    (89, "WorldSnapshot", "trades", &[0]),
     (89, "WorldSnapshot", "vassal_released", &[0]),
     // No released workers or scouts, patrols, loans or hires.
     (91, "WorldSnapshot", "labour", &[0, 0, 0, 0, 0, 0]),
@@ -35,7 +36,6 @@ pub(super) const NEW_FIELDS: [Field; 22] = [
     // No Ranger watches a realm yet, and no King was found.
     (98, "SavedLabour", "patrols", &[0]),
     (98, "WorldSnapshot", "intelligence", &[0, 0, 0, 0]),
-    // Earlier saves kept no record of first contact.
     (99, "WorldSnapshot", "meetings", &[0]),
     (100, "Management", "crossing", &[0]),
     (100, "Management", "crossing_after", &[0]),
@@ -49,8 +49,12 @@ pub(super) const NEW_FIELDS: [Field; 22] = [
         &[0, 0, 0, 0, 1, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ),
     (102, "GovernorGoal", "managed", &[0]),
+    (103, "Management", "companies", &[0]),
+    (103, "WorldSnapshot", "waiting_armies", &[0]),
+    // A walking held man sets out from where the map shows him.
+    (104, "Engagement", "way", &[0]),
     // Every earlier herd was of one species.
-    (104, "HerdRecord", "others", &[0]),
+    (105, "HerdRecord", "others", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];

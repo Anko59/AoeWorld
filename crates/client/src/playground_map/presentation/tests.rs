@@ -30,7 +30,7 @@ fn state(x: i32, moving: bool) -> GameplayUnitState {
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        general: None,
+        captain: None,
         stance: Default::default(),
     }
 }

@@ -16,16 +16,6 @@ fn place(world: &WorldSnapshot, change: impl Fn(&mut WorldSnapshot)) -> usize {
     bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap()
 }
 
-/// `world` with one species listed in herd `at`, or None past the last herd.
-fn with_other(world: &WorldSnapshot, at: usize) -> Option<WorldSnapshot> {
-    let mut named = Value::serialized(world).unwrap();
-    let herds = super::field(&mut named, "herd_recovery").unwrap();
-    let herd = herds.as_array_mut().unwrap().get_mut(at)?;
-    let kind = super::field(herd, "kind").unwrap().clone();
-    *super::field(herd, "others").unwrap() = Value::Array(vec![kind]);
-    Some(named.deserialized().unwrap())
-}
-
 /// Write a fixture without the fields its version lacked. Before 89 we
 /// also have to remove fields from individual players, buildings and units,
 /// so those fixtures have at most one unit and no villages.
@@ -63,6 +53,11 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     let resources = place(&empty, |w| {
         w.resources = Some(aoe_map::ResourceOverlay::default().snapshot([0; 32]));
     });
+    // An empty waiting-army map precedes the two army-order bytes,
+    // alliance offers and the three lists above. No fixture here has a Captain.
+    if empty.version < 103 {
+        later.push(resources - 7);
+    }
     if empty.version < 99 {
         later.push(resources - 3);
     }
@@ -77,9 +72,9 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
             w.units[0].build_queue.push(EntityId(1));
         }));
     }
-    if empty.version < 104 {
+    if empty.version < 105 {
         for at in 0.. {
-            let Some(other) = with_other(&empty, at) else {
+            let Some(other) = fields::with_other(&empty, at) else {
                 break;
             };
             later.push(place(&empty, |w| *w = other.clone()));
@@ -95,11 +90,15 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     assert_eq!(bytes[units - 1], 0);
     let sites = vec![(EntityId(7), [(Some(3_u64), [250_u64; 4]); 12])];
     let ledger = postcard::to_allocvec(&sites).unwrap();
+    let later_before_units = later.iter().filter(|&&at| at < units).count();
     later.sort_unstable();
     for at in later.into_iter().rev() {
         assert_eq!(bytes.remove(at), 0);
     }
-    let at = units - 1 - usize::from(empty.version < 99);
+    if empty.version >= 102 {
+        return bytes;
+    }
+    let at = units - 1 - later_before_units;
     bytes.splice(at..at, ledger);
     for i in (0..empty.players.len()).rev() {
         let population = place(&empty, |w| w.players[i].population_used ^= 1);
@@ -305,6 +304,7 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
 }
 
 mod fields;
+mod walking;
 
 /// The shapes that changed since snapshot 82, before and after.
 mod shapes {
@@ -317,7 +317,7 @@ mod shapes {
         pub rules: (u8, Vec<Option<u8>>),
         pub economy: (u64, u32),
         pub building: (u8, Option<u8>),
-        pub general: (u32, bool, Option<u8>),
+        pub captain: (u32, bool, Option<u8>),
         pub conquests: u8,
         pub offers: u16,
     }
@@ -328,7 +328,7 @@ mod shapes {
         pub rules: CivilisationRules,
         pub economy: PlayerEconomy,
         pub building: BuildingRecord,
-        pub general: Management,
+        pub captain: Management,
         pub conquests: u8,
         pub camps: BTreeMap<u8, u8>,
         pub army_orders: (u32, BTreeMap<u32, u8>),
@@ -355,7 +355,7 @@ mod shapes {
     #[derive(Debug, Deserialize, PartialEq, Serialize)]
     pub enum Management {
         Steward,
-        General {
+        Captain {
             training: bool,
             crossing: Option<u8>,
             goal: Option<u8>,
@@ -374,7 +374,7 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
         rules: (9, vec![Some(4); 73]),
         economy: (3, 200),
         building: (5, Some(7)),
-        general: (1, true, Some(7)),
+        captain: (1, true, Some(7)),
         conquests: 6,
         offers: 300,
     })
@@ -405,7 +405,7 @@ fn an_older_save_gets_the_new_fields_and_its_imported_units_keep_their_kind() {
             rally: Some(7),
             upkeep_from: None,
         },
-        general: shapes::Management::General {
+        captain: shapes::Management::Captain {
             training: true,
             crossing: None,
             goal: Some(7),
@@ -453,7 +453,7 @@ fn a_king_stays_a_king_from_snapshot_97_onward() {
         panic!("no seated King")
     };
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [97, 98, 101] {
+    for version in [97, 98, 101, 102] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;

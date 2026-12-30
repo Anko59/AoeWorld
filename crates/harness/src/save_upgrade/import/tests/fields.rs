@@ -5,7 +5,7 @@ use aoe_simulation::{GameWorld, UnitRecord};
 use serde::de::{self, Visitor};
 
 /// Answers a struct with its name and fields, as an error; an enum with its name
-/// and the fields of its General or FoundTown case.
+/// and the fields of its Captain or FoundTown case.
 struct Shape;
 impl<'de> serde::Deserializer<'de> for Shape {
     type Error = serde::de::value::Error;
@@ -36,7 +36,7 @@ impl<'de> serde::Deserializer<'de> for Shape {
         let variant = if name == "GovernorGoal" {
             "FoundTown"
         } else {
-            "General"
+            "Captain"
         };
         let index = cases.iter().position(|case| *case == variant).unwrap();
         visitor.visit_enum(Case(name, index as u32))
@@ -124,6 +124,13 @@ fn every_listed_field_exists_in_the_saved_types() {
             super::super::field(labour, field).unwrap();
             continue;
         }
+        if owner == "Engagement" {
+            // The clock type is private too.
+            let mut world = Value::serialized(&super::walking::held_fight().1).unwrap();
+            let clock = super::walking::clocks(&mut world).pop().unwrap();
+            super::super::field(clock, field).unwrap();
+            continue;
+        }
         if owner == "HerdRecord" {
             // Private too; a village starts with herds.
             let (game, _) = GameWorld::default_with_village(Seed(5));
@@ -140,6 +147,16 @@ fn every_listed_field_exists_in_the_saved_types() {
             "{owner}{field}] is not saved"
         );
     }
+}
+
+/// `world` with one species listed in herd `at`, or None past the last herd.
+pub(super) fn with_other(world: &WorldSnapshot, at: usize) -> Option<WorldSnapshot> {
+    let mut named = Value::serialized(world).unwrap();
+    let herds = super::super::field(&mut named, "herd_recovery").unwrap();
+    let herd = herds.as_array_mut().unwrap().get_mut(at)?;
+    let kind = super::super::field(herd, "kind").unwrap().clone();
+    *super::super::field(herd, "others").unwrap() = Value::Array(vec![kind]);
+    Some(named.deserialized().unwrap())
 }
 
 #[test]

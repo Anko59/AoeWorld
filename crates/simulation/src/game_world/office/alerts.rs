@@ -46,7 +46,7 @@ impl Offices {
         if !matches!(
             id.rank,
             OfficeRank::Centurion
-                | OfficeRank::Captain
+                | OfficeRank::Skipper
                 | OfficeRank::Governor
                 | OfficeRank::Castellan
         ) {
@@ -55,9 +55,9 @@ impl Offices {
         let Some(office) = self.records.get(&id) else {
             return;
         };
-        // The King orders a General at the top of its army offices.
+        // The King orders a Captain at the top of its army offices.
         let orders = if id.rank == OfficeRank::Centurion {
-            OfficeId::new(id.anchor, OfficeRank::General)
+            OfficeId::new(id.anchor, OfficeRank::Captain)
         } else {
             id
         };
@@ -80,9 +80,9 @@ impl Offices {
 
 fn role_of(rank: OfficeRank) -> Option<AlertRole> {
     match rank {
-        // A General holds all three of its army offices; the one that reports each second tells.
-        OfficeRank::Centurion => Some(AlertRole::General),
-        OfficeRank::Captain => Some(AlertRole::Captain),
+        // A Captain holds all three of its army offices; the one that reports each second tells.
+        OfficeRank::Centurion => Some(AlertRole::Captain),
+        OfficeRank::Skipper => Some(AlertRole::Admiral),
         OfficeRank::Governor => Some(AlertRole::Governor),
         OfficeRank::Castellan => Some(AlertRole::Vassal),
         _ => None,
@@ -226,8 +226,8 @@ impl GameWorld {
     ) -> bool {
         let role = match kind {
             UnitKind::Steward => AlertRole::Steward,
-            UnitKind::General => AlertRole::General,
             UnitKind::Captain => AlertRole::Captain,
+            UnitKind::Admiral => AlertRole::Admiral,
             UnitKind::Governor => AlertRole::Governor,
             UnitKind::Vassal => AlertRole::Vassal,
             UnitKind::Abbot => AlertRole::Abbot,
@@ -235,7 +235,7 @@ impl GameWorld {
             UnitKind::Merchant => AlertRole::Merchant,
             UnitKind::Chancellor => AlertRole::Chancellor,
             UnitKind::Marshal => AlertRole::Marshal,
-            UnitKind::Admiral => AlertRole::Admiral,
+            UnitKind::HighAdmiral => AlertRole::HighAdmiral,
             UnitKind::Spymaster => AlertRole::Spymaster,
             UnitKind::HighChaplain => AlertRole::HighChaplain,
             UnitKind::MasterOfCoin => AlertRole::MasterOfCoin,

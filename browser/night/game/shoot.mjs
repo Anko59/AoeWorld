@@ -11,8 +11,8 @@ import process from "node:process";
 import { gameAssets } from "../../tests/game-assets.ts";
 import { read } from "../story.js";
 import { AROUND, best, FEW, forest, moved, STILLEST } from "./fights.js";
-import { HIDE, ready, SHRINK } from "./looks.js";
-import { LEAST, newPlace, next, timeline, said } from "./plan.js";
+import { capture, HIDE, ready, SHRINK } from "./looks.js";
+import { busy, LEAST, newPlace, next, timeline, said } from "./plan.js";
 import { expose, installClock, samples } from "./step.js";
 import { RATE } from "./cut.js";
 
@@ -69,22 +69,20 @@ async function woods() {
   return new Map();
 }
 
-async function check(page, whole) {
-  const status = await page.evaluate(ready, whole);
-  if (status !== true) throw new Error(STOPPED);
+async function waitForView(page, whole) {
+  const result = await page.waitForFunction(ready, { whole, loading: true });
+  if ((await result.jsonValue()) !== true) throw new Error(STOPPED);
 }
 
 async function picture(page, folder, name) {
-  const whole = name === "whole";
-  await check(page, whole);
-  const bytes = await page.screenshot({ type: "jpeg", quality: 90 });
-  await check(page, whole);
+  const bytes = await capture(page, name === "whole");
+  if (!bytes) throw new Error(STOPPED);
   await fs.writeFile(path.join(folder, name + ".jpg"), bytes);
 }
 
 async function open(browser, { x, y, zoom, name }, pack) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
-  page.setDefaultTimeout(180_000);
+  page.setDefaultTimeout(300_000);
   try {
     const login = await page.request.post(HOST + "/admin/session", {
       data: { secret: token },
@@ -115,10 +113,9 @@ async function open(browser, { x, y, zoom, name }, pack) {
       `${HOST}/?play=1&spectate=1#x=${x}&y=${y}&zoom=${zoom}&renderer=webgl2`,
     );
     await page.addStyleTag({ content: HIDE });
-    const waiting = await page.waitForFunction(ready, name === "whole");
-    if ((await waiting.jsonValue()) !== true) throw new Error(STOPPED);
+    await waitForView(page, name === "whole");
     await sleep(2500);
-    await check(page, name === "whole");
+    await waitForView(page, name === "whole");
     return page;
   } catch (error) {
     // Whitelist diagnostic fields. Never print a request, console message,
@@ -152,7 +149,7 @@ async function open(browser, { x, y, zoom, name }, pack) {
         };
       })
       .catch(() => null);
-    say("page unavailable " + JSON.stringify(why));
+    say("page unavailable " + name + " " + JSON.stringify(why));
     await page.close();
     throw error;
   }
@@ -200,8 +197,11 @@ async function glance(page) {
 }
 
 // The very first step is still the untouched save, before any camera.
-async function advance(place, phase) {
-  const { tick, frame } = await step(1, camera(place));
+async function advance(place, phase, workFor) {
+  const {
+    tick,
+    frame: { sites = [], ...frame },
+  } = await step(1, { ...camera(place), work_for: workFor });
   say(`${phase} ${tick} ${JSON.stringify(frame)}`);
   if (
     phase === "take" &&
@@ -212,7 +212,7 @@ async function advance(place, phase) {
       frame.melee.some((distance) => distance > 1.5))
   )
     throw new Error("a fight is still packed or a man jumped");
-  return { tick, ...frame };
+  return { tick, sites, ...frame };
 }
 
 async function shootGround(
@@ -226,23 +226,33 @@ async function shootGround(
   whole,
 ) {
   const view = { x: place.x, y: place.y, zoom: GROUND, name: "ground" };
+  const warm = await open(browser, view, pack);
+  try {
+    const before = await glance(warm);
+    let settled;
+    for (let i = 0; i < 6 * hz; i++) settled = await advance(place, "settle");
+    if (!busy(scene, settled)) throw new Error("too few working");
+    await sleep(1000);
+    const moves = moved(before, await glance(warm));
+    if (moves < STILLEST) throw new Error("an empty field");
+  } finally {
+    await warm.close();
+  }
+  // The arena is paused. Use one renderer at a time and interpolate
+  // across any missing intermediate zoom in the cut.
+  const way = [];
+  for (let zoom = GROUND / 2; zoom > whole * 1.5; zoom /= 2) {
+    const angle = { ...place, zoom, name: "z" + zoom };
+    try {
+      await still(browser, angle, folder, pack);
+      way.unshift(angle);
+    } catch (error) {
+      say("intermediate view left out: " + reason(error));
+    }
+  }
   const page = await open(browser, view, pack);
   try {
-    const before = await glance(page);
-    for (let i = 0; i < 6 * hz; i++) await advance(place, "settle");
-    await sleep(1000);
-    const moves = moved(before, await glance(page));
     const fighting = scene.kind === "battle";
-    if (moves < STILLEST) throw new Error("an empty field");
-    // Take the approach while the actors are still at the start of
-    // the shot. Leave the close camera in place throughout.
-    const way = [];
-    for (let zoom = GROUND / 2; zoom > whole * 1.5; zoom /= 2) {
-      const view = { ...place, zoom, name: "z" + zoom };
-      await still(browser, view, folder, pack);
-      way.unshift(view);
-    }
-    await page.bringToFront();
     await page.evaluate(installClock);
     const ground = [];
     let first,
@@ -253,6 +263,7 @@ async function shootGround(
         const ms = (1000 * steps) / hz;
         await page.evaluate((ms) => window.filmAt(ms), ms);
         last = await advance(place, "take");
+        if (!busy(scene, last)) throw new Error("too few working");
         first ??= last;
         await expose(page, last.tick, ms);
         steps++;
@@ -270,13 +281,12 @@ async function shootGround(
         );
       ground.push({ file: name + ".jpg", at });
     }
-    const counts = scene.realms.map((id) => first.fighters[id] ?? 0);
     if (fighting && scene.realms.some((id) => (last.fighters[id] ?? 0) < FEW))
       throw new Error("the fight was soon over");
     say(
       `${ground.length} pictures including the endpoint, ${SECONDS} s at ${RATE} fps`,
     );
-    return { ground, way, view, say: said(scene, counts, first.tick - start) };
+    return { ground, way, view, say: said(scene, first.tick - start) };
   } finally {
     await page.close();
   }
@@ -297,12 +307,21 @@ async function shoot(browser, scene, folder, pack) {
     const map = { views, ground: [], say: said(scene) };
     if (scene.kind === "map" || scene.kind === "start") return map;
     const fighting = scene.kind === "battle";
-    const place = fighting ? await battle(scene, await woods(), hz) : scene;
-    for (let n = 0; n < (fighting ? 2 * hz : 1); n++)
-      await advance(place, "before-camera");
+    let angles;
+    if (fighting) {
+      const place = await battle(scene, await woods(), hz);
+      for (let n = 0; n < 2 * hz; n++) await advance(place, "before-camera");
+      angles = AROUND.slice(0, 5).map(([dx, dy]) => ({
+        x: place.x + dx,
+        y: place.y + dy,
+      }));
+    } else {
+      const { sites } = await advance(scene, "before-camera", scene.shown);
+      angles = sites.slice(0, 3).map(([x, y]) => ({ x, y }));
+      angles.push({ x: scene.x, y: scene.y });
+    }
     let retried = false;
-    for (const [dx, dy] of AROUND.slice(0, fighting ? 5 : 2)) {
-      const at = { x: place.x + dx, y: place.y + dy };
+    for (const at of angles) {
       if (!newPlace(at, filmed)) continue;
       try {
         const take = await shootGround(
@@ -323,7 +342,10 @@ async function shoot(browser, scene, folder, pack) {
         };
       } catch (error) {
         if (error.name === "TimeoutError" || error.message === STOPPED) {
-          if (retried) throw error;
+          if (retried) {
+            if (!fighting) return map;
+            throw error;
+          }
           retried = true;
         }
         say("another angle needed: " + reason(error));
@@ -342,6 +364,7 @@ function reason(error) {
     "an empty field",
     "no fight",
     "too few fighting",
+    "too few working",
     "the fight was soon over",
     "a fight is still packed or a man jumped",
     "the arena could not step",

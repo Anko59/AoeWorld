@@ -32,8 +32,8 @@ pub(crate) struct ArmyOrder {
     issued: Option<u64>,
     #[serde(skip)]
     trips: Trips,
-    /// The Generals who came to lead the men.
-    generals: Vec<EntityId>,
+    /// The Captains who came to lead the men.
+    captains: Vec<EntityId>,
     /// The line of each queue entry of this order, by building and entry.
     entries: BTreeMap<(EntityId, u64), u8>,
     /// Places given out around `place`.
@@ -83,15 +83,15 @@ impl ArmyOrders {
             hash.update(&order.place.x.to_le_bytes());
             hash.update(&order.place.y.to_le_bytes());
             hash.update(&order.stood.to_le_bytes());
-            hash.update(&[order.lines.len() as u8, order.generals.len() as u8]);
+            hash.update(&[order.lines.len() as u8, order.captains.len() as u8]);
             for line in &order.lines {
                 hash.update(&line.kind.to_le_bytes());
                 for count in [line.wanted, line.trained, line.queued] {
                     hash.update(&count.to_le_bytes());
                 }
             }
-            for general in &order.generals {
-                hash.update(&general.0.to_le_bytes());
+            for captain in &order.captains {
+                hash.update(&captain.0.to_le_bytes());
             }
             for (&(building, entry), &line) in &order.entries {
                 hash.update(&building.0.to_le_bytes());
@@ -106,8 +106,8 @@ impl GameWorld {
     /// The open orders of `player`, the oldest first.
     pub fn army_orders(&self, player: PlayerId) -> ArmyReports {
         let open = self.economy.army_orders.open.iter();
-        let leads = |general: &&EntityId| {
-            self.unit(**general)
+        let leads = |captain: &&EntityId| {
+            self.unit(**captain)
                 .is_some_and(|g| g.hp > 0 && g.player == player)
         };
         let own = open
@@ -118,8 +118,8 @@ impl GameWorld {
                 lines: order.lines.clone(),
                 waits: order.waits,
                 arrival_seconds: order.arrival_seconds,
-                generals: order
-                    .generals
+                captains: order
+                    .captains
                     .iter()
                     .filter(leads)
                     .count()
@@ -169,7 +169,7 @@ impl GameWorld {
             arrival_seconds: None,
             issued: Some(self.tick.0),
             trips: Trips::default(),
-            generals: Vec::new(),
+            captains: Vec::new(),
             entries: BTreeMap::new(),
             stood: 0,
         };

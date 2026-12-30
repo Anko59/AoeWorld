@@ -56,7 +56,7 @@ fn siege_stone_draws_its_last_native_cell_from_one_animated_row() {
 }
 
 #[wasm_bindgen_test]
-fn general_tags_draw_native_hero_cells_including_phases_above_31() {
+fn captain_tags_draw_native_hero_cells_including_phases_above_31() {
     let mut art = art();
     art.actors = vec![Vec::new(); 135];
     for slot in 130..135 {
@@ -94,7 +94,7 @@ fn packed_actor_phase_preserves_scene_size_owner_selection_and_ghost_flags() {
         .with_owner(Some([65, 145, 245]), true, true)
         .with_selected(true);
     for frame in 0..720 {
-        let mut u = unit(SceneUnitKind::GeneralAttack);
+        let mut u = unit(SceneUnitKind::CaptainAttack);
         u.visual = visual;
         u = u.with_actor_frame(frame);
         assert_eq!(u.actor_frame(), frame);

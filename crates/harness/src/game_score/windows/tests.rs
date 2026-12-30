@@ -84,7 +84,7 @@ fn a_window_sums_the_ticks_after_its_start_through_its_end() {
         row.hits = tick;
         row.delivered = [tick, 0, 2 * tick, 0];
         row.steward.orders = 1;
-        row.general.unit_visits = tick;
+        row.captain.unit_visits = tick;
         row.units_born = u64::from(tick == 3 || tick == 6);
     });
     let found = service(run.record(), 2, 5).expect("a window");
@@ -93,7 +93,7 @@ fn a_window_sums_the_ticks_after_its_start_through_its_end() {
     assert_eq!(found.economy.delivered.gold, 24);
     assert_eq!(found.economy.delivered_total, 36);
     assert_eq!(found.management.steward.orders, 3);
-    assert_eq!(found.management.general.unit_visits, 12);
+    assert_eq!(found.management.captain.unit_visits, 12);
     assert_eq!(
         found.size.units_produced, 1,
         "tick 3 is inside, tick 6 is not"

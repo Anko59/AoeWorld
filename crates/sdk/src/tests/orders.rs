@@ -228,3 +228,16 @@ fn every_order_maps_to_a_wire_message_that_round_trips() {
 }
 
 mod hierarchy;
+
+#[test]
+fn tournament_six_training_sites_never_send_an_undecodable_message() {
+    let order = |sites| Order::TrainBatch {
+        buildings: (1..=sites).map(id).collect(),
+        kind: UnitKind::Militia,
+    };
+    let message = order(5).message(1).unwrap();
+    let bytes = encode_gameplay_client(&message).unwrap();
+    assert_eq!(decode_gameplay_client(&bytes).unwrap(), message);
+    assert_eq!(order(6).message(1), None);
+    assert_eq!(order(0).message(1), None);
+}

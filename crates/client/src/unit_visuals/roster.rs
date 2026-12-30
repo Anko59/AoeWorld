@@ -60,7 +60,7 @@ pub(super) fn decay_pair(pose: Pose) -> Option<(Pose, Pose)> {
         (DemolitionShipDie, DemolitionShipDecay),
         (TransportShipDie, TransportShipDecay),
         (KingDie, KingDecay),
-        (GeneralDie, GeneralDecay),
+        (CaptainDie, CaptainDecay),
         (MilitiaDie, MilitiaDecay),
         (ArcherDie, ArcherDecay),
         (SkirmisherDie, SkirmisherDecay),

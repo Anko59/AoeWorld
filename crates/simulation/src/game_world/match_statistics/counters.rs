@@ -76,15 +76,12 @@ impl GameWorld {
         counters.insert("upkeep_wood_paid".to_owned(), self.economy.wood.paid);
         counters.insert("members_steered".to_owned(), self.members_steered());
         counters.insert("hidden_cameras".to_owned(), self.vision.hidden_cameras);
-        counters.insert(
-            "general_retreats".to_owned(),
-            self.economy.generals.retreats,
-        );
+        counters.insert("captain_returns".to_owned(), self.economy.captains.returns);
         counters.insert(
             "army_survey_work".to_owned(),
-            self.economy.generals.survey_work,
+            self.economy.captains.survey_work,
         );
-        counters.insert("army_bridges".to_owned(), self.economy.generals.bridges);
+        counters.insert("army_bridges".to_owned(), self.economy.captains.bridges);
         let skipped = self
             .passes
             .visited(crate::game_world::Pass::ClashLooksSkipped);
@@ -306,6 +303,7 @@ impl GameWorld {
         counters.insert("ai_road_sites".to_owned(), routes.ai_road_sites);
         counters.insert("main_road_tiles".to_owned(), routes.main_road_tiles);
         counters.insert("restored_trips".to_owned(), routes.restored_trips);
+        counters.insert("arrived_workers".to_owned(), routes.arrived_workers);
         counters.insert("town_recalls".to_owned(), routes.town_recalls);
         counters.insert("scout_regions".to_owned(), routes.scout_regions);
         counters.insert("scout_rides".to_owned(), routes.scout_rides);

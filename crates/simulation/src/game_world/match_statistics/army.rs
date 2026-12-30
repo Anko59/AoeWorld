@@ -40,7 +40,7 @@ fn composition(kind: UnitKind, class: aoe_core::UnitClass) -> Option<usize> {
     ) {
         return None;
     }
-    Some(class.squad().unwrap_or(4))
+    Some(class.company().unwrap_or(4))
 }
 
 pub fn class(kind: UnitKind) -> Option<usize> {

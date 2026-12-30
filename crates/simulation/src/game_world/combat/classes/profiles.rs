@@ -38,26 +38,26 @@ pub(in crate::game_world::combat) const fn unit_armour(kind: UnitKind) -> Classe
         | UnitKind::Governor
         | UnitKind::Abbot
         | UnitKind::Ranger
-        | UnitKind::Captain
+        | UnitKind::Admiral
         | UnitKind::Merchant
         | UnitKind::King
         | UnitKind::Pioneer
         | UnitKind::Chancellor
         | UnitKind::Marshal
-        | UnitKind::Admiral
+        | UnitKind::HighAdmiral
         | UnitKind::Spymaster
         | UnitKind::HighChaplain
         | UnitKind::MasterOfCoin
         | UnitKind::Engineer
         | UnitKind::TradeCart => &[],
-        // The mounted General takes cavalry bonuses, so spears and pikes counter it.
+        // The mounted Captain takes cavalry bonuses, so spears and pikes counter it.
         UnitKind::Scout
         | UnitKind::Knight
         | UnitKind::LightCavalry
         | UnitKind::Cavalier
         | UnitKind::Paladin
         | UnitKind::Hussar
-        | UnitKind::General => &[(Cavalry, 0)],
+        | UnitKind::Captain => &[(Cavalry, 0)],
         UnitKind::Militia
         | UnitKind::ManAtArms
         | UnitKind::LongSwordsman
@@ -181,19 +181,19 @@ pub(in crate::game_world::combat) const fn unit_attacks(kind: UnitKind) -> Class
         | UnitKind::Governor
         | UnitKind::Abbot
         | UnitKind::Ranger
-        | UnitKind::Captain
+        | UnitKind::Admiral
         | UnitKind::Merchant
         | UnitKind::King
         | UnitKind::Pioneer
         | UnitKind::Chancellor
         | UnitKind::Marshal
-        | UnitKind::Admiral
+        | UnitKind::HighAdmiral
         | UnitKind::Spymaster
         | UnitKind::HighChaplain
         | UnitKind::MasterOfCoin
         | UnitKind::TradeCart
         | UnitKind::TradeCog
-        | UnitKind::General => &[],
+        | UnitKind::Captain => &[],
         _ => &[],
     }
 }

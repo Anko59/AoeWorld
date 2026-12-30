@@ -1,7 +1,7 @@
 //! Numeric evidence from a single arena tick. The driver supplies the
 //! half extents of the screen in the two isometric axes, in tiles.
 use aoe_core::{EntityId, WorldPosition};
-use aoe_simulation::{GameWorld, UnitTask};
+use aoe_simulation::{GameWorld, UnitKind, UnitTask};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +11,7 @@ pub(super) struct Camera {
     y: f64,
     across: f64,
     down: f64,
+    work_for: Option<u16>,
 }
 
 #[derive(Default, Serialize)]
@@ -22,6 +23,9 @@ pub(super) struct Frame {
     step: f64,
     melee: Vec<f64>,
     fighters: BTreeMap<u16, usize>,
+    workers: BTreeMap<u16, usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    sites: Vec<[f64; 2]>,
 }
 
 pub(super) type Before = BTreeMap<EntityId, WorldPosition>;
@@ -34,9 +38,13 @@ fn tiles(a: WorldPosition, b: WorldPosition) -> f64 {
 
 impl Camera {
     fn contains(&self, position: WorldPosition) -> bool {
+        self.inside(position, 1.0)
+    }
+
+    fn inside(&self, position: WorldPosition, fraction: f64) -> bool {
         let [x, y] = position.as_tiles();
         let (x, y) = (x - self.x, y - self.y);
-        (x - y).abs() < self.across && (x + y).abs() < self.down
+        (x - y).abs() < self.across * fraction && (x + y).abs() < self.down * fraction
     }
 
     pub(super) fn before(&self, world: &GameWorld) -> Before {
@@ -74,10 +82,56 @@ impl Camera {
             if unit.task == UnitTask::Attacking {
                 *frame.fighters.entry(unit.player.0).or_default() += 1;
             }
+            // Stay clear of the caption and require the working pose, not
+            // just an assignment, a passing villager or a turning windmill.
+            if unit.kind == UnitKind::Villager
+                && !unit.moving
+                && self.inside(unit.position, 0.5)
+                && matches!(
+                    world.worker_activity(&unit),
+                    UnitTask::Gathering
+                        | UnitTask::Farming
+                        | UnitTask::Building
+                        | UnitTask::Seeding
+                )
+            {
+                *frame.workers.entry(unit.player.0).or_default() += 1;
+            }
+        }
+        if let Some(player) = self.work_for {
+            frame.sites = work_sites(world, player);
         }
         frame.held = battles.len();
         frame
     }
+}
+
+// On the last save only, aim at jobs. Unwatched workers can still be
+// standing where they set out until the camera arrives (#2958).
+fn work_sites(world: &GameWorld, player: u16) -> Vec<[f64; 2]> {
+    busiest(world.gatherers().filter_map(|(id, _, _)| {
+        let unit = world.unit(id)?;
+        if unit.player.0 != player || unit.kind != UnitKind::Villager || unit.hp == 0 {
+            return None;
+        }
+        world.gather_tile(id)
+    }))
+}
+
+fn busiest(tiles: impl Iterator<Item = aoe_core::TileCoord>) -> Vec<[f64; 2]> {
+    let mut groups = BTreeMap::<_, (u32, i64, i64)>::new();
+    for tile in tiles {
+        let group = groups.entry((tile.x / 8, tile.y / 8)).or_default();
+        group.0 += 1;
+        group.1 += i64::from(tile.x);
+        group.2 += i64::from(tile.y);
+    }
+    let mut groups: Vec<_> = groups.into_values().collect();
+    groups.sort_by_key(|g| std::cmp::Reverse(g.0));
+    groups
+        .into_iter()
+        .map(|(n, x, y)| [x, y].map(|sum| sum as f64 / f64::from(n) + 0.5))
+        .collect()
 }
 
 #[path = "camera/tests.rs"]

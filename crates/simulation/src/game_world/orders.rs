@@ -18,6 +18,7 @@ impl GameWorld {
         id: EntityId,
         destination: WorldPosition,
     ) -> Result<bool, GameWorldError> {
+        self.halt_held(id);
         self.issue_move_goal(id, destination, GoalPrecision::Contact)
     }
 
@@ -110,6 +111,8 @@ impl GameWorld {
         precision: GoalPrecision,
         repeated: bool,
     ) -> Result<bool, GameWorldError> {
+        // His route is measured from where he has walked to.
+        self.halt_held(id);
         let result = self.issue_move_goal(id, destination, precision)?;
         // A kept route skips the goal's queue reset; a player's plain order still replaces it.
         if repeated {
@@ -136,9 +139,9 @@ impl GameWorld {
             };
         }
         if !self.economy.stewards.automatic
-            && self.unit(id).is_some_and(|u| u.kind == UnitKind::General)
+            && self.unit(id).is_some_and(|u| u.kind == UnitKind::Captain)
         {
-            self.general_march(id, destination);
+            self.captain_march(id, destination);
         }
         Ok(result)
     }

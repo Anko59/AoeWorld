@@ -233,14 +233,14 @@ pub(super) fn actor_frames() -> usize {
 }
 
 #[test]
-fn unsupported_general_source_topology_is_rejected() {
+fn unsupported_captain_source_topology_is_rejected() {
     let mut manifest = super::synthetic_manifest();
     let mut extra = manifest
         .frames
         .iter()
         .find(|f| {
             f.source
-                == super::super::units::SPRITES[super::super::units::Pose::GeneralStand as usize]
+                == super::super::units::SPRITES[super::super::units::Pose::CaptainStand as usize]
                     .manifest_source()
         })
         .expect("hero source")

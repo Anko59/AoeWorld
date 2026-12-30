@@ -80,9 +80,11 @@ result in `<out>.places.jsonl`, one line per game, with realm names keyed by pla
 province labels in local tiles. The ranking still uses the original result. See the
 [GeoNames credit and offline behaviour](geodata/licences.md).
 
-Every map must have heights. When the league starts it plays a minute on each map it has not measured (`heights.json`) and leaves
-out, also from finals, the ones where under 10 % of the tiles lie off the most common level; `log.txt` names them. It does not start when a kind of game has no map left. Until 25 December
-nothing checked this, and nine games of the second final were played on flat ground.
+Every map package must carry height data. Flat land counts: a filter that kept only hills left the league in and around
+Anatolia until 29 December. Each entry of `arenas.json` names its `region`. A series draws the region first, each once before
+any comes again and none of the last three at once, and then the place in it. Practice and trial games draw the same way.
+The league reads `arenas.json` again before it starts games, so a changed list needs no restart. Check a new cut with a
+short game of `ai-games` with all its seats before adding it.
 
 ## The mutators
 
@@ -204,7 +206,7 @@ still open. The old AI has one seat in every game, no AI more than five.
   showed any more. So these games count little until `learned` finds otherwise. Every kind is played for one series before the formula may leave it out.
 - **Room**: `ffa20-90-wide` gives 20 realms 960 x 960 tiles, four times the usual ground, as much for each as in the owner's own games.
   Its maps are `ffa20-wide` in `arenas.json`, marked `"wide": true`, with a `memory` limit of their own if they need one.
-- **Water**: every second series is on a map where realms start on both sides of water (`"water": true` in `arenas.json`), so an AI must
+- **Water**: where a region has both, every second series there is on a map where realms start on both sides of water (`"water": true` in `arenas.json`), so an AI must
   cross it to conquer all. `ratings.json` has each AI's results by kind of map (`by_kind`: starts, fitness, times an even share).
   After its one duel an AI plays large games only.
 - **Same starts**: a start decides more of a result than the difference between two AIs. Eight games are played on one map
@@ -222,7 +224,7 @@ With all 36 AIs handed in at once the formula threw out the best in 2 of 51.
 
 Such picking favours lucky AIs, so that one is the strongest is proven only in a
 **final** (`finals.py`): fixed AIs, 150 minutes, maps of its own (`final` in `arenas.json`; without them the ranked ones), and
-series in which every AI plays every start in turn. Its maps must have relief. It has at most half of the ranked games, so the league goes on. After each whole series it
+series in which every AI plays every start in turn. It has at most half of the ranked games, so the league goes on. After each whole series it
 looks at the games of whole series only and, once each of its maps was played, ends when one AI is the strongest with a chance of 95 %, or after 75 games; the result is
 `results/final-round-N.json`, finals being counted on. Looking often makes a wrong end a little likelier than 5 %. An AI proven better than the old one over 200
 starts always competes for a place, also when it left as a near-copy. For many AIs `"turns": 4` in `final.json` plays only four games

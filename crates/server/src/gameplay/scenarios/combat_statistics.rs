@@ -27,7 +27,7 @@ impl GameplayService {
         let foe = PlayerId(1);
         let mut world = demo_world(seed)?;
         let paladin = world.spawn_kind(own, UnitKind::Paladin, position(63, 64)?)?;
-        world.spawn_kind(own, UnitKind::General, position(60, 64)?)?;
+        world.spawn_kind(own, UnitKind::Captain, position(60, 64)?)?;
         let mut enemies = Vec::new();
         for (x, y) in [(65, 64), (66, 62), (66, 63), (66, 65), (66, 66)] {
             enemies.push(world.spawn_kind(foe, UnitKind::Militia, position(x, y)?)?);

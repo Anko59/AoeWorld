@@ -7,7 +7,10 @@
 //! depends on the worker count.
 use super::{FAR_REUSE_TILES, SPARE_SPOTS};
 use crate::GameWorld;
-use crate::game_world::combat::tick::Goal;
+use crate::game_world::combat::{
+    Attacker,
+    tick::{AttackRead, Goal},
+};
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 
 /// A smaller fight spends more on looking for searches to prefetch than the
@@ -66,29 +69,32 @@ impl GameWorld {
 
     /// The searches `reopen_attack_plans` dropped, again side by side. The
     /// fight is a large one already, so also when only a few were dropped.
-    pub(in crate::game_world::combat) fn search_reopened(&mut self, now: u64) {
+    pub(in crate::game_world::combat) fn search_reopened(&mut self) {
         if !self.combat.reopened.is_empty() {
             let ids = std::mem::take(&mut self.combat.reopened);
-            self.search_side_by_side(&ids, now);
+            self.prefetch_attack_searches(&ids);
         }
     }
 
-    pub(in crate::game_world::combat) fn prefetch_attack_searches(
+    pub(in crate::game_world::combat) fn prefetch_fight(&self, count: usize) -> bool {
+        count >= MIN_ATTACKERS
+    }
+
+    /// A building fell during application. Read the affected orders again.
+    fn prefetch_attack_searches(&mut self, fighters: &[EntityId]) {
+        let goals = crate::game_world::parallel::map_with_grain(fighters, 32, |&id| {
+            let attacker = self.combat.attackers.get(&id)?;
+            let read = self.read_attack(id, attacker)?;
+            Some((id, self.search_goal(&read, attacker)?))
+        });
+        self.prepare_searches(goals.into_iter().flatten());
+    }
+
+    pub(in crate::game_world::combat) fn prepare_searches(
         &mut self,
-        fighters: &[EntityId],
-        now: u64,
+        goals: impl Iterator<Item = (EntityId, Goal)>,
     ) {
-        // Fewer than `MIN_ATTACKERS` fighters: no entry at the last index.
-        if fighters.get(MIN_ATTACKERS - 1).is_some() {
-            self.search_side_by_side(fighters, now);
-        }
-    }
-
-    fn search_side_by_side(&mut self, fighters: &[EntityId], now: u64) {
-        let mut picked = fighters
-            .iter()
-            .filter_map(|&id| Some((id, self.search_goal(id, now)?, None)))
-            .collect::<Vec<_>>();
+        let mut picked = goals.map(|(id, goal)| (id, goal, None)).collect::<Vec<_>>();
         if picked.get(MIN_PREFETCH - 1).is_none() {
             return;
         }
@@ -156,20 +162,18 @@ impl GameWorld {
     /// The goal of the position search `approach` would start for this
     /// attacker now, or `None` when it would not search. It mirrors the
     /// conditions of `approach`; a wrong guess only costs an unused result.
-    fn search_goal(&self, id: EntityId, now: u64) -> Option<Goal> {
-        let index = *self.lookup.get(&id)?;
-        let attacker = *self.combat.attackers.get(&id)?;
+    pub(in crate::game_world::combat) fn search_goal(
+        &self,
+        read: &AttackRead,
+        attacker: &Attacker,
+    ) -> Option<Goal> {
+        let index = read.index;
         let unit = self.units[index].state;
-        if unit.hp == 0 || now < attacker.repath_tick || self.waiting_for_route(index) {
+        if unit.hp == 0 || self.tick.0 < attacker.repath_tick || self.waiting_for_route(index) {
             return None;
         }
-        let goal = self.attack_order_goal(
-            attacker.target,
-            unit.player,
-            attacker.origin.is_some() || attacker.resume.is_some(),
-        )?;
-        let stats = self.unit_state_stats(&unit);
-        let (_, range) = self.native_attack_ranges(unit.player, &stats);
+        let goal = read.goal?;
+        let (_, range) = read.ranges();
         let distance = goal.distance_squared(unit.position);
         // In reach, it searches only while it drifts to a free melee slot;
         // those searches were half the serial ones of a large melee.
@@ -189,11 +193,11 @@ impl GameWorld {
         }
         if let Some(o) = order
             && !far
-            && self.retains_attack_destination(unit, attacker, goal, o.destination)
+            && self.retains_attack_destination(unit, *attacker, goal, o.destination)
         {
             return None;
         }
-        self.sealed_answer(id, &goal).is_none().then_some(goal)
+        self.sealed_answer(unit.id, &goal).is_none().then_some(goal)
     }
 
     /// Up to `SPARE_SPOTS` free melee spots after `taken` that the unit

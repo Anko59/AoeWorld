@@ -132,11 +132,11 @@ impl SceneUnitKind {
     pub const KingWalk: Self = Self::Actor127;
     pub const KingDie: Self = Self::Actor128;
     pub const KingDecay: Self = Self::Actor129;
-    pub const GeneralStand: Self = Self::Actor130;
-    pub const GeneralWalk: Self = Self::Actor131;
-    pub const GeneralAttack: Self = Self::Actor132;
-    pub const GeneralDie: Self = Self::Actor133;
-    pub const GeneralDecay: Self = Self::Actor134;
+    pub const CaptainStand: Self = Self::Actor130;
+    pub const CaptainWalk: Self = Self::Actor131;
+    pub const CaptainAttack: Self = Self::Actor132;
+    pub const CaptainDie: Self = Self::Actor133;
+    pub const CaptainDecay: Self = Self::Actor134;
     pub const VillagerStand: Self = Self::Actor135;
     pub const VillagerWalk: Self = Self::Actor136;
     pub const ChopperWork: Self = Self::Actor137;

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 104;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 105;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -34,6 +34,8 @@ pub struct WorldSnapshot {
     pub(crate) conquests: super::super::diplomacy::Conquests,
     pub(crate) peace: super::super::diplomacy::Peace,
     pub(crate) camps: super::super::economy::SavedCamps,
+    pub(crate) waiting_armies:
+        std::collections::BTreeMap<EntityId, super::super::economy::WaitingArmy>,
     pub(crate) army_orders: super::super::economy::ArmyOrders,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
     /// Pairs in first-contact order, each with the lower seat first.
@@ -152,7 +154,7 @@ pub struct TradeRecord {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Management {
     Steward(StewardSettings),
-    General {
+    Captain {
         training: bool,
         mix: [u8; 5],
         solo: bool,
@@ -165,6 +167,8 @@ pub enum Management {
         crossing_after: u64,
         /// The bridge it waits for.
         bridge: Option<EntityId>,
+        /// Members in company order, sergeant first.
+        companies: Vec<Vec<EntityId>>,
     },
     Vassal(VassalSettings),
     Abbot {
@@ -233,8 +237,8 @@ pub struct BuildingRecord {
     pub bridge_span: Option<aoe_core::BridgeSpan>,
     pub production_queue: Vec<ProductionEntry>,
     pub last_production_id: u64,
-    /// The General who reserved the queue head. The entry holds its current unit kind.
-    pub general_recruit: Option<EntityId>,
+    /// The Captain who reserved the queue head. The entry holds its current unit kind.
+    pub captain_recruit: Option<EntityId>,
     pub last_hit: Option<HitRecord>,
     pub work_done: u64,
     pub work_total: u64,
@@ -263,7 +267,7 @@ impl From<&GameBuilding> for BuildingRecord {
             bridge_span: building.bridge_span,
             production_queue: building.production_queue.iter().copied().collect(),
             last_production_id: building.last_production_id,
-            general_recruit: None,
+            captain_recruit: None,
             last_hit: building.last_hit,
             work_done: building.work_done,
             work_total: building.work_total,
@@ -330,6 +334,9 @@ pub(crate) struct Engagement {
     pub(crate) from: u64,
     pub(crate) charge: u64,
     pub(crate) round: u64,
+    /// Where a walking man set out and where he will stand; a save older
+    /// than this field has none.
+    pub(crate) way: Option<(WorldPosition, WorldPosition)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -382,7 +389,7 @@ pub struct UnitRecord {
     /// (`route_scheduler/order/commute.rs`).
     pub(crate) trip: Option<(u64, u64)>,
     pub(crate) route: Option<SavedRoute>,
-    /// Pending personal waypoints, or the General's pending army waypoints.
+    /// Pending personal waypoints, or the Captain's pending army waypoints.
     pub queue: Vec<(WorldPosition, bool)>,
     pub hunt: Option<EntityId>,
     /// The building this unit was walking to shelter in.
@@ -392,10 +399,10 @@ pub struct UnitRecord {
     /// The transport this unit was aboard.
     pub embarked_in: Option<EntityId>,
     /// Exact army membership, independent of unit allocation/spawn order.
-    pub general_controller: Option<EntityId>,
+    pub captain_controller: Option<EntityId>,
     /// Last owner order for a soldier excluded from automatic recruitment, or
     /// for a villager its owner stopped or sent somewhere.
-    pub general_order_tick: Option<u64>,
+    pub captain_order_tick: Option<u64>,
     pub management: Option<Management>,
 }
 

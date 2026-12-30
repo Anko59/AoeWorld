@@ -1,7 +1,7 @@
 //! Office mode, B2b (#1370): the walks of gatherers no person watches. Sent
-//! to a forest, they stay parked beside their Town Center and bank its wood;
-//! a view arriving over them sends them walking to it at once, from where
-//! they stand: nothing jumps.
+//! to a forest, they stay parked beside their Town Center and bank its wood.
+//! A view that arrives finds them at the trees once the time of their way is
+//! over (#2529); before that they walk on from where they stand.
 use super::office_mode::{FAR, TOWN, VILLAGERS, camp_world, look};
 use super::*;
 use crate::game_world::economy::GOLD_MINERS_PER_TILE;
@@ -13,7 +13,7 @@ fn positions(w: &GameWorld, ids: &[EntityId]) -> Vec<WorldPosition> {
 #[test]
 fn a_view_arriving_sends_parked_villagers_walking_at_once_without_a_jump() {
     let (mut w, ids) = camp_world(16, false);
-    advance(&mut w, 1_000);
+    advance(&mut w, 50);
     look(&mut w, TOWN);
     let mut last = positions(&w, &ids);
     let mut walking = 0;
@@ -58,7 +58,7 @@ fn a_view_arriving_sends_parked_villagers_walking_at_once_without_a_jump() {
 #[test]
 fn a_view_over_the_work_site_alone_sends_its_parked_villagers_walking() {
     let (mut w, ids) = camp_world(40, false);
-    advance(&mut w, 1_000);
+    advance(&mut w, 100);
     let parked = positions(&w, &ids);
     w.set_human_views(&[crate::HumanView {
         player: PlayerId(1),
@@ -256,3 +256,6 @@ fn parked_miners_are_capped_per_gold_tile() {
         gap * 100.0
     );
 }
+
+#[path = "office_walk/arrival.rs"]
+mod arrival;

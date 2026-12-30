@@ -20,7 +20,7 @@ Use **Load Game** to start the match.
 
 The conversion reads the world type by type. It gives each field added since
 its empty value (war camps, orders to raise an army, the wood bill of a
-building and of a player, who works for whom, the General’s river orders) and moves the codes of imported units up when built-in
+building and of a player, who works for whom, the Captain’s river orders) and moves the codes of imported units up when built-in
 kinds were added before them. In `save_upgrade/import/older.rs`, `NEW_FIELDS`
 lists the missing fields. Imported units follow the last built-in kind in
 the source and move to the end of the current built-in roster. Snapshot 83 only added cases after what 82
@@ -46,6 +46,6 @@ Before snapshot 102, each resource starts at a peak of its saved balance with
 a 10% reserve. Existing town orders keep player authority. The converter drops
 the Vassal’s obsolete local delivery counts and keeps the district ledger.
 
-Herds from before snapshot 104 are of one species. A carcass keeps its
+Herds from before snapshot 105 are of one species. A carcass keeps its
 started fraction of food, now counted in thousandths, which loses under one
 food.

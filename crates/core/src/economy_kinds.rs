@@ -5,7 +5,7 @@
 
 mod buildings;
 mod class;
-pub use class::UnitClass;
+pub use class::{CompanyKind, UnitClass};
 mod units;
 mod wildlife;
 pub use wildlife::{AnimalKind, AnimalRole, WILDLIFE_RULES, WildlifeRules};

@@ -1,21 +1,21 @@
 //! Management units and the buildings they need.
 //!
-//! * Castles (stone) host Vassals (defence, towers, walls, roads) and Generals.
+//! * Castles (stone) host Vassals (defence, towers, walls, roads) and Captains.
 //! * Every Town Center holds an economic office: a Steward the realm trains and
 //!   pays for as a person does (the start kit has the first): it runs the economy of its
 //!   100-tile domain; the AI sets its resource mix and villager training.
-//! * A General leads up to 100 soldiers; with his Train button pressed he buys
+//! * A Captain leads up to 100 soldiers; with his Train button pressed he buys
 //!   them himself from the production buildings in his 50-tile sphere.
 //! * More Town Centers widen the domains.
 //!
-//! Prices are saved ahead of army spending (`save_for_management`): a General
+//! Prices are saved ahead of army spending (`save_for_management`): a Captain
 //! costs 800 food and 800 gold.
 //!
 //! The manager is split by concern: `building` (Town Centers and Castles),
-//! `units` (Stewards and Vassals), `general` (Generals and their orders) and
+//! `units` (Stewards and Vassals), `captain` (Captains and their orders) and
 //! `pockets` (soldiers shut in between the realm's buildings).
 mod building;
-mod general;
+mod captain;
 mod pockets;
 mod units;
 
@@ -87,7 +87,7 @@ pub fn funding_reserve(ctx: &Context<'_>) -> [u32; 4] {
             .any(|b| threatened(ctx, b.center()));
     let kinds = [
         (vassals, UnitKind::Vassal, BuildingKind::Castle),
-        (cfg.generals > 0, UnitKind::General, BuildingKind::Castle),
+        (cfg.captains > 0, UnitKind::Captain, BuildingKind::Castle),
     ];
     for (enabled, kind, house) in kinds {
         if !enabled || ctx.count(house, true) == 0 {
@@ -140,14 +140,14 @@ impl ManagementManager {
         self.staff(ctx)?;
         self.settings(ctx)?;
         self.open_pockets(ctx)?;
-        if cfg.castles == 0 && cfg.vassals == 0 && cfg.generals == 0 && cfg.town_centers <= 1 {
+        if cfg.castles == 0 && cfg.vassals == 0 && cfg.captains == 0 && cfg.town_centers <= 1 {
             return Ok(());
         }
         self.expand(ctx)?;
         self.castles(ctx)?;
         self.seat(ctx, UnitKind::Vassal, BuildingKind::Castle)?;
         self.recruit(ctx)?;
-        self.generals(ctx)?;
+        self.captains(ctx)?;
         self.defenders(ctx)
     }
 }

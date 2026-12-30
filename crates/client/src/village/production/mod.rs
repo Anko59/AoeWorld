@@ -254,18 +254,18 @@ pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
         && !matches!(
             kind,
             UnitKind::Vassal
-                | UnitKind::General
+                | UnitKind::Captain
                 | UnitKind::Steward
                 | UnitKind::Governor
                 | UnitKind::Abbot
                 | UnitKind::Ranger
-                | UnitKind::Captain
+                | UnitKind::Admiral
                 | UnitKind::Merchant
                 | UnitKind::King
                 | UnitKind::Pioneer
                 | UnitKind::Chancellor
                 | UnitKind::Marshal
-                | UnitKind::Admiral
+                | UnitKind::HighAdmiral
                 | UnitKind::Spymaster
                 | UnitKind::HighChaplain
                 | UnitKind::MasterOfCoin

@@ -68,26 +68,28 @@
   #bottom-panel #selection:not([data-view=details], [data-minimized]) #selection-content > :is(#ranger-panel,#abbot-panel):not([hidden]) { display:none; }
   #selection:not([data-view=details]) #manager-card:is([data-role=Ranger],[data-role=Abbot]) { position:static; width:auto; grid-column:1 / -1; align-self:stretch; }
 }
-:is(#ranger-chain,#abbot-chain,#general-chain) { font:600 14px/1.3 var(--font-heading); border-bottom:var(--rule); padding-bottom:3px; }
+:is(#ranger-chain,#abbot-chain,#captain-chain) { font:600 14px/1.3 var(--font-heading); border-bottom:var(--rule); padding-bottom:3px; }
 #selection[data-view=overview] #ranger-report { color:var(--muted); }
-#selection-content:has(>:is(#ranger-panel,#general-panel,#steward-controls,#governor-panel,#abbot-panel,#vassal-panel):not([hidden])) #selection-stats { display:none; }
-#bottom-panel #selection-content :is(#governor-panel,#abbot-panel,#steward-controls,#general-panel,#vassal-panel):not([hidden]) {
+#selection-content:has(>:is(#ranger-panel,#captain-panel,#steward-controls,#governor-panel,#abbot-panel,#vassal-panel):not([hidden])) #selection-stats { display:none; }
+#bottom-panel #selection-content :is(#governor-panel,#abbot-panel,#steward-controls,#captain-panel,#vassal-panel):not([hidden]) {
   background:transparent; color:var(--ink); box-shadow:none; border:0; margin:0;
 }
-#bottom-panel #selection-content :is(#general-panel,#governor-panel,#abbot-panel,#steward-controls,#vassal-panel) button {
+#bottom-panel #selection-content :is(#captain-panel,#governor-panel,#abbot-panel,#steward-controls,#vassal-panel) button {
   color:var(--ink); text-shadow:none; background:#fbf0d622; border:1px solid #8c7350;
 }
-#bottom-panel #selection-content :is(#general-panel,#governor-panel,#abbot-panel,#steward-controls,#vassal-panel) button[aria-selected=true] {
+#bottom-panel #selection-content :is(#captain-panel,#governor-panel,#abbot-panel,#steward-controls,#vassal-panel) button[aria-selected=true] {
   box-shadow:inset 0 -2px var(--accent);
 }
 #bottom-panel #selection:not([data-count="1"]) #unit-record { display:none; }
+/* A building's kills and razes stand in its record already. */
+#bottom-panel #selection[data-type=building] #unit-record { display:none; }
 #bottom-panel #selection #unit-record { font-size:11px; }
-#bottom-panel #selection:has(#general-panel:not([hidden])) #general-squads { grid-template-rows:repeat(5,minmax(0,1fr)); }
-#bottom-panel #selection:has(#general-panel:not([hidden])) #general-squads li { height:auto; }
+#bottom-panel #selection:has(#captain-panel:not([hidden])) #captain-companies { grid-template-rows:repeat(5,minmax(0,1fr)); }
+#bottom-panel #selection:has(#captain-panel:not([hidden])) #captain-companies li { height:auto; }
 
 /* Rosters and office controls need the full vertical extent of the sheet.
    Dock the tabs under the identity when they occupy the parchment. */
-#bottom-panel #selection:has(:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel):not([hidden])) {
+#bottom-panel #selection:has(:is(#captain-panel,#steward-controls,#vassal-panel,#governor-panel):not([hidden])) {
   grid-template:"identity sheet" minmax(0,1fr) "tools sheet" 28px / min(202px,42%) minmax(0,1fr);
   #selection-chips { display:none; }
   #selection-top { justify-content:space-between; }
@@ -149,18 +151,18 @@
   #bottom-panel #selection-tabs button { font-size:11px; letter-spacing:0; }
   #bottom-panel #selection :is(#ranger-panel,#abbot-panel) { font-size:12px; gap:4px; }
 }
-:is(#ranger-chain,#abbot-chain,#general-chain) { display:flex; gap:5px; align-items:center; }
-:is(#ranger-chain,#abbot-chain,#general-chain)>span { display:inline-flex; align-items:center; gap:4px; padding:1px 5px 1px 1px; border:var(--rule); border-radius:18px; background:#fbf0d622; }
-:is(#ranger-chain,#abbot-chain,#general-chain) .art-icon { width:22px; height:22px; border-radius:50%; overflow:hidden; }
-#selection #general-chain { display:none; }
-#selection:has(#general-panel:not([hidden])) {
+:is(#ranger-chain,#abbot-chain,#captain-chain) { display:flex; gap:5px; align-items:center; }
+:is(#ranger-chain,#abbot-chain,#captain-chain)>span { display:inline-flex; align-items:center; gap:4px; padding:1px 5px 1px 1px; border:var(--rule); border-radius:18px; background:#fbf0d622; }
+:is(#ranger-chain,#abbot-chain,#captain-chain) .art-icon { width:22px; height:22px; border-radius:50%; overflow:hidden; }
+#selection #captain-chain { display:none; }
+#selection:has(#captain-panel:not([hidden])) {
   #selection-heading { grid-template-rows:auto minmax(0,1fr) auto; }
-  #general-chain { display:flex; gap:2px; font-size:11px; }
-  #general-chain>span { gap:1px; padding:1px; }
-  #general-chain .art-icon { width:13px; height:13px; }
+  #captain-chain { display:flex; gap:2px; font-size:11px; }
+  #captain-chain>span { gap:1px; padding:1px; }
+  #captain-chain .art-icon { width:13px; height:13px; }
   #selection-heading :is(.eyebrow,#selection-task) { display:none; }
 }
-#bottom-panel #selection[data-minimized]:has(:is(#general-panel,#steward-controls,#vassal-panel,#governor-panel):not([hidden])) {
+#bottom-panel #selection[data-minimized]:has(:is(#captain-panel,#steward-controls,#vassal-panel,#governor-panel):not([hidden])) {
   grid-template-rows:var(--minimized-manager-rows,minmax(0,1fr) 24px);
   #selection-heading #portrait-frame, .rec-cell small { display:none; }
   #selection-content { zoom:1; }
@@ -214,5 +216,65 @@
     & #vassal-controls { gap:0; }
     & #vassal-controls input[type=range] { height:14px; }
     & #vassal-jobs :is(.icon,.art-icon) { width:18px; height:18px; }
+  }
+  /* Imported art only; the plain frame is taller and keeps the layout above.
+     The sheet has 96 px: two sliders share a line, the third shares one with the jobs. */
+  @media(min-width:1600px) {
+    #bottom-panel[data-frame=native] & > #vassal-panel:not([hidden]) {
+      height:100%; grid-template:none; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:max-content;
+      gap:0 24px; align-content:start;
+    }
+    #bottom-panel[data-frame=native] & #vassal-heading { grid-area:1 / 1 / 2 / -1; padding-bottom:0; }
+    #bottom-panel[data-frame=native] & .vassal-title { font-size:16px; }
+    #bottom-panel[data-frame=native] & .vassal-title svg { width:22px; height:22px; }
+    #bottom-panel[data-frame=native] & #vassal-controls { display:contents; }
+    #bottom-panel[data-frame=native] & .menu-slider:has(#vassal-setting-0) { grid-area:2 / 1; }
+    #bottom-panel[data-frame=native] & .menu-slider:has(#vassal-setting-1) { grid-area:2 / 2; }
+    #bottom-panel[data-frame=native] & .menu-slider:has(#vassal-setting-2) { grid-area:4 / 1; }
+    #bottom-panel[data-frame=native] & #vassal-effect-0 { grid-area:3 / 1; }
+    #bottom-panel[data-frame=native] & #vassal-effect-1 { grid-area:3 / 2; }
+    #bottom-panel[data-frame=native] & #vassal-effect-2 { grid-area:5 / 1; }
+    #bottom-panel[data-frame=native] & #vassal-activity { grid-area:4 / 2 / 6 / 3; display:flex; flex-direction:column; justify-content:center; }
+    #bottom-panel[data-frame=native] & #vassal-jobs { display:flex; gap:8px; }
+    #bottom-panel[data-frame=native] & #vassal-squads { margin:0; }
+    #bottom-panel[data-frame=native] & #vassal-jobs :is(.icon,.art-icon) { width:14px; height:14px; }
+  }
+  /* Columns this narrow wrap the effect lines: smaller ones still fit the sheet. */
+  @media(min-width:1600px) and (max-width:1799px) {
+    #bottom-panel[data-frame=native] & .vassal-effect { font-size:10px; line-height:11px; }
+  }
+  /* A narrow window shows two rows of 19 px and scrolls by whole rows. */
+  @media(max-width:1599px) {
+    #bottom-panel[data-frame=native] & > #vassal-panel:not([hidden]) {
+      height:38px; overflow-y:auto; scroll-snap-type:y mandatory; grid-template:none;
+      grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:19px; gap:0 12px; align-content:start;
+    }
+    #bottom-panel[data-frame=native] & > #vassal-panel > * { scroll-snap-align:start; min-height:0; }
+    #bottom-panel[data-frame=native] & #vassal-heading { grid-area:1 / 1 / 2 / -1; height:19px; padding:0; border:0; }
+    #bottom-panel[data-frame=native] & .vassal-title svg { width:17px; height:17px; }
+    #bottom-panel[data-frame=native] & #vassal-heading :is(button,select) { --button-height:17px; height:17px; min-height:0; padding-block:0; }
+    #bottom-panel[data-frame=native] & #vassal-controls { display:contents; }
+    #bottom-panel[data-frame=native] & .menu-slider { grid-row:2; height:19px; scroll-snap-align:start; }
+    #bottom-panel[data-frame=native] & .vassal-effect { grid-row:3 / span 2; scroll-snap-align:start; overflow:hidden; }
+    #bottom-panel[data-frame=native] & #vassal-status { font-size:9px; line-height:9px; }
+    #bottom-panel[data-frame=native] & #vassal-activity { grid-area:5 / 1 / 6 / -1; display:flex; gap:12px; }
+    #bottom-panel[data-frame=native] & #vassal-jobs { display:flex; gap:10px; margin:0; }
+    #bottom-panel[data-frame=native] & #vassal-squads { margin:0; }
+  }
+}
+
+/* A building's name, state and record share a short column: no banner, a small portrait. */
+#bottom-panel #selection[data-type=building] #selection-heading .eyebrow { display:none; }
+#bottom-panel #selection[data-type=building]:not([data-minimized]) #selection-heading #portrait-frame { width:52px; }
+#bottom-panel #selection[data-type=building]:not([data-minimized]):has(:is(#vassal-panel,#steward-controls):not([hidden])) #selection-heading #portrait-frame { width:34px; }
+@media(max-width:1599px) {
+  #bottom-panel[data-frame=native] #selection[data-type=building]:not([data-minimized]):not([data-view=details]):not(:has(:is(#vassal-panel,#steward-controls,#governor-panel):not([hidden]))) {
+    grid-template-columns:min(540px,58%) minmax(0,1fr);
+    #selection-heading { display:flex; align-items:center; gap:8px; }
+    #selection-identity { flex:1; min-width:0; }
+    #selection-text { flex:1; }
+    #selection-heading #portrait-frame { width:34px; }
+    #selection-record { display:flex; border:0; margin:0; padding:0; }
+    #selection-record :is(small,.detail) { display:none; }
   }
 }

@@ -326,6 +326,7 @@ impl GameWorld {
             self.vassal_player_override(id);
             return Ok(());
         }
+        self.halt_held(id);
         self.interrupt_ride(index);
         let unit = self.units[index].state;
         let range =

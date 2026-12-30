@@ -27,7 +27,7 @@ pub use governor::{GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus, Pr
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum OfficeRank {
-    General,
+    Captain,
     Lieutenant,
     Centurion,
     Sergeant,
@@ -38,7 +38,7 @@ pub enum OfficeRank {
     MasterBuilder,
     Admiral,
     Commodore,
-    Captain,
+    Skipper,
     Governor,
 }
 
@@ -46,7 +46,7 @@ impl OfficeRank {
     fn commands(self, other: Self) -> bool {
         matches!(
             (self, other),
-            (Self::General, Self::Lieutenant)
+            (Self::Captain, Self::Lieutenant)
                 | (Self::Lieutenant, Self::Centurion)
                 | (Self::Centurion, Self::Sergeant)
                 | (Self::Governor, Self::Steward)
@@ -54,13 +54,13 @@ impl OfficeRank {
                 | (Self::WardenOfTheMarch, Self::Castellan)
                 | (Self::Castellan, Self::MasterBuilder)
                 | (Self::Admiral, Self::Commodore)
-                | (Self::Commodore, Self::Captain)
+                | (Self::Commodore, Self::Skipper)
         )
     }
 
     fn accepts(self, goal: Goal) -> bool {
         match self {
-            Self::General | Self::Lieutenant | Self::Centurion | Self::Sergeant => {
+            Self::Captain | Self::Lieutenant | Self::Centurion | Self::Sergeant => {
                 matches!(goal, Goal::Army(_))
             }
             Self::Steward | Self::Prefect => matches!(goal, Goal::Economy(_)),
@@ -73,7 +73,7 @@ impl OfficeRank {
                 goal,
                 Goal::WorksOrder(WorksGoal::Build(_) | WorksGoal::Repair)
             ),
-            Self::Admiral | Self::Commodore | Self::Captain => matches!(goal, Goal::Navy(_)),
+            Self::Admiral | Self::Commodore | Self::Skipper => matches!(goal, Goal::Navy(_)),
             Self::Governor => matches!(goal, Goal::Governor(_)),
         }
     }

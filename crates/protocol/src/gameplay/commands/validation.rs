@@ -42,7 +42,7 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
     }
     if let ClientMessage::PatrolOrder { destination, .. }
     | ClientMessage::PatrolSelectionOrder { destination, .. }
-    | ClientMessage::GeneralMoveAloneSelectionOrder { destination, .. }
+    | ClientMessage::CaptainPacifySelectionOrder { destination, .. }
     | ClientMessage::MoveSelectionOrder { destination, .. } = message
         && (destination.x < 0 || destination.y < 0)
     {
@@ -81,7 +81,7 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
         entity_ids: unit_ids,
         ..
     }
-    | ClientMessage::GeneralMoveAloneSelectionOrder {
+    | ClientMessage::CaptainPacifySelectionOrder {
         entity_ids: unit_ids,
         ..
     } = message
@@ -89,8 +89,8 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
     {
         return Err(Error::InvalidEconomyState);
     }
-    if let ClientMessage::GeneralOrder {
-        command: GeneralCommand::MoveAlone { destination },
+    if let ClientMessage::CaptainOrder {
+        command: CaptainCommand::Pacify { destination },
         ..
     } = message
         && (destination.x < 0 || destination.y < 0)
@@ -126,8 +126,8 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
             return Err(Error::InvalidEconomyState);
         }
     }
-    if let ClientMessage::GeneralOrder {
-        command: GeneralCommand::SetMix { mix },
+    if let ClientMessage::CaptainOrder {
+        command: CaptainCommand::SetMix { mix },
         ..
     } = message
         && mix.iter().any(|&share| share > 100)

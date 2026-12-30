@@ -55,20 +55,20 @@ fn setup() -> (GameWorld, EntityId, EntityId) {
 }
 
 #[test]
-fn vassal_preserves_busy_general_members_and_explicit_owner_orders() {
+fn vassal_preserves_busy_captain_members_and_explicit_owner_orders() {
     let (mut w, _, _) = setup();
     let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
     let soldier = w
         .spawn_kind(PlayerId(0), UnitKind::Militia, at(98, 92))
         .unwrap();
-    let general = w
-        .spawn_kind(PlayerId(0), UnitKind::General, at(100, 92))
+    let captain = w
+        .spawn_kind(PlayerId(0), UnitKind::Captain, at(100, 92))
         .unwrap();
-    assert_eq!(w.general_controller(soldier), Some(general));
+    assert_eq!(w.captain_controller(soldier), Some(captain));
     w.issue_move(soldier, at(99, 95)).unwrap();
     w.tick.0 = 19;
     w.advance();
-    assert_eq!(w.general_controller(soldier), Some(general));
+    assert_eq!(w.captain_controller(soldier), Some(captain));
     assert_eq!(w.vassal_controller(soldier), None);
     let worker = w.spawn_villager(PlayerId(0), at(97, 95)).unwrap();
     w.tick.0 = 39;

@@ -14,7 +14,7 @@ const TOPICS = {
   TraderWaits: 'towns',
   ManagerWaits: 'towns',
 };
-const SEATS = ['Chancellor', 'Marshal', 'Admiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
+const SEATS = ['Chancellor', 'Marshal', 'HighAdmiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
 
 export const topic = alert => (SEATS.includes(alert.role) ? 'council' : TOPICS[alert.kind] ?? 'system');
 

@@ -1,5 +1,6 @@
 use super::{Client, building_center, mine, owner};
 use crate::playground::game::map;
+mod collapse;
 pub(crate) mod header;
 pub(super) mod spies;
 use aoe_protocol::{BuildingKind, ResourceKind, UnitKind, UnitTask};
@@ -440,6 +441,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
         }
     }
     village_update(&values, map::feedback::connection_label(client));
+    collapse::tell(client, scale);
     super::relics::update(client);
     super::building_panel::update(client, panel_scale);
     let activity = crate::kingdom_activity::summarize(super::own_buildings(client, mine), mine);

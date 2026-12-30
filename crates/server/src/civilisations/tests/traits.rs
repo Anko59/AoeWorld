@@ -170,6 +170,11 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "Spartans: Agoge",
         "engine flags 522 and 523: proximity bonus",
     ),
+    ("Spartans: Ephorate", "upgrades of unbound Chronicles units"),
+    (
+        "Spartans: Morai",
+        "unbound Chronicles units; flags 527, 528",
+    ),
     ("Shu: Coiled Serpent Array", "engine flag 6: proximity HP"),
     (
         "Wu: Red Cliffs Tactics",
@@ -248,7 +253,7 @@ fn every_real_unique_technology_has_a_card_or_a_reason() {
         }) {
             if !rules
                 .imported_technologies()
-                .any(|(_, row)| row.native_id == node.id)
+                .any(|(tech, row)| row.native_id == node.id && rules.tech_available(tech))
             {
                 missing.push(format!("{}: {}", civ.name, node.name));
             }

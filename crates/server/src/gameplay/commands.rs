@@ -195,7 +195,7 @@ impl GameplayService {
             .await;
     }
 
-    pub async fn queue_general_move_alone(
+    pub async fn queue_captain_pacify(
         &self,
         session_id: u64,
         sequence: u64,
@@ -205,7 +205,7 @@ impl GameplayService {
         self.queue_command(
             session_id,
             sequence,
-            PendingAction::GeneralMoveAlone {
+            PendingAction::CaptainPacify {
                 entity_id,
                 destination,
             },
@@ -213,7 +213,7 @@ impl GameplayService {
         .await;
     }
 
-    pub async fn queue_general_training(
+    pub async fn queue_captain_training(
         &self,
         session_id: u64,
         sequence: u64,
@@ -223,12 +223,12 @@ impl GameplayService {
         self.queue_command(
             session_id,
             sequence,
-            PendingAction::GeneralTraining { entity_id, enabled },
+            PendingAction::CaptainTraining { entity_id, enabled },
         )
         .await;
     }
 
-    pub async fn queue_general_mix(
+    pub async fn queue_captain_mix(
         &self,
         session_id: u64,
         sequence: u64,
@@ -238,7 +238,7 @@ impl GameplayService {
         self.queue_command(
             session_id,
             sequence,
-            PendingAction::GeneralMix { entity_id, mix },
+            PendingAction::CaptainMix { entity_id, mix },
         )
         .await;
     }

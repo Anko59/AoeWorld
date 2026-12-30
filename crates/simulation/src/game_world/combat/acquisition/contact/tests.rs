@@ -25,14 +25,24 @@ fn refresh(w: &mut GameWorld, actor: EntityId, looked: Option<ContactLook>) -> E
     let goal = w.attack_order_goal(attacker.target, PlayerId(0), true);
     let stats = w.unit_stats(actor).unwrap();
     let index = w.lookup[&actor];
-    w.refresh_contact_target(index, attacker, goal, &stats, looked, &mut Vec::new())
-        .target
+    w.refresh_contact_target(
+        index,
+        attacker,
+        goal,
+        w.native_attack_ranges(PlayerId(0), &stats),
+        looked,
+        &mut Vec::new(),
+    )
+    .target
 }
 
 #[test]
 fn an_enemy_killed_since_the_look_is_replaced_by_the_next_one() {
     let (mut w, actor, [near, next]) = beset();
-    let look = w.look_for_contact(actor, &w.combat.attackers[&actor]);
+    let look = w.look_for_contact(
+        &w.read_attack(actor, &w.combat.attackers[&actor]).unwrap(),
+        &w.combat.attackers[&actor],
+    );
     assert_eq!(look.and_then(|look| look.target), Some(near));
     let index = w.lookup[&near];
     w.units[index].state.hp = 0;

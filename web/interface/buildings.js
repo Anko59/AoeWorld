@@ -1,3 +1,4 @@
+import { cancelled } from './sound/events.js';
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
@@ -77,7 +78,12 @@ function drawFoundations(positions) {
 let tooltips = [];
 
 export function initBuildings() {
-  const send = (...args) => window.aoeBuildings?.command?.(...args);
+  const send = (...args) => {
+    const [action, low, , high, batch] = args;
+    // A batch leaves the unit in training alone.
+    if (action === 25 && !batch) cancelled(low, high);
+    return window.aoeBuildings?.command?.(...args);
+  };
   const shelter = shelterRows(send);
   const drawSelection = selectionCentre(send);
   for (const [code, kind] of ['villagers', 'military'].entries()) {
@@ -174,7 +180,8 @@ export function initBuildings() {
       rendered = '';
     },
     // Research tooltips arrive with the game content, before or after the catalog.
-    setResearchTooltips(list) { tooltips = list; this.techs.forEach(tech => { tech.tooltip = tooltips[tech.index]; }); },
+    // A civilisation's own technologies bring their effect with the seat's rules.
+    setResearchTooltips(list) { tooltips = list; this.techs.forEach(tech => { tech.tooltip = tech.effect ?? tooltips[tech.index]; }); },
     catalog(values, research = []) {
       rules = readCatalog(values, research);
       this.techs = rules.list;

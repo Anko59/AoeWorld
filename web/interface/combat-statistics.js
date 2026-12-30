@@ -1,4 +1,5 @@
 import { set } from '/interface/dom/update.js';
+import { watching } from '/interface/spectate/request.js';
 import { names } from '/interface/menu/catalog.js';
 
 const HUD_MS = 1000;
@@ -67,9 +68,9 @@ function draw(data) {
     const kind = fallen.get(id);
     return kind ? [`${names[kind] ?? kind} lost · ${record(row)}`] : [];
   }));
-  const general = selectedActors.length === 1 && selectedActors[0].kind === 'General';
-  battle('selection-battle', general ? null : data?.selected_battle);
-  battle('general-battle', general ? data?.selected_battle : null);
+  const captain = selectedActors.length === 1 && selectedActors[0].kind === 'Captain';
+  battle('selection-battle', captain ? null : data?.selected_battle);
+  battle('captain-battle', captain ? data?.selected_battle : null);
   battle('alert-battle', data?.alert_battle);
 }
 
@@ -96,7 +97,8 @@ function retainFallen(data) {
 }
 
 async function refresh() {
-  if (active || !hasInterest() || document.hidden) return;
+  // A watcher has no seat: a token this browser holds is the player's, not theirs.
+  if (active || !hasInterest() || document.hidden || watching()) return;
   const token = localStorage.getItem('aoeworld.resume-token');
   if (!token) return;
   if (token !== previousToken) {

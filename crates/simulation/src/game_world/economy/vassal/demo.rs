@@ -50,8 +50,8 @@ impl GameWorld {
         for i in 0..12 {
             w.spawn_kind(PlayerId(0), UnitKind::Knight, at(65 + i % 4, 94 + i / 4)?)?;
         }
-        let general = w.spawn_kind(PlayerId(0), UnitKind::General, at(65, 92)?)?;
-        // Finish the approach from the south, outside the waiting General's
+        let captain = w.spawn_kind(PlayerId(0), UnitKind::Captain, at(65, 92)?)?;
+        // Finish the approach from the south, outside the waiting Captain's
         // sight. Coming from the north lured him into combat before the call
         // and left only a brief alert during capture setup.
         // No tick-triggered purchases, damage, teleportation or injected alerts.
@@ -60,7 +60,7 @@ impl GameWorld {
             w.issue_queued_move(enemy, at(225 + i, 230)?)?;
             w.issue_queued_move(enemy, at(106, 92)?)?;
         }
-        Ok((w, general))
+        Ok((w, captain))
     }
 }
 

@@ -26,6 +26,7 @@ impl GameWorld {
         self.clear_scalar_march(id);
         self.cancel_patrol(id);
         self.combat.resuming.remove(&id);
+        self.halt_held(id);
         if !self.combat.crowds.is_empty() {
             self.combat.crowds.remove(&id);
         }
@@ -75,13 +76,10 @@ impl GameWorld {
         if unit.kind.is_naval() {
             self.navy_player_override(id);
         }
-        if let Some(g) = self.general_controller(id) {
-            self.restore_general_stance(g, id);
-        }
         self.stop_unit_orders(index);
         self.move_queues.remove(&id);
-        if unit.kind == crate::UnitKind::General {
-            self.stop_general(id);
+        if unit.kind == crate::UnitKind::Captain {
+            self.stop_captain(id);
         }
         Ok(())
     }
@@ -92,6 +90,7 @@ impl GameWorld {
         player: aoe_core::PlayerId,
         ids: &[EntityId],
     ) -> Result<(), crate::EconomyError> {
+        let ids = self.captain_selection(ids);
         let members: Vec<_> = ids
             .iter()
             .copied()
@@ -231,6 +230,8 @@ impl GameWorld {
     }
 
     pub(in crate::game_world) fn kill_unit_with_cause(&mut self, index: usize, cause: Death) {
+        // He dies where he has walked to.
+        self.halt_held(self.units[index].state.id);
         let unit = self.units[index].state;
         self.deploy_file(unit.id);
         if unit.kind == crate::UnitKind::Monk {
@@ -284,7 +285,10 @@ impl GameWorld {
         self.forget_vassal_unit(id);
         self.forget_steward(id);
         self.unseat_governor(id);
-        self.forget_general(id);
+        if unit.kind == crate::UnitKind::Captain {
+            self.lose_captain(unit);
+        }
+        self.forget_captain(id);
         self.forget_abbot(id);
         self.forget_ranger(id);
         self.forget_spy(id);
@@ -335,6 +339,9 @@ impl GameWorld {
     /// Removes a unit from every index. Its slot is filled by the last unit.
     pub(crate) fn remove_unit(&mut self, id: EntityId) {
         if let Some(unit) = self.unit(id).filter(|u| u.hp > 0) {
+            // Conversion and handover retire a live identity. A temporary
+            // detach (for example boarding) must keep its company instead.
+            self.forget_captain(id);
             self.combat
                 .records
                 .retire((id, unit.player), false, self.statistics_tick());
@@ -352,10 +359,7 @@ impl GameWorld {
         self.forget_vassal_unit(id);
         self.forget_steward_worker(id);
         self.stop_stray_clock(id);
-        self.stop_general(id);
-        if let Some(g) = self.general_controller(id) {
-            self.restore_general_stance(g, id);
-        }
+        self.stop_captain(id);
         self.economy.embarked.remove(&id);
         self.cancel_auto_scout(id);
         self.leave_group(id);
@@ -435,6 +439,7 @@ impl GameWorld {
     /// A building at 0 HP disappears; its tiles become walkable and the
     /// population it supported goes away. Queued training is lost unrefunded.
     pub(crate) fn destroy_building(&mut self, id: EntityId) {
+        self.halt_held_at(id);
         self.remove_building(id);
     }
 }

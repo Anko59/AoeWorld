@@ -183,3 +183,11 @@ AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepa
 
 Use `AnimalKind::role()` for livestock, prey, defensive quarry and predators.
 `huntable()` excludes ambient grazers. See [regional wildlife](assets/wildlife.md).
+
+### Army command
+
+Send `Order::CaptainPacify { unit, to }` or use `CaptainPacifySelection` for several
+Captains. A normal ground order to a Captain also clears enemies along the
+route and at the destination. A selection containing one of his soldiers and
+the Captain orders only the Captain. Separately ordered soldiers finish their
+queue and then rejoin. See [companies and recruitment](gameplay/captain.md).

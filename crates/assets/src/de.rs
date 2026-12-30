@@ -13,6 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod bridge_bake;
 pub mod buildings;
 mod cache;
 mod categories;
@@ -34,7 +35,7 @@ const MAX_SLD: u64 = 64 * 1024 * 1024;
 const GRAPHICS: &str = "resources/_common/drs/graphics";
 const TEXTURES: &str = "resources/_common/terrain/textures/2x";
 /// Folded into the pack hash so a change of the conversion rules makes a new pack.
-const CONVERSION: &str = "de-sld-rgb565-weighted-player-chunked-dat-categories-shared-recipes-deltas-source-over-species-clips";
+const CONVERSION: &str = "de-sld-rgb565-weighted-player-chunked-dat-categories-shared-recipes-deltas-source-over-species-clips-slanted-bridges";
 
 /// What one selected source contributed to the pack.
 #[derive(Clone, Debug)]
@@ -80,6 +81,9 @@ enum Input {
     Sld(PathBuf),
     Unit(unit_catalog::Selected),
     Particle(unit_catalog::particles::Sheet),
+    /// A straight bridge piece and the middle piece that lends its posts,
+    /// with the latter's hash.
+    Bridge(bridge_bake::Piece, [PathBuf; 2], blake3::Hash),
 }
 
 fn composed_info(decoder: &mut unit_frames::Decoder) -> Result<Vec<FrameInfo>, Error> {
@@ -170,10 +174,35 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
         let hash = blake3::hash(&bytes);
         hasher.update(file.as_bytes());
         hasher.update(hash.as_bytes());
-        let mut decoder = sld::Stream::new(bytes)?;
-        let frames = (0..decoder.len())
-            .map(|i| decoder.frame(i).map(compose::info))
-            .collect::<Result<Vec<_>, Error>>()?;
+        // Without its middle piece a bridge keeps the straight art.
+        let bridge = bridge_bake::Piece::parse(&stem)
+            .filter(|piece| {
+                graphics
+                    .join(format!("{}.sld", piece.middle_stem()))
+                    .is_file()
+            })
+            .map(|piece| {
+                let middle = graphics.join(format!("{}.sld", piece.middle_stem()));
+                let lent = read_bounded(&middle)?;
+                let lent_hash = blake3::hash(&lent);
+                hasher.update(lent_hash.as_bytes());
+                Ok::<_, Error>((piece, middle, lent, lent_hash))
+            })
+            .transpose()?;
+        let (frames, input) = if let Some((piece, middle, lent, lent_hash)) = bridge {
+            let baker = bridge_bake::Baker::read(piece, [bytes, lent])?;
+            let frames = composed_info(&mut unit_frames::Decoder::bridge(baker))?;
+            (
+                frames,
+                Input::Bridge(piece, [path.clone(), middle], lent_hash),
+            )
+        } else {
+            let mut decoder = sld::Stream::new(bytes)?;
+            let frames = (0..decoder.len())
+                .map(|i| decoder.frame(i).map(compose::info))
+                .collect::<Result<Vec<_>, Error>>()?;
+            (frames, Input::Sld(path.clone()))
+        };
         if let Some(source) = crate::catalog::units::SPRITES
             .iter()
             .find(|source| source.is_native() && source.manifest_source() == format!("de/{file}"))
@@ -207,7 +236,7 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
             source: format!("de/{file}"),
             hash: hash.to_hex().to_string(),
             frames,
-            input: Input::Sld(path),
+            input,
         });
     }
     let unit_start = loaded.len();
@@ -319,6 +348,15 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
                     return Err(changed());
                 }
                 unit_frames::Decoder::streamed(bytes)?
+            }
+            Input::Bridge(piece, paths, lent_hash) => {
+                let [art, lent] = [read_bounded(&paths[0])?, read_bounded(&paths[1])?];
+                if blake3::hash(&art).to_hex().as_str() != sprite.hash
+                    || blake3::hash(&lent) != *lent_hash
+                {
+                    return Err(changed());
+                }
+                unit_frames::Decoder::bridge(bridge_bake::Baker::read(*piece, [art, lent])?)
             }
         };
         Ok(vec![decoder])

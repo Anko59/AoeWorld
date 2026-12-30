@@ -61,9 +61,9 @@ impl GameWorld {
             };
             world.spawn_kind(PlayerId(0), kind, at(108 + n % 10, 125 + n / 10)?)?;
         }
-        // Creation is the only census: the General appears after the army so
+        // Creation is the only census: the Captain appears after the army so
         // it adopts every follower, then ticks settle before the enemy arrives.
-        let general = world.spawn_kind(PlayerId(0), UnitKind::General, at(128, 128)?)?;
+        let captain = world.spawn_kind(PlayerId(0), UnitKind::Captain, at(128, 128)?)?;
         for _ in 0..10 {
             world.advance();
         }
@@ -71,7 +71,7 @@ impl GameWorld {
         let enemy = world.spawn_kind(PlayerId(1), UnitKind::Militia, at(138, 128)?)?;
         world.issue_stance(PlayerId(1), &[enemy], CombatStance::NoAttack)?;
         if acquired {
-            world.issue_move(general, at(213, 135)?)?;
+            world.issue_move(captain, at(213, 135)?)?;
             for _ in 0..100 {
                 world.advance();
                 if world
@@ -94,7 +94,7 @@ impl GameWorld {
                 }
             }
         }
-        Ok((world, general))
+        Ok((world, captain))
     }
 }
 

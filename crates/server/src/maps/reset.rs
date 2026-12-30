@@ -218,10 +218,10 @@ pub(crate) async fn reset(
                 }
             }
         }
-        Some(name @ ("general-river" | "engineers-river")) => {
-            let engineers = if name == "general-river" { 0 } else { 3 };
+        Some(name @ ("captain-river" | "engineers-river")) => {
+            let with_engineer = name == "engineers-river";
             let active = state.gameplay.read().await.clone();
-            match active.prepare_general_river_demo(engineers).await {
+            match active.prepare_captain_river_demo(with_engineer).await {
                 Ok(service) => service,
                 Err(reason) => {
                     tracing::warn!(%reason, "source river recording setup failed");
@@ -241,8 +241,8 @@ pub(crate) async fn reset(
             | "feudal-military"
             | "food-upkeep"
             | "spies"
-            | "general-army"
-            | "general-appearance"
+            | "captain-army"
+            | "captain-appearance"
             | "imperial-army"
             | "trade-wonder"
             | "steward-fishing"
@@ -271,12 +271,12 @@ pub(crate) async fn reset(
                 "army-orders" => GameplayService::army_orders_demo,
                 "walk-crowd" => GameplayService::walk_crowd_demo,
                 "selection-orders" => GameplayService::selection_orders_demo,
-                "general-army" => GameplayService::general_demo,
+                "captain-army" => GameplayService::captain_demo,
                 "spies" => GameplayService::spies_demo,
                 "food-upkeep" => GameplayService::food_upkeep_demo,
                 "imperial-army" => GameplayService::imperial_demo,
                 "trade-wonder" => GameplayService::trade_demo,
-                "general-appearance" => GameplayService::general_appearance_demo,
+                "captain-appearance" => GameplayService::captain_appearance_demo,
                 _ => GameplayService::military_demo,
             };
             match constructor(state.diagnostic_scenario.seed) {

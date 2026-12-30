@@ -60,7 +60,7 @@ macro_rules! define_building_kinds {
                 // Without a seat, accept any class that could use this
                 // shelter. Orders always check the actual class.
                 self.admits_class(unit, unit.class(unit.default_class()))
-                    || (unit.default_class().is_none() && unit.may_lead_squad() && self.admits_class(unit, $crate::UnitClass::Infantry))
+                    || (unit.default_class().is_none() && unit.may_lead_company() && self.admits_class(unit, $crate::UnitClass::Infantry))
             }
 
             pub const fn admits_class(self, unit: UnitKind, class: $crate::UnitClass) -> bool {

@@ -85,11 +85,15 @@ pub(crate) fn map_colour(client: &Client, player: PlayerId, owner: PlayerId) -> 
 }
 
 pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
-    deals::sync(client, &view);
+    if !client.watching.spectator {
+        deals::sync(client, &view);
+    }
     let can_signal = !view.defeated && !view.seats.is_empty();
     client.village.diplomacy.crown = view.crown;
     client.village.diplomacy.market = view.tribute_market;
-    client.village.diplomacy.trade_sites = view.markets.iter().map(|m| (m.kind, m.tile)).collect();
+    // The view holds the Markets of one seat's alliance: a watcher marks none.
+    let sites = view.markets.iter().filter(|_| !client.watching.spectator);
+    client.village.diplomacy.trade_sites = sites.map(|m| (m.kind, m.tile)).collect();
     client.village.diplomacy.relations.clear();
     // A watcher is nobody here: every realm is named, none is "you", and no
     // stance of the seat whose view it receives colours another.
@@ -148,7 +152,7 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     let markets: Vec<_> = view
         .markets
         .into_iter()
-        .filter(|market| market.kind == aoe_protocol::BuildingKind::Market)
+        .filter(|market| !watching && market.kind == aoe_protocol::BuildingKind::Market)
         .flat_map(|market| {
             [
                 u32::from(market.player.0),

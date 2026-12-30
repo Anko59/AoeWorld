@@ -151,14 +151,14 @@ pub fn age_rank(age: Age) -> usize {
 }
 
 /// Armed land units the AI commands: not the starting Scout, which explores,
-/// Generals with their own orders, or Spies reserved for human control.
+/// Captains with their own orders, or Spies reserved for human control.
 pub fn land_soldier(kind: UnitKind) -> bool {
     let row = profile(kind);
     row.armed
         && !row.naval
         && !matches!(
             kind,
-            UnitKind::Villager | UnitKind::Scout | UnitKind::General | UnitKind::Spy
+            UnitKind::Villager | UnitKind::Scout | UnitKind::Captain | UnitKind::Spy
         )
 }
 

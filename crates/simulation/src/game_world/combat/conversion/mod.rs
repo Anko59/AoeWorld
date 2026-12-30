@@ -47,17 +47,17 @@ pub fn convertible_unit(kind: UnitKind, researched: TechMask) -> bool {
         | UnitKind::Governor
         | UnitKind::Abbot
         | UnitKind::Ranger
-        | UnitKind::Captain
+        | UnitKind::Admiral
         | UnitKind::Merchant
         | UnitKind::King
         | UnitKind::Pioneer
         | UnitKind::Chancellor
         | UnitKind::Marshal
-        | UnitKind::Admiral
+        | UnitKind::HighAdmiral
         | UnitKind::Spymaster
         | UnitKind::HighChaplain
         | UnitKind::MasterOfCoin
-        | UnitKind::General => false,
+        | UnitKind::Captain => false,
         UnitKind::Monk => has(Tech::Atonement),
         k if k.is_siege() => has(Tech::Redemption),
         _ => true,

@@ -76,7 +76,7 @@ fn scouts_army_and_fleet_are_what_the_rules_say_of_every_single_unit() {
         U::Monk,
         U::Spearman,
         U::Scout,
-        U::General,
+        U::Captain,
         U::Steward,
     ];
     let mut world = town(Age::Castle, &[Tech::Loom], &[]);
@@ -135,8 +135,8 @@ fn spends_the_native_price_to_train_a_castle_unit_after_its_prerequisite() {
 fn researches_the_unique_recruitment_technology_when_its_alternate_site_stands() {
     let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle]);
     let economy = world.economy.as_mut().unwrap();
-    economy.food = 2_000;
-    economy.gold = 2_000;
+    economy.food = 10_000;
+    economy.gold = 10_000;
     world.units.push(unit_of(900, U::ImportedLand000, (58, 60)));
     let mut rules = CivilisationRules::new(1);
     let (mut castle, barracks) = castle_bowmen();
@@ -219,8 +219,8 @@ fn research_budget_sees_the_diffusion_discount_the_server_reports() {
 fn researches_a_unique_technology_and_skips_an_unavailable_one() {
     let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle, B::Blacksmith]);
     let economy = world.economy.as_mut().unwrap();
-    economy.food = 2_000;
-    economy.gold = 2_000;
+    economy.food = 10_000;
+    economy.gold = 10_000;
     let mut rules = CivilisationRules::new(1);
     rules.set_tech_available(SimTech::Fletching, false);
     rules.add_imported_research(

@@ -1,4 +1,4 @@
-import { entityIcon, portraitArt, squadIcon } from '/interface/ui-art.js';
+import { entityIcon, portraitArt, companyIcon } from '/interface/ui-art.js';
 import { ownTitle } from './civ-titles.js';
 import { portrait } from './portrait.js';
 import { medallion, roleKey, ROLES as MEDALS } from './medallion.js';
@@ -7,7 +7,7 @@ import { medallion, roleKey, ROLES as MEDALS } from './medallion.js';
 // order buttons: role orders stay in the command grid. Fields (all optional but role):
 //   role, place, seat, name, area, headcount, limit,
 //   order { text, source, held, progress }, report { time, text },
-//   under [{ role, label, go, squad { kind, size, capacity, state } }], go,
+//   under [{ role, label, go, company { kind, size, capacity, state } }], go,
 //   chain [{ role, name, sub, current, go }], chips [text]
 // With a chain the full card is a board filling the sheet: command line, order, report and
 // the force as tiles (#2009).
@@ -49,9 +49,9 @@ function countBar({ n, max, what }) {
 }
 
 // The roles whose card is the whole bottom menu (card.css); the others keep the strip.
-export const MENUS = new Set(['General', 'Steward', 'Abbot', 'Ranger']);
+export const MENUS = new Set(['Captain', 'Steward', 'Abbot', 'Ranger']);
 // Without its command line a Steward's card stays a strip: the Town Center keeps its queue and sliders.
-export const isMenu = manager => MENUS.has(manager?.role) && (manager.role === 'General' || Boolean(manager.chain));
+export const isMenu = manager => MENUS.has(manager?.role) && (manager.role === 'Captain' || Boolean(manager.chain));
 
 // The role's main order, the same button as in the command grid.
 function giveButton(command) {
@@ -113,16 +113,16 @@ function commandLine(chain, onGo, menu) {
   return line;
 }
 
-// A squad tile: its unit, how many, ten pips of strength and what it is doing.
-function squadTile(button, squad) {
+// A company tile: its unit, how many, ten pips of strength and what it is doing.
+function companyTile(button, company) {
   button.classList.add('mc-tile');
-  button.dataset.state = squad.state;
-  button.innerHTML = squadIcon(squad.kind);
-  button.append(element('b', '', String(squad.size)));
+  button.dataset.state = company.state;
+  button.innerHTML = companyIcon(company.kind);
+  button.append(element('b', '', String(company.size)));
   const pips = element('span', 'mc-pips');
-  const full = Math.ceil(squad.size * 10 / squad.capacity);
+  const full = Math.ceil(company.size * 10 / company.capacity);
   for (let i = 0; i < 10; i++) pips.append(element('i', i < full ? 'on' : ''));
-  button.append(pips, element('small', '', squad.state));
+  button.append(pips, element('small', '', company.state));
 }
 
 // A crew tile: the resource, its villagers when all are known, and the share wanted.
@@ -192,7 +192,7 @@ export function managerCard(manager, { size = 'full', onGo = send } = {}) {
       button.setAttribute('role', 'listitem');
       button.title = sub.label;
       button.setAttribute('aria-label', sub.label);
-      if (board && sub.squad) squadTile(button, sub.squad);
+      if (board && sub.company) companyTile(button, sub.company);
       else if (board && sub.crew) crewTile(button, sub.crew);
       else button.innerHTML = entityIcon(sub.role);
       button.addEventListener('click', () => onGo(sub.go));

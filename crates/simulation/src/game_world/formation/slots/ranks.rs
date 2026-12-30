@@ -1,6 +1,6 @@
 //! Dense ranks on the ground an army is sent to: melee in front, then the
 //! ranged, siege and healers last. Bodies of one width share their rows, as
-//! close as they allow; a General or a rider has rows of his own behind the foot.
+//! close as they allow; a Captain or a rider has rows of his own behind the foot.
 //! The rows are filled from the front, over the points a body can stand on and
 //! walk to. So a tree costs its own tile, a narrow place makes the ranks deeper,
 //! and one wide body does not set the spacing of a hundred swordsmen.

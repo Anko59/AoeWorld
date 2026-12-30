@@ -141,7 +141,8 @@ function open(file, buffer) {
   return { source: context.createMediaElementSource(media), media, ends: media, start: () => media.play() };
 }
 
-export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ, rare = false } = {}) {
+/** Resolves to true once the sound plays. `place`: a death or a falling building has its own. */
+export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ, place } = {}) {
   if (!list || !active() || !levels[bus]) return;
   const chosen = choose(list, keys, civ);
   if (!chosen) return;
@@ -158,22 +159,22 @@ export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ, rare 
     const buffer = long ? null : await load(file, bus);
     if ((!buffer && !long) || !active() || generation !== epoch || performance.now() - time > 600 ||
         (reply && reply !== latestReply)) return;
+    // The world has two places, and one more each for a death and a falling building:
+    // a long cry keeps nobody else out, and a second one waits.
+    const others = () => [...voices].filter(v => v.bus === bus && v.place === place);
+    if (place === 'death' && others().length) return;
     for (const voice of voices) {
-      if (voice.bus === bus && (reply || voice.key === key)) stop(voice);
+      if (voice.bus === bus && (reply || voice.key === key || (place && voice.place === place))) stop(voice);
     }
-    const world = [...voices].filter(v => v.bus === 'World');
-    if (bus === 'World' && world.length >= 2) {
-      // Blows and deaths fill both places in a battle: something rare takes the oldest.
-      if (!rare) return;
-      stop(world[0]);
-    }
+    if (bus === 'World' && !place && others().length >= 2) return;
     if (voices.size >= 6) {
-      const lowest = [...voices].sort((a, b) => priority[a.bus] - priority[b.bus])[0];
-      if (priority[lowest.bus] > priority[bus]) return;
+      const rank = v => v.place === 'collapse' ? priority.Replies : priority[v.bus];
+      const lowest = [...voices].sort((a, b) => rank(a) - rank(b))[0];
+      if (rank(lowest) > rank({ bus, place })) return;
       stop(lowest);
     }
     const { start, ends, ...voice } = open(file, buffer), gain = context.createGain();
-    Object.assign(voice, { bus, key });
+    Object.assign(voice, { bus, key, place });
     gain.gain.value = volume * loudness;
     voice.source.connect(gain);
     if (context.createStereoPanner) {
@@ -184,6 +185,7 @@ export async function cue(bus, keys, cooldown, { pan = 0, volume = 1, civ, rare 
     const done = () => voices.delete(voice);
     ends.onended = ends.onerror = done;
     voices.add(voice);
-    try { await start(); } catch { done(); }
+    try { await start(); } catch { done(); return; }
+    return true;
   } catch { /* Missing or undecodable effects never interrupt play. */ }
 }

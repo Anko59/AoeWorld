@@ -30,7 +30,7 @@ pub(super) fn rivers(name: &str) -> Option<Vec<RiverSegment>> {
         ],
         // East-west rivers 10 tiles apart: the army enters the strip
         // between them from the west, then turns south onto the bridge.
-        "general-bridge" | "bridge-40" | "bridge-opposed" | "bridge-meet" => {
+        "captain-bridge" | "bridge-40" | "bridge-opposed" | "bridge-meet" => {
             vec![line((-1, 80), (258, 80), 6), line((60, 70), (258, 70), 6)]
         }
         // One river along x + y = 240; its only crossing is a 45-degree deck.
@@ -164,7 +164,7 @@ impl Fixture {
                     );
                 }
             }
-            "general-bridge" | "bridge-40" | "bridge-opposed" | "bridge-meet" => {
+            "captain-bridge" | "bridge-40" | "bridge-opposed" | "bridge-meet" => {
                 self.bridge(TileCoord::new(100, 75), TileCoord::new(100, 85));
             }
             "forest-bridge" | "forest-bridge-40" | "forest-bridge-opposed" => self.forest_bridge(),
@@ -179,9 +179,9 @@ impl Fixture {
         }
         match name {
             // The only crossing is one straight single-lane bridge, as at the
-            // mapped Paris river where a General's army queued at the mouth:
+            // mapped Paris river where a Captain's army queued at the mouth:
             // the army arrives along the bank and turns onto a ten-tile deck.
-            "general-bridge" => self.general_army((26, 43), (30, 38), at(115, 120)),
+            "captain-bridge" => self.captain_army((26, 43), (30, 38), at(115, 120)),
             "bridge-40" => self.group(35, 43, 40, at(115, 120)),
             // Two mixed blocks reach opposite ends of the same deck together.
             "bridge-opposed" => {
@@ -196,13 +196,13 @@ impl Fixture {
                 self.move_unit(UnitKind::Knight, at(100, 89), at(101, 74));
                 self.move_unit(UnitKind::Militia, at(90, 75), at(102, 92));
             }
-            "forest-bridge" => self.general_army((26, 43), (30, 38), at(185, 190)),
+            "forest-bridge" => self.captain_army((26, 43), (30, 38), at(185, 190)),
             "forest-bridge-40" => self.group(35, 43, 40, at(185, 190)),
             "forest-bridge-opposed" => {
                 self.group(50, 60, 20, at(180, 195));
                 self.group(165, 175, 20, at(50, 50));
             }
-            "long-bridges" => self.general_army((26, 103), (30, 98), at(610, 110)),
+            "long-bridges" => self.captain_army((26, 103), (30, 98), at(610, 110)),
             "quality-march" => self.group(35, 103, 40, at(610, 110)),
             "long-bridges-40" => self.group(35, 103, 40, at(610, 110)),
             _ => unreachable!(),

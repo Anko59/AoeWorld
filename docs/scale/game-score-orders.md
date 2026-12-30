@@ -91,7 +91,7 @@ Each is counted where a person is looking (`watched`) or where nobody is, and by
 
 - **`sent_back`**: until an order came on his way out he was sent on, and since then back. It counts
   however long he still walked on (`sent_back_late`: a tile or more), also by who gave it (a person,
-  an AI, a General, others). An order that repeats where he was going sends nobody back;
+  an AI, a Captain, others). An order that repeats where he was going sends nobody back;
 - **`went_back_first`**: a new order led him on, and he walked back before he went there. It is also
   the way to a goal that can only be reached by going back, so it is an upper limit;
 - **`without_order`**: no new order. His route or his place in the army led him back.

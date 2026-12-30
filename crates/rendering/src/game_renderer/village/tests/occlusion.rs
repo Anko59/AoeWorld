@@ -366,12 +366,9 @@ fn contour_coverage_includes_imperial_buildings_and_excludes_decks() {
             .iter()
             .filter(|f| f.0.pages[3] & Sprite::GROUND == 0)
             .collect();
-        assert_eq!(frames.len(), 1);
-        assert_eq!(
-            frames[0].0.pages[3] & Sprite::OCCLUDER != 0,
-            expected,
-            "{kind:?}"
-        );
+        // A deck is ground art, which covers no body at all.
+        assert_eq!(frames.len(), usize::from(expected), "{kind:?}");
+        assert!(frames.iter().all(|f| f.0.pages[3] & Sprite::OCCLUDER != 0));
     }
 }
 

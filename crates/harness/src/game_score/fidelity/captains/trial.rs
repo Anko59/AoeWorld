@@ -48,7 +48,7 @@ pub(super) fn deploy(
     let mut start = Vec::new();
     for (&kind, index) in roster[..count]
         .iter()
-        .chain([&UnitKind::General])
+        .chain([&UnitKind::Captain])
         .zip(shuffled(count + 1, job.seed + side as u64))
     {
         let at = WorldPosition::from_tile_center(places[index])?;
@@ -62,7 +62,7 @@ pub(super) fn deploy(
     let leader = ids[count];
     if ids[..count]
         .iter()
-        .any(|&id| w.general_controller(id) != Some(leader))
+        .any(|&id| w.captain_controller(id) != Some(leader))
     {
         return Err("uncommanded soldier at start".into());
     }
@@ -279,7 +279,7 @@ pub(super) fn fight(
             if !count || sample {
                 living += w
                     .units()
-                    .filter(|u| u.hp > 0 && u.kind != UnitKind::General)
+                    .filter(|u| u.hp > 0 && u.kind != UnitKind::Captain)
                     .count() as u64;
             }
             w.set_human_views(&views);
