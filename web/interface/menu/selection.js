@@ -1,4 +1,4 @@
-import { titleOfPlayer } from '/interface/hierarchy/civ-titles.js';
+import { captainOfPlayer, titleOfPlayer } from '/interface/hierarchy/civ-titles.js';
 import { isBuilding, isUnit, names, unitCommandRules, wildlife } from './catalog.js';
 
 const resources = [
@@ -76,11 +76,13 @@ export function describeSelection(selected, resource, unitRules = {}) {
   const groupKind = buildings === count ? 'buildings' : buildings ? 'units and buildings' : 'units';
   const groupName = selected.every(a => a.kind === first.kind)
     ? firstName + ' x' + count : count + ' ' + groupKind + ' selected';
+  const captain = !group && first.kind === 'Captain' ? captainOfPlayer(first.player) : undefined;
   return {
     type, commands, count, owned, kind: first.kind, first, building: buildings === count,
     villagers: selected.some(a => available(a) && ['Villager', 'Engineer'].includes(a.kind)),
     ships: selected.some(a => available(a) && a.kind === 'FishingShip'),
     name: group ? groupName : firstName,
+    lead: captain?.[0] ?? '', face: captain?.[1],
     owner: first.player < 0 ? 'Wildlife' : owned ? 'Your village' : window.aoeDiplomacy?.name(first.player) ?? 'Unknown realm',
     task: group ? '' : buildings ? '' : (first.task ?? '') + (first.resource && first.task === 'Gathering' ? ' ' + first.resource : ''),
     load: group || animal?.edible === false ? '' : animal ? first.amount + ' food remaining'

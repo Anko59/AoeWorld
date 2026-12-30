@@ -236,6 +236,16 @@ impl GameWorld {
         stats
     }
 
+    /// The hit points a Captain of this seat has in full.
+    pub(in crate::game_world) fn captain_hit_points(&self, player: PlayerId) -> u16 {
+        let economy = self.economy.players.get(&player);
+        let kind = crate::UnitKind::Captain;
+        let feudal = economy.is_some_and(|p| p.age >= crate::Age::Feudal);
+        let researched = economy.map_or(0, |p| p.researched);
+        self.researched_unit_combat(player, kind, feudal, researched)
+            .hp
+    }
+
     pub fn building_attack(&self, player: PlayerId, kind: BuildingKind) -> Option<BuildingAttack> {
         let mut s = if let Some(base) = self.building_baseline(player, kind) {
             base.attack?
