@@ -75,6 +75,10 @@ def fetch(played, unpack):
     returns.collect()
     recent = sorted(root().glob("*.issued"), key=lambda p: p.stat().st_mtime)
     busy = False
+    if any(root().glob("*.public")):
+        runs = worker.api(f"{WORKFLOW}/runs?branch=main&status=in_progress")["workflow_runs"]
+        busy = any(run["event"] in archive.EVENTS and run["head_repository"]["full_name"] == worker.REPO
+                   and (root() / (run["head_sha"] + ".public")).exists() for run in runs)
     for path in recent:
         if time.time() - path.stat().st_mtime > 90 * DAY:
             continue

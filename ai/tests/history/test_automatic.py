@@ -61,7 +61,7 @@ def test_issued_draw_reconstructed_only_for_its_published_main_run(monkeypatch):
     monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 1])
     assert returns.checked(run, decision, public)["lanes"] == 6
     for change in (dict(event="pull_request"), dict(head_branch="dev"), dict(conclusion="cancelled"),
-                   dict(head_repository={"full_name": "fork"}), dict(conclusion="failure")):
+                   dict(head_repository={"full_name": "fork"}), dict(conclusion="skipped")):
         assert not archive.trusted({**run, **change})
     decision["games"][next(iter(decision["games"]))]["minutes"] = 1000
     with pytest.raises(ValueError, match="public draw"):
@@ -98,8 +98,53 @@ def test_artifact_scores_must_belong_to_their_lane(monkeypatch):
     games = list(decision["games"])
     score = dict(id=games[0], fitness=row()["fitness"], ended="won", finished_at=row()["finished_at"])
     monkeypatch.setattr(archive, "read", lambda artifact, _: [score] if artifact == 1 else [])
-    files = {"scores-0": 1, "scores-1": 2}
+    files = {"scores-0": 1, "ranked-0": 3}
     assert [r["id"] for r in archive.score_rows(decision, files)] == [games[0]]
     score["id"] = games[1]
     with pytest.raises(ValueError):
         list(archive.score_rows(decision, files))
+
+
+def test_stale_run_does_not_block_older_or_newer_results(monkeypatch, tmp_path):
+    from league import store
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    folder = returns.directory()
+    store.write(folder / "test.public", {})
+    seen = []
+
+    def receive(run, number, directory):
+        seen.append(number)
+        if number == 2:
+            raise ValueError("Different kit or round")
+
+    monkeypatch.setattr(returns, "receive", receive)
+    monkeypatch.setattr(archive, "recent", lambda: [{"id": i} for i in [3, 2, 1]])
+    returns.collect()
+    returns.collect()
+    assert seen == [3, 2, 1]
+    assert store.read(folder / "collected.json") == [1, 2, 3]
+
+
+def test_practice_only_kit_omits_automatic_inputs(monkeypatch, tmp_path):
+    from league import store
+    from league.guest import kit
+    monkeypatch.setattr(plan, "identity", lambda: ["engine", "new", 1])
+    store.write(tmp_path / "revision.json", ["older", "new"])
+    kit.automatic(tmp_path, {}, set(), set())
+    assert not (tmp_path / "automatic.json").exists()
+
+
+def test_tenth_and_eleventh_need_ninety_percent_even_when_nearly_tied():
+    names = list("abcdefghijk")
+    strengths = [0.2 - i / 20 for i in range(len(names))]
+    strengths[10] = strengths[9] - 0.001
+    model = SimpleNamespace(mean=strengths, names=names, at={n: i for i, n in enumerate(names)})
+    wrong = strengths.copy()
+    wrong[9], wrong[10] = wrong[10], wrong[9]
+    assert automatic.questions(model, [strengths, wrong], names, names) == ([], ["j", "k"])
+    assert automatic.questions(model, [strengths] * 9 + [wrong], names, names) == ([], [])
+    # Repeated starts can resolve that small a lead in twenty-realm games.
+    games = [dict(row(str(i)), series=str(i)) for i in range(500)]
+    few = automatic.assess(source(), games[:10])[0]
+    many = automatic.assess(source(), games)[0]
+    assert many.doubts()[0] < few.doubts()[0]

@@ -1,11 +1,23 @@
 """Reconstruct scores from finished main runs, accepting only locally published inputs."""
 import re
-from . import archive, automatic, plan
+import sys
+import zipfile
+from . import archive, automatic, plan, ranked
 from ... import store
 
 
 def directory():
     return store.ROOT / "lending" / "actions"
+
+
+def rejected():
+    names = []
+    for path in directory().glob("*.lane[0-5]"):
+        receipt = store.read(path, {})
+        issued = store.read(path.with_suffix(".issued")) if receipt.get("bug") else None
+        if issued:
+            names.extend(ranked.assigned(issued, issued["engine"], issued["batch"], issued["pilot"], int(path.suffix[-1])))
+    return sorted(names)
 
 
 def remember(folder, commit):
@@ -46,28 +58,35 @@ def collect():
         number = int(run["id"])
         if number in visited:
             break
-        files = archive.artifacts(run)
-        if "decision" not in files:
-            break  # before the first automatic draw
-        decision = archive.read(files["decision"], "decision.json")
-        sha = decision["kit"]
-        if not re.fullmatch("[0-9a-f]{40}", sha):
-            raise ValueError("Bad revision")
-        issued = store.read(folder / (sha + ".public"))
-        if issued and (folder / (run["head_sha"] + ".public")).is_file() and decision["revision"] == plan.identity()[1]:
-            checked_draw = checked(run, decision, issued)
-            if checked_draw["lanes"]:
-                path = folder / (checked_draw["batch"] + ".issued")
-                if not path.exists():
-                    store.write(path, checked_draw)
-            # Update the page with the evidence at the end of this run.
-            latest = store.read(folder / "progress.json", {})
-            if number > latest.get("run", 0):
-                rows = automatic.combine(issued["data"]["scores"], decision["history"], archive.score_rows(decision, files))
-                after = automatic.decide(issued["data"], rows, issued["arenas"], checked_draw["batch"])
-                store.write(folder / "progress.json", dict(run=number, identity=plan.identity(), text=archive.status(after)))
+        try:
+            receive(run, number, folder)
+        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, zipfile.BadZipFile) as error:
+            print(f"Skipping stale or invalid ranked run {number}: {error}", file=sys.stderr)
         visited.add(number)
     store.write(cursor, sorted(visited)[-100:])
+
+
+def receive(run, number, folder):
+    files = archive.artifacts(run)
+    if "decision" not in files:
+        return
+    decision = archive.read(files["decision"], "decision.json")
+    sha = decision["kit"]
+    if not re.fullmatch("[0-9a-f]{40}", sha):
+        raise ValueError("Bad revision")
+    issued = store.read(folder / (sha + ".public"))
+    if issued and (folder / (run["head_sha"] + ".public")).is_file():
+        checked_draw = checked(run, decision, issued)
+        if checked_draw["lanes"]:
+            path = folder / (checked_draw["batch"] + ".issued")
+            if not path.exists():
+                store.write(path, checked_draw)
+        # Update the page with the evidence at the end of this run.
+        latest = store.read(folder / "progress.json", {})
+        if number > latest.get("run", 0):
+            rows = automatic.combine(issued["data"]["scores"], decision["history"], archive.score_rows(decision, files))
+            after = automatic.decide(issued["data"], rows, issued["arenas"], checked_draw["batch"])
+            store.write(folder / "progress.json", dict(run=number, identity=plan.identity(), text=archive.status(after)))
 
 
 if __name__ == "__main__":

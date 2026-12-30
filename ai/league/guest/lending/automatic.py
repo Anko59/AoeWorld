@@ -51,7 +51,14 @@ def assess(data, rows):
     # Scale the old likelihood, including the shared start correction, before the
     # usual setting error and the prior are applied. Never alter a fitness score.
     names = sorted(set(active).union(*(g["seats"] for g in rows)) - {pick.STRANGER})
-    model = pick.Estimate(rows, names, settings=data["settings"],
+    # Our question is how the AIs rank in these twenty-realm games. The last
+    # column measures lasting error when predicting *fifty* realms from them.
+    # Do not impose that irreducible cross-size error on a tenth-place contest
+    # played in the very setting being estimated. Keep the learned scale, luck,
+    # and shared starts. This changes neither published fitness nor local ratings.
+    settings = {k: (*v[:3], 0) if k.startswith("ffa20-") and not pick.saved(k) else v
+                for k, v in data["settings"].items()}
+    model = pick.Estimate(rows, names, settings=settings,
                           weight=lambda g: 1 if g.get("engine") == data["revision"] else OLD_WEIGHT)
     draws = model.draws()
     fresh = {n for g in current for n in g["seats"]}

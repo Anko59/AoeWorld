@@ -169,18 +169,21 @@ def automatic(folder, there, living, excluded):
     """Only public ranked evidence. No save names, programs, local paths or private AIs."""
     identity = plan.identity()
     if store.read(folder / "revision.json") != identity[:2]:
-        raise ValueError("Unmatched published engine")
+        return  # practice kits can still publish AIs but cannot supply ranked games
     fields = ("id", "series", "seats", "fitness", "stage", "from_minute", "planned", "wide", "ended",
               "game_minutes", "arena", "finished_at", "engine")
     scores = []
+    meta = store.read(store.ENGINE / "engine.json", {})
     for row in rating.counted(there["games"]):
         if (row["stage"] not in pick.RANKED or row.get("failed") or row.get("purpose") != "league"
                 or excluded.intersection(row["seats"]) or "example" in row["seats"]):
             continue
+        if meta.get("changed") and row.get("engine") == patches.label(meta):
+            row = dict(row, engine=identity[1])
         scores.append({key: row[key] for key in fields if key in row})
     data = dict(engine=identity[0], revision=identity[1], round=identity[2], pacts=bool(store.control()["pacts"]),
                 families={n: there["families"][n] for n in sorted(living)}, busy=there["busy"],
-                settings=there["settings"], scores=scores)
+                settings=there["settings"], scores=scores, rejected=returns.rejected())
     store.write(folder / "automatic.json", data)
 
 

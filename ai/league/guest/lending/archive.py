@@ -25,13 +25,13 @@ LIMIT = 32 << 20
 def trusted(run):
     return (run["head_repository"]["full_name"] == worker.REPO and run["head_branch"] == "main"
             and run["path"] == ".github/workflows/ranked.yml" and run["event"] in EVENTS
-            and run["status"] == "completed" and run["conclusion"] == "success")
+            and run["status"] == "completed" and run["conclusion"] in ("success", "failure", "timed_out"))
 
 
 def recent():
     page = 1
     while True:
-        runs = worker.api(f"{WORKFLOW}/runs?branch=main&status=success&per_page=100&page={page}")["workflow_runs"]
+        runs = worker.api(f"{WORKFLOW}/runs?branch=main&status=completed&per_page=100&page={page}")["workflow_runs"]
         yield from (r for r in runs if trusted(r))
         if len(runs) < 100:
             break
@@ -56,6 +56,9 @@ def read(artifact, filename):
 
 def score_rows(decision, files):
     for lane in range(decision["lanes"]):
+        # A failed sibling cannot invalidate this lane. Both uploads follow a successful game step.
+        if f"ranked-{lane}" not in files or f"scores-{lane}" not in files:
+            continue
         assigned = ranked.assigned(decision, decision["engine"], decision["batch"], False, lane)
         scores = read(files[f"scores-{lane}"], "scores.json")
         for score in scores:
@@ -81,16 +84,17 @@ def previous():
 
 def choose():
     last, results = previous()
-    data = json.loads(Path("automatic.json").read_text())
+    data = json.loads(Path("automatic.json").read_text()) if Path("automatic.json").exists() else None
     arenas = json.loads(Path("arenas.json").read_text())
     sha = os.environ["GITHUB_SHA"]
-    if not ranked.available(worker, data["engine"]):
+    if not data or not ranked.available(worker, data["engine"]):
         if not last or not ranked.available(worker, last["engine"]):
             raise RuntimeError("No matching image yet")
         data, arenas, sha = last["data"], last["arenas"], last["kit"]
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid kit commit")
-    rows = automatic.combine(data["scores"], last.get("history", []), results)
+    excluded = set(data.get("rejected", []))
+    rows = [g for g in automatic.combine(data["scores"], last.get("history", []), results) if g["id"] not in excluded]
     batch = f"{int(os.environ['GITHUB_RUN_ID']):016x}"
     decision = automatic.decide(data, rows, arenas, batch)
     lanes = min(automatic.LANES, len(decision["games"]), capacity.allowance()) if decision["games"] else 0
