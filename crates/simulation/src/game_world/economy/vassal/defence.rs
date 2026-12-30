@@ -1,9 +1,8 @@
 use super::*;
 use crate::GameUnit;
 use aoe_map::{LandBucket, RegionReachability};
+mod muster;
 
-/// Nearby field commanders are close enough to act as a local reserve.
-const CALL_RADIUS: i32 = 32;
 /// Tiles a threat must move from where a Captain was sent to redirect him.
 const THREAT_MOVED_TILES: i64 = 8;
 
@@ -90,74 +89,15 @@ impl GameWorld {
                     && units.iter().any(|u| u.id == *victim)
             })
             .map(|&(wolf, _)| wolf);
-        for soldier in soldiers {
-            if let Some(wolf) = wolf {
-                self.record_vassal_decision();
-                let _ = self.issue_attack_in_combat_phase(player, soldier, wolf);
-                changed.push(soldier);
-                continue;
-            }
-            if let Some(enemy) = threat {
-                self.record_vassal_decision();
-                let _ = self.issue_attack_in_combat_phase(player, soldier, enemy.0);
-            } else if self
-                .unit(soldier)
-                .is_some_and(|u| u.task == UnitTask::Attacking || !self.vassal_owns(id, u.position))
-                && let Ok(to) =
-                    WorldPosition::from_tile_center(TileCoord::new(center.x, center.y + 4))
-                && (self
-                    .unit(soldier)
-                    .is_some_and(|u| u.attack_target.is_some())
-                    || !self.moving_towards(soldier, to))
-            {
-                self.record_vassal_decision();
-                let _ = self.issue_move(soldier, to);
-            }
-            changed.push(soldier);
+        match threat {
+            Some((enemy, at)) => self.vassal_answer_raid(id, enemy, at, units, changed),
+            None => self.vassal_stand_down(id, wolf, changed),
         }
         if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
             d.status.alert = threat.is_some();
         }
-        if let Some(enemy) = threat {
-            let captains: Vec<_> = self
-                .economy
-                .captains
-                .armies
-                .keys()
-                .copied()
-                .filter(|g| {
-                    !self.economy.vassals.recalls.contains_key(g)
-                        && !self.embarked(*g)
-                        && self.unit(*g).is_some_and(|u| {
-                            u.player == player
-                                && u.hp > 0
-                                && within(center, u.position, CALL_RADIUS)
-                                && !self.captain_has_owner_order(u)
-                                && self.vassal_help_reachable(&u, enemy.1)
-                        })
-                })
-                .collect();
-            for g in captains {
-                let Some(a) = self.economy.captains.armies.get(&g) else {
-                    continue;
-                };
-                let Some(u) = self.unit(g) else {
-                    continue;
-                };
-                let saved = Recall {
-                    vassal: id,
-                    destination: a.destination,
-                    position: u.position,
-                    movement: self.movement_order(g).map(|o| o.destination),
-                    solo: a.solo,
-                    called: enemy.1,
-                };
-                self.economy.vassals.returns.remove(&g);
-                self.record_vassal_decision();
-                self.captain_march(g, enemy.1);
-                self.economy.vassals.recalls.insert(g, saved);
-            }
-            self.follow_vassal_threat(id, enemy.1);
+        if let Some((_, at)) = threat {
+            self.follow_vassal_threat(id, at);
         } else {
             self.finish_vassal_recall(id);
         }

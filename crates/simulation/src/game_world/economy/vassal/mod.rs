@@ -74,6 +74,10 @@ pub(crate) struct Domain {
     members: IdList,
     census: bool,
     soldiers: IdList,
+    /// The soldiers who went out together, and where to. Not saved: after a
+    /// load they gather again and judge the raid anew.
+    sortie: IdList,
+    sortie_to: Option<WorldPosition>,
     cursor: usize,
     refused: BTreeMap<TileCoord, u64>,
     /// Last foundation probed and the exclusive building-ID limit of this sweep.
@@ -167,6 +171,8 @@ impl GameWorld {
                 members: IdList::new(),
                 census: false,
                 soldiers: IdList::new(),
+                sortie: IdList::new(),
+                sortie_to: None,
                 cursor: 0,
                 refused: BTreeMap::new(),
                 reach_scan: None,
@@ -242,6 +248,7 @@ impl GameWorld {
             && let Some(d) = self.economy.vassals.domains.get_mut(&v)
         {
             d.soldiers.remove(&id);
+            d.sortie.remove(&id);
         }
     }
     pub(crate) fn vassal_player_override(&mut self, id: EntityId) {
