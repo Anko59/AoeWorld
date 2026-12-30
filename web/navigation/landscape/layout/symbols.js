@@ -40,11 +40,14 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
       options.armies && { name: 'fights', version: `${units.version},${standing.revision}`,
         source: () => findFights(units.brawlers(NEAR), standing.teamOf), box: group => fightBadge(group).box },
       (options.armies || options.threats) && { name: 'armies', version: `${units.version},${options.armies},${options.threats}`,
-        source: near => [...options.armies ? units.soldiers(near) : [], ...options.threats ? lost : []], box: armyBox },
+        source(near, add) {
+          if (options.armies) units.soldiers(near, add);
+          if (options.threats) return lost;
+        }, box: armyBox },
       { name: 'managers', version: `${tokens.version},${options.armies},${options.economy}`,
         source: () => tokens.managers(options), box: managerBox },
       options.economy && { name: 'workers', version: units.version, source: units.workers, box: workerBox },
-      options.resources && { name: 'resources', version: resources.version, source: near => resources.items(unit, near), box: resourceBox },
+      options.resources && { name: 'resources', version: resources.version, source: (near, add) => resources.visit(unit, near, add), box: resourceBox },
     ].filter(Boolean).map(layer => ({ ...layer, lane: lanes[layer.name] }));
   }
   return {
@@ -123,6 +126,11 @@ export function initSymbols({ fog, actors, settlements, tokens, contacts, standi
     },
     clear() { picks = []; },
     get represented() { return represented; },
-    resources, release: stamps.clear, reset() { units.reset(); resources.reset(); board.reset(); stamps.clear(); lost = []; picks = []; },
+    resources,
+    release() {
+      units.release(); board.reset(); stamps.clear(); lost = []; picks = [];
+      for (const lane of Object.values(lanes)) lane.reset();
+    },
+    reset() { this.release(); units.reset(); resources.reset(); },
   };
 }

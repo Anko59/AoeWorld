@@ -2,15 +2,14 @@ import { installSounds } from './sound/mixer.js';
 import { initThemeArt, isThemeRole } from '/interface/theme/art.js';
 import { frame, FRAME_SPECS, setFrameMode } from '/interface/panel-frame.js';
 import { installCursors } from '/interface/controls/cursors.js';
-import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit, wildlife } from '/interface/menu/catalog.js';
+import { portraitIds, trainingKinds, techIds, isUnit, wildlife } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
 const pageImages = new Map(), sprites = new Map();
 let artDone; export const artReady = new Promise(resolve => { artDone = resolve; });
-function cropCanvas(art, region, size) {
+function cropCanvas(art, region, size, image = pageImages.get(art?.page)) {
   if (!validArt(art)) return null;
   const [x, y, width, height] = region ?? [0, 0, art.width, art.height];
-  const image = pageImages.get(art.page);
   if (!image) return null;
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = size ?? [width, height];
@@ -41,26 +40,43 @@ export function resourceSprite(name) {
   return sprites.get(key) ?? null;
 }
 
-// Prepare the small map portraits while each sheet is decoded. Firefox can
-// discard idle image pixels, so drawing that sheet on a later zoom would put a
-// full atlas decode inside the animation callback.
-async function prepareMapPortraits(data, imported) {
+// A menu icon references its sheet directly in SVG. Only the map and
+// panel crops need pixels in script. Decode portrait sheets one at a time
+// and close each as soon as its small portraits have been copied.
+async function loadImage(page) {
+  const image = new Image();
+  image.src = `/asset-pack/${page}`;
+  await image.decode();
+  return image;
+}
+
+async function portraitSheet(page) {
+  if (pageImages.has(page)) return pageImages.get(page);
+  if (page.endsWith('.png') && typeof createImageBitmap === 'function') {
+    try {
+      const response = await fetch(`/asset-pack/${page}`);
+      if (response.ok) return await createImageBitmap(await response.blob());
+    } catch { /* Use the browser image decoder below. */ }
+  }
+  return loadImage(page);
+}
+
+async function prepareMapPortraits(data) {
   const pages = new Map();
-  const enqueue = (id, size) => {
-    const art = data.units?.[id];
-    if (!art) return;
-    if (!pages.has(art.page)) pages.set(art.page, new Map());
-    pages.get(art.page).set(`${id}:${size}`, [size, art]);
-  };
-  for (const kind of trainingKinds) enqueue(portraitIds[kind], 64);
-  for (const kind of buildingKinds) enqueue(portraitIds[kind], 96);
-  for (const id of Object.keys(imported ?? {})) enqueue(id, 64);
+  // A later match can install another civilisation's unit and building
+  // codes. Keep both map sizes available without a decode on a draw frame.
+  for (const [id, art] of Object.entries(data.units ?? {})) {
+    if (!pages.has(art.page)) pages.set(art.page, []);
+    pages.get(art.page).push([id, art]);
+  }
   for (const [page, portraits] of pages) {
-    await pageImages.get(page).decode();
-    for (const [key, [size, art]] of portraits) {
-      const sprite = cropCanvas(art, undefined, [size, size]);
-      if (sprite) sprites.set(key, sprite);
-    }
+    const image = await portraitSheet(page);
+    try {
+      for (const [id, art] of portraits) for (const size of [64, 96]) {
+        const sprite = cropCanvas(art, undefined, [size, size], image);
+        if (sprite) sprites.set(`${id}:${size}`, sprite);
+      }
+    } finally { image.close?.(); }
   }
 }
 
@@ -174,10 +190,11 @@ export function initArt() {
     initThemeArt(themeArts, families);
     const arts=Object.values(data).flatMap(group => Object.values(group));
     if (!arts.length || !arts.every(validArt)) return;
-    await Promise.all([...new Set(arts.map(art=>art.page))].map(page=>new Promise((resolve,reject)=>{
-      const image=new Image(); image.onload=()=>{pageImages.set(page,image);resolve();}; image.onerror=reject; image.src=`/asset-pack/${page}`;
-    })));
-    await prepareMapPortraits(data, civilisations?.units);
+    const cropsNeeded = [data.panels, data.resources, data.cursors].flatMap(group => Object.values(group ?? {}));
+    await Promise.all([...new Set(cropsNeeded.map(art => art.page))].map(async page => {
+      pageImages.set(page, await loadImage(page));
+    }));
+    await prepareMapPortraits(data);
     catalog=data;
     const buttonFace = await panelUrl('button');
     if (buttonFace) document.documentElement.style.setProperty('--ui-button-image', `url('${buttonFace}')`);

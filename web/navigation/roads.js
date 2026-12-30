@@ -1,5 +1,5 @@
-// The same centre lines as the close view. Cache two paths per block and
-// ownership class. Panning reuses the picture and never searches for joins.
+// The same centre lines as the close view. Keep the two local coordinates
+// of a tile in one word. Build paths only for blocks the picture needs.
 import { createPicture, touches } from '/navigation/landscape/layout/picture.js';
 
 const COLOUR = '#d6b57b';
@@ -16,24 +16,29 @@ function sorted(values, tiles, own) {
   for (let at = 0; at + 4 <= values.length; at += 4) {
     const x = values[at], y = values[at + 1], id = group(x, y);
     let row = found.get(id); if (!row) found.set(id, row = []);
-    row.push(x, y);
+    row.push(x % BLOCK + (y % BLOCK) * BLOCK);
     tiles.set(key(x, y), own);
   }
   return found;
 }
 
-function block(id, row, own, tiles) {
-  const side = new Path2D(), main = new Path2D(), box = [Infinity, Infinity, -Infinity, -Infinity];
+function block(id, row) {
+  const x = (id % 65536) * BLOCK, y = Math.floor(id / 65536) * BLOCK;
+  return { id, x, y, row: Uint16Array.from(row), paths: null,
+    box: [x - 1, y - 1, x + BLOCK + 1, y + BLOCK + 1] };
+}
+
+function trace({ id, row, x: left, y: top }, own, tiles) {
+  const side = new Path2D(), main = new Path2D();
+  let dots = null;
   const bank = (x, y) => tiles.get(key(x, y)) === 2;
   const has = (x, y) => tiles.has(key(x, y));
   // A diagonal can only span an empty corner. Never shortcut a bend.
   const link = (x, y, dx, dy) => has(x + dx, y + dy) &&
     (!dx || !dy || (!has(x + dx, y) && !has(x, y + dy)));
   const here = (x, y) => group(x, y) === id && tiles.get(key(x, y)) === own;
-  for (let at = 0; at < row.length; at += 2) {
-    const x = row[at], y = row[at + 1];
-    box[0] = Math.min(box[0], x - 1); box[1] = Math.min(box[1], y - 1);
-    box[2] = Math.max(box[2], x + 2); box[3] = Math.max(box[3], y + 2);
+  for (const tile of row) {
+    const x = left + tile % BLOCK, y = top + Math.floor(tile / BLOCK);
     let linked = false;
     for (const [dx, dy] of axes) {
       const back = link(x, y, -dx, -dy), ahead = link(x, y, dx, dy);
@@ -56,14 +61,21 @@ function block(id, row, own, tiles) {
       path.moveTo(x + .5 - start * dx, y + .5 - start * dy);
       path.lineTo(x + .5 + end * dx, y + .5 + end * dy);
     }
-    if (!linked) { side.moveTo(x + .5, y + .5); side.lineTo(x + .5, y + .5); }
+    // A zero-length stroke can disappear when paths are combined.
+    // Paint the round cap of an isolated side road explicitly.
+    if (!linked) {
+      dots ??= new Path2D();
+      dots.moveTo(x + .5 + .55 / 2, y + .5);
+      dots.arc(x + .5, y + .5, .55 / 2, 0, Math.PI * 2);
+    }
   }
-  return { side, main, box };
+  return { side, main, dots };
 }
 
 
 export function createRoads() {
-  const picture = createPicture();
+  const margin = 256, picture = createPicture(margin);
+  const traced = new Set();
   const owners = [new Map(), new Map()];
   let previous = new Map();
   function set(rows, bridges = []) {
@@ -98,8 +110,9 @@ export function createRoads() {
     owners.forEach((held, own) => {
       for (const id of dirty) {
         const row = groups[own].get(id);
+        traced.delete(held.get(id));
         if (!row) { held.delete(id); continue; }
-        held.set(id, block(id, row, own, tiles));
+        held.set(id, block(id, row));
       }
     });
     if (tiles.size) picture.spoil(changed.values()); else picture.clear();
@@ -111,11 +124,16 @@ export function createRoads() {
       context.save();
       context.setTransform(matrix);
       context.globalAlpha = own ? .25 : 1;
-      context.strokeStyle = COLOUR;
+      context.fillStyle = context.strokeStyle = COLOUR;
+      for (const block of shown) {
+        block.paths ??= trace(block, own, previous);
+        traced.add(block);
+        if (block.paths.dots) context.fill(block.paths.dots);
+      }
       context.lineCap = 'round';
       for (const name of ['side', 'main']) {
         const path = new Path2D();
-        for (const part of shown) path.addPath(part[name]);
+        for (const part of shown) path.addPath(part.paths[name]);
         context.lineWidth = name === 'main' ? .85 : .55;
         context.stroke(path);
       }
@@ -124,7 +142,17 @@ export function createRoads() {
   }
   return {
     set,
-    release: picture.clear,
-    draw(context, matrix) { if (owners.some(parts => parts.size)) picture.draw(context, matrix, 0, paint); },
+    release() {
+      picture.clear();
+      for (const block of traced) block.paths = null;
+      traced.clear();
+    },
+    draw(context, matrix) {
+      for (const block of traced) if (!touches(matrix, block.box, context.canvas, margin + 1)) {
+        block.paths = null;
+        traced.delete(block);
+      }
+      if (owners.some(parts => parts.size)) picture.draw(context, matrix, 0, paint);
+    },
   };
 }
