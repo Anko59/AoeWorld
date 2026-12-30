@@ -1,5 +1,5 @@
 //! With the raid at the Castle the soldiers still gather first.
-use super::muster::{THEM, US, alive, bait, east, keep, line, ours, seconds, theirs};
+use super::muster::{US, alive, bait, east, keep, line, ours, seconds, theirs};
 use super::*;
 use aoe_core::CombatStance;
 
@@ -13,29 +13,38 @@ fn toughen(w: &mut GameWorld, ids: &[EntityId], hp: u16) {
 }
 
 /// Soldiers lost when recruits arrive one at a time while a strong raid stands
-/// under the Castle, with the Vassal in command or the old order by hand.
+/// under the Castle, with the Vassal in command or each sent in by hand at the
+/// nearest enemy as soon as he is idle.
 fn trickle_losses(by_hand: bool) -> usize {
     let (mut w, _) = keep();
     let raid = theirs(
         &mut w,
         UnitKind::Militia,
         CombatStance::Defensive,
-        &line(101, 88, 8),
+        &line(99, 88, 8),
     );
     toughen(&mut w, &raid, 200);
     let mut soldiers = Vec::new();
     for turn in 0..100 {
-        if turn % 6 == 0 && soldiers.len() < 8 {
+        if turn % 10 == 0 && soldiers.len() < 8 {
             soldiers.extend(ours(&mut w, UnitKind::Militia, &[(80, 92)]));
         }
         if by_hand {
-            let target = raid
-                .iter()
-                .find(|&&id| w.unit(id).is_some_and(|u| u.hp > 0))
-                .copied();
-            if let Some(target) = target {
-                for &id in &soldiers {
-                    // The fallen take no orders.
+            for &id in &soldiers {
+                let Some(u) = w.unit(id).filter(|u| u.attack_target.is_none()) else {
+                    continue;
+                };
+                let from = u.position.tile_floor();
+                let nearest = raid
+                    .iter()
+                    .filter_map(|&r| w.unit(r))
+                    .filter(|r| r.hp > 0)
+                    .min_by_key(|r| {
+                        let at = r.position.tile_floor();
+                        ((at.x - from.x).abs() + (at.y - from.y).abs(), r.id)
+                    })
+                    .map(|r| r.id);
+                if let Some(target) = nearest {
                     let _ = w.issue_attack(US, id, target);
                 }
             }
@@ -48,7 +57,6 @@ fn trickle_losses(by_hand: bool) -> usize {
 #[test]
 fn recruits_do_not_trickle_into_a_strong_raid_at_home() {
     let (old, new) = (trickle_losses(true), trickle_losses(false));
-    eprintln!("trickle at home: old order lost {old}, now {new}");
     assert!(new < old, "old {old}, new {new}");
 }
 
@@ -116,7 +124,7 @@ fn a_walled_pocket_is_not_the_gathering_point() {
 fn with_fog_on_a_weak_group_stays_together_under_the_castle() {
     let (mut w, _) = keep();
     w.set_fog_disabled(false);
-    let soldiers = ours(&mut w, UnitKind::Militia, &line(93, 91, 3));
+    let soldiers = ours(&mut w, UnitKind::Militia, &line(96, 91, 3));
     let raid = theirs(
         &mut w,
         UnitKind::Militia,
