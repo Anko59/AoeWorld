@@ -1,6 +1,5 @@
-//! What a civilisation's own technology does, in words, read from the tables the
-//! rules read. A change the game does not apply is in none of them, so the text
-//! never promises it; a technology with no text does nothing here.
+//! A civilisation technology in words, read from the tables the rules read, so it
+//! promises nothing the game does not apply. No text means it does nothing here.
 use super::*;
 use crate::civilisation::{CivilisationRules, CreationTarget, NativePriceEffect, PriceTarget};
 use crate::game_world::civilisation::bonuses::multiply;
@@ -106,8 +105,8 @@ impl CivilisationRules {
         let units: Vec<_> = Catalogue(Some(self)).units().collect();
         let mut changes = Changes::new();
         for unit in &units {
-            for effect in one_attack(netted(unit.effects, tech), Some(unit.combat)) {
-                let text = stat_change(&effect, Some(unit.combat));
+            let rows = one_attack(netted(unit.effects, tech), Some(unit.combat));
+            for text in stat_texts(&rows, Some(unit.combat)) {
                 add(&mut changes, unit.name, text);
             }
             let target = PriceTarget::Unit(unit.kind);
@@ -122,9 +121,10 @@ impl CivilisationRules {
         let unpacked = UnitKind::TrebuchetUnpacked;
         if self.unit_available(UnitKind::Trebuchet) && !self.unit_available(unpacked) {
             let effects = self.bonuses.stock_unit_effects.get(&unpacked);
-            for effect in one_attack(netted(effects.into_iter().flatten(), tech), None) {
+            let rows = one_attack(netted(effects.into_iter().flatten(), tech), None);
+            for text in stat_texts(&rows, None) {
                 let name = self.unit_name(UnitKind::Trebuchet);
-                add(&mut changes, &name, stat_change(&effect, None));
+                add(&mut changes, &name, text);
             }
         }
         let classes: Vec<_> = units.iter().map(|u| (u.name, u.class)).collect();
@@ -183,8 +183,7 @@ impl CivilisationRules {
     }
 }
 
-/// What `tech` leaves of each stat. The source takes some back with a second
-/// change, and a text must not promise what cancels out.
+/// What `tech` leaves of each stat once the source's take-backs cancel out.
 fn netted<'a>(
     effects: impl IntoIterator<Item = &'a NativeUnitEffect>,
     tech: Tech,
@@ -236,19 +235,15 @@ fn percent(permyriad: i32) -> String {
     format!("{sign}{}%", (change.unsigned_abs() + 50) / 100)
 }
 
-/// One "+25% attack" where the base attack and every listed target class gain
-/// the same share, within one point, or the same amount.
+/// One "+25% attack" for equal shares, within a point; flat bonuses stack.
 fn one_attack(
     mut rows: Vec<NativeUnitEffect>,
     combat: Option<&UnitCombat>,
 ) -> Vec<NativeUnitEffect> {
-    use NativeStatChange::{Add, Multiply};
-    let primary = combat.map(|c| match c.attack_kind {
-        DamageKind::Melee => 4,
-        DamageKind::Pierce => 3,
-    });
+    use NativeStatChange::Multiply;
+    let primary = primary_class(combat);
     let mut base = None;
-    let (mut added, mut multiplied) = (Vec::new(), Vec::new());
+    let mut multiplied = Vec::new();
     let mut attacks = 0;
     for row in &rows {
         let NativeUnitStat::Attack(class) = row.stat else {
@@ -258,17 +253,12 @@ fn one_attack(
         if primary.map_or(class == 3 || class == 4, |p| p == class) {
             base = Some(class);
         }
-        match row.change {
-            Add(amount) => added.push(amount),
-            Multiply(factor) => multiplied.push(factor),
-            _ => {}
+        if let Multiply(factor) = row.change {
+            multiplied.push(factor);
         }
     }
-    added.sort_unstable();
     multiplied.sort_unstable();
-    let change = if added.len() == attacks && added.first() == added.last() {
-        added.first().copied().map(Add)
-    } else if multiplied.len() == attacks
+    let change = if multiplied.len() == attacks
         && multiplied.last() <= multiplied.first().map(|low| low + 100).as_ref()
     {
         multiplied.get(attacks / 2).copied().map(Multiply)
@@ -318,13 +308,61 @@ fn class_name(class: i16) -> &'static str {
     }
 }
 
+/// The armour class of the unit's own attack.
+fn primary_class(combat: Option<&UnitCombat>) -> Option<i16> {
+    combat.map(|c| match c.attack_kind {
+        DamageKind::Melee => 4,
+        DamageKind::Pierce => 3,
+    })
+}
+
+/// Changes in words; stacking class bonuses read "+2 more against cavalry".
+fn stat_texts(rows: &[NativeUnitEffect], combat: Option<&UnitCombat>) -> Vec<String> {
+    use NativeStatChange::Add;
+    let primary = primary_class(combat);
+    let own = |row: &NativeUnitEffect| {
+        matches!((row.stat, row.change), (NativeUnitStat::Attack(class), Add(n))
+            if n > 0 && primary.map_or(class == 3 || class == 4, |p| p == class))
+    };
+    let raised = rows.iter().any(own);
+    let mut after_own = 0;
+    let mut texts = Vec::new();
+    let mut more: Vec<(i32, Vec<&str>)> = Vec::new();
+    for row in rows {
+        match (row.stat, row.change) {
+            (NativeUnitStat::Attack(class), Add(n))
+                if raised && n > 0 && class != 3 && class != 4 =>
+            {
+                let target = class_name(class);
+                match more.iter_mut().find(|group| group.0 == n) {
+                    Some(group) if group.1.contains(&target) => {}
+                    Some(group) => group.1.push(target),
+                    None => more.push((n, vec![target])),
+                }
+            }
+            _ => {
+                texts.push(stat_change(row, combat));
+                if own(row) {
+                    after_own = texts.len();
+                }
+            }
+        }
+    }
+    let phrases = more.into_iter().map(|(amount, targets)| {
+        let listed = match targets.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => targets.concat(),
+        };
+        format!("{} more against {listed}", signed(amount))
+    });
+    texts.splice(after_own..after_own, phrases);
+    texts
+}
+
 fn stat_change(effect: &NativeUnitEffect, combat: Option<&UnitCombat>) -> String {
     use NativeStatChange::{Add, Multiply, Set};
     use NativeUnitStat::*;
-    let primary = combat.map(|c| match c.attack_kind {
-        DamageKind::Melee => 4,
-        DamageKind::Pierce => 3,
-    });
+    let primary = primary_class(combat);
     let label = match effect.stat {
         HitPoints => "HP".into(),
         LineOfSight => "sight".into(),
