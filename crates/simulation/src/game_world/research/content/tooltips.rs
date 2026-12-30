@@ -62,7 +62,7 @@ fn describe(rule: &TechRules) -> String {
         } => {
             let capacity = f64::from(capacity_permyriad - 10_000) / 100.0;
             format!(
-                "Villagers: +{capacity}% carry capacity, +{}% movement speed",
+                "Villagers: +{capacity:.0}% carry capacity, +{}% movement speed",
                 speed_percent - 100
             )
         }

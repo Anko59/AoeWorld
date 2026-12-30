@@ -106,13 +106,13 @@ impl CivilisationRules {
         let units: Vec<_> = Catalogue(Some(self)).units().collect();
         let mut changes = Changes::new();
         for unit in &units {
-            for effect in netted(unit.effects, tech) {
+            for effect in one_attack(netted(unit.effects, tech), Some(unit.combat)) {
                 let text = stat_change(&effect, Some(unit.combat));
                 add(&mut changes, unit.name, text);
             }
             let target = PriceTarget::Unit(unit.kind);
-            for effect in self.price_changes(target, tech) {
-                add(&mut changes, unit.name, price_change(effect));
+            for text in price_words(self.price_changes(target, tech)) {
+                add(&mut changes, unit.name, text);
             }
             if let Some(text) = self.speed_change(CreationTarget::Unit(unit.kind), tech, "trains") {
                 add(&mut changes, unit.name, text);
@@ -122,7 +122,7 @@ impl CivilisationRules {
         let unpacked = UnitKind::TrebuchetUnpacked;
         if self.unit_available(UnitKind::Trebuchet) && !self.unit_available(unpacked) {
             let effects = self.bonuses.stock_unit_effects.get(&unpacked);
-            for effect in netted(effects.into_iter().flatten(), tech) {
+            for effect in one_attack(netted(effects.into_iter().flatten(), tech), None) {
                 let name = self.unit_name(UnitKind::Trebuchet);
                 add(&mut changes, &name, stat_change(&effect, None));
             }
@@ -141,8 +141,8 @@ impl CivilisationRules {
             for effect in netted(self.building_durability(kind), tech) {
                 add(&mut changes, building.name, stat_change(&effect, None));
             }
-            for effect in self.price_changes(PriceTarget::Building(kind), tech) {
-                add(&mut changes, building.name, price_change(effect));
+            for text in price_words(self.price_changes(PriceTarget::Building(kind), tech)) {
+                add(&mut changes, building.name, text);
             }
             let target = CreationTarget::Site(kind);
             if let Some(text) = self.speed_change(target, tech, "works") {
@@ -229,8 +229,67 @@ fn plain(hundredths: i32) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+/// Whole percents: `+17%`.
 fn percent(permyriad: i32) -> String {
-    format!("{}%", signed(permyriad.saturating_sub(10_000)))
+    let change = permyriad.saturating_sub(10_000);
+    let sign = if change < 0 { '-' } else { '+' };
+    format!("{sign}{}%", (change.unsigned_abs() + 50) / 100)
+}
+
+/// One "+25% attack" where the base attack and every listed target class gain
+/// the same share, within one point, or the same amount.
+fn one_attack(
+    mut rows: Vec<NativeUnitEffect>,
+    combat: Option<&UnitCombat>,
+) -> Vec<NativeUnitEffect> {
+    use NativeStatChange::{Add, Multiply};
+    let primary = combat.map(|c| match c.attack_kind {
+        DamageKind::Melee => 4,
+        DamageKind::Pierce => 3,
+    });
+    let mut base = None;
+    let (mut added, mut multiplied) = (Vec::new(), Vec::new());
+    let mut attacks = 0;
+    for row in &rows {
+        let NativeUnitStat::Attack(class) = row.stat else {
+            continue;
+        };
+        attacks += 1;
+        if primary.map_or(class == 3 || class == 4, |p| p == class) {
+            base = Some(class);
+        }
+        match row.change {
+            Add(amount) => added.push(amount),
+            Multiply(factor) => multiplied.push(factor),
+            _ => {}
+        }
+    }
+    added.sort_unstable();
+    multiplied.sort_unstable();
+    let change = if added.len() == attacks && added.first() == added.last() {
+        added.first().copied().map(Add)
+    } else if multiplied.len() == attacks
+        && multiplied.last() <= multiplied.first().map(|low| low + 100).as_ref()
+    {
+        multiplied.get(attacks / 2).copied().map(Multiply)
+    } else {
+        None
+    };
+    if let (Some(class), Some(change), true) = (base, change, attacks > 1) {
+        let first = rows
+            .iter()
+            .position(|row| matches!(row.stat, NativeUnitStat::Attack(_)));
+        if let Some(first) = first {
+            let merged = NativeUnitEffect {
+                stat: NativeUnitStat::Attack(class),
+                change,
+                ..rows[first]
+            };
+            rows.retain(|row| !matches!(row.stat, NativeUnitStat::Attack(_)));
+            rows.insert(first, merged);
+        }
+    }
+    rows
 }
 
 /// Armour and attack classes, as the combat tables number them.
@@ -273,6 +332,7 @@ fn stat_change(effect: &NativeUnitEffect, combat: Option<&UnitCombat>) -> String
         Armour(3) => "pierce armor".into(),
         Armour(4) => "melee armor".into(),
         Armour(class) => format!("armor against {} bonuses", class_name(class)),
+        Attack(class) if primary == Some(class) => "attack".into(),
         Attack(3) if primary != Some(4) => "attack".into(),
         Attack(4) if primary != Some(3) => "attack".into(),
         Attack(3) => "pierce attack".into(),
@@ -316,17 +376,34 @@ fn stat_change(effect: &NativeUnitEffect, combat: Option<&UnitCombat>) -> String
     }
 }
 
-fn price_change(effect: &NativePriceEffect) -> String {
+/// Price changes as a player says them: "costs 50 more wood, 50 less stone".
+fn price_words<'a>(effects: impl Iterator<Item = &'a NativePriceEffect>) -> Vec<String> {
     use NativeStatChange::{Add, Multiply, Set};
-    let what = effect.resource.map_or_else(
-        || "price".to_owned(),
-        |resource| format!("{} price", words(resource).to_lowercase()),
-    );
-    match effect.change {
-        Add(n) => format!("{} {what}", signed(n)),
-        Multiply(f) => format!("{} {what}", percent(f)),
-        Set(n) => format!("{what} becomes {}", plain(n)),
+    let mut texts = Vec::new();
+    let mut costs: Vec<String> = Vec::new();
+    for effect in effects {
+        let resource = effect.resource.map_or_else(String::new, |resource| {
+            format!(" {}", words(resource).to_lowercase())
+        });
+        let clause = match effect.change {
+            Add(n) => {
+                let way = if n < 0 { "less" } else { "more" };
+                format!("{} {way}{resource}", plain(n))
+            }
+            Set(n) => format!("{}{resource}", plain(n)),
+            Multiply(f) => {
+                texts.push(format!("{}{resource} price", percent(f)));
+                continue;
+            }
+        };
+        if !costs.contains(&clause) {
+            costs.push(clause);
+        }
     }
+    if !costs.is_empty() {
+        texts.push(format!("costs {}", costs.join(", ")));
+    }
+    texts
 }
 
 /// One line per set of changes, naming a whole class where all of it changes.
