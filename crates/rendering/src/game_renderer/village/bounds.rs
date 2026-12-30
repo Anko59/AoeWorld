@@ -212,7 +212,7 @@ pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) 
     if unit.visual.ghost() {
         crate::ground_contact::depth(unit.position, elevation) + 32.0
     } else if bridge_deck(unit) {
-        super::decks::depth(unit.position, elevation)
+        super::decks::depth(unit)
     } else {
         footprint_depth(unit.position, elevation, building_half_extent(unit, art))
     }

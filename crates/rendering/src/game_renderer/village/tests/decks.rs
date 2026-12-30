@@ -51,6 +51,25 @@ fn an_actor_on_a_bridge_deck_stays_in_front_of_the_flat_piece_at_every_corner() 
 }
 
 #[wasm_bindgen_test]
+fn an_actor_on_a_slanted_deck_stays_in_front_of_the_next_piece() {
+    let art = art_with_archer();
+    let piece = |id, position| {
+        let mut deck = unit(SceneUnitKind::building(66));
+        deck.id = EntityId(id);
+        deck.position = position;
+        deck
+    };
+    let decks = [piece(10, [4.5, 4.5]), piece(12, [5.5, 5.5])];
+    let ahead = super::super::scene_unit_depth(&art, decks[1]);
+    let mut actor = unit(SceneUnitKind::ArcherStand);
+    actor.id = EntityId(11);
+    actor.position = [4.02, 4.02];
+    let scene = [decks[0], decks[1], actor];
+    let frames = super::super::world_sprite_frames(&art, &[], &[], &scene, camera(), 0);
+    assert!(emitted(&frames, 11).iter().all(|d| *d > ahead));
+}
+
+#[wasm_bindgen_test]
 fn an_actor_off_the_bridge_keeps_its_ground_depth() {
     let art = art_with_archer();
     let mut deck = unit(SceneUnitKind::building(66));
@@ -142,11 +161,10 @@ fn slanted_decks_are_drawn_in_their_order_along_the_line() {
                 super::super::scene_unit_depth(&art, deck)
             })
             .collect();
-        // Each piece stays in front of its own tile's water and behind an
-        // actor at that tile's far corner.
+        // Each piece clears its own art over the water.
         for (tile, depth) in tiles.iter().zip(&depths) {
             let corner = f64::from(tile.x + tile.y);
-            assert!(*depth > corner + 2.0 && *depth < corner + 2.5, "{dx},{dy}");
+            assert!(*depth > corner + 3.0 && *depth < corner + 3.5, "{dx},{dy}");
         }
         let rising = depths.windows(2).all(|d| d[0] < d[1]);
         let falling = depths.windows(2).all(|d| d[0] > d[1]);

@@ -390,7 +390,7 @@ pub(super) fn emit_world_sprite_frames(
                 frame.size[1],
                 frame.anchor[1],
             );
-            actor_depth(base + clearance + decks.lift(unit.position))
+            actor_depth(decks.raise(unit.position, base + clearance))
         });
         let id = object.stable_id();
         let entry = (sprite, scaled_frame, depth, id);
