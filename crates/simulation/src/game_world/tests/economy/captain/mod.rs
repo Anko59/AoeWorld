@@ -8,6 +8,7 @@ mod mind;
 mod orders;
 mod snapshot;
 mod stances;
+mod standing_orders;
 mod succession;
 mod training;
 

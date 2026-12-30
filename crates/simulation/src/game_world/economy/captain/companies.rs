@@ -159,6 +159,14 @@ impl Army {
         self.engineer().is_none() && !self.engineer_pending()
     }
 
+    /// The player spoke: whatever a mind ordered before no longer stands.
+    pub(super) fn forget_standing_orders(&mut self) {
+        self.order = None;
+        for company in &mut self.companies {
+            company.order = None;
+        }
+    }
+
     pub(super) fn assign_company(
         &mut self,
         id: EntityId,
@@ -267,6 +275,9 @@ impl GameWorld {
             army.layout = Some((to, heading));
             army.commander_march = Some((to, goal));
             army.routed = Some(to);
+            if !apart.contains_key(&mind::CaptainActor::Captain) {
+                army.order = None;
+            }
             for company in &mut army.companies {
                 if apart.contains_key(&mind::CaptainActor::Company(company.members[0])) {
                     continue;

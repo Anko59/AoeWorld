@@ -92,6 +92,7 @@ impl GameWorld {
             army.layout = None;
             army.commander_march = None;
             army.follow = None;
+            army.forget_standing_orders();
             for company in &mut army.companies {
                 company.march = None;
                 company.final_leg = false;
@@ -212,12 +213,17 @@ impl GameWorld {
         };
         let plan = mind::command(&mind, &view);
         let routed = self.economy.captains.armies[&id].routed;
+        let one_by_one = plan.march.is_none();
         let followed = plan.march.is_some_and(|march| march.to == leg)
             || plan
                 .orders
                 .iter()
                 .any(|o| o.who == mind::CaptainActor::Captain && o.to == leg);
         self.apply_captain_plan(captain, plan, changed, work);
+        // A company with nobody to order is not in the view. It must not hold up the march.
+        if one_by_one {
+            self.pass_over_held_companies(id, leg);
+        }
         let Some(army) = self.economy.captains.armies.get_mut(&id) else {
             return;
         };

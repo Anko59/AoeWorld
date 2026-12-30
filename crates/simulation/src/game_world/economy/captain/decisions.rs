@@ -161,6 +161,28 @@ impl GameWorld {
         }
     }
 
+    pub(super) fn pass_over_held_companies(&mut self, captain: EntityId, leg: WorldPosition) {
+        let goal = self.config.snap_ground_position(leg);
+        let Some(army) = self.economy.captains.armies.get(&captain) else {
+            return;
+        };
+        let held: Vec<EntityId> = army
+            .companies
+            .iter()
+            .filter(|c| c.members.iter().all(|&id| self.army_soldier(id).is_none()))
+            .map(|c| c.members[0])
+            .collect();
+        let Some(army) = self.economy.captains.armies.get_mut(&captain) else {
+            return;
+        };
+        for company in &mut army.companies {
+            if held.contains(&company.members[0]) {
+                company.march = Some((leg, goal));
+                company.final_leg = true;
+            }
+        }
+    }
+
     /// An order stands: repeating it only sends on the men who stopped short.
     fn order_company(
         &mut self,
@@ -195,24 +217,24 @@ impl GameWorld {
             })
             .map(|v| v.id)
             .collect();
-        if members.is_empty() {
-            return;
+        if !members.is_empty() {
+            work.orders += 1;
+            if self
+                .issue_formation_move(
+                    player,
+                    &members,
+                    Formation::Line,
+                    goal,
+                    false,
+                    order.attack_move,
+                )
+                .is_err()
+            {
+                return;
+            }
+            changed.extend(&members);
         }
-        work.orders += 1;
-        if self
-            .issue_formation_move(
-                player,
-                &members,
-                Formation::Line,
-                goal,
-                false,
-                order.attack_move,
-            )
-            .is_err()
-        {
-            return;
-        }
-        changed.extend(&members);
+        // Marked even when nobody needed sending: a recruit's arrival clears the mark.
         if let Some(company) = self
             .economy
             .captains
@@ -237,7 +259,7 @@ impl GameWorld {
             return;
         };
         let goal = self.config.snap_ground_position(order.to);
-        if army.follow == Some(goal)
+        if army.order == Some((goal, order.attack_move))
             && (self.captain_unit_busy(&u) || distance(u.position, goal) <= 2048_i64.pow(2))
         {
             return;
@@ -259,6 +281,7 @@ impl GameWorld {
         changed.push(id);
         if let Some(a) = self.economy.captains.armies.get_mut(&id) {
             a.follow = Some(goal);
+            a.order = Some((goal, order.attack_move));
             // A lone Captain's march is over when he is there.
             if a.companies.is_empty() {
                 a.routed = Some(order.to);

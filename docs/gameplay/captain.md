@@ -97,6 +97,11 @@ and the mix itself. A mind keeps nothing between two calls, and the same view
 must give the same answer at every worker count. The choice of mind belongs to
 the running match. It is not saved.
 
+An order to one company stands: repeating it sends on only the men who stopped
+short. It ends when the army marches as one, or when the player stops, holds or
+redirects the Captain. It is not saved either, so after loading the mind's next
+turn gives it again, as today's march is given again.
+
 The view has no terrain, no allies, no own buildings and no memory of earlier
 sightings yet.
 

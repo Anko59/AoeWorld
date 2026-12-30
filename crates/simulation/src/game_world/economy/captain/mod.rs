@@ -73,6 +73,8 @@ pub(crate) struct Army {
     pub commander_march: Option<(WorldPosition, WorldPosition)>,
     /// Objective the commander was last sent behind; a nearby new one keeps his order.
     pub follow: Option<WorldPosition>,
+    /// Another mind's standing order to the Captain himself. Not saved.
+    pub order: Option<(WorldPosition, bool)>,
     /// The office is repositioning its own holder while the army holds.
     pub solo: bool,
     /// The water ahead and what is done about it, and when to look again.
@@ -159,6 +161,7 @@ impl GameWorld {
                 routed: None,
                 commander_march: None,
                 follow: None,
+                order: None,
                 solo: false,
                 crossing: None,
                 crossing_after: 0,
@@ -265,6 +268,7 @@ impl GameWorld {
         a.layout = None;
         a.commander_march = None;
         a.follow = None;
+        a.forget_standing_orders();
         for company in &mut a.companies {
             company.march = None;
             company.final_leg = false;
@@ -296,6 +300,7 @@ impl GameWorld {
             a.layout = None;
             a.commander_march = None;
             a.follow = None;
+            a.forget_standing_orders();
             a.solo = false;
             self.set_army_intent(id, Some(crate::ArmyGoal::Defend(destination)));
         }

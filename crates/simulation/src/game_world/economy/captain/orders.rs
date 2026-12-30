@@ -314,6 +314,7 @@ impl GameWorld {
         a.layout = None;
         a.commander_march = None;
         a.follow = None;
+        a.forget_standing_orders();
         for company in &mut a.companies {
             company.march = None;
             company.final_leg = false;
