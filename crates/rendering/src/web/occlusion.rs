@@ -1,6 +1,8 @@
 //! GPU-only coverage: one byte per backing pixel and eligible contour runs.
 use super::{Renderer, draw, instance_buffer::InstanceBuffer};
 
+pub(super) const PASS: &str = "hidden units and resource hover contours";
+
 pub(super) struct Mask {
     pub(super) texture: wgpu::Texture,
     pub(super) view: wgpu::TextureView,
@@ -98,6 +100,14 @@ impl Renderer {
         clear: wgpu::Color,
     ) {
         let depth = &self.depth_view;
+        let shadows: Vec<_> = self
+            .draws
+            .iter()
+            .filter(|(_, kind)| *kind == draw::Kind::Shadow)
+            .map(|(range, _)| range.clone())
+            .collect();
+        self.overlays
+            .gather_shadows(encoder, &self.instances, &shadows);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("world colour and occlusion coverage"),
@@ -120,14 +130,17 @@ impl Renderer {
             });
             self.draw_on(&mut pass, count);
         }
-        if self.has_occlusion
+        if self.has_occlusion {
+            self.overlays.outline_hidden(encoder, view, &self.instances);
+        }
+        if !self.contour_draws.is_empty()
             && let Some(contour) = &self.occlusion
         {
             // The mask is sampled only after its world attachment pass ends.
             // World depth and final painter coverage preserve transparent holes
             // and equal-depth ties, without CPU overlap tests or extra packets.
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("hidden units and resource hover contours"),
+                label: Some(PASS),
                 color_attachments: &[Some(attachment(view, wgpu::LoadOp::Load))],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: depth,

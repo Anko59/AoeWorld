@@ -24,6 +24,8 @@ mod draw;
 pub(crate) mod health;
 #[path = "web/occlusion.rs"]
 mod occlusion;
+#[path = "web/overlay.rs"]
+mod overlay;
 #[path = "web/presentation.rs"]
 mod presentation;
 #[path = "web/shaders.rs"]
@@ -122,6 +124,7 @@ pub struct Renderer {
     pub(crate) contour_stats: ContourStats,
     draws: Vec<(std::ops::Range<u32>, draw::Kind)>,
     contour_draws: Vec<std::ops::Range<u32>>,
+    overlays: overlay::Overlays,
     pub(crate) staging: Vec<Sprite>,
     pub(crate) layer_sort: crate::game_renderer::LayerSort,
     pub(crate) instances: InstanceBuffer,
@@ -169,7 +172,8 @@ impl Renderer {
                 * self._atlas.height() as usize
                 * self._atlas.depth_or_array_layers() as usize
                 * 4
-                + self.config.width as usize * self.config.height as usize * 5,
+                + self.config.width as usize * self.config.height as usize * 5
+                + self.overlays.texture_bytes(),
             self.instances.bytes(),
         )
     }
@@ -331,6 +335,7 @@ impl Renderer {
             contour_stats: ContourStats::default(),
             draws: Vec::new(),
             contour_draws: Vec::new(),
+            overlays: Default::default(),
             staging: Vec::new(),
             layer_sort: Default::default(),
             instances,
@@ -385,6 +390,7 @@ impl Renderer {
         self.depth_view = self.depth.create_view(&Default::default());
         self.mask.texture.destroy();
         self.mask = occlusion::Mask::new(&self.device, width, height);
+        self.overlays.release();
         if let Some(contour) = &mut self.occlusion {
             contour.rebind(&self.device, &self.mask.view);
         }
@@ -446,6 +452,11 @@ impl Renderer {
         for (range, kind) in &self.draws {
             assert!(range.end <= count, "draw exceeds instances");
             let pipeline = match kind {
+                draw::Kind::Shadow => {
+                    self.overlays.lay_shadows(pass);
+                    self.instances.set_on(pass);
+                    continue;
+                }
                 draw::Kind::Mixed => self.mixed_pipeline.as_ref().expect("mixed pipeline"),
                 draw::Kind::Ground => self.ground_pipeline.as_ref().expect("ground pipeline"),
                 draw::Kind::Plain => &self.pipeline,

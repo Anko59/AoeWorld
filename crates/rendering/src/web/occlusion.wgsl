@@ -59,19 +59,62 @@ fn fs_unit_contour(in: VertexOutput) -> @location(0) vec4<f32> {
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
     let mask = textureLoad(occluder_mask, vec2<i32>(in.clip.xy), 0).r;
-    let alpha = contour_alpha(in.uv, in.rect, in.pages.x);
-    if alpha < 0.8 { discard; }
-    if (in.pages.w & 48u) != 0u {
-        // Only the final visible body may receive a hover rim. Shadows, holes,
-        // nearer objects and fog remain governed by the world coverage pass.
-        if (mask & 2u) == 0u { discard; }
-        var opacity = edge_alpha(in, dx, dy, 1.25) * 0.65;
-        if (in.pages.w & 32u) != 0u {
-            opacity = edge_alpha(in, dx, dy, 1.25) * 0.4 + edge_alpha(in, dx, dy, 3.0) * 0.22 + edge_alpha(in, dx, dy, 5.0) * 0.12;
-        }
-        if opacity <= 0.01 { discard; }
-        return vec4<f32>(1.0, 0.88, 0.55, opacity);
+    // Only the final visible body may receive a hover rim. Shadows, holes,
+    // nearer objects and fog remain governed by the world coverage pass.
+    if contour_alpha(in.uv, in.rect, in.pages.x) < 0.8 || (mask & 2u) == 0u { discard; }
+    var opacity = edge_alpha(in, dx, dy, 1.25) * 0.65;
+    if (in.pages.w & 32u) != 0u {
+        opacity = edge_alpha(in, dx, dy, 1.25) * 0.4 + edge_alpha(in, dx, dy, 3.0) * 0.22 + edge_alpha(in, dx, dy, 5.0) * 0.12;
     }
-    if (mask & 1u) == 0u || edge_alpha(in, dx, dy, 1.5) < 0.2 { discard; }
+    if opacity <= 0.01 { discard; }
+    return vec4<f32>(1.0, 0.88, 0.55, opacity);
+}
+// Hidden units: every body goes into one layer, so that a crowd gets one
+// outline around it and one faint fill, however many stand behind the wood.
+@fragment
+fn fs_silhouette(in: VertexOutput) -> @location(0) vec4<f32> {
+    if contour_alpha(in.uv, in.rect, in.pages.x) < 0.8 { discard; }
     return vec4<f32>(in.rect2.rgb, 1.0);
+}
+struct Screen {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+@vertex
+fn vs_screen(@builtin(vertex_index) vertex: u32) -> Screen {
+    let corner = vec2<f32>(f32((vertex << 1u) & 2u), f32(vertex & 2u));
+    return Screen(vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0), vec2<f32>(corner.x, 1.0 - corner.y));
+}
+@group(0) @binding(3) var screen_layer: texture_2d<f32>;
+@group(0) @binding(4) var outline_mask: texture_2d<u32>;
+fn layer_alpha(texel: vec2<i32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(screen_layer));
+    return textureLoad(screen_layer, clamp(texel, vec2<i32>(0), size - 1), 0).a;
+}
+@fragment
+fn fs_outline(in: Screen) -> @location(0) vec4<f32> {
+    let texel = vec2<i32>(in.clip.xy);
+    let centre = textureLoad(screen_layer, texel, 0);
+    if centre.a < 0.5 || (textureLoad(outline_mask, texel, 0).r & 1u) == 0u { discard; }
+    let size = textureDimensions(screen_layer);
+    let reach = select(1, 2, size.x * size.y > 1048576u);
+    let around = min(min(layer_alpha(texel - vec2<i32>(reach, 0)), layer_alpha(texel + vec2<i32>(reach, 0))),
+        min(layer_alpha(texel - vec2<i32>(0, reach)), layer_alpha(texel + vec2<i32>(0, reach))));
+    return vec4<f32>(centre.rgb, select(0.22, 1.0, around < 0.5));
+}
+// The strongest shadow over each pixel was gathered; lay it once, smoothed.
+@fragment
+fn fs_shadow_layer(in: Screen) -> WorldFragment {
+    let point = in.uv * vec2<f32>(textureDimensions(screen_layer)) - 0.5;
+    let low = vec2<i32>(floor(point));
+    let between = fract(point);
+    let top = mix(layer_alpha(low), layer_alpha(low + vec2<i32>(1, 0)), between.x);
+    let bottom = mix(layer_alpha(low + vec2<i32>(0, 1)), layer_alpha(low + vec2<i32>(1, 1)), between.x);
+    let alpha = mix(top, bottom, between.y);
+    if alpha <= 0.0 { discard; }
+    return WorldFragment(vec4<f32>(0.0, 0.0, 0.0, alpha), 0u);
+}
+@fragment
+fn fs_gather_shadow(in: VertexOutput) -> @location(0) vec4<f32> {
+    return world_colour(in);
 }

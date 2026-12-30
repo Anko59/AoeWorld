@@ -70,6 +70,7 @@ export class AoeWebGl {
         this.atlasReady = false;
         this.shaders = [];
         this.programs = [];
+        this.layers = {};
         this.contourBuffer = null;
         this.contourVao = null;
         this.contourBytes = 0;
@@ -111,7 +112,7 @@ export class AoeWebGl {
                 gl.uniform1i(gl.getUniformLocation(program, 'atlas'), 0);
                 gl.uniform1i(gl.getUniformLocation(program, 'mask'), 1);
             }
-            this.maskScale = gl.getUniformLocation(this.programs[2], 'maskScale');
+            this.screenVao = gl.createVertexArray();
             this.buffer = gl.createBuffer();
             if (!this.buffer) throw new Error('WebGL2 resource allocation failed');
             this.vao = this.draws.instanceLayout(gl, this.buffer);
@@ -144,6 +145,7 @@ export class AoeWebGl {
         if (this.coverage) gl.deleteFramebuffer(this.coverage);
         if (this.mask) gl.deleteTexture(this.mask);
         if (this.depth) gl.deleteRenderbuffer(this.depth);
+        this.draws.releaseLayer(this, 'silhouettes');
         if (this.contourVao) gl.deleteVertexArray(this.contourVao);
         if (this.contourBuffer) gl.deleteBuffer(this.contourBuffer);
         this.contourVao = this.contourBuffer = null;
@@ -164,6 +166,7 @@ export class AoeWebGl {
         height = Math.ceil(height / scale);
         const [previousWidth, previousHeight] = this.coverageSize;
         if (previousWidth === width && previousHeight === height) return;
+        this.draws.releaseLayer(this, 'silhouettes');
         if (!this.coverage) this.createCoverage();
         const gl = this.gl;
         // Replace storage in the same objects; never retain old backing sizes.
@@ -184,10 +187,11 @@ export class AoeWebGl {
     }
     get bufferBytes() { return this.worldBytes + this.contourBytes; }
     get textureBytes() {
-        // R8UI + DEPTH_COMPONENT24 (four-byte storage), shared by both effects.
+        // R8UI + DEPTH_COMPONENT24 (four-byte storage), shared by both effects,
+        // and four bytes for each screen layer of shadows or hidden units.
         // Excludes the browser framebuffer and driver overhead.
         return this.disposed ? 0 : SIDE * SIDE * this.atlasPages * 4 +
-            this.coverageSize[0] * this.coverageSize[1] * 5;
+            this.coverageSize[0] * this.coverageSize[1] * 5 + this.draws.layerBytes(this);
     }
     check() {
         if (this.disposed || this.gl.isContextLost()) throw new Error('WebGL2 context lost');
@@ -353,7 +357,7 @@ export class AoeWebGl {
             if (this.disposed || !gl.isContextLost()) throw error;
         }
     }
-    render(instances, contours, worldCount, groundStart, groundEnd, black, effects, start, end) {
+    render(instances, contours, worldCount, groundStart, shadowEnd, groundEnd, black, effects, hover, start, end) {
         if (!this.poll() || this.frameBacklogged) return false;
         if (this.drainingForAtlas) {
             this.prioritizeAtlasUpdates();
@@ -372,8 +376,9 @@ export class AoeWebGl {
             return false;
         }
         const count = instances.byteLength / stride;
-        if (![groundStart, groundEnd, worldCount].every(Number.isInteger) ||
-            groundStart < 0 || groundStart > groundEnd || groundEnd > worldCount || worldCount > count)
+        if (![groundStart, shadowEnd, groundEnd, worldCount].every(Number.isInteger) ||
+            groundStart < 0 || groundStart > shadowEnd || shadowEnd > groundEnd ||
+            groundEnd > worldCount || worldCount > count)
             throw new Error('WebGL2 world instance range invalid');
         // Allocation validation is synchronous. Keep existing storage while
         // an earlier frame is in flight, then retry the latest complete view.
@@ -418,6 +423,7 @@ export class AoeWebGl {
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.colorMask(true, true, true, true);
+        if (shadowEnd > groundStart) this.draws.gatherShadows(this, groundStart, shadowEnd);
         const clear = black ? [0, 0, 0, 1] : [.16, .29, .14, 1];
         gl.clearDepth(1);
         gl.clearColor(...clear);
@@ -427,7 +433,8 @@ export class AoeWebGl {
             return true;
         }
         gl.useProgram(this.programs[0]);
-        this.draws.drawWorld(gl, count, worldCount, groundStart, groundEnd);
+        this.draws.drawWorld(gl, count, worldCount, groundStart, groundEnd, false,
+            shadowEnd, () => this.draws.layShadows(this));
         if (effects) {
             // Coverage/depth only: the default framebuffer already owns the
             // full-resolution world colour and depth used by the contour pass.
@@ -439,13 +446,6 @@ export class AoeWebGl {
             this.draws.drawWorld(gl, count, worldCount, groundStart, groundEnd, true);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, this.mask);
-            gl.depthFunc(gl.GEQUAL);
-            gl.depthMask(false);
-            gl.useProgram(this.programs[2]);
-            gl.uniform2f(this.maskScale,
-                this.coverageSize[0] / this.canvas.width, this.coverageSize[1] / this.canvas.height);
             gl.bindVertexArray(this.contourVao);
             gl.bindBuffer(gl.ARRAY_BUFFER, this.contourBuffer);
             if (contours.byteLength > this.contourBytes) {
@@ -453,9 +453,7 @@ export class AoeWebGl {
                 gl.bufferData(gl.ARRAY_BUFFER, this.contourBytes, gl.DYNAMIC_DRAW);
             }
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, contours);
-            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, contours.byteLength / stride);
-            gl.bindTexture(gl.TEXTURE_2D, null);
-            gl.activeTexture(gl.TEXTURE0);
+            this.draws.outlineHidden(this, contours.byteLength / stride, hover);
         }
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (!sync) throw new Error('WebGL2 frame completion unavailable');
@@ -479,6 +477,8 @@ export class AoeWebGl {
         if (this.texture) gl.deleteTexture(this.texture);
         if (this.vao) gl.deleteVertexArray(this.vao);
         this.releaseCoverage();
+        this.draws.releaseLayer(this, 'shadows');
+        gl.deleteVertexArray(this.screenVao);
         this.canvas.removeEventListener('webglcontextlost', this.onLost);
         this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
         this.atlasPixels = null;

@@ -2,6 +2,10 @@
 //! pixels live in the alpha channel of the aligned mask texture.
 use super::*;
 
+/// The import keeps authored shadows at half their strength (peak 128 of 255),
+/// too faint to see on textured ground. Draw them near the authored strength.
+pub(super) const NATIVE_SHADOW_WEIGHT: f32 = 1.8;
+
 /// A squashed, darkened copy of a body cast on the ground beside it.
 pub(super) fn alpha_shadow(
     frame: GameFrame,
@@ -107,7 +111,7 @@ impl Plane {
         if art.has_resident_shadow(frame.stream) {
             sprite.pages[0] = crate::atlas_mask_page(sprite.pages[0]);
             sprite.pages[3] = Sprite::CAST_SHADOW;
-            sprite.color[..3].fill(0.0);
+            sprite.color = [0.0, 0.0, 0.0, NATIVE_SHADOW_WEIGHT];
             self.lay((sprite, frame, depth, id), emit);
         }
     }

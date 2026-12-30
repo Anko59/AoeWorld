@@ -62,9 +62,11 @@ extern "C" {
         contours: &[u8],
         world_count: usize,
         ground_start: usize,
+        shadow_end: usize,
         ground_end: usize,
         black: bool,
         effects: bool,
+        hover: bool,
         start: usize,
         end: usize,
     ) -> Result<bool, JsValue>;
@@ -297,6 +299,10 @@ impl WebGlRenderer {
             .unwrap_or(world_count);
         let ground_end =
             ground_start + sprites[ground_start..world_count].partition_point(Sprite::is_ground);
+        // Shadows sort first among the ground art.
+        let shadow_end = ground_start
+            + sprites[ground_start..ground_end]
+                .partition_point(|sprite| sprite.pages[3] & Sprite::CAST_SHADOW != 0);
         let depth = normalize_depths_with_stats(sprites);
         // wasm-bindgen borrows a memory view for this synchronous import.
         // JS uploads the changed range synchronously and never retains its view.
@@ -311,6 +317,7 @@ impl WebGlRenderer {
                     .copied(),
             );
         }
+        let hover = self.contours.iter().any(|sprite| sprite.pages[3] & 48 != 0);
         let changed = self.upload.changed(bytes);
         let presented = self
             .bridge
@@ -319,9 +326,11 @@ impl WebGlRenderer {
                 bytemuck::cast_slice(&self.contours),
                 world_count,
                 ground_start,
+                shadow_end,
                 ground_end,
                 black,
                 depth.effects(),
+                hover,
                 changed.start,
                 changed.end,
             )

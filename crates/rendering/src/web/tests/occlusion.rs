@@ -167,6 +167,14 @@ async fn resource_hover_never_bleeds_through_a_nearer_object_or_recolours_its_sh
     renderer.device.destroy();
 }
 
+/// A hidden body's inside: its owner's colour, faintly, over the occluder.
+pub(crate) fn faint(owner: [f32; 3]) -> [u8; 4] {
+    let tree = [240.0, 200.0, 20.0];
+    let [r, g, b] =
+        std::array::from_fn(|c| (tree[c] * 0.78 + owner[c] * 255.0 * 0.22).round() as u8);
+    [r, g, b, 255]
+}
+
 fn atlas() -> Vec<u8> {
     let mut pixels = vec![0; crate::GAME_ATLAS_BYTES];
     for y in 0..16 {
@@ -246,7 +254,7 @@ async fn hidden_unit_contours_use_each_player_colour_and_visible_parts_stay_nati
                 assert_pixel(pixels[0], color.map(|c| (c * 255.0) as u8));
                 assert_pixel(pixels[1], [220, 30, 80, 255]);
                 assert_pixel(pixels[2], [220, 30, 80, 255]); // Transparent window.
-                assert_pixel(pixels[3], [240, 200, 20, 255]); // Hidden interior.
+                assert_pixel(pixels[3], faint([color[0], color[1], color[2]])); // Hidden interior.
                 assert_pixel(pixels[4], [240, 200, 20, 255]); // Outside actor alpha.
             }
         }
