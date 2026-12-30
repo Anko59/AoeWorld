@@ -78,6 +78,8 @@ pub(crate) struct Domain {
     /// load they gather again and judge the raid anew.
     sortie: IdList,
     sortie_to: Option<WorldPosition>,
+    /// The strongest raid seen lately and when, so fog does not send them back.
+    raid_seen: (u64, u64),
     cursor: usize,
     refused: BTreeMap<TileCoord, u64>,
     /// Last foundation probed and the exclusive building-ID limit of this sweep.
@@ -173,6 +175,7 @@ impl GameWorld {
                 soldiers: IdList::new(),
                 sortie: IdList::new(),
                 sortie_to: None,
+                raid_seen: (0, 0),
                 cursor: 0,
                 refused: BTreeMap::new(),
                 reach_scan: None,

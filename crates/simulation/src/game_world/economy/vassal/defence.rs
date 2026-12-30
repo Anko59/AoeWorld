@@ -1,10 +1,12 @@
 use super::*;
 use crate::GameUnit;
 use aoe_map::{LandBucket, RegionReachability};
+mod hold;
 mod muster;
+mod reach;
 
 /// Tiles a threat must move from where a Captain was sent to redirect him.
-const THREAT_MOVED_TILES: i64 = 8;
+const THREAT_MOVED_TILES: i64 = 4;
 
 impl GameWorld {
     pub(super) fn vassal_squads(&self, id: EntityId) -> [VassalSquad; 5] {
@@ -39,7 +41,7 @@ impl GameWorld {
         self.economy.vassals.returns.remove(&id);
     }
 
-    pub(super) fn vassal_defend(
+    pub(in crate::game_world) fn vassal_defend(
         &mut self,
         id: EntityId,
         units: &[GameUnit],
@@ -51,20 +53,8 @@ impl GameWorld {
         };
         let (player, center) = (d.player, d.center);
         // The enemy nearest the Castle: an ally or a herd in the domain is no raid.
-        let threat = units
-            .iter()
-            .filter(|u| {
-                // `units` holds only the domain's ground (see the visit).
-                u.hp > 0
-                    && self.is_enemy(player, u.player)
-                    && self.unit_visible_to(player, u.id)
-                    && !self.spy_hidden(u.id)
-            })
-            .min_by_key(|u| {
-                let at = u.position.tile_floor();
-                (super::super::placement::distance_squared(at, center), u.id)
-            })
-            .map(|u| (u.id, u.position))
+        let threat = self
+            .vassal_nearest_raider(player, center, units)
             .or_else(|| self.vassal_recent_attacker(id, units));
         let soldiers: Vec<_> = d.soldiers.iter().copied().collect();
         if let Some((_, at)) = threat {
@@ -96,9 +86,7 @@ impl GameWorld {
         if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
             d.status.alert = threat.is_some();
         }
-        if let Some((_, at)) = threat {
-            self.follow_vassal_threat(id, at);
-        } else {
+        if threat.is_none() {
             self.finish_vassal_recall(id);
         }
         let responding = self

@@ -1,5 +1,6 @@
 //! A Castle's soldiers gather under its arrows and go out together. They used
 //! to leave one by one for the enemy nearest the Castle and die on the way.
+use super::super::bridges::river_fixture::river_width;
 use super::*;
 use aoe_core::CombatStance;
 
@@ -314,4 +315,113 @@ fn losses(by_hand: bool) -> usize {
 fn gathering_loses_fewer_soldiers_than_the_old_single_target_order() {
     let (old, new) = (losses(true), losses(false));
     assert!(new < old, "old {old}, new {new}");
+}
+
+#[test]
+fn a_group_fallen_back_is_not_turned_round_by_reinforcements_waiting() {
+    let (mut w, _) = keep();
+    let first = ours(&mut w, UnitKind::Militia, &line(98, 90, 4));
+    bait(&mut w);
+    for _ in 0..(60 * w.config().tick_hz) {
+        w.advance();
+        if first.iter().all(|&id| east(&w, id) > 12) {
+            break;
+        }
+    }
+    assert!(first.iter().all(|&id| east(&w, id) > 12), "they went out");
+    ours(&mut w, UnitKind::Militia, &line(98, 86, 12));
+    seconds(&mut w, 5);
+    theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &line(120, 88, 8),
+    );
+    let mut nearest: Vec<_> = first.iter().map(|&id| east(&w, id)).collect();
+    for _ in 0..30 {
+        seconds(&mut w, 1);
+        for (low, &id) in nearest.iter_mut().zip(&first) {
+            if w.unit(id).is_some() {
+                *low = (*low).min(east(&w, id));
+            }
+        }
+    }
+    assert!(nearest.iter().all(|&e| e <= 11), "{nearest:?}");
+}
+
+#[test]
+fn a_captain_is_called_only_to_a_raid_the_joint_strength_can_meet() {
+    let (mut w, v) = keep();
+    ours(&mut w, UnitKind::Captain, &[(104, 80)]);
+    theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &line(114, 80, 20),
+    );
+    seconds(&mut w, 10);
+    assert_eq!(w.vassal_status(v).unwrap().responding, 0);
+}
+
+#[test]
+fn a_called_captain_is_released_when_the_raid_grows() {
+    let (mut w, v) = keep();
+    ours(&mut w, UnitKind::Captain, &[(104, 92)]);
+    bait(&mut w);
+    seconds(&mut w, 10);
+    assert_eq!(w.vassal_status(v).unwrap().responding, 1);
+    theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &line(118, 82, 20),
+    );
+    seconds(&mut w, 5);
+    assert_eq!(w.vassal_status(v).unwrap().responding, 0);
+}
+
+/// An enemy beyond the river, nearer the Castle than the one on our ground:
+/// archers in reach shoot him, and the others go for the one they can walk to.
+#[test]
+fn an_enemy_across_water_is_shot_and_holds_no_group_back() {
+    let mut w = river_width(true, 20..23);
+    w.set_fog_disabled(true);
+    let castle = w
+        .insert_building(
+            US,
+            BuildingKind::Castle,
+            TileRect::from_xywh(10, 14, 4, 4),
+            true,
+        )
+        .unwrap();
+    let v = w.spawn_kind(US, UnitKind::Vassal, at(9, 16)).unwrap();
+    w.issue_garrison(US, v, castle).unwrap();
+    w.prepare_navigation(&|| false).unwrap();
+    advance(&mut w, 2);
+    let archer = ours(&mut w, UnitKind::Archer, &[(19, 16)])[0];
+    seconds(&mut w, 3);
+    assert_eq!(w.vassal_controller(archer), Some(v));
+    let across = theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &[(23, 16)],
+    )[0];
+    let seen = w.unit(across).unwrap();
+    w.economy.stewards.automatic = true;
+    w.vassal_defend(v, &[seen], &[], &mut Vec::new());
+    w.economy.stewards.automatic = false;
+    assert_eq!(w.unit(archer).unwrap().attack_target, Some(across));
+    seconds(&mut w, 3);
+    assert!(w.unit(across).is_none_or(|u| u.hp < u.max_hp));
+
+    let ashore = theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &[(12, 34)],
+    )[0];
+    ours(&mut w, UnitKind::Militia, &[(11, 21), (12, 21), (13, 21)]);
+    seconds(&mut w, 60);
+    assert_eq!(alive(&w, &[ashore]), 0);
 }

@@ -11,15 +11,15 @@ const CALL_RADIUS: i32 = 32;
 /// The gathering point, this far from the Castle's centre towards the raid.
 const MUSTER_TILES: i32 = 5;
 /// A soldier this close to the gathering point has joined the group.
-const GATHERED_TILES: i32 = 6;
+pub(super) const GATHERED_TILES: i32 = 6;
 /// Ground the Castle's arrows reach, from its centre.
-const COVER_TILES: i32 = 10;
-/// A waiting soldier follows an enemy no further than this from the point.
-const LEASH_TILES: i32 = 10;
+pub(super) const COVER_TILES: i32 = 10;
 /// A Captain this close to the point or the raid fights beside the group.
 const JOIN_TILES: i32 = 16;
 /// Enemy soldiers this close to the nearest one belong to the same raid.
 const RAID_TILES: i32 = 16;
+/// How long a raid seen stays feared after it drops out of sight.
+const RAID_MEMORY_SECONDS: u64 = 10;
 /// A raid that walked on this far from where the group was sent redirects it.
 const RAID_MOVED_TILES: i32 = 6;
 
@@ -103,7 +103,7 @@ impl GameWorld {
     }
 
     /// One of eight points beside the Castle, on the raid's side.
-    fn vassal_muster_point(&self, center: TileCoord, raid: TileCoord) -> TileCoord {
+    pub(super) fn vassal_muster_point(&self, center: TileCoord, raid: TileCoord) -> TileCoord {
         let (dx, dy) = (raid.x - center.x, raid.y - center.y);
         let long = dx.abs().max(dy.abs()).max(1);
         let side = |d: i32| if 2 * d.abs() >= long { d.signum() } else { 0 };
@@ -137,6 +137,10 @@ impl GameWorld {
         let (player, center) = (d.player, d.center);
         let soldiers: Vec<_> = d.soldiers.iter().filter_map(|&s| self.unit(s)).collect();
         let muster = self.vassal_muster_point(center, raid_at.tile_floor());
+        if !self.vassal_can_walk(player, muster, enemy, raid_at) {
+            self.vassal_shoot_across(id, enemy, muster, changed);
+            return;
+        }
         let building = self.building(enemy).is_some();
         let home = self.vassal_raid_at_home(id, raid_at, building, units);
         // The raid may stand half outside the domain's own ground.
@@ -147,20 +151,33 @@ impl GameWorld {
             2 * RAID_TILES + 1,
             2 * RAID_TILES + 1,
         );
-        let raid: u64 = self
-            .query(around)
-            .0
-            .iter()
-            .filter(|u| {
-                u.hp > 0
-                    && self.is_enemy(player, u.player)
-                    && self.soldier_role(u.player, u.kind).is_some()
-                    && within(raid_at.tile_floor(), u.position, RAID_TILES)
-                    && self.unit_visible_to(player, u.id)
-                    && !self.spy_hidden(u.id)
-            })
-            .map(|u| self.fighting_strength(u))
-            .sum();
+        let mut raid: u64 = 0;
+        self.visit_units_in_rect(around, |u| {
+            if u.hp > 0
+                && self.is_enemy(player, u.player)
+                && self.soldier_role(u.player, u.kind).is_some()
+                && within(tile, u.position, RAID_TILES)
+                && self.unit_visible_to(player, u.id)
+                && !self.spy_hidden(u.id)
+            {
+                raid += self.fighting_strength(u);
+            }
+        });
+        // Going out is judged against the worst seen lately; turning back only
+        // against what is there, or a group winning its fight would leave it.
+        let (kept, seen) = self.economy.vassals.domains[&id].raid_seen;
+        let memory = RAID_MEMORY_SECONDS * u64::from(self.config.tick_hz);
+        let kept = if self.tick.0.saturating_sub(seen) <= memory {
+            kept
+        } else {
+            0
+        };
+        let feared = raid.max(kept);
+        if raid >= kept
+            && let Some(d) = self.economy.vassals.domains.get_mut(&id)
+        {
+            d.raid_seen = (raid, self.tick.0);
+        }
 
         // Captains already on this call, and those who could answer it.
         let recalls = &self.economy.vassals.recalls;
@@ -200,20 +217,15 @@ impl GameWorld {
         }
         let own: u64 = soldiers.iter().map(|u| self.fighting_strength(u)).sum();
 
-        if !home && !called.is_empty() && too_weak(own + all, raid) {
-            self.finish_vassal_recall(id);
-        } else if home || enough_to_go(own + all, raid) {
-            for g in free {
-                self.call_captain(id, g, raid_at);
-            }
-        }
-
         let d = &self.economy.vassals.domains[&id];
+        let wiped_out = d.sortie.is_empty();
         let was_out = d.sortie_to.is_some();
         let mut sortie = d.sortie.clone();
+        // Away from home only the point counts: soldiers still beside the raid
+        // after falling back would be summed with those waiting and sent in again.
         let ready = |u: &GameUnit| {
             within(muster, u.position, GATHERED_TILES)
-                || within(raid_at.tile_floor(), u.position, GATHERED_TILES)
+                || home && within(raid_at.tile_floor(), u.position, GATHERED_TILES)
         };
         let strength_of = |world: &Self, list: &IdList| -> u64 {
             list.iter()
@@ -229,7 +241,7 @@ impl GameWorld {
             .count();
         let needed = if building {
             able / 2 + 1
-        } else if raid == 0 {
+        } else if feared == 0 {
             FEW_SOLDIERS.min(able)
         } else {
             0
@@ -245,13 +257,17 @@ impl GameWorld {
         } else {
             sortie = soldiers.iter().filter(|u| ready(u)).map(|u| u.id).collect();
             if !home
-                && (sortie.len() < needed || !enough_to_go(strength_of(self, &sortie) + near, raid))
+                && (sortie.len() < needed
+                    || !enough_to_go(strength_of(self, &sortie) + near, feared))
             {
                 sortie.clear();
             }
         }
 
-        let previous = self.economy.vassals.domains[&id].sortie_to;
+        // A group all dead leaves no destination for the next one.
+        let previous = self.economy.vassals.domains[&id]
+            .sortie_to
+            .filter(|_| !wiped_out);
         let redirected =
             previous.is_none_or(|to| !within(to.tile_floor(), raid_at, RAID_MOVED_TILES));
         if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
@@ -264,9 +280,25 @@ impl GameWorld {
                 previous
             };
         }
+        // Captains go where the group is: to the point to join it, out with it,
+        // and back with it.
+        let goal = match WorldPosition::from_tile_center(muster) {
+            Ok(point) if !home && sortie.is_empty() => point,
+            _ => raid_at,
+        };
         if !retreat.is_empty() {
             self.record_vassal_decision();
             self.move_together(player, &retreat, muster, false);
+        }
+        if !home && !called.is_empty() && too_weak(own + all, raid) {
+            self.finish_vassal_recall(id);
+        } else {
+            if home || enough_to_go(own + all, feared) {
+                for g in free {
+                    self.call_captain(id, g, goal);
+                }
+            }
+            self.follow_vassal_threat(id, goal);
         }
         self.send_sortie(player, &sortie, enemy, raid_at, redirected);
         for u in &soldiers {
@@ -277,7 +309,7 @@ impl GameWorld {
         }
     }
 
-    fn call_captain(&mut self, id: EntityId, g: EntityId, raid_at: WorldPosition) {
+    fn call_captain(&mut self, id: EntityId, g: EntityId, goal: WorldPosition) {
         let Some(a) = self.economy.captains.armies.get(&g) else {
             return;
         };
@@ -290,11 +322,11 @@ impl GameWorld {
             position: u.position,
             movement: self.movement_order(g).map(|o| o.destination),
             solo: a.solo,
-            called: raid_at,
+            called: goal,
         };
         self.economy.vassals.returns.remove(&g);
         self.record_vassal_decision();
-        self.captain_march(g, raid_at);
+        self.captain_march(g, goal);
         self.economy.vassals.recalls.insert(g, saved);
     }
 
@@ -349,79 +381,6 @@ impl GameWorld {
                 } else {
                     let _ = self.issue_move(id, to);
                 }
-            }
-        }
-    }
-
-    /// Walk to the point and stay. A soldier fights whatever comes to him
-    /// there, but is not drawn out after it one man at a time. With the raid at
-    /// home he goes by attack-move, to answer whoever shoots him on the way.
-    fn hold_at_muster(
-        &mut self,
-        soldier: EntityId,
-        center: TileCoord,
-        muster: TileCoord,
-        home: bool,
-    ) {
-        let Some(u) = self.unit(soldier) else {
-            return;
-        };
-        // Already on the way there, perhaps with the group falling back.
-        let coming = (u.moving || u.planning)
-            && self
-                .movement_goal(soldier)
-                .is_some_and(|goal| within(muster, goal, GATHERED_TILES))
-            && (!home || self.offensive_continuation(soldier).is_some());
-        let leave = match u.attack_target {
-            Some(target) => self.unit(target).is_some_and(|t| {
-                !within(muster, t.position, LEASH_TILES) && !within(center, t.position, COVER_TILES)
-            }),
-            None => !coming && !within(muster, u.position, GATHERED_TILES - 2),
-        };
-        if leave && let Ok(to) = WorldPosition::from_tile_center(muster) {
-            self.record_vassal_decision();
-            // One being called off a chase must not pick it up again.
-            if home && u.attack_target.is_none() {
-                let _ = self.issue_attack_move(soldier, to);
-            } else {
-                let _ = self.issue_move(soldier, to);
-            }
-        }
-    }
-
-    /// No raid: a wolf after our people is hunted, and whoever went out or
-    /// strayed comes home.
-    pub(super) fn vassal_stand_down(
-        &mut self,
-        id: EntityId,
-        wolf: Option<EntityId>,
-        changed: &mut Vec<EntityId>,
-    ) {
-        let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
-            return;
-        };
-        let (player, center) = (d.player, d.center);
-        let soldiers: Vec<_> = d.soldiers.iter().copied().collect();
-        let sortie = std::mem::take(&mut d.sortie);
-        d.sortie_to = None;
-        let home = WorldPosition::from_tile_center(TileCoord::new(center.x, center.y + 4));
-        for soldier in soldiers {
-            changed.push(soldier);
-            if let Some(wolf) = wolf {
-                self.record_vassal_decision();
-                let _ = self.issue_attack_in_combat_phase(player, soldier, wolf);
-            } else if self.unit(soldier).is_some_and(|u| {
-                sortie.contains(&soldier)
-                    || u.task == UnitTask::Attacking
-                    || !self.vassal_owns(id, u.position)
-            }) && let Ok(to) = home
-                && (self
-                    .unit(soldier)
-                    .is_some_and(|u| u.attack_target.is_some())
-                    || !self.moving_towards(soldier, to))
-            {
-                self.record_vassal_decision();
-                let _ = self.issue_move(soldier, to);
             }
         }
     }
