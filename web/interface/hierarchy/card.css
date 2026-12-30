@@ -174,7 +174,8 @@ button.mc-link { cursor: pointer; }
   &[data-view=details] #manager-card {
     right: auto; width: var(--identity);
     & .manager-card { grid-template: "head" auto "count" auto "." minmax(0, 1fr) "up" auto / minmax(0, 1fr); background: none; }
-    & :is(.mc-order, .mc-chain, .mc-report, .mc-under) { display: none; }
+    /* The record takes a second row here, where the superior stands in Overview. */
+    & :is(.mc-order, .mc-chain, .mc-report, .mc-under, .mc-up) { display: none; }
   }
 }
 @media (min-width: 1600px) {
@@ -237,6 +238,9 @@ button.mc-link { cursor: pointer; }
 #manager-card[data-menu] .mc-pips { flex: none; height: 4px; }
 #manager-card[data-menu] .mc-pips i.on { background: var(--board-colour, var(--player-colour, #3f66c8)); }
 
+/* A Steward's order names four shares: beside the tabs it and its source may take two lines. */
+#manager-card[data-menu][data-role=Steward] .mc-order :is(.mc-text, .mc-chip) { padding-block: 0; font-size: 12px; line-height: 1.1; white-space: normal; }
+
 /* A narrower screen: the same layout with a shorter sheet. */
 @media (max-width: 1599px) {
   #manager-card[data-menu] .manager-card { --mc-portrait: 48px; gap: 2px 20px; font-size: 11px; grid-template-rows: 28px auto auto minmax(0, 1fr) auto; }
@@ -244,6 +248,8 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] :is(.mc-role, .mc-name) { font-size: 11px; }
   #manager-card[data-menu] .mc-header { gap: 8px; }
   #manager-card[data-menu] .mc-order { gap: 4px; padding-right: 170px; }
+  #manager-card[data-menu][data-role=Steward] .mc-order { padding-right: 150px; }
+  #manager-card[data-menu][data-role=Steward] .mc-order .mc-text { padding-inline: 5px; font-size: 10px; }
   /* The source of the order waits in Details; a warning or a held order still shows. */
   #manager-card[data-menu] .mc-chip[data-held=false] { display: none; }
   #manager-card[data-menu] .mc-give { min-height: 0; height: 24px; font-size: 10px; padding: 0 6px; }
@@ -272,12 +278,13 @@ button.mc-link { cursor: pointer; }
   #manager-card[data-menu] .mc-pips { height: 3px; }
 }
 
-/* A short sheet has no room beside the tabs for an Abbot's or a Ranger's order: it, the command line
+/* A narrow sheet has no room beside the tabs for an Abbot's or a Ranger's order: it, the command line
    and the report each move one row down, into the room a Captain's companies take. */
-@media (max-width: 1599px) {
+@media (max-width: 1799px) {
   #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-order { grid-area: 2 / 2; flex-wrap: wrap; row-gap: 3px; padding-right: 0; }
   #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-chain { grid-area: 3 / 2; }
-  #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-report { grid-area: 4 / 2; align-self: start; }
+  #manager-card[data-menu]:is([data-role=Abbot], [data-role=Ranger]) .mc-report { grid-area: 4 / 2; align-self: start; white-space: normal; }
+  #manager-card[data-menu] .mc-report .mc-label { flex: none; }
 }
 
 /* The shortest sheet: ten companies stand in two rows, and the order button takes

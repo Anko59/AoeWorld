@@ -199,7 +199,7 @@ export function selectionCentre(send) {
     if (card.owned && card.count === 1) {
       if (shelter.king != null) {
         card.task = 'Capital · King seated';
-        card.hint = 'Your King is here. If this capital falls, the enemy takes your kingdom.';
+        card.hint = 'Your King is here. Losing it loses your kingdom.';
       } else if (shelter.exile >= 0 && ['King', 'TownCenter', 'Castle'].includes(card.kind)) {
         const time = Math.floor(shelter.exile / 60) + ':' + String(shelter.exile % 60).padStart(2, '0');
         card.task = shelter.exile ? 'Exile in ' + time : 'King in exile';
