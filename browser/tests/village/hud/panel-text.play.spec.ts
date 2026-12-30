@@ -2,10 +2,12 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { actors, select } from "../fixtures/actors.js";
-import { textFaults } from "../fixtures/text-boxes.js";
+import { menuFrames } from "../fixtures/menu-frames.js";
+import { readable } from "../fixtures/text-boxes.js";
 
 async function open(page: Page, scenario: string, at: string) {
-  await gameAssets(page);
+  if ((await gameAssets(page)) !== "local AoE II pack")
+    await menuFrames(page, "definitive");
   const reset = await page.request.post(`/maps/reset?scenario=${scenario}`);
   expect(reset.status()).toBe(204);
   await page.goto(`/?play=1&skipIntro=1#${at}`);
@@ -16,14 +18,6 @@ async function appears(page: Page, kind: string) {
   await expect
     .poll(async () => (await actors(page)).map((actor) => actor.kind))
     .toContain(kind);
-}
-
-async function readable(page: Page) {
-  for (const width of [1920, 1280]) {
-    await page.setViewportSize({ width, height: (width * 9) / 16 });
-    await expect.poll(() => page.evaluate(textFaults)).toEqual([]);
-  }
-  await page.setViewportSize({ width: 1920, height: 1080 });
 }
 
 test("the Castle panel's texts neither overlap nor end in its edge", async ({

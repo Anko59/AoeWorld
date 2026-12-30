@@ -2,12 +2,15 @@ import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { actors, select } from "../fixtures/actors.js";
+import { menuFrames } from "../fixtures/menu-frames.js";
+import { readable } from "../fixtures/text-boxes.js";
 
 test("Castle Overview shows Vassal orders and jumps to a work site", async ({
   page,
   request,
 }) => {
   await gameAssets(page, true);
+  await menuFrames(page, "definitive");
   const reset = await request.post("/maps/reset?scenario=vassal-defense");
   expect(reset.status()).toBe(204);
   await page.goto("/?play=1&skipIntro=1#x=92&y=92&zoom=.8");
@@ -31,6 +34,7 @@ test("Castle Overview shows Vassal orders and jumps to a work site", async ({
       )
       .toBe(true);
   }
+  await readable(page);
   const job = panel.locator("button.vassal-job").first();
   await expect(job).toBeVisible();
   await page.keyboard.press("p");

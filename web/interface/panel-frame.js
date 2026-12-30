@@ -20,6 +20,9 @@ export const FRAME_SPECS = {
   minimap: { selector:'#minimap' },
 };
 const MIN_FRAME = 120;
+// The menu's three rows of orders and its selection sheet need this height. The
+// trial's own frames are half as tall and cut both, so they keep the SVG chrome.
+const MIN_HEIGHT = 360;
 // Smallest rectangle holding every non-transparent texel of an atlas crop.
 function opaqueBounds(data, width, height) {
   let left = width, top = height, right = -1, bottom = -1;
@@ -36,7 +39,7 @@ function measure(art, image) {
   if (!context) return null;
   context.drawImage(image, art.x, art.y, art.width, art.height, 0, 0, art.width, art.height);
   const bounds = opaqueBounds(context.getImageData(0, 0, art.width, art.height).data, art.width, art.height);
-  if (!bounds || bounds.width < MIN_FRAME || bounds.height < MIN_FRAME) return null;
+  if (!bounds || bounds.width < MIN_FRAME || bounds.height < MIN_HEIGHT) return null;
   return { canvas, bounds };
 }
 // CSS background that shows exactly `crop` of its atlas page, stretched to
