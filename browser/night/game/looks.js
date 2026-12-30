@@ -3,6 +3,12 @@
 export const HIDE = `
   #playground > :not(#scene, #strategic-scene, #game-error, #game-frame-timeout),
   body > :not(#playground, #game-error, #game-frame-timeout) { visibility: hidden !important }
+  /* A warning painted only during the screenshot still leaves a solid
+     strip of the game's warning colour for the cut to detect. */
+  #game-error, #game-frame-timeout {
+    border-top: 12px solid #651e1e !important;
+    min-width: 30vw !important;
+  }
 `;
 /// The middle of the picture `text` (base64) in small, as pixels. Runs in the page.
 export const SHRINK = async (text) => {
@@ -38,8 +44,9 @@ export function ready({ whole, loading = false }) {
     Number(seen.chunksFailed)
   )
     return false;
-  if (seen.lod === "sprites") return !whole;
   const map = document.querySelector("#strategic-scene");
+  if (map?.dataset.detailPreview) return false;
+  if (seen.lod === "sprites") return !whole;
   if (!map || map.hidden) return false;
   const data = map.dataset;
   return (
@@ -47,4 +54,12 @@ export function ready({ whole, loading = false }) {
     data.terrainDraws === "1" &&
     (!whole || (Number(data.realmNames) > 0 && Number(data.holdingRuns) > 0))
   );
+}
+
+// Only opening a view can wait for recovery. A warning during a take
+// discards the take, even if the same page would recover a moment later.
+export async function capture(page, whole) {
+  if ((await page.evaluate(ready, { whole })) !== true) return null;
+  const bytes = await page.screenshot({ type: "jpeg", quality: 90 });
+  return (await page.evaluate(ready, { whole })) === true ? bytes : null;
 }

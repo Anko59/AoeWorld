@@ -11,6 +11,38 @@ fn temp() -> tempfile::TempDir {
 }
 
 #[test]
+fn an_unchecked_upload_cannot_replace_the_reviewed_film() {
+    let reviewed = 18_182_690_074_u64;
+    for (id, expired, branch) in [
+        (reviewed, false, "dev"),
+        (reviewed + 1, false, "dev"),
+        (reviewed, true, "dev"),
+        (reviewed, false, "other"),
+    ] {
+        let reader = super::collect::Reader {
+            repository: "o/r".into(),
+            json: Box::new(move |path| {
+                if path.contains("?name=nightly-film-checked&") {
+                    return Ok(json!({"artifacts": []}));
+                }
+                assert!(path.contains("?name=nightly-film&"));
+                Ok(json!({"artifacts": [{
+                    "id": id, "name": "nightly-film", "expired": expired,
+                    "workflow_run": {"head_branch": branch, "repository_id": 1, "head_repository_id": 1}
+                }]}))
+            }),
+            bytes: Box::new(|_| panic!("unexpected download")),
+            git: Box::new(|_| panic!("unexpected git")),
+        };
+        let valid = id == reviewed && !expired && branch == "dev";
+        assert_eq!(
+            super::night::latest(&reader).unwrap(),
+            valid.then_some(reviewed)
+        );
+    }
+}
+
+#[test]
 fn a_new_row_replaces_the_stored_row_with_its_key_and_rows_stay_in_time_order() {
     let dir = temp();
     let source = store::source("ci_runs").unwrap();

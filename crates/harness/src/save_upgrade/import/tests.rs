@@ -298,6 +298,7 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
 }
 
 mod fields;
+mod walking;
 
 /// The shapes that changed since snapshot 82, before and after.
 mod shapes {

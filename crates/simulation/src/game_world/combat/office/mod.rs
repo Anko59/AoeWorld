@@ -15,8 +15,8 @@
 //!
 //! A battle ends when one side is dead or has left (a member with a new move
 //! order leaves), and dissolves at once when any part of it becomes watched.
-//! Survivors resume detail combat where they stand with their orders and
-//! their weapon cooldowns. Workers read the round together. The main thread
+//! Survivors resume detail combat with their orders and weapon cooldowns:
+//! where they stand when a person looks, else where they have walked to. Workers read the round together. The main thread
 //! applies target changes and strikes in member ID order.
 use crate::GameWorld;
 use crate::game_world::IdMap;
@@ -32,9 +32,11 @@ mod muster;
 mod places;
 mod round;
 mod snapshot;
+mod walk;
+use members::held_weapon;
 pub(crate) use members::plain_weapon;
-use members::{Way, held_weapon};
 use muster::Muster;
+use walk::Way;
 #[cfg(test)]
 mod tests;
 
@@ -106,8 +108,7 @@ struct Battle {
 
 #[derive(Clone, Copy, Debug)]
 struct Member {
-    /// The tick from which its weapon time banks: when it was held, or when
-    /// it would have walked into reach of its target.
+    /// When it is in reach and weapon time banks; `u64::MAX`: no clock.
     from: u64,
     /// Ticks of weapon time banked toward its next blow.
     charge: u64,
@@ -141,6 +142,7 @@ impl GameWorld {
             .map(|(&id, _)| id)
             .collect();
         for battle in watched {
+            self.hold_ground(battle);
             self.dissolve_battle(battle, changed);
         }
         // Only fighters not yet held with their target are tested, and the
@@ -372,7 +374,7 @@ impl GameWorld {
         };
         let unit = self.units[index].state;
         let mut member = Member {
-            from: self.tick.0,
+            from: u64::MAX,
             charge: 0,
             way: Way::none(unit.position),
         };
@@ -426,7 +428,7 @@ impl GameWorld {
             way: Way {
                 out: unit.position,
                 stands: goal.map_or(unit.position, |goal| {
-                    members::towards(unit.position, goal.centre(), own)
+                    walk::towards(unit.position, goal.centre(), own)
                 }),
             },
         };
@@ -469,6 +471,7 @@ impl GameWorld {
             let period = self.strike_period(&unit);
             self.set_weapon_cooldown(index, period.saturating_sub(member.charge));
         }
+        self.stand_where_come(index, &member, now);
         if let Some(attacker) = self.combat.attackers.get_mut(&id) {
             // A battle that opens in view releases hundreds at once. They
             // strike what they reach now and look for a better place within

@@ -166,8 +166,13 @@ class Report:
         self.rated_games = len(self.games)
         self.rated = False  # the ratings are told once at every start: all games may have been graded again
         self.written = {}  # id -> ranked games in its last row of the history
+        self.places = None
 
     def update(self, league):
+        places = {a["name"]: a["at"] for rows in league.arenas.values() for a in rows if "at" in a}
+        if places != self.places:
+            store.write(store.RESULTS / "places.json", places)
+            self.places = places
         best = champion(league)
         for card in league.cards.values():
             row = shown(card, best)
