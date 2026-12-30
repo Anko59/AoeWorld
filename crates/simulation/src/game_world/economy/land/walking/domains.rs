@@ -1,7 +1,7 @@
-//! Conquest and land deals divide the realm by all its seats, including
-//! vacant ones. Within office reach one flood from every seat measures as an
-//! office's walking field would. Distant sites share one directed search over
-//! terrain regions.
+//! Every completed seat competes, including a vacant one. Listings need
+//! the whole partition. A transfer only needs to know which sites go
+//! with the selected seats. Both use the same walking costs within
+//! office reach and the same directed regions beyond it.
 use super::{Field, GameWorld, field, ground, neighbors, page};
 use crate::Terrain;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
@@ -12,6 +12,11 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod near;
+mod regions;
+mod selected;
+mod straight;
+pub(super) use regions::Atlas;
+pub(super) use selected::Walks;
 
 type Claim = (u32, EntityId);
 const AREA: usize = (CHUNK_TILES * CHUNK_TILES) as usize;
@@ -33,7 +38,10 @@ impl GameWorld {
             .filter(|t| !nearest.contains_key(t))
             .collect();
         if !far.is_empty() && !seats.is_empty() {
-            ground.distant(seats, far, &mut nearest);
+            let config = self.config;
+            let mut regions =
+                Regions::new(config.width_tiles, config.height_tiles, LandBucket::Small);
+            ground.distant(&mut regions, seats, far, &mut nearest, false);
         }
         let owners = nearest
             .into_iter()
@@ -77,9 +85,11 @@ impl<'a> Ground<'a> {
 
     fn distant(
         &self,
+        regions: &mut Regions,
         seats: &[(EntityId, TileRect)],
         targets: Vec<TileCoord>,
         owners: &mut BTreeMap<TileCoord, Claim>,
+        grouped: bool,
     ) {
         if self.region.is_none()
             && self.world.economy.walking.walls.is_empty()
@@ -97,8 +107,6 @@ impl<'a> Ground<'a> {
             return;
         }
 
-        let config = self.world.config;
-        let mut regions = Regions::new(config.width_tiles, config.height_tiles, LandBucket::Small);
         let mut approaches = BTreeMap::<_, Vec<_>>::new();
         for tile in targets {
             if regions.local_ground(self, tile).is_some() {
@@ -128,7 +136,12 @@ impl<'a> Ground<'a> {
             }
         }
         let goals: Vec<_> = approaches.keys().copied().collect();
-        for (side, (cost, id)) in regions.nearest_regions(self, &sources, &goals) {
+        let claims = if grouped {
+            regions.nearest_scattered(self, &sources, &goals)
+        } else {
+            regions.nearest_regions(self, &sources, &goals)
+        };
+        for (side, (cost, id)) in claims {
             for &tile in &approaches[&side] {
                 let claim = (cost, EntityId(id));
                 let best = owners.entry(tile).or_insert(claim);

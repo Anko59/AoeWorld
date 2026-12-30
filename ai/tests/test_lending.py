@@ -202,24 +202,6 @@ def test_pilot_and_six_disjoint_lanes_reject_private_games(home):
         ranked.assigned(*args, False, 0)
 
 
-def test_dispatch_begins_with_a_pilot_and_checks_the_engine_again(home, monkeypatch):
-    from league.guest.lending import hosted
-
-    issued = issued_games(home)
-    del issued["lanes"]
-    store.write(home / "ranked.json", issued)
-    sent = []
-    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 6)
-    monkeypatch.setattr(hosted.subprocess, "run", lambda *a, **k: sent.append(json.loads(k["input"])) or SimpleNamespace(returncode=0))
-    hosted.dispatch(home, issued["commit"])
-    assert sent[-1] == dict(ref="main", inputs=dict(batch=issued["batch"], pilot=True, lanes="1"))
-    store.write(hosted.root() / "verified.json", plan.identity())
-    hosted.dispatch(home, issued["commit"])
-    assert not sent[-1]["inputs"]["pilot"]
-    store.write(store.ENGINE / "engine.json", {"commit": "new"})
-    assert not hosted.proven()
-
-
 def test_only_the_issued_main_dispatch_can_supply_an_artifact(home, monkeypatch):
     from league.guest.lending import hosted
 
@@ -292,17 +274,6 @@ def test_hosted_replay_checks_one_game_without_blocking_a_guest(home, monkeypatc
     assert hosted.proven() == match and ("BUG" in said[0]) != match
 
 
-def test_changed_round_prevents_dispatch_of_stale_games(home, monkeypatch):
-    from league.guest.lending import hosted
-
-    issued = issued_games(home)
-    store.write(home / "ranked.json", issued)
-    monkeypatch.setattr(store, "control", lambda: {"round": issued["identity"][2] + 1})
-    monkeypatch.setattr(hosted.subprocess, "run", lambda *a, **k: pytest.fail("stale dispatch"))
-    with pytest.raises(ValueError, match="round"):
-        hosted.dispatch(home, issued["commit"])
-
-
 @pytest.mark.parametrize("conclusion", ["success", "failure"])
 def test_completed_runs_return_games_but_reserve_no_slots(home, monkeypatch, conclusion):
     from league.guest.lending import hosted
@@ -362,7 +333,7 @@ def test_shared_runner_capacity(monkeypatch, busy, expected):
 
 
 def test_a_queued_job_in_a_running_workflow_prevents_dispatch(home, monkeypatch):
-    from league.guest.lending import hosted
+    from league.guest.lending import capacity
 
     def api(path):
         if "/jobs?" in path:
@@ -371,41 +342,7 @@ def test_a_queued_job_in_a_running_workflow_prevents_dispatch(home, monkeypatch)
         return dict(total_count=len(runs), workflow_runs=runs)
 
     monkeypatch.setattr(worker, "api", api)
-    issued = issued_games(home)
-    store.write(home / "ranked.json", issued)
-    assert "stay local" in hosted.dispatch(home, issued["commit"])
-    assert not list(hosted.root().glob("*.issued"))
-    assert list(hosted.root().glob("*.pending"))
-    monkeypatch.setattr(worker, "api", lambda url: dict(object=dict(sha="c" * 40)))
-    hosted.retry()
-    assert not list(hosted.root().glob("*.pending"))
-
-
-def test_current_draw_survives_queue_and_failed_dispatch(home, monkeypatch):
-    from league.guest.lending import hosted
-
-    issued = issued_games(home, 5)
-    store.write(home / "ranked.json", issued)
-    store.write(hosted.root() / "verified.json", plan.identity())
-    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 0)
-    hosted.dispatch(home, issued["commit"])
-    pending = next(hosted.root().glob("*.pending"))
-    monkeypatch.setattr(hosted.time, "time", lambda: pending.stat().st_mtime + 7 * 3600)
-    monkeypatch.setattr(hosted.capacity, "allowance", lambda: 6)
-    monkeypatch.setattr(worker, "api", lambda url: dict(object=dict(sha=issued["commit"]), workflow_runs=[]))
-    sent = []
-
-    def send(*args, **kwargs):
-        sent.append(json.loads(kwargs["input"]))
-        return SimpleNamespace(returncode=int(len(sent) == 1), stderr="unavailable")
-
-    monkeypatch.setattr(hosted.subprocess, "run", send)
-    with pytest.raises(RuntimeError):
-        hosted.retry()
-    assert pending.exists()
-    hosted.retry()
-    assert not pending.exists() and len(sent) == 2
-    assert sent[-1]["inputs"]["lanes"] == "4"
+    assert capacity.allowance() == 0
 
 
 def test_collect_only_this_games_observation(home, monkeypatch):

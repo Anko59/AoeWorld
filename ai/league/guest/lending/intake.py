@@ -187,6 +187,7 @@ class Batch:
             if row["failed"] or here != there:
                 store.write(group, dict(bug=name, laptop=here, runner=there))
                 service.note(f"BUG: {name} differed, laptop {here}, GitHub {there}. Discarded the group.")
+                (hosted.root() / "verified.json").unlink(missing_ok=True)
                 service.ranked_until = 0
                 service.checking = None
                 return

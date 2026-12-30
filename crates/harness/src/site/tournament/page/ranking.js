@@ -217,9 +217,11 @@ export function rankingView(data) {
     return { title: 'AI tournament', nodes: [empty('No AI has been written yet. The first ones appear here as soon as the first round starts.')] };
   const rated = ranked(data);
   const newest = data.videos.slice(0, 2);
+  const progress = data.status?.limits?.find((line) => line.startsWith('Ranked games · '));
   return {
     title: 'AI tournament',
     nodes: [
+      progress && h('p', {}, progress),
       newest.length ? section('Newest videos', null, videoCards(newest, data)) : null,
       headline(data, rated),
       overTime(data, rated),
