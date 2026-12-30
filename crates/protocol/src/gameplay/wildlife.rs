@@ -4,7 +4,9 @@ use aoe_core::{EntityId, PlayerId, WorldPosition};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
 
-pub const MAX_ANIMALS: usize = economy::MAX_ECONOMY_PLAYERS * 32;
+/// A decoding bound, far above what a view of the largest world holds; the
+/// simulation has no animal limit. A full list stays under `MAX_MESSAGE`.
+pub const MAX_ANIMALS: usize = 1 << 18;
 
 pub use aoe_core::AnimalKind;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

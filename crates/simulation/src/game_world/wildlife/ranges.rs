@@ -20,6 +20,9 @@ const RATE: u64 = 24_412;
 /// The fewest that breed and that a crowded range keeps.
 const REMNANT: u32 = 2;
 const PREY_PER_PREDATOR: u32 = 8;
+/// How many squares away a newcomer may come from. Species are drawn square
+/// by square, so the next square often has none.
+const REACH: i32 = 3;
 
 pub(crate) type RangeId = (i32, i32);
 
@@ -368,13 +371,17 @@ impl Ranges {
         }
     }
 
-    /// Too few to breed: now and then one walks in from a neighbour with a
-    /// pair and more than half of what it holds. The newcomer is one of its
-    /// young, so the neighbour keeps its own and even small herds spread.
+    /// Too few to breed: now and then one walks in from a square nearby with
+    /// a pair and more than half of what it holds. The newcomer is one of its
+    /// young, so that square keeps its own and even small herds spread.
     fn draw_in(&mut self, id: RangeId, kind: AnimalKind, changes: &mut Vec<Change>) {
-        let living = neighbours(id).into_iter().any(|at| {
-            self.stock(at, kind).is_some_and(|stock| {
-                stock.alive >= REMNANT && stock.alive * 2 > self.capacity(at, kind)
+        let living = (-REACH..=REACH).any(|y| {
+            (-REACH..=REACH).any(|x| {
+                let at = (id.0 + x, id.1 + y);
+                at != id
+                    && self.stock(at, kind).is_some_and(|stock| {
+                        stock.alive >= REMNANT && stock.alive * 2 > self.capacity(at, kind)
+                    })
             })
         });
         let Some(stock) = self

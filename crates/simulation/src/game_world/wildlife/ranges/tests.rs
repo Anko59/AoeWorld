@@ -78,6 +78,17 @@ fn a_lone_animal_of_a_small_herd_gets_a_mate_from_a_neighbouring_pair() {
 }
 
 #[test]
+fn newcomers_come_from_three_squares_away_and_no_farther() {
+    for (away, expected) in [(3, 8), (4, 0)] {
+        let mut ranges = Ranges::default();
+        herd(&mut ranges, HOME, AnimalKind::Boar, 8, 0);
+        herd(&mut ranges, (HOME.0 + away, HOME.1), AnimalKind::Boar, 8, 8);
+        minutes(&mut ranges, 1000);
+        assert_eq!(alive(&ranges, HOME, AnimalKind::Boar), expected);
+    }
+}
+
+#[test]
 fn a_predator_keeps_recovering_when_the_last_prey_birth_allows_one_more() {
     let mut ranges = Ranges::default();
     herd(&mut ranges, HOME, AnimalKind::Wolf, 3, 2);
