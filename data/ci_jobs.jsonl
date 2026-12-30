@@ -307,3 +307,6 @@
 {"day":"2026-12-29","id":"2026-12-29|target-performance","job":"target-performance","jobs":39,"median_minutes":22.1}
 {"day":"2026-12-29","id":"2026-12-29|warm","job":"warm","jobs":33,"median_minutes":2.7}
 {"day":"2026-12-29","id":"2026-12-29|web","job":"web","jobs":27,"median_minutes":1.5}
+{"day":"2026-12-30","id":"2026-12-30|filter","job":"filter","jobs":1,"median_minutes":0.1}
+{"day":"2026-12-30","id":"2026-12-30|warm","job":"warm","jobs":1,"median_minutes":2.4}
+{"day":"2026-12-30","id":"2026-12-30|web","job":"web","jobs":1,"median_minutes":1.8}
