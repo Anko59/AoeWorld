@@ -164,6 +164,7 @@ pub(super) fn frames_visible(
 /// farther below their hotspot receive additional clearance at emission.
 /// Ordinary frames retain their relative ordering.
 const GROUND_CLEARANCE: f64 = 1.5;
+const DECK_CLEARANCE: f64 = 1.25;
 
 const FOOTPRINT_MARGIN: f64 = 0.01;
 
@@ -209,13 +210,11 @@ pub(super) fn building_sprite_depth(unit: SceneUnit) -> Option<f64> {
 
 pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) -> f64 {
     let elevation = f64::from(unit.elevation_meters);
-    if unit.visual.ghost() || bridge_deck(unit) {
-        let clearance = if unit.visual.ghost() {
-            32.0
-        } else {
-            super::decks::DECK_CLEARANCE
-        };
-        crate::ground_contact::depth(unit.position, elevation) + clearance
+    if unit.visual.ghost() {
+        crate::ground_contact::depth(unit.position, elevation) + 32.0
+    } else if bridge_deck(unit) {
+        // Picking compares this with the terrain; the deck is drawn as ground.
+        crate::ground_contact::depth(unit.position, elevation) + DECK_CLEARANCE
     } else {
         footprint_depth(unit.position, elevation, building_half_extent(unit, art))
     }

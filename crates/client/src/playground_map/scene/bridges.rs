@@ -58,8 +58,12 @@ pub(super) fn append(
                 .height(position)
                 .unwrap_or_else(|| elevation_at_world(client, position))
                 as f32,
-        }
-        .with_bridge_material(span.wooden);
+        };
+        let unit = if building.progress_permille >= 1000 {
+            unit.along_bridge(&tiles, offset, span.wooden)
+        } else {
+            unit
+        };
         if aoe_rendering::scene_building_visible(&client.art, unit, camera, 0) {
             units.push(unit);
         }
