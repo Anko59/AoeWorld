@@ -130,6 +130,19 @@ impl Plane {
         }
     }
 
+    /// A finished deck is ground art that keeps its owner's outline where a
+    /// building stands in front of it.
+    pub(in crate::game_renderer) fn lay_deck(
+        self,
+        (sprite, frame, _, id): (Sprite, GameFrame, f64, u64),
+        emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
+    ) {
+        let outline = sprite.pages[3] & Sprite::UNIT_CONTOUR;
+        let (mut laid, key) = self.ground(sprite);
+        laid.pages[3] |= outline;
+        emit((laid, frame, key, id));
+    }
+
     /// Flat art (corpses, rubble, stumps, cast shadows) entirely on the ground.
     pub(in crate::game_renderer) fn lay(
         self,

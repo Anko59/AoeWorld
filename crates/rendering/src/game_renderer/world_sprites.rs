@@ -258,7 +258,9 @@ pub(super) fn emit_world_sprite_frames(
                         if !unit.visual.ghost() {
                             plane.native_shadow(art, entry, &mut emit);
                         }
-                        if flat {
+                        if deck {
+                            plane.lay_deck(entry, &mut emit);
+                        } else if flat {
                             plane.lay(entry, &mut emit);
                         } else if collapse {
                             plane.footprint(entry, &mut emit);
@@ -409,7 +411,9 @@ pub(super) fn emit_world_sprite_frames(
         {
             plane.lay((shadow, shadow_frame, depth, id), &mut emit);
         }
-        if flat {
+        if deck {
+            plane.lay_deck(entry, &mut emit);
+        } else if flat {
             plane.lay(entry, &mut emit);
         } else if collapse && building_depth.is_some() {
             plane.footprint(entry, &mut emit);
