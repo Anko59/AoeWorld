@@ -122,15 +122,10 @@ impl GameWorld {
         }
         let workers = self.domain_workers(from);
         let targets = sites.iter().chain(&workers).map(|&(_, tile)| tile);
-        let (owners, far_tiles) = self
-            .domain_owners(from, &seats, targets)
+        let (changing, far_tiles) = self
+            .transferred_sites(from, &seats, selected, targets)
             .ok_or(HandoverError::GroundUnavailable)?;
-        let inside = |(id, tile)| {
-            owners
-                .get(&tile)
-                .is_some_and(|owner| selected.binary_search(owner).is_ok())
-                .then_some(id)
-        };
+        let inside = |(id, tile)| changing.contains(&tile).then_some(id);
         let mut buildings: Vec<_> = sites.into_iter().filter_map(inside).collect();
         buildings.extend_from_slice(selected);
         buildings.sort_unstable();

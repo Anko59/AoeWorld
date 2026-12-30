@@ -5,6 +5,7 @@
 use super::*;
 
 use super::flood::Node;
+mod nearest;
 use aoe_core::TileRect;
 
 /// Local pieces of ground around one footprint. Only geometry is shared:

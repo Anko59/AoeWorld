@@ -375,3 +375,50 @@ fn the_vassal_stays_in_a_sold_castle_and_takes_orders_from_the_buyer() {
     assert!(w.issue_vassal_settings(SECOND, officer, settings).is_err());
     w.issue_vassal_settings(FIRST, officer, settings).unwrap();
 }
+
+/// A standing castle can change hands on consecutive blows. Each blow
+/// settles on its own tick, even when both realms reuse the same walks.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn repeated_captures_take_the_same_people_on_one_and_six_workers() {
+    let run = |threads| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut w = world();
+                let castle = building(&mut w, BuildingKind::Castle, 110, 120, 4);
+                let distant = building(&mut w, BuildingKind::House, 111, 244, 2);
+                // Interrupt the straight walk from the Castle to its villager.
+                building(&mut w, BuildingKind::StoneWall, 112, 134, 1);
+                let worker = w.spawn_villager(SECOND, at(112, 142)).unwrap();
+                let attacks = [(FIRST, 42), (SECOND, 180)]
+                    .map(|(owner, x)| (w.spawn_militia(owner, at(x, 42)).unwrap(), owner));
+                let mut hashes = Vec::new();
+                for (i, source) in attacks.into_iter().cycle().take(6).enumerate() {
+                    w.resolve_hit(
+                        source,
+                        castle,
+                        10_000,
+                        0,
+                        crate::DamageKind::Melee,
+                        &mut Vec::new(),
+                    );
+                    w.advance();
+                    assert_eq!(w.counters()["domains_captured"], i as u64 + 1);
+                    for id in [castle, distant] {
+                        assert_eq!(w.building(id).unwrap().player, source.1);
+                    }
+                    let person = w.unit(worker).unwrap();
+                    assert_eq!((person.player, person.position), (source.1, at(112, 142)));
+                    for (soldier, owner) in attacks {
+                        assert_eq!(w.unit(soldier).unwrap().player, owner);
+                    }
+                    hashes.push(w.canonical_hash());
+                }
+                hashes
+            })
+    };
+    assert_eq!(run(1), run(6));
+}
