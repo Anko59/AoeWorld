@@ -346,6 +346,7 @@ impl GameWorld {
     /// Stops the attack: the target is gone, unreachable or friendly.
     pub(crate) fn end_attack(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
         self.combat.crowds.remove(&id);
+        self.halt_held(id);
         let ended = self.combat.attackers.remove(&id);
         let Some(&index) = self.lookup.get(&id) else {
             return;
