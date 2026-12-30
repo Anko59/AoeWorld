@@ -131,9 +131,10 @@ pub fn import(
             // A hero's icon is his card's: the Castle shows the figure it trains.
             if unit.icon >= 0
                 && takes_icon(unit.id)
-                && icon_units
-                    .insert(unit.id, unit.icon)
-                    .is_some_and(|old| old != unit.icon)
+                && *icon_units.entry(unit.id).or_insert(unit.icon) != unit.icon
+                // The Siege Tower's portrait differs by region under one unit id:
+                // the first civilisation's stands.
+                && unit.id != 1105
             {
                 return Err(invalid(
                     "DE civilisation art",

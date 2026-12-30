@@ -1,7 +1,7 @@
 // Adapters from the manager state the client already receives (province JSON, Steward and
 // Captain values, hero labels, far-view token rows) to the plain object managerCard takes.
 // No new wire field is needed.
-import { ownTitle } from './civ-titles.js';
+import { ownCaptainLeads, ownTitle } from './civ-titles.js';
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const states = ['idle', 'marching', 'fighting'];
@@ -54,7 +54,7 @@ export function captainManager(values) {
   const formations = plural(fighting, 'company', 'companies');
   const soldiers = plural(soldierCount, 'soldier');
   return {
-    role: 'Captain', seat: 'in the field',
+    role: 'Captain', seat: 'in the field', name: ownCaptainLeads(),
     area: formations, headcount: soldiers,
     order: { text: crossingText(values) || states[state] || 'idle', source: 'from the King' },
     report: { text: training === 1 ? 'training company vacancies' : 'no training queued' },

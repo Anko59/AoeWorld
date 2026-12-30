@@ -49,8 +49,8 @@ export function selectionCard() {
     const { type, kind, count, first } = card;
     const health = count === 1 && card.hp != null;
     for (const key of ['name', 'load']) text('selection-' + key, card[key] ?? '');
-    // A Captain's second line says how he fights before what he is doing.
-    text('selection-task', [card.lead, card.task].filter(Boolean).join(' · '));
+    // A Captain's second line says how he fights; the chip above already says what he does.
+    text('selection-task', card.lead || card.task);
     const player = first?.player >= 0 && selected.every(actor => actor.player === first.player)
       ? first.player : undefined;
     playerLabel(byId('selection-owner'), card.owner ?? '', player);
