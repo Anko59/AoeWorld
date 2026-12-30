@@ -92,7 +92,9 @@ returns. Once a game minute:
 - a square with two or more of a species and room grows on a logistic curve,
   from a tenth to nine tenths in about three game hours (large beasts half as
   fast, hares and birds twice as fast);
-- an empty square receives two from a neighbour that is more than half full;
+- a square with none or one of a species receives, about every forty minutes,
+  one from a neighbour that has a pair and more than half of its own number.
+  The neighbour keeps its animals;
 - buildings, with four tiles round them, take land from a square. Animals move
   away from them, and the surplus walks to a neighbour or, unseen, is gone,
   down to two;

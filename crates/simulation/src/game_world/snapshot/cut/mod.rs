@@ -132,16 +132,13 @@ impl WorldSnapshot {
         for (_, trip) in &mut self.transport_trips {
             trip.passengers.retain(|id| units.contains(id));
         }
-        // Land whose animals were cut off is read afresh when somebody comes.
-        let lived: BTreeSet<_> = self
-            .animals
-            .iter()
-            .map(|animal| {
-                let home = animal.home.tile_floor();
-                (home.x.div_euclid(64), home.y.div_euclid(64))
-            })
-            .collect();
-        self.wildlife_ranges.retain(|(id, _)| lived.contains(id));
+        // Squares of land the place touches keep their numbers, awake or not.
+        self.wildlife_ranges.retain(|((x, y), _)| {
+            x * 64 < place.max.x
+                && (x + 1) * 64 > place.min.x
+                && y * 64 < place.max.y
+                && (y + 1) * 64 > place.min.y
+        });
         self.projectiles
             .retain(|shot| inside(shot.from) && inside(shot.to));
 

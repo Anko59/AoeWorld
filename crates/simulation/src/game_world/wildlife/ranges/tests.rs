@@ -56,8 +56,36 @@ fn an_empty_range_refills_only_beside_a_living_neighbour() {
     minutes(&mut ranges, 600);
     assert_eq!(alive(&ranges, HOME, AnimalKind::Deer), 0);
     herd(&mut ranges, EAST, AnimalKind::Deer, 8, 8);
-    ranges.step();
-    assert_eq!(alive(&ranges, HOME, AnimalKind::Deer), 2);
+    minutes(&mut ranges, 40);
+    assert_eq!(alive(&ranges, HOME, AnimalKind::Deer), 0);
+    minutes(&mut ranges, 2);
+    assert_eq!(alive(&ranges, HOME, AnimalKind::Deer), 1);
+    assert_eq!(alive(&ranges, EAST, AnimalKind::Deer), 8);
+    minutes(&mut ranges, 1000);
+    assert_eq!(alive(&ranges, HOME, AnimalKind::Deer), 8);
+}
+
+#[test]
+fn a_lone_animal_of_a_small_herd_gets_a_mate_from_a_neighbouring_pair() {
+    for first in [2, 3] {
+        let mut ranges = Ranges::default();
+        herd(&mut ranges, HOME, AnimalKind::Deer, first, 1);
+        herd(&mut ranges, EAST, AnimalKind::Deer, first, first);
+        minutes(&mut ranges, 600);
+        assert_eq!(alive(&ranges, HOME, AnimalKind::Deer), first);
+        assert_eq!(alive(&ranges, EAST, AnimalKind::Deer), first);
+    }
+}
+
+#[test]
+fn a_predator_keeps_recovering_when_the_last_prey_birth_allows_one_more() {
+    let mut ranges = Ranges::default();
+    herd(&mut ranges, HOME, AnimalKind::Wolf, 3, 2);
+    // Wolf comes before the hare in the order of the kinds.
+    herd(&mut ranges, HOME, AnimalKind::HareA, 24, 16);
+    minutes(&mut ranges, 600);
+    assert_eq!(alive(&ranges, HOME, AnimalKind::HareA), 24);
+    assert_eq!(alive(&ranges, HOME, AnimalKind::Wolf), 3);
 }
 
 #[test]

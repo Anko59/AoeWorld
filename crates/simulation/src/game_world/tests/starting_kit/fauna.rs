@@ -14,6 +14,19 @@ fn savanna() -> GameWorld {
 }
 
 #[test]
+fn land_near_a_unit_is_filled_from_its_habitat() {
+    let mut world = savanna();
+    let near = aoe_core::WorldPosition::from_tile_center(TileCoord::new(2048, 2048)).unwrap();
+    world.spawn_villager(PlayerId(0), near).unwrap();
+    for _ in 0..2 * world.config().tick_hz {
+        world.advance();
+    }
+    let game = world.animals().filter(|a| a.owner.is_none()).count();
+    // Nine squares of savanna round the villager, six grazers in most.
+    assert!(game >= 30, "{game} animals");
+}
+
+#[test]
 fn the_same_prepared_savanna_yields_the_same_herds_at_one_and_four_workers() {
     let play = |workers| {
         rayon::ThreadPoolBuilder::new()

@@ -26,6 +26,7 @@ impl GameWorld {
             for change in changes {
                 self.follow_change(change);
             }
+            self.fill_awake_ranges();
             self.keep_clear_of(&buildings);
         }
     }
@@ -95,7 +96,6 @@ impl GameWorld {
             self.spawn_wild(id, kind, alive.saturating_sub(present), false);
         }
         self.wildlife.ranges.set_awake(id, true);
-        self.wildlife.revision += 1;
     }
 
     /// Folds a range only while all its animals are at rest and unwatched; one
@@ -115,7 +115,6 @@ impl GameWorld {
             self.remove_animal(animal);
         }
         self.wildlife.ranges.set_awake(id, false);
-        self.wildlife.revision += 1;
     }
 
     /// Whole, idle, not hunted and in nobody's sight.
@@ -123,13 +122,11 @@ impl GameWorld {
         let Some(a) = self.animal(id) else {
             return true;
         };
-        let tile = a.position.tile_floor();
         a.hp == a.kind.rules().hp
             && a.task == AnimalTask::Idle
             && !a.moving
             && a.target.is_none()
-            && self.out_of_sight(a.position)
-            && !self.watched_rect(TileRect::new(tile, TileCoord::new(tile.x + 1, tile.y + 1)))
+            && self.unnoticed(a.position)
             && self.wildlife.hunts.values().all(|job| job.animal != id)
     }
 
@@ -162,36 +159,52 @@ impl GameWorld {
         })
     }
 
-    /// Puts `number` of a range's animals round its anchor. One that finds
-    /// no ground is gone.
+    /// Puts `number` of a range's animals round its anchor, or elsewhere in
+    /// the range when that ground is taken. One that finds none stays a number.
+    /// `unseen`: nobody may see it appear.
     fn spawn_wild(&mut self, id: RangeId, kind: AnimalKind, number: u32, unseen: bool) {
         let Some(anchor) = self.wildlife.ranges.stock(id, kind).map(|s| s.anchor) else {
             return;
         };
         let origin = TileCoord::new(id.0 * RANGE_TILES, id.1 * RANGE_TILES);
         let inside = |v: i32, from: i32| v.clamp(from, from + RANGE_TILES - 1);
-        let width = (2 * HERD_SPREAD + 1) as u64;
         let present = self.members_of(id, kind).len() as u64;
         for index in present..present + u64::from(number) {
-            let spawned = (0..8_u64).any(|attempt| {
-                let domain = 4000 + (kind as u64) * 4096 + index * 8 + attempt;
+            let _placed = (0..16_u64).any(|attempt| {
+                let spread = if attempt < 8 {
+                    HERD_SPREAD
+                } else {
+                    RANGE_TILES / 2
+                };
+                let width = (2 * spread + 1) as u64;
+                let domain = 4000 + (kind as u64) * 8192 + index * 16 + attempt;
                 let roll = self.start_roll(anchor, domain);
                 let tile = TileCoord::new(
-                    inside(anchor.x + (roll % width) as i32 - HERD_SPREAD, origin.x),
-                    inside(
-                        anchor.y + ((roll >> 32) % width) as i32 - HERD_SPREAD,
-                        origin.y,
-                    ),
+                    inside(anchor.x + (roll % width) as i32 - spread, origin.x),
+                    inside(anchor.y + ((roll >> 32) % width) as i32 - spread, origin.y),
                 );
                 !self.living_animal_at(tile)
                     && self.tile_free(tile)
                     && self.herd_place(tile).is_some_and(|at| {
-                        (!unseen || self.out_of_sight(at))
-                            && self.spawn_herd_recruit(kind, at).is_ok()
+                        (!unseen || self.unnoticed(at)) && self.spawn_herd_recruit(kind, at).is_ok()
                     })
             });
-            if !spawned {
-                self.wildlife.ranges.take(id, kind);
+        }
+    }
+
+    /// No unit near and no person's view on `at`.
+    fn unnoticed(&self, at: WorldPosition) -> bool {
+        let tile = at.tile_floor();
+        self.out_of_sight(at)
+            && !self.watched_rect(TileRect::new(tile, TileCoord::new(tile.x + 1, tile.y + 1)))
+    }
+
+    /// Births, newcomers and those that found no ground before.
+    fn fill_awake_ranges(&mut self) {
+        for (id, kind, alive) in self.wildlife.ranges.awake_stocks() {
+            let present = self.members_of(id, kind).len() as u32;
+            if kind.role() != AnimalRole::Herdable && alive > present {
+                self.spawn_wild(id, kind, alive - present, true);
             }
         }
     }
@@ -217,11 +230,7 @@ impl GameWorld {
 
     fn follow_change(&mut self, change: Change) {
         match change {
-            Change::Born(id, kind, number) => {
-                if self.awake(id) {
-                    self.spawn_wild(id, kind, number, false);
-                }
-            }
+            Change::Born => {}
             Change::Moved(from, to, kind, number) => {
                 let mut moved = number;
                 if self.awake(from) {
@@ -229,9 +238,6 @@ impl GameWorld {
                     self.wildlife
                         .ranges
                         .take_back(from, to, kind, number - moved);
-                }
-                if self.awake(to) {
-                    self.spawn_wild(to, kind, moved, true);
                 }
             }
             Change::Surplus(id, kind, number) => {

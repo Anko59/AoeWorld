@@ -132,9 +132,11 @@ impl GameWorld {
             animal.home = record.home;
             if preserve_position {
                 animal.speed_carry = record.speed_carry % (100 * u64::from(self.config.tick_hz));
+                // A walk home may be long: away from a new building.
                 animal.graze = record.graze.filter(|&to| {
                     self.config.valid_ground_position(to)
-                        && super::distance(to, animal.state.position) <= super::radius(2)
+                        && (to == record.home
+                            || super::distance(to, animal.state.position) <= super::radius(2))
                 });
                 animal.returning = record.returning && record.kind.is_predator();
                 if animal.graze.is_some() || animal.returning {

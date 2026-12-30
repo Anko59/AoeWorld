@@ -31,7 +31,7 @@ assignment and is marked *(assigned)*.
 | 13 | Captains | Admission cap removed. One decision every 10 ticks per Captain | `economy/captain/mod.rs` | Per Captain, staggered by seat | Done |
 | 14 | Server commands: per tick | 32 per tick match-wide | `server/src/gameplay/tick.rs:114,127` | world, per tick | 4 |
 | 14 | Server commands: queues | 64 pending per connection, 1,024 global (scaled by seats), 256 per AI, 4,096 unacked | `protocol/src/gameplay.rs:42,45`, `server/src/gameplay/commands.rs:13`, `commands/queue.rs:25-49`, `deliver.rs:84` | capacity | 4 |
-| 15 | `MAX_ECONOMY_PLAYERS` | 128; also sizes animals (`MAX_ANIMALS` 4,096 = 128 × 32) | `simulation/src/game_world/economy/limits/mod.rs:3`, `protocol/src/gameplay/economy.rs:17`, `wildlife.rs:19-21`, `protocol/src/gameplay/wildlife.rs:7` | capacity | 0 raises it at the simulation level; 7c lifts the wire cap |
+| 15 | `MAX_ECONOMY_PLAYERS` | 128; also sizes one message of animals (`MAX_ANIMALS` 4,096 = 128 × 32; the simulation has no animal limit, so a message that would hold more is refused) | `simulation/src/game_world/economy/limits/mod.rs:3`, `protocol/src/gameplay/economy.rs:17`, `server/src/gameplay/wildlife.rs`, `protocol/src/gameplay/wildlife.rs:7` | capacity | 0 raises it at the simulation level; 7c lifts the wire cap |
 | 16 | Depletion records | 2²⁰ (`1 << 20`); past it a depletion is refused (`Capacity`) | `map/src/overlay.rs:15`, checked `:124,266`, `overlay/snapshot.rs` | capacity | 4 |
 | 17 | Obstacle tiles | 2²⁴ (`1 << 24`) | `map/src/overlay.rs:25`, checked `overlay.rs:84`, `overlay/bridges.rs:58` | capacity | 4 |
 

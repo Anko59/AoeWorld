@@ -17,7 +17,7 @@ const WHOLE: u64 = 1_000_000;
 /// Growth per game minute of the logistic curve: ln 81 / 180, so a tenth
 /// comes back to nine tenths in three game hours.
 const RATE: u64 = 24_412;
-/// The fewest that breed, that a crowded range keeps and that move at once.
+/// The fewest that breed and that a crowded range keeps.
 const REMNANT: u32 = 2;
 const PREY_PER_PREDATOR: u32 = 8;
 
@@ -58,7 +58,8 @@ fn rate(kind: AnimalKind) -> u64 {
 /// What a step did to the numbers, for the animals on the map to follow.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Change {
-    Born(RangeId, AnimalKind, u32),
+    /// The numbers grew; awake ranges put the newcomers on the map.
+    Born,
     Moved(RangeId, RangeId, AnimalKind, u32),
     /// More than an awake range holds, with nowhere to go: still counted.
     Surplus(RangeId, AnimalKind, u32),
@@ -311,14 +312,16 @@ impl Ranges {
         let due: Vec<_> = self.due.iter().copied().collect();
         for id in due {
             let kinds: Vec<_> = self.ranges[&id].stocks.keys().copied().collect();
-            let mut settled = true;
-            for kind in kinds {
-                // Livestock neither breeds nor wanders off.
-                if kind.role() != AnimalRole::Herdable {
-                    self.step_stock(id, kind, &mut changes);
-                    settled &= self.ranges[&id].stocks[&kind].alive == self.capacity(id, kind);
-                }
+            // Livestock neither breeds nor wanders off.
+            let wild = |kind: &AnimalKind| kind.role() != AnimalRole::Herdable;
+            for &kind in kinds.iter().filter(|kind| wild(kind)) {
+                self.step_stock(id, kind, &mut changes);
             }
+            // Judged after all kinds: a prey birth moves what the predators may be.
+            let settled = kinds
+                .iter()
+                .filter(|kind| wild(kind))
+                .all(|&kind| self.ranges[&id].stocks[&kind].alive == self.capacity(id, kind));
             if settled {
                 self.due.remove(&id);
             }
@@ -331,10 +334,8 @@ impl Ranges {
         let capacity = self.capacity(id, kind);
         if stock.alive > capacity {
             self.leave(id, kind, capacity.max(REMNANT.min(stock.first)), changes);
-        } else if stock.alive == 0 {
-            if capacity >= REMNANT {
-                self.arrive(id, kind, changes);
-            }
+        } else if stock.alive < REMNANT.min(capacity) {
+            self.draw_in(id, kind, changes);
         } else if stock.alive >= REMNANT && stock.alive < capacity {
             let growth = rate(kind) * u64::from(stock.alive) * u64::from(capacity - stock.alive)
                 / u64::from(stock.first);
@@ -353,7 +354,7 @@ impl Ranges {
                 };
             }
             if born > 0 {
-                changes.push(Change::Born(id, kind, born));
+                changes.push(Change::Born);
                 self.changed(id);
             }
         }
@@ -401,19 +402,44 @@ impl Ranges {
         }
     }
 
-    /// Two come from a neighbour more than half full that can spare them.
-    fn arrive(&mut self, id: RangeId, kind: AnimalKind, changes: &mut Vec<Change>) {
-        let donor = neighbours(id).into_iter().find(|&at| {
+    /// Too few to breed: now and then one walks in from a neighbour with a
+    /// pair and more than half of what it holds. The newcomer is one of its
+    /// young, so the neighbour keeps its own and even small herds spread.
+    fn draw_in(&mut self, id: RangeId, kind: AnimalKind, changes: &mut Vec<Change>) {
+        let living = neighbours(id).into_iter().any(|at| {
             self.stock(at, kind).is_some_and(|stock| {
-                stock.alive >= 2 * REMNANT && stock.alive * 2 > self.capacity(at, kind)
+                stock.alive >= REMNANT && stock.alive * 2 > self.capacity(at, kind)
             })
         });
-        if let Some(donor) = donor {
-            self.shift(donor, kind, 0, REMNANT);
-            self.shift(id, kind, REMNANT, 0);
-            changes.push(Change::Moved(donor, id, kind, REMNANT));
-            self.changed(donor);
+        let Some(stock) = self
+            .ranges
+            .get_mut(&id)
+            .and_then(|range| range.stocks.get_mut(&kind))
+            .filter(|_| living)
+        else {
+            return;
+        };
+        stock.fraction += rate(kind);
+        if stock.fraction >= WHOLE {
+            stock.fraction -= WHOLE;
+            stock.alive += 1;
+            changes.push(Change::Born);
+            self.changed(id);
         }
+    }
+
+    /// What every awake range should have on the map.
+    pub fn awake_stocks(&self) -> Vec<(RangeId, AnimalKind, u32)> {
+        self.ranges
+            .iter()
+            .filter(|(_, range)| range.awake)
+            .flat_map(|(&id, range)| {
+                range
+                    .stocks
+                    .iter()
+                    .map(move |(&kind, stock)| (id, kind, stock.alive))
+            })
+            .collect()
     }
 
     pub fn update_hash(&self, hash: &mut blake3::Hasher) {

@@ -104,6 +104,27 @@ fn a_hunted_herd_comes_back_and_never_passes_its_first_number() {
 }
 
 #[test]
+fn a_walk_away_from_a_new_town_goes_on_after_a_restore() {
+    let mut w = world();
+    herd(&mut w, 4);
+    // Somebody near, so the herd walks and does not jump.
+    w.spawn_villager(PlayerId(0), at(101, 108)).unwrap();
+    w.place_town_center(PlayerId(0), TileCoord::new(106, 101))
+        .unwrap();
+    seconds(&mut w, 61);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = world();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    let places = |w: &GameWorld| w.animals().map(|a| a.position).collect::<Vec<_>>();
+    for w in [&mut w, &mut restored] {
+        seconds(w, 10);
+    }
+    assert_eq!(places(&w), places(&restored));
+}
+
+#[test]
 fn folding_and_waking_are_the_same_at_any_worker_count() {
     let play = |workers| {
         rayon::ThreadPoolBuilder::new()
