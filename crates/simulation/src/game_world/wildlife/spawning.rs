@@ -163,6 +163,14 @@ impl GameWorld {
         }
     }
 
+    /// A place a little off the middle of its tile, so herds do not stand in rows.
+    pub(super) fn herd_place(&self, tile: TileCoord) -> Option<WorldPosition> {
+        let at = WorldPosition::from_tile_center(tile).ok()?;
+        let roll = self.start_roll(tile, 217);
+        let off = |bits: u64| (bits % 769) as i32 - 384;
+        Some(WorldPosition::new(at.x + off(roll), at.y + off(roll >> 32)))
+    }
+
     pub fn spawn_animal(
         &mut self,
         kind: AnimalKind,
@@ -236,7 +244,7 @@ impl GameWorld {
                     task: AnimalTask::Idle,
                     food_remaining: kind.rules().food,
                     target: None,
-                    facing: crate::Facing::South,
+                    facing: crate::game_world::facing::first(id),
                     moving: false,
                     death_tick: None,
                 },
@@ -418,7 +426,7 @@ impl GameWorld {
                 .take(founders)
                 .collect::<Vec<_>>()
             {
-                if let Ok(at) = WorldPosition::from_tile_center(tile)
+                if let Some(at) = self.herd_place(tile)
                     && let Ok(id) = self.spawn_animal(kind, at)
                 {
                     used.insert(tile);
@@ -440,7 +448,7 @@ impl GameWorld {
                 }
                 if !used.contains(&tile)
                     && !self.living_animal_at(tile)
-                    && let Ok(at) = WorldPosition::from_tile_center(tile)
+                    && let Some(at) = self.herd_place(tile)
                     && let Ok(id) = self.spawn_herd_recruit(kind, at)
                 {
                     used.insert(tile);

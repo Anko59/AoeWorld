@@ -29,10 +29,13 @@ prepared vegetation use sheep, deer, boar and wolf from the same roster.
 | North African and southwest Asian dry belt | Gazelle, ostrich, ibex, hares, wild camel | Boar | Arabian wolf | Goat, sheep |
 | Central Asia and Asian high country | Argali, ibex, hares, pheasant, steppe horses, Bactrian camel | Boar | Wolf, highland snow leopard | Goat, sheep |
 | Monsoon Asia | Deer, peacock, wild chickens, forest monkey | Boar, Asian elephant | Tiger, panther, snake, waterside crocodile | Pig, goose, goat, water buffalo |
-| Australia and New Zealand | Rhea (for the emu) on open ground, deer in forest, feral horses on steppe, camels in desert | Feral boar | Snake, tropical waterside crocodile | Sheep, goat |
-| Southeast Asian islands | Deer, wild chickens, forest monkey | Boar, Asian elephant | Komodo dragon, snake | Pig, goose, goat, water buffalo |
+| Australia | Rhea (for the emu) on open ground, deer in forest, feral horses on steppe, camels in desert | Feral boar | Snake, tropical waterside crocodile | Sheep, goat |
+| Southeast Asian islands | Deer, wild chickens, forest monkey | Boar, Asian elephant | Snake; Komodo dragon on the Lesser Sundas | Pig, goose, goat, water buffalo |
 | Northern woodland | Deer, hares, pheasant | Boar | Lynx, wolf | Sheep, goose |
 | Mediterranean dry land, hills and woods | Ibex, mouflon, hares | Boar | Wolf | Goat, sheep |
+| Japan | Deer | Boar | Wolf | Sheep, pig, goose, goat |
+| Hawaii, New Zealand, Caribbean, Madagascar, New Guinea | Rhea (for the island birds) | Boar | Snake | Goat, sheep |
+| Iceland | Deer, seals on shores | Boar, coastal walrus | Snake | Sheep, goose |
 | Temperate land | Deer, highland ibex, hares, pheasant, steppe horses | Boar | Wolf | Sheep, pig, goose, goat |
 
 Cattle and domestic chickens can occur in mixed flocks. Water buffalo

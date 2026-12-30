@@ -19,6 +19,10 @@ pub(super) enum Region {
     NorthernForest,
     Mediterranean,
     Temperate,
+    /// Islands which never had big cats, wolves or large grazers.
+    Isle,
+    Iceland,
+    Japan,
 }
 
 #[derive(Clone, Copy)]
@@ -29,6 +33,31 @@ pub(super) struct Habitat {
     pub coast: bool,
     pub wet: bool,
     pub south: bool,
+    /// The Lesser Sundas, the only home of the Komodo dragon.
+    pub komodo: bool,
+}
+
+/// Places whose animals differ from the mainland box around them.
+fn island(north: i32, east: i32) -> Option<Region> {
+    let within = |n: std::ops::RangeInclusive<i32>, e: std::ops::RangeInclusive<i32>| {
+        n.contains(&north) && e.contains(&east)
+    };
+    if within(63..=66, -25..=-14) {
+        Some(Region::Iceland)
+    } else if within(30..=40, 130..=145) || within(41..=45, 139..=145) {
+        Some(Region::Japan)
+    } else if within(18..=22, -161..=-155) // Hawaii
+        || within(-48..=-35, 166..=178) // New Zealand
+        || within(17..=23, -85..=-66) // Greater Antilles
+        || within(12..=17, -63..=-60) // Lesser Antilles
+        || within(-26..=-12, 43..=50) // Madagascar
+        || within(-10..=-1, 131..=150)
+    // New Guinea
+    {
+        Some(Region::Isle)
+    } else {
+        None
+    }
 }
 
 impl Habitat {
@@ -69,7 +98,9 @@ impl Habitat {
         let east = lon.div_euclid(10_000_000);
         let high = height_cm >= 180_000 || biome == Alpine;
         let dry = matches!(biome, Desert | Steppe);
-        let region = if north >= 66 || (north > 50 && matches!(biome, Tundra | Polar)) {
+        let region = if let Some(island) = island(north, east) {
+            island
+        } else if north >= 66 || (north > 50 && matches!(biome, Tundra | Polar)) {
             Region::Arctic
         } else if (-170..-32).contains(&east) {
             if north < 12 && (high || north < -23) {
@@ -87,10 +118,7 @@ impl Habitat {
             }
         } else if (36..75).contains(&east) && (12..39).contains(&north) && (dry || east < 60) {
             Region::DryBelt
-        } else if (112..=154).contains(&east) && (-44..=-10).contains(&north)
-            // New Zealand: no wolves or big cats ever lived there.
-            || (166..=179).contains(&east) && (-48..=-34).contains(&north)
-        {
+        } else if (112..=154).contains(&east) && (-44..=-10).contains(&north) {
             Region::Australia
         } else if east >= 55 && north >= 20 && (high || (north >= 35 && dry)) {
             Region::CentralAsia
@@ -112,6 +140,7 @@ impl Habitat {
             coast: false,
             wet: false,
             south: north < 0,
+            komodo: (-11..=-9).contains(&north) && (116..=126).contains(&east),
         }
     }
 
@@ -140,13 +169,16 @@ impl Habitat {
             // The art has no emu. The rhea stands in on open ground.
             Australia if !matches!(self.biome, Biome::Tropical | Biome::Temperate) => Rhea,
             Temperate if self.high => Ibex,
+            // Birds: the rhea stands in for moa, nene and cassowary.
+            Isle => Rhea,
+            Iceland if self.coast => Seal,
             _ => Deer,
         }
     }
 
     pub fn quarry(self) -> Species {
         match self.region {
-            Region::Arctic if self.coast => Walrus,
+            Region::Arctic | Region::Iceland if self.coast => Walrus,
             Region::Neotropics => Tapir,
             _ => Boar,
         }
@@ -162,7 +194,9 @@ impl Habitat {
             Monsoon | Islands => pick([Goose, Pig, Goat], roll),
             Temperate if self.high => Goat,
             Temperate => pick([Sheep, Pig, Goose, Goat], roll),
-            Arctic | NorthernForest => pick([Sheep, Goose], roll),
+            Arctic | NorthernForest | Iceland => pick([Sheep, Goose], roll),
+            Isle => pick([Goat, Sheep], roll),
+            Japan => pick([Sheep, Pig, Goose, Goat], roll),
         }
     }
 
@@ -184,9 +218,11 @@ impl Habitat {
             Monsoon => pick([Tiger, BlackPanther, Snake], roll),
             Australia if self.wet && self.biome == Biome::Tropical => Crocodile,
             Australia => Snake,
-            Islands => pick([KomodoDragon, Snake], roll),
+            Islands if self.komodo => pick([KomodoDragon, Snake], roll),
+            // Every start keeps one small threat.
+            Islands | Isle | Iceland => Snake,
             NorthernForest => pick([Lynx, Wolf], roll),
-            Temperate | Mediterranean => Wolf,
+            Temperate | Mediterranean | Japan => Wolf,
         }
     }
 

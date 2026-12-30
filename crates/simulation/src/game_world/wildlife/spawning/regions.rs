@@ -2,7 +2,7 @@
 //! The first pass has already reserved every guaranteed herd and predator.
 use super::habitat::{Habitat, Region, pick};
 use crate::{GameWorld, Terrain};
-use aoe_core::{AnimalKind, AnimalRole, EntityId, TileCoord, WorldPosition};
+use aoe_core::{AnimalKind, AnimalRole, EntityId, TileCoord};
 
 #[cfg(test)]
 mod tests;
@@ -76,7 +76,7 @@ impl Kit {
             .iter()
             .copied()
             .filter(|&t| !world.living_animal_at(t))
-            .filter_map(|t| WorldPosition::from_tile_center(t).ok())
+            .filter_map(|t| world.herd_place(t))
             .take(requested)
             .collect();
         if spare.len() < requested {

@@ -208,6 +208,64 @@ fn rainforest_holds_no_open_land_grazers_and_dry_australia_has_birds() {
 }
 
 #[test]
+fn islands_hold_only_the_animals_which_lived_there() {
+    use Biome::*;
+    use std::collections::BTreeSet;
+    let big = [
+        Lion,
+        Tiger,
+        BlackPanther,
+        Jaguar,
+        SnowLeopard,
+        Lynx,
+        Wolf,
+        ArcticWolf,
+        ArabianWolf,
+        Elephant,
+        AsianElephant,
+        Zebra,
+        KomodoDragon,
+    ];
+    let kit = sites(4, 3, 6);
+    for (north, east, biome, expected) in [
+        (20, -156, Tropical, Snake),  // Hawaii
+        (-43, 172, Temperate, Snake), // New Zealand
+        (65, -19, Tundra, Snake),     // Iceland
+        (-19, 47, Woodland, Snake),   // Madagascar
+        (18, -71, Tropical, Snake),   // Caribbean
+        (-5, 141, Tropical, Snake),   // New Guinea
+        (-42, 147, Temperate, Snake), // Tasmania
+        (33, 131, Woodland, Wolf),    // southern Japan
+        (36, 138, Temperate, Wolf),   // central Japan
+        (43, 142, Boreal, Wolf),      // Hokkaido
+        (2, 114, Tropical, Snake),    // Borneo
+    ] {
+        for coast in [false, true] {
+            let mut h = habitat(north, east, biome, 100);
+            h.coast = coast;
+            h.wet = coast;
+            let mut present = BTreeSet::new();
+            for seed in 0..64_u64 {
+                let roll = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                let population = kit.plan(&uniform(h), roll, 4);
+                present.extend(population.flocks.into_iter().flatten());
+                present.extend(population.game);
+                present.extend(population.quarry);
+                present.extend(population.predator);
+            }
+            assert!(present.contains(&expected), "{north} {east}: {present:?}");
+            // Borneo keeps its elephants; only the dragon stays away.
+            let banned = if east == 114 { &big[12..] } else { &big[..] };
+            for kind in banned {
+                let kept = *kind == Wolf && expected == Wolf;
+                assert!(kept || !present.contains(kind), "{north} {east}: {kind:?}");
+            }
+        }
+    }
+    assert_eq!(habitat(-9, 119, Savanna, 100).predator(0), KomodoDragon);
+}
+
+#[test]
 fn australian_sites_exclude_island_monkeys_dragons_and_elephants() {
     let dry = habitat(-24, 132, Biome::Desert, 400);
     assert_eq!(dry.ambient(0), Some(WildCamel));
@@ -223,11 +281,9 @@ fn australian_sites_exclude_island_monkeys_dragons_and_elephants() {
 #[test]
 fn the_southern_pacific_has_no_wolves_asian_mountain_game_or_island_dragons() {
     let new_guinea = habitat(-5, 141, Biome::Alpine, 3500);
-    assert_eq!(new_guinea.region, Region::Islands);
+    assert_eq!(new_guinea.region, Region::Isle);
     for (north, meters) in [(-43, 2500), (-37, 100)] {
         let new_zealand = habitat(north, 172, Biome::Temperate, meters);
-        for roll in 0..6 {
-            assert_eq!(new_zealand.predator(roll), Snake);
-        }
+        assert_eq!(new_zealand.region, Region::Isle);
     }
 }
