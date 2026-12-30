@@ -21,9 +21,11 @@ The scripted player keeps seat zero. Both jobs use the game already played on Gi
    picture after the other in the pinned browser, and ffmpeg makes `film.mp4`
    of them. `browser/night/story.js` chooses the five realms and the sentences;
    every sentence is a fact of the notes.
-3. **The site.** The `pages` job takes the newest artifact `nightly-film` of a
-   run on `dev` (`crates/harness/src/site/night.rs`). A night without a new
-   game keeps the last film, with its date.
+3. **The site.** The `pages` job takes the newest `nightly-film-checked` artifact
+   from `dev` (`crates/harness/src/site/night.rs`). An older workflow may still
+   finish after the checks change. Of the original `nightly-film` uploads, only
+   the [reviewed Thrace film](https://github.com/Anko59/AoeWorld/actions/runs/52590616182)
+   can appear while waiting for the first checked film.
 
 The land shows water, coasts and heights and nothing that grows: forests, fields
 and ground come from the CC BY-SA layer of the maps, which is never published
@@ -47,7 +49,7 @@ in the morning.
 ## The film of the game itself
 
 Once the owner has set his key to the original art, the nightly film is filmed in
-the game: the real client of the night's commit, with its interface, as in the
+the game: the real client of the night's commit, without its panels, as in the
 films of the tournament. The drawn film above goes away when the first one is up.
 
 1. **The moments.** With the switch `NIGHT_ART` on, `benchmark-stages --moments`
@@ -72,8 +74,12 @@ films of the tournament. The drawn film above goes away when the first one is up
    terrain and names before a whole view. Warnings veto the picture even
    if they arrive during capture. At 250 minutes no scene starts. At 300
    minutes the cut takes the finished scenes if there are at least three.
-5. **The cut.** `cut.js` puts it together with the pacing of the tournament's films.
-   When anything fails, the job says why and the last film stays, with its date.
+5. **The cut.** In [Thrace](https://github.com/Anko59/AoeWorld/actions/runs/52533911783),
+   colourful icons passed the old contrast check over missing land.
+   Before encoding, `cut.js` checks every source picture for the warning
+   strip and empty views. It also checks the map and approach views for
+   dark or missing ground. Any failure here rejects the entire cut before
+   upload. The last published film stays, with its date.
 
 A game that went on in another job counts its own clock from there; the film hides
 that clock, also in the spectator's panel, and says the true time in its sentence.

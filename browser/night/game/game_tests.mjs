@@ -10,6 +10,7 @@ import {
   looked,
   parts,
   pictures,
+  inspect,
 } from "./cut.js";
 import {
   AROUND,
@@ -172,15 +173,37 @@ test("a pause of the machine is cut out, and the clock of the page is read", () 
   assert.equal(seconds("1:07:05"), 4_025);
 });
 
-test("pictures from all over a scene are looked at", () => {
+test("the cut checks every exposure, including those between whole seconds", () => {
   const ground = Array.from({ length: 60 }, (_, n) => ({ file: `g${n}` }));
   assert.deepEqual(looked({ views: [{ name: "whole" }], ground }), [
     "whole.jpg",
-    "g0",
-    "g25",
-    "g50",
-    "g59",
+    ...Array.from({ length: 60 }, (_, n) => "g" + n),
   ]);
+});
+
+test("a warning or missing land refuses the film even over colourful activity", () => {
+  const width = 400;
+  const height = 224;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  const fill = (dark) => {
+    for (let n = 0; n < width * height; n++) {
+      const land = dark && n % 3 === 0 ? [56, 62, 60] : [162, 153, 94];
+      pixels.set(n % 7 ? land : [32, 90, 138], n * 4);
+    }
+  };
+  fill(false);
+  const check = (map) => inspect({ width, height, data: pixels }, pixels, map);
+  assert.doesNotThrow(() => check(true));
+  for (let y = 16; y < 21; y++)
+    for (let x = 5; x < 138; x++)
+      pixels.set([101, 30, 30], 4 * (y * width + x));
+  assert.throws(() => check(false), /banner/);
+  assert.throws(() => check(true), /banner/);
+  fill(true);
+  assert.ok(!empty(pixels));
+  assert.throws(() => check(true), /dark map/);
+  pixels.fill(0);
+  assert.throws(() => check(false), /empty/);
 });
 
 test("the winner's place among the realms is told as it was then", () => {
@@ -309,6 +332,9 @@ test("neither early paint nor a late stop can pass a whole-map exposure", async 
   assert.equal(check(), false);
   map.realmNames = "12";
   assert.equal(check(), true);
+  map.detailPreview = "true";
+  assert.equal(check(), false);
+  delete map.detailPreview;
   error.dataset.clientStop = "frame-timeout";
   assert.equal(check(), "stopped");
   assert.equal(check(true), false);

@@ -209,21 +209,53 @@ export function empty(pixels) {
   return black / count > 0.3 || spread < 4;
 }
 
-/// The pictures of a scene that are looked at before the cut: all of the way down, and of the ground every
-/// 25th and the last. One that was still loading usually comes early.
+/// Each source picture, before any title, zoom or cross-fade can hide it.
 export const looked = ({ views, ground }) => [
   ...views.map(({ name }) => `${name}.jpg`),
-  ...ground
-    .filter((_, n) => n % 25 === 0 || n === ground.length - 1)
-    .map(({ file }) => file),
+  ...ground.map(({ file }) => file),
 ];
 
-async function whole(at) {
-  for (const name of looked(film.scenes[at])) {
-    await over(at, name, 1);
-    if (empty(pen.getImageData(W / 4, H / 4, W / 2, H / 2).data)) return false;
+// Look for a band of #651e1e near the top. Allow for JPEG colour drift
+// and require several rows so a red unit or border cannot trip the check.
+function banner({ width, height, data }) {
+  let rows = 0;
+  for (let y = 0; y < height; y++) {
+    let run = 0;
+    for (let x = 0; x < width; x++) {
+      const i = 4 * (y * width + x);
+      const red =
+        Math.abs(data[i] - 101) < 20 &&
+        Math.abs(data[i + 1] - 30) < 18 &&
+        Math.abs(data[i + 2] - 30) < 18;
+      run = red ? run + 1 : 0;
+      if (run >= width / 6) break;
+    }
+    rows = run >= width / 6 ? rows + 1 : 0;
+    if (rows >= 3) return true;
   }
-  return true;
+  return false;
+}
+
+export function inspect(top, middle, map) {
+  if (banner(top)) throw new Error("night film refused: warning banner");
+  if (empty(middle)) throw new Error("night film refused: empty view");
+  if (!map) return;
+  // The middle half lies inside the map diamond. When the land was
+  // missing in Thrace the icons still passed the contrast check, but
+  // 36–40% was dark grey (#292929 or #383e3c), against 1–2% with land.
+  let grey = 0,
+    light = 0;
+  for (let i = 0; i < middle.length; i += 4) {
+    const r = middle[i],
+      g = middle[i + 1],
+      b = middle[i + 2];
+    const high = Math.max(r, g, b);
+    if (high < 80 && high - Math.min(r, g, b) < 20) grey++;
+    light += r + g + b;
+  }
+  const count = middle.length / 4;
+  if (grey > count / 4 || light < 70 * 3 * count)
+    throw new Error("night film refused: dark map");
 }
 
 export async function start() {
@@ -240,13 +272,22 @@ export async function start() {
     document.fonts.add(
       await new FontFace(name, `url(/web/fonts/${file})`).load(),
     );
-  // A scene with an empty picture is left out.
-  const good = [];
-  for (const [at, scene] of film.scenes.entries())
-    if (await whole(at)) good.push(scene);
-  film.scenes = good;
-  if (good.length < LEAST)
-    throw new Error(`only ${good.length} scenes without an empty picture`);
+  // Reject the entire cut before producing any output, even when
+  // shoot.mjs left a partial film.json after reaching its time limit.
+  if (film.scenes.length < LEAST)
+    throw new Error(`only ${film.scenes.length} scenes`);
+  for (const [at, scene] of film.scenes.entries()) {
+    if (scene.views[0]?.name !== "whole")
+      throw new Error("night film refused: missing map");
+    for (const name of looked(scene)) {
+      await over(at, name, 1);
+      inspect(
+        pen.getImageData(0, 0, W, H / 4),
+        pen.getImageData(W / 4, H / 4, W / 2, H / 2).data,
+        name === "whole.jpg" || name.startsWith("z"),
+      );
+    }
+  }
   all = parts(film.scenes);
   const battle = film.scenes.findIndex((scene) => scene.kind === "battle");
   const featured =

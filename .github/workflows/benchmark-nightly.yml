@@ -183,7 +183,7 @@ jobs:
       - run: make nightly-film
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ${{ inputs.league_trial && 'trial-drawn-film' || 'nightly-film' }}
+          name: ${{ inputs.league_trial && 'trial-drawn-film' || 'nightly-film-checked' }}
           path: |
             .cache/nightly-film/film.mp4
             .cache/nightly-film/still.jpg
@@ -249,7 +249,7 @@ jobs:
       - run: make night-game-film NIGHT_NEEDS_ART=1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: nightly-film
+          name: nightly-film-checked
           path: |
             .cache/nightly-film/film.mp4
             .cache/nightly-film/still.jpg
