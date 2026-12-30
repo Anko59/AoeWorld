@@ -411,3 +411,22 @@ pub(in super::super) fn minimap(
     }
     minimap_update(&values);
 }
+
+/// A grazer that gives no food cannot be hunted.
+fn barren(client: &Client, id: aoe_core::EntityId) -> bool {
+    client
+        .village
+        .animals
+        .iter()
+        .any(|a| a.id == id && a.kind.rules().food == 0 && !a.kind.is_predator())
+}
+
+/// Whether the clicked animal is something for this unit to set upon.
+/// Villagers walk up to a grazer which gives nothing to hunt.
+pub(super) fn is_target(
+    client: &Client,
+    unit: UnitKind,
+    animal: Option<aoe_core::EntityId>,
+) -> bool {
+    animal.is_some_and(|id| unit != UnitKind::Villager || !barren(client, id))
+}

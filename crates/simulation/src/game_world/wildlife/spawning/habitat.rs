@@ -44,15 +44,21 @@ fn island(north: i32, east: i32) -> Option<Region> {
     };
     if within(63..=66, -25..=-14) {
         Some(Region::Iceland)
-    } else if within(30..=40, 130..=145) || within(41..=45, 139..=145) {
+    } else if within(31..=34, 129..=129) // western Kyushu
+        || within(30..=40, 130..=145)
+        || within(41..=45, 139..=145)
+    {
         Some(Region::Japan)
     } else if within(18..=22, -161..=-155) // Hawaii
         || within(-48..=-35, 166..=178) // New Zealand
         || within(17..=23, -85..=-66) // Greater Antilles
         || within(12..=17, -63..=-60) // Lesser Antilles
         || within(-26..=-12, 43..=50) // Madagascar
-        || within(-10..=-1, 131..=150)
-    // New Guinea
+        || within(-10..=-1, 131..=150) // New Guinea
+        || within(-23..=-19, 163..=168) // New Caledonia
+        || within(-21..=-12, 176..=180) // Fiji
+        || within(-23..=-10, -180..=-140)
+    // Tonga, Samoa, Tahiti
     {
         Some(Region::Isle)
     } else {
@@ -118,7 +124,11 @@ impl Habitat {
             }
         } else if (36..75).contains(&east) && (12..39).contains(&north) && (dry || east < 60) {
             Region::DryBelt
-        } else if (112..=154).contains(&east) && (-44..=-10).contains(&north) {
+        } else if (112..=154).contains(&east)
+            && (-44..=-10).contains(&north)
+            // Sumba and Timor belong to the islands, not to Australia.
+            && !((116..=126).contains(&east) && north >= -11)
+        {
             Region::Australia
         } else if east >= 55 && north >= 20 && (high || (north >= 35 && dry)) {
             Region::CentralAsia
