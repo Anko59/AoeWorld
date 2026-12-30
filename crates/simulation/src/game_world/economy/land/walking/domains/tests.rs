@@ -121,3 +121,143 @@ fn neighbouring_seats_share_the_flooded_ground() {
     // A field for each seat expanded eight times the tiles of one.
     assert!(all < 2 * one, "{all} tiles for eight seats, {one} for one");
 }
+
+/// Asking only which sites change hands must give the same answer as
+/// dividing the whole realm, before and after the ground or the seats change.
+#[test]
+fn transfer_agrees_with_a_full_partition_when_the_border_moves() {
+    let mut world = water_world(|x, y| (108..=110).contains(&x) && y <= 130);
+    let mut seats = vec![
+        site(7, 100, 100),
+        site(3, 120, 100),
+        site(9, 104, 140),
+        site(5, 0, 0),
+        site(11, 160, 180),
+        site(2, 180, 180),
+    ];
+    let targets: Vec<_> = (0..240)
+        .step_by(5)
+        .flat_map(|y| (0..240).step_by(4).map(move |x| TileCoord::new(x, y)))
+        .chain([
+            TileCoord::new(109, 120),
+            TileCoord::new(172, 182),
+            TileCoord::new(106, 141),
+        ])
+        .collect();
+    let check = |w: &GameWorld, seats: &[_]| {
+        let (all, _) = w
+            .domain_owners(PLAYER, seats, targets.iter().copied())
+            .unwrap();
+        for selected in [
+            &[EntityId(7)][..],
+            &[EntityId(3), EntityId(9)],
+            &[EntityId(11)],
+        ] {
+            let (changed, _) = w
+                .transferred_sites(PLAYER, seats, selected, targets.iter().copied())
+                .unwrap();
+            let expected = all
+                .iter()
+                .filter_map(|(&tile, id)| selected.contains(id).then_some(tile))
+                .collect::<BTreeSet<_>>();
+            assert_eq!(changed, expected);
+        }
+    };
+    check(&world, &seats);
+    wall(&mut world);
+    check(&world, &seats);
+    let removed = seats.pop().unwrap();
+    check(&world, &seats);
+    seats.push(removed);
+    seats.reverse();
+    check(&world, &seats);
+}
+
+/// Both the local walk and the regional graph need the present gate
+/// permissions. A player change is not a change to the map.
+#[test]
+fn a_transfer_rechecks_the_gate_between_a_seat_and_its_workers() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let seat = site(11, 100, 72);
+    let near = TileCoord::new(102, 128);
+    let far = TileCoord::new(102, 204);
+    let across = |w: &GameWorld, player| {
+        w.transferred_sites(player, &[seat], &[seat.0], [near, far].into_iter())
+            .unwrap()
+    };
+    let both = BTreeSet::from([near, far]);
+    let gate = world
+        .insert_building(
+            PLAYER,
+            BuildingKind::StoneGate,
+            TileRect::from_xywh(100, 96, 4, 1),
+            true,
+        )
+        .unwrap();
+    assert_eq!(across(&world, PlayerId(1)).0, both);
+    for x in (0..100).chain(104..256) {
+        world
+            .insert_building(
+                PLAYER,
+                BuildingKind::StoneWall,
+                TileRect::from_xywh(x, 96, 1, 1),
+                true,
+            )
+            .unwrap();
+    }
+    assert!(across(&world, PlayerId(1)).0.is_empty());
+    let (claims, tiles) = across(&world, PLAYER);
+    assert_eq!(claims, both);
+    assert!(tiles > 0);
+    // Warm labels do not imply warm answers.
+    assert_eq!(across(&world, PLAYER), (both.clone(), 0));
+    assert!(across(&world, PlayerId(1)).0.is_empty());
+    assert_eq!(across(&world, PLAYER).0, both);
+    world.set_gate_locked(PLAYER, gate, true).unwrap();
+    assert!(across(&world, PLAYER).0.is_empty());
+    world.set_gate_locked(PLAYER, gate, false).unwrap();
+    assert_eq!(across(&world, PLAYER).0, both);
+}
+
+/// A long front of overlapping ranges. Walking directly to the nearest
+/// exit suffices everywhere, even at the exact tie between two seats.
+#[test]
+fn uncontested_walks_need_neither_fields_nor_distant_labels() {
+    let w = GameWorld::new(WorldConfig::new(8192, 256, Seed(7)).unwrap()).unwrap();
+    let seats: Vec<_> = (0..256).map(|i| site(i + 1, 32 * i as i32, 80)).collect();
+    let at = |i: i32| TileCoord::new(32 * i + 18, 90);
+    let targets = (0..255).map(at);
+    let (claims, tiles) = w
+        .transferred_sites(PLAYER, &seats, &[EntityId(2)], targets)
+        .unwrap();
+    assert_eq!(claims, BTreeSet::from([at(1)]));
+    assert_eq!(tiles, 0);
+    assert_eq!(w.economy.walking.domains.lock().unwrap().bytes(), 0);
+}
+
+/// The closest exit on the map cannot reach the house. The more
+/// distant one is outside the first group of exits admitted by cost.
+#[test]
+fn a_distant_claim_reopens_the_search_across_a_sealed_border() {
+    let mut world = GameWorld::new(WorldConfig::new(640, 128, Seed(9)).unwrap()).unwrap();
+    let far = site(11, 80, 80);
+    let close = site(3, 400, 80);
+    let house = TileCoord::new(330, 80);
+    let changes = |w: &GameWorld| {
+        w.transferred_sites(PLAYER, &[close, far], &[far.0], [house].into_iter())
+            .unwrap()
+            .0
+    };
+    assert!(changes(&world).is_empty());
+    for y in 0..128 {
+        world
+            .insert_building(
+                PLAYER,
+                BuildingKind::StoneWall,
+                TileRect::from_xywh(352, y, 1, 1),
+                true,
+            )
+            .unwrap();
+    }
+    assert_eq!(changes(&world), BTreeSet::from([house]));
+}
