@@ -1,0 +1,105 @@
+"""Public ranked runs decide without a host. Only main's finished draws are collected."""
+from types import SimpleNamespace
+
+import pytest
+from league import pick
+from league.guest.lending import archive, automatic, plan, returns, worker
+
+
+def row(name="one", engine="new"):
+    return dict(id=name, stage="ffa20", seats=["reference", "ai"] * 10, planned=90, fitness=[0.1, 0.2] * 10,
+                ended="time_limit", finished_at="2026-12-29T12:00:00Z", engine=engine)
+
+
+def source():
+    return dict(engine="1234567890abcdef", revision="new", families={"ai": ["ai"], "reference": ["reference"]},
+                settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[])
+
+
+def test_no_failed_cancelled_duplicate_or_incomplete_score():
+    game = row()
+    assert automatic.combine([game, dict(row("bad"), failed=[1]), dict(row("cut"), cancelled=True)],
+                             [dict(game, engine="old"), dict(row("missing"), fitness=[])]) == [game]
+
+
+def test_top_ten_pairs_and_joint_membership():
+    names = list("abcdefghijk")
+    strengths = [0.2 - i / 20 for i in range(len(names))]
+    model = SimpleNamespace(mean=strengths, names=names, at={n: i for i, n in enumerate(names)})
+    wrong = strengths.copy()
+    wrong[0], wrong[1] = wrong[1], wrong[0]
+    wrong[9], wrong[10] = wrong[10], wrong[9]
+    assert automatic.questions(model, [strengths] * 9 + [wrong], names, names) == ([], [])
+    assert automatic.questions(model, [strengths] * 8 + [wrong] * 2, names, names) == ([["a", "b"]], ["j", "k"])
+    strengths[0] = strengths[1] + 0.029
+    assert automatic.questions(model, [strengths, wrong], names, names)[0] == []
+
+
+def test_new_ai_and_engine_reopen_a_settled_draw():
+    data = source()
+    rows = [dict(row(), fitness=[0.16] * 20)]
+    arenas = {"ffa20": [dict(name="wet", region="east"), dict(name="dry", region="west")]}
+    assert automatic.decide(data, rows, arenas, "a" * 16)["certain"]
+    older = dict(data, revision="changed")
+    before = automatic.assess(data, rows)[0]
+    after = automatic.assess(older, rows)[0]
+    assert before.doubts()[0] < after.doubts()[0]
+    assert automatic.decide(older, rows, arenas, "a" * 16)["games"]
+    data["families"]["extra"] = ["extra"]
+    result = automatic.decide(data, rows, arenas, "a" * 16)
+    assert result["rivals"] == ["extra"]
+    assert all("extra" in g["seats"] for g in result["games"].values())
+
+
+def test_issued_draw_reconstructed_only_for_its_published_main_run(monkeypatch):
+    data = source()
+    arenas = {"ffa20": [dict(name="west"), dict(name="east")]}
+    public = dict(data=data, arenas=arenas)
+    decision = dict(automatic.decide(data, [], arenas, "0" * 15 + "1"), **public, history=[], lanes=6)
+    run = dict(id=1, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha="a" * 40,
+               path=".github/workflows/ranked.yml", event="schedule", status="completed", conclusion="success")
+    monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 1])
+    assert returns.checked(run, decision, public)["lanes"] == 6
+    for change in (dict(event="pull_request"), dict(head_branch="dev"), dict(conclusion="cancelled"),
+                   dict(head_repository={"full_name": "fork"}), dict(conclusion="failure")):
+        assert not archive.trusted({**run, **change})
+    decision["games"][next(iter(decision["games"]))]["minutes"] = 1000
+    with pytest.raises(ValueError, match="public draw"):
+        returns.checked(run, decision, public)
+    monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 2])
+    with pytest.raises(ValueError, match="round"):
+        returns.checked(run, decision, public)
+
+
+def test_last_engine_keeps_playing_until_the_new_image_is_ready(monkeypatch, tmp_path):
+    import json
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    monkeypatch.setenv("GITHUB_RUN_ID", "301")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    old = source()
+    arenas = {"ffa20": [dict(name="west"), dict(name="east")]}
+    (tmp_path / "automatic.json").write_text(json.dumps(dict(old, engine="a" * 16)))
+    (tmp_path / "arenas.json").write_text("{}")
+    prior = dict(data=old, kit="b" * 40, engine=old["engine"], history=[row()], arenas=arenas)
+    monkeypatch.setattr(archive, "previous", lambda: (prior, [row()]))
+    monkeypatch.setattr(archive.ranked, "available", lambda _, engine: engine == old["engine"])
+    monkeypatch.setattr(archive.capacity, "allowance", lambda: 0)
+    archive.choose()
+    result = json.loads((tmp_path / "decision.json").read_text())
+    assert result["kit"] == prior["kit"] and result["history"] == [row()]
+    assert result["lanes"] == 0 and result["engine"] == old["engine"]
+
+
+def test_artifact_scores_must_belong_to_their_lane(monkeypatch):
+    decision = automatic.decide(source(), [], {"ffa20": [dict(name="west")]}, "0" * 16)
+    decision["lanes"] = 2
+    games = list(decision["games"])
+    score = dict(id=games[0], fitness=row()["fitness"], ended="won", finished_at=row()["finished_at"])
+    monkeypatch.setattr(archive, "read", lambda artifact, _: [score] if artifact == 1 else [])
+    files = {"scores-0": 1, "scores-1": 2}
+    assert [r["id"] for r in archive.score_rows(decision, files)] == [games[0]]
+    score["id"] = games[1]
+    with pytest.raises(ValueError):
+        list(archive.score_rows(decision, files))

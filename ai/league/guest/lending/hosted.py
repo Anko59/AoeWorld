@@ -1,4 +1,4 @@
-"""Only the league dispatches ranked games. A runner has no credential for returning them."""
+"""Only the main workflow plays ranked games. The host collects and verifies them."""
 import hashlib
 import io
 import json
@@ -10,7 +10,7 @@ import zipfile
 import zlib
 
 from ... import finals, store
-from . import capacity, observations, plan, ranked, worker
+from . import archive, observations, plan, ranked, returns, worker
 
 API = f"repos/{worker.REPO}/actions"
 WORKFLOW = API + "/workflows/ranked.yml"
@@ -24,65 +24,6 @@ def root():
 
 def proven():
     return store.read(root() / "verified.json") == plan.identity()
-
-
-def dispatch(folder, commit):
-    return start(store.read(folder / "ranked.json", {}), commit)
-
-
-def start(public, commit):
-    if not public.get("games"):
-        return "No public ranked games available."
-    identity = plan.identity()
-    if store.read(store.ROOT / "kit/matched.json") != identity[:2]:
-        raise ValueError("unmatched engine")
-    if public["engine"] != identity[0] or public["revision"] != identity[1] or not re.fullmatch("[0-9a-f]{40}", commit):
-        raise ValueError("unmatched publication")
-    if any(game["round"] != identity[2] for game in public["games"].values()):
-        raise ValueError("The round changed during publication")
-    pilot = not proven()
-    batch = public["batch"]
-    names = ranked.assigned(dict(public, lanes=1), identity[0], batch, pilot, 0)
-    if pilot and len(names) != 2:
-        return "Need two games to verify the runner."
-    lanes = min(1 if pilot else len(public["games"]), capacity.allowance())
-    if lanes == 5:
-        lanes = 4
-    pending = root() / (batch + ".pending")
-    if not lanes:
-        if not pending.exists():
-            store.write(pending, dict(public=public, commit=commit, identity=identity))
-        return "Ranked games stay local while Actions is busy."
-    issued = dict(public, identity=identity, commit=commit, pilot=pilot, lanes=lanes)
-    # Bind every artifact to the commit we just published, even across a service restart.
-    store.write(root() / (batch + ".issued"), issued)
-    body = {"ref": "main", "inputs": {"batch": batch, "pilot": pilot, "lanes": str(lanes)}}
-    result = subprocess.run(["gh", "api", WORKFLOW + "/dispatches", "--input", "-"], input=json.dumps(body),
-                            capture_output=True, text=True, timeout=60)
-    if result.returncode:
-        raise RuntimeError(f"Ranked dispatch failed: {result.stderr[-240:]}")
-    pending.unlink(missing_ok=True)
-    return f"Dispatched {batch} on {lanes} runners."
-
-
-def retry():
-    for path in root().glob("*.pending"):
-        waiting = store.read(path)
-        if waiting["identity"] != plan.identity():
-            path.unlink(missing_ok=True)
-            continue
-        head = worker.api(f"repos/{worker.REPO}/git/ref/heads/main")
-        if head["object"]["sha"] != waiting["commit"]:
-            path.unlink(missing_ok=True)
-            continue
-        # A timed-out POST may have reached GitHub. Never dispatch that commit twice.
-        if path.with_suffix(".issued").exists():
-            runs = worker.api(f"{WORKFLOW}/runs?branch=main&event=workflow_dispatch&head_sha={waiting['commit']}")
-            if runs["workflow_runs"]:
-                path.unlink(missing_ok=True)
-                continue
-        start(waiting["public"], waiting["commit"])
-        break
 
 
 def digest(result):
@@ -131,18 +72,23 @@ def download(artifact):
 
 def fetch(played, unpack):
     """One random comparison per runner's group. Ignore forks, other workflows and unissued commits."""
+    returns.collect()
     recent = sorted(root().glob("*.issued"), key=lambda p: p.stat().st_mtime)
     busy = False
     for path in recent:
-        if time.time() - path.stat().st_mtime > 2 * DAY:
+        if time.time() - path.stat().st_mtime > 90 * DAY:
             continue
         issued = store.read(path)
         if issued["identity"] != plan.identity() or path.with_suffix(".done").exists():
             continue
         sha = issued["commit"]
-        runs = worker.api(f"{WORKFLOW}/runs?branch=main&event=workflow_dispatch&head_sha={sha}")
+        if "run" in issued:
+            record = worker.api(f"{API}/runs/{int(issued['run'])}")
+            runs = {"workflow_runs": [record] if archive.trusted(record) and record["id"] == issued["run"] else []}
+        else:
+            runs = worker.api(f"{WORKFLOW}/runs?branch=main&event=workflow_dispatch&head_sha={sha}")
         for run in runs["workflow_runs"]:
-            if (run["head_sha"] != sha or run["head_branch"] != "main" or run["event"] != "workflow_dispatch"
+            if (run["head_sha"] != sha or run["head_branch"] != "main" or run["event"] not in (archive.EVENTS if "run" in issued else ("workflow_dispatch",))
                     or run["head_repository"]["full_name"] != worker.REPO or run["path"] != ".github/workflows/ranked.yml"):
                 continue
             running = run["status"] == "in_progress"
@@ -179,8 +125,6 @@ def fetch(played, unpack):
             if not running:
                 path.with_suffix(".done").touch()
             break
-    if not busy:
-        retry()
     return busy, None
 
 
