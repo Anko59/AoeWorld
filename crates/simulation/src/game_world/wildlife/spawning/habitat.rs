@@ -87,7 +87,10 @@ impl Habitat {
             }
         } else if (36..75).contains(&east) && (12..39).contains(&north) && (dry || east < 60) {
             Region::DryBelt
-        } else if (112..=154).contains(&east) && (-44..=-10).contains(&north) {
+        } else if (112..=154).contains(&east) && (-44..=-10).contains(&north)
+            // New Zealand: no wolves or big cats ever lived there.
+            || (166..=179).contains(&east) && (-48..=-34).contains(&north)
+        {
             Region::Australia
         } else if east >= 55 && north >= 20 && (high || (north >= 35 && dry)) {
             Region::CentralAsia
@@ -118,7 +121,8 @@ impl Habitat {
         use Region::*;
         match self.region {
             Arctic if self.coast => Seal,
-            Africa if self.biome == Biome::Desert => Gazelle,
+            // Zebra and ostrich are open-land animals, so no rainforest.
+            Africa if matches!(self.biome, Biome::Desert | Biome::Tropical) => Gazelle,
             Africa => pick([Zebra, Ostrich, Gazelle], roll),
             DryBelt if self.high => Ibex,
             DryBelt => pick([Gazelle, Ostrich, Ibex], roll),
@@ -133,6 +137,8 @@ impl Habitat {
             }
             Neotropics if self.south && self.biome == Biome::Savanna => Rhea,
             Mediterranean => pick([Ibex, Mouflon], roll),
+            // The art has no emu. The rhea stands in on open ground.
+            Australia if !matches!(self.biome, Biome::Tropical | Biome::Temperate) => Rhea,
             Temperate if self.high => Ibex,
             _ => Deer,
         }

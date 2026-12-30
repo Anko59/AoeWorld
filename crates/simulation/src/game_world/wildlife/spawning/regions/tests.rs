@@ -199,6 +199,15 @@ fn every_species_with_opening_combat_values_can_appear_in_a_regional_kit() {
 }
 
 #[test]
+fn rainforest_holds_no_open_land_grazers_and_dry_australia_has_birds() {
+    let jungle = habitat(-1, 23, Biome::Tropical, 400);
+    for roll in 0..6 {
+        assert_eq!(jungle.game(roll), Gazelle);
+    }
+    assert_eq!(habitat(-24, 132, Biome::Desert, 400).game(0), Rhea);
+}
+
+#[test]
 fn australian_sites_exclude_island_monkeys_dragons_and_elephants() {
     let dry = habitat(-24, 132, Biome::Desert, 400);
     assert_eq!(dry.ambient(0), Some(WildCamel));
@@ -212,11 +221,13 @@ fn australian_sites_exclude_island_monkeys_dragons_and_elephants() {
 }
 
 #[test]
-fn the_southern_pacific_has_no_asian_mountain_game_or_island_dragons() {
+fn the_southern_pacific_has_no_wolves_asian_mountain_game_or_island_dragons() {
     let new_guinea = habitat(-5, 141, Biome::Alpine, 3500);
     assert_eq!(new_guinea.region, Region::Islands);
     for (north, meters) in [(-43, 2500), (-37, 100)] {
         let new_zealand = habitat(north, 172, Biome::Temperate, meters);
-        assert_eq!(new_zealand.region, Region::Temperate);
+        for roll in 0..6 {
+            assert_eq!(new_zealand.predator(roll), Snake);
+        }
     }
 }

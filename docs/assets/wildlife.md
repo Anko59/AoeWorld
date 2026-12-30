@@ -25,11 +25,11 @@ prepared vegetation use sheep, deer, boar and wolf from the same roster.
 | North America | Deer, hares, steppe horses | Boar, javelina on dry land | Black bear, wolf, lynx, desert snake | Turkey, pig |
 | Central and tropical South America | Deer, savanna rhea, forest monkey | Tapir | Jaguar, waterside snake | Turkey, pig, riverside capybara in the south |
 | Andes and southern South America | Guanaco, rhea, wild alpaca, seals and penguins at the coast | Boar | Jaguar | Llamas |
-| Africa | Zebra, ostrich, gazelle, wild chickens | Boar, elephant, rhinoceros | Lion, forest panther, waterside crocodile | Goat, sheep |
+| Africa | Zebra and ostrich on open land, gazelle, wild chickens | Boar, elephant, rhinoceros | Lion, forest panther, waterside crocodile | Goat, sheep |
 | North African and southwest Asian dry belt | Gazelle, ostrich, ibex, hares, wild camel | Boar | Arabian wolf | Goat, sheep |
 | Central Asia and Asian high country | Argali, ibex, hares, pheasant, steppe horses, Bactrian camel | Boar | Wolf, highland snow leopard | Goat, sheep |
 | Monsoon Asia | Deer, peacock, wild chickens, forest monkey | Boar, Asian elephant | Tiger, panther, snake, waterside crocodile | Pig, goose, goat, water buffalo |
-| Australia | Deer, feral horses on steppe, camels in desert | Feral boar | Snake, tropical waterside crocodile | Sheep, goat |
+| Australia and New Zealand | Rhea (for the emu) on open ground, deer in forest, feral horses on steppe, camels in desert | Feral boar | Snake, tropical waterside crocodile | Sheep, goat |
 | Southeast Asian islands | Deer, wild chickens, forest monkey | Boar, Asian elephant | Komodo dragon, snake | Pig, goose, goat, water buffalo |
 | Northern woodland | Deer, hares, pheasant | Boar | Lynx, wolf | Sheep, goose |
 | Mediterranean dry land, hills and woods | Ibex, mouflon, hares | Boar | Wolf | Goat, sheep |
@@ -37,7 +37,7 @@ prepared vegetation use sheep, deer, boar and wolf from the same roster.
 
 Cattle and domestic chickens can occur in mixed flocks. Water buffalo
 replace cattle in monsoon and island habitats. The seed selects coat or
-plumage variants. Dire wolves, rabid wolves, brown and polar bears, caimans and elk
+plumage variants. The art has no kangaroo or emu. Dire wolves, rabid wolves, brown and polar bears, caimans and elk
 are in the roster, but no habitat places them yet. Non-food grazers can occupy one spare site. They flee,
 provide no meat, never breed and never attract food orders or divert a local predator.
 
