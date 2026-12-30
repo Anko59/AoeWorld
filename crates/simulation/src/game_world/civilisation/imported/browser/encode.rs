@@ -119,6 +119,9 @@ impl Output {
         self.u8(tech as u8);
         self.u16(row.native_id);
         self.name(&row.name);
+        let effect = row.effect.as_bytes();
+        self.u16(effect.len() as u16);
+        self.0.extend(effect);
     }
 
     fn civilisation(&mut self, &(id, ref seat): &(u16, NativeBrowserSeat)) {

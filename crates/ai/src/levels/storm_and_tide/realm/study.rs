@@ -124,7 +124,7 @@ impl Ai {
                     tech,
                 };
                 self.send(turn, order, Ask::Study(tech));
-            } else if hold && !held && !state.raided {
+            } else if hold && !held && !state.raided && eco.within_reach(cost) {
                 // One price at a time, or two arms' upgrades leave nothing for the men.
                 held = true;
                 turn.save(cost);

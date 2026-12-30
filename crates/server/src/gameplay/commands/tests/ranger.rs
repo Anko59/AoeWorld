@@ -26,7 +26,7 @@ async fn ranger_trains_a_new_explorer_in_every_playable_age() {
             } else {
                 vec![(B::Stable, 1), (B::House, 3)]
             },
-            stockpile: 5000,
+            stockpile: 20_000,
             radius: 16,
             ..Default::default()
         };

@@ -1,6 +1,6 @@
 import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { icon } from '/interface/ui-art.js';
-import { buildingKind, names } from '/interface/menu/catalog.js';
+import { buildingKind, names, price } from '/interface/menu/catalog.js';
 import { iconGrid } from './grid.js';
 
 // Research from the far view. Rust reports, for every technology, an availability
@@ -57,7 +57,8 @@ export function initResearch(host) {
           const visible = Number.isFinite(code) && at >= 0 && code !== 0 && code !== 3;
           g.grid.set(index, { hidden: !visible, enabled: code === 1, note: visible ? (code === 1 ? t.label.split(' · ').slice(1).join(' · ').replace(/ (food|wood|gold|stone)/g, m => m[1].toUpperCase()) : reasons[code] ?? '') : '' });
           const reason = code === 1 ? '' : reasons[code];
-          updateButtonTooltip(g.grid.get(index), [t.name, t.intel ?? t.tooltip, reason].filter(Boolean).join(' · '));
+          const terms = [price(t.cost), t.seconds + ' s'];
+          updateButtonTooltip(g.grid.get(index), [t.name, ...(t.intel ? [t.intel] : [t.tooltip, ...terms]), reason].filter(Boolean).join(' · '));
           if (visible) shown++;
         }
         g.title.hidden = g.grid.grid.hidden = shown === 0; any ||= shown > 0;
