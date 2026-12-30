@@ -229,8 +229,11 @@ pub(super) fn emit_world_sprite_frames(
             projection.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
         let above_foundation = |depth: f64| foundation_depths.raise(unit.id, depth);
         let plane = Plane::at(unit.position, f64::from(unit.elevation_meters), camera);
+        // A finished deck and its walls are ground: over the water and the land,
+        // under every unit, tree and building.
+        let deck = bounds::bridge_deck(unit) && !unit.visual.ghost();
         if unit.kind.building_side().is_some() {
-            let flat = village::lies_flat(art, unit);
+            let flat = deck || village::lies_flat(art, unit);
             let collapse = unit.visual.moving() && !flat && !unit.visual.ghost();
             village::resident_building(
                 art,
@@ -271,10 +274,7 @@ pub(super) fn emit_world_sprite_frames(
         // A collapse sorts like the building it replaces; its rubble and every
         // dead body lie on the ground.
         let collapse = unit.kind.imported_building() && unit.visual.moving();
-        // A finished deck and its walls are ground: over the water and the land,
-        // under every unit, tree and building.
-        let deck = bounds::bridge_deck(unit);
-        let flat = (deck || corpse && !collapse) && !unit.visual.ghost();
+        let flat = deck || corpse && !collapse && !unit.visual.ghost();
         let actor_depth = |depth| fronts.actor_depth(unit.position, depth);
         // Living actors and airborne effects read world depth in painter order.
         let screen_foot = (!corpse && (unit.visual.colour().is_some() || unit.visual.effect()))
