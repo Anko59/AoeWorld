@@ -220,6 +220,11 @@ The importer pairs each stone segment with its DAT graphic named
 the preview and finished deck keep their usual stone art. Both materials
 use the same foundation stages and strategic crossing lines.
 
+For slanted crossings the importer bakes each straight piece, with posts from
+its middle piece, at 65 slopes from -1 to 1 in steps of 1/32. A piece without
+its middle art keeps only the straight frame. Import an existing DE pack again
+to get the slanted pieces.
+
 The overlay also includes [Feudal building and age-up art](economy/feudal.md).
 The Stable uses the measured 14-byte SLD header; other selected SLDs use 16.
 `make assets-dat-table-de` surveys licensed DE numeric rules into ignored local

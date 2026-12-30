@@ -31,7 +31,7 @@ pub(crate) fn show(client: &Client, units: &mut Vec<SceneUnit>) {
         let legal = span.affordable && span.fits[index];
         let body = ghost(client, (kind, rect, piece), index, legal, &joined);
         units.push(if bridge {
-            body.with_bridge_material(wooden)
+            body.along_bridge(&tiles, index, wooden)
         } else {
             body
         });

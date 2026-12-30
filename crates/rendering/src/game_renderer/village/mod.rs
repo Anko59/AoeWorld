@@ -347,7 +347,9 @@ pub(super) fn building_select(
                 unit.kind,
                 SceneUnitKind::PalisadeWall | SceneUnitKind::StoneWall
             );
-            let angle = if unit.kind.is_foundation() || wall {
+            let angle = if bounds::bridge_deck(unit) {
+                unit.slant_cell(angles)
+            } else if unit.kind.is_foundation() || wall {
                 usize::from(unit.facing & 15).min(angles - 1)
             } else {
                 unit.id.0 as usize % angles

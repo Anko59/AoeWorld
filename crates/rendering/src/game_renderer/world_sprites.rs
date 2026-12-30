@@ -14,8 +14,6 @@ pub use fish::scene_resource_animation_frame;
 
 #[path = "village/bounds.rs"]
 pub(super) mod bounds;
-#[path = "village/decks.rs"]
-mod decks;
 #[path = "village/fronts.rs"]
 mod fronts;
 #[path = "world_sprites/object.rs"]
@@ -149,7 +147,6 @@ pub(super) fn emit_world_sprite_frames(
         viewport: camera.viewport,
         focus_elevation_meters: camera.focus_elevation_meters,
     };
-    let decks = decks::Decks::new(units);
     let foundation_depths = super::ground::contacts::depths(units, terrain);
     let fronts = fronts::Fronts::new(art, units, resources, &foundation_depths);
     // Preserve resource-before-unit submission without allocating/copying an
@@ -232,8 +229,11 @@ pub(super) fn emit_world_sprite_frames(
             projection.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
         let above_foundation = |depth: f64| foundation_depths.raise(unit.id, depth);
         let plane = Plane::at(unit.position, f64::from(unit.elevation_meters), camera);
+        // A finished deck and its walls are ground: over the water and the land,
+        // under every unit, tree and building.
+        let deck = bounds::bridge_deck(unit) && !unit.visual.ghost();
         if unit.kind.building_side().is_some() {
-            let flat = village::lies_flat(art, unit);
+            let flat = deck || village::lies_flat(art, unit);
             let collapse = unit.visual.moving() && !flat && !unit.visual.ghost();
             village::resident_building(
                 art,
@@ -258,7 +258,9 @@ pub(super) fn emit_world_sprite_frames(
                         if !unit.visual.ghost() {
                             plane.native_shadow(art, entry, &mut emit);
                         }
-                        if flat {
+                        if deck {
+                            plane.lay_deck(entry, &mut emit);
+                        } else if flat {
                             plane.lay(entry, &mut emit);
                         } else if collapse {
                             plane.footprint(entry, &mut emit);
@@ -274,7 +276,7 @@ pub(super) fn emit_world_sprite_frames(
         // A collapse sorts like the building it replaces; its rubble and every
         // dead body lie on the ground.
         let collapse = unit.kind.imported_building() && unit.visual.moving();
-        let flat = corpse && !collapse && !unit.visual.ghost();
+        let flat = deck || corpse && !collapse && !unit.visual.ghost();
         let actor_depth = |depth| fronts.actor_depth(unit.position, depth);
         // Living actors and airborne effects read world depth in painter order.
         let screen_foot = (!corpse && (unit.visual.colour().is_some() || unit.visual.effect()))
@@ -390,7 +392,7 @@ pub(super) fn emit_world_sprite_frames(
                 frame.size[1],
                 frame.anchor[1],
             );
-            actor_depth(base + clearance + decks.lift(unit.position))
+            actor_depth(base + clearance)
         });
         let id = object.stable_id();
         let entry = (sprite, scaled_frame, depth, id);
@@ -409,7 +411,9 @@ pub(super) fn emit_world_sprite_frames(
         {
             plane.lay((shadow, shadow_frame, depth, id), &mut emit);
         }
-        if flat {
+        if deck {
+            plane.lay_deck(entry, &mut emit);
+        } else if flat {
             plane.lay(entry, &mut emit);
         } else if collapse && building_depth.is_some() {
             plane.footprint(entry, &mut emit);
