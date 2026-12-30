@@ -88,6 +88,10 @@ def limits(league):
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
     said.append(f"Regular ranked games stop after 60, 90 or 150 minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
+    from .guest.lending import plan
+    progress = store.read(store.ROOT / "lending/actions/progress.json", {})
+    if progress and progress["identity"] == plan.identity():
+        said.insert(0, progress["text"])
     return said + store.read(store.ROOT / "limits.json", [])  # what is known to be wrong in this round
 
 

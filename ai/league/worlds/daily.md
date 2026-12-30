@@ -22,7 +22,8 @@ The controller needs an exclusive build turn only for the staging step.
    nightly again before stopping the user service. It leaves controls, roster,
    games and standings in place. A final defers the update. Late hand-ins
    use the league compiler before taking their next seat. The next normal publication
-   supplies the public kit and a new two-game pilot.
+   supplies the public kit. GitHub chooses the next draw, and the laptop
+   keeps playing until one runner group on that engine passes its replay check.
 4. Keep one previous installation. The next successful switch removes it.
    A failed stage can be rebuilt in the next turn. Do not start two timer
    instances on the same root.

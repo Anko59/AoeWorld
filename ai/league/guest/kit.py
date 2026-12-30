@@ -18,12 +18,12 @@ import sys
 import tarfile
 from pathlib import Path
 
-from .. import engine, games, store
+from .. import engine, games, pick, rating, store
 from ..history import orders, patches
 from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
-from .lending import hosted, observations, plan
+from .lending import observations, plan, returns
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
@@ -33,7 +33,9 @@ BUILT_FROM = ["crates", "ai/league", "gates", "web", "fuzz/corpus", "Cargo.toml"
 SHOWN = ("id", "name", "idea", "family", "kind", "parents", "state", "decision_hz")
 OWN = {"tool": "tool", "try.sh": "try.sh", "parity.py": "parity.py", "AGENTS.md": "AGENTS.md", "CLAUDE.md": "CLAUDE.md", "README.md": "README.md", "kit.yml": ".github/workflows/kit.yml"}
 OWN["lending/worker.py"] = "worker.py"
-OWN["lending/ranked.py"] = "ranked.py"
+OWN["../pick.py"] = "pick.py"
+for module in ("ranked", "automatic", "archive", "capacity"):
+    OWN[f"lending/{module}.py"] = f"{module}.py"
 OWN["lending/ranked.yml"] = ".github/workflows/ranked.yml"
 NEVER = {
     "a key": r"\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w+|AKIA[0-9A-Z]{16})|-----BEGIN [A-Z ]*PRIVATE KEY",
@@ -124,7 +126,9 @@ def shown(league):
         "cards": [{**c, "large_games": league.counts.get(c["id"], {}).get("games", 0)} for c in league.cards.values() if c["id"] not in BUILT_IN and c["state"] not in ("new", "building", "failed")],
         "living": living,
         "upcoming": plan.upcoming(league),
-        "ranked": plan.upcoming(league, ranked=True),
+        "settings": league.settings,
+        "busy": sorted({pick.region(s["arena"]) for s in league.open_series()}),
+        "families": {n: games.ancestors(league.cards, n) for n in living},
         "rated": [{"id": n, "name": league.cards[n]["name"], "written_on": patches.written(league.cards[n]), "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
         "games": [*league.games],
     }
@@ -142,9 +146,11 @@ def ais(there, folder):
             out[card["id"]] = wrong
             shutil.rmtree(home)
     plan.publish(folder, there.get("upcoming", {}), set(out))
-    plan.publish(folder, there.get("ranked", {}), set(out), "ranked.json")
+
     living = there["living"] - set(out)
     store.write(folder / "ranking.json", sorted((row for row in there["rated"] if row["id"] in living), key=lambda row: -row["rating"]))
+    if "settings" in there:
+        automatic(folder, there, living, set(out))
     lost = {}
     for row in reversed(there["games"]):
         for name in {n for n, place in zip(row["seats"], row["places"]) if place > 1} & living:
@@ -157,6 +163,28 @@ def ais(there, folder):
     for row in rows:
         shutil.copy(store.GAMES / f"{row['id']}.json.gz", folder / "games")
     return "; ".join(f"{name} is left out: {', '.join(wrong)}" for name, wrong in out.items())
+
+
+def automatic(folder, there, living, excluded):
+    """Only public ranked evidence. No save names, programs, local paths or private AIs."""
+    identity = plan.identity()
+    if store.read(folder / "revision.json") != identity[:2]:
+        return  # practice kits can still publish AIs but cannot supply ranked games
+    fields = ("id", "series", "seats", "fitness", "stage", "from_minute", "planned", "wide", "ended",
+              "game_minutes", "arena", "finished_at", "engine")
+    scores = []
+    meta = store.read(store.ENGINE / "engine.json", {})
+    for row in rating.counted(there["games"]):
+        if (row["stage"] not in pick.RANKED or row.get("failed") or row.get("purpose") != "league"
+                or excluded.intersection(row["seats"]) or "example" in row["seats"]):
+            continue
+        if meta.get("changed") and row.get("engine") == patches.label(meta):
+            row = dict(row, engine=identity[1])
+        scores.append({key: row[key] for key in fields if key in row})
+    data = dict(engine=identity[0], revision=identity[1], round=identity[2], pacts=bool(store.control()["pacts"]),
+                families={n: there["families"][n] for n in sorted(living)}, busy=there["busy"],
+                settings=there["settings"], scores=scores, rejected=returns.rejected())
+    store.write(folder / "automatic.json", data)
 
 
 def never(data):
@@ -187,7 +215,7 @@ def api(method, path, body=None):
     return json.loads(done.stdout)
 
 
-def publish(folder, branch="main", dispatch=False):
+def publish(folder, branch="main"):
     folder = Path(folder)
     if wrong := found(folder):
         raise ValueError("not published, " + "; ".join(wrong[:20]))
@@ -212,15 +240,11 @@ def publish(folder, branch="main", dispatch=False):
         made = {"base_tree": api("POST", "git/trees", {"tree": tree[at : at + TREE_PART], **made})["sha"]}
     commit = api("POST", "git/commits", {"message": f"The tournament's AIs and results of {store.now()}", "tree": made["base_tree"], "parents": [parent], "author": who, "committer": who})["sha"]
     if branch == "main":
+        returns.remember(folder, commit)
         api("PATCH", "git/refs/heads/main", {"sha": commit, "force": False})
     else:
         api("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": commit})
     said = f"{REPOSITORY} is at {commit}: {len(tree)} files, {new} of them new"
-    if dispatch and branch == "main":
-        try:
-            said += ". " + hosted.dispatch(folder, commit)
-        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
-            said += f". Playing locally: {error}"
     return said
 
 
@@ -230,7 +254,7 @@ def refresh(there):
     shutil.rmtree(folder, ignore_errors=True)
     left_out = make(folder, there)
     plan.remember(folder)
-    said = publish(folder, dispatch=True)
+    said = publish(folder)
     shutil.rmtree(folder)
     return f"{said}. {left_out}" if left_out else said
 
