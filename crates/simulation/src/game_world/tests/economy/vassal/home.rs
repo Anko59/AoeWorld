@@ -132,3 +132,45 @@ fn with_fog_on_a_weak_group_stays_together_under_the_castle() {
     }
     assert_eq!(alive(&w, &soldiers), 3);
 }
+
+/// Four Militia against whatever stands east of the Castle: they stay.
+fn they_stay(w: &mut GameWorld, raiders: &[EntityId]) {
+    toughen(w, raiders, 60_000);
+    let soldiers = ours(w, UnitKind::Militia, &line(96, 89, 4));
+    for _ in 0..30 {
+        seconds(w, 1);
+        for &id in &soldiers {
+            assert!(east(w, id) <= 11, "left the Castle: {}", east(w, id));
+        }
+    }
+}
+
+#[test]
+fn a_lone_enemy_in_front_does_not_hide_the_army_behind_him() {
+    let (mut w, _) = keep();
+    let scout = theirs(
+        &mut w,
+        UnitKind::Scout,
+        CombatStance::NoAttack,
+        &[(108, 90)],
+    );
+    theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &line(132, 85, 12),
+    );
+    they_stay(&mut w, &scout);
+}
+
+#[test]
+fn a_few_soldiers_are_not_sent_at_an_enemy_captain() {
+    let (mut w, _) = keep();
+    let captain = theirs(
+        &mut w,
+        UnitKind::Captain,
+        CombatStance::NoAttack,
+        &[(108, 90)],
+    );
+    they_stay(&mut w, &captain);
+}

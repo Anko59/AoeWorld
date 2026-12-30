@@ -17,8 +17,9 @@ pub(super) const GATHERED_TILES: i32 = 6;
 pub(super) const COVER_TILES: i32 = 10;
 /// A Captain this close to the point or the raid fights beside the group.
 const JOIN_TILES: i32 = 16;
-/// Enemy soldiers this close to the nearest one belong to the same raid.
-const RAID_TILES: i32 = 16;
+/// Enemy soldiers this close to the nearest man belong to the same raid: far
+/// enough that a lone one in front does not hide the army behind him.
+const RAID_TILES: i32 = 32;
 /// How long a raid seen stays feared after it drops out of sight.
 const RAID_MEMORY_SECONDS: u64 = 10;
 /// A raid that walked on this far from where the group was sent redirects it.
@@ -140,6 +141,18 @@ impl GameWorld {
         })
     }
 
+    /// What an enemy adds to a raid: soldiers and Kings by the estimate, a
+    /// Captain three eighths of it, about twenty Militia when unhurt. Monks
+    /// and other officers add nothing.
+    fn raider_strength(&self, unit: &GameUnit) -> u64 {
+        match unit.kind {
+            UnitKind::Captain => self.fighting_strength(unit) * 3 / 8,
+            UnitKind::King => self.fighting_strength(unit),
+            kind if self.soldier_role(unit.player, kind).is_some() => self.fighting_strength(unit),
+            _ => 0,
+        }
+    }
+
     /// The enemy soldiers around `tile`: their strength in all, under the
     /// Castle's arrows and on the gathering point.
     fn raid_strength(
@@ -159,12 +172,11 @@ impl GameWorld {
         self.visit_units_in_rect(around, |u| {
             if u.hp > 0
                 && self.is_enemy(player, u.player)
-                && self.soldier_role(u.player, u.kind).is_some()
                 && within(tile, u.position, RAID_TILES)
                 && self.unit_visible_to(player, u.id)
                 && !self.spy_hidden(u.id)
             {
-                let strength = self.fighting_strength(u);
+                let strength = self.raider_strength(u);
                 all += strength;
                 if within(center, u.position, COVER_TILES) {
                     covered += strength;
