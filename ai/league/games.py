@@ -276,6 +276,23 @@ def maps():
     return {stage: [a for a in rows if has_heights(a)] for stage, rows in store.read(store.ROOT / "arenas.json", {}).items()}
 
 
+def reloaded(kept):
+    """The lists as `arenas.json` has them now, and nothing to warn of; a broken file leaves the `kept` ones."""
+    try:
+        rows = json.loads((store.ROOT / "arenas.json").read_text())
+        for stage, listed in rows.items():
+            for arena in listed:
+                if not isinstance(arena["name"], str) or len(arena["cut"]) != 4:
+                    raise ValueError(f"a map of {stage} has no name or no cut of four numbers")
+            if not any(has_heights(a) for a in listed):
+                raise ValueError(f"{stage} has no map with height data")
+        if not rows:
+            raise ValueError("it lists nothing")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return kept, f"arenas.json not loaded, the last good list stays: {error!r}"
+    return {stage: [a for a in listed if has_heights(a)] for stage, listed in rows.items()}, None
+
+
 def ends_kept():
     """Where the ends of games lie: only the engine that wrote one can go on from it."""
     return store.ROOT / "ends" / store.read(store.ENGINE / "engine.json", {}).get("commit", "unknown")[:12]

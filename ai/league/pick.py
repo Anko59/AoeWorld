@@ -301,12 +301,13 @@ def cycle(regions, number):
 
 def in_turn(arenas, turn):
     """The map of the `turn`th series of a size. The region comes first: each once before any comes again. Then the place
-    in it: by turns one where realms start on both sides of water, and one of land."""
+    in it: by turns one where realms start on both sides of water, and one of land, each region beginning on its own."""
     regions = sorted({region(a) for a in arenas})
     number, at = divmod(turn, len(regions))
-    here = [a for a in arenas if region(a) == cycle(regions, number)[at]]
+    name = cycle(regions, number)[at]
+    here = [a for a in arenas if region(a) == name]
     kinds = [kind for wet in (True, False) if (kind := [a for a in here if bool(a.get("water")) == wet])]
-    pool = kinds[number % len(kinds)]
+    pool = kinds[(number + regions.index(name)) % len(kinds)]
     return pool[number // len(kinds) % len(pool)]
 
 

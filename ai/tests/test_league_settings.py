@@ -119,6 +119,29 @@ def test_a_map_must_carry_heights_and_may_be_flat(tmp_path, monkeypatch):
     assert [s["arena"]["name"] for s in league.League.open_series(None)] == ["flat"]
 
 
+def test_land_and_water_alternate_in_each_region_on_its_own():
+    maps = [{"name": f"{r} {k}", "region": r, "water": k == "sea"} for r in "ab" for k in ("sea", "land")]
+    for cycle in range(4):
+        drawn = [pick.in_turn(maps, turn) for turn in (2 * cycle, 2 * cycle + 1)]
+        assert sum(a["water"] for a in drawn) == 1, "not every region on water at once"
+    for name in "ab":
+        wet = [a["water"] for t in range(8) if (a := pick.in_turn(maps, t))["region"] == name]
+        assert wet in ([True, False] * 2, [False, True] * 2)
+
+
+def test_a_broken_list_of_maps_keeps_the_last_good_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "MAPS", tmp_path / "maps")
+    store.write(tmp_path / "maps" / "flat.json", {"environment": {"elevation": {"levels": [1]}}})
+    good = {"ffa20": [{"name": "flat", "package": "flat", "cut": [0, 0, 480, 480]}]}
+    store.write(tmp_path / "arenas.json", good)
+    assert games.reloaded({}) == (good, None)
+    for broken in ('{"ffa20": [', "{}", '{"ffa20": []}', '{"ffa20": [{"name": "x"}]}', "[1]"):
+        (tmp_path / "arenas.json").write_text(broken)
+        lists, warning = games.reloaded(good)
+        assert lists == good and "last good list" in warning, broken
+
+
 def test_every_region_is_drawn_once_before_any_comes_again():
     maps = [{"name": f"r{i}", "region": f"r{i}"} for i in range(9)] + [{"name": f"home {i}", "region": "home"} for i in range(5)]
     drawn = [pick.region(pick.in_turn(maps, turn)) for turn in range(200)]
