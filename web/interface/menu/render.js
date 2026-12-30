@@ -48,7 +48,9 @@ export function selectionCard() {
   return (card, selected, cost) => {
     const { type, kind, count, first } = card;
     const health = count === 1 && card.hp != null;
-    for (const key of ['name', 'task', 'load']) text('selection-' + key, card[key] ?? '');
+    for (const key of ['name', 'load']) text('selection-' + key, card[key] ?? '');
+    // A Captain's second line says how he fights; the chip above already says what he does.
+    text('selection-task', card.lead || card.task);
     const player = first?.player >= 0 && selected.every(actor => actor.player === first.player)
       ? first.player : undefined;
     playerLabel(byId('selection-owner'), card.owner ?? '', player);
@@ -64,10 +66,11 @@ export function selectionCard() {
       : first && ['entity', first.kind, playerTint(first.player, first.owned, first.colour)];
     // A manager shows the same framed portrait as on its card (#2022).
     const manager = count === 1 && !card.building && ROLES.includes(roleKey(first?.kind)) ? first.kind : '';
-    const key = manager || (art?.join('|') ?? '');
+    // A Captain's face is his civilisation's hero, a rival's too.
+    const key = manager ? manager + (card.face ?? '') : art?.join('|') ?? '';
     if (key !== portraitKey) {
       portraitKey = key;
-      if (manager) portrait.replaceChildren(framed({ role: manager, image: portraitArt(manager) }));
+      if (manager) portrait.replaceChildren(framed({ role: manager, image: portraitArt(manager, card.face) }));
       else portrait.innerHTML = art ? drawIcon(art) : '';
     }
     // Army stacks (#1996): a multi-unit selection that is not villagers-only

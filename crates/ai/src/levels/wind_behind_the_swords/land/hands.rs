@@ -2,8 +2,7 @@
 use super::super::{Ai, Ask, Turn, around, gap, near, toward};
 use super::Busy;
 use aoe_sdk::{
-    AnimalKind, Building, EntityId, Order, ResourceKind as R, TileCoord, Unit, UnitTask,
-    distance_squared,
+    Building, EntityId, Order, ResourceKind as R, TileCoord, Unit, UnitTask, distance_squared,
 };
 
 impl Ai {
@@ -25,7 +24,7 @@ impl Ai {
         // Our sheep wherever they are: walked home, they are eaten under the Town Center.
         if dark && !self.boxed && self.due("herd", turn.now, 8 * turn.hz) {
             for a in world.animals() {
-                if a.kind == AnimalKind::Sheep
+                if a.kind.is_herdable()
                     && a.hp > 0
                     && me.is_some()
                     && a.owner == me
@@ -49,8 +48,8 @@ impl Ai {
                     a.food_remaining > 0
                         && !self.bad_target(a.id)
                         && reachable(home, at)
-                        && ((a.kind == AnimalKind::Sheep && mine && near(at, home, 14))
-                            || (a.hp == 0 && a.kind != AnimalKind::Wolf && near(at, home, 16)))
+                        && ((a.kind.is_herdable() && mine && near(at, home, 14))
+                            || (a.hp == 0 && a.kind.rules().food > 0 && near(at, home, 16)))
                 })
                 .collect();
             flock = herd.len();
@@ -169,17 +168,14 @@ impl Ai {
             return;
         }
         for a in turn.world.animals() {
-            if a.hp == 0
-                || !matches!(a.kind, AnimalKind::Wolf | AnimalKind::Boar)
-                || self.bad_target(a.id)
-            {
+            if a.hp == 0 || !(a.kind.is_predator() || a.kind.is_quarry()) || self.bad_target(a.id) {
                 continue;
             }
             let at = a.position.tile_floor();
             if !a
                 .target
                 .is_some_and(|id| villagers.iter().any(|v| v.id() == id))
-                && !(a.kind == AnimalKind::Wolf && villagers.iter().any(|v| near(v.tile(), at, 7)))
+                && !(a.kind.is_predator() && villagers.iter().any(|v| near(v.tile(), at, 7)))
             {
                 continue;
             }
@@ -231,7 +227,7 @@ impl Ai {
             .animals()
             .into_iter()
             .filter(|a| {
-                matches!(a.kind, AnimalKind::Boar | AnimalKind::Deer)
+                a.kind.huntable()
                     && a.food_remaining > 0
                     && !self.bad_target(a.id)
                     && near(a.position.tile_floor(), home, reach)
@@ -257,7 +253,7 @@ impl Ai {
             return;
         };
         let at = prey.position.tile_floor();
-        let fierce = prey.kind == AnimalKind::Boar && prey.hp > 0;
+        let fierce = prey.kind.is_quarry() && prey.hp > 0;
         let size = if fierce {
             8
         } else if self.lean {

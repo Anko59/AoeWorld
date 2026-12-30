@@ -105,7 +105,7 @@ impl GameWorld {
             }
             self.remove_unit(id);
         }
-        self.remove_animals(crate::AnimalKind::Wolf);
+        self.remove_animals_matching(crate::AnimalKind::is_predator);
         self.config.tick_hz = 5;
         self.set_fog_disabled(true);
         self.place_town_center(PlayerId(0), town_at)?;

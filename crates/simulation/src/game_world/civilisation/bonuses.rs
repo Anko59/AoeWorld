@@ -118,7 +118,9 @@ impl CivilisationRules {
         self.bonuses.name.as_deref()
     }
 
+    /// Name the civilisation. Its name also decides which Captain its Castles train.
     pub fn set_name(&mut self, name: String) {
+        self.set_captain_type(&name);
         self.bonuses.name = Some(name);
     }
 

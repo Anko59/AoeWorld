@@ -5,6 +5,8 @@ use crate::{Age, BuildingKind, UnitKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod captain;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Roster {
     units: BTreeMap<UnitKind, UnitBinding>,

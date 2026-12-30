@@ -16,10 +16,7 @@ impl GameWorld {
             self.kill_animal(id);
             true
         } else {
-            if matches!(
-                a.state.kind,
-                super::AnimalKind::Wolf | super::AnimalKind::Boar
-            ) {
+            if a.state.kind.rules().attack != 0 {
                 a.state.target = Some(attacker);
                 a.state.task = AnimalTask::Attacking;
                 self.wildlife.engaged.insert(id);
@@ -42,13 +39,10 @@ impl GameWorld {
         a.state.death_tick = Some(self.tick);
         a.state.task = AnimalTask::Dead;
         a.state.target = None;
-        if a.state.kind != super::AnimalKind::Wolf {
+        if !a.state.kind.is_predator() {
             self.wildlife.recovery.revision += 1;
         }
-        if let Some(patch) = self
-            .prey_patch(id)
-            .filter(|p| p.kind != super::AnimalKind::Wolf)
-        {
+        if let Some(patch) = self.prey_patch(id).filter(|p| !p.kind.is_predator()) {
             self.wildlife.carcass_patches.insert(id, patch);
         }
         self.wildlife.forget_animal(id, self.config.tick_hz);
@@ -99,9 +93,9 @@ impl GameWorld {
             self.wildlife.stats.carcasses += 1;
             a.state.task = AnimalTask::Carcass;
             if !attended {
-                a.decay_carry += u64::from(a.state.kind.rules().decay_hundredths);
-                let lost = (a.decay_carry / 100).min(u64::from(a.state.food_remaining)) as u16;
-                a.decay_carry %= 100;
+                a.decay_carry += u64::from(a.state.kind.rules().decay_milli);
+                let lost = (a.decay_carry / 1000).min(u64::from(a.state.food_remaining)) as u16;
+                a.decay_carry %= 1000;
                 a.state.food_remaining -= lost;
             }
             let expiry = a.state.death_tick.map_or(due, |tick| {
@@ -167,11 +161,8 @@ impl GameWorld {
         } else {
             AnimalTask::Carcass
         };
-        a.decay_carry = record.decay_carry % 100;
-        if let Some(patch) = self
-            .prey_patch(id)
-            .filter(|p| p.kind != super::AnimalKind::Wolf)
-        {
+        a.decay_carry = record.decay_carry % 1000;
+        if let Some(patch) = self.prey_patch(id).filter(|p| !p.kind.is_predator()) {
             self.wildlife.carcass_patches.insert(id, patch);
         }
         self.wildlife.forget_animal(id, self.config.tick_hz);

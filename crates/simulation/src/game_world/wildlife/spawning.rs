@@ -1,3 +1,5 @@
+mod habitat;
+mod regions;
 use super::{AnimalKind, AnimalTask, GameAnimal, HERD_RECRUIT_ID_START, StoredAnimal, cell};
 use crate::game_world::snapshot::AnimalRecord;
 use crate::{EconomyError, GameWorld};
@@ -135,7 +137,7 @@ impl GameWorld {
                     self.config.valid_ground_position(to)
                         && super::distance(to, animal.state.position) <= super::radius(2)
                 });
-                animal.returning = record.returning && record.kind == AnimalKind::Wolf;
+                animal.returning = record.returning && record.kind.is_predator();
                 if animal.graze.is_some() || animal.returning {
                     self.wildlife.engaged.insert(id);
                 }
@@ -159,6 +161,15 @@ impl GameWorld {
                         .is_ok_and(|cell| cell.is_some_and(|cell| cell.passable))
             }
         }
+    }
+
+    /// A place a little off the middle of its tile, so herds do not stand in rows.
+    pub(super) fn herd_place(&self, tile: TileCoord) -> Option<WorldPosition> {
+        let at = WorldPosition::from_tile_center(tile).ok()?;
+        let roll = self.start_roll(tile, 217);
+        // A quarter tile at most: on the edge of the world that is still ground.
+        let off = |bits: u64| (bits % 513) as i32 - 256;
+        Some(WorldPosition::new(at.x + off(roll), at.y + off(roll >> 32)))
     }
 
     pub fn spawn_animal(
@@ -196,7 +207,7 @@ impl GameWorld {
         }
         if !self.config.valid_ground_position(at)
             || !self.tile_passable(at.tile_floor())
-            || (kind == AnimalKind::Wolf && !self.animal_spawn_open(at.tile_floor()))
+            || (kind.is_predator() && !self.animal_spawn_open(at.tile_floor()))
         {
             return Err(crate::GameWorldError::InvalidPosition.into());
         }
@@ -234,7 +245,7 @@ impl GameWorld {
                     task: AnimalTask::Idle,
                     food_remaining: kind.rules().food,
                     target: None,
-                    facing: crate::Facing::South,
+                    facing: crate::game_world::facing::first(id),
                     moving: false,
                     death_tick: None,
                 },
@@ -253,23 +264,32 @@ impl GameWorld {
         Ok(id)
     }
 
-    /// Drop the animals of one kind from the village kit and their indices.
+    #[cfg(test)]
     pub(crate) fn remove_animals(&mut self, kind: AnimalKind) {
+        self.remove_animals_matching(|found| found == kind);
+    }
+
+    /// Drop the animals of one kind from the village kit and their indices.
+    pub(crate) fn remove_animals_matching(&mut self, matches: impl Fn(AnimalKind) -> bool) {
         let found: Vec<_> = self
             .wildlife
             .animals
             .iter()
-            .filter(|(_, a)| a.state.kind == kind)
+            .filter(|(_, a)| matches(a.state.kind))
             .map(|(id, a)| (*id, cell(a.state.position)))
             .collect();
         for (id, key) in found {
-            self.herd_lost_member(id);
-            self.wildlife.forget_animal(id, self.config.tick_hz);
-            self.wildlife.animals.remove(&id);
-            self.wildlife.engaged.remove(&id);
-            self.update_observer(id, None);
-            self.unindex_animal(id, key);
+            self.drop_animal(id, key);
         }
+    }
+
+    fn drop_animal(&mut self, id: EntityId, key: (i32, i32)) {
+        self.herd_lost_member(id);
+        self.wildlife.forget_animal(id, self.config.tick_hz);
+        self.wildlife.animals.remove(&id);
+        self.wildlife.engaged.remove(&id);
+        self.update_observer(id, None);
+        self.unindex_animal(id, key);
     }
 
     /// The terrain generator has no animal hooks. A bounded local kit is
@@ -278,6 +298,7 @@ impl GameWorld {
     /// could not be placed in full, so the caller can report a partial start.
     pub(crate) fn initialize_wildlife(&mut self, center: TileCoord, root: TileCoord) -> usize {
         let mut pending = Vec::new();
+        let mut kit = regions::Kit::default();
         let mut short_herds = 0;
         let region = self.animal_start_region(center, root);
         let mut used = std::collections::BTreeSet::new();
@@ -323,11 +344,11 @@ impl GameWorld {
                 .filter(|tile| {
                     (min.pow(2)..=max.pow(2)).contains(&distance(*tile, center))
                         && self.tile_free(*tile)
-                        && (kind != AnimalKind::Wolf || self.animal_spawn_open(*tile))
+                        && (!kind.is_predator() || self.animal_spawn_open(*tile))
                 })
                 .collect();
             let salt = self.start_roll(center, salt);
-            if kind == AnimalKind::Sheep {
+            if kind.is_herdable() {
                 candidates.retain(|tile| !self.living_animal_at(*tile) && !used.contains(tile));
                 if candidates.len() < founders {
                     // Narrow starts can borrow legal ground from an adjacent
@@ -355,10 +376,10 @@ impl GameWorld {
                 }
             }
             candidates.sort_by_key(|tile| self.start_roll(*tile, salt));
-            let guaranteed = matches!(kind, AnimalKind::Boar | AnimalKind::Deer);
+            let guaranteed = kind.huntable();
             // Prefer a tight flock clear of the previous anchors. A narrow
             // strip of land can still hold a flock if it has enough legal tiles.
-            let anchor = if kind == AnimalKind::Sheep {
+            let anchor = if kind.is_herdable() {
                 let legal = candidates
                     .iter()
                     .copied()
@@ -389,7 +410,7 @@ impl GameWorld {
                 short_herds += usize::from(guaranteed);
                 continue;
             };
-            if kind == AnimalKind::Sheep {
+            if kind.is_herdable() {
                 sheep_anchors.push(anchor);
                 candidates
                     .sort_by_key(|tile| (distance(*tile, anchor), self.start_roll(*tile, salt)));
@@ -406,7 +427,7 @@ impl GameWorld {
                 .take(founders)
                 .collect::<Vec<_>>()
             {
-                if let Ok(at) = WorldPosition::from_tile_center(tile)
+                if let Some(at) = self.herd_place(tile)
                     && let Ok(id) = self.spawn_animal(kind, at)
                 {
                     used.insert(tile);
@@ -416,19 +437,19 @@ impl GameWorld {
             if guaranteed {
                 pending.push((kind, founders + recruits, members, candidates));
             } else {
-                self.register_herd(kind, &members);
+                kit.record(kind, members);
             }
         }
         // Place the core wildlife of each village first. The additional game
         // can only use ground that those animals did not already claim.
         for (kind, target, mut members, candidates) in pending {
-            for tile in candidates {
+            for &tile in &candidates {
                 if members.len() == target {
                     break;
                 }
                 if !used.contains(&tile)
                     && !self.living_animal_at(tile)
-                    && let Ok(at) = WorldPosition::from_tile_center(tile)
+                    && let Some(at) = self.herd_place(tile)
                     && let Ok(id) = self.spawn_herd_recruit(kind, at)
                 {
                     used.insert(tile);
@@ -436,8 +457,12 @@ impl GameWorld {
                 }
             }
             short_herds += usize::from(members.len() < target);
-            self.register_herd(kind, &members);
+            if kind.is_prey() {
+                kit.spare = candidates;
+            }
+            kit.record(kind, members);
         }
+        kit.settle(self, center);
         short_herds
     }
 }

@@ -14,6 +14,7 @@ REPLAY_SECONDS = 600  # for a recorded hour: 7,200 decisions of the 25 ms an AI 
 REPOSITORY = Path(__file__).resolve().parents[2]
 READ_BY_BUILDS = [
     "web/interface/menu/units.js",
+    "web/interface/menu/roster/animals.js",
     "web/interface/menu/buildings.js",
     "web/interface/menu/classes.js",
     "web/interface/hierarchy/titles.js",

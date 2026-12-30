@@ -5,7 +5,7 @@ pub use alerts::{
     ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
     MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS, unseen as unseen_alerts,
 };
-pub use manager_titles::art::unit_for as manager_art_unit;
+pub use manager_titles::art::{CaptainType, captain, unit_for as manager_art_unit};
 mod manager_titles;
 pub use manager_titles::{
     CIV_TITLES, GENERIC_TITLES, TITLE_ROLES, civilisation_group, manager_title,
@@ -38,7 +38,9 @@ pub use diplomacy::{
     ConquestEvent, ConquestKind, CrownState, DiplomacyEntry, DiplomacyLog, DiplomacyMessage,
     DiplomacyNotice, MAX_DIPLOMACY_LOG, ResourceKind,
 };
-pub use economy_kinds::{CompanyKind, UnitClass};
+pub use economy_kinds::{
+    AnimalKind, AnimalRole, CompanyKind, UnitClass, WILDLIFE_RULES, WildlifeRules,
+};
 mod coordinates;
 mod tile_line;
 pub use combat::{CombatStance, DiplomaticStance};

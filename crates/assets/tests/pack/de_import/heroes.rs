@@ -18,7 +18,7 @@ fn real_all_unit_manager_art_follows_the_civilisation_records() {
             .and_then(Option::as_ref)
             .map_or_else(|| "-".to_owned(), |g| g.file.clone())
     };
-    // Icons differ per region (the art importer ignores them for these ids).
+    // The regional king has several figures.
     let mut regions = BTreeSet::new();
     for (index, civ) in dat.civs.iter().enumerate().skip(1) {
         for id in MANAGER_ART_UNITS {
@@ -26,6 +26,15 @@ fn real_all_unit_manager_art_follows_the_civilisation_records() {
                 434 => "king",
                 125 => "monk",
                 1572 => "merchant",
+                // DE draws these archer heroes in their people's troop dress. Pin each
+                // figure, not only the id.
+                200 => "u_arc_longbowman_elite_",
+                1069 => "u_arc_plumedarcher_elite_",
+                1072 => "u_arc_genoesecrossbowman_elite_",
+                1073 => "u_arc_chukonu_elite_",
+                1182 => "u_arc_arbalest_",
+                2044 => "u_arc_fire_archer_elite_",
+                2727 => "u_arc_composite_bowman_elite_",
                 _ => "hero",
             };
             let id = usize::try_from(id).unwrap();
@@ -35,7 +44,7 @@ fn real_all_unit_manager_art_follows_the_civilisation_records() {
                 .unwrap_or_else(|| panic!("{} has no unit {id}", civ.name));
             let art = file(unit.standing[0]);
             assert!(
-                art.contains(stem) || art.contains("priest"),
+                art.contains(stem) || (id == 125 && art.contains("priest")),
                 "{} unit {id} is drawn with {art}",
                 civ.name
             );

@@ -49,8 +49,9 @@ fn catalog_has_unique_roles_and_nonempty_frame_ranges() {
             .chain(OPTIONAL_TERRAIN_SOURCES.iter())
             .all(|source| source.frames > 0)
     );
-    // The merged catalog includes the Fish Trap and both upgraded tower recipes.
-    assert_eq!(VERSION, 29);
+    // The same catalog now includes regional Gaia animations.
+    assert_eq!(VERSION, 30);
+    assert_eq!(aoe_core::AnimalKind::ALL.len(), 70);
     assert_eq!(GAMEPLAY_BUILDING_IDS.len(), 67);
     assert!(GAMEPLAY_BUILDING_IDS.ends_with(&[199, 234, 235]));
     assert_eq!(

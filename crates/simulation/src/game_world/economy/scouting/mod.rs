@@ -129,8 +129,10 @@ impl GameWorld {
     /// starting scout goes on foot (the Eagle civilisations) scouts with it
     /// too, and with what it becomes.
     pub fn can_auto_scout(&self, player: PlayerId, kind: UnitKind) -> bool {
+        // A mounted Captain wears a cavalry class, but he leads an army.
         kind.can_auto_scout()
-            || matches!(self.dat_class(player, kind), Some(12 | 36 | 47))
+            || (kind != UnitKind::Captain
+                && matches!(self.dat_class(player, kind), Some(12 | 36 | 47)))
             || self.civilisation_rules(player).is_some_and(|rules| {
                 let scout = rules.starting_scout();
                 let researched = self.player_economy(player).map_or(0, |p| p.researched);

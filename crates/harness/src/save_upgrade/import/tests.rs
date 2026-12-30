@@ -72,8 +72,15 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
             w.units[0].build_queue.push(EntityId(1));
         }));
     }
-    // These fixtures have an empty district ledger immediately before units.
-    // Include a populated delivery ledger to exercise variable-length removal.
+    if empty.version < 105 {
+        for at in 0.. {
+            let Some(other) = fields::with_other(&empty, at) else {
+                break;
+            };
+            later.push(place(&empty, |w| *w = other.clone()));
+        }
+    }
+    // An empty district ledger precedes units: fill one to test removal.
     let units = if empty.units.is_empty() {
         assert!(empty.resources.is_none() && empty.buildings.is_empty());
         resources + 5
@@ -83,7 +90,6 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     assert_eq!(bytes[units - 1], 0);
     let sites = vec![(EntityId(7), [(Some(3_u64), [250_u64; 4]); 12])];
     let ledger = postcard::to_allocvec(&sites).unwrap();
-    // Insert after removing the later fields whose positions we already know.
     let later_before_units = later.iter().filter(|&&at| at < units).count();
     later.sort_unstable();
     for at in later.into_iter().rev() {

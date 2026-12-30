@@ -46,6 +46,9 @@ pub(super) fn naval_decay_pair(pose: Pose) -> Option<(Pose, Pose)> {
 }
 /// Each actor's die pose and the corpse it settles into.
 pub(super) fn decay_pair(pose: Pose) -> Option<(Pose, Pose)> {
+    if let Some(pair) = aoe_assets::catalog::units::wildlife::decay_pair(pose) {
+        return Some(pair);
+    }
     use Pose::*;
     [
         (SpyDie, SpyDecay),
@@ -97,14 +100,9 @@ pub(super) fn decay_pair(pose: Pose) -> Option<(Pose, Pose)> {
         (TradeCartDie, TradeCartDecay),
         (TradeCogDie, TradeCogDecay),
         (VillagerDie, VillagerDecay),
-        (SheepDie, SheepDecay),
-        (DeerDie, DeerDecay),
-        (BoarDie, BoarDecay),
-        (WolfDie, WolfDecay),
         (ScoutDie, ScoutDecay),
         (HunterDie, HunterDecay),
         (ShepherdDie, ShepherdDecay),
-        (NeutralSheepDie, NeutralSheepDecay),
     ]
     .into_iter()
     .find(|(die, decay)| pose == *die || pose == *decay)

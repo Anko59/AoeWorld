@@ -10,6 +10,14 @@ pub(in crate::game_assets) fn prepare(
     placements: &[Placement],
     records: &mut [GameFrame],
 ) -> Result<Option<NativeFrames>, JsValue> {
+    // Mark neutral ranges once, before the per-cell loop. A civilisation
+    // animation or player-colour actor never has to scan the wildlife roster.
+    let mut neutral = vec![false; selected.len()];
+    for &pose in aoe_assets::catalog::units::wildlife::NEUTRAL {
+        if let Some(Some(range)) = ranges.get(pose) {
+            neutral[range.clone()].fill(true);
+        }
+    }
     let mut cells = Vec::new();
     // Lookup only: IDs and the cell vector keep first semantic encounter order.
     let mut source_ids = HashMap::new();
@@ -24,7 +32,11 @@ pub(in crate::game_assets) fn prepare(
             location,
             size: [f.width, f.height],
             owned: maskable.get(semantic).copied().unwrap_or(true),
-            team: actors::colour(ranges, semantic, team),
+            team: if neutral.get(semantic) == Some(&true) {
+                [190, 190, 190]
+            } else {
+                team
+            },
         };
         let id = if let Some(&id) = identities.get(&cell) {
             id

@@ -1,5 +1,8 @@
 //! Startup rules load from JSON; actor rows must match the compiled DAT catalog.
-use aoe_assets::catalog::units::ActorSource;
+use aoe_assets::catalog::units::{
+    ActorSource,
+    wildlife::{AnimalClip, with_clips},
+};
 use aoe_simulation::{BrowserContent, civilisation::NativeBrowserContent};
 use js_sys::{Array, Int32Array, Uint32Array};
 use std::{
@@ -13,6 +16,8 @@ struct Content {
     actors: &'static [ActorSource],
 }
 static CONTENT: OnceLock<Content> = OnceLock::new();
+/// The actors with the pack's regional animals, once a pack that has them loads.
+static ANIMALS: OnceLock<Vec<ActorSource>> = OnceLock::new();
 thread_local! {
     static SEAT: RefCell<Option<Arc<BrowserContent>>> = const { RefCell::new(None) };
     static NATIVE: RefCell<Option<Arc<NativeBrowserContent>>> = const { RefCell::new(None) };
@@ -181,7 +186,14 @@ pub(crate) fn clear_civilisation_world(refresh: fn()) {
     clear_seat(refresh);
 }
 pub(crate) fn sprites() -> &'static [ActorSource] {
-    get().actors
+    ANIMALS.get().map_or(get().actors, Vec::as_slice)
+}
+
+pub(crate) fn install_animals(clips: &[AnimalClip]) -> Result<(), JsValue> {
+    if !clips.is_empty() && ANIMALS.get().is_none() {
+        let _ = ANIMALS.set(with_clips(clips).map_err(JsValue::from_str)?);
+    }
+    Ok(())
 }
 
 pub(crate) async fn load() -> Result<(), JsValue> {

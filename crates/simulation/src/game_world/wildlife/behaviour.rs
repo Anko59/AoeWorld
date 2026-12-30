@@ -1,6 +1,4 @@
-use super::{
-    AnimalKind, AnimalTask, StoredAnimal, Wildlife, WildlifeStats, cell, distance, radius,
-};
+use super::{AnimalTask, StoredAnimal, Wildlife, WildlifeStats, cell, distance, radius};
 use crate::GameWorld;
 use crate::game_world::IdTree;
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
@@ -127,7 +125,7 @@ impl GameWorld {
 
     pub(super) fn frighten_deer(&mut self, id: EntityId, threat: WorldPosition) {
         let Some(deer) = self.animal(id) else { return };
-        if deer.kind != AnimalKind::Deer || deer.task == AnimalTask::Fleeing {
+        if !deer.kind.is_prey() || deer.task == AnimalTask::Fleeing {
             return;
         }
         let at = deer.position;
@@ -143,7 +141,7 @@ impl GameWorld {
             .wildlife
             .local_animals(at)
             .filter(|a| {
-                a.state.kind == AnimalKind::Deer
+                a.state.kind.is_prey()
                     && a.state.task != AnimalTask::Fleeing
                     && membership.get(&id) == membership.get(&a.state.id)
                     && distance(at, a.state.position) <= radius(4)
@@ -185,7 +183,8 @@ impl GameWorld {
             .wildlife
             .local_animals(a.home)
             .filter(|p| {
-                matches!(p.state.kind, AnimalKind::Deer | AnimalKind::Sheep)
+                (p.state.kind.is_prey() || p.state.kind.is_herdable())
+                    && p.state.food_remaining > 0
                     && distance(p.state.position, a.home) <= range
             })
             .map(|p| (distance(p.state.position, a.state.position), p.state.id))
@@ -256,7 +255,7 @@ impl GameWorld {
             .engaged
             .iter()
             .filter_map(|id| self.animal(*id))
-            .filter(|a| a.kind == AnimalKind::Wolf && a.hp > 0)
+            .filter(|a| a.kind.is_predator() && a.hp > 0)
             .filter_map(|a| a.target.map(|victim| (a.id, victim)))
             .collect()
     }

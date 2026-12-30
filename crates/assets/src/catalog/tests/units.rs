@@ -76,3 +76,38 @@ fn every_shooting_attack_releases_inside_its_animation() {
     assert_eq!(release_frame(Pose::KnightAttack), None);
     assert_eq!(release_frame(Pose::MangonelAttack), Some(0));
 }
+
+#[test]
+fn a_packs_animal_clips_replace_the_test_sheets_of_their_poses_only() {
+    use crate::catalog::units::{
+        NAMED_SLOTS,
+        wildlife::{AnimalClip, with_clips},
+    };
+    let bindings = crate::de::unit_catalog::BINDINGS;
+    let last = SPRITES.len() - 1;
+    let clip = AnimalClip {
+        pose: last as u16,
+        unit: bindings[bindings.len() - 1].unit,
+        sprite: 200_123,
+        cells: 160,
+        frames: 10,
+        angles: 16,
+        seconds: 0.1,
+        replay: 0.0,
+        terminal: false,
+    };
+    let sources = with_clips(&[clip]).unwrap();
+    assert_eq!(sources[last].manifest_source(), "de/dat_123.sld");
+    assert_eq!(sources[last].frames(), 160);
+    assert_eq!(
+        sources[NAMED_SLOTS].manifest_source(),
+        SPRITES[NAMED_SLOTS].manifest_source()
+    );
+    let other = AnimalClip { unit: -1, ..clip };
+    let named = AnimalClip { pose: 0, ..clip };
+    let empty = AnimalClip { frames: 0, ..clip };
+    for bad in [other, named, empty] {
+        assert!(with_clips(&[bad]).is_err(), "{bad:?}");
+    }
+    assert!(with_clips(&[clip, clip]).is_err());
+}

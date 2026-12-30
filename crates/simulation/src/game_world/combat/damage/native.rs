@@ -91,7 +91,9 @@ impl GameWorld {
                 defence.class(stat, base, projected)
             } else {
                 let generic = match victim {
-                    TargetClasses::Unit(_, kind) => profiles::unit_armour(kind),
+                    TargetClasses::Unit(player, kind) => {
+                        profiles::unit_armour(self.armour_kind(player, kind))
+                    }
                     TargetClasses::Building(_, kind, _, _, _) => profiles::building_armour(kind),
                 };
                 match id {

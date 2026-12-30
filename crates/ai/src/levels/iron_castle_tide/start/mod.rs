@@ -4,8 +4,7 @@ mod refuge;
 
 use super::{Ai, Turn, around, gap, near};
 use aoe_sdk::{
-    AnimalKind, BuildingKind as B, Economy, EntityId, ResourceKind, Stockpile, TileCoord,
-    distance_squared,
+    BuildingKind as B, Economy, EntityId, ResourceKind, Stockpile, TileCoord, distance_squared,
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -190,7 +189,8 @@ impl Ai {
             }
         }
         for a in world.animals() {
-            if near(a.position.tile_floor(), home, 14) && (a.kind == AnimalKind::Sheep || a.hp == 0)
+            if near(a.position.tile_floor(), home, 14)
+                && (a.kind.is_herdable() || (a.hp == 0 && a.kind.huntable()))
             {
                 land += u32::from(a.food_remaining);
             }

@@ -34,7 +34,7 @@ pub(super) fn generate(selected: &[Selected], count: usize) -> Result<(), Error>
                 s.seconds.to_bits(),
                 s.replay.to_bits(),
                 s.terminal,
-                (42..46).contains(&pose)
+                crate::catalog::units::wildlife::neutral(pose)
             )
         } else {
             format!("projectile-{pose}")

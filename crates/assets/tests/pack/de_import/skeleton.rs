@@ -47,7 +47,8 @@ pub(super) fn wrap(records: &[u8], icons: &[i16]) -> Vec<u8> {
     b.extend(0_u16.to_le_bytes());
     b.extend((-1_i16).to_le_bytes());
     b.extend((-1_i16).to_le_bytes());
-    zeros(&mut b, 1 + 2); // icon set, no unit slots
+    zeros(&mut b, 1); // icon set
+    animals(&mut b);
     b.extend((icons.len() as u16).to_le_bytes());
     for &icon in icons {
         b.extend([0xff; 12]); // no prerequisites
@@ -66,4 +67,42 @@ pub(super) fn wrap(records: &[u8], icons: &[i16]) -> Vec<u8> {
     }
     zeros(&mut b, 28 + 1 + 1 + 2 + 1 + 4); // empty connections graph
     b
+}
+
+/// The Gaia unit slots: one record per species, agreeing with the game rules
+/// the importer holds the installation to.
+fn animals(b: &mut Vec<u8>) {
+    let species: std::collections::BTreeMap<u16, _> = aoe_core::AnimalKind::ALL
+        .iter()
+        .map(|kind| (kind.rules().native_id, kind.rules()))
+        .collect();
+    let slots = species.keys().last().map_or(0, |id| id + 1);
+    b.extend(slots.to_le_bytes());
+    for id in 0..slots {
+        b.extend(i32::from(species.contains_key(&id)).to_le_bytes());
+    }
+    for (id, rules) in species {
+        let mut base = [0_u8; 180];
+        base[0] = 70;
+        base[1..3].copy_from_slice(&id.to_le_bytes());
+        base[11..13].copy_from_slice(&u16::from(rules.class).to_le_bytes());
+        base[22..24].copy_from_slice(&rules.hp.to_le_bytes());
+        base[24..28].copy_from_slice(&f32::from(rules.los_tiles).to_le_bytes());
+        let decay = f32::from(rules.decay_milli) / 1000.0;
+        base[81..85].copy_from_slice(&decay.to_le_bytes());
+        // The first stored resource is food.
+        base[138..142].copy_from_slice(&f32::from(rules.food).to_le_bytes());
+        b.extend(base);
+        name(b, "Synthetic animal");
+        zeros(b, 4); // copy and base IDs
+        b.extend((f32::from(rules.speed_milli) / 1000.0).to_le_bytes());
+        zeros(b, 41 + 6 + 4 + 2 + 14 + 2 + 2); // movement, no tasks or armour
+        for field in [1, 4, rules.attack, 0] {
+            b.extend(field.to_le_bytes());
+        }
+        let reload = rules.attack_period_centiseconds as f32 / 100.0;
+        zeros(b, 14);
+        b.extend(reload.to_le_bytes());
+        zeros(b, 62 + 18 + 2 + 97); // rest of combat, costs, no training
+    }
 }

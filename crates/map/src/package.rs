@@ -335,8 +335,9 @@ impl MapPackage {
         if self.request.is_whole_world() {
             return generator.with_world_latitudes();
         }
-        generator.with_latitude(
+        generator.with_region(
             self.request.center_latitude_e7,
+            self.request.center_longitude_e7,
             self.estimate.geographic_millimeters_per_tile,
         )
     }

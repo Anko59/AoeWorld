@@ -20,6 +20,7 @@ pub(crate) async fn load(
     manifest.buildings =
         recipes::decode(&manifest.building_data, &manifest.frames).map_err(error)?;
     building_sprites::overlay(&mut manifest).await?;
+    crate::building_ui::content::install_animals(&manifest.animals)?;
     let civilisation_art = civilisations::load(&mut manifest).await?;
     // The strategic view also needs buildings that the gameplay atlas filters out.
     let thumbnails = native::far::thumbnails(&manifest, civilisation_art.as_ref())?;

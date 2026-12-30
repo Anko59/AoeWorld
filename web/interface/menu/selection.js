@@ -1,7 +1,6 @@
-import { titleOfPlayer } from '/interface/hierarchy/civ-titles.js';
-import { isBuilding, isUnit, names, unitCommandRules } from './catalog.js';
+import { captainOfPlayer, titleOfPlayer } from '/interface/hierarchy/civ-titles.js';
+import { isBuilding, isUnit, names, unitCommandRules, wildlife } from './catalog.js';
 
-const wildlife = new Set(['Sheep', 'Deer', 'Boar', 'Wolf']);
 const resources = [
   ['Berry bush', 'food', 59], ['Tree', 'wood', 349], ['Gold deposit', 'gold', 66],
   ['Stone deposit', 'stone', 102], ['Shore fish', 'food', 53], ['Deep fish', 'food', 53],
@@ -16,7 +15,6 @@ const orderHints = {
   Steward: 'Garrison in an owned Town Center to manage the economy',
   Vassal: 'Garrison in an owned Castle to manage its domain',
   Monk: 'Right-click: collect relics, convert or move · heals nearby injured units automatically',
-  Sheep: 'Right-click: herd owned sheep',
 };
 
 // A civilisation's own building has no row in the rules; its upkeep is still named.
@@ -55,13 +53,13 @@ export function describeSelection(selected, resource, unitRules = {}) {
   };
   const owned = selected.every(actor => actor.owned);
   const buildings = selected.filter(actor => isBuilding(actor.kind)).length;
-  const isAnimal = wildlife.has(first.kind);
+  const animal = wildlife.get(first.kind);
   const group = count > 1;
   const type = !owned && first.player >= 0 ? 'enemy' : group
     ? buildings === count ? 'buildings' : buildings ? 'mixed' : 'units'
-    : isAnimal ? 'animal' : buildings ? 'building' : 'unit';
+    : animal ? 'animal' : buildings ? 'building' : 'unit';
   const available = actor => actor.owned && actor.hp > 0;
-  const moveable = actor => available(actor) && (actor.kind === 'Sheep' || isUnit(actor.kind));
+  const moveable = actor => available(actor) && (wildlife.get(actor.kind)?.herdable || isUnit(actor.kind));
   const fighters = selected.filter(actor => available(actor) && unitCommandRules(actor.kind, unitRules)?.stance);
   const moves = selected.some(moveable);
   const commands = [];
@@ -78,20 +76,23 @@ export function describeSelection(selected, resource, unitRules = {}) {
   const groupKind = buildings === count ? 'buildings' : buildings ? 'units and buildings' : 'units';
   const groupName = selected.every(a => a.kind === first.kind)
     ? firstName + ' x' + count : count + ' ' + groupKind + ' selected';
+  const captain = !group && first.kind === 'Captain' ? captainOfPlayer(first.player) : undefined;
   return {
     type, commands, count, owned, kind: first.kind, first, building: buildings === count,
     villagers: selected.some(a => available(a) && ['Villager', 'Engineer'].includes(a.kind)),
     ships: selected.some(a => available(a) && a.kind === 'FishingShip'),
     name: group ? groupName : firstName,
+    lead: captain?.[0] ?? '', face: captain?.[1],
     owner: first.player < 0 ? 'Wildlife' : owned ? 'Your village' : window.aoeDiplomacy?.name(first.player) ?? 'Unknown realm',
     task: group ? '' : buildings ? '' : (first.task ?? '') + (first.resource && first.task === 'Gathering' ? ' ' + first.resource : ''),
-    load: group || first.kind === 'Wolf' ? '' : isAnimal ? first.amount + ' food remaining'
+    load: group || animal?.edible === false ? '' : animal ? first.amount + ' food remaining'
       : first.amount ? 'Carrying ' + first.amount + '/' + first.capacity + ' ' + first.resource : '',
     hp: group ? null : first.hp, maxHp: first.maxHp,
     combat: !group && !buildings ? 'Attack ' + first.attack + ' · Armour ' + first.melee + ' / ' + first.pierce + ' · Range ' + first.range : '',
     hint: type === 'enemy' ? 'You cannot command this player’s units or buildings'
-      : !owned && first.kind === 'Sheep' ? 'Right-click with a villager to lead this sheep'
-      : !owned && isAnimal ? 'Select a villager to hunt this animal'
+      : animal?.herdable ? owned ? 'Right-click to herd livestock' : 'Right-click with a villager to lead this animal'
+      : animal?.edible === false && !animal.predator ? 'This animal provides no food'
+      : !owned && animal ? 'Select a villager to hunt this animal'
       : group ? moves ? 'Right-click to give this group an order' : ''
       : orderHints[first.kind] ?? (fighters.length ? 'Right-click: attack or move' : moves ? 'Right-click: move' : ''),
   };

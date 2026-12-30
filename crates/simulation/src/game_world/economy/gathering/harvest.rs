@@ -30,7 +30,10 @@ impl GatherTask {
             GatherSource::ShoreFish
         } else if self.farm.is_some() {
             GatherSource::Farm
-        } else if self.carcass_kind == Some(crate::AnimalKind::Sheep) {
+        } else if self
+            .carcass_kind
+            .is_some_and(crate::AnimalKind::is_herdable)
+        {
             GatherSource::Herd
         } else if self.animal.is_some() || self.carcass_kind.is_some() {
             GatherSource::Hunt

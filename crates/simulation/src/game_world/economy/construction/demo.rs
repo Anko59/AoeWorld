@@ -50,7 +50,7 @@ impl GameWorld {
         }
         let wolves: Vec<_> = self
             .animals()
-            .filter(|a| a.kind == crate::AnimalKind::Wolf)
+            .filter(|a| a.kind.is_predator())
             .map(|a| a.id)
             .collect();
         for id in wolves {
@@ -179,7 +179,7 @@ impl GameWorld {
     pub fn steward_demo(seed: Seed) -> Result<(Self, EntityId), EconomyError> {
         let (mut world, primary) = Self::military_demo(seed)?;
         // Keep dev's training fixture wolf-free, including retained corpses.
-        world.remove_animals(crate::AnimalKind::Wolf);
+        world.remove_animals_matching(crate::AnimalKind::is_predator);
         world.isolate_economy_demo(primary);
         world.complete_research(PlayerId(0), crate::Tech::CastleAge, &mut Vec::new());
         world.insert_building(

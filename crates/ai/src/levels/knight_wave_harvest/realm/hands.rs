@@ -2,7 +2,7 @@
 use super::super::{Ai, Ask, Turn, around, near};
 use super::build::plan;
 use aoe_sdk::{
-    AnimalKind, Building, BuildingKind, EntityId, Order, ResourceKind, TileCoord, Unit, UnitTask,
+    Building, BuildingKind, EntityId, Order, ResourceKind, TileCoord, Unit, UnitTask,
     distance_squared,
 };
 use std::collections::BTreeSet;
@@ -116,8 +116,8 @@ impl Ai {
                     let mine = a.owner.is_none() || a.owner == me;
                     a.food_remaining > 0
                         && !self.bad_target(a.id)
-                        && ((a.kind == AnimalKind::Sheep && mine && near(at, home, 14))
-                            || (a.hp == 0 && a.kind != AnimalKind::Wolf && near(at, home, 16)))
+                        && ((a.kind.is_herdable() && mine && near(at, home, 14))
+                            || (a.hp == 0 && a.kind.rules().food > 0 && near(at, home, 16)))
                 })
                 .collect();
             let shepherds = villagers

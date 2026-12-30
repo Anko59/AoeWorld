@@ -61,8 +61,8 @@ fn isotherm_centimeters(latitude_e7: i32, millicelsius: i64) -> i64 {
 /// How the rows of a map lie on the Earth.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::terrain) enum Latitudes {
-    /// Centre latitude (1e-7 degrees) and ground millimetres per tile.
-    Region(i32, u64),
+    /// Centre latitude, optional longitude (1e-7 degrees), and ground scale.
+    Region(i32, Option<i32>, u64),
     /// The equal-area world map, where a degree is ever fewer rows poleward.
     World,
 }
@@ -77,9 +77,54 @@ impl MapChunkGenerator {
     /// Binds the geographic latitude of the map centre and the ground size of
     /// one tile; north is toward smaller `y`.
     pub fn with_latitude(mut self, center_e7: i32, millimeters_per_tile: u64) -> Self {
-        self.latitude = Some(Latitudes::Region(center_e7, millimeters_per_tile));
+        self.latitude = Some(Latitudes::Region(center_e7, None, millimeters_per_tile));
         self.derived = Default::default();
         self
+    }
+
+    /// Bind both coordinates for regional packages with a geographic projection.
+    pub fn with_region(mut self, latitude: i32, longitude: i32, millimeters_per_tile: u64) -> Self {
+        self.latitude = Some(Latitudes::Region(
+            latitude,
+            Some(longitude),
+            millimeters_per_tile,
+        ));
+        self.derived = Default::default();
+        self
+    }
+
+    /// Geographic tile centre (latitude, longitude in 1e-7 degrees). Regional
+    /// maps invert the azimuthal equidistant grid, world maps the equal-area grid.
+    pub fn coordinates_e7(&self, tile: TileCoord) -> Option<(i32, i32)> {
+        if let Some(cut) = &self.cut {
+            return cut.source.coordinates_e7(cut.global(tile)?);
+        }
+        let width = f64::from(self.width_tiles.max(1));
+        let x = f64::from(tile.x) + 0.5 - width / 2.0;
+        let y = width / 2.0 - f64::from(tile.y) - 0.5;
+        let (origin, meridian, scale) = match self.latitude? {
+            Latitudes::World => {
+                return Some((
+                    self.latitude_e7(tile),
+                    (x * 3_600_000_000.0 / width).round() as i32,
+                ));
+            }
+            Latitudes::Region(lat, lon, scale) => (lat, lon?, scale),
+        };
+        let lat = (f64::from(origin) / 1e7).to_radians();
+        let lon = (f64::from(meridian) / 1e7).to_radians();
+        let distance = x.hypot(y) * scale as f64 / 6_371_008_800.0;
+        let bearing = x.atan2(y);
+        let (s, c) = distance.sin_cos();
+        let north = (lat.sin() * c + lat.cos() * s * bearing.cos())
+            .clamp(-1.0, 1.0)
+            .asin();
+        let east = lon + (bearing.sin() * s * lat.cos()).atan2(c - lat.sin() * north.sin());
+        let degrees = (east.to_degrees() + 180.0).rem_euclid(360.0) - 180.0;
+        Some((
+            (north.to_degrees() * 1e7).round() as i32,
+            (degrees * 1e7).round() as i32,
+        ))
     }
 
     /// The tiles are the rows of the whole-world map (`MapRequest::world_latitude`).
@@ -92,7 +137,9 @@ impl MapChunkGenerator {
     pub fn latitude_e7(&self, tile: TileCoord) -> i32 {
         let (center, millimeters_per_tile) = match self.latitude {
             None => return DEFAULT_LATITUDE_E7,
-            Some(Latitudes::Region(center, millimeters_per_tile)) => (center, millimeters_per_tile),
+            Some(Latitudes::Region(center, _, millimeters_per_tile)) => {
+                (center, millimeters_per_tile)
+            }
             Some(Latitudes::World) => {
                 let row = (f64::from(tile.y) + 0.5) / f64::from(self.width_tiles.max(1));
                 let degrees = MapRequest::world_latitude(row).to_degrees();

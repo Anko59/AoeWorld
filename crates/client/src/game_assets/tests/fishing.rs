@@ -127,8 +127,9 @@ fn complete_actor_inventory_and_dat_damage_cells_fit_without_startup_animation_p
     }
     assert_eq!(
         selected.len(),
-        // The Spy and Engineer add 7,920 native frames across ten poses.
-        191_518,
+        // The Spy and Engineer add 7,920 native frames across ten poses;
+        // the regional animals add 64 cells for each of 365 action slots.
+        214_878,
         "current complete catalog, sharing identical pose ranges"
     );
     let before = selected.len();

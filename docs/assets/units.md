@@ -17,8 +17,8 @@ All unit poses use the same streamed importer and atlas residency path. Native
 animation cells are independently compressed in checked local pack chunks.
 Only visible cells and bounded lookahead become resident; offscreen cells are
 eligible for LRU eviction. Colour and player-mask pages remain paired, preserving
-team colour, shadows, native anchors and backend parity. Neutral sheep retain
-separate grey colour semantics. See [DE conversion](de-full.md) for budgets.
+team colour, shadows, native anchors and backend parity. Unclaimed livestock use grey. The [regional wildlife tables](wildlife.md)
+list the animals, values, start rules and streaming costs. See [DE conversion](de-full.md) for budgets.
 
 Playback uses fractional DAT frame durations. Death is a clamped one-shot,
 followed by the dead-unit graphic when supplied by the DAT. Server death ticks,

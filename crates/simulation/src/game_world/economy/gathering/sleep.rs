@@ -90,7 +90,7 @@ impl GameWorld {
                     u64::from(numerator) * 10_000 / u64::from(denominator)
                 },
                 |a| {
-                    let source = if a.kind == crate::AnimalKind::Sheep {
+                    let source = if a.kind.is_herdable() {
                         GatherSource::Herd
                     } else {
                         GatherSource::Hunt

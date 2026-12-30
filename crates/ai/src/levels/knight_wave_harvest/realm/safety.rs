@@ -1,8 +1,7 @@
 //! Keeping Villagers alive: running from raids, the town bell and dangerous animals.
 use super::super::{Ai, Ask, Turn, near, toward};
 use aoe_sdk::{
-    AnimalKind, Building, BuildingKind, EntityId, Order, TileCoord, Unit, UnitKind,
-    distance_squared,
+    Building, BuildingKind, EntityId, Order, TileCoord, Unit, UnitKind, distance_squared,
 };
 use std::collections::BTreeSet;
 
@@ -138,9 +137,8 @@ impl Ai {
                 .is_some_and(|id| villagers.iter().any(|v| v.id() == id));
             if a.hp == 0
                 || self.bad_target(a.id)
-                || !(a.kind == AnimalKind::Boar && attacked
-                    || a.kind == AnimalKind::Wolf
-                        && villagers.iter().any(|v| near(v.tile(), at, 6)))
+                || !(a.kind.is_quarry() && attacked
+                    || a.kind.is_predator() && villagers.iter().any(|v| near(v.tile(), at, 6)))
             {
                 continue;
             }

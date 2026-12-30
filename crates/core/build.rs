@@ -151,6 +151,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map(|i| format!("Imported{domain}{i:03},"))
             .collect::<String>()
     };
+    let output = PathBuf::from(env::var_os("OUT_DIR").ok_or("missing output directory")?);
+    let mut art = AnimalArt::default();
+    let animals = wildlife(&output, &mut art)?;
+    let AnimalArt {
+        additional,
+        flags,
+        bindings: animal_bindings,
+        clips,
+        decay,
+        neutral,
+    } = art;
     let other_buildings = slots("", 16);
     let land = slots("Land", 320);
     let naval = slots("Naval", 24);
@@ -159,6 +170,11 @@ fn main() -> Result<(), Box<dyn Error>> {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! unit_roster {{
+    (animal_flags) => {{ &[{flags}] }};
+    (additional_poses $callback:ident) => {{ $callback!({additional}); }};
+    (animal_bindings $callback:ident) => {{ $callback!({animal_bindings}); }};
+    (animal_clips $callback:ident) => {{ $callback!([{clips}] [{decay}] [{neutral}]); }};
+    (animals [$($callback:tt)+] [$($args:tt)*]) => {{ $($callback)+!($($args)* [{animals}]); }};
     (kinds [$($callback:tt)+] [$($args:tt)*]) => {{
         $($callback)+!($($args)* [{kinds}] [{land}] [{naval}]);
     }};
@@ -182,7 +198,6 @@ macro_rules! unit_roster {{
 }}
 "#
     );
-    let output = PathBuf::from(env::var_os("OUT_DIR").ok_or("missing output directory")?);
     fs::write(output.join("roster.rs"), generated)?;
     classes_table(&output)?;
     titles(&output)?;
@@ -280,4 +295,116 @@ fn classes_table(output: &std::path::Path) -> Result<(), Box<dyn Error>> {
         ),
     )?;
     Ok(())
+}
+
+fn wildlife(output: &std::path::Path, art: &mut AnimalArt) -> Result<String, Box<dyn Error>> {
+    let path = "../../web/interface/menu/roster/animals.js";
+    println!("cargo:rerun-if-changed={path}");
+    let file = fs::read_to_string(path)?;
+    let data = file
+        .split_once("export default ")
+        .ok_or("missing animals")?
+        .1;
+    type Animal = (String, String, u16, String);
+    let rows: Vec<Animal> = serde_json::from_str(
+        data.trim_end()
+            .strip_suffix(';')
+            .ok_or("missing terminator")?,
+    )?;
+    let count = rows.len();
+    let mut ids = std::collections::BTreeSet::new();
+    let mut kinds = String::new();
+    let mut all = String::new();
+    let mut rules = String::new();
+    for (kind, name, id, role) in rows {
+        let (class, food) = match role.as_str() {
+            "livestock" => (58, 100),
+            "game" => (9, 140),
+            "ambient" => (9, 0),
+            "quarry" => (10, 340),
+            "predator" => (10, 0),
+            _ => return Err("unknown animal role".into()),
+        };
+        assert!(ids.insert(id) && kind.bytes().all(|c| c.is_ascii_alphanumeric()));
+        kinds.push_str(&format!("{kind},"));
+        art.push(
+            &kind,
+            id,
+            class,
+            food,
+            matches!(kind.as_str(), "Sheep" | "Deer" | "Wolf" | "Boar"),
+        );
+        all.push_str(&format!("Self::{kind},"));
+        rules.push_str(&format!(
+            "WildlifeRules::for_species(AnimalKind::{kind}, {name:?}, {id}, {class}, {food}),"
+        ));
+    }
+    fs::write(output.join("wildlife.rs"), format!(
+        "#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize, serde::Deserialize)]
+         #[repr(u8)] pub enum AnimalKind {{ {kinds} }}
+         impl AnimalKind {{ pub const ALL: [Self; {count}] = [{all}]; }}
+         pub const WILDLIFE_RULES: [WildlifeRules; {count}] = [{rules}];"
+    ))?;
+    Ok(kinds)
+}
+
+// Preserve the established semantic positions among the military poses.
+// Every species, including the four with named slots there, uses this binding.
+#[derive(Default)]
+struct AnimalArt {
+    additional: String,
+    flags: String,
+    bindings: String,
+    clips: String,
+    decay: String,
+    neutral: String,
+}
+
+impl AnimalArt {
+    fn push(&mut self, kind: &str, id: u16, class: u8, food: u16, named: bool) {
+        let mut action = |pose: &str, action: &str, neutral: bool| {
+            let prefix = if neutral { "Neutral" } else { "" };
+            let name = format!("{prefix}{kind}{pose}");
+            if !named {
+                let unowned = class != 58 || neutral;
+                let dead = matches!(action, "Death" | "Decay");
+                self.flags.push_str(&format!("({unowned}, {dead}),"));
+                self.additional.push_str(&format!("{name},"));
+            }
+            self.bindings
+                .push_str(&format!("({name}, {id}, {action}),"));
+            if neutral {
+                self.neutral.push_str(&format!("{name},"));
+            }
+            name
+        };
+        let idle = action("Stand", "Idle", false);
+        let walk = action("Walk", "Walk", false);
+        let run = if class == 10 && food == 0 {
+            action("Run", "Run", false)
+        } else {
+            walk.clone()
+        };
+        let attack = if class == 10 {
+            action("Attack", "Attack", false)
+        } else {
+            idle.clone()
+        };
+        let die = action("Die", "Death", false);
+        let decay = action("Decay", "Decay", false);
+        self.decay.push_str(&format!("({die}, {decay}),"));
+        let neutral = if class == 58 {
+            let stand = action("Stand", "Idle", true);
+            let walk = action("Walk", "Walk", true);
+            let death = action("Die", "Death", true);
+            let decay = action("Decay", "Decay", true);
+            self.decay.push_str(&format!("({death}, {decay}),"));
+            format!("{stand}, {walk}, {death}")
+        } else {
+            format!("{idle}, {walk}, {die}")
+        };
+        self.clips.push_str(&format!(
+            "[{idle}, {walk}, {run}, {attack}, {die}, {neutral}],"
+        ));
+    }
 }

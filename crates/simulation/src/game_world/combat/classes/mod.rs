@@ -127,13 +127,27 @@ pub(super) const fn masonry_kind(kind: BuildingKind) -> bool {
 }
 
 impl GameWorld {
+    /// The row of the armour tables a unit wears: a Captain wears his type's. A seat
+    /// without a civilisation keeps the mounted one.
+    pub(super) fn armour_kind(&self, player: aoe_core::PlayerId, kind: UnitKind) -> UnitKind {
+        if kind != UnitKind::Captain {
+            return kind;
+        }
+        match self.dat_class(player, kind) {
+            Some(6) => UnitKind::Militia,
+            Some(0) => UnitKind::Archer,
+            Some(36) => UnitKind::CavalryArcher,
+            _ => UnitKind::Knight,
+        }
+    }
+
     pub(in crate::game_world) fn unit_damage_bonus(&self, kind: UnitKind, target: EntityId) -> u16 {
         let Some(column) = unit_column(kind) else {
             return 0;
         };
         self.unit(target).map_or_else(
             || self.building_class_bonus(column, target),
-            |v| super::military::class_bonus(kind, v.kind),
+            |v| super::military::class_bonus(kind, self.armour_kind(v.player, v.kind)),
         )
     }
 
@@ -148,7 +162,8 @@ impl GameWorld {
             _ => return self.building_damage_bonus(kind, target),
         };
         if let Some(v) = self.unit(target) {
-            return unit_column(v.kind).map_or(0, |c| SECONDARY_BONUSES[0][index][c]);
+            return unit_column(self.armour_kind(v.player, v.kind))
+                .map_or(0, |c| SECONDARY_BONUSES[0][index][c]);
         }
         self.building(target)
             .and_then(|v| {
@@ -160,7 +175,8 @@ impl GameWorld {
 
     fn class_damage_bonus(&self, attacker: usize, target: EntityId) -> u16 {
         if let Some(v) = self.unit(target) {
-            return unit_column(v.kind).map_or(0, |c| BONUSES[0][attacker][c]);
+            return unit_column(self.armour_kind(v.player, v.kind))
+                .map_or(0, |c| BONUSES[0][attacker][c]);
         }
         self.building_class_bonus(attacker, target)
     }

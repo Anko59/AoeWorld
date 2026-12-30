@@ -18,6 +18,9 @@ pub(crate) use succession::WaitingArmy;
 #[cfg(test)]
 #[path = "tests/head_to_head.rs"]
 mod head_to_head_tests;
+#[cfg(test)]
+#[path = "tests/types.rs"]
+mod type_tests;
 // Preserve the survey file identity used by the movement cap ratchet.
 #[path = "../general/survey.rs"]
 mod survey;

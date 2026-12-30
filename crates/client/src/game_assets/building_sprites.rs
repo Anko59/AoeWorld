@@ -120,6 +120,9 @@ pub(super) fn merge(
     if !extra.terrains.is_empty() {
         manifest.terrains = extra.terrains;
     }
+    if prefix == "buildings/actors" {
+        manifest.animals = extra.animals;
+    }
     manifest.pages.extend(extra.pages);
     manifest.chunks.extend(extra.chunks);
     manifest.frames.extend(extra.frames);

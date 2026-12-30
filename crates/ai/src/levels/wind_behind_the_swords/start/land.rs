@@ -1,6 +1,6 @@
 //! What the land round home gives.
 use super::super::{Ai, Turn, around, gap, near};
-use aoe_sdk::{AnimalKind, ResourceKind, TileCoord, distance_squared};
+use aoe_sdk::{ResourceKind, TileCoord, distance_squared};
 
 impl Ai {
     pub fn survey(&mut self, turn: &Turn<'_>, home: TileCoord, count: usize, ageing: bool) {
@@ -82,7 +82,8 @@ impl Ai {
             }
         }
         for a in world.animals() {
-            if near(a.position.tile_floor(), home, 14) && (a.kind == AnimalKind::Sheep || a.hp == 0)
+            if near(a.position.tile_floor(), home, 14)
+                && (a.kind.is_herdable() || (a.hp == 0 && a.kind.huntable()))
             {
                 land += u32::from(a.food_remaining);
             }
