@@ -1,3 +1,4 @@
+use super::Pixels;
 use crate::{
     GAME_ATLAS_SIDE,
     surface_mesh::{
@@ -23,7 +24,7 @@ pub(super) use selection::raster_selection;
 #[cfg(test)]
 pub(crate) fn raster_surface(
     triangle: &ProjectedSurfaceTriangle,
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     bounds: [u32; 4],
     width: u32,
     color: &mut [u8],
@@ -35,7 +36,7 @@ pub(crate) fn raster_surface(
 #[cfg(test)]
 pub(super) fn raster_surface_with_fog(
     triangle: &ProjectedSurfaceTriangle,
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     bounds: [u32; 4],
     width: u32,
     color: &mut [u8],
@@ -49,7 +50,7 @@ pub(super) fn raster_surface_with_fog(
 // different origin changes floating rounding at exact atlas/triangle edges.
 pub(super) fn raster_surface_region(
     triangle: &ProjectedSurfaceTriangle,
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     bounds: [u32; 4],
     clip_left: u32,
     width: u32,
@@ -58,7 +59,7 @@ pub(super) fn raster_surface_region(
     fog: [f32; 3],
 ) {
     let texture = triangle.texture_uv;
-    if texture.is_some() && !valid_atlas(atlas) {
+    if texture.is_some() && !atlas.valid() {
         return; // Every sampled alpha would be zero, including water/blend tint.
     }
     let blend = triangle.texture_blend;
@@ -74,7 +75,7 @@ pub(super) fn raster_surface_region(
     // the atlas directory; without one there is nothing truthful to sample.
     let tiled = if texture.is_some() && triangle.mode() == directory::TILED {
         let layers = triangle.texture_materials.unwrap_or([triangle.material; 3]);
-        let sheets = layers.map(|material| directory::sheet(atlas, material));
+        let sheets = layers.map(|material| directory::sheet(atlas.directory(), material));
         let (Some(first), Some(second), Some(third)) = (sheets[0], sheets[1], sheets[2]) else {
             return;
         };
@@ -109,7 +110,7 @@ pub(super) fn raster_surface_region(
     let road = (triangle.road() != 0)
         .then(|| {
             directory::sheet(
-                atlas,
+                atlas.directory(),
                 crate::surface_mesh::appearance::road_sheet(triangle.road()),
             )
         })
@@ -186,10 +187,11 @@ pub(super) fn raster_surface_region(
                     let tile = [0, 1]
                         .map(|axis| triangle.texture_tile[axis].wrapping_add(cell[axis] as i32));
                     local = directory::diamond([position[0] - cell[0], position[1] - cell[1]]);
-                    let (address, uv, grad) = sheets[0].sample(atlas, tile, local, gradient);
+                    let (address, uv, grad) =
+                        sheets[0].sample(atlas.directory(), tile, local, gradient);
                     sampler = address;
                     let secondary = [sheets[1], sheets[2]]
-                        .map(|sheet| sheet.sample(atlas, tile, local, gradient));
+                        .map(|sheet| sheet.sample(atlas.directory(), tile, local, gradient));
                     local = uv;
                     blend = blend.map(|_| [secondary[0].0, secondary[1].0]);
                     blend_locals = [secondary[0].1, secondary[1].1];
@@ -280,7 +282,11 @@ pub(super) fn raster_surface_region(
 }
 
 #[inline(never)]
-fn sample_terrain_atlas(atlas: &[u8], address: crate::AtlasAddress, local: [f64; 2]) -> [u8; 4] {
+fn sample_terrain_atlas(
+    atlas: &(impl Pixels + ?Sized),
+    address: crate::AtlasAddress,
+    local: [f64; 2],
+) -> [u8; 4] {
     let rect = address.uv;
     let side = f64::from(GAME_ATLAS_SIDE);
     // Preserve the reference add/multiply order at texel boundaries.
@@ -316,14 +322,14 @@ pub(super) fn raster_sprite(
     sprite: crate::web::Sprite,
     frame: crate::GameFrame,
     layer_depth: f64,
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     viewport: [f64; 2],
     bounds: [u32; 4],
     width: u32,
     color: &mut [u8],
     depth: &mut [f64],
 ) {
-    if !valid_atlas(atlas) || layer_depth.is_nan() || layer_depth == f64::INFINITY {
+    if !atlas.valid() || layer_depth.is_nan() || layer_depth == f64::INFINITY {
         return;
     }
     let untinted = sprite.color == [1.0; 4];
@@ -399,30 +405,10 @@ pub(super) fn raster_sprite(
     }
 }
 
-fn valid_atlas(atlas: &[u8]) -> bool {
-    crate::atlas_pages(atlas.len()).is_some()
-}
-
-fn sample_atlas(atlas: &[u8], page: u32, x: f64, y: f64) -> [u8; 4] {
-    // All callers validate once per primitive, not once per sampled texel.
-    let side = GAME_ATLAS_SIDE as usize;
-    // Saturating float-to-integer casts floor nonnegative coordinates and map
-    // negative/NaN values to zero; integer min also handles positive infinity.
-    let x = (x as usize).min(side - 1);
-    let y = (y as usize).min(side - 1);
-    let Some(start) = (page as usize)
-        .checked_mul(crate::GAME_ATLAS_PAGE_BYTES)
-        .and_then(|base| base.checked_add((y * side + x) * 4))
-        .filter(|start| *start <= atlas.len().saturating_sub(4))
-    else {
-        return [0; 4];
-    };
-    [
-        atlas[start],
-        atlas[start + 1],
-        atlas[start + 2],
-        atlas[start + 3],
-    ]
+fn sample_atlas(atlas: &(impl Pixels + ?Sized), page: u32, x: f64, y: f64) -> [u8; 4] {
+    // Saturation floors nonnegative values and maps negatives and NaN to zero.
+    let edge = GAME_ATLAS_SIDE as usize - 1;
+    atlas.sample(page, (x as usize).min(edge), (y as usize).min(edge))
 }
 
 fn tint_sample(texel: [u8; 4], tint: u8) -> [u8; 4] {

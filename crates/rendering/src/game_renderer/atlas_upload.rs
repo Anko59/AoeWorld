@@ -1,11 +1,15 @@
 //! Streamed atlas upload: one page at a time, never a whole CPU atlas for WebGPU.
 use super::GameRenderer;
 
-pub(super) enum Staging {
+enum Staging {
     Gpu(wgpu::Texture, Vec<u8>),
     Cpu(Vec<u8>, u32),
+    Canvas(canvas::Upload),
 }
 
+mod canvas;
+pub use canvas::CanvasAtlas;
+pub(super) use canvas::Pixels;
 pub(super) mod patch;
 /// An atlas being streamed page by page; see `GameRenderer::begin_game_atlas`.
 mod source;
@@ -16,20 +20,20 @@ pub struct AtlasUpload(Staging, u32, Option<wgpu::Texture>);
 impl AtlasUpload {
     /// Expose the CPU pages backed by startup art so
     /// the loader can decode each source once and fill all its destinations.
-    /// WebGPU keeps its one-page scratch buffer and never takes this path.
+    /// Canvas and WebGPU instead copy the composed rectangles in batches.
     pub fn resident_buffer(&mut self) -> Option<&mut [u8]> {
         match &mut self.0 {
             Staging::Cpu(pixels, filled) => {
                 pixels.resize(*filled as usize * crate::GAME_ATLAS_PAGE_BYTES, 0);
                 Some(pixels)
             }
-            Staging::Gpu(_, _) => None,
+            Staging::Gpu(_, _) | Staging::Canvas(_) => None,
         }
     }
 
     /// The zeroed buffer for page `layer`, to be filled in place and then
-    /// committed with `GameRenderer::write_game_atlas_page`. GPU uploads reuse
-    /// one page; CPU tiers write straight into the atlas they must retain.
+    /// committed with `GameRenderer::write_game_atlas_page`. Only WebGL
+    /// retains a flat copy for context restoration.
     pub fn page_buffer(&mut self, layer: u32) -> Result<&mut [u8], String> {
         let page = crate::GAME_ATLAS_PAGE_BYTES;
         if layer >= self.1 {
@@ -41,6 +45,7 @@ impl AtlasUpload {
                 scratch.resize(page, 0);
                 Ok(scratch)
             }
+            Staging::Canvas(upload) => upload.buffer(layer),
             Staging::Cpu(pixels, filled) => {
                 if layer >= *filled || pixels.len() != layer as usize * page {
                     return Err("Game atlas pages must arrive in order".into());
@@ -82,9 +87,7 @@ impl GameRenderer {
         let current = match self {
             Self::WebGpu(renderer) => renderer._atlas.depth_or_array_layers(),
             Self::WebGl(renderer) => renderer.atlas_pages(),
-            Self::Canvas { source_atlas, .. } => {
-                (source_atlas.len() / crate::GAME_ATLAS_PAGE_BYTES) as u32
-            }
+            Self::Canvas { source_atlas, .. } => source_atlas.pages(),
         };
         if pages == current {
             return Ok(());
@@ -122,9 +125,7 @@ impl GameRenderer {
                 presentation,
                 ..
             } => {
-                let bytes = pages as usize * crate::GAME_ATLAS_PAGE_BYTES;
-                source_atlas.reserve_exact(bytes - source_atlas.len());
-                source_atlas.resize(bytes, 0);
+                source_atlas.grow(pages);
                 *atlas = [None, None, None, None];
                 presentation.invalidate();
                 Ok(())
@@ -157,7 +158,7 @@ impl GameRenderer {
             } => (
                 0,
                 0,
-                source_atlas.capacity(),
+                source_atlas.resident_bytes(),
                 atlas
                     .iter()
                     .flatten()
@@ -182,8 +183,23 @@ impl GameRenderer {
         self.begin_streaming_atlas(pages, pages)
     }
 
-    /// The remaining layer pairs have no startup art. Only the card holds what
-    /// is streamed into them; see `atlas_restorations`.
+    /// Both sinks use the same upload path, including a change of team colour.
+    pub fn uses_source_batches(&self) -> bool {
+        matches!(self, Self::Canvas { .. } | Self::WebGpu(_))
+    }
+
+    /// Compose sources directly into the destination, followed by page headers.
+    /// The WebGL fallback still fills its retained startup buffer in place.
+    pub fn begin_source_atlas(&mut self, pages: u32, filled: u32) -> Result<AtlasUpload, String> {
+        let mut upload = self.begin_streaming_atlas(pages, filled)?;
+        if let Staging::Canvas(canvas) = &mut upload.0 {
+            canvas.batches = true;
+        }
+        Ok(upload)
+    }
+
+    /// The remaining layer pairs have no startup art. Canvas allocates their
+    /// pixels on demand and WebGL needs no restore copy for them.
     pub fn begin_streaming_atlas(
         &mut self,
         pages: u32,
@@ -203,17 +219,11 @@ impl GameRenderer {
                     renderer.check_health()?;
                     Staging::Gpu(renderer.create_game_atlas(pages)?, Vec::new())
                 }
-                Self::WebGl(_) | Self::Canvas { .. } => {
-                    let count = if matches!(self, Self::WebGl(_)) {
-                        filled
-                    } else {
-                        pages
-                    };
-                    Staging::Cpu(
-                        Vec::with_capacity(count as usize * crate::GAME_ATLAS_PAGE_BYTES),
-                        count,
-                    )
-                }
+                Self::WebGl(_) => Staging::Cpu(
+                    Vec::with_capacity(filled as usize * crate::GAME_ATLAS_PAGE_BYTES),
+                    filled,
+                ),
+                Self::Canvas { .. } => Staging::Canvas(canvas::Upload::new(pages, filled)),
             },
             pages,
             None,
@@ -238,7 +248,8 @@ impl GameRenderer {
                 renderer.health.submitted(&renderer.queue, true);
                 Ok(())
             }
-            (Staging::Cpu(pixels, _), Self::WebGl(_) | Self::Canvas { .. })
+            (Staging::Canvas(canvas), Self::Canvas { .. }) => canvas.commit(layer),
+            (Staging::Cpu(pixels, _), Self::WebGl(_))
                 if pixels.len() == (layer as usize + 1) * crate::GAME_ATLAS_PAGE_BYTES =>
             {
                 Ok(())
@@ -261,7 +272,7 @@ impl GameRenderer {
                 renderer.upload_streaming(pixels, upload.1)
             }
             (
-                Staging::Cpu(pixels, _),
+                Staging::Canvas(canvas),
                 Self::Canvas {
                     atlas,
                     source_atlas,
@@ -269,11 +280,8 @@ impl GameRenderer {
                     ..
                 },
             ) => {
-                if pixels.len() != upload.1 as usize * crate::GAME_ATLAS_PAGE_BYTES {
-                    return Err("Invalid game atlas size".into());
-                }
+                *source_atlas = canvas.finish()?;
                 *atlas = [None, None, None, None];
-                *source_atlas = pixels;
                 presentation.invalidate();
                 Ok(())
             }

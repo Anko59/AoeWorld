@@ -3,7 +3,7 @@ use super::*;
 
 pub(super) fn sample(
     triangle: &ProjectedSurfaceTriangle,
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     locals: [[f64; 2]; 3],
     sheets: [directory::Sheet; 3],
     barycentric: [f64; 3],
@@ -59,7 +59,8 @@ pub(super) fn sample(
         if weights[index] <= 0.0 {
             continue;
         }
-        let (frame, local, gradient) = sheets[index].sample(atlas, tile, local, gradient);
+        let (frame, local, gradient) =
+            sheets[index].sample(atlas.directory(), tile, local, gradient);
         samples[index] = mix::art_layer(
             filter::sample(atlas, frame, local, filter::offsets(frame, gradient)),
             materials[index],
