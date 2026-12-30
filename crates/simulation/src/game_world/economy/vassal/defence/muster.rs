@@ -43,8 +43,10 @@ impl GameWorld {
             .strength_at(unit.hp)
     }
 
-    /// A company's strength in all, and that of its soldiers close enough to
-    /// the point or the raid to fight beside the group.
+    /// The strength of a Captain's soldiers in all, and of those close enough
+    /// to the point or the raid to fight beside the group. The Captain is not
+    /// counted: the estimate ignores what hits him and rates him alone above
+    /// dozens of soldiers, so he was sent by himself against them.
     fn company_strength(
         &self,
         captain: EntityId,
@@ -56,7 +58,6 @@ impl GameWorld {
             army.members
                 .iter()
                 .filter(|m| !captains.manual.contains_key(m))
-                .chain(std::iter::once(&captain))
                 .filter_map(|&id| self.unit(id))
                 .filter(|u| u.hp > 0)
                 .fold((0, 0), |(all, near), u| {
