@@ -29,9 +29,3 @@
 .steward-actions { display:flex; gap:4px; }
 .steward-actions button:last-child { flex:1; }
 #vassal-heading [data-open-reserve] { --button-height:22px; font-size:12px; padding:2px 6px; }
-/* Leave the full first row of the manager sheet visible in a short Castle frame. */
-@media(max-width:1599px) {
-  #bottom-panel[data-frame=native] #selection:has(#vassal-panel:not([hidden])) {
-    padding-block:14px 6px;
-  }
-}

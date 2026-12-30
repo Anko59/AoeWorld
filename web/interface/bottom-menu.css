@@ -19,9 +19,9 @@
 #bottom-panel[data-frame=native] #command-grid button>.art-icon { width:32px; height:32px; }
 #bottom-panel[data-frame=native] #command-hint { margin:3px 0 0; font-size:9px; line-height:12px; height:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-#bottom-panel[data-frame=native] #selection { margin-left:-5.5px; flex:1 1 0; min-width:var(--frame-min-width,0); max-width:var(--selection-width,none); height:var(--frame-height); padding:25px 64px 14px 22px; overflow:hidden; }
+#bottom-panel[data-frame=native] #selection { margin-left:-5.5px; flex:1 1 0; min-width:var(--frame-min-width,0); max-width:var(--selection-width,none); height:var(--frame-height); padding:25px 64px 14px 22px; overflow:clip; }
 #bottom-panel[data-frame=native] #selection-content,#bottom-panel[data-frame=native] #selection-empty { max-height:100%; }
-/* The selection never scrolls, save the Castle below 1600 (centre.css); the spec fails on any overflow. */
+/* The selection never scrolls: every state below is laid out to fit, and the spec fails on any overflow. */
 #selection-content { height:100%; position:relative; overflow:hidden; }
 
 /* The minimap art is a 2:1 rhombus flanked by four button sockets. */

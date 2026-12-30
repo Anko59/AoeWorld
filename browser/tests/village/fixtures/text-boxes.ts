@@ -13,7 +13,7 @@ export function textFaults(): string[] {
     const text = node.textContent?.trim();
     const element = node.parentElement;
     if (!text || !element || element.closest("select, svg")) continue;
-    if (!element.checkVisibility({ visibilityProperty: true })) continue;
+    if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     for (const rect of range.getClientRects()) {
@@ -42,10 +42,19 @@ export function textFaults(): string[] {
         const above = box.top < frame.top - 1;
         const beside = box.left < frame.left - 1 || box.right > frame.right + 1;
         if (!below && !above && !beside) continue;
+        const reached = (out: boolean, overflow: string, more: boolean) =>
+          !out || (/auto|scroll/.test(overflow) && more);
         scrolled =
-          !beside &&
-          /auto|scroll/.test(style.overflowY) &&
-          parent.scrollHeight > parent.clientHeight;
+          reached(
+            below || above,
+            style.overflowY,
+            parent.scrollHeight > parent.clientHeight,
+          ) &&
+          reached(
+            beside,
+            style.overflowX,
+            parent.scrollWidth > parent.clientWidth,
+          );
         // A row half in view reads as cut, however far the box scrolls.
         if (
           scrolled &&

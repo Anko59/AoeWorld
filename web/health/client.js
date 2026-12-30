@@ -144,6 +144,8 @@ function installClientHealth() {
   }
 
   window.addEventListener('error', event => {
+    // The browser only moves the remaining size changes to its next frame.
+    if (!event.error && event.message?.startsWith('ResizeObserver loop')) return;
     const error = event.error ?? event.message;
     fail(classify(error, 'unhandled-error'), error);
   });

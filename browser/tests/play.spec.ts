@@ -7,6 +7,7 @@ import { openTab } from "./rendering/fixtures/cockpit-tabs.js";
 import { completedJob, setup } from "./start/skirmish.js";
 import { saveMatch } from "./start/saves/flow.js";
 import { actors, select } from "./village/fixtures/actors.js";
+import { menuFrames } from "./village/fixtures/menu-frames.js";
 import { sentByRightClick } from "./village/fixtures/orders-sent.js";
 import { centerVillage, freshHud } from "./village/fixtures/resources.js";
 import { textFaults } from "./village/fixtures/text-boxes.js";
@@ -296,8 +297,16 @@ test("defend and expand a Feudal village", async ({ page, request }) => {
   expect(
     (await request.post("/maps/reset?scenario=feudal-military")).status(),
   ).toBe(204);
+  // The trial's menu frames are too low for the menu: the drawn one stays.
+  await menuFrames(page, "trial");
+  const frames = page.waitForResponse("**/asset-pack/menu-frames.png");
   await page.goto("/?play=1");
+  await frames;
   await expect(page.locator("#connection")).toHaveText("connected");
+  await expect(page.locator("#bottom-panel")).toHaveAttribute(
+    "data-frame",
+    "none",
+  );
   await centerVillage(page);
   await page.mouse.move(640, 360);
   await page.mouse.wheel(0, 288);
@@ -395,8 +404,11 @@ test("train, move and seat a Steward in a Castle Age town", async ({
   expect(
     (await request.post("/maps/reset?scenario=steward-economy")).status(),
   ).toBe(204);
+  await menuFrames(page, "definitive");
   await page.goto("/?play=1#x=141&y=136&zoom=.5");
   await expect(page.locator("#connection")).toHaveText("connected");
+  const menu = page.locator("#bottom-panel");
+  await expect(menu).toHaveAttribute("data-frame", "native");
   await freshHud(page);
   await select(page, "TownCenter");
   await page.locator("#train-steward").click();
@@ -425,10 +437,26 @@ test("train, move and seat a Steward in a Castle Age town", async ({
   );
   // The seated Town Center's panel: no two texts overlap, none is cut.
   await expect(page.locator("#manager-card")).toBeVisible();
-  for (const width of [1920, 1280]) {
+  for (const width of [1920, 1600, 1440, 1280]) {
     await page.setViewportSize({ width, height: (width * 9) / 16 });
     await expect.poll(() => page.evaluate(textFaults)).toEqual([]);
   }
+  // Details adds the queue and scrolls, so a line may stand half in view.
+  await page.locator("#selection-tabs [data-view=details]").click();
+  await page.locator("#train-villager").click();
+  await expect(page.locator("#production-timeline .tl-run")).toBeVisible();
+  const unreadable = async () =>
+    (await page.evaluate(textFaults)).filter((f) => !f.startsWith("half"));
+  for (const width of [1280, 1440, 1600, 1920]) {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    await expect.poll(unreadable).toEqual([]);
+  }
+  // A late size notice of the browser is no crash of the game.
+  await page.evaluate(() => {
+    const message = "ResizeObserver loop completed.";
+    window.dispatchEvent(new ErrorEvent("error", { message }));
+  });
+  await expect(page.locator("#connection")).toHaveText("connected");
 });
 
 test("turn an enemy into an ally through diplomacy", async ({

@@ -208,58 +208,15 @@
   & #vassal-jobs :is(.icon,.art-icon) { width:26px; height:26px; }
   & #vassal-squads { grid-row:1; margin:0 0 3px; font:12px/1.2 var(--font-body); }
   @media(max-width:1599px) {
-    & > #vassal-panel:not([hidden]) { gap:3px 8px; font-size:11px; height:calc(100% - 6px); }
+    & > #vassal-panel:not([hidden]) { gap:2px 8px; font-size:11px; height:100%; }
     & #vassal-heading { gap:5px; padding-bottom:1px; }
+    & #vassal-heading button { --button-height:18px; padding-block:0; }
     & .vassal-title { font-size:14px; }
-    & .vassal-title svg { width:20px; height:20px; }
+    & .vassal-title svg { width:18px; height:18px; }
     & .vassal-effect, & #vassal-squads { font-size:10px; line-height:11px; }
     & #vassal-controls { gap:0; }
     & #vassal-controls input[type=range] { height:14px; }
     & #vassal-jobs :is(.icon,.art-icon) { width:18px; height:18px; }
-  }
-  /* Imported art only; the plain frame is taller and keeps the layout above.
-     The sheet has 96 px: two sliders share a line, the third shares one with the jobs. */
-  @media(min-width:1600px) {
-    #bottom-panel[data-frame=native] & > #vassal-panel:not([hidden]) {
-      height:100%; grid-template:none; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:max-content;
-      gap:0 24px; align-content:start;
-    }
-    #bottom-panel[data-frame=native] & #vassal-heading { grid-area:1 / 1 / 2 / -1; padding-bottom:0; }
-    #bottom-panel[data-frame=native] & .vassal-title { font-size:16px; }
-    #bottom-panel[data-frame=native] & .vassal-title svg { width:22px; height:22px; }
-    #bottom-panel[data-frame=native] & #vassal-controls { display:contents; }
-    #bottom-panel[data-frame=native] & .menu-slider:has(#vassal-setting-0) { grid-area:2 / 1; }
-    #bottom-panel[data-frame=native] & .menu-slider:has(#vassal-setting-1) { grid-area:2 / 2; }
-    #bottom-panel[data-frame=native] & .menu-slider:has(#vassal-setting-2) { grid-area:4 / 1; }
-    #bottom-panel[data-frame=native] & #vassal-effect-0 { grid-area:3 / 1; }
-    #bottom-panel[data-frame=native] & #vassal-effect-1 { grid-area:3 / 2; }
-    #bottom-panel[data-frame=native] & #vassal-effect-2 { grid-area:5 / 1; }
-    #bottom-panel[data-frame=native] & #vassal-activity { grid-area:4 / 2 / 6 / 3; display:flex; flex-direction:column; justify-content:center; }
-    #bottom-panel[data-frame=native] & #vassal-jobs { display:flex; gap:8px; }
-    #bottom-panel[data-frame=native] & #vassal-squads { margin:0; }
-    #bottom-panel[data-frame=native] & #vassal-jobs :is(.icon,.art-icon) { width:14px; height:14px; }
-  }
-  /* Columns this narrow wrap the effect lines: smaller ones still fit the sheet. */
-  @media(min-width:1600px) and (max-width:1799px) {
-    #bottom-panel[data-frame=native] & .vassal-effect { font-size:10px; line-height:11px; }
-  }
-  /* A narrow window shows two rows of 19 px and scrolls by whole rows. */
-  @media(max-width:1599px) {
-    #bottom-panel[data-frame=native] & > #vassal-panel:not([hidden]) {
-      height:38px; overflow-y:auto; scroll-snap-type:y mandatory; grid-template:none;
-      grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:19px; gap:0 12px; align-content:start;
-    }
-    #bottom-panel[data-frame=native] & > #vassal-panel > * { scroll-snap-align:start; min-height:0; }
-    #bottom-panel[data-frame=native] & #vassal-heading { grid-area:1 / 1 / 2 / -1; height:19px; padding:0; border:0; }
-    #bottom-panel[data-frame=native] & .vassal-title svg { width:17px; height:17px; }
-    #bottom-panel[data-frame=native] & #vassal-heading :is(button,select) { --button-height:17px; height:17px; min-height:0; padding-block:0; }
-    #bottom-panel[data-frame=native] & #vassal-controls { display:contents; }
-    #bottom-panel[data-frame=native] & .menu-slider { grid-row:2; height:19px; scroll-snap-align:start; }
-    #bottom-panel[data-frame=native] & .vassal-effect { grid-row:3 / span 2; scroll-snap-align:start; overflow:hidden; }
-    #bottom-panel[data-frame=native] & #vassal-status { font-size:9px; line-height:9px; }
-    #bottom-panel[data-frame=native] & #vassal-activity { grid-area:5 / 1 / 6 / -1; display:flex; gap:12px; }
-    #bottom-panel[data-frame=native] & #vassal-jobs { display:flex; gap:10px; margin:0; }
-    #bottom-panel[data-frame=native] & #vassal-squads { margin:0; }
   }
 }
 
@@ -267,14 +224,24 @@
 #bottom-panel #selection[data-type=building] #selection-heading .eyebrow { display:none; }
 #bottom-panel #selection[data-type=building]:not([data-minimized]) #selection-heading #portrait-frame { width:52px; }
 #bottom-panel #selection[data-type=building]:not([data-minimized]):has(:is(#vassal-panel,#steward-controls):not([hidden])) #selection-heading #portrait-frame { width:34px; }
-@media(max-width:1599px) {
-  #bottom-panel[data-frame=native] #selection[data-type=building]:not([data-minimized]):not([data-view=details]):not(:has(:is(#vassal-panel,#steward-controls,#governor-panel):not([hidden]))) {
-    grid-template-columns:min(540px,58%) minmax(0,1fr);
-    #selection-heading { display:flex; align-items:center; gap:8px; }
-    #selection-identity { flex:1; min-width:0; }
-    #selection-text { flex:1; }
-    #selection-heading #portrait-frame { width:34px; }
-    #selection-record { display:flex; border:0; margin:0; padding:0; }
-    #selection-record :is(small,.detail) { display:none; }
+
+/* A long identity scrolls above its record instead of running into it. */
+#selection[data-view=details]:not([data-menu]) #selection-identity { max-height:100%; overflow:hidden auto; scrollbar-width:thin; }
+/* A unit's note about its manager has its own line under the radar. */
+#bottom-panel #selection-content:has(>#stat-seal:not([hidden])):has(>#steward-status:not([hidden])) {
+  display:grid; grid-template-rows:minmax(0,1fr) auto;
+  >#stat-seal { grid-row:1; min-height:0; }
+  >#steward-status { grid-row:2; margin:0 0 6px; white-space:normal; }
+}
+/* Overview has that note, and a Captain's card his state: Details needs the room. */
+#bottom-panel #selection[data-view=details] #selection-content:has(>:is(#stat-seal,#captain-panel):not([hidden])) > #steward-status { display:none; }
+/* Details of a building with an office: three columns need a wide sheet. Below that the queue
+   stands above the building and its office, and the sheet scrolls. */
+@media(max-width:1799px) {
+  #bottom-panel #selection[data-view=details] #selection-content:has(>:is(#steward-controls,#vassal-panel):not([hidden])):has(>#building-panel:not([hidden])) {
+    grid-template:"queue queue" auto "details manager" auto "report manager" auto "shelter manager" 1fr / minmax(0,.8fr) minmax(0,1.2fr);
+    overflow:hidden auto; scrollbar-width:thin;
+    /* A fixed height: the pictures are sized to this box, so it must not follow them. */
+    #garrison-units { flex:0 0 36px; }
   }
 }
