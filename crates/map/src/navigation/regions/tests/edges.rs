@@ -71,6 +71,10 @@ fn shared_claims_follow_directed_crossings_and_break_ties_by_source_id() {
     let mut sources = [(at(16), 0, 7), (at(144), 0, 2)];
     let targets = [at(48), at(80), at(112)];
     let winners = regions.nearest_regions(&grid, &sources, &targets);
+    assert_eq!(
+        winners,
+        regions.nearest_scattered(&grid, &sources, &targets)
+    );
     assert_eq!(winners[&at(48)].1, 7);
     assert_eq!(winners[&at(80)].1, 2);
     assert_eq!(winners[&at(112)].1, 2);
@@ -87,6 +91,10 @@ fn shared_claims_follow_directed_crossings_and_break_ties_by_source_id() {
     }
     regions.invalidate(TileCoord::new(96, 0), TileCoord::new(97, 32));
     let winners = regions.nearest_regions(&grid, &sources, &targets);
+    assert_eq!(
+        winners,
+        regions.nearest_scattered(&grid, &sources, &targets)
+    );
     assert_eq!(winners[&at(80)].1, 7);
     assert_eq!(winners[&at(112)].1, 2);
     assert_eq!(
@@ -95,4 +103,39 @@ fn shared_claims_follow_directed_crossings_and_break_ties_by_source_id() {
             .len(),
         3
     );
+}
+
+/// A mixture of short walks, far corridors, and isolated regions.
+#[test]
+fn scattered_claims_agree_with_the_forward_walk_for_every_destination() {
+    let (width, height) = (385, 161);
+    let tile = TileCoord::new;
+    let sources = [
+        (tile(16, 16), 21, 5),
+        (tile(17, 16), 19, 7),
+        (tile(16, 16), 19, 3),
+        (tile(87, 46), 42, 9),
+        (tile(370, 144), 30, 4),
+    ];
+    let targets: Vec<_> = (0..height)
+        .step_by(9)
+        .flat_map(|y| (0..width).step_by(11).map(move |x| tile(x, y)))
+        .collect();
+    for percent in [0, 20, 45] {
+        let mut grid = random_grid(1007, width, height, percent);
+        for y in 0..height {
+            // A one-way boundary in the middle of a chunk.
+            for dy in -1..=1 {
+                grid.walls.insert((tile(80, y), tile(79, y + dy)));
+            }
+        }
+        let mut regions = Regions::new(width, height, LandBucket::Small);
+        let all = regions.nearest_regions(&grid, &sources, &targets);
+        let mut fresh = Regions::new(width, height, LandBucket::Small);
+        assert_eq!(fresh.nearest_scattered(&grid, &sources, &targets), all);
+        assert_eq!(
+            fresh.nearest_scattered(&grid, &[], &targets),
+            BTreeMap::new()
+        );
+    }
 }

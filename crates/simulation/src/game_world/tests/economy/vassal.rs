@@ -4,6 +4,8 @@ use crate::{Age, Stockpile};
 mod bridging;
 #[path = "vassal/help.rs"]
 mod help;
+#[path = "vassal/muster.rs"]
+mod muster;
 #[path = "vassal/ownership.rs"]
 mod ownership;
 #[path = "vassal/ring.rs"]

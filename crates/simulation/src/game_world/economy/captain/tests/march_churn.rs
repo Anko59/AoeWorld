@@ -17,6 +17,7 @@ fn march(w: &mut GameWorld, g: EntityId, ids: &[EntityId], goal: WorldPosition) 
             g,
             &members,
             goal,
+            &BTreeMap::new(),
             &mut Vec::new(),
             &mut CaptainWork::default(),
         );

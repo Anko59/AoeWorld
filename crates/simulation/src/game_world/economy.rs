@@ -77,7 +77,11 @@ pub(crate) mod ranger;
 pub(crate) mod spies;
 mod steward;
 pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
-pub use captain::{CaptainState, CaptainStatus, CaptainWork, CompanyKind, CompanyStatus};
+pub use captain::{
+    ArmyMarch, CaptainActor, CaptainCompany, CaptainMind, CaptainOrder, CaptainPlan,
+    CaptainSighting, CaptainSite, CaptainSoldier, CaptainState, CaptainStatus, CaptainView,
+    CaptainWork, CompanyKind, CompanyStatus, RecruitView, TodaysCaptain,
+};
 pub use ranger::{RangerGoal, RangerOrder, RangerStatus};
 
 pub(crate) use steward::{ERRANDS, ORDER_REFUSALS};

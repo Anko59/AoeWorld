@@ -197,7 +197,8 @@ impl super::Manager {
             .domains
             .values()
             .map(|domain| {
-                (domain.members.len() + domain.soldiers.len()) * size_of::<EntityId>()
+                (domain.members.len() + domain.soldiers.len() + domain.sortie.len())
+                    * size_of::<EntityId>()
                     + tree(&domain.refused)
                     + tree(&domain.progress)
                     + vector(&domain.plan)

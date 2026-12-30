@@ -310,6 +310,8 @@ pub(crate) struct ZoneCache {
     changed: BTreeMap<(i32, i32), GroundRevision>,
     walls: BTreeSet<TileCoord>,
     ground: std::sync::Mutex<ground::Ground>,
+    domains: std::sync::Mutex<domains::Walks>,
+    atlas: std::sync::Mutex<domains::Atlas>,
     patches: std::sync::Mutex<patches::PatchCatalog>,
     /// Until this tick the Stewards' first looks follow `FIRST_LOOK_SECONDS`.
     first_looks_until: u64,
@@ -385,6 +387,11 @@ impl GameWorld {
     pub(crate) fn management_ground_changed(&mut self, area: TileRect) {
         let cache = &mut self.economy.walking;
         cache.revision += 1;
+        cache
+            .atlas
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .invalidate(area);
         for page in pages(area, CHUNK_TILES) {
             cache.changed.entry(page).or_default().bridges = cache.revision;
         }
@@ -402,6 +409,11 @@ impl GameWorld {
     pub(in crate::game_world) fn management_barrier_changed(&mut self, area: TileRect) {
         let cache = &mut self.economy.walking;
         cache.revision += 1;
+        cache
+            .atlas
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .invalidate(area);
         for page in pages(area, CHUNK_TILES) {
             cache.changed.entry(page).or_default().barriers = cache.revision;
         }
@@ -449,6 +461,12 @@ impl ZoneCache {
             self.guide_bytes.load(std::sync::atomic::Ordering::Relaxed),
         );
         out.insert("office_patches", geography.bytes);
-        out.insert("office_terrain", ground + patches);
+        let domains = self
+            .domains
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .bytes();
+        let atlas = self.atlas.lock().unwrap_or_else(|e| e.into_inner()).bytes();
+        out.insert("office_terrain", ground + patches + domains + atlas);
     }
 }

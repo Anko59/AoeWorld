@@ -4,9 +4,12 @@ use crate::{Age, CaptainState, Stockpile};
 mod companies;
 mod engage;
 mod group_commands;
+mod march_priority;
+mod mind;
 mod orders;
 mod snapshot;
 mod stances;
+mod standing_orders;
 mod succession;
 mod training;
 

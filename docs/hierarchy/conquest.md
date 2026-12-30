@@ -30,9 +30,9 @@ Recompute ownership at the transfer, using the losing realm's seats before
 any owner changes. Walks start at the actual exits. They cost five per
 cardinal step and seven per diagonal. Walls, usable gates, terrain and bridges
 matter. Fog, province boundaries and the presence of a manager do not.
-Within office reach the comparison uses exact tile costs. Beyond it all
-distant buildings and workers share a search over connected regions of
-32 × 32 chunks. Each seat starts at its exits, paying the distance from the
+Within office reach the comparison uses exact tile costs. Beyond it,
+buildings and workers share a graph of connected regions in 32 × 32
+chunks. Each seat starts at its exits, paying the distance from the
 seat through the exit to the chunk centre. Crossing to another chunk costs
 the distance between centres. A directed link within a chunk costs one.
 This approximates distant borders while preserving which seats can reach
@@ -73,9 +73,23 @@ if their clocks coincide. A King alone does not start a tower target search.
 | Capital and exile | No additional scan or exile timer | One ordered lookup per queried player or seat hit, one clock comparison |
 | Delete protection | None | One local unit query per manager or seat, with squared distance to its footprint. A last-seat check visits owned seats |
 | Capture threshold | None away from combat | Compare integer quarter HP and inspect at most 20 occupants. Pending claims are checked in hit order |
-| Domain transfer | None | Visit the former owner's workers and buildings. Flood once from every seat over the walking ground near them, then share one regional search for distant sites. See `counters.capture_ground_tiles` alongside `counters.domains_captured` |
+| Domain transfer | None | Visit the former owner's workers and buildings. Check short walks against nearby seats. Resolve distant claims by region, sharing terrain between captures. See `counters.capture_ground_tiles` alongside `counters.domains_captured` |
 | Kingdom transfer | None | Visit the defeated realm's units, buildings and outstanding shots. Reassign soldiers in place and cancel orders. Equal raw sight passes once per visible tile. Changed radii and shared AI reports use ordinary sight updates |
 | Reports | No new report | Append one outcome, two log entries and the relevant alerts. Admin history is read on demand |
+
+A transfer only needs to know which sites go with the selected seats.
+A clear shortest path can settle that question without filling a walking
+field. If only seats that stay behind are in reach, a site can change hands
+only if it would transfer under the distant rule. In that case the game
+checks for a short walk before giving it away.
+
+Nearby destinations on the regional graph can find their winner by tracing
+incoming edges. Unresolved destinations share forward searches in groups of
+neighbouring chunks. Each handover uses the current seats and workers.
+The game reuses walking fields only on matching terrain, and refreshes
+affected region labels when walls, bridge decks or gate access change.
+The ground counter counts tiles labelled during the transfer, so a second
+capture on unchanged ground may add no tiles.
 
 `make conquest-bench` runs one synthetic release-mode kill on flat ground
 with fog and 100,000 independently tracked militia. It prints the handover

@@ -125,7 +125,7 @@ def lasting(precision, told, error):
 class Estimate:
     """The strength of the AIs `names`: `mean`, and draws from what is still possible (`draw`)."""
 
-    def __init__(self, games, names, chance=None, settings=None):
+    def __init__(self, games, names, chance=None, settings=None, weight=None):
         self.settings = settings or SETTINGS
         self.names, self.chance = list(names), chance or random.Random(0)
         self.at = {name: i for i, name in enumerate(self.names)}
@@ -136,19 +136,20 @@ class Estimate:
             if any(game["seats"][i] not in self.at for i in known) or game["stage"] not in STAGES or len(known) < 2:
                 continue
             kind, names = setting(game), [game["seats"][i] for i in known]
+            scale = weight(game) if weight else 1
             luck = self.settings[kind][1]
             for seat, row, score in zip(known, self.rows(kind, names), scores([game["fitness"][i] for i in known])):
-                self.add(kind, row, score, 1 / luck)
+                self.add(kind, row, score, scale / luck)
                 if game["stage"] in RANKED:
-                    key = (game.get("series") or game.get("counts", {}).get("beside") or number, seat, kind)
-                    whole = starts.setdefault(key, [0, 0.0, {}, kind])
+                    key = (game.get("series") or game.get("counts", {}).get("beside") or number, seat, kind, scale)
+                    whole = starts.setdefault(key, [0, 0.0, {}, kind, scale])
                     whole[0] += 1
                     whole[1] += score
                     for i, value in row.items():
                         whole[2][i] = whole[2].get(i, 0.0) + value
-        for count, total, row, kind in starts.values():  # the start's own luck, taken out
+        for count, total, row, kind, scale in starts.values():  # the start's own luck, taken out
             luck, start = self.settings[kind][1], SAVED_START if saved(kind) else START
-            self.add(kind, row, total, -start / (luck + count * start) / luck)
+            self.add(kind, row, total, -scale * start / (luck + count * start) / luck)
         self.solve()
 
     def rows(self, kind, names):

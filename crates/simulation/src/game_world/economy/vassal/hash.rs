@@ -88,6 +88,20 @@ impl Economy {
             for unit in &d.soldiers {
                 h.update(&unit.0.to_le_bytes());
             }
+            if d.raid_seen.0 != 0 {
+                h.update(b"raid");
+                h.update(&d.raid_seen.0.to_le_bytes());
+                h.update(&d.raid_seen.1.to_le_bytes());
+            }
+            if let Some(at) = d.sortie_to {
+                h.update(b"sortie");
+                h.update(&at.x.to_le_bytes());
+                h.update(&at.y.to_le_bytes());
+                h.update(&(d.sortie.len() as u64).to_le_bytes());
+                for unit in &d.sortie {
+                    h.update(&unit.0.to_le_bytes());
+                }
+            }
         }
         h.update(&(m.returns.len() as u64).to_le_bytes());
         for (g, goal) in &m.returns {

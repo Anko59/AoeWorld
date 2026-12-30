@@ -44,13 +44,15 @@ export function createCells(side, room = 0) {
       counts[at] = Math.max(0, total);
     },
     // Items for the grouping rule, of the cells whose centre `near(x, y)` accepts.
-    items(near) {
-      const found = [];
+    visit(near, add) {
+      const item = {};
       for (let at = 0; at < size; at++) {
         const count = counts[at], x = xs[at], y = ys[at];
-        if (count && near(x, y)) found.push({ x, y, side: keys[at] % KINDS, count, weight: count });
+        if (!count || !near(x, y)) continue;
+        item.x = x; item.y = y; item.side = keys[at] % KINDS;
+        item.count = item.weight = count;
+        add(item);
       }
-      return found;
     },
   };
 }
