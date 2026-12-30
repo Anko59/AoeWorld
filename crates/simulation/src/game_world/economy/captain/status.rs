@@ -128,6 +128,7 @@ impl GameWorld {
                 members: members.clone(),
                 march: None,
                 final_leg: false,
+                order: None,
             };
             if members.len() > usize::from(c.kind().capacity()) {
                 return;

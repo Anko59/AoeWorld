@@ -94,6 +94,16 @@ impl Economy {
                 h.update(b"paid bridge");
                 h.update(&site.0.to_le_bytes());
             }
+            if let Some((to, attack_move)) = a.order {
+                h.update(b"captain-order");
+                h.update(&to.x.to_le_bytes());
+                h.update(&to.y.to_le_bytes());
+                h.update(&[u8::from(attack_move)]);
+            }
+            if a.strayed > 0 {
+                h.update(b"strayed");
+                h.update(&[a.strayed]);
+            }
             h.update(&(a.companies.len() as u64).to_le_bytes());
             for company in &a.companies {
                 h.update(&[company.arm as u8, u8::from(company.final_leg)]);
@@ -104,6 +114,12 @@ impl Economy {
                     h.update(&to.y.to_le_bytes());
                     h.update(&leg.x.to_le_bytes());
                     h.update(&leg.y.to_le_bytes());
+                }
+                if let Some((to, attack_move)) = company.order {
+                    h.update(b"own-order");
+                    h.update(&to.x.to_le_bytes());
+                    h.update(&to.y.to_le_bytes());
+                    h.update(&[u8::from(attack_move)]);
                 }
                 for member in &company.members {
                     h.update(&member.0.to_le_bytes());
