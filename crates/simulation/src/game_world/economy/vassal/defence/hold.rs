@@ -1,0 +1,85 @@
+//! Soldiers who are not out: waiting at the gathering point, or back home.
+use super::super::*;
+use super::muster::{COVER_TILES, GATHERED_TILES};
+
+/// A waiting soldier follows an enemy no further than this from the point.
+const LEASH_TILES: i32 = 10;
+
+impl GameWorld {
+    /// Walk to the point and stay. A soldier fights whatever comes to him
+    /// there, but is not drawn out after it one man at a time. With the raid at
+    /// home he goes by attack-move, to answer whoever shoots him on the way.
+    pub(super) fn hold_at_muster(
+        &mut self,
+        soldier: EntityId,
+        center: TileCoord,
+        muster: TileCoord,
+        home: bool,
+    ) {
+        let Some(u) = self.unit(soldier) else {
+            return;
+        };
+        // Already on the way there, perhaps with the group falling back.
+        let coming = (u.moving || u.planning)
+            && self
+                .movement_goal(soldier)
+                .is_some_and(|goal| within(muster, goal, GATHERED_TILES))
+            && (!home || self.offensive_continuation(soldier).is_some());
+        let leave = match u.attack_target {
+            Some(target) => self
+                .unit(target)
+                .map(|t| t.position)
+                .or_else(|| self.building_tile(target))
+                .is_some_and(|at| {
+                    !within(muster, at, LEASH_TILES) && !within(center, at, COVER_TILES)
+                }),
+            None => !coming && !within(muster, u.position, GATHERED_TILES - 2),
+        };
+        if leave && let Ok(to) = WorldPosition::from_tile_center(muster) {
+            self.record_vassal_decision();
+            // One being called off a chase must not pick it up again.
+            if home && u.attack_target.is_none() {
+                let _ = self.issue_attack_move(soldier, to);
+            } else {
+                let _ = self.issue_move(soldier, to);
+            }
+        }
+    }
+
+    /// No raid: a wolf after our people is hunted, and whoever went out or
+    /// strayed comes home.
+    pub(super) fn vassal_stand_down(
+        &mut self,
+        id: EntityId,
+        wolf: Option<EntityId>,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
+            return;
+        };
+        let (player, center) = (d.player, d.center);
+        let soldiers: Vec<_> = d.soldiers.iter().copied().collect();
+        let sortie = std::mem::take(&mut d.sortie);
+        d.sortie_to = None;
+        let home = WorldPosition::from_tile_center(TileCoord::new(center.x, center.y + 4));
+        for soldier in soldiers {
+            changed.push(soldier);
+            if let Some(wolf) = wolf {
+                self.record_vassal_decision();
+                let _ = self.issue_attack_in_combat_phase(player, soldier, wolf);
+            } else if self.unit(soldier).is_some_and(|u| {
+                sortie.contains(&soldier)
+                    || u.task == UnitTask::Attacking
+                    || !self.vassal_owns(id, u.position)
+            }) && let Ok(to) = home
+                && (self
+                    .unit(soldier)
+                    .is_some_and(|u| u.attack_target.is_some())
+                    || !self.moving_towards(soldier, to))
+            {
+                self.record_vassal_decision();
+                let _ = self.issue_move(soldier, to);
+            }
+        }
+    }
+}
