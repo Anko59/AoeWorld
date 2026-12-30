@@ -232,9 +232,8 @@ impl GameWorld {
         match change {
             Change::Born => {}
             Change::Moved(from, to, kind, number) => {
-                let mut moved = number;
                 if self.awake(from) {
-                    moved = self.remove_unseen(from, kind, number);
+                    let moved = self.remove_unseen(from, kind, number);
                     self.wildlife
                         .ranges
                         .take_back(from, to, kind, number - moved);

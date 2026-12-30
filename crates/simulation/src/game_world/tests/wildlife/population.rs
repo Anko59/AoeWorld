@@ -40,7 +40,7 @@ fn no_animal_stays_inside_a_town_built_over_its_herd() {
     w.place_town_center(PlayerId(0), TileCoord::new(100, 100))
         .unwrap();
     seconds(&mut w, 61);
-    let side = aoe_core::VILLAGE_RULES.town_center_side;
+    let side = crate::VILLAGE_RULES.town_center_side;
     let town = 100..100 + side;
     for animal in w.animals() {
         let t = animal.position.tile_floor();

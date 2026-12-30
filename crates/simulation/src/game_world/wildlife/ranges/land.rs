@@ -70,7 +70,7 @@ impl GameWorld {
 
     /// The nearest open ground of the range that no building is near and no
     /// other animal of it has made its home.
-    fn open_ground(
+    fn vacant_ground(
         &self,
         id: RangeId,
         settled: &Settled,
@@ -139,7 +139,7 @@ impl GameWorld {
             let at = animal.state.position;
             let range = range_of(animal.home.tile_floor());
             let Some(spot) = self
-                .open_ground(range, settled, at, &taken)
+                .vacant_ground(range, settled, at, &taken)
                 .and_then(|tile| self.herd_place(tile))
             else {
                 continue;
