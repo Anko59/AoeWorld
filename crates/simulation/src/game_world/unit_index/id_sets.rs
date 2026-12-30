@@ -92,8 +92,48 @@ impl IdList {
 }
 impl Extend<EntityId> for IdList {
     fn extend<I: IntoIterator<Item = EntityId>>(&mut self, ids: I) {
+        let ids = ids.into_iter();
+        // Restoring buildings can report a few of the same ids on every
+        // flush. A handful of binary searches avoids revisiting the list.
+        if ids.size_hint().1.is_some_and(|n| n <= 8) {
+            for id in ids {
+                self.insert(id);
+            }
+            return;
+        }
+        let old = self.len();
         self.0.extend(ids);
-        self.settle();
+        if self.0[old.saturating_sub(1)..].is_sorted_by(|a, b| a < b) {
+            return;
+        }
+        if old == 0 {
+            self.settle();
+            return;
+        }
+        // Only sort the new run. Merge backwards so the old prefix can
+        // stay in place, stopping as soon as the incoming run runs out.
+        let mut incoming = Self(self.0.split_off(old));
+        incoming.settle();
+        let mut left = old;
+        self.0.resize(old + incoming.len(), EntityId(0));
+        let mut out = self.len();
+        while let Some(&next) = incoming.last() {
+            out -= 1;
+            if left > 0 && self.0[left - 1] > next {
+                left -= 1;
+                self.0[out] = self.0[left];
+            } else {
+                if left > 0 && self.0[left - 1] == next {
+                    left -= 1;
+                }
+                self.0[out] = next;
+                incoming.0.pop();
+            }
+        }
+        if left < out {
+            self.0.copy_within(out.., left);
+            self.0.truncate(self.len() - (out - left));
+        }
     }
 }
 impl<'a> Extend<&'a EntityId> for IdList {

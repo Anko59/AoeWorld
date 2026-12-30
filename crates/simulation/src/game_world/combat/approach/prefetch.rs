@@ -11,6 +11,7 @@ use crate::game_world::combat::{
     Attacker,
     tick::{AttackRead, Goal},
 };
+use crate::game_world::route_scheduler::RegionAnswers;
 use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
 
 /// A smaller fight spends more on looking for searches to prefetch than the
@@ -108,9 +109,9 @@ impl GameWorld {
             1
         };
         let closed = world.closed_approaches(&picked);
-        if !closed.is_empty() {
-            self.combat.region_answers = Some(Default::default());
-        }
+        // The region graph is fixed throughout this pass, even when
+        // nobody shares a target or the approach is open.
+        self.combat.region_answers = Some(RegionAnswers::for_searches(picked.len()));
         let world = &*self;
         let mut chunks = picked.chunks_mut(width).collect::<Vec<_>>();
         crate::game_world::parallel::par_each_mut(&mut chunks, |chunk| {

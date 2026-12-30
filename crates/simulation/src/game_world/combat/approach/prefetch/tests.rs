@@ -47,6 +47,7 @@ fn a_fallen_building_costs_only_the_searches_it_may_change() {
         .unwrap();
     let fighters: Vec<_> = sides.iter().flatten().copied().chain([archer]).collect();
     world.prefetch_attack_searches(&fighters);
+    assert!(world.combat.region_answers.is_none());
     let planned = world.combat.prefetched.len();
     assert!(planned > 500, "{planned} searches made ahead");
     let (_, search) = world.combat.prefetched.get(&archer).unwrap();

@@ -16,3 +16,28 @@ fn bucket_owner_follows_insertion_swap_and_transfer() {
     assert_eq!(lookup[&b], 0);
     assert_eq!(lookup[&a], 1);
 }
+
+#[test]
+fn extending_owner_lists_matches_a_set_through_repeated_and_overlapping_batches() {
+    let mut list = IdList::new();
+    let mut set = std::collections::BTreeSet::new();
+    for (count, stride, start) in [
+        (256, 2, 0),
+        (0, 0, 0),
+        (1, 0, 0),
+        (8, 7, 42),
+        (32, 1, 700),
+        (37, 0, 70),
+        (65, 1, 5),
+        (200, 17, 0),
+    ] {
+        let ids: Vec<_> = (0..count)
+            .map(|i| EntityId((start + i * stride) % 991))
+            .collect();
+        set.extend(ids.iter().copied());
+        list.extend(&ids);
+        assert!(list.iter().eq(&set));
+        list.extend(ids.into_iter().rev().filter(|_| true));
+        assert!(list.iter().eq(&set));
+    }
+}
