@@ -118,59 +118,63 @@ export function createCells() {
 }
 const newItem = () => ({ worker: false, side: 0, owner: 0, x: 0, y: 0, count: 0, fighting: 0, weight: 0, shares: [newShare(0, 0)], map: new Map() });
 
-const everywhere = () => true;
 export function countUnits(records, sideOf = (owner, own) => own ? OWN : FOE) {
   const cells = createCells();
   cells.count(records);
   return Array.from({ length: cells.size }, (_, cell) => cells.open(cell, sideOf, newItem()));
 }
 
-// The coarse world report of foreign men the detailed stream does not reach:
-// [x, y, owner, colour, unit kind, men, civilian] per map cell.
-// Writes them into `items`, those of the last report.
-function readForces(values, sideOf, items) {
-  const size = Math.floor(values.length / 7);
-  items.length = Math.min(items.length, size);
-  for (let i = 0; i < size; i++) {
-    const at = i * 7, owner = values[at + 2], count = values[at + 5], item = items[i] ??= newItem(), [share] = item.shares;
-    item.worker = !!values[at + 6]; item.side = sideOf(owner, false); item.owner = owner;
-    item.x = values[at]; item.y = values[at + 1]; item.count = item.weight = count;
-    share.owner = owner; share.colour = values[at + 3]; share.kind = values[at + 4]; share.count = share.dominantCount = count;
-  }
+// The coarse world report is already a packed list of
+// [x, y, owner, colour, kind, count, civilian]. Only open the rows a lane
+// needs. The last detailed cell may have had a histogram or been fighting.
+function openForce(values, at, sideOf, item) {
+  const owner = values[at + 2], count = values[at + 5], [share] = item.shares;
+  item.worker = !!values[at + 6]; item.side = sideOf(owner, false); item.owner = owner;
+  item.x = values[at]; item.y = values[at + 1]; item.count = item.weight = count;
+  item.fighting = 0;
+  share.owner = owner; share.colour = values[at + 3]; share.kind = values[at + 4];
+  share.count = share.dominantCount = count; share.kinds = null;
+  return item;
 }
 
 export function initUnits(stanceOf = () => 0) {
   const sideOf = (owner, own) => own ? OWN : stanceOf(owner) === 0 ? FOE : OTHER;
-  const cells = createCells(), opened = [], afar = [], reports = createCopy();
-  // `afar` is what the reports say, read again only when they or a stance changed.
-  let revision, stamp = -Infinity, version = 0, read = true;
-  // The workers or the soldiers for which `wanted(x, y, cell)` holds. The items
-  // are used again by the next call: who keeps one copies it, as unitRule does.
-  function both(worker, wanted) {
-    const found = [];
+  // Keep the incoming report separate until its matching detailed
+  // stream is counted. A pan between HUD updates still sees one moment.
+  const cells = createCells(), reports = createCopy(), incoming = createCopy();
+  let pending = false;
+  let revision, stamp = -Infinity, version = 0;
+  // A lane immediately folds each borrowed item into a screen bin. Only
+  // the fight finder needs separate objects for neighbours of a battle.
+  function visit(worker, wanted, add, acquire) {
     for (let cell = 0; cell < cells.size; cell++) {
-      if (cells.worker(cell) !== worker || !wanted(cells.x(cell), cells.y(cell), cell)) continue;
-      found.push(cells.open(cell, sideOf, opened[found.length] ??= newItem()));
+      if (cells.worker(cell) === worker && wanted(cells.x(cell), cells.y(cell))) {
+        add(cells.open(cell, sideOf, acquire()));
+      }
     }
-    for (const item of afar) if (item.worker === worker && wanted(item.x, item.y)) found.push(item);
-    return found;
+    const rows = reports.values;
+    for (let at = 0; at + 7 <= rows.length; at += 7) {
+      if (!!rows[at + 6] === worker && wanted(rows[at], rows[at + 1])) {
+        add(openForce(rows, at, sideOf, acquire()));
+      }
+    }
   }
+  const scratch = newItem();
   return {
     get version() { return version; },
     ready: (next, now) => next !== revision && now - stamp >= CADENCE_MS,
-    // The next update counts again, for instance when a stance changed.
-    restage() { revision = undefined; read = false; },
+    restage() { revision = undefined; },
     update(records, next, now) {
       cells.count(records);
-      if (!read) { readForces(reports.values, sideOf, afar); read = true; }
+      if (pending) { reports.take(incoming.values); pending = false; }
       revision = next; stamp = now; version++;
     },
-    // Men beyond the detailed stream; the next update counts them in. The rows
-    // are a view of WASM memory that expires on return, so keep a copy.
-    forces(values) { if (reports.take(values)) { read = false; revision = undefined; } },
-    // Those `wanted(x, y)`, for instance around the view.
-    soldiers: (wanted = everywhere) => both(false, wanted),
-    workers: (wanted = everywhere) => both(true, wanted),
+    // The view of WASM memory expires on return.
+    forces(values) {
+      if (incoming.take(values)) { pending = true; revision = undefined; }
+    },
+    soldiers: (wanted, add) => visit(false, wanted, add, () => scratch),
+    workers: (wanted, add) => visit(true, wanted, add, () => scratch),
     // Soldiers within `near` tiles of one who trades blows, and some beyond.
     brawlers(near) {
       const places = new Set(), key = (x, y) => Math.floor(x / near) * 100003 + Math.floor(y / near);
@@ -179,9 +183,15 @@ export function initUnits(stanceOf = () => 0) {
         const x = cells.x(cell), y = cells.y(cell);
         for (let dx = -near; dx <= near; dx += near) for (let dy = -near; dy <= near; dy += near) places.add(key(x + dx, y + dy));
       }
-      return places.size ? both(false, (x, y) => places.has(key(x, y))) : [];
+      const found = [];
+      if (places.size) visit(false, (x, y) => places.has(key(x, y)), item => found.push(item), newItem);
+      return found;
     },
-    reset() { revision = undefined; stamp = -Infinity; cells.count([]); reports.take([]); afar.length = opened.length = 0; read = true; version++; },
+    release() {
+      revision = undefined; stamp = -Infinity;
+      cells.count([]); reports.take([]); pending = true;
+    },
+    reset() { incoming.take([]); this.release(); version++; },
   };
 }
 

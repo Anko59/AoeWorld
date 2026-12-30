@@ -14,13 +14,13 @@ const STEP = Math.log(1.25), BINS = 4, SIDES = 8, SPAN = 1 << 16, STRIDE = 400;
 const bandOf = unit => Math.floor(Math.log(unit) / STEP + 1e-6);
 const unitOf = band => Math.exp(band * STEP);
 
-// items: { x, y (tiles), weight, side, ... }. `open(item)` starts a group from
+// Feed one borrowed { x, y (tiles), weight, side, ... } at a time. `open(item)` starts a group from
 // an item, `join(group, item or group)` folds another one in and `size(group)`
 // is the diameter its symbol needs. `unit` is CSS px per tile across the screen.
-export function groupItems(items, reach, unit, { open, join, size = () => 0 }) {
+function groupItems(feed, reach, unit, { open, join, size = () => 0 }) {
   // World-anchored bins first: a crowd costs one lookup per item.
   const cell = reach / BINS / unit, bins = new Map();
-  for (const item of items) {
+  feed(item => {
     const key = (Math.floor(item.x / cell) * SPAN + Math.floor(item.y / cell)) * SIDES + item.side;
     const bin = bins.get(key);
     if (!bin) {
@@ -29,7 +29,7 @@ export function groupItems(items, reach, unit, { open, join, size = () => 0 }) {
       group.sumX = item.x * item.weight; group.sumY = item.y * item.weight;
       bins.set(key, group);
     } else fold(bin, item, item.x * item.weight, item.y * item.weight, join);
-  }
+  });
   const discs = [];
   for (const group of bins.values()) discs.push(settle({ group, lane: group.side }, unit));
   const merge = (host, other) => {
@@ -69,8 +69,13 @@ export function createLane(reach, rule) {
       held = key; revision++;
       const mx = view.width / 2 + STRIDE + reach, my = view.height / 2 + STRIDE + reach;
       const near = (x, y) => Math.abs((x - y) * unit - bx * STRIDE) <= mx && Math.abs((x + y) * unit / 2 - by * STRIDE) <= my;
-      // A source with a whole world of items makes only those that are near.
-      return groups = groupItems(source(near).filter(({ x, y }) => near(x, y)), reach, unit, rule);
+      // Large sources filter before opening an item. Keep the same window
+      // for layers that return a list (e.g. battles and managers).
+      const feed = add => {
+        const items = source(near, add);
+        if (items) for (const item of items) if (near(item.x, item.y)) add(item);
+      };
+      return groups = groupItems(feed, reach, unit, rule);
     },
     reset() { held = ''; groups = []; },
   };

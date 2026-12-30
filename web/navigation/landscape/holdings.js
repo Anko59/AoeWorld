@@ -1,4 +1,3 @@
-import { outline } from '/navigation/landscape/holdings/outline.js';
 import { createSquares } from '/navigation/landscape/holdings/squares.js';
 
 // The HUD packs a seat id above the low 24 colour bits of a land run.
@@ -11,7 +10,7 @@ const STRIP = 96;
 let versions = 0;
 // One realm's land from its runs [x0, y, x1, ...].
 function createRealm(colour, runs, rows) {
-  const realm = { colour, runs, version: ++versions, seat: '', parts: new Map(), box: [Infinity, Infinity, -Infinity, -Infinity], thinned: new Map() }, { box, parts } = realm;
+  const realm = { colour, runs, version: ++versions, seat: '', parts: new Map(), box: [Infinity, Infinity, -Infinity, -Infinity], rows, loops: null, thinned: null }, { box, parts } = realm;
   for (let i = 0; i < runs.length; i += 3) {
     const x0 = runs[i], y = runs[i + 1], x1 = runs[i + 2];
     // The weighted centre of a realm's land places its name, per strip, so
@@ -24,7 +23,6 @@ function createRealm(colour, runs, rows) {
     box[0] = Math.min(box[0], x0 - y - rows); box[2] = Math.max(box[2], x1 - y);
     box[1] = Math.min(box[1], x0 + y); box[3] = Math.max(box[3], x1 + y + rows);
   }
-  realm.loops = outline(runs, rows);
   return realm;
 }
 const equal = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -34,6 +32,32 @@ const equal = (a, b) => { if (a.length !== b.length) return false; for (let i = 
 export function initHoldings() {
   const squares = createSquares();
   let previous = new Float64Array(), paths = new Map(), count = 0, grid = 1, revision = 0, seats = null;
+  let pending = false;
+  function release() {
+    squares.clear();
+    paths.clear();
+    seats = null;
+    pending = previous.length > 0;
+  }
+  // Many reports can arrive in the close view. Derive only the latest
+  // one, when the layer is actually drawn.
+  function prepare() {
+    pending = false;
+    count = 0;
+    const runs = new Map(), before = paths;
+    for (let i = 0; i + 3 < previous.length; i += 4) {
+      const x0 = previous[i], y = previous[i + 1], x1 = previous[i + 2], colour = previous[i + 3];
+      if (!Number.isFinite(x0 + y + x1 + colour) || x1 <= x0) continue;
+      const list = runs.get(colour);
+      if (list) list.push(x0, y, x1); else runs.set(colour, [x0, y, x1]);
+      count++;
+    }
+    seats = null; paths = new Map();
+    for (const [colour, list] of runs) {
+      const old = before.get(colour);
+      paths.set(colour, old && old.rows === grid && equal(old.runs, list) ? old : createRealm(colour, list, grid));
+    }
+  }
   return {
     // `rows` is the side in tiles of the grid the runs lie on: each run is that
     // many rows tall. Land too wide to send exactly arrives on a coarser grid.
@@ -47,24 +71,15 @@ export function initHoldings() {
         same = value === old || Number.isNaN(value) && Number.isNaN(old);
       }
       if (same) return false;
-      previous = new Float64Array(values); count = 0;
-      const runs = new Map(), before = rows === grid ? paths : new Map();
-      for (let i = 0; i + 3 < previous.length; i += 4) {
-        const x0 = previous[i], y = previous[i + 1], x1 = previous[i + 2], colour = previous[i + 3];
-        if (!Number.isFinite(x0 + y + x1 + colour) || x1 <= x0) continue;
-        const list = runs.get(colour);
-        if (list) list.push(x0, y, x1); else runs.set(colour, [x0, y, x1]);
-        count++;
-      }
-      grid = rows; seats = null; paths = new Map();
-      for (const [colour, list] of runs) {
-        const old = before.get(colour);
-        paths.set(colour, old && equal(old.runs, list) ? old : createRealm(colour, list, rows));
-      }
+      if (previous.length !== values.length) previous = new Float64Array(values.length);
+      previous.set(values);
+      grid = rows; pending = true;
       return true;
     },
     draw(context, plane, zoom, enabled, level = 1, scale = 1, land = null) {
-      if (!enabled || !count) { squares.clear(); return 0; }
+      if (!enabled || !previous.length) { release(); return 0; }
+      if (pending) prepare();
+      if (!count) { squares.clear(); return 0; }
       plane();
       if (seats?.land !== land) {
         seats = { land }; revision++;
@@ -130,7 +145,7 @@ export function initHoldings() {
       return drawn;
     },
     // The painted land is only needed while the far view shows.
-    release() { squares.clear(); },
-    reset() { squares.clear(); seats = null; previous = new Float64Array(); paths.clear(); count = 0; grid = 1; },
+    release,
+    reset() { previous = new Float64Array(); release(); count = 0; grid = 1; },
   };
 }
