@@ -1,6 +1,5 @@
-//! What a civilisation's own technology does, in words, read from the tables the
-//! rules read. A change the game does not apply is in none of them, so the text
-//! never promises it; a technology with no text does nothing here.
+//! A civilisation technology in words, read from the tables the rules read, so it
+//! promises nothing the game does not apply. No text means it does nothing here.
 use super::*;
 use crate::civilisation::{CivilisationRules, CreationTarget, NativePriceEffect, PriceTarget};
 use crate::game_world::civilisation::bonuses::multiply;
@@ -184,8 +183,7 @@ impl CivilisationRules {
     }
 }
 
-/// What `tech` leaves of each stat. The source takes some back with a second
-/// change, and a text must not promise what cancels out.
+/// What `tech` leaves of each stat once the source's take-backs cancel out.
 fn netted<'a>(
     effects: impl IntoIterator<Item = &'a NativeUnitEffect>,
     tech: Tech,
@@ -237,8 +235,7 @@ fn percent(permyriad: i32) -> String {
     format!("{sign}{}%", (change.unsigned_abs() + 50) / 100)
 }
 
-/// One "+25% attack" where the base attack and every listed target class gain
-/// the same share, within one point. Flat bonuses stack, so they stay apart.
+/// One "+25% attack" for equal shares, within a point; flat bonuses stack.
 fn one_attack(
     mut rows: Vec<NativeUnitEffect>,
     combat: Option<&UnitCombat>,
@@ -319,15 +316,16 @@ fn primary_class(combat: Option<&UnitCombat>) -> Option<i16> {
     })
 }
 
-/// Each change in words. A flat class bonus stacks on a flat attack bonus, so
-/// it reads "+2 more against cavalry", classes with one figure together.
+/// Changes in words; stacking class bonuses read "+2 more against cavalry".
 fn stat_texts(rows: &[NativeUnitEffect], combat: Option<&UnitCombat>) -> Vec<String> {
     use NativeStatChange::Add;
     let primary = primary_class(combat);
-    let raised = rows.iter().any(|row| {
+    let own = |row: &NativeUnitEffect| {
         matches!((row.stat, row.change), (NativeUnitStat::Attack(class), Add(n))
             if n > 0 && primary.map_or(class == 3 || class == 4, |p| p == class))
-    });
+    };
+    let raised = rows.iter().any(own);
+    let mut after_own = 0;
     let mut texts = Vec::new();
     let mut more: Vec<(i32, Vec<&str>)> = Vec::new();
     for row in rows {
@@ -342,16 +340,22 @@ fn stat_texts(rows: &[NativeUnitEffect], combat: Option<&UnitCombat>) -> Vec<Str
                     None => more.push((n, vec![target])),
                 }
             }
-            _ => texts.push(stat_change(row, combat)),
+            _ => {
+                texts.push(stat_change(row, combat));
+                if own(row) {
+                    after_own = texts.len();
+                }
+            }
         }
     }
-    for (amount, targets) in more {
+    let phrases = more.into_iter().map(|(amount, targets)| {
         let listed = match targets.split_last() {
             Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
             _ => targets.concat(),
         };
-        texts.push(format!("{} more against {listed}", signed(amount)));
-    }
+        format!("{} more against {listed}", signed(amount))
+    });
+    texts.splice(after_own..after_own, phrases);
     texts
 }
 
