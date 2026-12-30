@@ -23,7 +23,7 @@ civilisation has the cavalry Captain. Whatever he fights as, he counts as an
 officer in an army. A Captain won by conquest or surrender takes his new
 realm's type and keeps the share of health he had. His Castle portrait and field figure are the same hero
 when the civilisation pack is installed. His name stays the civilisation's title.
-His second line in the selection panel and the tooltip on the Castle button say
+His card, the panel of a rival's Captain and the tooltip on the Castle button say
 how he fights.
 
 ## Give one order
