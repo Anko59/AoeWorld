@@ -79,9 +79,9 @@ impl GameWorld {
                 self.units[index].state.carried = None;
             }
             // A villager walks to a living sheep; herding starts once it leads.
-            self.units[index].state.task = if a.kind == AnimalKind::Wolf {
+            self.units[index].state.task = if a.kind.is_predator() {
                 UnitTask::Attacking
-            } else if a.kind != AnimalKind::Sheep {
+            } else if !a.kind.is_herdable() {
                 UnitTask::Hunting
             } else if a.hp > 0 {
                 UnitTask::Moving
@@ -94,7 +94,7 @@ impl GameWorld {
                     animal,
                     repath_tick: self.tick.0,
                     queue_retry_tick: 0,
-                    stage: if a.kind == AnimalKind::Sheep {
+                    stage: if a.kind.is_herdable() {
                         HuntStage::Approach
                     } else {
                         HuntStage::Kill
@@ -241,7 +241,7 @@ impl GameWorld {
             }
             return waiting;
         }
-        if a.kind == AnimalKind::Sheep && job.stage != HuntStage::Kill {
+        if a.kind.is_herdable() && job.stage != HuntStage::Kill {
             let keep = self.shepherd_step(id, job, u, a);
             // A sheep that needs no leading is struck on the tick its shepherd decides.
             if !keep || job.stage != HuntStage::Kill {
@@ -250,29 +250,29 @@ impl GameWorld {
         }
         let index = self.lookup[&id];
         let reach = hunt_reach(a.kind);
-        let bow = matches!(a.kind, AnimalKind::Deer | AnimalKind::Boar);
+        let bow = a.kind.huntable();
         if distance(u.position, a.position) > radius(reach)
             || (bow && !self.target_visible_to(u.player, job.animal))
         {
             job.swing_started = 0;
             // Walking into reach is a walk, never the attack pose.
-            self.units[index].state.task = if a.kind == AnimalKind::Wolf {
+            self.units[index].state.task = if a.kind.is_predator() {
                 UnitTask::Attacking
-            } else if a.kind == AnimalKind::Sheep {
+            } else if a.kind.is_herdable() {
                 UnitTask::Moving
             } else {
                 UnitTask::Hunting
             };
             return self.chase(id, job, a.position);
         }
-        if a.kind == AnimalKind::Sheep {
+        if a.kind.is_herdable() {
             self.follow(job.animal, None);
         }
         self.stop_movement(index);
         self.units[index].state.face_towards(a.position);
-        self.units[index].state.task = if a.kind == AnimalKind::Wolf {
+        self.units[index].state.task = if a.kind.is_predator() {
             UnitTask::Attacking
-        } else if a.kind == AnimalKind::Sheep {
+        } else if a.kind.is_herdable() {
             UnitTask::Shepherding
         } else {
             UnitTask::Hunting
@@ -351,7 +351,7 @@ impl GameWorld {
 }
 
 fn hunt_reach(kind: AnimalKind) -> i64 {
-    if matches!(kind, AnimalKind::Sheep | AnimalKind::Wolf) {
+    if kind.is_herdable() || kind.is_predator() {
         1
     } else {
         4

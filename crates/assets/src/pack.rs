@@ -49,6 +49,9 @@ pub struct Manifest {
     pub buildings: Vec<crate::dat::BuildingComposition>,
     pub building_data: String,
     pub terrains: Vec<TerrainSheet>,
+    /// Regional animal poses; only the DE actor category has them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub animals: Vec<crate::catalog::units::wildlife::AnimalClip>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

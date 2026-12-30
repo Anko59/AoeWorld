@@ -54,10 +54,10 @@ impl GameWorld {
                     };
                     // Any huntable food near the spent one, live or a carcass
                     // with food left, as DE hunters move on: no herd identity.
-                    let huntable = if kind == AnimalKind::Sheep {
-                        a.kind == AnimalKind::Sheep && a.owner == Some(player)
+                    let huntable = if kind.is_herdable() {
+                        a.kind.is_herdable() && a.owner == Some(player)
                     } else {
-                        matches!(a.kind, AnimalKind::Deer | AnimalKind::Boar)
+                        a.kind.huntable()
                     };
                     let gap = distance(origin, a.position);
                     // The work-spot search is by far the dearest test, so it

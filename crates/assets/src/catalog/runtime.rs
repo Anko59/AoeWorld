@@ -14,8 +14,7 @@ pub struct RuntimeSpriteSource {
 }
 
 pub fn actor_maskable(index: usize) -> bool {
-    let neutral = super::units::Pose::NeutralSheepStand as usize;
-    !(neutral..neutral + 4).contains(&index)
+    !super::units::wildlife::neutral(index)
 }
 
 impl RuntimeSpriteSource {

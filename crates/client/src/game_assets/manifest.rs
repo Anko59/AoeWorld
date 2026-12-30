@@ -39,6 +39,8 @@ pub(super) struct Manifest {
     pub frames: crate::asset_sources::IndexedFrames<FrameRecord>,
     pub building_data: String,
     pub terrains: Vec<aoe_assets::pack::TerrainSheet>,
+    #[cfg_attr(test, serde(default))]
+    pub animals: Vec<aoe_assets::catalog::units::wildlife::AnimalClip>,
     #[cfg_attr(test, serde(skip))]
     pub buildings: Vec<BuildingComposition>,
 }
@@ -260,6 +262,25 @@ pub(super) fn decode(bytes: Uint8Array) -> Result<Manifest, JsValue> {
             })
             .collect::<Result<Vec<_>, JsValue>>()?,
         frames: frames.into(),
+        animals: root
+            .get(6)
+            .unchecked_into::<Array>()
+            .iter()
+            .map(|value| {
+                let f = value.unchecked_into::<Array>();
+                Ok(aoe_assets::catalog::units::wildlife::AnimalClip {
+                    pose: number(&f, 0)? as u16,
+                    unit: number(&f, 1)? as i16,
+                    sprite: number(&f, 2)? as u32,
+                    cells: number(&f, 3)? as u16,
+                    frames: number(&f, 4)? as u16,
+                    angles: number(&f, 5)? as u16,
+                    seconds: number(&f, 6)? as f32,
+                    replay: number(&f, 7)? as f32,
+                    terminal: f.get(8).as_bool().unwrap_or(false),
+                })
+            })
+            .collect::<Result<Vec<_>, JsValue>>()?,
         buildings: Vec::new(),
         #[cfg(test)]
         _converter: DiscardString,

@@ -298,8 +298,8 @@ pub fn import(
         hasher.finalize().to_hex().to_string(),
         &sprites,
         Vec::new(),
-        Vec::new(),
-        |index, _| index < streamed,
+        crate::pack::atlas::Extras::default(),
+        |index, _| crate::pack::atlas::Storage::native(index < streamed),
         |index, frame| {
             if index >= streamed {
                 return icons.frame(index - streamed);

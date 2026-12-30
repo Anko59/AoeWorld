@@ -11,6 +11,15 @@ pub enum Facing {
     SouthWest = 7,
 }
 
+/// The way a newly placed animal looks: spread over all eight from its ID.
+pub(crate) fn first(id: aoe_core::EntityId) -> Facing {
+    use Facing::*;
+    let all = [
+        South, SouthEast, East, NorthEast, North, NorthWest, West, SouthWest,
+    ];
+    all[(id.0.wrapping_mul(0x9e37_79b9) >> 29) as usize]
+}
+
 pub fn facing_for(dx: i64, dy: i64, current: Facing) -> Facing {
     let sx = dx - dy;
     let sy = dx + dy;

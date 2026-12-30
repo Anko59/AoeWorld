@@ -6,13 +6,7 @@ use std::collections::BTreeSet;
 
 pub const MAX_ANIMALS: usize = economy::MAX_ECONOMY_PLAYERS * 32;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum AnimalKind {
-    Sheep,
-    Deer,
-    Boar,
-    Wolf,
-}
+pub use aoe_core::AnimalKind;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum AnimalTask {
     Idle,
@@ -37,12 +31,7 @@ pub struct AnimalState {
 }
 
 pub(super) fn valid_animal(a: &AnimalState) -> bool {
-    let (hp, food) = match a.kind {
-        AnimalKind::Sheep => (7, 100),
-        AnimalKind::Deer => (5, 140),
-        AnimalKind::Boar => (75, 340),
-        AnimalKind::Wolf => (25, 0),
-    };
+    let aoe_core::WildlifeRules { hp, food, .. } = *a.kind.rules();
     a.position.x >= 0
         && a.facing < 8
         && a.death_tick.is_none_or(|_| a.hp == 0)
@@ -50,17 +39,16 @@ pub(super) fn valid_animal(a: &AnimalState) -> bool {
         && a.position.y >= 0
         && a.hp <= hp
         && a.food_remaining <= food
-        && (a.owner.is_none() || a.kind == AnimalKind::Sheep)
+        && (a.owner.is_none() || a.kind.is_herdable())
         && if a.hp == 0 {
             matches!(a.task, AnimalTask::Dead | AnimalTask::Carcass) && a.target.is_none()
         } else {
             a.food_remaining == food
                 && match a.task {
                     AnimalTask::Idle => a.target.is_none(),
-                    AnimalTask::Fleeing => a.kind == AnimalKind::Deer && a.target.is_none(),
+                    AnimalTask::Fleeing => a.kind.is_prey() && a.target.is_none(),
                     AnimalTask::Attacking => {
-                        matches!(a.kind, AnimalKind::Boar | AnimalKind::Wolf)
-                            && a.target.is_some_and(|id| id != a.id)
+                        a.kind.rules().attack != 0 && a.target.is_some_and(|id| id != a.id)
                     }
                     AnimalTask::Dead | AnimalTask::Carcass => false,
                 }

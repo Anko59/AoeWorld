@@ -90,10 +90,7 @@ impl GameWorld {
     }
 
     fn carcass_task(&self, animal: EntityId) -> UnitTask {
-        if self
-            .animal(animal)
-            .is_some_and(|a| a.kind == crate::AnimalKind::Sheep)
-        {
+        if self.animal(animal).is_some_and(|a| a.kind.is_herdable()) {
             UnitTask::Shepherding
         } else {
             UnitTask::Hunting
@@ -464,7 +461,7 @@ impl GameWorld {
             return true;
         };
         if gained > 0 {
-            if unit.carried.is_none() && task.carcass_kind == Some(crate::AnimalKind::Deer) {
+            if unit.carried.is_none() && task.carcass_kind.is_some_and(crate::AnimalKind::is_prey) {
                 self.wildlife.deer_loads_started += 1;
             }
             let amount = unit.carried.map_or(0, |load| load.amount) + gained;

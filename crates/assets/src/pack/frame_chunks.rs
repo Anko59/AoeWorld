@@ -122,6 +122,12 @@ impl Writer {
         }
         Ok(location)
     }
+    pub(super) fn finish_group(&mut self) -> Result<(), Error> {
+        self.flush()?;
+        self.seen.clear();
+        Ok(())
+    }
+
     fn flush(&mut self) -> Result<(), Error> {
         if self.buffer.is_empty() {
             return Ok(());

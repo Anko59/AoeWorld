@@ -3,6 +3,8 @@ use super::*;
 const fn b(pose: Pose, unit: i16, action: Action) -> Binding {
     Binding { pose, unit, action }
 }
+macro_rules! bindings {
+    ($(($animal:ident, $id:literal, $action:ident),)*) => {
 pub const BINDINGS: &[Binding] = &[
     b(Pose::MilitiaStand, 74, Action::Idle),
     b(Pose::MilitiaWalk, 74, Action::Walk),
@@ -18,38 +20,15 @@ pub const BINDINGS: &[Binding] = &[
     b(Pose::ShepherdStand, 592, Action::Idle),
     b(Pose::ShepherdWalk, 592, Action::Walk),
     b(Pose::ShepherdWork, 592, Action::Work),
-    b(Pose::SheepStand, 594, Action::Idle),
-    b(Pose::SheepWalk, 594, Action::Walk),
-    b(Pose::SheepDie, 594, Action::Death),
-    b(Pose::DeerStand, 65, Action::Idle),
-    b(Pose::DeerWalk, 65, Action::Walk),
-    b(Pose::DeerDie, 65, Action::Death),
-    b(Pose::BoarStand, 48, Action::Idle),
-    b(Pose::BoarWalk, 48, Action::Walk),
-    b(Pose::BoarAttack, 48, Action::Attack),
-    b(Pose::BoarDie, 48, Action::Death),
-    b(Pose::WolfStand, 126, Action::Idle),
-    b(Pose::WolfWalk, 126, Action::Walk),
-    b(Pose::WolfRun, 126, Action::Run),
-    b(Pose::WolfAttack, 126, Action::Attack),
-    b(Pose::WolfDie, 126, Action::Death),
     b(Pose::ScoutAttack, 448, Action::Attack),
     b(Pose::ScoutDie, 448, Action::Death),
     b(Pose::MilitiaDecay, 74, Action::Decay),
     b(Pose::VillagerDecay, 83, Action::Decay),
-    b(Pose::SheepDecay, 594, Action::Decay),
-    b(Pose::DeerDecay, 65, Action::Decay),
-    b(Pose::BoarDecay, 48, Action::Decay),
-    b(Pose::WolfDecay, 126, Action::Decay),
     b(Pose::ScoutDecay, 448, Action::Decay),
     b(Pose::HunterDie, 122, Action::Death),
     b(Pose::HunterDecay, 122, Action::Decay),
     b(Pose::ShepherdDie, 592, Action::Death),
     b(Pose::ShepherdDecay, 592, Action::Decay),
-    b(Pose::NeutralSheepStand, 594, Action::Idle),
-    b(Pose::NeutralSheepWalk, 594, Action::Walk),
-    b(Pose::NeutralSheepDie, 594, Action::Death),
-    b(Pose::NeutralSheepDecay, 594, Action::Decay),
     b(Pose::FishingShipStand, 13, Action::Idle),
     b(Pose::FishingShipWalk, 13, Action::Walk),
     b(Pose::FishingShipWork, 13, Action::Work),
@@ -403,4 +382,8 @@ pub const BINDINGS: &[Binding] = &[
     b(Pose::EngineerWork, 222, Action::Work),
     b(Pose::EngineerDie, 222, Action::Death),
     b(Pose::EngineerDecay, 222, Action::Decay),
+    $(b(Pose::$animal, $id, Action::$action),)*
 ];
+    };
+}
+aoe_core::unit_roster!(animal_bindings bindings);

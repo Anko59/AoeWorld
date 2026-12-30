@@ -72,7 +72,7 @@ fn herd(w: &mut GameWorld, x: i32) -> [EntityId; 2] {
         let at = WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
         w.spawn_animal(AnimalKind::Deer, at).unwrap()
     });
-    w.register_herd(AnimalKind::Deer, &members);
+    w.register_herd(&members);
     members
 }
 
@@ -113,4 +113,86 @@ fn a_tree_waits_while_a_unit_overlaps_from_the_adjacent_tile() {
     let unit = world.unit(unit).unwrap();
     assert!(world.body_position_clear(unit.kind, unit.position));
     assert_eq!(world.resource_remaining(edge.id), Some(0));
+}
+
+#[test]
+fn a_mixed_flock_breeds_back_each_species_it_lost() {
+    use AnimalKind::{ChickenA, CowA, Sheep};
+    let mut w = world();
+    let flock = [CowA, ChickenA, ChickenA, Sheep]
+        .into_iter()
+        .zip(100..)
+        .map(|(kind, x)| {
+            let at = WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+            w.spawn_animal(kind, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.register_herd(&flock);
+    for &id in [&flock[0], &flock[3]] {
+        assert!(w.strike_animal(id, EntityId(u32::MAX), u16::MAX));
+    }
+    let living = |w: &GameWorld| {
+        let mut kinds: Vec<_> = w.animals().filter(|a| a.hp > 0).map(|a| a.kind).collect();
+        kinds.sort_unstable();
+        kinds
+    };
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut w = world();
+    w.restore_snapshot(&snapshot, [0; 32], &|| false).unwrap();
+    // The sheep comes first: 100 food take 300 s, then the cow's 150 take 450.
+    advance(&mut w, 299);
+    assert_eq!(living(&w).len(), 2);
+    advance(&mut w, 2);
+    assert_eq!(living(&w), [Sheep, ChickenA, ChickenA]);
+    advance(&mut w, 451);
+    let mut start = vec![CowA, ChickenA, ChickenA, Sheep];
+    start.sort_unstable();
+    assert_eq!(living(&w), start);
+}
+
+#[test]
+fn a_later_heavier_loss_waits_its_own_time() {
+    use AnimalKind::{ChickenA, CowA, Sheep};
+    let mut w = world();
+    let flock = [CowA, ChickenA, ChickenA, Sheep]
+        .into_iter()
+        .zip(100..)
+        .map(|(kind, x)| {
+            let at = WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+            w.spawn_animal(kind, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.register_herd(&flock);
+    // The hen's 225 s were running when the cow died: the cow takes its 450.
+    for &id in [&flock[1], &flock[0]] {
+        assert!(w.strike_animal(id, EntityId(u32::MAX), u16::MAX));
+    }
+    let living = |w: &GameWorld| w.animals().filter(|a| a.hp > 0).count();
+    advance(&mut w, 449);
+    assert_eq!(living(&w), 2);
+    advance(&mut w, 2);
+    assert_eq!(living(&w), 3);
+    advance(&mut w, 225);
+    assert_eq!(living(&w), 4);
+}
+
+#[test]
+fn a_grazer_without_meat_does_not_bring_hunted_game_back() {
+    use AnimalKind::{Deer, Monkey};
+    let mut w = world();
+    let herd = [Deer, Deer, Monkey]
+        .into_iter()
+        .zip(100..)
+        .map(|(kind, x)| {
+            let at = WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+            w.spawn_animal(kind, at).unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.register_herd(&herd);
+    for &deer in &herd[..2] {
+        assert!(w.strike_animal(deer, EntityId(u32::MAX), u16::MAX));
+    }
+    advance(&mut w, 600);
+    let living: Vec<_> = w.animals().filter(|a| a.hp > 0).map(|a| a.kind).collect();
+    assert_eq!(living, [Monkey]);
 }

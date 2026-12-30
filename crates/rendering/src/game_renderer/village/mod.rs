@@ -63,28 +63,30 @@ pub(super) fn marker(
     ) {
         sprite.color = if building {
             [0.72, 0.58, 0.35, 1.0]
-        } else if matches!(
-            unit.kind,
-            SceneUnitKind::NeutralSheepStand
-                | SceneUnitKind::NeutralSheepWalk
-                | SceneUnitKind::NeutralSheepDie
-                | SceneUnitKind::NeutralSheepDecay
-                | SceneUnitKind::DeerStand
-                | SceneUnitKind::DeerWalk
-                | SceneUnitKind::DeerDie
-                | SceneUnitKind::DeerDecay
-                | SceneUnitKind::BoarStand
-                | SceneUnitKind::BoarWalk
-                | SceneUnitKind::BoarAttack
-                | SceneUnitKind::BoarDie
-                | SceneUnitKind::BoarDecay
-                | SceneUnitKind::WolfStand
-                | SceneUnitKind::WolfWalk
-                | SceneUnitKind::WolfRun
-                | SceneUnitKind::WolfAttack
-                | SceneUnitKind::WolfDie
-                | SceneUnitKind::WolfDecay
-        ) {
+        } else if unit.kind.unowned_wildlife()
+            || matches!(
+                unit.kind,
+                SceneUnitKind::NeutralSheepStand
+                    | SceneUnitKind::NeutralSheepWalk
+                    | SceneUnitKind::NeutralSheepDie
+                    | SceneUnitKind::NeutralSheepDecay
+                    | SceneUnitKind::DeerStand
+                    | SceneUnitKind::DeerWalk
+                    | SceneUnitKind::DeerDie
+                    | SceneUnitKind::DeerDecay
+                    | SceneUnitKind::BoarStand
+                    | SceneUnitKind::BoarWalk
+                    | SceneUnitKind::BoarAttack
+                    | SceneUnitKind::BoarDie
+                    | SceneUnitKind::BoarDecay
+                    | SceneUnitKind::WolfStand
+                    | SceneUnitKind::WolfWalk
+                    | SceneUnitKind::WolfRun
+                    | SceneUnitKind::WolfAttack
+                    | SceneUnitKind::WolfDie
+                    | SceneUnitKind::WolfDecay
+            )
+        {
             // Missing native art must not make neutral wildlife look player-owned.
             [0.75, 0.75, 0.75, 1.0]
         } else {

@@ -312,10 +312,7 @@ impl GameWorld {
     ) -> u16 {
         let source = task.gather_source(unit.kind);
         let bonus = self.civilisation_gather_carry(unit.player, source);
-        let large_game = matches!(
-            task.carcass_kind,
-            Some(crate::AnimalKind::Deer | crate::AnimalKind::Boar)
-        );
+        let large_game = task.carcass_kind.is_some_and(crate::AnimalKind::huntable);
         if bonus == 0 && !large_game {
             return self.gather_capacity(unit, task.farm.is_some());
         }

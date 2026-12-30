@@ -11,7 +11,7 @@ fn hunt(kind: AnimalKind) -> (GameWorld, EntityId, EntityId) {
 
 #[test]
 fn game_is_hurt_on_the_tick_the_hunters_arrow_lands() {
-    for kind in [AnimalKind::Deer, AnimalKind::Boar] {
+    for kind in AnimalKind::ALL.into_iter().filter(|kind| kind.huntable()) {
         let (mut w, hunter, game) = hunt(kind);
         let whole = w.animal(game).unwrap().hp;
         w.advance();

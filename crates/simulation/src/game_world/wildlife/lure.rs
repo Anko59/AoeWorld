@@ -1,7 +1,7 @@
 //! AoE2 shepherding: a villager leads its sheep to the nearest food drop-off
 //! (a Town Center or Mill) and slaughters it there, so the carcass is worked
 //! with short drop-off trips.
-use super::{AnimalKind, GameAnimal, HuntJob, HuntStage, distance, radius};
+use super::{GameAnimal, HuntJob, HuntStage, distance, radius};
 use crate::game_world::economy::placement::{distance_squared, perimeter, position};
 use crate::{BuildingKind, GameUnit, GameWorld, UnitTask};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
@@ -92,7 +92,7 @@ impl GameWorld {
     pub(super) fn follow(&mut self, animal: EntityId, to: Option<WorldPosition>) {
         let to = to.map(|to| self.config.snap_ground_position(to));
         if let Some(a) = self.wildlife.animals.get_mut(&animal)
-            && a.state.kind == AnimalKind::Sheep
+            && a.state.kind.is_herdable()
             && a.state.hp > 0
         {
             a.herd = to;

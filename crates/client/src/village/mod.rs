@@ -157,9 +157,7 @@ impl Village {
     }
 
     pub fn remember_animals(&mut self, animals: Vec<aoe_protocol::AnimalState>) {
-        let boars = animals
-            .iter()
-            .filter(|animal| animal.kind == aoe_protocol::AnimalKind::Boar);
+        let boars = animals.iter().filter(|animal| animal.kind.is_quarry());
         self.game.extend(boars.map(|animal| animal.id));
         self.animal_sightings.observe(&animals);
         self.animals = animals;

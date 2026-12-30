@@ -108,6 +108,13 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     let report = de::import(Path::new("install"), Path::new("local-assets/packs")).expect("import");
     let manifest = pack::verify(&report.pack).expect("verify");
     let actors = pack::verify(&report.pack.join("actors")).expect("verify actors");
+    // The regional animals' poses travel with their frames.
+    let sources = aoe_assets::catalog::units::wildlife::with_clips(&actors.animals).unwrap();
+    assert!(!actors.animals.is_empty() && manifest.animals.is_empty());
+    for clip in &actors.animals {
+        let source = sources[usize::from(clip.pose)].manifest_source();
+        assert!(actors.frames.iter().any(|f| f.source == source), "{source}");
+    }
     let interface: aoe_assets::catalog::interface::Interface =
         serde_json::from_slice(&fs::read(report.pack.join("interface.json")).unwrap()).unwrap();
     fixture::theme::check(&interface);
@@ -129,7 +136,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         .filter(|f| f.native.is_some())
         .count();
     assert_eq!(
-        native, 187_650,
+        native, 207_170,
         "every native unit/stone source cell is chunked"
     );
     assert_eq!(
@@ -191,7 +198,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     assert_eq!((farm.width, farm.height), (32, 32));
     assert_eq!(
         report.entries.len(),
-        304,
+        609,
         "native sources include specialist poses, construction, ammunition and particle effects"
     );
     assert_eq!(

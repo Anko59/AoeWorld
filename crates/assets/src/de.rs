@@ -4,7 +4,7 @@ use crate::{
     Error,
     pack::{
         self,
-        atlas::{SpriteRef, write_pack_streamed},
+        atlas::{Extras, SpriteRef, Storage, write_pack_streamed},
     },
     sld,
 };
@@ -35,7 +35,7 @@ const MAX_SLD: u64 = 64 * 1024 * 1024;
 const GRAPHICS: &str = "resources/_common/drs/graphics";
 const TEXTURES: &str = "resources/_common/terrain/textures/2x";
 /// Folded into the pack hash so a change of the conversion rules makes a new pack.
-const CONVERSION: &str = "de-sld-rgb565-weighted-player-chunked-dat-categories-shared-recipes-deltas-source-over-slanted-bridges";
+const CONVERSION: &str = "de-sld-rgb565-weighted-player-chunked-dat-categories-shared-recipes-deltas-source-over-species-clips-slanted-bridges";
 
 /// What one selected source contributed to the pack.
 #[derive(Clone, Debug)]
@@ -128,6 +128,9 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
     let units = unit_catalog::resolve(&install)?;
     let mut buildings = buildings::resolve(&install)?;
     native::validate_catalog(&units)?;
+    let animals = unit_catalog::wildlife::clips(&units);
+    crate::catalog::units::wildlife::with_clips(&animals)
+        .map_err(|reason| crate::invalid("DE animal", 0, reason))?;
     let graphics = install.join(GRAPHICS);
     if !graphics.is_dir() {
         return Err(crate::invalid(
@@ -140,6 +143,7 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
     hasher.update(b"pack indexed building startup data\0");
     hasher.update(CONVERSION.as_bytes());
     hasher.update(&serde_json::to_vec(&buildings.recipes)?);
+    hasher.update(&serde_json::to_vec(&animals)?);
     let icons = icons::resolve(&install, &units, &mut hasher)?;
     let mut loaded = Vec::new();
     let mut absent = Vec::new();
@@ -252,8 +256,11 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
             input: Input::Particle(sheet),
         });
     }
-    let unique: std::collections::BTreeMap<_, _> =
-        units.into_iter().map(|u| (u.sprite, u)).collect();
+    let groups = unit_catalog::wildlife::groups(&units);
+    let unique: std::collections::BTreeMap<_, _> = units
+        .into_iter()
+        .map(|u| ((groups.get(&u.sprite).copied().unwrap_or(0), u.sprite), u))
+        .collect();
     for (_, unit) in unique {
         let hash = unit_frames::hash(&install, &unit)?;
         hasher.update(hash.as_bytes());
@@ -378,8 +385,16 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
         actor_hash,
         &actor_refs,
         fires,
-        Vec::new(),
-        |_, _| true,
+        Extras {
+            animals,
+            ..Extras::default()
+        },
+        |index, _| {
+            Storage::Stream(match &loaded[actor_indices[index]].input {
+                Input::Unit(unit) => groups.get(&unit.sprite).copied().unwrap_or(0),
+                _ => 0,
+            })
+        },
         |sprite, frame| cache.get(actor_indices[sprite])?[0].frame(frame),
     )?;
     let world_refs: Vec<_> = world_indices.iter().map(|&i| refs[i].clone()).collect();
@@ -388,11 +403,17 @@ pub fn import(install: &Path, output_root: &Path) -> Result<Report, Error> {
         hash,
         &world_refs,
         buildings.recipes,
-        terrain.terrains,
+        Extras {
+            terrains: terrain.terrains,
+            ..Extras::default()
+        },
         |sprite, _| {
             let sprite = world_indices[sprite];
-            (split..icon_start).contains(&sprite)
-                || (sprite < split && matches!(loaded[sprite].building, "projectile" | "building"))
+            Storage::native(
+                (split..icon_start).contains(&sprite)
+                    || (sprite < split
+                        && matches!(loaded[sprite].building, "projectile" | "building")),
+            )
         },
         |sprite, frame| {
             let sprite = world_indices[sprite];

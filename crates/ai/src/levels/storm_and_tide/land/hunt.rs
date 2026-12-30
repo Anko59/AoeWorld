@@ -2,8 +2,8 @@
 use super::super::{Ai, Ask, Turn, around, gap, near, toward};
 use super::approach;
 use aoe_sdk::{
-    AnimalKind, Building, BuildingKind as B, EntityId, Order, ResourceKind as R, TileCoord, Unit,
-    UnitTask, distance_squared,
+    Building, BuildingKind as B, EntityId, Order, ResourceKind as R, TileCoord, Unit, UnitTask,
+    distance_squared,
 };
 use std::collections::BTreeSet;
 
@@ -30,12 +30,12 @@ impl Ai {
                     let mine = a.owner.is_none() || a.owner == me;
                     a.food_remaining > 0
                         && !self.bad_target(a.id)
-                        && ((a.kind == AnimalKind::Sheep && mine && near(at, home, 14))
-                            || (a.hp == 0 && a.kind != AnimalKind::Wolf && near(at, home, 16)))
+                        && ((a.kind.is_herdable() && mine && near(at, home, 14))
+                            || (a.hp == 0 && a.kind.rules().food > 0 && near(at, home, 16)))
                         && approach(turn, home, at)
                 })
                 .collect();
-            sheep_left = herd.iter().any(|a| a.kind == AnimalKind::Sheep);
+            sheep_left = herd.iter().any(|a| a.kind.is_herdable());
             // Our own sheep walk to the Town Center by themselves: a carcass far from it costs
             // more steps than food.
             if self.due("herd", turn.now, 2 * turn.hz) {
@@ -44,7 +44,7 @@ impl Ai {
                     .into_iter()
                     .filter(|a| {
                         let at = a.position.tile_floor();
-                        a.kind == AnimalKind::Sheep
+                        a.kind.is_herdable()
                             && a.hp > 0
                             && a.owner.is_some()
                             && a.owner == me
@@ -190,8 +190,8 @@ impl Ai {
         }
         for a in turn.world.animals() {
             let at = a.position.tile_floor();
-            let wolf = a.kind == AnimalKind::Wolf;
-            let angry = a.kind == AnimalKind::Boar && a.target.is_some();
+            let wolf = a.kind.is_predator();
+            let angry = a.kind.is_quarry() && a.target.is_some();
             if a.hp == 0
                 || !(wolf || angry)
                 || self.bad_target(a.id)
@@ -252,7 +252,7 @@ impl Ai {
             .animals()
             .into_iter()
             .filter(|a| {
-                matches!(a.kind, AnimalKind::Boar | AnimalKind::Deer)
+                a.kind.huntable()
                     && a.food_remaining > 0
                     && !self.bad_target(a.id)
                     && near(a.position.tile_floor(), home, 18)
@@ -277,7 +277,7 @@ impl Ai {
             return;
         };
         let at = prey.position.tile_floor();
-        let fierce = prey.kind == AnimalKind::Boar && prey.hp > 0;
+        let fierce = prey.kind.is_quarry() && prey.hp > 0;
         let size = if fierce { 8 } else { 4 };
         if fierce && villagers.len() < 13 {
             return;

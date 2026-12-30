@@ -455,3 +455,39 @@ fn specialists_keep_their_own_figures_through_rest_and_decay() {
         assert_eq!(super::decay_pair(poses[3]), Some((poses[3], decay)));
     }
 }
+
+#[wasm_bindgen_test]
+fn regional_animals_have_their_own_native_actions_and_decay_clocks() {
+    use super::{Pose, animal_pose, lifecycle_pose};
+    use aoe_core::{EntityId, PlayerId, Tick, WorldPosition};
+    use aoe_protocol::{AnimalKind, AnimalState, AnimalTask};
+    let mut animal = AnimalState {
+        id: EntityId(9),
+        kind: AnimalKind::Goat,
+        owner: None,
+        hp: 7,
+        position: WorldPosition::new(0, 0),
+        task: AnimalTask::Idle,
+        food_remaining: 100,
+        target: None,
+        facing: 0,
+        moving: false,
+        death_tick: None,
+    };
+    assert_eq!(animal_pose(&animal), Pose::NeutralGoatStand);
+    animal.owner = Some(PlayerId(0));
+    animal.moving = true;
+    assert_eq!(animal_pose(&animal), Pose::GoatWalk);
+    animal.owner = None;
+    animal.kind = AnimalKind::Tiger;
+    animal.task = AnimalTask::Attacking;
+    assert_eq!(animal_pose(&animal), Pose::TigerRun);
+    animal.moving = false;
+    assert_eq!(animal_pose(&animal), Pose::TigerAttack);
+    animal.hp = 0;
+    assert_eq!(animal_pose(&animal), Pose::TigerDie);
+    assert_eq!(
+        lifecycle_pose(animal_pose(&animal), Some(Tick(0)), 100, 10),
+        Pose::TigerDecay
+    );
+}
