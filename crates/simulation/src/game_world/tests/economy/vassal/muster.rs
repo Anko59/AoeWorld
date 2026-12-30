@@ -425,3 +425,36 @@ fn an_enemy_across_water_is_shot_and_holds_no_group_back() {
     seconds(&mut w, 60);
     assert_eq!(alive(&w, &[ashore]), 0);
 }
+
+/// A hit on the Castle from outside its cover once sent every soldier out
+/// against any army, each later one alone.
+#[test]
+fn a_far_hit_on_the_castle_does_not_send_a_weak_group_out() {
+    let (mut w, _) = keep();
+    let castle = w
+        .buildings()
+        .find(|b| b.kind == BuildingKind::Castle)
+        .unwrap()
+        .id;
+    let soldiers = ours(&mut w, UnitKind::Militia, &line(98, 91, 3));
+    let raid = theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &line(114, 88, 9),
+    );
+    for _ in 0..30 {
+        w.resolve_hit(
+            (raid[0], THEM),
+            castle,
+            1,
+            0,
+            crate::DamageKind::Melee,
+            &mut Vec::new(),
+        );
+        seconds(&mut w, 1);
+    }
+    for &id in &soldiers {
+        assert!(east(&w, id) <= 11, "left the Castle: {}", east(&w, id));
+    }
+}

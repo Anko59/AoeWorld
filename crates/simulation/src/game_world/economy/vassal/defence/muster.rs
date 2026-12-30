@@ -43,63 +43,29 @@ impl GameWorld {
             .strength_at(unit.hp)
     }
 
-    fn company_strength(&self, captain: EntityId) -> u64 {
+    /// A company's strength in all, and that of its soldiers close enough to
+    /// the point or the raid to fight beside the group.
+    fn company_strength(
+        &self,
+        captain: EntityId,
+        muster: TileCoord,
+        raid: TileCoord,
+    ) -> (u64, u64) {
         let captains = &self.economy.captains;
-        captains.armies.get(&captain).map_or(0, |army| {
+        captains.armies.get(&captain).map_or((0, 0), |army| {
             army.members
                 .iter()
                 .filter(|m| !captains.manual.contains_key(m))
                 .chain(std::iter::once(&captain))
                 .filter_map(|&id| self.unit(id))
                 .filter(|u| u.hp > 0)
-                .map(|u| self.fighting_strength(&u))
-                .sum()
+                .fold((0, 0), |(all, near), u| {
+                    let strength = self.fighting_strength(&u);
+                    let close = within(muster, u.position, JOIN_TILES)
+                        || within(raid, u.position, JOIN_TILES);
+                    (all + strength, near + if close { strength } else { 0 })
+                })
         })
-    }
-
-    /// Whether the Castle, or something under its arrows, is being attacked.
-    /// A building shooting from outside their reach is a march like any other:
-    /// it does not draw them out of the Castle one at a time.
-    fn vassal_raid_at_home(
-        &self,
-        id: EntityId,
-        raid: WorldPosition,
-        building: bool,
-        units: &[GameUnit],
-    ) -> bool {
-        let d = &self.economy.vassals.domains[&id];
-        if within(d.center, raid, COVER_TILES) {
-            return true;
-        }
-        if building {
-            return false;
-        }
-        let window = u64::from(self.config.tick_hz) * 5 + PASS_TICKS;
-        let enemy = |hit: &crate::HitRecord| {
-            self.tick.0.saturating_sub(hit.tick.0) <= window
-                && self
-                    .unit(hit.attacker)
-                    .map(|u| u.player)
-                    .or_else(|| self.building(hit.attacker).map(|b| b.player))
-                    .is_some_and(|other| self.is_enemy(d.player, other))
-        };
-        let covered = |tile: TileCoord| {
-            (tile.x - d.center.x).abs().max((tile.y - d.center.y).abs()) <= COVER_TILES
-        };
-        std::iter::once(d.castle)
-            .chain(
-                d.plan
-                    .iter()
-                    .filter(|site| covered(site.tile))
-                    .filter_map(|site| self.building_at(site.tile)),
-            )
-            .filter_map(|b| self.economy.buildings.get(&b))
-            .any(|b| b.player == d.player && b.last_hit.as_ref().is_some_and(enemy))
-            || units.iter().any(|u| {
-                u.player == d.player
-                    && within(d.center, u.position, COVER_TILES)
-                    && u.last_hit.as_ref().is_some_and(enemy)
-            })
     }
 
     /// One of eight points beside the Castle, on the raid's side.
@@ -130,7 +96,6 @@ impl GameWorld {
         id: EntityId,
         enemy: EntityId,
         raid_at: WorldPosition,
-        units: &[GameUnit],
         changed: &mut Vec<EntityId>,
     ) {
         let d = &self.economy.vassals.domains[&id];
@@ -142,7 +107,9 @@ impl GameWorld {
             return;
         }
         let building = self.building(enemy).is_some();
-        let home = self.vassal_raid_at_home(id, raid_at, building, units);
+        // Only a raid under the arrows is fought whatever its strength. A hit
+        // from further off must not draw them out to an army they cannot meet.
+        let home = within(center, raid_at, COVER_TILES);
         // The raid may stand half outside the domain's own ground.
         let tile = raid_at.tile_floor();
         let around = TileRect::from_xywh(
@@ -206,14 +173,9 @@ impl GameWorld {
             .collect();
         let (mut all, mut near) = (0, 0);
         for &g in called.iter().chain(&free) {
-            let strength = self.company_strength(g);
-            all += strength;
-            if self.unit(g).is_some_and(|u| {
-                within(muster, u.position, JOIN_TILES)
-                    || within(raid_at.tile_floor(), u.position, JOIN_TILES)
-            }) {
-                near += strength;
-            }
+            let (whole, close) = self.company_strength(g, muster, raid_at.tile_floor());
+            all += whole;
+            near += close;
         }
         let own: u64 = soldiers.iter().map(|u| self.fighting_strength(u)).sum();
 

@@ -4,40 +4,56 @@ use crate::GameUnit;
 use crate::game_world::economy::captain::distance;
 use aoe_map::{LandBucket, RegionReachability};
 
+type Raider = (EntityId, WorldPosition);
+
 impl GameWorld {
-    /// The enemy nearest the Castle that soldiers can walk to, else the
-    /// nearest: one beyond water must not hide a raid on our own ground.
-    pub(super) fn vassal_nearest_raider(
+    /// The enemy nearest the Castle that soldiers can walk to, and the nearest
+    /// of all: one beyond water must not hide a raid on our own ground.
+    pub(super) fn vassal_raiders(
         &self,
         player: PlayerId,
         center: TileCoord,
         units: &[GameUnit],
-    ) -> Option<(EntityId, WorldPosition)> {
+    ) -> (Option<Raider>, Option<Raider>) {
         // `units` holds only the domain's ground (see the visit). An ally or a
         // herd there is no raid.
-        let mut seen: Vec<&GameUnit> = units
-            .iter()
-            .filter(|u| {
-                u.hp > 0
-                    && self.is_enemy(player, u.player)
-                    && self.unit_visible_to(player, u.id)
-                    && !self.spy_hidden(u.id)
-            })
-            .collect();
-        seen.sort_unstable_by_key(|u| {
+        let raider = |u: &&GameUnit| {
+            u.hp > 0
+                && self.is_enemy(player, u.player)
+                && self.unit_visible_to(player, u.id)
+                && !self.spy_hidden(u.id)
+        };
+        let order = |u: &&GameUnit| {
             let at = u.position.tile_floor();
             (
                 crate::game_world::economy::placement::distance_squared(at, center),
                 u.id,
             )
-        });
-        seen.iter()
-            .find(|u| {
-                let muster = self.vassal_muster_point(center, u.position.tile_floor());
-                self.vassal_can_walk(player, muster, u.id, u.position)
-            })
-            .or(seen.first())
-            .map(|u| (u.id, u.position))
+        };
+        let walks = |u: &GameUnit| {
+            let muster = self.vassal_muster_point(center, u.position.tile_floor());
+            self.vassal_can_walk(player, muster, u.id, u.position)
+        };
+        let Some(first) = units.iter().filter(raider).min_by_key(order) else {
+            return (None, None);
+        };
+        let nearest = Some((first.id, first.position));
+        if walks(first) {
+            return (nearest, nearest);
+        }
+        // Only now look further, asking once for each patch of ground.
+        let mut others: Vec<&GameUnit> = units.iter().filter(raider).collect();
+        others.sort_unstable_by_key(order);
+        let patch = |u: &GameUnit| {
+            let at = u.position.tile_floor();
+            (at.x >> 3, at.y >> 3, u.kind.is_naval())
+        };
+        let mut cut_off = BTreeSet::from([patch(first)]);
+        let walkable = others
+            .into_iter()
+            .find(|u| cut_off.insert(patch(u)) && walks(u))
+            .map(|u| (u.id, u.position));
+        (walkable, nearest)
     }
 
     /// No ship, and no land cut off from the gathering point. What the region

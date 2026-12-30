@@ -53,9 +53,11 @@ impl GameWorld {
         };
         let (player, center) = (d.player, d.center);
         // The enemy nearest the Castle: an ally or a herd in the domain is no raid.
-        let threat = self
-            .vassal_nearest_raider(player, center, units)
-            .or_else(|| self.vassal_recent_attacker(id, units));
+        // A raid on foot comes before one that can only be shot at.
+        let (walkable, nearest) = self.vassal_raiders(player, center, units);
+        let threat = walkable
+            .or_else(|| self.vassal_recent_attacker(id, units))
+            .or(nearest);
         let soldiers: Vec<_> = d.soldiers.iter().copied().collect();
         if let Some((_, at)) = threat {
             // The raiders' side is walled first: re-plan when it changes.
@@ -80,7 +82,7 @@ impl GameWorld {
             })
             .map(|&(wolf, _)| wolf);
         match threat {
-            Some((enemy, at)) => self.vassal_answer_raid(id, enemy, at, units, changed),
+            Some((enemy, at)) => self.vassal_answer_raid(id, enemy, at, changed),
             None => self.vassal_stand_down(id, wolf, changed),
         }
         if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
