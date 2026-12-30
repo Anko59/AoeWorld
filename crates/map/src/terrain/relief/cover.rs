@@ -96,6 +96,9 @@ impl MapChunkGenerator {
     /// Geographic tile centre (latitude, longitude in 1e-7 degrees). Regional
     /// maps invert the azimuthal equidistant grid, world maps the equal-area grid.
     pub fn coordinates_e7(&self, tile: TileCoord) -> Option<(i32, i32)> {
+        if let Some(cut) = &self.cut {
+            return cut.source.coordinates_e7(cut.global(tile)?);
+        }
         let width = f64::from(self.width_tiles.max(1));
         let x = f64::from(tile.x) + 0.5 - width / 2.0;
         let y = width / 2.0 - f64::from(tile.y) - 0.5;

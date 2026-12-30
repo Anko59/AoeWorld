@@ -341,7 +341,11 @@ impl MapChunkGenerator {
     /// Does this map sample potential natural vegetation, either in memory
     /// or from the page provider?
     pub fn has_biome_field(&self) -> bool {
-        self.biome.is_some()
+        // A cut holds no fields of its own: ask the map it was taken from.
+        self.cut
+            .as_ref()
+            .is_some_and(|c| c.source.has_biome_field())
+            || self.biome.is_some()
             || self
                 .provider_environment
                 .as_ref()
