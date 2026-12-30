@@ -211,3 +211,21 @@ fn corners_survive_chunk_edges_reverse_point_order_and_independent_workers() {
         Err(EnvironmentPageError::Cancelled)
     );
 }
+
+#[test]
+fn tile_centres_follow_the_projection_including_the_date_line() {
+    let terrain = MapChunkGenerator::new([2; 32], 1, 101);
+    let at = TileCoord::new(50, 50);
+    assert_eq!(terrain.coordinates_e7(at), None);
+    let globe = terrain.clone().with_world_latitudes();
+    assert_eq!(globe.coordinates_e7(at).unwrap().1, 0);
+    assert!(globe.coordinates_e7(TileCoord::new(0, 0)).unwrap().1 < -1_780_000_000);
+    assert!(globe.coordinates_e7(TileCoord::new(100, 100)).unwrap().1 > 1_780_000_000);
+    let region = terrain.with_region(210_000_000, 1_799_900_000, 2_000_000);
+    assert_eq!(
+        region.coordinates_e7(at),
+        Some((210_000_000, 1_799_900_000))
+    );
+    assert!(region.coordinates_e7(TileCoord::new(51, 50)).unwrap().1 < -1_790_000_000);
+    assert!(region.coordinates_e7(TileCoord::new(50, 49)).unwrap().0 > 210_000_000);
+}

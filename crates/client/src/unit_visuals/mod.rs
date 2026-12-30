@@ -4,9 +4,7 @@ mod rest;
 mod roster;
 pub(crate) use aoe_assets::catalog::units::Pose;
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
-use aoe_protocol::{
-    AnimalKind, AnimalState, AnimalTask, GameplayUnitState, ResourceKind, UnitKind, UnitTask,
-};
+use aoe_protocol::{AnimalState, AnimalTask, GameplayUnitState, ResourceKind, UnitKind, UnitTask};
 pub(crate) use rest::{is_stalled, rest_pose, stall_window_ticks};
 use roster::{decay_pair, military_poses};
 
@@ -52,7 +50,7 @@ pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> 
         return match u.kind {
             UnitKind::FishingShip => unreachable!(),
             UnitKind::Villager => match u.death_hunt {
-                Some(AnimalKind::Sheep) => ShepherdDie,
+                Some(kind) if kind.is_herdable() => ShepherdDie,
                 Some(_) => HunterDie,
                 None => VillagerDie,
             },
@@ -80,7 +78,7 @@ pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> 
             (ResourceKind::Stone, false, _) => CarryStoneIdle,
         };
     }
-    let sheep = animal.is_some_and(|a| a.kind == AnimalKind::Sheep);
+    let sheep = animal.is_some_and(|a| a.kind.is_herdable());
     if u.hunt_target.is_some() && u.task == UnitTask::Moving {
         return if sheep { ShepherdWalk } else { HunterWalk };
     }
@@ -177,7 +175,7 @@ pub(crate) fn walks_as_villager(u: &GameplayUnitState, animal: Option<&AnimalSta
     u.hunt_target.is_some()
         && u.task == UnitTask::Moving
         && u.carried.is_none_or(|load| load.amount == 0)
-        && animal.is_some_and(|a| a.kind == AnimalKind::Sheep)
+        && animal.is_some_and(|a| a.kind.is_herdable())
 }
 
 /// The simulation's strike reach (`hunter_step`): one tile for a sheep, four
@@ -186,7 +184,7 @@ fn in_reach(u: &GameplayUnitState, animal: Option<&AnimalState>) -> bool {
     animal.is_some_and(|a| {
         let reach = if a.hp == 0 {
             3 * i64::from(FIXED_SUBUNITS_PER_TILE) / 2
-        } else if matches!(a.kind, AnimalKind::Sheep | AnimalKind::Wolf) {
+        } else if a.kind.is_herdable() || a.kind.is_predator() {
             i64::from(FIXED_SUBUNITS_PER_TILE)
         } else {
             4 * i64::from(FIXED_SUBUNITS_PER_TILE)
@@ -198,61 +196,26 @@ fn in_reach(u: &GameplayUnitState, animal: Option<&AnimalState>) -> bool {
 }
 
 pub(crate) fn animal_pose(a: &AnimalState) -> Pose {
-    use Pose::*;
-    if a.kind == AnimalKind::Sheep && a.owner.is_none() {
-        return if a.hp == 0 {
-            NeutralSheepDie
+    let clips = aoe_assets::catalog::units::wildlife::poses(a.kind);
+    let attacking = a.task == AnimalTask::Attacking;
+    if a.owner.is_none() && a.kind.is_herdable() {
+        if a.hp == 0 {
+            clips.neutral_die
         } else if a.moving {
-            NeutralSheepWalk
+            clips.neutral_walk
         } else {
-            NeutralSheepStand
-        };
-    }
-    match a.kind {
-        AnimalKind::Sheep => {
-            if a.hp == 0 {
-                SheepDie
-            } else if a.moving {
-                SheepWalk
-            } else {
-                SheepStand
-            }
+            clips.neutral_stand
         }
-        AnimalKind::Deer => {
-            if a.hp == 0 {
-                DeerDie
-            } else if a.moving {
-                DeerWalk
-            } else {
-                DeerStand
-            }
-        }
-        AnimalKind::Boar => {
-            if a.hp == 0 {
-                BoarDie
-            } else if a.moving {
-                BoarWalk
-            } else if a.task == AnimalTask::Attacking {
-                BoarAttack
-            } else {
-                BoarStand
-            }
-        }
-        AnimalKind::Wolf => {
-            if a.hp == 0 {
-                WolfDie
-            } else if a.moving {
-                if a.task == AnimalTask::Attacking {
-                    WolfRun
-                } else {
-                    WolfWalk
-                }
-            } else if a.task == AnimalTask::Attacking {
-                WolfAttack
-            } else {
-                WolfStand
-            }
-        }
+    } else if a.hp == 0 {
+        clips.die
+    } else if a.moving && attacking {
+        clips.run
+    } else if a.moving {
+        clips.walk
+    } else if attacking {
+        clips.attack
+    } else {
+        clips.stand
     }
 }
 

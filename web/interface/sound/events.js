@@ -1,4 +1,4 @@
-import { isBuilding, portraitIds, unitKind } from '../menu/catalog.js';
+import { isBuilding, portraitIds, unitKind, wildlife } from '../menu/catalog.js';
 import managers from '../menu/manager-icons.js';
 import { active, answers, cue } from './mixer.js';
 
@@ -9,7 +9,6 @@ const jobs = Object.fromEntries(Object.entries({ wood: 'wood', chop: 'wood', gol
   forage: 'forage', hunt: 'hunt', meat: 'herd', fish: 'fish', build: 'build', repair: 'repair', Farming: 'farm',
   Seeding: 'farm', Building: 'build', Hunting: 'hunt', Shepherding: 'herd', Fishing: 'fish' })
   .map(([name, job]) => [name, 'Villager-' + job]));
-const wildlife = new Set(['Sheep', 'Deer', 'Wolf', 'Boar']);
 const work = new Set(['Gathering', 'Farming', 'Seeding', 'Hunting', 'Shepherding']);
 const JINGLE_SECONDS = 20; // later the match is loaded, not new
 let selected, previous = [], nextWorld = 0, queue, greeted;

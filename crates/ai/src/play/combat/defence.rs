@@ -2,7 +2,7 @@
 //! defence of home and the retreat of endangered villagers.
 use std::collections::{BTreeMap, BTreeSet};
 
-use aoe_sdk::{AnimalKind, AnimalTask, EntityId, Order, TileCoord};
+use aoe_sdk::{AnimalTask, EntityId, Order, TileCoord};
 
 use super::{CombatManager, walking};
 use crate::context::{Context, OrderBudgetExhausted};
@@ -26,8 +26,8 @@ impl CombatManager {
     pub fn protect_workers(&self, ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
         let cfg = ctx.config;
         for animal in ctx.world.animals() {
-            let predator = animal.kind == AnimalKind::Wolf
-                || (animal.kind == AnimalKind::Boar && animal.task == AnimalTask::Attacking);
+            let predator = animal.kind.is_predator()
+                || (animal.kind.is_quarry() && animal.task == AnimalTask::Attacking);
             if animal.hp == 0 || !predator {
                 continue;
             }

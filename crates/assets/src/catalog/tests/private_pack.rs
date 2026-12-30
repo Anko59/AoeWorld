@@ -8,7 +8,7 @@ use super::{
     },
 };
 use crate::pack::Manifest;
-use selection::actor_frames;
+use selection::{actor_frames, actor_frames_of, actor_sources};
 use std::io::Read;
 
 const MAX_MANIFEST_BYTES: u64 = 128 * 1024 * 1024;
@@ -20,7 +20,9 @@ mod occupancy;
 #[path = "private_selection.rs"]
 mod selection;
 
-fn reviewed_sources() -> impl Iterator<
+fn reviewed_sources(
+    actors: &[super::units::ActorSource],
+) -> impl Iterator<
     Item = (
         String,
         u32,
@@ -28,7 +30,7 @@ fn reviewed_sources() -> impl Iterator<
         usize,
         Option<super::units::ActorSource>,
     ),
-> {
+> + '_ {
     REQUIRED_RENDER_SOURCES
         .iter()
         .chain(&OPTIONAL_RESOURCE_SOURCES)
@@ -48,10 +50,10 @@ fn reviewed_sources() -> impl Iterator<
             )
         })
         .chain(
-            super::units::SPRITES
+            actors
                 .iter()
                 .enumerate()
-                .filter(|(index, _)| !selection::duplicate_actor(*index))
+                .filter(move |(index, _)| !selection::duplicate_actor(actors, *index))
                 .map(|(index, s)| {
                     (
                         s.manifest_source(),
@@ -154,25 +156,19 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
         return Err("unsupported or oversized manifest".into());
     }
     let mut extents = Vec::new();
+    let sources = selection::Sources::new(manifest);
     let mut selected = std::collections::BTreeSet::new();
+    let mut streamed = 0;
     let mut counts = [0_usize; 2];
-    let mut by_source = std::collections::BTreeMap::new();
-    for frame in &manifest.frames {
-        by_source
-            .entry(frame.source.as_str())
-            .or_insert_with(Vec::new)
-            .push(frame);
-    }
     // Validate complete prefixes, then pack the client's actual selection:
     // the drawn reviewed sheets and the sampled native actor/projectile cells.
     // Neutral/owned palette copies still occupy separate semantic entries.
-    for (identity, count, domain, step, actor) in reviewed_sources() {
-        let source = by_source.get(identity.as_str()).ok_or("missing source")?;
-        if actor.is_some_and(|s| s.is_native()) && source.len() != count as usize {
+    let actors = actor_sources(manifest)?;
+    for (identity, count, domain, step, actor) in reviewed_sources(&actors) {
+        if actor.is_some_and(|s| s.is_native()) && sources.get(&identity).len() != count as usize {
             return Err("unsupported native hero topology".into());
         }
-        let mut frames: Vec<_> = source.iter().copied().filter(|f| f.frame < count).collect();
-        frames.sort_unstable_by_key(|frame| frame.frame);
+        let frames = sources.prefix(&identity, count);
         if frames.len() != count as usize
             || frames
                 .iter()
@@ -183,7 +179,7 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
         }
         // Each semantic actor keeps its own complete native direction blocks.
         let drawn = actor.map(|source| {
-            let mut copies = vec![0_usize; count as usize];
+            let mut copies = vec![0_usize; frames.len()];
             for row in 0..source.rows() {
                 for phase in
                     (0..usize::from(source.stride)).step_by(usize::from(source.sample_step()))
@@ -193,7 +189,20 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
             }
             copies
         });
-        for (number, frame) in frames.into_iter().enumerate() {
+        for (number, &frame) in frames.iter().enumerate() {
+            // The one-cell stone is copied into five semantic facing rows.
+            let copies = drawn
+                .as_ref()
+                .map_or(usize::from(number % step == 0), |cells| cells[number]);
+            if copies > 0 {
+                selected.insert((frame.source.clone(), frame.frame));
+                counts[usize::from(domain != AtlasDomain::Terrain)] += copies;
+            }
+            if frame.native.is_some() {
+                selection::check_stream(manifest, frame)?;
+                streamed += copies;
+                continue;
+            }
             let page = manifest
                 .pages
                 .get(usize::from(frame.page))
@@ -205,14 +214,7 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
             {
                 return Err("invalid source rectangle".into());
             }
-            // The one-cell stone is copied into five semantic facing rows,
-            // exactly as the loader does; all five occupy the unchanged budget.
-            let copies = drawn
-                .as_ref()
-                .map_or(usize::from(number % step == 0), |cells| cells[number]);
             for _ in 0..copies {
-                selected.insert((frame.source.clone(), frame.frame));
-                counts[usize::from(domain != AtlasDomain::Terrain)] += 1;
                 extents.push(FrameExtent {
                     domain,
                     width: frame.width,
@@ -221,9 +223,9 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
             }
         }
     }
-    let actor_count = actor_frames();
+    let actor_count = actor_frames_of(&actors);
     // Every reviewed cell is drawn: 115 objects beside the ground sheets.
-    if extents.len() != MAX_REVIEWED_FRAMES as usize + actor_count
+    if extents.len() + streamed != MAX_REVIEWED_FRAMES as usize + actor_count
         || counts != [1474, 115 + actor_count]
     {
         return Err("incomplete semantic selection".into());
@@ -263,7 +265,7 @@ fn prove(manifest: &Manifest) -> Result<(usize, usize), String> {
             }
         }
     }
-    selection::append(manifest, &mut extents, &mut counts)?;
+    selection::append(manifest, &sources, &mut extents, &mut counts)?;
     let placements = pack_resident_frames(&extents).map_err(|error| error.to_string())?;
     if placements.len() != extents.len() {
         return Err("truncated placements".into());
@@ -361,6 +363,7 @@ fn synthetic_manifest() -> Manifest {
         height: PAGE_SIDE,
     };
     let mut manifest = Manifest {
+        animals: Vec::new(),
         terrains: Vec::new(),
         chunks: Vec::new(),
         version: 1,
@@ -372,7 +375,7 @@ fn synthetic_manifest() -> Manifest {
         building_data: "00".into(),
     };
     let mut seen = std::collections::BTreeSet::new();
-    for (identity, count, _, _, _) in reviewed_sources() {
+    for (identity, count, _, _, _) in reviewed_sources(&super::units::SPRITES) {
         // Neutral sheep reuse each owned source with another runtime palette.
         // A source manifest contains those frames once.
         if !seen.insert(identity.clone()) {

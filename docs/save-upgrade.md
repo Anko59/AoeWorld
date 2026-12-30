@@ -45,3 +45,7 @@ Saves from before 99 have no recorded first meetings.
 Before snapshot 102, each resource starts at a peak of its saved balance with
 a 10% reserve. Existing town orders keep player authority. The converter drops
 the Vassal’s obsolete local delivery counts and keeps the district ledger.
+
+Herds from before snapshot 105 are of one species. A carcass keeps its
+started fraction of food, now counted in thousandths, which loses under one
+food.

@@ -33,3 +33,16 @@ fn map_cut_rebases_partial_chunks_water_and_resources() {
         assert!(cut.walk_at_with_cancel(p, &|| false).unwrap().is_none());
     }
 }
+
+#[test]
+fn a_map_cut_keeps_the_places_of_its_source() {
+    let source = MapChunkGenerator::new([7; 32], 3, 256).with_world_latitudes();
+    let cut = source
+        .cut(aoe_core::TileRect::from_xywh(29, 17, 75, 47))
+        .unwrap();
+    let here = cut.coordinates_e7(TileCoord::new(2, 3));
+    assert!(here.is_some());
+    assert_eq!(here, source.coordinates_e7(TileCoord::new(31, 20)));
+    assert_eq!(cut.coordinates_e7(TileCoord::new(75, 0)), None);
+    assert_eq!(cut.has_biome_field(), source.has_biome_field());
+}

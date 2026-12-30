@@ -98,7 +98,17 @@ export function parse_manifest(bytes) {
     return [id,string(t.source),...size.map(n=>integer(n,16,4096)),...period.map(n=>integer(n,1,256))];
   });
   if(terrains.length>200)throw Error('too many terrain recipes');
-  return [u16(data.version),string(data.building_data),pages,frames,chunks,terrains];
+  const finite = value => {
+    if (!Number.isFinite(value)) throw Error('invalid manifest number');
+    return value;
+  };
+  const animals = array(data.animals ?? []).map(a => {
+    if (typeof a.terminal !== 'boolean') throw Error('invalid animal clip');
+    return [u16(a.pose),integer(a.unit,-32768,32767),u32(a.sprite),u16(a.cells),u16(a.frames),
+      u16(a.angles),finite(a.seconds),finite(a.replay),a.terminal];
+  });
+  if(animals.length>1024)throw Error('too many animal clips');
+  return [u16(data.version),string(data.building_data),pages,frames,chunks,terrains,animals];
 }
 
 export function parse_content(bytes, actorCount) {

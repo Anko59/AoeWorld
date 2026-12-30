@@ -46,3 +46,9 @@ fn test_an_unprovoked_boar_is_left_alone() {
     let seat = step(&world, &[], &mut Blackboard::default(), &Config::default());
     assert!(seat.orders.is_empty());
 }
+
+#[test]
+fn workers_recognise_both_regional_threats_without_new_tactics() {
+    workers_fight_a_predator_together(AnimalKind::Jaguar);
+    workers_fight_a_predator_together(AnimalKind::Rhinoceros);
+}

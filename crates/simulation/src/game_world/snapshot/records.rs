@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 104;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 105;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -111,6 +111,9 @@ pub(crate) struct HerdRecord {
     pub(crate) capacity: u16,
     pub(crate) members: Vec<EntityId>,
     pub(crate) due: Option<u64>,
+    /// The species of a mixed patch other than `kind`, one for each animal.
+    #[serde(default)]
+    pub(crate) others: Vec<AnimalKind>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
