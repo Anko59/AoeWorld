@@ -16,14 +16,16 @@ function order(notes, tick) {
   return note.realms.toSorted((a, b) => b[3] - a[3] || a[0] - b[0]);
 }
 
-/// The sentence of a scene. That of a battle counts the `men` who fight in the picture, and its time is
-/// `later` ticks after the kept moment.
-export function said(scene, men = [], later = 0) {
+/// The attack orders used to select a battle leave out many visible soldiers.
+export function said(scene, later = 0) {
   const time = `${clock(scene.tick + later)} h: `;
   if (scene.kind !== "battle") return time + scene.say;
-  const [a, b] = men.map((count) => count.toLocaleString("en"));
   const [one, other] = scene.names;
-  return `${time}${one} and ${other} fight here, ${a} men against ${b}.`;
+  return `${time}${one} and ${other} fight here.`;
+}
+
+export function busy(scene, frame) {
+  return scene.kind !== "end" || (frame.workers[scene.shown] ?? 0) >= 3;
 }
 
 /// What is said of `realm`, seen at its home.

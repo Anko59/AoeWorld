@@ -58,12 +58,16 @@ films of the tournament. The drawn film above goes away when the first one is up
    side. The saves stay in the caches of the run, like the stage lists; they name
    their map and hold neither the map nor any art. A battle is kept once, at its height.
 2. **The choice.** The same map at each hour traces changes in borders.
-   The camera goes down to separate battlefields and the leading town once.
+   The camera goes down to separate battlefields. At the end it tries the
+   winner's busiest gathering sites, then its town. The close-up needs at
+   least three working villagers in the middle half on every filmed tick.
+   Otherwise the film ends on the map.
    A failed battle frees its place for another candidate.
 3. **The fight.** The camera looks for the strongest opposing forces near
    the kept battle. The arena plays six seconds under a close camera before
    filming. Each side needs at least five fighters inside the actual picture
-   at both ends. The caption counts the first frame. The log measures
+   at both ends. The caption names the sides without counting attack orders
+   as everyone in view. The log measures
    held battles, watched and individually played units, largest step in
    tiles and melee killing distances on each tick.
 4. **The filming.** The job `game-film` runs `make night-game-film`. An

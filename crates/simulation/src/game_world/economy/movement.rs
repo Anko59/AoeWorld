@@ -34,7 +34,8 @@ pub(crate) fn road_reach(length: u64) -> u64 {
 }
 
 impl GameWorld {
-    pub(crate) fn gather_tile(&self, id: aoe_core::EntityId) -> Option<TileCoord> {
+    /// Assigned work tile, even while the worker travels outside a watched view.
+    pub fn gather_tile(&self, id: aoe_core::EntityId) -> Option<TileCoord> {
         self.economy.gatherers.get(&id).map(|t| t.tile)
     }
 

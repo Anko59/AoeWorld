@@ -2,6 +2,26 @@ use super::*;
 use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig};
 
 #[test]
+fn the_busiest_jobs_come_first_and_the_caption_area_does_not_count() {
+    let sites = busiest(
+        [1, 24, 26, 12, 14, 16, 28]
+            .map(|x| TileCoord::new(x, 12))
+            .into_iter(),
+    );
+    assert_eq!(sites, [[26.5, 12.5], [13.5, 12.5], [1.5, 12.5]]);
+    let camera = Camera {
+        x: 26.5,
+        y: 12.5,
+        across: 16.0,
+        down: 18.0,
+        work_for: Some(0),
+    };
+    let low = WorldPosition::from_tile_center(TileCoord::new(32, 18)).unwrap();
+    assert!(camera.contains(low));
+    assert!(!camera.inside(low, 0.5));
+}
+
+#[test]
 fn the_camera_measures_the_actual_killing_blow_inside_the_diamond() {
     let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
     let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
@@ -14,6 +34,7 @@ fn the_camera_measures_the_actual_killing_blow_inside_the_diamond() {
         y: 50.5,
         across: 4.0,
         down: 4.0,
+        work_for: None,
     };
     assert_eq!(camera.before(&world).len(), 2);
     for _ in 0..2000 {
