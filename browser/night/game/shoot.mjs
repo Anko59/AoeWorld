@@ -11,7 +11,7 @@ import process from "node:process";
 import { gameAssets } from "../../tests/game-assets.ts";
 import { read } from "../story.js";
 import { AROUND, best, FEW, forest, moved, STILLEST } from "./fights.js";
-import { HIDE, ready, SHRINK } from "./looks.js";
+import { capture, HIDE, ready, SHRINK } from "./looks.js";
 import { LEAST, newPlace, next, timeline, said } from "./plan.js";
 import { expose, installClock, samples } from "./step.js";
 import { RATE } from "./cut.js";
@@ -75,16 +75,9 @@ async function waitForView(page, whole) {
 }
 
 async function picture(page, folder, name) {
-  const whole = name === "whole";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt) await waitForView(page, whole);
-    if ((await page.evaluate(ready, { whole })) !== true) continue;
-    const bytes = await page.screenshot({ type: "jpeg", quality: 90 });
-    if ((await page.evaluate(ready, { whole })) !== true) continue;
-    await fs.writeFile(path.join(folder, name + ".jpg"), bytes);
-    return;
-  }
-  throw new Error(STOPPED);
+  const bytes = await capture(page, name === "whole");
+  if (!bytes) throw new Error(STOPPED);
+  await fs.writeFile(path.join(folder, name + ".jpg"), bytes);
 }
 
 async function open(browser, { x, y, zoom, name }, pack) {

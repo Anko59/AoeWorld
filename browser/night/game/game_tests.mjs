@@ -380,6 +380,30 @@ test("neither early paint nor a late stop can pass a whole-map exposure", async 
   assert.equal(check(true), "stopped");
 });
 
+test("a stopped exposure never waits for recovery or retries in place", async () => {
+  const { capture } = await import("./looks.js");
+  for (const [before, after] of [
+    ["stopped", true],
+    [true, "stopped"],
+    [true, true],
+  ]) {
+    const checks = [before, after];
+    let shots = 0;
+    const page = {
+      evaluate: (_, options) => {
+        assert.ok(!options.loading);
+        return checks.shift();
+      },
+      screenshot: () => ++shots,
+    };
+    assert.equal(
+      await capture(page, false),
+      before === true && after === true ? 1 : null,
+    );
+    assert.equal(shots, before === true ? 1 : 0);
+  }
+});
+
 test("a delayed heartbeat may recover but a crash still stops the game", async () => {
   const { readFile } = await import("node:fs/promises");
   const { runInNewContext } = await import("node:vm");
