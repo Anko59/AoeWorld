@@ -215,6 +215,16 @@ impl GameWorld {
                 sortie.clear();
             } else if home {
                 sortie.extend(soldiers.iter().filter(|u| ready(u)).map(|u| u.id));
+            } else if sortie.len() < needed {
+                // Too few are left out there: those waiting join them, together.
+                let fresh: Vec<_> = soldiers
+                    .iter()
+                    .filter(|u| !sortie.contains(&u.id) && ready(u))
+                    .map(|u| u.id)
+                    .collect();
+                if fresh.len() >= needed {
+                    sortie.extend(fresh);
+                }
             }
         } else {
             sortie = soldiers.iter().filter(|u| ready(u)).map(|u| u.id).collect();
@@ -242,10 +252,14 @@ impl GameWorld {
                 previous
             };
         }
-        // Captains go where the group is: to the point to join it, out with it,
-        // and back with it.
+        // Captains who need the soldiers go to the point, then out and back
+        // with them. Those strong enough alone, or with no soldier to wait
+        // for, go straight to the raid.
+        let wait = !home
+            && sortie.is_empty()
+            && (!retreat.is_empty() || able > 0 && !enough_to_go(all, feared));
         let goal = match WorldPosition::from_tile_center(muster) {
-            Ok(point) if !home && sortie.is_empty() => point,
+            Ok(point) if wait => point,
             _ => raid_at,
         };
         if !retreat.is_empty() {

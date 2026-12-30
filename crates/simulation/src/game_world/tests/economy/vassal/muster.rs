@@ -458,3 +458,13 @@ fn a_far_hit_on_the_castle_does_not_send_a_weak_group_out() {
         assert!(east(&w, id) <= 11, "left the Castle: {}", east(&w, id));
     }
 }
+
+#[test]
+fn a_captain_with_no_soldiers_to_wait_for_goes_to_the_raid() {
+    let (mut w, v) = keep();
+    let captain = ours(&mut w, UnitKind::Captain, &[(98, 92)])[0];
+    bait(&mut w);
+    seconds(&mut w, 30);
+    assert_eq!(w.vassal_status(v).unwrap().responding, 1);
+    assert!(east(&w, captain) > 14, "{}", east(&w, captain));
+}

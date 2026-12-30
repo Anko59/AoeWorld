@@ -41,17 +41,17 @@ impl GameWorld {
         if walks(first) {
             return (nearest, nearest);
         }
-        // Only now look further, asking once for each patch of ground.
+        // Only now look further, asking once for each tile.
         let mut others: Vec<&GameUnit> = units.iter().filter(raider).collect();
         others.sort_unstable_by_key(order);
-        let patch = |u: &GameUnit| {
+        let spot = |u: &GameUnit| {
             let at = u.position.tile_floor();
-            (at.x >> 3, at.y >> 3, u.kind.is_naval())
+            (at.x, at.y, u.kind.is_naval())
         };
-        let mut cut_off = BTreeSet::from([patch(first)]);
+        let mut cut_off = BTreeSet::from([spot(first)]);
         let walkable = others
             .into_iter()
-            .find(|u| cut_off.insert(patch(u)) && walks(u))
+            .find(|u| cut_off.insert(spot(u)) && walks(u))
             .map(|u| (u.id, u.position));
         (walkable, nearest)
     }
