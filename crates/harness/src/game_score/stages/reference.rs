@@ -62,6 +62,23 @@ impl Pin {
     }
 }
 
+/// A frozen list from before #3200 calls the Captain a General, its Admiral a Captain and its
+/// High Admiral an Admiral. Its game stays the same, so its nights stay comparable.
+pub(super) fn current_names(list: String) -> String {
+    if !list.contains(r#""kind":"General""#) {
+        return list;
+    }
+    [
+        ("Admiral", "HighAdmiral"),
+        ("Captain", "Admiral"),
+        ("General", "Captain"),
+    ]
+    .iter()
+    .fold(list, |list, (old, new)| {
+        list.replace(&format!(r#""kind":"{old}""#), &format!(r#""kind":"{new}""#))
+    })
+}
+
 /// Copy the cache's original bytes once, or fetch the frozen bytes with their draft map.
 pub(crate) fn data(place: &str, freeze: bool) -> Result<(), BoxError> {
     let pin = Pin::read(place)?;
@@ -96,6 +113,7 @@ pub(crate) fn data(place: &str, freeze: bool) -> Result<(), BoxError> {
         );
     } else {
         let bytes = nightly::download(&repository, pool.required_asset(&name)?)?;
+        let bytes = current_names(String::from_utf8(bytes)?).into_bytes();
         pin.check(&bytes)?;
         nightly::fetch_map(
             &repository,

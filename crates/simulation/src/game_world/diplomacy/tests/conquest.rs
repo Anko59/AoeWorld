@@ -453,3 +453,20 @@ fn a_conquered_engineer_no_longer_waits_for_the_losers_captain() {
     assert!(!loaded.awaiting_captain(worker));
     assert!(loaded.economy.captains.vacancies.is_empty());
 }
+
+#[test]
+fn a_won_captain_keeps_his_share_of_health_among_stronger_captains() {
+    let mut game = world();
+    let captain = game
+        .spawn_kind(SECOND, UnitKind::Captain, at(111, 150))
+        .unwrap();
+    // A type twice as tough as the winner's, at half health.
+    let index = game.lookup[&captain];
+    let full = game.units[index].state.max_hp;
+    game.units[index].state.max_hp = 2 * full;
+    game.units[index].state.hp = full;
+    game.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+    let won = game.unit(captain).unwrap();
+    assert_eq!(won.player, FIRST);
+    assert_eq!((won.hp, won.max_hp), (full / 2, full));
+}

@@ -12,6 +12,31 @@ extern "C" {
 
 }
 
+#[wasm_bindgen(
+    inline_js = "export function captain_cards(rows) { window.aoeCaptains = new Map(rows); } "
+)]
+extern "C" {
+    fn captain_cards(rows: &Array);
+}
+
+/// How each civilisation's Captain fights and which hero he is, for the page's cards.
+/// The page knows whose card it shows by the civilisation's name; the catalogue below
+/// keeps one row for each kind, the viewer's own.
+fn install_captain_cards() {
+    let rows = Array::new();
+    for &(civ, _, _) in aoe_core::CIV_TITLES {
+        let Some((speciality, hero)) = aoe_core::captain(civ) else {
+            continue;
+        };
+        let card = Array::of2(
+            &JsValue::from_str(speciality.leads()),
+            &JsValue::from_f64(f64::from(hero)),
+        );
+        rows.push(&Array::of2(&JsValue::from_str(civ), &card));
+    }
+    captain_cards(&rows);
+}
+
 fn protocol_kind(kind: aoe_simulation::UnitKind) -> Option<UnitKind> {
     UnitKind::from_code(kind as u16)
 }
@@ -22,6 +47,7 @@ pub(super) fn install_catalog(researched: u128) {
         native_catalog(&rows);
         return;
     };
+    install_captain_cards();
     let insert = |category: u8,
                   code: u16,
                   name: &str,

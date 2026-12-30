@@ -33,24 +33,21 @@ pub struct ArtReport {
 }
 
 /// Every DAT unit `aoe_core::manager_art_unit` can name (a client test pins the two together).
-pub const MANAGER_ART_UNITS: [i16; 86] = [
+pub const MANAGER_ART_UNITS: [i16; 89] = [
     434, 125, 1572, 1186, // king, monk, merchant, envoy
     // Heroes, as Captain, Vassal and Admiral.
-    193, 223, 432, 437, 439, 453, 629, 632, 698, 702, 749, 777, 932, 943, 1035, 1036, 1066, 1074,
-    1080, 1106, 1109, 1157, 1160, 1165, 1178, 1180, 1265, 1266, 1267, 1268, 1275, 1281, 1669, 1671,
-    1673, 1675, 1677, 1679, 1681, 1683, 1685, 1687, 1713, 1715, 1718, 1721, 1725, 1727, 1764, 1766,
-    1769, 1815, 1821, 1822, 1954, 1966, 1978, 2034, 2038, 2040, 2042, 2308, 2309, 2310, 2313, 2315,
-    2317, 2318, 2398, 2401, 2403, 2436, 2637, 2638, 2639, 2640, 2641, 2643, 2721, 2722, 2723, 2724,
+    193, 200, 223, 432, 437, 453, 629, 632, 698, 702, 749, 777, 932, 943, 1035, 1036, 1066, 1069,
+    1072, 1073, 1074, 1080, 1106, 1109, 1157, 1160, 1165, 1178, 1180, 1182, 1265, 1266, 1267, 1268,
+    1275, 1281, 1671, 1673, 1675, 1679, 1681, 1683, 1685, 1687, 1713, 1715, 1718, 1721, 1725, 1727,
+    1764, 1766, 1769, 1815, 1821, 1822, 1954, 1966, 1978, 2034, 2038, 2040, 2044, 2308, 2309, 2310,
+    2313, 2315, 2317, 2318, 2398, 2401, 2403, 2637, 2638, 2639, 2640, 2641, 2642, 2643, 2721, 2722,
+    2723, 2724, 2727,
 ];
 
-/// The heroes in that list which a civilisation also trains (Cao Cao, Liu Bei, Sun Jian): their DAT
-/// icon is the command card's. The list's other trained unit, the Monk, is not one of them:
-/// its icon differs from region to region.
-const TRAINED_HEROES: [i16; 3] = [1954, 1966, 1978];
-
-/// Whether the DAT icon of `unit` joins the roster's command-card icons.
+/// Whether the DAT icon of `unit` joins the roster's command-card icons. A hero has one
+/// portrait; the king, monk, merchant and envoy differ by region under one unit id.
 fn takes_icon(unit: i16) -> bool {
-    !MANAGER_ART_UNITS.contains(&unit) || TRAINED_HEROES.contains(&unit)
+    !matches!(unit, 434 | 125 | 1572 | 1186)
 }
 
 pub fn import(
@@ -131,12 +128,13 @@ pub fn import(
             catalogue.buildings.push(entry);
         } else {
             let entry = unit_art(dat, object, &unit)?;
-            // A unit that only draws a manager gives its art, not an icon.
+            // A hero's icon is his card's: the Castle shows the figure it trains.
             if unit.icon >= 0
                 && takes_icon(unit.id)
-                && icon_units
-                    .insert(unit.id, unit.icon)
-                    .is_some_and(|old| old != unit.icon)
+                && *icon_units.entry(unit.id).or_insert(unit.icon) != unit.icon
+                // The Siege Tower's portrait differs by region under one unit id:
+                // the first civilisation's stands.
+                && unit.id != 1105
             {
                 return Err(invalid(
                     "DE civilisation art",
