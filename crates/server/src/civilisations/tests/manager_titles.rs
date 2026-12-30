@@ -13,8 +13,8 @@ fn every_civilisation_streams_its_managers_with_the_roster() {
         assert_eq!(units.len(), 7, "{civ}: {units:?}");
     }
     assert!(manager_art_units("Britons").contains(&200));
-    assert!(manager_art_units("Wei").contains(&2034));
-    assert!(!manager_art_units("Britons").contains(&2034));
+    assert!(manager_art_units("Wei").contains(&1954));
+    assert!(!manager_art_units("Britons").contains(&1954));
 }
 
 #[test]

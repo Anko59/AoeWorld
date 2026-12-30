@@ -31,6 +31,7 @@ const BAYINNAUNG: u16 = 1165;
 const BERNARD: u16 = 1687;
 const BOHEMOND: u16 = 1681;
 const BRASIDAS: u16 = 2317;
+const CAO_CAO: u16 = 1954;
 const CLEITUS: u16 = 2401;
 const CUMAN_CHIEF: u16 = 1268;
 const CUNHAMBEBE: u16 = 2643;
@@ -63,6 +64,7 @@ const KUSHLUK: u16 = 702;
 const LAUTARO: u16 = 2637;
 const LE_LAI: u16 = 1180;
 const LE_LOI: u16 = 1178;
+const LIU_BEI: u16 = 1966;
 const LLYWELYN: u16 = 1683;
 const LUU: u16 = 1182;
 const LYSANDER: u16 = 2318;
@@ -194,7 +196,7 @@ const HEROES: &[Heroes] = &[
     ("Romans", Infantry, [ARISTIDES, PERDICCAS, CLEITUS]),
     ("Saracens", CavalryArcher, [OSMAN, ISMAIL, TARIQ]),
     ("Saxons", Infantry, [LLYWELYN, PALADIN, GILBERT]),
-    ("Shu", Archer, [ZHOU_YU, GUAN_YU, ZHANG_FEI]),
+    ("Shu", Infantry, [ZHANG_FEI, GUAN_YU, LIU_BEI]),
     ("Sicilians", Infantry, [DAFYDD, ROGER, BOHEMOND]),
     ("Slavs", Infantry, [ULF, DRACULA, PALADIN]),
     ("Spanish", Cavalry, [PALADIN, GILBERT, BERNARD]),
@@ -207,8 +209,8 @@ const HEROES: &[Heroes] = &[
     ("Varangians", Infantry, [HARALD, HALLDOR, ULF]),
     ("Vietnamese", Archer, [LUU, LE_LAI, SUN_CE]),
     ("Vikings", Infantry, [HARALD, ULF, HALLDOR]),
-    ("Wei", Cavalry, [GUAN_YU, LE_LAI, SUN_CE]),
-    ("Wu", Infantry, [ZHANG_FEI, SUN_CE, SUN_JIAN]),
+    ("Wei", Cavalry, [CAO_CAO, LE_LAI, LE_LOI]),
+    ("Wu", Archer, [ZHOU_YU, SUN_CE, SUN_JIAN]),
 ];
 
 fn heroes(civ: &str) -> Option<&'static Heroes> {
