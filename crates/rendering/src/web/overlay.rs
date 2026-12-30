@@ -11,54 +11,60 @@ const FULL_SIZE_PIXELS: u32 = 1_048_576;
 pub(super) struct Overlays {
     /// Runs of units that may stand behind something tall.
     pub(super) hidden: Vec<Range<u32>>,
-    shadows: Option<Shadows>,
-    silhouettes: Option<Silhouettes>,
+    shadows: Option<Screen>,
+    silhouettes: Option<Screen>,
 }
 
-struct Layer {
-    size: [u32; 2],
-    texture: wgpu::Texture,
-    view: wgpu::TextureView,
+/// Sprites gathered into a layer, then painted onto the screen at once.
+struct Screen {
+    gather: wgpu::RenderPipeline,
+    paint: wgpu::RenderPipeline,
+    layer: occlusion::Mask,
+    group: wgpu::BindGroup,
 }
 
-impl Layer {
-    fn new(device: &wgpu::Device, size: [u32; 2]) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("screen layer"),
-            size: wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
-        let view = texture.create_view(&Default::default());
+impl Screen {
+    fn new(
+        device: &wgpu::Device,
+        [width, height]: [u32; 2],
+        gather: wgpu::RenderPipeline,
+        paint: wgpu::RenderPipeline,
+        mask: Option<&wgpu::TextureView>,
+    ) -> Self {
+        let layer = occlusion::Mask::of(device, width, height, FORMAT);
+        let mut views = vec![(3, &layer.view)];
+        views.extend(mask.map(|mask| (4, mask)));
+        let group = occlusion::group(device, &paint.get_bind_group_layout(0), &views);
         Self {
-            size,
-            texture,
-            view,
+            gather,
+            paint,
+            layer,
+            group,
         }
     }
-}
 
-struct Shadows {
-    gather: wgpu::RenderPipeline,
-    lay: wgpu::RenderPipeline,
-    layer: Layer,
-    group: wgpu::BindGroup,
-}
+    fn gather(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        label: &str,
+        instances: &InstanceBuffer,
+        ranges: &mut dyn Iterator<Item = &Range<u32>>,
+    ) {
+        let clear = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
+        let colours = [Some(occlusion::attachment(&self.layer.view, clear))];
+        let mut pass = occlusion::begin(encoder, label, &colours, None);
+        pass.set_pipeline(&self.gather);
+        instances.set_on(&mut pass);
+        for range in ranges {
+            pass.draw(0..6, range.clone());
+        }
+    }
 
-struct Silhouettes {
-    gather: wgpu::RenderPipeline,
-    outline: wgpu::RenderPipeline,
-    layer: Layer,
-    group: wgpu::BindGroup,
+    fn paint(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_pipeline(&self.paint);
+        pass.set_bind_group(0, &self.group, &[]);
+        pass.draw(0..3, 0..1);
+    }
 }
 
 impl Overlays {
@@ -67,14 +73,10 @@ impl Overlays {
     }
 
     pub(super) fn texture_bytes(&self) -> usize {
-        let layers = [
-            self.shadows.as_ref().map(|s| s.layer.size),
-            self.silhouettes.as_ref().map(|s| s.layer.size),
-        ];
-        layers
+        [&self.shadows, &self.silhouettes]
             .into_iter()
             .flatten()
-            .map(|[width, height]| width as usize * height as usize * 4)
+            .map(|s| s.layer.texture.width() as usize * s.layer.texture.height() as usize * 4)
             .sum()
     }
 
@@ -87,81 +89,59 @@ impl Overlays {
         [width, height]: [u32; 2],
         shadows: bool,
     ) {
+        let sprites = [Some(instances)];
+        let blended = |format| target(format, Some(wgpu::BlendState::ALPHA_BLENDING));
+        let build = |entries, layouts, targets: &[_], depth| {
+            draw::build(device, false, entries, layouts, targets, depth)
+        };
         if shadows && self.shadows.is_none() {
-            let half = if width * height > FULL_SIZE_PIXELS {
-                2
-            } else {
-                1
-            };
-            let shader = shader(device);
-            let gather = pipeline(
-                device,
-                &shader,
+            let gather = build(
                 ("vs_main", "fs_gather_shadow"),
-                Some(instances),
-                &[Some(target(FORMAT, Some(strongest())))],
-                false,
+                Some(&sprites[..]),
+                &[target(FORMAT, Some(strongest()))],
+                None,
             );
-            let lay = pipeline(
-                device,
-                &shader,
+            // Painted inside the world pass, leaving its coverage untouched.
+            let paint = build(
                 ("vs_screen", "fs_shadow_layer"),
                 None,
                 &[
-                    Some(target(format, Some(wgpu::BlendState::ALPHA_BLENDING))),
+                    blended(format),
                     Some(wgpu::ColorTargetState {
                         format: wgpu::TextureFormat::R8Uint,
                         blend: None,
                         write_mask: wgpu::ColorWrites::empty(),
                     }),
                 ],
-                true,
+                Some((false, wgpu::CompareFunction::Always)),
             );
-            let layer = Layer::new(device, [width.div_ceil(half), height.div_ceil(half)]);
-            let group = group(device, &lay, &[(3, &layer.view)]);
-            self.shadows = Some(Shadows {
-                gather,
-                lay,
-                layer,
-                group,
-            });
+            let half = if width * height > FULL_SIZE_PIXELS {
+                2
+            } else {
+                1
+            };
+            let size = [width.div_ceil(half), height.div_ceil(half)];
+            self.shadows = Some(Screen::new(device, size, gather, paint, None));
         }
         if !self.hidden.is_empty() && self.silhouettes.is_none() {
-            let shader = shader(device);
-            let gather = pipeline(
-                device,
-                &shader,
+            let gather = build(
                 ("vs_unit_contour", "fs_silhouette"),
-                Some(instances),
-                &[Some(target(FORMAT, None))],
-                false,
-            );
-            let outline = pipeline(
-                device,
-                &shader,
-                ("vs_screen", "fs_outline"),
+                Some(&sprites[..]),
+                &[target(FORMAT, None)],
                 None,
-                &[Some(target(format, Some(wgpu::BlendState::ALPHA_BLENDING)))],
-                false,
             );
-            let layer = Layer::new(device, [width, height]);
-            let group = group(device, &outline, &[(4, mask), (3, &layer.view)]);
-            self.silhouettes = Some(Silhouettes {
-                gather,
-                outline,
-                layer,
-                group,
-            });
+            let paint = build(("vs_screen", "fs_outline"), None, &[blended(format)], None);
+            let size = [width, height];
+            self.silhouettes = Some(Screen::new(device, size, gather, paint, Some(mask)));
         }
     }
 
     /// The canvas changed size: the next frame makes layers that fit it.
     pub(super) fn release(&mut self) {
-        if let Some(shadows) = self.shadows.take() {
-            shadows.layer.texture.destroy();
-        }
-        if let Some(silhouettes) = self.silhouettes.take() {
-            silhouettes.layer.texture.destroy();
+        for slot in [&mut self.shadows, &mut self.silhouettes] {
+            if let Some(screen) = slot.take() {
+                screen.layer.texture.destroy();
+            }
         }
     }
 
@@ -169,30 +149,24 @@ impl Overlays {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         instances: &InstanceBuffer,
-        ranges: &[Range<u32>],
+        draws: &[(Range<u32>, draw::Kind)],
     ) {
-        let Some(shadows) = self.shadows.as_ref().filter(|_| !ranges.is_empty()) else {
-            return;
-        };
-        let mut pass = begin(
-            encoder,
-            "cast shadows",
-            &shadows.layer.view,
-            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-        );
-        pass.set_pipeline(&shadows.gather);
-        instances.set_on(&mut pass);
-        for range in ranges {
-            pass.draw(0..6, range.clone());
+        let mut ranges = draws
+            .iter()
+            .filter(|(_, kind)| *kind == draw::Kind::Shadow)
+            .map(|(range, _)| range)
+            .peekable();
+        if let Some(shadows) = &self.shadows
+            && ranges.peek().is_some()
+        {
+            shadows.gather(encoder, "cast shadows", instances, &mut ranges);
         }
     }
 
     /// Inside the world pass, where the first shadow would have drawn.
     pub(super) fn lay_shadows(&self, pass: &mut wgpu::RenderPass<'_>) {
         if let Some(shadows) = &self.shadows {
-            pass.set_pipeline(&shadows.lay);
-            pass.set_bind_group(0, &shadows.group, &[]);
-            pass.draw(0..3, 0..1);
+            shadows.paint(pass);
         }
     }
 
@@ -209,60 +183,26 @@ impl Overlays {
         else {
             return;
         };
-        {
-            let mut pass = begin(
-                encoder,
-                occlusion::PASS,
-                &found.layer.view,
-                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-            );
-            pass.set_pipeline(&found.gather);
-            instances.set_on(&mut pass);
-            for range in &self.hidden {
-                pass.draw(0..6, range.clone());
-            }
-        }
-        let mut pass = begin(encoder, "hidden unit outline", view, wgpu::LoadOp::Load);
-        pass.set_pipeline(&found.outline);
-        pass.set_bind_group(0, &found.group, &[]);
-        pass.draw(0..3, 0..1);
+        found.gather(encoder, occlusion::PASS, instances, &mut self.hidden.iter());
+        let colours = [Some(occlusion::attachment(view, wgpu::LoadOp::Load))];
+        found.paint(&mut occlusion::begin(
+            encoder,
+            "hidden unit outline",
+            &colours,
+            None,
+        ));
     }
 }
 
-fn begin<'a>(
-    encoder: &'a mut wgpu::CommandEncoder,
-    label: &str,
-    view: &wgpu::TextureView,
-    load: wgpu::LoadOp<wgpu::Color>,
-) -> wgpu::RenderPass<'a> {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(label),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load,
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        ..Default::default()
-    })
-}
-
-fn shader(device: &wgpu::Device) -> wgpu::ShaderModule {
-    device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("shared world shader"),
-        source: wgpu::ShaderSource::Wgsl(draw::shader_source(false).into()),
-    })
-}
-
-fn target(format: wgpu::TextureFormat, blend: Option<wgpu::BlendState>) -> wgpu::ColorTargetState {
-    wgpu::ColorTargetState {
+fn target(
+    format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
+) -> Option<wgpu::ColorTargetState> {
+    Some(wgpu::ColorTargetState {
         format,
         blend,
         write_mask: wgpu::ColorWrites::ALL,
-    }
+    })
 }
 
 fn strongest() -> wgpu::BlendState {
@@ -275,78 +215,4 @@ fn strongest() -> wgpu::BlendState {
         color: max,
         alpha: max,
     }
-}
-
-/// Instance draws use the sprite bindings. Screen triangles derive their own
-/// layout from the layer they read.
-fn pipeline(
-    device: &wgpu::Device,
-    shader: &wgpu::ShaderModule,
-    (vertex, fragment): (&str, &str),
-    instances: Option<&wgpu::BindGroupLayout>,
-    targets: &[Option<wgpu::ColorTargetState>],
-    in_world_pass: bool,
-) -> wgpu::RenderPipeline {
-    let layout = instances.map(|sprites| {
-        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("screen layer gather layout"),
-            bind_group_layouts: &[Some(sprites)],
-            immediate_size: 0,
-        })
-    });
-    let attributes = wgpu::vertex_attr_array![
-        0 => Float32x4, 1 => Float32x4, 2 => Float32x4,
-        3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Uint32x4
-    ];
-    let buffers = [Some(wgpu::VertexBufferLayout {
-        array_stride: std::mem::size_of::<super::Sprite>() as u64,
-        step_mode: wgpu::VertexStepMode::Instance,
-        attributes: &attributes,
-    })];
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("screen layer pipeline"),
-        layout: layout.as_ref(),
-        vertex: wgpu::VertexState {
-            module: shader,
-            entry_point: Some(vertex),
-            buffers: if instances.is_some() { &buffers } else { &[] },
-            compilation_options: Default::default(),
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: shader,
-            entry_point: Some(fragment),
-            targets,
-            compilation_options: Default::default(),
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: in_world_pass.then(|| wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth24Plus,
-            depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::Always),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: wgpu::MultisampleState::default(),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
-fn group(
-    device: &wgpu::Device,
-    pipeline: &wgpu::RenderPipeline,
-    views: &[(u32, &wgpu::TextureView)],
-) -> wgpu::BindGroup {
-    let entries: Vec<_> = views
-        .iter()
-        .map(|&(binding, view)| wgpu::BindGroupEntry {
-            binding,
-            resource: wgpu::BindingResource::TextureView(view),
-        })
-        .collect();
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("screen layer"),
-        layout: &pipeline.get_bind_group_layout(0),
-        entries: &entries,
-    })
 }

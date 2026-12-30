@@ -149,7 +149,7 @@ fn a_tree_shadow_lies_under_a_woodcutter_beside_the_trunk() {
     assert!(!shadow.is_empty() && !depths(&frames, 11).is_empty());
     for (part, _) in shadow {
         assert_eq!(part.pages[0], 9);
-        assert_eq!(part.color, [0.0, 0.0, 0.0, 1.8]);
+        assert_eq!(part.color, [0.0, 0.0, 0.0, 3.5]);
         assert_ne!(part.pages[3] & Sprite::CAST_SHADOW, 0);
     }
 }

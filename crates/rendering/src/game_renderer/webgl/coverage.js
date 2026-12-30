@@ -40,7 +40,8 @@ uniform highp sampler2D mask;
 uniform vec2 pixel;
 out vec4 result;
 void main() {
-    float alpha = texture(mask, gl_FragCoord.xy * pixel).a;
+    // The darkest core keeps a little over 40 % of the light.
+    float alpha = min(texture(mask, gl_FragCoord.xy * pixel).a, 0.58);
     if (alpha <= 0.0) discard;
     result = vec4(0, 0, 0, alpha);
 }`;

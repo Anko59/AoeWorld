@@ -110,7 +110,8 @@ fn fs_shadow_layer(in: Screen) -> WorldFragment {
     let between = fract(point);
     let top = mix(layer_alpha(low), layer_alpha(low + vec2<i32>(1, 0)), between.x);
     let bottom = mix(layer_alpha(low + vec2<i32>(0, 1)), layer_alpha(low + vec2<i32>(1, 1)), between.x);
-    let alpha = mix(top, bottom, between.y);
+    // The darkest core keeps a little over 40 % of the light.
+    let alpha = min(mix(top, bottom, between.y), 0.58);
     if alpha <= 0.0 { discard; }
     return WorldFragment(vec4<f32>(0.0, 0.0, 0.0, alpha), 0u);
 }

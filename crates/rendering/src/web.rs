@@ -63,6 +63,7 @@ impl Sprite {
     /// Ground art blends into terrain before upright objects draw.
     pub(crate) const GROUND: u32 = 512;
     pub(crate) const CAST_SHADOW: u32 = 1024;
+    pub(crate) const DECK: u32 = 2048;
     /// Ordered quads test against the world's contact depth without updating it.
     /// The sort key occupies a spare object word in the shared instance packet.
     pub(crate) fn with_painter_order(mut self, screen_y: f32) -> Self {

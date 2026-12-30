@@ -257,7 +257,7 @@ pub(super) fn emit(
             let depth = object_depth(WorldObject::Resource(r, logical, None));
             let plane = Plane::at(r.position, r.elevation_meters, camera);
             let entry = (sprite, scaled(frame, camera.zoom as f32), depth, r.id);
-            plane.native_shadow(art, entry, out);
+            plane.native_shadow(art, false, entry, out);
             if lies_flat(r) {
                 plane.lay(entry, out);
             } else if mountain {

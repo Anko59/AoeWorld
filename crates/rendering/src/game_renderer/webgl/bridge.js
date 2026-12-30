@@ -357,7 +357,7 @@ export class AoeWebGl {
             if (this.disposed || !gl.isContextLost()) throw error;
         }
     }
-    render(instances, contours, worldCount, groundStart, shadowEnd, groundEnd, black, effects, hover, start, end) {
+    render(instances, contours, worldCount, groundStart, shadowStart, shadowEnd, groundEnd, black, effects, hover, start, end) {
         if (!this.poll() || this.frameBacklogged) return false;
         if (this.drainingForAtlas) {
             this.prioritizeAtlasUpdates();
@@ -376,8 +376,8 @@ export class AoeWebGl {
             return false;
         }
         const count = instances.byteLength / stride;
-        if (![groundStart, shadowEnd, groundEnd, worldCount].every(Number.isInteger) ||
-            groundStart < 0 || groundStart > shadowEnd || shadowEnd > groundEnd ||
+        if (![groundStart, shadowStart, shadowEnd, groundEnd, worldCount].every(Number.isInteger) ||
+            groundStart < 0 || groundStart > shadowStart || shadowStart > shadowEnd || shadowEnd > groundEnd ||
             groundEnd > worldCount || worldCount > count)
             throw new Error('WebGL2 world instance range invalid');
         // Allocation validation is synchronous. Keep existing storage while
@@ -423,7 +423,7 @@ export class AoeWebGl {
         gl.blendEquation(gl.FUNC_ADD);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.colorMask(true, true, true, true);
-        if (shadowEnd > groundStart) this.draws.gatherShadows(this, groundStart, shadowEnd);
+        if (shadowEnd > shadowStart) this.draws.gatherShadows(this, shadowStart, shadowEnd);
         const clear = black ? [0, 0, 0, 1] : [.16, .29, .14, 1];
         gl.clearDepth(1);
         gl.clearColor(...clear);
@@ -434,7 +434,7 @@ export class AoeWebGl {
         }
         gl.useProgram(this.programs[0]);
         this.draws.drawWorld(gl, count, worldCount, groundStart, groundEnd, false,
-            shadowEnd, () => this.draws.layShadows(this));
+            shadowStart, shadowEnd, () => this.draws.layShadows(this));
         if (effects) {
             // Coverage/depth only: the default framebuffer already owns the
             // full-resolution world colour and depth used by the contour pass.

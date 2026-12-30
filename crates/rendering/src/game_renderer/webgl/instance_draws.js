@@ -26,17 +26,24 @@ function drawRange(gl, start, end) {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, end - start);
 }
 
-// `lay` draws the gathered shadow layer where the shadows [groundStart, shadowEnd) were.
+// Ground art lies on the terrain without testing depth.
+function drawGround(gl, start, end) {
+    if (start === end) return;
+    gl.depthMask(false);
+    gl.depthFunc(gl.ALWAYS);
+    drawRange(gl, start, end);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+}
+
+// `lay` draws the gathered shadow layer where the shadows [shadowStart, shadowEnd) were.
 function drawWorld(gl, count, worldCount, groundStart, groundEnd, coverage = false,
-    shadowEnd = groundStart, lay = null) {
+    shadowStart = groundStart, shadowEnd = shadowStart, lay = null) {
     drawRange(gl, 0, groundStart);
-    if (!coverage && shadowEnd > groundStart) lay();
-    if (shadowEnd < groundEnd && !coverage) {
-        gl.depthMask(false);
-        gl.depthFunc(gl.ALWAYS);
-        drawRange(gl, shadowEnd, groundEnd);
-        gl.depthFunc(gl.LEQUAL);
-        gl.depthMask(true);
+    if (!coverage) {
+        drawGround(gl, groundStart, shadowStart);
+        if (shadowEnd > shadowStart) lay();
+        drawGround(gl, shadowEnd, groundEnd);
     }
     drawRange(gl, groundEnd, worldCount);
     if (worldCount < count) {
@@ -47,7 +54,7 @@ function drawWorld(gl, count, worldCount, groundStart, groundEnd, coverage = fal
     }
     if ((worldCount > 0 && worldCount < count) ||
         (groundEnd > 0 && groundEnd < worldCount) ||
-        (!coverage && shadowEnd > 0 && shadowEnd < groundEnd))
+        (!coverage && (shadowStart > 0 || shadowEnd > 0)))
         instanceOffset(gl, 0);
 }
 
