@@ -18,8 +18,9 @@ pub(crate) struct Company {
     /// Retained objective and the projected final ordinary formation goal.
     pub march: Option<(WorldPosition, WorldPosition)>,
     pub final_leg: bool,
-    /// The kind of the order in `march`.
-    pub attack_move: bool,
+    /// The mind's order to this company alone, and whether it is an attack-move.
+    /// A recruit joining keeps it; the army's next march ends it.
+    pub order: Option<(WorldPosition, bool)>,
 }
 
 impl Company {
@@ -129,7 +130,7 @@ impl GameWorld {
             members,
             march: c.march,
             final_leg: c.final_leg,
-            attack_move: c.attack_move,
+            order: c.order,
         };
         army.companies.insert(index + 1, other);
         self.set_sergeant(promoted, true);
@@ -179,7 +180,7 @@ impl Army {
                 members: vec![id],
                 march: None,
                 final_leg: false,
-                attack_move: true,
+                order: None,
             });
             Some((None, id))
         }
@@ -250,7 +251,7 @@ impl GameWorld {
         let elsewhere: BTreeSet<EntityId> = a
             .companies
             .iter()
-            .filter(|c| !c.attack_move || c.march.is_some_and(|(objective, _)| objective != to))
+            .filter(|c| c.order.is_some())
             .flat_map(|c| c.members.iter().copied())
             .collect();
         let pending: Vec<EntityId> = troops
@@ -271,7 +272,7 @@ impl GameWorld {
                     continue;
                 }
                 company.march = Some((to, goal));
-                company.attack_move = attack_move;
+                company.order = None;
                 company.final_leg = true;
             }
         }

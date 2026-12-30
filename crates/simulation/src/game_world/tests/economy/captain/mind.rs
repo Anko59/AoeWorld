@@ -1,7 +1,8 @@
 //! Other minds lead through the same interface, against today's and against each other.
 use super::*;
 use crate::{
-    CaptainActor, CaptainMind, CaptainOrder, CaptainPlan, CaptainView, RecruitView, TodaysCaptain,
+    ArmyMarch, CaptainActor, CaptainMind, CaptainOrder, CaptainPlan, CaptainView, RecruitView,
+    TodaysCaptain,
 };
 use aoe_core::{Seed, WorldConfig};
 use std::{
@@ -180,12 +181,13 @@ fn a_second_mind_for_one_side_changes_that_fight() {
     );
 }
 
-/// Remembers which enemies it was shown.
+/// Remembers which enemies it was shown and how often it was asked.
 #[derive(Debug, Default)]
-struct Witness(Mutex<BTreeSet<EntityId>>);
+struct Witness(Mutex<BTreeSet<EntityId>>, Mutex<usize>);
 
 impl CaptainMind for Witness {
     fn command(&self, view: &CaptainView) -> CaptainPlan {
+        *self.1.lock().unwrap() += 1;
         let mut seen = self.0.lock().unwrap();
         seen.extend(view.enemies.iter().map(|e| e.id));
         CaptainPlan::default()
@@ -209,12 +211,101 @@ fn a_mind_is_shown_only_the_enemies_its_company_sees() {
     let far = w
         .spawn_kind(PlayerId(1), UnitKind::Villager, at(90, 90))
         .unwrap();
+    let spy = w
+        .spawn_kind(PlayerId(1), UnitKind::Spy, at(32, 32))
+        .unwrap();
     for _ in 0..3 * w.config().tick_hz {
         w.advance();
     }
     let seen = witness.0.lock().unwrap();
     assert!(seen.contains(&near));
     assert!(!seen.contains(&far));
+    assert!(!seen.contains(&spy), "an unrevealed spy is nobody's enemy");
+}
+
+#[test]
+fn another_mind_leaves_the_players_man_alone() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    w.set_captain_mind(PlayerId(0), Arc::new(Prongs));
+    let men: Vec<_> = (0..3)
+        .map(|i| soldier(&mut w, UnitKind::Militia, 30 + i, 30))
+        .collect();
+    soldier(&mut w, UnitKind::Captain, 30, 32);
+    w.issue_player_formation_move(
+        PlayerId(0),
+        &men[..1],
+        aoe_core::Formation::Line,
+        at(30, 70),
+        false,
+        false,
+    )
+    .unwrap();
+    let goal = w.movement_goal(men[0]);
+    assert!(goal.is_some());
+    w.spawn_kind(PlayerId(1), UnitKind::Villager, at(37, 30))
+        .unwrap();
+    for _ in 0..3 * w.config().tick_hz {
+        w.advance();
+    }
+    assert_eq!(w.movement_goal(men[0]), goal);
+}
+
+#[test]
+fn a_held_captain_asks_no_mind() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+    let witness = Arc::new(Witness::default());
+    w.set_captain_mind(PlayerId(0), witness.clone());
+    let captain = soldier(&mut w, UnitKind::Captain, 30, 30);
+    w.issue_captain_move(PlayerId(0), captain, at(50, 30))
+        .unwrap();
+    for _ in 0..3 * w.config().tick_hz {
+        w.advance();
+    }
+    assert_eq!(*witness.1.lock().unwrap(), 0);
+}
+
+/// Turns aside from every march.
+#[derive(Debug, Default)]
+struct Aside(Mutex<Vec<WorldPosition>>);
+
+impl CaptainMind for Aside {
+    fn command(&self, view: &CaptainView) -> CaptainPlan {
+        let Some(leg) = view.leg else {
+            return CaptainPlan::default();
+        };
+        self.0.lock().unwrap().push(leg);
+        CaptainPlan {
+            march: Some(ArmyMarch {
+                to: at(30, 60),
+                engineer: true,
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn recruit(&self, _: &RecruitView) -> Vec<UnitKind> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_detour_does_not_change_where_the_player_sent_the_army() {
+    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+    let aside = Arc::new(Aside::default());
+    w.set_captain_mind(PlayerId(0), aside.clone());
+    for i in 0..3 {
+        soldier(&mut w, UnitKind::Militia, 30 + i, 30);
+    }
+    let captain = soldier(&mut w, UnitKind::Captain, 30, 32);
+    w.issue_captain_pacify(PlayerId(0), captain, at(80, 30))
+        .unwrap();
+    for _ in 0..5 * w.config().tick_hz {
+        w.advance();
+    }
+    let legs = aside.0.lock().unwrap();
+    assert!(legs.len() > 2);
+    assert!(legs.iter().all(|&leg| leg == legs[0]), "{legs:?}");
 }
 
 #[test]

@@ -183,8 +183,7 @@ impl GameWorld {
         else {
             return;
         };
-        let same =
-            company.march == Some((order.to, goal)) && company.attack_move == order.attack_move;
+        let same = company.order == Some((order.to, order.attack_move));
         let members: Vec<_> = company
             .members
             .iter()
@@ -222,7 +221,7 @@ impl GameWorld {
             .and_then(|a| a.companies.iter_mut().find(|c| c.members[0] == leader))
         {
             company.march = Some((order.to, goal));
-            company.attack_move = order.attack_move;
+            company.order = Some((order.to, order.attack_move));
             company.final_leg = true;
         }
     }

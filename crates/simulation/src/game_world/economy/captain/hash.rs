@@ -105,6 +105,12 @@ impl Economy {
                     h.update(&leg.x.to_le_bytes());
                     h.update(&leg.y.to_le_bytes());
                 }
+                if let Some((to, attack_move)) = company.order {
+                    h.update(b"own-order");
+                    h.update(&to.x.to_le_bytes());
+                    h.update(&to.y.to_le_bytes());
+                    h.update(&[u8::from(attack_move)]);
+                }
                 for member in &company.members {
                     h.update(&member.0.to_le_bytes());
                 }

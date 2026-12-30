@@ -211,10 +211,22 @@ impl GameWorld {
             return;
         };
         let plan = mind::command(&mind, &view);
+        let routed = self.economy.captains.armies[&id].routed;
+        let followed = plan.march.is_some_and(|march| march.to == leg)
+            || plan
+                .orders
+                .iter()
+                .any(|o| o.who == mind::CaptainActor::Captain && o.to == leg);
         self.apply_captain_plan(captain, plan, changed, work);
+        let Some(army) = self.economy.captains.armies.get_mut(&id) else {
+            return;
+        };
+        // `routed` is the player's leg. A detour of the mind's own leaves it.
+        if !followed {
+            army.routed = routed;
+        }
         // Companies sent to the leg one by one end the march like the whole army.
-        if let Some(army) = self.economy.captains.armies.get_mut(&id)
-            && !army.companies.is_empty()
+        if !army.companies.is_empty()
             && army
                 .companies
                 .iter()
