@@ -1,6 +1,8 @@
 """Which kind of game is played next, and how well each kind predicts the biggest ones."""
 
+import json
 import random
+from types import SimpleNamespace
 
 import pytest
 from test_league import card
@@ -133,13 +135,28 @@ def test_a_broken_list_of_maps_keeps_the_last_good_one(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
     monkeypatch.setattr(store, "MAPS", tmp_path / "maps")
     store.write(tmp_path / "maps" / "flat.json", {"environment": {"elevation": {"levels": [1]}}})
-    good = {"ffa20": [{"name": "flat", "package": "flat", "cut": [0, 0, 480, 480]}]}
+    arena = {"name": "flat", "package": "flat", "cut": [0, 0, 480, 480]}
+    good = {"duel": [arena], "ffa20": [arena]}
     store.write(tmp_path / "arenas.json", good)
     assert games.reloaded({}) == (good, None)
-    for broken in ('{"ffa20": [', "{}", '{"ffa20": []}', '{"ffa20": [{"name": "x"}]}', "[1]"):
-        (tmp_path / "arenas.json").write_text(broken)
+    bad = ({"name": "x", "cut": arena["cut"]}, {**arena, "cut": "abcd"}, {**arena, "cut": [None] * 4}, {"name": "x"})
+    broken = ['{"ffa20": [', "{}", "[1]", json.dumps({"ffa20": [arena]}), json.dumps({**good, "duel": []})]
+    for text in broken + [json.dumps({**good, "ffa20": [arena, one]}) for one in bad]:
+        (tmp_path / "arenas.json").write_text(text)
         lists, warning = games.reloaded(good)
-        assert lists == good and "last good list" in warning, broken
+        assert lists == good and "last good list" in warning, text
+    assert "no list is loaded" in games.reloaded({})[1]
+
+
+def test_a_broken_list_of_maps_is_said_once_and_again_after_a_repair(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(games, "reloaded", lambda kept: (kept, (tmp_path / "problem").read_text() or None))
+    said = []
+    runner = SimpleNamespace(league=SimpleNamespace(arenas={"duel": []}), note=said.append)
+    for problem in ("broken", "broken", "", "broken"):
+        (tmp_path / "problem").write_text(problem)
+        games.reload(runner)
+    assert said == ["broken", "broken"] and runner.league.arenas == {"duel": []}
 
 
 def test_every_region_is_drawn_once_before_any_comes_again():
