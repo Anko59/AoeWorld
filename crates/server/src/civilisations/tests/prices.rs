@@ -187,6 +187,25 @@ fn a_civilisations_own_technology_costs_by_its_age_and_says_what_it_does() {
 }
 
 #[test]
+fn a_text_nets_the_changes_to_one_stat() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.objects.insert(4, row(45));
+    civ.tree.push(unit(4, "Archer", 2, None, None));
+    research(
+        &mut civ,
+        vec![
+            (4, 4, -1, 0, 30.0),
+            (4, 4, -1, 0, -30.0),
+            (4, 4, -1, 1, 1.0),
+            (4, 4, -1, 1, 1.0),
+        ],
+    );
+    let (world, _, tech) = world(civ, &[(BuildingKind::Castle, 10, 10, 4)]);
+    let rules = world.civilisation_rules(PLAYER).unwrap();
+    assert_eq!(rules.research_effect(tech), "Archer: +2 sight");
+}
+
+#[test]
 fn a_technology_that_would_do_nothing_is_not_offered() {
     let mut civ = invented(1, "Northlanders", true);
     let mut trader = row(70);

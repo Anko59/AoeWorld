@@ -106,8 +106,8 @@ impl CivilisationRules {
         let units: Vec<_> = Catalogue(Some(self)).units().collect();
         let mut changes = Changes::new();
         for unit in &units {
-            for effect in unit.effects.iter().filter(|effect| effect.tech == tech) {
-                let text = stat_change(effect, Some(unit.combat));
+            for effect in netted(unit.effects, tech) {
+                let text = stat_change(&effect, Some(unit.combat));
                 add(&mut changes, unit.name, text);
             }
             let target = PriceTarget::Unit(unit.kind);
@@ -122,9 +122,9 @@ impl CivilisationRules {
         let unpacked = UnitKind::TrebuchetUnpacked;
         if self.unit_available(UnitKind::Trebuchet) && !self.unit_available(unpacked) {
             let effects = self.bonuses.stock_unit_effects.get(&unpacked);
-            for effect in effects.into_iter().flatten().filter(|e| e.tech == tech) {
+            for effect in netted(effects.into_iter().flatten(), tech) {
                 let name = self.unit_name(UnitKind::Trebuchet);
-                add(&mut changes, &name, stat_change(effect, None));
+                add(&mut changes, &name, stat_change(&effect, None));
             }
         }
         let classes: Vec<_> = units.iter().map(|u| (u.name, u.class)).collect();
@@ -138,10 +138,8 @@ impl CivilisationRules {
                 continue;
             }
             let kind = building.kind;
-            for effect in self.building_durability(kind) {
-                if effect.tech == tech {
-                    add(&mut changes, building.name, stat_change(effect, None));
-                }
+            for effect in netted(self.building_durability(kind), tech) {
+                add(&mut changes, building.name, stat_change(&effect, None));
             }
             for effect in self.price_changes(PriceTarget::Building(kind), tech) {
                 add(&mut changes, building.name, price_change(effect));
@@ -183,6 +181,40 @@ impl CivilisationRules {
             format!("{verb} {}% slower", (10_000 - rate + 50) / 100)
         })
     }
+}
+
+/// What `tech` leaves of each stat. The source takes some back with a second
+/// change, and a text must not promise what cancels out.
+fn netted<'a>(
+    effects: impl IntoIterator<Item = &'a NativeUnitEffect>,
+    tech: Tech,
+) -> Vec<NativeUnitEffect> {
+    use NativeStatChange::{Add, Multiply};
+    let mut rows: Vec<NativeUnitEffect> = Vec::new();
+    for effect in effects.into_iter().filter(|effect| effect.tech == tech) {
+        // The combat ability is a set of flags, not an amount.
+        let same = rows
+            .iter_mut()
+            .find(|row| row.stat == effect.stat && effect.stat != NativeUnitStat::CombatAbility);
+        match (same, effect.change) {
+            (Some(row), change) => match (row.change, change) {
+                (Add(a), Add(b)) => row.change = Add(a.saturating_add(b)),
+                (Multiply(a), Multiply(b)) => {
+                    let product = (i64::from(a) * i64::from(b) + 5_000) / 10_000;
+                    row.change = Multiply(i32::try_from(product).unwrap_or(i32::MAX));
+                }
+                _ => rows.push(*effect),
+            },
+            (None, _) => rows.push(*effect),
+        }
+    }
+    rows.retain(|row| match row.change {
+        Add(amount) => amount != 0,
+        // Within half a percent of no change.
+        Multiply(factor) => factor.abs_diff(10_000) >= 50,
+        _ => true,
+    });
+    rows
 }
 
 /// `+1`, `-0.5`: hundredths with no trailing zeros.

@@ -170,6 +170,11 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "Spartans: Agoge",
         "engine flags 522 and 523: proximity bonus",
     ),
+    ("Spartans: Ephorate", "upgrades of unbound Chronicles units"),
+    (
+        "Spartans: Morai",
+        "unbound Chronicles units; flags 527, 528",
+    ),
     ("Shu: Coiled Serpent Array", "engine flag 6: proximity HP"),
     (
         "Wu: Red Cliffs Tactics",
