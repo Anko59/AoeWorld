@@ -58,7 +58,8 @@ pub use sorting::{sort_by_u64, tile_key};
 pub use clamp::clamp_f64;
 pub use coordinates::*;
 pub use projection::{
-    Camera, ISO_TILE_HEIGHT, ISO_TILE_WIDTH, MIN_CAMERA_ZOOM, ScreenPoint, inverse_project, project,
+    Camera, ISO_TILE_HEIGHT, ISO_TILE_WIDTH, MIN_CAMERA_ZOOM, ScreenPoint, inverse_project,
+    loop_offset, project,
 };
 use serde::{Deserialize, Serialize};
 pub use tile_line::{TileLine, gate_follows_y};

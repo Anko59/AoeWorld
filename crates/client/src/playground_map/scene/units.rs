@@ -240,7 +240,7 @@ pub(in super::super::super) fn gather(
         let frame = crate::unit_visuals::packed_frame(
             pose,
             animal.facing,
-            client.last_frame,
+            crate::unit_visuals::staggered(pose, animal.id, client.last_frame),
             animal.death_tick,
             animation_tick,
             client.config.tick_hz,
