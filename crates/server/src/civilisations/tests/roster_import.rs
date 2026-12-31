@@ -127,3 +127,61 @@ fn a_tower_that_a_technology_builds_waits_for_it() {
     assert_eq!(rules.imported_building(kind).unwrap().required, Some(tech));
     assert!(rules.tech_available(tech));
 }
+
+#[test]
+fn a_hidden_follow_on_upgrades_a_standard_line() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(74, "Bog guard", 1, None, None));
+    civ.tree
+        .push(unit(75, "Marsh guard", 2, Some(74), Some(1500)));
+    civ.objects.insert(74, row(40));
+    civ.objects.insert(75, row(50));
+    civ.research.insert(22, research(vec![]));
+    let mut automatic = research(vec![(3, 74, 75, -1, 0.0)]);
+    automatic.locations.clear();
+    automatic.prerequisites = vec![22];
+    automatic.required_count = 1;
+    civ.research.insert(1500, automatic);
+
+    let rules = compiled(civ);
+    let base = UnitKind::Militia;
+    assert_eq!(
+        rules.unit_binding(UnitKind::ManAtArms).unwrap().required,
+        Some(Tech::Loom)
+    );
+    assert_eq!(rules.upgrade_unit(base, 0), base);
+    assert_eq!(
+        rules.upgrade_unit(base, Tech::Loom.bit()),
+        UnitKind::ManAtArms
+    );
+    assert_eq!(rules.upgrade_line(base), vec![base, UnitKind::ManAtArms]);
+}
+
+#[test]
+fn a_standard_card_can_replace_a_unit_without_a_tree_link() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(74, "Bog guard", 1, None, None));
+    civ.tree.push(unit(75, "Marsh guard", 2, None, None));
+    civ.objects.insert(74, row(40));
+    civ.objects.insert(75, row(50));
+    civ.research
+        .insert(22, research(vec![(3, 74, 75, -1, 0.0)]));
+
+    let rules = compiled(civ);
+    assert_eq!(
+        rules.upgrade_unit(UnitKind::Militia, Tech::Loom.bit()),
+        UnitKind::ManAtArms
+    );
+}
+
+#[test]
+fn zero_delay_and_missing_death_time_leave_standard_timing_in_place() {
+    let mut civ = invented(1, "Northlanders", true);
+    let mut record = row(40);
+    record.combat.as_mut().unwrap().windup_millis = Some(0);
+    civ.objects.insert(74, record);
+    assert_eq!(
+        compiled(civ).unit_timing(UnitKind::Militia),
+        Some(Default::default())
+    );
+}

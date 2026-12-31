@@ -86,6 +86,17 @@ def test_the_minutes_say_who_lived_and_what_stood(root):
     assert (bob["civ"], bob["place"], bob["out"], bob["army"]) == (None, 2, 20.0, 0)
 
 
+def test_trained_and_lost_between_samples_is_a_soldier(root):
+    played()
+    with gzip.open(store.EVENTS / "g1.tsv.gz", "at") as out:
+        out.write("events\t24100\t4\ttrained\tBogHunter\t99\t11\t21\t\t\t\n")
+        out.write("events\t24110\t4\tlost\tBogHunter\t99\t11\t21\t9\t1\tArcher\n")
+    stats.collect([])
+    row = kept()
+    assert "BogHunter" in row["own"]
+    assert row["events"]["razed"] == {"0": 1}
+
+
 def test_the_event_log_adds_kills_conquests_and_managers(root):
     played()
     stats.collect([])

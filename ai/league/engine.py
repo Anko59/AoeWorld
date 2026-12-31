@@ -30,6 +30,16 @@ def install(binary, live=None):
     from .history import patches
 
     revision = git("rev-parse", "HEAD").strip()
+    # A direct install leaves compiled candidates in place. Daily staging
+    # builds them again in a separate directory before switching engines.
+    replaced = ("example", "reference")
+    if any(bot.is_file() and bot.parent.name not in replaced for bot in store.CANDIDATES.glob("*/bot")):
+        installed = store.read(store.ENGINE / "engine.json", {})
+        digest = hashlib.sha256(Path(binary).read_bytes()).hexdigest()
+        if installed.get("commit") != revision or installed.get("harness_sha256") != digest:
+            raise SystemExit("Compiled AIs belong to another engine. For the next green scheduled nightly, "
+                             "follow ai/league/worlds/daily.md to run league.worlds.daily prepare LIVE SHA "
+                             "and league.worlds.daily activate SHA.")
     history = patches.reviewed(live or store.ROOT, revision)
     engine = store.ENGINE
     engine.mkdir(parents=True, exist_ok=True)
@@ -74,7 +84,7 @@ def install(binary, live=None):
     shutil.copytree(registry, engine / "cargo" / "registry", dirs_exist_ok=True, symlinks=True)
     # Made with the engine before.
     shutil.rmtree(engine / "probes", ignore_errors=True)
-    for name in ("example", "reference"):
+    for name in replaced:
         shutil.rmtree(store.CANDIDATES / name, ignore_errors=True)
     shutil.copytree(REPOSITORY / "ai" / "league", store.ROOT / "code" / "league", dirs_exist_ok=True)
     digest = hashlib.sha256((engine / "aoe-harness").read_bytes()).hexdigest()

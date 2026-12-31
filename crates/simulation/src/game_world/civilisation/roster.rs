@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod captain;
+mod lines;
 mod names;
 pub use names::KindNames;
 mod timing;
