@@ -470,3 +470,20 @@ fn a_won_captain_keeps_his_share_of_health_among_stronger_captains() {
     assert_eq!(won.player, FIRST);
     assert_eq!((won.hp, won.max_hp), (full / 2, full));
 }
+
+#[test]
+fn a_conquest_takes_no_deserter_with_it() {
+    let mut world = world();
+    let [stays, leaves] = [60, 62].map(|x| {
+        world
+            .spawn_kind(SECOND, UnitKind::Militia, at(x, 60))
+            .unwrap()
+    });
+    world.enter_desertion(leaves, crate::Facing::South);
+    world.transfer_conquered_assets(SECOND, FIRST, &mut Vec::new());
+    assert_eq!(world.unit(stays).unwrap().player, FIRST);
+    assert_eq!(world.unit(leaves).unwrap().player, SECOND);
+    let soldiers = world.unit_census()[&FIRST][UnitKind::Militia as usize];
+    assert_eq!(soldiers, 1);
+    assert_eq!(world.food_upkeep(SECOND).0, 0);
+}

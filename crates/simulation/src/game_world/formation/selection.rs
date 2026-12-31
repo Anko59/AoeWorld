@@ -30,7 +30,7 @@ impl GameWorld {
         let mut ids = Self::canonical_group_selection(ids)?;
         // A selection is sent as the player saw it; a member that fell before
         // the order arrived is left out rather than refusing the whole army.
-        ids.retain(|&id| self.unit(id).is_some_and(|u| u.hp > 0));
+        ids.retain(|&id| self.unit(id).is_some_and(|u| u.hp > 0) && !self.is_deserter(id));
         if ids.is_empty() {
             return Err(EconomyError::UnknownEntity);
         }

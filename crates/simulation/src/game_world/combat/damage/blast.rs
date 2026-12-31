@@ -188,7 +188,7 @@ impl GameWorld {
         let units = if buildings_only {
             Vec::new()
         } else {
-            self.query(unit_bounds).0
+            self.query_standing(unit_bounds).0
         };
         for unit in units {
             // Ships reach edge to edge from a struck ship's hull; the rest is

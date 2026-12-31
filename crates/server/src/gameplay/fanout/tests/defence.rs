@@ -106,3 +106,38 @@ async fn rust_ai_observes_visible_contacts_at_home_while_its_camera_is_away() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_computer_player_is_not_told_of_its_own_deserters() {
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(7)).unwrap()).unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let viewer = PlayerId(0);
+    world
+        .place_town_center(viewer, TileCoord::new(64, 64))
+        .unwrap();
+    let army: Vec<_> = (0..20)
+        .map(|n| {
+            let tile = at(72 + n % 5, 70 + n / 5);
+            world.spawn_kind(viewer, UnitKind::Militia, tile).unwrap()
+        })
+        .collect();
+    world.provision(viewer, 0);
+    let deserter = (0..3_000).find_map(|_| {
+        world.advance();
+        army.iter().copied().find(|&id| world.is_deserter(id))
+    });
+    let deserter = deserter.expect("an unfed army loses a soldier");
+
+    let service = GameplayService::from_scale_world(world, army[0]);
+    let region = TileRect::from_xywh(52, 52, 36, 36);
+    for rust_ai in [false, true] {
+        let (session, units) = initial_view(&service, region, rust_ai).await;
+        assert!(units.iter().any(|unit| unit.id == army[0]));
+        assert_eq!(
+            units.iter().any(|unit| unit.id == deserter),
+            !rust_ai,
+            "rust_ai {rust_ai}"
+        );
+        service.disconnect(session).await;
+    }
+}

@@ -187,6 +187,15 @@ fn woods(f: &mut Fixture) {
 
 /// No warm-up or commands are hidden inside fixture construction.
 pub fn build(name: &str) -> Fixture {
+    let mut f = lay_out(name);
+    // The armies march on a full store: unfed soldiers desert.
+    for player in [PlayerId(0), PlayerId(1)] {
+        f.world.provision(player, aoe_core::FOOD_SPOIL_FLOOR);
+    }
+    f
+}
+
+fn lay_out(name: &str) -> Fixture {
     let mut f = base(name);
     if f.build_bridges(name) {
         f.primary = f

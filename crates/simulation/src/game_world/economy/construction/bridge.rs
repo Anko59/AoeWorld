@@ -151,7 +151,7 @@ impl GameWorld {
         }
         // Own and allied units on a bank do not block, as on any foundation;
         // others do, and so does anyone under the deck.
-        if self.query(span.footprint()).0.iter().any(|u| {
+        if self.query_standing(span.footprint()).0.iter().any(|u| {
             let tile = u.position.tile_floor();
             u.hp > 0
                 && !self.embarked(u.id)
@@ -210,7 +210,7 @@ impl GameWorld {
         // Only occupants over underlying blocking water drown. Endpoints and
         // naturally wadeable marsh remain safe when the structure collapses.
         let drowned = self
-            .query(span.footprint())
+            .query_standing(span.footprint())
             .0
             .into_iter()
             .filter(|u| {
