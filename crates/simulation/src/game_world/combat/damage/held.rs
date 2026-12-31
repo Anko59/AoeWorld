@@ -167,14 +167,13 @@ impl GameWorld {
                 )
                 .clamp(0, i32::from(u16::MAX)) as u16;
         }
-        let masonry = self.building_has_masonry(&building);
         let melee = armour.melee_armour;
         let pierce = armour.pierce_armour;
         self.class_damage(
             attacker_player,
             target,
             power,
-            TargetClasses::Building(building.player, building.kind, masonry, effects, researched),
+            TargetClasses::Building(building.player, building.kind, effects, researched),
             melee,
             pierce,
         )

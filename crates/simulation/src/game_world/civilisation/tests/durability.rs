@@ -177,3 +177,65 @@ fn native_fortification_research_extends_live_sight_and_modifies_only_own_weapon
     );
     assert_eq!(world.building_attack(PlayerId(1), kind), Some(before));
 }
+
+#[test]
+fn public_commands_reach_building_hp_and_naval_speed_in_order() {
+    let kind = BuildingKind::Barracks;
+    let base = u32::from(kind.age_stats(Age::Imperial).0);
+    let hp = crate::building_max_hp(
+        kind,
+        Age::Imperial,
+        Tech::Masonry.bit() | Tech::Architecture.bit(),
+    );
+    assert_eq!(u32::from(hp), (base * 121 + 50) / 100);
+    let cog = Catalogue(None).unit(UnitKind::TradeCog).unwrap();
+    let naval = Tech::ClinkerConstruction.bit() | Tech::CarvelHull.bit();
+    assert_eq!(cog.combat_at(naval).speed_hundredths, Some(199));
+    assert_eq!(
+        cog.combat_at(naval | Tech::Caravan.bit()).speed_hundredths,
+        Some(238)
+    );
+}
+
+#[test]
+fn public_commands_reach_siege_armour_once() {
+    fn damage(researched: bool) -> u16 {
+        let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(19)).unwrap()).unwrap();
+        let owner = PlayerId(0);
+        let mut rules = CivilisationRules::new(7);
+        rules.set_building_durability(
+            BuildingKind::Barracks,
+            vec![NativeUnitEffect {
+                tech: Tech::Masonry,
+                stat: NativeUnitStat::Armour(11),
+                change: NativeStatChange::Add(300),
+            }],
+        );
+        world.set_civilisation_rules(owner, rules).unwrap();
+        let target = world
+            .insert_building(
+                owner,
+                BuildingKind::Barracks,
+                TileRect::from_xywh(30, 30, 3, 3),
+                true,
+            )
+            .unwrap();
+        if researched {
+            world.complete_research(owner, Tech::Masonry, &mut Vec::new());
+        }
+        let ram = world
+            .spawn_kind(PlayerId(1), UnitKind::BatteringRam, position(29, 30))
+            .unwrap();
+        let initial = world.building(target).unwrap().hp;
+        world.issue_attack(PlayerId(1), ram, target).unwrap();
+        for _ in 0..100 {
+            world.advance();
+            let hp = world.building(target).unwrap().hp;
+            if hp < initial {
+                return initial - hp;
+            }
+        }
+        panic!("no ram strike");
+    }
+    assert_eq!(damage(false) - damage(true), 3);
+}

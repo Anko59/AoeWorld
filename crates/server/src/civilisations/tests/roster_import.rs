@@ -355,3 +355,25 @@ fn a_paid_prerequisite_only_card_still_gates_its_dependent() {
     assert!(!requirement.met(0));
     assert!(requirement.met(first.bit()));
 }
+
+#[test]
+fn a_loaded_scout_uses_only_the_seats_age_commands() {
+    use aoe_simulation::civilisation::Catalogue;
+    for increase in [0, 7] {
+        let mut civ = invented(1, "Northlanders", true);
+        civ.tree.push(unit(448, "Pathfinder", 1, None, None));
+        civ.objects.insert(448, row(40));
+        if increase != 0 {
+            civ.age_passive[0].push((4, 448, -1, 5, 0.07));
+        }
+        let rules = compiled(civ);
+        let scout = Catalogue(Some(&rules)).unit(UnitKind::Scout).unwrap();
+        let after = scout.combat_at(Tech::FeudalAge.bit());
+        assert_eq!(after.attack, scout.combat.attack);
+        assert_eq!(after.los, scout.combat.los);
+        assert_eq!(
+            after.speed_hundredths,
+            scout.combat.speed_hundredths.map(|speed| speed + increase)
+        );
+    }
+}

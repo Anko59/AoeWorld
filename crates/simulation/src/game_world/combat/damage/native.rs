@@ -10,7 +10,6 @@ use aoe_core::{EntityId, PlayerId};
 
 const MELEE: i16 = 4;
 const PIERCE: i16 = 3;
-const BUILDING: i16 = 11;
 
 #[derive(Clone, Copy)]
 pub(super) enum Weapon {
@@ -21,7 +20,7 @@ pub(super) enum Weapon {
 #[derive(Clone, Copy)]
 pub(super) enum TargetClasses<'a> {
     Unit(PlayerId, UnitKind),
-    Building(PlayerId, BuildingKind, bool, &'a [NativeUnitEffect], u128),
+    Building(PlayerId, BuildingKind, &'a [NativeUnitEffect], u128),
 }
 
 impl GameWorld {
@@ -40,14 +39,12 @@ impl GameWorld {
             Weapon::Building(kind, false) => self.building_damage_profile(source, kind),
             Weapon::Building(_, true) => None,
         };
-        let (native_armour, masonry) = match victim {
-            TargetClasses::Unit(player, kind) => (self.unit_damage_profile(player, kind), false),
-            TargetClasses::Building(player, kind, masonry, _, _) => {
-                (self.building_damage_profile(player, kind), masonry)
-            }
+        let native_armour = match victim {
+            TargetClasses::Unit(player, kind) => self.unit_damage_profile(player, kind),
+            TargetClasses::Building(player, kind, ..) => self.building_damage_profile(player, kind),
         };
         let structure_effects = match victim {
-            TargetClasses::Building(_, _, _, effects, _) => effects,
+            TargetClasses::Building(_, _, effects, _) => effects,
             _ => &[],
         };
         if native_attack.is_none() && native_armour.is_none() && structure_effects.is_empty() {
@@ -58,7 +55,7 @@ impl GameWorld {
                 let researched = self.player_economy(player).map_or(0, |p| p.researched);
                 self.damage_effects(player, kind, researched)
             }
-            TargetClasses::Building(_, _, _, effects, researched) => {
+            TargetClasses::Building(_, _, effects, researched) => {
                 DamageEffects::projected(effects, researched)
             }
         };
@@ -79,7 +76,7 @@ impl GameWorld {
         let listed = |id| -> i32 {
             let stat = NativeUnitStat::Armour(id);
             let modified = |base| defence.class(stat, base, None);
-            let amount = if let Some(native) = native_armour {
+            if let Some(native) = native_armour {
                 let Some(base) = native.listed_armour(id) else {
                     return modified(native.base_armour);
                 };
@@ -94,7 +91,7 @@ impl GameWorld {
                     TargetClasses::Unit(player, kind) => {
                         profiles::unit_armour(self.armour_kind(player, kind))
                     }
-                    TargetClasses::Building(_, kind, _, _, _) => profiles::building_armour(kind),
+                    TargetClasses::Building(_, kind, _, _) => profiles::building_armour(kind),
                 };
                 match id {
                     MELEE => i32::from(melee),
@@ -111,8 +108,7 @@ impl GameWorld {
                         }
                     }
                 }
-            };
-            amount + if id == BUILDING && masonry { 3 } else { 0 }
+            }
         };
         let armour = |id| {
             let amount = match victim {

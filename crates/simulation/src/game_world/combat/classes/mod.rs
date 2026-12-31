@@ -1,69 +1,56 @@
 //! DE class components, compiled into allocation-free attacker/victim tables.
 //! Base melee/pierce components use the researched tables at impact.
 //! Sources and the complete roster: docs/gameplay/hidden-bonuses.md.
-use crate::{BuildingKind, GameWorld, Tech, UnitKind};
+use crate::{BuildingKind, GameWorld, UnitKind};
 use aoe_core::EntityId;
 
 pub(super) mod profiles;
 mod unit_kinds;
-use profiles::{Class, building_armour, building_attacks, unit_armour, unit_attacks};
+use profiles::{building_armour, building_attacks, unit_armour, unit_attacks};
 
 const UNITS: usize = super::UNIT_COMBAT.len();
 const KINDS: usize = UNITS + super::BUILDING_COMBAT.len();
-static BONUSES: [[[u16; KINDS]; KINDS]; 2] = bonus_tables(false);
-static SECONDARY_BONUSES: [[[u16; KINDS]; 2]; 2] = {
+static BONUSES: [[u16; KINDS]; KINDS] = bonus_tables(false);
+static SECONDARY_BONUSES: [[u16; KINDS]; 2] = {
     let t = bonus_tables(true);
     let tower = UNITS + BuildingKind::WatchTower as usize;
     let castle = UNITS + BuildingKind::Castle as usize;
-    [[t[0][tower], t[0][castle]], [t[1][tower], t[1][castle]]]
+    [t[tower], t[castle]]
 };
 
-const fn bonus_tables(secondary: bool) -> [[[u16; KINDS]; KINDS]; 2] {
-    let mut tables = [[[0; KINDS]; KINDS]; 2];
-    let mut masonry = 0;
-    while masonry < 2 {
-        let mut a = 0;
-        while a < KINDS {
-            let attacks = if a < UNITS {
-                unit_attacks(super::UNIT_COMBAT[a].kind)
+const fn bonus_tables(secondary: bool) -> [[u16; KINDS]; KINDS] {
+    let mut tables = [[0; KINDS]; KINDS];
+    let mut a = 0;
+    while a < KINDS {
+        let attacks = if a < UNITS {
+            unit_attacks(super::UNIT_COMBAT[a].kind)
+        } else {
+            building_attacks(super::BUILDING_COMBAT[a - UNITS].kind, secondary)
+        };
+        let mut v = 0;
+        while v < KINDS {
+            let armour = if v < UNITS {
+                unit_armour(super::UNIT_COMBAT[v].kind)
             } else {
-                building_attacks(super::BUILDING_COMBAT[a - UNITS].kind, secondary)
+                building_armour(super::BUILDING_COMBAT[v - UNITS].kind)
             };
-            let mut v = 0;
-            while v < KINDS {
-                let armour = if v < UNITS {
-                    unit_armour(super::UNIT_COMBAT[v].kind)
-                } else {
-                    building_armour(super::BUILDING_COMBAT[v - UNITS].kind)
-                };
-                let mut i = 0;
-                while i < attacks.len() {
-                    let mut j = 0;
-                    while j < armour.len() {
-                        if attacks[i].0 as u8 == armour[j].0 as u8 {
-                            let extra = if masonry == 1
-                                && v >= UNITS
-                                && masonry_kind(super::BUILDING_COMBAT[v - UNITS].kind)
-                                && armour[j].0 as u8 == Class::Building as u8
-                            {
-                                3
-                            } else {
-                                0
-                            };
-                            let damage = attacks[i].1 - armour[j].1 - extra;
-                            if damage > 0 {
-                                tables[masonry][a][v] += damage as u16;
-                            }
+            let mut i = 0;
+            while i < attacks.len() {
+                let mut j = 0;
+                while j < armour.len() {
+                    if attacks[i].0 as u8 == armour[j].0 as u8 {
+                        let damage = attacks[i].1 - armour[j].1;
+                        if damage > 0 {
+                            tables[a][v] += damage as u16;
                         }
-                        j += 1;
                     }
-                    i += 1;
+                    j += 1;
                 }
-                v += 1;
+                i += 1;
             }
-            a += 1;
+            v += 1;
         }
-        masonry += 1;
+        a += 1;
     }
     tables
 }
@@ -81,13 +68,13 @@ fn building_column(kind: BuildingKind) -> Option<usize> {
 pub(super) fn unit_bonus(attacker: UnitKind, victim: UnitKind) -> u16 {
     unit_column(attacker)
         .zip(unit_column(victim))
-        .map_or(0, |(a, b)| BONUSES[0][a][b])
+        .map_or(0, |(a, b)| BONUSES[a][b])
 }
 
 pub fn unit_building_bonus(attacker: UnitKind, target: BuildingKind) -> u16 {
     unit_column(attacker)
         .zip(building_column(target))
-        .map_or(0, |(a, b)| BONUSES[0][a][b])
+        .map_or(0, |(a, b)| BONUSES[a][b])
 }
 
 /// The damage classes of a plain melee or pierce hit.
@@ -120,10 +107,6 @@ impl crate::civilisation::CivilisationRules {
             .sum::<i32>()
             .min(i32::from(u16::MAX)) as u16
     }
-}
-
-pub(super) const fn masonry_kind(kind: BuildingKind) -> bool {
-    !matches!(kind, BuildingKind::Farm) && !kind.is_barrier()
 }
 
 impl GameWorld {
@@ -163,12 +146,12 @@ impl GameWorld {
         };
         if let Some(v) = self.unit(target) {
             return unit_column(self.armour_kind(v.player, v.kind))
-                .map_or(0, |c| SECONDARY_BONUSES[0][index][c]);
+                .map_or(0, |c| SECONDARY_BONUSES[index][c]);
         }
         self.building(target)
             .and_then(|v| {
                 let column = building_column(v.kind)?;
-                Some(SECONDARY_BONUSES[usize::from(self.building_has_masonry(&v))][index][column])
+                Some(SECONDARY_BONUSES[index][column])
             })
             .unwrap_or(0)
     }
@@ -176,7 +159,7 @@ impl GameWorld {
     fn class_damage_bonus(&self, attacker: usize, target: EntityId) -> u16 {
         if let Some(v) = self.unit(target) {
             return unit_column(self.armour_kind(v.player, v.kind))
-                .map_or(0, |c| BONUSES[0][attacker][c]);
+                .map_or(0, |c| BONUSES[attacker][c]);
         }
         self.building_class_bonus(attacker, target)
     }
@@ -185,12 +168,8 @@ impl GameWorld {
         self.building(target)
             .and_then(|v| {
                 let column = building_column(v.kind)?;
-                Some(BONUSES[usize::from(self.building_has_masonry(&v))][attacker][column])
+                Some(BONUSES[attacker][column])
             })
             .unwrap_or(0)
-    }
-
-    pub(super) fn building_has_masonry(&self, b: &crate::GameBuilding) -> bool {
-        masonry_kind(b.kind) && self.has_researched(b.player, Tech::Masonry)
     }
 }

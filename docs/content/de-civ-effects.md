@@ -30,6 +30,16 @@ synthetic source. It contains no installation data. The simulation compiles
 the pack once and shares the immutable result. The browser receives the
 compiled ranks and changes, with no second set of client combat bonuses.
 
+Each percentage command applies to the result of the preceding command.
+In the bundled catalogue, Masonry and Architecture together give 121% of
+age-adjusted HP before rounding. Both hull improvements multiply ship speed
+in turn, after Caravan for trade vessels. Speed rounds down at each step.
+The former hand rules added both increases against the same base.
+
+Age changes also belong to the seat. A Scout whose catalogue supplies no
+Feudal stat changes keeps its starting stats. Copying the bundled Scout
+bonuses into that seat would give it effects outside its own research tree.
+
 The game keeps these balance choices on top of the catalogue.
 
 - Castle and Imperial research prices scale by four and twelve, except age
