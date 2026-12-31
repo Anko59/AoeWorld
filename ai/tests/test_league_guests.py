@@ -8,6 +8,7 @@ import sys
 import tarfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from league import build, dashboard, games, guests, store
@@ -109,7 +110,9 @@ def test_the_public_repository_is_brought_up_to_date_every_few_hours(tmp_path, m
     monkeypatch.setattr(kit_maker, "shown", lambda league: "as it is now")
     monkeypatch.setattr(kit_maker, "refresh", lambda there: f"published {there}")
     said = []
-    service = type("S", (), {"league": None, "note": said.append, "beside": lambda self, work, then: then(work[0]())})()
+    roster = ["one"]
+    service = SimpleNamespace(league=SimpleNamespace(living=lambda: roster), note=said.append,
+                              beside=lambda work, then: then(work[0]()))
     guests.share(service)
     assert not said, "there is no kit here"
     (tmp_path / "kit").mkdir()
@@ -120,6 +123,10 @@ def test_the_public_repository_is_brought_up_to_date_every_few_hours(tmp_path, m
     os.utime(tmp_path / "kit" / "shared", (0, 0))
     guests.share(service)
     assert len(said) == 2
+    roster.append("new")
+    guests.share(service)
+    guests.share(service)
+    assert len(said) == 3
 
 
 def test_an_ai_with_a_mail_address_in_it_is_left_out_and_the_others_are_published(tmp_path, monkeypatch):

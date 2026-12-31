@@ -103,22 +103,34 @@ def look(service):
 
 
 def share(service):
-    """Every few hours the public repository gets the league's AIs and results."""
+    """Publish new contenders immediately. Scores alone can wait for the usual interval."""
     last = store.ROOT / "kit" / "shared"
-    if not (store.ROOT / "kit" / "engine.txt").exists() or (last.exists() and time.time() - last.stat().st_mtime < SHARE_SECONDS):
+    if not (last.parent / "engine.txt").exists() or getattr(service, "sharing", False):
         return
-    last.touch()
+    roster = sorted(service.league.living())
+    if last.exists() and time.time() - last.stat().st_mtime < SHARE_SECONDS and set(roster) <= set(store.read(last, [])):
+        return
     from .guest import kit  # it needs the league, which needs the service that needs this
 
     shown = kit.shown(service.league)  # here, where nothing changes meanwhile
+    service.sharing = True
 
     def work():
         try:
-            return kit.refresh(shown)
+            return kit.refresh(shown), True
         except (RuntimeError, OSError, ValueError) as error:
-            return f"the guests' repository was not brought up to date: {error}"
+            return f"the guests' repository was not brought up to date: {error}", False
 
-    service.beside((work,), service.note)
+    def done(result):
+        service.sharing = False
+        message, published = result
+        service.note(message)
+        if published:
+            store.write(last, roster)
+            if set(service.league.living()) - set(roster):
+                share(service)  # another hand-in completed while this kit was being published
+
+    service.beside((work,), done)
 
 
 def said(card, key, most):

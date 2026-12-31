@@ -266,7 +266,16 @@ def test_the_workflow_gives_the_key_to_one_step_that_only_downloads():
     workflow = (ROOT / ".github/workflows/ranked-games.yml").read_text()
     text = "\n".join(line for line in workflow.splitlines() if not line.lstrip().startswith("#"))
     assert "pull_request" not in text and "actions/cache" not in text
-    assert text.count("secrets.") == 1 and text.count("environment: night-art") == 1
+    assert text.count("secrets.") == 1 and text.count("environment: &art night-art") == 1
+    assert text.count("environment: *art") == text.count("steps: *play") == 47
+    assert text.count("environment:") == 48
+    for wave in range(2, 49):
+        previous = f"{wave - 1:02}"
+        this = f"{wave:02}"
+        assert f"draw{this}: {{needs: [draw{previous}, play{previous}]" in text
+        assert f"needs.draw{previous}.outputs.again == 'true'" in text
+        assert f"play{this}: {{needs: draw{this}," in text
+        assert f"fromJSON(needs.draw{this}.outputs.matrix)" in text
     assert ("- run: make night-catalogue NIGHT_CATALOGUE=.cache/private/civilisations.json\n"
             '        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }\n') in text
     assert text.count("actions/checkout@") == text.count("persist-credentials: false") == 4
