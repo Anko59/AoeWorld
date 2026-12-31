@@ -34,7 +34,7 @@ pub(crate) enum Commands {
     Issue,
     /// List open issues in priority order.
     Next,
-    /// Check a pull request description (SHIP_BODY, SHIP_TITLE, SHIP_VIDEO) without shipping.
+    /// Check a pull request description (SHIP_BODY, SHIP_TITLE, SHIP_VIDEO, SHIP_PICTURES) without shipping.
     DescribeCheck,
     LevelStats,
     LevelFloor,
@@ -129,6 +129,8 @@ fn publish(root: &Path, command: Commands) -> Result<()> {
         .as_deref()
         .map(|p| github::probe_video(root, p))
         .transpose()?;
+    let mut media = github::pictures(&env("SHIP_PICTURES").unwrap_or_default())?;
+    media.splice(0..0, video);
     let issues = env("SHIP_ISSUE")
         .map(|text| crate::planning::ship_issue::numbers(&text))
         .transpose()?
@@ -189,15 +191,7 @@ fn publish(root: &Path, command: Commands) -> Result<()> {
             },
         ))
     };
-    github::publish(
-        root,
-        &subject,
-        &title,
-        render,
-        video.as_deref(),
-        &delivery,
-        draft,
-    )
+    github::publish(root, &subject, &title, render, &media, &delivery, draft)
 }
 
 fn directive(line: &str, verb: &str) -> Option<u64> {
