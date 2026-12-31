@@ -228,3 +228,15 @@ test("a file that cannot be loaded is not asked for again at once", async () => 
   await new Promise((done) => setImmediate(done));
   assert.equal(asked, 1);
 });
+
+test("survival draws when only one build of the game has played", async () => {
+  const one = made();
+  one.versions = one.versions.slice(-1);
+  globalThis.fetch = async () => ({ ok: true, json: async () => one });
+  const fresh =
+    await import("../../crates/harness/src/site/tournament/page/trends/chapters.js?one");
+  const context = { id: "survival", data: {}, redraw() {} };
+  fresh.chaptersView(context);
+  await new Promise((done) => setImmediate(done));
+  assert.doesNotThrow(() => fresh.chaptersView(context));
+});

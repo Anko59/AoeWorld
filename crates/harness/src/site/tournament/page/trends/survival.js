@@ -17,7 +17,7 @@ export function survival({ stats, days, by, total }) {
   const [before, now] = stats.versions.slice(-2);
   const built = (v) => `From ${new Date(v.from).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
   return [
-    before?.games >= FEW && now.games >= FEW && wide(block(`Since the newest version of the game, ${tidy(now.alive / now.games)} realms are left after an hour, before it ${tidy(before.alive / before.games)}`,
+    now?.games >= FEW && before.games >= FEW && wide(block(`Since the newest version of the game, ${tidy(now.alive / now.games)} realms are left after an hour, before it ${tidy(before.alive / before.games)}`,
       'Realms alive after one hour, by build of the game. A new build changes the rules, and other AIs played too.',
       bars(builds.map((v) => ({ name: built(v), value: v.alive / v.games, text: `${tidy(v.alive / v.games)} realms, ${plural(v.games, 'game')}` })), { max: 20 }))),
     wide(block(`${tidy(total((d) => d.alive) / games)} of 20 realms are still there after an hour`,

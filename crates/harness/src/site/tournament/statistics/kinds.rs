@@ -1,8 +1,7 @@
 //! Plain names, groups and base prices of what the games count. Prices are those of the public
 //! combat table: a civilisation's own units have a name here and no price.
 use super::input::Game;
-use aoe_core::{BuildingKind, TrainingSite, UnitKind};
-use aoe_simulation::UNIT_COMBAT;
+use aoe_simulation::{BuildingKind, UNIT_COMBAT, UnitKind, civilisation::TrainingSite};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
