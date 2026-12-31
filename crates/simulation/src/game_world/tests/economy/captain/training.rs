@@ -166,20 +166,37 @@ fn a_captains_paid_recruit_does_not_march_to_the_barracks_flag() {
     let (mut w, _) = setup();
     let player = PlayerId(0);
     w.set_human_seats(&[player]);
-    let (barracks, _) = production(&mut w);
+    check_paid_recruit(&mut w, BuildingKind::Barracks, UnitKind::Militia);
+}
+
+#[test]
+fn a_captains_paid_engineer_does_not_march_to_the_workshop_flag() {
+    let (mut w, _) = setup();
+    w.set_human_seats(&[PlayerId(0)]);
+    check_paid_recruit(&mut w, BuildingKind::SiegeWorkshop, UnitKind::Engineer);
+}
+
+fn check_paid_recruit(w: &mut GameWorld, site: BuildingKind, kind: UnitKind) {
+    let player = PlayerId(0);
+    let building = if site == BuildingKind::Barracks {
+        production(w).0
+    } else {
+        w.insert_building(player, site, TileRect::from_xywh(100, 80, 4, 4), true)
+            .unwrap()
+    };
     let flag = at(160, 160);
-    w.issue_set_rally(player, barracks, crate::RallyTarget::Ground(flag))
+    w.issue_set_rally(player, building, crate::RallyTarget::Ground(flag))
         .unwrap();
-    let captain = soldier(&mut w, UnitKind::Captain, 105, 100);
+    let captain = soldier(w, UnitKind::Captain, 105, 100);
     w.issue_captain_mix(player, captain, [100, 0, 0, 0, 0])
         .unwrap();
     w.issue_captain_training(player, captain, true).unwrap();
-    decide(&mut w);
-    assert_eq!(queued(&w, barracks), [UnitKind::Militia]);
+    decide(w);
+    assert_eq!(queued(w, building), [kind]);
     w.issue_captain_training(player, captain, false).unwrap();
     for _ in 0..1500 {
         w.advance();
-        if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+        if let Some(man) = w.units().find(|u| u.kind == kind) {
             assert_eq!(w.captain_controller(man.id), Some(captain));
             assert_eq!(w.vassal_controller(man.id), None);
             assert_ne!(w.movement_goal(man.id), Some(flag));
@@ -187,5 +204,5 @@ fn a_captains_paid_recruit_does_not_march_to_the_barracks_flag() {
             return;
         }
     }
-    panic!("the paid recruit never left the barracks");
+    panic!("the paid recruit never left the {site:?}");
 }

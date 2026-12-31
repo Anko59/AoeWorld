@@ -105,15 +105,14 @@ impl GameWorld {
         let Some(unit) = self.unit(id) else {
             return;
         };
-        let personal = self.vision.human_seats.contains(&unit.player)
-            && self.soldier_role(unit.player, unit.kind).is_some();
-        // Paid reinforcements already belong to their company.
-        if personal && self.captain_of(id).is_some() {
+        let human = self.vision.human_seats.contains(&unit.player);
+        // Paid reinforcements, including Engineers, already belong to their company.
+        if human && self.captain_of(id).is_some() {
             return;
         }
         self.send_to_flag(unit, rally);
         // Starting a walk releases a guard. Hand him over only afterwards.
-        if personal {
+        if human && self.soldier_role(unit.player, unit.kind).is_some() {
             if let RallyTarget::Building(castle) = rally.target
                 && self.give_castle_guard(castle, id)
             {
