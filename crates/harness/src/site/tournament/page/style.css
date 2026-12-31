@@ -149,3 +149,54 @@ td.place { width: 34px; color: var(--soft); }
 .parts { display: flex; gap: 2px; height: 22px; border-radius: 4px; overflow: hidden; }
 .parts i { flex-basis: 0; min-width: 2px; }
 .swatch { width: 11px; height: 11px; border-radius: 3px; }
+
+/* The chapters of Game trends. */
+.trend-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.trend-tabs a { padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px; text-decoration: none; font-size: 14px; }
+.trend-tabs a[aria-current] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.since { font-size: 14px; color: var(--soft); }
+.bars { list-style: none; display: grid; gap: 6px; max-width: 900px; padding: 0; }
+.bars li { display: grid; grid-template-columns: minmax(0, 12em) minmax(40px, 1fr) minmax(4em, max-content); gap: 10px; align-items: center; font-size: 14px; }
+.bars.wide li { grid-template-columns: minmax(0, 9em) minmax(40px, 1fr) 3.2em; }
+.bars span:first-child { overflow-wrap: anywhere; }
+.bars b { font-variant-numeric: tabular-nums; text-align: right; }
+.bars .track { display: block; height: 14px; }
+.bars .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.bars .muted { color: var(--soft); }
+.bars .muted .track i { background: var(--context) !important; }
+.charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px 48px; align-items: start; }
+.charts > * { margin: 0; }
+@media (min-width: 1000px) {
+  .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charts > .wide { grid-column: 1 / -1; }
+}
+.around .track { position: relative; background: linear-gradient(var(--rule), var(--rule)) 50% 0 / 1px 100% no-repeat; }
+.around .track i { position: absolute; border-radius: 0 4px 4px 0; background: var(--series-1); }
+.around .track i.under { background: var(--series-8); border-radius: 4px 0 0 4px; }
+.picked { display: flex; flex-wrap: wrap; gap: 6px; }
+.picked button { display: inline-flex; gap: 6px; align-items: center; }
+.lines { min-width: 0; max-width: 900px; min-height: 220px; }
+.lines .grid { stroke: var(--hair); }
+.lines .tick { fill: var(--soft); font-size: 12px; }
+.lines .name { fill: var(--ink); font-size: 13px; }
+.maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 46%), 1fr)); gap: 16px; }
+.land { width: 100%; height: auto; border-radius: 8px; }
+.land { shape-rendering: crispEdges; }
+.land .sea { fill: color-mix(in oklab, var(--series-1) 14%, var(--surface)); }
+.square { overflow-x: auto; }
+.square table { display: table; width: auto; border-collapse: separate; border-spacing: 2px; font-size: 12px; }
+.square thead { position: static; width: auto; height: auto; clip-path: none; display: table-header-group; }
+.square tbody { display: table-row-group; }
+.square tr { display: table-row; padding: 0; border: 0; }
+.square th { text-align: right; font-weight: 400; white-space: nowrap; padding: 0 4px; border: 0; }
+.square thead th { vertical-align: bottom; }
+.square thead span { writing-mode: vertical-rl; transform: rotate(180deg); }
+.square td { width: 24px; height: 24px; min-width: 24px; padding: 0; border: 0; }
+.ledger { list-style: none; padding: 0; max-width: 640px; font-size: 14px; }
+.ledger li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 5.5em); gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--hair); }
+.ledger b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 400; }
+.ledger .head { color: var(--soft); }
+.ledger .head span + span { text-align: right; }
+@media (max-width: 600px) {
+  .bars li, .bars.wide li { grid-template-columns: minmax(0, 7.5em) minmax(30px, 1fr) minmax(3em, max-content); gap: 8px; }
+}

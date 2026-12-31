@@ -194,7 +194,9 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
         tournament::page(&pages::layout::nav(tournament::NAME, site)),
     )?;
     for (file, text) in tournament::FILES {
-        fs::write(out.join(file), text)?;
+        let to = out.join(file);
+        fs::create_dir_all(to.parent().unwrap_or(out))?;
+        fs::write(to, text)?;
     }
     for source in store::SOURCES {
         let from = store::path(data, source);

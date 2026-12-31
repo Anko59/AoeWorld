@@ -1,5 +1,7 @@
 """Public ranked runs decide without a host. Only main's finished draws are collected."""
+import base64
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -7,16 +9,34 @@ from league import pick
 from league.guest.lending import archive, automatic, plan, returns, worker
 
 
+REPOSITORY = Path(__file__).resolve().parents[3]
+LOADS = returns.sources
+
+
+@pytest.fixture(autouse=True)
+def this_draw(monkeypatch):
+    """A run's commit draws with the files of this checkout."""
+    texts = tuple((REPOSITORY / path).read_bytes() for path in returns.DRAWS)
+    monkeypatch.setattr(returns, "sources", lambda _: texts)
+    return texts
+
+
 def row(name="one", engine="new"):
     return dict(id=name, stage="ffa20", seats=["reference", "ai"] * 10, planned=90, fitness=[0.1, 0.2] * 10,
-                ended="time_limit", finished_at="2026-12-29T12:00:00Z", engine=engine)
+                ended="time_limit", finished_at="2026-12-29T12:00:00Z", engine=engine, civilisations=["N"] * 20)
 
 
 def source():
     # As it comes back from the published file: JSON has lists, no tuples.
     return json.loads(json.dumps(dict(
         engine="1234567890abcdef", revision="new", families={"ai": ["ai"], "reference": ["reference"]},
-        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[])))
+        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[], catalogue="c" * 64)))
+
+
+@pytest.fixture(autouse=True)
+def catalogue(monkeypatch):
+    monkeypatch.setattr(plan, "catalogue", lambda: "c" * 64)
+    monkeypatch.setattr(archive.ranked, "pinned", lambda: "c" * 64)
 
 
 def test_no_failed_cancelled_duplicate_or_incomplete_score():
@@ -59,11 +79,11 @@ def test_issued_draw_reconstructed_only_for_its_published_main_run(monkeypatch):
     arenas = {"ffa20": [dict(name="west"), dict(name="east")]}
     public = dict(data=data, arenas=arenas)
     decision = dict(automatic.decide(data, [], arenas, "0" * 15 + "1"), **public, history=[], lanes=6)
-    run = dict(id=1, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha="a" * 40,
-               path=".github/workflows/ranked.yml", event="schedule", status="completed", conclusion="success")
+    run = dict(id=1, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha="a" * 40,
+               path=archive.PATH, event="schedule", status="completed", conclusion="success")
     monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 1])
     assert returns.checked(run, decision, public)["lanes"] == 6
-    for change in (dict(event="pull_request"), dict(head_branch="dev"), dict(conclusion="cancelled"),
+    for change in (dict(event="pull_request"), dict(head_branch="main"), dict(conclusion="cancelled"),
                    dict(head_repository={"full_name": "fork"}), dict(conclusion="skipped")):
         assert not archive.trusted({**run, **change})
     decision["games"][next(iter(decision["games"]))]["minutes"] = 1000
@@ -74,11 +94,150 @@ def test_issued_draw_reconstructed_only_for_its_published_main_run(monkeypatch):
         returns.checked(run, decision, public)
 
 
+def test_the_laptop_draws_with_the_code_of_the_runs_commit(monkeypatch, this_draw):
+    data = source()
+    arenas = {"ffa20": [dict(name="west"), dict(name="east")]}
+    theirs = automatic.decide(data, [], arenas, "a" * 16)
+    later = (this_draw[0], this_draw[1] + b"\nBATCH, LANES = 1, 2\n")
+    monkeypatch.setattr(returns, "sources", lambda commit: later if commit == "b" * 40 else this_draw)
+    assert returns.draw("a" * 40, data, [[]], arenas, "a" * 16) == [theirs, automatic.LANES]
+    drawn, lanes = returns.draw("b" * 40, data, [[]], arenas, "a" * 16)
+    assert lanes == 2 and len(drawn["games"]) == 1
+    monkeypatch.setattr(returns, "sources", lambda _: (this_draw[0], b"raise SystemExit(1)"))
+    with pytest.raises(returns.Failed, match="ended with 1"):
+        returns.draw("a" * 40, data, [[]], arenas, "a" * 16)
+
+
+def test_an_accepted_run_writes_what_it_says(monkeypatch, tmp_path):
+    from league import store
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    data = source()
+    arenas = {"ffa20": [dict(name="west")]}
+    sha = "a" * 40
+    monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 1])
+    decision = dict(automatic.decide(data, [], arenas, f"{5:016x}"), data=data, arenas=arenas, kit=sha, history=[], lanes=0)
+    store.write(returns.directory() / (sha + ".public"), dict(data=data, arenas=arenas))
+    run = dict(id=5, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha=sha,
+               path=archive.PATH, event="schedule", status="completed", conclusion="success")
+    monkeypatch.setattr(archive, "recent", lambda: [run])
+    monkeypatch.setattr(archive, "artifacts", lambda _: {"decision": 1})
+    monkeypatch.setattr(archive, "read", lambda *_: decision)
+    returns.collect()
+    written = store.read(returns.directory() / "progress.json", {})
+    assert written["run"] == 5 and written["text"] == archive.status(automatic.decide(data, [], arenas, f"{5:016x}"))
+
+
+def drawn(monkeypatch, this_draw, body):
+    """The answer of a run's commit whose draw is `body`."""
+    child = f"LANES = 0\ndef combine(*_): pass\ndef decide(*_):\n{body}\n".encode()
+    monkeypatch.setattr(returns, "sources", lambda _: (this_draw[0], child))
+    return returns.draw("a" * 40, {}, [], {}, "a" * 16)[0]
+
+
+def test_the_draw_reads_its_own_files_and_nothing_else_writes_nothing_and_opens_no_socket(monkeypatch, tmp_path, this_draw):
+    secret = tmp_path / "secret"
+    secret.write_text("key")
+    body = f"""
+    import os, socket
+    def tried(act):
+        try:
+            act()
+            return "done"
+        except PermissionError:
+            return "refused"
+        except OSError as error:
+            return "failed " + str(error.errno)
+    return dict(own=tried(lambda: open(__file__).read()), secret=tried(lambda: open({str(secret)!r}).read()),
+                mode=tried(lambda: os.chmod({str(secret)!r}, 0o600)),
+                time=tried(lambda: os.utime({str(secret)!r}, (1, 1))),
+                attr=tried(lambda: os.setxattr({str(secret)!r}, "user.test", b"changed")),
+                etc=tried(lambda: open("/etc/hostname").read()),
+                beside=tried(lambda: open(os.path.join(os.path.dirname(__file__), "new"), "w")),
+                over=tried(lambda: open({str(secret)!r}, "w")), tcp=tried(socket.socket),
+                udp=tried(lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM)),
+                local=tried(lambda: socket.socket(socket.AF_UNIX)))"""
+    try:
+        said = drawn(monkeypatch, this_draw, body)
+    except returns.Unconfined as error:
+        pytest.skip(str(error))
+    assert said.pop("own") == "done" and set(said.values()) == {"refused"} and secret.read_text() == "key"
+
+
+def test_the_draw_gets_no_environment(monkeypatch, this_draw):
+    monkeypatch.setenv("GH_TOKEN", "made-up")
+    names = drawn(monkeypatch, this_draw, "    import os\n    return sorted(os.environ)")
+    assert set(names) <= {"LC_CTYPE"}  # Python's own, when it gets none
+
+
+def test_a_draw_over_its_time_is_stopped(monkeypatch, this_draw):
+    monkeypatch.setattr(returns, "LIMIT", 2)
+    with pytest.raises(returns.Failed, match="took over 2 s"):
+        drawn(monkeypatch, this_draw, "    while True: pass")
+
+
+def test_nothing_of_the_run_runs_where_it_cannot_be_shut_in(monkeypatch, tmp_path, this_draw, capsys):
+    from league import store
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(returns, "CONFINE", tmp_path)  # no confine.py there
+    with pytest.raises(returns.Unconfined):
+        drawn(monkeypatch, this_draw, "    return 1")
+    store.write(returns.directory() / ("a" * 40 + ".public"), {})
+    monkeypatch.setattr(archive, "recent", lambda: [{"id": 1}])
+    monkeypatch.setattr(returns, "receive", lambda *_: drawn(monkeypatch, this_draw, "    return 1"))
+    returns.collect()
+    assert not store.read(returns.directory() / "collected.json", []) and "No ranked run" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("body", ["    raise MemoryError", "    import os\n    os.kill(os.getpid(), 9)", "    raise KeyError(1)",
+                                  "    raise RuntimeError(__file__)"])
+def test_a_draw_that_fails_three_times_is_set_aside_and_the_others_go_on(monkeypatch, tmp_path, this_draw, capsys, body):
+    from league import store
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    store.write(returns.directory() / ("a" * 40 + ".public"), {})
+    runs, received = [{"id": 1}], []
+    monkeypatch.setattr(archive, "recent", lambda: runs)
+
+    def receive(run, number, folder):
+        received.append(number)
+        if number == 1:
+            drawn(monkeypatch, this_draw, body)
+
+    monkeypatch.setattr(returns, "receive", receive)
+    for newer in (2, 3, 4, 5):
+        runs.insert(0, {"id": newer})
+        returns.collect()
+    assert received == [2, 1, 1, 3, 1, 4, 5]  # run 1 three times, then never again
+    assert capsys.readouterr().err.count("aside") == 1 and not store.read(returns.directory() / "failed.json", {})
+
+
+@pytest.mark.parametrize("status", ["ahead", "identical", "diverged", "behind", None])
+def test_only_a_commit_that_dev_holds_gives_its_code(monkeypatch, status):
+    asked = []
+
+    def api(url):
+        asked.append(url)
+        if "/compare/" in url:
+            return status and dict(status=status)
+        return dict(content=base64.encodebytes(url.encode()).decode())
+
+    monkeypatch.setattr(worker, "api", api)
+    LOADS.cache_clear()
+    if status in ("ahead", "identical"):
+        pick_text, draw_text = LOADS("c" * 40)
+        assert b"pick.py?ref=" + b"c" * 40 in pick_text and b"automatic.py" in draw_text
+        assert asked[0].endswith(f"compare/{'c' * 40}...dev?per_page=1")
+    else:
+        with pytest.raises(ValueError, match="not on dev"):
+            LOADS("c" * 40)
+        assert len(asked) == 1
+    LOADS.cache_clear()
+
+
 def test_last_engine_keeps_playing_until_the_new_image_is_ready(monkeypatch, tmp_path):
     import json
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    monkeypatch.setenv("KIT_SHA", "f" * 40)
     monkeypatch.setenv("GITHUB_RUN_ID", "301")
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     old = source()
@@ -99,7 +258,7 @@ def test_artifact_scores_must_belong_to_their_lane(monkeypatch):
     decision = automatic.decide(source(), [], {"ffa20": [dict(name="west")]}, "0" * 16)
     decision["lanes"] = 2
     games = list(decision["games"])
-    score = dict(id=games[0], fitness=row()["fitness"], ended="won", finished_at=row()["finished_at"])
+    score = dict(id=games[0], fitness=row()["fitness"], civilisations=["N"] * 20, ended="won", finished_at=row()["finished_at"])
     monkeypatch.setattr(archive, "read", lambda artifact, _: [score] if artifact == 1 else [])
     files = {"scores-0": 1, "ranked-0": 3}
     assert [r["id"] for r in archive.score_rows(decision, files)] == [games[0]]
@@ -162,8 +321,8 @@ def test_scheduled_run_only_reserves_local_seats_after_proof_and_on_matching_kit
     monkeypatch.setattr(plan, "identity", lambda: identity)
     folder = hosted.root()
     sha = "a" * 40
-    run = dict(id=10, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha=sha,
-               path=".github/workflows/ranked.yml", event="schedule", status="in_progress")
+    run = dict(id=10, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha=sha,
+               path=archive.PATH, event="schedule", status="in_progress")
     decision = dict(kit=sha, data=data, batch=f"{10:016x}", lanes=6)
     store.write(folder / (sha + ".public"), dict(data=data))
     monkeypatch.setattr(worker, "api", lambda url: dict(workflow_runs=[run]))
@@ -189,8 +348,8 @@ def test_completed_scheduled_draw_reaches_replay_queue(tmp_path, monkeypatch):
     sha, batch = "a" * 40, f"{12:016x}"
     decision = dict(automatic.decide(data, [], arenas, batch), data=data, kit=sha, history=[], lanes=2, arenas=arenas)
     store.write(hosted.root() / (sha + ".public"), dict(data=data, arenas=arenas))
-    run = dict(id=12, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha=sha,
-               path=".github/workflows/ranked.yml", event="schedule", status="completed", conclusion="failure")
+    run = dict(id=12, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha=sha,
+               path=archive.PATH, event="schedule", status="completed", conclusion="failure")
     monkeypatch.setattr(archive, "recent", lambda: [run])
     monkeypatch.setattr(archive, "artifacts", lambda run: {"decision": 1})
     monkeypatch.setattr(archive, "read", lambda *args: decision)
