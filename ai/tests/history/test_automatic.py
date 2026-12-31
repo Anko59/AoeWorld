@@ -1,10 +1,24 @@
 """Public ranked runs decide without a host. Only main's finished draws are collected."""
+import base64
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from league import pick
 from league.guest.lending import archive, automatic, plan, returns, worker
+
+
+REPOSITORY = Path(__file__).resolve().parents[3]
+LOADS = returns.sources
+
+
+@pytest.fixture(autouse=True)
+def this_draw(monkeypatch):
+    """A run's commit draws with the files of this checkout."""
+    texts = tuple((REPOSITORY / path).read_bytes() for path in returns.DRAWS)
+    monkeypatch.setattr(returns, "sources", lambda _: texts)
+    return texts
 
 
 def row(name="one", engine="new"):
@@ -16,7 +30,7 @@ def source():
     # As it comes back from the published file: JSON has lists, no tuples.
     return json.loads(json.dumps(dict(
         engine="1234567890abcdef", revision="new", families={"ai": ["ai"], "reference": ["reference"]},
-        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[], catalogue="c" * 64, draw=automatic.code())))
+        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[], catalogue="c" * 64)))
 
 
 @pytest.fixture(autouse=True)
@@ -78,6 +92,43 @@ def test_issued_draw_reconstructed_only_for_its_published_main_run(monkeypatch):
     monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 2])
     with pytest.raises(ValueError, match="round"):
         returns.checked(run, decision, public)
+
+
+def test_the_laptop_draws_with_the_code_of_the_runs_commit(monkeypatch, this_draw):
+    data = source()
+    arenas = {"ffa20": [dict(name="west"), dict(name="east")]}
+    theirs = automatic.decide(data, [], arenas, "a" * 16)
+    later = (this_draw[0], this_draw[1] + b"\nBATCH, LANES = 1, 2\n")
+    monkeypatch.setattr(returns, "sources", lambda commit: later if commit == "b" * 40 else this_draw)
+    assert returns.draw("a" * 40, data, [[]], arenas, "a" * 16) == [theirs, automatic.LANES]
+    drawn, lanes = returns.draw("b" * 40, data, [[]], arenas, "a" * 16)
+    assert lanes == 2 and len(drawn["games"]) == 1
+    monkeypatch.setattr(returns, "sources", lambda _: (this_draw[0], b"raise SystemExit(1)"))
+    with pytest.raises(ValueError, match="draws nothing"):
+        returns.draw("a" * 40, data, [[]], arenas, "a" * 16)
+
+
+@pytest.mark.parametrize("status", ["ahead", "identical", "diverged", "behind", None])
+def test_only_a_commit_that_dev_holds_gives_its_code(monkeypatch, status):
+    asked = []
+
+    def api(url):
+        asked.append(url)
+        if "/compare/" in url:
+            return status and dict(status=status)
+        return dict(content=base64.encodebytes(url.encode()).decode())
+
+    monkeypatch.setattr(worker, "api", api)
+    LOADS.cache_clear()
+    if status in ("ahead", "identical"):
+        pick_text, draw_text = LOADS("c" * 40)
+        assert b"pick.py?ref=" + b"c" * 40 in pick_text and b"automatic.py" in draw_text
+        assert asked[0].endswith(f"compare/{'c' * 40}...dev?per_page=1")
+    else:
+        with pytest.raises(ValueError, match="not on dev"):
+            LOADS("c" * 40)
+        assert len(asked) == 1
+    LOADS.cache_clear()
 
 
 def test_last_engine_keeps_playing_until_the_new_image_is_ready(monkeypatch, tmp_path):

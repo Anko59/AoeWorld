@@ -1,9 +1,53 @@
 """Reconstruct scores from finished main runs, accepting only locally published inputs."""
+import base64
+import functools
+import json
 import re
+import subprocess
 import sys
+import tempfile
 import zipfile
-from . import archive, automatic, plan, ranked
+from pathlib import Path
+from . import archive, plan, ranked, worker
 from ... import store
+
+DRAWS = ("ai/league/pick.py", "ai/league/guest/lending/automatic.py")
+DRAW = """import json, sys
+sys.path.insert(0, sys.argv[1])
+import automatic
+data, groups, arenas, batch = json.load(sys.stdin)
+json.dump([automatic.decide(data, automatic.combine(*groups), arenas, batch), automatic.LANES], sys.stdout)
+"""
+
+
+@functools.cache
+def sources(commit):
+    """The files that draw the games as they were at `commit`. Only a commit that `dev` holds is run here."""
+    if not re.fullmatch("[0-9a-f]{40}", commit):
+        raise ValueError("Bad commit of the run")
+    compared = worker.api(f"repos/{archive.HOME}/compare/{commit}...{archive.BRANCH}?per_page=1")
+    if not compared or compared["status"] not in ("ahead", "identical"):
+        raise ValueError("The run's commit is not on dev")
+    texts = []
+    for path in DRAWS:
+        found = worker.api(f"repos/{archive.HOME}/contents/{path}?ref={commit}")
+        if not found:
+            raise ValueError(f"The run's commit has no {path}")
+        texts.append(base64.b64decode(found["content"]))
+    return tuple(texts)
+
+
+def draw(commit, data, groups, arenas, batch):
+    """The draw of the code at `commit`, and its most lanes: in a process of its own, beside the installed code."""
+    with tempfile.TemporaryDirectory() as folder:
+        for path, text in zip(DRAWS, sources(commit)):
+            (Path(folder) / Path(path).name).write_bytes(text)
+        try:
+            done = subprocess.run([sys.executable, "-I", "-B", "-c", DRAW, folder], input=json.dumps([data, groups, arenas, batch]),
+                                  capture_output=True, text=True, check=True, timeout=600)
+        except subprocess.CalledProcessError as error:
+            raise ValueError(f"The run's code draws nothing: {error.stderr[-300:]}") from error
+    return json.loads(done.stdout)
 
 
 def directory():
@@ -40,12 +84,11 @@ def checked(run, decision, published):
         raise ValueError("Different batch or engine")
     # Do not let an artifact supply a private map, a path, extra arguments, or
     # a different program. Rebuild every spec with our copy of the kit.
-    rows = automatic.combine(data["scores"], decision["history"])
-    expected = automatic.decide(data, rows, published["arenas"], batch)
+    expected, most = draw(run["head_sha"], data, [data["scores"], decision["history"]], published["arenas"], batch)
     if list(decision["games"]) != list(expected["games"]) or decision["games"] != expected["games"]:
         raise ValueError("Not the public draw")
     lanes = decision["lanes"]
-    if type(lanes) is not int or not 0 <= lanes <= min(len(expected["games"]), automatic.LANES):
+    if type(lanes) is not int or not 0 <= lanes <= min(len(expected["games"]), most):
         raise ValueError("Invalid lane count")
     return dict(expected, identity=identity, lanes=lanes, pilot=False, run=run["id"], commit=run["head_sha"])
 
@@ -88,8 +131,8 @@ def receive(run, number, folder):
         # Update the page with the evidence at the end of this run.
         latest = store.read(folder / "progress.json", {})
         if number > latest.get("run", 0):
-            rows = automatic.combine(issued["data"]["scores"], decision["history"], archive.score_rows(decision, files))
-            after = automatic.decide(issued["data"], rows, issued["arenas"], checked_draw["batch"])
+            groups = [issued["data"]["scores"], decision["history"], archive.score_rows(decision, files)]
+            after, _ = draw(run["head_sha"], issued["data"], groups, issued["arenas"], checked_draw["batch"])
             store.write(folder / "progress.json", dict(run=number, identity=plan.identity(), text=archive.status(after)))
 
 
