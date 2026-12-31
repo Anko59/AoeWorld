@@ -37,7 +37,22 @@ def identify(card, source):
     card["id"] = "entry_" + old.removesuffix("_open") + "__" + (store.slug(card["name"]) or "entry")
     known = store.candidates()
     relate(card, source, known)
-    card["family"] = next((known[p]["family"] for p in card["parents"] if p != "reference"), card["id"])
+    found(card, fingerprint(source), known, lambda name: archived(name, store.CANDIDATES))
+
+
+KIN = 0.75  # an AI is of a family while at least this share of its own code is the founder's
+
+
+def found(card, own, known, code):
+    """A descendant founds a family once more than a quarter of its code is no founder's of its line any more.
+    Measured against the founders, not the parent: many small steps count like one large one."""
+    from ..games import ancestors
+
+    card.pop("founds", None)
+    first = [n for n in ancestors({**known, card["id"]: card}, card["id"]) if n != card["id"]]
+    if own and first and all(len(own & code(n)) < KIN * len(own) for n in first):
+        card["founds"] = True
+    card["family"] = known[first[0]]["family"] if first and "founds" not in card else card["id"]
 
 
 def relate(card, source, known):

@@ -99,11 +99,15 @@ compares sampled windows of 24 source tokens and records substantial code overla
 Parents are declared sources with measured overlap, in declaration order. Only
 the closest match can be added without a declaration, at 90% Jaccard similarity
 or above. A declared tie wins. The full similarity list is separate.
+A descendant founds a family of its own once more than a quarter of its code
+is no longer the founder's. The comparison is with the founder of the line, so
+many small steps count like one large one. Members of one family cannot ally
+and share the places a game has for a family.
 After eight ranked games or removal, a returning author has priority over a new job.
 Up to four sittings share time, practice games, large games and spend. Each restores
 the submitted source, card and notes and lists results for all versions. FINISHED
-or unchanged code keeps the last entry. A replacement retires it from the draw
-and leaves its source and results in the archive.
+or unchanged code ends the job. A later version enters beside the earlier one.
+Both play, and only results can end either of them.
 No new job has a preselected parent or a suggested strategy.
 
 - `claude` and `codex` run on the owner's subscriptions. When one runs out, its mutator hands in what it has
