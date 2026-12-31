@@ -19,6 +19,13 @@ impl GameWorld {
         }
     }
 
+    /// Fills the store of `player` with all the food that keeps, so that a
+    /// staged army stays fed.
+    pub fn fill_granary(&mut self, player: PlayerId) {
+        let ten_minutes = self.food_upkeep(player).0.saturating_mul(10);
+        self.provision(player, ten_minutes.max(aoe_core::FOOD_SPOIL_FLOOR));
+    }
+
     /// The current food bill per game minute and whether the army is unsupplied.
     pub fn food_upkeep(&self, player: PlayerId) -> (u32, bool) {
         let Some(state) = self.economy.players.get(&player) else {

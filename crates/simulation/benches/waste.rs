@@ -3,7 +3,6 @@
 use aoe_simulation::GameWorld;
 use gungraun::prelude::*;
 use gungraun::{Callgrind, EntryPoint};
-mod game_score;
 #[path = "../../harness/src/perf_scale/groups_workload.rs"]
 mod groups_workload;
 

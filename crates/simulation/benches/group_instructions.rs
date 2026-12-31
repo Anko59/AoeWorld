@@ -4,7 +4,6 @@ use aoe_simulation::{GameWorld, TickPhase};
 use gungraun::prelude::*;
 use gungraun::{Callgrind, EntryPoint};
 use std::hint::black_box;
-mod game_score;
 #[path = "../../harness/src/perf_scale/groups_workload.rs"]
 mod groups_workload;
 

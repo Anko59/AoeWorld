@@ -22,7 +22,7 @@ pub(crate) mod ranked;
 mod report;
 mod scenarios;
 pub(crate) mod stages;
-pub(crate) mod staging;
+mod staging;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tournament;
