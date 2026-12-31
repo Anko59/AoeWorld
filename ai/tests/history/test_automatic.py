@@ -1,4 +1,5 @@
 """Public ranked runs decide without a host. Only main's finished draws are collected."""
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -12,8 +13,10 @@ def row(name="one", engine="new"):
 
 
 def source():
-    return dict(engine="1234567890abcdef", revision="new", families={"ai": ["ai"], "reference": ["reference"]},
-                settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[])
+    # As it comes back from the published file: JSON has lists, no tuples.
+    return json.loads(json.dumps(dict(
+        engine="1234567890abcdef", revision="new", families={"ai": ["ai"], "reference": ["reference"]},
+        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[])))
 
 
 def test_no_failed_cancelled_duplicate_or_incomplete_score():
