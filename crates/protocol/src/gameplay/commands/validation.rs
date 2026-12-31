@@ -142,15 +142,10 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
         ..
     } = message
     {
-        if unit_ids.is_empty()
-            || unit_ids.len() > aoe_core::MAX_FORMATION_MEMBERS
+        if !ClientMessage::valid_selection(unit_ids)
             || destination.is_some_and(|p| p.x < 0 || p.y < 0)
             || (destination.is_none() && (*queued || *attack_move))
         {
-            return Err(Error::InvalidEconomyState);
-        }
-        let unique = unit_ids.iter().collect::<std::collections::BTreeSet<_>>();
-        if unique.len() != unit_ids.len() {
             return Err(Error::InvalidEconomyState);
         }
     }
