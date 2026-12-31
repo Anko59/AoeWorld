@@ -452,7 +452,14 @@ fn chemistry_selects_the_alternate_only_for_upgraded_projectiles() {
         scale: 1,
     };
     let mut art = CivilisationArt {
-        animations: vec![clip, NativeAnimation { id: 2, ..clip }],
+        animations: vec![
+            clip,
+            NativeAnimation {
+                id: 2,
+                frame_seconds: 0.125,
+                ..clip
+            },
+        ],
         projectiles: vec![ProjectileArt {
             id: 3,
             art: 0,
@@ -465,6 +472,7 @@ fn chemistry_selects_the_alternate_only_for_upgraded_projectiles() {
     let (burning, fire, fire_arc) = projectile(&art, 3, true).unwrap();
     assert_ne!(plain, burning);
     assert_eq!(fire.id, 2);
+    assert_eq!(projectile_phase(fire, 0.5, 0.0), 4);
     assert_eq!(arc, fire_arc);
     assert!(projectile_phase(fire, 0.2, 1.0) < projectile_phase(fire, 0.2, -1.0));
     art.projectiles[0].chemistry = None;

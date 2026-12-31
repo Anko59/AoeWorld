@@ -419,7 +419,17 @@ pub(super) fn projectile(
 ) -> Option<(SceneUnitKind, NativeAnimation, f64)> {
     let shot = catalogue.projectile(id)?;
     let index = shot.chemistry.filter(|_| chemistry).unwrap_or(shot.art);
-    let (slot, art) = civilisation_animation(catalogue, index)?;
+    let (slot, mut art) = civilisation_animation(catalogue, index)?;
+    // Burning arrows retain the plain arrow's pitch cells despite a nonzero
+    // animation timer. Keep independent animations (such as fireballs) timed.
+    if index != shot.art
+        && let Some((_, plain)) = civilisation_animation(catalogue, shot.art)
+        && plain.rows > 1
+        && plain.frame_seconds == 0.0
+        && (art.rows, art.frames) == (plain.rows, plain.frames)
+    {
+        art.frame_seconds = 0.0;
+    }
     let kind = SceneUnitKind::imported_actor(slot, false, false)?;
     Some((kind, art, f64::from(shot.arc)))
 }
