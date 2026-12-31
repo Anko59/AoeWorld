@@ -51,9 +51,7 @@ fn a_unit_only_its_civilisation_has_is_told_by_its_own_name() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 100],
-        death_millis: None,
         stat_effects: vec![],
         unit_class: 6,
     });

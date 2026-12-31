@@ -1,4 +1,4 @@
-use super::{SceneCamera, WorldLayer, error};
+use super::{SceneCamera, WorldLayer, atlas_upload::Pixels, error};
 use crate::game_grid;
 use js_sys::Uint8ClampedArray;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageData};
@@ -147,7 +147,7 @@ fn shrink_after_large_resize<T>(buffer: &mut Vec<T>, target_len: usize) {
 pub(super) fn render_canvas_world(
     canvas: &HtmlCanvasElement,
     context: &CanvasRenderingContext2d,
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     presentation: &mut CanvasPresentation,
     layers: &[WorldLayer],
     camera: SceneCamera,
@@ -169,7 +169,7 @@ pub(super) fn render_canvas_world(
 pub(super) fn render_canvas_world_with_fog(
     canvas: &HtmlCanvasElement,
     context: &CanvasRenderingContext2d,
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     presentation: &mut CanvasPresentation,
     layers: &[WorldLayer],
     camera: SceneCamera,
@@ -207,7 +207,7 @@ pub(super) fn render_canvas_world_with_fog(
         camera.viewport,
         [width, height],
         fog_active,
-        atlas,
+        atlas.directory(),
     );
     let color = &mut presentation.color_buffer;
     let depth = &mut presentation.depth_buffer;
@@ -307,7 +307,7 @@ pub(super) fn render_canvas_world_with_fog(
         camera.viewport,
         [width, height],
         fog_active,
-        atlas,
+        atlas.directory(),
     );
     Ok(())
 }

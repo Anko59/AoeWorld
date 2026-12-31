@@ -321,7 +321,7 @@ fn canvas_upload_keeps_one_flat_owner_and_creates_only_requested_legacy_page() {
         canvas: canvas.clone(),
         context,
         atlas: [None, None, None, None],
-        source_atlas: Vec::new(),
+        source_atlas: Default::default(),
         presentation: CanvasPresentation::new(128, 128),
     };
     let art = GameArt {
@@ -357,7 +357,7 @@ fn canvas_upload_keeps_one_flat_owner_and_creates_only_requested_legacy_page() {
     else {
         unreachable!()
     };
-    assert_eq!(source_atlas.len(), crate::GAME_ATLAS_BYTES);
+    assert_eq!(source_atlas.pages(), crate::GAME_ATLAS_PAGES);
     assert!(atlas.iter().all(Option::is_none));
     let page = legacy_page(&canvas, atlas, source_atlas, 1).unwrap();
     assert_eq!(

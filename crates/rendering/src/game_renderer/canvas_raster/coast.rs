@@ -8,7 +8,7 @@ fn smooth(low: f32, high: f32, at: f32) -> f32 {
 
 pub(super) fn sample(
     triangle: &ProjectedSurfaceTriangle,
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     locals: [[f64; 2]; 3],
     sheets: [directory::Sheet; 3],
     barycentric: [f64; 3],
@@ -26,7 +26,8 @@ pub(super) fn sample(
     let local = [0, 1].map(|i| position[i] - cell[i]);
     let inside = local.map(|v| v as f32);
     let read = |sheet: directory::Sheet| {
-        let (frame, uv, grad) = sheet.sample(atlas, tile, directory::diamond(local), gradient);
+        let (frame, uv, grad) =
+            sheet.sample(atlas.directory(), tile, directory::diamond(local), gradient);
         filter::sample(atlas, frame, uv, filter::offsets(frame, grad)).map(f32::from)
     };
     let position = position.map(|v| v as f32);
@@ -52,9 +53,9 @@ pub(super) fn sample(
     let mut beach = [0.0; 4];
     if sea < 1.0 {
         let dry = triangle.texture_materials.map(|m| m[0]);
-        let sand = read(directory::sheet(atlas, 2).unwrap_or(sheets[0]));
+        let sand = read(directory::sheet(atlas.directory(), 2).unwrap_or(sheets[0]));
         let sand = if masks >> 18 != 0 {
-            let pale = read(directory::sheet(atlas, 3).unwrap_or(sheets[0]));
+            let pale = read(directory::sheet(atlas.directory(), 3).unwrap_or(sheets[0]));
             let amount = smooth(0.15, 0.85, mix::coast::mask(masks >> 18, position));
             std::array::from_fn(|i| sand[i] + (pale[i] - sand[i]) * amount)
         } else {
@@ -91,7 +92,7 @@ pub(super) fn sample(
     }
     let mut water = [0.0; 4];
     if sea > 0.0 && middle < 1.0 {
-        water = read(directory::sheet(atlas, 10).unwrap_or(sheets[1]));
+        water = read(directory::sheet(atlas.directory(), 10).unwrap_or(sheets[1]));
         let wash = 1.0 - smooth(0.56, 0.94, level);
         for (channel, tint) in water.iter_mut().zip([0.085, 0.13, 0.065]) {
             *channel += 255.0 * tint * wash;
@@ -99,19 +100,19 @@ pub(super) fn sample(
     }
     if masks & 511 != 0 && sea > 0.0 && middle < 1.0 {
         let ford = mix::coast::mask(masks & 511, position);
-        let lilies = read(directory::sheet(atlas, 12).unwrap_or(sheets[1]));
-        let soil = read(directory::sheet(atlas, 2).unwrap_or(sheets[0]));
+        let lilies = read(directory::sheet(atlas.directory(), 12).unwrap_or(sheets[1]));
+        let soil = read(directory::sheet(atlas.directory(), 2).unwrap_or(sheets[0]));
         for i in 0..4 {
             water[i] += (soil[i] * 0.15 + lilies[i] * 0.85 - water[i]) * ford;
         }
     }
     let mut blue = [0.0; 4];
     if middle > deep {
-        blue = read(directory::sheet(atlas, 5).unwrap_or(sheets[2]));
+        blue = read(directory::sheet(atlas.directory(), 5).unwrap_or(sheets[2]));
     }
     let mut dark = [0.0; 4];
     if deep > 0.0 {
-        dark = read(directory::sheet(atlas, 11).unwrap_or(sheets[2]));
+        dark = read(directory::sheet(atlas.directory(), 11).unwrap_or(sheets[2]));
     }
     let mut colour = std::array::from_fn(|i| {
         beach[i] * (1.0 - sea)

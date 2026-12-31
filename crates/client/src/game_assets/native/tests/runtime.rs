@@ -39,13 +39,9 @@ async fn verified_native_chunks_upload_on_demand_and_resident_cells_do_not_uploa
     let aoe_rendering::GameRenderer::Canvas { source_atlas, .. } = &renderer else {
         unreachable!()
     };
-    let at = 8 * GAME_ATLAS_PAGE_BYTES + (2 * GAME_ATLAS_SIDE as usize + 2) * 4;
-    assert_eq!(&source_atlas[at..at + 4], &[117, 120, 115, 187]);
+    assert_eq!(source_atlas.texel(8, 2, 2), [117, 120, 115, 187]);
     // The aligned mask retains the ramp, weight, base alpha, and shadow alpha.
-    assert_eq!(
-        &source_atlas[at + GAME_ATLAS_PAGE_BYTES..at + GAME_ATLAS_PAGE_BYTES + 4],
-        &[7, 119, 128, SHADOW_ALPHA]
-    );
+    assert_eq!(source_atlas.texel(9, 2, 2), [7, 119, 128, SHADOW_ALPHA]);
     let (changed, requests) = native
         .update(&[1], &[], &[], &mut art, &mut renderer)
         .unwrap();
@@ -235,6 +231,13 @@ async fn review_eviction_releases_differently_sized_mask() {
     native.cache = FrameCache::new(8, 1, 10).unwrap();
     let (mut renderer, canvas) = canvas_atlas(&native).await;
     let mut art = empty_art();
+    let empty = renderer.memory_usage()[2].1;
+    for layer in [8, 9] {
+        renderer
+            .update_game_atlas(layer, [0; 2], [64; 2], &[255; 64 * 64 * 4])
+            .unwrap();
+    }
+    assert_eq!(renderer.memory_usage()[2].1, empty + 2 * 64 * 64 * 4);
     // Each 60px cell plus two pixels on every edge fills a 64px square.
     // Cell two is the oldest unprotected slot.
     for key in 2..=1025 {
@@ -254,6 +257,15 @@ async fn review_eviction_releases_differently_sized_mask() {
     assert!(art.resident[1].is_none());
     assert!(art.resident[0].is_some());
     assert_eq!(art.pick_masks.bytes(), 1);
+    // Both old planes beyond the new 32px tile go away, even if the
+    // replacement never overwrites that part of the old reservation.
+    assert!(renderer.memory_usage()[2].1 <= empty + 2 * 32 * 32 * 4);
+    let aoe_rendering::GameRenderer::Canvas { source_atlas, .. } = &renderer else {
+        unreachable!()
+    };
+    for page in [8, 9] {
+        assert_eq!(source_atlas.texel(page, 63, 63), [0; 4]);
+    }
     canvas.remove();
 }
 

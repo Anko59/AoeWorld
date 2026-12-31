@@ -17,11 +17,20 @@ extern "C" {
     fn strategic_zone(id: u32, edges: &[i32]);
 }
 
+struct Shape {
+    rows: Rows,
+    edges: Vec<[i32; 4]>,
+}
+
+#[derive(Default)]
+struct Office {
+    pending: Option<Vec<OfficeZoneChunk>>,
+    visible: Option<Shape>,
+}
+
 #[derive(Default)]
 pub(crate) struct Zones {
-    pending: BTreeMap<EntityId, Vec<OfficeZoneChunk>>,
-    rows: BTreeMap<EntityId, Rows>,
-    edges: BTreeMap<EntityId, Vec<[i32; 4]>>,
+    offices: BTreeMap<EntityId, Office>,
 }
 
 impl Zones {
@@ -33,15 +42,19 @@ impl Zones {
         chunks: Vec<OfficeZoneChunk>,
     ) -> bool {
         if start && complete && chunks.is_empty() {
-            self.pending.remove(&id);
-            self.rows.remove(&id);
-            self.edges.remove(&id);
+            self.offices.remove(&id);
             return true;
         }
-        if start {
-            self.pending.insert(id, Vec::new());
-        }
-        let Some(pending) = self.pending.get_mut(&id) else {
+        let office = if start {
+            let office = self.offices.entry(id).or_default();
+            office.pending = Some(Vec::new());
+            office
+        } else if let Some(office) = self.offices.get_mut(&id) {
+            office
+        } else {
+            return false;
+        };
+        let Some(pending) = &mut office.pending else {
             return false;
         };
         if pending
@@ -49,22 +62,34 @@ impl Zones {
             .zip(chunks.first())
             .is_some_and(|(last, first)| last.0 >= first.0)
         {
-            self.pending.remove(&id);
+            office.pending = None;
+            if office.visible.is_none() {
+                self.offices.remove(&id);
+            }
             return false;
         }
         pending.extend(chunks);
-        if complete && let Some(chunks) = self.pending.remove(&id) {
-            self.edges.insert(id, outline(&chunks));
-            self.rows.insert(id, coarse(&chunks));
+        if complete {
+            office.visible = Some(Shape {
+                rows: coarse(pending),
+                edges: outline(pending),
+            });
+            office.pending = None;
         }
         complete
+    }
+
+    fn shape(&self, id: EntityId) -> Option<&Shape> {
+        self.offices.get(&id)?.visible.as_ref()
     }
 
     /// Every manager's walking zone on the far view's grid, as one.
     pub(crate) fn managed(&self) -> Rows {
         let mut all = Rows::new();
-        for (&y, runs) in self.rows.values().flatten() {
-            all.entry(y).or_default().extend(runs);
+        for shape in self.offices.values().filter_map(|o| o.visible.as_ref()) {
+            for (&y, runs) in &shape.rows {
+                all.entry(y).or_default().extend(runs);
+            }
         }
         all
     }
@@ -97,7 +122,9 @@ pub(in super::super::super) fn receive(
     let zones = &mut client.village.zones;
     if zones.receive(id, start, complete, chunks) {
         client.village.areas_due = true;
-        let edges = zones.edges.get(&id).map_or(&[][..], Vec::as_slice);
+        let edges = zones
+            .shape(id)
+            .map_or(&[][..], |shape| shape.edges.as_slice());
         strategic_zone(id.0, edges.as_flattened());
     }
 }
@@ -151,7 +178,8 @@ pub(super) fn present(
     kind: BuildingKind,
     scale: f64,
 ) -> Vec<f64> {
-    if crate::playground::game::strategic::active(client) || client.village.zones.edges.is_empty() {
+    if crate::playground::game::strategic::active(client) || client.village.zones.offices.is_empty()
+    {
         return Vec::new();
     }
     let vassal = kind == BuildingKind::Castle;
@@ -182,7 +210,7 @@ pub(super) fn present(
             if occupant.kind != office || occupant.hp == 0 {
                 continue;
             }
-            let Some(edges) = client.village.zones.edges.get(&occupant.id) else {
+            let Some(shape) = client.village.zones.shape(occupant.id) else {
                 continue;
             };
             let header = values.len();
@@ -191,7 +219,7 @@ pub(super) fn present(
                 f64::from(u8::from(building.id == selected)),
                 0.0,
             ]);
-            for &[x, y, x1, y1] in edges {
+            for &[x, y, x1, y1] in &shape.edges {
                 if client
                     .sent_region
                     .is_some_and(|r| x > r.max.x || y > r.max.y || x1 < r.min.x || y1 < r.min.y)

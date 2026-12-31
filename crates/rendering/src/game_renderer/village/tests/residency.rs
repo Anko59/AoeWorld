@@ -70,9 +70,9 @@ async fn native_patch_pixels_reach_every_backend_without_replacing_the_atlas() {
                 backend
             }
         );
-        let mut upload = renderer.begin_game_atlas(10).unwrap();
+        let mut upload = renderer.begin_source_atlas(10, 10).unwrap();
         // This probe only populates the texel it patches. WebGPU textures
-        // already start zeroed, and the CPU-backed tiers need the zeroed source.
+        // and sparse Canvas blocks start zeroed. WebGL needs its restore copy.
         let _ = upload.resident_buffer();
         renderer.finish_game_atlas(upload).unwrap();
         let mut art = art();

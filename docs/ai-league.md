@@ -169,6 +169,8 @@ afresh, as the AIs of a loaded save do; a realm keeps its civilisation, technolo
 `ai-games --events <file>` writes what happens in a game, gzipped, columns by tabs, the table's name first: each order with its
 verdict, each unit and building won or lost with the one who did it, and every minute all units, buildings, stocks and what each
 realm sees of the others. Writing it changes nothing in the game.
+Units, buildings and technologies go by their real names, spelled without spaces (`ManAtArms`), a civilisation's own
+too. A result's `own_units` lists those names in its censuses that only a civilisation brings.
 
 The league puts every seat in a sandbox (`bwrap`: no network, no files but the program, no other process,
 1 GB of memory) and builds candidates in a container without network. The source may not use files,

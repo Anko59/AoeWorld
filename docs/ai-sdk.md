@@ -50,6 +50,9 @@ for the current price and targets before sending `Order::Research { building, te
 Locations grant no sight or targeting rights. After three game minutes the
 last position fades for thirty seconds.
 
+A seat with a civilisation reads its rules from `World::civilisation`. `units()` gives each of its units with
+its real name, class and the buildings that train it, and `unit_named("Man-at-Arms")` finds its command code.
+
 ## Slots, tokens and what a slot sees
 
 A match has *N* slots numbered from 0; slot *i* controls player *i* and nothing

@@ -1,0 +1,129 @@
+use super::imported::{row, unit};
+use super::*;
+use aoe_simulation::{UnitKind, civilisation::CivilisationRules};
+
+fn technology(id: u16, name: &str) -> CivilisationTreeNode {
+    CivilisationTreeNode {
+        id,
+        name: name.into(),
+        kind: TreeKind::Tech,
+        available: true,
+        age: Some(3),
+        building: Some(82),
+        link: None,
+        link_kind: None,
+        trigger_tech: None,
+        node_type: Some("Research".into()),
+    }
+}
+
+/// A research card at the Castle with these effect commands.
+fn research(commands: Vec<NativeEffectCommand>) -> NativeResearch {
+    NativeResearch {
+        commands,
+        cost: Stockpile {
+            gold: 100,
+            ..Default::default()
+        },
+        locations: vec![NativeLocation {
+            building: 82,
+            seconds: 40,
+            button: 6,
+        }],
+        prerequisites: vec![],
+        required_count: 0,
+    }
+}
+
+fn compiled(civ: Civilisation) -> CivilisationRules {
+    let id = civ.id;
+    catalog_for(vec![civ]).chosen(&[id]).remove(0)
+}
+
+fn cards(rules: &CivilisationRules) -> Vec<String> {
+    rules
+        .imported_technologies()
+        .filter(|&(tech, _)| rules.tech_available(tech))
+        .map(|(_, row)| row.name.clone())
+        .collect()
+}
+
+#[test]
+fn a_standard_unit_takes_its_swing_and_fall_from_the_import() {
+    let mut civ = invented(1, "Northlanders", true);
+    let mut record = row(40);
+    record.death_millis = Some(1400);
+    civ.objects.insert(74, record);
+    assert_eq!(
+        compiled(civ).unit_timing(UnitKind::Militia),
+        Some(aoe_simulation::civilisation::UnitTiming {
+            windup_millis: Some(380),
+            death_millis: Some(1400),
+        })
+    );
+}
+
+#[test]
+fn a_technology_for_a_standard_unit_alone_has_a_card() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(74, "Bog guard", 1, None, None));
+    civ.objects.insert(74, row(40));
+    civ.tree.push(technology(1500, "Peat drill"));
+    // Ten more hit points for DAT object 74.
+    civ.research
+        .insert(1500, research(vec![(4, 74, -1, 0, 10.0)]));
+    assert_eq!(cards(&compiled(civ)), ["Peat drill"]);
+}
+
+#[test]
+fn technologies_that_close_each_other_are_not_both_offered() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(74, "Bog guard", 1, None, None));
+    civ.objects.insert(74, row(40));
+    for (id, other, name) in [(1500, 1501, "Peat drill"), (1501, 1500, "Reed drill")] {
+        civ.tree.push(technology(id, name));
+        civ.research.insert(
+            id,
+            research(vec![
+                (4, 74, -1, 0, 10.0),
+                (102, -1, -1, -1, f32::from(other as u16)),
+            ]),
+        );
+    }
+    assert!(cards(&compiled(civ)).is_empty());
+}
+
+#[test]
+fn another_record_of_the_transport_ship_is_the_transport_ship() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(2148, "Bog barge", 2, None, None));
+    civ.objects.insert(2148, row(90));
+    let rules = compiled(civ);
+    assert!(rules.unit_available(UnitKind::TransportShip));
+    assert_eq!(
+        rules.unit_binding(UnitKind::TransportShip).unwrap().name,
+        "Bog barge"
+    );
+}
+
+#[test]
+fn a_tower_that_a_technology_builds_waits_for_it() {
+    let mut civ = invented(1, "Northlanders", true);
+    let mut tower = technology(2990, "Peat tower");
+    tower.kind = TreeKind::Building;
+    civ.tree.push(tower);
+    let mut record = row(900);
+    record.enabled = false;
+    civ.objects.insert(2990, record);
+    civ.tree.push(technology(1500, "Peat masonry"));
+    // Command 2 makes DAT object 2990 available.
+    civ.research
+        .insert(1500, research(vec![(2, 2990, 1, -1, 0.0)]));
+    let rules = compiled(civ);
+    let (kind, tech) = (
+        aoe_simulation::BuildingKind::from_imported_slot(0).unwrap(),
+        rules.imported_technologies().next().unwrap().0,
+    );
+    assert_eq!(rules.imported_building(kind).unwrap().required, Some(tech));
+    assert!(rules.tech_available(tech));
+}

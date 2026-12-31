@@ -250,24 +250,30 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
 pub(crate) fn census(world: &GameWorld, players: &[PlayerId]) -> Vec<BTreeMap<String, u32>> {
     let mut seats: BTreeMap<PlayerId, BTreeMap<String, u32>> =
         players.iter().map(|&p| (p, BTreeMap::new())).collect();
-    let mut count = |player: PlayerId, kind: String, n: u32| {
+    let names = world.kind_names();
+    let mut count = |player: PlayerId, kind: &str, n: u32| {
         if let Some(seat) = seats.get_mut(&player) {
-            *seat.entry(kind).or_default() += n;
+            match seat.get_mut(kind) {
+                Some(count) => *count += n,
+                None => {
+                    seat.insert(kind.to_owned(), n);
+                }
+            }
         }
     };
     for unit in world.units().filter(|u| u.hp > 0) {
         count(
             unit.player,
-            unit.kind.actor_key(),
+            names.unit(unit.kind),
             world.file_size(unit.id) as u32,
         );
     }
     for building in world.buildings().filter(|b| b.hp > 0) {
         if building.is_complete() {
-            count(building.player, building.kind.actor_key(), 1);
+            count(building.player, names.building(building.kind), 1);
         }
         for garrisoned in building.garrison.iter().filter(|g| g.unit.hp > 0) {
-            count(garrisoned.unit.player, garrisoned.unit.kind.actor_key(), 1);
+            count(garrisoned.unit.player, names.unit(garrisoned.unit.kind), 1);
         }
     }
     players

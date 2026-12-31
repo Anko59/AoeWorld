@@ -450,7 +450,7 @@ def summary(spec, line, wall, began):
         "waste": programs["waste"],
         "civilisations": programs["civilisations"],
         "cpu_us": [round(s["cpu_micros"] / max(s["decisions"], 1)) for s in programs["seats"]],
-        "styles": [style.measure(result["series"], i, TICK_HZ) for i in range(line["seats"])],
+        "styles": [style.measure(result["series"], i, TICK_HZ, result.get("own_units", ())) for i in range(line["seats"])],
     }
 
 
@@ -459,8 +459,8 @@ def measured(row):
     if all(set(numbers) == style.NAMES for numbers in row["styles"]):
         return row
     with gzip.open(store.GAMES / f"{row['id']}.json.gz", "rt") as text:
-        series = json.load(text)["result"]["series"]
-    return {**row, "styles": [style.measure(series, i, TICK_HZ) for i in range(len(row["seats"]))]}
+        result = json.load(text)["result"]
+    return {**row, "styles": [style.measure(result["series"], i, TICK_HZ, result.get("own_units", ())) for i in range(len(row["seats"]))]}
 
 
 def stored(name):
@@ -472,20 +472,20 @@ def story(line_or_id, seat_index, step=5):
     """A readable timeline of one seat against the best other seat, for the mutators."""
     if isinstance(line_or_id, str):
         line_or_id = stored(line_or_id)
-    line, rows = line_or_id, []
+    line, rows, own = line_or_id, [], line_or_id["result"].get("own_units", ())
     for sample in line["result"]["series"][::step]:
         minute = round(sample["tick"] / TICK_HZ / 60)
         mine = sample["seats"][seat_index]
         others = [s for i, s in enumerate(sample["seats"]) if i != seat_index]
         best = max(others, key=lambda s: s["closeness"])
-        rows.append(f"minute {minute:3}: you {state(mine)}\n            best other {state(best)}")
+        rows.append(f"minute {minute:3}: you {state(mine, own)}\n            best other {state(best, own)}")
     return "\n".join(rows)
 
 
-def state(row):
+def state(row, own=()):
     census, features = row["census"], row["features"]
-    soldiers = {k: v for k, v in census.items() if style.branch(k)}
-    rest = {k: v for k, v in census.items() if not style.branch(k) and k != "Villager"}
+    soldiers = {k: v for k, v in census.items() if style.branch(k, own)}
+    rest = {k: v for k, v in census.items() if not style.branch(k, own) and k != "Villager"}
     age = ["Dark", "Feudal", "Castle", "Imperial"][int(features["age"])]
     alive = "" if row["alive"] else " ELIMINATED"
     return (
