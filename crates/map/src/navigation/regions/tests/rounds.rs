@@ -37,3 +37,15 @@ fn a_walk_on_kept_crossings_follows_the_ground_as_it_changes() {
         assert_eq!(after, fresh(&grid));
     }
 }
+
+#[test]
+fn labelling_an_area_labels_no_chunk_outside_it() {
+    let grid = random_grid(24, SIDE, SIDE, 10);
+    let mut regions = Regions::new(SIDE, SIDE, LandBucket::Small);
+    let area = (TileCoord::new(-50, 40), TileCoord::new(70, 100));
+    regions.load_area(&grid, area, &|| true);
+    assert_eq!(regions.loaded_chunks(), 0);
+    regions.load_area(&grid, area, &|| false);
+    // Columns 0 to 2 and rows 1 to 3 of the seven by seven.
+    assert_eq!(regions.loaded_chunks(), 9);
+}
