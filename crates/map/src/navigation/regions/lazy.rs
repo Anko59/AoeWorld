@@ -58,6 +58,17 @@ impl Regions {
         }
     }
 
+    /// Labels every chunk that is not labelled as its ground is now, so that
+    /// no later search has to. Stops early when `cancelled`.
+    pub fn load_all(&mut self, ground: &dyn RegionGround, cancelled: &dyn Fn() -> bool) {
+        for chunk in 0..(self.chunks_x * self.chunks_y) as u32 {
+            if cancelled() {
+                return;
+            }
+            self.load(ground, chunk);
+        }
+    }
+
     /// Chunks whose labels are held.
     pub fn loaded_chunks(&self) -> usize {
         self.pending.len()
@@ -100,6 +111,7 @@ impl Regions {
         let (chunk, own) = node;
         let cached = self.adjacency.get(&chunk).and_then(|nodes| {
             nodes
+                .adjacent
                 .iter()
                 .find(|(label, back, _)| *label == own && *back == reverse)
                 .map(|(_, _, next)| next.clone())
@@ -176,7 +188,7 @@ impl Regions {
                 out.insert((other, label));
             }
         }
-        self.adjacency.entry(chunk).or_default().push((
+        self.adjacency.entry(chunk).or_default().adjacent.push((
             own,
             reverse,
             out.iter().copied().collect(),

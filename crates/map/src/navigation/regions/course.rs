@@ -104,6 +104,37 @@ impl Regions {
     ) -> BTreeMap<Node, TileCoord> {
         let (chunk, own) = node;
         self.load(ground, chunk);
+        let kept = |cache: &ChunkCache| cache.crossings.iter().any(|(of, _)| *of == own);
+        if !self.adjacency.get(&chunk).is_some_and(kept) {
+            // Labelling a neighbour drops the cache, so keep it afterwards.
+            let runs = self.landings(ground, node);
+            let cache = self.adjacency.entry(chunk).or_default();
+            cache.crossings.push((own, runs));
+        }
+        let runs = self.adjacency[&chunk]
+            .crossings
+            .iter()
+            .find(|(of, _)| *of == own);
+        let mut best = BTreeMap::<Node, (u64, i32, i32)>::new();
+        for run in runs.map(|(_, runs)| runs.as_slice()).unwrap_or_default() {
+            let key = run.tiles().map(|next| {
+                let cost = heuristic(at, next) + heuristic(next, to);
+                (cost, next.y, next.x)
+            });
+            if let Some(key) = key.min() {
+                best.entry(run.node)
+                    .and_modify(|kept| *kept = key.min(*kept))
+                    .or_insert(key);
+            }
+        }
+        best.into_iter()
+            .map(|(node, (_, y, x))| (node, TileCoord::new(x, y)))
+            .collect()
+    }
+
+    /// Every tile a step out of the chunk from `node` lands on, in runs. Kept
+    /// because a scout asks for them again at every region it reads.
+    fn landings(&mut self, ground: &dyn RegionGround, (chunk, own): Node) -> Vec<Run> {
         let origin = label::origin(self.key(chunk));
         let current = &self.pending[&chunk];
         let mut steps = Vec::new();
@@ -125,22 +156,90 @@ impl Regions {
                 }
             }
         }
-        let mut best = BTreeMap::<Node, (u64, i32, i32)>::new();
+        let mut landed = Vec::with_capacity(steps.len());
         for (other, next) in steps {
             self.load(ground, other);
             let label = self.pending[&other].labels.at(label::index(next));
-            if label == 0 {
-                continue;
+            if label != 0 {
+                landed.push(((other, label), next.y, next.x));
             }
-            let key = (heuristic(at, next) + heuristic(next, to), next.y, next.x);
-            best.entry((other, label))
-                .and_modify(|kept| *kept = key.min(*kept))
-                .or_insert(key);
         }
-        best.into_iter()
-            .map(|(node, (_, y, x))| (node, TileCoord::new(x, y)))
-            .collect()
+        landed.sort_unstable();
+        landed.dedup();
+        runs(landed)
     }
+}
+
+/// A node's label, the direction asked (reverse or not) and its neighbours.
+type CachedAdjacency = (u16, bool, Vec<(u32, u16)>);
+
+/// What was last worked out about the neighbours of one chunk's nodes.
+#[derive(Debug, Default)]
+pub(super) struct ChunkCache {
+    /// Before the per-player gate filter, as `lazy::adjacent` found them.
+    pub(super) adjacent: Vec<CachedAdjacency>,
+    /// By own label: the tiles a step out of the chunk lands on.
+    crossings: Vec<(u16, Vec<Run>)>,
+}
+
+/// Neighbouring landing tiles of one region, east or south of the first.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Run {
+    node: Node,
+    first: TileCoord,
+    len: u8,
+    south: bool,
+}
+
+impl Run {
+    fn tiles(self) -> impl Iterator<Item = TileCoord> {
+        let (dx, dy) = if self.south { (0, 1) } else { (1, 0) };
+        (0..i32::from(self.len))
+            .map(move |i| TileCoord::new(self.first.x + i * dx, self.first.y + i * dy))
+    }
+
+    /// Takes in `next` when it continues the run.
+    fn grow(&mut self, node: Node, next: TileCoord, south: bool) -> bool {
+        let (dx, dy) = if south { (0, 1) } else { (1, 0) };
+        let len = i32::from(self.len);
+        let end = TileCoord::new(self.first.x + len * dx, self.first.y + len * dy);
+        let fits = self.node == node && (len == 1 || self.south == south) && next == end;
+        if fits && self.len < u8::MAX {
+            (self.len, self.south) = (self.len + 1, south);
+            return true;
+        }
+        false
+    }
+}
+
+/// Rows first, then what stands alone as columns: a border has both.
+fn runs(sorted: Vec<(Node, i32, i32)>) -> Vec<Run> {
+    fn push(out: &mut Vec<Run>, node: Node, first: TileCoord, south: bool) {
+        if !out
+            .last_mut()
+            .is_some_and(|run| run.grow(node, first, south))
+        {
+            let (len, south) = (1, false);
+            out.push(Run {
+                node,
+                first,
+                len,
+                south,
+            });
+        }
+    }
+    let mut rows = Vec::new();
+    for (node, y, x) in sorted {
+        push(&mut rows, node, TileCoord::new(x, y), false);
+    }
+    let (mut out, mut alone): (Vec<Run>, Vec<Run>) = rows.into_iter().partition(|run| run.len > 1);
+    alone.sort_unstable_by_key(|run| (run.node, run.first.x, run.first.y));
+    let mut columns = Vec::new();
+    for run in alone {
+        push(&mut columns, run.node, run.first, true);
+    }
+    out.append(&mut columns);
+    out
 }
 
 #[path = "course/tests.rs"]
