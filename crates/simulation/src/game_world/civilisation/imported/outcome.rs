@@ -1,7 +1,7 @@
 //! Decide whether a paid card changes play before presentation rounds the result.
 use super::{Catalogue, NativeUnitEffect, NativeUnitStat, effects};
-use crate::Tech;
 use crate::civilisation::{CivilisationRules, NativeDamage, PriceTarget};
+use crate::{Tech, UnitCombat, UnitKind};
 
 impl CivilisationRules {
     pub(crate) fn has_permanent_effect(&self, tech: Tech) -> bool {
@@ -44,18 +44,19 @@ impl CivilisationRules {
                 || unit.combat.training.is_some_and(|training| {
                     price(PriceTarget::Unit(unit.kind), training.cost.into())
                 })
-                || (unit.effects.iter().any(|e| e.tech == tech)
-                    && unit.combat_at(mask) != *unit.combat)
-                || extra_stats(
-                    unit.effects,
-                    tech,
-                    self.unit_damage(unit.kind),
-                    self.unit_traits(unit.kind),
-                    None,
-                )
+                || self.changes_unit(unit.combat, unit.effects, unit.range_stat, tech)
             {
                 return true;
             }
+        }
+        // The deployed form has no production card of its own.
+        let deployed = UnitKind::TrebuchetUnpacked;
+        if self.unit_available(UnitKind::Trebuchet)
+            && let Some(rows) = self.bonuses.stock_unit_effects.get(&deployed)
+            && let Some(combat) = self.unit(deployed)
+            && self.changes_unit(combat, rows, NativeUnitStat::Range, tech)
+        {
+            return true;
         }
         for site in catalogue
             .buildings()
@@ -77,7 +78,7 @@ impl CivilisationRules {
                     tech,
                     self.building_damage(site.kind),
                     Default::default(),
-                    site.attack,
+                    Target::Site(&site),
                 )
             {
                 return true;
@@ -85,6 +86,32 @@ impl CivilisationRules {
         }
         false
     }
+
+    fn changes_unit(
+        &self,
+        combat: &UnitCombat,
+        rows: &[NativeUnitEffect],
+        range: NativeUnitStat,
+        tech: Tech,
+    ) -> bool {
+        if !rows.iter().any(|row| row.tech == tech) {
+            return false;
+        }
+        effects::project_combat(*combat, rows, tech.bit(), range) != *combat
+            || extra_stats(
+                rows,
+                tech,
+                self.unit_damage(combat.kind),
+                self.unit_traits(combat.kind),
+                Target::Unit(combat, range),
+            )
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Unit(&'a UnitCombat, NativeUnitStat),
+    Site(&'a super::BuildingEntry<'a>),
 }
 
 // Bonus classes and special attacks are read at impact, outside UnitCombat.
@@ -93,7 +120,7 @@ fn extra_stats(
     tech: Tech,
     damage: Option<&NativeDamage>,
     traits: crate::civilisation::NativeTraits,
-    attack: Option<crate::BuildingAttack>,
+    target: Target<'_>,
 ) -> bool {
     use NativeUnitStat::*;
     let amount = |values: &[(i16, i16)], class| {
@@ -103,15 +130,19 @@ fn extra_stats(
             .map_or(0, |row| i64::from(row.1) * 100)
     };
     rows.iter().filter(|row| row.tech == tech).any(|row| {
-        let base = match row.stat {
-            HitPoints | LineOfSight | Speed => return false,
-            Reload => {
-                if let Some(a) = attack {
-                    i64::from(a.period_centiseconds)
-                } else {
-                    return false;
-                }
+        let attack = match target {
+            Target::Unit(combat, range) => {
+                // Already compared in the projection, including rounding and clamping.
+                if effects::display_slot(row.stat, combat.attack_kind, range).is_some()
+                    || matches!(row.stat, Range | DisplayedRange | Reload) {return false;}
+                None
             }
+            Target::Site(site) => site.attack,
+        };
+        let base = match row.stat {
+            Speed if matches!(target, Target::Unit(c, _) if c.kind == UnitKind::Villager && c.speed_hundredths.is_none()) => 100,
+            HitPoints | LineOfSight | Speed => return false,
+            Reload => i64::from(attack.map_or(0, |a| a.period_centiseconds)),
             Range => i64::from(attack.map_or(0, |a| a.range)) * 100,
             MinimumRange => i64::from(attack.map_or(0, |a| a.min_range)) * 100,
             BlastRadius => damage.map_or(0, |d| i64::from(d.blast.radius_hundredths)),

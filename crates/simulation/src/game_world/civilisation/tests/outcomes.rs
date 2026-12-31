@@ -103,3 +103,30 @@ fn either_exclusive_promotion_opens_training_for_the_shared_successor() {
     assert!(target.unlocked(site, Tech::Crossbowman.bit()));
     assert!(target.unlocked(site, Tech::EliteSkirmisher.bit()));
 }
+
+#[test]
+fn public_commands_reach_deployed_weapons_and_fallback_speed_but_skip_unchanged_terms() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    let base = civ.compiled(&Slots::default()).unwrap();
+    let archer = base.unit(UnitKind::Archer).unwrap();
+    let deployed = UnitKind::TrebuchetUnpacked;
+    assert!(base.unit_available(UnitKind::Trebuchet));
+    assert!(!base.unit_available(deployed));
+    for (command, offered) in [
+        ((0, 4, -1, 12, f32::from(archer.range)), false),
+        ((4, 42, -1, 12, 1.), true),
+        ((5, -1, 4, 5, 1.1), true),
+        ((1, 78, 0, -1, 0.3), false),
+        ((1, 46, 0, -1, 0.3), false),
+        ((1, 78, 0, -1, 0.15), true),
+    ] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = vec![command];
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert_eq!(rules.tech_available(tech), offered, "{command:?}");
+        if offered {
+            assert!(!rules.research_effect(tech).is_empty());
+        }
+    }
+}

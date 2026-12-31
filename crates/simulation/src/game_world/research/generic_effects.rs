@@ -94,7 +94,7 @@ impl crate::GameWorld {
                 _ => None,
             })
             .min()
-            .unwrap_or(3000)
+            .unwrap_or(super::BASE_TRIBUTE)
     }
 
     pub fn player_market(&self, player: aoe_core::PlayerId) -> crate::MarketRules {

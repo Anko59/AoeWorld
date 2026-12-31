@@ -62,22 +62,13 @@ fn has_effect(
     research: &NativeResearch,
 ) -> bool {
     research.economy() != crate::TechEffect::Catalogue
-        || active.iter().any(|node| {
-            node.kind == TreeKind::Unit
-                && slots.unit(node.id).is_some()
-                && civ.objects.get(&node.id).is_some_and(|unit| {
-                    research.commands.iter().any(|&command| {
-                        effects::attribute_change(node.id, unit.unit_class, command).is_some()
-                    })
-                })
-        })
         || prices::has_target(civ, active, slots, &research.commands)
-        || has_blast_target(civ, active, slots, &research.commands)
+        || has_unit_target(civ, active, slots, &research.commands)
         || super::durability::has_target(civ, active, slots, &research.commands)
         || super::throughput::has_target(civ, active, slots, &research.commands)
 }
 
-fn has_blast_target(
+fn has_unit_target(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],
     slots: &Slots,
@@ -96,6 +87,12 @@ fn has_blast_target(
             let Some(row) = civ.objects.get(&id) else {
                 return false;
             };
+            if commands
+                .iter()
+                .any(|&cmd| effects::attribute_change(id, row.unit_class, cmd).is_some())
+            {
+                return true;
+            }
             let Some(combat) = &row.combat else {
                 return false;
             };
@@ -389,6 +386,8 @@ impl NativeResearch {
                 rates[source.index()] = rate;
             }
         }
+        commission = commission.filter(|&fee| fee != crate::MARKET_RULES.commission_permyriad);
+        tribute = tribute.filter(|&fee| fee != crate::game_world::research::BASE_TRIBUTE);
         if commission.is_none()
             && tribute.is_none()
             && construction == 10_000
@@ -398,6 +397,7 @@ impl NativeResearch {
             && food == 0
             && carry == 0
             && capacity_permyriad == 10_000
+            && speed_percent == 100
         {
             return Catalogue;
         }
