@@ -229,48 +229,55 @@ fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>,
         let bits = u32(rows.w) - 1u;
         masks = (bits & 511u) | ((bits >> 9u) << 18u);
     }
-    var colour = vec4<f32>(0.0);
+    // Form the coefficients before sampling. The atlas indirection and
+    // filter then have one call site for the whole coast, including fords.
+    var sand = 1.0;
+    var pale = 0.0;
     if sea < 1.0 {
-        var sand = coast_sample(tiled_layer(sheet(2u),tile,local,gx,gy));
         if masks >> 18u != 0u {
-            let amount = smoothstep(0.15,0.85,coast_mask(masks >> 18u,u,v));
-            sand = mix(sand,coast_sample(tiled_layer(sheet(3u),tile,local,gx,gy)),amount);
+            pale = smoothstep(0.15,0.85,coast_mask(masks >> 18u,u,v));
         }
-        var beach = sand;
+        let dry = in.pages.z & 255u;
         if overlay {
-            beach = mix(ground, sand, smoothstep(0.14,0.24,field.x));
-        } else if (in.pages.z & 255u) != 2u {
-            var soil_cover = smoothstep(0.12, 0.32, field.x);
-            let dry = in.pages.z & 255u;
+            sand = smoothstep(0.14,0.24,field.x);
+        } else if dry != 2u {
+            sand = smoothstep(0.12,0.32,field.x);
             let ripple = margin(tile,inside);
             if dry == 17u || dry == 19u {
-                soil_cover = max(soil_cover, soil(masks >> 9u,in.uv,ripple));
+                sand = max(sand,soil(masks >> 9u,in.uv,ripple));
             } else {
                 let amount = coast_mask(masks >> 9u,u,v) + 0.19 * ripple;
-                soil_cover = max(soil_cover, 1.0 - smoothstep(0.20,0.80,amount));
-            }
-            if soil_cover < 1.0 {
-                beach = mix(coast_sample(tiled_layer(in.rect,tile,local,gx,gy)), sand, soil_cover);
+                sand = max(sand,1.0-smoothstep(0.20,0.80,amount));
             }
         }
-        colour = beach * mix(vec4<f32>(1.0),vec4<f32>(0.76,0.80,0.86,1.0),wet) * (1.0-sea);
     }
-    if sea > 0.0 && middle < 1.0 {
-        let shallow = coast_sample(tiled_layer(sheet(10u),tile,local,gx,gy));
-        let wash = 1.0 - smoothstep(0.56,0.94,level);
-        var water = shallow + vec4<f32>(0.085,0.13,0.065,0.0)*wash;
-        if (masks & 511u) != 0u {
-            let lilies = coast_sample(tiled_layer(sheet(12u),tile,local,gx,gy));
-            let bed = coast_sample(tiled_layer(sheet(2u),tile,local,gx,gy));
-            water = mix(water,mix(bed,lilies,0.85),coast_mask(masks,u,v));
+    let land = mix(vec4<f32>(1.0),vec4<f32>(0.76,0.80,0.86,1.0),wet) * (1.0-sea);
+    let shallow = sea * (1.0-middle);
+    let ford = shallow * coast_mask(masks & 511u,u,v);
+    let clear_water = shallow - ford;
+    let wash = 1.0 - smoothstep(0.56,0.94,level);
+    var colour = vec4<f32>(0.085,0.13,0.065,0.0) * (wash * clear_water);
+    if overlay { colour += ground * land * (1.0-sand); }
+    let first = select(0u,3u,sea == 1.0 && ford == 0.0);
+    let limit = select(select(3u,5u,sea > 0.0),select(6u,7u,deep > 0.0),middle > 0.0);
+    for (var i = first; i < limit; i++) {
+        var material = 2u;
+        var weight: vec4<f32>;
+        switch i {
+            case 0u: { weight = land * (sand * (1.0-pale)) + vec4<f32>(0.15*ford); }
+            case 1u: { material = 3u; weight = land * (sand*pale); }
+            case 2u: {
+                if !overlay { weight = land * (1.0-sand); }
+            }
+            case 3u: { material = 10u; weight = vec4<f32>(clear_water); }
+            case 4u: { material = 12u; weight = vec4<f32>(0.85*ford); }
+            case 5u: { material = 5u; weight = vec4<f32>(sea*(middle-deep)); }
+            default: { material = 11u; weight = vec4<f32>(sea*deep); }
         }
-        colour += water * (sea * (1.0-middle));
-    }
-    if middle > deep {
-        colour += coast_sample(tiled_layer(sheet(5u),tile,local,gx,gy)) * (sea*(middle-deep));
-    }
-    if deep > 0.0 {
-        colour += coast_sample(tiled_layer(sheet(11u),tile,local,gx,gy)) * (sea*deep);
+        if weight.a <= 0.0 { continue; }
+        var header = in.rect;
+        if i != 2u { header = sheet(material); }
+        colour += coast_sample(tiled_layer(header,tile,local,gx,gy)) * weight;
     }
     if abs(level - 0.5) < 0.05 {
         let grit = margin(tile,inside);

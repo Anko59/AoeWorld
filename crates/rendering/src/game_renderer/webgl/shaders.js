@@ -250,40 +250,45 @@ vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy, vec4 ground) {
         uint bits = uint(rows.w) - 1u;
         masks = (bits & 511u) | ((bits >> 9u) << 18u);
     }
-    vec4 colour = vec4(0);
+    // Keep the expensive atlas filter at one site, as in WGSL.
+    float sand = 1., pale = 0.;
     if (sea < 1.) {
-        vec4 sand = sampleLayer(tiledLayer(sheet(2u),tile,local,gx,gy),true);
-        if ((masks >> 18u) != 0u) {
-            float amount = smoothstep(.15,.85,coastMask(masks >> 18u,u,v));
-            sand = mix(sand,sampleLayer(tiledLayer(sheet(3u),tile,local,gx,gy),true),amount);
-        }
-        vec4 beach = sand;
+        if ((masks >> 18u) != 0u) pale = smoothstep(.15,.85,coastMask(masks >> 18u,u,v));
+        uint dry = vPages.z & 255u;
         if (overlay) {
-            beach = mix(ground, sand, smoothstep(.14,.24,field.x));
-        } else if ((vPages.z & 255u) != 2u) {
-            float soilCover = smoothstep(.12, .32, field.x);
-            uint dry = vPages.z & 255u;
+            sand = smoothstep(.14,.24,field.x);
+        } else if (dry != 2u) {
             float ripple = margin(tile,inside);
             float apron = dry == 17u || dry == 19u ? soil(masks >> 9u,vUv,ripple)
                 : 1. - smoothstep(.20,.80,coastMask(masks >> 9u,u,v)+.19*ripple);
-            soilCover = max(soilCover,apron);
-            if (soilCover < 1.) beach = mix(sampleLayer(tiledLayer(vRect,tile,local,gx,gy),true), sand, soilCover);
+            sand = max(smoothstep(.12,.32,field.x),apron);
         }
-        colour = beach * mix(vec4(1),vec4(.76,.80,.86,1),wet) * (1.-sea);
     }
-    if (sea > 0. && middle < 1.) {
-        vec4 shallow = sampleLayer(tiledLayer(sheet(10u),tile,local,gx,gy),true);
-        float wash = 1. - smoothstep(.56,.94,level);
-        shallow.rgb += vec3(.085,.13,.065)*wash;
-        if ((masks & 511u) != 0u) {
-            vec4 lilies = sampleLayer(tiledLayer(sheet(12u),tile,local,gx,gy),true);
-            vec4 bed = sampleLayer(tiledLayer(sheet(2u),tile,local,gx,gy),true);
-            shallow = mix(shallow,mix(bed,lilies,.85),coastMask(masks,u,v));
+    vec4 land = mix(vec4(1),vec4(.76,.80,.86,1),wet) * (1.-sea);
+    float shallow = sea * (1.-middle);
+    float ford = shallow * coastMask(masks & 511u,u,v);
+    float clearWater = shallow - ford;
+    float wash = 1. - smoothstep(.56,.94,level);
+    vec4 colour = vec4(.085,.13,.065,0.) * (wash * clearWater);
+    if (overlay) colour += ground * land * (1.-sand);
+    uint first = sea == 1. && ford == 0. ? 3u : 0u;
+    uint limit = middle > 0. ? (deep > 0. ? 7u : 6u) : (sea > 0. ? 5u : 3u);
+    for (uint i = first; i < limit; i++) {
+        uint material = 2u;
+        vec4 weight;
+        switch (i) {
+            case 0u: weight = land * (sand * (1.-pale)) + vec4(.15*ford); break;
+            case 1u: material = 3u; weight = land * (sand*pale); break;
+            case 2u: weight = overlay ? vec4(0) : land * (1.-sand); break;
+            case 3u: material = 10u; weight = vec4(clearWater); break;
+            case 4u: material = 12u; weight = vec4(.85*ford); break;
+            case 5u: material = 5u; weight = vec4(sea*(middle-deep)); break;
+            default: material = 11u; weight = vec4(sea*deep); break;
         }
-        colour += shallow * (sea * (1.-middle));
+        if (weight.a <= 0.) continue;
+        vec4 header = i == 2u ? vRect : sheet(material);
+        colour += sampleLayer(tiledLayer(header,tile,local,gx,gy),true) * weight;
     }
-    if (middle > deep) colour += sampleLayer(tiledLayer(sheet(5u),tile,local,gx,gy),true) * (sea*(middle-deep));
-    if (deep > 0.) colour += sampleLayer(tiledLayer(sheet(11u),tile,local,gx,gy),true) * (sea*deep);
     if (abs(level - .5) < .05) {
         float grit = margin(tile,inside);
         float crest = 1. - smoothstep(.003,.019,abs(level-.50+.013*grit));
