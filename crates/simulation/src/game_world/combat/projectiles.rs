@@ -121,6 +121,32 @@ impl Projectile {
 }
 
 impl GameWorld {
+    /// Art identity comes from the launch record even if the actor has died.
+    pub fn projectile_launcher(&self, shot: &Projectile) -> Option<u16> {
+        use crate::UnitKind;
+        const STOCK: [Option<u16>; UnitKind::ALL.len()] = {
+            let bindings: &[(UnitKind, u16)] = aoe_core::unit_roster!(bindings UnitKind);
+            let mut ids = [None; UnitKind::ALL.len()];
+            let mut i = 0;
+            while i < bindings.len() {
+                let (kind, id) = bindings[i];
+                ids[kind as usize] = Some(aoe_core::unit_roster!(stats UnitKind kind id));
+                i += 1;
+            }
+            ids
+        };
+        if let Some(kind) = shot.source {
+            if let Some(row) = self.imported_unit_stats(shot.player, kind) {
+                return Some(row.native_id);
+            }
+            return STOCK.get(kind as usize).copied().flatten();
+        }
+        let kind = self.site_actor(shot.player, shot.building?);
+        self.imported_building_stats(shot.player, kind)
+            .map(|row| row.native_id)
+            .or_else(|| kind.identity()?.1)
+    }
+
     pub fn projectiles(&self) -> impl Iterator<Item = &Projectile> {
         self.combat.projectiles.values()
     }

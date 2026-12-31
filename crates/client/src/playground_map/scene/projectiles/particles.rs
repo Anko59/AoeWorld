@@ -7,6 +7,7 @@ pub(super) fn scene_id(shot: u64, particle: bool) -> aoe_core::EntityId {
 
 pub(super) fn append(client: &Client, scene: &PreparedScene, out: &mut Vec<SceneUnit>, now: f64) {
     let hz = f64::from(client.config.tick_hz.max(1));
+    let catalogue = crate::game_assets::civilisation_art();
     for shot in client.village.projectile_particles.values() {
         let ProjectileKind::Native(id) = shot.kind else {
             continue;
@@ -37,8 +38,16 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, out: &mut Vec<Scene
         {
             continue;
         }
-        let position = at.as_tiles();
         let (from, to) = (shot.from.as_tiles(), shot.to.as_tiles());
+        let offset = shot
+            .launcher
+            .and_then(|id| catalogue.as_ref()?.launcher(id))
+            .filter(|_| now < shot.impact.0 as f64)
+            .map_or([0.0; 3], |row| row.offset);
+        let position = muzzle(at.as_tiles(), to, offset);
+        if client.fog.state(position.map(|v| v.floor() as i32)) != 2 {
+            continue;
+        }
         out.push(
             SceneUnit {
                 id: scene_id(shot.id, true),
@@ -47,9 +56,10 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, out: &mut Vec<Scene
                 visual: aoe_rendering::SceneUnitVisual::new(true).with_effect(),
                 facing: 0,
                 elevation_meters: scene
-                    .height(position)
-                    .unwrap_or_else(|| elevation_at_world(client, position))
-                    as f32,
+                    .height(at.as_tiles())
+                    .unwrap_or_else(|| elevation_at_world(client, at.as_tiles()))
+                    as f32
+                    + offset[2],
             }
             .with_actor_frame(native_heading(from, to) | ((frame as u16) << 4)),
         );

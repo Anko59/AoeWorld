@@ -461,6 +461,8 @@ async fn projectile_scene_uses_native_arrow_and_javelin_and_current_fog() {
     assert!(client.fog.apply(fog(2)));
     for kind in [ProjectileKind::Arrow, ProjectileKind::Javelin] {
         client.village.projectiles = vec![ProjectileState {
+            launcher: None,
+            chemistry: false,
             id: 1,
             attacker: None,
             from: WorldPosition::from_tile_center(TileCoord::new(282, 603)).unwrap(),

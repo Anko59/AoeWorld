@@ -7,7 +7,7 @@ fn join_slot_is_an_appended_variant_with_a_pinned_wire_form() {
         version: VERSION,
         resume_token: None,
     };
-    assert_eq!(encode_client(&hello).unwrap(), [0, 90, 0]);
+    assert_eq!(encode_client(&hello).unwrap(), [0, 91, 0]);
     let mut token = [0_u8; 24];
     for (index, byte) in token.iter_mut().enumerate() {
         *byte = index as u8;
@@ -16,7 +16,7 @@ fn join_slot_is_an_appended_variant_with_a_pinned_wire_form() {
         version: VERSION,
         token: ResumeToken(token),
     };
-    let mut expected = vec![19, 90];
+    let mut expected = vec![19, 91];
     expected.extend(0..24_u8);
     assert_eq!(encode_client(&join).unwrap(), expected);
     assert_eq!(decode_client(&expected).unwrap(), join);
@@ -196,4 +196,28 @@ fn office_zone_batch_has_a_bounded_current_wire_form() {
         false,
     );
     assert!(encode_server(&largest).unwrap().len() <= 11 * 1024);
+}
+
+#[test]
+fn projectile_visuals_pin_the_wire_and_hide_unseen_launchers() {
+    let mut shot = ProjectileState {
+        id: 1,
+        attacker: Some(EntityId(2)),
+        from: WorldPosition::new(3, 4),
+        to: WorldPosition::new(5, 6),
+        launched: Tick(7),
+        impact: Tick(8),
+        kind: ProjectileKind::Arrow,
+        launcher: Some(9),
+        chemistry: true,
+    };
+    assert_eq!(
+        postcard::to_allocvec(&shot).unwrap(),
+        [1, 1, 2, 6, 8, 10, 12, 7, 8, 0, 1, 9, 1]
+    );
+    assert!(projectiles::valid_projectile(&shot, Tick(7)));
+    shot.attacker = None;
+    assert!(!projectiles::valid_projectile(&shot, Tick(7)));
+    shot.launcher = None;
+    assert!(projectiles::valid_projectile(&shot, Tick(7)));
 }

@@ -59,6 +59,7 @@ pub struct Combat {
     pub friendly_fire_damage: f32,
     pub reload: f32,
     pub projectile: i16,
+    pub launch_offset: [f32; 3],
     pub accuracy: i16,
     pub release_frame: i16,
     pub min_range: f32,
@@ -268,7 +269,7 @@ fn combat(r: &mut Reader<'_>, keep: bool) -> Result<Combat, Error> {
     let accuracy = r.i16()?;
     r.skip(1)?;
     let release_frame = r.i16()?;
-    r.skip(12)?; // projectile displacement
+    let launch_offset = [finite(r)?, finite(r)?, finite(r)?];
     let blast_attack_level = r.u8()?;
     let min_range = finite(r)?;
     r.skip(4)?;
@@ -290,6 +291,7 @@ fn combat(r: &mut Reader<'_>, keep: bool) -> Result<Combat, Error> {
         friendly_fire_damage,
         reload,
         projectile,
+        launch_offset,
         accuracy,
         release_frame,
         min_range,

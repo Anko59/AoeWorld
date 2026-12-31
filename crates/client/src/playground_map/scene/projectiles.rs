@@ -9,10 +9,39 @@ mod particles;
 const ARC_PER_DISTANCE: f64 = 0.25;
 const ARC_LIMIT_METERS: f64 = 8.0;
 
-/// The arc height at `fraction` of a flight over `distance` tiles. It keeps
-/// the launch and impact heights unchanged.
-fn arc(fraction: f64, distance: f64) -> f64 {
-    4.0 * fraction * (1.0 - fraction) * (distance * ARC_PER_DISTANCE).min(ARC_LIMIT_METERS)
+/// Untimed cells run from steep ascent to steep descent. A level
+/// trajectory picks the centre even for an even number of cells.
+pub(super) fn pitch(frames: u16, slope: f64) -> u16 {
+    let last = f64::from(frames.saturating_sub(1));
+    ((0.5 - slope.atan() / std::f64::consts::PI) * last).round() as u16
+}
+
+/// Return elevation and the tangent of the same curve. Keep short shots
+/// and downhill shots above the surface even for negative DAT arcs.
+fn flight(start: f64, end: f64, distance: f64, arc: f64, t: f64) -> (f64, f64) {
+    let peak = (distance * arc.abs()).min(ARC_LIMIT_METERS);
+    let delta = end - start;
+    let height = start + t * (delta + 4.0 * (1.0 - t) * peak);
+    let slope = if distance > 0.0 {
+        (delta + 4.0 * (1.0 - 2.0 * t) * peak) / distance
+    } else {
+        0.0
+    };
+    (height, slope)
+}
+
+/// Move only the visual origin. Never advance past a point-blank target.
+fn muzzle(from: [f64; 2], to: [f64; 2], offset: [f32; 3]) -> [f64; 2] {
+    let [across, forward, _] = offset.map(f64::from);
+    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+    let distance = dx.hypot(dy);
+    if distance <= forward.max(0.0) {
+        return from;
+    }
+    [
+        from[0] + (dx * forward - dy * across) / distance,
+        from[1] + (dy * forward + dx * across) / distance,
+    ]
 }
 
 /// The packed sprite cell along the flight `from -> to`: the direction of
@@ -71,6 +100,13 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
         .unwrap_or(client.village.tick as f64)
         .max(client.village.tick as f64);
     let start = units.len();
+    let catalogue = crate::game_assets::civilisation_art();
+    let ground = |at| {
+        scene
+            .height(at)
+            .unwrap_or_else(|| elevation_at_world(client, at))
+    };
+    let hz = f64::from(client.config.tick_hz.max(1));
     for shot in &client.village.projectiles {
         if now >= shot.impact.0 as f64 {
             continue;
@@ -80,6 +116,13 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
         let fraction = (elapsed / duration).clamp(0.0, 1.0);
         let from = shot.from.as_tiles();
         let to = shot.to.as_tiles();
+        let launcher = shot
+            .launcher
+            .and_then(|id| catalogue.as_ref()?.launcher(id));
+        let offset = launcher.map_or([0.0, 0.0, 1.0], |row| row.offset);
+        let launch = f64::from(offset[2]).max(0.0);
+        let origin = from;
+        let from = muzzle(from, to, offset);
         let position = [
             from[0] + (to[0] - from[0]) * fraction,
             from[1] + (to[1] - from[1]) * fraction,
@@ -92,32 +135,39 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
             continue;
         }
         let distance = (to[0] - from[0]).hypot(to[1] - from[1]);
-        let (pose, native) = match shot.kind {
-            ProjectileKind::Stone => (Pose::Stone, None),
-            ProjectileKind::Arrow => (Pose::Arrow, None),
-            ProjectileKind::Bolt => (Pose::Bolt, None),
-            ProjectileKind::Javelin => (Pose::Javelin, None),
-            ProjectileKind::Native(id) => match aoe_assets::catalog::units::projectile_pose(id) {
-                Some(pose) => (pose, None),
-                None => (
-                    Pose::Arrow,
-                    civilisations::projectile(
-                        id,
-                        elapsed / f64::from(client.config.tick_hz.max(1)),
-                    ),
-                ),
-            },
-        };
-        let (kind, frame, rise) = if let Some((kind, phase, arc)) = native {
-            (
-                kind,
-                native_heading(from, to) | phase << 4,
-                4.0 * fraction * (1.0 - fraction) * distance * arc,
-            )
-        } else {
-            if pose == Pose::FireStream {
-                continue;
+
+        let (pose, id, arc) = match shot.kind {
+            ProjectileKind::Native(id) => (
+                aoe_assets::catalog::units::projectile_pose(id).unwrap_or(Pose::Arrow),
+                Some(id),
+                aoe_assets::catalog::units::projectile_arc(id),
+            ),
+            kind => {
+                let pose = match kind {
+                    ProjectileKind::Stone => Pose::Stone,
+                    ProjectileKind::Bolt => Pose::Bolt,
+                    ProjectileKind::Javelin => Pose::Javelin,
+                    _ => Pose::Arrow,
+                };
+                (pose, launcher.map(|row| row.projectile), ARC_PER_DISTANCE)
             }
+        };
+        if pose == Pose::FireStream {
+            continue;
+        }
+        let native =
+            id.and_then(|id| civilisations::projectile(catalogue.as_ref()?, id, shot.chemistry));
+        let (height, slope) = flight(
+            ground(origin) + launch,
+            ground(to) + 1.0,
+            distance,
+            native.map_or(arc, |(_, _, arc)| arc),
+            fraction,
+        );
+        let (kind, frame) = if let Some((kind, clip, _)) = native {
+            let phase = civilisations::projectile_phase(clip, elapsed / hz, slope);
+            (kind, native_heading(from, to) | phase << 4)
+        } else {
             let frame = if matches!(pose, Pose::Arrow | Pose::Javelin | Pose::Bolt) {
                 u16::from(flight_facing(from, to))
             } else if matches!(
@@ -131,27 +181,18 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
                 let source = aoe_assets::catalog::units::SPRITES[pose as usize];
                 // The DAT direction rows for the arrow and hook contain pitch
                 // cells with level flight in the center. Bolts use one cell.
-                native_heading(from, to) | (u16::from(source.stride / 2) << 4)
+                native_heading(from, to) | (pitch(u16::from(source.stride), slope) << 4)
             } else {
                 crate::unit_visuals::packed_frame(
                     pose,
                     0,
-                    elapsed * 1000.0 / f64::from(client.config.tick_hz.max(1)),
+                    elapsed * 1000.0 / hz,
                     None,
                     now,
                     client.config.tick_hz,
                 )
             };
-            let rise = match shot.kind {
-                ProjectileKind::Native(id) => {
-                    4.0 * fraction
-                        * (1.0 - fraction)
-                        * distance
-                        * aoe_assets::catalog::units::projectile_arc(id)
-                }
-                _ => arc(fraction, distance),
-            };
-            (SceneUnitKind::actor(pose as u16), frame, rise)
+            (SceneUnitKind::actor(pose as u16), frame)
         };
         units.push(
             SceneUnit {
@@ -160,11 +201,7 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
                 position,
                 visual: aoe_rendering::SceneUnitVisual::new(true).with_effect(),
                 facing: 0,
-                elevation_meters: (scene
-                    .height(position)
-                    .unwrap_or_else(|| elevation_at_world(client, position))
-                    + 1.0
-                    + rise) as f32,
+                elevation_meters: height.max(ground(position)) as f32,
             }
             .with_actor_frame(frame),
         );

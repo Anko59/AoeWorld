@@ -23,7 +23,9 @@ fn reads_sparse_civs_techs_and_unknown_effect_commands() {
         moving: 100,
     };
     assert_eq!(unit.sounds, sounds);
-    assert_eq!(unit.combat.unwrap().attacks, [(4, 7)]);
+    let combat = unit.combat.unwrap();
+    assert_eq!(combat.attacks, [(4, 7)]);
+    assert_eq!(combat.launch_offset, [-0.125, 0.375, 2.25]);
     assert_eq!(unit.creatable.unwrap().locations[0].time, 13);
     let graphic = dat.graphics[3].as_ref().unwrap();
     assert_eq!(
@@ -133,7 +135,11 @@ fn civ(b: &mut Vec<u8>, label: &str, tree: i16, team: i16, unit: bool) {
             // one attack and no armour entries
             b.extend(field.to_le_bytes());
         }
-        zeros(b, 80); // remaining combat fields
+        zeros(b, 25); // through release frame
+        for offset in [-0.125_f32, 0.375, 2.25] {
+            b.extend(offset.to_le_bytes());
+        }
+        zeros(b, 43); // remaining combat fields
         zeros(b, 18); // three disabled cost slots
         b.extend([1, 0, 13, 0]); // one location with thirteen seconds of training
         zeros(b, 7 + 97);

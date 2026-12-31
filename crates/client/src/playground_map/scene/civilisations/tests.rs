@@ -45,8 +45,8 @@ fn owner_review_untimed_native_arrows_use_level_pitch() {
         replay_seconds: 0.0,
         scale: 1,
     };
-    assert_eq!(projectile_phase(arrow, 0.0), 5);
-    assert_eq!(projectile_phase(arrow, 0.4), 5);
+    assert_eq!(projectile_phase(arrow, 0.0, 0.0), 5);
+    assert_eq!(projectile_phase(arrow, 0.4, 0.0), 5);
     assert_eq!(
         projectile_phase(
             NativeAnimation {
@@ -54,7 +54,8 @@ fn owner_review_untimed_native_arrows_use_level_pitch() {
                 source_frames: 1,
                 ..arrow
             },
-            0.4
+            0.4,
+            1.0,
         ),
         0
     );
@@ -64,7 +65,8 @@ fn owner_review_untimed_native_arrows_use_level_pitch() {
                 frame_seconds: 0.125,
                 ..arrow
             },
-            0.4
+            0.4,
+            1.0,
         ),
         3
     );
@@ -436,3 +438,36 @@ async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() 
 mod ages;
 #[path = "tests/stagger.rs"]
 mod stagger;
+
+#[wasm_bindgen_test]
+fn chemistry_selects_the_alternate_only_for_upgraded_projectiles() {
+    use aoe_assets::catalog::civilisations::ProjectileArt;
+    let clip = NativeAnimation {
+        id: 1,
+        frames: 9,
+        source_frames: 9,
+        rows: 16,
+        frame_seconds: 0.0,
+        replay_seconds: 0.0,
+        scale: 1,
+    };
+    let mut art = CivilisationArt {
+        animations: vec![clip, NativeAnimation { id: 2, ..clip }],
+        projectiles: vec![ProjectileArt {
+            id: 3,
+            art: 0,
+            chemistry: Some(1),
+            arc: 0.125,
+        }],
+        ..Default::default()
+    };
+    let (plain, _, arc) = projectile(&art, 3, false).unwrap();
+    let (burning, fire, fire_arc) = projectile(&art, 3, true).unwrap();
+    assert_ne!(plain, burning);
+    assert_eq!(fire.id, 2);
+    assert_eq!(arc, fire_arc);
+    assert!(projectile_phase(fire, 0.2, 1.0) < projectile_phase(fire, 0.2, -1.0));
+    art.projectiles[0].chemistry = None;
+    assert_eq!(projectile(&art, 3, true).unwrap().0, plain);
+    assert!(projectile(&art, 4, true).is_none());
+}

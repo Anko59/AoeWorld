@@ -16,6 +16,7 @@ pub struct CivilisationArt {
     pub units: Vec<UnitArt>,
     pub buildings: Vec<BuildingArt>,
     pub projectiles: Vec<ProjectileArt>,
+    pub launchers: Vec<Launcher>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -117,7 +118,17 @@ pub struct DamageArt {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct Launcher {
+    pub id: u16,
+    pub projectile: u16,
+    /// Across and along the firing direction in tiles, then height in metres.
+    pub offset: [f32; 3],
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct ProjectileArt {
+    /// Alternate animation slot for the Chemistry upgrade, when available.
+    pub chemistry: Option<u16>,
     pub id: u16,
     pub art: u16,
     pub arc: f32,
@@ -187,12 +198,17 @@ impl CivilisationArt {
                     .flatten()
                     .all(has)
             })
+            && bound(self.launchers.len())
+            && self.launchers.windows(2).all(|a| a[0].id < a[1].id)
+            && self.launchers.iter().all(|l| {
+                l.offset.into_iter().all(|v| (-64.0..=64.0).contains(&v))
+                    && self.projectile(l.projectile).is_some()
+            })
             && bound(self.projectiles.len())
             && self.projectiles.windows(2).all(|a| a[0].id < a[1].id)
-            && self
-                .projectiles
-                .iter()
-                .all(|p| (-16.0..=16.0).contains(&p.arc) && has(p.art))
+            && self.projectiles.iter().all(|p| {
+                (-16.0..=16.0).contains(&p.arc) && has(p.art) && p.chemistry.is_none_or(has)
+            })
     }
 
     pub fn unit(&self, civ: u16, id: u16) -> Option<&UnitArt> {
@@ -207,6 +223,13 @@ impl CivilisationArt {
             .binary_search_by_key(&(civ, id), |u| (u.civ, u.id))
             .ok()
             .map(|i| &self.buildings[i])
+    }
+
+    pub fn launcher(&self, id: u16) -> Option<Launcher> {
+        self.launchers
+            .binary_search_by_key(&id, |row| row.id)
+            .ok()
+            .map(|i| self.launchers[i])
     }
 
     pub fn projectile(&self, id: u16) -> Option<ProjectileArt> {

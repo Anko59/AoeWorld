@@ -2,7 +2,7 @@
 use super::GRAPHICS;
 use crate::{
     Error,
-    catalog::civilisations::{BuildingArt, CivilisationArt, DamageArt, ProjectileArt, UnitArt},
+    catalog::civilisations::{BuildingArt, CivilisationArt, DamageArt, UnitArt},
     dat::de_civ::{Dat, Unit},
     invalid,
     pack::{
@@ -18,6 +18,7 @@ use std::{
 
 mod architecture;
 mod sources;
+mod weapons;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct Object {
     pub civ: u16,
@@ -72,7 +73,6 @@ pub fn import(
         ..Default::default()
     };
     let mut needed = BTreeMap::new();
-    let mut projectiles = BTreeMap::new();
     let mut icon_units = BTreeMap::new();
     let mut assemblies = architecture::Assemblies::new(&dat.graphics);
     let architecture = playable.iter().flat_map(|&civ| {
@@ -156,40 +156,8 @@ pub fn import(
             );
             catalogue.units.push(entry);
         }
-        let hits = [
-            unit.combat.as_ref().and_then(|r| reference(r.projectile)),
-            unit.creatable
-                .as_ref()
-                .and_then(|r| u16::try_from(r.secondary_projectile).ok()),
-            unit.creatable
-                .as_ref()
-                .and_then(|r| u16::try_from(r.charge_projectile).ok()),
-        ];
-        for id in hits.into_iter().flatten().filter(|&id| id != 0) {
-            if projectiles.contains_key(&id) {
-                continue;
-            }
-            let Some(shot) = dat.unit(usize::from(object.civ), usize::from(id))? else {
-                return Err(invalid(
-                    "DE civilisation art",
-                    0,
-                    format!("missing projectile {id}"),
-                ));
-            };
-            if let Some(art) = reference(shot.standing[0]) {
-                record_graphics(&mut needed, [(Some(art), 16)]);
-                projectiles.insert(
-                    id,
-                    ProjectileArt {
-                        id,
-                        art,
-                        arc: shot.projectile_arc.unwrap_or(0.0),
-                    },
-                );
-            }
-        }
     }
-    catalogue.projectiles = projectiles.into_values().collect();
+    let launchers = weapons::collect(dat, playable, objects, &mut catalogue, &mut needed)?;
 
     let graphics = install.join(GRAPHICS);
     let mut source = sources::SourceCatalog::new(dat, &install, &graphics);
@@ -265,9 +233,14 @@ pub fn import(
         let Some(index) = slot(row.art) else {
             return false;
         };
+        row.chemistry = available(row.chemistry);
         row.art = index;
         true
     });
+    catalogue.launchers = launchers
+        .into_values()
+        .filter(|row| catalogue.projectile(row.projectile).is_some())
+        .collect();
     if !catalogue.valid() {
         return Err(invalid(
             "DE civilisation art",

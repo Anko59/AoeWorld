@@ -83,6 +83,8 @@ fn a_large_native_volley_keeps_each_live_effect_until_it_expires() {
     let at = WorldPosition::new(1024, 1024);
     let shots: Vec<_> = (0..5000)
         .map(|id| ProjectileState {
+            launcher: None,
+            chemistry: false,
             id,
             attacker: None,
             from: at,

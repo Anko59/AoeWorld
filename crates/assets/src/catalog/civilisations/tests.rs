@@ -22,15 +22,29 @@ fn licensed_graphic_descriptors_use_native_timing_and_validate_references() {
             id: 47,
             art: 0,
             arc: -0.16,
+            chemistry: Some(0),
+        }],
+        launchers: vec![Launcher {
+            id: 5,
+            projectile: 47,
+            offset: [0.0, 0.5, 2.5],
         }],
         ..Default::default()
     };
     let encoded = art.encode();
     let decoded = CivilisationArt::decode(&encoded).unwrap();
     assert_eq!(decoded.projectile(47).unwrap().arc, -0.16);
+    assert_eq!(decoded.launcher(5).unwrap().offset[2], 2.5);
+    assert_eq!(decoded.projectile(47).unwrap().chemistry, Some(0));
     assert_eq!(decoded.animations[0].phase(0.419, false), 10);
     assert!(CivilisationArt::decode(&[&encoded[..], &[0]].concat()).is_err());
     assert!(CivilisationArt::decode(&encoded[..encoded.len() - 1]).is_err());
+    art.launchers[0].offset[2] = f32::NAN;
+    assert!(CivilisationArt::decode(&art.encode()).is_err());
+    art.launchers[0].offset[2] = 2.5;
+    art.projectiles[0].chemistry = Some(42);
+    assert!(CivilisationArt::decode(&art.encode()).is_err());
+    art.projectiles[0].chemistry = None;
     art.projectiles[0].art = 42;
     assert!(CivilisationArt::decode(&art.encode()).is_err());
 }
