@@ -124,8 +124,8 @@ impl GameWorld {
             } else {
                 1
             }
-            * 100
-            / crate::build_speed_percent(researched);
+            * 10_000
+            / self.research_rules(player).construction_rate(researched);
         let work_total = scale_creation_time(
             work_total,
             self.team_creation_factor(player, CreationTarget::Building(kind)),

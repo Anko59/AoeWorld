@@ -166,7 +166,7 @@ impl GameWorld {
         self.release_production_reservation(player, entry.kind);
         self.refund_production_cost(player, entry.paid);
         if matches!(entry.kind, ProductionKind::Technology(_)) {
-            self.grant_automatic_research(player, &mut Vec::new());
+            self.recheck_automatic_research(player);
         }
         if index == 0 {
             self.stop_production_head(building);

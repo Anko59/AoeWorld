@@ -52,7 +52,7 @@ impl GameWorld {
                 self.release_production_reservation(player, kind);
             }
             if released {
-                self.grant_automatic_research(player, &mut Vec::new());
+                self.recheck_automatic_research(player);
             }
         }
         self.stop_production_head(id);

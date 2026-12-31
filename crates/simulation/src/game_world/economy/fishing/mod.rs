@@ -290,8 +290,9 @@ impl GameWorld {
 
     pub(crate) fn gather_capacity(&self, unit: &crate::GameUnit, farmer: bool) -> u16 {
         if unit.kind == UnitKind::FishingShip {
-            crate::civilisation::GatherSource::FishingShip.base_capacity()
-                + 5 * self.fishing_ship_upgrades(unit.player)
+            crate::civilisation::GatherSource::FishingShip
+                .base_capacity()
+                .saturating_add(self.fishing_carry(unit.player))
         } else {
             let researched = self.player_economy(unit.player).map_or(0, |p| p.researched);
             self.research_rules(unit.player).carry_capacity(
@@ -315,8 +316,11 @@ impl GameWorld {
         }
         let player = unit.player;
         if unit.kind == UnitKind::FishingShip {
-            return source.base_capacity().saturating_add_signed(bonus).max(1)
-                + 5 * self.fishing_ship_upgrades(player);
+            return source
+                .base_capacity()
+                .saturating_add_signed(bonus)
+                .max(1)
+                .saturating_add(self.fishing_carry(player));
         }
         let base = if large_game {
             source.base_capacity()
@@ -331,14 +335,29 @@ impl GameWorld {
         )
     }
 
-    /// Fishing Lines and Gillnets: +10% gather rate and +5 carried each.
-    fn fishing_ship_upgrades(&self, player: aoe_core::PlayerId) -> u16 {
-        u16::from(self.has_researched(player, crate::Tech::FishingLines))
-            + u16::from(self.has_researched(player, crate::Tech::Gillnets))
+    fn fishing_carry(&self, player: aoe_core::PlayerId) -> u16 {
+        let mask = self.player_economy(player).map_or(0, |p| p.researched);
+        self.research_rules(player)
+            .outcomes(mask)
+            .fold(0_u16, |n, outcome| match outcome {
+                crate::TechEffect::VillagerEconomy { fish_carry, .. } => {
+                    n.saturating_add(fish_carry)
+                }
+                _ => n,
+            })
     }
 
     pub(crate) fn fishing_ship_percent(&self, player: aoe_core::PlayerId) -> u64 {
-        100 + 10 * u64::from(self.fishing_ship_upgrades(player))
+        let mask = self.player_economy(player).map_or(0, |p| p.researched);
+        self.research_rules(player)
+            .outcomes(mask)
+            .fold(10_000_u64, |rate, outcome| match outcome {
+                crate::TechEffect::VillagerEconomy { fishing, .. } => {
+                    rate.saturating_mul(u64::from(fishing)) / 10_000
+                }
+                _ => rate,
+            })
+            / 100
     }
 
     pub(crate) fn fish_object(&self, id: u64) -> Option<ObjectKind> {

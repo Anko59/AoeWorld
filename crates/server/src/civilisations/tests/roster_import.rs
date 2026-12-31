@@ -283,6 +283,11 @@ fn an_imported_card_keeps_all_economy_commands() {
         card.effect,
         TechEffect::VillagerEconomy {
             rates: [10_000, 12_000, 11_000, 10_000],
+            construction: 10_000,
+            fishing: 10_000,
+            fish_carry: 0,
+            commission: None,
+            tribute: None,
             food: 17,
             carry: 3,
             capacity_permyriad: 15_000,
@@ -375,5 +380,42 @@ fn a_loaded_scout_uses_only_the_seats_age_commands() {
             after.speed_hundredths,
             scout.combat.speed_hundredths.map(|speed| speed + increase)
         );
+    }
+}
+
+#[test]
+fn shared_economic_cards_use_only_supplied_commands() {
+    for present in [true, false] {
+        let mut civ = invented(1, "Northlanders", true);
+        let cards = [
+            (Tech::TreadmillCrane, vec![(5, 118, -1, 13, 1.5)]),
+            (Tech::Guilds, vec![(1, 78, 0, -1, 0.07)]),
+            (
+                Tech::FishingLines,
+                vec![(5, 13, -1, 13, 1.25), (4, 13, -1, 14, 9.)],
+            ),
+        ];
+        for (tech, commands) in cards {
+            let id = bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
+            civ.tree.push(technology(id, "Local craft"));
+            civ.research
+                .insert(id, research(if present { commands } else { vec![] }));
+        }
+        let rules = compiled(civ);
+        let view = BrowserContent::decode(&browser_content_for(Some(&rules))).unwrap();
+        for tech in [Tech::Guilds, Tech::FishingLines, Tech::TreadmillCrane] {
+            assert_eq!(rules.tech_available(tech), present);
+        }
+        let mask = Tech::Guilds.bit() | Tech::TreadmillCrane.bit() | Tech::FishingLines.bit();
+        assert_eq!(
+            rules.construction_rate(mask),
+            if present { 15_000 } else { 10_000 }
+        );
+        assert_eq!(
+            rules.market_rules(mask).buy_cost(100),
+            if present { 107 } else { 130 }
+        );
+        assert_eq!(view.market_rules(mask), rules.market_rules(mask));
+        assert_eq!(view.fishing_capacity(mask), if present { 24 } else { 15 });
     }
 }

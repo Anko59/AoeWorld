@@ -58,33 +58,48 @@ pub fn building_max_hp(kind: BuildingKind, age: Age, researched: TechMask) -> u1
     ((hp + 50) / 100).clamp(1, i64::from(u16::MAX)) as u16
 }
 
-/// Percent of the normal construction rate: Treadmill Crane.
-pub fn build_speed_percent(researched: TechMask) -> u64 {
-    if researched & Tech::TreadmillCrane.bit() != 0 {
-        120
-    } else {
-        100
+impl crate::civilisation::CivilisationRules {
+    pub fn construction_rate(&self, mask: TechMask) -> u64 {
+        self.outcomes(mask)
+            .fold(10_000_u64, |total, effect| match effect {
+                crate::TechEffect::VillagerEconomy { construction, .. } => {
+                    (total.saturating_mul(u64::from(construction)) / 10_000).max(1)
+                }
+                _ => total,
+            })
+    }
+
+    pub fn market_rules(&self, mask: TechMask) -> crate::MarketRules {
+        let mut rules = crate::MARKET_RULES;
+        for outcome in self.outcomes(mask) {
+            if let crate::TechEffect::VillagerEconomy {
+                commission: Some(rate),
+                ..
+            } = outcome
+            {
+                rules.commission_permyriad = rate;
+            }
+        }
+        rules
     }
 }
 
-/// Market commission in ten-thousandths: 30%, 15% with Guilds.
-pub fn market_commission_permyriad(base: u16, researched: TechMask) -> u16 {
-    if researched & Tech::Guilds.bit() != 0 {
-        base / 2
-    } else {
-        base
+impl crate::GameWorld {
+    pub fn tribute_rate(&self, player: aoe_core::PlayerId) -> u16 {
+        let mask = self.player_economy(player).map_or(0, |row| row.researched);
+        self.research_rules(player)
+            .outcomes(mask)
+            .filter_map(|effect| match effect {
+                crate::TechEffect::VillagerEconomy { tribute, .. } => tribute,
+                _ => None,
+            })
+            .min()
+            .unwrap_or(3000)
     }
-}
 
-/// Tribute fee in ten-thousandths: 30%, 20% with Coinage, none with Banking.
-/// Tribute is not a game command yet; this is the rule the command will use.
-pub fn tribute_fee_permyriad(researched: TechMask) -> u16 {
-    if researched & Tech::Banking.bit() != 0 {
-        0
-    } else if researched & Tech::Coinage.bit() != 0 {
-        2000
-    } else {
-        3000
+    pub fn player_market(&self, player: aoe_core::PlayerId) -> crate::MarketRules {
+        self.research_rules(player)
+            .market_rules(self.player_economy(player).map_or(0, |row| row.researched))
     }
 }
 
@@ -247,13 +262,18 @@ fn extra_damage(
 impl crate::GameWorld {
     /// Treadmill Crane: foundations take a sixth less work (rate x1.2); the
     /// share already built is kept. Foundations placed later start smaller.
-    pub(super) fn speed_up_construction(&mut self, player: aoe_core::PlayerId) {
+    pub(super) fn speed_up_construction(
+        &mut self,
+        player: aoe_core::PlayerId,
+        previous: u64,
+        current: u64,
+    ) {
         for id in self.player_building_ids(player) {
             if let Some(b) = self.economy.buildings.get_mut(&id)
                 && !b.is_complete()
             {
-                b.work_done = b.work_done * 100 / 120;
-                b.work_total = (b.work_total * 100 / 120).max(1);
+                b.work_done = b.work_done.saturating_mul(previous) / current;
+                b.work_total = (b.work_total.saturating_mul(previous) / current).max(1);
             }
         }
     }

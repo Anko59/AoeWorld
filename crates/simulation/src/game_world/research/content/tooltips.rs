@@ -32,12 +32,36 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
         }
         VillagerEconomy {
             rates,
+            construction,
+            fishing,
+            fish_carry,
+            commission,
+            tribute,
             food,
             carry,
             capacity_permyriad,
             speed_percent,
         } => {
             use aoe_core::ResourceKind::*;
+            for (name, factor) in [
+                ("Construction", construction),
+                ("Fishing ship gathering", fishing),
+            ] {
+                if factor != 10_000 {
+                    parts.push(format!(
+                        "{name}: {:+}% rate",
+                        (i64::from(factor) - 10_000) / 100
+                    ));
+                }
+            }
+            if fish_carry != 0 {
+                parts.push(format!("Fishing ships: +{fish_carry} carry capacity"));
+            }
+            for (name, fee) in [("Market commission", commission), ("Tribute fee", tribute)] {
+                if let Some(rate) = fee {
+                    parts.push(format!("{name}: {}%", rate / 100));
+                }
+            }
             for resource in [Food, Wood, Gold, Stone] {
                 let rate = rates[resource as usize];
                 if rate != 10_000 {
@@ -82,21 +106,6 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
             Tech::Redemption => "Monks can convert siege units and most buildings".into(),
             Tech::Heresy => "Your units die when converted".into(),
             Tech::Spies => "Follow enemy Kings for three minutes after recent combat".into(),
-            Tech::Guilds => format!(
-                "Market commission falls to {}%",
-                crate::market_commission_permyriad(3000, mask) / 100
-            ),
-            Tech::Coinage | Tech::Banking => format!(
-                "Tribute fee becomes {}%",
-                crate::tribute_fee_permyriad(mask) / 100
-            ),
-            Tech::TreadmillCrane => format!(
-                "Construction is {}% faster",
-                crate::build_speed_percent(mask) - 100
-            ),
-            Tech::FishingLines | Tech::Gillnets => {
-                "Fishing ships gather 10% faster and carry 5 more".into()
-            }
             Tech::Incendiaries => "Fire ships damage nearby units when sunk".into(),
             _ => String::new(),
         },

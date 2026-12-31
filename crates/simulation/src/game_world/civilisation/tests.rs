@@ -201,6 +201,11 @@ fn public_commands_reach_the_browser_and_world_once() {
 fn queued_choice_blocks_automatic_rival_during_other_completions() {
     let owner = PlayerId(0);
     let (mut world, center) = automatic_choice();
+    let actor = world
+        .spawn_kind(owner, UnitKind::Militia, position(20, 20))
+        .unwrap();
+    world.advance();
+    let before = world.unit(actor).unwrap().max_hp;
     world.issue_research(owner, center, Tech::Loom).unwrap();
     world.complete_research(owner, Tech::DoubleBitAxe, &mut Vec::new());
     assert!(!world.has_researched(owner, Tech::TownWatch));
@@ -209,6 +214,9 @@ fn queued_choice_blocks_automatic_rival_during_other_completions() {
         .issue_cancel_production(owner, center, entry.id, false)
         .unwrap();
     assert!(world.has_researched(owner, Tech::TownWatch));
+    world.advance();
+    assert_eq!(world.unit(actor).unwrap().max_hp, before + 5);
+    assert!(world.unit_changes().contains(&actor));
 }
 
 #[test]
@@ -228,6 +236,14 @@ fn automatic_choice() -> (GameWorld, aoe_core::EntityId) {
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(11)).unwrap()).unwrap();
     let mut rules = CivilisationRules::new(42);
     rules.exclude_pair(Tech::Loom, Tech::TownWatch);
+    rules.set_stock_unit_effects(
+        UnitKind::Militia,
+        vec![NativeUnitEffect {
+            tech: Tech::TownWatch,
+            stat: NativeUnitStat::HitPoints,
+            change: NativeStatChange::Add(500),
+        }],
+    );
     rules.set_tech(
         Tech::TownWatch,
         ResearchBaseline {

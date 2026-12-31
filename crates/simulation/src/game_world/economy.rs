@@ -105,7 +105,7 @@ pub use vassal::{
 pub(crate) use buildings::scaled_fish_trap_food;
 pub use buildings::{BASE_FISH_TRAP_FOOD, BUILDING_RULES, BuildingRules, trainable_units};
 pub(crate) use market::MarketCommodity;
-pub use market::{MARKET_RULES, MarketPrices};
+pub use market::{MARKET_RULES, MarketPrices, MarketRules};
 
 /// Builder IDs one construction order may hold, matching bounded wire decoding.
 pub const MAX_BUILD_GROUP: usize = 16_384;

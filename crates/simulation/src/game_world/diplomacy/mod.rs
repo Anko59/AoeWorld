@@ -416,7 +416,7 @@ impl GameWorld {
             return Err(EconomyError::InvalidTributeAmount);
         }
         let sender = self.economy.players[&from];
-        let fee = u64::from(crate::tribute_fee_permyriad(sender.researched));
+        let fee = u64::from(self.tribute_rate(from));
         let total = u64::from(amount) + (u64::from(amount) * fee).div_ceil(10_000);
         let mut debit = sender.stockpile;
         let mut credit = self.economy.players[&to].stockpile;

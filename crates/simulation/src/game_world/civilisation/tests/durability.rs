@@ -188,6 +188,16 @@ fn public_commands_reach_building_hp_and_naval_speed_in_order() {
         Tech::Masonry.bit() | Tech::Architecture.bit(),
     );
     assert_eq!(u32::from(hp), (base * 121 + 50) / 100);
+    let effects = CivilisationRules::public().building_durability(kind);
+    assert_eq!(
+        native_stat_value(
+            effects,
+            NativeUnitStat::Armour(11),
+            Tech::Masonry.bit() | Tech::Architecture.bit(),
+            0
+        ),
+        300
+    );
     let cog = Catalogue(None).unit(UnitKind::TradeCog).unwrap();
     let naval = Tech::ClinkerConstruction.bit() | Tech::CarvelHull.bit();
     assert_eq!(cog.combat_at(naval).speed_hundredths, Some(199));

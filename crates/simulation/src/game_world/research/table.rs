@@ -36,6 +36,11 @@ pub enum TechEffect {
     AgeUp(Age),
     VillagerEconomy {
         rates: [u32; 4],
+        construction: u32,
+        fishing: u32,
+        fish_carry: u16,
+        commission: Option<u16>,
+        tribute: Option<u16>,
         food: u16,
         carry: u16,
         capacity_permyriad: u32,

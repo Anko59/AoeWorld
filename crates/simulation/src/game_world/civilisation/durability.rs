@@ -73,7 +73,8 @@ impl GameWorld {
         player: PlayerId,
         kind: BuildingKind,
     ) -> &[NativeUnitEffect] {
-        self.research_rules(player).building_durability(kind)
+        self.research_rules(player)
+            .building_durability(self.site_actor(player, kind))
     }
 
     pub(crate) fn native_building_sight_changes(&self, player: PlayerId, tech: Tech) -> bool {
@@ -92,15 +93,14 @@ impl GameWorld {
         player: PlayerId,
         tech: Tech,
     ) -> impl Iterator<Item = BuildingKind> {
-        self.research_rules(player)
-            .building_durability
-            .iter()
-            .filter_map(move |(&kind, row)| {
-                row.effects
-                    .iter()
-                    .any(|effect| effect.tech == tech && effect.stat == NativeUnitStat::HitPoints)
-                    .then_some(kind)
-            })
+        let rules = self.research_rules(player);
+        BuildingKind::CODES.into_iter().filter(move |&service| {
+            let actor = self.site_actor(player, service);
+            rules
+                .building_durability(actor)
+                .iter()
+                .any(|effect| effect.tech == tech && effect.stat == NativeUnitStat::HitPoints)
+        })
     }
 
     pub(crate) fn building_hp_with_research(

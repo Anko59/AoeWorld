@@ -179,6 +179,21 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
             upgrades: vec![],
         },
     );
+    profile.set_building_durability(
+        harbour,
+        vec![
+            NativeUnitEffect {
+                tech: Tech::Masonry,
+                stat: NativeUnitStat::HitPoints,
+                change: NativeStatChange::Add(1000),
+            },
+            NativeUnitEffect {
+                tech: Tech::Architecture,
+                stat: NativeUnitStat::HitPoints,
+                change: NativeStatChange::Add(2000),
+            },
+        ],
+    );
     profile.add_building_upgrade(BuildingUpgrade {
         from: dock,
         to: harbour,
@@ -206,10 +221,11 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
         .issue_train(owner, site, UnitKind::FishingShip)
         .unwrap();
     assert_eq!(world.building_attack(owner, dock), None);
+    world.complete_research(owner, Tech::Masonry, &mut Vec::new());
     world.complete_research(owner, upgrade, &mut Vec::new());
     let building = world.building(site).unwrap();
     assert_eq!(building.kind, dock);
-    assert_eq!(building.max_hp, 2345);
+    assert_eq!(building.max_hp, 2355);
     assert_eq!(building.los, 10);
     assert_eq!(
         building.production_queue[0].kind.unit(),
@@ -221,6 +237,9 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
     let second = world
         .insert_building(owner, dock, TileRect::from_xywh(60, 60, 3, 3), true)
         .unwrap();
-    assert_eq!(world.building(second).unwrap().max_hp, 2345);
+    assert_eq!(world.building(second).unwrap().max_hp, 2355);
+    world.complete_research(owner, Tech::Architecture, &mut Vec::new());
+    assert_eq!(world.building(site).unwrap().max_hp, 2375);
+    assert_eq!(world.building(second).unwrap().max_hp, 2375);
     assert_eq!(world.building_arrow_count(second), 1);
 }

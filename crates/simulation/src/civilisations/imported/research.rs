@@ -207,12 +207,24 @@ impl NativeResearch {
         use super::super::passive::gather::{SOURCES, work_rate};
         use crate::TechEffect::*;
         use crate::civilisation::GatherSource;
+        let construction = work_rate(&self.commands, [118, 212], 4)
+            .unwrap_or(10_000)
+            .max(1);
+        let fishing = work_rate(&self.commands, [13, 13], 21).unwrap_or(10_000);
+        let mut fish_carry = 0_u16;
+        let mut commission = None;
+        let mut tribute = None;
         let mut food = 0_u16;
         let mut carry = [0_u16; 2];
         let mut capacity = 1.0_f64;
         let mut speed = 1.0_f64;
         for &(op, id, class, attribute, value) in &self.commands {
             match (op, id, class, attribute) {
+                (1, 78, 0, _) => commission = Some((value.clamp(0., 1.) * 10_000.).round() as u16),
+                (1, 46, 0, _) => tribute = Some((value.clamp(0., 1.) * 10_000.).round() as u16),
+                (4, 13, _, 14) | (4, -1, 21, 14) => {
+                    fish_carry = fish_carry.saturating_add(value as u16)
+                }
                 (1, 69, 1, _) => food = food.saturating_add(value as u16),
                 (4, 214 | 259, _, 14) => {
                     let slot = &mut carry[usize::from(id == 259)];
@@ -234,11 +246,25 @@ impl NativeResearch {
                 rates[resource as usize] = rate;
             }
         }
-        if rates == [10_000; 4] && food == 0 && carry == 0 && capacity_permyriad == 10_000 {
+        if commission.is_none()
+            && tribute.is_none()
+            && construction == 10_000
+            && fishing == 10_000
+            && fish_carry == 0
+            && rates == [10_000; 4]
+            && food == 0
+            && carry == 0
+            && capacity_permyriad == 10_000
+        {
             return Catalogue;
         }
         VillagerEconomy {
             rates,
+            construction,
+            fishing,
+            fish_carry,
+            commission,
+            tribute,
             food,
             carry,
             capacity_permyriad,

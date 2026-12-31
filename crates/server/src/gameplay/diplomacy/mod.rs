@@ -124,13 +124,7 @@ pub(super) fn view(
         flares,
         chat,
         tribute_market: (!ai).then(|| world.tribute_market(viewer)).flatten(),
-        tribute_fee_permyriad: if ai {
-            0
-        } else {
-            aoe_simulation::tribute_fee_permyriad(
-                world.player_economy(viewer).map_or(0, |p| p.researched),
-            )
-        },
+        tribute_fee_permyriad: if ai { 0 } else { world.tribute_rate(viewer) },
     })
 }
 

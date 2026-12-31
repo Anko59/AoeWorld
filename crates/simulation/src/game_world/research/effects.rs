@@ -106,6 +106,14 @@ impl GameWorld {
         self.grant_automatic_research(player, changed);
     }
 
+    pub(in crate::game_world) fn recheck_automatic_research(&mut self, player: PlayerId) {
+        let mut changed = Vec::new();
+        self.grant_automatic_research(player, &mut changed);
+        for id in changed {
+            self.units.report(id);
+        }
+    }
+
     pub(in crate::game_world) fn grant_automatic_research(
         &mut self,
         player: PlayerId,
@@ -269,8 +277,11 @@ impl GameWorld {
             }
             _ => {}
         }
-        if tech == Tech::TreadmillCrane {
-            self.speed_up_construction(player);
+        let rules = self.research_rules(player);
+        let previous = rules.construction_rate(researched & !tech.bit());
+        let current = rules.construction_rate(researched);
+        if previous != current {
+            self.speed_up_construction(player, previous, current);
         }
         self.apply_unit_replacements(player, tech, changed);
         self.refresh_unit_effects(player, tech, changed);

@@ -241,7 +241,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
                 header::combat(&mut values, base.attack, stats);
             }
             let capacity = if unit.kind == UnitKind::FishingShip {
-                15
+                crate::building_ui::content::menu_rules().fishing_capacity(researched)
             } else {
                 let capacity = header::carry_capacity(
                     unit.player == owner,

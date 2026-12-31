@@ -7,7 +7,7 @@ use crate::{Stockpile, UnitCombat, UnitCost, UnitKind, UnitTraining};
 
 const MAGIC: i32 = 0x414f4544;
 const BUILDING_WORDS: usize = 16;
-const TECH_WORDS: usize = 23;
+const TECH_WORDS: usize = 25;
 const UNIT_WORDS: usize = 18;
 
 #[derive(Clone, Copy, Debug)]
@@ -81,6 +81,8 @@ pub struct BrowserTech {
     pub seconds: u32,
     pub capacity_permyriad: u32,
     pub farmer_carry: u16,
+    pub fish_carry: u16,
+    pub commission: Option<u16>,
     pub available: bool,
     pub counted_prerequisites: Option<ResearchPrerequisites>,
 }
@@ -271,6 +273,12 @@ impl BrowserContent {
                 building_count: r[9] as u8,
                 seconds: r[10] as u32,
                 capacity_permyriad: r[11] as u32,
+                fish_carry: u16::try_from(r[23]).map_err(|_| "invalid fishing capacity")?,
+                commission: match r[24] {
+                    0 => None,
+                    1..=10_001 => Some((r[24] - 1) as u16),
+                    _ => return Err("invalid commission"),
+                },
                 farmer_carry: u16::try_from(r[22]).map_err(|_| "invalid farmer capacity")?,
                 available: r[12] != 0,
                 counted_prerequisites: (r[13] > 0).then_some(ResearchPrerequisites {
@@ -358,6 +366,25 @@ impl BrowserContent {
             result.roster = Some(roster);
         }
         Ok(result)
+    }
+
+    pub fn market_rules(&self, researched: u128) -> crate::MarketRules {
+        let mut rules = crate::MARKET_RULES;
+        for row in &self.techs {
+            if let Some(rate) = row.commission
+                && researched & (1 << row.tech) != 0
+            {
+                rules.commission_permyriad = rate;
+            }
+        }
+        rules
+    }
+
+    pub fn fishing_capacity(&self, researched: u128) -> u16 {
+        self.techs
+            .iter()
+            .filter(|row| researched & (1 << row.tech) != 0)
+            .fold(15_u16, |n, row| n.saturating_add(row.fish_carry))
     }
 
     pub fn carry_capacity(&self, researched: u128, farmer: bool) -> u16 {

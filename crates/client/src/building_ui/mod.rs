@@ -122,7 +122,7 @@ pub fn market_panel(
     have: Stockpile,
     researched: aoe_protocol::TechMask,
 ) -> [f64; 15] {
-    let rules = aoe_simulation::MARKET_RULES;
+    let rules = content::menu_rules().market_rules(researched);
     let mut panel = [0.0; 15];
     for (i, (resource, price)) in [
         (have.wood, prices.wood),
@@ -132,8 +132,8 @@ pub fn market_panel(
     .into_iter()
     .enumerate()
     {
-        let buy_cost = rules.buy_cost_with(price, researched);
-        let sell_proceeds = rules.sell_proceeds_with(price, researched);
+        let buy_cost = rules.buy_cost(price);
+        let sell_proceeds = rules.sell_proceeds(price);
         let buy = have.gold >= buy_cost;
         let sell = resource >= rules.trade_amount;
         panel[i] = f64::from(price);
