@@ -57,6 +57,23 @@ fn workflow() -> String {
 }
 
 #[test]
+fn league_changes_run_pytest_once_in_the_required_lint_job() {
+    let workflow = workflow();
+    let filter = workflow_job(&workflow, "filter");
+    let (specific, _) = filter.split_once("|ai/*) server=true").unwrap();
+    assert!(specific.contains("ai/league/*|ai/tests/*) server=true league=true ;;"));
+    assert!(filter.contains("league: ${{ steps.paths.outputs.league }}"));
+    assert!(filter.contains("daily league; do"));
+    assert!(filter.contains(r#"if $wasm || $server || $harness; then static='["lint","unit"]'"#));
+    let checks = workflow_job(&workflow, "static");
+    assert_eq!(checks.matches("run: make test-league").count(), 1);
+    assert!(checks.contains(
+        "if: matrix.part == 'lint' && needs.filter.outputs.league == 'true'\n        run: make test-league"
+    ));
+    assert!(workflow_job(&workflow, "exhaustive").contains("run: make test-league"));
+}
+
+#[test]
 fn the_aggregate_sees_every_job_and_the_filter_is_not_optional() {
     let workflow = workflow();
     let required = workflow_job(&workflow, "required");

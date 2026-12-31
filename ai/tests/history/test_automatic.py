@@ -442,6 +442,7 @@ def test_an_active_run_delivers_each_finished_wave_once(monkeypatch, tmp_path):
         decision = dict(automatic.decide(data, [], arenas, batch), data=data, kit=sha, history=[], lanes=1, arenas=arenas)
         files[start + "decision"] = decision
         returns.collect()
+        assert store.read(folder / "active-wave.json") == batch
         assert not (folder / (batch + ".issued")).exists()
         files[start + "ranked-0"] = True
         files[start + "scores-0"] = [row(next(iter(decision["games"])))]
@@ -452,6 +453,7 @@ def test_an_active_run_delivers_each_finished_wave_once(monkeypatch, tmp_path):
     run.update(status="completed", conclusion="success")
     returns.collect()
     assert store.read(folder / "collected.json") == [19]
+    assert store.read(folder / "active-wave.json") is None
 
 
 def test_wave_artifacts_cross_pages_without_mixing_lanes(monkeypatch):
