@@ -42,9 +42,11 @@ impl Atlas {
         }
         self.admitted = admitted;
         query(regions);
-        self.chunks += ground.tiles.get() as usize / AREA;
-        // Limit retention between calls, never how far a claim can reach.
-        if self.chunks > 16384 || !ground.available() {
+        // A chunk is kept once, so the map bounds what is kept. Dropping
+        // all of it at a smaller size made every later handover on a large
+        // map label the same ground again.
+        self.chunks = regions.loaded_chunks();
+        if !ground.available() {
             *self = Self::default();
         }
     }
