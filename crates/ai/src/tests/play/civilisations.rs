@@ -287,6 +287,11 @@ fn spies_are_bought_at_the_quoted_price_only_when_there_is_a_target_and_no_repor
     assert!(!buys(&world));
     world.economy.as_mut().unwrap().spies.gold = 2500;
     assert!(buys(&world));
+    let mut rules = CivilisationRules::new(1);
+    rules.exclude_pair(SimTech::Spies, SimTech::Imported000);
+    set_civ(&mut world, &rules);
+    world.economy.as_mut().unwrap().researched.push(Tech::Spies);
+    assert!(buys(&world));
     world.economy.as_mut().unwrap().spies.kings.push((
         aoe_sdk::PlayerId(1),
         aoe_sdk::TileCoord::new(1, 2),

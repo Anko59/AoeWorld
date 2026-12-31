@@ -112,3 +112,25 @@ fn loom_and_feudal_respect_exclusive_research_at_another_site() {
         assert!(!researches(&play_fresh(&world).1).contains(&(500, tech)));
     }
 }
+
+#[test]
+fn the_age_order_goes_to_the_seats_selected_producer() {
+    use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.research.get_mut(&101).unwrap().locations[0].building = 68;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let (units, mut buildings) = base(22);
+    buildings.push(building(600, BuildingKind::Mill, (54, 50)));
+    buildings.push(building(601, BuildingKind::LumberCamp, (58, 50)));
+    let economy = with_age(eco(600, 200, 0, 23, 30), Age::Dark, &[Tech::Loom]);
+    let mut world = world_with((units, buildings), economy);
+    world.civilisation = Some(aoe_sdk::rules::Civilisation::from_rules(rules));
+    assert_eq!(
+        researches(&play_fresh(&world).1),
+        vec![(600, Tech::FeudalAge)]
+    );
+}

@@ -137,7 +137,8 @@ fn extra_stats(
             Target::Unit(combat, range) => {
                 // Already compared in the projection, including rounding and clamping.
                 if effects::display_slot(row.stat, combat.attack_kind, range).is_some()
-                    || matches!(row.stat, Range | DisplayedRange | Reload) {
+                    || matches!(row.stat, Range | DisplayedRange | Reload)
+                {
                     return false;
                 }
                 None
@@ -145,19 +146,40 @@ fn extra_stats(
             Target::Site(site) => site.attack,
         };
         let base = match row.stat {
-            Speed if matches!(target, Target::Unit(c, _) if c.kind == UnitKind::Villager && c.speed_hundredths.is_none()) => 100,
-            HitPoints | LineOfSight | Speed => return false,
+            Speed => {
+                let Target::Unit(c, _) = target else {
+                    return false;
+                };
+                if c.speed_hundredths.is_some() {
+                    return false;
+                }
+                match c.kind {
+                    UnitKind::Villager => 100,
+                    UnitKind::FishingShip => {
+                        i64::from(crate::game_world::combat::FISHING_SHIP_SPEED_HUNDREDTHS)
+                    }
+                    _ => return false,
+                }
+            }
+            HitPoints | LineOfSight => return false,
             Reload => i64::from(attack.map_or(0, |a| a.period_centiseconds)),
             Range => i64::from(attack.map_or(0, |a| a.range)) * 100,
             MinimumRange => i64::from(attack.map_or(0, |a| a.min_range)) * 100,
-            BlastRadius => damage.map_or(0, |d| i64::from(d.blast.radius_hundredths)),
-            BlastAttackLevel => damage.map_or(300, |d| i64::from(d.blast.attack_level) * 100),
-            BlastDamage => damage.map_or(0, |d| i64::from(d.blast.damage_hundredths)),
+            BlastRadius | BlastAttackLevel | BlastDamage => {
+                let Some(profile) = damage else {
+                    return false;
+                };
+                let active =
+                    |mask| Some(profile.blast.project(rows, mask)).filter(|blast| blast.active());
+                return active(0) != active(tech.bit());
+            }
             Armour(class) => damage.map_or(0, |d| amount(&d.armours, class)),
             Attack(class) => damage.map_or(0, |d| amount(&d.attacks, class)),
             Accuracy => {
-                let Target::Unit(combat, _) = target else {return false;};
-                let chance=|mask|super::super::blast::accuracy(combat.kind,damage,rows,mask);
+                let Target::Unit(combat, _) = target else {
+                    return false;
+                };
+                let chance = |mask| super::super::blast::accuracy(combat.kind, damage, rows, mask);
                 return chance(tech.bit()) != chance(0);
             }
             _ => traits.base(row.stat),

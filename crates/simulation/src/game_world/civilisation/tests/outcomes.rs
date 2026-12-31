@@ -206,3 +206,32 @@ fn public_commands_reach_the_actual_accuracy_cap() {
         assert_eq!(rules.tech_available(tech), active, "{command:?}");
     }
 }
+
+#[test]
+fn public_commands_reach_fishing_ship_fallback_speed_but_require_effective_blast_damage() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    civ.research.get_mut(&id(tech)).unwrap().commands = vec![(5, 13, -1, 5, 1.1)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(tech));
+    civ.research.get_mut(&id(tech)).unwrap().commands = vec![(4, 4, -1, 22, 1.)];
+    let mut rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(tech));
+    for (damage_hundredths, attack_level, effective) in
+        [(0, 0, false), (100, 3, false), (100, 0, true)]
+    {
+        rules.set_unit_damage(
+            UnitKind::Archer,
+            NativeDamage {
+                blast: NativeBlast {
+                    damage_hundredths,
+                    attack_level,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        );
+        assert_eq!(rules.has_permanent_effect(tech), effective);
+    }
+}
