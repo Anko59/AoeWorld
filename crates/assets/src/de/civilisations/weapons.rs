@@ -58,15 +58,6 @@ pub(super) fn collect(
         let Some(unit) = dat.unit(usize::from(object.civ), usize::from(object.id))? else {
             continue;
         };
-        if let Some(combat) = &unit.combat
-            && let Some(projectile) = reference(combat.projectile)
-        {
-            launchers.entry(object.id).or_insert(Launcher {
-                id: object.id,
-                projectile,
-                offset: combat.launch_offset,
-            });
-        }
         let hits = [
             unit.combat.as_ref().and_then(|r| reference(r.projectile)),
             unit.creatable
@@ -76,6 +67,16 @@ pub(super) fn collect(
                 .as_ref()
                 .and_then(|r| u16::try_from(r.charge_projectile).ok()),
         ];
+        // A garrison-only weapon (Town Center) can have no primary.
+        if let Some(combat) = &unit.combat
+            && let Some(projectile) = launcher_projectile(hits)
+        {
+            launchers.entry(object.id).or_insert(Launcher {
+                id: object.id,
+                projectile,
+                offset: combat.launch_offset,
+            });
+        }
         for id in hits.into_iter().flatten().filter(|&id| id != 0) {
             if projectiles.contains_key(&id) {
                 continue;
@@ -124,6 +125,12 @@ pub(super) fn collect(
         launchers.insert(id, Launcher { id, ..weapon });
     }
     Ok(launchers)
+}
+
+fn launcher_projectile([primary, secondary, _]: [Option<u16>; 3]) -> Option<u16> {
+    primary
+        .filter(|&id| id != 0)
+        .or(secondary.filter(|&id| id != 0))
 }
 
 #[cfg(test)]

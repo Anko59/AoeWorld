@@ -18,3 +18,11 @@ fn chemistry_follows_only_unit_replacements_of_the_referenced_effect() {
     dat.techs[0].effect = -1;
     assert!(chemistry(&dat).is_empty());
 }
+
+#[test]
+fn garrison_only_weapons_use_the_secondary_and_never_the_charge() {
+    assert_eq!(launcher_projectile([None, Some(7), Some(8)]), Some(7));
+    assert_eq!(launcher_projectile([Some(6), Some(7), None]), Some(6));
+    assert_eq!(launcher_projectile([Some(0), Some(7), None]), Some(7));
+    assert_eq!(launcher_projectile([None, Some(0), Some(8)]), None);
+}
