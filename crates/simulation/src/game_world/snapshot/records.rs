@@ -312,6 +312,7 @@ impl BuildingRecord {
             upkeep_from: self.upkeep_from,
             upkeep_price: 0,
             garrison: Vec::new(),
+            seat: Default::default(),
         }
     }
 }

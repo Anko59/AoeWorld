@@ -14,13 +14,14 @@ export function shelterRows(send) {
   });
   let state = {}, previous = '';
   window.aoeGarrison = {
-    update(values, exile = -1) {
+    update(values, exile = -1, siege = []) {
       const [capacity, enter, bell, backToWork] = values;
       const count = Math.max(0, (values.length - 4) / 4);
       const inside = Array.from({ length: count }, (_, i) => values[5 + 4 * i]);
       const royal = inside.findIndex(code => unitKind(code) === 'King');
       const king = royal < 0 ? null : values[4 + 4 * royal];
-      state = { capacity, king, exile, enter: enter === 1, bell: bell === 1, backToWork: backToWork === 1, count, inside };
+      const [whose = 0, occupation = 0, held = 0] = siege;
+      state = { capacity, king, exile, whose, occupation, held: held === 1, enter: enter === 1, bell: bell === 1, backToWork: backToWork === 1, count, inside };
       renderFields({ 'garrison-panel': { hidden: !capacity }, 'garrison-count': { textContent: `${count} / ${capacity}` } });
       const signature = values.slice(4).join(',');
       if (signature === previous) return;

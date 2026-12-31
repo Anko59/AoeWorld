@@ -42,6 +42,9 @@ fn an_open_army_order_from_snapshot_105_loads_and_prices_its_walks_afresh() {
     then.version = 105;
     let mut bytes = encode(&then);
     assert_eq!(bytes.remove(count), 0);
+    let sieges = super::fields::sieges(&without);
+    assert!(sieges < count);
+    assert_eq!(bytes.remove(sieges), 0);
 
     let converted = super::super::convert(&bytes).unwrap();
     assert_eq!(converted.world.version, WORLD_SNAPSHOT_VERSION);

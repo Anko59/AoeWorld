@@ -14,6 +14,7 @@ mod flares;
 mod handover;
 mod meetings;
 mod messages;
+mod siege;
 mod surrender;
 mod transfer;
 mod truce;

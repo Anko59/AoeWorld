@@ -167,9 +167,25 @@ pub(super) fn update(client: &Client, scale: f64) {
                 .then_some((p, b.progress_permille))
         })
         .collect();
-    v.push(foundations.len() as f64);
+    // A seat being occupied carries the same bar, with a negative value.
+    let taken: Vec<_> = client
+        .village
+        .buildings
+        .iter()
+        .filter(|b| !far && b.flags.occupation() > 0 && super::garrison::is_seat(b))
+        .filter_map(|b| {
+            let p = map::screen_position(client, super::building_center(b));
+            let p = [p.x * scale, p.y * scale];
+            crate::hud_visibility::visible(p, p[1] - 24.0, viewport, false)
+                .then_some((p, super::garrison::occupation_percent(b.flags)))
+        })
+        .collect();
+    v.push((foundations.len() + taken.len()) as f64);
     for (p, progress) in foundations {
         v.extend_from_slice(&[p[0], p[1], f64::from(progress)]);
+    }
+    for (p, percent) in taken {
+        v.extend_from_slice(&[p[0], p[1], -10.0 * f64::from(percent)]);
     }
     let count = v.len();
     v.push(0.0);
