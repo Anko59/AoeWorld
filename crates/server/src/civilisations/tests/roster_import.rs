@@ -173,3 +173,15 @@ fn a_standard_card_can_replace_a_unit_without_a_tree_link() {
         UnitKind::ManAtArms
     );
 }
+
+#[test]
+fn zero_delay_and_missing_death_time_leave_standard_timing_in_place() {
+    let mut civ = invented(1, "Northlanders", true);
+    let mut record = row(40);
+    record.combat.as_mut().unwrap().windup_millis = Some(0);
+    civ.objects.insert(74, record);
+    assert_eq!(
+        compiled(civ).unit_timing(UnitKind::Militia),
+        Some(Default::default())
+    );
+}

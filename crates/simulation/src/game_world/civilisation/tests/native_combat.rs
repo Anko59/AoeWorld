@@ -385,3 +385,39 @@ fn fletching_updates_an_imported_foot_archers_attack_range_and_sight() {
     assert_eq!(display.range, researched.range);
     assert_eq!(display.pierce_armour, combat.pierce_armour + 1);
 }
+
+#[test]
+fn the_seats_attack_delay_changes_when_a_standard_archer_fires() {
+    fn first_shot(windup_millis: Option<u16>) -> u32 {
+        let config = WorldConfig::new(100, 100, Seed(11)).unwrap();
+        let mut world = GameWorld::new(config).unwrap();
+        world.set_fog_disabled(true);
+        let player = PlayerId(0);
+        let mut rules = CivilisationRules::new(1);
+        rules.set_unit_timing(
+            UnitKind::Archer,
+            UnitTiming {
+                windup_millis,
+                death_millis: None,
+            },
+        );
+        world.set_civilisation_rules(player, rules).unwrap();
+        let archer = world
+            .spawn_kind(player, UnitKind::Archer, position(22, 20))
+            .unwrap();
+        let knight = world
+            .spawn_kind(PlayerId(1), UnitKind::Knight, position(25, 20))
+            .unwrap();
+        world.issue_attack(player, archer, knight).unwrap();
+        (1..=30)
+            .find(|_| {
+                world.advance();
+                world
+                    .projectiles()
+                    .any(|shot| shot.from == position(22, 20))
+            })
+            .expect("the archer fires")
+    }
+
+    assert!(first_shot(Some(500)) > first_shot(None));
+}

@@ -15,7 +15,7 @@ ARMY = {
     "siege": "Ram Mangonel Onager Scorpion Trebuchet Bombard SiegeTower Petard",
     "navy": "Galley War Fire Demolition Galleon Longboat Turtle Caravel Carrack",
     "faith": "Monk Missionary",
-    "unique": "",  # a civilisation's own units, which a game names in `own_units`
+    "unique": "NativeUnit ImportedLand ImportedNaval",  # a civilisation's own units, which a game names in `own_units`
 }
 # Finer: what a commander would tell apart. The first line that names a unit has it.
 LINES = {
