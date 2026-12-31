@@ -78,6 +78,14 @@ impl GameWorld {
         if !dispatch.loaned.is_empty() && self.tick.0.is_multiple_of(period) {
             self.loaned_builders_return();
         }
+        // Loans end with their builder job, also when no foundation is queued.
+        if self.tick.0.is_multiple_of(period) && !self.economy.dispatch.lent.is_empty() {
+            let working = &self.economy.builders;
+            self.economy
+                .dispatch
+                .lent
+                .retain(|id, _| working.contains_key(id));
+        }
         let dispatch = &self.economy.dispatch;
         if dispatch.sites.is_empty() || !self.tick.0.is_multiple_of(period) {
             return;
@@ -89,13 +97,6 @@ impl GameWorld {
         let (cursor, sites) = dispatch.sites_for_pass(sites_this_pass);
         let census = self.unit_census();
         let mut builders = self.crew_load(&sites);
-        if !self.economy.dispatch.lent.is_empty() {
-            let working = &self.economy.builders;
-            self.economy
-                .dispatch
-                .lent
-                .retain(|id, _| working.contains_key(id));
-        }
         if !self.economy.dispatch.hired.is_empty() {
             let working = &self.economy.builders;
             self.economy

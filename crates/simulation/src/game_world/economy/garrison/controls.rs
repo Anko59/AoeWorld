@@ -123,6 +123,13 @@ impl GameWorld {
                 if closed && !employed {
                     self.build_on_from_closed(player, unit, building);
                 }
+                // An office's repairer keeps to the managers' reserve.
+                if intent.office
+                    && self.building(building).is_some_and(|b| b.is_complete())
+                    && let Some(task) = self.economy.builders.get_mut(&unit)
+                {
+                    task.works_repair = true;
+                }
             }
             None => {}
         }

@@ -116,14 +116,17 @@ fn a_few_villagers_go_and_at_most_one_farmer_leaves_its_field() {
         })
         .collect();
     minutes(&mut w, 1);
-    let house = built(&mut w, BuildingKind::House, 100, 80);
-    damage(&mut w, house);
-    advance(&mut w, 2 * 20);
-    let repairing = farmers
-        .iter()
-        .filter(|id| w.economy.builders.contains_key(id))
-        .count();
-    assert_eq!(repairing, 1);
-    minutes(&mut w, 5);
-    assert!(whole(&w, house));
+    let castle = built(&mut w, BuildingKind::Castle, 112, 96);
+    damage(&mut w, castle);
+    let mut most = 0;
+    for _ in 0..120 {
+        advance(&mut w, 20);
+        let away = farmers
+            .iter()
+            .filter(|id| w.economy.builders.contains_key(id));
+        most = most.max(away.count());
+    }
+    assert_eq!(most, 1);
+    minutes(&mut w, 8);
+    assert!(whole(&w, castle));
 }
