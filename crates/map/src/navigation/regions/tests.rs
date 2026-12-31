@@ -3,6 +3,8 @@ use std::collections::VecDeque;
 
 #[path = "tests/bounded.rs"]
 mod bounded;
+#[path = "tests/spread.rs"]
+mod spread;
 #[path = "tests/water.rs"]
 mod water;
 

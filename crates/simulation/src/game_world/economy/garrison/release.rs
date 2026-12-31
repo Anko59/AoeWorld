@@ -178,7 +178,7 @@ impl GameWorld {
         occupants: Vec<GarrisonedUnit>,
         changed: &mut Vec<EntityId>,
     ) {
-        self.economy.occupied_garrisons.remove(&id);
+        self.note_garrison_emptied(id);
         self.economy.garrison_timers.remove(id);
         let (mut retained, mut exits) = (Vec::new(), Exits::default());
         for occupant in occupants {
@@ -294,7 +294,7 @@ impl GameWorld {
 
     pub(super) fn refresh_garrison_fire(&mut self, id: EntityId) {
         if self.building(id).is_some_and(|b| b.garrison.is_empty()) {
-            self.economy.occupied_garrisons.remove(&id);
+            self.note_garrison_emptied(id);
             self.economy.garrison_timers.remove(id);
             // Keep the building's reload tick across entry/ejection cycles.
             // Empty Town Centers skip target queries in advance_towers.

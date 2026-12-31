@@ -1,10 +1,10 @@
 //! Arrival times for one refill. A queue is shared by all its kinds. Only
 //! producers that could win even at road speed need a route.
 use super::super::training_exits;
+use super::trips::size;
 use super::*;
 use crate::game_world::economy::{placement::perimeter, road_cost};
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord};
-use aoe_map::LandBucket;
 use std::collections::BTreeSet;
 
 #[derive(Default)]
@@ -15,6 +15,8 @@ pub(super) struct Offers {
     // keeping their next starts in time order for this entire line.
     reserved: Vec<(u64, EntityId, u64)>,
     fastest: u64,
+    /// The box round these producers.
+    around: (TileCoord, TileCoord),
 }
 
 struct Site {
@@ -24,26 +26,6 @@ struct Site {
     rate: u64,
     walk: Option<u64>,
     arrival: u64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Trips {
-    version: u64,
-    lengths: BTreeMap<(EntityId, Option<LandBucket>), Option<u64>>,
-    pub(super) searches: u64,
-}
-
-impl Trips {
-    pub(super) fn begin(&mut self, version: u64) {
-        self.searches = 0;
-        if self.version != version {
-            self.version = version;
-            self.lengths.clear();
-        } else {
-            // An unavailable terrain page can make a route temporarily unknown.
-            self.lengths.retain(|_, length| length.is_some());
-        }
-    }
 }
 
 fn travel(world: &GameWorld, player: PlayerId, kind: UnitKind, length: u64) -> u64 {
@@ -145,34 +127,6 @@ impl GameWorld {
         (reaching > 0 && reaching < runs.len()).then_some(to)
     }
 
-    /// Time the region walk, including diagonal steps and road pace. The
-    /// sparse graph follows the same cliffs, bridges and gates as movement.
-    pub(super) fn army_walk_length(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        from: TileCoord,
-        to: TileCoord,
-    ) -> Option<u64> {
-        let leg = |a, b| {
-            if a == b && from != to {
-                return Some(0);
-            }
-            self.with_unit_regions(kind, |regions, ground| {
-                regions.march_cost(ground, player.0.into(), a, b)
-            })?
-        };
-        let walk = leg(from, to)?;
-        if !kind.is_naval()
-            && let Some(road) = self.army_road(player, from, to, walk)
-            && let (Some(&first), Some(&last)) = (road.turns.first(), road.turns.last())
-            && let (Some(start), Some(end)) = (leg(from, first), leg(last, to))
-        {
-            return Some(walk.min(start + road.cost + end));
-        }
-        Some(walk)
-    }
-
     pub(super) fn army_offers(&self, order: &ArmyOrder, kind: UnitKind) -> Offers {
         let mut offers = Offers::default();
         let player = order.player;
@@ -237,6 +191,15 @@ impl GameWorld {
                         arrival,
                     },
                 );
+                let (at, (min, max)) = (rect.min, offers.around);
+                offers.around = if offers.by_time.is_empty() {
+                    (at, at)
+                } else {
+                    (
+                        TileCoord::new(min.x.min(at.x), min.y.min(at.y)),
+                        TileCoord::new(max.x.max(at.x), max.y.max(at.y)),
+                    )
+                };
                 offers.by_time.insert((arrival, id));
             }
         }
@@ -275,21 +238,25 @@ impl Offers {
             return Some(walk);
         }
         let kind = site.kind;
-        let bucket = (!kind.is_naval())
-            .then(|| LandBucket::for_radius(kind.collision_radius()).unwrap_or(LandBucket::Large));
-        let length = *trips.lengths.entry((id, bucket)).or_insert_with(|| {
-            let b = world.economy.buildings.get(&id)?;
-            let to = site.goal?;
-            let exits = training_exits(b.footprint, to);
-            let from = exits.into_iter().find(|tile| {
-                !world.economy.blocked_tiles.contains(tile)
-                    && world
-                        .unit_tile_passable(kind, *tile, &|| false)
-                        .unwrap_or(false)
-                    && world.army_can_walk(order.player, kind, *tile, to)
-            })?;
-            trips.searches += 1;
-            world.army_walk_length(order.player, kind, from, to)
+        let around = self.around;
+        let length = site.goal.and_then(|to| {
+            trips.length((id, size(kind)), to, world, |spreads, blocked| {
+                let b = world.economy.buildings.get(&id)?;
+                let mut exits = training_exits(b.footprint, to);
+                exits.retain(|tile| {
+                    !world.economy.blocked_tiles.contains(tile)
+                        && world
+                            .unit_tile_passable(kind, *tile, &|| false)
+                            .unwrap_or(false)
+                });
+                // A search for a way that is not there reads all the land
+                // round the place, so ask the cheap question before again.
+                let open = |&tile: &TileCoord| world.army_can_walk(order.player, kind, tile, to);
+                if blocked && !exits.iter().any(open) {
+                    return None;
+                }
+                world.army_walk(spreads, (order.player, kind), &exits, to, around)
+            })
         });
         let Some(length) = length else {
             self.remove(id);
