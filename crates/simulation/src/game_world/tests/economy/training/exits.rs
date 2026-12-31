@@ -222,3 +222,26 @@ fn a_steward_can_enter_home_when_the_flag_side_is_occupied() {
             .any(|g| g.unit.kind == UnitKind::Steward)
     );
 }
+
+#[test]
+fn either_bank_of_a_barracks_in_a_wall_is_already_beside_its_own_flag() {
+    for inside in [true, false] {
+        let mut w = village();
+        w.set_human_seats(&[PLAYER]);
+        yard(&mut w, 49, 3);
+        let barracks = put(&mut w, BuildingKind::Barracks, 49, 49, 3);
+        w.issue_set_rally(PLAYER, barracks, crate::RallyTarget::Building(barracks))
+            .unwrap();
+        let (x, corner) = if inside { (48, 49) } else { (52, 51) };
+        for (x, y) in (48..=52)
+            .map(|y| (x, y))
+            .chain([(corner, 48), (corner, 52)])
+        {
+            w.spawn_villager(PLAYER, at(x, y)).unwrap();
+        }
+        w.issue_train(PLAYER, barracks, UnitKind::Militia).unwrap();
+        advance(&mut w, 1500);
+        let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+        assert_eq!(man.position.tile_floor().x > 50, inside);
+    }
+}

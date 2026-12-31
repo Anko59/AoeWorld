@@ -223,12 +223,14 @@ impl GameWorld {
                     }
                     leads
                 });
-                // A split ring has a geometrically reachable exit. Wait
-                // rather than strand the recruit across a wall.
+                // A commander or ground flag has a specific destination.
+                // Objects can be approached from several sides, so a single
+                // sample beside one must never block the other exits.
                 if elsewhere.is_some()
                     && self.vision.human_seats.contains(&player)
                     && (captain.is_some()
-                        || (rally.is_some() && self.soldier_role(player, kind).is_some()))
+                        || (matches!(rally.map(|r| r.target), Some(rally::RallyTarget::Ground(_)))
+                            && self.soldier_role(player, kind).is_some()))
                 {
                     found
                 } else {
