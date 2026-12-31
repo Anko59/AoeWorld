@@ -1,8 +1,10 @@
 //! Species identity and human-readable names are authored. All game values
 //! come from that object's Gaia record in the same DAT as the native poses.
 use crate::catalog::units::{NAMED_SLOTS, wildlife::AnimalClip};
-use crate::{Error, dat::de_civ, invalid};
+use crate::dat::{de_civ, de_survey::graphics::Graphic};
+use crate::{Error, invalid};
 use aoe_core::AnimalKind;
+use std::collections::BTreeMap;
 
 const PATH: &str = "local-assets/wildlife.json";
 
@@ -75,6 +77,32 @@ pub(super) fn roster(bytes: &[u8], regenerate: bool) -> Result<(), Error> {
         std::fs::write(PATH, serde_json::to_vec_pretty(&rows)?)?;
     }
     Ok(())
+}
+
+/// The game data lays many species down as another's carcass (a chicken as a
+/// sheep, a hare as a deer), although the install draws each animal's own. It
+/// is the installed graphic named like the animal's fall.
+pub(super) fn own_carcass(
+    graphics: &BTreeMap<i16, Graphic>,
+    unit: i16,
+    dying: i16,
+    installed: impl Fn(&str) -> bool,
+) -> Option<i16> {
+    if !AnimalKind::ALL
+        .iter()
+        .any(|k| i32::from(k.rules().native_id) == i32::from(unit))
+    {
+        return None;
+    }
+    let fall = &graphics.get(&dying)?.parts.first()?.animation.file;
+    let body = fall.replacen("_death", "_decay", 1);
+    if body == *fall || !installed(&body) {
+        return None;
+    }
+    graphics
+        .iter()
+        .find(|(_, g)| matches!(&g.parts[..], [only] if only.animation.file == body))
+        .map(|(&id, _)| id)
 }
 
 /// The regional animal poses, as the actor pack's manifest keeps them.
