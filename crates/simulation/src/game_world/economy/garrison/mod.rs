@@ -277,7 +277,9 @@ impl GameWorld {
             let index = self.lookup[&id];
             let next_hit_tick = self.units[index].next_hit_tick;
             let intent = self.economy.shelter_intents.remove(&id).unwrap_or_default();
-            if self.issue_stop(unit.player, id).is_err() {
+            // Entering shelter pauses a General, leaving his standing orders
+            // and the independent marches of his Captains intact.
+            if self.stop_actor(unit.player, id, false).is_err() {
                 self.cancel_garrison_order(id);
                 continue;
             }

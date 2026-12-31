@@ -7,6 +7,7 @@ fn the_frozen_ref_checks_source_map_tick_and_unit_count() {
     let pin = Pin {
         place: "england".to_owned(),
         nightly_rows: 2,
+        pre_captain_titles: false,
         run: 42,
         package_hash: "map".to_owned(),
         commit: "source".to_owned(),
@@ -39,10 +40,12 @@ fn an_older_list_gets_the_current_names_of_its_officers() {
     let list = |kinds: [&str; 3]| json!(kinds.map(|kind| json!({"kind": kind}))).to_string();
     let current = list(["Captain", "Admiral", "HighAdmiral"]);
     assert_eq!(
-        current_names(list(["General", "Captain", "Admiral"])),
+        current_names(list(["General", "Captain", "Admiral"]), true),
         current
     );
-    assert_eq!(current_names(current.clone()), current);
+    assert_eq!(current_names(current.clone(), false), current);
+    let new = list(["General", "Captain", "Admiral"]);
+    assert_eq!(current_names(new.clone(), false), new);
 }
 
 #[test]

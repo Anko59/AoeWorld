@@ -36,6 +36,7 @@ impl UnitKind {
             table[UnitKind::King as usize] = 308;
             table[UnitKind::Pioneer as usize] = 308;
             table[UnitKind::Captain as usize] = 410;
+            table[UnitKind::General as usize] = 410;
             table[UnitKind::Cavalier as usize] = 256;
             table[UnitKind::Paladin as usize] = 256;
             table[UnitKind::Hussar as usize] = 256;

@@ -30,7 +30,7 @@ impl GameWorld {
         if !building.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        if kind == UnitKind::Captain && building.kind != crate::BuildingKind::Castle {
+        if kind.army_leader() && building.kind != crate::BuildingKind::Castle {
             return Err(EconomyError::WrongUnitKind);
         }
         let entry = crate::civilisation::Catalogue(self.civilisation_rules(player))
@@ -239,11 +239,20 @@ impl GameWorld {
             };
             let researched = self.player_economy(player).map_or(0, |p| p.researched);
             let kind = self.upgrade_unit_kind(player, kind, researched);
+            self.economy.generals.commissioning_successor = kind == UnitKind::Captain
+                && self
+                    .economy
+                    .generals
+                    .castles
+                    .get(&id)
+                    .and_then(|g| self.economy.generals.commands.get(g))
+                    .is_some_and(|c| c.successor(self).is_some());
             let spawned = if seat_tile.is_some() {
                 self.spawn_placed(player, kind, position)
             } else {
                 self.spawn_kind(player, kind, position)
             };
+            self.economy.generals.commissioning_successor = false;
             if let Ok(unit) = spawned {
                 if kind == UnitKind::Captain {
                     self.bind_captain_castle(unit, id);
@@ -262,7 +271,10 @@ impl GameWorld {
                 let joined = (kind == UnitKind::Spy
                     && self.ranger_recruit(player, id, entry, unit))
                     || self.join_army(player, id, entry, unit)
-                    || (kind == UnitKind::Captain && castle && self.send_replacement(unit, id));
+                    || (kind == UnitKind::Captain
+                        && castle
+                        && (self.finish_general_recruit(player, id, entry, unit)
+                            || self.send_replacement(unit, id)));
                 if stays {
                     // Entering replaces the march to an army's flag and the rally.
                     // It trains villagers until its owner turns that off.

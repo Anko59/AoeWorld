@@ -114,7 +114,7 @@ fn steward_poses_use_the_king_for_standing_walking_and_death() {
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        captain: None,
+        command: Default::default(),
         stance: Default::default(),
     };
     assert_eq!(unit_pose(&u, None), Pose::KingStand);
@@ -163,7 +163,7 @@ fn captain_poses_use_mounted_hero_for_standing_walking_and_death() {
         home_castle: Some(EntityId(8)),
         managed_by: None,
         commanded_by: None,
-        captain: None,
+        command: Default::default(),
         stance: Default::default(),
     };
     assert_eq!(unit_pose(&u, None), Pose::CaptainStand);

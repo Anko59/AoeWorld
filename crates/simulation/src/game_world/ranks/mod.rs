@@ -214,7 +214,11 @@ impl GameWorld {
             && !unit.holds_relic
             && !matches!(
                 k,
-                UnitKind::Spy | UnitKind::Monk | UnitKind::Captain | UnitKind::Vassal
+                UnitKind::Spy
+                    | UnitKind::Monk
+                    | UnitKind::General
+                    | UnitKind::Captain
+                    | UnitKind::Vassal
             )
             && !self.embarked(unit.id)
             && (k.is_trebuchet() || self.unit_state_stats(unit).attack > 0)

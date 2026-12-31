@@ -37,7 +37,7 @@ async fn one_invalid_entity_does_not_freeze_the_stream() {
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        captain: None,
+        command: Default::default(),
         stance: Default::default(),
     };
     let mut dead_managed = unit(2);

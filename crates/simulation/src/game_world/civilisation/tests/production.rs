@@ -387,6 +387,22 @@ fn matching_elite_actors_join_both_production_lines_across_ages() {
 }
 
 #[test]
+fn a_named_seat_with_only_officer_bindings_keeps_builtin_upgrades() {
+    let mut profile = CivilisationRules::new(7);
+    profile.set_name(aoe_core::CIV_TITLES[0].0.into());
+    assert!(profile.builtin_lines());
+    assert_eq!(
+        profile.upgrade_unit(UnitKind::Militia, Tech::ManAtArms.bit()),
+        UnitKind::ManAtArms
+    );
+    assert!(
+        profile
+            .upgrade_line(UnitKind::Militia)
+            .contains(&UnitKind::ManAtArms)
+    );
+}
+
+#[test]
 fn supplied_lines_replace_default_ranks_even_when_empty() {
     use UnitKind::{Archer, Crossbowman};
     let mut profile = CivilisationRules::new(7);

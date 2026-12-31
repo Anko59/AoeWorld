@@ -10,6 +10,7 @@ const orderHints = {
   Engineer: 'Right-click: build, repair or move · marches with a Captain and bridges rivers on his way',
   FishingShip: 'Right-click: fish or move',
   TransportShip: 'Load at the bank · sail · unload passengers',
+  General: 'Right-click to march with the armies',
   Captain: 'Right-click to clear the route and destination',
   King: 'Choose your Town Center, Castle or Palace as capital. If your King dies, you lose the kingdom.',
   Steward: 'Garrison in an owned Town Center to manage the economy',
@@ -67,7 +68,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
   if (moves || fighters.length) commands.push('stop-units');
   if (owned && !selected.some(a => a.kind === 'King') && selected.some(a => available(a) && !wildlife.has(a.kind))) commands.push('delete-units');
   if (selected.some(a => available(a) && isUnit(a.kind) && a.attack > 0)) commands.push('attack-move-units');
-  if (fighters.length) commands.push('patrol-units');
+  if (fighters.some(a => a.kind !== 'General')) commands.push('patrol-units');
   if (fighters.length) commands.push('stance');
   if (selected.filter(a => available(a) && unitCommandRules(a.kind, unitRules)?.formation).length > 1) commands.push('formation');
   if (owned && count === 1 && first.kind === 'Captain') commands.push('captain-pacify');
@@ -76,13 +77,13 @@ export function describeSelection(selected, resource, unitRules = {}) {
   const groupKind = buildings === count ? 'buildings' : buildings ? 'units and buildings' : 'units';
   const groupName = selected.every(a => a.kind === first.kind)
     ? firstName + ' x' + count : count + ' ' + groupKind + ' selected';
-  const captain = !group && first.kind === 'Captain' ? captainOfPlayer(first.player) : undefined;
+  const captain = !group && ['General', 'Captain'].includes(first.kind) ? captainOfPlayer(first.player) : undefined;
   return {
     type, commands, count, owned, kind: first.kind, first, building: buildings === count,
     villagers: selected.some(a => available(a) && ['Villager', 'Engineer'].includes(a.kind)),
     ships: selected.some(a => available(a) && a.kind === 'FishingShip'),
     name: group ? groupName : firstName,
-    lead: captain?.[0] ?? '', face: captain?.[1],
+    lead: captain?.[0] ?? '', face: captain?.[first.kind === 'General' ? 2 : 1],
     owner: first.player < 0 ? 'Wildlife' : owned ? 'Your village' : window.aoeDiplomacy?.name(first.player) ?? 'Unknown realm',
     task: group ? '' : buildings ? '' : (first.task ?? '') + (first.resource && first.task === 'Gathering' ? ' ' + first.resource : ''),
     load: group || animal?.edible === false ? '' : animal ? first.amount + ' food remaining'

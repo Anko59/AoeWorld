@@ -361,7 +361,7 @@ impl GameWorld {
     }
 
     /// Fill a vacancy from nearby idle Engineers, respecting direct orders.
-    pub(super) fn enlist_engineers(&mut self, captain: EntityId) {
+    pub(in crate::game_world::economy) fn enlist_engineers(&mut self, captain: EntityId) {
         if !self
             .economy
             .captains

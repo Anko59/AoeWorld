@@ -110,3 +110,27 @@ fn captain_selection_is_bounded_and_unique_before_dispatch() {
     assert!(message((1..=limit).map(id).collect()).is_some());
     assert!(message((0..=limit).map(id).collect()).is_none());
 }
+
+#[test]
+fn general_campaign_orders_round_trip() {
+    use aoe_core::GeneralOrder;
+    let unit = id(4);
+    let at = WorldPosition::new(1024, 2048);
+    for order in [
+        GeneralOrder::Move(at),
+        GeneralOrder::Defeat(aoe_core::PlayerId(2)),
+        GeneralOrder::Form {
+            captains: 3,
+            gather: at,
+        },
+    ] {
+        check(
+            M::GeneralOrder {
+                sequence: 17,
+                entity_id: unit,
+                order,
+            },
+            Order::General { unit, order },
+        );
+    }
+}

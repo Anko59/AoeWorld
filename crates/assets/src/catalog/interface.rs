@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Increment when the exported interface selection or crops change.
-pub const VERSION: u8 = 8;
+pub const VERSION: u8 = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IconSource {

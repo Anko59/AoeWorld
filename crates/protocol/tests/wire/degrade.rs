@@ -44,7 +44,7 @@ fn a_unit_that_breaks_a_rule_is_named_repaired_and_the_rest_arrive() {
         ("unit.sergeant", |u| u.sergeant = true),
         ("unit.captain", |u| {
             u.kind = UnitKind::Captain;
-            u.captain = Some(CaptainStatus {
+            u.command = aoe_protocol::CommandStatus::Captain(CaptainStatus {
                 // Ten infantry companies can now contain 200 soldiers.
                 army_size: 201,
                 state: CaptainState::Idle,
@@ -58,7 +58,7 @@ fn a_unit_that_breaks_a_rule_is_named_repaired_and_the_rest_arrive() {
         }),
         ("unit.captain", |u| {
             u.kind = UnitKind::Captain;
-            u.captain = Some(CaptainStatus {
+            u.command = aoe_protocol::CommandStatus::Captain(CaptainStatus {
                 army_size: 200,
                 state: CaptainState::Idle,
                 training: false,

@@ -8,9 +8,10 @@ fn roster_preserves_wire_boundaries_and_named_round_trips() {
         assert_eq!(serde_json::from_str::<UnitKind>(&name).unwrap(), kind);
     }
     assert_eq!(UnitKind::Spy as u16, 66);
-    assert_eq!(UnitKind::from_code(75), UnitKind::from_imported_land(0));
-    assert_eq!(UnitKind::from_code(395), UnitKind::from_imported_naval(0));
-    assert_eq!(UnitKind::from_code(419), None);
+    assert_eq!(UnitKind::General as u16, 75);
+    assert_eq!(UnitKind::from_code(76), UnitKind::from_imported_land(0));
+    assert_eq!(UnitKind::from_code(396), UnitKind::from_imported_naval(0));
+    assert_eq!(UnitKind::from_code(420), None);
 }
 
 #[test]
@@ -22,7 +23,7 @@ fn the_complete_command_space_round_trips_without_narrowing() {
         assert_eq!(kind as u16, code);
         assert_eq!(
             kind.is_naval(),
-            matches!(kind.default_class(), Some(2 | 20..=22)) || index >= 395
+            matches!(kind.default_class(), Some(2 | 20..=22)) || index >= 396
         );
     }
 }

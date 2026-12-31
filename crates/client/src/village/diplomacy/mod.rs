@@ -31,6 +31,7 @@ extern "C" {
 pub(super) struct Diplomacy {
     pub(super) crown: Option<aoe_core::CrownState>,
     deals: (Vec<f64>, Vec<f64>, Vec<f64>),
+    pub(super) opponents: Vec<PlayerId>,
     relations: Vec<(PlayerId, DiplomaticStance)>,
     market: Option<EntityId>,
     /// Allied Markets and Docks by position, the only way to name them.
@@ -95,6 +96,7 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     let sites = view.markets.iter().filter(|_| !client.watching.spectator);
     client.village.diplomacy.trade_sites = sites.map(|m| (m.kind, m.tile)).collect();
     client.village.diplomacy.relations.clear();
+    client.village.diplomacy.opponents.clear();
     // A watcher is nobody here: every realm is named, none is "you", and no
     // stance of the seat whose view it receives colours another.
     let watching = client.watching.spectator;
@@ -116,6 +118,17 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     for mut seat in view.seats {
         if watching {
             seat.stance = DiplomaticStance::Enemy;
+        }
+        if !watching
+            && seat.stance == DiplomaticStance::Enemy
+            && seat.truce_seconds == 0
+            && seat.player != viewer
+            && !view
+                .scoreboard
+                .binary_search_by_key(&seat.player, |r| r.player)
+                .is_ok_and(|i| view.scoreboard[i].surrendered)
+        {
+            client.village.diplomacy.opponents.push(seat.player);
         }
         if seat.stance != DiplomaticStance::Enemy {
             client
