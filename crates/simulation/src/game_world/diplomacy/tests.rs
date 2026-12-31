@@ -1,3 +1,4 @@
+mod burn;
 mod chat;
 mod conquest;
 mod crown;

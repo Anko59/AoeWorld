@@ -1,6 +1,7 @@
 //! Taking a town. Hits only damage; a seat at zero health is gone. One side's
 //! soldiers standing at a weak seat, with no defender near, take it instead.
 //! Only seats that were damaged are looked at, each once a second.
+mod burn;
 use super::capture::{Fall, manager};
 use super::*;
 use crate::{EconomyError, GameUnit, UnitKind, game_world::parallel};
@@ -26,6 +27,8 @@ pub(crate) struct Siege {
     quiet: u8,
     /// A hostile blow came at it since the last look.
     pressed: bool,
+    /// Health at the last look, to tell a repair.
+    seen: u16,
     razers: BTreeSet<PlayerId>,
 }
 
@@ -354,6 +357,7 @@ impl GameWorld {
                 .pending
                 .push(Fall::seat(owner, winner, id, soldier, at));
         }
+        self.burn_seat(id, presence.defended);
         self.publish_siege(id);
     }
 }
