@@ -377,7 +377,7 @@ def test_each_wave_rechecks_capacity_and_uses_the_previous_scores_and_new_kit(tm
     monkeypatch.setattr(worker, "api", lambda url: {"object": {"sha": "a" * 40}})
     capacity = iter([0, 0, 1, 2])
     waits = []
-    monkeypatch.setattr(archive.capacity, "allowance", lambda: next(capacity))
+    monkeypatch.setattr(archive.capacity, "ranked_allowance", lambda: next(capacity))
     monkeypatch.setattr(archive.time, "sleep", waits.append)
     data = source()
     store.write(tmp_path / "automatic.json", data)
@@ -417,7 +417,7 @@ def test_a_long_run_stops_dispatching_at_its_deadline(monkeypatch):
     clock = [0]
     monkeypatch.setattr(archive.time, "time", lambda: clock[0])
     monkeypatch.setattr(archive.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
-    monkeypatch.setattr(archive.capacity, "allowance", lambda: 0)
+    monkeypatch.setattr(archive.capacity, "ranked_allowance", lambda: 0)
     assert archive.runners(600) == 0 and clock == [600]
 
 
@@ -466,7 +466,7 @@ def test_wave_artifacts_cross_pages_without_mixing_lanes(monkeypatch):
 
 def test_a_new_kit_during_a_wait_needs_a_fresh_draw(monkeypatch):
     free = iter([0, 2])
-    monkeypatch.setattr(archive.capacity, "allowance", lambda: next(free))
+    monkeypatch.setattr(archive.capacity, "ranked_allowance", lambda: next(free))
     monkeypatch.setattr(archive.time, "sleep", lambda _: None)
     monkeypatch.setenv("KIT_SHA", "a" * 40)
     monkeypatch.setattr(worker, "api", lambda _: {"object": {"sha": "b" * 40}})
