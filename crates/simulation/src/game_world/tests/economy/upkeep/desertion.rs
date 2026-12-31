@@ -246,7 +246,14 @@ fn desertion_under_way_survives_a_save() {
     assert_eq!(bill(&loaded), bill(&world));
     assert_eq!(people(&loaded), people(&world));
     assert_eq!(loaded.unit_census()[&PLAYER], world.unit_census()[&PLAYER]);
-    seconds(&mut loaded, 61);
+    // The deadline is kept: each is still there exactly as long as unsaved.
+    let there = |world: &GameWorld| -> Vec<bool> {
+        leaving.iter().map(|&id| world.unit(id).is_some()).collect()
+    };
+    seconds(&mut world, 5);
+    seconds(&mut loaded, 5);
+    assert_eq!(there(&loaded), there(&world));
+    seconds(&mut loaded, 56);
     assert!(leaving.iter().all(|&id| loaded.unit(id).is_none()));
 }
 
