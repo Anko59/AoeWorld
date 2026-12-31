@@ -191,7 +191,7 @@ pub const DEFAULT_MIX: [u8; 4] = [45, 30, 15, 10];
 /// Owner-set controls of one Steward. A weight scales how strongly the kingdom's
 /// reserve comparison favours that resource (lowest reserve per weight first);
 /// a weight of zero makes it a last resort. The cap bounds managed villagers,
-/// and training stays off until the owner turns it on.
+/// and a person's Steward trains villagers until its owner turns that off.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StewardSettings {
     pub weights: [u8; 4],
@@ -204,7 +204,7 @@ impl Default for StewardSettings {
         Self {
             weights: DEFAULT_MIX,
             cap: STEWARD_RULES.max_villagers as u8,
-            training: false,
+            training: true,
         }
     }
 }

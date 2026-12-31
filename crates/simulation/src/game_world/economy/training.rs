@@ -149,10 +149,13 @@ impl GameWorld {
             let player = building.player;
             let castle = building.kind == crate::BuildingKind::Castle;
             let army = self.army_place(player, id, entry);
+            // A person's new Steward goes into the Town Center that trained it.
+            let stays = self.steward_stays_home(player, kind, id);
             // The isometric screen's bottom tip is max/max (screen y grows
             // with world x+y). A rally point takes priority over that exit.
             let front = footprint.max;
-            let march = army.filter(|_| kind != UnitKind::Governor && !kind.is_councillor());
+            let march =
+                army.filter(|_| kind != UnitKind::Governor && !kind.is_councillor() && !stays);
             let goal = march.and_then(|place| self.army_ground(kind, place));
             if march.is_some() && goal.is_none() {
                 self.retry_army_head(player, id, entry);
@@ -260,7 +263,12 @@ impl GameWorld {
                     && self.ranger_recruit(player, id, entry, unit))
                     || self.join_army(player, id, entry, unit)
                     || (kind == UnitKind::Captain && castle && self.send_replacement(unit, id));
-                if kind.is_trader() {
+                if stays {
+                    // Entering replaces the march to an army's flag and the rally.
+                    if !self.economy.garrison_orders.contains_key(&unit) {
+                        let _ = self.send_steward_home(player, unit, id);
+                    }
+                } else if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if joined {
                     // He walks to his army, wherever this building rallies.

@@ -180,6 +180,7 @@ impl GameWorld {
             }
             domains.insert(id, center);
         }
+        let settings = self.steward_default_settings(player);
         self.economy.steward_homes.insert(
             id,
             Home {
@@ -217,8 +218,11 @@ impl GameWorld {
                 walk_recheck: false,
                 navy: navy::Fleet::default(),
                 stalls: BTreeMap::new(),
-                status: StewardStatus::default(),
-                settings: StewardSettings::default(),
+                status: StewardStatus {
+                    settings,
+                    ..StewardStatus::default()
+                },
+                settings,
                 realm_office: self.diplomacy.conquests.ai_seats.contains(&player),
             },
         );

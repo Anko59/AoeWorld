@@ -424,7 +424,7 @@ impl GameWorld {
                     let unmixed = self
                         .steward_settings(steward)
                         .map(|settings| StewardSettings {
-                            training: false,
+                            training: StewardSettings::default().training,
                             ..settings
                         });
                     if unmixed == Some(StewardSettings::default()) {

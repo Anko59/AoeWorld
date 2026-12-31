@@ -106,7 +106,7 @@ impl GameWorld {
             }
             let settings = office.intent(now).unwrap_or_else(|| {
                 Intent::ongoing(
-                    Goal::Economy(StewardSettings::default()),
+                    Goal::Economy(self.steward_default_settings(office.player)),
                     office.territory.seat,
                 )
             });

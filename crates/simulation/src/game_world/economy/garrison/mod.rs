@@ -10,6 +10,7 @@ pub(crate) mod office;
 mod release;
 mod research;
 mod sortie;
+mod steward_wait;
 pub(crate) mod timers;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -157,6 +158,13 @@ impl GameWorld {
         };
         self.economy.shelter_intents.remove(&id);
         self.economy.garrison_vassals.remove(&(building, id));
+        if self.economy.steward_waiting.remove(&id) {
+            // It held the Town Center's Steward seat and no place in it.
+            if self.economy.garrison_stewards.get(&building) == Some(&id) {
+                self.economy.garrison_stewards.remove(&building);
+            }
+            return;
+        }
         if let Some(count) = self.economy.garrison_reservations.get_mut(&building) {
             if self.economy.garrison_stewards.get(&building) == Some(&id) {
                 self.economy.garrison_stewards.remove(&building);
@@ -229,6 +237,11 @@ impl GameWorld {
                 self.drop_garrison_order(id, changed);
                 continue;
             };
+            if self.economy.steward_waiting.contains(&id)
+                && !self.admit_waiting_steward(id, building)
+            {
+                continue;
+            }
             if !adjacent(shelter.footprint, unit.position.tile_floor())
                 && !shelter.footprint.contains(unit.position.tile_floor())
             {

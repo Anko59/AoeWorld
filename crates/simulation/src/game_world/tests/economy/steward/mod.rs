@@ -53,5 +53,24 @@ fn trained(w: &mut GameWorld, town_center: EntityId) -> EntityId {
         .unwrap();
     let ticks = 60 * w.config().tick_hz;
     advance(w, ticks);
-    w.units().find(|u| u.kind == UnitKind::Steward).unwrap().id
+    // It went in by itself: these tests seat it by hand, and start with
+    // training off.
+    let held = w.building(town_center).and_then(|b| {
+        let inside = b.garrison.iter();
+        inside
+            .filter(|g| g.unit.kind == UnitKind::Steward)
+            .map(|g| g.unit.id)
+            .next()
+    });
+    if let Some(id) = held {
+        w.issue_ungarrison(PlayerId(0), town_center, Some(id))
+            .unwrap();
+    }
+    let id = w.units().find(|u| u.kind == UnitKind::Steward).unwrap().id;
+    let settings = crate::StewardSettings {
+        training: false,
+        ..crate::StewardSettings::default()
+    };
+    w.issue_steward_settings(PlayerId(0), id, settings).unwrap();
+    id
 }

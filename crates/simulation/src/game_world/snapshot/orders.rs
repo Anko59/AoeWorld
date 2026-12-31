@@ -91,7 +91,12 @@ impl GameWorld {
             self.order_diagnostics.restoring_trip =
                 record.gather.trip().map(|(_, short)| (id, short));
             let result = if let Some(building) = record.garrison_order {
-                let result = self.issue_garrison(player, id, building);
+                // A new Steward may have been waiting beside a full Town Center.
+                let result = if record.unit.kind == crate::UnitKind::Steward {
+                    self.send_steward_home(player, id, building)
+                } else {
+                    self.issue_garrison(player, id, building)
+                };
                 if result.is_ok() && record.shelter_intent != Default::default() {
                     self.economy
                         .shelter_intents

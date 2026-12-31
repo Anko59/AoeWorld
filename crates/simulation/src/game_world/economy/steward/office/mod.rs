@@ -22,13 +22,30 @@ impl GameWorld {
             self.seat_prefect(town, id, player, center, phase);
             let office = OfficeId::new(town, OfficeRank::Prefect);
             let settings = self.economy.steward_homes[&id].settings;
-            if settings != StewardSettings::default()
-                && self
-                    .office(office)
-                    .is_some_and(|office| office.intent(self.tick.0).is_none())
-            {
+            // The Steward's own settings win over what the last holder of this
+            // office, or the old default, left behind.
+            let default = self.steward_default_settings(player);
+            if self.office(office).is_some_and(|office| {
+                office
+                    .intent(self.tick.0)
+                    .map_or(settings != default, |intent| {
+                        intent.goal != Goal::Economy(settings)
+                    })
+            }) {
                 self.set_prefect_intent(id, player, settings);
             }
+        }
+    }
+
+    /// What a new Steward of `player` is set to. A person's trains villagers;
+    /// an AI realm's office keeps training off, as before.
+    pub(in crate::game_world) fn steward_default_settings(
+        &self,
+        player: PlayerId,
+    ) -> StewardSettings {
+        StewardSettings {
+            training: !self.diplomacy.conquests.ai_seats.contains(&player),
+            ..StewardSettings::default()
         }
     }
 
