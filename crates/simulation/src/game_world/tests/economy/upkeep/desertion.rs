@@ -138,6 +138,8 @@ fn a_deserter_leaves_its_group_takes_no_order_and_vanishes_out_of_sight() {
 fn a_deserter_nobody_loses_sight_of_is_gone_after_a_minute() {
     let (mut world, army) = starving(40);
     world.set_fog_disabled(true);
+    // Read once now, so the kept counts are the ones checked at the end.
+    let _ = world.unit_census();
     seconds(&mut world, 75);
     let deserter = *army
         .iter()
@@ -149,6 +151,13 @@ fn a_deserter_nobody_loses_sight_of_is_gone_after_a_minute() {
     assert_ne!(world.unit(deserter).unwrap().position, start);
     seconds(&mut world, 25);
     assert!(world.unit(deserter).is_none());
+    let left = army
+        .iter()
+        .filter(|&&id| world.unit(id).is_some() && !world.is_deserter(id))
+        .count() as u32;
+    let census = world.unit_census()[&PLAYER][UnitKind::Militia as usize];
+    assert_eq!(census, left, "a deserter is counted out once");
+    assert_eq!(bill(&world), left * UnitKind::Militia.food_upkeep_weight());
 }
 
 #[test]

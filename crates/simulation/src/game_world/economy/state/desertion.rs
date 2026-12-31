@@ -315,8 +315,9 @@ impl GameWorld {
                 || self.embarked(id)
                 || (looks && !self.vision.anyone_sees(unit.position.tile_floor()))
             {
-                self.economy.deserters.remove(&id);
+                // The removal reads the set: this one is counted out already.
                 self.remove_unit(id);
+                self.economy.deserters.remove(&id);
                 continue;
             }
             // An order given to it since: drop the order.
