@@ -152,10 +152,6 @@ def fetch(played, unpack):
     return busy, None
 
 
-def active(service):
-    return time.monotonic() < getattr(service, "ranked_until", 0)
-
-
 def local(service, running):
     """GitHub plays ordinary ranked games. Only a due final runs here."""
     final = finals.running()

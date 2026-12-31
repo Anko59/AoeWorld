@@ -34,6 +34,9 @@ def test_direct_install_checks_compiled_ais_before_changing_the_engine(tmp_path,
         with pytest.raises(SystemExit, match=r"league.worlds.daily prepare.*league.worlds.daily activate"):
             engine.install(binary)
     assert bot.read_bytes() == b"compiled"
+    bot.parent.rename(store.CANDIDATES / "example")
+    with pytest.raises(RuntimeError, match="reached patch review"):
+        engine.install(binary)
 
 
 def test_green_scheduled_dev_only():

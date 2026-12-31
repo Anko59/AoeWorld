@@ -45,10 +45,18 @@ def test_the_league_chooses_all_in_a_game_that_counts_and_a_named_rival_makes_it
     assert not judge.dirty and not judge.practice
 
 
-def test_a_large_game_uses_the_map_the_seed_and_the_starts_of_the_ranked_games(judge):
-    ranked = judge.in_series([], None, big=False)
+def test_an_unfinished_local_series_neither_pins_practice_nor_reserves_a_region(judge):
+    from league.guest import kit
+
+    judge.in_series([], None, big=False)
+    assert judge.open_series() and not kit.shown(judge)["busy"]
+    arenas = judge.arenas["ffa20"]
+    arenas.append(dict(arenas[0], name="Second", region="Other"))
+    arenas.append(dict(arenas[0], name="Third", region="Third"))
     spec = practice.spec(judge, author(), "ffa20", [])
-    assert (spec["arena"], spec["seed"], spec["counts"]["beside"]) == (ranked["arena"], ranked["seed"], ranked["series"])
+    another = practice.spec(judge, author(plays=1), "ffa20", [])
+    assert spec["arena"] != another["arena"]
+    assert "beside" not in spec["counts"] and "beside" not in another["counts"]
     assert spec["minutes"] <= games.STAGES["ffa20"]["minutes"] and "reference" in spec["seats"] and len(spec["seats"]) == 20
 
 

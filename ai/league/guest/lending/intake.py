@@ -141,16 +141,15 @@ def look(service):
 
     def poll(played):
         try:
-            active, group = hosted.fetch(played, unpack)
-            return active, group, None if group else fetch(played), None
+            _, group = hosted.fetch(played, unpack)
+            return group, None if group else fetch(played), None
         except (*BAD, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
-            return False, None, fetch(played), f"Ranked games waiting for GitHub: {error}"
+            return None, fetch(played), f"Ranked games waiting for GitHub: {error}"
 
     def received(answer):
-        active, group, found, error = answer
+        group, found, error = answer
         if error:
             service.note(error)
-        service.ranked_until = time.monotonic() + 660 if active else 0
         service.fetching = False
         if group:
             issued, lane, returned = group
@@ -208,7 +207,6 @@ class Batch:
                 store.write(group, dict(bug=name, laptop=here, runner=there))
                 service.note(f"BUG: {name} differed, laptop {here}, GitHub {there}. Discarded the group.")
                 (hosted.root() / "verified.json").unlink(missing_ok=True)
-                service.ranked_until = 0
                 service.checking = None
                 return
             remote = self.returned[name][2]

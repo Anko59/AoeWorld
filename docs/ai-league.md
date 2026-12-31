@@ -51,7 +51,8 @@ those games wait. The laptop verifies returns and plays only a due final.
 GitHub currently draws twenty-seat games from fresh starts. Ordinary fifty-seat
 and saved-position series stay paused. A final keeps its usual share, so after
 its first game it can wait indefinitely for a GitHub result. While a final is
-open the daily controller defers engine changes.
+open the daily controller defers engine changes. Even with healthy runners,
+a settled ranking can leave the final waiting until new AIs reopen the draw.
 
 Run these as `python3 -m league <command>` in `ai`, or in the league's own copy `code/`, which the
 background service uses:
@@ -101,7 +102,7 @@ short game of `ai-games` with all its seats before adding it.
 `{"name", "family", "cli", "model", "effort", "jobs", "on"}`. There are no rounds: `jobs` is a model's share of all jobs, the one
 furthest behind its share writes next, and the games go on beside them.
 One mutator of a family works at a time, or as many as its entry says with `at_once` (never more than one that costs
-money). Practice games leave the last place to a ranked game while none is played. With `"trial": true` a model first gets a small job; if that yields no working
+money). Practice leaves a place for a pending replay check or a due final. With `"trial": true` a model first gets a small job; if that yields no working
 AI, its jobs go to the first model of its family. Every new author receives the same brief and an empty Player implementation.
 Authors choose their starting points and list their IDs in the card's `from` array. The league also
 compares sampled windows of 24 source tokens and records substantial code overlap in `similarity`.
@@ -138,7 +139,7 @@ the `losses` of any AI, and read (`notes`) and add to (`note`) the notebook. A j
 $0.85 at most and $0.50 for a trial; it is told what is left. A mutator the
 league has to end hands in its last READY version.
 
-In a practice game the league chooses the opponents, the map and the seed as for a ranked game, and it counts
+In a practice game the league chooses the opponents, a rotating map and a seed, and it counts
 (`authors/practice.py`): for the AIs of the league in it at once, with a stranger in the author's seat, and for the author's own AI
 when the program that played, source and decisions a second, is the one it hands in. So an author cannot pick the games
 that count for its AI: one against a rival it named counts for nobody. It can still hand in the version that had the most luck, so
@@ -211,15 +212,9 @@ still open. The old AI has one seat in every game, no AI more than five.
 - **Short and small games mislead**: they judge the same AI wrongly in the same way every time, and more of them do not cure it. Each
   stored game holds every minute, so 141 large games were judged as if they had ended early (2026-12-25). The lasting error at 20, 60,
   90 and 120 minutes was 0.075, 0.024, 0.015 and 0.005 of fitness, and 0.1 in duels, while true strengths differ by about 0.05. Sizes four and eight are estimated to lie between.
-- **The kind of the next games** (size and length together: 20 realms for 60, 90 or 150 minutes, 50 realms on 768 x 768 tiles for 90 or
-  150) is what tells most, for its core-seconds, about the AIs still open, judged by the biggest games. Every eighth series has any
-  kind. Four of the biggest are played first of all, for only they can say how wrong smaller ones are. `pick.learned` then takes
-  from the games themselves what each kind costs, how much of a strength it shows and its lasting error; until enough AIs played both, these
-  numbers are guesses, and `status.json` (`settings`) says which. One game of 50 at a time, it starts and goes on with 5 GB of memory free, and stands still below 4 GB. While one waits, no other ranked game starts.
-- **From a save**: a ranked game writes how it stood at its end (`ends/`, the last twelve of a size with eight or more realms left). A kind of
-  its own goes on from there for 60 minutes: other AIs take over the realms, each with its civilisation, technologies, land and army. In
-  139 games of twenty, the place at minute 60 decided most of the end; from minute 90 on, nothing of an AI's own strength
-  showed any more. So these games count little until `learned` finds otherwise. Every kind is played for one series before the formula may leave it out.
+- **Past series** include fifty-seat games and continuations from saves.
+  Their results still count. GitHub draws fresh twenty-seat starts. Unfinished
+  ordinary local series no longer reserve a region or determine practice starts.
 - **Room**: `ffa20-90-wide` gives 20 realms 960 x 960 tiles, four times the usual ground, as much for each as in the owner's own games.
   Its maps are `ffa20-wide` in `arenas.json`, marked `"wide": true`, with a `memory` limit of their own if they need one.
 - **Water**: where a region has both, every second series there is on a map where realms start on both sides of water (`"water": true` in `arenas.json`), so an AI must
