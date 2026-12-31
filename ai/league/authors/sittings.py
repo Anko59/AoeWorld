@@ -77,9 +77,8 @@ def submit(league, worker):
             return prior
     card = worker.deliver()
     shutil.rmtree(store.checkpoint(worker.job["id"]).with_suffix(".files"), ignore_errors=True)
-    if previous:
-        league.set(prior, "replaced", f"replaced by {card['id']}")
-        league.dirty = True
+    # A later version is a claim, not a result: the earlier one plays on until the games end either.
+    league.dirty = True
     league.cards[card["id"]] = card
     return card
 
