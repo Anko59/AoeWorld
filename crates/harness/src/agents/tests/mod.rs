@@ -125,6 +125,56 @@ fn runtimes_refuse_hook_edits_and_unreadable_input() {
 }
 
 mod prune;
+
+#[test]
+fn env_changes_only_the_child_directory() {
+    let fixture = Fixture::new();
+    for command in [
+        "env -C. true && touch .git/config",
+        "env --chdir=docs true && touch .git/config",
+        "env -C .git touch config",
+        "env -C.git touch config",
+        "env --chdir=.git touch config",
+    ] {
+        denied(&fixture, Role::Main, command);
+    }
+    allowed(&fixture, Role::Main, "env -Cdocs touch index.md");
+}
+
+#[test]
+fn free_helpers_cannot_hide_protected_writes_behind_env_or_xargs() {
+    let fixture = Fixture::new();
+    for command in [
+        "env -C gates rm registry.json",
+        "env -Cgates rm registry.json",
+        "env -iCgates rm registry.json",
+        r#"env "${opt:--Cgates}" rm registry.json"#,
+        "env -u $name LANG -Cgates rm registry.json",
+        "env -- $command gates/registry.json",
+        "env -- FOO=bar env -Cgates rm registry.json",
+        "env -- - env -Cgates rm registry.json",
+        "env - FOO=bar env -Cgates rm registry.json",
+        "env -- - FOO=bar env -Cgates rm registry.json",
+        "env -- FOO=bar BAR=baz env -Cgates rm registry.json",
+        "env X-Y=1 env -Cgates rm registry.json",
+        "env --chd=gates rm registry.json",
+        "env -S '-i' -C gates rm registry.json",
+        "env -S '-C gates rm registry.json'",
+        "env --chdir gates rm registry.json",
+        "env --chdir=gates rm registry.json",
+        "ls gates/registry.json | xargs bzip2",
+    ] {
+        denied(&fixture, Role::Other, command);
+    }
+    allowed(&fixture, Role::Other, "ls gates/registry.json | xargs cat");
+    allowed(&fixture, Role::Other, "env -- FOO=bar cat docs/index.md");
+    allowed(
+        &fixture,
+        Role::Other,
+        "env -i -u LANG cat gates/registry.json",
+    );
+}
+
 #[test]
 fn shell_destinations_and_roles_are_checked_after_path_resolution() {
     let fixture = Fixture::new();
