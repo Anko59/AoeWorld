@@ -363,11 +363,9 @@ pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, Viewer
 pub(crate) mod result;
 pub use result::GameResult;
 pub use rules::{MatchError, MatchRules, StartUnits};
-/// The saved-state and stage starts of `ai-games` (`headless/saved.rs`).
+/// Saved games and stage lists used by game-score comparisons.
 pub mod saved_start {
-    pub use super::headless::{
-        Challenge, SavedStart, StartRecord, Started, choose_challenge, cut_list,
-    };
+    pub use super::headless::{SavedStart, cut_list};
     pub use super::saves::ReadSave;
 }
 use seats::place_villages;
