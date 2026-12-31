@@ -7,6 +7,9 @@ use wasm_bindgen_test::wasm_bindgen_test;
 fn captains_can_join_formations_while_patrol_uses_stance_eligibility() {
     use super::super::orders::{can_choose_stance, can_form};
 
+    assert!(can_form(UnitKind::General));
+    assert!(can_choose_stance(UnitKind::General));
+    assert!(!super::super::orders::can_patrol(UnitKind::General));
     assert!(can_form(UnitKind::Captain));
     assert!(!can_choose_stance(UnitKind::Captain));
     assert!(can_choose_stance(UnitKind::Militia));

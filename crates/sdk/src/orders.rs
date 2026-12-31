@@ -85,6 +85,10 @@ pub enum Order {
         unit: EntityId,
         to: TileCoord,
     },
+    General {
+        unit: EntityId,
+        order: aoe_core::GeneralOrder,
+    },
     /// Clear the route and destination with this Captain’s companies.
     CaptainPacify {
         unit: EntityId,

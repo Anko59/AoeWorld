@@ -28,9 +28,13 @@ fn install_captain_cards() {
         let Some((speciality, hero)) = aoe_core::captain(civ) else {
             continue;
         };
-        let card = Array::of2(
+        let Some(general) = aoe_core::manager_art_unit(civ, "General") else {
+            continue;
+        };
+        let card = Array::of3(
             &JsValue::from_str(speciality.leads()),
             &JsValue::from_f64(f64::from(hero)),
+            &JsValue::from_f64(f64::from(general)),
         );
         rows.push(&Array::of2(&JsValue::from_str(civ), &card));
     }

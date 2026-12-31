@@ -6,11 +6,11 @@ use crate::UnitKind;
 impl CivilisationRules {
     /// A loaded roster supplies its own ranks even if no upgrades are available.
     pub(crate) fn builtin_lines(&self) -> bool {
-        // A named seat may bind a Captain even without a loaded tree.
+        // A named seat may bind both officers even without a loaded tree.
         self.roster
             .units
             .keys()
-            .all(|kind| *kind == UnitKind::Captain || kind.is_imported())
+            .all(|kind| kind.army_leader() || kind.is_imported())
     }
 
     /// Every rank of `kind`'s line this civilisation can field, earliest first.

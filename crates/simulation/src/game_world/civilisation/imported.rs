@@ -168,7 +168,7 @@ impl crate::GameWorld {
     /// the imported weapon's actual reach and projectile.
     pub fn melee_attack_positions(&self, unit: &crate::GameUnit) -> bool {
         // The one built-in card whose weapon differs from seat to seat.
-        if unit.kind == UnitKind::Captain {
+        if unit.kind.army_leader() {
             return self.base_unit_stats(unit.player, unit.kind).attack_kind
                 == crate::DamageKind::Melee;
         }

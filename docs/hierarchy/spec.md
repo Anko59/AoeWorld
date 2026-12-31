@@ -12,8 +12,9 @@ For proposed offices and the rationale behind #1967, consult the
 | Title | Command | Availability |
 | --- | --- | --- |
 | [Captain](../gameplay/captain.md) | Up to ten companies, each led by a sergeant, plus one Engineer | Castle, Castle Age |
+| [General](../gameplay/general.md) | Up to ten Captains and their armies | Castle, Castle Age |
 | Admiral | Fleet | Planned |
 | High Admiral | Navy seat on the small council | Palace |
 
 The [titles table](../../web/interface/hierarchy/titles.js) gives the local names
-for these offices in each civilisation.
+where an office has a civilisation title. All realms use the title General.

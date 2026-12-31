@@ -147,6 +147,27 @@ fn deleting_a_mixed_selection_dismisses_the_commander_and_releases_his_company()
 }
 
 #[test]
+fn deleting_both_officers_releases_the_selected_soldier() {
+    use aoe_simulation::UnitKind;
+    let owner = PlayerId(0);
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let member = w.spawn_militia(owner, at(21, 21)).unwrap();
+    let captain = w.spawn_kind(owner, UnitKind::Captain, at(22, 23)).unwrap();
+    let general = w.spawn_kind(owner, UnitKind::General, at(24, 23)).unwrap();
+    assert_eq!(w.captain_of(member), Some(captain));
+    assert_eq!(w.general_of(captain), Some(general));
+    let order = PendingAction::Delete {
+        entity_ids: vec![general, member, captain],
+    };
+    assert_eq!(apply(&mut w, owner, order), CommandResult::Accepted);
+    for id in [general, captain] {
+        assert!(w.unit(id).is_none_or(|u| u.hp == 0));
+    }
+    assert!(w.unit(member).is_some_and(|u| u.hp > 0));
+    assert_eq!(w.captain_of(member), None);
+}
+
+#[test]
 fn a_mixed_posture_change_keeps_the_company_together() {
     use aoe_core::CombatStance;
     let owner = PlayerId(0);

@@ -5,13 +5,18 @@ pub use alerts::{
     ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
     MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS, unseen as unseen_alerts,
 };
-pub use manager_titles::art::{CaptainType, captain, unit_for as manager_art_unit};
+pub use manager_titles::art::{
+    CaptainType, captain, stock_general_portrait, unit_for as manager_art_unit,
+};
 mod manager_titles;
 pub use manager_titles::{
     CIV_TITLES, GENERIC_TITLES, TITLE_ROLES, civilisation_group, manager_title,
 };
 mod army;
-pub use army::{ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyWait, MAX_ARMY_KINDS};
+pub use army::{
+    ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyState, ArmyWait, GENERAL_ARMIES, GeneralArmy,
+    GeneralOrder, GeneralStatus, MAX_ARMY_KINDS, general_roster_fits,
+};
 mod camp;
 pub use camp::{
     CAMP_REACH, Camp, CampGap, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, Camps,

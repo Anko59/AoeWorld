@@ -114,6 +114,7 @@ impl GameWorld {
             && self.economy.buildings.is_empty()
             && self.wildlife.is_idle()
             && self.economy.captains.armies.is_empty()
+            && self.economy.generals.commands.is_empty()
         {
             self.refill_route_budgets();
             if !changed.is_empty() {
@@ -170,7 +171,10 @@ impl GameWorld {
         self.with_order_issuer(Steward, |w| w.advance_stewards(changed));
         drop(span);
         let span = self.steward_span("captains_act");
-        self.with_order_issuer(Captain, |w| w.apply_army_turns(changed, army_turns));
+        self.with_order_issuer(Captain, |w| {
+            w.apply_army_turns(changed, army_turns);
+            w.advance_generals(changed);
+        });
         drop(span);
         let _span = self.steward_span("other_offices");
         self.with_order_issuer(Steward, |w| w.advance_main_roads(changed));

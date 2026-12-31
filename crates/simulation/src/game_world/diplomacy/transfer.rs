@@ -65,6 +65,7 @@ impl GameWorld {
             self.change_unit_census(to, None, Some(unit.kind), 1);
             match unit.kind {
                 UnitKind::Captain => self.register_captain(id),
+                UnitKind::General => self.register_general(id),
                 UnitKind::Steward => self.register_steward(id, to, unit.position),
                 UnitKind::Abbot => self.register_abbot(id, to),
                 UnitKind::Ranger => self.register_ranger(id, to),
@@ -145,7 +146,7 @@ impl GameWorld {
 /// A won Captain fights with his new seat's figures and keeps the share of his
 /// health. Other units keep their hit points.
 pub(crate) fn keep_health_share(unit: &mut GameUnit, captain_hp: u16) {
-    if unit.kind != UnitKind::Captain || unit.hp == 0 || unit.max_hp == 0 {
+    if !unit.kind.army_leader() || unit.hp == 0 || unit.max_hp == 0 {
         return;
     }
     let share = u32::from(unit.hp) * u32::from(captain_hp) / u32::from(unit.max_hp);

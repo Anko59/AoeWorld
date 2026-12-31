@@ -241,6 +241,7 @@ pub(crate) async fn reset(
             | "feudal-military"
             | "food-upkeep"
             | "spies"
+            | "general-armies"
             | "captain-army"
             | "captain-appearance"
             | "imperial-army"
@@ -271,6 +272,7 @@ pub(crate) async fn reset(
                 "army-orders" => GameplayService::army_orders_demo,
                 "walk-crowd" => GameplayService::walk_crowd_demo,
                 "selection-orders" => GameplayService::selection_orders_demo,
+                "general-armies" => GameplayService::general_demo,
                 "captain-army" => GameplayService::captain_demo,
                 "spies" => GameplayService::spies_demo,
                 "food-upkeep" => GameplayService::food_upkeep_demo,

@@ -67,7 +67,7 @@ fn soldiers_of_one_captain_name_their_commander_and_a_mixed_selection_does_not()
     let mut captain = super::workers::villager(UnitTask::Moving);
     captain.id = EntityId(9);
     captain.kind = UnitKind::Captain;
-    captain.captain = Some(status());
+    captain.command = aoe_protocol::CommandStatus::Captain(status());
     let mut soldier = super::workers::villager(UnitTask::Moving);
     soldier.kind = UnitKind::Militia;
     soldier.commanded_by = Some(captain.id);
@@ -122,7 +122,7 @@ fn strategic_armies_do_not_disclose_foreign_mix_stance_or_orders() {
     use aoe_protocol::{CombatStance, UnitKind, UnitTask};
     let mut unit = super::workers::villager(UnitTask::Moving);
     unit.kind = UnitKind::Captain;
-    unit.captain = Some(status());
+    unit.command = aoe_protocol::CommandStatus::Captain(status());
     unit.stance = CombatStance::Defensive;
     let mut report = ArmyKinds::default();
     for _ in 0..42 {
