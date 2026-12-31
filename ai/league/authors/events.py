@@ -9,7 +9,8 @@ import sqlite3
 import threading
 import time
 
-from .. import games, store
+from .. import games, stats, store
+from ..stats.series import CIVIL
 
 TABLES = {
     "orders": "tick player name result units unit target x y body",
@@ -28,9 +29,7 @@ CREATE VIEW refused AS SELECT player, name, result, count(*) AS orders, min(tick
 ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
 NEAR, PAUSE = 20, 300  # tiles and ticks between two losses of one fight
-CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`is_soldier`)
-    "Villager Engineer Scout King Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
-    "HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog").split())
+CIVILIANS = ", ".join(f"'{kind}'" for kind in sorted(CIVIL))
 OPEN = 6  # databases that are kept
 MOST_BYTES = 3 << 30  # of all event logs together
 ALLOWED = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
@@ -203,5 +202,6 @@ def keep():
     for path in sorted(store.EVENTS.glob("*.tsv.gz"), key=lambda p: -p.stat().st_mtime):
         total += path.stat().st_size
         if total > MOST_BYTES:
+            stats.summarise_before_removal(path.name[: -len(".tsv.gz")])
             path.unlink()
     games.keep_recordings()
