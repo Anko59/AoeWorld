@@ -46,14 +46,16 @@ printf '%s\n' 'Input #0' 'Duration: 00:00:02.00, start: 0' 'Stream #0: Video: VP
     stub(
         "claude",
         r#"
-[ "$AOE_AGENT_ROLE" = reviewer ] && [ "$MODE" = blocked ]
+[ "$AOE_AGENT_ROLE" = reviewer ]
+[ "$MODE" = blocked ]
 echo review >> ../log
 printf '%s\n' '{"result":"{\"grade\":4,\"summary\":\"Blocking defect\",\"findings\":[]}"}'"#,
     );
     stub(
         "codex",
         r#"
-[ "$AOE_AGENT_ROLE" = reviewer ] && [ "$MODE" != blocked ]
+[ "$AOE_AGENT_ROLE" = reviewer ]
+[ "$MODE" != blocked ]
 echo review >> ../log
 printf '%s\n' '{"grade":9,"summary":"Checked the diff.","findings":[{"severity":"minor","detail":"Suggestion","test_integrity":false}]}'"#,
     );
