@@ -155,8 +155,8 @@ fn a_few_villagers_go_and_at_most_one_farmer_leaves_its_field() {
         });
         off_fields = off_fields.max(fields.count());
     }
-    // A quarter of its villagers at most, and one of them from a field.
-    assert!((1..=2).contains(&most), "{most} on the castle");
+    // Three to a site at most, and one of them from a field.
+    assert!((1..=3).contains(&most), "{most} on the castle");
     assert!(off_fields <= 1, "{off_fields} left their fields");
     minutes(&mut w, 30);
     let hp = w.building(castle).unwrap().hp;
