@@ -106,10 +106,13 @@ impl Civilisation {
             let hp = hp(self.id, source, row, default.hp)?;
             let combat = super::compile::unit(rules, kind, row, seconds, hp);
             rules.set_unit_traits(kind, effects::unit_traits(self, source, row));
+            // A delay of nothing is no delay: a built-in soldier given one would
+            // restart its swing on every blow for no effect.
+            let windup = row.combat.as_ref().and_then(|c| c.windup_millis);
             rules.set_unit_timing(
                 kind,
                 UnitTiming {
-                    windup_millis: row.combat.as_ref().and_then(|c| c.windup_millis),
+                    windup_millis: windup.filter(|&millis| millis > 0 || kind.is_imported()),
                     death_millis: row.death_millis,
                 },
             );
