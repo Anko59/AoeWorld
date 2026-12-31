@@ -93,6 +93,11 @@ impl GameWorld {
             .is_some_and(|o| o.personal_works(o.works_order(self.tick.0)));
         if !personal && (0..4).any(|i| price[i] > 0 && funds[i] == 0) {
             // No Steward's villager stands idle at a repair the realm will not pay for.
+            // A Vassal's works would hire a stopped one again at once: their
+            // crews are theirs to run.
+            if self.economy.dispatch.sites.contains_key(&site) {
+                return;
+            }
             let crew: Vec<_> = self
                 .economy
                 .builders
