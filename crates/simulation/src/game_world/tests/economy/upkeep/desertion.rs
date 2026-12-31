@@ -174,6 +174,34 @@ fn desertion_under_way_survives_a_save() {
 }
 
 #[test]
+fn an_army_that_has_just_fallen_is_not_sent_off_at_once() {
+    let (mut world, army) = starving(100);
+    seconds(&mut world, 75);
+    for &id in &army[5..] {
+        let _ = world.issue_delete(PLAYER, &[id]);
+    }
+    let before = gone(&world);
+    seconds(&mut world, 2);
+    assert!(gone(&world) - before <= 1, "{}", gone(&world) - before);
+}
+
+#[test]
+fn an_upgrade_leaves_deserters_out_of_the_count() {
+    let (mut world, _) = starving(40);
+    seconds(&mut world, 75);
+    let census = world.unit_census()[&PLAYER][UnitKind::Militia as usize];
+    world.upgrade_units(
+        PLAYER,
+        UnitKind::Militia,
+        UnitKind::ManAtArms,
+        &mut Vec::new(),
+    );
+    let after = world.unit_census();
+    assert_eq!(after[&PLAYER][UnitKind::ManAtArms as usize], census);
+    assert_eq!(after[&PLAYER][UnitKind::Militia as usize], 0);
+}
+
+#[test]
 fn villagers_officers_and_engines_stay() {
     let (mut world, _) = starving(0);
     let stay: Vec<_> = [

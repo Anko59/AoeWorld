@@ -48,13 +48,24 @@ fn most_hunger(bill: u32) -> u64 {
     grace(bill) + (grace(bill) / 30).max(HUNGER_SPARE)
 }
 
-/// The hunger after `unpaid` more food. A count far beyond any this rule
-/// leaves (a save from before it, or an army that has just fallen) starts the
-/// warning afresh.
+/// Hunger held against the bill of the army that is left. A count far beyond
+/// any this rule leaves (a save from before it, or an army that has just
+/// fallen) starts the warning afresh; a smaller excess sends nobody at once.
+fn settled(hunger: u64, bill: u32) -> u64 {
+    if hunger > 2 * most_hunger(bill) {
+        0
+    } else if hunger > most_hunger(bill) {
+        grace(bill)
+    } else {
+        hunger
+    }
+}
+
+/// The hunger after `unpaid` more food.
 pub(super) fn hungrier(hunger: u64, unpaid: u32, bill: u32) -> u64 {
-    let most = most_hunger(bill);
-    let hunger = if hunger > 2 * most { 0 } else { hunger };
-    hunger.saturating_add(u64::from(unpaid)).min(most)
+    settled(hunger, bill)
+        .saturating_add(u64::from(unpaid))
+        .min(most_hunger(bill))
 }
 
 /// Soldiers on foot or mounted. Kings, managers, villagers, ships, siege
@@ -108,6 +119,18 @@ impl GameWorld {
 
     /// Once a game second: hungry realms lose soldiers, the newest first.
     pub(super) fn desert_hungry_soldiers(&mut self) {
+        let bills: Vec<_> = self
+            .economy
+            .players
+            .iter()
+            .filter(|(_, p)| p.stockpile.food == 0 && p.upkeep_hunger > 0)
+            .map(|(&player, _)| (player, self.food_upkeep(player).0))
+            .collect();
+        for (player, bill) in bills {
+            if let Some(state) = self.economy.players.get_mut(&player) {
+                state.upkeep_hunger = settled(state.upkeep_hunger, bill);
+            }
+        }
         let mut due: BTreeMap<PlayerId, u64> = self
             .economy
             .players

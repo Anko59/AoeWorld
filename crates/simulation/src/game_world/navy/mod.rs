@@ -75,6 +75,16 @@ impl GameWorld {
         transport: EntityId,
     ) -> Result<(), EconomyError> {
         let bank = self.validate_transport(player, transport)?;
+        // A selection may hold men who have just deserted: the rest board.
+        let staying: Vec<EntityId> = ids
+            .iter()
+            .copied()
+            .filter(|&id| !self.is_deserter(id))
+            .collect();
+        if staying.is_empty() && !ids.is_empty() {
+            return Err(EconomyError::InvalidTarget);
+        }
+        let ids = staying.as_slice();
         if !self.transport_accepts_manifest(player, ids.len()) {
             return Err(EconomyError::OrderTooLarge);
         }
@@ -95,7 +105,7 @@ impl GameWorld {
             if unit.kind.is_naval() {
                 return Err(EconomyError::WrongUnitKind);
             }
-            if unit.hp == 0 || self.embarked(id) || self.is_deserter(id) {
+            if unit.hp == 0 || self.embarked(id) {
                 return Err(EconomyError::InvalidTarget);
             }
             passengers.push((id, index, unit.position));
