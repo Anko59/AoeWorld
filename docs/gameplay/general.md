@@ -25,11 +25,15 @@ the armies, their strengths, their Engineers and what they are doing.
 
 The target survives a new march or Stop. To release everyone, set zero
 and choose a gathering point. Lowering the target releases excess Captains
-and leaves excess paid orders in the Castle for the player. A General
+and leaves excess paid orders in the Castle for the player. Raising it
+again counts those purchases until delivery. Form also picks up nearby
+idle Captains before buying new ones. A General
 uses idle Castles and respects the realm's management reserve.
 
 A player order to a Captain takes priority until it finishes. If you select
 a General with his Captains and soldiers, one move goes to the General.
+Stop on a delegated march holds that Captain until the next General order.
+Stop on your own detour cancels it and returns him to his General.
 A soldier given a separate order still answers to you. Free Engineers can
 help at one bridge or put up forward Barracks during a campaign.
 

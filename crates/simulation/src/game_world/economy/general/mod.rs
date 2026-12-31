@@ -37,6 +37,7 @@ pub struct Command {
     wanted: u8,
     // Last objective accepted by each Captain. A player order breaks delegation.
     captains: BTreeMap<EntityId, Option<WorldPosition>>,
+    held: BTreeSet<EntityId>,
     pending: BTreeMap<EntityId, u64>,
     lost: BTreeSet<EntityId>,
     journey: Option<WorldPosition>,
@@ -45,6 +46,13 @@ pub struct Command {
 }
 
 impl Manager {
+    pub(crate) fn reset_rosters(&mut self) {
+        *self = Self {
+            minds: std::mem::take(&mut self.minds),
+            ..Default::default()
+        };
+    }
+
     pub(crate) fn storage_bytes(&self) -> usize {
         use crate::game_world::changes::memory::{set, tree};
         self.commands.storage_bytes()
@@ -55,7 +63,7 @@ impl Manager {
             + self
                 .commands
                 .values()
-                .map(|c| tree(&c.captains) + tree(&c.pending) + set(&c.lost))
+                .map(|c| tree(&c.captains) + tree(&c.pending) + set(&c.lost) + set(&c.held))
                 .sum::<usize>()
     }
 }
@@ -74,6 +82,14 @@ impl GameWorld {
             .generals
             .commands
             .insert(id, Command::default());
+        self.gather_idle_captains(id, GENERAL_ARMIES);
+    }
+
+    fn gather_idle_captains(&mut self, id: EntityId, limit: usize) {
+        let c = &self.economy.generals.commands[&id];
+        if c.captains.len() + c.pending.len() >= limit {
+            return;
+        }
         let Some(unit) = self.unit(id) else { return };
         let centre = unit.position.tile_floor();
         let tile = |d: i32| {
@@ -91,8 +107,8 @@ impl GameWorld {
             .into_iter()
             .filter(|u| u.kind == UnitKind::Captain && u.player == unit.player)
         {
-            if !aoe_core::general_roster_fits(self.economy.generals.commands[&id].captains.len(), 1)
-            {
+            let c = &self.economy.generals.commands[&id];
+            if c.captains.len() + c.pending.len() >= limit {
                 break;
             }
             if self.general_of(u.id).is_none()
@@ -108,7 +124,7 @@ impl GameWorld {
         }
     }
 
-    fn attach_army(&mut self, id: EntityId, captain: EntityId) {
+    pub(super) fn attach_army(&mut self, id: EntityId, captain: EntityId) {
         let m = &mut self.economy.generals;
         if let Some(command) = m.commands.get_mut(&id) {
             command.captains.insert(captain, None);
@@ -133,6 +149,7 @@ impl GameWorld {
             && let Some(command) = m.commands.get_mut(&general)
         {
             command.captains.remove(&id);
+            command.held.remove(&id);
             if self.economy.captains.vacancies.contains_key(&id)
                 && command.lost.len() < usize::from(command.wanted)
             {
@@ -146,7 +163,20 @@ impl GameWorld {
         if let Some(g) = self.general_of(id)
             && let Some(c) = self.economy.generals.commands.get_mut(&g)
         {
+            c.held.remove(&id);
             c.captains.insert(id, None);
+        }
+    }
+
+    /// Stop on a delegated march holds that army until the next General
+    /// order. Cancelling a player's own detour returns it to command.
+    pub(crate) fn hold_delegated_captain(&mut self, id: EntityId) {
+        if let Some(g) = self.general_of(id)
+            && let Some(c) = self.economy.generals.commands.get_mut(&g)
+            && c.captains.insert(id, None).flatten().is_some()
+            && c.order.is_some()
+        {
+            c.held.insert(id);
         }
     }
 
@@ -170,9 +200,10 @@ impl GameWorld {
             let engineer = a.engineer().is_some();
             let state = if self.awaiting_captain(captain) {
                 ArmyState::Joining
-            } else if self
-                .unit(captain)
-                .is_none_or(|u| self.embarked(captain) || self.player_busy(u, last))
+            } else if c.held.contains(&captain)
+                || self
+                    .unit(captain)
+                    .is_none_or(|u| self.embarked(captain) || self.player_busy(u, last))
             {
                 ArmyState::PlayerOrder
             } else {
@@ -192,7 +223,7 @@ impl GameWorld {
         Some(GeneralStatus {
             order: c.order,
             wanted: c.wanted,
-            queued: c.pending.len() as u8,
+            queued: c.pending.len().min(c.open_places()) as u8,
             armies,
         })
     }
@@ -220,6 +251,26 @@ impl GameWorld {
         {
             return Err(EconomyError::InvalidTarget);
         }
+        // Validate first. A blocked click must leave the campaign and
+        // every delegated march intact.
+        let order = if let Some(at) = order.destination() {
+            let at = self.muster_destination(
+                player,
+                &[id],
+                u.position,
+                self.config.snap_ground_position(at),
+            )?;
+            let at = self.validate_queued_leg(id, at, true)?;
+            match order {
+                GeneralOrder::Form { captains, .. } => GeneralOrder::Form {
+                    captains,
+                    gather: at,
+                },
+                _ => GeneralOrder::Move(at),
+            }
+        } else {
+            order
+        };
         self.issue_stop(player, id)?;
         let m = &mut self.economy.generals;
         let command = m.commands.get_mut(&id).ok_or(EconomyError::WrongUnitKind)?;
@@ -231,12 +282,8 @@ impl GameWorld {
                     m.leaders.remove(&captain);
                 }
             }
-            // Paid orders are still delivered when the player reduces the target.
-            while command.pending.len() + command.captains.len() > n {
-                if let Some((castle, _)) = command.pending.pop_last() {
-                    m.castles.remove(&castle);
-                }
-            }
+            // Keep the paid receipts until delivery. If the player raises
+            // the target again, those Captains have already been paid for.
             while command.lost.len() + command.captains.len() > n {
                 if let Some(dead) = command.lost.pop_last() {
                     m.fallen.remove(&dead);
@@ -244,6 +291,9 @@ impl GameWorld {
             }
         }
         command.order = Some(order);
+        if let GeneralOrder::Form { captains, .. } = order {
+            self.gather_idle_captains(id, usize::from(captains));
+        }
         Ok(())
     }
 
@@ -252,6 +302,7 @@ impl GameWorld {
             return;
         };
         c.order = None;
+        c.held.clear();
         c.journey = None;
         c.contact = None;
         let delegated: Vec<_> = c

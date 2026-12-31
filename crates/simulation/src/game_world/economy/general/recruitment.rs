@@ -1,7 +1,14 @@
 use super::*;
 
 impl Command {
+    pub(super) fn open_places(&self) -> usize {
+        usize::from(self.wanted).saturating_sub(self.captains.len())
+    }
+
     pub(in crate::game_world::economy) fn successor(&self, world: &GameWorld) -> Option<EntityId> {
+        if self.open_places() == 0 {
+            return None;
+        }
         self.lost.iter().copied().find(|dead| {
             world
                 .economy
@@ -74,7 +81,7 @@ impl GameWorld {
         let Some((general, expected)) = self.cancel_general_recruit(castle) else {
             return false;
         };
-        if serial != expected {
+        if serial != expected || self.economy.generals.commands[&general].open_places() == 0 {
             return false;
         }
         self.attach_army(general, captain);
@@ -87,6 +94,27 @@ impl GameWorld {
         // may change either the mix or the switch at any time thereafter.
         let _ = self.issue_captain_training(player, captain, true);
         true
+    }
+
+    /// A hand-trained Captain can take an unpaid vacancy even when the
+    /// manager reserve is closed. Never displace a paid successor.
+    pub(in crate::game_world::economy) fn unpaid_command(
+        &self,
+        dead: EntityId,
+    ) -> Option<EntityId> {
+        let g = *self.economy.generals.fallen.get(&dead)?;
+        let c = self.economy.generals.commands.get(&g)?;
+        (c.open_places() > c.pending.len()).then_some(g)
+    }
+
+    pub(in crate::game_world::economy) fn assign_manual_successor(
+        &mut self,
+        dead: EntityId,
+        captain: EntityId,
+    ) {
+        if let Some(g) = self.unpaid_command(dead) {
+            self.attach_army(g, captain);
+        }
     }
 
     pub(crate) fn close_general_vacancy(&mut self, dead: EntityId) {

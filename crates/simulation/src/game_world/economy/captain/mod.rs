@@ -4,6 +4,7 @@ use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod companies;
+pub(super) use companies::NEAR_OBJECTIVE;
 mod crossing;
 mod decisions;
 mod hash;

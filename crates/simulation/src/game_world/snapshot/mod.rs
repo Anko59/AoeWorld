@@ -244,7 +244,7 @@ impl GameWorld {
             return Err(SnapshotError::ArmyOrders);
         }
         self.restore_captain_recruits(&snapshot.buildings, &snapshot.units);
-        self.economy.generals = Default::default();
+        self.economy.generals.reset_rosters();
         for record in &snapshot.units {
             if let Some(Management::General(c)) = &record.management
                 && !self.restore_general(record.unit, c)

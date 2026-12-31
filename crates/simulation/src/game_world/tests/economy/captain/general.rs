@@ -172,7 +172,7 @@ struct Interloper(EntityId);
 impl GeneralMind for Interloper {
     fn command(&self, view: &GeneralView) -> GeneralPlan {
         let mut plan = GeneralPlan::default();
-        for captain in [self.0, view.captains[0].army.captain] {
+        for captain in std::iter::once(self.0).chain(view.captains.iter().map(|a| a.army.captain)) {
             plan.orders.push(ArmyDispatch {
                 captain,
                 destination: at(140, 90),
@@ -317,4 +317,152 @@ fn reducing_the_target_releases_paid_captains_without_refunding_or_stealing_them
         .unwrap();
     assert_eq!(w.general_of(c.id), None);
     assert!(w.general_status(g).unwrap().armies[0].is_none());
+}
+
+#[test]
+fn blocked_points_do_not_cancel_a_march_and_stop_holds_one_army() {
+    let (mut w, _) = setup();
+    let captain = soldier(&mut w, UnitKind::Captain, 100, 103);
+    let g = soldier(&mut w, UnitKind::General, 100, 100);
+    let order = GeneralOrder::Move(at(160, 105));
+    w.issue_general_order(ME, g, order).unwrap();
+    advance(&mut w, 40);
+    let route = w.owner_captain_waypoints(captain).unwrap();
+    let blocked = at(10, 10); // House
+    for bad in [
+        GeneralOrder::Move(blocked),
+        GeneralOrder::Form {
+            captains: 0,
+            gather: blocked,
+        },
+    ] {
+        assert!(w.issue_general_order(ME, g, bad).is_err());
+        assert_eq!(w.general_status(g).unwrap().order, Some(order));
+        assert_eq!(w.owner_captain_waypoints(captain), Some(route.clone()));
+    }
+    w.issue_stop(ME, captain).unwrap();
+    let mut w = reload(&w);
+    advance(&mut w, 40);
+    assert_eq!(w.owner_captain_waypoints(captain), None);
+    assert_eq!(
+        w.general_status(g).unwrap().armies[0].unwrap().state,
+        ArmyState::PlayerOrder
+    );
+    w.issue_general_order(ME, g, order).unwrap();
+    advance(&mut w, 40);
+    assert_eq!(w.owner_captain_waypoints(captain), Some(route));
+}
+
+#[test]
+fn defeat_search_moves_past_a_blocked_first_point() {
+    let (mut w, _) = setup();
+    w.set_fog_disabled(false);
+    let foe = PlayerId(1);
+    let captain = soldier(&mut w, UnitKind::Captain, 100, 103);
+    let g = soldier(&mut w, UnitKind::General, 100, 100);
+    w.initialize_village(foe, TileCoord::new(210, 190)).unwrap();
+    w.introduce(ME, foe);
+    w.issue_general_order(ME, g, GeneralOrder::Defeat(foe))
+        .unwrap();
+    let hz = u32::from(w.config.tick_hz);
+    let mut clear = reload(&w);
+    advance(&mut clear, hz);
+    let first = clear.owner_captain_waypoints(captain).unwrap()[0]
+        .position
+        .tile_floor();
+    w.insert_building(
+        ME,
+        BuildingKind::House,
+        TileRect::from_xywh(first.x, first.y, 2, 2),
+        true,
+    )
+    .unwrap();
+    advance(&mut w, hz);
+    assert_eq!(w.owner_captain_waypoints(captain), None);
+    advance(&mut w, 3 * hz);
+    assert_ne!(
+        w.owner_captain_waypoints(captain).unwrap()[0]
+            .position
+            .tile_floor(),
+        first
+    );
+}
+
+#[test]
+fn nearby_contact_drift_keeps_a_marching_army_on_its_route() {
+    let (mut w, _) = setup();
+    let c = soldier(&mut w, UnitKind::Captain, 100, 103);
+    let g = soldier(&mut w, UnitKind::General, 100, 100);
+    let mut army = w.general_status(g).unwrap().armies[0].unwrap();
+    army.state = ArmyState::Marching;
+    let mut view = GeneralView {
+        general: g,
+        position: at(100, 100),
+        order: GeneralOrder::Defeat(PlayerId(1)),
+        captains: vec![crate::ArmyReportView {
+            army,
+            position: at(100, 103),
+            report: None,
+            bridge: None,
+            last_order: Some(at(160, 105)),
+        }],
+        contact: Some(at(162, 105)),
+        search: at(180, 90),
+        barracks_nearby: true,
+    };
+    assert!(crate::TodaysGeneral.command(&view).orders.is_empty());
+    view.contact = Some(at(190, 105));
+    assert_eq!(crate::TodaysGeneral.command(&view).orders[0].captain, c);
+}
+
+#[test]
+fn a_hand_trained_captain_can_replace_a_loss_with_the_reserve_closed() {
+    let (mut w, castle) = setup();
+    let man = soldier(&mut w, UnitKind::Militia, 145, 100);
+    let old = soldier(&mut w, UnitKind::Captain, 146, 101);
+    let g = soldier(&mut w, UnitKind::General, 147, 102);
+    w.issue_manager_reserve(ME, None).unwrap();
+    w.issue_general_order(
+        ME,
+        g,
+        GeneralOrder::Form {
+            captains: 1,
+            gather: at(148, 100),
+        },
+    )
+    .unwrap();
+    w.kill_unit(w.lookup[&old]);
+    w.issue_train(ME, castle, UnitKind::Captain).unwrap();
+    let ticks = w.building(castle).unwrap().production_queue[0].total_ticks as u32;
+    advance(&mut w, ticks + 10);
+    let replacement = w.general_status(g).unwrap().armies[0].unwrap();
+    assert_eq!(replacement.state, ArmyState::Joining);
+    advance(&mut w, 1300);
+    assert_eq!(w.captain_controller(man), Some(replacement.captain));
+}
+
+#[test]
+fn restoring_keeps_the_installed_mind_and_counts_a_prepaid_place_again() {
+    let (mut w, castle) = setup();
+    let g = soldier(&mut w, UnitKind::General, 100, 100);
+    let form = |captains| GeneralOrder::Form {
+        captains,
+        gather: at(124, 101),
+    };
+    w.issue_general_order(ME, g, form(1)).unwrap();
+    advance(&mut w, 40);
+    let head = w.building(castle).unwrap().production_queue[0];
+    w.issue_general_order(ME, g, form(0)).unwrap();
+    let mut fresh = world();
+    fresh.set_general_mind(ME, Arc::new(Interloper(g)));
+    let (mut w, _) = crate::game_world::tests::snapshot_roundtrip::roundtrip(&w, fresh);
+    w.issue_general_order(ME, g, form(1)).unwrap();
+    assert_eq!(w.general_status(g).unwrap().queued, 1);
+    assert_eq!(w.building(castle).unwrap().production_queue[0].id, head.id);
+    advance(&mut w, head.total_ticks as u32 + 40);
+    let captain = w.general_status(g).unwrap().armies[0].unwrap().captain;
+    assert_eq!(
+        w.owner_captain_waypoints(captain).unwrap()[0].position,
+        at(140, 90)
+    );
 }

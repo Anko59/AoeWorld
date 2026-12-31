@@ -103,7 +103,8 @@ impl GameWorld {
             .filter(|(id, army)| {
                 army.player == player
                     && army.replacement.is_none()
-                    && !self.economy.generals.fallen.contains_key(*id)
+                    && (!self.economy.generals.fallen.contains_key(*id)
+                        || self.unpaid_command(**id).is_some())
             })
             .min_by_key(|(id, army)| (army.castle != castle, **id))
             .map(|(&id, _)| id)
@@ -121,6 +122,7 @@ impl GameWorld {
         let Some(dead) = self.open_command(unit.player, Some(castle)) else {
             return false;
         };
+        self.assign_manual_successor(dead, id);
         self.send_successor(id, dead)
     }
 

@@ -73,7 +73,8 @@ impl GameWorld {
                 })
             })
             .collect();
-        let n = c.scout.wrapping_add(unit.id.0);
+        let scout = c.scout;
+        let n = scout.wrapping_add(unit.id.0);
         let defeat = matches!(order, GeneralOrder::Defeat(_));
         let contact = if let GeneralOrder::Defeat(target) = order {
             self.campaign_contact(unit, target)
@@ -95,6 +96,12 @@ impl GameWorld {
             cell(self.config.height_tiles, n.wrapping_mul(1779033703)),
         ))
         .ok()?;
+        // Skip a blocked sweep point before sending any Captain. Rejected
+        // destinations never create a journey or a movement failure.
+        if defeat && contact.is_none() && self.validate_queued_leg(unit.id, search, true).is_err() {
+            self.economy.generals.commands.get_mut(&unit.id)?.scout = scout.wrapping_add(1);
+            return None;
+        }
         Some(GeneralView {
             general: unit.id,
             position: unit.position,
@@ -124,6 +131,14 @@ impl GameWorld {
                 return position(b.footprint.min).ok();
             }
         }
+        if let Some(u) = contact.and_then(|id| self.unit(id))
+            && u.player == target
+            && u.hp > 0
+            && !self.embarked(u.id)
+            && self.unit_visible_to(unit.player, u.id)
+        {
+            return Some(u.position);
+        }
         let priority = |b: &crate::GameBuilding| {
             let at = position(b.footprint.min).ok()?;
             Some((
@@ -149,14 +164,6 @@ impl GameWorld {
                 self.economy.generals.commands.get_mut(&unit.id)?.contact = Some(id);
             }
             return Some(at);
-        }
-        if let Some(u) = contact.and_then(|id| self.unit(id))
-            && u.player == target
-            && u.hp > 0
-            && !self.embarked(u.id)
-            && self.unit_visible_to(unit.player, u.id)
-        {
-            return Some(u.position);
         }
         let found = self.visible_campaign_target(unit.player, target);
         self.economy.generals.commands.get_mut(&unit.id)?.contact = found.map(|u| u.id);
@@ -204,7 +211,15 @@ impl GameWorld {
                     c.scout = c.scout.wrapping_add(1);
                 }
             } else if !arrived
-                && (last != Some(to) || !self.captain_unit_busy(&unit))
+                && (!self.captain_unit_busy(&unit)
+                    || last.is_none_or(|at| {
+                        let near = super::super::captain::NEAR_OBJECTIVE;
+                        if view.contact.is_some() {
+                            distance(at, to) > near * near
+                        } else {
+                            at != to
+                        }
+                    }))
                 && self
                     .issue_formation_move(unit.player, &[unit.id], Formation::Line, to, false, true)
                     .is_ok()

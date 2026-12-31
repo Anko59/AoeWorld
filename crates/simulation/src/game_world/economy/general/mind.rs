@@ -62,7 +62,12 @@ impl GeneralMind for TodaysGeneral {
             if matches!(a.army.state, ArmyState::Joining | ArmyState::PlayerOrder) {
                 continue;
             }
-            if a.last_order != Some(march) {
+            let near = super::super::captain::NEAR_OBJECTIVE;
+            let pursuing = view.contact.is_some()
+                && matches!(a.army.state, ArmyState::Marching | ArmyState::Fighting)
+                && a.last_order
+                    .is_some_and(|at| super::super::captain::distance(at, march) <= near * near);
+            if !pursuing && a.last_order != Some(march) {
                 plan.orders.push(ArmyDispatch {
                     captain: a.army.captain,
                     destination: march,
