@@ -161,7 +161,19 @@ impl GameWorld {
                 self.retry_army_head(player, id, entry);
                 continue;
             }
-            let toward = goal.unwrap_or_else(|| rally.map_or(front, |r| r.position.tile_floor()));
+            // The same command that owns a recruit's walk chooses his exit.
+            // A flag across a wall must not strand a paid reinforcement there.
+            let captain = self
+                .economy
+                .captains
+                .recruits
+                .get(&id)
+                .filter(|_| self.vision.human_seats.contains(&player))
+                .and_then(|&id| self.unit(id))
+                .filter(|u| u.player == player && u.hp > 0)
+                .map(|u| u.position.tile_floor());
+            let destination = captain.or_else(|| rally.map(|r| r.position.tile_floor()));
+            let toward = goal.or(destination).unwrap_or(front);
             let exits = training_exits(footprint, toward);
             let mut connected = goal.is_none();
             #[cfg(test)]
@@ -173,10 +185,7 @@ impl GameWorld {
             // recruit out on the side he is wanted (#3170).
             let wanted = goal
                 .is_none()
-                .then(|| {
-                    let rally = rally.map(|r| r.position.tile_floor());
-                    self.wanted_beyond_exits(player, kind, footprint, rally)
-                })
+                .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
                 .flatten();
             let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {

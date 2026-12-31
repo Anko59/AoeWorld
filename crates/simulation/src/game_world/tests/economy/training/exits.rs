@@ -107,3 +107,27 @@ fn a_recruit_does_not_appear_in_a_closed_pocket() {
     let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
     assert_eq!(man.position.tile_floor(), TileCoord::new(60, 51));
 }
+
+#[test]
+fn a_paid_recruit_leaves_on_the_captains_side_of_the_wall() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    w.economy.players.get_mut(&PLAYER).unwrap().age = Age::Castle;
+    yard(&mut w, 49, 3);
+    let barracks = put(&mut w, BuildingKind::Barracks, 49, 49, 3);
+    w.issue_set_rally(PLAYER, barracks, crate::RallyTarget::Ground(at(70, 50)))
+        .unwrap();
+    let captain = w.spawn_kind(PLAYER, UnitKind::Captain, at(42, 50)).unwrap();
+    w.issue_captain_mix(PLAYER, captain, [100, 0, 0, 0, 0])
+        .unwrap();
+    w.issue_captain_training(PLAYER, captain, true).unwrap();
+    for _ in 0..2000 {
+        w.advance();
+        if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+            assert_eq!(w.captain_controller(man.id), Some(captain));
+            assert!(man.position.tile_floor().x < 50, "{man:?}");
+            return;
+        }
+    }
+    panic!("the Captain received no recruit");
+}
