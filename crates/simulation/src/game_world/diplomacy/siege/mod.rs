@@ -120,6 +120,8 @@ impl GameWorld {
 
     /// `holds_fire` for a blow about to fall, which the seat remembers.
     pub(crate) fn hold_fire(&mut self, attacker: PlayerId, target: EntityId) -> bool {
+        // A seat damaged without a blow is followed from the first one held back.
+        self.watch_seat(target);
         let held = self.holds_fire(attacker, target);
         if let Some(siege) = self.diplomacy.conquests.sieges.get_mut(&target)
             && self
@@ -193,7 +195,7 @@ impl GameWorld {
         self.mark_building_changed(id);
     }
 
-    fn soldier(&self, unit: &GameUnit) -> bool {
+    pub(in crate::game_world) fn soldier(&self, unit: &GameUnit) -> bool {
         unit.hp > 0
             && !unit.kind.is_naval()
             && !matches!(

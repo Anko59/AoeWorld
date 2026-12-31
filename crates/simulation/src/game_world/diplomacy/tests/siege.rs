@@ -190,6 +190,32 @@ fn soldiers_hold_their_fire_below_a_quarter_until_told_to_raze() {
 }
 
 #[test]
+fn an_alliance_ends_an_order_to_raze() {
+    let (mut w, town) = scene();
+    w.issue_raze(FIRST, town, true).unwrap();
+    for (a, b) in [(FIRST, SECOND), (SECOND, FIRST)] {
+        w.set_diplomatic_stance(a, b, DiplomaticStance::Ally)
+            .unwrap();
+    }
+    seconds(&mut w, 2);
+    assert!(w.building(town).unwrap().seat.razers.is_empty());
+}
+
+/// The villager in sight does not draw the soldiers off the town they hold.
+#[test]
+fn soldiers_holding_fire_keep_their_order_beside_a_villager() {
+    let (mut w, town) = scene();
+    let low = w.building(town).unwrap().max_hp / 4 - 1;
+    set_hp(&mut w, town, low);
+    w.spawn_kind(SECOND, UnitKind::Villager, at(119, 126))
+        .unwrap();
+    let attacker = w.spawn_militia(FIRST, at(119, 121)).unwrap();
+    w.issue_attack(FIRST, attacker, town).unwrap();
+    seconds(&mut w, 8);
+    assert_eq!(w.unit(attacker).unwrap().attack_target, Some(town));
+}
+
+#[test]
 fn an_unordered_army_takes_the_town_it_battered() {
     let (mut w, town) = scene();
     let low = w.building(town).unwrap().max_hp / 4 + 2;

@@ -211,10 +211,15 @@ impl GameWorld {
                     self.acquire_target(&area, buildings)
                 }
             };
-            // A soldier standing at a seat he holds his fire on keeps that order.
+            // A soldier standing at a seat he holds his fire on keeps that order,
+            // and leaves it only for enemy soldiers: they are what stops the taking.
+            let holding = u
+                .attack_target
+                .is_some_and(|seat| self.holds_fire(u.player, seat));
             let target = probe
                 .target
                 .filter(|&t| u.attack_target != Some(t))
+                .filter(|&t| !holding || self.unit(t).is_some_and(|x| self.soldier(&x)))
                 .filter(|&t| {
                     let Some((attack, _)) = building_attack else {
                         return true;
