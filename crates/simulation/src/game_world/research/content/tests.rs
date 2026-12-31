@@ -41,7 +41,8 @@ fn the_startup_catalogue_describes_every_public_card() {
 
 #[test]
 fn unit_prerequisites_accept_imported_codes_and_reject_unknown_codes() {
-    let mut data = browser_content();
+    let mut data =
+        crate::browser_content_for(Some(crate::civilisation::CivilisationRules::public()));
     let first = 4 + data[1] as usize * BUILDING_WORDS + data[2] as usize * TECH_WORDS;
     data[first + 17] = crate::Tech::CODE_COUNT as i32;
     let decoded = BrowserContent::decode(&data).unwrap();
