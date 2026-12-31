@@ -129,7 +129,7 @@ impl GameWorld {
             if u.hp > 0
                 && (u.auto_scout
                     || u.stance == CombatStance::NoAttack
-                    || u.task == UnitTask::Deserting
+                    || self.is_deserter(id)
                     || self.embarked(id))
             {
                 self.combat.quiet.park(id);

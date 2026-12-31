@@ -110,7 +110,18 @@ fn a_deserter_leaves_its_group_takes_no_order_and_vanishes_out_of_sight() {
         .unwrap();
     assert!(world.formation(deserter).is_none());
     assert_eq!(world.unit(deserter).unwrap().task, UnitTask::Deserting);
+    let (census, owed) = (world.unit_census(), bill(&world));
     let _ = world.issue_move(deserter, at(64, 64));
+    let _ = world.issue_formation_move(
+        PLAYER,
+        &[deserter, army[0]],
+        crate::Formation::Box,
+        at(100, 40),
+        false,
+        false,
+    );
+    assert_eq!(world.unit_census(), census);
+    assert_eq!(bill(&world), owed);
     world.advance();
     assert_eq!(world.unit(deserter).unwrap().task, UnitTask::Deserting);
     assert!(world.movement_order(deserter).is_none());
@@ -127,7 +138,7 @@ fn a_deserter_leaves_its_group_takes_no_order_and_vanishes_out_of_sight() {
 fn a_deserter_nobody_loses_sight_of_is_gone_after_a_minute() {
     let (mut world, army) = starving(40);
     world.set_fog_disabled(true);
-    seconds(&mut world, 63);
+    seconds(&mut world, 75);
     let deserter = *army
         .iter()
         .rev()

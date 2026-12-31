@@ -379,7 +379,8 @@ impl GameWorld {
         if unit.kind == crate::UnitKind::Monk {
             self.drop_monks_relic(unit);
         }
-        if unit.hp > 0 && unit.task != UnitTask::Deserting {
+        let deserter = self.economy.deserters.remove(&id);
+        if unit.hp > 0 && !deserter {
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);
         }
         self.clear_planner(index);

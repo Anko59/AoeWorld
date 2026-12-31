@@ -95,7 +95,7 @@ impl GameWorld {
             if unit.kind.is_naval() {
                 return Err(EconomyError::WrongUnitKind);
             }
-            if unit.hp == 0 || self.embarked(id) {
+            if unit.hp == 0 || self.embarked(id) || self.is_deserter(id) {
                 return Err(EconomyError::InvalidTarget);
             }
             passengers.push((id, index, unit.position));

@@ -8,9 +8,10 @@ use crate::{Facing, GameWorld};
 use aoe_core::{AlertKind, EntityId, PlayerId, WorldPosition};
 use std::collections::BTreeMap;
 
-/// Unpaid food one unit of bill (food a minute) makes up for by leaving: the
-/// gap between bill and income halves about every 80 seconds.
-const HUNGER_PER_DESERTER_FOOD: u64 = 2;
+/// Unpaid food that sends away one unit of bill (food a minute). The warning
+/// shrinks with the bill, so the gap between bill and income halves about
+/// every 80 seconds.
+const HUNGER_PER_DESERTER_FOOD: u64 = 3;
 /// A deserter nobody loses sight of is gone after this long.
 const DESERTER_SECONDS: u64 = 60;
 /// The heaviest bill of one soldier stays below half of this.
@@ -43,8 +44,17 @@ const fn grace(bill: u32) -> u64 {
 }
 
 /// Hunger never piles up far beyond the warning: nobody leaves all at once.
-pub(super) fn most_hunger(bill: u32) -> u64 {
+fn most_hunger(bill: u32) -> u64 {
     grace(bill) + (grace(bill) / 30).max(HUNGER_SPARE)
+}
+
+/// The hunger after `unpaid` more food. A count far beyond any this rule
+/// leaves (a save from before it, or an army that has just fallen) starts the
+/// warning afresh.
+pub(super) fn hungrier(hunger: u64, unpaid: u32, bill: u32) -> u64 {
+    let most = most_hunger(bill);
+    let hunger = if hunger > 2 * most { 0 } else { hunger };
+    hunger.saturating_add(u64::from(unpaid)).min(most)
 }
 
 /// Soldiers on foot or mounted. Kings, managers, villagers, ships, siege
@@ -124,19 +134,21 @@ impl GameWorld {
 
     /// Returns whether a file was deployed, which may have added candidates.
     fn desert_pass(&mut self, due: &mut BTreeMap<PlayerId, u64>) -> bool {
-        let mut candidates: Vec<(PlayerId, EntityId, u32)> = self
-            .units
-            .iter()
-            .map(|stored| &stored.state)
-            .filter(|u| {
-                u.hp > 0
-                    && u.task != UnitTask::Deserting
-                    && can_desert(u.kind)
-                    && due.contains_key(&u.player)
-                    && !self.embarked(u.id)
-            })
-            .map(|u| (u.player, u.id, u.kind.food_upkeep_weight()))
-            .collect();
+        // Only the hungry realms' own units are read.
+        let mut candidates: Vec<(PlayerId, EntityId, u32)> = Vec::new();
+        for &player in due.keys() {
+            let found = self
+                .units
+                .matching(player, |u| u.hp > 0 && can_desert(u.kind));
+            candidates.extend(found.into_iter().filter_map(|at| {
+                let u = self.units[at].state;
+                (!self.is_deserter(u.id) && !self.embarked(u.id)).then_some((
+                    player,
+                    u.id,
+                    u.kind.food_upkeep_weight(),
+                ))
+            }));
+        }
         // Storage order differs after a load: the identity decides.
         candidates.sort_unstable_by_key(|&(player, id, _)| (player, std::cmp::Reverse(id)));
         let mut deployed = false;
@@ -218,6 +230,7 @@ impl GameWorld {
         self.forget_steward_worker(id);
         self.forget_foundation_worker(unit);
         self.forget_order_demand(id);
+        self.cancel_garrison_order(id);
         self.move_queues.remove(&id);
         if let Some(&index) = self.lookup.get(&id) {
             self.stop_unit_orders(index);
@@ -233,6 +246,7 @@ impl GameWorld {
         if !self.economy.deserters.insert(id) {
             return;
         }
+        self.units[index].deserting = true;
         self.change_unit_census(unit.player, Some(unit.kind), None, 1);
         if let Some(state) = self.economy.players.get_mut(&unit.player) {
             state.population_used = state.population_used.saturating_sub(1);
@@ -284,7 +298,10 @@ impl GameWorld {
                 continue;
             }
             // An order given to it since: drop the order.
-            if unit.task != UnitTask::Deserting || stored.order.is_some() {
+            if unit.task != UnitTask::Deserting
+                || stored.order.is_some()
+                || self.economy.garrison_orders.contains_key(&id)
+            {
                 self.release_from_service(id);
             }
             self.walk_away(id);

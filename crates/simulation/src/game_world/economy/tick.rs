@@ -76,8 +76,11 @@ impl GameWorld {
         // undrained history would grow storage without a transport obligation.
         self.economy.depletions.clear();
         self.ranks.soldier_ticks += self.ranks.alive as u64;
+        // Before movement: an order given to a deserter never takes a step.
+        let mut walked = Vec::new();
+        self.advance_deserters(&mut walked);
         let mut changed = self.advance_movement();
-        self.advance_deserters(&mut changed);
+        changed.append(&mut walked);
         self.with_order_issuer(crate::OrderIssuer::AutoScout, |w| {
             w.advance_auto_scout(&mut changed)
         });

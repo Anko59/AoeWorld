@@ -12,7 +12,7 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) -> u32 {
         let mut people = 0;
-        // Deserters belong to nobody a winner could take over from.
+        // Deserters belong to nobody a winner could take them from.
         let units: Vec<_> = units
             .iter()
             .copied()
@@ -93,6 +93,7 @@ impl GameWorld {
             .matching(from, |unit| unit.hp > 0)
             .into_iter()
             .map(|at| self.units[at].state.id)
+            .filter(|id| !self.economy.deserters.contains(id))
             .collect();
         let retained = self.inherit_field_army(from, to, &mut units, changed);
         self.transfer_units(from, to, &units, changed);

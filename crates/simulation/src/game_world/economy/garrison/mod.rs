@@ -64,7 +64,7 @@ impl GameWorld {
             .unit(unit)
             .filter(|u| u.hp > 0)
             .ok_or(EconomyError::UnknownEntity)?;
-        if self.embarked(unit) {
+        if self.embarked(unit) || self.is_deserter(unit) {
             return Err(EconomyError::InvalidTarget);
         }
         let shelter = self.building(building).ok_or(EconomyError::UnknownEntity)?;

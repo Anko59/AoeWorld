@@ -26,14 +26,16 @@ impl GameWorld {
         }
         let mut counts = BTreeMap::new();
         let mut add = |u: &GameUnit| {
-            if u.hp > 0 && u.task != crate::UnitTask::Deserting {
+            if u.hp > 0 {
                 let row = counts.entry(u.player).or_insert([0_u32; UnitKind::COUNT]);
                 row[u.kind as usize] =
                     row[u.kind as usize].saturating_add(1 + self.ranks.count(u.id));
             }
         };
         for unit in &self.units {
-            add(&unit.state);
+            if !unit.deserting {
+                add(&unit.state);
+            }
         }
         for building in self.economy.buildings.values() {
             for occupant in &building.garrison {
