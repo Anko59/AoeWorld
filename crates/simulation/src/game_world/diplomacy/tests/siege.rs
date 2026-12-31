@@ -258,6 +258,20 @@ fn razing_an_outlying_seat_kills_its_manager_and_leaves_the_realm() {
 }
 
 #[test]
+fn a_ram_holding_fire_keeps_its_order_when_defenders_come() {
+    let (mut w, town) = scene();
+    let low = w.building(town).unwrap().max_hp / 4 - 1;
+    set_hp(&mut w, town, low);
+    let ram = w
+        .spawn_kind(FIRST, UnitKind::BatteringRam, at(119, 121))
+        .unwrap();
+    w.issue_attack(FIRST, ram, town).unwrap();
+    soldier(&mut w, SECOND, 116, 121);
+    seconds(&mut w, 5);
+    assert_eq!(w.unit(ram).unwrap().attack_target, Some(town));
+}
+
+#[test]
 fn a_volley_of_a_whole_file_stops_below_a_quarter_unless_razing() {
     let (mut w, town) = scene();
     w.set_fog_disabled(true);

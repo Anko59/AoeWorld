@@ -70,6 +70,15 @@ impl GameWorld {
         holder: &GameUnit,
         seat: EntityId,
     ) -> Option<EntityId> {
+        let kind = holder.kind;
+        // What batters walls or blows itself up does not turn on men.
+        if kind.targets_buildings_only()
+            || kind.is_ram()
+            || kind.is_trebuchet()
+            || kind == UnitKind::Petard
+        {
+            return None;
+        }
         let siege = self.diplomacy.conquests.sieges.get(&seat)?;
         siege.foes.iter().copied().find(|&id| {
             self.unit(id)
