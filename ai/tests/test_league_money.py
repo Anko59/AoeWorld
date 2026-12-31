@@ -159,6 +159,9 @@ def test_a_game_of_fifty_stands_still_before_memory_gets_short(monkeypatch):
 
 
 def test_while_a_game_of_fifty_waits_for_memory_no_other_ranked_one_starts(monkeypatch):
+    # Exercise slot and memory limits when a final is due.
+    monkeypatch.setattr(service.finals, "running", lambda: {"series": ["f"]})
+    monkeypatch.setattr(service.finals, "due", lambda *_: True)
     room, asked = service.Service.__new__(service.Service), []
     big = SimpleNamespace(spec={"id": "big", "purpose": "league", "stage": "ffa50"}, frozen=1.0)
     room.games, room.builds, room.mutators, room.workers = [(big, None)], [], [], 3
@@ -209,6 +212,9 @@ def test_a_pause_freezes_league_games_and_gives_them_up_only_for_memory(monkeypa
 
 
 def test_no_game_of_fifty_starts_while_it_would_not_reach_its_end(monkeypatch):
+    # Exercise slot and memory limits when a final is due.
+    monkeypatch.setattr(service.finals, "running", lambda: {"series": ["f"]})
+    monkeypatch.setattr(service.finals, "due", lambda *_: True)
     room, asked = service.Service.__new__(service.Service), []
     room.games, room.builds, room.mutators, room.workers = [], [], [], 1
     room.league = SimpleNamespace(next_trial=lambda running: None, next_game=lambda running, big: asked.append(big))
