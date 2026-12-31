@@ -229,7 +229,6 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
         // Only the selection panel reads combat stats. The marker stream
         // still carries each visible actor's health, task, load and owner.
         let [attack, melee, pierce, capacity, range] = if selected {
-            let rules = crate::building_ui::content::rules();
             let player = client
                 .village
                 .players
@@ -244,7 +243,11 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             let capacity = if unit.kind == UnitKind::FishingShip {
                 15
             } else {
-                let capacity = rules.carry_capacity(researched, unit.task == UnitTask::Farming);
+                let capacity = header::carry_capacity(
+                    unit.player == owner,
+                    researched,
+                    unit.task == UnitTask::Farming,
+                );
                 capacity.max(unit.carried.map_or(0, |load| load.amount))
             };
             [

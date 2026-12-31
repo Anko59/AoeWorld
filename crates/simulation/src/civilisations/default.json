@@ -159,7 +159,6 @@
 {"kind":"unit","id":5,"name":"HandCannoneer","available":true,"age":4,"trigger_tech":47},
 {"kind":"unit","id":36,"name":"BombardCannon","available":true,"age":4,"trigger_tech":47},
 {"kind":"unit","id":331,"name":"Trebuchet","available":true,"age":3,"trigger_tech":null},
-{"kind":"unit","id":331,"name":"TrebuchetUnpacked","available":true,"age":3,"trigger_tech":null},
 {"kind":"unit","id":440,"name":"Petard","available":true,"age":3,"trigger_tech":null},
 {"kind":"unit","id":588,"name":"SiegeOnager","available":true,"age":4,"trigger_tech":320},
 {"kind":"building","id":109,"name":"TownCenter","available":true},

@@ -169,17 +169,41 @@ fn a_hidden_follow_on_upgrades_a_standard_line() {
 fn a_standard_card_can_replace_a_unit_without_a_tree_link() {
     let mut civ = invented(1, "Northlanders", true);
     civ.tree.push(unit(74, "Bog guard", 1, None, None));
-    civ.tree.push(unit(75, "Marsh guard", 2, None, None));
+    civ.tree.push(unit(75, "Marsh guard", 1, None, None));
     civ.objects.insert(74, row(40));
-    civ.objects.insert(75, row(50));
-    civ.research
-        .insert(22, research(vec![(3, 74, 75, -1, 0.0)]));
+    let mut guard = row(50);
+    guard.locations[0].building = 109;
+    guard.cost = Stockpile::default();
+    civ.objects.insert(75, guard);
+    let mut promote = research(vec![(3, 74, 75, -1, 0.0)]);
+    promote.locations[0].building = 109;
+    promote.locations[0].seconds = 1;
+    promote.cost = Stockpile::default();
+    civ.research.insert(22, promote);
 
     let rules = compiled(civ);
     assert_eq!(
         rules.upgrade_unit(UnitKind::Militia, Tech::Loom.bit()),
         UnitKind::ManAtArms
     );
+    let owner = aoe_core::PlayerId(0);
+    let mut world = aoe_simulation::GameWorld::new(Default::default()).unwrap();
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, aoe_core::TileCoord::new(32, 32))
+        .unwrap();
+    let center = world.buildings().next().unwrap().id;
+    assert_eq!(
+        world.issue_train(owner, center, UnitKind::ManAtArms),
+        Err(aoe_simulation::EconomyError::TechRequirementMissing)
+    );
+    world.issue_research(owner, center, Tech::Loom).unwrap();
+    for _ in 0..world.config().tick_hz {
+        world.advance();
+    }
+    world
+        .issue_train(owner, center, UnitKind::ManAtArms)
+        .unwrap();
 }
 
 #[test]
@@ -311,4 +335,23 @@ fn a_disabled_standard_unit_waits_for_its_enable_command() {
     let tech = rules.imported_technologies().next().unwrap().0;
     assert!(!entry.unlocked(entry.sites[0], 0));
     assert!(entry.unlocked(entry.sites[0], tech.bit()));
+}
+
+#[test]
+fn a_paid_prerequisite_only_card_still_gates_its_dependent() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(technology(1500, "Sawmill"));
+    civ.tree.push(technology(1501, "Sharper saws"));
+    civ.research.insert(1500, research(vec![]));
+    let mut dependent = research(vec![(5, 123, -1, 13, 1.2)]);
+    dependent.prerequisites.push(1500);
+    dependent.required_count = 1;
+    civ.research.insert(1501, dependent);
+    let rules = compiled(civ);
+    assert_eq!(cards(&rules), ["Sawmill", "Sharper saws"]);
+    let mut rows = rules.imported_technologies();
+    let first = rows.next().unwrap().0;
+    let requirement = rows.next().unwrap().1.baseline.requirement.unwrap();
+    assert!(!requirement.met(0));
+    assert!(requirement.met(first.bit()));
 }

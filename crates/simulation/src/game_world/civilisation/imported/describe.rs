@@ -28,18 +28,20 @@ impl CivilisationRules {
         }
         parts.extend(self.unit_changes(tech));
         parts.extend(self.building_changes(tech));
-        let needed: Vec<_> = self
-            .imported_research
-            .iter()
-            .filter(|&(&other, row)| {
+        let needed: Vec<_> = (0..Tech::CODE_COUNT)
+            .filter_map(|code| Tech::from_code(code as u8))
+            .filter(|&other| {
                 other != tech
                     && self.tech_available(other)
-                    && row
-                        .baseline
-                        .requirement
+                    && self
+                        .tech(other)
+                        .and_then(|row| row.requirement)
                         .is_some_and(|need| need.technologies & tech.bit() != 0)
             })
-            .map(|(_, row)| row.name.clone())
+            .map(|other| {
+                self.imported_research(other)
+                    .map_or_else(|| format!("{other:?}"), |row| row.name.clone())
+            })
             .collect();
         if !needed.is_empty() {
             parts.push(format!("Needed for {}", needed.join(", ")));

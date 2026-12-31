@@ -94,6 +94,17 @@ impl Civilisation {
                     }
                 }
             }
+            let replacement = rules.replacements().find_map(|step| {
+                let need = step.requirement;
+                if step.upgrade.to == kind
+                    && need.required == 1
+                    && need.technologies.count_ones() == 1
+                {
+                    Tech::from_code(need.technologies.trailing_zeros() as u8)
+                } else {
+                    None
+                }
+            });
             rules.bind_unit(
                 kind,
                 UnitBinding {
@@ -119,6 +130,7 @@ impl Civilisation {
                             })
                         })
                         .or(entry.required)
+                        .or(replacement)
                         .or_else(|| {
                             (!row.enabled && !kind.is_imported())
                                 .then(|| gates.get(&node.id).copied())

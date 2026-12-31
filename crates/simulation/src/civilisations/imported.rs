@@ -206,9 +206,7 @@ impl Civilisation {
                 },
             );
         }
-        self.bind_roster(slots, rules, technology, &gates);
         research::compile_rows(self, rules, &active, slots, &techs, technology)?;
-        roster::building_upgrades(self, &active, rules, slots, technology);
         prices::compile(self, &active, slots, rules, technology);
         if let Some(scout) = self
             .starting_scout_id
@@ -265,6 +263,8 @@ impl Civilisation {
                 }
             }
         }
+        self.bind_roster(slots, rules, technology, &gates);
+        roster::building_upgrades(self, &active, rules, slots, technology);
         withhold_empty_research(rules);
         Ok(())
     }

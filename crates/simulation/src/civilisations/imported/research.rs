@@ -6,6 +6,13 @@ pub(super) fn compile_slots(
     active: &[&CivilisationTreeNode],
     slots: &Slots,
 ) -> Result<BTreeMap<u16, Tech>, String> {
+    let prerequisites: BTreeSet<_> = active
+        .iter()
+        .filter(|node| node.kind == TreeKind::Tech)
+        .filter_map(|node| civ.research.get(&node.id))
+        .filter(|row| row.required_count > 0)
+        .flat_map(|row| row.prerequisites.iter().copied())
+        .collect();
     let relevant: BTreeSet<_> = active
         .iter()
         .flat_map(|node| node.trigger_tech)
@@ -13,7 +20,8 @@ pub(super) fn compile_slots(
             (active
                 .iter()
                 .any(|node| node.kind == TreeKind::Tech && node.id == id)
-                && (row.enables().next().is_some()
+                && (prerequisites.contains(&id)
+                    || row.enables().next().is_some()
                     || row.upgrades().next().is_some()
                     || has_effect(civ, active, slots, row)))
             .then_some(id)
