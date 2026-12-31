@@ -273,6 +273,10 @@ impl GameWorld {
                     if !self.economy.garrison_orders.contains_key(&unit) {
                         let _ = self.send_steward_home(player, unit, id);
                     }
+                    // A full Town Center lets its Steward in.
+                    if self.economy.steward_waiting.contains(&unit) {
+                        self.mark_sheltered(id);
+                    }
                 } else if kind.is_trader() {
                     self.begin_trade(unit, id);
                 } else if joined {

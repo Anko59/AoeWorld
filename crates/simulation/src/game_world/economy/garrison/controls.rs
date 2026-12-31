@@ -186,6 +186,16 @@ impl GameWorld {
         })
         .map(|b| (b.id, center(b.footprint)))
         .collect();
+        // The bell is the owner's order: whom it closes in stays in.
+        if !self.economy.town_bells.contains(&building) {
+            for &(shelter, _) in &shelters {
+                if let Some(b) = self.economy.buildings.get_mut(&shelter) {
+                    for held in &mut b.garrison {
+                        held.intent.office = false;
+                    }
+                }
+            }
+        }
         if self.economy.town_bells.remove(&building) {
             let pending: Vec<_> = self
                 .economy

@@ -17,8 +17,6 @@ mod retreat;
 mod sheltered;
 mod threat;
 
-use sheltered::let_out;
-
 /// Side of a danger cell, in tiles.
 const CELL_TILES: i32 = 8;
 /// Cells around an armed enemy's own cell that are in its reach.
@@ -367,13 +365,13 @@ impl GameWorld {
         let hold = CALM_SECONDS * u64::from(self.config.tick_hz);
         let held = self.watched_shelters(seats);
         let mut kept = BTreeSet::new();
-        for ((shelter, player, at), stewarded) in held {
+        for (shelter, player, at) in held {
             if !self.economy.occupied_garrisons.contains(&shelter)
                 || !self
                     .economy
                     .buildings
                     .get(&shelter)
-                    .is_some_and(|b| b.garrison.iter().any(|g| let_out(g, stewarded)))
+                    .is_some_and(|b| b.garrison.iter().any(|g| g.intent.office))
             {
                 continue;
             }
@@ -401,7 +399,7 @@ impl GameWorld {
                                 .map(|g| g.unit.id)
                                 .collect()
                         });
-                self.release_matching(shelter, |occupant| let_out(occupant, stewarded), true);
+                self.release_matching(shelter, |occupant| occupant.intent.office, true);
                 // Back on the works' job, the builder is the works' again.
                 for id in rehire {
                     if self.economy.builders.contains_key(&id) {

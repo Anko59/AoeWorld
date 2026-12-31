@@ -83,3 +83,96 @@ fn a_town_bell_keeps_them_inside() {
     seconds(&mut w, 30);
     assert_eq!(inside(&w, town, UnitKind::Villager), held);
 }
+
+/// Garrisons villagers by hand and lets them walk in.
+fn box_in(w: &mut GameWorld, town: EntityId, ids: &[EntityId]) {
+    for &id in ids {
+        w.issue_garrison(P0, id, town).unwrap();
+    }
+    seconds(w, 30);
+}
+
+#[test]
+fn a_hand_order_after_the_steward_took_office_keeps_them_in() {
+    let (mut w, town) = setup();
+    let ids = villagers(&mut w, 5);
+    hire(&mut w, town);
+    seconds(&mut w, 30);
+    box_in(&mut w, town, &ids);
+    seconds(&mut w, 60);
+    assert_eq!(inside(&w, town, UnitKind::Villager), 5);
+}
+
+#[test]
+fn a_captured_towns_villagers_come_out_under_its_new_owners_steward() {
+    let (mut w, town) = setup();
+    hire(&mut w, town);
+    let theirs = w
+        .insert_building(
+            PlayerId(1),
+            BuildingKind::TownCenter,
+            aoe_core::TileRect::from_xywh(110, 90, 4, 4),
+            true,
+        )
+        .unwrap();
+    let ids: Vec<_> = (0..5)
+        .map(|i| w.spawn_villager(PlayerId(1), at(108, 90 + i)).unwrap())
+        .collect();
+    for id in ids {
+        w.issue_garrison(PlayerId(1), id, theirs).unwrap();
+    }
+    seconds(&mut w, 30);
+    assert_eq!(inside(&w, theirs, UnitKind::Villager), 5);
+    w.transfer_conquered_buildings(PlayerId(1), P0);
+    seconds(&mut w, 40);
+    assert_eq!(inside(&w, theirs, UnitKind::Villager), 0);
+}
+
+#[test]
+fn a_new_steward_takes_over_the_boxed_in_of_its_whole_domain() {
+    let (mut w, town) = setup();
+    let tower = w
+        .insert_building(
+            P0,
+            BuildingKind::WatchTower,
+            aoe_core::TileRect::from_xywh(100, 80, 1, 1),
+            true,
+        )
+        .unwrap();
+    let ids = villagers(&mut w, 3);
+    box_in(&mut w, tower, &ids);
+    assert_eq!(inside(&w, tower, UnitKind::Villager), 3);
+    hire(&mut w, town);
+    seconds(&mut w, 40);
+    assert_eq!(inside(&w, tower, UnitKind::Villager), 0);
+}
+
+#[test]
+fn a_replacement_steward_lets_out_whom_a_dead_one_left_inside() {
+    let (mut w, town) = setup();
+    villagers(&mut w, 8);
+    hire(&mut w, town);
+    seconds(&mut w, 60);
+    let raider = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(78, 84))
+        .unwrap();
+    seconds(&mut w, 30);
+    assert!(inside(&w, town, UnitKind::Villager) > 0, "they hid");
+    let steward = w
+        .building(town)
+        .unwrap()
+        .garrison
+        .iter()
+        .find(|g| g.unit.kind == UnitKind::Steward)
+        .map(|g| g.unit.id)
+        .unwrap();
+    w.issue_ungarrison(P0, town, Some(steward)).unwrap();
+    w.kill_unit(w.lookup[&steward]);
+    if let Some(&index) = w.lookup.get(&raider) {
+        w.kill_unit(index);
+    }
+    seconds(&mut w, 30);
+    hire(&mut w, town);
+    seconds(&mut w, 40);
+    assert_eq!(inside(&w, town, UnitKind::Villager), 0);
+}

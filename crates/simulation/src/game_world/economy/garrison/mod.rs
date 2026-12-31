@@ -121,6 +121,8 @@ impl GameWorld {
             .copied()
             .unwrap_or_else(|| self.shelter_intent(actor.kind, unit));
         intent.bell = None;
+        // A new order: an office that sends one marks it afterwards.
+        intent.office = false;
         let footprint = shelter.footprint;
         // A man in a held fight is first put where he has walked to.
         self.halt_held(unit);
@@ -335,6 +337,9 @@ impl GameWorld {
             }
             if unit.kind == UnitKind::Steward {
                 self.set_steward_town_center(id, Some(building));
+                if !self.diplomacy.conquests.ai_seats.contains(&unit.player) {
+                    self.steward_takes_office(unit.player, id);
+                }
             }
             self.note_garrison_filled(building);
             self.wake_garrison(building);
