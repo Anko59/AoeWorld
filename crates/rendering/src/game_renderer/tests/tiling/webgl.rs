@@ -316,3 +316,14 @@ async fn webgl_pixels_survive_repeated_renderer_recreation() -> Result<(), JsVal
     }
     Ok(())
 }
+
+#[wasm_bindgen_test]
+fn webgl_natural_ground_keeps_the_crop_interior_and_matches_the_edge_probes() {
+    use crate::surface_mesh::mix::fixture as ground;
+    let (atlas, faces) = ground::margins();
+    let (canvas, mut renderer) = target(&atlas);
+    let mut packets = faces.iter().map(instance).collect::<Vec<_>>();
+    render(&mut renderer, &mut packets);
+    let image = snapshot(&canvas);
+    ground::assert_margins(ground::MARGIN_PROBES.map(|[x, y]| image(x, y)));
+}
