@@ -323,6 +323,15 @@
 {"day":"2026-12-30","id":"2026-12-30|target-performance","job":"target-performance","jobs":16,"median_minutes":23.1}
 {"day":"2026-12-30","id":"2026-12-30|warm","job":"warm","jobs":16,"median_minutes":2.5}
 {"day":"2026-12-30","id":"2026-12-30|web","job":"web","jobs":16,"median_minutes":1.5}
+{"day":"2026-12-31","id":"2026-12-31|browser (all)","job":"browser (all)","jobs":1,"median_minutes":8.5}
+{"day":"2026-12-31","id":"2026-12-31|e2e","job":"e2e","jobs":1,"median_minutes":4.6}
 {"day":"2026-12-31","id":"2026-12-31|filter","job":"filter","jobs":1,"median_minutes":0.1}
+{"day":"2026-12-31","id":"2026-12-31|fuzz-smoke","job":"fuzz-smoke","jobs":1,"median_minutes":2.9}
+{"day":"2026-12-31","id":"2026-12-31|static (lint)","job":"static (lint)","jobs":1,"median_minutes":4.1}
+{"day":"2026-12-31","id":"2026-12-31|static (unit, harness)","job":"static (unit, harness)","jobs":1,"median_minutes":7.0}
+{"day":"2026-12-31","id":"2026-12-31|static (unit, rest)","job":"static (unit, rest)","jobs":1,"median_minutes":3.2}
+{"day":"2026-12-31","id":"2026-12-31|static (unit, sdk)","job":"static (unit, sdk)","jobs":1,"median_minutes":4.2}
+{"day":"2026-12-31","id":"2026-12-31|static (unit, simulation)","job":"static (unit, simulation)","jobs":1,"median_minutes":8.1}
+{"day":"2026-12-31","id":"2026-12-31|static (wasm)","job":"static (wasm)","jobs":1,"median_minutes":3.5}
 {"day":"2026-12-31","id":"2026-12-31|warm","job":"warm","jobs":1,"median_minutes":2.6}
 {"day":"2026-12-31","id":"2026-12-31|web","job":"web","jobs":1,"median_minutes":1.2}
