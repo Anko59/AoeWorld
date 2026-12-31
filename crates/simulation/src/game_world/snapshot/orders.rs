@@ -222,10 +222,12 @@ impl GameWorld {
             let Some(building) = record.garrison_order else {
                 continue;
             };
+            let supplied = self.use_saved_route(id, record.route.as_ref(), None);
             match self.send_steward_home(player, id, building) {
                 Ok(()) => report.jobs_resumed += 1,
                 Err(_) => report.jobs_lost += 1,
             }
+            self.finish_saved_route(id, supplied);
         }
         self.restore_player_queues(&snapshot.units, &failed_orders);
         for record in &snapshot.units {

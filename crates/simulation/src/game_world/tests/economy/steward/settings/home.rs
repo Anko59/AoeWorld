@@ -172,3 +172,12 @@ fn a_waiting_steward_takes_no_place_from_villagers_on_their_way_in() {
         assert_eq!(loaded.economy.garrison_orders.get(&id), Some(&town));
     }
 }
+
+#[test]
+fn a_steward_laid_before_its_seat_is_known_to_be_ai_has_training_off() {
+    let (mut w, _) = setup();
+    let at = WorldPosition::from_tile_center(TileCoord::new(78, 84)).unwrap();
+    let steward = w.spawn_kind(P0, UnitKind::Steward, at).unwrap();
+    w.set_diplomacy_ai_seats(&[P0]);
+    assert_eq!(w.steward_settings(steward).map(|s| s.training), Some(false));
+}

@@ -27,13 +27,15 @@ impl GameWorld {
             return;
         }
         let mut realms = BTreeMap::<PlayerId, Vec<(u8, EntityId)>>::new();
+        let stewarded = &self.economy.stewards.homes;
         for (&(player, _), sites) in &self.economy.dispatch.repairs.pending {
-            if self.safety_turn(player) {
+            if stewarded.contains_key(&player) && self.safety_turn(player) {
                 realms.entry(player).or_default().extend(sites);
             }
         }
         for &(rank, site) in &self.economy.dispatch.repairs.queued {
             if let Some(b) = self.economy.buildings.get(&site)
+                && stewarded.contains_key(&b.player)
                 && self.safety_turn(b.player)
             {
                 realms.entry(b.player).or_default().push((rank, site));
@@ -85,7 +87,11 @@ impl GameWorld {
         let funds = self
             .player_economy(player)
             .map_or([0; 4], |p| p.manager_funds());
-        if (0..4).any(|i| price[i] > 0 && funds[i] == 0) {
+        // Works the owner ordered himself may spend what managers may not.
+        let personal = self
+            .office(crate::OfficeId::master_builder(site))
+            .is_some_and(|o| o.personal_works(o.works_order(self.tick.0)));
+        if !personal && (0..4).any(|i| price[i] > 0 && funds[i] == 0) {
             // No Steward's villager stands idle at a repair the realm will not pay for.
             let crew: Vec<_> = self
                 .economy

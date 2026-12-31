@@ -69,8 +69,15 @@ impl Conquests {
 impl GameWorld {
     pub fn set_diplomacy_ai_seats(&mut self, players: &[PlayerId]) {
         self.diplomacy.conquests.ai_seats = players.iter().copied().collect();
+        // A new world's units are laid before its seats are known: an AI
+        // realm's Stewards then still carry a person's default.
+        let new_world = self.tick.0 == 0;
         for home in self.economy.steward_homes.values_mut() {
             home.realm_office = players.contains(&home.player);
+            if new_world && home.realm_office {
+                home.settings.training = false;
+                home.status.settings.training = false;
+            }
         }
     }
 
