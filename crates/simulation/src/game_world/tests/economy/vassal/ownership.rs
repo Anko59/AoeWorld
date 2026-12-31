@@ -226,4 +226,18 @@ fn a_full_castle_leaves_the_next_recruit_at_the_flag_until_a_place_opens() {
     assert_eq!(w.vassal_controller(next.id), Some(v));
     assert_eq!(w.vassal_controller(spare), None);
     assert_eq!(w.vassal_controller(guards[0]), None);
+
+    let second = w.spawn_kind(owner, UnitKind::Vassal, at(89, 92)).unwrap();
+    w.issue_garrison(owner, second, castle).unwrap();
+    advance(&mut w, 10);
+    w.issue_train(owner, barracks, UnitKind::Militia).unwrap();
+    advance(&mut w, 1500);
+    let last = w
+        .units()
+        .filter(|u| u.kind == UnitKind::Militia)
+        .map(|u| u.id)
+        .max()
+        .unwrap();
+    assert_eq!(w.vassal_controller(last), Some(second));
+    assert_eq!(w.vassal_controller(spare), None);
 }

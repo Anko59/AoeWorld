@@ -205,7 +205,7 @@ impl GameWorld {
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return false;
         };
-        if d.player != player || d.soldiers.len() >= VASSAL_LIMIT {
+        if d.player != player || !d.has_guard_room() {
             return false;
         }
         d.soldiers.insert(soldier);
@@ -483,5 +483,11 @@ impl GameWorld {
 impl GameWorld {
     pub(crate) fn vassal_domains_exist(&self) -> bool {
         !self.economy.vassals.domains.is_empty()
+    }
+}
+
+impl Domain {
+    fn has_guard_room(&self) -> bool {
+        self.soldiers.len() < VASSAL_LIMIT
     }
 }

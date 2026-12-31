@@ -157,7 +157,16 @@ impl GameWorld {
         let Some(vassal) = self.building(castle).and_then(|b| {
             b.garrison
                 .iter()
-                .find(|g| g.unit.kind == UnitKind::Vassal && g.unit.hp > 0)
+                .find(|g| {
+                    g.unit.kind == UnitKind::Vassal
+                        && g.unit.hp > 0
+                        && self
+                            .economy
+                            .vassals
+                            .domains
+                            .get(&g.unit.id)
+                            .is_some_and(Domain::has_guard_room)
+                })
                 .map(|g| g.unit.id)
         }) else {
             return false;

@@ -75,9 +75,13 @@ with the building ID and the entry ID from its production queue. Set `batch` to
 
 Garrison a Vassal in your Castle to build defences and roads. Set a
 training building's gather point directly on that Castle to give him up
-to 20 guards. A flag on nearby ground keeps the soldiers under your
+to 20 guards per Vassal. A flag on nearby ground keeps the soldiers under your
 command. To take a guard back, give him a direct order. A Captain's
 paid reinforcements still join their company.
+
+Keep a Stable without a gather point if you want your Ranger to train
+scouts there. Once set, a flag can be moved but cannot be cleared.
+The Ranger leaves that Stable’s scouts to you.
 
 ## Wildlife
 
