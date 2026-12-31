@@ -5,6 +5,7 @@ mod places;
 const WORDS: usize = UnitKind::COUNT.div_ceil(64);
 use crate::{Stockpile, UnitCombat, UnitCost, UnitKind, UnitTraining};
 
+const PACKED: i32 = 0x414f455a;
 const MAGIC: i32 = 0x414f4544;
 const BUILDING_WORDS: usize = 16;
 const TECH_WORDS: usize = 25;
@@ -131,6 +132,32 @@ fn optional(value: i32) -> Option<u8> {
 
 impl BrowserContent {
     pub fn decode(data: &[i32]) -> Result<Self, &'static str> {
+        if data.first() != Some(&PACKED) {
+            return Self::records(data);
+        }
+        let (header, words) = data.split_at_checked(5).ok_or("short startup header")?;
+        let size = usize::try_from(header[4]).map_err(|_| "invalid startup size")?;
+        if size > 32768 || words.len() != size {
+            return Err("invalid startup size");
+        }
+        let bytes: Vec<_> = words
+            .iter()
+            .map(|&word| u8::try_from(word))
+            .collect::<Result<_, _>>()
+            .map_err(|_| "invalid startup byte")?;
+        // One 32 KiB menu followed by at most 64 KiB of roster records.
+        let raw = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&bytes, 96 * 1024)
+            .map_err(|_| "invalid compressed startup rules")?;
+        let (records, tail) = raw.as_chunks::<4>();
+        if !tail.is_empty() {
+            return Err("unaligned startup records");
+        }
+        let mut data = vec![MAGIC, header[1], header[2], header[3]];
+        data.extend(records.iter().copied().map(i32::from_le_bytes));
+        Self::records(&data)
+    }
+
+    fn records(data: &[i32]) -> Result<Self, &'static str> {
         let buildings = crate::BUILDING_RULES.len();
         let units = UnitKind::ALL.len();
         let codes = crate::Tech::CODE_COUNT;

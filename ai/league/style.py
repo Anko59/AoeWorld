@@ -8,6 +8,8 @@ import math
 import os
 import random
 import statistics
+import sys
+import zlib
 
 from . import rating, store
 
@@ -76,6 +78,17 @@ def fine(series, seat, tick_hz, own=()):
         out |= {f"fine_{start}_{kind}": math.log1p(count) for kind, count in most.items()}
         out[f"fine_{start}_kills"] = math.log1p(rows[-1]["features"]["kills"]) if rows else 0
     return out
+
+
+def measured(row, path, tick_hz):
+    """Keep the original version on failure so a repaired archive is retried."""
+    try:
+        if not path.is_file() or (row.get("style_version") == VERSION and all(set(s) == NAMES for s in row["styles"])):
+            return row
+        return {**row, **refreshed(path, len(row["seats"]), tick_hz)}
+    except (OSError, EOFError, zlib.error, ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError) as error:
+        print(f"Game {row['id']} style refresh failed ({type(error).__name__}), keeping stored values", file=sys.stderr)
+        return row
 
 
 def refreshed(path, seats, tick_hz):
@@ -149,7 +162,16 @@ def measure(series, seat, tick_hz, own=()):
 
 
 # What is measured now. A stored game that has other numbers is measured again.
-NAMES = set(measure([{"tick": 0, "seats": [{"census": {}, "features": {"age": 0, "kills": 0, "losses": 0}}]}], 0, 10))
+EMPTY = measure([{"tick": 0, "seats": [{"census": {}, "features": {"age": 0, "kills": 0, "losses": 0}}]}], 0, 10)
+NAMES = set(EMPTY)
+
+
+def comparable(numbers):
+    """Use empty-game defaults only for absent fields, leaving the archive summary intact."""
+    if numbers.keys() == NAMES:
+        return numbers
+    return {key: numbers.get(key, default) for key, default in EMPTY.items()}
+
 
 # Each group weighs the same in the distance, whatever its number of numbers.
 GROUPS = {

@@ -2,7 +2,7 @@ use super::*;
 
 /// Native asset generation only; keep every balance number in its owning table.
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
-pub fn browser_content() -> Vec<i32> {
+pub fn browser_content() -> impl serde::Serialize + std::ops::Deref<Target = [i32]> {
     let mut data = encode_rules(None);
     let mut seat = crate::civilisation::NativeBrowserContent::standard().encode();
     data.push(seat.len() as i32);
@@ -14,7 +14,38 @@ pub fn browser_content() -> Vec<i32> {
             .copied()
             .map(i32::from_le_bytes),
     );
-    data
+    Startup(data)
+}
+
+/// The SDK reads the same records directly. Only the startup JSON needs
+/// compression, since it also carries the sprites and research tooltips.
+struct Startup(Vec<i32>);
+
+impl std::ops::Deref for Startup {
+    type Target = [i32];
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl serde::Serialize for Startup {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let raw: Vec<_> = self[4..]
+            .iter()
+            .flat_map(|word| word.to_le_bytes())
+            .collect();
+        let packed = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 9);
+        (
+            PACKED,
+            self[1],
+            self[2],
+            self[3],
+            packed.len(),
+            STANDARD.encode(packed),
+        )
+            .serialize(serializer)
+    }
 }
 
 /// Project the active seat's queue rules using the same format as generic content.

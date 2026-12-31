@@ -155,8 +155,16 @@ pub(super) fn building_upgrades(
     technology: impl Fn(u16) -> Option<Tech>,
 ) {
     let mut edges = Vec::new();
-    for node in active.iter().filter(|n| n.kind == TreeKind::Tech) {
-        let (Some(tech), Some(row)) = (technology(node.id), civ.research.get(&node.id)) else {
+    let ids: BTreeSet<_> = active
+        .iter()
+        .filter_map(|node| match node.kind {
+            TreeKind::Tech => Some(node.id),
+            TreeKind::Building => node.trigger_tech,
+            TreeKind::Unit => None,
+        })
+        .collect();
+    for id in ids {
+        let (Some(tech), Some(row)) = (technology(id), civ.research.get(&id)) else {
             continue;
         };
         for (from, to) in row.upgrades() {

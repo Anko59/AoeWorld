@@ -130,11 +130,12 @@ class League:
             wins = sum(g["places"][i] == 1 and g["ended"] == "won" for g, i in alone)
             counts[name] = {"games": len({g["id"] for g, _ in alone}), "wins": wins}
             self.seen[name] = len({g["id"] for g, _ in rows})
-            styles[name] = [g["styles"][i] for g, i in rows if not g.get("from_minute")] or [rows[0][0]["styles"][rows[0][1]]]
+            starts = [(g, i) for g, i in rows if not g.get("from_minute")] or rows[:1]
+            styles[name] = [style.comparable(g["styles"][i]) for g, i in starts]
             card["style"], card["style_games"] = {k: v for k, v in style.mean(styles[name]).items() if not k.startswith("fine_")}, self.seen[name]
             rating.thinking(card, ranked, rows)
         self.counts, self.spread = counts, style.spread(styles)
-        self.styles = {name: [g["styles"][i] for g, i in rows if style.whole(g)] for name, rows in seen.items()}
+        self.styles = {name: [style.comparable(g["styles"][i]) for g, i in rows if style.whole(g)] for name, rows in seen.items()}
         self.select()
         self.ratings = {name: self.rated(name) for name in self.estimate.names if self.played(name)}
         return True

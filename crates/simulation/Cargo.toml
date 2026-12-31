@@ -18,7 +18,9 @@ callgrind = ["dep:gungraun"]
 aoe-core.workspace = true
 aoe-map.workspace = true
 aoe-scenario.workspace = true
+base64 = "0.22.1"
 blake3 = "1.8"
+miniz_oxide = "0.8.9"
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 serde.workspace = true
 serde_json = "1.0"

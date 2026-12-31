@@ -129,6 +129,28 @@ def test_the_public_repository_is_brought_up_to_date_every_few_hours(tmp_path, m
     assert len(said) == 3
 
 
+def test_hand_ins_share_one_publication_per_active_wave(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    (kit / "engine.txt").write_text("1")
+    wave = tmp_path / "lending" / "actions" / "active-wave.json"
+    store.write(wave, "first")
+    roster, published = ["one"], []
+    monkeypatch.setattr(kit_maker, "shown", lambda league: list(league.living()))
+    monkeypatch.setattr(kit_maker, "refresh", published.append)
+    service = SimpleNamespace(league=SimpleNamespace(living=lambda: roster), note=lambda _: None,
+                              beside=lambda work, then: then(work[0]()))
+    guests.share(service)
+    roster.extend(["two", "three"])
+    guests.share(service)
+    assert published == [["one"]] and (kit / "deferred").exists()
+    store.write(wave, "second")
+    monkeypatch.setattr(guests.intake, "look", lambda _: None)
+    guests.look(service)
+    assert published == [["one"], roster] and not (kit / "deferred").exists()
+
+
 def test_failed_kit_publication_waits_before_rebuilding(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
     kit = tmp_path / "kit"

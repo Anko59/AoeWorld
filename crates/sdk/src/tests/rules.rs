@@ -128,3 +128,33 @@ fn a_civilisations_unit_is_found_by_its_real_name() {
     );
     assert_eq!(civ.unit_named("Nobody"), None);
 }
+
+#[test]
+fn seat_market_quotes_use_the_same_commission_as_the_game() {
+    use aoe_simulation::{
+        self as sim,
+        civilisations::{CivilisationPack, imported::Slots},
+    };
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.research.get_mut(&15).unwrap().commands = vec![(1, 78, 0, -1, 0.07)];
+    let native = civ.compiled(&Slots::default()).unwrap();
+    let market = native.market_rules(sim::Tech::Guilds.bit());
+    let seat = rules::Civilisation::from_rules(native);
+    let quote = |buy| rules::market_quote_for(Some(&seat), &[crate::Tech::Guilds], 100, buy);
+    assert_eq!((quote(true), quote(false)), (107, 93));
+    assert_eq!(
+        (quote(true), quote(false)),
+        (market.buy_cost(100), market.sell_proceeds(100))
+    );
+    assert_eq!(rules::market_quote_for(Some(&seat), &[], 100, true), 130);
+    let public =
+        sim::civilisation::CivilisationRules::public().market_rules(sim::Tech::Guilds.bit());
+    assert_eq!(
+        rules::market_quote_for(None, &[crate::Tech::Guilds], 100, true),
+        public.buy_cost(100)
+    );
+}

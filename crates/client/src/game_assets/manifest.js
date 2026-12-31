@@ -114,7 +114,14 @@ export function parse_manifest(bytes) {
 export function parse_content(bytes, actorCount) {
   if (bytes.length > 32768) throw Error('game content exceeds startup budget');
   const data = document(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  const rules = array(data.rules).map(i32);
+  const source = array(data.rules);
+  if (source.length !== 6) throw Error('invalid startup rule header');
+  const header = source.slice(0, 5).map(i32);
+  const bytesOfRules = atob(string(source[5]));
+  if (bytesOfRules.length !== header[4]) throw Error('invalid startup rule size');
+  const rules = new Int32Array(5 + bytesOfRules.length);
+  rules.set(header);
+  for (let i = 0; i < bytesOfRules.length; i++) rules[5 + i] = bytesOfRules.charCodeAt(i);
   const actors = array(data.actors);
   if (actors.length !== actorCount) throw Error('invalid actor content count');
   const words = actors.flatMap(actor => {
@@ -129,7 +136,7 @@ export function parse_content(bytes, actorCount) {
   if (tooltips.length !== rules[2] || !tooltips.every(value =>
     typeof value === 'string' && value.trim().length > 0 && value.length <= 400
   )) throw Error('invalid research tooltips');
-  return [new Int32Array(rules), new Uint32Array(words), tooltips];
+  return [rules, new Uint32Array(words), tooltips];
 }
 
 export function install_research_tooltips(tooltips) {

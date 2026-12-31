@@ -85,10 +85,14 @@ fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool
         return Ok(false);
     }
     let key = format!("research:{tech:?}");
-    if ctx
-        .buildings
-        .iter()
-        .any(|b| b.queued_technologies.contains(&tech))
+    let conflicts = |queued: &[Tech]| {
+        queued.contains(&tech)
+            || ctx
+                .civilisation()
+                .is_some_and(|civ| civ.conflicts_with_queue(tech, queued))
+    };
+    if ctx.buildings.iter().any(|b|!b.queued_technologies.is_empty() && conflicts(&b.queued_technologies))
+        || ctx.board.tracked.values().any(|entry|matches!(&entry.order,Order::Research{tech:pending,..} if conflicts(std::slice::from_ref(pending))))
         || !building.queued_technologies.is_empty()
         || ctx.board.cooling(&key, ctx.tick)
     {
@@ -113,10 +117,7 @@ fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool
             ctx.hold_town_center = true;
         }
     } else if tech == Tech::FeudalAge {
-        // Everything stands but the food. The offices train a villager with every 50 food they
-        // see, so waiting until half the price was in hand never got there (#2413): stop the
-        // villagers now and keep the food
-        // from other spending until the age is bought.
+        // Offices spend each 50 food on villagers. Reserve food immediately (#2413).
         ctx.hold_town_center = true;
         ctx.reserve(cost);
     }

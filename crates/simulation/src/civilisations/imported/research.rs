@@ -139,13 +139,24 @@ pub(super) fn compile_rows(
                 rules.exclude_pair(tech, other);
             }
         }
-        let location = research.locations.iter().find(|loc| {
+        let usable = |loc: &&super::super::NativeLocation| {
             u16::try_from(loc.building)
                 .ok()
                 .and_then(|id| slots.building(id))
                 .is_some()
                 && (loc.can_research() || !tech.is_imported())
-        });
+        };
+        let location = research
+            .locations
+            .iter()
+            .filter(usable)
+            .find(|loc| {
+                u16::try_from(loc.building)
+                    .ok()
+                    .and_then(|id| slots.building(id))
+                    .is_some_and(|kind| rules.building_available(kind))
+            })
+            .or_else(|| research.locations.iter().find(usable));
         let baseline = ResearchBaseline {
             cost: research.cost,
             seconds: location

@@ -174,3 +174,63 @@ async fn fishing_showcase_streams_valid_managed_ships_and_a_completed_dock() {
         "recording client must see actual managed ships and a finished Dock"
     );
 }
+
+#[tokio::test]
+async fn general_demo_offers_a_hostile_seat_and_marches_all_three_armies() {
+    use aoe_core::{GeneralOrder, PlayerId};
+    use aoe_protocol::GameplayClientMessage;
+    use aoe_simulation::DiplomaticStance;
+
+    let service = GameplayService::general_demo(Seed(7)).unwrap();
+    assert!(!service.paused());
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
+    let (session, welcome) = service.register(None, sender).await;
+    let GameplayServerMessage::Welcome {
+        primary_unit_id,
+        tick_hz,
+        ..
+    } = welcome
+    else {
+        panic!("expected the human seat");
+    };
+    service
+        .subscribe(session, 1, TileRect::from_xywh(80, 80, 80, 80), true)
+        .await;
+    let mut target = None;
+    while let Ok(message) = receiver.try_recv() {
+        if let GameplayServerMessage::Diplomacy(view) = message {
+            assert_eq!(view.viewer, PlayerId(0));
+            target = view
+                .seats
+                .iter()
+                .find(|seat| {
+                    seat.player != view.viewer
+                        && seat.stance == DiplomaticStance::Enemy
+                        && seat.truce_seconds == 0
+                        && !view
+                            .scoreboard
+                            .iter()
+                            .any(|r| r.player == seat.player && r.surrendered)
+                })
+                .map(|seat| seat.player);
+        }
+    }
+    let enemy = target.expect("the human can choose a realm to defeat");
+    service
+        .dispatch_client_message(
+            session,
+            GameplayClientMessage::GeneralOrder {
+                sequence: 1,
+                entity_id: primary_unit_id,
+                order: GeneralOrder::Defeat(enemy),
+            },
+        )
+        .await;
+    for _ in 0..tick_hz {
+        service.tick().await;
+    }
+    assert_eq!(
+        service.world.read().await.counters()["general_dispatches"],
+        3
+    );
+}

@@ -54,3 +54,32 @@ fn a_bulk_sale_stops_where_its_last_lot_would_fall_below_the_floor() {
         "expected three lots, got {orders:?}"
     );
 }
+
+#[test]
+fn market_buy_spends_the_seats_discounted_price() {
+    use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.research.get_mut(&15).unwrap().commands = vec![(1, 78, 0, -1, 0.07)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    for gold in [106, 107] {
+        let mut economy = with_age(
+            eco(0, 0, gold, 4, 10),
+            Age::Imperial,
+            &[aoe_sdk::Tech::Guilds],
+        );
+        economy.wood_price = 100;
+        let mut w = world(economy);
+        w.civilisation = Some(aoe_sdk::rules::Civilisation::from_rules(rules.clone()));
+        let mut board = crate::blackboard::Blackboard::default();
+        let config = crate::config::Config::default();
+        let mut seat = crate::tests::fake::Recorder::default();
+        let mut ctx = crate::context::Context::new(&w, &[], &mut board, &config, &mut seat);
+        crate::play::market::step(&mut ctx).unwrap();
+        assert_eq!(ctx.spent[2], if gold == 107 { 107 } else { 0 });
+        assert_eq!(market_orders(&seat).len(), usize::from(gold == 107));
+    }
+}

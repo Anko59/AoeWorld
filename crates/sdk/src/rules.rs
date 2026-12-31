@@ -226,13 +226,11 @@ fn technology_card(row: sim::TechRules) -> Option<Technology> {
 /// Gold the price moves per 100-unit trade, in each direction.
 pub const MARKET_PRICE_STEP: u16 = sim::MARKET_RULES.price_step;
 
-/// Gold charged or paid for one ordinary 100-unit market trade.
+pub use civilisation::market_quote_for;
+
+/// Gold charged or paid for one ordinary 100-unit market trade before research.
 pub fn market_quote(price: u16, buy: bool) -> u32 {
-    if buy {
-        sim::MARKET_RULES.buy_cost(price)
-    } else {
-        sim::MARKET_RULES.sell_proceeds(price)
-    }
+    market_quote_for(None, &[], price, buy)
 }
 
 fn public_age(age: sim::Age) -> crate::Age {

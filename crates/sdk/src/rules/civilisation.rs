@@ -251,6 +251,25 @@ impl Civilisation {
     }
 }
 
+/// Quote one lot using the research visible to the buyer or seller.
+pub fn market_quote_for(
+    seat: Option<&Civilisation>,
+    researched: &[Tech],
+    price: u16,
+    buy: bool,
+) -> u32 {
+    let rules = match seat {
+        Some(civ) => &civ.rules,
+        None => CivilisationRules::public(),
+    };
+    let market = rules.market_rules(research_mask(researched));
+    if buy {
+        market.buy_cost(price)
+    } else {
+        market.sell_proceeds(price)
+    }
+}
+
 fn research_mask(researched: &[Tech]) -> u128 {
     researched
         .iter()

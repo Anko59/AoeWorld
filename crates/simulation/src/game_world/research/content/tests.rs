@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn browser_content_rejects_truncated_extra_and_invalid_records() {
-    let data = browser_content();
+    let data = browser_content().to_vec();
     for end in 0..data.len() {
         assert!(
             BrowserContent::decode(&data[..end]).is_err(),
@@ -52,4 +52,24 @@ fn unit_prerequisites_accept_imported_codes_and_reject_unknown_codes() {
     );
     data[first + 17] += 1;
     assert!(BrowserContent::decode(&data).is_err());
+}
+
+#[test]
+fn compressed_startup_uses_the_same_validated_records_as_the_sdk() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    let startup = browser_content();
+    let json = serde_json::to_vec(&startup).unwrap();
+    let (magic, buildings, techs, units, size, body): (i32, i32, i32, i32, i32, String) =
+        serde_json::from_slice(&json).unwrap();
+    let mut words = vec![magic, buildings, techs, units, size];
+    words.extend(STANDARD.decode(body).unwrap().into_iter().map(i32::from));
+    let decoded = BrowserContent::decode(&words).unwrap();
+    let direct = BrowserContent::decode(&startup).unwrap();
+    assert_eq!(decoded.techs.len(), direct.techs.len());
+    assert_eq!(decoded.units.len(), direct.units.len());
+    assert_eq!(decoded.buildings.len(), direct.buildings.len());
+    words[5] ^= 1;
+    assert!(BrowserContent::decode(&words).is_err());
+    words.pop();
+    assert!(BrowserContent::decode(&words).is_err());
 }

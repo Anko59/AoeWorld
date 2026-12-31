@@ -1,5 +1,5 @@
 //! Bounded ordinary market trades; proceeds are usable only after observation.
-use aoe_sdk::rules::{MARKET_PRICE_STEP, market_quote};
+use aoe_sdk::rules::MARKET_PRICE_STEP;
 use aoe_sdk::{BuildingKind, EntityId, Order, TradeResource};
 
 use super::buildorder::next_stone_cost;
@@ -31,6 +31,9 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     let cfg = ctx.config;
     let Some(eco) = ctx.economy.clone() else {
         return Ok(());
+    };
+    let market_quote = |ctx: &Context<'_>, price, buy| {
+        aoe_sdk::rules::market_quote_for(ctx.civilisation(), &eco.researched, price, buy)
     };
     if ctx.board.cooling("market", ctx.tick) {
         return Ok(());
@@ -70,7 +73,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     // any price the market allows.
     let wood_starved = stocks[1] - spent[1] < reserves[1] / 2;
     if stone_short && ctx.castle() && !wood_starved {
-        let quote = market_quote(eco.stone_price, true);
+        let quote = market_quote(ctx, eco.stone_price, true);
         if eco.stone_price <= AI_MAX_BUY_PRICE
             && gold >= i64::from(cfg.market_stone_gold_floor) + i64::from(quote)
             && ctx.try_spend([0, 0, quote, 0])?
@@ -83,7 +86,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
         }
     }
     if wood_starved && eco.wood_price <= AI_MAX_BUY_PRICE {
-        let quote = market_quote(eco.wood_price, true);
+        let quote = market_quote(ctx, eco.wood_price, true);
         if gold >= i64::from(quote) && ctx.try_spend([0, 0, quote, 0])? {
             let order = Order::MarketBuy {
                 building: market,
@@ -114,7 +117,10 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
         };
         let mut lots;
         if bulk {
-            let quote = i64::from(market_quote(price, false));
+            let quote = i64::from(market_quote(ctx, price, false));
+            if quote == 0 {
+                return Ok(());
+            }
             let needed = (gold_reserve - gold + quote - 1).div_euclid(quote);
             lots = available[i]
                 .div_euclid(LOT_SIZE)
@@ -131,7 +137,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
                 .min((i64::from(eco.stone) - spent[3] - floor).div_euclid(LOT_SIZE));
             (i, kind, price) = (3, TradeResource::Stone, eco.stone_price);
         }
-        if price < sell_floor {
+        if price < sell_floor || market_quote(ctx, price, false) == 0 {
             return Ok(());
         }
         // Each lot lowers the price by one step, so cap the order where its
@@ -167,7 +173,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     } else if gold > gold_reserve {
         for (i, kind, price) in &choices[..2] {
             if stocks[*i] < reserves[*i] / 2 && *price <= AI_MAX_BUY_PRICE {
-                let cost = [0, 0, market_quote(*price, true), 0];
+                let cost = [0, 0, market_quote(ctx, *price, true), 0];
                 if ctx.try_spend(cost)? {
                     let order = Order::MarketBuy {
                         building: market,

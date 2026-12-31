@@ -395,3 +395,52 @@ fn public_commands_reach_either_exclusive_building_across_restore() {
         assert_eq!(restored.site_actor(owner, source), expected);
     }
 }
+
+#[test]
+fn public_commands_reach_the_available_site_and_a_trigger_only_building() {
+    use crate::civilisations::{CivilisationPack, TreeKind, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.tree.retain(|node| {
+        !matches!(
+            (node.kind, node.id),
+            (TreeKind::Tech, 140) | (TreeKind::Building, 82)
+        )
+    });
+    let tower = civ
+        .tree
+        .iter_mut()
+        .find(|node| node.kind == TreeKind::Building && node.id == 234)
+        .unwrap();
+    tower.trigger_tech = Some(140);
+    tower.age = Some(3);
+    let row = civ.research.get_mut(&140).unwrap();
+    let mut first = row.locations[0].clone();
+    first.building = 82;
+    first.seconds = 999;
+    row.locations.insert(0, first);
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let card = Catalogue(Some(&rules))
+        .technology(Tech::GuardTower)
+        .unwrap();
+    assert_eq!(card.building, BuildingKind::University);
+    assert_ne!(card.seconds, 999);
+    assert!(rules.tech_available(Tech::GuardTower));
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let site = world
+        .insert_building(
+            owner,
+            BuildingKind::WatchTower,
+            TileRect::from_xywh(50, 50, 2, 2),
+            true,
+        )
+        .unwrap();
+    world.complete_research(owner, Tech::GuardTower, &mut Vec::new());
+    assert_eq!(world.building(site).unwrap().kind, BuildingKind::GuardTower);
+}
