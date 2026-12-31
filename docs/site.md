@@ -191,7 +191,7 @@ minutes of silence the page says that results stopped coming. GitHub may serve a
 minutes old.
 
 - [Game trends](https://anko59.github.io/AoeWorld/ai.html#/trends) shows the middle ranked game
-  of the newest version, in plain numbers, with the lowest and highest game under each. Once two
+  of the newest version with five games, in plain numbers, with the lowest and highest game under each. Once two
   versions have five games each, columns show the change. Every game counts once. The field of AIs
   and the maps change too, so use
   [one saved start on both versions](scale/game-score.md#ranked-starts) to compare cost.

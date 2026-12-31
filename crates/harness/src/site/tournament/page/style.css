@@ -134,9 +134,9 @@ td.place { width: 34px; color: var(--soft); }
 
 /* Game trends: big plain numbers, then bars cut into named parts. */
 .typical { display: grid; gap: 14px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 12px; list-style: none; }
-.tiles li { display: grid; gap: 2px; align-content: start; padding: 14px 16px; background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; }
-.tiles strong { font: 600 34px/1.1 Cinzel, Georgia, serif; }
+.typical .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 12px; list-style: none; }
+.typical .tiles li { display: grid; gap: 2px; align-content: start; padding: 14px 16px; background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; }
+.typical .tiles strong { font: 600 34px/1.1 Cinzel, Georgia, serif; }
 .columns { display: grid; gap: 2px; margin-top: 10px; }
 .columns div { display: flex; align-items: end; gap: 4px; height: 44px; }
 .columns div span { flex: 1; display: flex; align-items: end; height: 100%; }

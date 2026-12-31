@@ -64,7 +64,7 @@ fn spread(values: impl Iterator<Item = f64>) -> Option<Spread> {
 }
 
 /// The measures the page tells (`page/trends.js`).
-const TOLD: [&str; 19] = [
+pub(super) const TOLD: [&str; 20] = [
     "size.units_produced",
     "size.villagers",
     "size.completed_town_centers",
@@ -83,6 +83,7 @@ const TOLD: [&str; 19] = [
     "arrival.marches.replaced",
     "arrival.marches.stopped",
     "arrival.marches.lost",
+    "arrival.marches.parked",
     "cost.tick_ms.p95",
 ];
 

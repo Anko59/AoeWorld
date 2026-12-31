@@ -53,3 +53,22 @@ fn full_ranked_games_count_once_per_engine_and_size() {
     assert!(!data.to_string().contains("untold"));
     assert_eq!(data["games"].as_array().unwrap().len(), 200);
 }
+
+#[test]
+fn the_page_reads_what_the_results_carry_and_nothing_unregistered() {
+    use crate::site::tournament::observations::TOLD;
+    let page = include_str!("../page/trends.js");
+    let registered: std::collections::BTreeSet<_> = crate::game_score::pr::numbers::labels()
+        .map(|(path, _)| path)
+        .collect();
+    for path in TOLD {
+        assert!(registered.contains(path), "{path} is no benchmark row");
+        assert!(page.contains(&format!("'{path}'")), "{path} is not shown");
+    }
+    let read = page
+        .split('\'')
+        .filter(|word| word.contains('.') && registered.contains(word));
+    for path in read {
+        assert!(TOLD.contains(&path), "{path} is not in the results");
+    }
+}

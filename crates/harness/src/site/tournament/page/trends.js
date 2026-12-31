@@ -2,7 +2,7 @@
 // plain numbers, and how those numbers moved from one version of the game to the next.
 import { empty, h, known, number, plural } from './dom.js';
 
-/** A version needs this many games before its middle one says anything. */
+/** A version needs this many games before its middle one says anything; until then the one before stays. */
 const ENOUGH = 5;
 /** How many versions a tile's columns go back. */
 const BACK = 8;
@@ -18,7 +18,7 @@ const REALM = [
   ['size.units_produced', 'units trained'],
   ['size.villagers', 'villagers at the end'],
   ['size.completed_town_centers', 'Town Centers at the end'],
-  ['size.buildings_produced', 'buildings finished'],
+  ['size.buildings_produced', 'buildings started'],
   ['size.technologies_researched', 'technologies'],
 ];
 const WAR = [
@@ -42,11 +42,11 @@ function columns(versions, path, each) {
 function tile(versions, each, [path, label]) {
   const newest = versions.at(-1);
   if (!newest.rows[path]) return null;
-  const [low, high] = [0, 4].map((at) => tidy(value(newest, path, at) / each));
+  const [low, high] = [0, 4].map((at) => value(newest, path, at));
   return h('li', {},
     h('strong', {}, tidy(value(newest, path) / each)),
     h('span', {}, label),
-    h('small', {}, low === high ? 'the same in every game' : `from ${low} to ${high}`),
+    h('small', {}, low === high ? 'the same in every game' : `from ${tidy(low / each)} to ${tidy(high / each)}`),
     columns(versions, path, each));
 }
 
@@ -95,7 +95,7 @@ export function trendsView({ trends, redraw }) {
         h('h2', {}, `A typical game: ${plural(size, 'AI realm')}${known(minutes) ? `, ${number(minutes)} minutes` : ''}`),
         sizes.length > 1 && h('select', { 'aria-label': 'Size of the game', onchange(e) { size = Number(e.target.value); redraw(); } },
           sizes.map((n) => h('option', { value: n, selected: n === size }, plural(n, 'realm'))))),
-      h('p', { class: 'lede' }, `The middle one of ${plural(newest.games, 'ranked game')} on ${plural(newest.maps, 'map')}. Under each number: the lowest and the highest game.`)),
+      h('p', { class: 'lede' }, `The middle one of ${plural(newest.games, 'ranked game')} on ${plural(newest.maps, 'map')}, the last on ${dated(newest.latest)}. Under each number: the lowest and the highest game.`)),
     h('section', { class: 'typical' },
       h('h2', {}, 'What one realm does'),
       h('ul', { class: 'tiles' }, REALM.map((m) => tile(versions, size, m)))),
@@ -107,10 +107,10 @@ export function trendsView({ trends, redraw }) {
         ['economy.delivered.food', 'food', '--series-8'], ['economy.delivered.wood', 'wood', '--series-6'],
         ['economy.delivered.gold', 'gold', '--series-4'], ['economy.delivered.stone', 'stone', '--other'],
       ]),
-      parts(newest, 'What becomes of a soldier sent on a march', null, [
+      parts(newest, 'What becomes of a unit sent on a longer walk', null, [
         ['arrival.marches.arrived', 'arrives', '--series-6'], ['arrival.marches.into_fight', 'meets a fight', '--series-8'],
         ['arrival.marches.replaced', 'gets another order first', '--series-1'],
-        [['arrival.marches.stopped', 'arrival.marches.lost'], 'gets stuck or dies', '--other'],
+        [['arrival.marches.stopped', 'arrival.marches.parked', 'arrival.marches.lost'], 'stops short, dies or goes inside', '--other'],
       ]),
       full('Villagers at work', known(idle) ? 1 - idle / 1000 : null, known(idle) && `${tidy(idle / 10)}% stand idle. In the worst game: ${tidy(value(newest, 'size.idle_villagers_permille', 4) / 10)}%.`),
       full('How hard the server works', known(slow) ? slow / STEP : null, known(slow) && `The slow steps of the game take ${tidy(slow)} of the ${STEP} milliseconds they may take. In the heaviest game: ${tidy(value(newest, 'cost.tick_ms.p95', 4))}.`)),
