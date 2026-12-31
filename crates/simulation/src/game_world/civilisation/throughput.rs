@@ -57,9 +57,10 @@ impl GameWorld {
         researched: u128,
         base: u64,
     ) -> u64 {
-        self.civilisation_rules(player).map_or(base, |rules| {
+        {
+            let rules = self.research_rules(player);
             scale_creation_time(base, rules.personal_queue_factor(site, unit, researched))
-        })
+        }
     }
 
     pub(crate) fn refresh_personal_queue_time(
@@ -74,8 +75,9 @@ impl GameWorld {
             .civilisations
             .get(usize::from(player.0))
             .and_then(Option::as_ref)
-            .map(|seat| &seat.rules);
-        let (Some(rules), Some(building)) = (rules, self.economy.buildings.get_mut(&site)) else {
+            .map(|seat| &seat.rules)
+            .unwrap_or_else(|| CivilisationRules::public());
+        let Some(building) = self.economy.buildings.get_mut(&site) else {
             return;
         };
         let mut changed = false;

@@ -1,10 +1,10 @@
 use super::{Civilisation, CivilisationRules, Slots, bindings};
-use aoe_simulation::civilisation::CreationTarget;
+use crate::civilisation::CreationTarget;
 
 /// Team attack, armour and range commands for every
 /// bound unit, including units only an ally can train.
 pub(super) fn compile_stats(civ: &Civilisation, slots: &Slots, rules: &mut CivilisationRules) {
-    use aoe_simulation::civilisation::NativeUnitStat::{Armour, Attack, Range};
+    use crate::civilisation::NativeUnitStat::{Armour, Attack, Range};
     if civ.team.iter().all(|&(op, _, _, attribute, _)| {
         !matches!(op, 0 | 4 | 5) || !matches!(attribute, 8 | 9 | 12)
     }) {
@@ -123,11 +123,7 @@ pub(super) fn compile_creation(civ: &Civilisation, slots: &Slots, rules: &mut Ci
 }
 
 /// A provider need not own the unit or building that gains sight.
-pub(in crate::civilisations) fn compile_sight(
-    civ: &Civilisation,
-    slots: &Slots,
-    rules: &mut CivilisationRules,
-) {
+pub fn compile_sight(civ: &Civilisation, slots: &Slots, rules: &mut CivilisationRules) {
     let sight = |id: u16| {
         civ.team
             .iter()

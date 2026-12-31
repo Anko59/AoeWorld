@@ -102,13 +102,9 @@ impl Bonuses {
             && self.stock_unit_effects.iter().all(|(kind, effects)| {
                 !kind.is_imported()
                     && effects.len() <= 128
-                    && effects.iter().all(|effect| {
-                        effect.tech.is_imported()
-                            || matches!(
-                                effect.tech,
-                                Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge
-                            )
-                    })
+                    && effects
+                        .iter()
+                        .all(|effect| Tech::from_code(effect.tech as u8) == Some(effect.tech))
             })
     }
 }
@@ -251,8 +247,10 @@ impl GameWorld {
         player: PlayerId,
         kind: UnitKind,
     ) -> &[NativeUnitEffect] {
-        self.civilisation_rules(player)
-            .and_then(|rules| rules.bonuses.stock_unit_effects.get(&kind))
+        self.research_rules(player)
+            .bonuses
+            .stock_unit_effects
+            .get(&kind)
             .map_or(&[], Vec::as_slice)
     }
 

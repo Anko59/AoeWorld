@@ -14,12 +14,34 @@ unique technologies. The tree says what can be offered. DAT requirements,
 research sites, command targets and the runtime determine what actually happens.
 
 `crates/harness/src/assets/de_civ/game_pack.rs` projects known hidden triggers
-onto match start and age milestones. `crates/server/src/civilisations/`
+onto match start and age milestones. `crates/simulation/src/civilisations/`
 compiles the rules. Check both the compiler and the corresponding simulation
 consumer. For example, a 13 command on a villager profession is a gather rate
 and on a production building it is queue throughput. A runtime may handle
 one of those and ignore the other. Unit upgrades may also have an alternate
 training copy or target an actor that lacks a runtime binding.
+
+## Games without an installation
+
+The public pack in `crates/simulation/src/civilisations/default.json` uses the
+same tree, research, object and command format. Its inputs are the public
+technology, unit and building rules at `e98368b8b`. The zero digest marks a
+synthetic source. It contains no installation data. The simulation compiles
+the pack once and shares the immutable result. The browser receives the
+compiled ranks and changes, with no second set of client combat bonuses.
+
+The game keeps these balance choices on top of the catalogue.
+
+- Castle and Imperial research prices scale by four and twelve, except age
+  advances and the separately priced Spies action.
+- The balanced civilisation bonuses still apply.
+- Farms keep the game's harvest and renewal model.
+- Upkeep stays tied to the building and unit economy.
+
+The same research command can have different targets for different seats.
+An exclusive card reserves its alternative until cancellation and closes it
+permanently on completion. Unavailable outcomes cannot be bought. Standard
+abilities such as conversion still use the corresponding gameplay systems.
 
 ## What the import leaves out
 
@@ -31,7 +53,7 @@ lost. A command that reaches only some of its targets is not found this way,
 and the technologies built into the game are not looked at.
 
 Each kind of lost effect has its reason in
-`crates/server/src/civilisations/imported/dropped/known.rs`. A test fails on a
+`crates/simulation/src/civilisations/imported/dropped/known.rs`. A test fails on a
 kind without a reason and on an entry that has been repaired. With the private
 data installed, `every_effect_the_real_catalogue_loses_has_a_reason` asks the
 same of the real civilisations.

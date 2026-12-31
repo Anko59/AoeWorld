@@ -221,7 +221,7 @@ impl<'a> Input<'a> {
     }
 
     fn research(&mut self) -> Option<(Tech, NativeBrowserResearch)> {
-        let tech = Tech::from_code(self.u8()?).filter(|tech| tech.is_imported())?;
+        let tech = Tech::from_code(self.u8()?)?;
         Some((
             tech,
             NativeBrowserResearch {
@@ -275,11 +275,6 @@ impl<'a> Input<'a> {
 
     fn civilisation(&mut self) -> Option<(u16, NativeBrowserSeat)> {
         let id = self.u16()?;
-        let builtin_lines = match self.u8()? {
-            0 => false,
-            1 => true,
-            _ => return None,
-        };
         let units = self.keyed(UnitKind::COUNT, Input::unit)?;
         let buildings = self.keyed(256, Input::building)?;
         let research = self.keyed(128, Input::research)?;
@@ -291,7 +286,7 @@ impl<'a> Input<'a> {
                 requirement: input.requirement()??,
             })
         })?;
-        if !TriggeredUpgrade::acyclic(replacements.iter().copied(), builtin_lines) {
+        if !TriggeredUpgrade::acyclic(replacements.iter().copied()) {
             return None;
         }
         let building_upgrades = self.list(BuildingKind::CODES.len(), |input| {
@@ -324,7 +319,6 @@ impl<'a> Input<'a> {
         Some((
             id,
             NativeBrowserSeat {
-                builtin_lines,
                 units,
                 buildings,
                 research,

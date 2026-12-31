@@ -184,28 +184,26 @@ fn technology_table() -> &'static [Technology] {
 }
 
 fn read_technologies() -> Vec<Technology> {
-    sim::civilisation::Catalogue(None)
+    Civilisation::from_rules(sim::civilisation::CivilisationRules::public().clone())
         .technologies()
-        .filter_map(technology_card)
-        .collect()
+        .to_vec()
 }
 
 fn technology_card(row: sim::TechRules) -> Option<Technology> {
     let tech = Tech::from_code(row.tech as u8)?;
     let building = BuildingKind::from_code(row.building as u8)?;
-    let (upgrades, unlocks, improves) = production::technology_units(&row);
     let mut result = Technology {
         seconds: row.seconds,
-        civilisation_specific: matches!(row.effect, sim::TechEffect::Catalogue),
+        civilisation_specific: row.tech.is_imported(),
         tech,
         building,
         age: public_age(row.age),
         prerequisite: None,
         building_count: 0,
         building_kinds: Vec::new(),
-        upgrades,
-        unlocks,
-        improves,
+        upgrades: Vec::new(),
+        unlocks: Vec::new(),
+        improves: Vec::new(),
         economic: matches!(
             row.effect,
             sim::TechEffect::GatherRate { .. }

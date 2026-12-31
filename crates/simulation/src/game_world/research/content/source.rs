@@ -3,11 +3,28 @@ use super::*;
 /// Native asset generation only; keep every balance number in its owning table.
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 pub fn browser_content() -> Vec<i32> {
-    browser_content_for(None)
+    let mut data = encode_rules(None);
+    let mut seat = crate::civilisation::NativeBrowserContent::standard().encode();
+    data.push(seat.len() as i32);
+    seat.resize(seat.len().next_multiple_of(4), 0);
+    data.extend(
+        seat.as_chunks::<4>()
+            .0
+            .iter()
+            .copied()
+            .map(i32::from_le_bytes),
+    );
+    data
 }
 
 /// Project the active seat's queue rules using the same format as generic content.
 pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec<i32> {
+    let mut data = encode_rules(profile);
+    data.push(0);
+    data
+}
+
+fn encode_rules(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec<i32> {
     use crate::{TechEffect, TechRequirement};
     let catalogue = crate::civilisation::Catalogue(profile);
     let mut data = vec![
@@ -63,6 +80,7 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
         };
         let requirement = r.baseline(profile).requirement;
         let mask = requirement.map_or(0, |req| req.technologies);
+        let excludes = profile.map_or(0, |rules| rules.excludes(tech));
         data.extend([
             required,
             kinds,
@@ -75,6 +93,10 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
             (mask >> 32) as i32,
             (mask >> 64) as i32,
             (mask >> 96) as i32,
+            excludes as i32,
+            (excludes >> 32) as i32,
+            (excludes >> 64) as i32,
+            (excludes >> 96) as i32,
         ]);
     }
     for r in crate::UNIT_COMBAT {
@@ -105,7 +127,10 @@ pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRul
             c.stone as i32,
             training.seconds as i32,
             r.kind.required_age() as i32,
-            r.kind.required_tech().map_or(0, |t| t as i32 + 1),
+            catalogue
+                .unit(r.kind)
+                .and_then(|row| row.required)
+                .map_or(0, |t| t as i32 + 1),
         ]);
     }
     data

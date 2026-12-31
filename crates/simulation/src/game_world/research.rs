@@ -2,26 +2,20 @@
 //! whose effect is applied on completion. Work per tick is bounded by the
 //! building count (`WorldLimits::buildings`); only buildings that research are
 //! touched.
-use super::{EconomyError, GameWorld, ProductionKind, UnitCost, UnitKind, VILLAGE_RULES};
+use super::{EconomyError, GameWorld, ProductionKind, UnitCost, VILLAGE_RULES};
 use aoe_core::{EntityId, PlayerId};
 
-mod castle;
 mod cells;
 pub use cells::{research_cells, research_shares_line};
-mod content;
+pub(crate) mod content;
 mod diffusion;
 pub(crate) use diffusion::DiffusionCache;
 pub use diffusion::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
 mod effects;
 mod era_price;
-mod generic;
 mod generic_effects;
-pub(crate) use generic_effects::researched_building_kind;
-mod gunpowder;
-mod imperial;
-mod navy;
-mod rule_effect;
-mod table;
+
+pub(crate) mod table;
 mod upgrades;
 
 pub use content::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
@@ -29,18 +23,14 @@ pub use content::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 pub use content::{browser_content, browser_content_for, browser_research_tooltips};
 
 pub use effects::villager_capacity;
-pub(crate) use effects::{carry_capacity, villager_speed_percent};
+
 pub use generic_effects::{
-    build_speed_percent, building_max_hp, market_commission_permyriad, trade_speed_percent,
-    training_speed_percent, tribute_fee_permyriad,
+    build_speed_percent, building_max_hp, market_commission_permyriad, training_speed_percent,
+    tribute_fee_permyriad,
 };
-pub(crate) use generic_effects::{
-    building_armour_bonus, building_hp_from_base, tower_attack, unit_hp_bonus, unit_speed_percent,
-};
-pub use rule_effect::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
+
 pub use table::{
     Age, FEUDAL_BUILDINGS, TECH_RULES, Tech, TechEffect, TechMask, TechRequirement, TechRules,
-    TechTarget,
 };
 
 impl GameWorld {
@@ -90,6 +80,19 @@ impl GameWorld {
         }
         if self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
+        }
+        let excludes = self.research_rules(player).excludes(tech);
+        if excludes != 0
+            && (self
+                .player_economy(player)
+                .is_some_and(|p| p.researched & excludes != 0)
+                || self
+                    .economy
+                    .queued_technologies
+                    .iter()
+                    .any(|&(owner, code)| owner == player && excludes & (1_u128 << code) != 0))
+        {
+            return Err(EconomyError::NotResearchable);
         }
         let baseline = rules.baseline(profile);
         if baseline.is_automatic() {
@@ -265,20 +268,9 @@ impl GameWorld {
         training_next
     }
 
-    /// Maximum hit points a new unit of `kind` starts with for `player`.
-    pub(crate) fn researched_hp_bonus(&self, player: PlayerId, kind: UnitKind) -> u16 {
-        self.villager_bonus(player, kind).0
-            + unit_hp_bonus(
-                kind,
-                self.player_economy(player).map_or(0, |p| p.researched),
-            )
-    }
-
     /// Melee and pierce armour of a living unit, technologies included.
     pub fn unit_armour(&self, id: EntityId) -> Option<(i16, u16)> {
-        let unit = self.unit(id)?;
         let base = self.unit_stats(id)?;
-        let (_, melee, pierce) = self.villager_bonus(unit.player, unit.kind);
-        Some((base.melee_armour + melee, base.pierce_armour + pierce))
+        Some((base.melee_armour, base.pierce_armour))
     }
 }

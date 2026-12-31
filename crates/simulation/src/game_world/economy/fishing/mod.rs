@@ -293,15 +293,12 @@ impl GameWorld {
             crate::civilisation::GatherSource::FishingShip.base_capacity()
                 + 5 * self.fishing_ship_upgrades(unit.player)
         } else {
-            let carry = match crate::TECH_RULES[crate::Tech::HeavyPlow as usize].effect {
-                crate::TechEffect::FarmFoodAndCarry { carry, .. }
-                    if farmer && self.has_researched(unit.player, crate::Tech::HeavyPlow) =>
-                {
-                    carry
-                }
-                _ => 0,
-            };
-            self.villager_capacity(unit.player) + carry
+            let researched = self.player_economy(unit.player).map_or(0, |p| p.researched);
+            self.research_rules(unit.player).carry_capacity(
+                researched,
+                crate::VILLAGE_RULES.villager_capacity,
+                farmer,
+            )
         }
     }
 
@@ -327,19 +324,11 @@ impl GameWorld {
             crate::VILLAGE_RULES.villager_capacity
         };
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let capacity = crate::game_world::research::carry_capacity(
+        self.research_rules(player).carry_capacity(
             researched,
             base.saturating_add_signed(bonus).max(1),
-        );
-        let farm_extra = match crate::TECH_RULES[crate::Tech::HeavyPlow as usize].effect {
-            crate::TechEffect::FarmFoodAndCarry { carry, .. }
-                if task.farm.is_some() && self.has_researched(player, crate::Tech::HeavyPlow) =>
-            {
-                carry
-            }
-            _ => 0,
-        };
-        capacity.saturating_add(farm_extra)
+            task.farm.is_some(),
+        )
     }
 
     /// Fishing Lines and Gillnets: +10% gather rate and +5 carried each.

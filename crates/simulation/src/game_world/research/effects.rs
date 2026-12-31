@@ -1,44 +1,36 @@
 //! What a finished technology does to the world.
-use super::{RuleEffect, TECH_RULES, Tech, TechEffect};
-use crate::{GameWorld, UnitKind};
+use super::{Tech, TechEffect};
+use crate::GameWorld;
+use crate::civilisation::CivilisationRules;
 use aoe_core::{EntityId, PlayerId};
 
 /// Shared simulation/client presentation of the effects' integer carry limit.
 pub fn villager_capacity(researched: u128) -> u16 {
-    carry_capacity(researched, crate::VILLAGE_RULES.villager_capacity)
+    CivilisationRules::public().carry_capacity(
+        researched,
+        crate::VILLAGE_RULES.villager_capacity,
+        false,
+    )
 }
 
-pub(crate) fn carry_capacity(researched: u128, base: u16) -> u16 {
-    (u32::from(base) * villager_economy_modifiers(researched).0).div_ceil(10_000) as u16
-}
-
-/// Walking speed percent of villagers with these technologies.
-pub(crate) fn villager_speed_percent(researched: u128) -> u16 {
-    villager_economy_modifiers(researched).1
-}
-
-/// Asked once per walking villager per tick, so only the few technologies with
-/// this effect are visited, in `TECH_RULES` order.
-fn villager_economy_modifiers(researched: u128) -> (u32, u16) {
-    static RULES: std::sync::OnceLock<Vec<(u128, u32, u16)>> = std::sync::OnceLock::new();
-    RULES
-        .get_or_init(|| {
-            TECH_RULES
-                .iter()
-                .filter_map(|r| match r.effect {
-                    TechEffect::VillagerEconomy {
-                        capacity_permyriad,
-                        speed_percent,
-                    } => Some((r.tech.bit(), capacity_permyriad, speed_percent)),
-                    _ => None,
-                })
-                .collect()
-        })
-        .iter()
-        .filter(|(bit, _, _)| researched & bit != 0)
-        .fold((10_000, 100), |total, (_, capacity, speed)| {
-            (total.0 * capacity / 10_000, total.1 * speed / 100)
-        })
+impl CivilisationRules {
+    pub(crate) fn carry_capacity(&self, researched: u128, base: u16, farmer: bool) -> u16 {
+        let mut factor = 10_000_u64;
+        let mut bonus = 0_u16;
+        for outcome in self.outcomes(researched) {
+            match outcome {
+                TechEffect::VillagerEconomy {
+                    capacity_permyriad, ..
+                } => factor = factor.saturating_mul(u64::from(capacity_permyriad)) / 10_000,
+                TechEffect::FarmFoodAndCarry { carry, .. } if farmer => {
+                    bonus = bonus.saturating_add(carry)
+                }
+                _ => {}
+            }
+        }
+        let scaled = factor.saturating_mul(u64::from(base)).div_ceil(10_000);
+        (scaled.min(u64::from(u16::MAX)) as u16).saturating_add(bonus)
+    }
 }
 
 impl GameWorld {
@@ -49,23 +41,27 @@ impl GameWorld {
 
     /// Integer resources use the ceiling of DE's fractional carry limit.
     pub fn villager_capacity(&self, player: PlayerId) -> u16 {
-        villager_capacity(self.player_economy(player).map_or(0, |p| p.researched))
+        self.research_rules(player).carry_capacity(
+            self.player_economy(player).map_or(0, |p| p.researched),
+            crate::VILLAGE_RULES.villager_capacity,
+            false,
+        )
     }
 
     /// Hundredths of a resource/second as an exact rational, avoiding rounding
     /// 0.39 * 1.20, 0.38 * 1.15 and 0.36 * 1.15 to whole hundredths.
     pub fn gather_rate(&self, player: PlayerId, resource: aoe_map::ResourceKind) -> (u32, u32) {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let percent = TECH_RULES
-            .iter()
-            .filter(|r| researched & r.tech.bit() != 0)
-            .fold(10_000_u32, |total, r| match r.effect {
-                TechEffect::GatherRate {
-                    resource: kind,
-                    percent,
-                } if resource == kind => total * u32::from(percent) / 100,
-                _ => total,
-            });
+        let percent =
+            self.research_rules(player)
+                .outcomes(researched)
+                .fold(10_000_u32, |total, effect| match effect {
+                    TechEffect::GatherRate {
+                        resource: kind,
+                        percent,
+                    } if resource == kind => total * u32::from(percent) / 100,
+                    _ => total,
+                });
         let factor = self.civilisation_gather_multiplier(
             player,
             crate::civilisation::GatherSource::Resource(resource),
@@ -81,56 +77,21 @@ impl GameWorld {
     }
 
     pub(crate) fn farm_food(&self, player: PlayerId) -> u16 {
-        let upgrades = TECH_RULES
-            .iter()
-            .filter(|r| self.has_researched(player, r.tech))
-            .fold(0_u16, |total, r| match r.effect {
-                TechEffect::FarmFood(bonus) | TechEffect::FarmFoodAndCarry { food: bonus, .. } => {
-                    total.saturating_add(bonus)
-                }
-                _ => total,
-            });
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let upgrades =
+            self.research_rules(player)
+                .outcomes(researched)
+                .fold(0_u16, |total, effect| match effect {
+                    TechEffect::FarmFood(bonus)
+                    | TechEffect::FarmFoodAndCarry { food: bonus, .. } => {
+                        total.saturating_add(bonus)
+                    }
+                    _ => total,
+                });
         crate::BuildingKind::Farm
             .rules()
             .food
             .saturating_add(self.farm_upgrade_food(player, upgrades))
-    }
-
-    /// Summed villager `(hp, melee armour, pierce armour)` bonuses of every
-    /// technology `player` has researched; zero for other unit kinds.
-    pub(crate) fn villager_bonus(&self, player: PlayerId, kind: UnitKind) -> (u16, i16, u16) {
-        let mut total = (0, 0, 0);
-        if kind != UnitKind::Villager {
-            return total;
-        }
-        for rules in &TECH_RULES {
-            if let TechEffect::VillagerBonus {
-                hp,
-                melee_armour,
-                pierce_armour,
-            } = rules.effect
-                && self.has_researched(player, rules.tech)
-            {
-                total = (
-                    total.0 + hp,
-                    total.1 + melee_armour,
-                    total.2 + pierce_armour,
-                );
-            }
-        }
-        total
-    }
-
-    /// Line-of-sight tiles added to every building of `player`.
-    pub(crate) fn researched_los_bonus(&self, player: PlayerId) -> u8 {
-        TECH_RULES
-            .iter()
-            .filter(|rules| self.has_researched(player, rules.tech))
-            .map(|rules| match rules.effect {
-                TechEffect::BuildingLos(bonus) => bonus,
-                _ => 0,
-            })
-            .fold(0, u8::saturating_add)
     }
 
     pub(in crate::game_world) fn complete_research(
@@ -163,7 +124,9 @@ impl GameWorld {
         }
         let state = self.player_economy(player)?;
         technologies.iter().copied().find(|&tech| {
-            if tech == Tech::Spies || state.researched & tech.bit() != 0 {
+            if tech == Tech::Spies
+                || state.researched & (tech.bit() | self.research_rules(player).excludes(tech)) != 0
+            {
                 return false;
             }
             let Some(row) =
@@ -220,10 +183,11 @@ impl GameWorld {
         tech: Tech,
         changed: &mut Vec<EntityId>,
     ) {
+        let excludes = self.research_rules(player).excludes(tech);
         let Some(state) = self.economy.players.get_mut(&player) else {
             return;
         };
-        if state.researched & tech.bit() != 0 {
+        if state.researched & (tech.bit() | excludes) != 0 {
             return;
         }
         state.researched |= tech.bit();
@@ -238,9 +202,7 @@ impl GameWorld {
             .player_buildings(player)
             .map(|b| b.id)
             .collect::<Vec<_>>();
-        let retime = self
-            .civilisation_rules(player)
-            .is_some_and(|rules| rules.changes_queue_time(tech));
+        let retime = self.research_rules(player).changes_queue_time(tech);
         for id in sites {
             self.wake_construction(id);
             self.wake_queues(id);
@@ -254,44 +216,17 @@ impl GameWorld {
         else {
             return;
         };
+        let upgrades: Vec<_> = self
+            .research_rules(player)
+            .building_upgrades()
+            .iter()
+            .filter(|edge| edge.tech == tech && !edge.to.is_imported())
+            .copied()
+            .collect();
+        for edge in upgrades {
+            self.upgrade_buildings(player, edge.from, edge.to);
+        }
         match row.effect {
-            TechEffect::Catalogue | TechEffect::UpgradeUnits(_) => {}
-            TechEffect::UpgradeBuilding { from, to } => {
-                self.upgrade_buildings(player, from, to);
-            }
-            TechEffect::Rule(RuleEffect::Arrows { .. }) => {
-                for id in self.player_building_ids(player) {
-                    if let Some(b) = self.economy.buildings.get_mut(&id)
-                        && (b.kind.is_tower()
-                            || matches!(
-                                b.kind,
-                                crate::BuildingKind::TownCenter | crate::BuildingKind::Castle
-                            ))
-                    {
-                        b.los += 1;
-                        self.vision.dirty_buildings.insert(id);
-                    }
-                }
-            }
-            TechEffect::Rule(RuleEffect::BuildingDurability(_)) => {
-                self.refresh_building_hp(player);
-            }
-            TechEffect::UnitSpeed { .. } | TechEffect::Rule(_) => {}
-            TechEffect::UnitHp { target, hp } => {
-                let touched = self
-                    .units
-                    .matching(player, |unit| target.includes(unit.kind) && unit.hp > 0);
-                for at in touched {
-                    let unit = &mut self.units[at].state;
-                    unit.max_hp = unit.max_hp.saturating_add(hp);
-                    unit.hp = unit.hp.saturating_add(hp);
-                    changed.push(unit.id);
-                }
-            }
-            TechEffect::GatherRate { .. }
-            | TechEffect::FarmFood(_)
-            | TechEffect::FarmFoodAndCarry { .. }
-            | TechEffect::VillagerEconomy { .. } => {}
             TechEffect::AgeUp(age) => {
                 self.civilisation_age_resources(player, age);
                 if let Some(state) = self.economy.players.get_mut(&player) {
@@ -331,89 +266,20 @@ impl GameWorld {
                     building.los = building.los.saturating_add(los.saturating_sub(old_los));
                 }
             }
-            TechEffect::BuildingLos(bonus) => {
-                for id in self.player_building_ids(player) {
-                    if let Some(building) = self.economy.buildings.get_mut(&id) {
-                        building.los = building.los.saturating_add(bonus);
-                        self.vision.dirty_buildings.insert(id);
-                    }
-                }
-            }
-            TechEffect::VillagerBonus { hp, .. } => {
-                // Damage already taken is kept: both values rise together.
-                self.refresh_sheltered_units(player, |unit| {
-                    if unit.kind == UnitKind::Villager {
-                        unit.hp = unit.hp.saturating_add(hp);
-                        unit.max_hp = unit.max_hp.saturating_add(hp);
-                    }
-                });
-                let touched = self.units.matching(player, |unit| {
-                    unit.kind == UnitKind::Villager && unit.hp > 0
-                });
-                for at in touched {
-                    let unit = &mut self.units[at].state;
-                    unit.max_hp = unit.max_hp.saturating_add(hp);
-                    unit.hp = unit.hp.saturating_add(hp);
-                    changed.push(unit.id);
-                }
-            }
-        }
-        match row.effect {
-            TechEffect::Rule(RuleEffect::TrainingRate) => self.speed_up_training(player),
-            TechEffect::Rule(RuleEffect::ConstructionRate) => self.speed_up_construction(player),
             _ => {}
+        }
+        if tech == Tech::TreadmillCrane {
+            self.speed_up_construction(player);
         }
         self.apply_unit_replacements(player, tech, changed);
         self.refresh_unit_effects(player, tech, changed);
         self.note_wounded_of(player, tech);
-        if matches!(row.effect, TechEffect::Catalogue) {
-            self.refresh_native_building_hp(player, tech, researched);
-        }
-        if matches!(
-            tech,
-            Tech::TownWatch
-                | Tech::TownPatrol
-                | Tech::FeudalAge
-                | Tech::CastleAge
-                | Tech::ImperialAge
-                | Tech::Fletching
-                | Tech::BodkinArrow
-                | Tech::Bracer
-        ) || self.native_building_sight_changes(player, tech)
+        self.refresh_native_building_hp(player, tech, researched);
+        if matches!(row.effect, TechEffect::AgeUp(_))
+            || self.native_building_sight_changes(player, tech)
         {
             for id in self.player_building_ids(player) {
                 self.update_building_vision(id);
-            }
-        }
-        if matches!(
-            tech,
-            Tech::FeudalAge
-                | Tech::CastleAge
-                | Tech::ImperialAge
-                | Tech::Fletching
-                | Tech::BodkinArrow
-                | Tech::Bracer
-        ) {
-            let ids = self
-                .units
-                .matching(player, |u| {
-                    matches!(
-                        u.kind,
-                        UnitKind::Scout
-                            | UnitKind::Archer
-                            | UnitKind::Skirmisher
-                            | UnitKind::Crossbowman
-                            | UnitKind::EliteSkirmisher
-                            | UnitKind::Arbalester
-                            | UnitKind::Galley
-                            | UnitKind::WarGalley
-                    )
-                })
-                .into_iter()
-                .map(|at| self.units[at].state.id)
-                .collect::<Vec<_>>();
-            for id in ids {
-                self.update_unit_vision(id);
             }
         }
     }

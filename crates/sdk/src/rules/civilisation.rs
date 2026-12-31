@@ -1,7 +1,6 @@
 //! Static rules for the seated player's own civilisation. No world state is
 //! needed to project the roster, and no other seat's rules are consulted.
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
 
 use aoe_simulation::{
     self as sim,
@@ -42,18 +41,10 @@ impl Civilisation {
                 training.insert(BuildingKind::CODES[site.kind as usize], kinds);
             }
         }
-        let shared = planning_technologies();
         let mut technologies: Vec<_> = catalogue
             .technologies()
             .filter(|row| rules.tech_available(row.tech))
-            .filter_map(|row| {
-                let mut card = shared
-                    .get(row.tech as usize)
-                    .cloned()
-                    .or_else(|| super::technology_card(row))?;
-                card.seconds = row.seconds;
-                Some(card)
-            })
+            .filter_map(super::technology_card)
             .collect();
         bind_technology_units(&rules, &units, &mut technologies);
         Self {
@@ -140,16 +131,18 @@ impl Civilisation {
     /// Check the native counted prerequisites, or the ordinary single
     /// prerequisite when the native row supplies no replacement.
     pub fn meets_technology_prerequisite(&self, row: &Technology, researched: &[Tech]) -> bool {
-        self.rules
-            .tech(native_tech(row.tech))
-            .and_then(|baseline| baseline.requirement)
-            .map_or_else(
-                || {
-                    row.prerequisite
-                        .is_none_or(|tech| researched.contains(&tech))
-                },
-                |requirement| requirement.met(research_mask(researched)),
-            )
+        self.rules.excludes(native_tech(row.tech)) & research_mask(researched) == 0
+            && self
+                .rules
+                .tech(native_tech(row.tech))
+                .and_then(|baseline| baseline.requirement)
+                .map_or_else(
+                    || {
+                        row.prerequisite
+                            .is_none_or(|tech| researched.contains(&tech))
+                    },
+                    |requirement| requirement.met(research_mask(researched)),
+                )
     }
 
     /// Every unit this civilisation can have: its command code, real name,
@@ -277,10 +270,7 @@ fn bind_technology_units(
         .fold(0, |mask, step| mask | step.requirement.technologies);
     for card in cards {
         let tech = native_tech(card.tech);
-        let upgrades = !card.upgrades.is_empty() || triggers & tech.bit() != 0;
-        card.upgrades.clear();
-        card.unlocks.clear();
-        card.improves.retain(|kind| units.contains_key(kind));
+        let upgrades = triggers & tech.bit() != 0;
         for row in &roster {
             let kind = public_unit(row.kind);
             if upgrades && rules.upgrade_unit(row.kind, tech.bit()) != row.kind {
@@ -310,27 +300,6 @@ fn bind_technology_units(
             }
         }
     }
-}
-
-/// Project the standard Blacksmith and other shared combat effects once for
-/// native planners that rank research by the kinds it benefits.
-fn planning_technologies() -> &'static [Technology] {
-    static ROWS: OnceLock<Vec<Technology>> = OnceLock::new();
-    ROWS.get_or_init(|| {
-        let mut rows = super::technologies();
-        for row in &mut rows {
-            for kind in UnitKind::ALL {
-                let base = *sim::unit_combat(native_unit(kind));
-                if sim::apply_research_stats(base, true, native_tech(row.tech).bit())
-                    != sim::apply_research_stats(base, true, 0)
-                    && !row.improves.contains(&kind)
-                {
-                    row.improves.push(kind);
-                }
-            }
-        }
-        rows
-    })
 }
 
 fn unit_profiles(rules: &CivilisationRules) -> BTreeMap<UnitKind, (UnitProfile, [f64; 4])> {

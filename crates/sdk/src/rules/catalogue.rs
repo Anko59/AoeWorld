@@ -136,6 +136,7 @@ impl Catalogue {
         let prices = self
             .native
             .as_ref()
+            .or(self.menu.roster.as_ref())
             .and_then(|n| n.owner())
             .map(|r| r.prices());
         Some(stock(unit_production_price(

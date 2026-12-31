@@ -18,6 +18,9 @@ pub(crate) struct Roster {
     buildings: BTreeMap<BuildingKind, BuildingBinding>,
     upgrades: Vec<BuildingUpgrade>,
     timing: BTreeMap<UnitKind, UnitTiming>,
+    economy_mask: u128,
+    cards: BTreeMap<crate::Tech, (BuildingKind, Age, crate::TechEffect)>,
+    exclusions: BTreeMap<crate::Tech, u128>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,30 +50,8 @@ pub struct BuildingUpgrade {
 }
 
 impl BuildingUpgrade {
-    const DEFAULTS: ([Option<Self>; BuildingKind::CODES.len()], u128) = {
-        let mut edges = [None; BuildingKind::CODES.len()];
-        let mut mask = 0;
-        let mut index = 0;
-        while index < crate::TECH_RULES.len() {
-            let rule = &crate::TECH_RULES[index];
-            if let crate::TechEffect::UpgradeBuilding { from, to } = rule.effect {
-                assert!(edges[from as usize].is_none());
-                edges[from as usize] = Some(Self {
-                    from,
-                    to,
-                    tech: rule.tech,
-                });
-                mask |= rule.tech.bit();
-            }
-            index += 1;
-        }
-        (edges, mask)
-    };
-
     pub(crate) fn mask(steps: &[Self]) -> u128 {
-        steps
-            .iter()
-            .fold(Self::DEFAULTS.1, |bits, step| bits | step.tech.bit())
+        steps.iter().fold(0, |bits, step| bits | step.tech.bit())
     }
 
     pub(crate) fn resolve(kind: BuildingKind, researched: u128, steps: &[Self]) -> BuildingKind {
@@ -87,12 +68,7 @@ impl BuildingUpgrade {
 
     fn terminal(mut kind: BuildingKind, researched: u128, steps: &[Self]) -> Option<BuildingKind> {
         for _ in BuildingKind::CODES {
-            let Some(step) = steps
-                .iter()
-                .find(|step| step.from == kind)
-                .copied()
-                .or(Self::DEFAULTS.0[kind as usize])
-            else {
+            let Some(step) = steps.iter().find(|step| step.from == kind).copied() else {
                 return Some(kind);
             };
             if researched & step.tech.bit() == 0 {
@@ -106,6 +82,84 @@ impl BuildingUpgrade {
 }
 
 impl CivilisationRules {
+    pub(crate) fn bind_card(
+        &mut self,
+        tech: crate::Tech,
+        building: BuildingKind,
+        age: Age,
+        effect: crate::TechEffect,
+    ) {
+        if !matches!(
+            effect,
+            crate::TechEffect::Catalogue | crate::TechEffect::AgeUp(_)
+        ) {
+            self.roster.economy_mask |= tech.bit();
+        }
+        self.roster.cards.insert(tech, (building, age, effect));
+    }
+
+    pub(crate) fn card(&self, tech: crate::Tech) -> Option<crate::TechRules> {
+        use crate::game_world::research::table::{
+            CASTLE_BUILDINGS, FEUDAL_BUILDINGS, IMPERIAL_BUILDINGS,
+        };
+        use crate::{TechEffect, TechRequirement};
+        let &(building, age, effect) = self.roster.cards.get(&tech)?;
+        let base = self.tech(tech)?;
+        let requires = match effect {
+            TechEffect::AgeUp(next) => TechRequirement::BuildingKinds {
+                count: 2,
+                kinds: match next {
+                    Age::Feudal => FEUDAL_BUILDINGS,
+                    Age::Castle => CASTLE_BUILDINGS,
+                    Age::Imperial => IMPERIAL_BUILDINGS,
+                    Age::Dark => return None,
+                },
+            },
+            _ => match base.requirement {
+                Some(need) if need.technologies.count_ones() == 1 => TechRequirement::Technology(
+                    crate::Tech::from_code(need.technologies.trailing_zeros() as u8)?,
+                ),
+                _ if age != Age::Dark => TechRequirement::Age(age),
+                _ => TechRequirement::None,
+            },
+        };
+        Some(crate::TechRules {
+            age,
+            tech,
+            building,
+            cost: base.cost,
+            seconds: base.seconds,
+            requires,
+            effect,
+        })
+    }
+
+    pub(crate) fn outcomes(
+        &self,
+        researched: u128,
+    ) -> impl Iterator<Item = crate::TechEffect> + '_ {
+        let mut bits = researched & self.roster.economy_mask;
+        std::iter::from_fn(move || {
+            if bits == 0 {
+                return None;
+            }
+            let tech = crate::Tech::from_code(bits.trailing_zeros() as u8)?;
+            bits &= bits - 1;
+            Some(self.roster.cards.get(&tech)?.2)
+        })
+    }
+
+    pub(crate) fn exclude_pair(&mut self, a: crate::Tech, b: crate::Tech) {
+        if a != b {
+            *self.roster.exclusions.entry(a).or_default() |= b.bit();
+            *self.roster.exclusions.entry(b).or_default() |= a.bit();
+        }
+    }
+
+    pub fn excludes(&self, tech: crate::Tech) -> u128 {
+        self.roster.exclusions.get(&tech).copied().unwrap_or(0)
+    }
+
     pub fn add_building_upgrade(&mut self, step: BuildingUpgrade) {
         self.roster.upgrades.push(step);
     }
@@ -134,9 +188,38 @@ impl CivilisationRules {
 
 impl Roster {
     pub(super) fn valid(&self) -> bool {
-        BuildingUpgrade::valid_steps(&self.upgrades)
+        self.economy_mask
+            == self
+                .cards
+                .iter()
+                .filter(|(_, (_, _, effect))| {
+                    !matches!(
+                        effect,
+                        crate::TechEffect::Catalogue | crate::TechEffect::AgeUp(_)
+                    )
+                })
+                .fold(0, |bits, (tech, _)| bits | tech.bit())
+            && self.exclusions.iter().all(|(tech, others)| {
+                others & tech.bit() == 0
+                    && others >> crate::Tech::CODE_COUNT == 0
+                    && self
+                        .exclusions
+                        .iter()
+                        .filter(|(other, _)| others & other.bit() != 0)
+                        .fold(0, |mask, (other, back)| {
+                            if back & tech.bit() != 0 {
+                                mask | other.bit()
+                            } else {
+                                mask
+                            }
+                        })
+                        == *others
+            })
+            && BuildingUpgrade::valid_steps(&self.upgrades)
             && self.upgrades.iter().all(|step| {
-                self.buildings.contains_key(&step.from) && self.buildings.contains_key(&step.to)
+                [step.from, step.to]
+                    .iter()
+                    .all(|kind| !kind.is_imported() || self.buildings.contains_key(kind))
             })
             && self.units.values().all(|row| {
                 row.native_id > 0

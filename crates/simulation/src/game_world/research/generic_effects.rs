@@ -1,8 +1,5 @@
-//! Effects of the generic technologies (cost/age data in `generic.rs`; the
-//! mechanics and their limits are listed in docs/economy/generic-techs.md).
-//! Every function takes the player's `researched` mask so hot paths (movement,
-//! spawning, combat) never look a technology up through the world.
-use super::{TECH_RULES, Tech, TechEffect, TechMask, TechTarget};
+//! Runtime mechanics shared by all catalogues.
+use super::{Tech, TechMask};
 use crate::{Age, BuildingKind, UnitKind};
 
 impl UnitKind {
@@ -49,129 +46,16 @@ impl UnitKind {
     }
 }
 
-impl TechTarget {
-    pub fn includes(self, kind: UnitKind) -> bool {
-        match self {
-            Self::Infantry => kind.is_infantry(),
-            Self::Mounted => kind.is_mounted(),
-            Self::Monk => kind == UnitKind::Monk,
-            Self::Trade => matches!(kind, UnitKind::TradeCart | UnitKind::TradeCog),
-        }
-    }
-}
-
-type SpeedRows = Vec<(TechMask, TechTarget, u16)>;
-
-fn speed_rows() -> &'static SpeedRows {
-    static ROWS: std::sync::OnceLock<SpeedRows> = std::sync::OnceLock::new();
-    ROWS.get_or_init(|| {
-        TECH_RULES
-            .iter()
-            .filter_map(|r| match r.effect {
-                TechEffect::UnitSpeed { target, percent } => Some((r.tech.bit(), target, percent)),
-                _ => None,
-            })
-            .collect()
-    })
-}
-
-/// Walking speed, in percent of the unit's base speed, with these technologies.
-pub(crate) fn unit_speed_percent(kind: UnitKind, researched: TechMask) -> u16 {
-    speed_rows()
-        .iter()
-        .filter(|(bit, target, _)| researched & bit != 0 && target.includes(kind))
-        .fold(100, |total, (_, _, percent)| {
-            (u32::from(total) * u32::from(*percent) / 100) as u16
-        })
-}
-
-/// Trade units' speed with these technologies (Caravan). Trade units arrive
-/// with the trade track, which multiplies its base speed by this.
-pub fn trade_speed_percent(researched: TechMask) -> u16 {
-    speed_rows()
-        .iter()
-        .filter(|(bit, target, _)| researched & bit != 0 && *target == TechTarget::Trade)
-        .fold(100, |total, (_, _, percent)| {
-            (u32::from(total) * u32::from(*percent) / 100) as u16
-        })
-}
-
-/// Hit points added to every unit of `kind` by these technologies
-/// (Bloodlines, Sanctity).
-pub(crate) fn unit_hp_bonus(kind: UnitKind, researched: TechMask) -> u16 {
-    if researched == 0 {
-        return 0;
-    }
-    TECH_RULES
-        .iter()
-        .filter(|r| researched & r.tech.bit() != 0)
-        .map(|r| match r.effect {
-            TechEffect::UnitHp { target, hp } if target.includes(kind) => hp,
-            _ => 0,
-        })
-        .sum()
-}
-
-const fn is_masonry_kind(kind: BuildingKind) -> bool {
-    !matches!(kind, BuildingKind::Farm) && !kind.is_barrier()
-}
-
-/// Maximum hit points of a finished building. Masonry and Architecture each add
-/// a tenth of the building's age-adjusted value. Fortified Wall adds 1920 HP
-/// to Stone Walls and Hoardings adds 1000 HP to Castles.
 pub fn building_max_hp(kind: BuildingKind, age: Age, researched: TechMask) -> u16 {
-    building_hp_from_base(kind, kind.age_stats(age).0, researched)
-}
-
-pub(crate) fn building_hp_from_base(kind: BuildingKind, base: u16, researched: TechMask) -> u16 {
-    let has = |t: Tech| researched & t.bit() != 0;
-    let mut hp = base;
-    if is_masonry_kind(kind) {
-        hp = hp.saturating_add(base / 10 * u16::from(has(Tech::Masonry)));
-        hp = hp.saturating_add(base / 10 * u16::from(has(Tech::Architecture)));
-    }
-    hp.saturating_add(match kind {
-        BuildingKind::StoneWall if has(Tech::FortifiedWall) => 1920,
-        BuildingKind::Castle if has(Tech::Hoardings) => 1000,
-        _ => 0,
-    })
-}
-
-/// Armour added to a building's base armour by these technologies (Masonry's
-/// own point is applied by the combat code): Architecture +1/+1 and
-/// Fortified Wall +4/+2.
-pub(crate) fn building_armour_bonus(kind: BuildingKind, researched: TechMask) -> (i16, u16) {
-    if researched == 0 {
-        return (0, 0);
-    }
-    let has = |t: Tech| researched & t.bit() != 0;
-    let mut bonus = (0, 0);
-    if is_masonry_kind(kind) && has(Tech::Architecture) {
-        bonus = (1, 1);
-    }
-    let (melee, pierce) = match kind {
-        BuildingKind::StoneWall if has(Tech::FortifiedWall) => (4, 2),
-        _ => (0, 0),
-    };
-    (bonus.0 + melee, bonus.1 + pierce)
-}
-
-/// Arrowslits adds one, two or three damage by tower tier.
-pub(crate) fn tower_attack(kind: BuildingKind, base: u16, researched: TechMask) -> u16 {
-    if researched & Tech::Arrowslits.bit() == 0 {
-        return base;
-    }
-    base + match kind {
-        BuildingKind::WatchTower => 1,
-        BuildingKind::GuardTower => 2,
-        BuildingKind::Keep => 3,
-        _ => 0,
-    }
-}
-
-/// Apply researched building replacements in prerequisite order.
-pub(crate) fn researched_building_kind(kind: BuildingKind, researched: TechMask) -> BuildingKind {
-    crate::civilisation::BuildingUpgrade::resolve(kind, researched, &[])
+    let base = kind.age_stats(age).0;
+    let effects = crate::civilisation::CivilisationRules::public().building_durability(kind);
+    let hp = crate::civilisation::native_stat_value(
+        effects,
+        crate::civilisation::NativeUnitStat::HitPoints,
+        researched,
+        i64::from(base) * 100,
+    );
+    ((hp + 50) / 100).clamp(1, i64::from(u16::MAX)) as u16
 }
 
 /// Percent of the normal construction rate: Treadmill Crane.
@@ -183,22 +67,10 @@ pub fn build_speed_percent(researched: TechMask) -> u64 {
     }
 }
 
-/// Percent of the normal training rate of a military building: Conscription.
-/// Siege Workshops are excluded.
 pub fn training_speed_percent(building: BuildingKind, researched: TechMask) -> u64 {
-    if researched & Tech::Conscription.bit() != 0
-        && matches!(
-            building,
-            BuildingKind::Barracks
-                | BuildingKind::ArcheryRange
-                | BuildingKind::Stable
-                | BuildingKind::Castle
-        )
-    {
-        133
-    } else {
-        100
-    }
+    let factor = crate::civilisation::CivilisationRules::public()
+        .personal_queue_factor(building, None, researched);
+    (1_000_000 + u64::from(factor) / 2) / u64::from(factor)
 }
 
 /// Market commission in ten-thousandths: 30%, 15% with Guilds.
@@ -263,29 +135,6 @@ impl crate::GameWorld {
         self.trip_dropoffs_changed(player, to);
     }
 
-    pub(super) fn refresh_building_hp(&mut self, player: aoe_core::PlayerId) {
-        let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let ages = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial];
-        let hit_points = |kind, age| {
-            let base = self.building_age_stats(player, kind, age).0;
-            self.building_hp_with_research(player, kind, base, researched)
-        };
-        let mut hp = [None; crate::BuildingKind::CODES.len()];
-        for row in crate::civilisation::Catalogue(self.civilisation_rules(player)).buildings() {
-            hp[row.kind as usize] = Some(ages.map(|age| hit_points(row.kind, age)));
-        }
-        for id in self.player_building_ids(player) {
-            let Some(b) = self.economy.buildings.get_mut(&id) else {
-                continue;
-            };
-            if let Some(stats) = hp[b.kind as usize]
-                && refresh_hit_points(b, stats[b.age as usize])
-            {
-                self.vision.dirty_buildings.insert(id);
-            }
-        }
-    }
-
     pub(super) fn refresh_native_building_hp(
         &mut self,
         player: aoe_core::PlayerId,
@@ -335,11 +184,8 @@ pub(super) fn refresh_hit_points(b: &mut crate::GameBuilding, target: u16) -> bo
 }
 
 impl crate::GameWorld {
-    /// Attack bonus a technology adds to one blow of `kind` (owned by `player`)
-    /// on `target`, on top of the class `class_bonus`: Arson (infantry +2 vs
-    /// buildings), Sappers (villagers +15 vs buildings, +3 vs rams), Siege
-    /// Engineers (siege +20% of its bonus vs buildings), Parthian Tactics
-    /// (mounted archers +2 vs the spear line).
+    /// Class bonuses for compact weapons. Full damage lists project the
+    /// same commands directly onto each class in combat/damage/native.
     pub(crate) fn tech_attack_bonus(
         &self,
         kind: UnitKind,
@@ -351,40 +197,23 @@ impl crate::GameWorld {
         if researched == 0 {
             return 0;
         }
-        let has = |t: Tech| researched & t.bit() != 0;
-        if self.building(target).is_some() {
-            let mut bonus = 0;
-            if kind.is_infantry() && has(Tech::Arson) {
-                bonus += 2;
+        let class = if self.building(target).is_some() {
+            11
+        } else {
+            match self.unit(target).map(|u| u.kind) {
+                Some(kind) if kind.is_ram() => 17,
+                Some(UnitKind::Spearman | UnitKind::Pikeman | UnitKind::Halberdier) => 27,
+                _ => return 0,
             }
-            if kind == UnitKind::Villager && has(Tech::Sappers) {
-                bonus += 15;
-            }
-            if kind.is_siege() && has(Tech::SiegeEngineers) {
-                bonus += class_bonus / 5;
-            }
-            return bonus;
-        }
-        let Some(victim) = self.unit(target).map(|u| u.kind) else {
-            return 0;
         };
-        let mut bonus = 0;
-        if kind == UnitKind::Villager && victim.is_ram() && has(Tech::Sappers) {
-            bonus += 3;
-        }
-        if kind.is_mounted_archer()
-            && matches!(
-                victim,
-                UnitKind::Spearman | UnitKind::Pikeman | UnitKind::Halberdier
-            )
-            && has(Tech::ParthianTactics)
-        {
-            bonus += 2;
-        }
-        bonus
+        extra_damage(
+            self.stock_unit_effects(player, kind),
+            researched,
+            class,
+            class_bonus,
+        )
     }
 
-    /// Heated Shot: Towers +125% attack and Castles +4 attack against ships.
     pub(crate) fn heated_shot_bonus(
         &self,
         player: aoe_core::PlayerId,
@@ -392,41 +221,36 @@ impl crate::GameWorld {
         attack: u16,
         target: aoe_core::EntityId,
     ) -> u16 {
-        if !self.has_researched(player, Tech::HeatedShot)
-            || !self.unit(target).is_some_and(|u| u.kind.is_naval())
-        {
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        if researched == 0 || !self.unit(target).is_some_and(|u| u.kind.is_naval()) {
             return 0;
         }
-        match tower {
-            kind if kind.is_tower() => attack * 5 / 4,
-            BuildingKind::Castle | BuildingKind::Dock => 4,
-            _ => 0,
-        }
+        extra_damage(
+            self.building_durability(player, tower),
+            researched,
+            16,
+            attack,
+        )
     }
 }
 
-impl crate::GameWorld {
-    /// Conscription: queued military training finishes 33% sooner; the share
-    /// already done is kept.
-    pub(super) fn speed_up_training(&mut self, player: aoe_core::PlayerId) {
-        for id in self.player_building_ids(player) {
-            let Some(b) = self.economy.buildings.get_mut(&id) else {
-                continue;
-            };
-            if training_speed_percent(b.kind, Tech::Conscription.bit()) == 100 {
-                continue;
-            }
-            for entry in b
-                .production_queue
-                .iter_mut()
-                .filter(|entry| entry.kind.unit().is_some())
-            {
-                entry.progress_ticks = entry.progress_ticks * 100 / 133;
-                entry.total_ticks = (entry.total_ticks * 100 / 133).max(1);
-            }
-        }
-    }
+fn extra_damage(
+    effects: &[crate::civilisation::NativeUnitEffect],
+    researched: u128,
+    class: i16,
+    base: u16,
+) -> u16 {
+    let base = i64::from(base);
+    let total = crate::civilisation::native_stat_value(
+        effects,
+        crate::civilisation::NativeUnitStat::Attack(class),
+        researched,
+        base * 100,
+    );
+    (total / 100 - base).clamp(0, i64::from(u16::MAX)) as u16
+}
 
+impl crate::GameWorld {
     /// Treadmill Crane: foundations take a sixth less work (rate x1.2); the
     /// share already built is kept. Foundations placed later start smaller.
     pub(super) fn speed_up_construction(&mut self, player: aoe_core::PlayerId) {

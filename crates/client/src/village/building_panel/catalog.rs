@@ -44,8 +44,10 @@ pub(super) fn research(researched: u128, discounts: &[ResearchDiscount]) -> Arra
             row.push(&JsValue::from_f64(value));
         }
         let imported = seat.and_then(|seat| seat.technology(tech.tech));
-        row.push(&imported.map_or(JsValue::NULL, |row| JsValue::from_str(&row.name)));
-        row.push(&imported.map_or(JsValue::NULL, |row| {
+        let identity =
+            imported.filter(|_| usize::from(tech.tech) >= aoe_simulation::Tech::ALL.len());
+        row.push(&identity.map_or(JsValue::NULL, |row| JsValue::from_str(&row.name)));
+        row.push(&identity.map_or(JsValue::NULL, |row| {
             JsValue::from_f64(f64::from(row.native_id))
         }));
         row.push(&imported.map_or(JsValue::NULL, |row| JsValue::from_str(&row.effect)));

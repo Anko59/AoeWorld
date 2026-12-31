@@ -76,7 +76,7 @@ fn a_technology_for_a_standard_unit_alone_has_a_card() {
 }
 
 #[test]
-fn technologies_that_close_each_other_are_not_both_offered() {
+fn researching_either_choice_closes_the_other() {
     let mut civ = invented(1, "Northlanders", true);
     civ.tree.push(unit(74, "Bog guard", 1, None, None));
     civ.objects.insert(74, row(40));
@@ -90,7 +90,15 @@ fn technologies_that_close_each_other_are_not_both_offered() {
             ]),
         );
     }
-    assert!(cards(&compiled(civ)).is_empty());
+    let rules = compiled(civ);
+    let cards: Vec<_> = rules
+        .imported_technologies()
+        .map(|(tech, _)| tech)
+        .collect();
+    assert_eq!(cards.len(), 2);
+    assert!(cards.iter().all(|&tech| rules.tech_available(tech)));
+    assert_eq!(rules.excludes(cards[0]), cards[1].bit());
+    assert_eq!(rules.excludes(cards[1]), cards[0].bit());
 }
 
 #[test]
@@ -183,5 +191,37 @@ fn zero_delay_and_missing_death_time_leave_standard_timing_in_place() {
     assert_eq!(
         compiled(civ).unit_timing(UnitKind::Militia),
         Some(Default::default())
+    );
+}
+
+#[test]
+fn a_shared_card_uses_only_the_seat_command_and_reaches_the_selection_panel_once() {
+    use aoe_simulation::{Tech, civilisation::Catalogue};
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(74, "Bog guard", 1, None, None));
+    civ.objects.insert(74, row(40));
+    let id = bindings::TECHS
+        .iter()
+        .find(|row| row.0 == Tech::Forging)
+        .unwrap()
+        .1;
+    civ.tree.push(technology(id, "Quenching"));
+    civ.research
+        .insert(id, research(vec![(4, 74, -1, 9, 1027.0)]));
+    let rules = compiled(civ);
+    let kind = UnitKind::Militia;
+    let entry = Catalogue(Some(&rules)).unit(kind).unwrap();
+    let expected = entry.combat.attack + 3;
+    assert_eq!(entry.combat_at(Tech::Forging.bit()).attack, expected);
+    let mut world = aoe_simulation::GameWorld::new(Default::default()).unwrap();
+    let owner = aoe_core::PlayerId(0);
+    world.set_civilisation_rules(owner, rules).unwrap();
+    let native = world.native_browser_content(owner).unwrap();
+    assert_eq!(
+        native
+            .unit_combat(owner, kind, Tech::Forging.bit())
+            .unwrap()
+            .attack,
+        expected
     );
 }

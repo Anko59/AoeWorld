@@ -54,7 +54,7 @@ pub mod parallel;
 mod ranks;
 #[path = "game_world/relics/mod.rs"]
 pub(crate) mod relics;
-mod research;
+pub(crate) mod research;
 mod resources;
 #[path = "game_world/snapshot/mod.rs"]
 pub(crate) mod snapshot;

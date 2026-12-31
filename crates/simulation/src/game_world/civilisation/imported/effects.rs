@@ -201,10 +201,7 @@ impl GameWorld {
         {
             return hit_points(row.combat.hp, &row.stat_effects, researched);
         }
-        let base = self
-            .base_unit_stats(player, kind)
-            .hp
-            .saturating_add(self.researched_hp_bonus(player, kind));
+        let base = self.base_unit_stats(player, kind).hp;
         let effects = self.stock_unit_effects(player, kind);
         if effects.is_empty() {
             return base;
@@ -220,7 +217,7 @@ impl GameWorld {
         tech: Tech,
         changed: &mut Vec<EntityId>,
     ) {
-        let own = self.civilisation_rules(player);
+        let own = self.research_rules(player);
         let mut affected = [false; UnitKind::COUNT];
         let mut hp = [0; UnitKind::COUNT];
         let mut sight = [false; UnitKind::COUNT];
@@ -239,7 +236,8 @@ impl GameWorld {
                 }
             }
         };
-        if let Some(rules) = own {
+        {
+            let rules = own;
             for (&kind, effects) in &rules.bonuses.stock_unit_effects {
                 collect(kind, effects);
             }

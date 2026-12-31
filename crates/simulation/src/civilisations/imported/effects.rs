@@ -1,6 +1,6 @@
 use super::{Civilisation, NativeObject};
 use crate::civilisations::NativeEffectCommand;
-use aoe_simulation::{
+use crate::{
     Tech,
     civilisation::{NativeStatChange, NativeTraits, NativeUnitEffect, NativeUnitStat},
 };

@@ -118,10 +118,12 @@ impl GameWorld {
         kind: UnitKind,
         researched: u128,
     ) -> UnitKind {
-        self.civilisation_rules(player).map_or_else(
-            || kind.upgraded(researched),
-            |profile| profile.upgrade_unit(kind, researched),
-        )
+        self.research_rules(player).upgrade_unit(kind, researched)
+    }
+
+    pub(crate) fn research_rules(&self, player: PlayerId) -> &CivilisationRules {
+        self.civilisation_rules(player)
+            .unwrap_or_else(|| CivilisationRules::public())
     }
 
     pub(crate) fn building_footprint(&self, player: PlayerId, kind: BuildingKind) -> [i32; 2] {

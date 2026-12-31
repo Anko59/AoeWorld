@@ -2,7 +2,7 @@
 //! may leave the receiving player with a type they cannot produce. Keep its
 //! baseline, but apply only research shared by both seats.
 use super::{BuildingBaseline, ImportedUnit, NativeUnitEffect, NativeUnitStat};
-use crate::game_world::combat::{self, military};
+use crate::game_world::combat;
 use crate::{Age, BuildingKind, GameWorld, UnitCombat, UnitKind};
 use aoe_core::PlayerId;
 
@@ -90,23 +90,6 @@ impl GameWorld {
         }
         let mask = self.player_economy(player).map_or(0, |row| row.researched);
         crate::civilisation::BuildingUpgrade::resolve(kind, mask, steps)
-    }
-
-    /// The new baseline already contains the replacement technology's
-    /// durability bonus. Other research still acts on the new baseline.
-    pub(crate) fn building_modifiers(
-        &self,
-        player: PlayerId,
-        kind: BuildingKind,
-        researched: u128,
-    ) -> u128 {
-        self.civilisation_rules(player).map_or(researched, |rules| {
-            rules
-                .building_upgrades()
-                .iter()
-                .filter(|step| step.from == kind)
-                .fold(researched, |mask, step| mask & !step.tech.bit())
-        })
     }
 
     pub(crate) fn building_baseline(
@@ -208,9 +191,13 @@ impl GameWorld {
         if let Some((row, known)) = self.imported_unit_with_research(player, kind, researched) {
             return row.researched_combat(known);
         }
-        let base =
-            military::apply_research_stats(*self.base_unit_stats(player, kind), feudal, researched);
-        self.stock_unit_combat(player, researched, base)
+        let known = researched
+            | if feudal {
+                crate::Tech::FeudalAge.bit()
+            } else {
+                0
+            };
+        self.stock_unit_combat(player, known, *self.base_unit_stats(player, kind))
     }
 
     /// Just the speed terms on the movement path. The profile lookup and
@@ -239,14 +226,15 @@ impl GameWorld {
             || crate::unit_combat(kind),
             |owner| self.base_unit_stats(owner, kind),
         );
-        if kind == UnitKind::FishingShip && stats.speed_hundredths.is_none() {
-            return Some(combat::FISHING_SHIP_SPEED_HUNDREDTHS);
-        }
-        let mut speed =
-            military::apply_movement_speed(kind, stats.speed_hundredths, feudal, researched)?;
-        if kind.is_naval() {
-            speed = military::naval_speed(kind, speed, researched);
-        }
+        let mut speed = stats.speed_hundredths.or_else(|| {
+            (kind == UnitKind::FishingShip).then_some(combat::FISHING_SHIP_SPEED_HUNDREDTHS)
+        })?;
+        let researched = researched
+            | if feudal {
+                crate::Tech::FeudalAge.bit()
+            } else {
+                0
+            };
         if researched != 0
             && let Some(owner) = player
         {
@@ -366,22 +354,14 @@ impl GameWorld {
     ) -> u8 {
         match kind {
             kind if let Some(sight) = self.unit_sight_override(player, kind, researched) => sight,
-            UnitKind::Scout if self.civilisation_rules(player).is_none() => {
-                if researched & crate::Tech::CastleAge.bit() != 0 {
-                    8
-                } else if researched & crate::Tech::FeudalAge.bit() != 0 {
-                    6
-                } else {
-                    4
-                }
-            }
             kind => {
-                let base = military::researched_los(
-                    kind,
-                    self.base_unit_stats(player, kind).los,
-                    feudal,
-                    researched,
-                );
+                let base = self.base_unit_stats(player, kind).los;
+                let researched = researched
+                    | if feudal {
+                        crate::Tech::FeudalAge.bit()
+                    } else {
+                        0
+                    };
                 self.stock_unit_sight(player, kind, researched, base)
             }
         }

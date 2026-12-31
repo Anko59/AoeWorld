@@ -1,10 +1,10 @@
 use super::{Civilisation, CivilisationRules, CivilisationTreeNode, Slots, TreeKind, bindings};
 use crate::civilisations::{NativeEffectCommand, NativeObject};
-use aoe_core::ResourceKind;
-use aoe_simulation::{
+use crate::{
     BuildingKind, Tech,
     civilisation::{NativePriceEffect, NativeStatChange, PriceTarget},
 };
+use aoe_core::ResourceKind;
 
 pub(super) fn has_target(
     civ: &Civilisation,

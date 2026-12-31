@@ -101,7 +101,10 @@ impl GameWorld {
             };
             super::construction::scaled(self.building_cost(player, kind), segments)
         };
-        let kind = crate::game_world::research::researched_building_kind(kind, researched);
+        let actor = self
+            .research_rules(player)
+            .current_building(kind, researched);
+        let kind = if actor.is_imported() { kind } else { actor };
         let rules = kind.rules();
         let (base_hp, los) = self.building_age_stats(player, kind, age);
         let max_hp = self.building_hp_with_research(player, kind, base_hp, researched);
@@ -151,19 +154,7 @@ impl GameWorld {
                 construction_paid,
                 hp: if complete { max_hp } else { 1 },
                 max_hp,
-                los: los
-                    .saturating_add(self.researched_los_bonus(player))
-                    .saturating_add(
-                        if kind.is_tower()
-                            || matches!(kind, BuildingKind::TownCenter | BuildingKind::Castle)
-                        {
-                            u8::from(self.has_researched(player, crate::Tech::Fletching))
-                                + u8::from(self.has_researched(player, crate::Tech::BodkinArrow))
-                                + u8::from(self.has_researched(player, crate::Tech::Bracer))
-                        } else {
-                            0
-                        },
-                    ),
+                los,
                 gate_open: false,
                 gate_locked: false,
                 rally_point: None,

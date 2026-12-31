@@ -1,7 +1,7 @@
 //! Bind tree identity and card locations to command codes once, including
 //! units that use a different producer in a different era.
 use super::*;
-use aoe_simulation::civilisation::{BuildingBinding, Catalogue, UnitBinding};
+use crate::civilisation::{BuildingBinding, Catalogue, UnitBinding};
 
 impl Civilisation {
     pub(super) fn bind_roster(
@@ -136,21 +136,44 @@ pub(super) fn building_upgrades(
     slots: &Slots,
     technology: impl Fn(u16) -> Option<Tech>,
 ) {
+    let mut edges = Vec::new();
     for node in active.iter().filter(|n| n.kind == TreeKind::Tech) {
         let (Some(tech), Some(row)) = (technology(node.id), civ.research.get(&node.id)) else {
             continue;
         };
         for (from, to) in row.upgrades() {
-            let (Some(from), Some(&to)) = (slots.building(from), slots.buildings.get(&to)) else {
+            let (Some(from), Some(to)) = (slots.building(from), slots.building(to)) else {
                 continue;
             };
-            if rules.building_binding(from).is_some() && rules.building_binding(to).is_some() {
-                rules.add_building_upgrade(aoe_simulation::civilisation::BuildingUpgrade {
-                    from,
-                    to,
-                    tech,
-                });
+            if from != to
+                && ((!from.is_imported() && !to.is_imported())
+                    || (rules.building_binding(from).is_some()
+                        && rules.building_binding(to).is_some()))
+            {
+                edges.push(crate::civilisation::BuildingUpgrade { from, to, tech });
             }
+        }
+    }
+
+    // A later rank may upgrade both its predecessor and every earlier
+    // actor. Keep the adjacent edge when the predecessor is mandatory.
+    for &edge in &edges {
+        let shortcut = edges.iter().any(|first| {
+            first.from == edge.from
+                && first.to != edge.to
+                && edges.iter().any(|last| {
+                    last.from == first.to && last.to == edge.to && last.tech == edge.tech
+                })
+                && rules
+                    .tech(edge.tech)
+                    .and_then(|r| r.requirement)
+                    .is_some_and(|need| {
+                        need.technologies & first.tech.bit() != 0
+                            && need.technologies.count_ones() == u32::from(need.required)
+                    })
+        });
+        if !shortcut {
+            rules.add_building_upgrade(edge);
         }
     }
 }

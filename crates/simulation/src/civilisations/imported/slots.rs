@@ -2,16 +2,14 @@
 use super::*;
 
 #[derive(Default)]
-pub(in crate::civilisations) struct Slots {
+pub struct Slots {
     pub(super) units: BTreeMap<u16, UnitKind>,
     pub(super) buildings: BTreeMap<u16, BuildingKind>,
     pub(super) object_classes: BTreeMap<u16, BTreeSet<i16>>,
 }
 
 impl Slots {
-    pub(in crate::civilisations) fn by_era(
-        civs: &[Civilisation],
-    ) -> Result<BTreeMap<&str, Self>, String> {
+    pub fn by_era(civs: &[Civilisation]) -> Result<BTreeMap<&str, Self>, String> {
         let mut by_era: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for civ in civs {
             by_era.entry(civ.era.as_str()).or_default().push(civ);
@@ -87,7 +85,7 @@ impl Slots {
         Ok(slots)
     }
 
-    pub(super) fn building(&self, id: u16) -> Option<BuildingKind> {
+    pub(crate) fn building(&self, id: u16) -> Option<BuildingKind> {
         self.buildings.get(&id).copied().or_else(|| {
             bindings::BUILDINGS
                 .iter()

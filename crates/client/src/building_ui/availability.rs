@@ -153,6 +153,9 @@ pub(crate) fn research(
     let Some(p) = player else {
         return Availability::NotOwner;
     };
+    if p.researched & r.excludes != 0 {
+        return Availability::Unavailable;
+    }
     if p.researched & (1_u128 << r.tech) != 0 {
         return Availability::Researched;
     }
@@ -287,7 +290,8 @@ fn training_price(
 ) -> Option<Stockpile> {
     let native = super::content::native_roster();
     let prices = native
-        .as_ref()
+        .as_deref()
+        .or(rules.roster.as_ref())
         .and_then(|catalog| catalog.owner())
         .map(|seat| seat.prices());
     let native_kind = sim::UnitKind::from_code(kind as u16)?;

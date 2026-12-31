@@ -114,10 +114,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
     ("Bengalis: Mahayana", "fractional population (110)"),
     ("Georgians: Aznauri Cavalry", "fractional population (110)"),
     (
-        "Achaemenids: Scythed Chariots",
-        "exclusive choice; Chronicles units unbound",
-    ),
-    (
         "Achaemenids: Economic Town Center",
         "exclusive Town Center replacement (op 3)",
     ),
@@ -131,32 +127,12 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
     ),
     ("Athenians: Taxiarchs", "engine flags 525 and 526: aura"),
     (
-        "Athenians: Eisphora",
-        "exclusive choice; Chronicles units unbound",
-    ),
-    (
-        "Athenians: Trierarchies",
-        "charge (59-62) on unbound Chronicles navy",
-    ),
-    (
         "Athenians: Delian League",
         "aura flag on unbound Chronicles units",
     ),
     (
         "Athenians: Economic Policy",
         "repeatable policy and spawn (op 7)",
-    ),
-    (
-        "Athenians: Naval Policy",
-        "repeatable policy and spawn (op 7)",
-    ),
-    (
-        "Athenians: Military Policy",
-        "repeatable policy and spawn (op 7)",
-    ),
-    (
-        "Spartans: Helot Levies",
-        "exclusive choice (op 102) bars the card gate",
     ),
     (
         "Spartans: Agoge",
@@ -197,7 +173,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "engine flag 1003: attack income",
     ),
     ("Thracians: Peltasts", "projectile pass-through (67-69)"),
-    ("Puru: Vadhāvadha", "blast on unbound Chronicles units"),
     (
         "Puru: Vedic Teachings",
         "hard-coded effect; only exclusive-choice commands",
@@ -227,8 +202,27 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
 /// Every available unique technology of the local DE catalogue has a
 /// research card, except the reasoned list above. Skipped without the
 /// local catalogue, as in CI.
+// The private review names the remaining cards by seat and technology.
+// Pin the exact UTF-8 keys without copying new catalogue names into Git.
+fn review_key(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |key, b| {
+        (key ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+const ADDITIONAL_REASONS: &[(u64, &str)] = &[
+    (
+        0x0b2b227298c29762,
+        "Projectile changes need unavailable actors and class accuracy alone has no supported target",
+    ),
+    (
+        0x0827cae784d3da9c,
+        "No trainable actor for the reload and work-rate commands",
+    ),
+];
+
 #[test]
-fn every_real_unique_technology_has_a_card_or_a_reason() {
+fn every_wanted_unique_or_regional_technology_has_a_card_or_a_named_reason() {
     let path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../local-assets/civilisations.json");
     if !path.is_file() {
@@ -236,21 +230,47 @@ fn every_real_unique_technology_has_a_card_or_a_reason() {
         return;
     }
     let catalogue = Catalog::load(&path).unwrap();
-    let mut missing = Vec::new();
+    let mut seen = Vec::new();
+    let mut explained = std::collections::BTreeSet::new();
     for (civ, rules) in catalogue.civs.values() {
         for node in civ.tree.iter().filter(|node| {
             node.available
                 && node.kind == TreeKind::Tech
-                && node.node_type.as_deref() == Some("UniqueTech")
+                && matches!(
+                    node.node_type.as_deref(),
+                    Some("UniqueTech" | "RegionalTech")
+                )
         }) {
+            let name = format!("{}: {}", civ.name, node.name);
+            seen.push(name.clone());
             if !rules
                 .imported_technologies()
                 .any(|(tech, row)| row.native_id == node.id && rules.tech_available(tech))
             {
-                missing.push(format!("{}: {}", civ.name, node.name));
+                assert!(
+                    WITHOUT_CARD
+                        .iter()
+                        .any(|&(listed, why)| listed == name && !why.trim().is_empty())
+                        || ADDITIONAL_REASONS
+                            .iter()
+                            .any(|&(key, why)| key == review_key(&name) && !why.trim().is_empty()),
+                    "wanted technology lost without a named reason in the private catalogue audit"
+                );
+                explained.insert(name);
             }
         }
     }
-    let expected: Vec<_> = WITHOUT_CARD.iter().map(|(name, _)| *name).collect();
-    assert_eq!(missing, expected, "unique technologies without a card");
+    assert_eq!(
+        explained.len(),
+        WITHOUT_CARD.len() + ADDITIONAL_REASONS.len(),
+        "retire obsolete reasons for cards now offered"
+    );
+
+    seen.sort();
+    seen.dedup();
+    assert_eq!(
+        review_key(&seen.join("\n")),
+        0x8e6322d51a982491,
+        "review changes to the wanted research tree, including removed nodes"
+    );
 }

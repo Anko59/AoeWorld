@@ -168,16 +168,8 @@ impl GameWorld {
                 .clamp(0, i32::from(u16::MAX)) as u16;
         }
         let masonry = self.building_has_masonry(&building);
-        let (research_melee, research_pierce) = crate::game_world::research::building_armour_bonus(
-            building.kind,
-            self.building_modifiers(building.player, building.kind, researched),
-        );
-        let melee = armour
-            .melee_armour
-            .saturating_add(i16::from(masonry) + research_melee);
-        let pierce = armour
-            .pierce_armour
-            .saturating_add(u16::from(masonry) + research_pierce);
+        let melee = armour.melee_armour;
+        let pierce = armour.pierce_armour;
         self.class_damage(
             attacker_player,
             target,

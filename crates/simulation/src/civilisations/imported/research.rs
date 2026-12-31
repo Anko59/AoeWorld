@@ -13,18 +13,9 @@ pub(super) fn compile_slots(
             (active
                 .iter()
                 .any(|node| node.kind == TreeKind::Tech && node.id == id)
-                && (!is_choice(civ, active, row)
-                    || row.enables().any(|id| slots.units.contains_key(&id))
-                    || is_supported_unique(civ, active, slots, id, row)
-                    || row.upgrades().any(|(from, to)| {
-                        slots.units.contains_key(&from)
-                            || slots.units.contains_key(&to)
-                            || (slots.building(from).is_some()
-                                && slots.buildings.contains_key(&to)
-                                && active
-                                    .iter()
-                                    .any(|node| node.kind == TreeKind::Building && node.id == to))
-                    })))
+                && (row.enables().next().is_some()
+                    || row.upgrades().next().is_some()
+                    || has_effect(civ, active, slots, row)))
             .then_some(id)
         }))
         .filter(|&id| {
@@ -56,32 +47,13 @@ pub(super) fn compile_slots(
         .collect()
 }
 
-/// One of a set of which a player takes only one (DAT command 102 closes the
-/// others). The game has no such choice yet, so offering all of them would
-/// give more than the source does.
-fn is_choice(civ: &Civilisation, active: &[&CivilisationTreeNode], row: &NativeResearch) -> bool {
-    row.commands.iter().any(|&(op, _, _, _, other)| {
-        op == 102
-            && active.iter().any(|node| {
-                node.kind == TreeKind::Tech
-                    && f32::from(node.id) == other
-                    && civ.research.contains_key(&node.id)
-            })
-    })
-}
-
-fn is_supported_unique(
+fn has_effect(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],
     slots: &Slots,
-    id: u16,
     research: &NativeResearch,
 ) -> bool {
     active.iter().any(|node| {
-        node.id == id
-            && node.kind == TreeKind::Tech
-            && node.node_type.as_deref() == Some("UniqueTech")
-    }) && (active.iter().any(|node| {
         node.kind == TreeKind::Unit
             && slots.unit(node.id).is_some()
             && civ.objects.get(&node.id).is_some_and(|unit| {
@@ -89,11 +61,10 @@ fn is_supported_unique(
                     effects::attribute_change(node.id, unit.unit_class, command).is_some()
                 })
             })
-    }) || (!research.commands.iter().any(|&(op, _, _, _, _)| op == 102)
-        && (prices::has_target(civ, active, slots, &research.commands)
-            || has_blast_target(civ, active, slots, &research.commands)
-            || super::durability::has_target(civ, active, slots, &research.commands)
-            || super::throughput::has_target(civ, active, slots, &research.commands))))
+    }) || prices::has_target(civ, active, slots, &research.commands)
+        || has_blast_target(civ, active, slots, &research.commands)
+        || super::durability::has_target(civ, active, slots, &research.commands)
+        || super::throughput::has_target(civ, active, slots, &research.commands)
 }
 
 fn has_blast_target(
@@ -102,9 +73,7 @@ fn has_blast_target(
     slots: &Slots,
     commands: &[super::super::NativeEffectCommand],
 ) -> bool {
-    use aoe_simulation::civilisation::NativeUnitStat::{
-        BlastAttackLevel, BlastDamage, BlastRadius,
-    };
+    use crate::civilisation::NativeUnitStat::{BlastAttackLevel, BlastDamage, BlastRadius};
 
     active.iter().any(|node| {
         if node.kind != TreeKind::Unit || slots.unit(node.id).is_none() {
@@ -152,35 +121,44 @@ pub(super) fn compile_rows(
         let (Some(node), Some(research)) = (node, civ.research.get(&id)) else {
             continue;
         };
-        let default = aoe_simulation::TECH_RULES.get(tech as usize);
-        let location = research
-            .locations
-            .iter()
-            .find(|loc| {
-                let site = u16::try_from(loc.building)
-                    .ok()
-                    .and_then(|id| slots.building(id));
-                site.is_some_and(|kind| {
-                    default.map_or_else(|| loc.can_research(), |r| r.building == kind)
-                })
-            })
-            .or_else(|| research.locations.iter().find(|loc| loc.building > 0));
+        for &(op, _, _, _, other) in &research.commands {
+            if op == 102
+                && other == f32::from(other as u16)
+                && let Some(other) = technology(other as u16)
+            {
+                rules.exclude_pair(tech, other);
+            }
+        }
+        let location = research.locations.iter().find(|loc| {
+            u16::try_from(loc.building)
+                .ok()
+                .and_then(|id| slots.building(id))
+                .is_some()
+                && (loc.can_research() || !tech.is_imported())
+        });
         let baseline = ResearchBaseline {
             cost: research.cost,
             seconds: location
                 .and_then(|loc| u32::try_from(loc.seconds).ok())
-                .or_else(|| default.map(|row| row.seconds))
+                .or_else(|| {
+                    (!tech.is_imported() && research.cost == crate::Stockpile::default())
+                        .then_some(0)
+                })
                 .ok_or_else(|| format!("invalid research time for DAT technology {id}"))?,
             requirement: prerequisites(research, technology),
         };
-        if default.is_some() {
+        let site = location
+            .and_then(|loc| u16::try_from(loc.building).ok())
+            .or(node.building)
+            .and_then(|id| slots.building(id));
+        if let Some(site) = site {
+            rules.bind_card(tech, site, age(node), research.outcome(tech));
+        }
+        if !tech.is_imported() {
             rules.set_tech(tech, baseline);
             continue;
         }
-        let site = location
-            .and_then(|loc| u16::try_from(loc.building).ok())
-            .and_then(|id| slots.building(id))
-            .ok_or_else(|| format!("no site for DAT technology {id}"))?;
+        let site = site.ok_or_else(|| format!("no site for DAT technology {id}"))?;
         let upgrades = native_upgrades(research, slots, rules, active, id);
         rules.add_imported_research(
             tech,
@@ -200,5 +178,57 @@ pub(super) fn compile_rows(
 impl super::super::NativeLocation {
     fn can_research(&self) -> bool {
         self.seconds > 0 || (self.seconds == 0 && self.button > 0)
+    }
+}
+
+impl NativeResearch {
+    pub(in crate::civilisations) fn outcome(&self, tech: Tech) -> crate::TechEffect {
+        use super::super::passive::gather::{SOURCES, work_rate};
+        use crate::TechEffect::*;
+        use crate::civilisation::GatherSource;
+        match tech {
+            Tech::FeudalAge => return AgeUp(Age::Feudal),
+            Tech::CastleAge => return AgeUp(Age::Castle),
+            Tech::ImperialAge => return AgeUp(Age::Imperial),
+            _ => {}
+        }
+        let mut food = 0;
+        let mut carry = 0;
+        let mut capacity = 10_000;
+        let mut speed = 100;
+        for &(op, id, class, attribute, value) in &self.commands {
+            match (op, id, class, attribute) {
+                (1, 69, 1, _) => food = value as u16,
+                (4, 214 | 259, _, 14) => carry = value as u16,
+                (5, -1, 4, 14) => capacity = (value * 10_000.).round() as u32,
+                (5, -1, 4, 5) => speed = (value * 100.).round() as u16,
+                _ => {}
+            }
+        }
+        if food > 0 {
+            return if carry == 0 {
+                FarmFood(food)
+            } else {
+                FarmFoodAndCarry { food, carry }
+            };
+        }
+        if capacity != 10_000 {
+            return VillagerEconomy {
+                capacity_permyriad: capacity,
+                speed_percent: speed,
+            };
+        }
+        for (source, workers, _) in SOURCES {
+            if let GatherSource::Resource(resource) = source
+                && let Some(rate) = work_rate(&self.commands, workers, 4)
+                && rate != 10_000
+            {
+                return GatherRate {
+                    resource,
+                    percent: (rate / 100) as u16,
+                };
+            }
+        }
+        Catalogue
     }
 }

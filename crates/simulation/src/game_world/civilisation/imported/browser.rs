@@ -12,6 +12,7 @@ mod encode;
 mod tests;
 
 /// Presentation metadata projected from the active world's saved rules.
+#[derive(Debug)]
 pub struct NativeBrowserContent {
     owner: u16,
     seats: Vec<(PlayerId, u16)>,
@@ -20,8 +21,8 @@ pub struct NativeBrowserContent {
     buttons: Vec<(Tech, u8)>,
 }
 
+#[derive(Debug)]
 pub struct NativeBrowserSeat {
-    pub(crate) builtin_lines: bool,
     pub units: Vec<(UnitKind, NativeBrowserUnit)>,
     pub buildings: Vec<(BuildingKind, NativeBrowserBuilding)>,
     pub research: Vec<(Tech, NativeBrowserResearch)>,
@@ -31,6 +32,7 @@ pub struct NativeBrowserSeat {
     price_technologies: u128,
 }
 
+#[derive(Debug)]
 pub struct NativeBrowserUnit {
     pub native_id: u16,
     pub name: String,
@@ -45,6 +47,7 @@ pub struct NativeBrowserUnit {
     stat_effects: Vec<u8>,
 }
 
+#[derive(Debug)]
 pub struct NativeBrowserBuilding {
     pub native_id: u16,
     pub name: String,
@@ -64,6 +67,7 @@ pub struct NativeBrowserBuilding {
 
 /// What an imported technology is called and drawn with. Its site, age, price
 /// and requirement are a row of `BrowserContent::techs`, like any technology's.
+#[derive(Debug)]
 pub struct NativeBrowserResearch {
     pub native_id: u16,
     pub name: String,
@@ -77,6 +81,17 @@ fn lookup<K: Copy + Ord, V>(entries: &[(K, V)], key: K) -> Option<&V> {
 }
 
 impl NativeBrowserContent {
+    #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
+    pub(crate) fn standard() -> Self {
+        let rules = CivilisationRules::public();
+        Self {
+            owner: rules.id(),
+            seats: Vec::new(),
+            civilisations: vec![(rules.id(), NativeBrowserSeat::project(rules))],
+            buttons: Vec::new(),
+        }
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
         codec::decode(bytes).ok_or("invalid native presentation")
     }
@@ -183,9 +198,8 @@ impl NativeBrowserSeat {
         seat.and_then(|rules| rules.unit(kind))
             .map(|row| (row.name.as_str(), Some(row.native_id)))
             .or_else(|| {
-                Catalogue(None)
-                    .unit(kind)
-                    .map(|row| (row.name, row.portrait))
+                let (name, portrait, _) = aoe_core::unit_roster!(entry kind)?;
+                Some((name, portrait))
             })
     }
 
@@ -211,11 +225,7 @@ impl NativeBrowserSeat {
                     (*kind, row.name.as_str(), row.age, castle)
                 }),
         );
-        super::line_roots(
-            self.replacements.iter().copied(),
-            families,
-            self.builtin_lines,
-        )
+        super::line_roots(self.replacements.iter().copied(), families)
     }
 
     pub fn prices(&self) -> &NativePrices {
@@ -241,7 +251,6 @@ impl NativeBrowserSeat {
 
     fn project(rules: &CivilisationRules) -> Self {
         Self {
-            builtin_lines: rules.builtin_lines(),
             units: Catalogue(Some(rules))
                 .units()
                 .filter_map(|row| {
@@ -323,9 +332,31 @@ impl NativeBrowserSeat {
     }
 }
 
+impl NativeBrowserSeat {
+    fn owner_cards(&mut self, rules: &CivilisationRules) {
+        for &(tech, native_id) in crate::civilisations::bindings::TECHS {
+            if rules.tech_available(tech)
+                && let Some(card) = rules.card(tech)
+            {
+                let effect = crate::game_world::research::content::tooltips::tooltip(&card, rules);
+                self.research.push((
+                    tech,
+                    NativeBrowserResearch {
+                        native_id,
+                        name: format!("{tech:?}"),
+                        effect,
+                    },
+                ));
+            }
+        }
+        self.research.sort_by_key(|row| row.0);
+    }
+}
+
 impl crate::GameWorld {
     pub fn native_browser_content(&self, owner: PlayerId) -> Option<NativeBrowserContent> {
-        let owner = self.civilisation_rules(owner)?.id();
+        let rules = self.civilisation_rules(owner)?;
+        let owner = rules.id();
         let mut seats = Vec::new();
         let mut civilisations = BTreeMap::new();
         for (index, seat) in self.economy.civilisations.iter().enumerate() {
@@ -337,6 +368,7 @@ impl crate::GameWorld {
                     .or_insert_with(|| NativeBrowserSeat::project(&seat.rules));
             }
         }
+        civilisations.get_mut(&owner)?.owner_cards(rules);
         Some(NativeBrowserContent {
             owner,
             seats,

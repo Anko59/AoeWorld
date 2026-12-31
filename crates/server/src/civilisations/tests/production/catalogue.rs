@@ -125,7 +125,13 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
             "{}",
             civ.name
         );
-        assert!(menu.build_place(step.from).is_some());
+        // An intermediate rank has an outgoing upgrade but is never
+        // offered for free. Only the root has a construction button.
+        let root = !rules
+            .building_upgrades()
+            .iter()
+            .any(|edge| edge.to == step.from);
+        assert_eq!(menu.build_place(step.from).is_some(), root);
         assert_eq!(
             menu.build_place(step.to),
             None,

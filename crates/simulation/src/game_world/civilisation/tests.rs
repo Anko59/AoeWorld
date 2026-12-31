@@ -129,3 +129,70 @@ mod rewards;
 mod team_stats;
 mod throughput;
 mod traits;
+
+#[test]
+fn queued_choice_blocks_its_rival_until_cancelled_and_completion_is_final() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(11)).unwrap()).unwrap();
+    let mut rules = CivilisationRules::new(42);
+    rules.exclude_pair(Tech::Loom, Tech::TownWatch);
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let center = world.player_buildings(owner).next().unwrap().id;
+    let state = world.economy.players.get_mut(&owner).unwrap();
+    state.age = Age::Feudal;
+    state.stockpile.food = 500;
+    state.stockpile.gold = 500;
+    world.issue_research(owner, center, Tech::Loom).unwrap();
+    assert_eq!(
+        world.issue_research(owner, center, Tech::TownWatch),
+        Err(EconomyError::NotResearchable)
+    );
+    let entry = world.building(center).unwrap().production_queue[0];
+    world
+        .issue_cancel_production(owner, center, entry.id, false)
+        .unwrap();
+    world
+        .issue_research(owner, center, Tech::TownWatch)
+        .unwrap();
+    assert_eq!(
+        world.issue_research(owner, center, Tech::Loom),
+        Err(EconomyError::NotResearchable)
+    );
+    let entry = world.building(center).unwrap().production_queue[0];
+    world
+        .issue_cancel_production(owner, center, entry.id, false)
+        .unwrap();
+    world.complete_research(owner, Tech::TownWatch, &mut Vec::new());
+    assert_eq!(
+        world.issue_research(owner, center, Tech::Loom),
+        Err(EconomyError::NotResearchable)
+    );
+    world.complete_research(owner, Tech::Loom, &mut Vec::new());
+    assert!(!world.has_researched(owner, Tech::Loom));
+}
+
+#[test]
+fn public_commands_reach_the_browser_and_world_once() {
+    let rules = CivilisationRules::public();
+    rules.validate().unwrap();
+    let menu = crate::BrowserContent::decode(&crate::browser_content()).unwrap();
+    assert_eq!(
+        menu.current(UnitKind::Archer, Tech::Crossbowman.bit()),
+        UnitKind::Crossbowman
+    );
+    let loom = Tech::Loom.bit();
+    let kind = UnitKind::Villager;
+    let base = crate::unit_combat(kind);
+    let row = Catalogue(Some(rules)).unit(kind).unwrap();
+    assert_eq!(row.combat_at(loom).hp, base.hp + 15);
+    let stats = menu
+        .roster
+        .unwrap()
+        .unit_combat(PlayerId(0), kind, loom)
+        .unwrap();
+    assert_eq!(stats.melee_armour, base.melee_armour + 1);
+    assert_eq!(stats.pierce_armour, base.pierce_armour + 2);
+}

@@ -218,6 +218,8 @@ impl GameWorld {
         };
         let bonus = bonuses.min(i32::from(u16::MAX)) as u16;
         let extra = match weapon {
+            // The attack list already includes every researched damage class.
+            Weapon::Unit(_, _) if native_attack.is_some() => 0,
             Weapon::Unit(kind, _) => self.tech_attack_bonus(kind, source, target, bonus),
             Weapon::Building(kind, _) => self.heated_shot_bonus(source, kind, power.attack, target),
         };

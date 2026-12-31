@@ -1,28 +1,28 @@
 //! Bind the current fixed gameplay identities to Genie slots.
-use aoe_simulation::{BuildingKind as B, Tech as T, UnitKind as U};
+use crate::{BuildingKind as B, Tech as T, UnitKind as U};
 
-pub(super) const UNITS: &[(U, u16)] = aoe_core::unit_roster!(bindings U);
+pub const UNITS: &[(U, u16)] = aoe_core::unit_roster!(bindings U);
 
 // The operating Town Center supplies its combat stats and research location.
 // The separate construction object supplies the price and build time.
-pub(super) const TOWN_CENTER_CONSTRUCTION: u16 = 621;
+pub const TOWN_CENTER_CONSTRUCTION: u16 = 621;
 
 // The DAT has one record an age for these; the game keeps one building.
-pub(super) const TOWN_CENTER: u16 = 109;
-pub(super) const TOWN_CENTER_AGES: [u16; 3] = [71, 141, 142];
-pub(super) const DOCK: u16 = 45;
-pub(super) const DOCK_AGES: [u16; 3] = [133, 47, 51];
+pub const TOWN_CENTER: u16 = 109;
+pub const TOWN_CENTER_AGES: [u16; 3] = [71, 141, 142];
+pub const DOCK: u16 = 45;
+pub const DOCK_AGES: [u16; 3] = [133, 47, 51];
 
 /// Antiquity's own records for the transport and the merchant ship.
-pub(super) const UNIT_ALTERNATES: [(U, u16); 2] = [(U::TransportShip, 2148), (U::TradeCog, 2149)];
+pub const UNIT_ALTERNATES: [(U, u16); 2] = [(U::TransportShip, 2148), (U::TradeCog, 2149)];
 
 pub(super) fn unit_stats_id(kind: U, id: u16) -> u16 {
     aoe_core::unit_roster!(stats U kind id)
 }
 
-pub(super) const BUILDINGS: &[(B, u16)] = aoe_core::unit_roster!(buildings B);
+pub const BUILDINGS: &[(B, u16)] = aoe_core::unit_roster!(buildings B);
 
-pub(super) const TECHS: &[(T, u16)] = &[
+pub const TECHS: &[(T, u16)] = &[
     (T::Loom, 22),
     (T::TownWatch, 8),
     (T::FeudalAge, 101),

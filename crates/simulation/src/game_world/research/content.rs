@@ -7,7 +7,7 @@ use crate::{Stockpile, UnitCombat, UnitCost, UnitKind, UnitTraining};
 
 const MAGIC: i32 = 0x414f4544;
 const BUILDING_WORDS: usize = 16;
-const TECH_WORDS: usize = 18;
+const TECH_WORDS: usize = 22;
 const UNIT_WORDS: usize = 18;
 
 #[derive(Clone, Copy, Debug)]
@@ -70,6 +70,7 @@ impl BrowserBuilding {
 
 #[derive(Debug)]
 pub struct BrowserTech {
+    pub excludes: u128,
     pub tech: u8,
     pub building: u8,
     pub age: u8,
@@ -103,11 +104,11 @@ pub struct BrowserUnit {
 /// `Tech` order, then the civilisation's imported ones by code.
 #[derive(Debug)]
 pub struct BrowserContent {
+    pub roster: Option<crate::civilisation::NativeBrowserContent>,
     pub buildings: Vec<BrowserBuilding>,
     pub techs: Vec<BrowserTech>,
     pub units: Vec<BrowserUnit>,
     pub replacements: Vec<TriggeredUpgrade>,
-    builtin_lines: bool,
     building_upgrades: Vec<crate::civilisation::BuildingUpgrade>,
     pub building_techs: u128,
 }
@@ -132,11 +133,16 @@ impl BrowserContent {
         let techs = data
             .get(2)
             .and_then(|&count| usize::try_from(count).ok())
-            .filter(|count| (crate::TECH_RULES.len()..=codes).contains(count))
+            .filter(|count| (crate::Tech::ALL.len()..=codes).contains(count))
             .ok_or("invalid game content header")?;
         let length = 4 + buildings * BUILDING_WORDS + techs * TECH_WORDS + units * UNIT_WORDS;
-        if data.len() != length || data[..2] != [MAGIC, buildings as i32] || data[3] != units as i32
-        {
+        let (data, tail) = data.split_at_checked(length).ok_or("short game content")?;
+        let (&size, words) = tail.split_first().ok_or("missing roster length")?;
+        let size = usize::try_from(size).map_err(|_| "invalid roster size")?;
+        if size > 65536 || size.div_ceil(4) != words.len() {
+            return Err("invalid roster length");
+        }
+        if data[..2] != [MAGIC, buildings as i32] || data[3] != units as i32 {
             return Err("invalid game content header");
         }
         // Bound every word before constructing records. Melee armour, the
@@ -164,8 +170,8 @@ impl BrowserContent {
         }
         let mut offset = 4;
         let mut result = Self {
+            roster: None,
             replacements: Vec::new(),
-            builtin_lines: true,
             building_upgrades: Vec::new(),
             building_techs: crate::civilisation::BuildingUpgrade::mask(&[]),
             buildings: Vec::with_capacity(buildings),
@@ -217,7 +223,7 @@ impl BrowserContent {
             let r = &data[offset..offset + TECH_WORDS];
             offset += TECH_WORDS;
             // Built-in rows sit at their code; imported ones follow in order.
-            let expected = if index < crate::TECH_RULES.len() {
+            let expected = if index < crate::Tech::ALL.len() {
                 r[0] == index as i32
             } else {
                 result
@@ -239,16 +245,22 @@ impl BrowserContent {
             {
                 return Err("invalid game content technology");
             }
-            let technologies = r[14..18]
-                .iter()
-                .enumerate()
-                .fold(0_u128, |mask, (i, &word)| {
+            let mask = |words: &[i32]| {
+                words.iter().enumerate().fold(0_u128, |mask, (i, &word)| {
                     mask | (u128::from(word as u32) << (32 * i))
-                });
-            if r[13] as u32 > technologies.count_ones() || technologies >> codes != 0 {
+                })
+            };
+            let technologies = mask(&r[14..18]);
+            let excludes = mask(&r[18..22]);
+            if excludes >> codes != 0
+                || excludes & (1_u128 << r[0]) != 0
+                || r[13] as u32 > technologies.count_ones()
+                || technologies >> codes != 0
+            {
                 return Err("invalid game content research requirements");
             }
             result.techs.push(BrowserTech {
+                excludes,
                 tech: r[0] as u8,
                 building: r[1] as u8,
                 age: r[2] as u8,
@@ -279,7 +291,7 @@ impl BrowserContent {
                 || r[9] > 255
                 || r[10] > 255
                 || r[16] > 3
-                || r[17] > crate::TECH_RULES.len() as i32
+                || !(0..=codes as i32).contains(&r[17])
             {
                 return Err("invalid game content unit");
             }
@@ -329,8 +341,20 @@ impl BrowserContent {
                 buttons: Vec::new(),
             });
         }
-        result.set_lines(&crate::civilisation::line_roots([], [], true));
+        result.set_lines(&crate::civilisation::line_roots(
+            result.replacements.iter().copied(),
+            [],
+        ));
         result.set_places();
+        if size != 0 {
+            let bytes = words
+                .iter()
+                .flat_map(|word| word.to_le_bytes())
+                .collect::<Vec<_>>();
+            let roster = crate::civilisation::NativeBrowserContent::decode(&bytes[..size])?;
+            result = result.bind(roster.owner().ok_or("unknown public catalogue")?);
+            result.roster = Some(roster);
+        }
         Ok(result)
     }
 
@@ -350,8 +374,7 @@ impl BrowserContent {
 mod source;
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 pub use source::{browser_content, browser_content_for};
-#[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
-mod tooltips;
+pub(crate) mod tooltips;
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 pub use tooltips::browser_research_tooltips;
 

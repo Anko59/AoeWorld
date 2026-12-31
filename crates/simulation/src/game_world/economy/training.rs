@@ -92,9 +92,7 @@ impl GameWorld {
         site_seconds: Option<u32>,
     ) -> u64 {
         let seconds = site_seconds.unwrap_or(base_seconds);
-        let percent = crate::training_speed_percent(building, researched);
-        let total_ticks =
-            (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
+        let total_ticks = (u64::from(self.config.tick_hz) * u64::from(seconds)).max(1);
         let total_ticks = self
             .economy
             .team_bonuses

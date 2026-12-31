@@ -175,20 +175,6 @@ impl Catalog {
     }
 }
 
-impl Civilisation {
-    /// The rules of a civilisation that already holds its match-start bonuses.
-    pub(super) fn compiled(
-        &self,
-        slots: &super::imported::Slots,
-    ) -> Result<CivilisationRules, String> {
-        let mut rules = CivilisationRules::new(self.id);
-        rules.set_name(self.name.clone());
-        self.apply_passive_economy(&mut rules);
-        self.compile_catalogue(slots, &mut rules)?;
-        Ok(rules)
-    }
-}
-
 fn hex_digest(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }

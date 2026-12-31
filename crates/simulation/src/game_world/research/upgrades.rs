@@ -1,92 +1,23 @@
 use crate::{GameWorld, Tech, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 
-/// Index the public research table once. The same edges drive order
-/// resolution, prerequisites, tooltips and field upgrades. Each project
-/// line is a chain. Additional seat edges can branch or cross chains.
-#[derive(Clone, Copy)]
-struct Rank {
-    required: Option<Tech>,
-    next: Option<UnitKind>,
-    previous: Option<UnitKind>,
-}
-
-const fn ranks() -> [Rank; UnitKind::COUNT] {
-    let mut rows = [Rank {
-        required: None,
-        next: None,
-        previous: None,
-    }; UnitKind::COUNT];
-    let mut n = 0;
-    while n < crate::TECH_RULES.len() {
-        let tech = &crate::TECH_RULES[n];
-        if let crate::TechEffect::UpgradeUnits(pairs) = tech.effect {
-            let mut j = 0;
-            while j < pairs.len() {
-                let (from, to) = pairs[j];
-                assert!(rows[from as usize].next.is_none());
-                assert!(rows[to as usize].required.is_none());
-                rows[from as usize].next = Some(to);
-                rows[to as usize].previous = Some(from);
-                rows[to as usize].required = Some(tech.tech);
-                j += 1;
-            }
-        }
-        n += 1;
-    }
-    // Unlocks without replacing an earlier type.
-    rows[UnitKind::HandCannoneer as usize].required = Some(Tech::Chemistry);
-    rows[UnitKind::BombardCannon as usize].required = Some(Tech::Chemistry);
-    // Packing changes the actor, while the production line stays the same.
-    rows[UnitKind::TrebuchetUnpacked as usize].previous = Some(UnitKind::Trebuchet);
-    let mut i = 0;
-    while i < rows.len() {
-        let mut cursor = rows[i].previous;
-        let mut links = 0;
-        while let Some(previous) = cursor {
-            links += 1;
-            assert!(links < UnitKind::COUNT);
-            cursor = rows[previous as usize].previous;
-        }
-        i += 1;
-    }
-    rows
-}
-
-static RANKS: [Rank; UnitKind::COUNT] = ranks();
+use crate::civilisation::CivilisationRules;
 
 impl UnitKind {
-    /// A later rank may be granted directly, even without the intervening
-    /// research. Always use the furthest researched successor.
     pub fn upgraded(self, researched: u128) -> Self {
-        let mut current = self;
-        let mut next = RANKS[self as usize].next;
-        while let Some(kind) = next {
-            let rank = RANKS[kind as usize];
-            if rank
-                .required
-                .is_some_and(|tech| researched & tech.bit() != 0)
-            {
-                current = kind;
-            }
-            next = rank.next;
-        }
-        current
-    }
-
-    pub(crate) fn next_rank(self) -> Option<Self> {
-        RANKS[self as usize].next
+        CivilisationRules::public().upgrade_unit(self, researched)
     }
 
     pub fn required_tech(self) -> Option<Tech> {
-        RANKS[self as usize].required
+        CivilisationRules::public()
+            .unit_binding(self)
+            .and_then(|row| row.required)
     }
 
-    pub fn production_line(mut self) -> Self {
-        while let Some(previous) = RANKS[self as usize].previous {
-            self = previous;
-        }
-        self
+    pub fn production_line(self) -> Self {
+        static ROOTS: std::sync::LazyLock<[UnitKind; UnitKind::COUNT]> =
+            std::sync::LazyLock::new(|| CivilisationRules::public().production_lines());
+        ROOTS[self as usize]
     }
 
     pub fn required_age(self) -> crate::Age {
@@ -213,16 +144,16 @@ impl GameWorld {
                             .filter(|entry| entry.sites.len() > 1)
                             .and_then(|entry| entry.site(b.kind))
                             .map_or(training.seconds, |site| site.seconds);
-                        let total = u64::from(seconds) * u64::from(self.config.tick_hz) * 100
-                            / crate::training_speed_percent(b.kind, researched);
+                        let total = u64::from(seconds) * u64::from(self.config.tick_hz);
                         let total =
                             team.map_or(total, |team| team.training_ticks(to, b.kind, total));
-                        let total = profile.map_or(total, |rules| {
+                        let total = {
+                            let rules = profile.unwrap_or_else(|| CivilisationRules::public());
                             crate::civilisation::scale_creation_time(
                                 total,
                                 rules.personal_queue_factor(b.kind, Some(to), researched),
                             )
-                        });
+                        };
                         e.progress_ticks = (u128::from(e.progress_ticks) * u128::from(total)
                             / u128::from(e.total_ticks.max(1)))
                             as u64;
@@ -246,12 +177,9 @@ impl GameWorld {
     ) {
         let new = self.player_economy(player).map_or(0, |p| p.researched);
         let old = new & !tech.bit();
-        let pairs = match crate::TECH_RULES.get(tech as usize).map(|row| row.effect) {
-            Some(crate::TechEffect::UpgradeUnits(pairs)) => pairs,
-            _ => &[],
-        };
-        let mut sources: Vec<_> = pairs.iter().map(|&(from, _)| from).collect();
-        if let Some(profile) = self.civilisation_rules(player) {
+        let mut sources = Vec::new();
+        {
+            let profile = self.research_rules(player);
             for step in profile.replacements() {
                 if step.requirement.met(new)
                     && !step.requirement.met(old)

@@ -73,18 +73,18 @@ impl GameWorld {
         player: PlayerId,
         kind: BuildingKind,
     ) -> &[NativeUnitEffect] {
-        self.civilisation_rules(player)
-            .map_or(&[], |rules| rules.building_durability(kind))
+        self.research_rules(player).building_durability(kind)
     }
 
     pub(crate) fn native_building_sight_changes(&self, player: PlayerId, tech: Tech) -> bool {
-        self.civilisation_rules(player).is_some_and(|rules| {
+        {
+            let rules = self.research_rules(player);
             rules.building_durability.values().any(|row| {
                 row.effects
                     .iter()
                     .any(|effect| effect.tech == tech && effect.stat == NativeUnitStat::LineOfSight)
             })
-        })
+        }
     }
 
     pub(crate) fn native_hp_targets(
@@ -92,20 +92,14 @@ impl GameWorld {
         player: PlayerId,
         tech: Tech,
     ) -> impl Iterator<Item = BuildingKind> {
-        self.civilisation_rules(player)
-            .into_iter()
-            .flat_map(move |rules| {
-                rules
-                    .building_durability
+        self.research_rules(player)
+            .building_durability
+            .iter()
+            .filter_map(move |(&kind, row)| {
+                row.effects
                     .iter()
-                    .filter_map(move |(&kind, row)| {
-                        row.effects
-                            .iter()
-                            .any(|effect| {
-                                effect.tech == tech && effect.stat == NativeUnitStat::HitPoints
-                            })
-                            .then_some(kind)
-                    })
+                    .any(|effect| effect.tech == tech && effect.stat == NativeUnitStat::HitPoints)
+                    .then_some(kind)
             })
     }
 
@@ -116,8 +110,7 @@ impl GameWorld {
         base: u16,
         researched: u128,
     ) -> u16 {
-        let bonuses = self.building_modifiers(player, kind, researched);
-        let hp = crate::game_world::research::building_hp_from_base(kind, base, bonuses);
+        let hp = base;
         if researched == 0 {
             return hp;
         }

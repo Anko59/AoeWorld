@@ -1,19 +1,19 @@
 use super::{
     Civilisation, CivilisationRules, CivilisationTreeNode, Slots, Tech, TreeKind, effects,
 };
+use crate::civilisation::{NativeStatChange, NativeUnitEffect, NativeUnitStat};
 use crate::civilisations::{NativeEffectCommand, NativeObject, compile::building_attack};
-use aoe_simulation::civilisation::{NativeStatChange, NativeUnitEffect, NativeUnitStat};
 
 fn change(
     id: u16,
-    row: &NativeObject,
+    row: Option<&NativeObject>,
     command: NativeEffectCommand,
 ) -> Option<(NativeUnitStat, NativeStatChange)> {
-    let (stat, value) = effects::attribute_change(id, row.unit_class, command)?;
+    let (stat, value) = effects::attribute_change(id, row.map_or(-1, |r| r.unit_class), command)?;
     if matches!(
         stat,
         NativeUnitStat::Attack(3) | NativeUnitStat::Reload | NativeUnitStat::Range
-    ) && row.combat.as_ref().and_then(building_attack).is_none()
+    ) && row.is_some_and(|r| r.combat.as_ref().and_then(building_attack).is_none())
     {
         return None;
     }
@@ -22,7 +22,7 @@ fn change(
         NativeUnitStat::HitPoints
             | NativeUnitStat::Armour(_)
             | NativeUnitStat::LineOfSight
-            | NativeUnitStat::Attack(3)
+            | NativeUnitStat::Attack(3 | 16)
             | NativeUnitStat::Reload
             | NativeUnitStat::Range
             | NativeUnitStat::Projectiles
@@ -63,7 +63,7 @@ pub(super) fn has_target(
             && civ.objects.get(&node.id).is_some_and(|row| {
                 commands
                     .iter()
-                    .any(|&cmd| change(node.id, row, cmd).is_some())
+                    .any(|&cmd| change(node.id, Some(row), cmd).is_some())
             })
     })
 }
@@ -79,10 +79,10 @@ pub(super) fn compile(
         let Some(kind) = slots.building(node.id) else {
             continue;
         };
-        let Some(row) = civ.objects.get(&node.id) else {
-            continue;
-        };
-        if !kind.is_imported() {
+        let row = civ.objects.get(&node.id);
+        if !kind.is_imported()
+            && let Some(row) = row
+        {
             rules.set_building_age_hp_factor(kind, age_hp_factor(civ, node.id, row.unit_class));
         }
         let age_commands = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]

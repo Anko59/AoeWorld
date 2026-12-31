@@ -102,6 +102,13 @@ pub struct CivilisationRules {
 
 impl CivilisationRules {
     pub fn new(id: u16) -> Self {
+        Self {
+            id,
+            ..Self::public().clone()
+        }
+    }
+
+    pub(crate) fn empty(id: u16) -> Self {
         let mut available_units = [0; UnitKind::COUNT.div_ceil(64)];
         for kind in UnitKind::ALL {
             available_units[kind as usize / 64] |= 1_u64 << (kind as usize % 64);
@@ -113,7 +120,7 @@ impl CivilisationRules {
             bonuses: bonuses::Bonuses::default(),
             units: vec![None; crate::UNIT_COMBAT.len()],
             buildings: vec![None; crate::BUILDING_RULES.len()],
-            techs: vec![None; crate::TECH_RULES.len()],
+            techs: vec![None; Tech::ALL.len()],
             available_units,
             available_buildings: (1_u64 << BuildingKind::ALL.len()) - 1,
             unavailable_techs: 0,
@@ -270,13 +277,7 @@ impl CivilisationRules {
 
     /// Resolve the identity that an order for this kind will actually queue.
     pub fn upgrade_unit(&self, kind: UnitKind, researched: u128) -> UnitKind {
-        imported::resolve(
-            kind,
-            researched,
-            self.replacements(),
-            self.builtin_lines(),
-            |next| self.unit_available(next),
-        )
+        imported::resolve(kind, researched, self.replacements())
     }
 
     pub fn replacements(&self) -> impl Iterator<Item = TriggeredUpgrade> + Clone + '_ {
@@ -330,7 +331,7 @@ impl CivilisationRules {
         self.transport_capacity != Some(0)
             && self.roster.valid()
             && self.availability_valid()
-            && TriggeredUpgrade::acyclic(self.replacements(), self.builtin_lines())
+            && TriggeredUpgrade::acyclic(self.replacements())
             && self.bonuses.valid(self.id)
             && self.prices.valid()
             && self.combat_rewards.valid()
@@ -382,7 +383,7 @@ impl CivilisationRules {
             })
             && self.units.len() == crate::UNIT_COMBAT.len()
             && self.buildings.len() == crate::BUILDING_RULES.len()
-            && self.techs.len() == crate::TECH_RULES.len()
+            && self.techs.len() == Tech::ALL.len()
             && self.unit_damage.iter().all(|(&kind, damage)| {
                 (!kind.is_imported() || self.unit_available(kind)) && damage.valid()
             })
@@ -398,16 +399,13 @@ impl CivilisationRules {
                             NativeUnitStat::HitPoints
                                 | NativeUnitStat::Armour(_)
                                 | NativeUnitStat::LineOfSight
-                                | NativeUnitStat::Attack(3)
+                                | NativeUnitStat::Attack(3 | 16)
                                 | NativeUnitStat::Reload
                                 | NativeUnitStat::Range
                                 | NativeUnitStat::Projectiles
                                 | NativeUnitStat::Regeneration
-                        ) && (self.imported_research(effect.tech).is_some()
-                            || matches!(
-                                effect.tech,
-                                Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge
-                            ))
+                        ) && (!effect.tech.is_imported()
+                            || self.imported_research(effect.tech).is_some())
                     })
             })
             && self

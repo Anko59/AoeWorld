@@ -13,7 +13,7 @@ impl CivilisationRules {
 
     fn set_leader_type(&mut self, name: &str, kind: UnitKind) {
         let (Some((speciality, _)), Some(stock)) =
-            (aoe_core::captain(name), Catalogue(None).unit(kind))
+            (aoe_core::captain(name), Catalogue(Some(self)).unit(kind))
         else {
             return;
         };
@@ -52,7 +52,6 @@ impl CivilisationRules {
                 combat.attack_period_centiseconds = 160;
             }
         }
-        self.set_unit(combat);
         self.bind_unit(
             kind,
             UnitBinding {
@@ -66,5 +65,6 @@ impl CivilisationRules {
                 buttons: Vec::new(),
             },
         );
+        self.set_unit(combat);
     }
 }

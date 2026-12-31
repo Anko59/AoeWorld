@@ -86,33 +86,3 @@ pub fn unit_counter_bonus(attacker: UnitKind, target: UnitKind) -> u16 {
 pub fn unit_building_bonus(attacker: UnitKind, target: BuildingKind) -> u16 {
     sim::unit_building_bonus(native_unit(attacker), native_building(target))
 }
-
-pub(super) fn technology_units(
-    row: &sim::TechRules,
-) -> (Vec<UnitKind>, Vec<UnitKind>, Vec<UnitKind>) {
-    let tech = row.tech;
-    let target = match row.effect {
-        sim::TechEffect::UnitSpeed { target, .. } | sim::TechEffect::UnitHp { target, .. } => {
-            Some(target)
-        }
-        _ => None,
-    };
-    let mut upgrades = Vec::new();
-    let mut unlocks = Vec::new();
-    let mut improves = Vec::new();
-    for kind in sim::UnitKind::ALL {
-        if kind.upgraded(tech.bit()) != kind {
-            let family = line(kind);
-            if !upgrades.contains(&family) {
-                upgrades.push(family);
-            }
-        }
-        if kind.required_tech() == Some(tech) {
-            unlocks.push(public_unit(kind));
-        }
-        if target.is_some_and(|target| target.includes(kind)) {
-            improves.push(public_unit(kind));
-        }
-    }
-    (upgrades, unlocks, improves)
-}

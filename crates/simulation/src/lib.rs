@@ -1,4 +1,5 @@
 //! Deterministic integer-only synthetic motion with a sparse spatial index.
+pub mod civilisations;
 mod game_cache;
 mod game_map;
 mod game_movement;
@@ -23,7 +24,7 @@ pub use game_world::snapshot::{
 };
 #[cfg(feature = "bench-fixtures")]
 pub use game_world::terrain_fixtures;
-pub use game_world::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
+
 pub use game_world::{
     BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, Fight, FightSide,
     MatchStatistics, MinuteStatistics, RealmMinute, RealmStatistics, SelectedCombatRecord,
@@ -84,15 +85,15 @@ pub use game_world::{
     STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, ScoutWork, SeatMark, SelectionSlots,
     StewardRules, StewardSettings, StewardStatus, StewardWait, StewardWork, Stockpile, TECH_RULES,
     TREBUCHET_TRANSFORM_WORK, TREBUCHET_WORK_PER_SECOND_TENTHS, Tech, TechEffect, TechMask,
-    TechRequirement, TechRules, TechTarget, TickPhase, TodaysCaptain, TodaysGeneral, UNIT_COMBAT,
-    UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining, VASSAL_LIMIT, VASSAL_RADIUS,
-    VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad, VassalStatus,
-    VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES,
-    WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent, building_combat, building_max_hp,
-    class_bonus, conversion_chance, convertible_building, convertible_unit, damage_dealt,
-    dat_projectile, market_commission_permyriad, native_attack_windup_millis, researched_stats,
-    trade_speed_percent, trainable_units, training_speed_percent, trebuchet_transform_ticks,
-    tribute_fee_permyriad, unit_building_bonus, unit_combat, villager_capacity,
+    TechRequirement, TechRules, TickPhase, TodaysCaptain, TodaysGeneral, UNIT_COMBAT, UnitCombat,
+    UnitCost, UnitKind, UnitTask, UnitTraining, VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES,
+    VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad, VassalStatus, VassalWait,
+    VillageRules, WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES,
+    WorldLimits, build_speed_percent, building_combat, building_max_hp, class_bonus,
+    conversion_chance, convertible_building, convertible_unit, damage_dealt, dat_projectile,
+    market_commission_permyriad, native_attack_windup_millis, researched_stats, trainable_units,
+    training_speed_percent, trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus,
+    unit_combat, villager_capacity,
 };
 pub use navigation_cache::NavigationCacheUsage;
 use std::collections::BTreeMap;

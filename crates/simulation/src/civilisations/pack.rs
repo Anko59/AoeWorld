@@ -1,4 +1,4 @@
-use aoe_simulation::{
+use crate::{
     Stockpile,
     civilisation::{ImportedProjectile, NativeBlast},
 };
@@ -109,11 +109,11 @@ pub struct NativeResearch {
 }
 
 impl NativeResearch {
-    pub(super) fn upgrades(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+    pub fn upgrades(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
         upgrade_pairs(&self.commands)
     }
 
-    pub(super) fn enables(&self) -> impl Iterator<Item = u16> + '_ {
+    pub fn enables(&self) -> impl Iterator<Item = u16> + '_ {
         self.commands.iter().filter_map(|&(op, id, enabled, _, _)| {
             (op == 2 && enabled == 1)
                 .then(|| u16::try_from(id).ok())

@@ -1,6 +1,6 @@
 //! Bind an installation's playable DAT rows to bounded native commands.
 use super::{Civilisation, CivilisationTreeNode, NativeObject, NativeResearch, TreeKind, bindings};
-use aoe_simulation::{
+use crate::{
     Age, BuildingKind, Tech, UnitKind,
     civilisation::{
         CivilisationRules, ImportedBuilding, ImportedResearch, ImportedUnit, ResearchBaseline,
@@ -9,7 +9,7 @@ use aoe_simulation::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) mod dropped;
+pub mod dropped;
 mod durability;
 pub(super) mod effects;
 mod prices;
@@ -18,12 +18,12 @@ mod rewards;
 mod roster;
 mod slots;
 mod team;
-pub(super) use team::compile_sight;
+pub use team::compile_sight;
 mod throughput;
-pub(super) use slots::Slots;
+pub use slots::Slots;
 use slots::{imported_building, imported_unit};
 
-fn age(node: &CivilisationTreeNode) -> Age {
+pub(super) fn age(node: &CivilisationTreeNode) -> Age {
     match node.age {
         Some(4..) => Age::Imperial,
         Some(3) => Age::Castle,
@@ -57,8 +57,8 @@ impl Civilisation {
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
         let techs = research::compile_slots(self, &active, slots)?;
         let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));
-        durability::compile(self, &active, slots, rules, |id| techs.get(&id).copied());
-        throughput::compile(self, &active, slots, rules, |id| techs.get(&id).copied());
+        durability::compile(self, &active, slots, rules, technology);
+        throughput::compile(self, &active, slots, rules, technology);
         let mut gates = BTreeMap::new();
         for (&id, row) in &self.research {
             if let Some(slot) = technology(id) {
@@ -92,7 +92,7 @@ impl Civilisation {
             }
             let alternate = node.and_then(|n| alternate_castle_site(&active, n, &gates));
             let sites = training_sites(row, slots, alternate);
-            let default = aoe_simulation::unit_combat(kind);
+            let default = crate::unit_combat(kind);
             let seconds = if kind.is_imported() {
                 sites.first().map(|site| site.seconds)
             } else {
@@ -116,14 +116,7 @@ impl Civilisation {
                     death_millis: row.death_millis,
                 },
             );
-            // Project research already supplies shared effects on named lines.
-            let stat_effects = effects::unit_effects(self, source, row, |id| {
-                if kind.is_imported() {
-                    technology(id)
-                } else {
-                    techs.get(&id).copied()
-                }
-            });
+            let stat_effects = effects::unit_effects(self, source, row, technology);
             let Some(node) = node.filter(|_| kind.is_imported()) else {
                 rules.set_unit(combat);
                 rules.set_stock_unit_effects(kind, stat_effects);
@@ -179,7 +172,7 @@ impl Civilisation {
             } else {
                 Some(row)
             };
-            let fallback = aoe_simulation::BUILDING_RULES
+            let fallback = crate::BUILDING_RULES
                 .get(kind as usize)
                 .map_or(0, |r| r.max_hp);
             let hp = hp(self.id, id, row, fallback)?;
@@ -214,8 +207,8 @@ impl Civilisation {
             );
         }
         self.bind_roster(slots, rules, technology);
-        roster::building_upgrades(self, &active, rules, slots, technology);
         research::compile_rows(self, rules, &active, slots, &techs, technology)?;
+        roster::building_upgrades(self, &active, rules, slots, technology);
         prices::compile(self, &active, slots, rules, technology);
         if let Some(scout) = self
             .starting_scout_id
@@ -281,6 +274,15 @@ impl Civilisation {
 /// the game does not apply is not offered. Withholding one can leave another
 /// with nothing to lead to, so look again until none is withheld.
 fn withhold_empty_research(rules: &mut CivilisationRules) {
+    for tech in Tech::ALL {
+        if rules.tech_available(tech)
+            && let Some(card) = rules.card(tech)
+            && !card.baseline(Some(rules)).is_automatic()
+            && crate::game_world::research::content::tooltips::tooltip(&card, rules).is_empty()
+        {
+            rules.set_tech_available(tech, false);
+        }
+    }
     loop {
         let empty: Vec<_> = rules
             .imported_technologies()
@@ -348,7 +350,7 @@ fn training_sites(
         .collect()
 }
 
-pub(super) fn prerequisites(
+pub fn prerequisites(
     row: &NativeResearch,
     technology: impl Fn(u16) -> Option<Tech>,
 ) -> Option<ResearchPrerequisites> {
@@ -403,7 +405,7 @@ fn native_upgrades(
     result
 }
 
-pub(super) fn built_in_tech(id: u16) -> Option<Tech> {
+pub fn built_in_tech(id: u16) -> Option<Tech> {
     bindings::TECHS
         .iter()
         .find_map(|&(kind, native)| (native == id).then_some(kind))
@@ -420,7 +422,7 @@ fn hp(civ: u16, id: u16, row: &NativeObject, fallback: u16) -> Result<u16, Strin
 /// The DE units whose record in this civilisation draws its managers (#1977): its king,
 /// monk, merchant, the mounted envoy and four heroes. The art importer streams them with
 /// the roster.
-pub(super) fn manager_art_units(name: &str) -> std::collections::BTreeSet<u16> {
+pub fn manager_art_units(name: &str) -> std::collections::BTreeSet<u16> {
     aoe_core::TITLE_ROLES
         .iter()
         .filter_map(|role| aoe_core::manager_art_unit(name, role))
