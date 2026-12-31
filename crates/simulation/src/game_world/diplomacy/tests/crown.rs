@@ -89,8 +89,8 @@ fn strike(w: &mut GameWorld, attacker: EntityId, target: EntityId, damage: u16) 
 }
 
 #[test]
-fn an_empty_town_falls_at_half_intact_with_its_villagers_but_not_its_army() {
-    let (mut w, attacker, home, town) = raid();
+fn an_empty_town_is_taken_intact_with_its_villagers_but_not_its_army() {
+    let (mut w, _, home, town) = raid();
     let farm = w
         .insert_building(
             SECOND,
@@ -100,12 +100,13 @@ fn an_empty_town_falls_at_half_intact_with_its_villagers_but_not_its_army() {
         )
         .unwrap();
     let worker = w.spawn_villager(SECOND, at(124, 120)).unwrap();
-    let soldier = w.spawn_militia(SECOND, at(124, 121)).unwrap();
+    let soldier = w.spawn_militia(SECOND, at(150, 150)).unwrap();
     let max = w.building(town).unwrap().max_hp;
-    w.building_mut(town).unwrap().hp = max / 2 + 1;
-    strike(&mut w, attacker, town, 8);
+    super::siege::soldier(&mut w, FIRST, 118, 121);
+    super::siege::set_hp(&mut w, town, max / 2);
+    super::siege::seconds(&mut w, 22);
     let site = w.building(town).unwrap();
-    assert_eq!((site.player, site.hp), (FIRST, max / 4));
+    assert_eq!((site.player, site.hp), (FIRST, max / 2));
     assert_eq!(w.building(home).unwrap().player, SECOND);
     assert_eq!(w.building(farm).unwrap().player, FIRST);
     assert_eq!(w.unit(worker).unwrap().player, FIRST);
@@ -118,33 +119,6 @@ fn an_empty_town_falls_at_half_intact_with_its_villagers_but_not_its_army() {
         w.conquest_events()[0].kind,
         aoe_core::ConquestKind::SeatCaptured
     );
-}
-
-#[test]
-fn seated_managers_die_only_at_zero_and_flight_removes_the_defence() {
-    for flee in [false, true] {
-        let (mut w, attacker, _, town) = raid();
-        let steward = w
-            .spawn_kind(SECOND, UnitKind::Steward, at(119, 120))
-            .unwrap();
-        w.issue_garrison(SECOND, steward, town).unwrap();
-        w.advance();
-        w.building_mut(town).unwrap().hp = 200;
-        strike(&mut w, attacker, town, 10);
-        assert_eq!(w.building(town).unwrap().player, SECOND);
-        if flee {
-            w.issue_ungarrison(SECOND, town, Some(steward)).unwrap();
-        }
-        strike(&mut w, attacker, town, if flee { 10 } else { 10000 });
-        assert_eq!(w.building(town).unwrap().player, FIRST);
-        assert_eq!(w.unit(steward).unwrap().hp > 0, flee);
-        assert_eq!(
-            w.conquest_events()
-                .iter()
-                .any(|e| e.kind == aoe_core::ConquestKind::ManagerKilled),
-            !flee
-        );
-    }
 }
 
 #[test]
@@ -162,19 +136,21 @@ fn three_minutes_away_undo_a_vassals_defence_and_the_last_town_ends_exile() {
     w.issue_garrison(SECOND, vassal, castle).unwrap();
     w.advance();
     let king = w.king(SECOND).unwrap().0;
-    w.issue_ungarrison(SECOND, home, Some(king)).unwrap();
-    w.tick.0 += 180 * u64::from(w.config.tick_hz) - 1;
-    w.building_mut(castle).unwrap().hp = 100;
-    strike(&mut w, attacker, castle, 10);
+    // Out of the Castle's arrows, near enough to occupy it.
+    super::siege::soldier(&mut w, FIRST, 80, 151);
+    w.watch_seat(castle);
+    super::siege::seconds(&mut w, 25);
     assert_eq!(w.building(castle).unwrap().player, SECOND);
-    strike(&mut w, attacker, castle, 10);
+    w.issue_ungarrison(SECOND, home, Some(king)).unwrap();
+    w.tick.0 += 180 * u64::from(w.config.tick_hz);
+    super::siege::seconds(&mut w, 22);
     assert_eq!(w.building(castle).unwrap().player, FIRST);
-    assert_eq!(w.unit(vassal).unwrap().hp, 0);
+    assert_eq!(w.unit(vassal).map_or(0, |u| u.hp), 0);
     strike(&mut w, attacker, home, 10000);
     assert_eq!(w.surrendered_to(SECOND), None);
     strike(&mut w, attacker, town, 10000);
     assert_eq!(w.surrendered_to(SECOND), Some(FIRST));
-    assert_eq!(w.unit(king).unwrap().hp, 0);
+    assert_eq!(w.unit(king).map_or(0, |u| u.hp), 0);
 }
 
 #[test]
@@ -189,9 +165,10 @@ fn the_king_dying_in_or_out_of_the_capital_gives_every_town_to_his_killer() {
             strike(&mut w, attacker, home, 10);
             assert_eq!(w.building(home).unwrap().player, SECOND);
         }
+        // Razed around him, the capital is gone; left behind, it changes hands.
         strike(&mut w, attacker, if outside { king } else { home }, 10000);
         assert_eq!(w.surrendered_to(SECOND), Some(FIRST));
-        assert_eq!(w.building(home).unwrap().player, FIRST);
+        assert_eq!(w.building(home).map(|b| b.player), outside.then_some(FIRST));
         assert_eq!(w.building(town).unwrap().player, FIRST);
         assert!(
             w.conquest_events()
@@ -218,39 +195,6 @@ fn the_kingdom_keeps_surviving_officers_and_their_towns_under_the_new_realm() {
             .garrison
             .iter()
             .any(|g| g.unit.id == steward && g.unit.player == FIRST)
-    );
-}
-
-#[test]
-fn the_threshold_blow_owns_the_town_even_when_another_army_fires_in_the_same_tick() {
-    let (mut game, attacker, _, town) = raid();
-    let third = PlayerId(2);
-    game.place_town_center(third, TileCoord::new(54, 95))
-        .unwrap();
-    let later = game.spawn_militia(third, at(110, 117)).unwrap();
-    let max = game.building(town).unwrap().max_hp;
-    game.building_mut(town).unwrap().hp = max / 2;
-    for (from, damage) in [((attacker, FIRST), 10), ((later, third), 10000)] {
-        game.resolve_hit(
-            from,
-            town,
-            damage,
-            0,
-            crate::DamageKind::Melee,
-            &mut Vec::new(),
-        );
-    }
-    game.advance();
-    let site = game.building(town).unwrap();
-    assert_eq!((site.player, site.hp), (FIRST, max / 4));
-    assert_eq!(game.conquest_events().len(), 1);
-    assert_eq!(game.conquest_events()[0].attacker, Some(attacker));
-    assert!(game.diplomacy_log(third).is_empty());
-    assert!(
-        game.diplomacy_log(FIRST)
-            .iter()
-            .any(|entry| matches!(entry.message,
-        DiplomacyMessage::Conquest(event) if event.attacker.is_none()))
     );
 }
 

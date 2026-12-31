@@ -369,11 +369,12 @@ impl GameWorld {
             if self.strike_animal(target, attacker_id, before - hp) {
                 self.finish_target_attack(attacker_id, target, changed);
             }
-        } else if let Some(building) = self.building(target).filter(|b| {
-            !b.is_unstarted()
-                && !self.claimed_seat(target)
-                && (power.area_hundredths.is_some() || !self.spared(attacker_player, b.player))
-        }) {
+        } else if !self.hold_fire(attacker_player, target)
+            && let Some(building) = self.building(target).filter(|b| {
+                !b.is_unstarted()
+                    && (power.area_hundredths.is_some() || !self.spared(attacker_player, b.player))
+            })
+        {
             let allied =
                 power.area_hundredths.is_some() && self.spared(attacker_player, building.player);
             let raw = self.building_raw(attacker_player, target, &power);
@@ -398,8 +399,11 @@ impl GameWorld {
             let (building_kind, footprint) = (building.kind, building.footprint);
             let complete = building.is_complete();
             let seat = complete && building_kind.is_domain_seat();
-            let (player, killed) = (building.player, building.hp == 0);
-            if first_damage && hp < building.max_hp {
+            let (player, killed, max_hp) = (building.player, building.hp == 0, building.max_hp);
+            if seat && hp < max_hp {
+                self.watch_seat(target);
+            }
+            if first_damage && hp < max_hp {
                 self.note_works_damage(target);
             }
             if !allied {
@@ -410,19 +414,12 @@ impl GameWorld {
                     lost: None,
                 });
             }
-            let captured = seat && self.claim_seat(target, source);
             self.record_combat_hit(
                 (!allied).then_some(attacker_player),
                 player,
                 kind == super::DamageKind::Pierce,
-                killed && !captured,
+                killed,
             );
-            if captured {
-                if !power.held {
-                    self.finish_target_attack(attacker_id, target, changed);
-                }
-                return;
-            }
             if killed {
                 if complete
                     && building_kind == crate::BuildingKind::Wonder
@@ -445,6 +442,9 @@ impl GameWorld {
                 if building_kind == crate::BuildingKind::Bridge {
                     let rect = footprint;
                     changed.extend(self.query(rect).0.into_iter().map(|u| u.id));
+                }
+                if seat && !allied {
+                    self.seat_razed(target, source, changed);
                 }
                 self.note_razed(target, attacker_id);
                 self.destroy_building(target);

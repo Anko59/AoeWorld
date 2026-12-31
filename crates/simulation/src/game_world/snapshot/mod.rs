@@ -198,6 +198,7 @@ impl GameWorld {
             return Err(SnapshotError::Diplomacy);
         }
         self.diplomacy.conquests = take(&mut snapshot.conquests);
+        self.restore_sieges();
         probe(RestorePhase::Units);
         self.restore_shelters(&snapshot.shelters);
         self.restore_idle_clocks(&snapshot.steward_idle_since);

@@ -79,9 +79,9 @@ pub use economy::{
     GarrisonedUnit, GatherWork, HoldingSpan, LandControl, LateGameSeat, LateGameSeeded,
     MARKET_RULES, MAX_BUILD_GROUP, MarketPrices, PlayerEconomy, ProductionEntry, ProductionKind,
     RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus, RecruitView, STEWARD_RULES,
-    STEWARD_SPANS, STEWARD_STALL_SECONDS, ScoutWork, StewardRules, StewardSettings, StewardStatus,
-    StewardWait, StewardWork, Stockpile, TickPhase, TodaysCaptain, UnitKind, UnitTask,
-    VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
+    STEWARD_SPANS, STEWARD_STALL_SECONDS, ScoutWork, SeatMark, StewardRules, StewardSettings,
+    StewardStatus, StewardWait, StewardWork, Stockpile, TickPhase, TodaysCaptain, UnitKind,
+    UnitTask, VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
     VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
     WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, trainable_units,
 };

@@ -123,6 +123,7 @@ impl GameWorld {
         }
         self.advance_garrisons(&mut changed);
         self.advance_combat(&mut changed);
+        self.advance_sieges();
         self.advance_surrender(&mut changed);
         probe(TickPhase::Combat);
         self.advance_construction(&mut changed);

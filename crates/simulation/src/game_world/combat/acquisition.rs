@@ -211,15 +211,19 @@ impl GameWorld {
                     self.acquire_target(&area, buildings)
                 }
             };
-            let target = probe.target.filter(|&t| {
-                let Some((attack, _)) = building_attack else {
-                    return true;
-                };
-                self.attack_order_goal(t, u.player, true)
-                    .is_some_and(|goal| {
-                        self.attack_breach(id, t, &goal, true) != Some(attack.target)
-                    })
-            });
+            // A soldier standing at a seat he holds his fire on keeps that order.
+            let target = probe
+                .target
+                .filter(|&t| u.attack_target != Some(t))
+                .filter(|&t| {
+                    let Some((attack, _)) = building_attack else {
+                        return true;
+                    };
+                    self.attack_order_goal(t, u.player, true)
+                        .is_some_and(|goal| {
+                            self.attack_breach(id, t, &goal, true) != Some(attack.target)
+                        })
+                });
             if target.is_none()
                 && !probe.sampled_hostile
                 && matches!(u.task, UnitTask::Idle)

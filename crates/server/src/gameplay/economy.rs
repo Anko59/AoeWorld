@@ -301,7 +301,14 @@ pub(super) fn wire_building_state(
             aoe_simulation::Age::Imperial => aoe_protocol::Age::Imperial,
         },
         id: state.id,
-        flags: aoe_protocol::BuildingFlags::new(state.gate_open, !state.garrison.is_empty()),
+        flags: aoe_protocol::BuildingFlags::new(state.gate_open, !state.garrison.is_empty())
+            .with_siege(
+                state.seat.held,
+                viewer.map_or(!state.seat.razers.is_empty(), |v| {
+                    state.seat.razers.contains(&v)
+                }),
+                state.seat.progress,
+            ),
         rally_point: state
             .rally_point
             .filter(|_| viewer.is_none_or(|player| state.player == player))

@@ -45,6 +45,7 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     command('build-menu', 'Economic buildings', ['build', 'towncenter'], 'economy', 'Q'),
     command('build-military-menu', 'Military buildings', ['military', 'soldier'], 'military', 'W'),
   ];
+  if (card.type === 'enemy' && card.building && shelter.whose > 1) return [razeCommand(shelter.whose === 3)];
   if (card.villagers && page !== 'closed') {
     const options = [], extra = [];
     rules.buildings.forEach((rule, code) => {
@@ -107,6 +108,13 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
       second ? '1D' : card.ships ? 'E' : 'Q'));
   }
   return second ? [...general, ...pageLinks('B')] : general;
+}
+
+// Soldiers leave a seat below a quarter health standing and occupy it, unless told this.
+function razeCommand(razing) {
+  return razing
+    ? command('stop-razing', 'Stop razing · occupy it below a quarter health', ['stop', 'stop'], [15, 6], 'Q')
+    : command('raze', 'Raze · destroy it instead of occupying it', ['attack', 'soldier'], [15, 5], 'Q');
 }
 
 function deleteCommand(cell) {

@@ -1,0 +1,359 @@
+//! Taking a town. Hits only damage; a seat at zero health is gone. One side's
+//! soldiers standing at a weak seat, with no defender near, take it instead.
+//! Only seats that were damaged are looked at, each once a second.
+use super::capture::{Fall, manager};
+use super::*;
+use crate::{EconomyError, GameUnit, UnitKind, game_world::parallel};
+use aoe_core::TileRect;
+use serde::{Deserialize, Serialize};
+
+/// Soldiers this close to a seat's footprint occupy it, or defend it.
+pub const OCCUPY_TILES: i32 = 10;
+/// Seconds of unopposed presence that take a seat.
+pub const OCCUPY_SECONDS: u8 = 20;
+/// Seconds a seat below a quarter may stay untaken before soldiers shoot
+/// again, and the quiet seconds after which they hold their fire anew.
+pub const PATIENCE_SECONDS: u8 = 30;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Siege {
+    side: Option<PlayerId>,
+    progress: u8,
+    /// The last look found one side occupying.
+    occupying: bool,
+    /// Seconds below a quarter with attackers about and nobody occupying.
+    stall: u8,
+    quiet: u8,
+    /// A hostile blow came at it since the last look.
+    pressed: bool,
+    razers: BTreeSet<PlayerId>,
+}
+
+impl Siege {
+    pub(crate) fn valid(&self, players: &BTreeSet<PlayerId>) -> bool {
+        self.side.is_none_or(|p| players.contains(&p)) && self.razers.is_subset(players)
+    }
+}
+
+/// Who stands at a seat.
+#[derive(Default)]
+struct Presence {
+    /// The attacking side and one of its soldiers.
+    side: Option<(PlayerId, EntityId)>,
+    /// Attackers who are not allies of one another: nobody takes it.
+    rivals: bool,
+    /// Soldiers of the owner or of his allies.
+    defended: bool,
+}
+
+fn below_quarter(hp: u16, max_hp: u16) -> bool {
+    u32::from(hp) * 4 < u32::from(max_hp)
+}
+
+fn officer_inside(site: &crate::GameBuilding) -> bool {
+    site.garrison
+        .iter()
+        .any(|g| manager(g.unit.kind) || g.unit.kind == UnitKind::King)
+}
+
+impl GameWorld {
+    /// Damaged seats are the only ones anybody looks at.
+    pub(crate) fn watch_seat(&mut self, id: EntityId) {
+        if self
+            .economy
+            .buildings
+            .get(&id)
+            .is_some_and(|b| b.kind.is_domain_seat() && b.is_complete())
+        {
+            self.diplomacy.conquests.sieges.entry(id).or_default();
+        }
+    }
+
+    /// A save keeps every siege; a converted or older one gets its damaged
+    /// seats back here.
+    pub(crate) fn restore_sieges(&mut self) {
+        let damaged: Vec<_> = self
+            .economy
+            .buildings
+            .values()
+            .filter(|b| b.hp < b.max_hp)
+            .map(|b| b.id)
+            .collect();
+        for id in damaged {
+            self.watch_seat(id);
+        }
+        let watched: Vec<_> = self.diplomacy.conquests.sieges.keys().copied().collect();
+        for id in watched {
+            self.publish_siege(id);
+        }
+    }
+
+    /// Whether soldiers of `attacker` leave this seat standing: it is below a
+    /// quarter, they were not told to raze it, and it can still be occupied.
+    pub fn holds_fire(&self, attacker: PlayerId, target: EntityId) -> bool {
+        let Some(site) = self.economy.buildings.get(&target) else {
+            return false;
+        };
+        if !site.kind.is_domain_seat()
+            || !site.is_complete()
+            || !below_quarter(site.hp, site.max_hp)
+            || !self.is_enemy(attacker, site.player)
+        {
+            return false;
+        }
+        self.diplomacy
+            .conquests
+            .sieges
+            .get(&target)
+            .is_none_or(|siege| {
+                !siege.razers.contains(&attacker)
+                    && (siege.stall < PATIENCE_SECONDS
+                        || siege.occupying
+                            && siege.side.is_some_and(|side| {
+                                side == attacker || self.allied_seats(side, attacker)
+                            }))
+            })
+    }
+
+    /// `holds_fire` for a blow about to fall, which the seat remembers.
+    pub(crate) fn hold_fire(&mut self, attacker: PlayerId, target: EntityId) -> bool {
+        let held = self.holds_fire(attacker, target);
+        if let Some(siege) = self.diplomacy.conquests.sieges.get_mut(&target)
+            && self
+                .economy
+                .buildings
+                .get(&target)
+                .is_some_and(|b| below_quarter(b.hp, b.max_hp))
+        {
+            siege.pressed = true;
+        }
+        held
+    }
+
+    /// Order a seat razed to the ground, or go back to occupying it.
+    pub fn issue_raze(
+        &mut self,
+        player: PlayerId,
+        building: EntityId,
+        raze: bool,
+    ) -> Result<(), EconomyError> {
+        let site = self
+            .economy
+            .buildings
+            .get(&building)
+            .ok_or(EconomyError::UnknownEntity)?;
+        if !site.kind.is_domain_seat()
+            || !site.is_complete()
+            || !self.is_enemy(player, site.player)
+            || !self.building_visible_to(player, site.footprint)
+        {
+            return Err(EconomyError::InvalidTarget);
+        }
+        let siege = self.diplomacy.conquests.sieges.entry(building).or_default();
+        if raze {
+            siege.razers.insert(player);
+        } else {
+            siege.razers.remove(&player);
+        }
+        self.publish_siege(building);
+        Ok(())
+    }
+
+    /// Occupation progress of a seat, in seconds of [`OCCUPY_SECONDS`], and by whom.
+    pub fn occupation(&self, id: EntityId) -> Option<(PlayerId, u8)> {
+        let siege = self.diplomacy.conquests.sieges.get(&id)?;
+        siege.side.map(|side| (side, siege.progress))
+    }
+
+    /// Writes what players see onto the building, when it changed.
+    pub(crate) fn publish_siege(&mut self, id: EntityId) {
+        let Some(site) = self.economy.buildings.get(&id) else {
+            return;
+        };
+        let siege = self.diplomacy.conquests.sieges.get(&id);
+        let progress = siege.map_or(0, |s| {
+            (u16::from(s.progress) * 15).div_ceil(u16::from(OCCUPY_SECONDS)) as u8
+        });
+        let held = below_quarter(site.hp, site.max_hp)
+            && siege.is_none_or(|s| s.stall < PATIENCE_SECONDS || s.occupying);
+        let mark = crate::SeatMark {
+            progress,
+            held,
+            razers: siege.map_or_else(Vec::new, |s| s.razers.iter().copied().collect()),
+        };
+        if site.seat == mark {
+            return;
+        }
+        if let Some(site) = self.economy.buildings.get_mut(&id) {
+            site.seat = mark;
+        }
+        self.mark_building_changed(id);
+    }
+
+    fn soldier(&self, unit: &GameUnit) -> bool {
+        unit.hp > 0
+            && !unit.kind.is_naval()
+            && !matches!(
+                unit.kind,
+                UnitKind::Villager
+                    | UnitKind::Engineer
+                    | UnitKind::Monk
+                    | UnitKind::King
+                    | UnitKind::Governor
+                    | UnitKind::Steward
+                    | UnitKind::Vassal
+                    | UnitKind::Abbot
+                    | UnitKind::Ranger
+                    | UnitKind::Spy
+                    | UnitKind::TradeCart
+            )
+            && self.armed(unit.player, unit.kind)
+    }
+
+    fn presence_at(&self, site: &crate::GameBuilding) -> Presence {
+        let owner = site.player;
+        let footprint = site.footprint;
+        let r = OCCUPY_TILES;
+        let area = TileRect::from_xywh(
+            footprint.min.x - r,
+            footprint.min.y - r,
+            footprint.width() + r * 2,
+            footprint.height() + r * 2,
+        );
+        let mut presence = Presence {
+            defended: site.garrison.iter().any(|g| self.soldier(&g.unit)),
+            ..Presence::default()
+        };
+        // Nobody else's unit in any chunk about: only the burning cares who is home.
+        if self.quiet_region(owner, area) && !below_quarter(site.hp, site.max_hp) {
+            return presence;
+        }
+        let mut attackers = BTreeMap::<PlayerId, (u32, EntityId)>::new();
+        self.visit_units_in_rect(area, |unit| {
+            if !self.soldier(unit) {
+                return;
+            }
+            let tile = unit.position.tile_floor();
+            let x = tile.x - tile.x.clamp(footprint.min.x, footprint.max.x - 1);
+            let y = tile.y - tile.y.clamp(footprint.min.y, footprint.max.y - 1);
+            if x * x + y * y > r * r {
+                return;
+            }
+            if unit.player == owner || self.allied_seats(owner, unit.player) {
+                presence.defended = true;
+            } else if self.is_enemy(unit.player, owner) {
+                let entry = attackers.entry(unit.player).or_insert((0, unit.id));
+                entry.0 += 1;
+                entry.1 = entry.1.min(unit.id);
+            }
+        });
+        // The side with the most soldiers there, the lower seat on a tie.
+        presence.side = attackers
+            .iter()
+            .max_by_key(|&(&player, &(count, _))| (count, std::cmp::Reverse(player)))
+            .map(|(&player, &(_, unit))| (player, unit));
+        if let Some((side, _)) = presence.side {
+            presence.rivals = attackers
+                .keys()
+                .any(|&other| other != side && !self.allied_seats(side, other));
+        }
+        presence
+    }
+
+    pub(crate) fn advance_sieges(&mut self) {
+        if self.diplomacy.conquests.sieges.is_empty() {
+            return;
+        }
+        let _span = self.part_span("combat_sieges");
+        let second = u64::from(self.config.tick_hz).max(1);
+        let now = self.tick.0;
+        let due: Vec<_> = self
+            .diplomacy
+            .conquests
+            .sieges
+            .keys()
+            .copied()
+            .filter(|id| (now + u64::from(id.0)).is_multiple_of(second))
+            .collect();
+        let world = &*self;
+        let seen = parallel::map_with_grain(&due, 8, |&id| {
+            world
+                .economy
+                .buildings
+                .get(&id)
+                .filter(|b| b.kind.is_domain_seat() && b.is_complete() && b.hp > 0)
+                .map(|b| world.presence_at(b))
+        });
+        for (id, presence) in due.into_iter().zip(seen) {
+            match presence {
+                Some(presence) => self.siege_turn(id, presence),
+                None => {
+                    self.diplomacy.conquests.sieges.remove(&id);
+                }
+            }
+        }
+    }
+
+    /// One second of one seat.
+    fn siege_turn(&mut self, id: EntityId, presence: Presence) {
+        let Some(site) = self.economy.buildings.get(&id) else {
+            return;
+        };
+        let (owner, at) = (site.player, site.footprint.min);
+        let (hp, max_hp) = (site.hp, site.max_hp);
+        let whole = hp == max_hp;
+        let weak = u32::from(hp) * 2 <= u32::from(max_hp)
+            || !officer_inside(site)
+            || self.king_in_exile(owner);
+        let occupier = presence.side.filter(|&(side, _)| {
+            weak && !presence.rivals
+                && !presence.defended
+                && self.validate_realms(owner, side).is_ok()
+        });
+        let Some(siege) = self.diplomacy.conquests.sieges.get_mut(&id) else {
+            return;
+        };
+        siege.occupying = occupier.is_some();
+        if let Some((side, _)) = occupier {
+            if siege.side != Some(side) {
+                siege.side = Some(side);
+                siege.progress = 0;
+            }
+            siege.progress += 1;
+        } else {
+            siege.progress = siege.progress.saturating_sub(1);
+            if siege.progress == 0 {
+                siege.side = None;
+            }
+        }
+        let pressed = std::mem::take(&mut siege.pressed);
+        if !below_quarter(hp, max_hp) {
+            (siege.stall, siege.quiet) = (0, 0);
+        } else if presence.side.is_some() || pressed {
+            siege.quiet = 0;
+            if occupier.is_none() {
+                siege.stall = (siege.stall + 1).min(PATIENCE_SECONDS);
+            }
+        } else {
+            siege.quiet += 1;
+            if siege.quiet >= PATIENCE_SECONDS {
+                (siege.stall, siege.quiet) = (0, 0);
+            }
+        }
+        siege
+            .razers
+            .retain(|p| self.economy.players.contains_key(p));
+        if whole && presence.side.is_none() && siege.progress == 0 && siege.razers.is_empty() {
+            self.diplomacy.conquests.sieges.remove(&id);
+        } else if let Some((winner, soldier)) = occupier
+            && siege.progress >= OCCUPY_SECONDS
+        {
+            siege.progress = 0;
+            self.diplomacy
+                .conquests
+                .pending
+                .push(Fall::seat(owner, winner, id, soldier, at));
+        }
+        self.publish_siege(id);
+    }
+}
