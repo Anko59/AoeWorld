@@ -249,7 +249,7 @@ impl GameWorld {
             } else if self.is_enemy(unit.player, owner) {
                 let entry = attackers.entry(unit.player).or_insert((0, unit.id));
                 // A close file is one head for all its soldiers.
-                entry.0 += 1 + self.ranks.count(unit.id) as u32;
+                entry.0 += 1 + self.ranks.count(unit.id);
                 entry.1 = entry.1.min(unit.id);
             }
         });
