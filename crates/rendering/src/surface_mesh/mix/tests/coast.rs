@@ -139,6 +139,50 @@ fn curved_coast_rounds_a_corner_but_keeps_a_narrow_channel_and_a_missing_halo() 
 }
 
 #[wasm_bindgen_test]
+fn curved_coast_keeps_causeways_and_islets_above_the_largest_swell() {
+    for axis in [Some(0_usize), Some(1), None] {
+        let mut tiles = transect();
+        for tile in &mut tiles {
+            let dry = axis.map_or(tile.position == [0.5; 2], |i| tile.position[i] == 0.5);
+            tile.material = if dry { 2 } else { 10 };
+            tile.surface.water = u8::from(!dry);
+            tile.appearance = None;
+        }
+        let rows = strip(&tiles, 0)[0].texture_blend.unwrap()[1].uv;
+        let mut point = [0.5; 2];
+        for along in [0., 0.25, 0.5, 0.75, 1.] {
+            if let Some(i) = axis {
+                point[1 - i] = along;
+            }
+            let cover = coast::profile(rows, point)[0];
+            assert!(
+                cover + 0.071 + 0.047 + 0.021 < 0.42,
+                "{axis:?} {point:?} {cover}"
+            );
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn curved_coast_keeps_the_outer_ring_when_water_wraps_two_sides() {
+    let mut tiles = shore_terrain();
+    for tile in &mut tiles {
+        let wet = tile.position.iter().any(|&v| v >= 2.);
+        tile.material = if wet { 10 } else { 0 };
+        tile.surface.water = u8::from(wet);
+    }
+    let at = |x| {
+        let rect = TileRect::from_xywh(x, 0, 1, 1);
+        let mut faces = chunk_surface_triangles(&tiles, rect, 1, true);
+        apply_terrain_textures(&mut faces, &coast_art());
+        coast::overlay(&faces[0]).unwrap()
+    };
+    let outer = coast::profile(at(0), [1., 1.]);
+    assert!(outer[0] > 0.14);
+    assert_eq!(outer, coast::profile(at(1), [0., 1.]));
+}
+
+#[wasm_bindgen_test]
 fn curved_coast_blends_the_outer_grass_and_the_lily_strip_across_patches() {
     let mut tiles = transect();
     for tile in &mut tiles {
@@ -346,4 +390,10 @@ fn curved_coast_uniform_open_sea_does_not_stream_shore_depths() {
     bank.surface.water = 0;
     let edge = crate::scene_terrain_frames(&mut art, &tiles, camera(0));
     assert!([301, 302, 303].iter().all(|id| edge.contains(id)));
+    let region = TileRect::from_xywh(0, 0, 4, 4);
+    let coarse = chunk_surface_triangles(&tiles, region, 2, false);
+    assert!(!coarse.is_empty());
+    let plan = crate::surface_mesh::PreparedTerrain::new(&mut art, &tiles, &coarse, camera(0));
+    assert!(plan.required().contains(&303));
+    assert!(!plan.required().contains(&301) && !plan.required().contains(&302));
 }

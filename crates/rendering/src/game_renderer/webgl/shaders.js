@@ -258,7 +258,7 @@ vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy, vec4 ground) {
         }
         vec4 beach = sand;
         if (overlay) {
-            beach = mix(ground, sand, smoothstep(.14,.30,field.x));
+            beach = mix(ground, sand, smoothstep(.14,.24,field.x));
         } else if ((vPages.z & 255u) != 2u) {
             float soilCover = smoothstep(.12, .32, field.x);
             uint dry = vPages.z & 255u;

@@ -64,7 +64,7 @@ pub(super) fn sample(
         if let Some(ground) = ground {
             // The outer ring of a straight bank reaches 0.10 coverage.
             // Its dry edge must still match the unmodified inland face.
-            let f = smooth(0.14, 0.30, cover);
+            let f = smooth(0.14, 0.24, cover);
             beach = std::array::from_fn(|i| f32::from(ground[i]) * (1.0 - f) + sand[i] * f);
         } else if dry != Some(2) {
             let mut apron = smooth(0.12, 0.32, cover);

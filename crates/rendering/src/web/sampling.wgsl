@@ -237,7 +237,7 @@ fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>,
         }
         var beach = sand;
         if overlay {
-            beach = mix(ground, sand, smoothstep(0.14,0.30,field.x));
+            beach = mix(ground, sand, smoothstep(0.14,0.24,field.x));
         } else if (in.pages.z & 255u) != 2u {
             var soil_cover = smoothstep(0.12, 0.32, field.x);
             let dry = in.pages.z & 255u;

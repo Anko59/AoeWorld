@@ -4,8 +4,8 @@
 //! both the value and the slope agree, including at a chunk boundary.
 use super::*;
 
-// A thin channel has no full 2x2 block. Keep a strong wet control along its
-// spine so smoothing a bend cannot cut off a one-tile stream.
+// Pin the spine of a feature with no full 2x2 block on its side of the
+// shoreline. A one-tile causeway needs the same protection as a stream.
 fn control(samples: &[[u8; 5]; 5], x: usize, y: usize) -> u8 {
     let mut wet = 0;
     let mut depth = 0;
@@ -16,16 +16,20 @@ fn control(samples: &[[u8; 5]; 5], x: usize, y: usize) -> u8 {
             depth += wx * wy * u16::from(code.saturating_sub(1));
         }
     }
-    let narrow = samples[y + 1][x + 1] != 0
-        && !(y..=y + 1).any(|j| {
-            (x..=x + 1).any(|i| {
-                samples[j][i] > 0
-                    && samples[j][i + 1] > 0
-                    && samples[j + 1][i] > 0
-                    && samples[j + 1][i + 1] > 0
-            })
-        });
-    let wet = if narrow { 15 } else { (wet * 15 + 12) / 25 };
+    let water = samples[y + 1][x + 1] != 0;
+    let same = |i: usize, j: usize| (samples[y + j][x + i] != 0) == water;
+    let broad = (0..2).any(|j| {
+        (0..2).any(|i| same(i, j) && same(i + 1, j) && same(i, j + 1) && same(i + 1, j + 1))
+    });
+    let wet = if !broad {
+        u16::from(water) * 15
+    } else if water && wet == 22 && !(same(1, 0) && same(1, 2) && same(0, 1) && same(2, 1)) {
+        // A single dry cardinal neighbour removes 3 of 25 votes. Give
+        // the islet a sand rim so even the maximum swell misses its centre.
+        8
+    } else {
+        (wet * 15 + 12) / 25
+    };
     (wet | ((depth * 15 + 25) / 50) << 4) as u8
 }
 
@@ -80,14 +84,17 @@ fn rows(cells: &[Option<CellSample>], grid: CellGrid, [x, y]: [i32; 2]) -> Optio
     if lo == hi && ford == 0 {
         return None;
     }
-    // Keep the entire sand-to-grass transition under one mask. A dry
-    // tile in the second ring can still have both materials at its edge.
-    // Leave pure inland and interior crops on the original shader path.
+    // At a bend two sides of the outer ring can contribute enough
+    // coverage to paint sand on the shared edge of an inland tile.
     if samples[2][2] == 0
         && samples[1..4].iter().all(|r| r[1..4] == [0; 3])
         && ((land | sand) == 0 || land == 511 || sand == 511)
     {
-        return None;
+        let horizontal = samples[0][1..4] != [0; 3] || samples[4][1..4] != [0; 3];
+        let vertical = samples[1..4].iter().any(|row| row[0] != 0 || row[4] != 0);
+        if !substrate || !horizontal || !vertical {
+            return None;
+        }
     }
     // Water beyond the wet apron never reads an arbitrary inland neighbour.
     if samples[2][2] != 0 {

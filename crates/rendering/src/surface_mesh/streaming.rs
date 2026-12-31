@@ -90,7 +90,7 @@ fn scan<'t>(
             let Some((grid, period)) = t.grid() else {
                 continue;
             };
-            let radius = if water && matches!(material, 5 | 10 | 11) {
+            let radius = if shelf_needed && water && matches!(material, 5 | 10 | 11) {
                 2.0
             } else {
                 1.0
@@ -124,6 +124,15 @@ pub fn scene_terrain_frames<'a>(
     terrain: impl Into<SceneGround<'a>>,
     camera: SceneCamera,
 ) -> Vec<u32> {
+    frames(art, terrain.into(), camera, true)
+}
+
+pub(super) fn frames(
+    art: &mut GameArt,
+    terrain: SceneGround<'_>,
+    camera: SceneCamera,
+    coast: bool,
+) -> Vec<u32> {
     if !art
         .terrain_topology
         .iter()
@@ -131,7 +140,6 @@ pub fn scene_terrain_frames<'a>(
     {
         return Vec::new();
     }
-    let terrain = terrain.into();
     let projection = Camera {
         center: camera.center,
         zoom: camera.zoom,
@@ -149,6 +157,7 @@ pub fn scene_terrain_frames<'a>(
     // A uniform sea needs just its own depth. Decide across patches:
     // a bank can run exactly between two otherwise uniform chunks.
     let shelf = match terrain {
+        _ if !coast => false,
         SceneGround::Tiles(tiles) => !tiles.first().is_some_and(|first| {
             matches!(first.material, 5 | 10 | 11)
                 && tiles.iter().all(|t| t.material == first.material)
