@@ -17,6 +17,7 @@ async fn a_recorded_game_goes_on_from_a_save_in_its_middle() {
         late_game_percent: None,
         record_orders: false,
         human: false,
+        civilisations: None,
     };
     let mut ends = Vec::new();
     for saved in [false, true] {
@@ -28,7 +29,7 @@ async fn a_recorded_game_goes_on_from_a_save_in_its_middle() {
                 hash_every: 50,
             },
         };
-        let game = HeadlessMatch::start_recorded(&plan, None, None, None, &to)
+        let game = HeadlessMatch::start_recorded(&plan, None, None, &to)
             .await
             .unwrap();
         if saved {

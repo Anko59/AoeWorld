@@ -3,7 +3,7 @@ use clap::Parser;
 use serde_json::Value;
 
 #[test]
-fn observing_a_league_game_requires_a_fresh_recording_without_private_data() {
+fn observing_a_league_game_requires_a_fresh_recording() {
     let args = [
         "test",
         "--observe-reference",
@@ -17,9 +17,9 @@ fn observing_a_league_game_requires_a_fresh_recording_without_private_data() {
             .chain(["--games", "1", "--record", "movie"])
     };
     assert!(Cli::try_parse_from(game()).is_ok());
-    for more in [["--civilisations", "civs"], ["--from-end", "old"]] {
-        assert!(Cli::try_parse_from(game().chain(more)).is_err());
-    }
+    // A recording names the catalogue and holds none of its rules, so civilisations may be recorded.
+    assert!(Cli::try_parse_from(game().chain(["--civilisations", "civs"])).is_ok());
+    assert!(Cli::try_parse_from(game().chain(["--from-end", "old"])).is_err());
     assert!(Cli::try_parse_from(game().chain(["--unwatched"])).is_err());
 }
 

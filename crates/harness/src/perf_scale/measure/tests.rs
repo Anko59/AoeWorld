@@ -102,3 +102,29 @@ fn an_old_base_gets_hard_linked_inputs_in_a_fresh_tree() {
     assert_eq!(std::fs::read_to_string(&seen.recording).unwrap(), "rec");
     assert!(seen.package.is_dir());
 }
+
+#[test]
+fn the_merge_base_gets_the_catalogue_a_save_names_or_is_not_measured() {
+    let folder = tempfile::tempdir().unwrap();
+    let (root, base) = (folder.path().join("head"), folder.path().join("base"));
+    let save = folder.path().join("a.save");
+    let lend = |card: Value| {
+        std::fs::write(save.with_extension("json"), card.to_string()).unwrap();
+        super::lend_catalogue(&root, &base, &save)
+    };
+    std::fs::create_dir_all(root.join("local-assets")).unwrap();
+    std::fs::write(root.join("local-assets/civilisations.json"), "made up").unwrap();
+    let named = || json!({"civilisations": {"catalogue": "made up", "seats": []}});
+    lend(json!({})).unwrap();
+    assert!(!base.exists(), "a general save takes nothing");
+    assert!(
+        lend(named())
+            .unwrap_err()
+            .contains("older than civilisations")
+    );
+    std::fs::create_dir_all(base.join("gates/benchmark")).unwrap();
+    std::fs::write(base.join("gates/benchmark/civilisations.blake3"), "").unwrap();
+    lend(named()).unwrap();
+    let lent = base.join("local-assets/civilisations.json");
+    assert_eq!(std::fs::read_to_string(lent).unwrap(), "made up");
+}

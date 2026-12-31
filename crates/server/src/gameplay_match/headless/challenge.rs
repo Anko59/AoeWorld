@@ -190,12 +190,14 @@ pub fn cut_list(list: &StageList, rect: TileRect) -> StageList {
             b
         })
         .collect();
-    let players = list
+    let players: Vec<_> = list
         .players
         .iter()
         .filter(|player| units.iter().any(|unit| unit.player == player.player))
         .cloned()
         .collect();
+    let seated: std::collections::BTreeSet<_> =
+        players.iter().map(|player| player.player).collect();
     StageList {
         version: list.version,
         tick: list.tick,
@@ -204,5 +206,9 @@ pub fn cut_list(list: &StageList, rect: TileRect) -> StageList {
         players,
         buildings,
         units,
+        civilisations: list.civilisations.clone().map(|mut named| {
+            named.seats.retain(|(player, _)| seated.contains(player));
+            named
+        }),
     }
 }

@@ -24,6 +24,9 @@ pub struct StageList {
     pub players: Vec<StagePlayer>,
     pub buildings: Vec<StageBuilding>,
     pub units: Vec<StageUnit>,
+    /// Who played which civilisation, by id and catalogue (`civilisations.rs`).
+    #[serde(default)]
+    pub civilisations: Option<super::CivilisationRefs>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -136,6 +139,7 @@ impl GameWorld {
             players,
             buildings,
             units,
+            civilisations: self.civilisation_refs(),
         }
     }
 
