@@ -6,11 +6,12 @@ use aoe_core::{
     WorldPosition,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 mod mind;
 mod recruitment;
+mod route;
 mod saved;
 mod turn;
 pub use mind::{
@@ -40,6 +41,7 @@ pub struct Command {
     held: BTreeSet<EntityId>,
     pending: BTreeMap<EntityId, u64>,
     lost: BTreeSet<EntityId>,
+    waypoints: VecDeque<WorldPosition>,
     journey: Option<WorldPosition>,
     scout: u32,
     contact: Option<EntityId>,
@@ -63,7 +65,13 @@ impl Manager {
             + self
                 .commands
                 .values()
-                .map(|c| tree(&c.captains) + tree(&c.pending) + set(&c.lost) + set(&c.held))
+                .map(|c| {
+                    tree(&c.captains)
+                        + tree(&c.pending)
+                        + set(&c.lost)
+                        + set(&c.held)
+                        + c.waypoints.capacity() * std::mem::size_of::<WorldPosition>()
+                })
                 .sum::<usize>()
     }
 }
@@ -234,6 +242,16 @@ impl GameWorld {
         id: EntityId,
         order: GeneralOrder,
     ) -> Result<(), EconomyError> {
+        self.order_general(player, id, order, false)
+    }
+
+    pub(in crate::game_world::economy) fn order_general(
+        &mut self,
+        player: PlayerId,
+        id: EntityId,
+        order: GeneralOrder,
+        queued: bool,
+    ) -> Result<(), EconomyError> {
         let u = self.unit(id).ok_or(EconomyError::UnknownEntity)?;
         if u.player != player {
             return Err(EconomyError::NotOwner);
@@ -271,6 +289,17 @@ impl GameWorld {
         } else {
             order
         };
+        if queued
+            && let GeneralOrder::Move(to) = order
+            && let Some(c) = self.economy.generals.commands.get_mut(&id)
+            && c.order.is_some()
+        {
+            if c.waypoints.len() + 1 >= Self::move_queue_width() {
+                return Err(EconomyError::OrderTooLarge);
+            }
+            c.waypoints.push_back(to);
+            return Ok(());
+        }
         self.issue_stop(player, id)?;
         let m = &mut self.economy.generals;
         let command = m.commands.get_mut(&id).ok_or(EconomyError::WrongUnitKind)?;
@@ -303,6 +332,7 @@ impl GameWorld {
         };
         c.order = None;
         c.held.clear();
+        c.waypoints.clear();
         c.journey = None;
         c.contact = None;
         let delegated: Vec<_> = c

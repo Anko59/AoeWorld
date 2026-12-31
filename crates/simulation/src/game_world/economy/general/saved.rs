@@ -36,6 +36,10 @@ impl super::super::Economy {
             hash.update(&command.scout.to_le_bytes());
             hash.update(&command.contact.map_or(u32::MAX, |id| id.0).to_le_bytes());
             point(hash, command.journey);
+            hash.update(&(command.waypoints.len() as u64).to_le_bytes());
+            for &to in &command.waypoints {
+                point(hash, Some(to));
+            }
             for (captain, last) in &command.captains {
                 hash.update(&captain.0.to_le_bytes());
                 point(hash, *last);
@@ -70,6 +74,11 @@ impl GameWorld {
             || unit.hp == 0
             || !aoe_core::general_roster_fits(saved.captains.len(), saved.pending.len())
             || usize::from(saved.wanted) > GENERAL_ARMIES
+            || saved.waypoints.len() >= Self::move_queue_width()
+            || saved
+                .waypoints
+                .iter()
+                .any(|&to| !self.config.valid_map_position(to))
             || saved.lost.len() > usize::from(saved.wanted)
             || saved.order.is_some_and(|o| {
                 !o.valid_for(unit.player)

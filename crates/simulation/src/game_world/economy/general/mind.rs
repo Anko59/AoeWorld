@@ -47,6 +47,36 @@ pub struct GeneralPlan {
 #[derive(Debug, Default)]
 pub struct TodaysGeneral;
 
+/// Walk to a position already reached by the rear Captain. Even a mounted
+/// General cannot outrun the column. Stay outside a stronghold's fire when
+/// the last Captain closes on a known contact.
+fn follow_column(view: &GeneralView, goal: WorldPosition) -> Option<WorldPosition> {
+    use super::super::captain::distance;
+    let rear = view
+        .captains
+        .iter()
+        .filter(|a| !matches!(a.army.state, ArmyState::Joining | ArmyState::PlayerOrder))
+        .max_by_key(|a| distance(a.position, goal));
+    let Some(rear) = rear else {
+        return (view.captains.is_empty() && view.contact.is_none()).then_some(goal);
+    };
+    let post = rear.position;
+    if view.contact.is_none() || distance(post, goal) >= (16 * 1024_i64).pow(2) {
+        return Some(post);
+    }
+    let from = view.position;
+    let length = distance(from, goal).isqrt();
+    let step = length - 16 * 1024;
+    if step <= 0 {
+        return None;
+    }
+    let along = |a: i32, b: i32| a + ((i64::from(b) - i64::from(a)) * step / length) as i32;
+    Some(WorldPosition::new(
+        along(from.x, goal.x),
+        along(from.y, goal.y),
+    ))
+}
+
 impl GeneralMind for TodaysGeneral {
     fn command(&self, view: &GeneralView) -> GeneralPlan {
         let march = view
@@ -55,7 +85,7 @@ impl GeneralMind for TodaysGeneral {
             .or(view.contact)
             .unwrap_or(view.search);
         let mut plan = GeneralPlan {
-            follow: Some(march),
+            follow: follow_column(view, march),
             ..Default::default()
         };
         for a in &view.captains {

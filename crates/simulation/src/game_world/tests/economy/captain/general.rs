@@ -466,3 +466,5 @@ fn restoring_keeps_the_installed_mind_and_counts_a_prepaid_place_again() {
         at(140, 90)
     );
 }
+
+mod campaign;

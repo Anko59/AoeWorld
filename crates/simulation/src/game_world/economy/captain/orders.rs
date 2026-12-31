@@ -140,10 +140,11 @@ impl GameWorld {
         let mut error = EconomyError::UnknownEntity;
         for id in commanders {
             if self.economy.generals.commands.contains_key(&id) {
-                match self.issue_general_order(
+                match self.order_general(
                     player,
                     id,
                     aoe_core::GeneralOrder::Move(destination),
+                    queued,
                 ) {
                     Ok(()) => accepted = true,
                     Err(reason) => error = reason,

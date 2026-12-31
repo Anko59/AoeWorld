@@ -13,7 +13,8 @@ the armies, their strengths, their Engineers and what they are doing.
 ## Giving orders
 
 * **Move** or right-click the ground. Each Captain clears the route and
-  destination with his own army. The General follows.
+  destination with his own army. The General follows the rear Captain
+  on a plain walk. Shift-click queues a later march.
 * **Defeat** a known enemy. The General seeks a known Town Center or Castle,
   then other known buildings, then opponents in sight. Without a contact
   he searches the map. A peace agreement or defeat ends the campaign.
