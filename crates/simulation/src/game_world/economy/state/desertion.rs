@@ -158,9 +158,10 @@ impl GameWorld {
         // Only the hungry realms' own units are read.
         let mut candidates: Vec<(PlayerId, EntityId, u32)> = Vec::new();
         for &player in due.keys() {
-            let found = self
-                .units
-                .matching(player, |u| u.hp > 0 && can_desert(u.kind));
+            let owed = due[&player];
+            let found = self.units.matching(player, |u| {
+                u.hp > 0 && can_desert(u.kind) && u64::from(u.kind.food_upkeep_weight()) <= owed
+            });
             let mut theirs: Vec<_> = found
                 .into_iter()
                 .filter_map(|at| {

@@ -120,7 +120,14 @@ fn a_deserter_leaves_its_group_takes_no_order_and_vanishes_out_of_sight() {
         false,
         false,
     );
-    assert_eq!(world.unit_census(), census);
+    let foe = world
+        .spawn_militia(
+            aoe_core::PlayerId(1),
+            world.unit(deserter).unwrap().position,
+        )
+        .unwrap();
+    assert!(world.issue_attack(PLAYER, deserter, foe).is_err());
+    assert_eq!(world.unit_census()[&PLAYER], census[&PLAYER]);
     assert_eq!(bill(&world), owed);
     world.advance();
     assert_eq!(world.unit(deserter).unwrap().task, UnitTask::Deserting);
