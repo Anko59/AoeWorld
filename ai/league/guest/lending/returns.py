@@ -14,7 +14,7 @@ from ... import store
 DRAWS = ("ai/league/pick.py", "ai/league/guest/lending/automatic.py")
 CONFINE = Path(__file__).parents[1]  # the installed `confine.py`, never the run's commit's
 LIMIT = 600  # seconds for one draw
-TIMES = 3  # a draw that fails the same way so often is set aside
+TIMES = 3  # failed attempts before setting the run aside
 UNCONFINED = "unconfined: "
 # The child shuts itself in before it loads a line of the run's commit: the system's libraries and its own two files
 # to read, nothing to write, no socket. Its input and its answer are pipes.
@@ -23,7 +23,7 @@ sys.path.insert(0, sys.argv[2])
 try:
     import confine
     confine.confine(sys.argv[1], confine.READ | confine.READ_DIRECTORY)
-    confine.no_network()
+    confine.restrict_draw()
 except (ImportError, OSError, SystemExit) as error:
     sys.exit("unconfined: " + str(error))
 sys.path[0] = sys.argv[1]
@@ -140,11 +140,12 @@ def collect():
             print(f"No ranked run is drawn again here, {error}", file=sys.stderr)
             return
         except Failed as error:
-            count = before["count"] + 1 if before.get("how") == str(error) else 1
+            # Paths and object addresses in stderr can change on each attempt.
+            count = before.get("count", 0) + 1
             if count < TIMES:
-                failed[str(number)] = dict(run=run, how=str(error), count=count)
+                failed[str(number)] = dict(run=run, count=count)
             else:
-                print(f"Setting ranked run {number} aside, {TIMES} times its draw {error}", file=sys.stderr)
+                print(f"Setting ranked run {number} aside after {TIMES} failures, last draw {error}", file=sys.stderr)
         except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, zipfile.BadZipFile) as error:
             print(f"Skipping stale or invalid ranked run {number}: {error}", file=sys.stderr)
         visited.add(number)

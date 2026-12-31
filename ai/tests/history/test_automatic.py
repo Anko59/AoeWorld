@@ -148,6 +148,9 @@ def test_the_draw_reads_its_own_files_and_nothing_else_writes_nothing_and_opens_
         except OSError as error:
             return "failed " + str(error.errno)
     return dict(own=tried(lambda: open(__file__).read()), secret=tried(lambda: open({str(secret)!r}).read()),
+                mode=tried(lambda: os.chmod({str(secret)!r}, 0o600)),
+                time=tried(lambda: os.utime({str(secret)!r}, (1, 1))),
+                attr=tried(lambda: os.setxattr({str(secret)!r}, "user.test", b"changed")),
                 etc=tried(lambda: open("/etc/hostname").read()),
                 beside=tried(lambda: open(os.path.join(os.path.dirname(__file__), "new"), "w")),
                 over=tried(lambda: open({str(secret)!r}, "w")), tcp=tried(socket.socket),
@@ -185,7 +188,8 @@ def test_nothing_of_the_run_runs_where_it_cannot_be_shut_in(monkeypatch, tmp_pat
     assert not store.read(returns.directory() / "collected.json", []) and "No ranked run" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("body", ["    raise MemoryError", "    import os\n    os.kill(os.getpid(), 9)", "    raise KeyError(1)"])
+@pytest.mark.parametrize("body", ["    raise MemoryError", "    import os\n    os.kill(os.getpid(), 9)", "    raise KeyError(1)",
+                                  "    raise RuntimeError(__file__)"])
 def test_a_draw_that_fails_three_times_is_set_aside_and_the_others_go_on(monkeypatch, tmp_path, this_draw, capsys, body):
     from league import store
     monkeypatch.setattr(store, "ROOT", tmp_path)
