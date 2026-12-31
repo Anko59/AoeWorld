@@ -99,6 +99,20 @@ fn scan<'t>(
     }
 }
 
+/// The sheets the far view takes its colours from, each with the stream of its
+/// smallest picture: the whole texture at 16 pixels. Sheets that are not
+/// streamed have none.
+pub fn ground_colour_streams(art: &GameArt) -> Vec<(u8, u32)> {
+    [0, 1, 2, 3, 4, 6, 7, 13, 14, 15, 16, 17, 20, 21, 22, 23]
+        .into_iter()
+        .filter_map(|sheet| {
+            let (_, frames, _) = super::appearance::terrain_group_all(art, sheet)?;
+            let stream = frames.last()?.stream;
+            (stream != 0).then_some((sheet, stream))
+        })
+        .collect()
+}
+
 /// Retain every native level in metadata, request only cells visible at the
 /// current projected texel density. Coarsen if the working set exceeds 16 MiB.
 pub fn scene_terrain_frames<'a>(

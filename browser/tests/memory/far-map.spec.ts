@@ -325,3 +325,36 @@ test("far roads join across blocks and a new bend removes the shortcut", async (
     joined,
   ]);
 });
+
+test("the far ground shows a farm as a field of the close view's colour", async ({
+  page,
+}) => {
+  const seen = await page.evaluate(async () => {
+    const paint = "/navigation/landscape/ground/paint.js";
+    const tiles = "/navigation/landscape/ground/tiles.js";
+    const { SIDE, STRIDE, bytesOf, openLand, squarePixels } = await import(paint);
+    const { farmTiles } = await import(tiles);
+    // Raster soil under everything; a level 3 square tells no ground sheets.
+    // The close view's sheets give the colours: here soil and the field.
+    Object.assign(globalThis, { aoeGroundColours: { 2: [90, 60, 30], 17: [10, 110, 20] } });
+    const land = openLand({ samples: 4, cells: new Uint8Array(16).fill(0x83) });
+    const square = { level: 3, tiles: false, x: 0, y: 0, sides: [1024, 1024], data: new Uint8Array(bytesOf(3)) };
+    const none = () => new Uint16Array(STRIDE * STRIDE);
+    const sown = none();
+    sown[STRIDE + 1] = 64;
+    const pixels = squarePixels(square, land, { felled: none(), planted: none(), sown });
+    const at = (x: number) => [...pixels.slice((STRIDE + x) * 4, (STRIDE + x) * 4 + 3)];
+    const row = [1, 0, 8, 8, 16, 5, 0xffffff, 0];
+    return {
+      side: SIDE,
+      field: at(1),
+      soil: at(2),
+      farm: farmTiles(row, 0).length / 2,
+      house: farmTiles(row.with(5, 1), 0).length,
+    };
+  });
+  expect(seen.field).toEqual([10, 110, 20]);
+  expect(seen.soil).toEqual([90, 60, 30]);
+  expect(seen.farm).toBe(64);
+  expect(seen.house).toBe(0);
+});

@@ -91,6 +91,13 @@ impl NativeFrames {
         if art.resident.len() != self.cells.len() {
             return Err(error("Native residency inventory changed"));
         }
+        // The ground's colours stream like pictures about to come into view.
+        let ahead: Vec<_> = prefetch
+            .iter()
+            .copied()
+            .chain(self.ground.wanted(art))
+            .collect();
+        let prefetch = ahead.as_slice();
         self.retain_demand(required.iter().chain(prefetch).chain(keep).copied())?;
         let keys: Vec<_> = required
             .iter()
@@ -165,6 +172,7 @@ impl NativeFrames {
                 let planes = self
                     .decode(id)?
                     .ok_or_else(|| error("Admitted native chunk disappeared"))?;
+                self.ground.note(id, &planes[0]);
                 let (pixels, has_shadow) = pixels::compose(&planes, p, cell.owned, cell.team)?;
                 // The colour plane is the drawn body: mask its frame rect
                 // (inside the padded tile) for pixel-accurate picking.

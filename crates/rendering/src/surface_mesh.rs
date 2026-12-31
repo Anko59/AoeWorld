@@ -31,7 +31,7 @@ pub use directory::{
 };
 pub use lod::{chunk_surface_halo, chunk_surface_triangles, projected_surface_triangles};
 pub use prepared::PreparedTerrain;
-pub use streaming::{GroundPatch, SceneGround, scene_terrain_frames};
+pub use streaming::{GroundPatch, SceneGround, ground_colour_streams, scene_terrain_frames};
 
 #[cfg(test)]
 mod tests;
