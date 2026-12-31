@@ -1,5 +1,6 @@
 //! Check the field list against the actual saved types.
-use super::{Value, WorldSnapshot, small_world};
+use super::{Value, WorldSnapshot, place, small_world};
+use aoe_core::{ConquestEvent, ConquestKind, EntityId, PlayerId, TileCoord};
 use aoe_simulation::UnitRecord;
 use serde::de::{self, Visitor};
 
@@ -130,6 +131,19 @@ fn every_listed_field_exists_in_the_saved_types() {
             super::super::field(clock, field).unwrap();
             continue;
         }
+        if owner == "ArmyOrder" {
+            // Private too.
+            let mut world = Value::serialized(&super::army::open_order().1).unwrap();
+            super::super::field(super::army::order(&mut world), field).unwrap();
+            continue;
+        }
+        if owner == "Conquests" {
+            // Private too.
+            let mut world = Value::serialized(&small_world(5)).unwrap();
+            let conquests = super::super::field(&mut world, "conquests").unwrap();
+            super::super::field(conquests, field).unwrap();
+            continue;
+        }
         let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
         assert!(
             saved
@@ -167,4 +181,26 @@ fn an_earlier_saves_herds_are_read_past() {
             bytes.len() + changes.added()
         );
     }
+}
+
+/// Where the length of an empty map of sieges is saved: right before the conquests so far.
+/// No save older than snapshot 108 has it.
+pub(super) fn sieges(world: &WorldSnapshot) -> usize {
+    let fall = ConquestEvent {
+        tick: 1,
+        kind: ConquestKind::SeatCaptured,
+        winner: PlayerId(1),
+        loser: PlayerId(0),
+        entity: EntityId(1),
+        attacker: None,
+        at: TileCoord::new(1, 1),
+    };
+    let history = place(world, |other| {
+        let mut named = Value::serialized(&*other).unwrap();
+        let conquests = super::super::field(&mut named, "conquests").unwrap();
+        *super::super::field(conquests, "history").unwrap() =
+            Value::serialized(&vec![fall]).unwrap();
+        *other = named.deserialized().unwrap();
+    });
+    history - 1
 }

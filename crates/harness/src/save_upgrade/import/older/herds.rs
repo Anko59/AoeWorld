@@ -10,7 +10,7 @@ pub(super) fn read_past<'de, A: SeqAccess<'de>>(
     field: &str,
     items: &mut A,
 ) -> Result<(), A::Error> {
-    if changes.version >= 106 || (owner, field) != ("WorldSnapshot", "wildlife_ranges") {
+    if changes.version >= 109 || (owner, field) != ("WorldSnapshot", "wildlife_ranges") {
         return Ok(());
     }
     // Id, species, capacity, members, birth tick and, from 105, the others.

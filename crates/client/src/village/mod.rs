@@ -170,9 +170,10 @@ impl Village {
     }
 
     pub fn remember_idle(&mut self, owner: PlayerId, unit: &aoe_protocol::GameplayUnitState) {
+        // The idle villager button finds idle Fishing Ships too.
         self.idle_villagers.update(
             unit,
-            unit.player == owner && unit.kind == UnitKind::Villager,
+            unit.player == owner && matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip),
         );
         self.idle_military.update(
             unit,

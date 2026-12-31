@@ -42,9 +42,11 @@ pub use game_world::{
     ArmyGoal, Goal, IntelContact, IntelContactKind, IntelReport, Intent, NavyGoal, Office,
     OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat, Territory, WorksGoal,
 };
+pub use game_world::{
+    CivilisationRefs, RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot,
+};
 pub use game_world::{GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus, ProvinceRule};
 pub use game_world::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
-pub use game_world::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 pub use game_world::{browser_content, browser_content_for, browser_research_tooltips};
 mod movement_speed;
@@ -57,33 +59,36 @@ use aoe_core::{CHUNK_SIZE, EntityId, PlayerId, Position, Region, Tick};
 use aoe_scenario::Scenario;
 pub use game_query::GameQueryStats;
 pub use game_world::{
-    AbbotGoal, AbbotOrder, AbbotStatus, Age, BASE_FISH_TRAP_FOOD, BUILDING_COMBAT, BUILDING_RULES,
-    BUILDINGS_PER_PLAYER, BehaviourScene, BuildingAttack, BuildingCombat, BuildingKind,
-    BuildingRules, COLUMN_SPANS, COMBAT_SPANS, CORPSE_SECONDS, CaptainState, CaptainStatus,
-    CaptainWork, CarriedResource, CombatStats, CombatTelemetry, CompanyKind, CompanyStatus,
-    ConstructionState, ConstructionWork, DYING_SECONDS, DamageKind, DamageObservation,
-    DatProjectile, DiplomacyEvent, DiplomacyEventKind, DomainHandover, EconomyError,
-    FEUDAL_BUILDINGS, FISHING_SHIP_SPEED_HUNDREDTHS, Facing, FormationMoveRequest, GATHER_SPANS,
-    GameBuilding, GameUnit, GameWorld, GameWorldError, GarrisonedUnit, GatherWork, GroupProbe,
+    AbbotGoal, AbbotOrder, AbbotStatus, Age, ArmyMarch, BASE_FISH_TRAP_FOOD, BUILDING_COMBAT,
+    BUILDING_RULES, BUILDINGS_PER_PLAYER, BehaviourScene, BuildingAttack, BuildingCombat,
+    BuildingKind, BuildingRules, COLUMN_SPANS, COMBAT_SPANS, CORPSE_SECONDS, CaptainActor,
+    CaptainCompany, CaptainMind, CaptainOrder, CaptainPlan, CaptainSighting, CaptainSite,
+    CaptainSoldier, CaptainState, CaptainStatus, CaptainView, CaptainWork, CarriedResource,
+    CombatStats, CombatTelemetry, CompanyKind, CompanyStatus, ConstructionState, ConstructionWork,
+    DYING_SECONDS, DamageKind, DamageObservation, DatProjectile, DiplomacyEvent,
+    DiplomacyEventKind, DomainHandover, EconomyError, FEUDAL_BUILDINGS,
+    FISHING_SHIP_SPEED_HUNDREDTHS, Facing, FormationMoveRequest, GATHER_SPANS, GameBuilding,
+    GameUnit, GameWorld, GameWorldError, GarrisonedUnit, GatherWork, GroupProbe,
     HUNTER_WINDUP_MILLIS, HandoverError, HitRecord, ISSUER_SPANS, LateGameSeat, LateGameSeeded,
     MARKET_RULES, MAX_BUILD_GROUP, MarketPrices, MovementOrder, MovementWaypoint, OrderDemand,
     OrderIssuer, OrderRedundancy, OwnerLoad, PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe,
     PlayerEconomy, PreparedFormationMove, PreparedResourceDepletion, ProductionEntry,
     ProductionKind, Projectile, ProjectileKind, ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES,
     ROUTE_REACH, ROUTE_REQUESTERS, RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus,
-    RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
+    RecruitView, RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
     RouteSchedulerStats, SPACING_SPANS, STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS,
-    ScoutWork, SelectionSlots, StewardRules, StewardSettings, StewardStatus, StewardWait,
+    ScoutWork, SeatMark, SelectionSlots, StewardRules, StewardSettings, StewardStatus, StewardWait,
     StewardWork, Stockpile, TECH_RULES, TREBUCHET_TRANSFORM_WORK, TREBUCHET_WORK_PER_SECOND_TENTHS,
-    Tech, TechEffect, TechMask, TechRequirement, TechRules, TechTarget, TickPhase, UNIT_COMBAT,
-    UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining, VASSAL_LIMIT, VASSAL_RADIUS,
-    VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad, VassalStatus,
-    VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES,
-    WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent, building_combat, building_max_hp,
-    class_bonus, conversion_chance, convertible_building, convertible_unit, damage_dealt,
-    dat_projectile, market_commission_permyriad, native_attack_windup_millis, researched_stats,
-    trade_speed_percent, trainable_units, training_speed_percent, trebuchet_transform_ticks,
-    tribute_fee_permyriad, unit_building_bonus, unit_combat, villager_capacity,
+    Tech, TechEffect, TechMask, TechRequirement, TechRules, TechTarget, TickPhase, TodaysCaptain,
+    UNIT_COMBAT, UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining, VASSAL_LIMIT,
+    VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings,
+    VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
+    WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, build_speed_percent,
+    building_combat, building_max_hp, class_bonus, conversion_chance, convertible_building,
+    convertible_unit, damage_dealt, dat_projectile, market_commission_permyriad,
+    native_attack_windup_millis, researched_stats, trade_speed_percent, trainable_units,
+    training_speed_percent, trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus,
+    unit_combat, villager_capacity,
 };
 pub use game_world::{
     AnimalKind, AnimalTask, GameAnimal, MapHerdSnapshot, WILDLIFE_RULES, WildlifeRules,

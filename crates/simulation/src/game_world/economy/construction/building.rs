@@ -38,6 +38,17 @@ pub struct GameBuilding {
     pub upkeep_from: Option<u64>,
     /// The wood price its upkeep is a share of; 0 without upkeep. Derived.
     pub upkeep_price: u32,
+    /// What players see of a siege of this seat. Derived from the sieges.
+    pub seat: SeatMark,
+}
+
+/// Progress of an occupation and whether soldiers hold their fire.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SeatMark {
+    /// Occupation progress, 0 to 15.
+    pub progress: u8,
+    pub held: bool,
+    pub razers: Vec<PlayerId>,
 }
 impl GameBuilding {
     pub(crate) fn training_head(&self) -> Option<&ProductionEntry> {

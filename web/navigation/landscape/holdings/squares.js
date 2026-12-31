@@ -1,7 +1,7 @@
 // Paints the realms' land into squares of the screen plane that stay while the
 // camera moves. A square is painted again only when a realm on it changed.
 import { actorColour } from '/minimap.js';
-import { addClipped, thin } from '/navigation/landscape/holdings/outline.js';
+import { addClipped, outline, thin } from '/navigation/landscape/holdings/outline.js';
 
 const SIDE = 512;
 // Rings of the glow inside a border, [width in px, opacity], widest first.
@@ -10,13 +10,15 @@ const GLOW = [[22, .05], [18, .05], [14, .06], [11, .07], [8, .08], [5, .09]];
 const REACH = 48;
 
 // The realm's loops with no more detail than a quarter of a pixel shows, kept
-// for every doubling of the zoom.
+// for the current zoom band and the visible squares only.
 function loops(realm, zoom, scale) {
   const level = Math.floor(Math.log2(.25 / (91 * zoom * scale)));
-  if (level < -1) return realm.loops;
-  let list = realm.thinned.get(level);
-  if (!list) realm.thinned.set(level, list = realm.loops.map(loop => thin(loop, 2 ** level)));
-  return list;
+  realm.loops ??= outline(realm.runs, realm.rows);
+  if (level < -1) { realm.thinned = null; return realm.loops; }
+  if (realm.thinned?.level !== level) {
+    realm.thinned = { level, list: realm.loops.map(loop => thin(loop, 2 ** level)) };
+  }
+  return realm.thinned.list;
 }
 
 const bounds = (realm, { a, b, c, d }) => {
@@ -60,29 +62,33 @@ function paint(context, matrix, realms, w, h, { zoom, scale, continent }) {
 export function createSquares() {
   const squares = new Map(), whole = document.createElement('canvas');
   const nothing = () => {};
-  let style = '', turn = 0, quiet = nothing;
-  const release = (at, square) => { squares.delete(at); square.canvas.width = 0; };
+  let style = '', quiet = nothing;
+  const release = (at, square) => { squares.delete(at); if (square.canvas) square.canvas.width = 0; };
   const clear = () => { for (const [at, square] of squares) release(at, square); };
   // Paints one square unless it still shows these realms as they are.
   function square(i, j, matrix, realms, revision, look) {
     const at = `${i},${j}`;
     let kept = squares.get(at);
-    if (kept?.revision === revision) { kept.turn = turn; return kept; }
+    if (kept?.revision === revision) return kept;
     const margin = REACH / look.scale;
     const here = realms.filter(realm => touches(realm.bounds, i * SIDE, j * SIDE, SIDE, SIDE, margin));
     const shows = here.map(realm => `${realm.version}${realm.seat}`).join();
-    if (kept?.shows !== shows) {
-      if (!kept) {
-        kept = { canvas: document.createElement('canvas') };
+    if (!here.length) {
+      if (kept?.canvas) release(at, kept);
+      // Remember the empty square for ahead(), without a MiB of pixels.
+      if (!kept || kept.canvas) squares.set(at, kept = { canvas: null, i, j });
+    } else if (kept?.shows !== shows) {
+      if (!kept?.canvas) {
+        kept = { canvas: document.createElement('canvas'), i, j };
         kept.canvas.width = kept.canvas.height = SIDE;
         squares.set(at, kept);
       }
       const context = kept.canvas.getContext('2d');
       context.resetTransform(); context.clearRect(0, 0, SIDE, SIDE);
       paint(context, new DOMMatrix([matrix.a, matrix.b, matrix.c, matrix.d, -i * SIDE, -j * SIDE]), here, SIDE, SIDE, look);
-      kept.shows = shows; kept.painted = true; kept.empty = !here.length;
+      kept.shows = shows; kept.painted = true;
     }
-    kept.revision = revision; kept.turn = turn;
+    kept.revision = revision;
     return kept;
   }
   return {
@@ -91,11 +97,18 @@ export function createSquares() {
       const { width, height } = context.canvas, { a, b, c, d } = matrix;
       const next = [a, b, c, d, look.zoom, look.scale, look.continent].join();
       const x = Math.round(matrix.e), y = Math.round(matrix.f);
+      // Include the full ring of squares ahead(), even at a partial edge.
+      for (const realm of realms) {
+        realm.bounds = bounds(realm, matrix);
+        if (!touches(realm.bounds, -x, -y, width, height, 2 * SIDE + REACH / look.scale)) {
+          realm.loops = realm.thinned = null;
+        }
+      }
       if (next !== style) {
         // The zoom still moves: squares would not outlive this frame. It goes
         // through a layer of its own, on whole pixels, to look as they will.
         style = next; quiet = nothing; clear();
-        const visible = realms.filter(realm => { const box = bounds(realm, matrix); return touches(box, -x, -y, width, height, REACH / look.scale); });
+        const visible = realms.filter(realm => touches(realm.bounds, -x, -y, width, height, REACH / look.scale));
         if (whole.width !== width || whole.height !== height) { whole.width = width; whole.height = height; }
         const layer = whole.getContext('2d');
         layer.resetTransform(); layer.clearRect(0, 0, width, height);
@@ -104,15 +117,14 @@ export function createSquares() {
         context.drawImage(whole, 0, 0);
         return;
       }
-      turn++;
-      for (const realm of realms) realm.bounds = bounds(realm, matrix);
+      if (whole.width) whole.width = 0;
       const [left, top, right, bottom] = [-x, -y, width - 1 - x, height - 1 - y].map(at => Math.floor(at / SIDE));
       context.resetTransform();
       let painted = 0;
       for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
         const kept = square(i, j, matrix, realms, revision, look);
         if (kept.painted) { painted++; kept.painted = false; }
-        if (!kept.empty) context.drawImage(kept.canvas, i * SIDE + x, j * SIDE + y);
+        if (kept.canvas) context.drawImage(kept.canvas, i * SIDE + x, j * SIDE + y);
       }
       // A quiet frame prepares one square beyond the edge, so the next column
       // or row does not arrive all at once.
@@ -124,9 +136,8 @@ export function createSquares() {
         }
       };
       if (!painted) quiet();
-      const room = 3 * (right - left + 3) * (bottom - top + 3);
-      if (squares.size > room) {
-        for (const [at, old] of [...squares].sort((p, q) => p[1].turn - q[1].turn).slice(0, squares.size - room)) release(at, old);
+      for (const [at, old] of squares) {
+        if (old.i < left - 1 || old.i > right + 1 || old.j < top - 1 || old.j > bottom + 1) release(at, old);
       }
     },
     ahead: () => quiet(),

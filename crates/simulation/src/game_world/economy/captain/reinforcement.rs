@@ -56,9 +56,6 @@ impl GameWorld {
             self.set_army_recruitment(id);
             return;
         }
-        // The sliders' ratios; a role at zero is never bought. Cross
-        // multiplication avoids floats.
-        let mut roles: Vec<usize> = (0..5).filter(|&r| weights[r] > 0).collect();
         let Some(centre) = self.unit(id).map(|u| u.position) else {
             return;
         };
@@ -102,40 +99,45 @@ impl GameWorld {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         // The preferred workshop line is the same at every producer.
         let ram = self.upgrade_unit_kind(player, UnitKind::BatteringRam, researched);
+        let mind = self.captain_mind(player);
         for (building, kind) in buildings {
             if self.economy.captains.recruits.contains_key(&building) {
                 continue;
             }
-            // The one Engineer has a separate place even with all ten
-            // companies full. Recheck after each workshop's purchase.
-            if kind == crate::BuildingKind::SiegeWorkshop
-                && needs_engineer
-                && self.buy_recruit(id, player, building, UnitKind::Engineer, work)
-            {
-                continue;
-            }
-            roles.sort_by(|&a, &b| {
-                ((counts[a] + 1) * usize::from(weights[b]))
-                    .cmp(&((counts[b] + 1) * usize::from(weights[a])))
-                    .then(a.cmp(&b))
-            });
-            // Retain only indices across issue_train, which needs the world
-            // mutably. The seat queue itself is immutable throughout play.
-            let roster = self.training_queue(player, kind);
-            let preferred = roster.iter().position(|&unit| unit == ram);
-            let order = preferred
-                .into_iter()
-                .chain((0..roster.len()).filter(|&i| Some(i) != preferred));
-            'roles: for &r in &roles {
-                for index in order.clone() {
-                    let unit = self.training_queue(player, kind)[index];
-                    if self.soldier_role(player, unit) == Some(r)
-                        && self.upgrade_unit_kind(player, unit, researched) == unit
-                        && self.buy_recruit(id, player, building, unit, work)
-                    {
-                        counts[r] += 1;
-                        break 'roles;
+            // Copied, because issue_train needs the world mutably. The seat
+            // queue itself is immutable throughout play.
+            let units = self
+                .training_queue(player, kind)
+                .iter()
+                .filter_map(|&unit| {
+                    let role = self.soldier_role(player, unit)?;
+                    (weights[role] > 0 && self.upgrade_unit_kind(player, unit, researched) == unit)
+                        .then_some((unit, role))
+                })
+                .collect();
+            let view = mind::RecruitView {
+                civilisation: self.civilisation_id(player),
+                building: kind,
+                units,
+                // The one Engineer has a separate place even with all ten
+                // companies full. Recheck after each workshop's purchase.
+                engineer: kind == crate::BuildingKind::SiegeWorkshop && needs_engineer,
+                counts,
+                mix: weights,
+                ram,
+                stockpile: self
+                    .player_economy(player)
+                    .map(|p| p.stockpile)
+                    .unwrap_or_default(),
+            };
+            for unit in mind::recruit(&mind, &view) {
+                let role = view.units.iter().find(|&&(u, _)| u == unit).map(|u| u.1);
+                let offered = role.is_some() || (view.engineer && unit == UnitKind::Engineer);
+                if offered && self.buy_recruit(id, player, building, unit, work) {
+                    if let Some(role) = role {
+                        counts[role] += 1;
                     }
+                    break;
                 }
             }
         }

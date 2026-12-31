@@ -267,8 +267,14 @@ pub(super) fn render_canvas_world_with_fog(
                         );
                     }
                     WorldLayer::Sprite(sprite, frame, layer_depth, _) => {
+                        // Canvas has no shadow layer that caps a stronger
+                        // shadow, so it keeps the authored strength.
+                        let mut sprite = *sprite;
+                        if sprite.pages[3] & crate::web::Sprite::CAST_SHADOW != 0 {
+                            sprite.color[3] = sprite.color[3].min(1.0);
+                        }
                         raster_sprite(
-                            *sprite,
+                            sprite,
                             *frame,
                             *layer_depth,
                             atlas,

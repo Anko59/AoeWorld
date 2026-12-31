@@ -24,11 +24,12 @@ pub(super) fn sample(
             .map(|i| f32::from(triangle.mix[from + i]) / 255.0 * barycentric[i] as f32)
             .sum::<f32>()
     };
-    let bed = crate::surface_mesh::landscape::interpolated_floor_weights(
-        floors,
-        triangle.appearance,
-        barycentric,
-    )[1];
+    let mut bed =
+        landscape::interpolated_floor_weights(floors, triangle.appearance, barycentric)[1];
+    let mut appearance = triangle.appearance;
+    if floors.is_some() && landscape::woodland(appearance) {
+        (appearance, bed) = landscape::forest(appearance, bed, landscape::margin(tile, inside));
+    }
     let shares = [share(0), share(3), bed];
     let middle = triangle.mix[3..] != [0; 3];
     let noise = if mix::needs_noise(shares, middle) {
@@ -67,5 +68,5 @@ pub(super) fn sample(
             triangle.tint,
         );
     }
-    crate::surface_mesh::landscape::blend(samples, weights, triangle.tint, triangle.appearance)
+    crate::surface_mesh::landscape::blend(samples, weights, triangle.tint, appearance)
 }

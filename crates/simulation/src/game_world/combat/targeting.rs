@@ -337,6 +337,8 @@ impl GameWorld {
                 || (obstacle
                     && !matches!(buildings, BuildingTargets::Unit | BuildingTargets::Marching))
                 || !building_area.accepts(goal)
+                // Towers turn to something else; soldiers stay and occupy.
+                || matches!(area.source, Goal::Building(_)) && self.holds_fire(area.player, id)
                 || !self.building_visible_to(area.player, b.footprint)
             {
                 continue;

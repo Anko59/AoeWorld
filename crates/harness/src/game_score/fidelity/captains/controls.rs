@@ -1,10 +1,14 @@
-//! Calibration opponents. Leave the same officer on the field, with no autonomous command.
-use super::{BoxError, Mind, trial::Army};
+//! Who commands each side: today's mind, a candidate, or a calibration opponent that keeps the
+//! same officer on the field with no autonomous command.
+use super::{BoxError, CANDIDATES, Mind, trial::Army};
 use aoe_core::{CombatStance, Formation, WorldPosition};
 use aoe_simulation::GameWorld;
 
 pub(super) fn take_over(world: &mut GameWorld, army: &Army) -> Result<(), BoxError> {
-    if army.mind != Mind::Today {
+    if let Mind::Candidate(i) = army.mind {
+        world.set_captain_mind(army.player, (CANDIDATES[i].1)());
+    }
+    if matches!(army.mind, Mind::Still | Mind::Nearest) {
         world.stage_without_command(army.leader);
         if army.mind == Mind::Still {
             let armed: Vec<_> = army

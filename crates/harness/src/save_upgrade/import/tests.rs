@@ -62,11 +62,11 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     });
     // An empty waiting-army map precedes the two army-order bytes,
     // alliance offers and the three lists above. No fixture here has a Captain.
-    if empty.version < 103 {
-        later.push(resources - 7);
-    }
-    if empty.version < 99 {
-        later.push(resources - 3);
+    // The empty map of sieges is one more of the zeros before them.
+    for (since, back) in [(108, 8), (103, 7), (99, 3)] {
+        if empty.version < since {
+            later.push(resources - back);
+        }
     }
     if !empty.units.is_empty() && empty.version < 89 {
         if empty.version < 88 {
@@ -148,7 +148,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
     let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [86, 87, 88, 89, 90, 91, 92, 97, 98, 99] {
+    for version in [86, 87, 88, 89, 90, 91, 92, 97, 98, 99, 105] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;
@@ -191,7 +191,6 @@ fn the_saved_envelope_decides_whether_a_save_is_converted() {
     assert!(!is_source(&other_envelope.unwrap()));
     assert!(!is_source(&[61]));
 }
-
 fn card(bytes: u64) -> SaveCard {
     SaveCard {
         id: "world".into(),
@@ -206,6 +205,7 @@ fn card(bytes: u64) -> SaveCard {
         bytes,
         save_ms: 52,
         ai: Vec::new(),
+        civilisations: None,
     }
 }
 
@@ -302,9 +302,9 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
     super::upgrade(&source, &dir.path().join("out")).unwrap();
 }
 
+mod army;
 mod fields;
 mod walking;
-
 /// The shapes that changed since snapshot 82, before and after.
 mod shapes {
     use serde::{Deserialize, Serialize};

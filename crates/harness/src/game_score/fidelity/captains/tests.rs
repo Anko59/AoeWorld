@@ -13,6 +13,14 @@ fn paired_draws_keep_ground_and_chance_and_swap_only_the_minds() {
 }
 
 #[test]
+fn every_candidate_meets_todays_mind_and_every_other() {
+    let added = pairs(3).split_off(pairs(0).len());
+    let [a, b, c] = [0, 1, 2].map(Mind::Candidate);
+    let expected = [[Today, a], [a, b], [a, c], [Today, b], [b, c], [Today, c]];
+    assert_eq!(added, expected);
+}
+
+#[test]
 fn expensive_leaders_and_partial_damage() {
     let price = ground::price(UnitKind::Captain).unwrap();
     assert_eq!(trial::damage(0, 100, price), 1600.);
@@ -110,7 +118,7 @@ fn the_report_scores_fields_and_preserves_a_physical_seat_advantage() {
     for kind in KINDS {
         for field in 0..2 {
             for draw in 0..3 {
-                for minds in PAIRS {
+                for minds in pairs(0) {
                     for job in pair(kind, field, draw, minds) {
                         let mut grades = [Grade::default(); 2];
                         if minds[0] == minds[1] {

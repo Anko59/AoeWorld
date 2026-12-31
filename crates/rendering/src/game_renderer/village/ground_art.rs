@@ -2,6 +2,11 @@
 //! pixels live in the alpha channel of the aligned mask texture.
 use super::*;
 
+/// The import keeps authored shadows at half their strength (peak 128 of 255).
+/// Definitive Edition pictures leave about 40 % of the light in a shadow's
+/// core, so draw them beyond the authored value; the layer caps the core.
+pub(super) const NATIVE_SHADOW_WEIGHT: f32 = 3.5;
+
 /// A squashed, darkened copy of a body cast on the ground beside it.
 pub(super) fn alpha_shadow(
     frame: GameFrame,
@@ -98,17 +103,24 @@ impl Plane {
     }
 
     /// Blend the authored shadow under the body, even where they overlap.
+    /// A bridge deck's own shadow stays under the deck and is drawn as it is.
     pub(in crate::game_renderer) fn native_shadow(
         self,
         art: &GameArt,
+        deck: bool,
         (mut sprite, frame, depth, id): (Sprite, GameFrame, f64, u64),
         emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
     ) {
         if art.has_resident_shadow(frame.stream) {
             sprite.pages[0] = crate::atlas_mask_page(sprite.pages[0]);
             sprite.pages[3] = Sprite::CAST_SHADOW;
-            sprite.color[..3].fill(0.0);
-            self.lay((sprite, frame, depth, id), emit);
+            sprite.color = [0.0, 0.0, 0.0, NATIVE_SHADOW_WEIGHT];
+            if deck {
+                sprite.color[3] = 1.0;
+                self.lay_deck((sprite, frame, depth, id), emit);
+            } else {
+                self.lay((sprite, frame, depth, id), emit);
+            }
         }
     }
 
@@ -139,7 +151,7 @@ impl Plane {
     ) {
         let outline = sprite.pages[3] & Sprite::UNIT_CONTOUR;
         let (mut laid, key) = self.ground(sprite);
-        laid.pages[3] |= outline;
+        laid.pages[3] |= outline | Sprite::DECK;
         emit((laid, frame, key, id));
     }
 

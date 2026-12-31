@@ -1,5 +1,10 @@
 """Measure shared Actions capacity immediately before a ranked dispatch."""
-from . import worker
+import os
+
+if __package__:
+    from . import worker
+else:
+    import worker
 
 
 def allowance():
@@ -13,6 +18,8 @@ def allowance():
             if state != "in_progress" and runs["total_count"]:
                 return 0
             for run in runs["workflow_runs"]:
+                if repo == worker.REPO and str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
+                    continue  # this decision job releases its machine before the games start
                 jobs = worker.api(f"{api}/{int(run['id'])}/jobs?per_page=100")
                 if not jobs["total_count"] or jobs["total_count"] != len(jobs["jobs"]):
                     return 0

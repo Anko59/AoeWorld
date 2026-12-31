@@ -18,9 +18,40 @@ pub(in super::super) struct Positions {
     pub constrained: bool,
 }
 
-/// The body and its target's footprint, as the footprint's two corners.
-type Key = (u16, TileCoord, TileCoord);
-type Entries = BTreeMap<Key, Arc<Positions>>;
+#[cfg(test)]
+mod tests;
+
+/// The low corner comes first so a local edit can skip distant columns.
+type Key = (TileCoord, TileCoord, u16);
+
+#[derive(Debug, Default)]
+struct Entries {
+    sites: BTreeMap<Key, Arc<Positions>>,
+    widest: i32,
+}
+
+impl Entries {
+    fn invalidate(&mut self, area: TileRect) {
+        // A body on the perimeter also depends on neighbouring ground.
+        // If max.x + 1 reaches the edit, min.x is at least this far east.
+        let west = area.min.x.saturating_sub(self.widest).saturating_sub(1);
+        let east = area.max.x.saturating_add(1);
+        if west > east || self.sites.is_empty() {
+            return;
+        }
+        let first = TileCoord::new(i32::MIN, i32::MIN);
+        let last = TileCoord::new(i32::MAX, i32::MAX);
+        let start = (TileCoord::new(west, i32::MIN), first, 0);
+        let end = (TileCoord::new(east, i32::MAX), last, u16::MAX);
+        self.sites
+            .extract_if(start..=end, |&(min, max, _), _| {
+                max.x.saturating_add(1) >= area.min.x
+                    && max.y.saturating_add(1) >= area.min.y
+                    && min.y.saturating_sub(2) < area.max.y
+            })
+            .for_each(drop);
+    }
+}
 
 /// Perimeters in use, in two generations of at most 4,096 entries each:
 /// a full current generation becomes the previous one, and a perimeter
@@ -35,10 +66,10 @@ struct Generations {
 
 impl Generations {
     fn get(&mut self, key: &Key) -> Option<Arc<Positions>> {
-        if let Some(points) = self.current.get(key) {
+        if let Some(points) = self.current.sites.get(key) {
             return Some(Arc::clone(points));
         }
-        let points = self.previous.remove(key)?;
+        let points = self.previous.sites.remove(key)?;
         self.insert(*key, Arc::clone(&points));
         Some(points)
     }
@@ -46,15 +77,12 @@ impl Generations {
     fn insert(&mut self, key: Key, points: Arc<Positions>) {
         // Bounds derived memory, as the single generation did; answers are
         // the same whatever the bound.
-        if self.current.len() == 4096 {
+        if self.current.sites.len() == 4096 {
             self.previous = std::mem::take(&mut self.current);
         }
-        self.current.insert(key, points);
-    }
-
-    fn retain(&mut self, keep: impl Fn(&Key) -> bool) {
-        self.current.retain(|key, _| keep(key));
-        self.previous.retain(|key, _| keep(key));
+        let (min, max, _) = key;
+        self.current.widest = self.current.widest.max(max.x.saturating_sub(min.x));
+        self.current.sites.insert(key, points);
     }
 }
 
@@ -77,26 +105,15 @@ impl WorkPositions {
         *self.entries.get_mut().unwrap_or_else(|e| e.into_inner()) = Generations::default();
     }
 
-    /// Drops what depends on ground inside `areas`, in one scan.
-    pub(crate) fn invalidate_all(&mut self, areas: &[aoe_core::TileRect]) {
+    /// Drops only perimeters and steps that can depend on the edits.
+    pub(crate) fn invalidate_all(&mut self, areas: &[TileRect]) {
+        let steps = self.steps.get_mut().unwrap_or_else(|e| e.into_inner());
+        let entries = self.entries.get_mut().unwrap_or_else(|e| e.into_inner());
         for &area in areas {
-            self.steps
-                .get_mut()
-                .unwrap_or_else(|e| e.into_inner())
-                .invalidate(area);
+            steps.invalidate(area);
+            entries.current.invalidate(area);
+            entries.previous.invalidate(area);
         }
-        // Perimeter bodies can touch the resource's neighbouring ground.
-        self.entries
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|&(_, min, max)| {
-                areas.iter().all(|area| {
-                    max.x + 1 < area.min.x
-                        || max.y + 1 < area.min.y
-                        || min.x - 2 >= area.max.x
-                        || min.y - 2 >= area.max.y
-                })
-            });
     }
 }
 
@@ -173,7 +190,7 @@ impl GameWorld {
 
     /// Where a body of `kind` can stand to work on `rect`, whoever stands there now.
     pub(in super::super) fn work_places(&self, kind: UnitKind, rect: TileRect) -> Arc<Positions> {
-        let key = (kind as u16, rect.min, rect.max);
+        let key = (rect.min, rect.max, kind as u16);
         let mut entries = self
             .economy
             .work_positions

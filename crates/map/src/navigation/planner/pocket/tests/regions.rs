@@ -27,3 +27,29 @@ fn stale_collision_or_wrong_endpoint_cannot_discharge_current_proofs() {
     assert!(!planner.pocket_checked);
     assert!(planner.needs_guidance(&generator, &overlay));
 }
+
+#[test]
+fn pocket_edits_include_the_waiting_frontier_but_not_holes_in_the_bounds() {
+    use aoe_core::TileRect;
+    let centre = TileCoord::new(31, 31);
+    let mut proof = Proof::new(centre);
+    proof.active = Some((proof.queue.pop_front().unwrap(), 4));
+    for tile in [TileCoord::new(32, 32), TileCoord::new(30, 31)] {
+        proof.seen.insert(tile);
+        proof.queue.push_back(tile);
+    }
+    for y in [0, 29, 30, 31, 32, 33, 99] {
+        for x in [0, 29, 30, 31, 32, 33, 99] {
+            for side in [1, 2, 80] {
+                let area = TileRect::from_xywh(x, y, side, side);
+                let expected = proof
+                    .seen
+                    .iter()
+                    .any(|p| (x..x + side).contains(&p.x) && (y..y + side).contains(&p.y));
+                assert_eq!(proof.touches(area), expected, "{area:?}");
+            }
+        }
+    }
+    proof.take_sealed_tiles();
+    assert!(!proof.touches(TileRect::from_xywh(30, 30, 3, 3)));
+}

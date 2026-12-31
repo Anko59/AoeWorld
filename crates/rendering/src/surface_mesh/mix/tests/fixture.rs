@@ -1,6 +1,8 @@
 //! Border probes shared by the three renderer pixel tests. Synthetic flat
 //! frames only: any colour between two materials is the blend itself.
 use super::{layer, noise, rank, weights};
+#[path = "coast.rs"]
+pub(crate) mod coast;
 #[path = "../../tests/shore_gap.rs"]
 pub(crate) mod gap;
 #[path = "../../tests/junction.rs"]
@@ -358,6 +360,59 @@ pub(crate) fn assert_snow_probe(case: usize, probe: usize, actual: [u8; 4]) {
         assert!(
             actual[channel].abs_diff(expected[channel]) <= 2,
             "native snow case {case} probe {probe}: {actual:?}, expected {expected:?}"
+        );
+    }
+}
+
+/// Three rectangular strips, each a full tile. Flat art isolates the soil
+/// mask, linked canopy and unchanged water coverage at identical world coordinates.
+pub(crate) fn margins() -> (Vec<u8>, Vec<ProjectedSurfaceTriangle>) {
+    let mut art = art();
+    art.foundation.0 = vec![frame(0)];
+    let atlas = atlas_for(&art);
+    let mut faces = Vec::new();
+    for (row, (word, layers)) in [
+        (15 | 16 | 256, [17, 2, 17]),
+        (1, [0, 6, 0]),
+        (13, [3, 10, 3]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for mut face in crate::surface_mesh::floor::faces(true) {
+            for p in &mut face.points {
+                let x = (p.screen.x - 16.) / 96.;
+                let y = (p.screen.y - 16.) / 96.;
+                p.world = [x, y, 0.];
+                p.screen.y = 16. + 32. * (row as f64 + y);
+            }
+            face.material = layers[0];
+            face.texture_mode = crate::surface_mesh::directory::TILED;
+            face.texture_materials = Some(layers);
+            face.appearance = word;
+            face.floor_strengths = (row != 0).then_some([128; 3]);
+            faces.push(face);
+        }
+    }
+    (atlas, faces)
+}
+
+pub(crate) const MARGIN_PROBES: [[u32; 2]; 5] = [[16, 32], [25, 32], [64, 32], [65, 64], [65, 96]];
+
+pub(crate) fn assert_margins(pixels: [[u8; 4]; 5]) {
+    // At (65.5, 64.5) and (65.5, 96.5) the ripple is 0.20371.
+    // The litter share is 0.594 and the unchanged water share is 0.508.
+    let expected = [
+        [179, 130, 70, 255],
+        [98, 153, 47, 255],
+        [40, 170, 30, 255],
+        [75, 100, 24, 255],
+        [128, 144, 170, 255],
+    ];
+    for ((p, got), want) in MARGIN_PROBES.into_iter().zip(pixels).zip(expected) {
+        assert!(
+            got.into_iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 2),
+            "{p:?}: {got:?}, expected {want:?}"
         );
     }
 }

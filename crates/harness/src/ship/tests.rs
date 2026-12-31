@@ -100,14 +100,63 @@ fn large_harness_changes_need_high_and_a_high_video_needs_narration() {
 }
 
 #[test]
-fn the_uploaded_video_belongs_in_what_without_overwriting_other_edits() {
+fn uploaded_media_belongs_in_what_without_overwriting_other_edits() {
     let before = "### 🛠️ What\n\nIt works\n\n### ✅ How\n\nEvidence";
     let url = "https://github.com/user-attachments/assets/new";
     let after = format!("{before}\n\n{url}");
     assert_eq!(
-        super::describe::place_video(before, &after),
+        super::describe::place_media(before, &after),
         format!("### 🛠️ What\n\nIt works\n\n{url}\n\n### ✅ How\n\nEvidence")
     );
     let edited = after.replace("It works", "Edited");
-    assert_eq!(super::describe::place_video(before, &edited), edited);
+    assert_eq!(super::describe::place_media(before, &edited), edited);
+    let picture = format!("![wood before after]({url})");
+    assert_eq!(
+        super::describe::place_media(before, &format!("{before}\n\n{picture}")),
+        format!("### 🛠️ What\n\nIt works\n\n{picture}\n\n### ✅ How\n\nEvidence")
+    );
+}
+
+#[test]
+fn screenshots_are_named_by_a_list_of_existing_picture_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    for name in ["a.png", "b.jpg", "c.svg"] {
+        std::fs::write(path(name), "x").unwrap();
+    }
+    let read = |list: String| super::github::pictures(&list);
+    assert!(read(String::new()).unwrap().is_empty());
+    assert_eq!(
+        read(format!("{} {}", path("a.png"), path("b.jpg")))
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(read(path("c.svg")).is_err());
+    assert!(read(path("missing.png")).is_err());
+}
+
+#[test]
+fn a_change_of_the_drawing_ships_with_a_film_or_pictures() {
+    use super::levels::{Change, Part};
+    let change = |path: &str, behaviour| Change {
+        lines: 1,
+        parts: vec![Part {
+            path: path.into(),
+            lines: 1,
+            suites: Default::default(),
+            behaviour,
+        }],
+        uncommitted: 0,
+    };
+    let refused = |path, behaviour, media, list| {
+        super::github::shows_itself(&change(path, behaviour), media, list).is_err()
+    };
+    assert!(refused("crates/rendering/src/sprites.wgsl", true, 0, ""));
+    assert!(refused("web/interface/panel.css", true, 0, ""));
+    assert!(!refused("crates/client/src/web.rs", true, 1, "a.png"));
+    assert!(!refused("crates/client/src/web.rs", true, 0, "none"));
+    assert!(!refused("crates/rendering/src/tests.rs", false, 0, ""));
+    assert!(!refused("crates/simulation/src/lib.rs", true, 0, ""));
+    assert!(super::github::pictures("none").unwrap().is_empty());
 }

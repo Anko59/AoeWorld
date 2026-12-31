@@ -211,6 +211,9 @@ export function initResources(fog, changed = () => {}) {
     for (const key of spent) { if (!snapshot.listed.has(key)) { spent.delete(key); change(key, 1); } yield; }
     snapshot.listed = null;
   }
+  function visit(unit, near, add) {
+    book.cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].visit(near, add);
+  }
   return {
     get version() { return version; },
     get hiddenBytes() { return stock.hiddenBytes; },
@@ -218,8 +221,11 @@ export function initResources(fog, changed = () => {}) {
     // Living nodes, explored or not.
     get size() { return book.living; },
     // Wide views read the coarse cells: they are finer than a quarter of the reach.
+    visit,
     items(unit, near = () => true) {
-      return book.cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].items(near);
+      const found = [];
+      visit(unit, near, item => found.push({ ...item }));
+      return found;
     },
     map: chart.map,
     world(w, h) { width = w; height = h; },

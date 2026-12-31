@@ -70,6 +70,11 @@ impl Proof {
             && area.min.y < self.max.y.saturating_add(3)
     }
     pub(super) fn touches(&self, area: aoe_core::TileRect) -> bool {
+        // The bounds include every expanded tile. Even a queued tile
+        // is only one step outside them. Most edits are far away.
+        if !self.opening_touches(area) {
+            return false;
+        }
         self.seen.iter().any(|tile| {
             tile.x >= area.min.x
                 && tile.x < area.max.x

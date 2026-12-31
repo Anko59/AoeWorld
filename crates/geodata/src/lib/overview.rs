@@ -382,7 +382,7 @@ fn prepare_overview_fields_from_verified_sources(
         )
     });
     let mut prepared = elevation?;
-    let water = water?;
+    let water = water?.with_sea_checked(&prepared.pages)?;
     let vegetation = vegetation?;
     let historical_land_use = historical_land_use?;
     verify_potential_biome_legend(&sources.vegetation_classes.path)?;

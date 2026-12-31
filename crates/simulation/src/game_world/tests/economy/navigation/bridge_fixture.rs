@@ -69,7 +69,7 @@ pub(super) fn rivers_sized(
 }
 
 /// Remove procedural resources so focused terrain tests have known free sites.
-pub(super) fn clear_nodes(world: &mut GameWorld, rect: TileRect) {
+pub(in crate::game_world::tests::economy) fn clear_nodes(world: &mut GameWorld, rect: TileRect) {
     if let Terrain::Map { generator, overlay } = &mut world.terrain {
         for y in rect.min.y..rect.max.y {
             for x in rect.min.x..rect.max.x {

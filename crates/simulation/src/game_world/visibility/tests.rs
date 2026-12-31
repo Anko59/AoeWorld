@@ -207,3 +207,27 @@ fn shared_buildings_detach_before_a_write_and_republish_only_to_watchers() {
     assert!(!shared(&world, absent));
     assert_eq!(world.remembered_building(absent, id).unwrap().hp, hp);
 }
+
+#[test]
+fn sight_on_a_footprint_stops_at_its_edges_across_counter_chunks() {
+    let mut vision = PlayerVision::default();
+    for (x, y) in [(-1, 0), (0, 0), (31, 32), (32, 31), (65, 64)] {
+        vision.raise_visible(TileCoord::new(x, y));
+    }
+    let lost = TileCoord::new(32, 32);
+    vision.raise_visible(lost);
+    vision.lower_visible(lost);
+    for x in [-2, 0, 1, 30, 31, 32, 33] {
+        for y in [-1, 0, 2, 30, 31, 32, 33] {
+            for (width, height) in [(0, 1), (1, 1), (3, 5), (32, 32), (70, 65)] {
+                let rect = TileRect::from_xywh(x, y, width, height);
+                let any = (y..rect.max.y).any(|j| {
+                    (x..rect.max.x).any(|i| {
+                        vision.state(TileCoord::new(i, j)) == super::TileVisibility::Visible
+                    })
+                });
+                assert_eq!(vision.any_visible(rect), any, "{rect:?}");
+            }
+        }
+    }
+}

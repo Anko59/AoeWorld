@@ -167,6 +167,14 @@ async fn resource_hover_never_bleeds_through_a_nearer_object_or_recolours_its_sh
     renderer.device.destroy();
 }
 
+/// The hidden part's line: its owner's colour at 65 % over the occluder.
+pub(crate) fn outlined(owner: [f32; 3]) -> [u8; 4] {
+    let tree = [240.0, 200.0, 20.0];
+    let [r, g, b] =
+        std::array::from_fn(|c| (tree[c] * 0.35 + owner[c] * 255.0 * 0.65).round() as u8);
+    [r, g, b, 255]
+}
+
 fn atlas() -> Vec<u8> {
     let mut pixels = vec![0; crate::GAME_ATLAS_BYTES];
     for y in 0..16 {
@@ -243,10 +251,10 @@ async fn hidden_unit_contours_use_each_player_colour_and_visible_parts_stay_nati
                     [[87, 64], [48, 64], [72, 64], [80, 64], [95, 64]],
                 )
                 .await;
-                assert_pixel(pixels[0], color.map(|c| (c * 255.0) as u8));
+                assert_pixel(pixels[0], outlined([color[0], color[1], color[2]]));
                 assert_pixel(pixels[1], [220, 30, 80, 255]);
                 assert_pixel(pixels[2], [220, 30, 80, 255]); // Transparent window.
-                assert_pixel(pixels[3], [240, 200, 20, 255]); // Hidden interior.
+                assert_pixel(pixels[3], [240, 200, 20, 255]); // No fill inside.
                 assert_pixel(pixels[4], [240, 200, 20, 255]); // Outside actor alpha.
             }
         }
@@ -283,7 +291,7 @@ async fn equal_depth_contours_follow_the_final_painter_and_never_replace_visible
     let mut actor = unit([0.0, 0.0, 1.0, 1.0]);
     actor.depths = [1.0; 4];
     for (sprites, expected) in [
-        ([actor, blocker(4)], [0, 0, 255, 255]),
+        ([actor, blocker(4)], outlined([0.0, 0.0, 1.0])),
         ([blocker(4), actor], [220, 30, 80, 255]),
     ] {
         renderer.render_sprites(&sprites).unwrap();
@@ -323,7 +331,7 @@ async fn contours_survive_resize_with_one_extra_draw_and_the_same_instance_buffe
     let resized = renderer.render_sprites(&scene).unwrap();
     assert_pixel(
         read_pixels(&renderer, 2, [[175, 64]]).await[0],
-        [0, 0, 255, 255],
+        outlined([0.0, 0.0, 1.0]),
     );
     assert_eq!(resized.draw_calls, 2);
     assert_eq!(resized.gpu_buffer_bytes, first.gpu_buffer_bytes);
@@ -353,9 +361,27 @@ async fn contours_survive_instance_buffer_growth_and_shrinking_scenes() {
         assert!(counters.did_present);
         assert_pixel(
             read_pixels(&renderer, frame.len() as u32, [[87, 64]]).await[0],
-            [0, 0, 255, 255],
+            outlined([0.0, 0.0, 1.0]),
         );
     }
     assert!(renderer.render_sprites(&scene).unwrap().gpu_buffer_bytes >= first.gpu_buffer_bytes);
+    renderer.device.destroy();
+}
+
+#[wasm_bindgen_test]
+async fn a_unit_that_is_mostly_in_view_gets_no_outline() {
+    let mut renderer = surface_renderer_with_atlas(&atlas()).await;
+    // The blocker hides only the right edge of the body.
+    let edge = Sprite {
+        position: [0.75, 0.0],
+        ..blocker(4)
+    };
+    renderer
+        .render_sprites(&[unit([0.0, 0.0, 1.0, 1.0]), edge])
+        .unwrap();
+    assert_pixel(
+        read_pixels(&renderer, 2, [[87, 64]]).await[0],
+        [240, 200, 20, 255],
+    );
     renderer.device.destroy();
 }

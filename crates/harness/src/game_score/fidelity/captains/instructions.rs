@@ -1,5 +1,5 @@
 //! One Valgrind process, one serial worker and a named dump for each kind and pair.
-use super::{BoxError, Field, KINDS, PAIRS, pair, trial};
+use super::{BoxError, CANDIDATES, Field, KINDS, pair, pairs, trial};
 use crate::game_score::profile::Costs;
 use aoe_map::MapChunkGenerator;
 use gungraun::client_requests::callgrind;
@@ -14,7 +14,7 @@ pub(super) fn sample(
     let mut ticks = Vec::new();
     for kind in KINDS {
         let field = &sets[usize::from(kind == super::Kind::Passage)][0];
-        for minds in PAIRS {
+        for minds in pairs(CANDIDATES.len()) {
             let tag = CString::new(format!("contest-{}!", ticks.len()))?;
             let n = pool.install(|| {
                 let mut n = 0;
@@ -71,10 +71,11 @@ pub(super) fn measure(out: &Path, table: &mut String) -> Result<(), BoxError> {
     let mut result = String::from(
         "## Instructions per living soldier-tick\n\nBoth seats together, first field and draw, both directions, seconds 0 and 16 plus ambush and interruption orders. Delta from Today v Today.\n\n| Kind | Pair | Mind | Game total | Delta | Routes | Movement | Combat |\n|---|---|---:|---:|---:|---:|---:|---:|\n",
     );
+    let pairs = pairs(CANDIDATES.len());
     for (k, kind) in KINDS.iter().enumerate() {
         let mut baseline = 0.;
-        for (m, pair) in PAIRS.iter().enumerate() {
-            let i = k * PAIRS.len() + m;
+        for (m, pair) in pairs.iter().enumerate() {
+            let i = k * pairs.len() + m;
             let p = costs[i]
                 .contest()
                 .ok_or_else(|| format!("missing profile {i} or line tables"))?

@@ -7,14 +7,21 @@ mod companies;
 mod crossing;
 mod decisions;
 mod hash;
+mod mind;
 mod office;
 mod orders;
 mod owner_orders;
 mod reinforcement;
 mod status;
 mod succession;
+mod today;
+pub use mind::{
+    ArmyMarch, CaptainActor, CaptainCompany, CaptainMind, CaptainOrder, CaptainPlan,
+    CaptainSighting, CaptainSite, CaptainSoldier, CaptainView, RecruitView,
+};
 pub use status::{CaptainStatus, CompanyKind, CompanyStatus};
 pub(crate) use succession::WaitingArmy;
+pub use today::TodaysCaptain;
 #[cfg(test)]
 #[path = "tests/head_to_head.rs"]
 mod head_to_head_tests;
@@ -66,6 +73,10 @@ pub(crate) struct Army {
     pub commander_march: Option<(WorldPosition, WorldPosition)>,
     /// Objective the commander was last sent behind; a nearby new one keeps his order.
     pub follow: Option<WorldPosition>,
+    /// Another mind's standing order to the Captain himself. Not saved.
+    pub order: Option<(WorldPosition, bool)>,
+    /// Turns of the player's current march on which a mind did something else. Not saved.
+    pub strayed: u8,
     /// The office is repositioning its own holder while the army holds.
     pub solo: bool,
     /// The water ahead and what is done about it, and when to look again.
@@ -80,6 +91,9 @@ pub(crate) struct Army {
 }
 #[derive(Debug, Default)]
 pub(crate) struct Manager {
+    /// Minds the match gave to realms; every other realm has today's. An input of the running
+    /// match: neither saved nor hashed.
+    minds: BTreeMap<PlayerId, std::sync::Arc<dyn CaptainMind>>,
     pub armies: crate::game_world::changes::Reports<Army>,
     pub controlled: crate::game_world::changes::Reports<EntityId>,
     // Only an empty building queue can be reserved. Its front is the recruit.
@@ -98,6 +112,16 @@ pub(crate) struct Manager {
     /// Fallen leader to companies, and the reverse index for members and successors.
     pub vacancies: BTreeMap<EntityId, WaitingArmy>,
     pub waiting: BTreeMap<EntityId, EntityId>,
+}
+impl Army {
+    /// The player spoke: whatever a mind ordered before no longer stands.
+    fn forget_standing_orders(&mut self) {
+        self.order = None;
+        self.strayed = 0;
+        for company in &mut self.companies {
+            company.order = None;
+        }
+    }
 }
 /// Whether `p` lies inside a Captain's influence sphere centred on `centre`.
 pub(super) fn in_influence(centre: WorldPosition, p: WorldPosition) -> bool {
@@ -149,6 +173,8 @@ impl GameWorld {
                 routed: None,
                 commander_march: None,
                 follow: None,
+                order: None,
+                strayed: 0,
                 solo: false,
                 crossing: None,
                 crossing_after: 0,
@@ -255,6 +281,7 @@ impl GameWorld {
         a.layout = None;
         a.commander_march = None;
         a.follow = None;
+        a.forget_standing_orders();
         for company in &mut a.companies {
             company.march = None;
             company.final_leg = false;
@@ -286,6 +313,7 @@ impl GameWorld {
             a.layout = None;
             a.commander_march = None;
             a.follow = None;
+            a.forget_standing_orders();
             a.solo = false;
             self.set_army_intent(id, Some(crate::ArmyGoal::Defend(destination)));
         }

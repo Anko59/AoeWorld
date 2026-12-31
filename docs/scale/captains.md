@@ -10,7 +10,9 @@ A missing stage, map, clearance class or instruction profile is an error.
 
 ## What plays
 
-Today is the shipped Captain, before the exchangeable Captain is available.
+Today is the shipped Captain, `TodaysCaptain`. Another `CaptainMind` competes
+once it is listed in `CANDIDATES` in the harness: it meets Today and every other
+listed mind in the same scenes, in points and in cost. None is listed yet.
 Still issues no orders and never attacks. Nearest takes the common march order,
 then each second attacks the closest visible opponent per unit, resuming the
 march without a target. Both controls keep the same officer without command.
@@ -71,7 +73,7 @@ where applicable. Include orders and simulation but exclude grading.
 Divide totals by living non-officer soldier-ticks across both armies. Game total
 includes controllers and library work. Routes combines search and serving.
 Mind uses own instructions in Captain command files (including execution),
-the controls and the future Captain mind directory, with game-score's inline
+the controls and `TodaysCaptain`; a candidate elsewhere counts as other code, with game-score's inline
 attribution. This is a joint cost against the named opponent, not a per-seat
 counter. Compare against the same opponent. Samples can miss later battles.
 The raw native thread times include observation. Neither cost enters the goals.
