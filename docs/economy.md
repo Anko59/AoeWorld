@@ -13,8 +13,19 @@ advancing. Build two different qualifying building types for each age.
 ## Military food upkeep
 
 Check the food bill per minute in the HUD before expanding your army.
-A shortage stops new military training and halves attack cooldown progress.
-Prepaid queues continue. Restore deliveries before ordering reinforcements.
+With the store empty, new military training stops. Once as much food as one
+minute of the bill has gone unpaid, soldiers start to desert, the newest first:
+the gap between bill and income roughly halves every 80 seconds. A store that
+again holds a minute of the bill restarts the warning. Deserters walk away from
+the Town Centers, accept no order and vanish out of everybody's sight, or after
+a minute. Villagers, the King, managers, Captains, Monks, Spies, Engineers,
+ships, siege engines and trade carts stay.
+
+## Large food stores and late farms
+
+Food above ten minutes of the army's bill, and above 15,000, spoils by 5% a
+game minute. Farms grow 0.40 food a second in the Dark and Feudal Ages, 0.34
+in the Castle Age and 0.28 in the Imperial Age, before civilisation bonuses.
 
 ## Wood upkeep of buildings
 

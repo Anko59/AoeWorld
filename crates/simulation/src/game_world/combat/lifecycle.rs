@@ -240,6 +240,7 @@ impl GameWorld {
         if unit.kind.is_trebuchet() {
             self.combat.trebuchets_transforming.remove(&unit.id);
         }
+        let deserter = self.economy.deserters.remove(&unit.id);
         if unit.death_tick.is_none() {
             self.record_unit_outcome(unit.id, unit.player, unit.kind, cause);
             let manager = !matches!(cause, Death::Voluntary)
@@ -258,10 +259,12 @@ impl GameWorld {
                 self.record_office_loss(unit.id);
                 self.economy.navy.crossings.take(unit.id);
             }
-            self.change_unit_census(unit.player, Some(unit.kind), None, 1);
             // The corpse stays in its bucket but no longer counts as present.
-            let bucket = self.units[index].bucket;
-            self.chunks.presence.remove(bucket, unit.player);
+            if !deserter {
+                self.change_unit_census(unit.player, Some(unit.kind), None, 1);
+                let bucket = self.units[index].bucket;
+                self.chunks.presence.remove(bucket, unit.player);
+            }
             if unit.kind.is_fire_line()
                 && self.has_researched(unit.player, crate::Tech::Incendiaries)
             {
@@ -323,6 +326,7 @@ impl GameWorld {
         self.cancel_hunt(id);
         self.economy.builders.remove(&id);
         if unit.kind != crate::UnitKind::King
+            && !deserter
             && let Some(economy) = self.economy.players.get_mut(&player)
         {
             economy.population_used = economy.population_used.saturating_sub(1);
@@ -375,7 +379,7 @@ impl GameWorld {
         if unit.kind == crate::UnitKind::Monk {
             self.drop_monks_relic(unit);
         }
-        if unit.hp > 0 {
+        if unit.hp > 0 && unit.task != UnitTask::Deserting {
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);
         }
         self.clear_planner(index);

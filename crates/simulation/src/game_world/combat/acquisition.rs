@@ -126,7 +126,11 @@ impl GameWorld {
                     continue;
                 }
             }
-            if u.hp > 0 && (u.auto_scout || u.stance == CombatStance::NoAttack || self.embarked(id))
+            if u.hp > 0
+                && (u.auto_scout
+                    || u.stance == CombatStance::NoAttack
+                    || u.task == UnitTask::Deserting
+                    || self.embarked(id))
             {
                 self.combat.quiet.park(id);
                 continue;

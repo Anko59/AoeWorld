@@ -189,6 +189,7 @@ pub(super) fn wire_unit(
             aoe_simulation::UnitTask::Moving => UnitTask::Moving,
             aoe_simulation::UnitTask::Gathering => UnitTask::Gathering,
             aoe_simulation::UnitTask::Carrying => UnitTask::Carrying,
+            aoe_simulation::UnitTask::Deserting => UnitTask::Moving,
             aoe_simulation::UnitTask::Returning => UnitTask::Returning,
             aoe_simulation::UnitTask::Building => UnitTask::Building,
             aoe_simulation::UnitTask::Seeding => UnitTask::Seeding,

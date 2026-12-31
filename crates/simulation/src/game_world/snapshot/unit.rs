@@ -66,6 +66,9 @@ impl GameWorld {
         if record.garrison_in.is_none() && state.hp > 0 && state.hp < state.max_hp {
             self.note_wounded(state.player, id);
         }
+        if state.task == crate::UnitTask::Deserting {
+            self.restore_deserter(id, state.facing);
+        }
         report.units += 1;
     }
 

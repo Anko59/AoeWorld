@@ -354,7 +354,7 @@ impl GameWorld {
         u: &GameUnit,
         economy: Option<super::PlayerEconomy>,
     ) -> Option<(PlayerId, TileCoord, u8)> {
-        if u.hp == 0 {
+        if u.hp == 0 || u.task == super::UnitTask::Deserting {
             return None;
         }
         let researched = economy.map_or(0, |p| p.researched);

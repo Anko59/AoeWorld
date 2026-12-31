@@ -12,6 +12,13 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) -> u32 {
         let mut people = 0;
+        // Deserters belong to nobody a winner could take over from.
+        let units: Vec<_> = units
+            .iter()
+            .copied()
+            .filter(|id| !self.economy.deserters.contains(id))
+            .collect();
+        let units = units.as_slice();
         let captain_hp = self.captain_hit_points(to);
         // Every soldier of the realm leaves its group. One at a time, each
         // departure would rewrite all the members still in it.

@@ -1,0 +1,185 @@
+use super::*;
+
+const MILITIA: u32 = 2;
+const HZ: u32 = 10;
+
+fn at(x: i32, y: i32) -> WorldPosition {
+    WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
+}
+
+/// A village with `count` Militia beside its Town Center and an empty store.
+fn starving(count: i32) -> (GameWorld, Vec<EntityId>) {
+    let (mut world, _, _) = village();
+    world.set_tick_hz(HZ);
+    let army = (0..count)
+        .map(|n| {
+            world
+                .spawn_kind(PLAYER, UnitKind::Militia, at(56 + n % 10, 72 + n / 10))
+                .unwrap()
+        })
+        .collect();
+    set_stock(&mut world, 0, 0, 0, 0);
+    (world, army)
+}
+
+fn seconds(world: &mut GameWorld, n: u32) {
+    advance(world, n * HZ);
+}
+
+fn bill(world: &GameWorld) -> u32 {
+    world.food_upkeep(PLAYER).0
+}
+
+fn gone(world: &GameWorld) -> u64 {
+    world.economy.soldiers_deserted
+}
+
+fn people(world: &GameWorld) -> u32 {
+    world.player_economy(PLAYER).unwrap().population_used
+}
+
+#[test]
+fn soldiers_start_to_leave_after_a_minute_and_the_army_shrinks_by_halves() {
+    let (mut world, _) = starving(100);
+    let full = bill(&world);
+    let housed = people(&world);
+    seconds(&mut world, 59);
+    assert_eq!(gone(&world), 0);
+    assert_eq!(world.hierarchy_alerts(PLAYER).map_or(0, |a| a.len()), 1);
+    seconds(&mut world, 81);
+    let half = bill(&world);
+    assert!((full / 3..full * 2 / 3).contains(&half), "{half} of {full}");
+    assert_eq!(u64::from(housed - people(&world)), gone(&world));
+    let census = world.unit_census()[&PLAYER][UnitKind::Militia as usize];
+    assert_eq!(u64::from(100 - census), gone(&world));
+    seconds(&mut world, 400);
+    assert!(bill(&world) < full / 10, "{}", bill(&world));
+}
+
+#[test]
+fn an_army_shrinks_to_what_its_income_feeds() {
+    let (mut world, _) = starving(100);
+    // Half the army's bill comes in, in lumps.
+    for _ in 0..90 {
+        let tick = world.tick().0;
+        world.economy.credit_delivery(
+            PLAYER,
+            CarriedResource {
+                kind: ResourceKind::Food,
+                amount: 10,
+            },
+            tick,
+            HZ,
+        );
+        seconds(&mut world, 6);
+    }
+    let left = bill(&world);
+    assert!((85..=120).contains(&left), "{left}");
+}
+
+#[test]
+fn food_coming_back_stops_the_desertions() {
+    let (mut world, _) = starving(100);
+    seconds(&mut world, 100);
+    let lost = gone(&world);
+    assert!(lost > 0);
+    set_stock(&mut world, 10_000, 0, 0, 0);
+    seconds(&mut world, 120);
+    assert_eq!(gone(&world), lost);
+    assert_eq!(world.player_economy(PLAYER).unwrap().upkeep_hunger, 0);
+}
+
+#[test]
+fn a_deserter_leaves_its_group_takes_no_order_and_vanishes_out_of_sight() {
+    let (mut world, army) = starving(40);
+    world
+        .issue_formation_move(
+            PLAYER,
+            &army,
+            crate::Formation::Box,
+            at(64, 90),
+            false,
+            false,
+        )
+        .unwrap();
+    seconds(&mut world, 75);
+    let deserter = *army
+        .iter()
+        .rev()
+        .find(|&&id| world.is_deserter(id))
+        .unwrap();
+    assert!(world.formation(deserter).is_none());
+    assert_eq!(world.unit(deserter).unwrap().task, UnitTask::Deserting);
+    let _ = world.issue_move(deserter, at(64, 64));
+    world.advance();
+    assert_eq!(world.unit(deserter).unwrap().task, UnitTask::Deserting);
+    assert!(world.movement_order(deserter).is_none());
+    let mut waited = 0;
+    while world.unit(deserter).is_some() {
+        seconds(&mut world, 1);
+        waited += 1;
+        assert!(waited <= 60);
+    }
+    assert!(waited < 55, "it should be out of sight before its time");
+}
+
+#[test]
+fn a_deserter_nobody_loses_sight_of_is_gone_after_a_minute() {
+    let (mut world, army) = starving(40);
+    world.set_fog_disabled(true);
+    seconds(&mut world, 63);
+    let deserter = *army
+        .iter()
+        .rev()
+        .find(|&&id| world.is_deserter(id))
+        .unwrap();
+    let start = world.unit(deserter).unwrap().position;
+    seconds(&mut world, 40);
+    assert_ne!(world.unit(deserter).unwrap().position, start);
+    seconds(&mut world, 25);
+    assert!(world.unit(deserter).is_none());
+}
+
+#[test]
+fn desertion_under_way_survives_a_save() {
+    let (mut world, army) = starving(60);
+    seconds(&mut world, 75);
+    let leaving: Vec<_> = army
+        .iter()
+        .copied()
+        .filter(|&id| world.is_deserter(id))
+        .collect();
+    assert!(!leaving.is_empty());
+    let mut fresh = super::super::super::world();
+    fresh.set_tick_hz(HZ);
+    let (mut loaded, report) = super::super::super::snapshot_roundtrip::roundtrip(&world, fresh);
+    assert_eq!(report.units_lost, 0);
+    assert!(leaving.iter().all(|&id| loaded.is_deserter(id)));
+    assert_eq!(bill(&loaded), bill(&world));
+    assert_eq!(people(&loaded), people(&world));
+    assert_eq!(loaded.unit_census()[&PLAYER], world.unit_census()[&PLAYER]);
+    seconds(&mut loaded, 61);
+    assert!(leaving.iter().all(|&id| loaded.unit(id).is_none()));
+}
+
+#[test]
+fn villagers_officers_and_engines_stay() {
+    let (mut world, _) = starving(0);
+    let stay: Vec<_> = [
+        UnitKind::Villager,
+        UnitKind::Captain,
+        UnitKind::Monk,
+        UnitKind::BatteringRam,
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, kind)| {
+        world
+            .spawn_kind(PLAYER, kind, at(56 + 2 * n as i32, 72))
+            .unwrap()
+    })
+    .collect();
+    seconds(&mut world, 400);
+    assert!(stay.iter().all(|&id| world.unit(id).is_some()));
+    assert!(stay.iter().all(|&id| !world.is_deserter(id)));
+}

@@ -4,9 +4,11 @@ use crate::GameWorld;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
 
-// Licensed DE DAT: VMFAR/VFFAR work at .53, FARM produces at .40 food/s.
+// Licensed DE DAT: VMFAR/VFFAR work at .53, FARM produces at .40 food/s. From
+// the Castle Age this game's farms grow slower, so late stores do not pile up.
 pub(super) const FARMER_WORK_HUNDREDTHS: u16 = 53;
-pub(super) const FARM_PRODUCTION_HUNDREDTHS: u16 = 40;
+/// Food grown in a hundred seconds, by the owner's age from Dark to Imperial.
+pub(super) const FARM_PRODUCTION_HUNDREDTHS: [u16; 4] = [40, 40, 34, 28];
 pub(super) const FARM_STORAGE_CAPACITY: u16 = 15;
 
 mod production;

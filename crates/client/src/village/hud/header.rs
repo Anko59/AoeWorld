@@ -6,7 +6,7 @@ use super::super::{Client, owner};
 use super::flag;
 
 /// Header slots; actor records start after them.
-pub(crate) const LEN: usize = 51;
+pub(crate) const LEN: usize = 52;
 /// End of the combat details, which start at slot 21.
 const COMBAT_END: usize = 33;
 
@@ -66,6 +66,10 @@ pub(super) fn values(client: &Client) -> Vec<f64> {
         }
         values[15] = f64::from(player.food_upkeep_per_minute);
         values[16] = flag(player.food_upkeep_shortage);
+        values[51] = f64::from(aoe_core::food_spoil_per_minute(
+            s.food,
+            player.food_upkeep_per_minute,
+        ));
         values[33] = f64::from(player.wood_upkeep_per_minute);
         values[34] = flag(player.wood_upkeep_shortage);
         values[..6].copy_from_slice(&[

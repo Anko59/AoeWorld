@@ -457,20 +457,10 @@ impl GameWorld {
         (self.config.tick_hz.saturating_mul(centiseconds) / 100).max(1)
     }
 
-    // Military deadlines use half-tick units. Deducting one half-tick for
-    // every starved tick preserves progress when a player's supply changes.
+    // Saved soldiers' deadlines count half ticks.
     fn weapon_clock(&self, unit: &GameUnit) -> (u64, u64) {
-        let now = self.tick.0;
-        if !unit.kind.needs_food_upkeep() {
-            return (now, 1);
-        }
-        let state = self.economy.players.get(&unit.player);
-        let slow_ticks = state.map_or(0, |p| p.upkeep_slow_ticks);
-        let shortage = state.is_some_and(|p| p.upkeep_shortage && p.stockpile.food == 0);
-        (
-            now.saturating_mul(2).saturating_sub(slow_ticks),
-            2 - u64::from(shortage),
-        )
+        let per_tick = 1 + u64::from(unit.kind.needs_food_upkeep());
+        (self.tick.0.saturating_mul(per_tick), per_tick)
     }
 
     pub(crate) fn set_weapon_cooldown(&mut self, index: usize, ticks: u64) {
