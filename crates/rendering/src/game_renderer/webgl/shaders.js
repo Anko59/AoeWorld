@@ -1,144 +1,3 @@
-// GLSL ES 3.00 counterpart of sprites.wgsl, six vertices per packet.
-const VERTEX = `#version 300 es
-precision highp float;
-precision highp int;
-layout(location=0) in vec4 positionRadius;
-layout(location=1) in vec4 color;
-layout(location=2) in vec4 uv;
-layout(location=3) in vec4 depths;
-layout(location=4) in vec4 terrainBlend0;
-layout(location=5) in vec4 terrainBlend1;
-layout(location=6) in uvec4 pages;
-uniform highp sampler2DArray atlas;
-out vec4 vColor;
-out vec2 vUv;
-out vec2 vUv2, vUv3;
-out vec3 vWeights;
-flat out uint vSolid;
-flat out uint vTint;
-flat out uvec4 vPages;
-flat out vec4 vRect;
-flat out vec4 vRect2;
-flat out vec4 vRect3;
-out float vShade;
-out float vFog;
-const vec2 corners[6] = vec2[6](
-    vec2(-1,-1), vec2(1,-1), vec2(1,1),
-    vec2(-1,-1), vec2(1,1), vec2(-1,1));
-vec2 terrainUv(uint mode, uint corner) {
-    const vec2 table[18] = vec2[18](
-        vec2(.5,0), vec2(1,.5), vec2(.5,1), vec2(.5,0), vec2(.5,1), vec2(0,.5),
-        vec2(.5,0), vec2(1,.5), vec2(0,.5), vec2(1,.5), vec2(.5,1), vec2(0,.5),
-        vec2(.3,.3), vec2(.7,.3), vec2(.7,.7), vec2(.3,.3), vec2(.7,.7), vec2(.3,.7));
-    return mode < 6u ? table[mode * 3u + corner] : vec2(0);
-}
-vec2 terrainAtlasUv(vec4 rect, vec2 local) {
-    vec2 pixel = 1.0 / vec2(textureSize(atlas, 0).xy);
-    return rect.xy + pixel * .5 + local * max(rect.zw - pixel, vec2(0));
-}
-// Terrain frame directory in rows 0-1 of page 0 (surface_mesh/directory.rs).
-vec4 directory(uint entry) {
-    return floor(texelFetch(atlas, ivec3(int(entry % 2048u), int(entry / 2048u), 0), 0) * 255.0 + .5);
-}
-vec4 sheet(uint material) {
-    vec4 a = directory(1u + 2u * material), b = directory(2u + 2u * material);
-    return vec4(a.x + a.y * 256.0, a.z + a.w * 256.0, b.x + b.y * 256.0, b.z + b.w * 256.0);
-}
-vec3 terrainTint(uint kind) {
-    if (kind == 1u) return vec3(.92);
-    if (kind == 2u) return vec3(.78);
-    if (kind == 3u) return vec3(.72);
-    return vec3(1);
-}
-void main() {
-    uint vertex = uint(gl_VertexID);
-    vPages = pages;
-    vRect = uv;
-    vRect2 = terrainBlend0;
-    vRect3 = terrainBlend1;
-    vUv2 = vec2(0);
-    vUv3 = vec2(0);
-    vWeights = vec3(1,0,0);
-    vShade = 0.0;
-    vFog = 1.0;
-    if (color.w < 0.0) {
-        // Skip the degenerate second triangle before any atlas fetch.
-        if (vertex >= 3u) { gl_Position = vec4(2,2,2,1); return; }
-        uint corner = vertex;
-        if ((pages.z & 2147483648u) != 0u) {
-            const float levels[4] = float[4](0.0, 0.45, 0.725, 1.0);
-            vFog = levels[(pages.z >> (24u + corner * 2u)) & 3u];
-        }
-        vPages.z = pages.z & 16777215u;
-        vec2 points[3] = vec2[3](positionRadius.xy, positionRadius.zw, color.xy);
-        gl_Position = vec4(points[corner], 2.0 * depths[corner] - 1.0, 1);
-        if (color.w == -2.0) {
-            vColor = uv;
-            vUv = vec2(0);
-            vSolid = 2u;
-            vTint = 0u;
-            uint vertexCode = (uint(color.z) >> (12u + 4u * corner)) & 15u;
-            vShade = float(vertexCode) - (vertexCode >= 8u ? 16.0 : 0.0);
-        } else {
-            uint code = uint(color.z);
-            vec2 local = terrainUv(code % 8u, corner);
-            bool tiled = code % 8u == 6u;
-            vUv = terrainAtlasUv(uv, local);
-            vColor = vec4(terrainTint((code / 8u) % 32u), 1);
-            vSolid = 1u;
-            vTint = code / 8u;
-            uint vertexCode = (code >> (12u + 4u * corner)) & 15u;
-            vShade = float(vertexCode) - (vertexCode >= 8u ? 16.0 : 0.0);
-            if (tiled) {
-                vec2 locals[3] = vec2[3](uv.xy, uv.zw, terrainBlend0.xy);
-                vUv = locals[corner];
-                vRect = sheet(pages.z & 255u);
-                vSolid = 5u;
-            }
-            if (color.w == -3.0) {
-                if (tiled) {
-                    vRect2 = sheet((pages.z >> 8u) & 255u);
-                    if ((uint(terrainBlend0.z) & 3u) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
-                } else {
-                    vUv2 = terrainAtlasUv(terrainBlend0, local);
-                    vUv3 = vRect3.w < 0. ? local : terrainAtlasUv(terrainBlend1, local);
-                }
-                vec3 weights[3] = vec3[3](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1));
-                vWeights = weights[corner];
-                if ((pages.w & 1u) != 0u) {
-                    float floorStrength = float(min((pages.w >> 4u) & 1023u, 1000u)) / 1000.0;
-                    if ((pages.w & 536870912u) != 0u) {
-                        floorStrength = float((uint(depths.w) >> (corner * 8u)) & 255u) / 255.0;
-                    }
-                    vWeights = vec3(1.0 - floorStrength, floorStrength, 0);
-                    // Mode in the low two bits, the third palette word above.
-                    uint modeWord = uint(terrainBlend0.z);
-                    uint mode = modeWord & 3u;
-                    if (tiled && mode != 0u) {
-                        uint share = uint(terrainBlend1[corner]);
-                        vWeights = vec3(float(share & 255u) / 255.0, float(share >> 8u) / 255.0, floorStrength);
-                        if (mode == 3u) {
-                            vRect = vec4(terrainBlend0.w, terrainBlend1.w, float((pages.z >> 16u) & 255u), float(modeWord >> 2u));
-                            vWeights = vec3(weights[corner].xy, floorStrength);
-                        }
-                        vSolid |= 8u * mode;
-                    }
-                }
-                vSolid |= 2u;
-            }
-        }
-    } else {
-        vec2 corner = corners[vertex];
-        float quadDepth = pages.w == 2u && corner.y < 0.0 ? depths.y : depths.x;
-        gl_Position = vec4(positionRadius.xy + corner * positionRadius.zw,
-                           2.0 * quadDepth - 1.0, 1);
-        vUv = uv.xy + vec2((corner.x + 1.0) * .5, (1.0 - corner.y) * .5) * uv.zw;
-        vColor = color;
-        vSolid = 0u;
-        if (pages.w == 2u) { vSolid = 64u; vUv = corner * (uv.xy + vec2(1)); }
-        vTint = 0u;
-    }
-}`;
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
@@ -299,6 +158,17 @@ float edge(float share, float noise) {
     if (share >= 1.0) return 1.0;
     return clamp((share - .5) * 4.0 + .5 + (noise - .5) * 2.6, 0.0, 1.0);
 }
+float margin(ivec2 tile, vec2 inside) {
+    vec2 q = (vec2(tile & ivec2(31)) + inside) / 32.;
+    vec3 phase = q.x * vec3(11., 43., -91.) + q.y * vec3(-17., 29., 137.);
+    return dot(abs(fract(phase) - .5), vec3(1., .6, .4)) - .5;
+}
+float soil(uint word, vec2 p, float ripple) {
+    float side = float((word >> 8u) & 63u);
+    bvec4 edges = notEqual(uvec4(word) & uvec4(16, 32, 64, 128), uvec4(0));
+    vec4 d = mix(vec4(1), vec4(p.x, side-p.x, p.y, side-p.y), edges);
+    return 1. - smoothstep(0., .18 + .30 * ripple, min(min(d.x, d.y), min(d.z, d.w)));
+}
 float shoreEdge(float share, float water, float noise) {
     if (share <= water) return edge(share, .5);
     float cover = edge(water, .5);
@@ -363,8 +233,8 @@ vec2 roadCover(uint bits, vec2 p, ivec2 tile) {
     float cover = 1. - smoothstep(.255, .35, d + .095 * verge * verge);
     return vec2(cover, (bits & 31u) == 31u ? 0. : .21 * (1. - smoothstep(.012, .062, abs(d - .14))));
 }
-vec4 terrainColour(vec4 texel, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
-    vec4 worn = shaded(texel, vColor, vTint % 32u, vPages.w);
+vec4 terrainColour(vec4 texel, uint appearance, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
+    vec4 worn = shaded(texel, vColor, vTint % 32u, appearance);
     if (coverageOnly) return worn;
     bool slope = vSolid == 3u && (vPages.w & 1u) != 0u && vRect3.w < 0.;
     if (slope || ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u)) {
@@ -421,30 +291,48 @@ void main() {
     if (!blend && !mixing) {
         Layer layer = Layer(vUv, vPages.x, vRect, dx, dy);
         if (tiled) layer = tiledLayer(vRect, tile, local, gx, gy);
-        result = terrainColour(sampleLayer(layer, landscape), tile, local, gx, gy);
+        result = terrainColour(sampleLayer(layer, landscape), vPages.w, tile, local, gx, gy);
         return;
     }
-    bool single = !blend || (landscape && !mixing && (vWeights.y <= 0.0 || vWeights.y >= 1.0));
-    bool bedOnly = blend && single && vWeights.y >= 1.0;
+    vec3 shares = vWeights;
+    uint appearance = vPages.w, palette = appearance & 15u;
+    float ripple = 0.;
+    if (tiled && landscape && blend) {
+        float bed = mixing ? shares.z : shares.y;
+        bool forest = palette < 11u && (appearance & 536870912u) != 0u &&
+            ((appearance >> 4u) & 1023u) == ((appearance >> 14u) & 1023u);
+        if (palette == 15u || (forest && bed > 0. && bed < 1.)) ripple = margin(tile, inside);
+        if (forest) {
+            float litter = bed + 1.8 * ripple * bed * (1. - bed);
+            appearance = (appearance & ~(1023u << 14u)) | (uint(round(litter * 1000.)) << 14u);
+            if (mixing) shares.z = litter;
+            else shares = vec3(1. - litter, litter, 0.);
+        } else if (palette == 15u) {
+            float cover = soil(appearance, vUv, ripple);
+            shares = vec3(1. - cover, cover, 0.);
+        }
+    }
+    bool single = !blend || (landscape && !mixing && (shares.y <= 0.0 || shares.y >= 1.0));
+    bool bedOnly = blend && single && shares.y >= 1.0;
     vec3 weights = vec3(1,0,0);
     uint count = 1u;
-    if (blend && !single) { weights = vWeights; count = landscape && !mixing ? 2u : 3u; }
+    if (blend && !single) { weights = shares; count = landscape && !mixing ? 2u : 3u; }
     if (landscape && blend && ((vPages.w >> 1u) & 7u) == 6u) {
         float water = clamp((vWeights.y - .5) * 4.0 + .5, 0.0, 1.0);
         weights = vec3(1.0 - water, water, 0.0);
     }
     float noise = .5;
     if (mixing && !junction) {
-        float middle = vWeights.x + vWeights.y;
-        if ((vSolid >= 16u || vWeights.z < 1.0) &&
-            ((vWeights.x > 0.0 && vWeights.x < 1.0) ||
+        float middle = shares.x + shares.y;
+        if ((vSolid >= 16u || shares.z < 1.0) &&
+            ((shares.x > 0.0 && shares.x < 1.0) ||
              (vSolid >= 16u && middle > 0.0 && middle < 1.0))) {
             noise = .6 * value(tile, inside, 1) + .4 * value(tile, inside, 4);
         }
         uint top = (vPages.z >> 16u) & 255u, midMaterial = (vPages.z >> 8u) & 255u;
-        float water = top == 10u || top == 12u ? vWeights.x + (midMaterial == 10u || midMaterial == 12u ? vWeights.y : 0.0) : 0.0;
-        float over = shoreEdge(vWeights.x, water, noise);
-        weights = vec3((1.0 - vWeights.z) * (1.0 - over), vWeights.z, (1.0 - vWeights.z) * over);
+        float water = top == 10u || top == 12u ? shares.x + (midMaterial == 10u || midMaterial == 12u ? shares.y : 0.0) : 0.0;
+        float over = shoreEdge(shares.x, water, noise);
+        weights = vec3((1.0 - shares.z) * (1.0 - over), shares.z, (1.0 - shares.z) * over);
         if (vSolid >= 16u) { float mid = shoreEdge(middle, water, noise); weights = vec3(1.0 - mid, mid - over, over); }
     }
     uint groundCount = 0u;
@@ -453,7 +341,7 @@ void main() {
         count = groundCount + 1u;
         noise = .6 * value(tile, inside, 1) + .4 * value(tile, inside, 4);
     }
-    vec3 bary = vec3(vWeights.xy, 1.0 - vWeights.x - vWeights.y);
+    vec3 bary = vec3(shares.xy, 1.0 - shares.x - shares.y);
     float water = junction ? dot(vec3(junctionWater(uint(vRect3.x)), junctionWater(uint(vRect3.y)), junctionWater(uint(vRect3.z))), bary) : 0.0;
     float cumulative = 0.0, previous = 0.0;
     vec4 texel = vec4(0);
@@ -473,14 +361,14 @@ void main() {
                 uint word = uint(words[slot / 4u]);
                 material = (word >> ((slot % 4u) * 5u)) & 31u;
                 if (material == 31u) continue;
-                vec3 shares = vec3(junctionShare(uint(vRect3.x), material), junctionShare(uint(vRect3.y), material), junctionShare(uint(vRect3.z), material));
-                cumulative += dot(shares, bary);
+                vec3 observations = vec3(junctionShare(uint(vRect3.x), material), junctionShare(uint(vRect3.y), material), junctionShare(uint(vRect3.z), material));
+                cumulative += dot(observations, bary);
                 float threshold = shoreEdge(cumulative, water, noise);
-                weight = (threshold - previous) * (1.0 - vWeights.z);
+                weight = (threshold - previous) * (1.0 - shares.z);
                 previous = threshold;
                 if (weight <= 0.0) continue;
                 header = sheet(material);
-            } else { weight = vWeights.z; header = vRect2; material = (vPages.z >> 8u) & 255u; }
+            } else { weight = shares.z; header = vRect2; material = (vPages.z >> 8u) & 255u; }
         } else {
             weight = weights[index];
             if (index == 1u) { layer = Layer(vUv2, vPages.y, vRect2, dx2, dy2); header = vRect2; }
@@ -489,12 +377,12 @@ void main() {
         }
         if (weight <= 0.0) continue;
         if (tiled) layer = tiledLayer(header, tile, local, gx, gy);
-        vec4 sampled = sampleLayer(layer, landscape);
+        vec4 sampled = sampleLayer(layer, landscape && palette != 15u);
         if (mixing && !coverageOnly) sampled = mixed(sampled, material, vPages.w, vTint % 32u);
         if (single) texel = sampled; else texel += sampled * weight;
     }
-    result = terrainColour(texel, tile, local, gx, gy);
+    result = terrainColour(texel, appearance, tile, local, gx, gy);
 }`;
-export function terrainShaders() {
-    return [VERTEX, FRAGMENT];
+export function terrainShaders(vertex) {
+    return [vertex, FRAGMENT];
 }

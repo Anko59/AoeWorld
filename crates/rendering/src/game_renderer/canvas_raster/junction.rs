@@ -20,12 +20,13 @@ pub(super) fn sample(
     let inside = [0, 1].map(|axis| (position[axis] - cell[axis]) as f32);
     let tile = [0, 1].map(|axis| triangle.texture_tile[axis].wrapping_add(cell[axis] as i32));
     let local = directory::diamond(inside.map(f64::from));
+    let mut bed =
+        landscape::interpolated_floor_weights(floors, triangle.appearance, barycentric)[1];
+    let mut appearance = triangle.appearance;
+    if floors.is_some() && landscape::woodland(appearance) {
+        (appearance, bed) = landscape::forest(appearance, bed, landscape::margin(tile, inside));
+    }
     let weights = mix::support::weights(packed, palette, barycentric, mix::noise(tile, inside));
-    let bed = crate::surface_mesh::landscape::interpolated_floor_weights(
-        floors,
-        triangle.appearance,
-        barycentric,
-    )[1];
     let mut color = [0.0; 4];
     let mut accumulate = |material: u8, weight: f32| {
         if weight <= 0.0 {
@@ -61,6 +62,6 @@ pub(super) fn sample(
         [color, [0.0; 4], [0.0; 4]],
         [1.0, 0.0, 0.0],
         triangle.tint,
-        triangle.appearance,
+        appearance,
     )
 }
