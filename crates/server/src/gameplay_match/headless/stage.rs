@@ -51,6 +51,13 @@ impl HeadlessMatch {
                 crate::gameplay_match::MatchRules::default().limits(Self::seat_players(list).len()),
             );
         }
+        crate::civilisations::install(
+            &mut world,
+            list.civilisations.as_ref(),
+            plan.civilisations.as_ref(),
+        )
+        .map_err(HeadlessError)?;
+        crate::civilisations::playable(&world, list).map_err(HeadlessError)?;
         let list = &in_seed_order(list, plan.seed);
         let applied = world.apply_stage_list(list);
         if applied.resources_skipped > 0 {
@@ -146,7 +153,11 @@ pub(in crate::gameplay_match) fn lay_on_world(
     humans: &[bool],
     hash: [u8; 32],
     place: &Places<'_>,
+    catalogue: Option<&crate::civilisations::Civilisations>,
 ) -> Result<(GameplayService, u64), MatchError> {
+    crate::civilisations::install(&mut world, list.civilisations.as_ref(), catalogue)
+        .map_err(MatchError::Civilisations)?;
+    crate::civilisations::playable(&world, list).map_err(MatchError::Civilisations)?;
     let list = in_seed_order(list, seed);
     let applied = world.apply_stage_list(&list);
     let mut setups = player_setups(&world, &list);

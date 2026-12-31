@@ -155,7 +155,7 @@ class Game:
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
         if not spec.get("pacts", True):
             command += ["--no-pacts"]
-        if CIVILISATIONS.exists() and not start and not spec.get("public"):  # a realm that goes on has its own already
+        if CIVILISATIONS.exists() and (start.get("civilisations") if start else not spec.get("public")):  # an end names its own
             command += ["--civilisations", str(CIVILISATIONS)]
             if ids := spec.get("seat_civilisations"):
                 command += ["--seat-civilisations", ",".join(map(str, ids))]
@@ -347,7 +347,7 @@ def keep_end(spec, line, folder):
         return
     home.mkdir(parents=True, exist_ok=True)
     shutil.move(folder / "end", home / f"{spec['id']}.end")
-    start = {"file": f"{spec['id']}.end", "minute": round(told["tick"] / TICK_HZ / 60), "realms": len(told["seats"])}
+    start = {"file": f"{spec['id']}.end", "minute": round(told["tick"] / TICK_HZ / 60), "realms": len(told["seats"]), **({"civilisations": True} if (spec["arena"]["save"].get("civilisations") if "save" in spec["arena"] else CIVILISATIONS.exists()) else {})}
     store.write(home / f"{spec['id']}.json", {**spec["arena"], "stage": spec["stage"], "save": start})
     used = {s["arena"].get("save", {}).get("file") for s in store.read(store.ROOT / "series.json", [])}
     for old in [end["save"]["file"] for end in ends(spec["stage"])][:-ENDS]:

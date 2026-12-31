@@ -99,10 +99,19 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
     assert!(job.contains("run: make night-game-film NIGHT_NEEDS_ART=1"));
     // The drawn film is there first; this one takes its place only when it is finished.
     assert!(job.contains("overwrite: true"));
+    // For the catalogue: the film itself, the spread of the night's lists and the frozen game.
+    let catalogue = "run: make night-catalogue\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }";
+    assert!(job.find("run: make night-art\n") < job.find(catalogue));
+    assert!(job.find(catalogue) < job.find("run: make night-game-film NIGHT_NEEDS_ART=1"));
     let path = root().join(".github/workflows/benchmark-nightly.yml");
     let text = fs::read_to_string(path).unwrap();
-    assert_eq!(text.matches("secrets.").count(), 1, "no other job has it");
-    assert_eq!(text.matches("environment:").count(), 1);
+    assert_eq!(text.matches("secrets.").count(), 4, "no other job has it");
+    assert_eq!(text.matches("environment:").count(), 3);
+    for name in ["spread", "reference"] {
+        let other = nightly_job(name);
+        assert!(other.contains("github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'"));
+        assert!(other.contains(catalogue), "{name}");
+    }
 }
 
 #[test]
@@ -217,6 +226,7 @@ fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() 
             players: Vec::new(),
             buildings: Vec::new(),
             units: Vec::new(),
+            civilisations: None,
         },
     };
     let done = nightly::summary(&[stored("early", 18_000), stored("middle", 72_000)]);
@@ -248,7 +258,15 @@ fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg
     let (fetch, play) = leg.split_once("run: make benchmark-tournament").unwrap();
     assert_eq!(fetch.matches("persist-credentials: false").count(), 2);
     assert_eq!(fetch.matches("GH_TOKEN").count(), 1);
-    assert!(!leg.contains("secrets.") && !play.contains("TOKEN") && !play.contains("github.token"));
+    // The key of the catalogue is in one step, which only downloads, before any AI source.
+    assert_eq!(leg.matches("secrets.").count(), 1);
+    assert_eq!(leg.matches("github.ref == 'refs/heads/dev'").count(), 3);
+    assert!(fetch.contains(
+        "run: make night-catalogue\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }"
+    ));
+    assert!(fetch.find("make night-catalogue").unwrap() < fetch.find("AoeWorld-ais").unwrap());
+    assert!(play.contains("--remove-civilisations"));
+    assert!(!play.contains("TOKEN") && !play.contains("github.token"));
     assert_eq!(play.matches("upload-artifact").count(), 1);
     assert!(play.contains("path: .cache/benchmark/stages/league/result.json\n"));
     assert!(play.contains("steps.done.outputs.done == 'true'"));
@@ -258,4 +276,85 @@ fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg
         .find(|line| line.contains("target/release/aoe-harness benchmark-stages"))
         .unwrap();
     assert!(runner.contains("docker run --network none") && !runner.contains("TOKEN"));
+}
+
+#[test]
+fn a_ranked_night_needs_the_catalogue_and_removes_the_file_it_read() {
+    use clap::Parser;
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        options: super::Options,
+    }
+    let load = |more: &[&str]| {
+        let line = ["night"].iter().chain(more);
+        super::catalogue::load(&Cli::parse_from(line).options)
+    };
+    assert!(load(&["--league", "kit", "--run-id", "1"]).is_err());
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("civilisations.json");
+    let name = path.to_str().unwrap();
+    assert!(load(&["--civilisations", name]).is_err());
+    // The file goes even when it cannot be read: the AIs are built beside it.
+    fs::write(&path, "not a catalogue").unwrap();
+    assert!(load(&["--civilisations", name, "--remove-civilisations"]).is_err());
+    assert!(!path.exists());
+}
+
+#[test]
+fn the_fidelity_job_gets_the_catalogue_on_dev_alone_and_never_beside_recorded_fights() {
+    let text = include_str!("../../../../../.github/workflows/nightly.yml");
+    assert!(!text.contains("pull_request"));
+    assert_eq!(text.matches("secrets.").count(), 1);
+    let fidelity = text.split_once("\n  fidelity:\n").unwrap().1;
+    let guard = "github.ref == 'refs/heads/dev' && !inputs.record_fights && vars.NIGHT_ART == 'on'";
+    assert_eq!(fidelity.matches(guard).count(), 3);
+    assert!(fidelity.contains(&format!(
+        "- if: {guard}\n        run: make night-catalogue\n        env: {{ NIGHT_ART_TOKEN: \"${{{{ secrets.NIGHT_ART_TOKEN }}}}\" }}"
+    )));
+    // Neither the catalogue nor the runs by themselves are uploaded: the catalogue is named only
+    // where a comparison with an older tree asks whether this job has it.
+    let named: Vec<_> = text
+        .lines()
+        .filter(|line| line.contains("civilisations.json"))
+        .map(str::trim_start)
+        .collect();
+    let asks =
+        "[[ ! -f local-assets/civilisations.json || -f gates/benchmark/civilisations.blake3 ]]";
+    assert_eq!(named.len(), 2);
+    assert!(named.iter().all(|line| line.starts_with(asks)), "{named:?}");
+    assert_eq!(
+        text.matches("local-assets").count(),
+        2,
+        "no upload of the folder either"
+    );
+    assert!(!text.contains("runs.json"));
+}
+
+#[test]
+fn the_speed_runs_get_the_catalogue_on_dev_alone_and_never_on_a_pull_request() {
+    let text = include_str!("../../../../../.github/workflows/ci.yml");
+    let job = text.split_once("\n  game-stage:\n").unwrap().1;
+    let job = job.split_once("\n  game-score:\n").unwrap().0;
+    let guard = "github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'";
+    assert_eq!(job.matches(guard).count(), 3);
+    assert_eq!(text.matches("secrets.").count(), 1);
+    // That trigger would give a fork's branch the repository's own context.
+    assert!(!text.contains("pull_request_target"));
+    assert!(job.contains(&format!(
+        "{{ if: \"{guard}\", run: make night-catalogue, env: {{ NIGHT_ART_TOKEN: \"${{{{ secrets.NIGHT_ART_TOKEN }}}}\" }} }}"
+    )));
+    assert!(!job.contains("upload-artifact") && !job.contains("cache/save"));
+    // What a stage uploads is its outcome and its entry, no file of the checkout.
+    let action = include_str!("../../../../../.github/actions/game-stage/action.yml");
+    assert!(!action.contains("local-assets"));
+}
+
+#[test]
+fn every_night_deals_anew_and_the_film_trial_starts_a_new_game_at_the_stored_place() {
+    // One deal for all legs of a night, another the next night.
+    assert!(include_str!("mod.rs").contains("seed: options.run_id.unwrap_or(1),"));
+    let trial = nightly_job("film-trial");
+    assert!(trial.contains("--place $(jq -er .place .cache/benchmark/stages/middle.json)"));
+    assert!(!trial.contains("--from "));
 }

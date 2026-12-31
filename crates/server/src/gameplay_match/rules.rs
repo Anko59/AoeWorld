@@ -15,6 +15,8 @@ pub enum MatchError {
     NoStart(usize),
     #[error("stage list: {0}")]
     Stage(String),
+    #[error("{0}")]
+    Civilisations(String),
     #[error("start_units exceeds the bounded startup memory budget")]
     StartUnits,
     #[error(transparent)]
@@ -129,6 +131,8 @@ pub struct MatchRules {
     /// Optional local start anchors for reproducible scenario benchmarks.
     pub start_tiles: Option<Vec<TileCoord>>,
     pub(super) civilisations: crate::civilisations::SeatCivilisations,
+    /// What a stage's named civilisations are read with.
+    pub(super) catalogue: Option<crate::civilisations::Civilisations>,
 }
 
 impl MatchRules {
@@ -167,6 +171,7 @@ impl MatchRules {
             cut: None,
             stage: None,
             civilisations: Default::default(),
+            catalogue: None,
         })
     }
 

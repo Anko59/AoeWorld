@@ -6,6 +6,7 @@
 //! job-created save for the league, or the bare list for a stage exercise. The AIs start again from what they own, exactly as a pull request does
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
 pub(crate) mod art;
+mod catalogue;
 mod league;
 pub(crate) mod nightly;
 pub(crate) mod notes;
@@ -148,6 +149,13 @@ pub(crate) struct Options {
     /// so many ticks.
     #[arg(long)]
     moments: Option<u64>,
+    /// The private civilisation catalogue the game is played with; omitted,
+    /// local-assets/civilisations.json. A ranked night fails without it.
+    #[arg(long)]
+    civilisations: Option<PathBuf>,
+    /// Delete the catalogue file once it is read, before any AI is built or started.
+    #[arg(long)]
+    remove_civilisations: bool,
 }
 
 fn days_since_1970() -> u64 {
@@ -225,14 +233,17 @@ pub(crate) fn run(options: Options) -> Result<()> {
         .package_directory
         .clone()
         .unwrap_or_else(super::pr::home::default_packages);
+    let civilisations = catalogue::load(&options)?;
     let plan = HeadlessPlan {
         package_directory,
         map_hash: package_hash.clone(),
         seats: stages.seats,
-        seed: 1,
+        // Another deal of civilisations and starts every night, the same one on every leg of it.
+        seed: options.run_id.unwrap_or(1),
         late_game_percent: None,
         record_orders: false,
         human: true,
+        civilisations,
     };
     let budget = Duration::from_secs(60 * options.budget_minutes.unwrap_or(stages.job_minutes));
     let commit = super::revision();

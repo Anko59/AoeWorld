@@ -189,15 +189,15 @@ jobs:
     needs: filter
     if: needs.filter.outputs.perf == 'true'
     runs-on: ubuntu-24.04
+    environment: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && 'night-art' || '' }} # the private catalogue (docs/scale/nightly-film.md): dev alone takes the key, never a pull request
     timeout-minutes: ${{ matrix.minutes }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { stage: early, then: middle, minutes: 240 }
-          - { stage: late, minutes: 300 }
+      matrix: { include: [{ stage: early, then: middle, minutes: 240 }, { stage: late, minutes: 300 }] }
     permissions: { contents: read, actions: read }
     steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }, { uses: 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9', with: { path: ".cache/benchmark/stages\n.cache/benchmark/map", key: benchmark-stages-, restore-keys: benchmark-stages- } },
+      { if: "github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'", run: make night-art-build },
+      { if: "github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'", run: make night-catalogue, env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" } },
       { timeout-minutes: "${{ matrix.minutes }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.stage }}' } },
       { if: "!cancelled() && matrix.then != ''", timeout-minutes: "${{ matrix.minutes }}", uses: ./.github/actions/game-stage, with: { stage: '${{ matrix.then }}' } }]
   game-score:
