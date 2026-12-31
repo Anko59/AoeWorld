@@ -71,6 +71,17 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
                 ));
             }
         }
+        for (name, rate) in ["Farming", "Hunting", "Herding", "Shore fishing"]
+            .into_iter()
+            .zip(&rates[4..])
+        {
+            if *rate != 10_000 {
+                parts.push(format!(
+                    "{name}: {:+}% rate",
+                    (i64::from(*rate) - 10_000) / 100
+                ));
+            }
+        }
         if food != 0 {
             parts.push(format!("New farms: +{food} food"));
         }

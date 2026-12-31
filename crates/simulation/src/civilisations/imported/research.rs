@@ -324,12 +324,12 @@ impl NativeResearch {
         let carry = carry[0].max(carry[1]);
         let capacity_permyriad = (capacity * 10_000.).round() as u32;
         let speed_percent = (speed * 100.).round() as u16;
-        let mut rates = [10_000; 4];
+        let mut rates = [10_000; 8];
         for (source, workers, _) in SOURCES {
-            if let GatherSource::Resource(resource) = source
+            if !matches!(source, GatherSource::FishingShip)
                 && let Some(rate) = work_rate(&self.commands, workers, 4)
             {
-                rates[resource as usize] = rate;
+                rates[source.index()] = rate;
             }
         }
         if commission.is_none()
@@ -337,7 +337,7 @@ impl NativeResearch {
             && construction == 10_000
             && fishing == 10_000
             && fish_carry == 0
-            && rates == [10_000; 4]
+            && rates == [10_000; 8]
             && food == 0
             && carry == 0
             && capacity_permyriad == 10_000

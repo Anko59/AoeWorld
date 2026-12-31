@@ -35,6 +35,9 @@ In the bundled catalogue, Masonry and Architecture together give 121% of
 age-adjusted HP before rounding. Both hull improvements multiply ship speed
 in turn, after Caravan for trade vessels. Speed rounds down at each step.
 The former hand rules added both increases against the same base.
+Fishing Lines and Gillnets also multiply in sequence. Together they give
+fishing ships 121% of base speed on fish and traps, up from 120% with
+the old additive rule.
 
 Age changes also belong to the seat. A Scout whose catalogue supplies no
 Feudal stat changes keeps its starting stats. Copying the bundled Scout

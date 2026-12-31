@@ -262,10 +262,23 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
     assert_eq!(world.building(site).unwrap().max_hp, 2375);
     assert_eq!(world.building(second).unwrap().max_hp, 2375);
     assert_eq!(world.building_arrow_count(second), 1);
+    let edge = TileCoord::new(40, 51);
+    assert_ne!(
+        world.visibility(owner, edge),
+        crate::TileVisibility::Visible
+    );
     world.complete_research(owner, Tech::Shipwright, &mut Vec::new());
+    assert_eq!(
+        world.visibility(owner, edge),
+        crate::TileVisibility::Visible
+    );
     let third = world
         .insert_building(owner, dock, TileRect::from_xywh(70, 60, 3, 3), true)
         .unwrap();
+    assert_eq!(
+        world.visibility(owner, TileCoord::new(82, 61)),
+        crate::TileVisibility::Visible
+    );
     for id in [site, second, third] {
         let building = world.building(id).unwrap();
         assert_eq!(

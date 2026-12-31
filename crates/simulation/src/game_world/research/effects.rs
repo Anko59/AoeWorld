@@ -50,26 +50,37 @@ impl GameWorld {
         )
     }
 
+    /// Profession research and the seat's passive rate, each applied once.
+    pub(crate) fn villager_work_rate(
+        &self,
+        player: PlayerId,
+        source: crate::civilisation::GatherSource,
+    ) -> u32 {
+        let passive = self.civilisation_gather_multiplier(player, source);
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let index = source.index();
+        let rate =
+            self.research_rules(player)
+                .outcomes(researched)
+                .fold(10_000_u32, |total, effect| {
+                    let TechEffect::VillagerEconomy { rates, .. } = effect else {
+                        return total;
+                    };
+                    let Some(&factor) = rates.get(index) else {
+                        return total;
+                    };
+                    (u64::from(total) * u64::from(factor) / 10_000).min(u64::from(u32::MAX)) as u32
+                });
+        (u64::from(rate) * u64::from(passive) / 10_000).min(u64::from(u32::MAX)) as u32
+    }
+
     /// Hundredths of a resource/second as an exact rational, avoiding rounding
     /// 0.39 * 1.20, 0.38 * 1.15 and 0.36 * 1.15 to whole hundredths.
     pub fn gather_rate(&self, player: PlayerId, resource: aoe_map::ResourceKind) -> (u32, u32) {
-        let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let percent =
-            self.research_rules(player)
-                .outcomes(researched)
-                .fold(10_000_u32, |total, effect| match effect {
-                    TechEffect::VillagerEconomy { rates, .. } => {
-                        (u64::from(total) * u64::from(rates[resource as usize]) / 10_000)
-                            .min(u64::from(u32::MAX)) as u32
-                    }
-                    _ => total,
-                });
-        let factor = self.civilisation_gather_multiplier(
+        let percent = self.villager_work_rate(
             player,
             crate::civilisation::GatherSource::Resource(resource),
         );
-        let percent =
-            u32::try_from(u64::from(percent) * u64::from(factor) / 10_000).unwrap_or(u32::MAX);
         let base = u32::from(crate::VILLAGE_RULES.gather_hundredths_per_second[resource as usize]);
         if percent.is_multiple_of(100) {
             (base.saturating_mul(percent / 100), 100)
@@ -176,7 +187,8 @@ impl GameWorld {
             let Some(ids) = self.economy.dropoffs.get(&(player, kind)) else {
                 continue;
             };
-            for id in ids {
+            let ids: Vec<_> = ids.iter().copied().collect();
+            for id in &ids {
                 if let Some(site) = self.economy.buildings.get_mut(id) {
                     super::generic_effects::refresh_hit_points(site, hp);
                     site.los = actor.los;
@@ -185,6 +197,7 @@ impl GameWorld {
                         self.combat.tower_ready.entry(*id).or_insert(0);
                     }
                 }
+                self.update_building_vision(*id);
             }
         }
     }

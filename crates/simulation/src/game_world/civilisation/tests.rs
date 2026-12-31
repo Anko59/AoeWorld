@@ -374,7 +374,15 @@ fn public_commands_reach_only_the_selected_actors_and_services() {
     for (tech, commands) in [
         (Tech::Ballistics, vec![(0, 4, -1, 19, 1.)]),
         (Tech::HerbalMedicine, vec![(5, 109, -1, 108, 3.)]),
-        (Tech::Spies, vec![(5, 123, -1, 13, 1.2)]),
+        (
+            Tech::Spies,
+            vec![
+                (5, 214, -1, 13, 1.2),
+                (5, 122, -1, 13, 1.3),
+                (5, 592, -1, 13, 1.4),
+                (5, 56, -1, 13, 1.5),
+            ],
+        ),
     ] {
         let id = bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
         civ.research.get_mut(&id).unwrap().commands = commands;
@@ -439,4 +447,27 @@ fn public_commands_reach_only_the_selected_actors_and_services() {
         world.advance();
     }
     assert!(world.has_researched(owner, Tech::Spies));
+    for (job, rate) in [
+        (GatherSource::Farm, 12_000),
+        (GatherSource::Hunt, 13_000),
+        (GatherSource::Herd, 14_000),
+        (GatherSource::ShoreFish, 15_000),
+    ] {
+        assert_eq!(world.villager_work_rate(owner, job), rate);
+    }
+    world.complete_research(owner, Tech::FishingLines, &mut Vec::new());
+    world.complete_research(owner, Tech::Gillnets, &mut Vec::new());
+    assert_eq!(world.fishing_ship_percent(owner), 121);
+}
+
+#[test]
+fn public_commands_reach_only_valid_market_fees() {
+    let mut rules = CivilisationRules::new(42);
+    let mut card = rules.card(Tech::Guilds).unwrap();
+    let crate::TechEffect::VillagerEconomy { commission, .. } = &mut card.effect else {
+        panic!("missing market terms");
+    };
+    *commission = Some(10_001);
+    rules.bind_card(card.tech, card.building, card.age, card.effect, None);
+    assert!(rules.validate().is_err());
 }

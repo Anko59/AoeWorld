@@ -62,9 +62,7 @@ impl GameWorld {
     pub(super) fn gather_tick_rate(&self, index: usize, task: &GatherTask) -> u64 {
         use crate::civilisation::GatherSource;
         let unit = &self.units[index].state;
-        let rate = |base, source| {
-            base * u64::from(self.civilisation_gather_multiplier(unit.player, source))
-        };
+        let rate = |base, source| base * u64::from(self.villager_work_rate(unit.player, source));
         let ship = |base| {
             let percent = self.fishing_ship_percent(unit.player);
             let factor = u64::from(

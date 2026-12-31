@@ -45,7 +45,7 @@ pub enum TechEffect {
     /// All changes are carried by the seat's effect and replacement tables.
     Catalogue,
     VillagerEconomy {
-        rates: [u32; 4],
+        rates: [u32; 8],
         construction: u32,
         fishing: u32,
         fish_carry: u16,

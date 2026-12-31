@@ -282,7 +282,9 @@ fn an_imported_card_keeps_all_economy_commands() {
     assert_eq!(
         card.effect,
         TechEffect::VillagerEconomy {
-            rates: [10_000, 12_000, 11_000, 10_000],
+            rates: [
+                10_000, 12_000, 11_000, 10_000, 10_000, 10_000, 10_000, 10_000
+            ],
             construction: 10_000,
             fishing: 10_000,
             fish_carry: 0,

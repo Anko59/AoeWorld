@@ -234,6 +234,21 @@ impl Roster {
                     matches!(effect, crate::TechEffect::VillagerEconomy { .. })
                 })
                 .fold(0, |bits, (tech, _)| bits | tech.bit())
+            && self.cards.values().all(|(_, _, effect)| match effect {
+                crate::TechEffect::Catalogue => true,
+                crate::TechEffect::VillagerEconomy {
+                    commission,
+                    tribute,
+                    capacity_permyriad,
+                    construction,
+                    ..
+                } => {
+                    commission.is_none_or(|fee| fee <= 10_000)
+                        && tribute.is_none_or(|fee| fee <= 10_000)
+                        && *capacity_permyriad <= 1_000_000
+                        && *construction > 0
+                }
+            })
             && self.exclusions.iter().all(|(tech, others)| {
                 others & tech.bit() == 0
                     && others >> crate::Tech::CODE_COUNT == 0
