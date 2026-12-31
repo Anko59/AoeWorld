@@ -58,6 +58,11 @@ impl Regions {
         }
     }
 
+    /// Chunks whose labels are held.
+    pub fn loaded_chunks(&self) -> usize {
+        self.pending.len()
+    }
+
     /// The chunk and connected ground of `tile`: its tiles share every
     /// `reachable` answer of one player.
     pub fn local_ground(

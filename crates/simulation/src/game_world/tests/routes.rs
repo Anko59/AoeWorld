@@ -42,7 +42,7 @@ fn flat_map_terrain() -> Terrain {
     clear_resources(generator)
 }
 
-fn toggle_provider_terrain() -> (Terrain, Arc<AtomicBool>) {
+pub(crate) fn toggle_provider_terrain() -> (Terrain, Arc<AtomicBool>) {
     let (mut environment, elevation, _, _) = far_orders::flat_pages(vec![0; 4], 0, vec![28; 4]);
     environment.vegetation = None;
     environment.water = None;

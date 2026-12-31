@@ -1,6 +1,7 @@
 //! Distant claims scattered among a realm's seats. Resolve the common
-//! case of a local winner backwards from the goal. Long walks still use
-//! the shared directed search with all sources in play.
+//! case of a local winner backwards from the goal. All long walks then
+//! share one directed search with all sources in play: its cost is the
+//! ground between them and the seats, however many places ask.
 use super::{ANY_PLAYER, CHUNK, Node, RegionGround, Regions, region_cost};
 use aoe_core::TileCoord;
 use std::cmp::Reverse;
@@ -9,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 type Claim = (u32, u32);
 
 impl Regions {
-    /// Same costs and tie breakers as [Self::nearest_regions]. Avoid a
-    /// single destination box spanning widely separated groups of targets.
+    /// Same costs and tie breakers as [Self::nearest_regions], with the
+    /// goals a seat close by wins settled from their end first.
     pub fn nearest_scattered(
         &mut self,
         ground: &dyn RegionGround,
@@ -31,7 +32,7 @@ impl Regions {
                 goals.entry(node).or_default().push(tile);
             }
         }
-        // Preserve the forward corridor for groups far from every seat.
+        // A goal near a seat is asked about backwards first.
         let mut nearby = BTreeSet::new();
         for &(chunk, _) in starts.keys() {
             let (x, y) = self.key(chunk);
@@ -42,23 +43,22 @@ impl Regions {
             }
         }
         let mut result = BTreeMap::new();
-        let mut remaining = BTreeMap::<_, Vec<_>>::new();
+        let mut remaining = Vec::new();
         for (goal, tiles) in goals {
             if nearby.contains(&self.key(goal.0))
                 && let Some(claim) = self.local_winner(ground, &starts, goal)
             {
                 result.extend(tiles.into_iter().map(|t| (t, claim)));
             } else {
-                let (x, y) = self.key(goal.0);
-                remaining.entry((x / 3, y / 3)).or_default().extend(tiles);
+                remaining.extend(tiles);
             }
         }
-        let exits: Vec<_> = starts
-            .values()
-            .map(|&(cost, id, tile)| (tile, cost, id))
-            .collect();
-        for tiles in remaining.values() {
-            result.extend(self.nearest_regions(ground, &exits, tiles));
+        if !remaining.is_empty() {
+            let exits: Vec<_> = starts
+                .values()
+                .map(|&(cost, id, tile)| (tile, cost, id))
+                .collect();
+            result.extend(self.nearest_regions(ground, &exits, &remaining));
         }
         result
     }

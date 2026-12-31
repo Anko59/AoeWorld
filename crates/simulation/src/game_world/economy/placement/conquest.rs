@@ -162,7 +162,7 @@ impl GameWorld {
                 // A conquered gate admits its new owner (#1313).
                 self.regions_gate_changed(id);
                 if let Some(rect) = self.building(id).map(|b| b.footprint) {
-                    self.army_ground_closed(rect);
+                    self.army_ground_closed(&[rect]);
                 }
             }
             self.note_works_damage(id);

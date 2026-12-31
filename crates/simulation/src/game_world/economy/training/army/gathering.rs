@@ -190,7 +190,8 @@ impl GameWorld {
             .filter_map(|g| {
                 let at = g.position.tile_floor();
                 let walker = (g.player, g.kind);
-                let walk = self.army_walk(&mut spreads, walker, &[at], goal, (at, at))?;
+                let walk = self.army_walk(&mut spreads, walker, &[at], goal, (at, at));
+                let walk = walk.ok()??;
                 Some((walk.length, g.id))
             })
             .min();
