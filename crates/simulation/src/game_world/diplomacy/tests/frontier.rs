@@ -22,7 +22,8 @@ fn town_under_attack(watched: bool) -> (GameWorld, EntityId, Vec<EntityId>) {
         region: everything,
         unit_zoom: true,
     };
-    w.set_human_views(if watched { &[view] } else { &[] });
+    let views = if watched { vec![view] } else { Vec::new() };
+    w.set_human_views(&views);
     let town = w
         .player_buildings_of(OWNER, BuildingKind::TownCenter)
         .next()
