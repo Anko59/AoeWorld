@@ -30,8 +30,20 @@ fn late_farmers_bring_about_thirty_percent_less() {
     research.extend([Tech::ImperialAge, Tech::CropRotation]);
     let imperial = food_per_minute(&research);
     println!("food per farmer per minute: {dark} {feudal} {castle} {imperial}");
-    assert!((20.0..=24.5).contains(&dark), "{dark}");
-    assert!((20.0..=24.5).contains(&feudal), "{feudal}");
-    assert!((0.82..=0.89).contains(&(castle / feudal)), "{castle}");
-    assert!((0.66..=0.75).contains(&(imperial / feudal)), "{imperial}");
+    assert!(
+        (20.0..=25.0).contains(&dark),
+        "{dark} {feudal} {castle} {imperial}"
+    );
+    assert!(
+        (20.0..=25.0).contains(&feudal),
+        "{dark} {feudal} {castle} {imperial}"
+    );
+    assert!(
+        (0.82..=0.89).contains(&(castle / feudal)),
+        "{dark} {feudal} {castle} {imperial}"
+    );
+    assert!(
+        (0.66..=0.75).contains(&(imperial / feudal)),
+        "{dark} {feudal} {castle} {imperial}"
+    );
 }

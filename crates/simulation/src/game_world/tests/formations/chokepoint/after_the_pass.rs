@@ -34,6 +34,7 @@ fn march(place: Place, count: i32) -> Spell {
             w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap()
         })
         .collect();
+    w.provision(PlayerId(0), aoe_core::FOOD_SPOIL_FLOOR);
     let entrance = EXIT - 24;
     match place {
         Place::Town => {

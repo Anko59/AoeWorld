@@ -1,6 +1,5 @@
 use super::*;
 
-const MILITIA: u32 = 2;
 const HZ: u32 = 10;
 
 fn at(x: i32, y: i32) -> WorldPosition {
@@ -147,6 +146,8 @@ fn a_deserter_nobody_loses_sight_of_is_gone_after_a_minute() {
     world.set_fog_disabled(true);
     // Read once now, so the kept counts are the ones checked at the end.
     let _ = world.unit_census();
+    // What the village owes besides these forty.
+    let others = bill(&world) - 40 * UnitKind::Militia.food_upkeep_weight();
     seconds(&mut world, 75);
     let deserter = *army
         .iter()
@@ -164,7 +165,10 @@ fn a_deserter_nobody_loses_sight_of_is_gone_after_a_minute() {
         .count() as u32;
     let census = world.unit_census()[&PLAYER][UnitKind::Militia as usize];
     assert_eq!(census, left, "a deserter is counted out once");
-    assert_eq!(bill(&world), left * UnitKind::Militia.food_upkeep_weight());
+    assert_eq!(
+        bill(&world),
+        others + left * UnitKind::Militia.food_upkeep_weight()
+    );
 }
 
 #[test]

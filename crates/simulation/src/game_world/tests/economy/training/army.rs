@@ -178,7 +178,8 @@ fn rich(world: &mut GameWorld, player: PlayerId, x: i32, y: i32) {
         .unwrap();
     let state = world.economy.players.get_mut(&player).unwrap();
     state.age = Age::Feudal;
-    state.stockpile.food = 100_000;
+    // Below the store that spoils, so that only payments change it.
+    state.stockpile.food = 14_000;
     state.stockpile.gold = 100_000;
     state.population_cap = 100;
 }
