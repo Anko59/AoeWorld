@@ -50,7 +50,8 @@ def install(binary, live=None):
             print("GeoNames download failed. Missing names will be invented.")
     fresh = engine / "src.new"
     shutil.rmtree(fresh, ignore_errors=True)
-    files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "docs", "Cargo.toml", "Cargo.lock", "LICENSE", *READ_BY_BUILDS)
+    files = git("ls-files", "--cached", "--others", "--exclude-standard", "crates", "docs", "Cargo.toml", "Cargo.lock", "LICENSE",
+                "gates/benchmark/civilisations.blake3", *READ_BY_BUILDS)
     for name in files.splitlines():
         if (REPOSITORY / name).is_file():
             (fresh / name).parent.mkdir(parents=True, exist_ok=True)
@@ -110,7 +111,8 @@ def record(arena, minutes=60):
         [harness, "ai-games", "--games", "1", "--seats", "2", "--seed", "7", "--workers", "1",
          "--source-package", str(store.MAPS / f"{arena['package']}.json"),
          "--cut", ",".join(map(str, arena["cut"])), "--ticks", str(minutes * 60 * games.TICK_HZ),
-         "--programs", str(home / "seats.json"), "--out", str(home / "game.json")], check=True)
+         "--programs", str(home / "seats.json"), "--out", str(home / "game.json")], check=True,
+        env={**os.environ, "AOE_CIVILISATIONS": "0"})  # fixed orders for the program check, not a game that counts
     fresh.rename(target)
     print(f"{target}: {target.stat().st_size >> 10} KB")
 

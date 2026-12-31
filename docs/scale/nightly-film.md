@@ -118,6 +118,9 @@ the night's lists, the film of the game and the frozen reference game download t
 catalogue the same way; `make measure` lends its copy to the merge base. A pull request
 has no key and needs none: `ci.yml` runs its speed jobs on `dev` only. The fidelity
 comparison with an older revision fails when that revision cannot name civilisations.
+The key stays on `dev`, so a fidelity run of a feature branch gets no catalogue and
+cannot load a night with civilisations: a branch is compared on a night without them, or
+after the merge.
 
 Two things stay without civilisations, by decision. Recorded fights take no
 catalogue, because they are uploaded with their unit numbers, so they cannot be

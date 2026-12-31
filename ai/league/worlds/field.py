@@ -13,7 +13,7 @@ def standings(rows, field):
         played = [row for row in rating.counted(rows) if row["stage"] == f"ffa{size}" and row["purpose"] == "league" and "example" not in row["seats"]
                   and len(set(row["seats"]) - {pick.STRANGER}) > 1]
         names = sorted({name for row in played for name in row["seats"]} - {pick.STRANGER})
-        estimate = pick.Estimate(played, names)
+        estimate = pick.Estimate(played, names, weight=pick.weight)
         out[str(size)] = {"games": len(played), "strength": {n: estimate.mean[estimate.at[n]] for n in field if n in names}}
     return out
 

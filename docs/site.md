@@ -195,6 +195,11 @@ minutes old.
   versions have five games each, columns show the change. Every game counts once. The field of AIs
   and the maps change too, so use
   [one saved start on both versions](scale/game-score.md#ranked-starts) to compare cost.
+- The other chapters of Game trends (`#/trends/civs`, `units`, `survival`, `places`, `war`, `economy`, `managers`,
+  `balance`) read `statistics.json`, published beside `results.json` and fetched only when a chapter is opened. It is
+  added up from one summary a game (`ai/league/stats`; `python3 -m league.stats` summarises stored games, `--logs <dir>`
+  for event logs kept elsewhere). Days are compared on the first hour of each game. `make browser-check` draws every
+  chapter; `AI_STATISTICS=<file>` with `node browser/site/trends_tests.mjs` draws a published file.
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
 - A family's coat of arms follows from its place in the list, oldest first (`page/shields.js`): one of 8 colours, a light or dark

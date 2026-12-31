@@ -9,7 +9,8 @@ fn the_frontier_requires_a_late_ai_stage_and_three_towns() {
             .initialize_village(PlayerId(player), TileCoord::new(x, 192))
             .unwrap();
     }
-    stand(&mut world, PlayerId(1), TileCoord::new(166, 201), 20);
+    // At the town already: from further off its Steward has it repaired before they arrive.
+    stand(&mut world, PlayerId(1), TileCoord::new(182, 201), 20);
     let mut source = game(&world, NO_MAP);
     assert!(source.frontiers().is_empty());
     source.late = true;
@@ -25,7 +26,7 @@ fn the_frontier_requires_a_late_ai_stage_and_three_towns() {
     assert_eq!(figures["kings"], 3.0);
     assert_eq!(figures["kept"], 100.0);
     assert_eq!(figures["captured"], 0.0);
-    // One remaining hit point forces the real capture path in both runs.
+    // At one hit point the soldiers beside it only have to stay to take it, in both runs.
     let moment = &mut moments[0];
     let Cast::Siege(owner, _) = &moment.cast else {
         panic!("expected a siege")

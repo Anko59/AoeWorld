@@ -173,6 +173,7 @@ impl GameWorld {
                     _ => None,
                 },
                 farm_reseeds: 0,
+                seat: Default::default(),
                 garrison: Vec::new(),
                 bridge_span,
                 upkeep_from: None,
