@@ -64,7 +64,27 @@ fn seats_walls_and_houses_are_repaired_and_paid_for() {
     minutes(&mut w, 30);
     for id in damaged {
         let b = w.building(id).unwrap();
-        assert!(b.hp == b.max_hp, "{:?} at {} of {}", b.kind, b.hp, b.max_hp);
+        let crew: Vec<_> = w
+            .economy
+            .builders
+            .iter()
+            .filter(|(_, task)| task.building == id)
+            .map(|(&who, task)| {
+                (
+                    who,
+                    task.works_repair,
+                    w.unit(who).map(|u| (u.position.tile_floor(), u.task)),
+                )
+            })
+            .collect();
+        assert!(
+            b.hp == b.max_hp,
+            "{:?} at {} of {} parked {} crew {crew:?}",
+            b.kind,
+            b.hp,
+            b.max_hp,
+            w.construction_parked(id)
+        );
     }
     assert!(w.player_economy(P0).unwrap().stockpile.stone < before);
 }
@@ -118,17 +138,45 @@ fn a_few_villagers_go_and_at_most_one_farmer_leaves_its_field() {
     minutes(&mut w, 1);
     let castle = built(&mut w, BuildingKind::Castle, 112, 96);
     damage(&mut w, castle);
+    let fields = farmers
+        .iter()
+        .filter(|id| {
+            w.economy
+                .gatherers
+                .get(id)
+                .is_some_and(|g| g.farm.is_some())
+        })
+        .count();
     let mut most = 0;
+    let mut seen = String::new();
     for _ in 0..120 {
         advance(&mut w, 20);
         let away = farmers.iter().filter(|id| {
             let job = w.economy.builders.get(id);
             job.is_some_and(|task| task.building == castle)
         });
-        most = most.max(away.count());
+        let away: Vec<_> = away.collect();
+        if away.len() > most {
+            most = away.len();
+            seen = away
+                .iter()
+                .map(|&id| {
+                    let task = w.economy.builders.get(id).unwrap();
+                    format!(
+                        "{id:?} works {} lent {:?} gathers {:?};",
+                        task.works_repair,
+                        w.economy.dispatch.lent.get(id),
+                        w.economy.gatherers.get(id).map(|g| g.farm),
+                    )
+                })
+                .collect();
+        }
     }
     let hp = w.building(castle).unwrap().hp;
-    assert!(most == 1, "{most} farmers away, castle at {hp}");
+    assert!(
+        most == 1,
+        "{most} farmers away of {fields} on fields, castle at {hp}: {seen}"
+    );
     minutes(&mut w, 30);
     let hp = w.building(castle).unwrap().hp;
     assert!(whole(&w, castle), "castle at {hp}");
