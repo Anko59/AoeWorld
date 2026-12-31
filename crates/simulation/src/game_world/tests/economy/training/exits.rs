@@ -245,3 +245,34 @@ fn either_bank_of_a_barracks_in_a_wall_is_already_beside_its_own_flag() {
         assert_eq!(man.position.tile_floor().x > 50, inside);
     }
 }
+
+#[test]
+fn the_castle_across_a_split_exit_waits_in_both_work_modes() {
+    fn run(no_sleep: bool) -> (u64, [u8; 32]) {
+        let mut w = village();
+        w.economy.no_sleep = no_sleep;
+        w.set_human_seats(&[PLAYER]);
+        yard(&mut w, 49, 3);
+        let castle = put(&mut w, BuildingKind::Castle, 36, 48, 4);
+        let barracks = put(&mut w, BuildingKind::Barracks, 49, 49, 3);
+        w.issue_set_rally(PLAYER, barracks, crate::RallyTarget::Building(castle))
+            .unwrap();
+        let mut blockers = Vec::new();
+        for (x, y) in (48..=52).map(|y| (48, y)).chain([(49, 48), (49, 52)]) {
+            blockers.push(w.spawn_villager(PLAYER, at(x, y)).unwrap());
+        }
+        w.issue_train(PLAYER, barracks, UnitKind::Militia).unwrap();
+        advance(&mut w, 1501);
+        assert!(w.units().all(|u| u.kind != UnitKind::Militia));
+        w.issue_delete(PLAYER, &blockers).unwrap();
+        for _ in 0..=w.config().tick_hz {
+            w.advance();
+            if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+                assert!(man.position.tile_floor().x < 50);
+                return (w.tick.0, w.canonical_hash());
+            }
+        }
+        panic!("no recruit after the exit cleared");
+    }
+    assert_eq!(run(false), run(true));
+}

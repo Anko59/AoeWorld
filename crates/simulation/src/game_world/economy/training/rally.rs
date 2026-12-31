@@ -187,6 +187,15 @@ impl GameWorld {
                     tiles.into_iter().find(|t| {
                         self.unit_tile_passable(unit.kind, *t, &|| false)
                             .unwrap_or(false)
+                            && (!self.vision.human_seats.contains(&unit.player)
+                                || self.soldier_role(unit.player, unit.kind).is_none()
+                                || (!self.economy.blocked_tiles.contains(t)
+                                    && self.army_can_walk(
+                                        unit.player,
+                                        unit.kind,
+                                        unit.position.tile_floor(),
+                                        *t,
+                                    )))
                     })
                 })
                 .and_then(|t| position(t).ok())

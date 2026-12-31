@@ -35,7 +35,7 @@ impl GameWorld {
     }
 
     fn schedule_training(&mut self, id: EntityId, exits: bool, retry: Option<u64>) {
-        if self.economy.no_sleep {
+        if self.economy.no_sleep && retry.is_none() {
             return;
         }
         let Some(b) = self.economy.buildings.get(&id) else {

@@ -181,6 +181,20 @@ impl GameWorld {
                 .is_none()
                 .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
                 .flatten();
+            let personal = wanted.is_some() && self.vision.human_seats.contains(&player);
+            let soldier = personal && self.soldier_role(player, kind).is_some();
+            let target = rally.map(|r| r.target);
+            let approaches = match target {
+                Some(rally::RallyTarget::Building(target)) if soldier && captain.is_none() => self
+                    .building(target)
+                    .filter(|b| b.player == player)
+                    .map(|b| perimeter(b.footprint)),
+                _ => None,
+            };
+            let wait = personal
+                && (captain.is_some()
+                    || approaches.is_some()
+                    || (soldier && matches!(target, Some(rally::RallyTarget::Ground(_)))));
             let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {
                 let found = exits.into_iter().find(|tile| {
@@ -217,25 +231,22 @@ impl GameWorld {
                     if !free {
                         return false;
                     }
-                    let leads = wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to));
+                    let leads = wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to))
+                        || approaches.as_ref().is_some_and(|tiles| {
+                            tiles.iter().any(|&to| {
+                                !self.economy.blocked_tiles.contains(&to)
+                                    && self
+                                        .unit_tile_passable(kind, to, &|| false)
+                                        .unwrap_or(false)
+                                    && self.army_can_walk(player, kind, *tile, to)
+                            })
+                        });
                     if !leads {
                         elsewhere.get_or_insert(*tile);
                     }
                     leads
                 });
-                // A commander or ground flag has a specific destination.
-                // Objects can be approached from several sides, so a single
-                // sample beside one must never block the other exits.
-                if elsewhere.is_some()
-                    && self.vision.human_seats.contains(&player)
-                    && (captain.is_some()
-                        || (matches!(rally.map(|r| r.target), Some(rally::RallyTarget::Ground(_)))
-                            && self.soldier_role(player, kind).is_some()))
-                {
-                    found
-                } else {
-                    found.or(elsewhere)
-                }
+                if wait { found } else { found.or(elsewhere) }
             });
             #[cfg(test)]
             {
