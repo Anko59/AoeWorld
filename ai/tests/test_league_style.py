@@ -72,6 +72,6 @@ def test_a_game_stored_with_other_numbers_is_measured_again(tmp_path, monkeypatc
 
 
 def test_civilisation_units_count_in_both_army_measures():
-    measured = style.measure([minute(5, NativeUnit393=5, Militia=5, NativeBuilding41=3)], 0, 10)
+    measured = style.measure([minute(5, EliteBogHunter=5, Militia=5, BogFort=3)], 0, 10, {"EliteBogHunter"})
     assert measured["army_unique"] == measured["fine_0_own"] == 0.5
     assert measured["soldiers"] == 0.2

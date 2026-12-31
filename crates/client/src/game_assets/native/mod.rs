@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::prelude::wasm_bindgen;
 
+mod colours;
 mod demand;
 pub(super) mod far;
 mod pixels;
@@ -57,6 +58,7 @@ pub(crate) struct NativeFrames {
     cells: Vec<Cell>,
     sources: demand::Sources,
     detailed: bool,
+    ground: colours::Colours,
     cache: FrameCache,
     reuse: reuse::Reuse,
     encoded: Vec<Option<Encoded>>,
@@ -158,6 +160,7 @@ impl NativeFrames {
             cells,
             sources: demand::Sources::default(),
             detailed: false,
+            ground: Default::default(),
             cache,
             reuse: Default::default(),
             encoded,

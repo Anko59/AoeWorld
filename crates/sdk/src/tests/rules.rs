@@ -101,3 +101,30 @@ fn tournament_imported_class_bonus_matches_native_damage() {
         expected
     );
 }
+
+#[test]
+fn a_civilisations_unit_is_found_by_its_real_name() {
+    use aoe_simulation::civilisation::{CivilisationRules, UnitBinding};
+    let kind = aoe_simulation::UnitKind::ManAtArms;
+    let mut native = CivilisationRules::new(1);
+    native.bind_unit(
+        kind,
+        UnitBinding {
+            name: "Bog-hunter".into(),
+            native_id: 9002,
+            class: 0,
+            age: aoe_simulation::Age::Castle,
+            required: None,
+            sites: vec![],
+            buttons: vec![],
+        },
+    );
+    let civ = rules::Civilisation::from_rules(native);
+    let found = civ.unit_named("BogHunter").unwrap();
+    assert_eq!(civ.unit(found).unwrap().name, "Bog-hunter");
+    assert!(
+        civ.units()
+            .any(|(kind, row)| kind == found && row.name == "Bog-hunter")
+    );
+    assert_eq!(civ.unit_named("Nobody"), None);
+}

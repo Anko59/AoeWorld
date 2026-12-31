@@ -1,6 +1,6 @@
 import { test } from "../server.js";
 import { expect, type Page } from "@playwright/test";
-import { PNG } from "pngjs";
+import { painted, villageGrass } from "./rendering/fixtures/painted.js";
 import { administer } from "./admin.js";
 import { gameAssets } from "./game-assets.js";
 import { openTab } from "./rendering/fixtures/cockpit-tabs.js";
@@ -15,44 +15,6 @@ import { readable } from "./village/fixtures/text-boxes.js";
 test.beforeEach(async ({ page }) => {
   await gameAssets(page, true);
 });
-
-async function painted(page: Page) {
-  // Read the compositor output in the middle of the map, away from the HUD.
-  const scene = page.locator("#scene");
-  await expect(scene).toHaveAttribute("data-view-painted", "true");
-  await expect(scene).toHaveAttribute("data-chunks-failed", "0");
-  await expect
-    .poll(async () => {
-      // Stop submitting game frames while Chromium copies the displayed one.
-      // The Playwright locator runs in its own world and still checks visibility.
-      const resume = await page.evaluateHandle(() => {
-        const frame = window.requestAnimationFrame;
-        let release: () => void;
-        const held = new Promise<void>((done) => {
-          release = done;
-        });
-        window.requestAnimationFrame = (draw) =>
-          frame.call(window, () => {
-            void held.then(() => requestAnimationFrame(draw));
-          });
-        return () => {
-          window.requestAnimationFrame = frame;
-          release();
-        };
-      });
-      const pixels = await scene.screenshot().finally(async () => {
-        await resume.evaluate((release) => release());
-        await resume.dispose();
-      });
-      const { data, width, height } = PNG.sync.read(pixels);
-      const colors = new Set<number>();
-      for (let y = Math.floor(height / 3); y < height / 2; y += 3)
-        for (let x = Math.floor(width / 3); x < (2 * width) / 3; x += 3)
-          colors.add(data.readUInt32BE(4 * (y * width + x)));
-      return colors.size;
-    })
-    .toBeGreaterThan(8);
-}
 
 /** A watcher has no realm: none is marked, tinted or addressed as theirs. */
 async function watchedAlike(page: Page) {
@@ -395,6 +357,13 @@ test("defend and expand a Feudal village", async ({ page, request }) => {
       location.hash = "x=128&y=128&zoom=1";
     });
     await expect(scene).toHaveAttribute("data-lod", "sprites");
+    await expect(page.locator("#minimap")).toHaveAttribute("data-zoom", "1");
+    await villageGrass(page);
+    // Keep the compositor diversity check over the wider village.
+    await page.evaluate(() => {
+      location.hash = "x=128&y=128&zoom=.43";
+    });
+    await expect(page.locator("#minimap")).toHaveAttribute("data-zoom", "0.43");
     await painted(page);
   });
 });

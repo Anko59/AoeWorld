@@ -91,7 +91,6 @@ fn build_layers(
     let mut entries = Vec::with_capacity(capacity(surfaces.size_hint().0, object_capacity, units));
     let terrain_span = perf::Stage::new(3);
     for mut face in surfaces {
-        ground.apply(&mut face);
         ground.farm(&mut face, art);
         entries.push(WorldLayer::Surface(face));
     }

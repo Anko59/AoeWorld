@@ -6,12 +6,13 @@
 //! grass, dry grass and bare soil that the detailed view draws.
 use super::{
     chunks::{browser_keeps, ground_generator, page_residency},
-    minimap::{MinimapClass, classify, ridge_shade},
+    minimap::ridge_shade,
 };
 use crate::AppState;
 use aoe_core::TileCoord;
 use aoe_map::{
-    CHUNK_TILES, MapChunkGenerator, NavigationSnapshot, NavigationTarget, ResourceKind, WaterKind,
+    CHUNK_TILES, EcologicalPalette, MapChunkGenerator, NavigationSnapshot, NavigationTarget,
+    RasterSurface, ResourceKind, WaterKind,
 };
 use axum::{
     extract::{Path, State},
@@ -164,34 +165,37 @@ pub(super) fn square(
     seen.then_some(bytes)
 }
 
-/// Where the open land shown at a tile is read, up to three tiles away. The
-/// parcels of the historical fields are exact squares; this sway, fixed to the
-/// world, gives them the uneven edges of the other patches.
-pub(super) fn swayed(tile: TileCoord) -> TileCoord {
-    const PERIOD: i32 = 7;
-    const REACH: i32 = 3;
-    let lattice = |x: i32, y: i32, salt: u32| {
-        let mut hash = (x as u32).wrapping_mul(0x9e37_79b1)
-            ^ (y as u32).wrapping_mul(0x85eb_ca77)
-            ^ salt.wrapping_mul(0xc2b2_ae3d);
-        hash = (hash ^ (hash >> 15)).wrapping_mul(0x2c1b_3c6d);
-        ((hash ^ (hash >> 12)) % 256) as i32
+/// The sheets of open land in the order the far view colours them: a land
+/// byte is a sheet's position here plus one.
+pub(super) const SHEETS: [u8; 14] = [0, 1, 2, 3, 4, 7, 13, 14, 15, 16, 20, 21, 22, 23];
+
+/// The land byte of a tile, chosen as the close view chooses the ground it
+/// draws there: the forest floor lies over grass, dry in the dry ecologies.
+/// Zero under water.
+pub(super) fn sheet(surface: &RasterSurface) -> u8 {
+    if surface.water != WaterKind::None {
+        return 0;
+    }
+    let dry = matches!(
+        surface.palette,
+        EcologicalPalette::DryScrub | EcologicalPalette::Savanna
+    );
+    let code = match surface.material.scene_code() {
+        0 | 6 => u8::from(dry),
+        // Mud draws the dirt sheet, land ice the snow.
+        9 => 2,
+        8 => 7,
+        code => code,
     };
-    let (cell_x, cell_y) = (tile.x.div_euclid(PERIOD), tile.y.div_euclid(PERIOD));
-    let (fx, fy) = (tile.x.rem_euclid(PERIOD), tile.y.rem_euclid(PERIOD));
-    let sway = |salt: u32| {
-        let row =
-            |y: i32| lattice(cell_x, y, salt) * (PERIOD - fx) + lattice(cell_x + 1, y, salt) * fx;
-        let value = (row(cell_y) * (PERIOD - fy) + row(cell_y + 1) * fy) / (PERIOD * PERIOD);
-        (value * (2 * REACH + 1) / 256) - REACH
-    };
-    TileCoord::new(tile.x + sway(1), tile.y + sway(2))
+    SHEETS
+        .iter()
+        .position(|&sheet| sheet == code)
+        .map_or(0, |at| at as u8 + 1)
 }
 
-/// One byte per two by two samples in row order: the minimap class of the open
-/// land at their centre plus one, or zero under water and trees and beyond the
-/// map. The classes are those of the raster, so both share one set of colours.
-/// The high four bits hold the light on the ridges of a high range, or zero.
+/// One byte per two by two samples in row order: the ground sheet at their
+/// centre, trees standing on it or not, or zero under water and beyond the
+/// map. The high four bits hold the light on the ridges of a high range, or zero.
 pub(super) fn land(
     generator: &MapChunkGenerator,
     level: u8,
@@ -200,31 +204,13 @@ pub(super) fn land(
     cancelled: &dyn Fn() -> bool,
 ) -> Option<Vec<u8>> {
     let centre = |square: i32, at: usize| (square * SIDE as i32 + 2 * at as i32 - 1) << level;
-    let within = 0..generator.width_tiles();
     let mut bytes = Vec::with_capacity(LAND_STRIDE * LAND_STRIDE);
     for cy in 0..LAND_STRIDE {
         for cx in 0..LAND_STRIDE {
             let tile = TileCoord::new(centre(x, cx), centre(y, cy));
-            let shown = if within.contains(&tile.x) && within.contains(&tile.y) {
-                swayed(tile)
-            } else {
-                tile
-            };
-            let surface = generator
-                .raster_surface_with_cancel(shown, cancelled)
-                .ok()?;
+            let surface = generator.raster_surface_with_cancel(tile, cancelled).ok()?;
             let ridge = ridge_shade(generator, tile, 1 << level, millimeters_per_tile, cancelled);
-            let kind = match surface.map(classify) {
-                None
-                | Some(
-                    MinimapClass::Forest
-                    | MinimapClass::Shore
-                    | MinimapClass::River
-                    | MinimapClass::Lake
-                    | MinimapClass::Ocean,
-                ) => 0,
-                Some(class) => class as u8 + 1,
-            };
+            let kind = surface.as_ref().map_or(0, sheet);
             bytes.push(kind | ridge.ok()? << 4);
         }
     }
@@ -287,3 +273,7 @@ pub(super) async fn ground(
         bytes,
     ))
 }
+
+#[path = "tests/ground.rs"]
+#[cfg(test)]
+mod tests;

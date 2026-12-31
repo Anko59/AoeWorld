@@ -1,7 +1,7 @@
 use super::Client;
 use crate::chunk_requests::{MAX_REQUESTED_CHUNKS, Request};
 use aoe_core::{Camera, ScreenPoint, TileRect};
-use aoe_map::{CHUNK_TILES, GroundMaterial, ResourceNode, Tile};
+use aoe_map::{CHUNK_TILES, ResourceNode, Tile};
 use aoe_rendering::{
     SceneDecoration, SceneResource, SceneTerrain, SceneTerrainAppearance, SceneTerrainSurface,
     pick_surface_point, sample_surface_height,
@@ -222,7 +222,7 @@ fn terrain_scene_sample(
 ) -> SceneTerrain {
     SceneTerrain {
         position: [f64::from(position.x) + 0.5, f64::from(position.y) + 0.5],
-        material: terrain_material(tile.material),
+        material: tile.material.scene_code(),
         appearance: Some(SceneTerrainAppearance {
             road: 0,
             canopy_strength: appearance.canopy_strength,
@@ -398,32 +398,6 @@ fn chunk_axis_len(total_tiles: i32, chunk: i32) -> usize {
     let start = i64::from(chunk) * i64::from(CHUNK_TILES);
     let remaining = i64::from(total_tiles).saturating_sub(start);
     usize::try_from(remaining.clamp(0, i64::from(CHUNK_TILES))).unwrap_or(0)
-}
-
-fn terrain_material(material: GroundMaterial) -> u8 {
-    match material {
-        GroundMaterial::TemperateGrass => 0,
-        GroundMaterial::GrassDirt => 13,
-        GroundMaterial::WornGrass => 14,
-        GroundMaterial::LushGrass => 15,
-        GroundMaterial::Gravel => 16,
-        GroundMaterial::Savannah => 20,
-        GroundMaterial::CrackedDesert => 21,
-        GroundMaterial::JungleGrass => 22,
-        GroundMaterial::FlowerGrass => 23,
-        GroundMaterial::DryGrass => 1,
-        GroundMaterial::Snow => 7,
-        GroundMaterial::Ice => 8,
-        GroundMaterial::Mud => 9,
-        GroundMaterial::Shore => 10,
-        GroundMaterial::Dirt => 2,
-        GroundMaterial::ForestFloor => 6,
-        GroundMaterial::Sand => 3,
-        GroundMaterial::Rock => 4,
-        GroundMaterial::Water => 5,
-        GroundMaterial::DeepWater => 11,
-        GroundMaterial::Ford => 12,
-    }
 }
 
 fn visible_chunks(client: &mut Client) -> Vec<Request<Option<AbortController>>> {

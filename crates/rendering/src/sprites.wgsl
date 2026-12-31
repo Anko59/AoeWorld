@@ -424,12 +424,11 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         // #endif
         if single { texel = sample; } else { texel += sample * weight; }
     }
-    // Packet tint_kind carries wear and slope shade above its five tint bits.
-    var worn = texel;
-    if !coast_only { worn = shaded(texel, in.color, in.tint_kind % 32u, appearance); }
+    var surface_texel = texel;
+    if !coast_only { surface_texel = shaded(texel, in.color, in.tint_kind % 32u, appearance); }
     if coast_only || in.bank.w > 0.0 {
-        worn = coast(in, tile, inside, local, gx, gy, worn);
-        if coast_only { worn = shaded(worn, in.color, in.tint_kind % 32u, appearance); }
+        surface_texel = coast(in, tile, inside, local, gx, gy, surface_texel);
+        if coast_only { surface_texel = shaded(surface_texel, in.color, in.tint_kind % 32u, appearance); }
     }
     let slope = !tiled && landscape && blend && in.rect3.w < 0.0;
     if slope || (tiled && (in.pages.x >> 30u) == 1u) {
@@ -448,13 +447,12 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         if cover > 0.0 {
             let layer = tiled_layer(sheet(material), tile, local, gx, gy);
             let road = terrain_sample(layer.uv, layer.page, layer.rect, layer.dx, layer.dy);
-            worn = mix(worn, vec4<f32>(road.rgb * (1.0 - band.y), road.a), cover);
+            surface_texel = mix(surface_texel, vec4<f32>(road.rgb * (1.0 - band.y), road.a), cover);
         }
     }
-    let darken = vec3<f32>(0.20, 0.32, 0.38) * (f32((in.tint_kind / 32u) % 16u) / 15.0);
     // Slope shade: a signed four-bit code per vertex, interpolated, 4 % a step.
     let lit = 1.0 + in.shade * 0.04;
-    return vec4<f32>(worn.rgb * (vec3<f32>(1.0) - darken) * lit * in.fog, worn.a);
+    return vec4<f32>(surface_texel.rgb * lit * in.fog, surface_texel.a);
 }
 
 fn shaded(texel: vec4<f32>, color: vec4<f32>, tint: u32, appearance: u32) -> vec4<f32> {

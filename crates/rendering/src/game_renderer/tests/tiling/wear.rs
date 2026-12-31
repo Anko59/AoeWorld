@@ -1,6 +1,4 @@
-//! Native-art terrain with and without a Town Center, shared by the three
-//! renderer pixel tests: footprint wear must reach textured ground, not only
-//! the untextured fallback colour.
+//! Native-art terrain with and without a Town Center, shared by all three backends.
 use super::*;
 use crate::surface_mesh::ProjectedSurfaceTriangle;
 use crate::surface_mesh::directory::fixture;
@@ -38,20 +36,14 @@ pub(crate) fn faces(building: bool) -> Vec<ProjectedSurfaceTriangle> {
     .collect()
 }
 
-/// Every probe sits inside the full-strength footprint: visibly darker, never black.
-pub(crate) fn assert_worn(plain: &[[u8; 4]], worn: &[[u8; 4]]) {
-    assert_eq!(plain.len(), worn.len());
-    for (index, (plain, worn)) in plain.iter().zip(worn).enumerate() {
-        let sum = |pixel: &[u8; 4]| pixel[..3].iter().map(|v| u32::from(*v)).sum::<u32>();
-        assert_eq!(plain[3], worn[3], "probe {index} alpha");
-        assert!(sum(plain) > 0, "probe {index} samples native art");
+/// A building must leave every channel of the underlying ground intact.
+pub(crate) fn assert_unchanged(plain: &[[u8; 4]], built: &[[u8; 4]]) {
+    assert!(!plain.is_empty());
+    for (index, pixel) in plain.iter().enumerate() {
         assert!(
-            sum(worn) * 100 <= sum(plain) * 90,
-            "probe {index}: textured ground must darken under a building: {plain:?} -> {worn:?}"
-        );
-        assert!(
-            sum(worn) * 100 >= sum(plain) * 50,
-            "probe {index}: wear stays natural, not black: {plain:?} -> {worn:?}"
+            pixel[..3].iter().any(|&v| v != 0),
+            "probe {index} samples native art"
         );
     }
+    assert_eq!(plain, built);
 }

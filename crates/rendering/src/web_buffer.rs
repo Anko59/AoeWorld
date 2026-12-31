@@ -280,7 +280,6 @@ pub(crate) fn surface_instance(
                 third[1],
                 f32::from(triangle.tint) * 8.0
                     + f32::from(triangle.mode())
-                    + f32::from(triangle.wear()) * 256.0
                     + crate::surface_mesh::relief::packed(relief) as f32
                         * crate::surface_mesh::relief::PACKET_SCALE,
                 if blend.is_some() { -3.0 } else { -1.0 },

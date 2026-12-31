@@ -285,7 +285,10 @@ fn objects_share_one_clearance_that_covers_the_art_below_a_hotspot() {
         context: context.clone(),
         atlas: [None, None, None, None],
         // White art over flat-coloured ground.
-        source_atlas: vec![255; crate::GAME_ATLAS_BYTES],
+        source_atlas: crate::game_renderer::atlas_upload::CanvasAtlas::from_pixels(
+            &vec![255; crate::GAME_ATLAS_BYTES],
+        )
+        .unwrap(),
         presentation: CanvasPresentation::new(512, 512),
     };
     renderer
@@ -320,7 +323,10 @@ fn canvas_draws_a_whole_pile_over_its_tile() {
         context: context.clone(),
         atlas: [None, None, None, None],
         // White art over flat-coloured ground.
-        source_atlas: vec![255; crate::GAME_ATLAS_BYTES],
+        source_atlas: crate::game_renderer::atlas_upload::CanvasAtlas::from_pixels(
+            &vec![255; crate::GAME_ATLAS_BYTES],
+        )
+        .unwrap(),
         presentation: CanvasPresentation::new(512, 512),
     };
     let camera = camera(1.0);
@@ -383,7 +389,10 @@ fn decay_body_keeps_its_anchor_and_lies_above_the_ground_below_the_hotspot() {
         canvas,
         context: context.clone(),
         atlas: [None, None, None, None],
-        source_atlas: vec![255; crate::GAME_ATLAS_BYTES],
+        source_atlas: crate::game_renderer::atlas_upload::CanvasAtlas::from_pixels(
+            &vec![255; crate::GAME_ATLAS_BYTES],
+        )
+        .unwrap(),
         presentation: CanvasPresentation::new(512, 512),
     };
     renderer

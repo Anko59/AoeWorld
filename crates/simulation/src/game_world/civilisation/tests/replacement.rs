@@ -30,9 +30,7 @@ fn imperial_skirmishers_replace_fielded_queued_and_new_orders_and_keep_their_kil
         required: Some(upgrade),
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 400],
-        death_millis: None,
         unit_class: 0,
         stat_effects: vec![],
     });

@@ -4,7 +4,7 @@
 import { mapRequest } from '/interface/spectate/request.js';
 import { SIDE, STRIDE, TEXELS, bytesOf, openLand, paintSquare, putSquare } from '/navigation/landscape/ground/paint.js';
 import { createPainter } from '/navigation/landscape/ground/painter.js';
-import { createTiles } from '/navigation/landscape/ground/tiles.js';
+import { createTiles, farmTiles } from '/navigation/landscape/ground/tiles.js';
 
 // Coarse to fine: a sample is `2 ** level` tiles, `tiles` draws every tree.
 export const STEPS = [
@@ -46,6 +46,7 @@ export function inView([worldWidth, worldHeight, cx, cy, width, height, zoom], {
 
 export function initGround() {
   const squares = new Map(), felled = createTiles(), planted = createTiles();
+  let sown = createTiles();
   const painter = createPainter();
   let hash = null, land = null, sides = [0, 0], loading = 0, quiet = 0, revision = 0, published = 0, unpublished = false, turn = 0;
   // `whole` changes when every square may look different; `fresh` are the places of the rest.
@@ -69,7 +70,7 @@ export function initGround() {
     const asked = hash;
     loading++;
     try {
-      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}`, mapRequest());
+      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}?sheets=1`, mapRequest());
       const data = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
       if (asked !== hash) return;
       if (data?.length === bytesOf(square.level)) square.data = data;
@@ -83,7 +84,30 @@ export function initGround() {
     const size = 2 ** square.level, x = (square.x * SIDE - 1) * size, y = (square.y * SIDE - 1) * size;
     fresh.push([x, y, x + STRIDE * size, y + STRIDE * size]);
   }
+  // Squares showing changed tiles are painted again.
+  function damage(changed, farm = false) {
+    for (const square of squares.values()) {
+      const size = 2 ** square.level;
+      // A square also shows one sample of its neighbours.
+      const from = [square.x, square.y].map(at => (at * SIDE - 1) * size), span = STRIDE * size;
+      for (const { box, tiles } of changed) {
+        if (box[2] < from[0] || box[3] < from[1] || box[0] >= from[0] + span || box[1] >= from[1] + span) continue;
+        square.due = true; square.changed += tiles;
+        if (farm) square.farmChanged = true;
+      }
+    }
+  }
+  const sow = (rows, at, gone) => {
+    const tiles = farmTiles(rows, at);
+    if (tiles.length) damage(sown.change(gone ? [] : tiles, gone ? tiles : []), true);
+  };
   return {
+    // Hears of the buildings as the settlements do: farms are part of the ground.
+    farms: {
+      add: (rows, at) => sow(rows, at, false), remove: (rows, at) => sow(rows, at, true),
+      // A new match starts with no farm.
+      clear() { sown = createTiles(); for (const square of squares.values()) square.due = square.farmChanged = true; },
+    },
     get revision() { return revision; },
     get whole() { return whole; },
     memory() {
@@ -112,16 +136,7 @@ export function initGround() {
     // `trees` are those the match placed, which the prepared map does not hold.
     felled(gone, standing, trees = [], removed = []) {
       const changed = [...felled.change(gone, standing), ...planted.change(trees, removed)];
-      if (!changed.length) return;
-      for (const square of squares.values()) {
-        const size = 2 ** square.level;
-        // A square also shows one sample of its neighbours.
-        const from = [square.x, square.y].map(at => (at * SIDE - 1) * size), span = STRIDE * size;
-        for (const { box, tiles } of changed) {
-          if (box[2] < from[0] || box[3] < from[1] || box[0] >= from[0] + span || box[1] >= from[1] + span) continue;
-          square.due = true; square.changed += tiles;
-        }
-      }
+      if (changed.length) damage(changed);
     },
     // Asks for and paints what this view lacks, the coarse step first, for a
     // few milliseconds per frame.
@@ -152,14 +167,14 @@ export function initGround() {
           if (square.empty) continue;
           if (!square.data) {
             if (!square.asked && !twin?.asked && loading < REQUESTS && now >= quiet) { square.asked = true; void load(square); }
-          } else if (square.due && (!painted || performance.now() - begun < PAINT_MS) && now - square.painted >= wait(square)) {
+          } else if (square.due && (!painted || performance.now() - begun < PAINT_MS) && now - square.painted >= (square.farmChanged ? PUBLISH_MS : wait(square))) {
             if (tiles && !painter.available(square)) continue;
             square.sides = sides;
-            const gone = felled.counts(square), trees = planted.counts(square);
+            const counts = { felled: felled.counts(square), planted: planted.counts(square), sown: sown.counts(square) };
             // Changes arriving while this picture is made set due again.
-            square.due = false; square.changed = 0;
-            if (tiles && painter.start(key, square, land, gone, trees)) continue;
-            square.canvas = paintSquare(square, land, gone, trees);
+            square.due = square.farmChanged = false; square.changed = 0;
+            if (tiles && painter.start(key, square, land, counts)) continue;
+            square.canvas = paintSquare(square, land, counts);
             paintedSquare(square, now);
             painted = true;
           }

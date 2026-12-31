@@ -1,4 +1,4 @@
-//! Renderer-owned upload storage; CPU tiers reuse their retained full atlas.
+//! Renderer-owned uploads share the source order across all three tiers.
 use super::*;
 
 pub struct RendererSink<'a> {
@@ -24,7 +24,7 @@ impl<'a> RendererSink<'a> {
 
 impl AtlasSink for RendererSink<'_> {
     fn source_batches(&self) -> bool {
-        self.renderer.backend() == "webgpu"
+        self.renderer.uses_source_batches()
     }
     fn write_source(
         &mut self,
@@ -40,7 +40,7 @@ impl AtlasSink for RendererSink<'_> {
         if self.upload.is_some() {
             return Err("Atlas upload already started".into());
         }
-        self.upload = Some(self.renderer.begin_streaming_atlas(pages, filled)?);
+        self.upload = Some(self.renderer.begin_source_atlas(pages, filled)?);
         Ok(())
     }
     fn resident_buffer(&mut self) -> Result<Option<&mut [u8]>, String> {
