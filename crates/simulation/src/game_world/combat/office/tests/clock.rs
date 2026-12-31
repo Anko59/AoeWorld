@@ -7,6 +7,36 @@ use aoe_core::{PlayerId, Seed, TileRect, WorldConfig};
 const US: PlayerId = PlayerId(0);
 const THEM: PlayerId = PlayerId(1);
 
+#[test]
+fn held_walk_matches_the_distance_left_before_and_after_arrival() {
+    use super::super::{Member, Way, walk::towards};
+    let mut world = field(false);
+    let out = at(75, 82);
+    let id = world.spawn_kind(US, UnitKind::Champion, out).unwrap();
+    let unit = world.unit(id).unwrap();
+    for stands in [out, at(84, 86), at(71, 74)] {
+        let mut member = Member {
+            from: 100,
+            charge: 0,
+            way: Way { out, stands },
+        };
+        let dx = i64::from(stands.x - out.x);
+        let dy = i64::from(stands.y - out.y);
+        let length = (dx * dx + dy * dy).isqrt();
+        for now in [0, 50, 99, 100, 101] {
+            let left = world.walked(&unit, member.from.saturating_sub(now));
+            let expected = if left >= length {
+                out
+            } else {
+                towards(stands, out, left)
+            };
+            assert_eq!(world.reached(&unit, &member, now), expected);
+        }
+        member.from = u64::MAX;
+        assert_eq!(world.reached(&unit, &member, 200), unit.position);
+    }
+}
+
 fn field(watched: bool) -> GameWorld {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     world.set_fog_disabled(true);

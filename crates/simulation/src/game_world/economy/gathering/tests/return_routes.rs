@@ -24,6 +24,23 @@ fn fenced_source() -> (GameWorld, EntityId) {
 }
 
 #[test]
+fn a_returning_worker_skips_sealed_contacts_and_tries_again_after_an_opening() {
+    let (mut world, worker) = fenced_source();
+    let target = TileCoord::new(108, 100);
+    let orders = world.route_metrics.orders;
+    assert!(!world.economy.stewards.automatic);
+    assert!(world.approach_resource(worker, target).is_err());
+    assert!(!world.queue_resource_approach(worker, target));
+    assert_eq!(world.route_metrics.orders, orders);
+    let walls: Vec<_> = world.buildings().map(|b| b.id).collect();
+    for wall in walls {
+        world.remove_building(wall);
+    }
+    world.approach_resource(worker, target).unwrap();
+    assert!(world.movement_order(worker).is_some());
+}
+
+#[test]
 fn a_sealed_worker_checks_its_component_once_instead_of_routing_to_every_perimeter_tile() {
     let (mut normal, worker) = fenced_source();
     let (mut filtered, _) = fenced_source();

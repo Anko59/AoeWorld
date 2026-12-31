@@ -182,6 +182,26 @@ fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
 }
 
 #[test]
+fn a_closed_yard_across_four_chunks_keeps_each_tile_once() {
+    let hole = TileCoord::new(64, 64);
+    let mut world = wooded(
+        |x, y| {
+            let land = (61..67).contains(&x) && (61..67).contains(&y);
+            (land, !land)
+        },
+        |_, _| true,
+        &[(1000, hole)],
+    );
+    world.buildings.clear();
+    let yard: Vec<_> = (61..67)
+        .flat_map(|y| (61..67).map(move |x| TileCoord::new(x, y)))
+        .filter(|&tile| tile != hole)
+        .collect();
+    let corners = [yard[0], yard[5], yard[29], yard[34]];
+    assert_eq!(world.closed_grounds(&corners), [yard]);
+}
+
+#[test]
 fn the_searches_of_one_turn_go_on_from_one_walk() {
     let mut world = map(|_, _| (true, false), |_, _| true);
     for id in 0..64 {
