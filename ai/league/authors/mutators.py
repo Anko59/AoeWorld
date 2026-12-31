@@ -480,10 +480,10 @@ class Mutator:
         shutil.rmtree(self.dir / "tmp", ignore_errors=True)
         if self.early and self.good().exists():
             source = self.good()  # it was cut off, maybe in the middle of a change
-        if self.job.get("kind") == "open":
-            lineage.identify(card, source)
         if self.job.get("previous"):
             card["previous"] = self.job["previous"]
+        if self.job.get("kind") == "open":
+            lineage.identify(card, source)
         home = store.CANDIDATES / card["id"]
         home.mkdir(parents=True)
         self.copy(source, home / "src")

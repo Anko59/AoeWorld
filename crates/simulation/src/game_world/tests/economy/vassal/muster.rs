@@ -4,15 +4,15 @@ use super::super::bridges::river_fixture::river_width;
 use super::*;
 use aoe_core::CombatStance;
 
-const US: PlayerId = PlayerId(0);
-const THEM: PlayerId = PlayerId(1);
+pub(super) const US: PlayerId = PlayerId(0);
+pub(super) const THEM: PlayerId = PlayerId(1);
 
-fn at(x: i32, y: i32) -> WorldPosition {
+pub(super) fn at(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
 /// A Castle at (90, 90) with no one of ours on the map but its Vassal.
-fn keep() -> (GameWorld, EntityId) {
+pub(super) fn keep() -> (GameWorld, EntityId) {
     let (mut w, v, _) = setup();
     w.set_fog_disabled(true);
     let units: Vec<_> = w
@@ -35,14 +35,14 @@ fn keep() -> (GameWorld, EntityId) {
     (w, v)
 }
 
-fn ours(w: &mut GameWorld, kind: UnitKind, spots: &[(i32, i32)]) -> Vec<EntityId> {
+pub(super) fn ours(w: &mut GameWorld, kind: UnitKind, spots: &[(i32, i32)]) -> Vec<EntityId> {
     spots
         .iter()
         .map(|&(x, y)| w.spawn_kind(US, kind, at(x, y)).unwrap())
         .collect()
 }
 
-fn theirs(
+pub(super) fn theirs(
     w: &mut GameWorld,
     kind: UnitKind,
     stance: CombatStance,
@@ -56,22 +56,22 @@ fn theirs(
     ids
 }
 
-fn line(x: i32, from: i32, count: i32) -> Vec<(i32, i32)> {
+pub(super) fn line(x: i32, from: i32, count: i32) -> Vec<(i32, i32)> {
     (0..count).map(|i| (x, from + i)).collect()
 }
 
-fn alive(w: &GameWorld, ids: &[EntityId]) -> usize {
+pub(super) fn alive(w: &GameWorld, ids: &[EntityId]) -> usize {
     ids.iter()
         .filter(|&&id| w.unit(id).is_some_and(|u| u.hp > 0))
         .count()
 }
 
 /// Tiles east of the Castle's centre.
-fn east(w: &GameWorld, id: EntityId) -> i32 {
+pub(super) fn east(w: &GameWorld, id: EntityId) -> i32 {
     w.unit(id).map_or(0, |u| u.position.tile_floor().x - 92)
 }
 
-fn seconds(w: &mut GameWorld, n: u32) {
+pub(super) fn seconds(w: &mut GameWorld, n: u32) {
     let ticks = n * w.config().tick_hz;
     advance(w, ticks);
 }
@@ -230,7 +230,7 @@ fn a_group_falls_back_together_when_the_raid_grows() {
 }
 
 /// Enemy villagers who stay alive, so the raid lasts while the group is out.
-fn bait(w: &mut GameWorld) {
+pub(super) fn bait(w: &mut GameWorld) {
     let id = w.spawn_villager(THEM, at(116, 92)).unwrap();
     let index = w.lookup[&id];
     w.units[index].state.hp = 60_000;

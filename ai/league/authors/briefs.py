@@ -46,8 +46,8 @@ Time available is {minutes} minutes excluding tool waits. {extra}
 - src/ai.rs provides pub fn new() -> impl Player. Extra modules go under src/ai/.
   A new job starts with a minimal compiling Player with no orders.
 - Up to four sittings share the time and games. After eight ranked games or removal,
-  the same author may submit a replacement. Create FINISHED on return to keep the
-  previous entry. Unchanged source also ends the job.
+  the same author may submit another version. Every version is ranked by its own games
+  and earlier ones stay in. FINISHED or unchanged source on return ends the job.
 - card.json has a name, idea, decision_hz (0.2 to 4, default 2), and "from",
   an array of candidate IDs whose code was taken, empty for an independent entry.
 - NOTES.md contains the author's notes. NOTEBOOK.md contains shared author notes.
