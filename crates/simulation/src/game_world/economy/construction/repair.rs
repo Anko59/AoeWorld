@@ -24,14 +24,12 @@ impl GameWorld {
             gold: charge(cost.gold),
             stone: charge(cost.stone),
         };
-        let managed = self.economy.builders.members.get(&id).is_some_and(|crew| {
-            crew.iter().all(|worker| {
-                self.economy
-                    .builders
-                    .get(worker)
-                    .is_some_and(|t| t.works_repair)
-            })
-        });
+        let managed = self
+            .economy
+            .builders
+            .members
+            .get(&id)
+            .is_some_and(|crew| crew.iter().all(|worker| self.office_repairer(*worker)));
         let personal = self
             .office(crate::OfficeId::master_builder(id))
             .is_some_and(|o| o.personal_works(o.works_order(self.tick.0)));

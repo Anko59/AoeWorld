@@ -1,0 +1,193 @@
+//! Stewards repair what is damaged in their domains, with their own
+//! villagers. The pass reads only the damaged buildings, listed by the blow
+//! that hit them (`works.rs`), and the Stewards around each one. Land no
+//! Steward holds goes to the works of the Vassal over it; what a works has
+//! taken up stays open to a Steward's villagers.
+use super::*;
+
+/// Villagers on one repair.
+const REPAIR_CREW: usize = 3;
+/// A Steward lends at most one villager in this many to repairs.
+const WORKERS_PER_REPAIRER: usize = 4;
+
+impl GameWorld {
+    /// Whether an office, not its owner, put this builder on a repair.
+    pub(in super::super) fn office_repairer(&self, worker: EntityId) -> bool {
+        self.economy.stewards.controlled.contains_key(&worker)
+            || self
+                .economy
+                .builders
+                .get(&worker)
+                .is_some_and(|task| task.works_repair)
+    }
+
+    /// Each realm once a second, on its own tick.
+    pub(super) fn steward_repairs(&mut self, changed: &mut Vec<EntityId>) {
+        let repairs = &self.economy.dispatch.repairs;
+        if repairs.pending.is_empty() && repairs.queued.is_empty() {
+            return;
+        }
+        let mut realms = BTreeMap::<PlayerId, Vec<(u8, EntityId)>>::new();
+        for (&(player, _), sites) in &self.economy.dispatch.repairs.pending {
+            if self.safety_turn(player) {
+                realms.entry(player).or_default().extend(sites);
+            }
+        }
+        for &(rank, site) in &self.economy.dispatch.repairs.queued {
+            if let Some(b) = self.economy.buildings.get(&site)
+                && self.safety_turn(b.player)
+            {
+                realms.entry(b.player).or_default().push((rank, site));
+            }
+        }
+        let automatic = std::mem::replace(&mut self.economy.stewards.automatic, true);
+        for (player, mut sites) in realms {
+            // Seats first, then defences, then the rest.
+            sites.sort_unstable();
+            let mut lent = BTreeMap::<EntityId, usize>::new();
+            for &(_, site) in &sites {
+                for worker in self
+                    .economy
+                    .builders
+                    .members
+                    .get(&site)
+                    .into_iter()
+                    .flatten()
+                {
+                    if let Some(&(steward, _)) = self.economy.stewards.controlled.get(worker) {
+                        *lent.entry(steward).or_default() += 1;
+                    }
+                }
+            }
+            for (_, site) in sites {
+                self.repair_site(player, site, &mut lent, changed);
+            }
+        }
+        self.economy.stewards.automatic = automatic;
+    }
+
+    fn repair_site(
+        &mut self,
+        player: PlayerId,
+        site: EntityId,
+        lent: &mut BTreeMap<EntityId, usize>,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let Some(b) = self
+            .building(site)
+            .filter(|b| b.player == player && b.is_complete() && b.hp > 0 && b.hp < b.max_hp)
+        else {
+            return;
+        };
+        let (kind, footprint) = (b.kind, b.footprint);
+        let price = self.building_cost(player, kind).amounts();
+        let funds = self
+            .player_economy(player)
+            .map_or([0; 4], |p| p.manager_funds());
+        if (0..4).any(|i| price[i] > 0 && funds[i] == 0) {
+            // No Steward's villager stands idle at a repair the realm will not pay for.
+            let crew: Vec<_> = self
+                .economy
+                .builders
+                .members
+                .get(&site)
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|id| self.economy.stewards.controlled.contains_key(id))
+                .collect();
+            for worker in crew {
+                if self.issue_stop(player, worker).is_ok() {
+                    changed.push(worker);
+                }
+            }
+            return;
+        }
+        let mut wanted = REPAIR_CREW.saturating_sub(self.economy.builders.assigned_count(site));
+        if wanted == 0 || self.office_danger_at(player, footprint.min) {
+            return;
+        }
+        let mut stewards = self.stewards_over(player, footprint);
+        stewards.retain(|id| !self.economy.steward_homes[id].workers.is_empty());
+        if stewards.is_empty() {
+            if let Some(holder) = self.vassal_over(player, footprint) {
+                self.queue_works_repair(site, holder);
+            }
+            return;
+        }
+        // One farmer at most leaves its field for a site.
+        let mut farmers = self
+            .economy
+            .builders
+            .members
+            .get(&site)
+            .into_iter()
+            .flatten()
+            .filter(|&id| {
+                self.economy
+                    .gatherers
+                    .get(id)
+                    .is_some_and(|g| g.farm.is_some())
+            })
+            .count();
+        for steward in stewards {
+            let home = &self.economy.steward_homes[&steward];
+            let allowed = (home.workers.len() / WORKERS_PER_REPAIRER).max(1);
+            let free = allowed.saturating_sub(lent.get(&steward).copied().unwrap_or(0));
+            if wanted == 0 || free == 0 {
+                continue;
+            }
+            let mut hands: Vec<_> = home
+                .workers
+                .iter()
+                .filter_map(|&id| self.repair_hand(player, steward, id, footprint))
+                .collect();
+            // Those without a job first, farmers last.
+            hands.sort_unstable();
+            let mut sent = 0;
+            for (farmer, _, _, worker) in hands.into_iter().take(wanted.min(free) + 2) {
+                if sent == wanted.min(free) || (farmer && farmers > 0) {
+                    break;
+                }
+                if self.issue_construct(player, &[worker], site).is_ok() {
+                    farmers += usize::from(farmer);
+                    sent += 1;
+                    changed.push(worker);
+                }
+            }
+            wanted -= sent;
+            *lent.entry(steward).or_default() += sent;
+        }
+    }
+
+    /// A villager of `steward` free to repair: whether it farms, whether it
+    /// works, its distance.
+    fn repair_hand(
+        &self,
+        player: PlayerId,
+        steward: EntityId,
+        id: EntityId,
+        footprint: TileRect,
+    ) -> Option<(bool, bool, u64, EntityId)> {
+        let unit = self
+            .unit(id)
+            .filter(|u| u.hp > 0 && u.player == player && u.kind == UnitKind::Villager)?;
+        let tile = unit.position.tile_floor();
+        if unit.attack_target.is_some()
+            || self.economy.builders.contains_key(&id)
+            || self.economy.stewards.transfers.contains_key(&id)
+            || self.economy.garrison_orders.contains_key(&id)
+            || self.office_danger_at(player, tile)
+            || self.steward_controller(id) != Some(steward)
+        {
+            return None;
+        }
+        let task = self.economy.gatherers.get(&id);
+        Some((
+            task.is_some_and(|g| g.farm.is_some()),
+            task.is_some(),
+            foundations::footprint_gap(tile, footprint),
+            id,
+        ))
+    }
+}

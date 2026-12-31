@@ -3,6 +3,8 @@ use super::*;
 use crate::{StewardSettings, StewardWait};
 
 mod home;
+mod repairs;
+mod shelter;
 
 fn houses(w: &mut GameWorld, count: i32) {
     for i in 0..count {

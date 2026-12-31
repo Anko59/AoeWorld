@@ -14,7 +14,10 @@ use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod retreat;
+mod sheltered;
 mod threat;
+
+use sheltered::let_out;
 
 /// Side of a danger cell, in tiles.
 const CELL_TILES: i32 = 8;
@@ -233,6 +236,22 @@ impl GameWorld {
                 });
             }
         }
+        // A new Steward waiting beside a full Town Center already watches it.
+        for id in &self.economy.steward_waiting {
+            if let Some(town) = self
+                .economy
+                .garrison_orders
+                .get(id)
+                .and_then(|town| self.economy.buildings.get(town))
+                .filter(|b| b.hp > 0 && b.is_complete() && self.safety_turn(b.player))
+            {
+                realms.entry(town.player).or_default().push(Seat {
+                    player: town.player,
+                    at: footprint_center(town.footprint),
+                    shelter: town.id,
+                });
+            }
+        }
         for seat in self.vassal_seats(|player| self.safety_turn(player)) {
             if self
                 .economy
@@ -341,23 +360,20 @@ impl GameWorld {
         }
     }
 
-    /// Lets the pulled-back villagers of a shelter go back to work once no
-    /// danger has been near it for a while.
+    /// Lets sheltered villagers go back to work once no danger has been near
+    /// their shelter for a while (`sheltered.rs` says who and where).
     fn release_calm(&mut self, seats: &[Seat]) {
         let now = self.tick.0;
         let hold = CALM_SECONDS * u64::from(self.config.tick_hz);
-        let held: BTreeSet<_> = seats
-            .iter()
-            .map(|seat| (seat.shelter, seat.player, seat.at))
-            .collect();
+        let held = self.watched_shelters(seats);
         let mut kept = BTreeSet::new();
-        for (shelter, player, at) in held {
+        for ((shelter, player, at), stewarded) in held {
             if !self.economy.occupied_garrisons.contains(&shelter)
                 || !self
                     .economy
                     .buildings
                     .get(&shelter)
-                    .is_some_and(|b| b.garrison.iter().any(|g| g.intent.office))
+                    .is_some_and(|b| b.garrison.iter().any(|g| let_out(g, stewarded)))
             {
                 continue;
             }
@@ -385,7 +401,7 @@ impl GameWorld {
                                 .map(|g| g.unit.id)
                                 .collect()
                         });
-                self.release_matching(shelter, |occupant| occupant.intent.office, true);
+                self.release_matching(shelter, |occupant| let_out(occupant, stewarded), true);
                 // Back on the works' job, the builder is the works' again.
                 for id in rehire {
                     if self.economy.builders.contains_key(&id) {

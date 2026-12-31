@@ -11,6 +11,7 @@ mod reach;
 mod roster;
 #[cfg(test)]
 mod tests;
+mod upkeep;
 mod works;
 
 use roster::{Roster, Tier, Vacancy};
@@ -71,8 +72,9 @@ impl GameWorld {
     }
 
     pub(in super::super) fn dispatch_construction(&mut self, changed: &mut Vec<EntityId>) {
-        let dispatch = &self.economy.dispatch;
         let period = self.config.ticks(4);
+        self.steward_repairs(changed);
+        let dispatch = &self.economy.dispatch;
         if !dispatch.loaned.is_empty() && self.tick.0.is_multiple_of(period) {
             self.loaned_builders_return();
         }
