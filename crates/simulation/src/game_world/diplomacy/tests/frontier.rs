@@ -113,9 +113,11 @@ fn report(w: &GameWorld, town: EntityId, army: &[EntityId], second: u32) -> Stri
         if away(at.x, at.y) <= 14 {
             let _ = write!(
                 line,
-                " def {} {:?} gap {} hp {}",
+                " def {} {:?} {:?} on {:?} gap {} hp {}",
                 u.id.0,
                 u.kind,
+                u.task,
+                u.attack_target,
                 away(at.x, at.y),
                 u.hp
             );
@@ -123,6 +125,13 @@ fn report(w: &GameWorld, town: EntityId, army: &[EntityId], second: u32) -> Stri
     }
     line.push(']');
     line
+}
+
+/// The test log cuts long lines.
+pub(super) fn wrapped(text: &str) -> String {
+    let marks: Vec<_> = text.chars().collect();
+    let lines: Vec<String> = marks.chunks(160).map(|c| c.iter().collect()).collect();
+    lines.join("\n")
 }
 
 #[test]
@@ -156,7 +165,8 @@ fn an_attack_order_on_a_ruin_with_its_king_inside_takes_it() {
         assert_eq!(
             w.building(town).map(|b| b.player),
             Some(ATTACKER),
-            "watched {watched}\n{seen}"
+            "watched {watched}\n{}",
+            wrapped(&seen)
         );
     }
 }
