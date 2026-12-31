@@ -286,6 +286,10 @@ impl GameWorld {
             .unit(id)
             .filter(|unit| unit.hp > 0 && !self.embarked(unit.id))
             .ok_or(EconomyError::UnknownEntity)?;
+        if self.is_deserter(id) {
+            // It takes no order; a strike would also reset its deadline.
+            return Err(EconomyError::InvalidTarget);
+        }
         if unit.player != player {
             return Err(EconomyError::NotOwner);
         }
