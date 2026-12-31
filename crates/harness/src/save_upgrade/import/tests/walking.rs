@@ -54,6 +54,19 @@ fn a_held_clock_from_snapshot_103_loads_without_a_way() {
     then.version = 103;
     let mut bytes = encode(&then);
     assert_eq!(bytes.remove(tag), 0);
+    // Nor did the map of sieges, after the AI seats, the crowns and the pending falls.
+    let seats = place(&without, |w| {
+        let mut named = Value::serialized(&*w).unwrap();
+        let conquests = super::super::field(&mut named, "conquests").unwrap();
+        let seats = super::super::field(conquests, "ai_seats").unwrap();
+        *seats = Value::Array(vec![Value::from(1)]);
+        *w = named.deserialized().unwrap();
+    });
+    assert!(seats + 3 < tag);
+    assert_eq!(
+        bytes.splice(seats..seats + 4, [0; 3]).collect::<Vec<_>>(),
+        [0; 4]
+    );
 
     let converted = super::super::convert(&bytes).unwrap();
     assert_eq!(converted.world.version, WORLD_SNAPSHOT_VERSION);
