@@ -173,6 +173,8 @@ fn a_deserter_leaves_its_group_takes_no_order_and_vanishes_out_of_sight() {
         )
         .unwrap();
     assert!(world.issue_attack(PLAYER, deserter, foe).is_err());
+    assert!(world.issue_delete(PLAYER, &[deserter]).is_err());
+    assert!(world.unit(deserter).is_some());
     let hp = world.unit(deserter).unwrap().hp;
     world.resolve_hit(
         (foe, aoe_core::PlayerId(1)),

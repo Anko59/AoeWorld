@@ -135,6 +135,11 @@ impl GameWorld {
         if sorted.windows(2).any(|pair| pair[0] == pair[1]) {
             return Err(crate::EconomyError::OrderTooLarge);
         }
+        // A deserter takes no order: nobody cashes him in. The rest go.
+        sorted.retain(|&id| !self.is_deserter(id));
+        if sorted.is_empty() {
+            return Err(crate::EconomyError::InvalidTarget);
+        }
         for &id in &sorted {
             if let Some(unit) = self.unit(id) {
                 if unit.player != player {
