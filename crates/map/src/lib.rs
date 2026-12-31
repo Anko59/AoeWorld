@@ -51,12 +51,12 @@ pub use land_use::{
 pub use navigation::{
     ANY_PLAYER, DEFAULT_HIERARCHY_EXPANSIONS, DIAGONAL_COST, HierarchicalOutcome, LandBucket,
     MAX_ROUTE_PLANNER_NODES, MAX_ROUTE_PLANNER_WORK, MAX_ROUTE_SEGMENT_TILES, MAX_ROUTE_TILES,
-    MapRegionGround, MovementOutcome, NAVIGATION_FORMAT_VERSION, NavigationChunk,
+    MapRegionGround, March, MovementOutcome, NAVIGATION_FORMAT_VERSION, NavigationChunk,
     NavigationSnapshot, NavigationStorage, ORTHOGONAL_COST, Path, PortalAnswers,
     ROUTE_LEG_COMMIT_WORK, ROUTE_LEG_PROGRESS_TILES, RegionChunk, RegionGround, RegionReachability,
     RegionStats, RegionTile, RegionVisit, Regions, RoadWay, Rounds, RouteGroundCache,
     RouteOriginPocket, RoutePlanner, RoutePlannerPoll, RouteStepMasks, RouteTerrain,
-    STEP_MASK_WALKABLE, StepMask, WalkingField, clipped_region_labels, find_path,
+    STEP_MASK_WALKABLE, Spread, StepMask, WalkingField, clipped_region_labels, find_path,
     find_path_with_overlay, hierarchical_route, hierarchical_route_with_overlay,
     navigation_checksum, route_neighbor_clear, step_index, straight_cost, walking_field,
 };

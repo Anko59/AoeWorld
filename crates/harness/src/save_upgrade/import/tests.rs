@@ -303,9 +303,9 @@ fn a_save_with_soldiers_in_files_matches_its_listing() {
     super::upgrade(&source, &dir.path().join("out")).unwrap();
 }
 
+mod army;
 mod fields;
 mod walking;
-
 /// The shapes that changed since snapshot 82, before and after.
 mod shapes {
     use serde::{Deserialize, Serialize};

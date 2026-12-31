@@ -185,6 +185,7 @@ impl GameWorld {
         self.economy.land_samples.clear();
         self.economy.step_masks.clear();
         self.regions_changed_everywhere();
+        self.economy.army_orders.forget_walks();
         self.economy.work_positions.clear();
         self.combat.ground.changed_everywhere();
         self.clearance.clear();
@@ -258,6 +259,7 @@ impl GameWorld {
             .as_ref()
             .and_then(|probe| probe.cache_span());
         self.invalidate_collision_caches(area);
+        self.army_ground_closed(area);
         self.discard_attack_plans();
         if let Some(areas) = &mut self.collision_subscribers.closing {
             areas.push(area);
