@@ -110,7 +110,7 @@ export function initInterface() {
     if (population) updateButtonTooltip(population, `Population: ${amount(state.population[0])}/${amount(state.population[1])} · ${amount(state.population[1] - state.population[0])} free`, 'Population');
     const clock = byId('game-clock');
     if (clock) updateButtonTooltip(clock, `Game time: ${String(Math.floor(state.seconds / 60)).padStart(2, '0')}:${String(Math.floor(state.seconds % 60)).padStart(2, '0')}`, 'Game clock');
-    updateButtonTooltip(byId('idle-villagers'), `Idle villagers: ${amount(state.idleVillagers)} · . finds the next · Ctrl+click selects all idle villagers`, 'Idle villagers (.)');
+    updateButtonTooltip(byId('idle-villagers'), `Idle villagers and fishing ships: ${amount(state.idleVillagers)} · . finds the next · Ctrl+click selects them all`, 'Idle villagers and fishing ships (.)');
     updateButtonTooltip(byId('idle-military'), `Idle military: ${amount(state.idleMilitary)} · , finds the next · Ctrl+click selects all idle military`, 'Idle military (,)');
     text('idle-villager-count',state.idleVillagers);
     set(byId('idle-villagers'), 'disabled', state.idleVillagers===0);

@@ -8,7 +8,8 @@
 mod capture;
 pub use capture::Captured;
 mod captain;
-mod civilisation_balances;
+mod civilisations;
+pub use civilisations::CivilisationRefs;
 mod cut;
 mod harvest;
 mod orders;

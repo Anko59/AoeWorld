@@ -19,7 +19,8 @@ what is owed adds up until it covers the newest, however much he costs, and
 nobody older goes in his place. Soldiers outside walls go first, and those
 sheltered in the realm's own buildings are turned out after them. The gap between bill and income roughly halves
 every 80 seconds. A store that
-again holds ten minutes of the bill clears the hunger and restarts the warning.
+again holds ten minutes of the bill clears the hunger and restarts the grace period.
+The hunger alert appears at most once in ten minutes, even after a refill.
 Food paid while three minutes of the bill stay in store makes up for as much
 that went unpaid. Food eaten as it arrives makes up for an eighth, so an army
 fed nine meals in ten keeps its soldiers and one fed by half shrinks. Deserters walk away from

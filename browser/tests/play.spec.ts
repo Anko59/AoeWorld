@@ -416,7 +416,12 @@ test("train, move and seat a Steward in a Castle Age town", async ({
   await page.locator("#train-steward").click();
   const steward = async () =>
     (await actors(page)).find((a) => a.kind === "Steward");
-  await expect.poll(steward, { timeout: 35_000 }).toBeDefined();
+  // A new Steward goes into its Town Center by itself. Order it out.
+  await expect(
+    page.locator('#garrison-units [aria-label^="Ungarrison Steward"]'),
+  ).toBeAttached({ timeout: 35_000 });
+  await page.keyboard.press("g");
+  await expect.poll(steward).toBeDefined();
   await select(page, "Steward");
   await expect(page.locator("#steward-status")).toContainText(
     "any owned Town Center",

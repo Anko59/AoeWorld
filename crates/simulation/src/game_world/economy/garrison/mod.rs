@@ -10,6 +10,7 @@ pub(crate) mod office;
 mod release;
 mod research;
 mod sortie;
+mod steward_wait;
 pub(crate) mod timers;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -102,7 +103,11 @@ impl GameWorld {
                 .get(&building)
                 .copied()
                 .unwrap_or(0),
-        ) - usize::from(self.economy.garrison_orders.get(&unit) == Some(&building));
+        ) - usize::from(
+            // A waiting Steward's order holds no place to give back.
+            self.economy.garrison_orders.get(&unit) == Some(&building)
+                && !self.economy.steward_waiting.contains(&unit),
+        );
         if shelter.garrison.len() + reserved
             >= usize::from(self.building_garrison_capacity(&shelter))
         {
@@ -116,6 +121,8 @@ impl GameWorld {
             .copied()
             .unwrap_or_else(|| self.shelter_intent(actor.kind, unit));
         intent.bell = None;
+        // A person's new order: an office that sends one marks it afterwards.
+        intent.office &= self.diplomacy.conquests.ai_seats.contains(&player);
         let footprint = shelter.footprint;
         // A man in a held fight is first put where he has walked to.
         self.halt_held(unit);
@@ -157,6 +164,13 @@ impl GameWorld {
         };
         self.economy.shelter_intents.remove(&id);
         self.economy.garrison_vassals.remove(&(building, id));
+        if self.economy.steward_waiting.remove(&id) {
+            // It held the Town Center's Steward seat and no place in it.
+            if self.economy.garrison_stewards.get(&building) == Some(&id) {
+                self.economy.garrison_stewards.remove(&building);
+            }
+            return;
+        }
         if let Some(count) = self.economy.garrison_reservations.get_mut(&building) {
             if self.economy.garrison_stewards.get(&building) == Some(&id) {
                 self.economy.garrison_stewards.remove(&building);
@@ -222,6 +236,14 @@ impl GameWorld {
                 self.cancel_garrison_order(id);
                 continue;
             };
+            if self.economy.steward_waiting.contains(&id)
+                && self
+                    .building(building)
+                    .is_some_and(|b| b.hp > 0 && b.is_complete() && b.player == unit.player)
+                && !self.admit_waiting_steward(id, building)
+            {
+                continue;
+            }
             let Some(shelter) = self
                 .building(building)
                 .filter(|b| b.hp > 0 && b.is_complete() && b.player == unit.player)
@@ -315,6 +337,9 @@ impl GameWorld {
             }
             if unit.kind == UnitKind::Steward {
                 self.set_steward_town_center(id, Some(building));
+                if !self.diplomacy.conquests.ai_seats.contains(&unit.player) {
+                    self.steward_takes_office(unit.player, id);
+                }
             }
             self.note_garrison_filled(building);
             self.wake_garrison(building);

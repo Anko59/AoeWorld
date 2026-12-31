@@ -126,6 +126,7 @@ async fn play(dir: &Path, ticks: usize, counters: &mut counters::Counters) -> Re
         late_game_percent: None,
         record_orders: true,
         human: true,
+        civilisations: None,
     };
     let (game, applied) = HeadlessMatch::from_stage(&plan, &stage.list).await?;
     if applied.units_placed == 0 {

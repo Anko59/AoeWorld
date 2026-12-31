@@ -84,7 +84,7 @@ benchmark-pool-steps:
 # stage lists into .cache/benchmark/stages. BENCHMARK_STAGES_ARGS: --place <id>, --from <checkpoint>,
 # --budget-minutes <n>. Heavy: run it through the memory broker.
 benchmark-stages: job-bootstrap
-	@$(GEODATA_RUN) cargo run --release --locked -p aoe-harness -- benchmark-stages $(BENCHMARK_STAGES_ARGS)
+	@$(subst $(TOOL_IMAGE),-e AOE_CIVILISATIONS $(TOOL_IMAGE),$(GEODATA_RUN)) cargo run --release --locked -p aoe-harness -- benchmark-stages $(BENCHMARK_STAGES_ARGS)
 
 # Only the repository harness sees the build network. Compile the public programs
 # offline and play in the isolated container, with no credential environment.
@@ -145,7 +145,12 @@ nightly-film: browser-deps ship-tools
 	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/pictures)
 
 # The original art for the close-ups of the nightly film, with the owner's key in NIGHT_ART_TOKEN (night-art.yml).
-.PHONY: night-art night-art-build
+# night-catalogue downloads only the civilisation catalogue, to NIGHT_CATALOGUE (inside the
+# checkout), and keeps it only with the hash in gates/benchmark/civilisations.blake3.
+.PHONY: night-art night-art-build night-catalogue
+NIGHT_CATALOGUE ?= $(ROOT)/local-assets/civilisations.json
+night-catalogue: orchestrator-tools
+	@$(BENCHMARK_REFERENCE_RUN) -e NIGHT_ART_TOKEN $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness --features save-upgrade -- night-art --catalogue-only --catalogue $(call MOUNT_QUOTE,$(abspath $(NIGHT_CATALOGUE)))
 night-art-build: orchestrator-tools
 	@$(BENCHMARK_REFERENCE_RUN) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --locked -p aoe-harness --features save-upgrade
 night-art: orchestrator-tools
@@ -167,10 +172,10 @@ night-disk:
 	@df -h --output=avail "$(ROOT)"
 	@[ "$$(df --output=avail -B1G "$(ROOT)" | tail -1)" -ge 14 ] || { echo 'night-disk: 14 GB are needed for the art and the film'; exit 1; }
 night-game-film: browser-deps ship-tools orchestrator-tools
-	@if ls local-assets/night/part-* >/dev/null 2>&1; then cat local-assets/night/part-* | zstd -dcq 2>/dev/null | tar -xf - --exclude=local-assets/map-packages local-assets 2>/dev/null || { echo 'night-game-film: the art could not be unpacked'; exit 1; }; rm -rf local-assets/night; fi
+	@if ls local-assets/night/part-* >/dev/null 2>&1; then cat local-assets/night/part-* | zstd -dcq 2>/dev/null | tar -xf - --exclude=local-assets/map-packages --exclude=local-assets/civilisations.json local-assets 2>/dev/null || { echo 'night-game-film: the art could not be unpacked'; exit 1; }; rm -rf local-assets/night; fi
 	@if [ -n "$(NIGHT_NEEDS_ART)" ]; then test -n "$$(find local-assets/packs -type f -size +0c -print -quit 2>/dev/null)" || { echo 'night-game-film: missing art'; exit 1; }; echo 'night-game-film: art present'; fi
-	@$(BENCHMARK_REFERENCE_RUN) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness --features save-upgrade -- night-moments --directory $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) --packages $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS)))
-	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP),$(BROWSER_RUN)) node night/game/shoot.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots) $(NIGHT_FILM_BEGAN) || [ -s $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots/film.json) ]
+	@$(BENCHMARK_REFERENCE_RUN) -e AOE_CIVILISATIONS $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness --features save-upgrade -- night-moments --directory $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) --packages $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS)))
+	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP) -e AOE_CIVILISATIONS,$(BROWSER_RUN)) node night/game/shoot.mjs $(call MOUNT_QUOTE,$(abspath $(NIGHT_STAGES))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots) $(NIGHT_FILM_BEGAN) || [ -s $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots/film.json) ]
 	@$(MAKE) --no-print-directory nightly-film NIGHT_NOTES=$(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
 	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
 

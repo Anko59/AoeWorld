@@ -159,8 +159,8 @@ pub(in crate::game_renderer) fn frames_select(
             let row = usize::from(r.visual_variant) % angles;
             let phase = if p.frame_rate > 0.0 {
                 let step = f64::from(p.frame_rate) * 1000.0;
-                let clock =
-                    animation as f64 % (step * count as f64 + f64::from(p.replay_delay) * 1000.0);
+                let period = step * count as f64 + f64::from(p.replay_delay) * 1000.0;
+                let clock = (animation as f64 + aoe_core::loop_offset(r.id, period)) % period;
                 ((clock / step) as usize).min(count - 1)
             } else {
                 usize::from(r.visual_variant) % count

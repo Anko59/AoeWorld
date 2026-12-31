@@ -96,6 +96,21 @@ impl GameWorld {
             && self.office_wary(player, center)
     }
 
+    /// Sends a lent gatherer back to what it was gathering.
+    pub(super) fn return_to_job(
+        &mut self,
+        player: PlayerId,
+        builder: EntityId,
+        target: super::super::gathering::WorkTarget,
+    ) -> bool {
+        use super::super::gathering::WorkTarget;
+        match target {
+            WorkTarget::Farm(farm) => self.issue_farm(player, builder, farm).is_ok(),
+            WorkTarget::Node(node) => self.issue_gather(player, builder, node).is_ok(),
+            WorkTarget::Animal(animal) => self.begin_carcass_gather(builder, animal).is_ok(),
+        }
+    }
+
     /// Complete every site before choosing follow-up jobs. Read the members
     /// of completed sites in builder order for deterministic reassignment.
     pub(super) fn finish_builders(
@@ -406,16 +421,10 @@ impl GameWorld {
         let hired = self.economy.dispatch.hired.remove(&builder);
         // A manual gatherer lent to construction goes back to its resource,
         // also one that a Vassal's works hired.
-        if let Some((_, target)) = self.economy.dispatch.lent.remove(&builder) {
-            use super::super::gathering::WorkTarget;
-            let back = match target {
-                WorkTarget::Farm(farm) => self.issue_farm(player, builder, farm).is_ok(),
-                WorkTarget::Node(node) => self.issue_gather(player, builder, node).is_ok(),
-                WorkTarget::Animal(animal) => self.begin_carcass_gather(builder, animal).is_ok(),
-            };
-            if back {
-                return;
-            }
+        if let Some((_, target)) = self.economy.dispatch.lent.remove(&builder)
+            && self.return_to_job(player, builder, target)
+        {
+            return;
         }
         // Without a job of its own it returns to an office when the works
         // end, instead of idling wherever the site was.

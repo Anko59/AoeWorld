@@ -289,6 +289,17 @@ def test_watch_shows_a_game_to_this_computer_only_and_follows_no_link(tmp_path):
     assert [asked[n + 1] for n, word in enumerate(asked) if word == "-p"] == ["127.0.0.1:8377:8377"]
     mounts = [asked[n + 1] for n, word in enumerate(asked) if word == "-v"]
     assert mounts[-1] == f"{art}/local-assets:/league/watch/local-assets:ro" and all(m.endswith(":ro") for m in mounts) and "aoeworld-ai-kit:ab12cd34ef567890" in asked
+    (kit / ".work" / "civilisations.json").write_text("{}")
+    run("mine-3", "my art")
+    asked = (kit / "asked").read_text().splitlines()
+    assert f"{kit}/.work/civilisations.json:/civilisations.json:ro" in asked and f"{art}/local-assets:/league/watch/local-assets:ro" in asked
+    here = tmp_path / "watch"
+    (here / "local-assets" / "packs").mkdir(parents=True)
+    (here / "web").mkdir()
+    assert watch.beside(here, tmp_path / "none", tmp_path) == here
+    home = watch.beside(here, kit / ".work" / "civilisations.json", tmp_path)
+    assert (home / "local-assets" / "civilisations.json").read_text() == "{}" and (home / "web").resolve() == here / "web"
+    assert (home / "local-assets" / "packs").resolve() == here / "local-assets" / "packs"
     (kit / "asked").unlink()
     (kit / ".work" / "recordings" / "ab12cd34ef56" / "mine-4").symlink_to(art)
     (art / "orders.jsonl.gz").write_text("")

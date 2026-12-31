@@ -192,7 +192,6 @@ fn the_saved_envelope_decides_whether_a_save_is_converted() {
     assert!(!is_source(&other_envelope.unwrap()));
     assert!(!is_source(&[61]));
 }
-
 fn card(bytes: u64) -> SaveCard {
     SaveCard {
         id: "world".into(),
@@ -207,6 +206,7 @@ fn card(bytes: u64) -> SaveCard {
         bytes,
         save_ms: 52,
         ai: Vec::new(),
+        civilisations: None,
     }
 }
 
