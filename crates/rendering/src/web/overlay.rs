@@ -1,5 +1,5 @@
-//! A screen layer for what must not add up where sprites overlap: cast
-//! shadows keep the strongest value per pixel.
+//! Screen layers that must not add up where sprites overlap: cast shadows
+//! keep the strongest value per pixel and hidden units form one silhouette.
 use super::{draw, instance_buffer::InstanceBuffer, occlusion};
 use std::ops::Range;
 
@@ -9,7 +9,10 @@ const FULL_SIZE_PIXELS: u32 = 1_048_576;
 
 #[derive(Default)]
 pub(super) struct Overlays {
+    /// Runs of units that may stand behind something tall.
+    pub(super) hidden: Vec<Range<u32>>,
     shadows: Option<Screen>,
+    silhouettes: Option<Screen>,
 }
 
 /// Sprites gathered into a layer, then painted onto the screen at once.
@@ -26,9 +29,11 @@ impl Screen {
         [width, height]: [u32; 2],
         gather: wgpu::RenderPipeline,
         paint: wgpu::RenderPipeline,
+        mask: Option<&wgpu::TextureView>,
     ) -> Self {
         let layer = occlusion::Mask::of(device, width, height, FORMAT);
-        let views = [(3, &layer.view)];
+        let mut views = vec![(3, &layer.view)];
+        views.extend(mask.map(|mask| (4, mask)));
         let group = occlusion::group(device, &paint.get_bind_group_layout(0), &views);
         Self {
             gather,
@@ -63,10 +68,16 @@ impl Screen {
 }
 
 impl Overlays {
+    pub(super) fn resident_bytes(&self) -> usize {
+        self.hidden.capacity() * std::mem::size_of::<Range<u32>>()
+    }
+
     pub(super) fn texture_bytes(&self) -> usize {
-        self.shadows.as_ref().map_or(0, |s| {
-            s.layer.texture.width() as usize * s.layer.texture.height() as usize * 4
-        })
+        [&self.shadows, &self.silhouettes]
+            .into_iter()
+            .flatten()
+            .map(|s| s.layer.texture.width() as usize * s.layer.texture.height() as usize * 4)
+            .sum()
     }
 
     pub(super) fn prepare(
@@ -74,6 +85,7 @@ impl Overlays {
         device: &wgpu::Device,
         instances: &wgpu::BindGroupLayout,
         format: wgpu::TextureFormat,
+        mask: &wgpu::TextureView,
         [width, height]: [u32; 2],
         shadows: bool,
     ) {
@@ -109,14 +121,27 @@ impl Overlays {
                 1
             };
             let size = [width.div_ceil(half), height.div_ceil(half)];
-            self.shadows = Some(Screen::new(device, size, gather, paint));
+            self.shadows = Some(Screen::new(device, size, gather, paint, None));
+        }
+        if !self.hidden.is_empty() && self.silhouettes.is_none() {
+            let gather = build(
+                ("vs_unit_contour", "fs_silhouette"),
+                Some(&sprites[..]),
+                &[target(FORMAT, None)],
+                None,
+            );
+            let paint = build(("vs_screen", "fs_outline"), None, &[blended(format)], None);
+            let size = [width, height];
+            self.silhouettes = Some(Screen::new(device, size, gather, paint, Some(mask)));
         }
     }
 
     /// The canvas changed size: the next frame makes layers that fit it.
     pub(super) fn release(&mut self) {
-        if let Some(screen) = self.shadows.take() {
-            screen.layer.texture.destroy();
+        for slot in [&mut self.shadows, &mut self.silhouettes] {
+            if let Some(screen) = slot.take() {
+                screen.layer.texture.destroy();
+            }
         }
     }
 
@@ -143,6 +168,29 @@ impl Overlays {
         if let Some(shadows) = &self.shadows {
             shadows.paint(pass);
         }
+    }
+
+    pub(super) fn outline_hidden(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        instances: &InstanceBuffer,
+    ) {
+        let Some(found) = self
+            .silhouettes
+            .as_ref()
+            .filter(|_| !self.hidden.is_empty())
+        else {
+            return;
+        };
+        found.gather(encoder, occlusion::PASS, instances, &mut self.hidden.iter());
+        let colours = [Some(occlusion::attachment(view, wgpu::LoadOp::Load))];
+        found.paint(&mut occlusion::begin(
+            encoder,
+            "hidden unit outline",
+            &colours,
+            None,
+        ));
     }
 }
 

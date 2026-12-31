@@ -1,5 +1,6 @@
 //! The fallback must render the same coverage effects as WebGPU, using real GL pixels.
 use super::*;
+use crate::web::tests::occlusion::faint;
 
 fn effect_atlas() -> Vec<u8> {
     let mut pixels = vec![0; crate::GAME_ATLAS_BYTES];
@@ -78,7 +79,7 @@ fn webgl_hidden_contours_preserve_holes_mirroring_player_colour_and_painter_ties
                 assert_pixel(&canvas, 87, 64, [colour[0], colour[1], colour[2], 255]);
                 assert_pixel(&canvas, 48, 64, [220, 30, 80, 255]);
                 assert_pixel(&canvas, 72, 64, [220, 30, 80, 255]);
-                assert_pixel(&canvas, 80, 64, [240, 200, 20, 255]);
+                assert_pixel(&canvas, 80, 64, faint(colour.map(|c| f32::from(c) / 255.0)));
                 assert_pixel(&canvas, 95, 64, [240, 200, 20, 255]);
             }
         }
@@ -202,11 +203,12 @@ fn webgl_coverage_reuses_attachments_and_releases_idle_storage() {
         assert_eq!(size.get(0).as_f64(), Some(f64::from(side)));
         assert_pixel(&canvas, side * 87 / 128, side / 2, [0, 0, 255, 255]);
     }
-    // Coverage needs only R8UI + DEPTH_COMPONENT24 (four-byte storage).
-    // World colour stays in the browser framebuffer, at full resolution.
+    // Coverage needs R8UI + DEPTH_COMPONENT24 (four-byte storage) and the
+    // hidden units one RGBA layer. World colour stays in the browser
+    // framebuffer, at full resolution.
     assert_eq!(
         scene.memory_usage()[0].1,
-        crate::GAME_ATLAS_BYTES + 128 * 128 * 5
+        crate::GAME_ATLAS_BYTES + 128 * 128 * 9
     );
     let GameRenderer::WebGl(ref mut renderer) = scene else {
         unreachable!()
@@ -215,7 +217,8 @@ fn webgl_coverage_reuses_attachments_and_releases_idle_storage() {
     // Shrink immediately, even when no subsequent frame requests effects.
     assert_eq!(
         scene.memory_usage()[0].1,
-        crate::GAME_ATLAS_BYTES + 32 * 32 * 5
+        crate::GAME_ATLAS_BYTES + 32 * 32 * 5,
+        "a resize drops the layer at once"
     );
     let GameRenderer::WebGl(ref mut renderer) = scene else {
         unreachable!()
@@ -257,7 +260,7 @@ fn webgl_coverage_reuses_attachments_and_releases_idle_storage() {
     let bridge = renderer.test_bridge().clone();
     assert_eq!(
         scene.memory_usage()[0].1,
-        crate::GAME_ATLAS_BYTES + 1024 * 1024 * 5
+        crate::GAME_ATLAS_BYTES + 1024 * 1024 * 9
     );
     drop(scene);
     assert_eq!(
@@ -361,7 +364,7 @@ async fn webgl_contours_return_after_context_loss_with_live_coverage() {
         render(&mut renderer, &mut [actor, blocker(4)]);
         assert_pixel(&canvas, 87, 64, [0, 0, 255, 255]);
         assert_pixel(&canvas, 48, 64, [220, 30, 80, 255]);
-        assert_pixel(&canvas, 80, 64, [240, 200, 20, 255]);
+        assert_pixel(&canvas, 80, 64, faint([0.0, 0.0, 1.0]));
         let stats = renderer.contour_stats();
         assert_eq!(
             (stats.context_lost, stats.context_restored),
