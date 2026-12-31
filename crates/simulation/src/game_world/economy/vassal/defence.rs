@@ -51,10 +51,10 @@ impl GameWorld {
         let Some(d) = self.economy.vassals.domains.get(&id) else {
             return;
         };
-        let (player, center) = (d.player, d.center);
+        let (player, center, castle) = (d.player, d.center, d.castle);
         // The enemy nearest the Castle: an ally or a herd in the domain is no raid.
         // A raid on foot comes before one that can only be shot at.
-        let (walkable, nearest) = self.vassal_raiders(player, center, units);
+        let (walkable, nearest) = self.vassal_raiders(player, castle, center, units);
         let threat = walkable
             .or_else(|| self.vassal_recent_attacker(id, units))
             .or(nearest);
