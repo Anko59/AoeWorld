@@ -14,7 +14,7 @@ html[data-lod=map] #minimap,html[data-lod=markers] #minimap { height:208px; widt
 #strategic-map-key span:before { content:''; display:inline-block; width:8px; height:8px; margin-right:4px; border:1px solid #ddd5ac66; }
 #strategic-map-key .forest:before { background:#b7d389; }
 #strategic-map-key .fishing-ground:before { background:#a0def6; }
-#strategic-map-key .fields:before { background:#706a2f; }
+#strategic-map-key .fields:before { background:var(--field-colour); }
 #strategic-map-key .water:before { background:#36748e; }
 #strategic-map-key .holdings:before { background:var(--player-colour,#4191f5); border-color:#fff8d6; border-radius:50%; }
 #strategic-map-key .foreign:before { background:linear-gradient(135deg,#32be41 50%,#af41dc 50%); }

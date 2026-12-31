@@ -70,7 +70,7 @@ export function initGround() {
     const asked = hash;
     loading++;
     try {
-      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}`, mapRequest());
+      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}?sheets=1`, mapRequest());
       const data = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
       if (asked !== hash) return;
       if (data?.length === bytesOf(square.level)) square.data = data;
@@ -85,7 +85,7 @@ export function initGround() {
     fresh.push([x, y, x + STRIDE * size, y + STRIDE * size]);
   }
   // Squares showing changed tiles are painted again.
-  function damage(changed) {
+  function damage(changed, farm = false) {
     for (const square of squares.values()) {
       const size = 2 ** square.level;
       // A square also shows one sample of its neighbours.
@@ -93,19 +93,20 @@ export function initGround() {
       for (const { box, tiles } of changed) {
         if (box[2] < from[0] || box[3] < from[1] || box[0] >= from[0] + span || box[1] >= from[1] + span) continue;
         square.due = true; square.changed += tiles;
+        if (farm) square.farmChanged = true;
       }
     }
   }
   const sow = (rows, at, gone) => {
     const tiles = farmTiles(rows, at);
-    if (tiles.length) damage(sown.change(gone ? [] : tiles, gone ? tiles : []));
+    if (tiles.length) damage(sown.change(gone ? [] : tiles, gone ? tiles : []), true);
   };
   return {
     // Hears of the buildings as the settlements do: farms are part of the ground.
     farms: {
       add: (rows, at) => sow(rows, at, false), remove: (rows, at) => sow(rows, at, true),
       // A new match starts with no farm.
-      clear() { sown = createTiles(); for (const square of squares.values()) square.due = true; },
+      clear() { sown = createTiles(); for (const square of squares.values()) square.due = square.farmChanged = true; },
     },
     get revision() { return revision; },
     get whole() { return whole; },
@@ -166,12 +167,12 @@ export function initGround() {
           if (square.empty) continue;
           if (!square.data) {
             if (!square.asked && !twin?.asked && loading < REQUESTS && now >= quiet) { square.asked = true; void load(square); }
-          } else if (square.due && (!painted || performance.now() - begun < PAINT_MS) && now - square.painted >= wait(square)) {
+          } else if (square.due && (!painted || performance.now() - begun < PAINT_MS) && (square.farmChanged || now - square.painted >= wait(square))) {
             if (tiles && !painter.available(square)) continue;
             square.sides = sides;
             const counts = { felled: felled.counts(square), planted: planted.counts(square), sown: sown.counts(square) };
             // Changes arriving while this picture is made set due again.
-            square.due = false; square.changed = 0;
+            square.due = square.farmChanged = false; square.changed = 0;
             if (tiles && painter.start(key, square, land, counts)) continue;
             square.canvas = paintSquare(square, land, counts);
             paintedSquare(square, now);

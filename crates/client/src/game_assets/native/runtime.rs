@@ -92,12 +92,12 @@ impl NativeFrames {
             return Err(error("Native residency inventory changed"));
         }
         // The ground's colours stream like pictures about to come into view.
-        let ahead: Vec<_> = prefetch
-            .iter()
-            .copied()
-            .chain(self.ground.wanted(art))
-            .collect();
-        let prefetch = ahead.as_slice();
+        let mut pending = self.ground.wanted(art).peekable();
+        let ahead = pending
+            .peek()
+            .is_some()
+            .then(|| prefetch.iter().copied().chain(pending).collect::<Vec<_>>());
+        let prefetch = ahead.as_deref().unwrap_or(prefetch);
         self.retain_demand(required.iter().chain(prefetch).chain(keep).copied())?;
         let keys: Vec<_> = required
             .iter()
