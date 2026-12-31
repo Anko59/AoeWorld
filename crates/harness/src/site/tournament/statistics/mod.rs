@@ -82,14 +82,15 @@ fn ratings(from: &Path) -> BTreeMap<String, f64> {
 
 /// Each AI's name, as its card gives it.
 fn names(from: &Path) -> BTreeMap<String, String> {
+    let user = std::env::var("USER").unwrap_or_default();
     fs::read_dir(from.join("candidates"))
         .into_iter()
         .flatten()
-        .filter_map(|entry| {
+        .filter_map(move |entry| {
             let card = json(&entry.ok()?.path().join("candidate.json"))?;
             Some((
                 card["id"].as_str()?.to_owned(),
-                card["name"].as_str()?.to_owned(),
+                super::read::clean(card["name"].as_str()?, &user),
             ))
         })
         .collect()

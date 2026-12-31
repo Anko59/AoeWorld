@@ -76,7 +76,7 @@ export function places({ stats, since, days }) {
         { name: 'By the edge', colour: '--series-1', values: daily(true) },
         { name: 'Inland', colour: '--series-2', values: daily(false) },
       ], { words: 'day played', zoomed: true, format: (v) => `${Math.round(v)}%` }))),
-    wide(block('Map by map', 'At most 8 games a map have known start places so far: a hint, not proof. The sea is left blue-grey.',
+    wide(block('Map by map', `At most ${Math.max(0, ...stats.places.map((place) => place.placed))} games a map have known start places so far: a hint, not proof. The sea is left blue-grey.`,
       h('ul', { class: 'legend' }, [[4, '70% of rivals beaten or more'], [2, '60%'], [0, 'half'], [-2, '40%'], [-4, '30% or less']].map(([level, words]) =>
         h('li', {}, h('i', { class: 'swatch', style: `background:${colour(level)}` }), words))),
       h('div', { class: 'maps' }, all.map(([place, found]) => map(place, found))))),

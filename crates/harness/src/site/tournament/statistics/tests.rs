@@ -19,7 +19,8 @@ fn summary(id: &str, day: &str, civ: Value) -> Value {
             {"ai": "b", "place": 2, "out": 5.0},
         ],
         "events": {"trained": {"Longbowman": {"0": 3}, "Archer": {"5": 2}},
-                   "lost": {"Archer": 1}, "duels": {"Longbowman>Archer": 1}, "private": 1},
+                   "lost": {"Archer": 1, "Crossbowman": 1},
+                   "duels": {"Longbowman>Archer": 1, "Crossbowman>Longbowman": 1}, "private": 1},
     })
 }
 
@@ -45,7 +46,7 @@ fn days_civilisations_and_starts_add_up() {
     );
     write(
         from.join("candidates/a/candidate.json"),
-        &json!({"id": "a", "name": "Ann", "secret": "x"}),
+        &json!({"id": "a", "name": "Ann /home/x", "secret": "x"}),
     );
     let text = build(from).unwrap().unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
@@ -59,7 +60,7 @@ fn days_civilisations_and_starts_add_up() {
     assert_eq!(data["civs"][0]["days"][0][3], 1.0, "one rival beaten");
     assert_eq!(
         data["ais"],
-        json!([{"name": "Ann", "days": [[0, 1, 8, 8]]}])
+        json!([{"name": "Ann […]", "days": [[0, 1, 8, 8]]}])
     );
     let spot = &data["places"][0]["starts"][0];
     assert_eq!(
@@ -78,6 +79,16 @@ fn days_civilisations_and_starts_add_up() {
             .iter()
             .any(|k| k["name"] == "Castle" && k["group"] == "building")
     );
+    // An upgraded unit counts with the first of its line, which alone has the price paid.
+    let number = kinds.iter().position(|k| k["name"] == "Archer").unwrap();
+    let units = data["balance"]["units"].as_array().unwrap();
+    let archers = units.iter().find(|u| u["kind"] == number).unwrap();
+    assert_eq!(
+        (&archers["trained"], &archers["lost"], &archers["kills"]),
+        (&json!(2), &json!(2), &json!(1))
+    );
+    let price = kinds[number]["cost"].as_u64().unwrap();
+    assert_eq!(archers["spent"], 2 * price);
     assert!(!text.contains("private") && !text.contains("secret"));
 }
 

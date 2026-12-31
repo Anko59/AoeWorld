@@ -56,6 +56,53 @@ fn entry(kind: UnitKind) -> Option<&'static str> {
     Some(name)
 }
 
+/// The units an upgrade turns into one another, the first one first. "Elite", "Heavy" and their
+/// short forms say it by themselves.
+const LINES: [&[&str]; 14] = [
+    &[
+        "Militia",
+        "Man-at-Arms",
+        "Long Swordsman",
+        "Two-Handed Swordsman",
+        "Champion",
+        "Legionary",
+    ],
+    &["Spearman", "Pikeman", "Halberdier"],
+    &["Archer", "Crossbowman", "Arbalester"],
+    &["Skirmisher", "Imperial Skirmisher"],
+    &["Scout Cavalry", "Light Cavalry", "Hussar", "Winged Hussar"],
+    &["Knight", "Cavalier", "Paladin"],
+    &["Camel Rider", "Imperial Camel Rider", "Camel Scout"],
+    &["Battering Ram", "Capped Ram", "Siege Ram"],
+    &["Mangonel", "Onager", "Siege Onager"],
+    &["Trebuchet", "Trebuchet (unpacked)"],
+    &["Bombard Cannon", "Houfnice"],
+    &["Galley", "War Galley", "Galleon"],
+    &["Fire Galley", "Fire Ship", "Fast Fire Ship"],
+    &["Demolition Raft", "Demolition Ship"],
+];
+
+/// The name of the first unit of this one's upgrade line.
+fn first_of_line(name: &str) -> &str {
+    let short = ["Elite ", "Heavy ", "E ", "H "]
+        .iter()
+        .find_map(|rank| name.strip_prefix(rank))
+        .unwrap_or(name);
+    LINES
+        .iter()
+        .find(|line| line.contains(&name) || line.contains(&short))
+        .map_or(short, |line| line[0])
+}
+
+fn price(unit: UnitKind) -> Option<u32> {
+    UNIT_COMBAT
+        .iter()
+        .find(|row| row.kind == unit)
+        .and_then(|row| row.training)
+        .map(|t| t.cost.food + t.cost.wood + t.cost.gold + t.cost.stone)
+        .filter(|&cost| cost > 0)
+}
+
 /// "LumberCamp" as "Lumber Camp".
 pub(super) fn words(key: &str) -> String {
     let mut out = String::new();
@@ -83,6 +130,29 @@ impl Kinds {
             roster,
             ..Self::default()
         }
+    }
+
+    /// The number of the first unit of `at`'s upgrade line. An upgrade changes the units a realm
+    /// already has, so only the whole line can be set against what was spent on it.
+    pub(super) fn line(&mut self, at: usize) -> usize {
+        let name = first_of_line(&self.list[at].name).to_owned();
+        if let Some(found) = self.list.iter().position(|kind| kind.name == name) {
+            return found;
+        }
+        // Only its upgrades were counted.
+        let first = self
+            .roster
+            .iter()
+            .find(|(_, unit)| entry(**unit) == Some(name.as_str()))
+            .map(|(key, &unit)| (key.clone(), price(unit)));
+        let mut kind = self.list[at].clone();
+        kind.name = name;
+        if let Some((key, cost)) = first {
+            kind.cost = cost;
+            self.index.insert(key, self.list.len());
+        }
+        self.list.push(kind);
+        self.list.len() - 1
     }
 
     /// The number of a key of `game`'s (`Archer`, `Longbowman`, `Castle`).
@@ -126,12 +196,7 @@ impl Kinds {
         } else {
             "land"
         };
-        let cost = UNIT_COMBAT
-            .iter()
-            .find(|row| row.kind == unit)
-            .and_then(|row| row.training)
-            .map(|t| t.cost.food + t.cost.wood + t.cost.gold + t.cost.stone)
-            .filter(|&cost| cost > 0);
+        let cost = price(unit);
         let name = entry(unit).map_or_else(|| words(key), str::to_owned);
         Kind {
             name,

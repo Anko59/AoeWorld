@@ -100,7 +100,7 @@ fn minute_slot(minute: &str) -> Option<usize> {
     (slot < SLOTS).then_some(slot)
 }
 
-/// The set length of a game of this many minutes: one won early counts with those that ran it out.
+/// How long a game ran, as the shortest set length that holds it.
 fn set_length(minutes: f64) -> u32 {
     [HOUR, LINE_END, 150]
         .into_iter()

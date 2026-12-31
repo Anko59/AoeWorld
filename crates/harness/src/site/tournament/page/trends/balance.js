@@ -15,7 +15,7 @@ export function balance({ stats }) {
   const worth = ranked((u) => u.destroyed / u.spent, fighters.filter((u) => u.spent > 0 && u.lost <= u.trained));
   const most = Math.max(...kills.flat(), 1);
   return [
-    trades.length > 0 && block(`${trades[0].name} trades best`, `${plural(games, 'game')} with a full record, all days. Units with ${number(ENOUGH)} losses or more.`,
+    trades.length > 0 && block(`${trades[0].name} trades best`, `${plural(games, 'game')} with a full record, all days. A unit counts with its upgrades, under the first one’s name. Units with ${number(ENOUGH)} losses or more.`,
       h('h3', {}, 'Kills for each unit lost'), bars(trades)),
     worth.length > 0 && block(`Most value for the price: ${worth[0].name}`, 'Price of the units it kills, for each resource spent on training it. 1 means it pays for itself. Units mostly handed out free, such as the first scout, are left out.',
       bars(worth), h('p', { class: 'note' }, "Units only some civilisations have are not listed: their prices are not public. Killing them, or buildings, adds no value here.")),

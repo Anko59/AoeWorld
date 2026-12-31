@@ -36,14 +36,17 @@ pub(super) fn balance(games: &[(usize, &Game)], kinds: &mut Kinds) -> Balance {
         logs += 1;
         for (key, buckets) in &events.trained {
             let kind = kinds.of(key, game);
+            let kind = kinds.line(kind);
             units.entry(kind).or_default().trained += buckets.values().sum::<u64>();
         }
         for (key, &n) in &events.lost {
-            units.entry(kinds.of(key, game)).or_default().lost += n;
+            let kind = kinds.of(key, game);
+            units.entry(kinds.line(kind)).or_default().lost += n;
         }
         for (pair, &n) in &events.duels {
             if let Some((by, victim)) = pair.split_once('>') {
-                let pair = (kinds.of(by, game), kinds.of(victim, game));
+                let (by, victim) = (kinds.of(by, game), kinds.of(victim, game));
+                let pair = (kinds.line(by), kinds.line(victim));
                 *duels.entry(pair).or_default() += n;
             }
         }
