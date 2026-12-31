@@ -259,7 +259,6 @@ impl GameWorld {
             .as_ref()
             .and_then(|probe| probe.cache_span());
         self.invalidate_collision_caches(area);
-        self.army_ground_closed(area);
         self.discard_attack_plans();
         if let Some(areas) = &mut self.collision_subscribers.closing {
             areas.push(area);
@@ -285,6 +284,7 @@ impl GameWorld {
     }
 
     fn finish_closed(&mut self, areas: &[aoe_core::TileRect]) {
+        self.army_ground_closed(areas);
         let visited = self.clear_affected_planners(areas, false) + self.clear_movement_errors();
         self.passes
             .record(crate::game_world::Pass::CollisionClosed, visited);

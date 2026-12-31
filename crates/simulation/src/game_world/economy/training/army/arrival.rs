@@ -1,7 +1,7 @@
 //! Arrival times for one refill. A queue is shared by all its kinds. Only
 //! producers that could win even at road speed need a route.
 use super::super::training_exits;
-use super::trips::size;
+use super::trips::{Unread, size};
 use super::*;
 use crate::game_world::economy::{placement::perimeter, road_cost};
 use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord};
@@ -241,19 +241,37 @@ impl Offers {
         let around = self.around;
         let length = site.goal.and_then(|to| {
             trips.length((id, size(kind)), to, world, |spreads, blocked| {
-                let b = world.economy.buildings.get(&id)?;
-                let mut exits = training_exits(b.footprint, to);
-                exits.retain(|tile| {
-                    !world.economy.blocked_tiles.contains(tile)
+                let Some(b) = world.economy.buildings.get(&id) else {
+                    return Ok(None);
+                };
+                let mut exits = Vec::new();
+                for tile in training_exits(b.footprint, to) {
+                    if !world.economy.blocked_tiles.contains(&tile)
                         && world
-                            .unit_tile_passable(kind, *tile, &|| false)
-                            .unwrap_or(false)
-                });
+                            .unit_tile_passable(kind, tile, &|| false)
+                            .map_err(|_| Unread)?
+                    {
+                        exits.push(tile);
+                    }
+                }
                 // A search for a way that is not there reads all the land
                 // round the place, so ask the cheap question before again.
-                let open = |&tile: &TileCoord| world.army_can_walk(order.player, kind, tile, to);
-                if blocked && !exits.iter().any(open) {
-                    return None;
+                if blocked {
+                    let mut open = false;
+                    for &tile in &exits {
+                        let player = order.player.0.into();
+                        open = world
+                            .with_unit_regions(kind, |regions, ground| {
+                                regions.reachable(ground, player, tile, to)
+                            })
+                            .ok_or(Unread)?;
+                        if open {
+                            break;
+                        }
+                    }
+                    if !open {
+                        return Ok(None);
+                    }
                 }
                 world.army_walk(spreads, (order.player, kind), &exits, to, around)
             })
