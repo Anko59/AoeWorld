@@ -206,7 +206,7 @@ impl Civilisation {
                 },
             );
         }
-        self.bind_roster(slots, rules, technology);
+        self.bind_roster(slots, rules, technology, &gates);
         research::compile_rows(self, rules, &active, slots, &techs, technology)?;
         roster::building_upgrades(self, &active, rules, slots, technology);
         prices::compile(self, &active, slots, rules, technology);

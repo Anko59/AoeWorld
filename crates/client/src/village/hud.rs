@@ -244,11 +244,7 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             let capacity = if unit.kind == UnitKind::FishingShip {
                 15
             } else {
-                let capacity = rules.villager_capacity(researched)
-                    + u16::from(
-                        unit.task == UnitTask::Farming
-                            && researched & aoe_protocol::Tech::HeavyPlow.bit() != 0,
-                    );
+                let capacity = rules.carry_capacity(researched, unit.task == UnitTask::Farming);
                 capacity.max(unit.carried.map_or(0, |load| load.amount))
             };
             [

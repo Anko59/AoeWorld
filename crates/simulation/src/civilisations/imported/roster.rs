@@ -9,6 +9,7 @@ impl Civilisation {
         slots: &Slots,
         rules: &mut CivilisationRules,
         technology: impl Fn(u16) -> Option<Tech>,
+        gates: &BTreeMap<u16, Tech>,
     ) {
         for node in self.tree.iter().filter(|n| n.available) {
             let Some(row) = self.objects.get(&node.id) else {
@@ -117,7 +118,12 @@ impl Civilisation {
                                     .flatten()
                             })
                         })
-                        .or(entry.required),
+                        .or(entry.required)
+                        .or_else(|| {
+                            (!row.enabled && !kind.is_imported())
+                                .then(|| gates.get(&node.id).copied())
+                                .flatten()
+                        }),
                     sites,
                     buttons,
                 },

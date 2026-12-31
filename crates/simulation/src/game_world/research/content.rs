@@ -7,7 +7,7 @@ use crate::{Stockpile, UnitCombat, UnitCost, UnitKind, UnitTraining};
 
 const MAGIC: i32 = 0x414f4544;
 const BUILDING_WORDS: usize = 16;
-const TECH_WORDS: usize = 22;
+const TECH_WORDS: usize = 23;
 const UNIT_WORDS: usize = 18;
 
 #[derive(Clone, Copy, Debug)]
@@ -80,6 +80,7 @@ pub struct BrowserTech {
     pub building_count: u8,
     pub seconds: u32,
     pub capacity_permyriad: u32,
+    pub farmer_carry: u16,
     pub available: bool,
     pub counted_prerequisites: Option<ResearchPrerequisites>,
 }
@@ -270,6 +271,7 @@ impl BrowserContent {
                 building_count: r[9] as u8,
                 seconds: r[10] as u32,
                 capacity_permyriad: r[11] as u32,
+                farmer_carry: u16::try_from(r[22]).map_err(|_| "invalid farmer capacity")?,
                 available: r[12] != 0,
                 counted_prerequisites: (r[13] > 0).then_some(ResearchPrerequisites {
                     technologies,
@@ -358,15 +360,23 @@ impl BrowserContent {
         Ok(result)
     }
 
-    pub fn villager_capacity(&self, researched: u128) -> u16 {
-        self.techs
+    pub fn carry_capacity(&self, researched: u128, farmer: bool) -> u16 {
+        let mut factor = 10_000_u64;
+        let mut bonus = 0_u16;
+        for row in self
+            .techs
             .iter()
-            .filter(|r| researched & (1 << r.tech) != 0 && r.capacity_permyriad > 0)
-            .fold(10_000_u32, |total, r| {
-                total.saturating_mul(r.capacity_permyriad) / 10_000
-            })
-            .saturating_mul(u32::from(crate::VILLAGE_RULES.villager_capacity))
-            .div_ceil(10_000) as u16
+            .filter(|row| researched & (1 << row.tech) != 0 && row.capacity_permyriad > 0)
+        {
+            factor = factor.saturating_mul(u64::from(row.capacity_permyriad)) / 10_000;
+            if farmer {
+                bonus = bonus.saturating_add(row.farmer_carry);
+            }
+        }
+        let scaled = factor
+            .saturating_mul(u64::from(crate::VILLAGE_RULES.villager_capacity))
+            .div_ceil(10_000);
+        (scaled.min(u64::from(u16::MAX)) as u16).saturating_add(bonus)
     }
 }
 

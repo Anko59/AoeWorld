@@ -174,6 +174,9 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             !AGE_TECHS.contains(&row.tech)
                 && !researched.contains(&row.tech)
                 && !active.contains(&row.tech)
+                && !ctx
+                    .civilisation()
+                    .is_some_and(|civ| civ.conflicts_with_queue(row.tech, &active))
                 && has_site(&sites, row.building)
                 && age_rank(row.age) <= age_rank(eco.age)
                 && ctx.meets_technology_prerequisite(row)
@@ -214,6 +217,12 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         .collect();
     ranked.sort_by_key(|(priority, _)| *priority);
     for (priority, row) in ranked {
+        if ctx
+            .civilisation()
+            .is_some_and(|civ| civ.conflicts_with_queue(row.tech, &active))
+        {
+            continue;
+        }
         let free_count = available(&mut sites, row.building).map_or(0, |list| list.len());
         let producer = ctx.land_producer(row.building);
         if free_count == 0
@@ -277,6 +286,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             continue;
         };
         claim(ctx, row, &building)?;
+        active.push(row.tech);
         if !ctx.imperial() {
             return Ok(());
         }

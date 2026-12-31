@@ -248,6 +248,11 @@ fn an_imported_card_keeps_all_economy_commands() {
     assert_eq!(cards(&rules), ["Village stores"]);
     let tech = rules.imported_technologies().next().unwrap().0;
     let description = rules.research_effect(tech);
+    let view = BrowserContent::decode(&browser_content_for(Some(&rules))).unwrap();
+    assert_eq!(
+        view.carry_capacity(tech.bit(), true),
+        view.carry_capacity(tech.bit(), false) + 3
+    );
     assert!(description.contains("Wood gathering") && description.contains("Gold gathering"));
     let card = Catalogue(Some(&rules)).technology(tech).unwrap();
     assert_eq!(
@@ -286,4 +291,24 @@ fn a_missing_research_record_cannot_sell_a_public_card() {
     civ.tree.push(technology(id, "Unbound"));
     civ.research.remove(&id);
     assert!(!compiled(civ).tech_available(Tech::Forging));
+}
+
+#[test]
+fn a_disabled_standard_unit_waits_for_its_enable_command() {
+    let mut civ = invented(1, "Northlanders", true);
+    let mut guard = row(40);
+    guard.enabled = false;
+    civ.tree.push(unit(74, "Bog guard", 1, None, None));
+    civ.objects.insert(74, guard);
+    civ.tree.push(technology(1500, "Village levy"));
+    civ.research
+        .insert(1500, research(vec![(2, 74, 1, -1, 0.)]));
+    let rules = compiled(civ);
+    assert_eq!(cards(&rules), ["Village levy"]);
+    let entry = aoe_simulation::civilisation::Catalogue(Some(&rules))
+        .unit(UnitKind::Militia)
+        .unwrap();
+    let tech = rules.imported_technologies().next().unwrap().0;
+    assert!(!entry.unlocked(entry.sites[0], 0));
+    assert!(entry.unlocked(entry.sites[0], tech.bit()));
 }

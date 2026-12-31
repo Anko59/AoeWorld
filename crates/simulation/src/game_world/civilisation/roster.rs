@@ -149,7 +149,7 @@ impl CivilisationRules {
         })
     }
 
-    pub(crate) fn exclude_pair(&mut self, a: crate::Tech, b: crate::Tech) {
+    pub fn exclude_pair(&mut self, a: crate::Tech, b: crate::Tech) {
         if a != b {
             *self.roster.exclusions.entry(a).or_default() |= b.bit();
             *self.roster.exclusions.entry(b).or_default() |= a.bit();

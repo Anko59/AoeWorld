@@ -302,3 +302,23 @@ fn public_commands_reach_feudal_scout_before_husbandry() {
         Some(170)
     );
 }
+
+#[test]
+fn queued_choice_blocks_only_until_the_building_is_lost() {
+    for transfer in [true, false] {
+        let owner = PlayerId(0);
+        let (mut world, center) = automatic_choice();
+        world.issue_research(owner, center, Tech::Loom).unwrap();
+        world.complete_research(owner, Tech::DoubleBitAxe, &mut Vec::new());
+        assert!(!world.has_researched(owner, Tech::TownWatch));
+        if transfer {
+            world
+                .initialize_village(PlayerId(1), TileCoord::new(72, 72))
+                .unwrap();
+            world.transfer_buildings(owner, PlayerId(1), &[center]);
+        } else {
+            world.remove_building(center);
+        }
+        assert!(world.has_researched(owner, Tech::TownWatch));
+    }
+}

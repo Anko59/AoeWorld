@@ -61,11 +61,13 @@ fn encode_rules(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec
     }
     for r in catalogue.technologies() {
         let tech = r.tech;
-        let capacity = match r.effect {
+        let (capacity, carry) = match r.effect {
             TechEffect::VillagerEconomy {
-                capacity_permyriad, ..
-            } => capacity_permyriad,
-            _ => 0,
+                capacity_permyriad,
+                carry,
+                ..
+            } => (capacity_permyriad, carry),
+            _ => (0, 0),
         };
         data.extend([tech as i32, r.building as i32, r.age as i32]);
         data.extend(price(r.cost));
@@ -97,6 +99,7 @@ fn encode_rules(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec
             (excludes >> 32) as i32,
             (excludes >> 64) as i32,
             (excludes >> 96) as i32,
+            i32::from(carry),
         ]);
     }
     for r in crate::UNIT_COMBAT {

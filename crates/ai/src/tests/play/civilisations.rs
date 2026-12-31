@@ -256,6 +256,15 @@ fn researches_a_unique_technology_and_skips_an_unavailable_one() {
         .researched
         .push(Tech::Wheelbarrow);
     assert!(researches(&play_fresh(&world).1).contains(&(600, Tech::Imported000)));
+    rules.exclude_pair(SimTech::Imported000, SimTech::Forging);
+    set_civ(&mut world, &rules);
+    let smith = world
+        .buildings
+        .iter_mut()
+        .find(|b| b.kind == B::Blacksmith)
+        .unwrap();
+    smith.queued_technologies.push(Tech::Forging);
+    assert!(!researches(&play_fresh(&world).1).contains(&(600, Tech::Imported000)));
 }
 
 #[test]
