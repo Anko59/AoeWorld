@@ -96,8 +96,8 @@ pub(in crate::terrain) fn ridge_strength(height: i32) -> i32 {
 
 impl MapChunkGenerator {
     /// Whether the drawn land has ridges that its source heights do not have.
-    pub(super) fn has_ridges(&self) -> bool {
-        self.latitude == Some(Latitudes::World)
+    pub(in crate::terrain) fn has_ridges(&self) -> bool {
+        self.latitude == Some(Latitudes::World) || self.sculpted && self.latitude.is_some()
     }
 
     /// Height of the drawn land at a tile corner in geographic centimetres:
@@ -118,15 +118,20 @@ impl MapChunkGenerator {
         let Some(height) = self.corner_height(x, y, cancelled)? else {
             return Ok(None);
         };
-        let strength = ridge_strength(height);
-        if strength == 0 || !self.has_ridges() {
+        let lift = if self.sculpted && self.latitude.is_some() {
+            self.sculpted_lift(TileCoord::new(x, y), height, cancelled)?
+        } else if ridge_strength(height) > 0 && self.has_ridges() {
+            ridge(self, TileCoord::new(x, y), height) * ridge_strength(height) / 100
+        } else {
+            0
+        };
+        if lift == 0 {
             return Ok(Some(i64::from(height)));
         }
         let compression = self
             .provider_compression
             .or_else(|| self.elevation.as_ref().map(|e| e.compression))
             .ok_or(EnvironmentPageError::Invalid)?;
-        let lift = ridge(self, TileCoord::new(x, y), height) * strength / 100;
         Ok(Some(
             i64::from(height)
                 + i64::from(lift) * i64::from(compression.numerator)
@@ -185,11 +190,18 @@ impl MapChunkGenerator {
                 .global(tile)
                 .map_or(Ok(None), |at| cut.source.ridge_rise(at, reach, cancelled));
         }
-        if !self.has_ridges()
-            || self
-                .corner_height(tile.x, tile.y, cancelled)?
-                .is_none_or(|height| ridge_strength(height) == 0)
-        {
+        if !self.has_ridges() {
+            return Ok(None);
+        }
+        let Some(height) = self.corner_height(tile.x, tile.y, cancelled)? else {
+            return Ok(None);
+        };
+        let mountains = if self.sculpted {
+            self.lie(tile, height, cancelled)?.rugged > 0
+        } else {
+            ridge_strength(height) > 0
+        };
+        if !mountains {
             return Ok(None);
         }
         let reach = reach.max(1);
@@ -268,7 +280,9 @@ impl MapChunkGenerator {
         let Some(top) = self.shaped_height(tile.x, tile.y, cancelled)? else {
             return Ok(false);
         };
-        let least = if self.has_ridges() {
+        let least = if self.sculpted {
+            self.at_scale(LEAST_WORLD_RISE)
+        } else if self.has_ridges() {
             LEAST_WORLD_RISE
         } else {
             LEAST_RISE

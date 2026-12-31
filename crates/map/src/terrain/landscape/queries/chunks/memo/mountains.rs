@@ -3,7 +3,7 @@
 //! and combat. Sculpt the shared vertices used for drawing and picking.
 use super::*;
 use crate::terrain::{Provenance, TileSurface, WaterKind, relief, surface};
-use relief::{ALPINE_CM, FOOTHILLS_CM, Latitudes, MAX_UPLIFT, ridge, ridge_strength};
+use relief::{ALPINE_CM, FOOTHILLS_CM, MAX_UPLIFT, ridge, ridge_strength};
 
 const WATER_REACH: u8 = 6;
 
@@ -15,7 +15,7 @@ impl<const N: usize, const W: usize> Memo<'_, N, W> {
         at: TileCoord,
         base: Tile,
     ) -> Result<TileSurface, EnvironmentPageError> {
-        if self.generator.latitude != Some(Latitudes::World) || !upland(base) {
+        if !self.generator.has_ridges() || !upland(base, self.foot()) {
             return Ok(base.surface);
         }
         let mut levels = base.surface.corner_game_height_levels;
@@ -49,6 +49,7 @@ impl<const N: usize, const W: usize> Memo<'_, N, W> {
         // Four incident centres recover the fractional height between
         // contours. The lowest controls the fade into a pass. If any tile
         // must keep its source corner, all four keep it, even across chunks.
+        let foot = self.foot();
         let mut lowest = ALPINE_CM;
         let mut sum = 0_i64;
         for dy in [-1, 0] {
@@ -56,7 +57,7 @@ impl<const N: usize, const W: usize> Memo<'_, N, W> {
                 let Some(tile) = self.base(TileCoord::new(v.x + dx, v.y + dy))? else {
                     return Ok(0);
                 };
-                if !upland(tile) {
+                if !upland(tile, foot) {
                     return Ok(0);
                 }
                 lowest = lowest.min(tile.geographic_height_centimeters);
@@ -64,11 +65,14 @@ impl<const N: usize, const W: usize> Memo<'_, N, W> {
             }
         }
         let mean = (sum / 4) as i32;
-        let boost = ridge(self.generator, v, mean);
+        let (boost, strength) = if self.generator.sculpted {
+            (self.generator.sculpted_lift(v, mean, self.cancelled)?, 100)
+        } else {
+            (ridge(self.generator, v, mean), ridge_strength(lowest))
+        };
         if boost == 0 {
             return Ok(0);
         }
-        let strength = ridge_strength(lowest);
         let fade = strength.min(i32::from(self.clearance(v)?.saturating_sub(1)) * 20);
         if fade == 0 {
             return Ok(0);
@@ -80,6 +84,15 @@ impl<const N: usize, const W: usize> Memo<'_, N, W> {
             .ok_or(EnvironmentPageError::Invalid)?;
         let target = relief::game_centimeters(mean, compression) + i64::from(boost * fade / 100);
         Ok((target / 100 - i64::from(level)).clamp(0, i64::from(MAX_UPLIFT)) as u8)
+    }
+
+    /// Ground up to this height stays as the source has it.
+    fn foot(&self) -> i32 {
+        if self.generator.sculpted {
+            0
+        } else {
+            FOOTHILLS_CM
+        }
     }
 
     /// Chebyshev distance to water from the four incident tiles. Share the
@@ -130,8 +143,8 @@ impl<const N: usize, const W: usize> Memo<'_, N, W> {
     }
 }
 
-fn upland(tile: Tile) -> bool {
-    tile.geographic_height_centimeters > FOOTHILLS_CM
+fn upland(tile: Tile, foot: i32) -> bool {
+    tile.geographic_height_centimeters > foot
         && tile.elevation_provenance == Provenance::SourceDerived
         && tile.water == WaterKind::None
         && tile.surface.walkable()

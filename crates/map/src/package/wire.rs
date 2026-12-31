@@ -59,7 +59,9 @@ struct StrictPackage {
 impl<'de> Deserialize<'de> for MapPackage {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = StrictPackage::deserialize(deserializer)?;
-        if raw.generation_recipe_version != crate::GENERATION_RECIPE_VERSION {
+        if raw.generation_recipe_version != crate::GENERATION_RECIPE_VERSION
+            && raw.generation_recipe_version != crate::UNSCULPTED_RECIPE_VERSION
+        {
             return Err(D::Error::custom(
                 MapPackageError::InvalidGenerationRecipeVersion,
             ));

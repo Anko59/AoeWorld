@@ -100,7 +100,10 @@ pub const REFERENCE_WALK_METERS_PER_SECOND_NUMERATOR: u32 = 7;
 pub const REFERENCE_WALK_METERS_PER_SECOND_DENOMINATOR: u32 = 6;
 pub const CAVALRY_METERS_PER_SECOND: u32 = 3;
 /// The only deterministic generation recipe: the composed landscape. It is part
-/// of canonical package identity; packages naming any other value are rejected.
+/// of canonical package identity; packages naming another value are rejected.
 /// Fish start with larger shoals. The new identity also invalidates baked
 /// navigation resource records and cached chunks with the old amounts.
-pub const GENERATION_RECIPE_VERSION: u16 = 5;
+pub const GENERATION_RECIPE_VERSION: u16 = 6;
+/// The recipe before the sculpted relief, still read so that the game running
+/// on it keeps its ground. It goes when that game ends.
+pub const UNSCULPTED_RECIPE_VERSION: u16 = 5;

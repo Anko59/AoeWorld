@@ -189,7 +189,9 @@ impl MapPackage {
         provenance: EnvironmentalProvenance,
         environment: PreparedEnvironment,
     ) -> Result<Self, MapPackageError> {
-        if generation_recipe_version != GENERATION_RECIPE_VERSION {
+        if generation_recipe_version != GENERATION_RECIPE_VERSION
+            && generation_recipe_version != crate::UNSCULPTED_RECIPE_VERSION
+        {
             return Err(MapPackageError::InvalidGenerationRecipeVersion);
         }
         let request = request.normalized()?;
@@ -332,6 +334,11 @@ impl MapPackage {
             self.request.seed,
             self.estimate.tiles_per_side as i32,
         );
+        let generator = if self.generation_recipe_version == GENERATION_RECIPE_VERSION {
+            generator.with_sculpted_relief()
+        } else {
+            generator
+        };
         if self.request.is_whole_world() {
             return generator.with_world_latitudes();
         }

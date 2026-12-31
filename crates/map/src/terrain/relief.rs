@@ -15,7 +15,7 @@ impl crate::MapRequest {
     /// Conservative ceiling for culling terrain. Only sourced world maps can
     /// lift the mesh above the highest sampled or modelled water level.
     pub fn maximum_surface_level(self, source_max: i16) -> i16 {
-        if self.is_whole_world() {
+        if source_max > 0 {
             source_max.saturating_add(i16::from(MAX_UPLIFT))
         } else {
             source_max
@@ -30,6 +30,7 @@ mod peaks;
 pub(in crate::terrain) use peaks::{ALPINE_CM, FOOTHILLS_CM, ridge, ridge_strength};
 pub(crate) use peaks::{GROUP_REACH, Group, LATTICE, Peak, mountain_piece};
 mod rocks;
+mod sculpt;
 pub(crate) use rocks::{MAX_ROCK_PER_THOUSAND, SCREE_REACH};
 
 /// Side of one connected cliff ledge in tiles.

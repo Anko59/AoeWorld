@@ -24,6 +24,9 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
         base: Tile,
     ) -> Result<LandscapePolicy, EnvironmentPageError> {
         let mut policy = (self.policy_at)(position, base);
+        if self.generator.sculpted {
+            return self.sculpted_policy(position, base, policy);
+        }
         // Explicit temperate-summer model policy, not reconstructed climate
         // evidence. Keep all source heights/corners and passability intact.
         if policy.support_per_thousand <= 1000
@@ -37,6 +40,35 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
         }
         // No forest on snow or bare rock, wherever the snow line is.
         if policy.support_per_thousand <= 1000 && self.memo.cover(position, base)?.is_some() {
+            policy.support_per_thousand = 0;
+        }
+        Ok(policy)
+    }
+
+    /// Forests of recipe 6: thick in the valleys and on the slopes of every
+    /// range the climate lets trees grow, whatever was cleared there, thinning
+    /// to none at the treeline and on bare rock and snow.
+    fn sculpted_policy(
+        &self,
+        position: TileCoord,
+        base: Tile,
+        mut policy: LandscapePolicy,
+    ) -> Result<LandscapePolicy, EnvironmentPageError> {
+        if policy.support_per_thousand > 1000 {
+            return Ok(policy);
+        }
+        let height = base.geographic_height_centimeters;
+        let lie = self.generator.lie(position, height, self.cancelled)?;
+        // The drawn height, so that woods thin toward the peaks.
+        let drawn = self
+            .generator
+            .shaped_height(position.x, position.y, self.cancelled)?
+            .unwrap_or(i64::from(height));
+        let support = self.generator.treeline_support(position, drawn);
+        policy.support_per_thousand = policy.support_per_thousand.min(support);
+        if lie.rugged >= 25 && self.memo.cover(position, base)?.is_none() {
+            policy.wildness_per_thousand = Some(560 + lie.rugged as u16 * 3);
+        } else if self.memo.cover(position, base)?.is_some() {
             policy.support_per_thousand = 0;
         }
         Ok(policy)

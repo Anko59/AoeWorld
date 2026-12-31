@@ -41,6 +41,10 @@ const MOST_RIDGE: i64 = 150_000;
 /// A drawn tile that falls this far from corner to corner, in centimetres, is
 /// a face: the steepest tenth of a high range.
 const RIDGE_FACE: i64 = 100_000;
+/// Recipe 6 keeps snow to the high crests: its line lies this much higher.
+const SCULPTED_SNOW_LIFT: i64 = 120_000;
+/// The treeline of recipe 6 above the line where bare rock begins.
+const TREELINE_OVER_ROCK: i64 = 110_000;
 const MILLIMETERS_PER_DEGREE: i64 = 111_195_000;
 
 /// Estimated mean temperature of the warmest month in millidegrees Celsius:
@@ -163,7 +167,7 @@ impl MapChunkGenerator {
 
     /// A height difference of the world map at this map's scale. Real relief
     /// grows with the square root of the distance, not in proportion to it.
-    fn at_scale(&self, world_centimeters: i64) -> i64 {
+    pub(super) fn at_scale(&self, world_centimeters: i64) -> i64 {
         let Some(scale) = self.provider_compression.or_else(|| {
             self.elevation
                 .as_ref()
@@ -174,6 +178,17 @@ impl MapChunkGenerator {
         let square = i128::from(world_centimeters).pow(2) * i128::from(scale.numerator)
             / (1_000 * i128::from(scale.denominator.max(1)));
         i64::try_from(square.max(1).isqrt()).unwrap_or(world_centimeters)
+    }
+
+    /// Share of full forest, 0 to 1000, that ground of this drawn height
+    /// carries in recipe 6: all of it in valleys and on lower slopes,
+    /// thinning to none at the treeline.
+    pub(crate) fn treeline_support(&self, tile: TileCoord, height_centimeters: i64) -> u16 {
+        let snow = i64::from(self.snow_line_centimeters(tile)) + SCULPTED_SNOW_LIFT;
+        let treeline = snow
+            - (ROCK_MILLICELSIUS - SNOW_MILLICELSIUS) * 1_000 / LAPSE_PER_METER_TIMES_TEN
+            + TREELINE_OVER_ROCK;
+        (((treeline - height_centimeters) * 1_000 / 120_000).clamp(0, 1_000)) as u16
     }
 
     /// Snow above the noisy snow line, bare rock in the band below it and on
@@ -190,14 +205,17 @@ impl MapChunkGenerator {
         } else {
             0
         };
-        let snow = i64::from(self.snow_line_centimeters(tile)) - lowering;
+        let lift = if self.sculpted { SCULPTED_SNOW_LIFT } else { 0 };
+        let snow = i64::from(self.snow_line_centimeters(tile)) + lift - lowering;
         let rock =
             snow - (ROCK_MILLICELSIUS - SNOW_MILLICELSIUS) * 1_000 / LAPSE_PER_METER_TIMES_TEN;
         let height = i64::from(height_centimeters);
         // The noise moves a line by at most 384 m, a ridge by `MOST_RIDGE`;
         // skip both far below the lines.
         let ridges = self.has_ridges();
-        if height < rock - 40_000 - if ridges { MOST_RIDGE } else { 0 } {
+        // Walls of rock stand in the mountains at any height.
+        let walls = self.sculpted && ridges && height > 0;
+        if !walls && height < rock - 40_000 - if ridges { MOST_RIDGE } else { 0 } {
             return Ok(None);
         }
         let mut land = self.land_around(tile, height, cancelled)?;
@@ -206,6 +224,9 @@ impl MapChunkGenerator {
         } else {
             height
         };
+        if walls && height + wander(self, tile, 0x726f_636b) <= rock {
+            return Ok((land.face > STEEP_FACE).then_some(Cover::Rock));
+        }
         let level = MOUNTAIN_SPREAD - land.spread.min(MOUNTAIN_SPREAD);
         let lift = (snow - DRY_FROM).clamp(0, DRIEST_LIFT) * level / MOUNTAIN_SPREAD;
         if height + wander(self, tile, 0x736e_6f77) > snow + lift {

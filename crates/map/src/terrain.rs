@@ -172,6 +172,8 @@ pub struct MapChunkGenerator {
     river_queries: Arc<std::sync::Mutex<provider::rivers::Cache>>,
     /// Memo of composed tile answers; every builder that changes inputs resets it.
     derived: Arc<walk_cache::DerivedCaches>,
+    /// Recipe 6 relief and forests; a recipe 5 package keeps its ground.
+    sculpted: bool,
     /// Loose rock piles; only fixture worlds with hand-placed layouts disable them.
     loose_rocks: bool,
 }
@@ -194,7 +196,15 @@ impl MapChunkGenerator {
             river_queries: Arc::default(),
             derived: Default::default(),
             loose_rocks: true,
+            sculpted: false,
         }
+    }
+
+    /// Relief and forests of recipe 6 packages.
+    pub fn with_sculpted_relief(mut self) -> Self {
+        self.sculpted = true;
+        self.derived = Default::default();
+        self
     }
 
     /// Grows no loose rock piles, for fixture worlds whose hand-placed layouts
