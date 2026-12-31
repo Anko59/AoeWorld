@@ -151,6 +151,9 @@ fn free_helpers_cannot_hide_protected_writes_behind_env_or_xargs() {
         r#"env "${opt:--Cgates}" rm registry.json"#,
         "env -u $name LANG -Cgates rm registry.json",
         "env -- $command gates/registry.json",
+        "env -- FOO=bar env -Cgates rm registry.json",
+        "env -- FOO=bar BAR=baz env -Cgates rm registry.json",
+        "env X-Y=1 env -Cgates rm registry.json",
         "env --chd=gates rm registry.json",
         "env -S '-i' -C gates rm registry.json",
         "env -S '-C gates rm registry.json'",
@@ -161,6 +164,7 @@ fn free_helpers_cannot_hide_protected_writes_behind_env_or_xargs() {
         denied(&fixture, Role::Other, command);
     }
     allowed(&fixture, Role::Other, "ls gates/registry.json | xargs cat");
+    allowed(&fixture, Role::Other, "env -- FOO=bar cat docs/index.md");
     allowed(
         &fixture,
         Role::Other,

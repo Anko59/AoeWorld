@@ -329,20 +329,25 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 return Err(format!("unknown `env` option `{text}`"));
             }
             _ if text.starts_with('-') => index += 1,
-            _ => match text.split_once('=') {
-                Some((name, value)) if shell::valid_name(name) => {
-                    let value = word.with_text(value.to_owned());
-                    tools::assignment(context, name, &value)?;
-                    index += 1;
-                }
-                _ => break,
-            },
+            _ => break,
         }
     }
-    match rest.get(index..) {
-        Some([head, ..]) if context.role.is_agent() && !head.plain() => {
-            Err("give env a literal command".into())
+    // The option terminator does not end env's NAME=value list. GNU env
+    // accepts names beyond shell identifiers, so never dispatch one as a tool.
+    while let Some(word) = rest.get(index) {
+        if context.role.is_agent() && !word.plain() {
+            return Err("give env literal assignments and a literal command".into());
         }
+        let Some((name, value)) = word.text.split_once('=') else {
+            break;
+        };
+        if context.role.is_agent() && !shell::valid_name(name) {
+            return Err("give env a plain variable name".into());
+        }
+        tools::assignment(context, name, &word.with_text(value))?;
+        index += 1;
+    }
+    match rest.get(index..) {
         Some(inner) if !inner.is_empty() => dispatch(context, state, inner, join),
         _ => Ok(()),
     }
