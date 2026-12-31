@@ -10,7 +10,7 @@ const WATER_TINT: [u8; 3] = [38, 113, 190];
 mod coast;
 #[path = "canvas_raster/filter.rs"]
 mod filter;
-use filter::{sample_terrain_atlas, transform_sample, wear_sample};
+use filter::{sample_terrain_atlas, transform_sample};
 #[path = "canvas_raster/junction.rs"]
 mod junction;
 #[path = "canvas_raster/mixing.rs"]
@@ -256,14 +256,11 @@ pub(super) fn raster_surface_region(
                         appearance,
                     );
                 }
-                wear_sample(
-                    if landscape {
-                        sample
-                    } else {
-                        tint_sample(sample, triangle.tint)
-                    },
-                    triangle.wear(),
-                )
+                if landscape {
+                    sample
+                } else {
+                    tint_sample(sample, triangle.tint)
+                }
             } else {
                 [
                     (triangle.color[0] * 255.0).round() as u8,

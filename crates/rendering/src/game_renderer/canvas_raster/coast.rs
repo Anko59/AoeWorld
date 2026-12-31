@@ -128,11 +128,10 @@ pub(super) fn sample(
     if ground.is_some() {
         return colour.map(|c| c.round() as u8);
     }
-    let lit = landscape::blend(
+    landscape::blend(
         [colour; 3],
         [1.0, 0.0, 0.0],
         triangle.tint,
         triangle.appearance,
-    );
-    wear_sample(lit, triangle.wear())
+    )
 }
