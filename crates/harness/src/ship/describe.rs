@@ -359,7 +359,7 @@ fn attachment_urls(body: &str) -> Vec<String> {
 
 /// Move only the new attachment GitHub appended, leaving existing links untouched.
 /// Preserve a concurrent edit or unexpected response as returned by GitHub.
-pub(crate) fn place_video(before: &str, after: &str) -> String {
+pub(crate) fn place_media(before: &str, after: &str) -> String {
     let Some(appended) = after.strip_prefix(before.trim_end()) else {
         return after.to_owned();
     };
@@ -378,5 +378,5 @@ pub(crate) fn place_video(before: &str, after: &str) -> String {
         .map_or((before, String::new()), |(body, rest)| {
             (body, format!("### ✅ How\n{rest}"))
         });
-    format!("{}\n\n{url}\n\n{review}", body.trim_end())
+    format!("{}\n\n{line}\n\n{review}", body.trim_end())
 }

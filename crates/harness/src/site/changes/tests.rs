@@ -121,6 +121,9 @@ fn media_come_only_from_the_attachment_store() {
     assert_eq!(media.len(), 2, "each once: {media:?}");
     assert_eq!(media[0].caption, "Before vs after, 51 s");
     assert!(!media[0].picture && media[1].picture);
+    let shot = text::media(&format!("![wood before after]({})", store(ID)));
+    assert!(shot[0].picture);
+    assert_eq!(shot[0].caption, "wood before after");
     // A stored row is checked again when the page is built.
     let mut entry = row("x", &body, &[]);
     entry.insert(

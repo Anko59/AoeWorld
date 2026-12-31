@@ -78,10 +78,17 @@ pub(crate) fn media(body: &str) -> Vec<Media> {
         let mut rest = line;
         while let Some((id, at)) = attachment(rest) {
             if found.iter().all(|m| m.id != id) {
+                let before = &rest[..at.start];
+                let named = before
+                    .rsplit_once("![")
+                    .and_then(|(_, n)| n.strip_suffix("]("));
+                if said.is_empty() {
+                    said = named.unwrap_or("").to_owned();
+                }
                 found.push(Media {
                     id: id.to_owned(),
                     caption: std::mem::take(&mut said),
-                    picture: rest[..at.start].contains("<img") || rest[..at.start].contains("!["),
+                    picture: before.contains("<img") || before.contains("!["),
                 });
             }
             rest = &rest[at.end..];

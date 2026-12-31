@@ -20,6 +20,9 @@ pub(super) use selected::Walks;
 
 type Claim = (u32, EntityId);
 const AREA: usize = (CHUNK_TILES * CHUNK_TILES) as usize;
+/// Ground this far round the buildings is labelled with theirs: a walk
+/// between two of them may go round a lake or a ridge.
+const LABEL_MARGIN: i32 = 4 * CHUNK_TILES;
 
 impl GameWorld {
     /// Resolve once before changing a building, gate or unit. Never consult
@@ -51,6 +54,49 @@ impl GameWorld {
     }
 }
 
+impl GameWorld {
+    /// Label the ground a handover searches, before the clock of a loaded
+    /// game starts: its first captures otherwise each labelled a part of the
+    /// map inside a tick. That is the ground the buildings span, not the map,
+    /// which is mostly empty. A new game labels as its realms grow.
+    pub fn label_handover_ground(&self, cancelled: &dyn Fn() -> bool) {
+        if !matches!(self.terrain, Terrain::Map { .. }) {
+            return;
+        }
+        let corners = |b: &crate::GameBuilding| (b.footprint.min, b.footprint.max);
+        let Some((min, max)) =
+            self.economy
+                .buildings
+                .values()
+                .map(corners)
+                .reduce(|(min, max), (from, to)| {
+                    (
+                        TileCoord::new(min.x.min(from.x), min.y.min(from.y)),
+                        TileCoord::new(max.x.max(to.x), max.y.max(to.y)),
+                    )
+                })
+        else {
+            return;
+        };
+        let area = (
+            TileCoord::new(min.x - LABEL_MARGIN, min.y - LABEL_MARGIN),
+            TileCoord::new(max.x + LABEL_MARGIN, max.y + LABEL_MARGIN),
+        );
+        // Gates differ by player; a handover of another relabels their chunks.
+        let mut ground = Ground::new(self, PlayerId(0));
+        // What the walking cache holds was warmed for the zones: leave it.
+        ground.kept = false;
+        self.economy
+            .walking
+            .atlas
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .with(&ground, |regions| {
+                regions.load_area(&ground, area, cancelled)
+            });
+    }
+}
+
 /// Exact on open ground and a lower bound everywhere else.
 fn distance(a: TileCoord, b: TileCoord) -> u32 {
     let (x, y) = (a.x.abs_diff(b.x), a.y.abs_diff(b.y));
@@ -63,6 +109,8 @@ struct Ground<'a> {
     region: Option<MapRegionGround<'a>>,
     overlay: Option<&'a aoe_map::ResourceOverlay>,
     tiles: Cell<u64>,
+    /// Whether sampled terrain stays in the walking cache.
+    kept: bool,
 }
 
 impl<'a> Ground<'a> {
@@ -80,6 +128,7 @@ impl<'a> Ground<'a> {
             region,
             overlay,
             tiles: Cell::new(0),
+            kept: true,
         }
     }
 
@@ -159,7 +208,11 @@ impl<'a> Ground<'a> {
             .region
             .as_ref()
             .map_or([Some(u8::MAX); AREA], |region| {
-                *walking.ground_chunk(region, key, size)
+                if self.kept {
+                    *walking.ground_chunk(region, key, size)
+                } else {
+                    region.territory_chunk(key, size)
+                }
             });
         let (x, y) = (key.0 * CHUNK_TILES, key.1 * CHUNK_TILES);
         let bounds = TileRect::from_xywh(x, y, CHUNK_TILES, CHUNK_TILES);
