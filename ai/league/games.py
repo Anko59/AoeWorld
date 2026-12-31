@@ -455,12 +455,7 @@ def summary(spec, line, wall, began):
 
 
 def measured(row):
-    """A stored game with the style numbers of today's code."""
-    path = store.GAMES / f"{row['id']}.json.gz"
-    current = row.get("style_version") == style.VERSION or not path.is_file()
-    if current and all(set(numbers) == style.NAMES for numbers in row["styles"]):
-        return row
-    return {**row, **style.refreshed(path, len(row["seats"]), TICK_HZ)}
+    return style.measured(row, store.GAMES / f"{row['id']}.json.gz", TICK_HZ)
 
 
 def stored(name):
