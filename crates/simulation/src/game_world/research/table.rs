@@ -28,13 +28,22 @@ pub type TechMask = u128;
 
 aoe_core::define_technology_kinds!();
 
-/// Non-combat outcomes used by the economy and age progression.
+impl Tech {
+    pub(crate) fn advances_to(self) -> Option<Age> {
+        match self {
+            Self::FeudalAge => Some(Age::Feudal),
+            Self::CastleAge => Some(Age::Castle),
+            Self::ImperialAge => Some(Age::Imperial),
+            _ => None,
+        }
+    }
+}
+
+/// Economic outcomes compose with age, ability and object changes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum TechEffect {
     /// All changes are carried by the seat's effect and replacement tables.
     Catalogue,
-    AgeUp(Age),
-    Ability(u32),
     VillagerEconomy {
         rates: [u32; 4],
         construction: u32,

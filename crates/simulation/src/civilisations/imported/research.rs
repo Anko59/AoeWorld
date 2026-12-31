@@ -163,7 +163,13 @@ pub(super) fn compile_rows(
             .and_then(|id| slots.building(id));
         if let Some(site) = site {
             rules.set_tech_available(tech, true);
-            rules.bind_card(tech, site, age(node), research.outcome(tech));
+            rules.bind_card(
+                tech,
+                site,
+                age(node),
+                research.economy(),
+                research.ability(tech, slots, active, civ),
+            );
         }
         if !tech.is_imported() {
             rules.set_tech(tech, baseline);
@@ -193,35 +199,76 @@ impl super::super::NativeLocation {
 }
 
 impl NativeResearch {
-    pub(in crate::civilisations) fn outcome(&self, tech: Tech) -> crate::TechEffect {
-        use crate::TechEffect::AgeUp;
-        match tech {
-            Tech::FeudalAge => AgeUp(Age::Feudal),
-            Tech::CastleAge => AgeUp(Age::Castle),
-            Tech::ImperialAge => AgeUp(Age::Imperial),
-            _ => self.ability(tech).unwrap_or_else(|| self.economy()),
+    // Genie attribute and resource selectors, independent of other commands
+    // on the card. Only an applicable target can enable an ability.
+    fn ability(
+        &self,
+        tech: Tech,
+        slots: &Slots,
+        active: &[&CivilisationTreeNode],
+        civ: &Civilisation,
+    ) -> Option<u32> {
+        if tech == Tech::Redemption {
+            // The two permissions can be granted separately.
+            let mut permissions = 0;
+            for &(op, id, mode, _, value) in &self.commands {
+                if op == 1 && mode == 0 && matches!(id, 28 | 29) {
+                    let bit = 1 << (id - 28);
+                    permissions &= !bit;
+                    if value > 0. {
+                        permissions |= bit;
+                    }
+                }
+            }
+            return (permissions != 0).then_some(permissions);
         }
-    }
-
-    fn ability(&self, tech: Tech) -> Option<crate::TechEffect> {
-        let operation = match tech {
-            Tech::Ballistics | Tech::Incendiaries => 0,
-            Tech::HerbalMedicine | Tech::Illumination => 5,
-            Tech::Devotion
-            | Tech::Faith
-            | Tech::Theocracy
-            | Tech::Redemption
-            | Tech::Atonement
-            | Tech::Heresy
-            | Tech::Spies => 1,
-            _ => return None,
-        };
-        let command = self.commands.iter().find(|&&(op, _, _, _, value)| {
-            op == operation && value > if op == 5 { 1.0 } else { 0.0 }
-        })?;
-        Some(crate::TechEffect::Ability(
-            (command.4 * 10_000.).round() as u32
-        ))
+        let command =
+            self.commands
+                .iter()
+                .find(|&&(op, id, class, attribute, value)| {
+                    if !value.is_finite() || value <= if op == 5 { 1. } else { 0. } {
+                        return false;
+                    }
+                    let mut targets = active.iter().copied().filter(|node| {
+                        node.kind != TreeKind::Tech
+                            && if id >= 0 {
+                                node.id == id as u16
+                            } else {
+                                class >= 0
+                                    && civ
+                                        .objects
+                                        .get(&node.id)
+                                        .is_some_and(|object| object.unit_class == class)
+                            }
+                    });
+                    match (tech, op, id, class, attribute) {
+                        (Tech::Ballistics, 0, _, _, 19) => targets.any(|node| {
+                            civ.objects
+                                .get(&node.id)
+                                .and_then(|object| object.combat.as_ref()?.projectile)
+                                .is_some()
+                                || slots.unit(node.id).is_some_and(|kind| {
+                                    kind.is_archery()
+                                        || crate::dat_projectile(kind).is_some() && !kind.is_siege()
+                                })
+                        }),
+                        (Tech::Incendiaries, 0, _, _, 57) => targets
+                            .any(|node| slots.unit(node.id).is_some_and(UnitKind::is_fire_line)),
+                        (Tech::HerbalMedicine, 5, _, _, 108) => {
+                            targets.any(|node| node.kind == TreeKind::Building)
+                        }
+                        (Tech::Illumination, 5, _, _, 10) => {
+                            targets.any(|node| slots.unit(node.id) == Some(UnitKind::Monk))
+                        }
+                        (Tech::Devotion | Tech::Faith, 1, 77 | 178 | 179, 0 | 1, _)
+                        | (Tech::Theocracy, 1, 193, 0, _)
+                        | (Tech::Heresy, 1, 192, 0, _)
+                        | (Tech::Atonement, 1, 27, 0, _)
+                        | (Tech::Spies, 1, 183 | 203, 0, _) => true,
+                        _ => false,
+                    }
+                })?;
+        Some((command.4 * 10_000.).round() as u32)
     }
 
     fn economy(&self) -> crate::TechEffect {

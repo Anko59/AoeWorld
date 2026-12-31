@@ -38,6 +38,7 @@ impl GameWorld {
     }
 
     pub(crate) fn forget_queues(&mut self, id: EntityId) {
+        self.stop_production_head(id);
         if let Some(building) = self.economy.buildings.get(&id) {
             let player = building.player;
             let kinds: Vec<_> = building
@@ -55,7 +56,6 @@ impl GameWorld {
                 self.recheck_automatic_research(player);
             }
         }
-        self.stop_production_head(id);
     }
 
     pub(crate) fn stop_production_head(&mut self, id: EntityId) {

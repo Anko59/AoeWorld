@@ -235,48 +235,43 @@ impl GameWorld {
         for edge in upgrades {
             self.upgrade_buildings(player, edge.from, edge.to);
         }
-        match row.effect {
-            TechEffect::AgeUp(age) => {
-                self.civilisation_age_resources(player, age);
-                if let Some(state) = self.economy.players.get_mut(&player) {
-                    state.age = age;
-                }
-                self.refresh_team_bonuses(player);
-                self.refresh_farm_rates(player);
-                let old_age = match age {
-                    super::Age::Imperial => super::Age::Castle,
-                    super::Age::Castle => super::Age::Feudal,
-                    _ => super::Age::Dark,
-                };
-                let stats = |kind| {
-                    let (base, los) = self.building_age_stats(player, kind, age);
-                    let (_, old_los) = self.building_age_stats(player, kind, old_age);
-                    (
-                        self.building_hp_with_research(player, kind, base, researched),
-                        los,
-                        old_los,
-                    )
-                };
-                let mut age_stats = [None; crate::BuildingKind::CODES.len()];
-                for row in
-                    crate::civilisation::Catalogue(self.civilisation_rules(player)).buildings()
-                {
-                    age_stats[row.kind as usize] = Some(stats(row.kind));
-                }
-                for id in self.player_building_ids(player) {
-                    let Some(building) = self.economy.buildings.get_mut(&id) else {
-                        continue;
-                    };
-                    building.age = age;
-                    self.vision.dirty_buildings.insert(id);
-                    let Some((hp, los, old_los)) = age_stats[building.kind as usize] else {
-                        continue;
-                    };
-                    super::generic_effects::refresh_hit_points(building, hp);
-                    building.los = building.los.saturating_add(los.saturating_sub(old_los));
-                }
+        if let Some(age) = row.tech.advances_to() {
+            self.civilisation_age_resources(player, age);
+            if let Some(state) = self.economy.players.get_mut(&player) {
+                state.age = age;
             }
-            _ => {}
+            self.refresh_team_bonuses(player);
+            self.refresh_farm_rates(player);
+            let old_age = match age {
+                super::Age::Imperial => super::Age::Castle,
+                super::Age::Castle => super::Age::Feudal,
+                _ => super::Age::Dark,
+            };
+            let stats = |kind| {
+                let (base, los) = self.building_age_stats(player, kind, age);
+                let (_, old_los) = self.building_age_stats(player, kind, old_age);
+                (
+                    self.building_hp_with_research(player, kind, base, researched),
+                    los,
+                    old_los,
+                )
+            };
+            let mut age_stats = [None; crate::BuildingKind::CODES.len()];
+            for row in crate::civilisation::Catalogue(self.civilisation_rules(player)).buildings() {
+                age_stats[row.kind as usize] = Some(stats(row.kind));
+            }
+            for id in self.player_building_ids(player) {
+                let Some(building) = self.economy.buildings.get_mut(&id) else {
+                    continue;
+                };
+                building.age = age;
+                self.vision.dirty_buildings.insert(id);
+                let Some((hp, los, old_los)) = age_stats[building.kind as usize] else {
+                    continue;
+                };
+                super::generic_effects::refresh_hit_points(building, hp);
+                building.los = building.los.saturating_add(los.saturating_sub(old_los));
+            }
         }
         let rules = self.research_rules(player);
         let previous = rules.construction_rate(researched & !tech.bit());
@@ -288,9 +283,7 @@ impl GameWorld {
         self.refresh_unit_effects(player, tech, changed);
         self.note_wounded_of(player, tech);
         self.refresh_native_building_hp(player, tech, researched);
-        if matches!(row.effect, TechEffect::AgeUp(_))
-            || self.native_building_sight_changes(player, tech)
-        {
+        if row.tech.advances_to().is_some() || self.native_building_sight_changes(player, tech) {
             for id in self.player_building_ids(player) {
                 self.update_building_vision(id);
             }

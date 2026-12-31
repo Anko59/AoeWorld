@@ -441,3 +441,43 @@ fn an_empty_ability_record_does_not_sell_a_named_effect() {
         assert!(rules.research_effect(tech).is_empty());
     }
 }
+
+#[test]
+fn abilities_require_their_selector_and_compose_with_economic_commands() {
+    let mut civ = invented(1, "Northlanders", true);
+    let wood = (5, 123, -1, 13, 1.2);
+    for (tech, commands) in [
+        (Tech::Redemption, vec![(1, 28, 0, -1, 1.), wood]),
+        (Tech::FeudalAge, vec![wood]),
+        (Tech::Ballistics, vec![(0, 74, -1, 0, 50.)]),
+        (Tech::Illumination, vec![(5, 125, -1, 5, 1.3)]),
+        (Tech::Theocracy, vec![(1, 78, 0, -1, 0.07)]),
+    ] {
+        let id = bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
+        civ.tree.push(technology(id, "Local craft"));
+        civ.research.insert(id, research(commands));
+    }
+    let rules = compiled(civ);
+    for (tech, description) in [
+        (Tech::Redemption, "Monks can convert"),
+        (Tech::FeudalAge, "Advance to"),
+    ] {
+        let text = rules.research_effect(tech);
+        assert!(text.contains(description) && text.contains("Wood gathering"));
+    }
+    assert!(
+        !rules
+            .research_effect(Tech::Ballistics)
+            .contains("lead moving")
+    );
+    assert!(
+        !rules
+            .research_effect(Tech::Illumination)
+            .contains("Monk recovery")
+    );
+    assert!(
+        !rules
+            .research_effect(Tech::Theocracy)
+            .contains("successful Monk")
+    );
+}

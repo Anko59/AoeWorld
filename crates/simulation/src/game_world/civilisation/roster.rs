@@ -18,6 +18,7 @@ pub(crate) struct Roster {
     buildings: BTreeMap<BuildingKind, BuildingBinding>,
     upgrades: Vec<BuildingUpgrade>,
     timing: BTreeMap<UnitKind, UnitTiming>,
+    abilities: BTreeMap<crate::Tech, u32>,
     economy_mask: u128,
     cards: BTreeMap<crate::Tech, (BuildingKind, Age, crate::TechEffect)>,
     exclusions: BTreeMap<crate::Tech, u128>,
@@ -88,7 +89,11 @@ impl CivilisationRules {
         building: BuildingKind,
         age: Age,
         effect: crate::TechEffect,
+        ability: Option<u32>,
     ) {
+        if let Some(rate) = ability {
+            self.roster.abilities.insert(tech, rate);
+        }
         if matches!(effect, crate::TechEffect::VillagerEconomy { .. }) {
             self.roster.economy_mask |= tech.bit();
         }
@@ -96,14 +101,14 @@ impl CivilisationRules {
     }
 
     pub(crate) fn card(&self, tech: crate::Tech) -> Option<crate::TechRules> {
+        use crate::TechRequirement;
         use crate::game_world::research::table::{
             CASTLE_BUILDINGS, FEUDAL_BUILDINGS, IMPERIAL_BUILDINGS,
         };
-        use crate::{TechEffect, TechRequirement};
         let &(building, age, effect) = self.roster.cards.get(&tech)?;
         let base = self.tech(tech)?;
-        let requires = match effect {
-            TechEffect::AgeUp(next) => TechRequirement::BuildingKinds {
+        let requires = match tech.advances_to() {
+            Some(next) => TechRequirement::BuildingKinds {
                 count: 2,
                 kinds: match next {
                     Age::Feudal => FEUDAL_BUILDINGS,
@@ -135,10 +140,7 @@ impl CivilisationRules {
         if researched & tech.bit() == 0 {
             return None;
         }
-        match self.roster.cards.get(&tech)?.2 {
-            crate::TechEffect::Ability(strength) => Some(strength),
-            _ => None,
-        }
+        self.roster.abilities.get(&tech).copied()
     }
 
     pub(crate) fn outcomes(

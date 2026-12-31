@@ -117,8 +117,12 @@ impl GameWorld {
             return;
         };
         let mine = self.ability_mask(owner);
+        let redemption = self
+            .research_rules(owner)
+            .ability(Tech::Redemption, mine)
+            .unwrap_or_default();
         let (victim_player, is_unit) = if let Some(u) = self.unit(target) {
-            if !convertible_unit(u.kind, mine) {
+            if !convertible_unit(u.kind, mine) || (u.kind.is_siege() && redemption & 2 == 0) {
                 self.end_attack(monk, changed);
                 return;
             }
@@ -127,7 +131,7 @@ impl GameWorld {
             .building(target)
             .map(|b| (b.kind, b.player, b.is_complete()))
         {
-            if mine & Tech::Redemption.bit() == 0 || !convertible_building(b.0) || !b.2 {
+            if redemption & 1 == 0 || !convertible_building(b.0) || !b.2 {
                 self.end_attack(monk, changed);
                 return;
             }

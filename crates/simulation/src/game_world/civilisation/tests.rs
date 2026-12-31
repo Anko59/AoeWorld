@@ -338,3 +338,29 @@ fn queued_choice_blocks_only_until_the_building_is_lost() {
         assert!(world.has_researched(owner, Tech::TownWatch));
     }
 }
+
+#[test]
+fn queued_choice_blocks_elapsed_time_from_passing_to_the_next_card() {
+    for no_sleep in [true, false] {
+        let owner = PlayerId(0);
+        let (mut world, center) = automatic_choice();
+        world.economy.no_sleep = no_sleep;
+        world.issue_research(owner, center, Tech::Loom).unwrap();
+        world
+            .issue_research(owner, center, Tech::Wheelbarrow)
+            .unwrap();
+        world.complete_research(owner, Tech::DoubleBitAxe, &mut Vec::new());
+        for _ in 0..10 {
+            world.advance();
+        }
+        let entry = world.building(center).unwrap().production_queue[0];
+        world
+            .issue_cancel_production(owner, center, entry.id, false)
+            .unwrap();
+        assert!(world.has_researched(owner, Tech::TownWatch));
+        assert_eq!(
+            world.building(center).unwrap().production_queue[0].progress_ticks,
+            0
+        );
+    }
+}
