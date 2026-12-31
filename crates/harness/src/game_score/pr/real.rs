@@ -26,7 +26,10 @@ impl Real {
         match self.base.get_or_init(|| {
             base::Checkout::new(&run.root, &run.home, revision).map_err(|error| error.to_string())
         }) {
-            Ok(checkout) => Ok(checkout.path()),
+            Ok(checkout) => {
+                run.stage.lend(&run.root, checkout.path())?;
+                Ok(checkout.path())
+            }
             Err(error) => Err(error.clone().into()),
         }
     }

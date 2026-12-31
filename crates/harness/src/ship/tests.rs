@@ -135,3 +135,28 @@ fn screenshots_are_named_by_a_list_of_existing_picture_files() {
     assert!(read(path("c.svg")).is_err());
     assert!(read(path("missing.png")).is_err());
 }
+
+#[test]
+fn a_change_of_the_drawing_ships_with_a_film_or_pictures() {
+    use super::levels::{Change, Part};
+    let change = |path: &str, behaviour| Change {
+        lines: 1,
+        parts: vec![Part {
+            path: path.into(),
+            lines: 1,
+            suites: Default::default(),
+            behaviour,
+        }],
+        uncommitted: 0,
+    };
+    let refused = |path, behaviour, media, list| {
+        super::github::shows_itself(&change(path, behaviour), media, list).is_err()
+    };
+    assert!(refused("crates/rendering/src/sprites.wgsl", true, 0, ""));
+    assert!(refused("web/interface/panel.css", true, 0, ""));
+    assert!(!refused("crates/client/src/web.rs", true, 1, "a.png"));
+    assert!(!refused("crates/client/src/web.rs", true, 0, "none"));
+    assert!(!refused("crates/rendering/src/tests.rs", false, 0, ""));
+    assert!(!refused("crates/simulation/src/lib.rs", true, 0, ""));
+    assert!(super::github::pictures("none").unwrap().is_empty());
+}

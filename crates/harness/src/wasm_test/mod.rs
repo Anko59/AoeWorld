@@ -104,9 +104,9 @@ fn start_driver(port: u16) -> Result<Driver> {
 
 /// Bound for one `cargo test` invocation, build included.
 const CARGO_DEADLINE: Duration = Duration::from_secs(600);
-/// Whole-suite bound inside the browser. The runner defaults to 20 s, which
-/// the 145-test rendering suite no longer fits on a CI runner.
-const SUITE_TIMEOUT_SECONDS: &str = "300";
+/// Whole-suite bound inside the browser, against a hang only. Of the 542 rendering tests a slow CI
+/// runner had started 495 after 300 s, and the job failed without a failing test.
+const SUITE_TIMEOUT_SECONDS: &str = "480";
 
 fn runner_environment<'a>(
     remote: &'a str,

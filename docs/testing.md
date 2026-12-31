@@ -70,8 +70,8 @@ After a compiler OOM, `CARGO_BUILD_JOBS=1 make test-unit` compiles serially.
 On a disk-constrained checkout, `CARGO_PROFILE_DEV_DEBUG=0` omits development
 symbols. Make forwards both settings. Use the normal target directory.
 
-Before committing, use `make fmt-check`, `make structure-check` and focused tests for each
-touched crate; run `make lint` and `make perf-wasm-cap` yourself when you want clippy's or the
+Before committing, use `make fmt-check` and `make structure-check`; CI tests the pull request.
+Run a focused test when it helps you write the change, and run `make lint` and `make perf-wasm-cap` yourself when you want clippy's or the
 wasm size's answer before CI's (`make lint` also compiles the test targets of the wasm32
 packages `make test-wasm` runs; clippy is not denied for wasm32 yet). `make pre-commit` checks
 the staged index with formatting, structure, architecture and docs, and compiles nothing. The
