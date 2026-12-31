@@ -15,7 +15,7 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
     let tech = rule.tech;
     let mask = tech.bit();
     let mut parts = Vec::new();
-    let effect = rules.research_effect(tech);
+    let effect = rules.object_effect(tech);
     if !effect.is_empty() {
         parts.push(effect);
     }
@@ -30,26 +30,42 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
                 "Advance to the {age:?} Age, unlock its buildings, units and research, and upgrade building durability and sight{farms}"
             )
         }
-        GatherRate { resource, percent } => {
-            format!(
-                "{resource:?} gathering: +{}% rate",
-                i32::from(percent) - 100
-            )
-        }
-        FarmFood(food) => format!("New farms: +{food} food"),
-        FarmFoodAndCarry { food, carry } => {
-            format!("New farms: +{food} food. Farmers: +{carry} carry capacity")
-        }
         VillagerEconomy {
+            rates,
+            food,
+            carry,
             capacity_permyriad,
             speed_percent,
         } => {
-            // Whole percent in integers: formatting a float costs the client kilobytes.
-            let capacity = (i64::from(capacity_permyriad) - 10_000 + 50) / 100;
-            format!(
-                "Villagers: +{capacity}% carry capacity, +{}% movement speed",
-                i32::from(speed_percent) - 100
-            )
+            use aoe_core::ResourceKind::*;
+            for resource in [Food, Wood, Gold, Stone] {
+                let rate = rates[resource as usize];
+                if rate != 10_000 {
+                    parts.push(format!(
+                        "{resource:?} gathering: {:+}% rate",
+                        (i64::from(rate) - 10_000) / 100
+                    ));
+                }
+            }
+            if food != 0 {
+                parts.push(format!("New farms: +{food} food"));
+            }
+            if carry != 0 {
+                parts.push(format!("Farmers: +{carry} carry capacity"));
+            }
+            if capacity_permyriad != 10_000 {
+                parts.push(format!(
+                    "Villagers: {:+}% carry capacity",
+                    (i64::from(capacity_permyriad) - 10_000) / 100
+                ));
+            }
+            if speed_percent != 100 {
+                parts.push(format!(
+                    "Villagers: {:+}% movement speed",
+                    i32::from(speed_percent) - 100
+                ));
+            }
+            String::new()
         }
 
         Catalogue => match tech {
@@ -81,7 +97,6 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
             Tech::FishingLines | Tech::Gillnets => {
                 "Fishing ships gather 10% faster and carry 5 more".into()
             }
-            Tech::Shipwright => "Ships cost less wood and train faster".into(),
             Tech::Incendiaries => "Fire ships damage nearby units when sunk".into(),
             _ => String::new(),
         },
@@ -96,5 +111,12 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
         format!("{sample}… ({} groups affected)", parts.len())
     } else {
         text
+    }
+}
+
+impl crate::civilisation::CivilisationRules {
+    pub fn research_effect(&self, tech: Tech) -> String {
+        self.card(tech)
+            .map_or_else(|| self.object_effect(tech), |card| tooltip(&card, self))
     }
 }

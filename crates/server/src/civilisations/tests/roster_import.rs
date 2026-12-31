@@ -225,3 +225,52 @@ fn a_shared_card_uses_only_the_seat_command_and_reaches_the_selection_panel_once
         expected
     );
 }
+
+#[test]
+fn an_imported_card_keeps_all_economy_commands() {
+    use aoe_simulation::{TechEffect, civilisation::Catalogue};
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(technology(1500, "Village stores"));
+    civ.research.insert(
+        1500,
+        research(vec![
+            (5, 123, -1, 13, 1.2),
+            (5, 579, -1, 13, 1.1),
+            (1, 69, 1, -1, 12.),
+            (1, 69, 1, -1, 5.),
+            (4, 214, -1, 14, 2.),
+            (4, 214, -1, 14, 1.),
+            (5, -1, 4, 14, 1.25),
+            (5, -1, 4, 14, 1.2),
+        ]),
+    );
+    let rules = compiled(civ);
+    assert_eq!(cards(&rules), ["Village stores"]);
+    let tech = rules.imported_technologies().next().unwrap().0;
+    let description = rules.research_effect(tech);
+    assert!(description.contains("Wood gathering") && description.contains("Gold gathering"));
+    let card = Catalogue(Some(&rules)).technology(tech).unwrap();
+    assert_eq!(
+        card.effect,
+        TechEffect::VillagerEconomy {
+            rates: [10_000, 12_000, 11_000, 10_000],
+            food: 17,
+            carry: 3,
+            capacity_permyriad: 15_000,
+            speed_percent: 100,
+        }
+    );
+}
+
+#[test]
+fn a_shipwright_card_without_ship_changes_is_withheld() {
+    let mut civ = invented(1, "Northlanders", true);
+    let id = bindings::TECHS
+        .iter()
+        .find(|row| row.0 == Tech::Shipwright)
+        .unwrap()
+        .1;
+    civ.tree.push(technology(id, "Empty shipyard"));
+    civ.research.insert(id, research(vec![]));
+    assert!(!compiled(civ).tech_available(Tech::Shipwright));
+}

@@ -274,24 +274,17 @@ impl Civilisation {
 /// the game does not apply is not offered. Withholding one can leave another
 /// with nothing to lead to, so look again until none is withheld.
 fn withhold_empty_research(rules: &mut CivilisationRules) {
-    for tech in Tech::ALL {
-        if rules.tech_available(tech)
-            && let Some(card) = rules.card(tech)
-            && !card.baseline(Some(rules)).is_automatic()
-            && crate::game_world::research::content::tooltips::tooltip(&card, rules).is_empty()
-        {
-            rules.set_tech_available(tech, false);
-        }
-    }
     loop {
-        let empty: Vec<_> = rules
-            .imported_technologies()
-            .filter(|&(tech, row)| {
+        let empty: Vec<_> = (0..Tech::CODE_COUNT)
+            .filter_map(|code| Tech::from_code(code as u8))
+            .filter(|&tech| {
                 rules.tech_available(tech)
-                    && !row.baseline.is_automatic()
-                    && rules.research_effect(tech).is_empty()
+                    && rules.card(tech).is_some_and(|card| {
+                        !card.baseline(Some(rules)).is_automatic()
+                            && crate::game_world::research::content::tooltips::tooltip(&card, rules)
+                                .is_empty()
+                    })
             })
-            .map(|(tech, _)| tech)
             .collect();
         if empty.is_empty() {
             break;

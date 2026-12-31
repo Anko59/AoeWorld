@@ -20,7 +20,7 @@ fn add(changes: &mut Changes, subject: &str, change: String) {
 impl CivilisationRules {
     /// The effect text of the imported technology `tech`; empty when the game
     /// applies nothing for it.
-    pub fn research_effect(&self, tech: Tech) -> String {
+    pub(crate) fn object_effect(&self, tech: Tech) -> String {
         let mut parts = self.replaced(tech);
         let unlocked = self.unlocked(tech);
         if !unlocked.is_empty() {

@@ -204,13 +204,7 @@ fn technology_card(row: sim::TechRules) -> Option<Technology> {
         upgrades: Vec::new(),
         unlocks: Vec::new(),
         improves: Vec::new(),
-        economic: matches!(
-            row.effect,
-            sim::TechEffect::GatherRate { .. }
-                | sim::TechEffect::FarmFood(_)
-                | sim::TechEffect::FarmFoodAndCarry { .. }
-                | sim::TechEffect::VillagerEconomy { .. }
-        ),
+        economic: matches!(row.effect, sim::TechEffect::VillagerEconomy { .. }),
     };
     match row.requires {
         sim::TechRequirement::Technology(required) => {

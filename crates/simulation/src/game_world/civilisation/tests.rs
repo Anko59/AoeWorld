@@ -196,3 +196,51 @@ fn public_commands_reach_the_browser_and_world_once() {
     assert_eq!(stats.melee_armour, base.melee_armour + 1);
     assert_eq!(stats.pierce_armour, base.pierce_armour + 2);
 }
+
+#[test]
+fn queued_choice_blocks_automatic_rival_during_other_completions() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(11)).unwrap()).unwrap();
+    let mut rules = CivilisationRules::new(42);
+    rules.exclude_pair(Tech::Loom, Tech::TownWatch);
+    rules.set_tech(
+        Tech::TownWatch,
+        ResearchBaseline {
+            cost: Stockpile::default(),
+            seconds: 0,
+            requirement: Some(ResearchPrerequisites {
+                technologies: Tech::DoubleBitAxe.bit(),
+                required: 1,
+            }),
+        },
+    );
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let center = world.player_buildings(owner).next().unwrap().id;
+    let state = world.economy.players.get_mut(&owner).unwrap();
+    state.age = Age::Feudal;
+    state.stockpile.gold = 500;
+    world.issue_research(owner, center, Tech::Loom).unwrap();
+    world.complete_research(owner, Tech::DoubleBitAxe, &mut Vec::new());
+    assert!(!world.has_researched(owner, Tech::TownWatch));
+    let entry = world.building(center).unwrap().production_queue[0];
+    world
+        .issue_cancel_production(owner, center, entry.id, false)
+        .unwrap();
+    world.grant_automatic_research(owner, &mut Vec::new());
+    assert!(world.has_researched(owner, Tech::TownWatch));
+}
+
+#[test]
+fn public_commands_reach_only_training_for_conscription() {
+    let rules = CivilisationRules::public();
+    let mask = Tech::Conscription.bit();
+    let site = BuildingKind::Barracks;
+    assert_eq!(rules.personal_queue_factor(site, None, mask), 10_000);
+    assert_eq!(
+        rules.personal_queue_factor(site, Some(UnitKind::Militia), mask),
+        7519
+    );
+}

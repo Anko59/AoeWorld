@@ -18,14 +18,16 @@ impl CivilisationRules {
         let mut factor = 10_000_u64;
         let mut bonus = 0_u16;
         for outcome in self.outcomes(researched) {
-            match outcome {
-                TechEffect::VillagerEconomy {
-                    capacity_permyriad, ..
-                } => factor = factor.saturating_mul(u64::from(capacity_permyriad)) / 10_000,
-                TechEffect::FarmFoodAndCarry { carry, .. } if farmer => {
-                    bonus = bonus.saturating_add(carry)
+            if let TechEffect::VillagerEconomy {
+                capacity_permyriad,
+                carry,
+                ..
+            } = outcome
+            {
+                factor = factor.saturating_mul(u64::from(capacity_permyriad)) / 10_000;
+                if farmer {
+                    bonus = bonus.saturating_add(carry);
                 }
-                _ => {}
             }
         }
         let scaled = factor.saturating_mul(u64::from(base)).div_ceil(10_000);
@@ -56,10 +58,10 @@ impl GameWorld {
             self.research_rules(player)
                 .outcomes(researched)
                 .fold(10_000_u32, |total, effect| match effect {
-                    TechEffect::GatherRate {
-                        resource: kind,
-                        percent,
-                    } if resource == kind => total * u32::from(percent) / 100,
+                    TechEffect::VillagerEconomy { rates, .. } => {
+                        (u64::from(total) * u64::from(rates[resource as usize]) / 10_000)
+                            .min(u64::from(u32::MAX)) as u32
+                    }
                     _ => total,
                 });
         let factor = self.civilisation_gather_multiplier(
@@ -82,10 +84,7 @@ impl GameWorld {
             self.research_rules(player)
                 .outcomes(researched)
                 .fold(0_u16, |total, effect| match effect {
-                    TechEffect::FarmFood(bonus)
-                    | TechEffect::FarmFoodAndCarry { food: bonus, .. } => {
-                        total.saturating_add(bonus)
-                    }
+                    TechEffect::VillagerEconomy { food, .. } => total.saturating_add(food),
                     _ => total,
                 });
         crate::BuildingKind::Farm
@@ -125,7 +124,8 @@ impl GameWorld {
         let state = self.player_economy(player)?;
         technologies.iter().copied().find(|&tech| {
             if tech == Tech::Spies
-                || state.researched & (tech.bit() | self.research_rules(player).excludes(tech)) != 0
+                || state.researched & tech.bit() != 0
+                || self.choice_blocked(player, tech)
             {
                 return false;
             }

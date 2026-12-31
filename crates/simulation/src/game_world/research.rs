@@ -25,8 +25,7 @@ pub use content::{browser_content, browser_content_for, browser_research_tooltip
 pub use effects::villager_capacity;
 
 pub use generic_effects::{
-    build_speed_percent, building_max_hp, market_commission_permyriad, training_speed_percent,
-    tribute_fee_permyriad,
+    build_speed_percent, building_max_hp, market_commission_permyriad, tribute_fee_permyriad,
 };
 
 pub use table::{
@@ -34,6 +33,19 @@ pub use table::{
 };
 
 impl GameWorld {
+    fn choice_blocked(&self, player: PlayerId, tech: Tech) -> bool {
+        let excludes = self.research_rules(player).excludes(tech);
+        excludes != 0
+            && (self
+                .player_economy(player)
+                .is_some_and(|p| p.researched & excludes != 0)
+                || self
+                    .economy
+                    .queued_technologies
+                    .iter()
+                    .any(|&(owner, code)| owner == player && excludes & (1_u128 << code) != 0))
+    }
+
     pub(crate) fn require_age(&self, player: PlayerId, age: Age) -> Result<(), EconomyError> {
         if self.player_economy(player).is_some_and(|p| p.age >= age) {
             return Ok(());
@@ -81,17 +93,7 @@ impl GameWorld {
         if self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
         }
-        let excludes = self.research_rules(player).excludes(tech);
-        if excludes != 0
-            && (self
-                .player_economy(player)
-                .is_some_and(|p| p.researched & excludes != 0)
-                || self
-                    .economy
-                    .queued_technologies
-                    .iter()
-                    .any(|&(owner, code)| owner == player && excludes & (1_u128 << code) != 0))
-        {
+        if self.choice_blocked(player, tech) {
             return Err(EconomyError::NotResearchable);
         }
         let baseline = rules.baseline(profile);

@@ -80,10 +80,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
         "engine flag 56: victory timers and Spies price",
     ),
     (
-        "Hindustanis: Grand Trunk Road",
-        "trade and Market fee resources",
-    ),
-    (
         "Portuguese: Arquebus",
         "smart projectiles (19) and projectile speed",
     ),

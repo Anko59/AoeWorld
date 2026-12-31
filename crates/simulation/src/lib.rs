@@ -92,8 +92,8 @@ pub use game_world::{
     WorldLimits, build_speed_percent, building_combat, building_max_hp, class_bonus,
     conversion_chance, convertible_building, convertible_unit, damage_dealt, dat_projectile,
     market_commission_permyriad, native_attack_windup_millis, researched_stats, trainable_units,
-    training_speed_percent, trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus,
-    unit_combat, villager_capacity,
+    trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus, unit_combat,
+    villager_capacity,
 };
 pub use navigation_cache::NavigationCacheUsage;
 use std::collections::BTreeMap;

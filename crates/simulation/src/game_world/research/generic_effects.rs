@@ -67,12 +67,6 @@ pub fn build_speed_percent(researched: TechMask) -> u64 {
     }
 }
 
-pub fn training_speed_percent(building: BuildingKind, researched: TechMask) -> u64 {
-    let factor = crate::civilisation::CivilisationRules::public()
-        .personal_queue_factor(building, None, researched);
-    (1_000_000 + u64::from(factor) / 2) / u64::from(factor)
-}
-
 /// Market commission in ten-thousandths: 30%, 15% with Guilds.
 pub fn market_commission_permyriad(base: u16, researched: TechMask) -> u16 {
     if researched & Tech::Guilds.bit() != 0 {

@@ -53,15 +53,17 @@ fn has_effect(
     slots: &Slots,
     research: &NativeResearch,
 ) -> bool {
-    active.iter().any(|node| {
-        node.kind == TreeKind::Unit
-            && slots.unit(node.id).is_some()
-            && civ.objects.get(&node.id).is_some_and(|unit| {
-                research.commands.iter().any(|&command| {
-                    effects::attribute_change(node.id, unit.unit_class, command).is_some()
+    research.economy() != crate::TechEffect::Catalogue
+        || active.iter().any(|node| {
+            node.kind == TreeKind::Unit
+                && slots.unit(node.id).is_some()
+                && civ.objects.get(&node.id).is_some_and(|unit| {
+                    research.commands.iter().any(|&command| {
+                        effects::attribute_change(node.id, unit.unit_class, command).is_some()
+                    })
                 })
-            })
-    }) || prices::has_target(civ, active, slots, &research.commands)
+        })
+        || prices::has_target(civ, active, slots, &research.commands)
         || has_blast_target(civ, active, slots, &research.commands)
         || super::durability::has_target(civ, active, slots, &research.commands)
         || super::throughput::has_target(civ, active, slots, &research.commands)
@@ -183,52 +185,55 @@ impl super::super::NativeLocation {
 
 impl NativeResearch {
     pub(in crate::civilisations) fn outcome(&self, tech: Tech) -> crate::TechEffect {
+        use crate::TechEffect::AgeUp;
+        match tech {
+            Tech::FeudalAge => AgeUp(Age::Feudal),
+            Tech::CastleAge => AgeUp(Age::Castle),
+            Tech::ImperialAge => AgeUp(Age::Imperial),
+            _ => self.economy(),
+        }
+    }
+
+    fn economy(&self) -> crate::TechEffect {
         use super::super::passive::gather::{SOURCES, work_rate};
         use crate::TechEffect::*;
         use crate::civilisation::GatherSource;
-        match tech {
-            Tech::FeudalAge => return AgeUp(Age::Feudal),
-            Tech::CastleAge => return AgeUp(Age::Castle),
-            Tech::ImperialAge => return AgeUp(Age::Imperial),
-            _ => {}
-        }
-        let mut food = 0;
-        let mut carry = 0;
-        let mut capacity = 10_000;
-        let mut speed = 100;
+        let mut food = 0_u16;
+        let mut carry = [0_u16; 2];
+        let mut capacity = 1.0_f64;
+        let mut speed = 1.0_f64;
         for &(op, id, class, attribute, value) in &self.commands {
             match (op, id, class, attribute) {
-                (1, 69, 1, _) => food = value as u16,
-                (4, 214 | 259, _, 14) => carry = value as u16,
-                (5, -1, 4, 14) => capacity = (value * 10_000.).round() as u32,
-                (5, -1, 4, 5) => speed = (value * 100.).round() as u16,
+                (1, 69, 1, _) => food = food.saturating_add(value as u16),
+                (4, 214 | 259, _, 14) => {
+                    let slot = &mut carry[usize::from(id == 259)];
+                    *slot = slot.saturating_add(value as u16);
+                }
+                (5, -1, 4, 14) => capacity *= f64::from(value),
+                (5, -1, 4, 5) => speed *= f64::from(value),
                 _ => {}
             }
         }
-        if food > 0 {
-            return if carry == 0 {
-                FarmFood(food)
-            } else {
-                FarmFoodAndCarry { food, carry }
-            };
-        }
-        if capacity != 10_000 {
-            return VillagerEconomy {
-                capacity_permyriad: capacity,
-                speed_percent: speed,
-            };
-        }
+        let carry = carry[0].max(carry[1]);
+        let capacity_permyriad = (capacity * 10_000.).round() as u32;
+        let speed_percent = (speed * 100.).round() as u16;
+        let mut rates = [10_000; 4];
         for (source, workers, _) in SOURCES {
             if let GatherSource::Resource(resource) = source
                 && let Some(rate) = work_rate(&self.commands, workers, 4)
-                && rate != 10_000
             {
-                return GatherRate {
-                    resource,
-                    percent: (rate / 100) as u16,
-                };
+                rates[resource as usize] = rate;
             }
         }
-        Catalogue
+        if rates == [10_000; 4] && food == 0 && carry == 0 && capacity_permyriad == 10_000 {
+            return Catalogue;
+        }
+        VillagerEconomy {
+            rates,
+            food,
+            carry,
+            capacity_permyriad,
+            speed_percent,
+        }
     }
 }

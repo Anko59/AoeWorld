@@ -34,16 +34,10 @@ pub enum TechEffect {
     /// All changes are carried by the seat's effect and replacement tables.
     Catalogue,
     AgeUp(Age),
-    GatherRate {
-        resource: aoe_map::ResourceKind,
-        percent: u16,
-    },
-    FarmFood(u16),
-    FarmFoodAndCarry {
+    VillagerEconomy {
+        rates: [u32; 4],
         food: u16,
         carry: u16,
-    },
-    VillagerEconomy {
         capacity_permyriad: u32,
         speed_percent: u16,
     },
