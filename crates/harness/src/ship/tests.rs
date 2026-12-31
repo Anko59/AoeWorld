@@ -2,6 +2,22 @@ mod metrics;
 use super::{description, git};
 
 #[test]
+fn preview_names_each_effective_closure_once_and_explains_the_override() {
+    let body = description(
+        "Refs #4\r\nCloses #4\r\nCloses #6\r\ncloses #6\r\nFixes #8\r\nRefs #9",
+        vec![4, 5, 9],
+    );
+    assert_eq!(
+        super::closure_notices(&body),
+        [
+            "Merge closes #5. To keep it open, add a standalone `Refs #5` line to SHIP_BODY.",
+            "Merge closes #6. To keep it open, add a standalone `Refs #6` line to SHIP_BODY.",
+        ]
+    );
+    assert!(super::closure_notices(&description("Refs #5", vec![5])).is_empty());
+}
+
+#[test]
 fn refs_keeps_only_its_issue_open_and_only_explicit_closings_survive() {
     let body = "Closes #12\n  rEfS #12  \nRefs #34 in prose\nCloses #56\nFixes #78\nSee #90";
     assert_eq!(

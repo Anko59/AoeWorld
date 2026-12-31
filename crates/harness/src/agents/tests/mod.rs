@@ -125,6 +125,22 @@ fn runtimes_refuse_hook_edits_and_unreadable_input() {
 }
 
 mod prune;
+
+#[test]
+fn free_helpers_cannot_hide_protected_writes_behind_env_or_xargs() {
+    let fixture = Fixture::new();
+    for command in [
+        "env -C gates rm registry.json",
+        "env -Cgates rm registry.json",
+        "env --chdir gates rm registry.json",
+        "env --chdir=gates rm registry.json",
+        "ls gates/registry.json | xargs bzip2",
+    ] {
+        denied(&fixture, Role::Other, command);
+    }
+    allowed(&fixture, Role::Other, "ls gates/registry.json | xargs cat");
+}
+
 #[test]
 fn shell_destinations_and_roles_are_checked_after_path_resolution() {
     let fixture = Fixture::new();

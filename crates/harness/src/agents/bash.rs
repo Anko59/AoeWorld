@@ -284,12 +284,12 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 index += 1;
                 break;
             }
-            "-C" | "--chdir" => {
+            _ if text == "--chdir" || text.starts_with("--chdir=") || text.starts_with("-C") => {
                 if context.role.is_agent() {
                     return Err("agents change directory with `cd`, not `env -C`".into());
                 }
                 state.cwd = None;
-                index += 2;
+                index += 1 + usize::from(matches!(text, "-C" | "--chdir"));
             }
             "-S" | "--split-string" => {
                 let inner = rest
@@ -298,12 +298,7 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                     .unwrap_or_default();
                 return line(context, &inner, state.cwd.clone(), state.depth + 1);
             }
-            _ if text.starts_with("--unset=") || text.starts_with("--chdir=") => {
-                if text.starts_with("--chdir=") {
-                    state.cwd = None;
-                }
-                index += 1;
-            }
+            _ if text.starts_with("--unset=") => index += 1,
             _ if text.starts_with('-') && context.role.duty_bound() => {
                 return Err(format!("unknown `env` option `{text}`"));
             }

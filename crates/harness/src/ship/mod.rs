@@ -139,6 +139,9 @@ fn publish(root: &Path, command: Commands) -> Result<()> {
     let body = description(&source, issues);
     let levels = levels::Levels::embedded().ok_or("invalid gates/levels.json")?;
     let template = describe::Template::parse(&body, levels)?;
+    for notice in closure_notices(&body) {
+        eprintln!("{notice}");
+    }
     let check = matches!(command, Commands::DescribeCheck);
     let (_, base) = git::base(root, "dev", !check)?;
     let change = levels::Change::collect_working(root, levels, "dev", false)?;
@@ -194,6 +197,16 @@ fn publish(root: &Path, command: Commands) -> Result<()> {
         ))
     };
     github::publish(root, &subject, &title, render, &media, &delivery, draft)
+}
+
+/// Read the resolved body so Refs overrides both sources of closing requests.
+fn closure_notices(body: &str) -> Vec<String> {
+    body.lines()
+        .filter_map(|line| directive(line, "Closes"))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .map(|n| format!("Merge closes #{n}. To keep it open, add a standalone `Refs #{n}` line to SHIP_BODY."))
+        .collect()
 }
 
 fn directive(line: &str, verb: &str) -> Option<u64> {
