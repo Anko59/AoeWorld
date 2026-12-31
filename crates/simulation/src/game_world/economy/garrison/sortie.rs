@@ -63,7 +63,7 @@ impl GameWorld {
             let inside: BTreeMap<_, _> = town
                 .garrison
                 .iter()
-                .filter(|g| g.intent.office && g.unit.kind == UnitKind::Villager)
+                .filter(|g| g.intent.called_out() && g.unit.kind == UnitKind::Villager)
                 .map(|g| (g.unit.id, g.intent))
                 .collect();
             if inside.is_empty() {

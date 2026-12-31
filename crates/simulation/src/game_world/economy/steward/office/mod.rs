@@ -22,11 +22,17 @@ impl GameWorld {
             self.seat_prefect(town, id, player, center, phase);
             let office = OfficeId::new(town, OfficeRank::Prefect);
             let settings = self.economy.steward_homes[&id].settings;
-            if settings != StewardSettings::default()
-                && self
-                    .office(office)
-                    .is_some_and(|office| office.intent(self.tick.0).is_none())
-            {
+            // A person's Steward keeps its own settings, also over what the
+            // last holder of this office ordered. AI realms are as before.
+            let default = StewardSettings::default();
+            let ai = self.diplomacy.conquests.ai_seats.contains(&player);
+            if self.office(office).is_some_and(|office| {
+                let tick = self.tick.0;
+                match office.direct_intent(tick) {
+                    Some(intent) if !ai => intent.goal != Goal::Economy(settings),
+                    _ => settings != default && (!ai || office.intent(tick).is_none()),
+                }
+            }) {
                 self.set_prefect_intent(id, player, settings);
             }
         }

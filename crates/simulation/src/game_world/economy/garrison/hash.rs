@@ -61,6 +61,12 @@ impl super::super::Economy {
                 self.shelter_intents.get(id).copied().unwrap_or_default(),
             );
         }
+        if !self.steward_waiting.is_empty() {
+            hash.update(b"stewards waiting");
+            for id in &self.steward_waiting {
+                hash.update(&id.0.to_le_bytes());
+            }
+        }
         hash.update(&(self.occupied_garrisons.len() as u64).to_le_bytes());
         for id in &self.occupied_garrisons {
             hash.update(&id.0.to_le_bytes());

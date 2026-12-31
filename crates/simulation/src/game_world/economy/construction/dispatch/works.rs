@@ -6,13 +6,20 @@ type DamageKey = (PlayerId, Option<u64>);
 
 #[derive(Debug, Default)]
 pub(super) struct Repairs {
-    pending: BTreeMap<DamageKey, BTreeSet<(bool, EntityId)>>,
-    pub(super) queued: BTreeSet<(bool, EntityId)>,
+    pub(super) pending: BTreeMap<DamageKey, BTreeSet<(u8, EntityId)>>,
+    pub(super) queued: BTreeSet<(u8, EntityId)>,
     defences_repaired: u64,
 }
 
-fn priority(kind: BuildingKind) -> bool {
-    !(kind.is_barrier() || kind.is_tower() || kind == BuildingKind::Castle)
+/// The order of repairs: the seats, then the defences, then the rest.
+fn priority(kind: BuildingKind) -> u8 {
+    if kind.is_domain_seat() {
+        0
+    } else if kind.is_barrier() || kind.is_tower() {
+        1
+    } else {
+        2
+    }
 }
 
 impl ConstructionDispatch {
@@ -38,13 +45,9 @@ impl ConstructionDispatch {
                     .filter_map(|&(_, id)| (!selected.contains(&id)).then_some(id)),
             );
             sites.sort_by_key(|&id| {
-                if self.repairs.queued.contains(&(false, id)) {
-                    0
-                } else if self.repairs.queued.contains(&(true, id)) {
-                    1
-                } else {
-                    2
-                }
+                (0..3)
+                    .find(|&rank| self.repairs.queued.contains(&(rank, id)))
+                    .unwrap_or(3)
             });
         }
         (cursor, sites)
@@ -67,7 +70,7 @@ impl GameWorld {
             return;
         };
         if self.economy.buildings.get(&site).is_some_and(|b| {
-            !priority(b.kind)
+            (priority(b.kind) < 2 && b.kind != BuildingKind::TownCenter)
                 && self
                     .economy
                     .builders
