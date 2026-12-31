@@ -2,10 +2,12 @@
 //! soldiers standing at a weak seat, with no defender near, take it instead.
 //! Only seats at half health or less are looked at, each once a second.
 mod burn;
+mod presence;
 use super::capture::{Fall, manager};
 use super::*;
 use crate::{EconomyError, GameUnit, UnitKind, game_world::parallel};
 use aoe_core::TileRect;
+use presence::Presence;
 use serde::{Deserialize, Serialize};
 
 /// Soldiers this close to a seat's footprint occupy it, or defend it.
@@ -40,19 +42,6 @@ impl Siege {
     pub(crate) fn valid(&self, players: &BTreeSet<PlayerId>) -> bool {
         self.side.is_none_or(|p| players.contains(&p)) && self.razers.is_subset(players)
     }
-}
-
-/// Who stands at a seat.
-#[derive(Default)]
-struct Presence {
-    /// The attacking side and one of its soldiers.
-    side: Option<(PlayerId, EntityId)>,
-    /// Attackers who are not allies of one another: nobody takes it.
-    rivals: bool,
-    /// Soldiers of the owner or of his allies.
-    defended: bool,
-    /// A soldier or Monk of the owner's side, then one soldier per attacker.
-    foes: Vec<EntityId>,
 }
 
 /// Within [`OCCUPY_TILES`] of the footprint.
@@ -215,121 +204,6 @@ impl GameWorld {
             site.seat = mark;
         }
         self.mark_building_changed(id);
-    }
-
-    pub(in crate::game_world) fn soldier(&self, unit: &GameUnit) -> bool {
-        unit.hp > 0
-            && !unit.kind.is_naval()
-            && !matches!(
-                unit.kind,
-                UnitKind::Villager
-                    | UnitKind::Engineer
-                    | UnitKind::Monk
-                    | UnitKind::King
-                    | UnitKind::Governor
-                    | UnitKind::Steward
-                    | UnitKind::Vassal
-                    | UnitKind::Abbot
-                    | UnitKind::Ranger
-                    | UnitKind::Spy
-                    | UnitKind::TradeCart
-            )
-            && self.armed(unit.player, unit.kind)
-    }
-
-    /// Whom a soldier holding his fire at `seat` turns on: someone found beside
-    /// it at its last look who could keep him from the town.
-    pub(in crate::game_world) fn seat_foe(
-        &self,
-        holder: &GameUnit,
-        seat: EntityId,
-    ) -> Option<EntityId> {
-        let siege = self.diplomacy.conquests.sieges.get(&seat)?;
-        siege.foes.iter().copied().find(|&id| {
-            self.unit(id)
-                .is_some_and(|x| x.hp > 0 && self.is_enemy(holder.player, x.player))
-                && self.unit_visible_to(holder.player, id)
-        })
-    }
-
-    /// Whether a fighter stood here would be too far to occupy or defend a seat
-    /// that can be taken. Such a man is not held in a battle: he walks up.
-    pub(in crate::game_world) fn too_far_to_occupy(
-        &self,
-        seat: EntityId,
-        position: aoe_core::WorldPosition,
-    ) -> bool {
-        self.economy.buildings.get(&seat).is_some_and(|b| {
-            b.kind.is_domain_seat()
-                && b.is_complete()
-                && at_most_half(b.hp, b.max_hp)
-                && !beside(b.footprint, position.tile_floor())
-        })
-    }
-
-    /// The seats this realm has ordered razed.
-    pub fn razed_seats(&self, player: PlayerId) -> impl Iterator<Item = EntityId> {
-        self.diplomacy
-            .conquests
-            .sieges
-            .iter()
-            .filter(move |(_, siege)| siege.razers.contains(&player))
-            .map(|(&id, _)| id)
-    }
-
-    fn presence_at(&self, site: &crate::GameBuilding) -> Presence {
-        let owner = site.player;
-        let footprint = site.footprint;
-        let r = OCCUPY_TILES;
-        let area = TileRect::from_xywh(
-            footprint.min.x - r,
-            footprint.min.y - r,
-            footprint.width() + r * 2,
-            footprint.height() + r * 2,
-        );
-        let mut presence = Presence {
-            defended: site.garrison.iter().any(|g| self.soldier(&g.unit)),
-            ..Presence::default()
-        };
-        // Nobody else's unit in any chunk about: only the burning cares who is home.
-        if self.quiet_region(owner, area) && !below_quarter(site.hp, site.max_hp) {
-            return presence;
-        }
-        let mut attackers = BTreeMap::<PlayerId, (u32, EntityId)>::new();
-        let mut keeper = None::<EntityId>;
-        self.visit_units_in_rect(area, |unit| {
-            let soldier = self.soldier(unit);
-            if !soldier && !(unit.kind == UnitKind::Monk && unit.hp > 0) {
-                return;
-            }
-            if !beside(footprint, unit.position.tile_floor()) {
-                return;
-            }
-            if unit.player == owner || self.allied_seats(owner, unit.player) {
-                presence.defended |= soldier;
-                keeper = Some(keeper.map_or(unit.id, |id| id.min(unit.id)));
-            } else if soldier && self.is_enemy(unit.player, owner) {
-                let entry = attackers.entry(unit.player).or_insert((0, unit.id));
-                // A close file is one head for all its soldiers.
-                entry.0 += 1 + self.ranks.count(unit.id);
-                entry.1 = entry.1.min(unit.id);
-            }
-        });
-        presence.foes = keeper.into_iter().collect();
-        presence
-            .foes
-            .extend(attackers.values().map(|&(_, unit)| unit));
-        // The side with the most soldiers there, the lower seat on a tie.
-        presence.side = attackers
-            .iter()
-            .max_by_key(|&(&player, &(count, _))| (count, std::cmp::Reverse(player)))
-            .map(|(&player, &(_, unit))| (player, unit));
-        if let Some((side, _)) = presence.side {
-            presence.rivals = attackers
-                .keys()
-                .any(|&other| other != side && !self.allied_seats(side, other));
-        }
-        presence
     }
 
     /// Looks at each watched seat once a second, spread over its ticks.

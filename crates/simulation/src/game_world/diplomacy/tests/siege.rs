@@ -251,6 +251,17 @@ fn razing_an_outlying_seat_kills_its_manager_and_leaves_the_realm() {
 }
 
 #[test]
+fn a_volley_of_a_whole_file_stops_below_a_quarter_unless_razing() {
+    let (mut w, town) = scene();
+    let max = w.building(town).unwrap().max_hp;
+    let floor = (max - 1) / 4;
+    assert_eq!(w.held_back(FIRST, town, 0), floor);
+    assert_eq!(w.held_back(FIRST, town, max / 2), max / 2);
+    w.issue_raze(FIRST, town, true).unwrap();
+    assert_eq!(w.held_back(FIRST, town, 0), 0);
+}
+
+#[test]
 fn an_unordered_army_takes_the_town_it_battered() {
     let (mut w, town) = scene();
     let low = w.building(town).unwrap().max_hp / 4 + 2;

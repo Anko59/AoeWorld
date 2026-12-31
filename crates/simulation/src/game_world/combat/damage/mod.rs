@@ -387,6 +387,11 @@ impl GameWorld {
                 raw,
                 &power,
             );
+            let hp = if power.held || power.blows > 1 {
+                self.held_back(attacker_player, target, hp)
+            } else {
+                hp
+            };
             self.wake_construction(target);
             let Some(building) = self.building_mut(target) else {
                 return;
