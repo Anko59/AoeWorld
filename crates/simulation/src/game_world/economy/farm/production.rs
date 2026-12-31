@@ -67,12 +67,15 @@ impl GameWorld {
             10_000,
             crate::civilisation::CivilisationRules::farm_production_factor,
         );
-        u64::from(super::FARM_PRODUCTION_HUNDREDTHS) * u64::from(factor)
+        let age = self
+            .player_economy(player)
+            .map_or(crate::Age::Dark, |p| p.age);
+        u64::from(super::FARM_PRODUCTION_HUNDREDTHS[age as usize]) * u64::from(factor)
     }
 
     /// Bank the crop grown under the former owner, including fractional
     /// food. A save stores the credits and reconstructs the rate from the owner.
-    pub(in crate::game_world::economy) fn transfer_farm(&mut self, farm: EntityId, to: PlayerId) {
+    pub(in crate::game_world) fn transfer_farm(&mut self, farm: EntityId, to: PlayerId) {
         let rate = self.farm_rate(to);
         let Some(remaining) = self
             .economy
@@ -91,6 +94,16 @@ impl GameWorld {
                 last_tick: self.tick.0,
             };
             field.rate = rate;
+            self.economy
+                .gatherers
+                .wake_target(super::super::WorkTarget::Farm(farm));
+        }
+    }
+
+    /// The owner's new age changes what its fields grow from now on.
+    pub(in crate::game_world) fn refresh_farm_rates(&mut self, player: PlayerId) {
+        for id in self.player_building_ids(player) {
+            self.transfer_farm(id, player);
         }
     }
 

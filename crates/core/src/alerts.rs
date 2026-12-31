@@ -43,6 +43,8 @@ pub enum AlertKind {
     ManagerWaits,
     /// A Ranger saw a force setting out towards home.
     ArmyApproaching,
+    /// The food is gone: soldiers will soon leave.
+    ArmyHungry,
 }
 
 impl AlertKind {
@@ -54,7 +56,9 @@ impl AlertKind {
             | Self::SeatCaptured
             | Self::KingKilled
             | Self::KingdomTaken => AlertUrgency::Urgent,
-            Self::ProvinceUngoverned | Self::ArmyApproaching => AlertUrgency::Important,
+            Self::ProvinceUngoverned | Self::ArmyApproaching | Self::ArmyHungry => {
+                AlertUrgency::Important
+            }
             Self::OrderDone | Self::OrderRefused | Self::TraderWaits | Self::ManagerWaits => {
                 AlertUrgency::Report
             }

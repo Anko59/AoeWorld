@@ -32,7 +32,7 @@ impl GameWorld {
             (tile.y + 5).min(self.config.height_tiles) - (tile.y - 4).max(0),
         );
         let mut targets = self
-            .query(rect)
+            .query_standing(rect)
             .0
             .into_iter()
             .filter(|u| u.hp > 0 && u.player != ship.player)
@@ -93,7 +93,7 @@ impl GameWorld {
                     (tile.y + 4).min(self.config.height_tiles) - (tile.y - 3).max(0),
                 );
                 let mut targets = self
-                    .query(rect)
+                    .query_standing(rect)
                     .0
                     .into_iter()
                     .filter(|u| u.hp > 0 && u.player != player)

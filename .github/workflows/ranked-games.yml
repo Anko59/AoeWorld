@@ -2,11 +2,12 @@ name: AoeWorld ranked games
 
 # The ranked games of the AI tournament, with the civilisations of the game (ai/league/guest/README.md,
 # "League runners"). The kit, its image and the AIs are the public ones of Anko59/AoeWorld-ais, at one commit
-# that the first job chooses. The private file of civilisations needs the key of the environment `night-art`:
+# chosen afresh for each wave. The private file of civilisations needs the key of the environment `night-art`:
 # one step downloads it, no other step has the key, and the file never enters a cache or an artifact. The code
 # that runs on the runner is `dev`'s; the kit's runs only in containers without network.
-# By schedule and by hand, never for a pull request or a fork. The first job ends in a minute when no game is
-# needed; GitHub skips many planned starts, hence six an hour.
+# A late timer need only queue the next run. Each pair takes the previous scores and
+# chooses again until settled or the time limit. The job number identifies the wave.
+# Reuse steps here so the environment and download stay in this workflow alone.
 on:
   schedule:
     - cron: '2,12,22,32,42,52 * * * *'
@@ -22,15 +23,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  decide:
+  draw01:
     if: github.repository == 'Anko59/AoeWorld' && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      kit: ${{ steps.next.outputs.kit }}
-      lanes: ${{ steps.next.outputs.lanes }}
-      batch: ${{ steps.next.outputs.batch }}
-    steps:
+    timeout-minutes: 330
+    outputs: &result
+      matrix: ${{ steps.next.outputs.matrix }}
+      again: ${{ steps.next.outputs.again }}
+    steps: &draw
       # This repository's code, the public kit's data beside it: nothing of the kit runs on a runner.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ github.sha }}", persist-credentials: false, sparse-checkout: "ai/league\ngates/benchmark" }
@@ -51,28 +51,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: decision
+          name: ${{ steps.next.outputs.prefix }}decision
           path: kit/decision.json
           retention-days: 90
           if-no-files-found: error
-  games:
-    needs: decide
-    if: needs.decide.outputs.lanes != '[]'
+  play01:
+    needs: draw01
+    if: ${{ !cancelled() && needs.draw01.result == 'success' && needs.draw01.outputs.matrix != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 130
-    environment: night-art
+    environment: &art night-art
     strategy:
       fail-fast: false
-      matrix:
-        lane: ${{ fromJSON(needs.decide.outputs.lanes) }}
-    steps:
+      matrix: ${{ fromJSON(needs.draw01.outputs.matrix) }}
+    steps: &play
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ github.sha }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Anko59/AoeWorld-ais
-          ref: ${{ needs.decide.outputs.kit }}
+          ref: ${{ matrix.kit }}
           path: kit
           persist-credentials: false
       # Built before the key is there: the one step that has it only downloads.
@@ -81,7 +80,7 @@ jobs:
         env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
       - working-directory: kit
         run: |
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n decision -D draw
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "${{ matrix.prefix }}decision" -D draw
           mv draw/decision.json ranked.json
           python3 "$GITHUB_WORKSPACE/ai/league/guest/lending/ranked.py" image
         env:
@@ -90,26 +89,312 @@ jobs:
         run: AOE_CATALOGUE="$GITHUB_WORKSPACE/.cache/private/civilisations.json" python3 "$GITHUB_WORKSPACE/ai/league/guest/lending/ranked.py" play
         env:
           AOE_QUIET: '1'
-          BATCH: ${{ needs.decide.outputs.batch }}
+          BATCH: ${{ matrix.batch }}
           LANE: ${{ matrix.lane }}
       - if: always()
         run: rm -rf .cache/private
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ranked-${{ matrix.lane }}
+          name: ${{ matrix.prefix }}ranked-${{ matrix.lane }}
           path: kit/returns/lend-*
           if-no-files-found: error
           compression-level: 0
           retention-days: 90
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: scores-${{ matrix.lane }}
-          path: kit/scores.json
-          if-no-files-found: error
-          retention-days: 90
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: observations-${{ matrix.lane }}
+          name: ${{ matrix.prefix }}observations-${{ matrix.lane }}
           path: kit/observations/
           if-no-files-found: ignore
           retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.prefix }}scores-${{ matrix.lane }}
+          path: kit/scores.json
+          if-no-files-found: error
+          retention-days: 90
+
+  # Actions fixes the job graph before execution. Allow up to 48 waves for
+  # short draws. Most games take about 90 minutes per wave including setup.
+  # A failed lane leaves its siblings' scores usable. A failed draw stops the chain.
+  draw02: {needs: [draw01, play01], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw01.result == 'success' && needs.draw01.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play02: {needs: draw02, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw02.result == 'success' && needs.draw02.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw02.outputs.matrix) }}"}, steps: *play}
+  draw03: {needs: [draw02, play02], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw02.result == 'success' && needs.draw02.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play03: {needs: draw03, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw03.result == 'success' && needs.draw03.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw03.outputs.matrix) }}"}, steps: *play}
+  draw04: {needs: [draw03, play03], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw03.result == 'success' && needs.draw03.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play04: {needs: draw04, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw04.result == 'success' && needs.draw04.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw04.outputs.matrix) }}"}, steps: *play}
+  draw05: {needs: [draw04, play04], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw04.result == 'success' && needs.draw04.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play05: {needs: draw05, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw05.result == 'success' && needs.draw05.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw05.outputs.matrix) }}"}, steps: *play}
+  draw06: {needs: [draw05, play05], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw05.result == 'success' && needs.draw05.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play06: {needs: draw06, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw06.result == 'success' && needs.draw06.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw06.outputs.matrix) }}"}, steps: *play}
+  draw07: {needs: [draw06, play06], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw06.result == 'success' && needs.draw06.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play07: {needs: draw07, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw07.result == 'success' && needs.draw07.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw07.outputs.matrix) }}"}, steps: *play}
+  draw08: {needs: [draw07, play07], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw07.result == 'success' && needs.draw07.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play08: {needs: draw08, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw08.result == 'success' && needs.draw08.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw08.outputs.matrix) }}"}, steps: *play}
+  draw09: {needs: [draw08, play08], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw08.result == 'success' && needs.draw08.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play09: {needs: draw09, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw09.result == 'success' && needs.draw09.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw09.outputs.matrix) }}"}, steps: *play}
+  draw10: {needs: [draw09, play09], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw09.result == 'success' && needs.draw09.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play10: {needs: draw10, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw10.result == 'success' && needs.draw10.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw10.outputs.matrix) }}"}, steps: *play}
+  draw11: {needs: [draw10, play10], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw10.result == 'success' && needs.draw10.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play11: {needs: draw11, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw11.result == 'success' && needs.draw11.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw11.outputs.matrix) }}"}, steps: *play}
+  draw12: {needs: [draw11, play11], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw11.result == 'success' && needs.draw11.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play12: {needs: draw12, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw12.result == 'success' && needs.draw12.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw12.outputs.matrix) }}"}, steps: *play}
+  draw13: {needs: [draw12, play12], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw12.result == 'success' && needs.draw12.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play13: {needs: draw13, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw13.result == 'success' && needs.draw13.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw13.outputs.matrix) }}"}, steps: *play}
+  draw14: {needs: [draw13, play13], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw13.result == 'success' && needs.draw13.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play14: {needs: draw14, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw14.result == 'success' && needs.draw14.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw14.outputs.matrix) }}"}, steps: *play}
+  draw15: {needs: [draw14, play14], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw14.result == 'success' && needs.draw14.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play15: {needs: draw15, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw15.result == 'success' && needs.draw15.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw15.outputs.matrix) }}"}, steps: *play}
+  draw16: {needs: [draw15, play15], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw15.result == 'success' && needs.draw15.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play16: {needs: draw16, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw16.result == 'success' && needs.draw16.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw16.outputs.matrix) }}"}, steps: *play}
+  draw17: {needs: [draw16, play16], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw16.result == 'success' && needs.draw16.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play17: {needs: draw17, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw17.result == 'success' && needs.draw17.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw17.outputs.matrix) }}"}, steps: *play}
+  draw18: {needs: [draw17, play17], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw17.result == 'success' && needs.draw17.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play18: {needs: draw18, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw18.result == 'success' && needs.draw18.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw18.outputs.matrix) }}"}, steps: *play}
+  draw19: {needs: [draw18, play18], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw18.result == 'success' && needs.draw18.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play19: {needs: draw19, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw19.result == 'success' && needs.draw19.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw19.outputs.matrix) }}"}, steps: *play}
+  draw20: {needs: [draw19, play19], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw19.result == 'success' && needs.draw19.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play20: {needs: draw20, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw20.result == 'success' && needs.draw20.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw20.outputs.matrix) }}"}, steps: *play}
+  draw21: {needs: [draw20, play20], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw20.result == 'success' && needs.draw20.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play21: {needs: draw21, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw21.result == 'success' && needs.draw21.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw21.outputs.matrix) }}"}, steps: *play}
+  draw22: {needs: [draw21, play21], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw21.result == 'success' && needs.draw21.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play22: {needs: draw22, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw22.result == 'success' && needs.draw22.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw22.outputs.matrix) }}"}, steps: *play}
+  draw23: {needs: [draw22, play22], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw22.result == 'success' && needs.draw22.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play23: {needs: draw23, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw23.result == 'success' && needs.draw23.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw23.outputs.matrix) }}"}, steps: *play}
+  draw24: {needs: [draw23, play23], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw23.result == 'success' && needs.draw23.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play24: {needs: draw24, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw24.result == 'success' && needs.draw24.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw24.outputs.matrix) }}"}, steps: *play}
+  draw25: {needs: [draw24, play24], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw24.result == 'success' && needs.draw24.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play25: {needs: draw25, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw25.result == 'success' && needs.draw25.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw25.outputs.matrix) }}"}, steps: *play}
+  draw26: {needs: [draw25, play25], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw25.result == 'success' && needs.draw25.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play26: {needs: draw26, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw26.result == 'success' && needs.draw26.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw26.outputs.matrix) }}"}, steps: *play}
+  draw27: {needs: [draw26, play26], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw26.result == 'success' && needs.draw26.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play27: {needs: draw27, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw27.result == 'success' && needs.draw27.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw27.outputs.matrix) }}"}, steps: *play}
+  draw28: {needs: [draw27, play27], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw27.result == 'success' && needs.draw27.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play28: {needs: draw28, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw28.result == 'success' && needs.draw28.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw28.outputs.matrix) }}"}, steps: *play}
+  draw29: {needs: [draw28, play28], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw28.result == 'success' && needs.draw28.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play29: {needs: draw29, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw29.result == 'success' && needs.draw29.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw29.outputs.matrix) }}"}, steps: *play}
+  draw30: {needs: [draw29, play29], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw29.result == 'success' && needs.draw29.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play30: {needs: draw30, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw30.result == 'success' && needs.draw30.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw30.outputs.matrix) }}"}, steps: *play}
+  draw31: {needs: [draw30, play30], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw30.result == 'success' && needs.draw30.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play31: {needs: draw31, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw31.result == 'success' && needs.draw31.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw31.outputs.matrix) }}"}, steps: *play}
+  draw32: {needs: [draw31, play31], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw31.result == 'success' && needs.draw31.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play32: {needs: draw32, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw32.result == 'success' && needs.draw32.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw32.outputs.matrix) }}"}, steps: *play}
+  draw33: {needs: [draw32, play32], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw32.result == 'success' && needs.draw32.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play33: {needs: draw33, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw33.result == 'success' && needs.draw33.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw33.outputs.matrix) }}"}, steps: *play}
+  draw34: {needs: [draw33, play33], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw33.result == 'success' && needs.draw33.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play34: {needs: draw34, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw34.result == 'success' && needs.draw34.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw34.outputs.matrix) }}"}, steps: *play}
+  draw35: {needs: [draw34, play34], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw34.result == 'success' && needs.draw34.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play35: {needs: draw35, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw35.result == 'success' && needs.draw35.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw35.outputs.matrix) }}"}, steps: *play}
+  draw36: {needs: [draw35, play35], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw35.result == 'success' && needs.draw35.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play36: {needs: draw36, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw36.result == 'success' && needs.draw36.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw36.outputs.matrix) }}"}, steps: *play}
+  draw37: {needs: [draw36, play36], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw36.result == 'success' && needs.draw36.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play37: {needs: draw37, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw37.result == 'success' && needs.draw37.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw37.outputs.matrix) }}"}, steps: *play}
+  draw38: {needs: [draw37, play37], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw37.result == 'success' && needs.draw37.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play38: {needs: draw38, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw38.result == 'success' && needs.draw38.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw38.outputs.matrix) }}"}, steps: *play}
+  draw39: {needs: [draw38, play38], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw38.result == 'success' && needs.draw38.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play39: {needs: draw39, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw39.result == 'success' && needs.draw39.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw39.outputs.matrix) }}"}, steps: *play}
+  draw40: {needs: [draw39, play39], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw39.result == 'success' && needs.draw39.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play40: {needs: draw40, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw40.result == 'success' && needs.draw40.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw40.outputs.matrix) }}"}, steps: *play}
+  draw41: {needs: [draw40, play40], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw40.result == 'success' && needs.draw40.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play41: {needs: draw41, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw41.result == 'success' && needs.draw41.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw41.outputs.matrix) }}"}, steps: *play}
+  draw42: {needs: [draw41, play41], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw41.result == 'success' && needs.draw41.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play42: {needs: draw42, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw42.result == 'success' && needs.draw42.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw42.outputs.matrix) }}"}, steps: *play}
+  draw43: {needs: [draw42, play42], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw42.result == 'success' && needs.draw42.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play43: {needs: draw43, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw43.result == 'success' && needs.draw43.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw43.outputs.matrix) }}"}, steps: *play}
+  draw44: {needs: [draw43, play43], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw43.result == 'success' && needs.draw43.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play44: {needs: draw44, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw44.result == 'success' && needs.draw44.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw44.outputs.matrix) }}"}, steps: *play}
+  draw45: {needs: [draw44, play44], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw44.result == 'success' && needs.draw44.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play45: {needs: draw45, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw45.result == 'success' && needs.draw45.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw45.outputs.matrix) }}"}, steps: *play}
+  draw46: {needs: [draw45, play45], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw45.result == 'success' && needs.draw45.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play46: {needs: draw46, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw46.result == 'success' && needs.draw46.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw46.outputs.matrix) }}"}, steps: *play}
+  draw47: {needs: [draw46, play46], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw46.result == 'success' && needs.draw46.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play47: {needs: draw47, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw47.result == 'success' && needs.draw47.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw47.outputs.matrix) }}"}, steps: *play}
+  draw48: {needs: [draw47, play47], runs-on: ubuntu-24.04, timeout-minutes: 330,
+           if: "${{ !cancelled() && needs.draw47.result == 'success' && needs.draw47.outputs.again == 'true' }}",
+           outputs: *result, steps: *draw}
+  play48: {needs: draw48, runs-on: ubuntu-24.04, timeout-minutes: 130, environment: *art,
+           if: "${{ !cancelled() && needs.draw48.result == 'success' && needs.draw48.outputs.matrix != '' }}",
+           strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.draw48.outputs.matrix) }}"}, steps: *play}

@@ -13,8 +13,30 @@ advancing. Build two different qualifying building types for each age.
 ## Military food upkeep
 
 Check the food bill per minute in the HUD before expanding your army.
-A shortage stops new military training and halves attack cooldown progress.
-Prepaid queues continue. Restore deliveries before ordering reinforcements.
+With the store empty, new military training stops. Once as much food as one
+minute of the bill has gone unpaid, soldiers start to desert, the newest first:
+what is owed adds up until it covers the newest, however much he costs, and
+nobody older goes in his place. Soldiers outside walls go first, and those
+sheltered in the realm's own buildings are turned out after them. The gap between bill and income roughly halves
+every 80 seconds. A store that
+again holds ten minutes of the bill clears the hunger and restarts the grace period.
+The hunger alert appears at most once in ten minutes, even after a refill.
+Food paid while three minutes of the bill stay in store makes up for as much
+that went unpaid. Food eaten as it arrives makes up for an eighth, so an army
+fed nine meals in ten keeps its soldiers and one fed by half shrinks. Deserters walk away from
+the Town Centers, accept no order and vanish out of everybody's sight, or after
+a minute. Villagers, the King, managers, Captains, Generals, Monks, Spies, Engineers,
+ships, siege engines and trade carts stay.
+Soldiers in an ally's building or aboard a ship do not desert while there.
+Those who stay suffer nothing when unfed. Deserters block nobody, walk through
+every gate, and a computer player is not told of its own. A click shows one as
+Deserting; box selection and control groups leave him out.
+
+## Large food stores and late farms
+
+Food above ten minutes of the army's bill, and above 20,000, spoils by 5% a
+game minute. Farms grow 0.40 food a second in the Dark and Feudal Ages, 0.34
+in the Castle Age and 0.28 in the Imperial Age, before civilisation bonuses.
 
 ## Wood upkeep of buildings
 

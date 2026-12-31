@@ -148,6 +148,7 @@ impl GameWorld {
         self.unit(id)
             .is_some_and(|u| u.hp > 0 && u.player == player)
             && !self.embarked(id)
+            && !self.is_deserter(id)
     }
 
     /// Those already on their way to the ship who can walk to `land` too, together with `called`;

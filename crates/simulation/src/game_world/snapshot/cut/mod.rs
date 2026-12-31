@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 /// How many a record stands for: a file of soldiers is one record.
 fn people(record: &UnitRecord) -> usize {
-    if record.unit.kind == crate::UnitKind::King {
+    if record.unit.kind == crate::UnitKind::King || record.unit.task == crate::UnitTask::Deserting {
         return 0;
     }
     match &record.management {

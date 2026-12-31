@@ -188,6 +188,8 @@ pub(crate) struct StoredUnit {
     pub(crate) lookahead_work: Option<Box<route_scheduler::LookaheadWork>>,
     /// Times this order's far group wait was renewed (`deadline`).
     pub(crate) route_renewals: u8,
+    /// Walking away hungry; no order can clear it (`economy/state/desertion.rs`).
+    pub(crate) deserting: bool,
 }
 #[derive(Debug)]
 pub struct GameWorld {

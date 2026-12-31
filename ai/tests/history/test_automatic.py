@@ -183,6 +183,7 @@ def test_nothing_of_the_run_runs_where_it_cannot_be_shut_in(monkeypatch, tmp_pat
         drawn(monkeypatch, this_draw, "    return 1")
     store.write(returns.directory() / ("a" * 40 + ".public"), {})
     monkeypatch.setattr(archive, "recent", lambda: [{"id": 1}])
+    monkeypatch.setattr(archive, "artifacts", lambda _: {"decision": 1})
     monkeypatch.setattr(returns, "receive", lambda *_: drawn(monkeypatch, this_draw, "    return 1"))
     returns.collect()
     assert not store.read(returns.directory() / "collected.json", []) and "No ranked run" in capsys.readouterr().err
@@ -202,6 +203,7 @@ def test_a_draw_that_fails_three_times_is_set_aside_and_the_others_go_on(monkeyp
         if number == 1:
             drawn(monkeypatch, this_draw, body)
 
+    monkeypatch.setattr(archive, "artifacts", lambda _: {"decision": 1})
     monkeypatch.setattr(returns, "receive", receive)
     for newer in (2, 3, 4, 5):
         runs.insert(0, {"id": newer})
@@ -247,7 +249,7 @@ def test_last_engine_keeps_playing_until_the_new_image_is_ready(monkeypatch, tmp
     prior = dict(data=old, kit="b" * 40, engine=old["engine"], history=[row()], arenas=arenas)
     monkeypatch.setattr(archive, "previous", lambda: (prior, [row()]))
     monkeypatch.setattr(archive.ranked, "available", lambda _, engine: engine == old["engine"])
-    monkeypatch.setattr(archive.capacity, "allowance", lambda: 0)
+    monkeypatch.setattr(archive, "runners", lambda _: 0)
     archive.choose()
     result = json.loads((tmp_path / "decision.json").read_text())
     assert result["kit"] == prior["kit"] and result["history"] == [row()]
@@ -279,6 +281,7 @@ def test_stale_run_does_not_block_older_or_newer_results(monkeypatch, tmp_path):
         if number == 2:
             raise ValueError("Different kit or round")
 
+    monkeypatch.setattr(archive, "artifacts", lambda _: {"decision": 1})
     monkeypatch.setattr(returns, "receive", receive)
     monkeypatch.setattr(archive, "recent", lambda: [{"id": i} for i in [3, 2, 1]])
     returns.collect()
@@ -354,8 +357,128 @@ def test_completed_scheduled_draw_reaches_replay_queue(tmp_path, monkeypatch):
     monkeypatch.setattr(archive, "artifacts", lambda run: {"decision": 1})
     monkeypatch.setattr(archive, "read", lambda *args: decision)
     monkeypatch.setattr(worker, "api", lambda url: dict(artifacts=[dict(name="ranked-0", expired=False)])
-                        if url.endswith("/artifacts") else run)
+                        if "/artifacts?" in url else run)
     monkeypatch.setattr(hosted, "download", lambda *_: b"artifact")
     monkeypatch.setattr(hosted, "read_group", lambda *_: {"game": "returned"})
     busy, (issued, lane, returned) = hosted.fetch(set(), None)
     assert not busy and issued["run"] == 12 and lane == 0 and returned == {"game": "returned"}
+
+
+def test_each_wave_rechecks_capacity_and_uses_the_previous_scores_and_new_kit(tmp_path, monkeypatch):
+    from league import store
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_REPOSITORY", archive.HOME)
+    monkeypatch.setenv("GITHUB_RUN_ID", "301")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("KIT_SHA", "a" * 40)
+    monkeypatch.setattr(archive, "previous", lambda: ({}, []))
+    monkeypatch.setattr(archive.ranked, "available", lambda *_: True)
+    monkeypatch.setattr(worker, "api", lambda url: {"object": {"sha": "a" * 40}})
+    capacity = iter([0, 0, 1, 2])
+    waits = []
+    monkeypatch.setattr(archive.capacity, "allowance", lambda: next(capacity))
+    monkeypatch.setattr(archive.time, "sleep", waits.append)
+    data = source()
+    store.write(tmp_path / "automatic.json", data)
+    store.write(tmp_path / "arenas.json", {"ffa20": [dict(name="west")]})
+    archive.choose(1)
+    first = store.read(tmp_path / "decision.json")
+    assert waits == [300, 300] and first["lanes"] == 1 and "again=true" in out.read_text()
+    score = row(next(iter(first["games"])))
+    files = {"decision": first, "ranked-0": True, "scores-0": [score]}
+    monkeypatch.setattr(archive, "artifacts", lambda run: files)
+    monkeypatch.setattr(archive, "read", lambda artifact, _: artifact)
+    data["families"]["newcomer"] = ["newcomer"]
+    store.write(tmp_path / "automatic.json", data)
+    monkeypatch.setenv("KIT_SHA", "b" * 40)
+    out.unlink()
+    archive.choose(2)
+    second = store.read(tmp_path / "decision.json")
+    assert second["lanes"] == 2 and second["kit"] == "b" * 40
+    assert second["started"] == first["started"] and first["batch"] != second["batch"]
+    assert [g["id"] for g in second["history"]] == [score["id"]]
+    assert second["last"] == score["finished_at"] and "newcomer" in second["rivals"]
+    assert any("newcomer" in g["seats"] for g in second["games"].values())
+    assert "prefix=w02-" in out.read_text()
+    files["w02-decision"] = second
+    out.unlink()
+    with pytest.raises(RuntimeError, match="No lane returned"):
+        archive.choose(3)
+    files["w02-ranked-0"] = True
+    files["w02-scores-0"] = [row(next(iter(second["games"])))]
+    monkeypatch.setattr(automatic, "questions", lambda *_: ([], []))
+    archive.choose(3)
+    assert store.read(tmp_path / "decision.json")["certain"]
+    assert "again=false" in out.read_text() and "matrix=" not in out.read_text()
+
+
+def test_a_long_run_stops_dispatching_at_its_deadline(monkeypatch):
+    clock = [0]
+    monkeypatch.setattr(archive.time, "time", lambda: clock[0])
+    monkeypatch.setattr(archive.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setattr(archive.capacity, "allowance", lambda: 0)
+    assert archive.runners(600) == 0 and clock == [600]
+
+
+def test_an_active_run_delivers_each_finished_wave_once(monkeypatch, tmp_path):
+    from league import store
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    data = source()
+    arenas = {"ffa20": [dict(name="west")]}
+    sha = "a" * 40
+    monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 1])
+    folder = returns.directory()
+    store.write(folder / (sha + ".public"), dict(data=data, arenas=arenas))
+    run = dict(id=19, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha=sha,
+               path=archive.PATH, event="schedule", status="in_progress")
+    files = {}
+    monkeypatch.setattr(archive, "recent", lambda: [run])
+    monkeypatch.setattr(archive, "artifacts", lambda _: files)
+    monkeypatch.setattr(archive, "read", lambda artifact, _: artifact)
+    for wave in (1, 2):
+        batch = archive.batch_id(19, wave)
+        start = archive.prefix(wave)
+        decision = dict(automatic.decide(data, [], arenas, batch), data=data, kit=sha, history=[], lanes=1, arenas=arenas)
+        files[start + "decision"] = decision
+        returns.collect()
+        assert not (folder / (batch + ".issued")).exists()
+        files[start + "ranked-0"] = True
+        files[start + "scores-0"] = [row(next(iter(decision["games"])))]
+        returns.collect()
+        assert store.read(folder / (batch + ".issued"))["wave"] == wave
+        assert store.read(folder / "progress.json")["wave"] == wave
+    monkeypatch.setattr(returns, "draw", lambda *_: pytest.fail("drawn twice"))
+    run.update(status="completed", conclusion="success")
+    returns.collect()
+    assert store.read(folder / "collected.json") == [19]
+
+
+def test_wave_artifacts_cross_pages_without_mixing_lanes(monkeypatch):
+    pages = [[dict(name=f"w02-file-{i}", expired=False) for i in range(99)] + [dict(name="ranked-0", expired=False)],
+             [dict(name="w02-ranked-0", expired=False), dict(name="w02-decision", expired=False)]]
+    monkeypatch.setattr(worker, "api", lambda url: dict(artifacts=pages[int(url.split("=")[-1]) - 1]))
+    files = archive.artifacts(dict(id=1))
+    assert archive.waves(files) == [2]
+    assert archive.wave_files(files, 1)["ranked-0"]["name"] == "ranked-0"
+    assert archive.wave_files(files, 2)["ranked-0"]["name"] == "w02-ranked-0"
+
+
+def test_a_new_kit_during_a_wait_needs_a_fresh_draw(monkeypatch):
+    free = iter([0, 2])
+    monkeypatch.setattr(archive.capacity, "allowance", lambda: next(free))
+    monkeypatch.setattr(archive.time, "sleep", lambda _: None)
+    monkeypatch.setenv("KIT_SHA", "a" * 40)
+    monkeypatch.setattr(worker, "api", lambda _: {"object": {"sha": "b" * 40}})
+    assert archive.runners(float("inf")) == 0
+
+
+def test_the_next_run_uses_the_last_nonempty_wave(monkeypatch):
+    run = dict(id=19, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha="a" * 40,
+               path=archive.PATH, event="schedule", status="completed", conclusion="success")
+    artifact = dict(expired=False, size_in_bytes=5000, workflow_run=run)
+    monkeypatch.setattr(worker, "api", lambda url: dict(artifacts=[artifact]) if "name=decision" in url else run)
+    files = {"decision": dict(lanes=0), "w02-decision": dict(lanes=0, history=[row()]), "w03-decision": {}}
+    monkeypatch.setattr(archive, "artifacts", lambda _: files)
+    monkeypatch.setattr(archive, "read", lambda artifact, _: artifact)
+    assert archive.previous() == (files["w02-decision"], [])

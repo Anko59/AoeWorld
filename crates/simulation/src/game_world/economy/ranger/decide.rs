@@ -275,6 +275,7 @@ impl GameWorld {
             if self.is_ranger_scout(player, u.kind)
                 && u.player == player
                 && u.hp > 0
+                && !self.is_deserter(u.id)
                 && ((distance(u.position.tile_floor(), here) <= ADOPT_TILES
                     && (busy || (idle(u) && !u.auto_scout)))
                     || (explorers && u.auto_scout))
@@ -328,6 +329,7 @@ impl GameWorld {
             self.visit_units_in_rect(rect, |u| {
                 let tile = u.position.tile_floor();
                 if u.hp > 0
+                    && !self.is_deserter(u.id)
                     && self.is_enemy(player, u.player)
                     && (!spy || (tile.x - at.x).pow(2) + (tile.y - at.y).pow(2) <= reach * reach)
                     && self.unit_visible_to(player, u.id)
