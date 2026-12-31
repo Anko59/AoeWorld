@@ -163,6 +163,11 @@ impl Order {
                 destination: aoe_core::WorldPosition::from_tile_center(to).ok()?,
                 attack_move,
             },
+            Order::General { unit, order } => M::GeneralOrder {
+                sequence,
+                entity_id: unit,
+                order,
+            },
             Order::CaptainPacify { unit, to } => M::CaptainOrder {
                 sequence,
                 entity_id: unit,

@@ -23,7 +23,7 @@ from ..history import orders, patches
 from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
-from .lending import automatic as ranked_games, hosted, observations, plan, returns
+from .lending import hosted, observations, plan, returns
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
@@ -130,7 +130,7 @@ def shown(league):
         "living": living,
         "upcoming": plan.upcoming(league),
         "settings": league.settings,
-        "busy": sorted({pick.region(s["arena"]) for s in league.open_series()}),
+        "busy": sorted({pick.region(s["arena"]) for s in league.open_series() if s["order"]}),
         "families": {n: games.ancestors(league.cards, n) for n in living},
         "rated": [{"id": n, "name": league.cards[n]["name"], "written_on": patches.written(league.cards[n]), "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
         "games": [*league.games],
@@ -185,7 +185,7 @@ def automatic(folder, there, living, excluded):
             row = dict(row, engine=identity[1])
         scores.append({key: row[key] for key in fields if key in row})
     data = dict(engine=identity[0], revision=identity[1], round=identity[2], pacts=bool(store.control()["pacts"]),
-                catalogue=plan.catalogue(), draw=ranked_games.code(),
+                catalogue=plan.catalogue(),
                 families={n: there["families"][n] for n in sorted(living)}, busy=there["busy"],
                 settings=there["settings"], scores=scores, rejected=returns.rejected())
     store.write(folder / "automatic.json", data)

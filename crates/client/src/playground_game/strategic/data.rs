@@ -62,23 +62,28 @@ pub(in super::super) fn changed_sites(
     before: &[GameplayBuildingState],
     after: &[GameplayBuildingState],
 ) -> BTreeSet<EntityId> {
-    let drawn = |buildings: &[GameplayBuildingState]| -> BTreeMap<_, _> {
-        buildings
-            .iter()
-            .filter(|b| crate::strategic::far_building_visible(b.hp, b.construction))
-            .map(|b| {
-                let crossing = crate::strategic::far_crossing_visible(b.hp, b.construction);
-                (b.id, (b.player, b.kind, b.age, b.footprint, crossing))
-            })
-            .collect()
+    // Snapshots and merged deltas are both ordered by building ID. Walk
+    // them together so unchanged sites never need a second index.
+    let drawn = |b: &GameplayBuildingState| {
+        crate::strategic::far_building_visible(b.hp, b.construction).then(|| {
+            let crossing = crate::strategic::far_crossing_visible(b.hp, b.construction);
+            (b.player, b.kind, b.age, b.footprint, crossing)
+        })
     };
-    let (mut before, after) = (drawn(before), drawn(after));
-    let mut changed: BTreeSet<_> = after
-        .into_iter()
-        .filter(|(id, site)| before.remove(id).as_ref() != Some(site))
-        .map(|(id, _)| id)
-        .collect();
-    changed.extend(before.into_keys());
+    let mut changed = BTreeSet::new();
+    let mut old = before.iter().peekable();
+    for new in after {
+        while let Some(removed) = old.next_if(|b| b.id < new.id) {
+            if drawn(removed).is_some() {
+                changed.insert(removed.id);
+            }
+        }
+        let previous = old.next_if(|b| b.id == new.id).and_then(drawn);
+        if previous != drawn(new) {
+            changed.insert(new.id);
+        }
+    }
+    changed.extend(old.filter(|b| drawn(b).is_some()).map(|b| b.id));
     changed
 }
 
@@ -149,7 +154,7 @@ pub(in super::super) fn army_record(
         return None;
     }
     let owned = u.player == owner;
-    let g = u.captain.filter(|_| owned);
+    let g = u.captain().filter(|_| owned);
     let p = u.position.as_tiles();
     let target = destination.filter(|_| owned).unwrap_or([f64::NAN; 2]);
     let mut v = [0.0; 17];

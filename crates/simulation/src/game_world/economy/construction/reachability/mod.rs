@@ -98,7 +98,7 @@ impl GameWorld {
             footprint.height() + 2 * r,
         )
         .clamp(self.config.width_tiles, self.config.height_tiles);
-        for unit in self.query(near).0 {
+        for unit in self.query_standing(near).0 {
             if check(unit)? {
                 return Ok(());
             }

@@ -1,4 +1,4 @@
-//! Which DE unit's civilisation record draws each manager role (#1977). Only the Captain's
+//! Which DE unit's civilisation record draws each manager role (#1977). Only the commanders'
 //! type and DAT unit ids live here: the DAT's own per-civilisation graphic sets (a king, a
 //! monk and a merchant of each region), its mounted envoy and its heroes. No art is invented;
 //! a role without a row keeps the stock pose it has today.
@@ -142,6 +142,16 @@ pub fn captain(civ: &str) -> Option<(CaptainType, u16)> {
     Some((*class, heroes[0]))
 }
 
+/// The stock army officer fights mounted. Civilisation games override the
+/// menu portrait and field figure together through unit_for.
+pub fn stock_general_portrait() -> Option<i16> {
+    HEROES
+        .iter()
+        .find(|row| row.1 == Cavalry)
+        .and_then(|row| unit_for(row.0, "General"))
+        .and_then(|id| i16::try_from(id).ok())
+}
+
 type Heroes = (&'static str, CaptainType, [u16; 3]);
 
 /// Each civilisation's Captain type, then its Captain, Vassal and Admiral, sorted by name.
@@ -226,6 +236,17 @@ pub fn unit_for(civ: &str, role: &str) -> Option<u16> {
         "Steward" | "Merchant" => Some(MERCHANT),
         "Abbot" => Some(MONK),
         "Ranger" => Some(ENVOY),
+        // Draw a different hero of the same arm from the installed roster.
+        // Skip the other local officers as well as the Captain himself.
+        "General" => {
+            let at = HEROES.binary_search_by_key(&civ, |row| row.0).ok()?;
+            let (_, arm, local) = HEROES[at];
+            HEROES[at + 1..]
+                .iter()
+                .chain(&HEROES[..at])
+                .find(|row| row.1 == arm && !local.contains(&row.2[0]))
+                .map(|row| row.2[0])
+        }
         "Captain" => heroes(civ).map(|own| own.2[0]),
         "Vassal" => heroes(civ).map(|own| own.2[1]),
         "Admiral" => heroes(civ).map(|own| own.2[2]),

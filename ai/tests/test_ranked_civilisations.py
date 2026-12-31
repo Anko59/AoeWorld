@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from league import build, games, pick, service, store
+from league.worlds import daily
 from league.guest.lending import archive, automatic, capacity, intake, plan, ranked, returns, worker
 
 ROOT = Path(__file__).parents[2]
@@ -265,7 +266,16 @@ def test_the_workflow_gives_the_key_to_one_step_that_only_downloads():
     workflow = (ROOT / ".github/workflows/ranked-games.yml").read_text()
     text = "\n".join(line for line in workflow.splitlines() if not line.lstrip().startswith("#"))
     assert "pull_request" not in text and "actions/cache" not in text
-    assert text.count("secrets.") == 1 and text.count("environment: night-art") == 1
+    assert text.count("secrets.") == 1 and text.count("environment: &art night-art") == 1
+    assert text.count("environment: *art") == text.count("steps: *play") == 47
+    assert text.count("environment:") == 48
+    for wave in range(2, 49):
+        previous = f"{wave - 1:02}"
+        this = f"{wave:02}"
+        assert f"draw{this}: {{needs: [draw{previous}, play{previous}]" in text
+        assert f"needs.draw{previous}.outputs.again == 'true'" in text
+        assert f"play{this}: {{needs: draw{this}," in text
+        assert f"fromJSON(needs.draw{this}.outputs.matrix)" in text
     assert ("- run: make night-catalogue NIGHT_CATALOGUE=.cache/private/civilisations.json\n"
             '        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }\n') in text
     assert text.count("actions/checkout@") == text.count("persist-credentials: false") == 4
@@ -273,7 +283,7 @@ def test_the_workflow_gives_the_key_to_one_step_that_only_downloads():
     assert "python3 -m league.guest.lending.archive" in text  # dev's code, never the public kit's
     assert "group: ranked-games\n  cancel-in-progress: false" in text
     uploaded = [line.split("path: ")[1] for line in text.splitlines() if line.strip().startswith("path: ")]
-    assert uploaded == ["kit", "kit/decision.json", "kit", "kit/returns/lend-*", "kit/scores.json", "kit/observations/"]
+    assert uploaded == ["kit", "kit/decision.json", "kit", "kit/returns/lend-*", "kit/observations/", "kit/scores.json"]
 
 
 def test_a_replay_with_another_file_judges_nobody(private, monkeypatch, tmp_path):
@@ -290,19 +300,6 @@ def test_a_replay_with_another_file_judges_nobody(private, monkeypatch, tmp_path
     batch.finish(service, SimpleNamespace(spec={"id": "game"}), dict(failed=[]))
     assert service.checking is None and "not the pinned one" in said[0] and not (tmp_path / "lending").exists()
     assert intake.played_with("game") == "9" * 64 and intake.played_with("other") is None
-
-
-def test_a_kit_drawn_by_other_code_plays_nothing(monkeypatch, tmp_path, capsys):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("GITHUB_REPOSITORY", archive.HOME)
-    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
-    store.write(tmp_path / "automatic.json", dict(catalogue=PIN, draw="other", engine="e"))
-    store.write(tmp_path / "arenas.json", {})
-    monkeypatch.setattr(archive, "previous", lambda: ({}, []))
-    monkeypatch.setattr(archive.ranked, "available", lambda *_: True)
-    monkeypatch.setenv("KIT_SHA", "f" * 40)
-    archive.choose()
-    assert "lanes=[]" in (tmp_path / "out").read_text() and "other code" in capsys.readouterr().out
 
 
 def test_idle_runs_cost_the_next_one_no_request(monkeypatch):
@@ -347,3 +344,54 @@ def test_a_build_out_of_memory_twice_lets_others_go_first(monkeypatch, tmp_path)
     judge.league = SimpleNamespace(cards={name: dict(id=name, state="new") for name in ("big", "small")})
     judge.admit_new()
     assert asked == ["small"]
+
+
+def test_a_kit_of_another_pin_plays_nothing(monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_REPOSITORY", archive.HOME)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    store.write(tmp_path / "automatic.json", dict(catalogue="9" * 64, engine="e"))
+    store.write(tmp_path / "arenas.json", {})
+    monkeypatch.setattr(archive, "previous", lambda: ({}, []))
+    monkeypatch.setattr(archive.ranked, "available", lambda *_: True)
+    monkeypatch.setattr(archive.ranked, "pinned", lambda: PIN)
+    monkeypatch.setenv("KIT_SHA", "f" * 40)
+    archive.choose()
+    assert "lanes=[]" in (tmp_path / "out").read_text() and "pinned" in capsys.readouterr().out
+
+
+def test_an_ai_without_memory_three_times_is_set_aside_in_the_open(monkeypatch, tmp_path):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
+    monkeypatch.setattr(build, "SHORT", {"big": build.TIMES - 1})
+    card = dict(id="big", state="building", why="being compiled")
+    judge = SimpleNamespace(cards={"big": card}, set=lambda card, state, why: card.update(state=state, why=why))
+    daily.set_aside(judge, "aoe-league-big")
+    assert card["state"] == "building"  # twice is not yet too often
+    build.SHORT["big"] = build.TIMES
+    daily.set_aside(judge, "aoe-league-big")
+    assert (card["state"], card["why"], card["before_pause"][0]) == ("paused", build.SET_ASIDE, "new")
+
+
+def test_the_daily_install_goes_on_without_an_ai_that_finds_no_memory(monkeypatch, tmp_path):
+    built = []
+
+    class Starved:
+        late = False
+
+        def __init__(self, name, *_):
+            built.append(name)
+
+        def done(self):
+            return True
+
+        def finish(self):
+            return build.NO_MEMORY
+
+    monkeypatch.setattr(build, "Build", Starved)
+    assert daily.compile_one("big", tmp_path, tmp_path / "bot") == build.NO_MEMORY and len(built) == build.TIMES
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path)
+    cards = {name: dict(state="active", why="") for name in ("big", "small")}
+    answers = {name: dict(source="s", orders="o", error=build.NO_MEMORY if name == "big" else None) for name in cards}
+    rows = daily.changes(cards, answers, lambda _: "s")
+    assert (rows["big"]["state"], rows["big"]["why"]) == ("paused", build.SET_ASIDE) and rows["small"]["state"] == "active"

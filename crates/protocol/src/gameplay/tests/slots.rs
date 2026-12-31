@@ -7,7 +7,7 @@ fn join_slot_is_an_appended_variant_with_a_pinned_wire_form() {
         version: VERSION,
         resume_token: None,
     };
-    assert_eq!(encode_client(&hello).unwrap(), [0, 91, 0]);
+    assert_eq!(encode_client(&hello).unwrap(), [0, 94, 0]);
     let mut token = [0_u8; 24];
     for (index, byte) in token.iter_mut().enumerate() {
         *byte = index as u8;
@@ -16,7 +16,7 @@ fn join_slot_is_an_appended_variant_with_a_pinned_wire_form() {
         version: VERSION,
         token: ResumeToken(token),
     };
-    let mut expected = vec![19, 91];
+    let mut expected = vec![19, 94];
     expected.extend(0..24_u8);
     assert_eq!(encode_client(&join).unwrap(), expected);
     assert_eq!(decode_client(&expected).unwrap(), join);
@@ -196,6 +196,22 @@ fn office_zone_batch_has_a_bounded_current_wire_form() {
         false,
     );
     assert!(encode_server(&largest).unwrap().len() <= 11 * 1024);
+}
+
+#[test]
+fn general_order_wire_and_roster_limit() {
+    let form = |captains| ClientMessage::GeneralOrder {
+        sequence: 3,
+        entity_id: EntityId(4),
+        order: aoe_core::GeneralOrder::Form {
+            captains,
+            gather: WorldPosition::new(5, 6),
+        },
+    };
+    let bytes = encode_client(&form(10)).unwrap();
+    assert_eq!(bytes, [70, 3, 4, 2, 10, 10, 12]);
+    assert_eq!(decode_client(&bytes).unwrap(), form(10));
+    assert!(decode_client(&postcard::to_allocvec(&form(11)).unwrap()).is_err());
 }
 
 #[test]

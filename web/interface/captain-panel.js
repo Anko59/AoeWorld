@@ -8,6 +8,7 @@ import { COMPANIES, COMPANY_CAPACITY, crossingText } from '/interface/hierarchy/
 import { companyIcon } from '/interface/ui-art.js';
 import { initCommander } from '/interface/hierarchy/commander.js';
 import { byId, mountPanel, renderFields, show } from '/interface/menu/render.js';
+import { generalPanel } from './army/general.js';
 import { sliders } from '/interface/menu/slider.js';
 // values = [] to hide, else [id, soldiers, state, training, pending,
 //           mix0..mix4, count0..count4, companies, (leader, kind, size, state)*companies, crossing].
@@ -28,6 +29,7 @@ export function initCaptainPanel() {
       <p id="captain-army"></p><p id="captain-crossing" role="status" hidden></p><div id="captain-battle" class="combat-statistics" hidden></div><ul id="captain-companies" aria-label="Companies"></ul></div>
     <div id="captain-trainer-view"><div id="captain-sliders"></div>
       <button type="button" id="captain-train"></button><p id="captain-train-note"></p></div>`);
+  const general = generalPanel(byId('captain-panel'));
   const chain = document.createElement('div');
   chain.id = 'captain-chain';
   chain.title = 'Command hierarchy';
@@ -55,6 +57,15 @@ export function initCaptainPanel() {
   byId('captain-train').addEventListener('click', () => send(9, Number(!training)));
   window.aoeCaptain = {
     update(values) {
+      const commanding = values?.[0] === -1;
+      general(commanding ? values : null);
+      if (commanding) {
+        current = null;
+        reportCaptain([]);
+        reportRole('Captain', null);
+        show('captain-panel', true);
+        return;
+      }
       reportCaptain(values);
       reportRole('Captain', values?.length ? { training: values[3] === 1 } : null);
       if (!values?.length) {

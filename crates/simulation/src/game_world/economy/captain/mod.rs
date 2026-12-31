@@ -4,6 +4,7 @@ use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod companies;
+pub(super) use companies::NEAR_OBJECTIVE;
 mod crossing;
 mod decisions;
 mod hash;
@@ -184,7 +185,9 @@ impl GameWorld {
             },
         );
         self.found_army_office(u, home);
-        if self.open_command(u.player, castle).is_none() {
+        if self.open_command(u.player, castle).is_none()
+            && !self.economy.generals.commissioning_successor
+        {
             self.recruit_captain_army(id);
             self.resume_army_intent(id);
         }
@@ -219,6 +222,9 @@ impl GameWorld {
         self.economy.captains.work
     }
     pub(crate) fn forget_captain(&mut self, id: EntityId) {
+        if !self.economy.generals.commands.is_empty() {
+            self.forget_general_link(id);
+        }
         self.leave_waiting_army(id);
         self.economy.captains.manual.remove(&id);
         if let Some(army) = self.economy.captains.armies.remove(&id) {
@@ -325,6 +331,7 @@ impl GameWorld {
             || self.company_arm(u.player, u.kind).is_none()
             || u.hp == 0
             || self.embarked(u.id)
+            || self.is_deserter(u.id)
             || self.economy.captains.controlled.contains_key(&u.id)
         {
             return;

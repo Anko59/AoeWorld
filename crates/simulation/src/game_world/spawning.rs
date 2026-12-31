@@ -201,6 +201,9 @@ impl GameWorld {
         if kind == UnitKind::Ranger {
             self.register_ranger(id, player);
         }
+        if kind == UnitKind::General {
+            self.register_general(id);
+        }
         if kind == UnitKind::Captain {
             self.register_captain(id);
         }
@@ -262,6 +265,7 @@ impl GameWorld {
             route_work_kind: Default::default(),
             lookahead_work: None,
             route_renewals: 0,
+            deserting: false,
         });
         let state = self.units[self.units.len() - 1].state;
         self.track_unit_cell(&state);

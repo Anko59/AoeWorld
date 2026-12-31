@@ -76,7 +76,7 @@ fn economy_commands_have_current_golden_wire_and_roundtrip() {
             GameplayClientMessage::TrainOrder {
                 sequence: 9,
                 building_id: EntityId(3),
-                kind: UnitKind::ImportedLand000,
+                kind: UnitKind::General,
             },
             vec![5, 9, 3, 75],
         ),
@@ -84,9 +84,17 @@ fn economy_commands_have_current_golden_wire_and_roundtrip() {
             GameplayClientMessage::TrainOrder {
                 sequence: 9,
                 building_id: EntityId(3),
+                kind: UnitKind::ImportedLand000,
+            },
+            vec![5, 9, 3, 76],
+        ),
+        (
+            GameplayClientMessage::TrainOrder {
+                sequence: 9,
+                building_id: EntityId(3),
                 kind: UnitKind::from_imported_naval(11).unwrap(),
             },
-            vec![5, 9, 3, 150, 3],
+            vec![5, 9, 3, 151, 3],
         ),
     ] {
         assert_eq!(encode_gameplay_client(&message).unwrap(), bytes);

@@ -111,11 +111,23 @@ impl GameWorld {
     /// Four-times-clock Captain showcase: a Castle, unclaimed role-balanced
     /// soldiers and a distant enemy group. Training and all orders stay real.
     pub fn captain_demo(seed: Seed) -> Result<(Self, EntityId), EconomyError> {
+        Self::army_demo(seed, false)
+    }
+
+    fn army_demo(seed: Seed, campaign: bool) -> Result<(Self, EntityId), EconomyError> {
         use crate::UnitKind;
         let mut config =
             WorldConfig::new(256, 256, seed).map_err(|_| EconomyError::InvalidFootprint)?;
         config.tick_hz = 5;
         let mut world = Self::new(config)?;
+        if campaign {
+            let mut rules = crate::civilisation::CivilisationRules::new(1);
+            rules.set_name("Britons".into());
+            world
+                .set_civilisation_rules(PlayerId(0), rules)
+                .map_err(|_| EconomyError::InvalidTarget)?;
+            world.initialize_village(PlayerId(1), TileCoord::new(190, 128))?;
+        }
         let primary = world.initialize_village(PlayerId(0), TileCoord::new(80, 128))?;
         world.issue_move(
             primary,
@@ -172,6 +184,24 @@ impl GameWorld {
             world.issue_stance(PlayerId(1), &[id], aoe_core::CombatStance::StandGround)?;
         }
         Ok((world, primary))
+    }
+
+    /// Three armies within sight of their Castle, ready for a campaign.
+    pub fn general_demo(seed: Seed) -> Result<(Self, EntityId), EconomyError> {
+        use crate::UnitKind;
+        let (mut world, _) = Self::army_demo(seed, true)?;
+        let player = PlayerId(0);
+        let at = |x, y| super::placement::position(TileCoord::new(x, y));
+        world.spawn_kind(player, UnitKind::Captain, at(108, 128)?)?;
+        for (y, kind) in [(118, UnitKind::Archer), (142, UnitKind::Knight)] {
+            for n in 0..6 {
+                world.spawn_kind(player, kind, at(109 + n, y)?)?;
+            }
+            world.spawn_kind(player, UnitKind::Captain, at(108, y)?)?;
+        }
+        let general = world.spawn_kind(player, UnitKind::General, at(105, 128)?)?;
+        world.set_fog_disabled(true);
+        Ok((world, general))
     }
 
     /// Local Town Center economy fixture; production, garrison and management use

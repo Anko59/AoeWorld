@@ -6,6 +6,7 @@ import { bundleProof } from "./bundle.js";
 import { castleProof } from "./castle.js";
 import { captainRiverProof, type RiverRecording } from "./captain-river.js";
 import { captainProof } from "./captain.js";
+import { generalProof } from "./general.js";
 import { captainAppearanceProof } from "./captain-appearance.js";
 import { siegeProof } from "./siege.js";
 import { regressFireProof } from "./regress/regress-fire.js";
@@ -144,6 +145,10 @@ test("local original panel proof with real selection and training", async ({
   }
   if (config.phase === "regress-fire") {
     await regressFireProof(page, config.url);
+    return;
+  }
+  if (config.phase === "general") {
+    await generalProof(page, config.url);
     return;
   }
   if (config.phase === "captain") {

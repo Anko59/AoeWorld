@@ -46,9 +46,7 @@ fn castle_bowman(cost: aoe_simulation::UnitCost, required: Option<SimTech>) -> I
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 400],
-        death_millis: None,
         unit_class: 6,
         stat_effects: vec![],
     }

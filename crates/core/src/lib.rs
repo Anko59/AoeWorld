@@ -5,13 +5,18 @@ pub use alerts::{
     ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
     MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS, unseen as unseen_alerts,
 };
-pub use manager_titles::art::{CaptainType, captain, unit_for as manager_art_unit};
+pub use manager_titles::art::{
+    CaptainType, captain, stock_general_portrait, unit_for as manager_art_unit,
+};
 mod manager_titles;
 pub use manager_titles::{
     CIV_TITLES, GENERIC_TITLES, TITLE_ROLES, civilisation_group, manager_title,
 };
 mod army;
-pub use army::{ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyWait, MAX_ARMY_KINDS};
+pub use army::{
+    ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyState, ArmyWait, GENERAL_ARMIES, GeneralArmy,
+    GeneralOrder, GeneralStatus, MAX_ARMY_KINDS, general_roster_fits,
+};
 mod camp;
 pub use camp::{
     CAMP_REACH, Camp, CampGap, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, Camps,
@@ -39,7 +44,9 @@ pub use diplomacy::{
     DiplomacyNotice, MAX_DIPLOMACY_LOG, ResourceKind,
 };
 pub use economy_kinds::{
-    AnimalKind, AnimalRole, CompanyKind, UnitClass, WILDLIFE_RULES, WildlifeRules,
+    AnimalKind, AnimalRole, CompanyKind, FOOD_SPOIL_BILL_MINUTES, FOOD_SPOIL_FLOOR,
+    FOOD_SPOIL_PERCENT_PER_MINUTE, UnitClass, WILDLIFE_RULES, WildlifeRules, food_above_store,
+    food_spoil_per_minute, food_spoiled_in_second,
 };
 mod coordinates;
 mod tile_line;

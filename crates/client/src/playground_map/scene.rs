@@ -169,7 +169,12 @@ fn paint_foundations(client: &Client, terrain: &mut [SceneTerrain], view: Option
         .filter(|building| foundations::footprint_in_view(building.footprint, view));
     let units = buildings
         .clone()
-        .filter(|building| building.kind != aoe_protocol::BuildingKind::Road)
+        .filter(|building| {
+            matches!(
+                building.kind,
+                aoe_protocol::BuildingKind::Farm | aoe_protocol::BuildingKind::Dock
+            )
+        })
         .map(|building| aoe_rendering::SceneUnit {
             kind: building_kind(building),
             id: building.id,

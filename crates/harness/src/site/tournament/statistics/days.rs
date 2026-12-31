@@ -90,7 +90,7 @@ fn within_hour(minute: &str) -> bool {
 }
 
 /// Counts under the first minute of five, added up to the hour.
-fn first_hour(buckets: &BTreeMap<String, u64>) -> u64 {
+pub(super) fn first_hour(buckets: &BTreeMap<String, u64>) -> u64 {
     let early = buckets.iter().filter(|(minute, _)| within_hour(minute));
     early.map(|(_, n)| n).sum()
 }

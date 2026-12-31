@@ -15,7 +15,7 @@ export function createPainter() {
     stop,
     take: () => ready.splice(0),
     available: square => pending.length < 2 && !pending.some(job => job.square === square),
-    start(key, square, land, gone, trees) {
+    start(key, square, land, counts) {
       if (failed) return false;
       try {
         const raster = worker ? null : land;
@@ -30,10 +30,10 @@ export function createPainter() {
             if (thread === worker) fail();
           };
         }
-        // Only the two counts are disposable. The coarser layer shares data.
+        // Only the counts are disposable. The coarser layer shares data.
         const { level, tiles, x, y, sides, data } = square;
-        worker.postMessage({ raster, square: { level, tiles, x, y, sides, data }, gone, trees },
-          [gone.buffer, trees.buffer]);
+        worker.postMessage({ raster, square: { level, tiles, x, y, sides, data }, counts },
+          Object.values(counts).map(count => count.buffer));
         pending.push({ key, square });
         return true;
       } catch {

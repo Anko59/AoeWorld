@@ -1,6 +1,15 @@
 // A set of tiles, such as those the viewer knows to be felled: one bit per
 // tile, in blocks as wide as the finest square of ground.
 import { SIDE, STRIDE } from '/navigation/landscape/ground/paint.js';
+import { FARM } from '/navigation/landscape/places/plots.js';
+
+// The `x, y` pairs of the tiles under the building row at `at`, if it is a farm.
+export function farmTiles(rows, at) {
+  const tiles = [];
+  if (rows[at + 5] !== FARM) return tiles;
+  for (let y = rows[at + 2]; y < rows[at + 4]; y++) for (let x = rows[at + 1]; x < rows[at + 3]; x++) tiles.push(x, y);
+  return tiles;
+}
 
 const id = (bx, by) => by * 65536 + bx;
 

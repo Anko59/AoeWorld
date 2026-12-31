@@ -1,6 +1,7 @@
 [
   {
     "place": "england",
+    "pre_captain_titles": true,
     "nightly_rows": 2,
     "run": 46920042827,
     "package_hash": "12d6a125be461ce72a75cd599ef8a39b9984f92e5c06d7247a574c2364528925",
@@ -10,6 +11,7 @@
   },
   {
     "place": "pannonia",
+    "pre_captain_titles": true,
     "nightly_rows": 1,
     "run": 51277381301,
     "package_hash": "4fe626119c788a986f897b62e6995d069032db541654d04743ec846586c63767",

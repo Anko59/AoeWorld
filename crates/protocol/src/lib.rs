@@ -1,7 +1,7 @@
 //! Bounded, versioned binary WebSocket contract.
 mod gameplay;
+pub use aoe_core::{ArmyState, GeneralArmy, GeneralOrder, GeneralStatus};
 pub use gameplay::HUMAN_COMMAND_BURST;
-pub use gameplay::NativeAction;
 pub use gameplay::{
     ALERT_DEBOUNCE_SECONDS, AlertKind, AlertPlace, AlertRole, AlertUrgency, HierarchyAlert,
     MAX_ALERT_TEXT_BYTES, MAX_HIERARCHY_ALERTS,
@@ -12,6 +12,7 @@ pub use gameplay::{
 };
 pub use gameplay::{AnimalKind, AnimalState, AnimalTask, MAX_ANIMALS};
 pub use gameplay::{CombatStance, FogDelta, FogError, FogState, Formation};
+pub use gameplay::{CommandStatus, NativeAction};
 pub use gameplay::{
     DealAction, DealClauses, DealOutcome, DealSeat, DealTerms, ListedSeats, OpenDeal,
 };

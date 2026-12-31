@@ -131,8 +131,7 @@ impl GameWorld {
     pub fn can_auto_scout(&self, player: PlayerId, kind: UnitKind) -> bool {
         // A mounted Captain wears a cavalry class, but he leads an army.
         kind.can_auto_scout()
-            || (kind != UnitKind::Captain
-                && matches!(self.dat_class(player, kind), Some(12 | 36 | 47)))
+            || (!kind.army_leader() && matches!(self.dat_class(player, kind), Some(12 | 36 | 47)))
             || self.civilisation_rules(player).is_some_and(|rules| {
                 let scout = rules.starting_scout();
                 let researched = self.player_economy(player).map_or(0, |p| p.researched);
@@ -149,7 +148,7 @@ impl GameWorld {
     ) -> Result<(), EconomyError> {
         let unit = self
             .unit(id)
-            .filter(|u| u.hp > 0 && !self.embarked(u.id))
+            .filter(|u| u.hp > 0 && !self.embarked(u.id) && !self.is_deserter(u.id))
             .ok_or(EconomyError::UnknownEntity)?;
         if unit.player != player {
             return Err(EconomyError::NotOwner);

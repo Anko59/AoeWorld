@@ -41,9 +41,7 @@ fn imported_unit_uses_each_training_sites_time_and_elite_research() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 400],
-        death_millis: None,
         unit_class: 6,
         stat_effects: vec![],
     };
@@ -261,9 +259,7 @@ fn native_scout_start() -> (GameWorld, aoe_core::EntityId, UnitKind, UnitKind) {
             required: None,
             counted_prerequisites: None,
             projectile: None,
-            windup_millis: None,
             range_hundredths: [0, 0],
-            death_millis: None,
             unit_class: 6,
             stat_effects: vec![],
         });
@@ -326,9 +322,7 @@ fn a_captain_recruits_a_seat_specific_archer_at_the_castle() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 400],
-        death_millis: None,
         unit_class: 0,
         stat_effects: vec![],
     });
@@ -384,9 +378,70 @@ fn matching_elite_actors_join_both_production_lines_across_ages() {
     let lines = line_roots(
         steps,
         [(castle, castle), (elite, elite), (companion, elite)],
+        true,
     );
     for kind in [castle, donjon, elite, companion] {
         assert_eq!(lines[kind as usize], castle);
     }
     assert_eq!(lines[unrelated as usize], unrelated);
+}
+
+#[test]
+fn a_named_seat_with_only_officer_bindings_keeps_builtin_upgrades() {
+    let mut profile = CivilisationRules::new(7);
+    profile.set_name(aoe_core::CIV_TITLES[0].0.into());
+    assert!(profile.builtin_lines());
+    assert_eq!(
+        profile.upgrade_unit(UnitKind::Militia, Tech::ManAtArms.bit()),
+        UnitKind::ManAtArms
+    );
+    assert!(
+        profile
+            .upgrade_line(UnitKind::Militia)
+            .contains(&UnitKind::ManAtArms)
+    );
+}
+
+#[test]
+fn supplied_lines_replace_default_ranks_even_when_empty() {
+    use UnitKind::{Archer, Crossbowman};
+    let mut profile = CivilisationRules::new(7);
+    let usual = Tech::Crossbowman.bit();
+    assert_eq!(profile.upgrade_unit(Archer, usual), Crossbowman);
+    profile.bind_unit(
+        Archer,
+        UnitBinding {
+            name: "Bow".into(),
+            native_id: 9001,
+            class: 0,
+            age: Age::Feudal,
+            required: None,
+            sites: vec![],
+            buttons: vec![],
+        },
+    );
+    assert_eq!(profile.upgrade_unit(Archer, usual), Archer);
+    assert_eq!(profile.upgrade_line(Archer), vec![Archer]);
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    world
+        .set_civilisation_rules(PlayerId(0), profile.clone())
+        .unwrap();
+    let encoded = world.native_browser_content(PlayerId(0)).unwrap().encode();
+    let browser = NativeBrowserContent::decode(&encoded).unwrap();
+    assert!(!browser.owner().unwrap().builtin_lines);
+
+    let alternative = Tech::Loom.bit();
+    profile.add_triggered_upgrade(TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: alternative,
+            required: 1,
+        },
+        upgrade: UnitUpgrade {
+            from: Archer,
+            to: Crossbowman,
+        },
+    });
+    assert_eq!(profile.upgrade_unit(Archer, usual), Archer);
+    assert_eq!(profile.upgrade_unit(Archer, alternative), Crossbowman);
+    assert_eq!(profile.upgrade_line(Crossbowman), vec![Archer, Crossbowman]);
 }

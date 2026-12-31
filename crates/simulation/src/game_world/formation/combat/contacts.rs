@@ -121,6 +121,7 @@ impl GameWorld {
             }
             let unit = self.units[self.lookup[&id]].state;
             if unit.hp > 0
+                && !self.is_deserter(id)
                 && self.is_enemy(player, unit.player)
                 && !self.embarked(id)
                 && !self.spy_hidden(id)

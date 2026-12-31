@@ -158,7 +158,11 @@ pub fn land_soldier(kind: UnitKind) -> bool {
         && !row.naval
         && !matches!(
             kind,
-            UnitKind::Villager | UnitKind::Scout | UnitKind::Captain | UnitKind::Spy
+            UnitKind::Villager
+                | UnitKind::Scout
+                | UnitKind::General
+                | UnitKind::Captain
+                | UnitKind::Spy
         )
 }
 

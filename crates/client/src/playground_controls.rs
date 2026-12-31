@@ -50,13 +50,18 @@ fn pick(client: &Client, target: ScreenPoint) -> Option<aoe_core::EntityId> {
 
 fn pick_box(client: &Client, start: ScreenPoint, end: ScreenPoint) -> Vec<aoe_core::EntityId> {
     super::village::selection::box_members(
-        client.units.values().map(|u| {
-            (
-                u.id,
-                u.player,
-                map::screen_position(client, position_at(client, u.id)),
-            )
-        }),
+        // A deserter is no longer the player's to gather up.
+        client
+            .units
+            .values()
+            .filter(|u| u.task != aoe_protocol::UnitTask::Deserting)
+            .map(|u| {
+                (
+                    u.id,
+                    u.player,
+                    map::screen_position(client, position_at(client, u.id)),
+                )
+            }),
         super::village::mine(client),
         start,
         end,

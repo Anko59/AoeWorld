@@ -8,6 +8,11 @@ pub(super) async fn dispatch(
     message: GameplayClientMessage,
 ) {
     let (sequence, action) = match message {
+        GameplayClientMessage::GeneralOrder {
+            sequence,
+            entity_id,
+            order,
+        } => (sequence, PendingAction::General { entity_id, order }),
         GameplayClientMessage::DealOrder {
             sequence,
             player,

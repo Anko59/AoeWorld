@@ -344,11 +344,14 @@ pub fn camp_orders(sites: &[CampSite], shape: impl Fn(u8) -> Option<CampShape>) 
         .map(|&site| CampOrder::Building(site))
         .collect();
     // In reading order the first tile of every run comes before the rest of it.
-    let mut pieces: std::collections::BTreeSet<_> = sites
-        .iter()
-        .filter(|site| piece(site).is_some_and(CampPiece::is_line))
-        .map(|site| (site.kind, site.at.y, site.at.x))
-        .collect();
+    // Insert directly so the browser does not need a separate stable sort
+    // of (kind, row, column) to bulk-load this set.
+    let mut pieces = std::collections::BTreeSet::new();
+    for site in sites {
+        if piece(site).is_some_and(CampPiece::is_line) {
+            pieces.insert((site.kind, site.at.y, site.at.x));
+        }
+    }
     while let Some((kind, y, x)) = pieces.pop_first() {
         let run = |step: (i32, i32)| {
             (1..)

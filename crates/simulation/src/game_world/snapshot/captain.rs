@@ -11,6 +11,13 @@ impl GameWorld {
             crate::UnitKind::Vassal => self
                 .vassal_status(id)
                 .map(|status| Management::Vassal(status.settings)),
+            crate::UnitKind::General => self
+                .economy
+                .generals
+                .commands
+                .get(&id)
+                .cloned()
+                .map(|c| Management::General(Box::new(c))),
             crate::UnitKind::Captain => {
                 self.economy
                     .captains
@@ -22,6 +29,14 @@ impl GameWorld {
                         solo: army.solo,
                         destination: army.destination,
                         owner_march: army.owner_march,
+                        // Routine standing orders must be issued afresh on load.
+                        // A detour during the player's march is part of that leg.
+                        order: army.owner_march.and(army.order),
+                        strayed: if army.owner_march.is_some() {
+                            army.strayed
+                        } else {
+                            0
+                        },
                         crossing: army.crossing,
                         crossing_after: army.crossing_after,
                         bridge: army.bridge,
@@ -179,6 +194,8 @@ impl GameWorld {
                 solo,
                 destination,
                 owner_march,
+                order,
+                strayed,
                 crossing,
                 crossing_after,
                 bridge,
@@ -202,6 +219,10 @@ impl GameWorld {
                     } else {
                         owner_march.map(|_| true)
                     };
+                    if army.owner_march.is_some() {
+                        army.order = order.filter(|(to, _)| self.config.valid_ground_position(*to));
+                        army.strayed = strayed;
+                    }
                     army.state = crate::CaptainState::Marching;
                     army.routed = None;
                 }
@@ -228,6 +249,7 @@ impl GameWorld {
                 self.restore_spy_reveal(id, reveal_left);
                 true
             }
+            Some(Management::General(_)) => record.unit.kind == crate::UnitKind::General,
             Some(Management::Ranks { .. }) | None => false,
         }
     }

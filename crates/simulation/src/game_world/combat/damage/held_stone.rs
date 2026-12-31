@@ -38,7 +38,7 @@ impl GameWorld {
         };
         let mut victims = BTreeMap::<EntityId, i32>::new();
         let bounds = self.splash_bounds(Some(target), centre, radius as i32);
-        for unit in self.query(bounds).0 {
+        for unit in self.query_standing(bounds).0 {
             let (origin, extra) = self.splash_hull(Some(target), centre, unit.kind);
             let dx = i64::from(unit.position.x) - i64::from(origin.x);
             let dy = i64::from(unit.position.y) - i64::from(origin.y);

@@ -54,7 +54,10 @@ impl GameWorld {
             if !seen.insert(id) {
                 return Err(EconomyError::OrderTooLarge);
             }
-            let Some(u) = self.unit(id).filter(|u| u.hp > 0 && !self.embarked(id)) else {
+            let Some(u) = self
+                .unit(id)
+                .filter(|u| u.hp > 0 && !self.embarked(id) && !self.is_deserter(id))
+            else {
                 continue;
             };
             if u.player != player {
@@ -126,7 +129,11 @@ impl GameWorld {
                     continue;
                 }
             }
-            if u.hp > 0 && (u.auto_scout || u.stance == CombatStance::NoAttack || self.embarked(id))
+            if u.hp > 0
+                && (u.auto_scout
+                    || u.stance == CombatStance::NoAttack
+                    || self.is_deserter(id)
+                    || self.embarked(id))
             {
                 self.combat.quiet.park(id);
                 continue;

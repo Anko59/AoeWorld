@@ -13,11 +13,11 @@ use closeness::{Outcome, closeness};
 use features::Seat;
 pub(crate) use features::keeps_alive;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The version of the record's shape. One current version: a change to the record changes this
 /// number in place, with the ladder that reads it.
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 
 /// How the match ended, or `TickCap` when it was stopped with nobody decided.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
@@ -72,6 +72,9 @@ pub struct GameResult {
     pub elimination_order: Vec<Elimination>,
     /// One sample per sample period, the last at `ended_at_tick`.
     pub series: Vec<Sample>,
+    /// The names in the censuses of units that only a civilisation brings.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub own_units: BTreeSet<String>,
 }
 
 /// The world's state read for the score: who has decided it, and every seat's closeness.
@@ -132,7 +135,10 @@ pub(crate) fn living(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> V
 /// does not. Read only for seats that are already command-quiet.
 pub(crate) fn progress(world: &GameWorld, players: &[PlayerId]) -> Vec<(PlayerId, [u64; 8])> {
     let mut counts: BTreeMap<PlayerId, [u64; 2]> = players.iter().map(|&p| (p, [0; 2])).collect();
-    for unit in world.units().filter(|u| u.hp > 0) {
+    for unit in world
+        .units()
+        .filter(|u| u.hp > 0 && !world.is_deserter(u.id))
+    {
         if let Some(c) = counts.get_mut(&unit.player) {
             c[0] += world.file_size(unit.id) as u64;
         }
@@ -189,6 +195,7 @@ pub(crate) struct ResultLog {
     eliminated: Vec<Elimination>,
     samples: Vec<Sample>,
     decided: Option<(Condition, Vec<PlayerId>)>,
+    own_units: BTreeSet<String>,
 }
 
 impl ResultLog {
@@ -200,6 +207,7 @@ impl ResultLog {
             eliminated: Vec::new(),
             samples: Vec::new(),
             decided: None,
+            own_units: BTreeSet::new(),
         }
     }
 
@@ -229,7 +237,8 @@ impl ResultLog {
                 });
             }
         }
-        let seats = evaluation
+        let names = world.kind_names();
+        let seats: Vec<SeatSample> = evaluation
             .seats
             .iter()
             .zip(&evaluation.closeness)
@@ -247,6 +256,13 @@ impl ResultLog {
                 census,
             })
             .collect();
+        self.own_units.extend(
+            seats
+                .iter()
+                .flat_map(|seat| seat.census.keys())
+                .filter(|name| names.is_civilisation_unit(name))
+                .cloned(),
+        );
         self.samples.push(Sample { tick, seats });
         if evaluation.decided.is_some() {
             self.decided = evaluation.decided;
@@ -263,6 +279,7 @@ impl ResultLog {
             tick_hz: self.tick_hz,
             condition,
             ended_at_tick,
+            own_units: self.own_units,
             winners: winners.into_iter().map(|p| p.0).collect(),
             elimination_order: self.eliminated,
             series: self.samples,

@@ -246,7 +246,9 @@ pub(super) fn candidate_chunks(
         camera.center[0].round() as i64,
         camera.center[1].round() as i64,
     ];
-    let mut nearest = std::collections::BTreeSet::new();
+    // Each coordinate occurs once. The heap root is the farthest retained
+    // chunk, with x then y breaking ties in the final nearest-first list.
+    let mut nearest = std::collections::BinaryHeap::new();
     for y in visible.min.y.div_euclid(CHUNK_TILES)
         ..=visible.max.y.saturating_sub(1).div_euclid(CHUNK_TILES)
     {
@@ -259,13 +261,21 @@ pub(super) fn candidate_chunks(
         for x in minimum..=maximum {
             let dx = i64::from(x * CHUNK_TILES + CHUNK_TILES / 2) - center[0];
             let dy = i64::from(y * CHUNK_TILES + CHUNK_TILES / 2) - center[1];
-            nearest.insert((dx * dx + dy * dy, x, y));
-            if nearest.len() > capacity {
-                nearest.pop_last();
+            let key = (dx * dx + dy * dy, x, y);
+            if nearest.len() < capacity {
+                nearest.push(key);
+            } else if let Some(mut farthest) = nearest.peek_mut()
+                && key < *farthest
+            {
+                *farthest = key;
             }
         }
     }
-    nearest.into_iter().map(|(_, x, y)| (x, y)).collect()
+    nearest
+        .into_sorted_vec()
+        .into_iter()
+        .map(|(_, x, y)| (x, y))
+        .collect()
 }
 
 pub(super) fn request_candidates(client: &mut Client, budget: usize, now: f64) -> Vec<(i32, i32)> {

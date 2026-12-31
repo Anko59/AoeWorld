@@ -422,9 +422,7 @@ fn only_armed_imported_units_guard_a_bank() {
             required: None,
             counted_prerequisites: None,
             projectile: None,
-            windup_millis: None,
             range_hundredths: [0, 100],
-            death_millis: None,
             stat_effects: vec![],
             unit_class: 6,
         });
@@ -467,6 +465,8 @@ fn a_tower_at_the_bank_keeps_the_engineers_back() {
     assert_eq!(bridges(&world), 0);
 }
 
+#[path = "army/general.rs"]
+mod general;
 #[path = "army/survey.rs"]
 mod survey;
 

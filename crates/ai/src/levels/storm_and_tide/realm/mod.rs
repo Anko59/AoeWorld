@@ -146,7 +146,7 @@ impl Ai {
             && world
                 .civilisation()
                 .is_none_or(|c| c.building_available(B::Barracks));
-        // A hungry army strikes at half speed and nobody new is trained: its bread is not for
+        // A hungry army loses soldiers and nobody new is trained: its bread is not for
         // sale.
         turn.bank.food = turn
             .bank

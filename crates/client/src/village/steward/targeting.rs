@@ -5,7 +5,7 @@ use super::*;
 /// Found town, train a Steward, attach to a Captain or a town, sweep and watch. The other
 /// orders take effect where they are given.
 pub(super) const fn needs_place(code: u32) -> bool {
-    matches!(code, 4 | 5 | 7 | 8 | 11 | 12)
+    matches!(code, 4 | 5 | 7 | 8 | 11 | 12 | 20 | 30..=40)
 }
 
 pub(in super::super) fn arm(client: &mut Client, code: u32) {

@@ -385,7 +385,7 @@ impl GameWorld {
                 (tile.y + 2).min(self.config.height_tiles),
             ),
         );
-        !self.query(nearby).0.into_iter().any(|unit| {
+        !self.query_standing(nearby).0.into_iter().any(|unit| {
             let radius = i64::from(unit.kind.terrain_radius());
             let dx = i64::from(unit.position.x)
                 - i64::from(unit.position.x.clamp(cell.min.x, cell.max.x));
@@ -410,7 +410,7 @@ impl GameWorld {
             ),
         );
         let starts = self
-            .query(reach)
+            .query_standing(reach)
             .0
             .into_iter()
             .map(|unit| unit.position.tile_floor())

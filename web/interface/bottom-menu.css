@@ -256,3 +256,21 @@
     >#steward-status { font:650 12px/1.3 var(--font-body); }
   }
 }
+
+/* The General shares the Captain's command sheet and its two-column frame. */
+#captain-panel:not([data-general]) :is(#general-tabs,#general-sheet),
+#captain-panel[data-general] :is(#captain-modes,#captain-army-view,#captain-trainer-view) { display:none !important; }
+#captain-panel[data-general]:not([hidden]) { display:grid; grid-template-columns:70px minmax(0,1fr); gap:8px; }
+#general-tabs { display:flex; flex-direction:column; gap:4px; }
+#general-tabs button { padding:6px 2px; }
+#general-sheet { min-width:0; font-size:11px; }
+#general-order { display:block; line-height:16px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#general-list { display:grid; grid-auto-flow:column; grid-template-rows:repeat(5,19px); grid-auto-columns:minmax(0,1fr); gap:0 6px; list-style:none; margin:0; padding:0; }
+#general-list li { border-top:1px solid #80765855; line-height:18px; font-size:10px; white-space:nowrap; }
+#general-list small { float:right; font-size:10px; }
+#general-campaign { display:flex; gap:5px; }
+#general-foe { flex:1; min-width:0; color:inherit; font:inherit; background:#ad966333; }
+#general-foe option { color:#302418; }
+#general-form:not([hidden]) { display:grid; gap:5px; }
+#general-price { font-weight:600; }
+#general-gather { justify-self:start; }

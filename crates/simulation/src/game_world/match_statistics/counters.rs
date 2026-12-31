@@ -73,6 +73,11 @@ impl GameWorld {
         counters.insert("trade_gold".to_owned(), self.economy.trade_gold);
         counters.insert("sea_trade_gold".to_owned(), self.economy.sea_trade_gold);
         counters.insert("upkeep_food_paid".to_owned(), self.economy.upkeep_food_paid);
+        counters.insert(
+            "soldiers_deserted".to_owned(),
+            self.economy.soldiers_deserted,
+        );
+        counters.insert("food_spoiled".to_owned(), self.economy.food_spoiled);
         counters.insert("upkeep_wood_paid".to_owned(), self.economy.wood.paid);
         counters.insert("members_steered".to_owned(), self.members_steered());
         counters.insert("hidden_cameras".to_owned(), self.vision.hidden_cameras);
@@ -82,6 +87,10 @@ impl GameWorld {
             self.economy.captains.survey_work,
         );
         counters.insert("army_bridges".to_owned(), self.economy.captains.bridges);
+        counters.insert(
+            "general_dispatches".to_owned(),
+            self.economy.generals.dispatches,
+        );
         let skipped = self
             .passes
             .visited(crate::game_world::Pass::ClashLooksSkipped);

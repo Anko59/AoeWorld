@@ -2,12 +2,16 @@
 distance between two ways of playing. Style never adds to strength: it decides who gets games and
 which AIs are kept as the best of their kind (`keep`)."""
 
+import gzip
+import json
 import math
+import os
 import random
 import statistics
 
-from . import rating
+from . import rating, store
 
+VERSION = 2  # imported soldiers count even when a game names them by slot
 ARMY = {
     "infantry": "Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Spearman Pikeman Halberdier Eagle",
     "archers": "Archer Crossbow Arbalest Skirmisher CavalryArcher HandCannoneer Slinger",
@@ -15,7 +19,7 @@ ARMY = {
     "siege": "Ram Mangonel Onager Scorpion Trebuchet Bombard SiegeTower Petard",
     "navy": "Galley War Fire Demolition Galleon Longboat Turtle Caravel Carrack",
     "faith": "Monk Missionary",
-    "unique": "NativeUnit",  # a civilisation's own units
+    "unique": "NativeUnit ImportedLand ImportedNaval",  # a civilisation's own units, which a game names in `own_units`
 }
 # Finer: what a commander would tell apart. The first line that names a unit has it.
 LINES = {
@@ -40,7 +44,9 @@ def whole(game):
     return game["stage"] == "ffa20" and not game.get("from_minute") and (game["game_minutes"] >= PARTS[-1][1] - 1 or game["ended"] == "won")
 
 
-def branch(kind):
+def branch(kind, own=()):
+    if kind in own:
+        return "unique"
     building = kind in TRAINERS or (kind.endswith("Tower") and kind != "SiegeTower")
     if building or kind in CIVILIAN or kind in MANAGERS:
         return None
@@ -52,7 +58,7 @@ def branch(kind):
     return None
 
 
-def fine(series, seat, tick_hz):
+def fine(series, seat, tick_hz, own=()):
     """How one seat played in each part of a game, for `apart`. `distance` does not use it."""
     out = {}
     for start, end in PARTS:
@@ -60,7 +66,8 @@ def fine(series, seat, tick_hz):
         army, most = dict.fromkeys(LINES, 0), dict.fromkeys(COUNTED, 0)
         for row in rows:
             for kind, count in row["census"].items():
-                if branch(kind) and (line := next((n for n, words in LINES.items() if any(w in kind for w in words.split())), None)):
+                line = "own" if kind in own else branch(kind) and next((n for n, words in LINES.items() if any(w in kind for w in words.split())), None)
+                if line:
                     army[line] += count
                 if kind in most:
                     most[kind] = max(most[kind], count)
@@ -71,7 +78,32 @@ def fine(series, seat, tick_hz):
     return out
 
 
-def measure(series, seat, tick_hz):
+def refreshed(path, seats, tick_hz):
+    """Reuse a remeasured archive until the game is replaced or scoring changes."""
+    source = path.stat()
+    key = [VERSION, seats, tick_hz, source.st_mtime_ns, source.st_size]
+    cache = path.parent / ".styles" / (path.name + ".json")
+    saved = store.read(cache, {})
+    if saved.get("key") == key:
+        return saved["measures"]
+    with gzip.open(path, "rt") as text:
+        result = measures(json.load(text)["result"], seats, tick_hz)
+    try:
+        # The service and a reporting command can refresh the same game at once.
+        fresh = cache.with_suffix(f".{os.getpid()}.tmp")
+        store.write(fresh, {"key": key, "measures": result})
+        fresh.replace(cache)
+    except OSError:
+        pass  # Read-only archives can still be scored.
+    return result
+
+
+def measures(result, seats, tick_hz):
+    styles = [measure(result["series"], i, tick_hz, result.get("own_units", ())) for i in range(seats)]
+    return {"style_version": VERSION, "styles": styles}
+
+
+def measure(series, seat, tick_hz, own=()):
     """The style of one seat in one game: every number in 0..1, but for the fine ones."""
     minutes = [(row["tick"] / tick_hz / 60, row["seats"][seat]) for row in series]
     minutes = [entry for entry in minutes if entry[0] <= WINDOW] or minutes  # one that goes on from a save has only later ones
@@ -87,9 +119,9 @@ def measure(series, seat, tick_hz):
         if features["kills"] + features["losses"] > 0:
             first.setdefault("blood", minute)
         for kind, count in census.items():
-            if branch(kind):
-                army[branch(kind)] += count
-        soldiers = max(soldiers, sum(c for k, c in census.items() if branch(k)))
+            if branch(kind, own):
+                army[branch(kind, own)] += count
+        soldiers = max(soldiers, sum(c for k, c in census.items() if branch(k, own)))
         villagers = max(villagers, census.get("Villager", 0))
         walls = max(walls, sum(c for k, c in census.items() if any(w in k for w in WALLS)))
         homes = max(homes, census.get("TownCenter", 0) + census.get("Castle", 0))
@@ -112,7 +144,7 @@ def measure(series, seat, tick_hz):
     out["villagers"] = villagers / (villagers + 40)
     out["towns"] = homes / (homes + 2)
     out["walls"] = walls / (walls + 10)
-    out |= fine(series, seat, tick_hz)
+    out |= fine(series, seat, tick_hz, own)
     return {name: round(value, 4) for name, value in out.items()}
 
 

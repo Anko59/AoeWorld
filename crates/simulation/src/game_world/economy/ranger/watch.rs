@@ -270,6 +270,7 @@ impl GameWorld {
         self.visit_units_in_rect(area, |u| {
             if u.player != post.realm
                 || u.hp == 0
+                || self.is_deserter(u.id)
                 || !self.unit_visible_to(player, u.id)
                 || self.soldier_role(u.player, u.kind).is_none()
             {

@@ -76,7 +76,11 @@ impl GameWorld {
         // undrained history would grow storage without a transport obligation.
         self.economy.depletions.clear();
         self.ranks.soldier_ticks += self.ranks.alive as u64;
+        // Before movement: an order given to a deserter never takes a step.
+        let mut walked = Vec::new();
+        self.advance_deserters(&mut walked);
         let mut changed = self.advance_movement();
+        changed.append(&mut walked);
         self.with_order_issuer(crate::OrderIssuer::AutoScout, |w| {
             w.advance_auto_scout(&mut changed)
         });
@@ -114,6 +118,7 @@ impl GameWorld {
             && self.economy.buildings.is_empty()
             && self.wildlife.is_idle()
             && self.economy.captains.armies.is_empty()
+            && self.economy.generals.commands.is_empty()
         {
             self.refill_route_budgets();
             if !changed.is_empty() {
@@ -170,7 +175,10 @@ impl GameWorld {
         self.with_order_issuer(Steward, |w| w.advance_stewards(changed));
         drop(span);
         let span = self.steward_span("captains_act");
-        self.with_order_issuer(Captain, |w| w.apply_army_turns(changed, army_turns));
+        self.with_order_issuer(Captain, |w| {
+            w.apply_army_turns(changed, army_turns);
+            w.advance_generals(changed);
+        });
         drop(span);
         let _span = self.steward_span("other_offices");
         self.with_order_issuer(Steward, |w| w.advance_main_roads(changed));

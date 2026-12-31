@@ -221,7 +221,7 @@ def test_only_the_issued_main_dispatch_can_supply_an_artifact(home, monkeypatch)
     bad.append(run)
     store.write(hosted.root() / "verified.json", plan.identity())
     assert hosted.fetch(set(), intake.unpack) == (True, None)
-    assert queries[-1].endswith("/runs/3/artifacts")
+    assert queries[-1].endswith("/runs/3/artifacts?per_page=100&page=1")
 
 
 def test_no_zip_paths_wrong_lane_or_half_pilot(home):
@@ -293,7 +293,7 @@ def test_completed_runs_return_games_but_reserve_no_slots(home, monkeypatch, con
     assert not busy and lane == 0 and returned == {"game": "returned"}
 
 
-def test_actions_outage_keeps_guest_intake_and_local_games(home, monkeypatch):
+def test_actions_outage_keeps_guest_intake_without_starting_local_ranked_games(home, monkeypatch):
     from league.guest.lending import hosted
 
     def outage(*_):
@@ -306,18 +306,32 @@ def test_actions_outage_keeps_guest_intake_and_local_games(home, monkeypatch):
     monkeypatch.setattr(hosted, "fetch", outage)
     monkeypatch.setattr(intake, "fetch", lambda _: ("Guest", plan.identity(), {"one": ({"seats": []}, None, {})}))
     intake.look(service)
-    assert service.checking.login == "Guest" and hosted.local(service, [])
+    assert service.checking.login == "Guest" and not hosted.local(service, [])
 
 
-def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch):
+@pytest.mark.parametrize("until", [0, float("inf")])
+def test_ranked_games_stay_on_github_even_without_an_active_runner(home, until):
+    from league.guest.lending import hosted
+
+    assert not hosted.local(SimpleNamespace(ranked_until=until), [])
+
+
+@pytest.mark.parametrize("until", [0, float("inf")])
+def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch, until):
     from league.guest.lending import hosted
 
     final = dict(series=["f"], since="yesterday", of_games=10)
-    service = SimpleNamespace(league=SimpleNamespace(games=[], open_series=lambda: []), ranked_until=float("inf"))
+    service = SimpleNamespace(league=SimpleNamespace(games=[], open_series=lambda: []), ranked_until=until)
     monkeypatch.setattr(hosted.finals, "running", lambda: final)
     monkeypatch.setattr(hosted.finals, "turns", lambda _: 2)
     assert hosted.local(service, [])
-    assert not hosted.local(service, [dict(purpose="league", series="f")])
+    played = [dict(purpose="league", series="f")]
+    assert not hosted.local(service, played)
+    # No local substitute for the ordinary game between two final games.
+    service.league.games = [dict(played[0], finished_at="z")]
+    assert not hosted.local(service, [])
+    service.league.games.append(dict(purpose="league", series="github", finished_at="z"))
+    assert hosted.local(service, [])
 
 
 @pytest.mark.parametrize("busy, expected", [(0, 6), (4, 6), (5, 4), (7, 3), (9, 1), (10, 0), (20, 0)])
@@ -335,17 +349,33 @@ def test_shared_runner_capacity(monkeypatch, busy, expected):
     assert capacity.allowance() == expected
 
 
-def test_a_queued_job_in_a_running_workflow_prevents_dispatch(home, monkeypatch):
+def test_a_pending_site_run_uses_no_runner(monkeypatch):
+    from league.guest.lending import capacity
+
+    def api(path):
+        assert "/jobs?" not in path
+        runs = [dict(id=2, path=".github/workflows/site.yml")] if "status=pending" in path else []
+        return dict(total_count=len(runs), workflow_runs=runs)
+
+    monkeypatch.setattr(worker, "api", api)
+    assert capacity.allowance() == 6
+
+
+@pytest.mark.parametrize("queued, expected", [(1, 6), (7, 2), (9, 0), (20, 0)])
+def test_queued_jobs_share_capacity_with_running_jobs(monkeypatch, queued, expected):
     from league.guest.lending import capacity
 
     def api(path):
         if "/jobs?" in path:
-            return dict(total_count=1, jobs=[dict(status="queued")])
-        runs = [dict(id=1)] if "status=in_progress" in path else []
+            jobs = [dict(status="queued")] * queued if "-ais/" in path else [
+                dict(status="in_progress"), dict(status="waiting"), dict(status="completed")]
+            return dict(total_count=len(jobs), jobs=jobs)
+        state = "queued" if "-ais/" in path else "in_progress"
+        runs = [dict(id=1)] if f"status={state}" in path else []
         return dict(total_count=len(runs), workflow_runs=runs)
 
     monkeypatch.setattr(worker, "api", api)
-    assert capacity.allowance() == 0
+    assert capacity.allowance() == expected
 
 
 def test_collect_only_this_games_observation(home, monkeypatch):

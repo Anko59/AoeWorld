@@ -40,6 +40,7 @@ fn canvas_texel_coordinates_preserve_floor_clamp_for_ieee_values() {
         let (x, y) = (index % side, index / side);
         texel.copy_from_slice(&[x as u8, (x >> 8) as u8, y as u8, (y >> 8) as u8]);
     }
+    let sparse = crate::game_renderer::atlas_upload::CanvasAtlas::from_pixels(&pixels).unwrap();
     let edge = f64::from(GAME_ATLAS_SIDE - 1);
     let values = [
         f64::NEG_INFINITY,
@@ -64,7 +65,7 @@ fn canvas_texel_coordinates_preserve_floor_clamp_for_ieee_values() {
     for x in values {
         for y in values {
             assert_eq!(
-                sample_atlas(&pixels, 0, x, y),
+                sample_atlas(&sparse, 0, x, y),
                 reference::sample_atlas(&pixels, 0, x, y)
             );
         }
@@ -76,7 +77,7 @@ fn canvas_texel_coordinates_preserve_floor_clamp_for_ieee_values() {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
         let y = f64::from_bits(seed);
         assert_eq!(
-            sample_atlas(&pixels, 0, x, y),
+            sample_atlas(&sparse, 0, x, y),
             reference::sample_atlas(&pixels, 0, x, y)
         );
     }
@@ -175,6 +176,7 @@ fn triangle(mode: u8, tint: u8, textured: bool, blend: bool) -> ProjectedSurface
 #[wasm_bindgen_test]
 fn canvas_surface_kernel_preserves_texture_blend_water_and_depth_bits() {
     let atlas = atlas();
+    let sparse = crate::game_renderer::atlas_upload::CanvasAtlas::from_pixels(&atlas).unwrap();
     // Mode 6 resolves frames from the atlas directory; the reference has none.
     for mode in (0..8).filter(|mode| *mode != crate::surface_mesh::directory::TILED) {
         for tint in [0, 1, 2, 3, 4, 11] {
@@ -184,7 +186,7 @@ fn canvas_surface_kernel_preserves_texture_blend_water_and_depth_bits() {
                 let mut expected = actual.clone();
                 raster_surface(
                     &triangle,
-                    &atlas,
+                    &sparse,
                     BOUNDS,
                     WIDTH,
                     &mut actual.0,
@@ -207,6 +209,7 @@ fn canvas_surface_kernel_preserves_texture_blend_water_and_depth_bits() {
 #[wasm_bindgen_test]
 fn canvas_sprite_kernel_preserves_flip_tint_alpha_equal_depth_and_background() {
     let atlas = atlas();
+    let sparse = crate::game_renderer::atlas_upload::CanvasAtlas::from_pixels(&atlas).unwrap();
     for flipped in [false, true] {
         for tint in [
             [1.0; 4],
@@ -264,7 +267,7 @@ fn canvas_sprite_kernel_preserves_flip_tint_alpha_equal_depth_and_background() {
                         sprite,
                         frame,
                         layer_depth,
-                        &atlas,
+                        &sparse,
                         [f64::from(WIDTH), f64::from(HEIGHT)],
                         BOUNDS,
                         WIDTH,

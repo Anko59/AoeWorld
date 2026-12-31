@@ -14,7 +14,8 @@ impl GameplayService {
             return None;
         }
         match message {
-            GameplayClientMessage::DealOrder { .. }
+            GameplayClientMessage::GeneralOrder { .. }
+            | GameplayClientMessage::DealOrder { .. }
             | GameplayClientMessage::DiplomacyOrder { .. }
             | GameplayClientMessage::DiplomacyMessageOrder { .. }
             | GameplayClientMessage::MatchChatOrder { .. }

@@ -160,7 +160,13 @@ async fn two_bots_join_their_slots_and_grow() {
         );
         assert!(summary.orders_accepted > 0, "{summary:?}");
         let villagers = world.my_units(Some(UnitKind::Villager)).len();
-        assert!(villagers > 3, "the economy grew: {villagers} villagers");
+        assert!(
+            villagers > 3,
+            "player {} has {villagers} villagers at the deadline, food {:?}, queued {:?}, {summary:?}",
+            slot.player,
+            world.economy().map(|e| e.stockpile().food),
+            world.town_center().map(|b| b.state.production_queue.len()),
+        );
         assert!(world.loaded_chunks() > 0, "map chunks were read");
         let (width, height) = world.map_size();
         let map = aoe_sdk::TileRect::from_xywh(0, 0, width, height);

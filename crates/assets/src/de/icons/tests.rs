@@ -65,8 +65,18 @@ fn every_manager_and_seat_wears_an_icon_no_other_unit_wears() {
         .map(|row| row[1].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(icons.keys().cloned().collect::<BTreeSet<_>>(), managers);
-    let picked: BTreeSet<_> = icons.values().map(|&id| i64::from(id)).collect();
-    assert_eq!(picked.len(), icons.len(), "two roles share an icon");
+    let hero = aoe_core::stock_general_portrait().unwrap();
+    assert!(
+        !icons.values().any(|&id| id == hero),
+        "the stock General needs his own hero"
+    );
+    let picked: BTreeSet<_> = icons
+        .values()
+        .copied()
+        .chain([hero])
+        .map(i64::from)
+        .collect();
+    assert_eq!(picked.len(), icons.len() + 1, "two roles share an icon");
     for row in &rows {
         if let Some(id) = row[3].as_i64() {
             assert!(!picked.contains(&id), "{} wears a manager's icon", row[1]);

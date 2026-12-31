@@ -1,7 +1,6 @@
 //! Far-view thumbnails share the detailed renderer's resolved building art.
 use super::*;
 use aoe_assets::catalog::civilisations::CivilisationArt;
-use std::collections::BTreeSet;
 
 #[wasm_bindgen(module = "/src/game_assets/manifest.js")]
 extern "C" {
@@ -56,9 +55,15 @@ pub(in crate::game_assets) fn thumbnails(
         }
     }
     if let Some(art) = art {
-        let mut slots = BTreeSet::new();
-        slots.extend(art.buildings.iter().filter_map(|row| row.idle));
-        for slot in slots {
+        let mut slots = vec![false; art.animations.len()];
+        for slot in art.buildings.iter().filter_map(|row| row.idle) {
+            slots[usize::from(slot)] = true;
+        }
+        for (index, used) in slots.into_iter().enumerate() {
+            if !used {
+                continue;
+            }
+            let slot = index as u16;
             let clip = art.animations[usize::from(slot)];
             let source = clip.source();
             let records = source_frames(manifest, &source, 1)

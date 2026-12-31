@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 108;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 113;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -161,6 +161,9 @@ pub enum Management {
         destination: Option<WorldPosition>,
         /// Presence marks an owner march, and the flag records attack-move.
         owner_march: Option<bool>,
+        /// A commander's separate leg and the turns used on detours.
+        order: Option<(WorldPosition, bool)>,
+        strayed: u8,
         /// What the army does about the water ahead of it.
         crossing: Option<aoe_core::Crossing>,
         /// The tick a waiting army looks again.
@@ -187,6 +190,7 @@ pub enum Management {
         size: u16,
         soldiers: Vec<super::super::ranks::Soldier>,
     },
+    General(Box<super::super::economy::general::Command>),
 }
 
 impl WorldSnapshot {

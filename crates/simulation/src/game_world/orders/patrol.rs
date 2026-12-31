@@ -11,13 +11,15 @@ impl GameWorld {
     ) -> Result<(), EconomyError> {
         let unit = self
             .unit(id)
-            .filter(|u| u.hp > 0 && !self.embarked(id))
+            .filter(|u| u.hp > 0 && !self.embarked(id) && !self.is_deserter(id))
             .ok_or(EconomyError::UnknownEntity)?;
         if unit.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if matches!(unit.kind, UnitKind::Villager | UnitKind::Captain)
-            || !self.armed(unit.player, unit.kind)
+        if matches!(
+            unit.kind,
+            UnitKind::Villager | UnitKind::General | UnitKind::Captain
+        ) || !self.armed(unit.player, unit.kind)
         {
             return Err(EconomyError::WrongUnitKind);
         }
