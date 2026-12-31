@@ -64,7 +64,10 @@ fn inconsistent_research_state_is_refused() {
         vec![player(Age::Dark, Tech::FeudalAge.bit())],
         vec![],
     ));
-    refused(tick_with(vec![player(Age::Dark, 1 << 8)], vec![]));
+    refused(tick_with(
+        vec![player(Age::Dark, 1 << Tech::CODE_COUNT)],
+        vec![],
+    ));
     refused(tick_with(vec![], vec![center(loom(501, 500))]));
     refused(tick_with(vec![], vec![center(loom(0, 0))]));
     let mut foundation = center(loom(1, 500));
@@ -75,10 +78,13 @@ fn inconsistent_research_state_is_refused() {
 }
 
 #[test]
-fn research_and_militia_queues_require_their_production_buildings() {
+fn queues_accept_seat_producers_but_reject_duplicate_research_and_nontrainable_units() {
     let mut house = center(loom(1, 500));
     house.kind = BuildingKind::House;
     house.footprint = TileRect::new(TileCoord::new(5, 5), TileCoord::new(7, 7));
+    let mut second = loom(0, 500).unwrap();
+    second.id = 2;
+    house.production_queue.push(second);
     refused(tick_with(vec![], vec![house]));
     let mut barracks = center(None);
     barracks.kind = BuildingKind::Barracks;
@@ -96,5 +102,11 @@ fn research_and_militia_queues_require_their_production_buildings() {
     );
     barracks.kind = BuildingKind::TownCenter;
     barracks.footprint.max = TileCoord::new(9, 9);
+    let message = tick_with(vec![], vec![barracks.clone()]);
+    assert_eq!(
+        decode_gameplay_server(&encode_gameplay_server(&message).unwrap()).unwrap(),
+        message
+    );
+    barracks.production_queue[0].kind = ProductionKind::Unit(UnitKind::King);
     refused(tick_with(vec![], vec![barracks]));
 }

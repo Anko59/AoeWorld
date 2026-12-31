@@ -155,7 +155,11 @@ fn extra_stats(
             BlastDamage => damage.map_or(0, |d| i64::from(d.blast.damage_hundredths)),
             Armour(class) => damage.map_or(0, |d| amount(&d.armours, class)),
             Attack(class) => damage.map_or(0, |d| amount(&d.attacks, class)),
-            Accuracy => i64::from(damage.and_then(|d| d.accuracy).unwrap_or(100)) * 100,
+            Accuracy => {
+                let Target::Unit(combat, _) = target else {return false;};
+                let chance=|mask|super::super::blast::accuracy(combat.kind,damage,rows,mask);
+                return chance(tech.bit()) != chance(0);
+            }
             _ => traits.base(row.stat),
         };
         effects::value(rows, row.stat, tech.bit(), base) != base

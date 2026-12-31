@@ -87,10 +87,13 @@ fn has_unit_target(
             let Some(row) = civ.objects.get(&id) else {
                 return false;
             };
-            if commands
-                .iter()
-                .any(|&cmd| effects::attribute_change(id, row.unit_class, cmd).is_some())
-            {
+            if commands.iter().any(|&cmd| {
+                effects::attribute_change(id, row.unit_class, cmd).is_some()
+                    || matches!(
+                        effects::blast_change(id, row.unit_class, cmd),
+                        Some((crate::civilisation::NativeUnitStat::Accuracy, _))
+                    )
+            }) {
                 return true;
             }
             let Some(combat) = &row.combat else {

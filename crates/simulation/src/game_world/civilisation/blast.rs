@@ -79,20 +79,43 @@ impl GameWorld {
         player: PlayerId,
         kind: UnitKind,
         researched: u128,
-        fallback: u64,
     ) -> u64 {
-        let base = self
-            .unit_damage_profile(player, kind)
-            .and_then(|row| row.accuracy)
-            .map_or(fallback, u64::from);
         let terms = self.damage_effects(player, kind, researched);
-        let (effects, researched) = (terms.changes, terms.researched);
-        (native_stat_value(
-            effects,
-            NativeUnitStat::Accuracy,
-            researched,
-            base as i64 * 100,
-        ) / 100)
-            .clamp(0, 100) as u64
+        accuracy(
+            kind,
+            self.unit_damage_profile(player, kind),
+            terms.changes,
+            terms.researched,
+        )
     }
+}
+
+/// DE accuracy against units. Older roster units keep the historical
+/// always-hit rule; the new missile units use their DAT accuracy.
+const fn accuracy_percent(kind: UnitKind) -> u64 {
+    match kind {
+        UnitKind::CavalryArcher => 50,
+        UnitKind::HeavyCavalryArcher => 80,
+        UnitKind::HandCannoneer => 75,
+        UnitKind::TrebuchetUnpacked => 15,
+        _ => 100,
+    }
+}
+
+pub(super) fn accuracy(
+    kind: UnitKind,
+    damage: Option<&super::NativeDamage>,
+    effects: &[super::NativeUnitEffect],
+    researched: u128,
+) -> u64 {
+    let base = damage
+        .and_then(|row| row.accuracy)
+        .map_or_else(|| accuracy_percent(kind), u64::from);
+    (native_stat_value(
+        effects,
+        NativeUnitStat::Accuracy,
+        researched,
+        base as i64 * 100,
+    ) / 100)
+        .clamp(0, 100) as u64
 }

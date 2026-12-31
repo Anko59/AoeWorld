@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 const MAX_DEPTH: usize = 8;
 
+#[derive(Clone)]
 pub(crate) struct State {
     pub(crate) cwd: Option<PathBuf>,
     depth: usize,
@@ -185,7 +186,8 @@ pub(crate) fn dispatch(
         "sudo" | "doas" | "su" | "pkexec" | "run0" => Err(
             "privileged commands are never run by a Claude session; ask the person to run it in their own terminal".into(),
         ),
-        "env" => env(context, state, rest, join),
+        // env changes directory in the child, never in the calling shell.
+        "env" => env(context, &mut state.clone(), rest, join),
         "nice" | "nohup" | "time" | "timeout" | "stdbuf" | "ionice" | "exec" | "builtin"
         | "command" => wrapped(context, state, base, rest, join),
         "xargs" => xargs(context, state, rest, join),
@@ -276,47 +278,79 @@ fn change_directory(context: &Context, state: &mut State, rest: &[Word], join: J
 fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdict {
     let mut index = 0;
     while let Some(word) = rest.get(index) {
+        // Expansion can supply an option, or remove a word altogether.
+        // Once the child is known its own rules judge computed operands.
+        if context.role.is_agent() && !word.plain() {
+            return Err("give env literal options and a literal command".into());
+        }
         let text = word.text.as_str();
         match text {
-            "-i" | "--ignore-environment" | "-0" | "--null" | "-v" | "--debug" | "-" => index += 1,
-            "-u" | "--unset" => index += 2,
+            "-i" | "--ignore-environment" | "-0" | "--null" | "-v" | "--debug" => index += 1,
+            "-u" | "--unset" => {
+                if context.role.is_agent() && !rest.get(index + 1).is_some_and(Word::plain) {
+                    return Err("give env a literal variable name to unset".into());
+                }
+                index += 2;
+            }
             "--" => {
                 index += 1;
                 break;
             }
-            "-C" | "--chdir" => {
+            "-" => break,
+            _ if text == "--chdir" || text.starts_with("--chdir=") || text.starts_with("-C") => {
                 if context.role.is_agent() {
                     return Err("agents change directory with `cd`, not `env -C`".into());
                 }
-                state.cwd = None;
-                index += 2;
+                let directory = if matches!(text, "-C" | "--chdir") {
+                    index += 1;
+                    rest.get(index).ok_or("missing env directory")?.clone()
+                } else {
+                    word.with_text(text.strip_prefix("--chdir=").unwrap_or(&text[2..]))
+                };
+                state.cwd = context.resolve(state.cwd.as_deref(), &directory)?;
+                if state.cwd.is_none() {
+                    return Err("give env a plain directory".into());
+                }
+                index += 1;
             }
             "-S" | "--split-string" => {
+                if context.role.is_agent() {
+                    return Err("give env arguments separately".into());
+                }
                 let inner = rest
                     .get(index + 1)
                     .map(|w| w.text.clone())
                     .unwrap_or_default();
                 return line(context, &inner, state.cwd.clone(), state.depth + 1);
             }
-            _ if text.starts_with("--unset=") || text.starts_with("--chdir=") => {
-                if text.starts_with("--chdir=") {
-                    state.cwd = None;
-                }
-                index += 1;
-            }
-            _ if text.starts_with('-') && context.role.duty_bound() => {
+            _ if text.starts_with("--unset=") => index += 1,
+            // An unparsed cluster such as -iCdir can move relative writes
+            // into a protected directory even for a helper without a duty.
+            _ if text.starts_with('-') && context.role.is_agent() => {
                 return Err(format!("unknown `env` option `{text}`"));
             }
             _ if text.starts_with('-') => index += 1,
-            _ => match text.split_once('=') {
-                Some((name, value)) if shell::valid_name(name) => {
-                    let value = word.with_text(value.to_owned());
-                    tools::assignment(context, name, &value)?;
-                    index += 1;
-                }
-                _ => break,
-            },
+            _ => break,
         }
+    }
+    // GNU env consumes one optional "-" after options, even after "--".
+    if rest.get(index).is_some_and(|w| w.plain() && w.text == "-") {
+        index += 1;
+    }
+    // The option terminator does not end env's NAME=value list. GNU env
+    // accepts names beyond shell identifiers, so never dispatch one as a tool.
+    while let Some(word) = rest.get(index) {
+        if context.role.is_agent() && !word.plain() {
+            return Err("give env literal assignments and a literal command".into());
+        }
+        let Some((name, value)) = word.text.split_once('=') else {
+            break;
+        };
+        if context.role.is_agent() && !shell::valid_name(name) {
+            return Err("give env a plain variable name".into());
+        }
+        tools::assignment(context, name, &word.with_text(value))?;
+        index += 1;
     }
     match rest.get(index..) {
         Some(inner) if !inner.is_empty() => dispatch(context, state, inner, join),

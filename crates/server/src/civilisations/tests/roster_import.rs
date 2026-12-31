@@ -254,6 +254,7 @@ fn a_shared_card_uses_only_the_seat_command_and_reaches_the_selection_panel_once
 fn an_imported_card_keeps_all_economy_commands() {
     use aoe_simulation::{TechEffect, civilisation::Catalogue};
     let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(83, "Worker", 1, None, None));
     civ.tree.push(technology(1500, "Village stores"));
     civ.research.insert(
         1500,
@@ -347,6 +348,7 @@ fn a_disabled_standard_unit_waits_for_its_enable_command() {
 #[test]
 fn a_paid_prerequisite_only_card_still_gates_its_dependent() {
     let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(83, "Worker", 1, None, None));
     civ.tree.push(technology(1500, "Sawmill"));
     civ.tree.push(technology(1501, "Sharper saws"));
     civ.research.insert(1500, research(vec![]));
@@ -389,6 +391,11 @@ fn a_loaded_scout_uses_only_the_seats_age_commands() {
 fn shared_economic_cards_use_only_supplied_commands() {
     for present in [true, false] {
         let mut civ = invented(1, "Northlanders", true);
+        civ.tree.push(unit(83, "Worker", 1, None, None));
+        civ.tree.push(unit(13, "Fishing ship", 1, None, None));
+        let mut market = technology(84, "Market");
+        market.kind = TreeKind::Building;
+        civ.tree.push(market);
         let cards = [
             (Tech::TreadmillCrane, vec![(5, 118, -1, 13, 1.5)]),
             (Tech::Guilds, vec![(1, 78, 0, -1, 0.07)]),
@@ -447,6 +454,7 @@ fn an_empty_ability_record_does_not_sell_a_named_effect() {
 #[test]
 fn abilities_require_their_selector_and_compose_with_economic_commands() {
     let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(83, "Worker", 1, None, None));
     let wood = (5, 123, -1, 13, 1.2);
     for (tech, commands) in [
         (Tech::Redemption, vec![(1, 28, 0, -1, 1.), wood]),

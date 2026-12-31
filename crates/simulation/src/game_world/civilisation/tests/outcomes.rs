@@ -190,3 +190,19 @@ fn actual_imported_reach_can_change_without_a_displayed_range_change() {
         assert_eq!(rules.has_permanent_effect(tech), active);
     }
 }
+
+#[test]
+fn public_commands_reach_the_actual_accuracy_cap() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    for (command, active) in [
+        ((0, 39, -1, 11, 100.), true),
+        ((0, 39, -1, 11, 50.), false),
+        ((4, 4, -1, 11, 5.), false),
+    ] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = vec![command];
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert_eq!(rules.tech_available(tech), active, "{command:?}");
+    }
+}
