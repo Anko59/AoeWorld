@@ -23,6 +23,7 @@ make ship-watch
   `SHIP_PICTURES=none` when the player sees no difference.
 - Use `make describe-check` with the same arguments to validate the title,
   description and media. Use `make review` for [review](review.md) alone.
+  Codex reviews, `SHIP_REVIEWER=claude` asks Claude instead.
 - `make ship SHIP_DRAFT=1` publishes a reviewed draft. When changing the
   publisher itself, use `SHIP_DRAFT=checkout` to try the checkout's build
   on a branch you trust. To request auto-merge, run
