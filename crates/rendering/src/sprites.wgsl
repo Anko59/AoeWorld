@@ -81,7 +81,7 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
             if sprite.color.w == -3.0 {
                 if tiled {
                     out.rect2 = sheet((sprite.pages.z >> 8u) & 255u);
-                    if (u32(sprite.terrain_blend[0].z) & 3u) != 3u {
+                    if sprite.pages.w != 29u && (u32(sprite.terrain_blend[0].z) & 3u) != 3u {
                         out.rect3 = sheet((sprite.pages.z >> 16u) & 255u);
                     }
                 } else {
@@ -361,6 +361,10 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
     var previous = 0.0;
     // #endif
     var texel = vec4<f32>(0.0);
+    if tiled && appearance == 29u {
+        texel = coast(in, tile, inside, local, gx, gy);
+        count = 0u;
+    }
     for (var index = 0u; index < count; index++) {
         var layer = Layer(in.uv, in.pages.x, in.rect, dx, dy);
         var header = in.rect;

@@ -327,3 +327,14 @@ fn webgl_natural_ground_keeps_the_crop_interior_and_matches_the_edge_probes() {
     let image = snapshot(&canvas);
     ground::assert_margins(ground::MARGIN_PROBES.map(|[x, y]| image(x, y)));
 }
+
+#[wasm_bindgen_test]
+fn webgl_curved_coast_has_wet_sand_foam_and_two_soft_depth_borders() {
+    use crate::surface_mesh::mix::fixture::coast as ground;
+    let (atlas, faces) = ground::scene();
+    let (canvas, mut renderer) = target(&atlas);
+    let mut packets = faces.iter().map(instance).collect::<Vec<_>>();
+    render(&mut renderer, &mut packets);
+    let image = snapshot(&canvas);
+    ground::check(ground::PROBES.map(|[x, y]| image(x, y)));
+}

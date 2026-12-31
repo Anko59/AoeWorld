@@ -6,6 +6,8 @@ use crate::{
     },
 };
 const WATER_TINT: [u8; 3] = [38, 113, 190];
+#[path = "canvas_raster/coast.rs"]
+mod coast;
 #[path = "canvas_raster/filter.rs"]
 mod filter;
 use filter::{sample_terrain_atlas, transform_sample, wear_sample};
@@ -146,7 +148,11 @@ pub(super) fn raster_surface_region(
                 second += plane.x[1];
                 continue;
             }
-            let unlit = if let (Some(_), Some((packed, palette))) = (texture, full) {
+            let unlit = if let (Some((locals, sheets)), Some([_, rows])) =
+                (tiled.filter(|_| appearance == mix::coast::COAST), blend)
+            {
+                coast::sample(triangle, atlas, locals, sheets, weights, gradient, rows)
+            } else if let (Some(_), Some((packed, palette))) = (texture, full) {
                 junction::sample(
                     triangle,
                     atlas,

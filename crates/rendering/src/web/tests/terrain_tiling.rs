@@ -231,3 +231,16 @@ async fn webgpu_natural_ground_keeps_the_crop_interior_and_matches_the_edge_prob
     renderer.device.destroy();
     ground::assert_margins(pixels);
 }
+
+#[wasm_bindgen_test]
+async fn webgpu_curved_coast_has_wet_sand_foam_and_two_soft_depth_borders() {
+    use crate::surface_mesh::mix::fixture::coast as ground;
+    let (atlas, faces) = ground::scene();
+    let mut renderer = surface_renderer_with_atlas(&atlas).await;
+    renderer
+        .render_world_layers(&faces, &[], [0., 0., 0., 1.])
+        .unwrap();
+    let pixels = read_pixels(&renderer, faces.len() as u32, ground::PROBES).await;
+    renderer.device.destroy();
+    ground::check(pixels);
+}

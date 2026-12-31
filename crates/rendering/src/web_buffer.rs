@@ -195,6 +195,11 @@ pub(crate) fn surface_instance(
         let share =
             |corner: usize| f32::from(u16::from(mix[corner]) | u16::from(mix[3 + corner]) << 8);
         let full = crate::surface_mesh::mix::support::packed(triangle);
+        let controls = if triangle.appearance == crate::surface_mesh::mix::coast::COAST {
+            blend.map(|addresses| addresses[1])
+        } else {
+            None
+        };
         let sheets = full.map(crate::surface_mesh::mix::support::palette);
         let palette = sheets.map(crate::surface_mesh::mix::support::palette_words);
         let mode = if full.is_some() {
@@ -210,7 +215,7 @@ pub(crate) fn surface_instance(
             .texture_materials
             .unwrap_or([triangle.material; 3])
             .map(u32::from);
-        let third = sheets.map_or(layers[2], |p| {
+        let third = sheets.map_or(controls.map_or(layers[2], |c| c.page), |p| {
             p.into_iter()
                 .filter(|material| *material != crate::surface_mesh::mix::support::EMPTY)
                 .count() as u32
@@ -230,12 +235,12 @@ pub(crate) fn surface_instance(
                     ),
                     palette.map_or(0.0, |p| p[0]),
                 ],
-                [
+                controls.map(|c| c.uv).unwrap_or([
                     full.map_or(share(0), |p| p[0] as f32),
                     full.map_or(share(1), |p| p[1] as f32),
                     full.map_or(share(2), |p| p[2] as f32),
                     palette.map_or(0.0, |p| p[1]),
-                ],
+                ]),
             ],
             [
                 // Tiled packets carry a signed x. A 01 prefix tags a road,

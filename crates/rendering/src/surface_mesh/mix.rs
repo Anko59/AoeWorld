@@ -6,6 +6,7 @@
 //! cumulative weights, so a zero-share layer cannot change the edge.
 //! Roads (18) and the inner strip of each field have separate masks.
 use super::{appearance::Palette, *};
+pub(crate) mod coast;
 pub(crate) mod support;
 mod thin;
 
@@ -60,7 +61,8 @@ pub(crate) fn vegetative(material: u8) -> bool {
 impl ProjectedSurfaceTriangle {
     /// Faces drawn through the appearance word: palette, bed and filtered sheets.
     pub(crate) fn vegetated(&self) -> bool {
-        vegetative(self.material)
+        self.appearance == coast::COAST
+            || vegetative(self.material)
             || self.appearance & 15 == 15
             || self.mix != [0; 6]
             || self.appearance & support::FULL != 0

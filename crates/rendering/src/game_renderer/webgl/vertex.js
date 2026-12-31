@@ -98,7 +98,7 @@ void main() {
             if (color.w == -3.0) {
                 if (tiled) {
                     vRect2 = sheet((pages.z >> 8u) & 255u);
-                    if ((uint(terrainBlend0.z) & 3u) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
+                    if (pages.w != 29u && (uint(terrainBlend0.z) & 3u) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
                 } else {
                     vUv2 = terrainAtlasUv(terrainBlend0, local);
                     vUv3 = vRect3.w < 0. ? local : terrainAtlasUv(terrainBlend1, local);

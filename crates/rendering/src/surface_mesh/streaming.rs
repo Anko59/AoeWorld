@@ -62,7 +62,19 @@ fn scan<'t>(
             .appearance
             .filter(|a| a.road != 0)
             .map(|a| appearance::road_sheet(a.road));
-        for material in [tile.material, 0, 2, 6].into_iter().chain(road) {
+        // The coastal spline has a two-tile radius. A deep shelf can
+        // cross medium water directly into the shallows at the bank.
+        let water = appearance::water_material(tile.material);
+        let shelf = water
+            .then_some([10, 5])
+            .into_iter()
+            .flatten()
+            .filter(|&m| m != tile.material);
+        for material in [tile.material, 0, 2, 6]
+            .into_iter()
+            .chain(road)
+            .chain(shelf)
+        {
             let Some((_, frames, Some(t @ TerrainTopology::Dds { .. }))) =
                 groups.get(usize::from(material)).copied().flatten()
             else {
@@ -77,13 +89,18 @@ fn scan<'t>(
             let Some((grid, period)) = t.grid() else {
                 continue;
             };
+            let radius = if water && matches!(material, 5 | 10 | 11) {
+                2.0
+            } else {
+                1.0
+            };
             let lo = [0, 1].map(|i| {
-                ((tile.position[i] - 1.0) * f64::from(grid[i]) / f64::from(period[i])).floor()
+                ((tile.position[i] - radius) * f64::from(grid[i]) / f64::from(period[i])).floor()
                     as i32
             });
             let hi = [0, 1].map(|i| {
-                ((tile.position[i] + 2.0) * f64::from(grid[i]) / f64::from(period[i])).floor()
-                    as i32
+                ((tile.position[i] + radius + 1.0) * f64::from(grid[i]) / f64::from(period[i]))
+                    .floor() as i32
             });
             for y in lo[1]..=hi[1] {
                 for x in lo[0]..=hi[0] {

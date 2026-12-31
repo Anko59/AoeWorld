@@ -216,6 +216,72 @@ vec4 sampleLayer(Layer layer, bool filtered) {
     return terrainSample(layer.uv, layer.page, layer.rect,
         filtered ? layer.dx : vec2(0), filtered ? layer.dy : vec2(0));
 }
+vec3 coastBasis(float t) {
+    return vec3(.5 * (1.-t) * (1.-t), .5 + t * (1.-t), .5 * t * t);
+}
+vec2 coastRow(uint word, vec3 w) {
+    uvec3 cells = uvec3(word, word >> 8u, word >> 16u);
+    return vec2(dot(w, vec3(cells & 15u)), dot(w, vec3((cells >> 4u) & 15u)));
+}
+float coastMask(uint bits, vec3 u, vec3 v) {
+    uvec3 rows = uvec3(bits, bits >> 3u, bits >> 6u);
+    vec3 shares = u.x*vec3(rows & 1u) + u.y*vec3((rows >> 1u) & 1u) + u.z*vec3((rows >> 2u) & 1u);
+    return dot(v, shares);
+}
+vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy) {
+    vec3 u = coastBasis(vUv.x), v = coastBasis(vUv.y);
+    vec2 field = (v.x * coastRow(uint(vRect3.x), u) + v.y * coastRow(uint(vRect3.y), u)
+        + v.z * coastRow(uint(vRect3.z), u)) / 15.;
+    vec2 p = (vec2(tile & ivec2(63)) + inside) * .09817477;
+    vec3 swell = sin(p.x * vec3(5.,-3.,13.) + p.y * vec3(2.,7.,-5.));
+    float reach = smoothstep(0., .3, min(field.x,1.-field.x));
+    float level = field.x + reach * dot(swell, vec3(.071,.047,.021));
+    float wet = smoothstep(.16 + .07*swell.y, .46, level);
+    float sea = smoothstep(.42, .69 + .08*swell.x, level);
+    float depth = field.y * smoothstep(.62, .96, level);
+    float middle = smoothstep(.01,.5333333,depth);
+    float deep = smoothstep(.5333333,.99,depth);
+    uint masks = uint(vRect3.w) | ((vPages.z >> 16u) << 24u);
+    vec4 colour = vec4(0);
+    if (sea < 1.) {
+        vec4 sand = sampleLayer(tiledLayer(sheet(2u),tile,local,gx,gy),true);
+        if ((masks >> 18u) != 0u) {
+            float amount = smoothstep(.15,.85,coastMask(masks >> 18u,u,v));
+            sand = mix(sand,sampleLayer(tiledLayer(sheet(3u),tile,local,gx,gy),true),amount);
+        }
+        vec4 beach = sand;
+        if ((vPages.z & 255u) != 2u) {
+            float soilCover = smoothstep(.12, .32, field.x);
+            uint dry = vPages.z & 255u;
+            float ripple = margin(tile,inside);
+            float apron = dry == 17u || dry == 19u ? soil(masks >> 9u,vUv,ripple)
+                : 1. - smoothstep(.20,.80,coastMask(masks >> 9u,u,v)+.19*ripple);
+            soilCover = max(soilCover,apron);
+            if (soilCover < 1.) beach = mix(sampleLayer(tiledLayer(vRect,tile,local,gx,gy),true), sand, soilCover);
+        }
+        colour = beach * mix(vec4(1),vec4(.76,.80,.86,1),wet) * (1.-sea);
+    }
+    if (sea > 0. && middle < 1.) {
+        vec4 shallow = sampleLayer(tiledLayer(vRect2,tile,local,gx,gy),true);
+        float wash = 1. - smoothstep(.56,.94,level);
+        shallow.rgb += vec3(.085,.13,.065)*wash;
+        if ((masks & 511u) != 0u) {
+            vec4 lilies = sampleLayer(tiledLayer(sheet(12u),tile,local,gx,gy),true);
+            vec4 bed = sampleLayer(tiledLayer(sheet(2u),tile,local,gx,gy),true);
+            shallow = mix(shallow,mix(bed,lilies,.85),coastMask(masks,u,v));
+        }
+        colour += shallow * (sea * (1.-middle));
+    }
+    if (middle > deep) colour += sampleLayer(tiledLayer(sheet(5u),tile,local,gx,gy),true) * (sea*(middle-deep));
+    if (deep > 0.) colour += sampleLayer(tiledLayer(sheet(11u),tile,local,gx,gy),true) * (sea*deep);
+    if (abs(level - .5) < .05) {
+        float grit = margin(tile,inside);
+        float crest = 1. - smoothstep(.003,.019,abs(level-.50+.013*grit));
+        float foam = crest * clamp(.23 + 1.90*grit + .22*swell.z,0.,.85);
+        colour.rgb = mix(colour.rgb,vec3(.99,.98,.89),foam);
+    }
+    return colour;
+}
 vec2 roadCover(uint bits, vec2 p, ivec2 tile) {
     vec2 a = abs(p);
     uint sx = p.x < 0. ? 1u : 0u, sy = p.y < 0. ? 1u : 0u;
@@ -287,6 +353,10 @@ void main() {
         local = vec2(.5 + .5 * (inside.x - inside.y), .5 * (inside.x + inside.y));
         gx = vec2(.5 * (dx.x - dx.y), .5 * (dx.x + dx.y));
         gy = vec2(.5 * (dy.x - dy.y), .5 * (dy.x + dy.y));
+    }
+    if (tiled && vPages.w == 29u) {
+        result = terrainColour(coast(tile,inside,local,gx,gy), vPages.w, tile, local, gx, gy);
+        return;
     }
     if (!blend && !mixing) {
         Layer layer = Layer(vUv, vPages.x, vRect, dx, dy);

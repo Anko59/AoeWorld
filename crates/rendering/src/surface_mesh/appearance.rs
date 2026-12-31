@@ -231,6 +231,9 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
             triangle.tint = 0;
         }
         triangle.appearance &= !super::landscape::NATIVE_ICE;
+        if mix::coast::texture(triangle, &sheets, planar) {
+            continue;
+        }
         if is_farm_field(triangle.material) && triangle.appearance & 15 == 15 {
             if planar
                 && let (Some(crop), Some(dirt)) = (

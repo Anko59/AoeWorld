@@ -187,3 +187,87 @@ fn terrain_atlas_uv(rect: vec4<f32>, local: vec2<f32>) -> vec2<f32> {
     let pixel = vec2<f32>(1.0) / vec2<f32>(textureDimensions(sprite_atlas));
     return rect.xy + pixel * 0.5 + local * max(rect.zw - pixel, vec2<f32>(0.0));
 }
+
+fn coast_basis(t: f32) -> vec3<f32> {
+    return vec3<f32>(0.5 * (1.0-t) * (1.0-t), 0.5 + t * (1.0-t), 0.5 * t * t);
+}
+fn coast_row(word: u32, w: vec3<f32>) -> vec2<f32> {
+    let cells = vec3<u32>(word, word >> 8u, word >> 16u);
+    let wet = cells & vec3<u32>(15u);
+    let depth = (cells >> vec3<u32>(4u)) & vec3<u32>(15u);
+    return vec2<f32>(dot(w, vec3<f32>(wet)), dot(w, vec3<f32>(depth)));
+}
+fn coast_sample(layer: Layer) -> vec4<f32> {
+    return terrain_sample(layer.uv, layer.page, layer.rect, layer.dx, layer.dy);
+}
+fn coast_mask(bits: u32, u: vec3<f32>, v: vec3<f32>) -> f32 {
+    let rows = vec3<u32>(bits, bits >> 3u, bits >> 6u);
+    let shares = u.x * vec3<f32>(rows & vec3<u32>(1u))
+        + u.y * vec3<f32>((rows >> vec3<u32>(1u)) & vec3<u32>(1u))
+        + u.z * vec3<f32>((rows >> vec3<u32>(2u)) & vec3<u32>(1u));
+    return dot(v, shares);
+}
+fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>) -> vec4<f32> {
+    let u = coast_basis(in.uv.x);
+    let v = coast_basis(in.uv.y);
+    let field = (v.x * coast_row(u32(in.rect3.x), u) + v.y * coast_row(u32(in.rect3.y), u)
+        + v.z * coast_row(u32(in.rect3.z), u)) / 15.0;
+    let p = (vec2<f32>(tile & vec2<i32>(63)) + inside) * 0.09817477;
+    let swell = sin(p.x * vec3<f32>(5.0,-3.0,13.0) + p.y * vec3<f32>(2.0,7.0,-5.0));
+    let reach = smoothstep(0.0, 0.3, min(field.x,1.0-field.x));
+    let level = field.x + reach * dot(swell, vec3<f32>(0.071,0.047,0.021));
+    let wet = smoothstep(0.16 + 0.07*swell.y, 0.46, level);
+    let sea = smoothstep(0.42, 0.69 + 0.08*swell.x, level);
+    let depth = field.y * smoothstep(0.62, 0.96, level);
+    let middle = smoothstep(0.01,0.5333333,depth);
+    let deep = smoothstep(0.5333333,0.99,depth);
+    let masks = u32(in.rect3.w) | ((in.pages.z >> 16u) << 24u);
+    var colour = vec4<f32>(0.0);
+    if sea < 1.0 {
+        var sand = coast_sample(tiled_layer(sheet(2u),tile,local,gx,gy));
+        if masks >> 18u != 0u {
+            let amount = smoothstep(0.15,0.85,coast_mask(masks >> 18u,u,v));
+            sand = mix(sand,coast_sample(tiled_layer(sheet(3u),tile,local,gx,gy)),amount);
+        }
+        var beach = sand;
+        if (in.pages.z & 255u) != 2u {
+            var soil_cover = smoothstep(0.12, 0.32, field.x);
+            let dry = in.pages.z & 255u;
+            let ripple = margin(tile,inside);
+            if dry == 17u || dry == 19u {
+                soil_cover = max(soil_cover, soil(masks >> 9u,in.uv,ripple));
+            } else {
+                let amount = coast_mask(masks >> 9u,u,v) + 0.19 * ripple;
+                soil_cover = max(soil_cover, 1.0 - smoothstep(0.20,0.80,amount));
+            }
+            if soil_cover < 1.0 {
+                beach = mix(coast_sample(tiled_layer(in.rect,tile,local,gx,gy)), sand, soil_cover);
+            }
+        }
+        colour = beach * mix(vec4<f32>(1.0),vec4<f32>(0.76,0.80,0.86,1.0),wet) * (1.0-sea);
+    }
+    if sea > 0.0 && middle < 1.0 {
+        let shallow = coast_sample(tiled_layer(in.rect2,tile,local,gx,gy));
+        let wash = 1.0 - smoothstep(0.56,0.94,level);
+        var water = shallow + vec4<f32>(0.085,0.13,0.065,0.0)*wash;
+        if (masks & 511u) != 0u {
+            let lilies = coast_sample(tiled_layer(sheet(12u),tile,local,gx,gy));
+            let bed = coast_sample(tiled_layer(sheet(2u),tile,local,gx,gy));
+            water = mix(water,mix(bed,lilies,0.85),coast_mask(masks,u,v));
+        }
+        colour += water * (sea * (1.0-middle));
+    }
+    if middle > deep {
+        colour += coast_sample(tiled_layer(sheet(5u),tile,local,gx,gy)) * (sea*(middle-deep));
+    }
+    if deep > 0.0 {
+        colour += coast_sample(tiled_layer(sheet(11u),tile,local,gx,gy)) * (sea*deep);
+    }
+    if abs(level - 0.5) < 0.05 {
+        let grit = margin(tile,inside);
+        let crest = 1.0 - smoothstep(0.003,0.019,abs(level-0.50+0.013*grit));
+        let foam = crest * clamp(0.23 + 1.90*grit + 0.22*swell.z,0.0,0.85);
+        colour = vec4<f32>(mix(colour.rgb,vec3<f32>(0.99,0.98,0.89),foam),colour.a);
+    }
+    return colour;
+}
