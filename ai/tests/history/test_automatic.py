@@ -104,7 +104,7 @@ def test_the_laptop_draws_with_the_code_of_the_runs_commit(monkeypatch, this_dra
     drawn, lanes = returns.draw("b" * 40, data, [[]], arenas, "a" * 16)
     assert lanes == 2 and len(drawn["games"]) == 1
     monkeypatch.setattr(returns, "sources", lambda _: (this_draw[0], b"raise SystemExit(1)"))
-    with pytest.raises(ValueError, match="draws nothing"):
+    with pytest.raises(returns.Failed, match="ended with 1"):
         returns.draw("a" * 40, data, [[]], arenas, "a" * 16)
 
 
@@ -127,21 +127,83 @@ def test_an_accepted_run_writes_what_it_says(monkeypatch, tmp_path):
     assert written["run"] == 5 and written["text"] == archive.status(automatic.decide(data, [], arenas, f"{5:016x}"))
 
 
-@pytest.mark.parametrize("child, kept", [(b"raise SystemExit(1)", True), (b"import os; os.kill(os.getpid(), 9)", False),
-                                         (b"raise MemoryError", False)])
-def test_only_code_that_draws_nothing_gives_a_run_up(monkeypatch, tmp_path, this_draw, child, kept):
+def drawn(monkeypatch, this_draw, body):
+    """The answer of a run's commit whose draw is `body`."""
+    child = f"LANES = 0\ndef combine(*_): pass\ndef decide(*_):\n{body}\n".encode()
+    monkeypatch.setattr(returns, "sources", lambda _: (this_draw[0], child))
+    return returns.draw("a" * 40, {}, [], {}, "a" * 16)[0]
+
+
+def test_the_draw_reads_its_own_files_and_nothing_else_writes_nothing_and_opens_no_socket(monkeypatch, tmp_path, this_draw):
+    secret = tmp_path / "secret"
+    secret.write_text("key")
+    body = f"""
+    import os, socket
+    def tried(act):
+        try:
+            act()
+            return "done"
+        except PermissionError:
+            return "refused"
+        except OSError as error:
+            return "failed " + str(error.errno)
+    return dict(own=tried(lambda: open(__file__).read()), secret=tried(lambda: open({str(secret)!r}).read()),
+                etc=tried(lambda: open("/etc/hostname").read()),
+                beside=tried(lambda: open(os.path.join(os.path.dirname(__file__), "new"), "w")),
+                over=tried(lambda: open({str(secret)!r}, "w")), tcp=tried(socket.socket),
+                udp=tried(lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM)),
+                local=tried(lambda: socket.socket(socket.AF_UNIX)))"""
+    try:
+        said = drawn(monkeypatch, this_draw, body)
+    except returns.Unconfined as error:
+        pytest.skip(str(error))
+    assert said.pop("own") == "done" and set(said.values()) == {"refused"} and secret.read_text() == "key"
+
+
+def test_the_draw_gets_no_environment(monkeypatch, this_draw):
+    monkeypatch.setenv("GH_TOKEN", "made-up")
+    names = drawn(monkeypatch, this_draw, "    import os\n    return sorted(os.environ)")
+    assert set(names) <= {"LC_CTYPE"}  # Python's own, when it gets none
+
+
+def test_a_draw_over_its_time_is_stopped(monkeypatch, this_draw):
+    monkeypatch.setattr(returns, "LIMIT", 2)
+    with pytest.raises(returns.Failed, match="took over 2 s"):
+        drawn(monkeypatch, this_draw, "    while True: pass")
+
+
+def test_nothing_of_the_run_runs_where_it_cannot_be_shut_in(monkeypatch, tmp_path, this_draw, capsys):
+    from league import store
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(returns, "CONFINE", tmp_path)  # no confine.py there
+    with pytest.raises(returns.Unconfined):
+        drawn(monkeypatch, this_draw, "    return 1")
+    store.write(returns.directory() / ("a" * 40 + ".public"), {})
+    monkeypatch.setattr(archive, "recent", lambda: [{"id": 1}])
+    monkeypatch.setattr(returns, "receive", lambda *_: drawn(monkeypatch, this_draw, "    return 1"))
+    returns.collect()
+    assert not store.read(returns.directory() / "collected.json", []) and "No ranked run" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("body", ["    raise MemoryError", "    import os\n    os.kill(os.getpid(), 9)", "    raise KeyError(1)"])
+def test_a_draw_that_fails_three_times_is_set_aside_and_the_others_go_on(monkeypatch, tmp_path, this_draw, capsys, body):
     from league import store
     monkeypatch.setattr(store, "ROOT", tmp_path)
     store.write(returns.directory() / ("a" * 40 + ".public"), {})
-    monkeypatch.setattr(archive, "recent", lambda: [{"id": 1}])
-    monkeypatch.setattr(returns, "receive", lambda *_: returns.draw("a" * 40, {}, [], {}, "a" * 16))
-    monkeypatch.setattr(returns, "sources", lambda _: (this_draw[0], child))
-    if kept:
+    runs, received = [{"id": 1}], []
+    monkeypatch.setattr(archive, "recent", lambda: runs)
+
+    def receive(run, number, folder):
+        received.append(number)
+        if number == 1:
+            drawn(monkeypatch, this_draw, body)
+
+    monkeypatch.setattr(returns, "receive", receive)
+    for newer in (2, 3, 4, 5):
+        runs.insert(0, {"id": newer})
         returns.collect()
-    else:
-        with pytest.raises(RuntimeError, match="stopped"):
-            returns.collect()
-    assert store.read(returns.directory() / "collected.json", []) == ([1] if kept else [])
+    assert received == [2, 1, 1, 3, 1, 4, 5]  # run 1 three times, then never again
+    assert capsys.readouterr().err.count("aside") == 1 and not store.read(returns.directory() / "failed.json", {})
 
 
 @pytest.mark.parametrize("status", ["ahead", "identical", "diverged", "behind", None])
