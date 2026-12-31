@@ -11,6 +11,14 @@ impl PlayerEconomy {
 }
 
 impl GameWorld {
+    /// Sets a realm's food store. A staged scenario stocks its armies with
+    /// it, so that they are fed while they march.
+    pub fn provision(&mut self, player: PlayerId, food: u32) {
+        if let Some(state) = self.economy.players.get_mut(&player) {
+            state.debit_stock().food = food;
+        }
+    }
+
     /// The current food bill per game minute and whether the army is unsupplied.
     pub fn food_upkeep(&self, player: PlayerId) -> (u32, bool) {
         let Some(state) = self.economy.players.get(&player) else {
