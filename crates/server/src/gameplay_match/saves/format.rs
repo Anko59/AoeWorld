@@ -64,6 +64,10 @@ pub struct SaveCard {
     /// The AI chosen for each AI seat, in seat order; absent when none was given one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai: Vec<Option<String>>,
+    /// Set when the save leaves the rules out: who played which civilisation of which
+    /// catalogue. A server's own player saves keep their rules and have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub civilisations: Option<aoe_simulation::CivilisationRefs>,
 }
 
 #[cfg(feature = "save-upgrade")]

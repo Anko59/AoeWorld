@@ -37,6 +37,7 @@ impl SavedStart {
         let hash = service
             .map_hash()
             .ok_or_else(|| HeadlessError("the save has no map".to_owned()))?;
+        service.name_civilisations().await;
         let list = service
             .inspect_scale_world(|world| world.stage_list())
             .await;
@@ -131,6 +132,7 @@ impl HeadlessMatch {
             late_game_percent: None,
             record_orders: false,
             human: false,
+            civilisations: None,
         };
         let game = match rectangle {
             Some(rectangle) => {

@@ -101,6 +101,23 @@ match the same manifest. The runner rebuilds a missing province atlas from the t
 pages, verifies the package and converts older snapshots on the runner’s copy. It reports
 the number of saves and whether the art arrived. No cache is written by the film job.
 
+## Civilisations
+
+Every realm of the game plays its own civilisation. The catalogue with their
+rules is private game data, `civilisations.json` at the root of the art's
+repository, with its hash pinned in `gates/benchmark/civilisations.blake3`.
+Each leg of the game downloads it in one step (`make night-catalogue`), and the
+game deletes the file before it builds or starts an AI. A ranked night without
+it fails.
+
+Saves, stage lists and checkpoints name each realm's civilisation by id and the
+catalogue by hash, never its rules; loading them takes the same catalogue. An
+ordinary server's own saves keep their rules. Where no catalogue can be (a pull
+request's game score, fidelity, the film trial) the stored scene is measured
+with the general civilisation, and the log says so.
+
+To change the catalogue, upload it and pin its hash in one change.
+
 ## The key to the original art
 
 The art lies in a private repository, and this one is public. Its newest release

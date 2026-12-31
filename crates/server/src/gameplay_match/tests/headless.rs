@@ -36,6 +36,7 @@ fn plan(directory: &tempfile::TempDir, hash: &str, seed: u64) -> HeadlessPlan {
         late_game_percent: None,
         record_orders: true,
         human: false,
+        civilisations: None,
     }
 }
 
@@ -44,6 +45,7 @@ async fn frame_checks_include_content_and_ignore_new_session_credentials() {
     let (directory, hash) = stored_package();
     let start = HeadlessPlan {
         human: true,
+        civilisations: None,
         ..plan(&directory, &hash, 7)
     };
     let play = async || {

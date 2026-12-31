@@ -217,6 +217,7 @@ fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() 
             players: Vec::new(),
             buildings: Vec::new(),
             units: Vec::new(),
+            civilisations: None,
         },
     };
     let done = nightly::summary(&[stored("early", 18_000), stored("middle", 72_000)]);
@@ -248,7 +249,14 @@ fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg
     let (fetch, play) = leg.split_once("run: make benchmark-tournament").unwrap();
     assert_eq!(fetch.matches("persist-credentials: false").count(), 2);
     assert_eq!(fetch.matches("GH_TOKEN").count(), 1);
-    assert!(!leg.contains("secrets.") && !play.contains("TOKEN") && !play.contains("github.token"));
+    // The key of the catalogue is in one step, which only downloads, before any AI source.
+    assert_eq!(leg.matches("secrets.").count(), 1);
+    assert!(fetch.contains(
+        "run: make night-catalogue\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }"
+    ));
+    assert!(fetch.find("make night-catalogue").unwrap() < fetch.find("AoeWorld-ais").unwrap());
+    assert!(play.contains("--remove-civilisations"));
+    assert!(!play.contains("TOKEN") && !play.contains("github.token"));
     assert_eq!(play.matches("upload-artifact").count(), 1);
     assert!(play.contains("path: .cache/benchmark/stages/league/result.json\n"));
     assert!(play.contains("steps.done.outputs.done == 'true'"));

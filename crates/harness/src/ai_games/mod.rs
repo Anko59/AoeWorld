@@ -39,7 +39,7 @@ pub struct Options {
     #[arg(long, conflicts_with = "candidates")]
     programs: Option<PathBuf>,
     /// Record the full game and this zero-based reference seat beside --out.
-    #[arg(long, requires_all = ["record", "programs"], conflicts_with = "civilisations")]
+    #[arg(long, requires_all = ["record", "programs"])]
     observe_reference: Option<u16>,
     /// Longest wall time of one answer of a seat program, in seconds.
     #[arg(long, default_value_t = 5.0, requires = "programs")]
@@ -119,7 +119,7 @@ pub struct Options {
     save_end: Option<PathBuf>,
     /// Go on from the end of an earlier game (`--save-end`) on the same cut: --ticks more, with
     /// --seats the realms it left. A seat keeps its realm's civilisation, technologies and land.
-    #[arg(long, requires_all = ["programs", "cut"], conflicts_with_all = ["civilisations", "record"])]
+    #[arg(long, requires_all = ["programs", "cut"], conflicts_with = "record")]
     from_end: Option<PathBuf>,
     /// Directory for the tiny map packages.
     #[arg(long, default_value = ".cache/ai-games/packages")]
@@ -284,6 +284,12 @@ async fn play_all(options: &Options) -> Result<Batch, BoxError> {
         fs::create_dir_all(&options.packages)?;
         options.packages.clone()
     };
+    // Read once, before any seat program starts.
+    let civilisations = options
+        .civilisations
+        .as_deref()
+        .map(aoe_server::civilisations::Civilisations::load)
+        .transpose()?;
     let mut batch = Batch::default();
     let candidates = configs
         .iter()
@@ -303,6 +309,7 @@ async fn play_all(options: &Options) -> Result<Batch, BoxError> {
             late_game_percent: None,
             record_orders: false,
             human: false,
+            civilisations: civilisations.clone(),
         };
         let region = cut.as_ref().map(|c| c.rectangle);
         let headless = record::start(options, &plan, &configs, region).await?;

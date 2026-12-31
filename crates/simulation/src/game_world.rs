@@ -58,7 +58,9 @@ mod research;
 mod resources;
 #[path = "game_world/snapshot/mod.rs"]
 pub(crate) mod snapshot;
-pub use snapshot::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
+pub use snapshot::{
+    CivilisationRefs, RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot,
+};
 mod route_scheduler;
 pub(crate) use route_scheduler::{NoWay, Pass};
 mod spacing;

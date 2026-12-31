@@ -89,6 +89,7 @@ impl Game {
             record_orders: plan.record_orders,
             // One seat is the scripted person: what a browser costs the server is measured.
             human: true,
+            civilisations: None,
         };
         if let Start::Stage(stage) = scenario.start {
             let stored = read_stage(plan, stage)?;
@@ -99,8 +100,10 @@ impl Game {
                 eprintln!("game score: restored the snapshot {}", path.display());
                 return Ok(Self::Match(Box::new(game)));
             }
+            let mut list = stored.list.clone();
+            aoe_server::civilisations::measurable(&mut list)?;
             let (game, applied) =
-                HeadlessMatch::from_stage_region(&headless, &stored.list, stored.cut, None).await?;
+                HeadlessMatch::from_stage_region(&headless, &list, stored.cut, None).await?;
             // A unit sheltered in a building, or on ground that closed, finds no room.
             eprintln!(
                 "game score: laid the {stage} stage of {} (tick {}, commit {}): {} used trees and mines, {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
