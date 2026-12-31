@@ -49,16 +49,17 @@ impl GameWorld {
             sites.sort_unstable();
             // One hit again while a works repairs it is listed twice.
             sites.dedup();
-            // Each repair counts against the nearest Steward over it, whoever
-            // controls its villagers by now.
+            // Each repair counts against every Steward over it, whoever lent
+            // its villagers: overlapping Stewards send fewer, never more.
             let mut lent = BTreeMap::<EntityId, usize>::new();
             for &(_, site) in &sites {
                 let crew = self.repair_crew(site).len();
                 if crew > 0
                     && let Some(footprint) = self.building(site).map(|b| b.footprint)
-                    && let Some(&steward) = self.stewards_over(player, footprint).first()
                 {
-                    *lent.entry(steward).or_default() += crew;
+                    for steward in self.stewards_over(player, footprint) {
+                        *lent.entry(steward).or_default() += crew;
+                    }
                 }
             }
             for (_, site) in sites {
@@ -132,7 +133,8 @@ impl GameWorld {
                 )
             })
             .count();
-        for steward in stewards {
+        let mut charged = 0;
+        for &steward in &stewards {
             let home = &self.economy.steward_homes[&steward];
             let allowed = (home.workers.len() / WORKERS_PER_REPAIRER).max(1);
             let free = allowed.saturating_sub(lent.get(&steward).copied().unwrap_or(0));
@@ -170,7 +172,10 @@ impl GameWorld {
                 changed.push(worker);
             }
             wanted -= sent;
-            *lent.entry(steward).or_default() += sent;
+            charged += sent;
+        }
+        for steward in stewards {
+            *lent.entry(steward).or_default() += charged;
         }
     }
 
