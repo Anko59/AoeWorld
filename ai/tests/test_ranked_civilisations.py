@@ -293,19 +293,6 @@ def test_a_replay_with_another_file_judges_nobody(private, monkeypatch, tmp_path
     assert intake.played_with("game") == "9" * 64 and intake.played_with("other") is None
 
 
-def test_a_kit_drawn_by_other_code_plays_nothing(monkeypatch, tmp_path, capsys):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("GITHUB_REPOSITORY", archive.HOME)
-    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
-    store.write(tmp_path / "automatic.json", dict(catalogue=PIN, draw="other", engine="e"))
-    store.write(tmp_path / "arenas.json", {})
-    monkeypatch.setattr(archive, "previous", lambda: ({}, []))
-    monkeypatch.setattr(archive.ranked, "available", lambda *_: True)
-    monkeypatch.setenv("KIT_SHA", "f" * 40)
-    archive.choose()
-    assert "lanes=[]" in (tmp_path / "out").read_text() and "other code" in capsys.readouterr().out
-
-
 def test_idle_runs_cost_the_next_one_no_request(monkeypatch):
     run = dict(head_repository={"full_name": archive.HOME}, head_branch="dev", path=archive.PATH, event="schedule",
                status="completed", conclusion="success", id=7)
@@ -354,7 +341,7 @@ def test_a_kit_of_another_pin_plays_nothing(monkeypatch, tmp_path, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_REPOSITORY", archive.HOME)
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
-    store.write(tmp_path / "automatic.json", dict(catalogue="9" * 64, draw=automatic.code(), engine="e"))
+    store.write(tmp_path / "automatic.json", dict(catalogue="9" * 64, engine="e"))
     store.write(tmp_path / "arenas.json", {})
     monkeypatch.setattr(archive, "previous", lambda: ({}, []))
     monkeypatch.setattr(archive.ranked, "available", lambda *_: True)
