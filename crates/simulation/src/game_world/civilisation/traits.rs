@@ -28,7 +28,7 @@ impl NativeTraits {
             && (-10_000..=10_000).contains(&self.bonus_resistance)
     }
 
-    fn base(self, stat: NativeUnitStat) -> i64 {
+    pub(super) fn base(self, stat: NativeUnitStat) -> i64 {
         i64::from(match stat {
             NativeUnitStat::Regeneration => self.regeneration,
             NativeUnitStat::CombatAbility => self.ability,

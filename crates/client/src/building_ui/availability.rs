@@ -156,7 +156,7 @@ pub(crate) fn research(
     if p.researched & r.excludes != 0 {
         return Availability::Unavailable;
     }
-    if p.researched & (1_u128 << r.tech) != 0 {
+    if !r.spies_service && p.researched & (1_u128 << r.tech) != 0 {
         return Availability::Researched;
     }
     if (p.age as u8) < r.age

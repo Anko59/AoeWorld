@@ -15,7 +15,7 @@ impl CivilisationRules {
         }
     }
 
-    fn personal_creation_factor(&self, target: CreationTarget, researched: u128) -> u32 {
+    pub(super) fn personal_creation_factor(&self, target: CreationTarget, researched: u128) -> u32 {
         self.creation_effects
             .get(&target)
             .into_iter()

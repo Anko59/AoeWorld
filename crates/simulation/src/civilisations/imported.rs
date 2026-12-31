@@ -281,8 +281,8 @@ fn withhold_empty_research(rules: &mut CivilisationRules) {
                 rules.tech_available(tech)
                     && rules.card(tech).is_some_and(|card| {
                         !card.baseline(Some(rules)).is_automatic()
-                            && crate::game_world::research::content::tooltips::tooltip(&card, rules)
-                                .is_empty()
+                            && rules.ability(tech, tech.bit()).is_none()
+                            && !rules.has_permanent_effect(tech)
                     })
             })
             .collect();

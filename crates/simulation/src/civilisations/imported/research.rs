@@ -248,6 +248,8 @@ impl NativeResearch {
                 | (Tech::Incendiaries, 0, _, _, 57)
                 | (Tech::HerbalMedicine, 5, _, _, 108)
                 | (Tech::Illumination, 5, _, _, 10) => {
+                    let mut seen_units = BTreeSet::new();
+                    let mut seen_sites = BTreeSet::new();
                     for node in active {
                         let object = civ.objects.get(&node.id);
                         let row_class = object.map_or(-1, |o| o.unit_class);
@@ -275,6 +277,9 @@ impl NativeResearch {
                                     Tech::Illumination if kind == UnitKind::Monk => {}
                                     _ => continue,
                                 }
+                                if !seen_units.insert(kind) {
+                                    continue;
+                                }
                                 units.entry(kind).or_insert(1.0_f64)
                             }
                             TreeKind::Building => {
@@ -290,6 +295,9 @@ impl NativeResearch {
                                     Tech::Ballistics if site.attack.is_some() => {}
                                     Tech::HerbalMedicine if site.garrison > 0 => {}
                                     _ => continue,
+                                }
+                                if !seen_sites.insert(kind) {
+                                    continue;
                                 }
                                 sites.entry(kind).or_insert(1.0_f64)
                             }

@@ -63,12 +63,13 @@ impl GameWorld {
         use crate::civilisation::GatherSource;
         let unit = &self.units[index].state;
         let rate = |base, source| base * u64::from(self.villager_work_rate(unit.player, source));
-        let ship = |base| {
-            let percent = self.fishing_ship_percent(unit.player);
+        let ship = |base: u64| {
+            let rate = self.fishing_ship_permyriad(unit.player);
             let factor = u64::from(
                 self.civilisation_gather_multiplier(unit.player, GatherSource::FishingShip),
             );
-            base * percent * factor / 1_000_000
+            (u128::from(base) * u128::from(rate) * u128::from(factor) / 100_000_000)
+                .min(u128::from(u64::MAX)) as u64
         };
         // Fish rates use current DE naval balance, independent of land technologies.
         match (task.fish, unit.kind) {

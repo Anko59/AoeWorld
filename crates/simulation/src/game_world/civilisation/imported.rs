@@ -7,6 +7,7 @@ mod browser;
 mod building;
 mod catalogue;
 mod describe;
+mod outcome;
 mod source;
 pub use building::BuildingEntry;
 pub use catalogue::{Catalogue, UnitEntry};

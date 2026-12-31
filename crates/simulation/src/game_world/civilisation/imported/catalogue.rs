@@ -130,7 +130,21 @@ impl<'a> Catalogue<'a> {
                 sites,
             )
         };
-        let counted = row.and_then(|data| data.counted_prerequisites);
+        let mut counted = row.and_then(|data| data.counted_prerequisites);
+        let mut required = required;
+        if let (Some(rules), Some(first), None) = (self.0, required, counted) {
+            let technologies = rules
+                .replacements()
+                .filter(|step| step.upgrade.to == kind && step.requirement.required == 1)
+                .fold(0, |mask, step| mask | step.requirement.technologies);
+            if technologies & first.bit() != 0 && technologies.count_ones() > 1 {
+                counted = Some(ResearchPrerequisites {
+                    technologies,
+                    required: 1,
+                });
+                required = None;
+            }
+        }
         let (effects, range_stat) = match row {
             Some(data) => (
                 data.stat_effects.as_slice(),

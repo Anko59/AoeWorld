@@ -1,5 +1,5 @@
 //! A civilisation technology in words, read from the tables the rules read, so it
-//! promises nothing the game does not apply. No text means it does nothing here.
+//! promises nothing the game does not apply.
 use super::*;
 use crate::civilisation::{CivilisationRules, CreationTarget, NativePriceEffect, PriceTarget};
 use crate::game_world::civilisation::bonuses::multiply;
@@ -209,8 +209,7 @@ fn netted<'a>(
     }
     rows.retain(|row| match row.change {
         Add(amount) => amount != 0,
-        // Within half a percent of no change.
-        Multiply(factor) => factor.abs_diff(10_000) >= 50,
+        Multiply(factor) => factor != 10_000,
         _ => true,
     });
     rows
@@ -228,11 +227,8 @@ fn plain(hundredths: i32) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
-/// Whole percents: `+17%`.
 fn percent(permyriad: i32) -> String {
-    let change = permyriad.saturating_sub(10_000);
-    let sign = if change < 0 { '-' } else { '+' };
-    format!("{sign}{}%", (change.unsigned_abs() + 50) / 100)
+    format!("{}%", signed(permyriad.saturating_sub(10_000)))
 }
 
 /// One "+25% attack" for equal shares, within a point; flat bonuses stack.

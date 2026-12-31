@@ -130,7 +130,7 @@ impl Civilisation {
                             })
                         })
                         .or(entry.required)
-                        .or(replacement)
+                        .or(replacement.filter(|_| !row.enabled))
                         .or_else(|| {
                             (!row.enabled && !kind.is_imported())
                                 .then(|| gates.get(&node.id).copied())

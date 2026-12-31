@@ -112,7 +112,7 @@ impl GameWorld {
     ) {
         if tech == Tech::Spies && self.research_rules(player).spies_service() {
             let rules = self.research_rules(player);
-            if rules.outcomes(tech.bit()).next().is_none() && rules.object_effect(tech).is_empty() {
+            if rules.excludes(tech) == 0 && !rules.has_permanent_effect(tech) {
                 return;
             }
         }

@@ -102,7 +102,7 @@ impl GameWorld {
         if site.kind != rules.building || profile.is_some_and(|rules| !rules.tech_available(tech)) {
             return Err(EconomyError::NotResearchable);
         }
-        if self.has_researched(player, tech) {
+        if !rules.spies_service && self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
         }
         if self.choice_blocked(player, tech) {

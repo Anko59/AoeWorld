@@ -347,7 +347,7 @@ impl GameWorld {
             })
     }
 
-    pub(crate) fn fishing_ship_percent(&self, player: aoe_core::PlayerId) -> u64 {
+    pub(crate) fn fishing_ship_permyriad(&self, player: aoe_core::PlayerId) -> u64 {
         let mask = self.player_economy(player).map_or(0, |p| p.researched);
         self.research_rules(player)
             .outcomes(mask)
@@ -357,7 +357,6 @@ impl GameWorld {
                 }
                 _ => rate,
             })
-            / 100
     }
 
     pub(crate) fn fish_object(&self, id: u64) -> Option<ObjectKind> {

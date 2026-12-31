@@ -358,6 +358,8 @@ fn public_commands_reach_only_explicit_successors_and_net_bonuses() {
         civ.research.get_mut(&id(tech)).unwrap().commands = commands;
         let rules = civ.compiled(&Slots::default()).unwrap();
         assert_eq!(rules.upgrade_unit(UnitKind::Archer, tech.bit()), expected);
+        let target = Catalogue(Some(&rules)).unit(UnitKind::Skirmisher).unwrap();
+        assert!(target.unlocked(target.sites[0], 0));
         assert!(!rules.tech_available(Tech::Gillnets));
         assert_eq!(rules.outcomes(Tech::Gillnets.bit()).count(), 0);
     }

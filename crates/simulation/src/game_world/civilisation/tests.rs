@@ -1,3 +1,4 @@
+mod outcomes;
 use super::*;
 use crate::{Age, EconomyError};
 use aoe_core::{Seed, TileCoord, WorldConfig, WorldPosition};
@@ -457,7 +458,7 @@ fn public_commands_reach_only_the_selected_actors_and_services() {
     }
     world.complete_research(owner, Tech::FishingLines, &mut Vec::new());
     world.complete_research(owner, Tech::Gillnets, &mut Vec::new());
-    assert_eq!(world.fishing_ship_percent(owner), 121);
+    assert_eq!(world.fishing_ship_permyriad(owner), 12_100);
 }
 
 #[test]

@@ -50,7 +50,7 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
             if factor != 10_000 {
                 parts.push(format!(
                     "{name}: {:+}% rate",
-                    (i64::from(factor) - 10_000) / 100
+                    (f64::from(factor) - 10_000.) / 100.
                 ));
             }
         }

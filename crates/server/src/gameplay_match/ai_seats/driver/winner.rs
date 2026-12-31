@@ -36,7 +36,6 @@ impl Seat {
         game: &GameplayService,
         slot: SlotInfo,
         stepped: bool,
-        record: bool,
     ) -> Option<Self> {
         let entry = game.chosen_ai(slot.player);
         let optional = entry.is_some_and(|e| matches!(e.play, Play::Pool { .. }));
@@ -48,7 +47,7 @@ impl Seat {
         } else {
             mind(entry)
         };
-        let mut seat = Self::connect(game, slot, stepped, config, record).await?;
+        let mut seat = Self::connect(game, slot, stepped, config).await?;
         seat.optional = optional && winner.is_some();
         seat.winner = winner;
         Some(seat)
