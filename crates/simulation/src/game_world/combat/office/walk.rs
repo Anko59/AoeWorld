@@ -28,6 +28,10 @@ impl Way {
 /// The point `far` away from `from` on the line to `to`.
 pub(super) fn towards(from: WorldPosition, to: WorldPosition, far: i64) -> WorldPosition {
     let length = Goal::Unit(to, 0).distance_squared(from).isqrt().max(1);
+    along_line(from, to, far, length)
+}
+
+fn along_line(from: WorldPosition, to: WorldPosition, far: i64, length: i64) -> WorldPosition {
     let along = |a: i32, b: i32| a + (i64::from(b - a) * far / length) as i32;
     WorldPosition::new(along(from.x, to.x), along(from.y, to.y))
 }
@@ -52,14 +56,22 @@ impl GameWorld {
         if member.from == u64::MAX {
             return unit.position;
         }
-        let left = member.from.saturating_sub(self.walk_ends(unit.id, now));
         let way = member.way;
+        if way.out == way.stands {
+            return way.out;
+        }
+        // An enemy may have died before arrival. Only the effective clock
+        // proves that the fighter has finished walking.
+        let left = member.from.saturating_sub(self.walk_ends(unit.id, now));
+        if left == 0 {
+            return way.stands;
+        }
         let whole = Goal::Unit(way.stands, 0).distance_squared(way.out).isqrt();
         let left = self.walked(unit, left);
         if left >= whole {
             return way.out;
         }
-        towards(way.stands, way.out, left)
+        along_line(way.stands, way.out, left, whole)
     }
 
     /// `goal` where `id` meets `enemy`. Who strikes a held man goes to where
@@ -189,7 +201,7 @@ impl GameWorld {
         let free = (0..)
             .map(|back| whole - back * pitch)
             .take_while(|&far| far > 0)
-            .map(|far| towards(unit.position, come, far))
+            .map(|far| along_line(unit.position, come, far, whole))
             .find(|&at| {
                 !self.local_position_occupied(index, at)
                     && self.interaction_static_clear(unit.kind, at)
