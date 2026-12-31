@@ -1,9 +1,8 @@
 //! Each home is in just one cell, even when a realm has no seated Steward.
 //! With a cell one radius wide, a containing centre lies in the same or
-//! an adjacent cell; walking ground is looked up one ring further out.
-//! The home still decides exact, inclusive membership.
+//! an adjacent cell. The home still decides exact, inclusive membership.
 use super::super::STEWARD_RULES;
-use crate::{GameWorld, UnitKind};
+use crate::GameWorld;
 use aoe_core::{EntityId, PlayerId, TileRect, WorldPosition};
 
 #[derive(Debug, Default)]
@@ -29,11 +28,11 @@ impl Domains {
         }
     }
 
-    /// The homes whose centre lies within `rings` cells of the cell of `at`.
-    fn near(&self, at: WorldPosition, rings: i32) -> impl Iterator<Item = EntityId> + '_ {
+    /// The homes whose centre lies in the cell of `at` or next to it.
+    fn near(&self, at: WorldPosition) -> impl Iterator<Item = EntityId> + '_ {
         let (x, y) = cell(at);
-        (y - rings..=y + rings)
-            .flat_map(move |row| (x - rings..=x + rings).map(move |column| (column, row)))
+        (y - 1..=y + 1)
+            .flat_map(move |row| (x - 1..=x + 1).map(move |column| (column, row)))
             .filter_map(|key| self.0.get(&key))
             .flatten()
             .copied()
@@ -57,7 +56,7 @@ impl GameWorld {
             .as_ref()
             .is_some_and(|domains| {
                 domains
-                    .near(at, 1)
+                    .near(at)
                     .any(|id| homes.get(&id).is_some_and(|h| h.contains(at)))
             })
     }
@@ -78,7 +77,7 @@ impl GameWorld {
             return Vec::new();
         };
         let mut found: Vec<_> = domains
-            .near(at, 1)
+            .near(at)
             .filter_map(|id| {
                 let home = self.economy.steward_homes.get(&id)?;
                 // By distance, not walking ground: a wall or a tower stands on
@@ -93,38 +92,6 @@ impl GameWorld {
             .collect();
         found.sort_unstable();
         found.into_iter().map(|(_, id)| id).collect()
-    }
-
-    /// The first active domain of `player` by identifier that owns a
-    /// resident at `at`. Only the towns around it are asked: a realm has
-    /// hundreds, and many villagers step onto a new tile in one tick.
-    pub(in crate::game_world::economy::steward) fn domain_of_resident(
-        &mut self,
-        player: PlayerId,
-        kind: UnitKind,
-        at: WorldPosition,
-    ) -> Option<EntityId> {
-        self.index_domains();
-        let towns = self.economy.stewards.by_player.get(&player)?;
-        let homes = &self.economy.steward_homes;
-        let owns = |id: &EntityId| homes.get(id).is_some_and(|h| h.owns_resident(kind, at));
-        let found = self
-            .economy
-            .stewards
-            .domains
-            .as_ref()?
-            .near(at, 2)
-            .filter(|id| towns.contains_key(id))
-            .filter(owns)
-            .min();
-        // Left out of release test runs, which time the look.
-        #[cfg(all(test, debug_assertions))]
-        assert_eq!(
-            found,
-            towns.keys().copied().find(owns),
-            "the town of a resident diverged from the cell index"
-        );
-        found
     }
 
     fn index_domains(&mut self) {
