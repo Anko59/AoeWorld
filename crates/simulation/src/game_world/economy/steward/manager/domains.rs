@@ -80,13 +80,14 @@ impl GameWorld {
             .near(at)
             .filter_map(|id| {
                 let home = self.economy.steward_homes.get(&id)?;
-                (home.player == player && home.town_center.is_some() && home.covers(rect, 1)).then(
-                    || {
+                // By distance, not walking ground: a wall or a tower stands on
+                // a tile nobody walks, so nobody's walking ground holds it.
+                (home.player == player && home.town_center.is_some() && home.covers_shore(rect, 1))
+                    .then(|| {
                         let dx = i64::from(at.x - home.center.x);
                         let dy = i64::from(at.y - home.center.y);
                         (dx * dx + dy * dy, id)
-                    },
-                )
+                    })
             })
             .collect();
         found.sort_unstable();

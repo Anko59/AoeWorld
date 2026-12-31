@@ -13,11 +13,13 @@ const WORKERS_PER_REPAIRER: usize = 4;
 const CUT_OFF_SECONDS: u64 = 30;
 
 impl GameWorld {
-    /// The Steward whose office, not its owner, put this villager on a repair.
-    fn lent_to_repair(&self, worker: EntityId) -> Option<EntityId> {
-        let &(steward, _) = self.economy.stewards.controlled.get(&worker)?;
-        let task = self.economy.builders.get(&worker)?;
-        task.works_repair.then_some(steward)
+    /// The villagers on the repair of `site` that an office put there.
+    fn repair_crew(&self, site: EntityId) -> Vec<EntityId> {
+        let builders = &self.economy.builders;
+        let crew = builders.members.get(&site).into_iter().flatten();
+        crew.copied()
+            .filter(|id| builders.get(id).is_some_and(|task| task.works_repair))
+            .collect()
     }
 
     /// Each realm once a second, on its own tick.
@@ -47,19 +49,16 @@ impl GameWorld {
             sites.sort_unstable();
             // One hit again while a works repairs it is listed twice.
             sites.dedup();
+            // Each repair counts against the nearest Steward over it, whoever
+            // controls its villagers by now.
             let mut lent = BTreeMap::<EntityId, usize>::new();
             for &(_, site) in &sites {
-                for worker in self
-                    .economy
-                    .builders
-                    .members
-                    .get(&site)
-                    .into_iter()
-                    .flatten()
+                let crew = self.repair_crew(site).len();
+                if crew > 0
+                    && let Some(footprint) = self.building(site).map(|b| b.footprint)
+                    && let Some(&steward) = self.stewards_over(player, footprint).first()
                 {
-                    if let Some(steward) = self.lent_to_repair(*worker) {
-                        *lent.entry(steward).or_default() += 1;
-                    }
+                    *lent.entry(steward).or_default() += crew;
                 }
             }
             for (_, site) in sites {
@@ -98,16 +97,7 @@ impl GameWorld {
             if self.economy.dispatch.sites.contains_key(&site) {
                 return;
             }
-            let crew: Vec<_> = self
-                .economy
-                .builders
-                .members
-                .get(&site)
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter(|&id| self.lent_to_repair(id).is_some())
-                .collect();
+            let crew = self.repair_crew(site);
             for worker in crew {
                 if self.issue_stop(player, worker).is_ok() {
                     changed.push(worker);

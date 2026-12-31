@@ -1,5 +1,6 @@
 //! A Steward repairs what is damaged in its domain with its own villagers.
 use super::*;
+use crate::game_world::economy::WorkTarget;
 
 const P0: PlayerId = PlayerId(0);
 
@@ -138,45 +139,25 @@ fn a_few_villagers_go_and_at_most_one_farmer_leaves_its_field() {
     minutes(&mut w, 1);
     let castle = built(&mut w, BuildingKind::Castle, 112, 96);
     damage(&mut w, castle);
-    let fields = farmers
-        .iter()
-        .filter(|id| {
-            w.economy
-                .gatherers
-                .get(id)
-                .is_some_and(|g| g.farm.is_some())
-        })
-        .count();
-    let mut most = 0;
-    let mut seen = String::new();
+    let (mut most, mut off_fields) = (0, 0);
     for _ in 0..120 {
         advance(&mut w, 20);
-        let away = farmers.iter().filter(|id| {
-            let job = w.economy.builders.get(id);
+        let jobs = farmers.iter().filter(|&&id| {
+            let job = w.economy.builders.get(&id);
             job.is_some_and(|task| task.building == castle)
         });
-        let away: Vec<_> = away.collect();
-        if away.len() > most {
-            most = away.len();
-            seen = away
-                .iter()
-                .map(|&id| {
-                    let task = w.economy.builders.get(id).unwrap();
-                    format!(
-                        "{id:?} works {} lent {:?} gathers {:?};",
-                        task.works_repair,
-                        w.economy.dispatch.lent.get(id),
-                        w.economy.gatherers.get(id).map(|g| g.farm),
-                    )
-                })
-                .collect();
-        }
+        most = most.max(jobs.count());
+        let fields = farmers.iter().filter(|&&id| {
+            matches!(
+                w.economy.dispatch.lent.get(&id),
+                Some((_, WorkTarget::Farm(_)))
+            )
+        });
+        off_fields = off_fields.max(fields.count());
     }
-    let hp = w.building(castle).unwrap().hp;
-    assert!(
-        most == 1,
-        "{most} farmers away of {fields} on fields, castle at {hp}: {seen}"
-    );
+    // A quarter of its villagers at most, and one of them from a field.
+    assert!((1..=2).contains(&most), "{most} on the castle");
+    assert!(off_fields <= 1, "{off_fields} left their fields");
     minutes(&mut w, 30);
     let hp = w.building(castle).unwrap().hp;
     assert!(whole(&w, castle), "castle at {hp}");
