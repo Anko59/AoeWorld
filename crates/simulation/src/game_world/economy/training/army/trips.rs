@@ -87,7 +87,8 @@ impl Closed {
                 let rows = if west.0 == east.0 {
                     [west.1, east.1]
                 } else {
-                    [x * CELL, x * CELL + CELL - 1].map(|column| {
+                    // Up to the next column: a steep segment climbs on the way.
+                    [x * CELL, (x + 1) * CELL].map(|column| {
                         let column = column.clamp(west.0, east.0);
                         west.1 + (east.1 - west.1) * (column - west.0) / (east.0 - west.0)
                     })
@@ -253,14 +254,15 @@ impl GameWorld {
             && let Some(road) = self.army_road(player, from, to, march.cost)
             && let (Some(&first), Some(&last)) = (road.turns.first(), road.turns.last())
         {
+            // A leg that could not be read is not one that is missing.
             let mut leg = |a: TileCoord, b: TileCoord| {
                 if a == b && from != to {
-                    return Some((0, vec![a]));
+                    return Ok(Some((0, vec![a])));
                 }
-                let (_, march) = self.army_march(spreads, walker, &[a], b, around).ok()??;
-                Some((march.cost, march.points))
+                let march = self.army_march(spreads, walker, &[a], b, around)?;
+                Ok(march.map(|(_, march)| (march.cost, march.points)))
             };
-            if let (Some(start), Some(end)) = (leg(from, first), leg(last, to)) {
+            if let (Some(start), Some(end)) = (leg(from, first)?, leg(last, to)?) {
                 let length = start.0 + road.cost + end.0;
                 if length < march.cost {
                     let points = [start.1, road.turns, end.1].concat();
@@ -274,3 +276,6 @@ impl GameWorld {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests;
