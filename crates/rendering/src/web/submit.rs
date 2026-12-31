@@ -34,7 +34,6 @@ impl Renderer {
             + self.layer_sort.resident_bytes()
             + self.instances.retained_bytes()
             + self.draws.capacity() * std::mem::size_of::<(std::ops::Range<u32>, draw::Kind)>()
-            + self.contour_draws.capacity() * std::mem::size_of::<std::ops::Range<u32>>()
             + self.overlays.resident_bytes()
     }
 
@@ -69,19 +68,9 @@ impl Renderer {
         let depth = normalize_depths_with_stats(instances);
         self.contour_stats.record(depth);
         self.has_occlusion = depth.effects();
-        self.contour_draws.clear();
         self.overlays.hidden.clear();
         if self.has_occlusion {
-            draw::write_contour_ranges(instances, true, &mut self.contour_draws);
-            draw::write_contour_ranges(instances, false, &mut self.overlays.hidden);
-        }
-        if self.has_occlusion && self.occlusion.is_none() {
-            self.occlusion = Some(occlusion::Contour::new(
-                &self.device,
-                &self.pipeline.get_bind_group_layout(0),
-                self.config.format,
-                &self.mask.view,
-            ));
+            draw::write_contour_ranges(instances, &mut self.overlays.hidden);
         }
         let painter_start = Sprite::painter_start(instances);
         self.painter_start = painter_start as u32;
@@ -111,9 +100,12 @@ impl Renderer {
             self.config.format,
             &self.mask.view,
             [self.config.width, self.config.height],
-            self.draws
-                .iter()
-                .any(|(_, kind)| *kind == draw::Kind::Shadow),
+            [
+                self.draws
+                    .iter()
+                    .any(|(_, kind)| *kind == draw::Kind::Shadow),
+                self.has_occlusion,
+            ],
         );
         if self.mixed_pipeline.is_none()
             && self
@@ -160,8 +152,7 @@ impl Renderer {
             visible,
             draw_calls: if did_present {
                 self.draws.len()
-                    + self.contour_draws.len()
-                    + self.overlays.hidden.len()
+                    + usize::from(self.has_occlusion) * self.overlays.hidden.len().max(1)
                     + usize::from((self.painter_start as usize) < visible)
             } else {
                 0
@@ -171,7 +162,7 @@ impl Renderer {
                 + usize::from(self.mixed_pipeline.is_some())
                 + usize::from(self.ground_pipeline.is_some())
                 + usize::from(self.painter_pipeline.is_some())
-                + 2 * usize::from(self.occlusion.is_some()),
+                + 2 * usize::from(self.overlays.silhouettes.is_some()),
             atlas_pages: self._atlas.size().depth_or_array_layers as usize,
             atlas_uploads: 1,
             atlas_bytes: self._atlas.width() as usize

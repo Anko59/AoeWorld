@@ -15,7 +15,7 @@ pub(super) fn validate(sources: &[String; 2]) -> Result<(), String> {
         if source.len() > 65536
             || !source.contains("fn vs_main(")
             || !source.contains("fn fs_main(")
-            || !source.contains("fn fs_unit_contour(")
+            || !source.contains("fn fs_outline(")
         {
             return Err("invalid WebGPU shader asset".into());
         }

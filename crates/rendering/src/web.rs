@@ -120,11 +120,9 @@ pub struct Renderer {
     painter_pipeline: Option<wgpu::RenderPipeline>,
     painter_start: u32,
     mask: occlusion::Mask,
-    occlusion: Option<occlusion::Contour>,
     has_occlusion: bool,
     pub(crate) contour_stats: ContourStats,
     draws: Vec<(std::ops::Range<u32>, draw::Kind)>,
-    contour_draws: Vec<std::ops::Range<u32>>,
     overlays: overlay::Overlays,
     pub(crate) staging: Vec<Sprite>,
     pub(crate) layer_sort: crate::game_renderer::LayerSort,
@@ -331,11 +329,9 @@ impl Renderer {
             painter_pipeline: None,
             painter_start: 0,
             mask,
-            occlusion: None,
             has_occlusion: false,
             contour_stats: ContourStats::default(),
             draws: Vec::new(),
-            contour_draws: Vec::new(),
             overlays: Default::default(),
             staging: Vec::new(),
             layer_sort: Default::default(),
@@ -392,9 +388,6 @@ impl Renderer {
         self.mask.texture.destroy();
         self.mask = occlusion::Mask::new(&self.device, width, height);
         self.overlays.release();
-        if let Some(contour) = &mut self.occlusion {
-            contour.rebind(&self.device, &self.mask.view);
-        }
     }
 
     pub fn render(

@@ -57,15 +57,11 @@ pub(super) fn write_draw_ranges(instances: &[Sprite], ranges: &mut Vec<(Range<u3
 }
 
 /// Filter eligible runs without repacking, re-uploading or changing painter order.
-/// Hidden units and hovered bodies go to different programs.
-pub(super) fn write_contour_ranges(
-    instances: &[Sprite],
-    hover: bool,
-    ranges: &mut Vec<Range<u32>>,
-) {
+/// Hovered bodies are outlined from the coverage mask instead.
+pub(super) fn write_contour_ranges(instances: &[Sprite], ranges: &mut Vec<Range<u32>>) {
     ranges.clear();
     for (index, sprite) in instances.iter().enumerate() {
-        if !sprite.effect_candidate() || (sprite.pages[3] & 48 != 0) != hover {
+        if !sprite.effect_candidate() || sprite.pages[3] & 48 != 0 {
             continue;
         }
         let index = index as u32;
@@ -89,7 +85,7 @@ pub(super) fn pipeline(
     format: wgpu::TextureFormat,
     mixed: bool,
 ) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, mixed, None, Some(true))
+    pipeline_for(device, layout, format, mixed, Some(true))
 }
 
 pub(super) fn painter_pipeline(
@@ -97,7 +93,7 @@ pub(super) fn painter_pipeline(
     layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, false, None, Some(false))
+    pipeline_for(device, layout, format, false, Some(false))
 }
 
 pub(super) fn ground_pipeline(
@@ -105,65 +101,47 @@ pub(super) fn ground_pipeline(
     layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, false, None, None)
+    pipeline_for(device, layout, format, false, None)
 }
 
-pub(super) fn contour_pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::BindGroupLayout,
-    mask: &wgpu::BindGroupLayout,
-    format: wgpu::TextureFormat,
-) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, false, Some(mask), None)
-}
-
+#[inline(never)]
 fn pipeline_for(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
     mixed: bool,
-    mask: Option<&wgpu::BindGroupLayout>,
     tested_depth_write: Option<bool>,
 ) -> wgpu::RenderPipeline {
-    let mut layouts = vec![Some(layout)];
-    layouts.extend(mask.map(Some));
-    let mut targets = vec![Some(wgpu::ColorTargetState {
-        format,
-        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-        write_mask: wgpu::ColorWrites::ALL,
-    })];
-    if mask.is_none() {
-        targets.push(Some(wgpu::ColorTargetState {
+    let targets = [
+        Some(wgpu::ColorTargetState {
+            format,
+            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+            write_mask: wgpu::ColorWrites::ALL,
+        }),
+        Some(wgpu::ColorTargetState {
             format: wgpu::TextureFormat::R8Uint,
             blend: None,
             write_mask: wgpu::ColorWrites::RED,
-        }));
-    }
-    let entries = if mask.is_some() {
-        ("vs_unit_contour", "fs_unit_contour")
+        }),
+    ];
+    let compare = if tested_depth_write.is_some() {
+        wgpu::CompareFunction::LessEqual
     } else {
-        ("vs_main", "fs_main")
+        wgpu::CompareFunction::Always
     };
-    let depth = (
-        tested_depth_write.unwrap_or(false),
-        if tested_depth_write.is_some() {
-            wgpu::CompareFunction::LessEqual
-        } else {
-            wgpu::CompareFunction::Always
-        },
-    );
     build(
         device,
         mixed,
-        entries,
-        Some(&layouts),
+        ("vs_main", "fs_main"),
+        Some(&[Some(layout)]),
         &targets,
-        Some(depth),
+        Some((tested_depth_write.unwrap_or(false), compare)),
     )
 }
 
 /// Sprite pipelines name their layouts and read the instance buffer. Screen
 /// triangles pass none and derive theirs from the layer they read.
+#[inline(never)]
 pub(super) fn build(
     device: &wgpu::Device,
     mixed: bool,
