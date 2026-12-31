@@ -367,10 +367,8 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
     var previous = 0.0;
     // #endif
     var texel = vec4<f32>(0.0);
-    if tiled && appearance == 29u {
-        texel = coast(in, tile, inside, local, gx, gy, vec4<f32>(0.0));
-        count = 0u;
-    }
+    let coast_only = tiled && appearance == 29u;
+    if coast_only { count = 0u; }
     for (var index = 0u; index < count; index++) {
         var layer = Layer(in.uv, in.pages.x, in.rect, dx, dy);
         var header = in.rect;
@@ -427,8 +425,12 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         if single { texel = sample; } else { texel += sample * weight; }
     }
     // Packet tint_kind carries wear and slope shade above its five tint bits.
-    var worn = shaded(texel, in.color, in.tint_kind % 32u, appearance);
-    if in.bank.w > 0.0 { worn = coast(in, tile, inside, local, gx, gy, worn); }
+    var worn = texel;
+    if !coast_only { worn = shaded(texel, in.color, in.tint_kind % 32u, appearance); }
+    if coast_only || in.bank.w > 0.0 {
+        worn = coast(in, tile, inside, local, gx, gy, worn);
+        if coast_only { worn = shaded(worn, in.color, in.tint_kind % 32u, appearance); }
+    }
     let slope = !tiled && landscape && blend && in.rect3.w < 0.0;
     if slope || (tiled && (in.pages.x >> 30u) == 1u) {
         var bits = (in.pages.x >> 19u) & 2047u;

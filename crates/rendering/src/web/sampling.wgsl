@@ -214,6 +214,7 @@ fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>,
     let v = coast_basis(in.uv.y);
     let field = (v.x * coast_row(u32(rows.x), u) + v.y * coast_row(u32(rows.y), u)
         + v.z * coast_row(u32(rows.z), u)) / 15.0;
+    if overlay && field.x <= 0.08 { return ground; }
     let p = (vec2<f32>(tile & vec2<i32>(63)) + inside) * 0.09817477;
     let swell = sin(p.x * vec3<f32>(5.0,-3.0,13.0) + p.y * vec3<f32>(2.0,7.0,-5.0));
     let reach = smoothstep(0.0, 0.3, min(field.x,1.0-field.x));

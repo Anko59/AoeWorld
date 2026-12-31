@@ -235,6 +235,7 @@ vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy, vec4 ground) {
     vec3 u = coastBasis(vUv.x), v = coastBasis(vUv.y);
     vec2 field = (v.x * coastRow(uint(rows.x), u) + v.y * coastRow(uint(rows.y), u)
         + v.z * coastRow(uint(rows.z), u)) / 15.;
+    if (overlay && field.x <= .08) return ground;
     vec2 p = (vec2(tile & ivec2(63)) + inside) * .09817477;
     vec3 swell = sin(p.x * vec3(5.,-3.,13.) + p.y * vec3(2.,7.,-5.));
     float reach = smoothstep(0., .3, min(field.x,1.-field.x));
@@ -309,9 +310,16 @@ vec2 roadCover(uint bits, vec2 p, ivec2 tile) {
     return vec2(cover, (bits & 31u) == 31u ? 0. : .21 * (1. - smoothstep(.012, .062, abs(d - .14))));
 }
 vec4 terrainColour(vec4 texel, uint appearance, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
-    vec4 worn = shaded(texel, vColor, vTint % 32u, appearance);
+    // Keep a single coast sampling site after the ordinary, mixed and
+    // water paths converge. Inline filtering is expensive to duplicate.
+    bool coastOnly = (vSolid & 4u) != 0u && vPages.w == 29u;
+    vec4 worn = texel;
+    if (!coastOnly) worn = shaded(texel, vColor, vTint % 32u, appearance);
+    if (coastOnly || vBank.w > 0.) {
+        worn = coast(tile,fract(vUv),local,gx,gy,worn);
+        if (coastOnly) worn = shaded(worn, vColor, vTint % 32u, appearance);
+    }
     if (coverageOnly) return worn;
-    if (vBank.w > 0.) worn = coast(tile,fract(vUv),local,gx,gy,worn);
     bool slope = vSolid == 3u && (vPages.w & 1u) != 0u && vRect3.w < 0.;
     if (slope || ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u)) {
         uint bits = slope ? uint(-vRect3.w) : (vPages.x >> 19u) & 2047u;
@@ -364,102 +372,100 @@ void main() {
         gx = vec2(.5 * (dx.x - dx.y), .5 * (dx.x + dx.y));
         gy = vec2(.5 * (dy.x - dy.y), .5 * (dy.x + dy.y));
     }
-    if (tiled && vPages.w == 29u) {
-        result = terrainColour(coast(tile,inside,local,gx,gy,vec4(0)), vPages.w, tile, local, gx, gy);
-        return;
-    }
-    if (!blend && !mixing) {
+    uint appearance = vPages.w;
+    bool coastOnly = tiled && appearance == 29u;
+    vec4 texel = vec4(0);
+    if (!coastOnly && !blend && !mixing) {
         Layer layer = Layer(vUv, vPages.x, vRect, dx, dy);
         if (tiled) layer = tiledLayer(vRect, tile, local, gx, gy);
-        result = terrainColour(sampleLayer(layer, landscape), vPages.w, tile, local, gx, gy);
-        return;
-    }
-    vec3 shares = vWeights;
-    uint appearance = vPages.w, palette = appearance & 15u;
-    float ripple = 0.;
-    if (tiled && landscape && blend) {
-        float bed = mixing ? shares.z : shares.y;
-        bool forest = palette < 11u && (appearance & 536870912u) != 0u &&
-            ((appearance >> 4u) & 1023u) == ((appearance >> 14u) & 1023u);
-        if (palette == 15u || (forest && bed > 0. && bed < 1.)) ripple = margin(tile, inside);
-        if (forest) {
-            float litter = bed + 1.8 * ripple * bed * (1. - bed);
-            appearance = (appearance & ~(1023u << 14u)) | (uint(round(litter * 1000.)) << 14u);
-            if (mixing) shares.z = litter;
-            else shares = vec3(1. - litter, litter, 0.);
-        } else if (palette == 15u) {
-            float cover = soil(appearance, vUv, ripple);
-            shares = vec3(1. - cover, cover, 0.);
+        texel = sampleLayer(layer, landscape);
+    } else if (!coastOnly) {
+        vec3 shares = vWeights;
+        uint palette = appearance & 15u;
+        float ripple = 0.;
+        if (tiled && landscape && blend) {
+            float bed = mixing ? shares.z : shares.y;
+            bool forest = palette < 11u && (appearance & 536870912u) != 0u &&
+                ((appearance >> 4u) & 1023u) == ((appearance >> 14u) & 1023u);
+            if (palette == 15u || (forest && bed > 0. && bed < 1.)) ripple = margin(tile, inside);
+            if (forest) {
+                float litter = bed + 1.8 * ripple * bed * (1. - bed);
+                appearance = (appearance & ~(1023u << 14u)) | (uint(round(litter * 1000.)) << 14u);
+                if (mixing) shares.z = litter;
+                else shares = vec3(1. - litter, litter, 0.);
+            } else if (palette == 15u) {
+                float cover = soil(appearance, vUv, ripple);
+                shares = vec3(1. - cover, cover, 0.);
+            }
         }
-    }
-    bool single = !blend || (landscape && !mixing && (shares.y <= 0.0 || shares.y >= 1.0));
-    bool bedOnly = blend && single && shares.y >= 1.0;
-    vec3 weights = vec3(1,0,0);
-    uint count = 1u;
-    if (blend && !single) { weights = shares; count = landscape && !mixing ? 2u : 3u; }
-    if (landscape && blend && ((vPages.w >> 1u) & 7u) == 6u) {
-        float water = clamp((vWeights.y - .5) * 4.0 + .5, 0.0, 1.0);
-        weights = vec3(1.0 - water, water, 0.0);
-    }
-    float noise = .5;
-    if (mixing && !junction) {
-        float middle = shares.x + shares.y;
-        if ((vSolid >= 16u || shares.z < 1.0) &&
-            ((shares.x > 0.0 && shares.x < 1.0) ||
-             (vSolid >= 16u && middle > 0.0 && middle < 1.0))) {
+        bool single = !blend || (landscape && !mixing && (shares.y <= 0.0 || shares.y >= 1.0));
+        bool bedOnly = blend && single && shares.y >= 1.0;
+        vec3 weights = vec3(1,0,0);
+        uint count = 1u;
+        if (blend && !single) { weights = shares; count = landscape && !mixing ? 2u : 3u; }
+        if (landscape && blend && ((vPages.w >> 1u) & 7u) == 6u) {
+            float water = clamp((vWeights.y - .5) * 4.0 + .5, 0.0, 1.0);
+            weights = vec3(1.0 - water, water, 0.0);
+        }
+        float noise = .5;
+        if (mixing && !junction) {
+            float middle = shares.x + shares.y;
+            if ((vSolid >= 16u || shares.z < 1.0) &&
+                ((shares.x > 0.0 && shares.x < 1.0) ||
+                 (vSolid >= 16u && middle > 0.0 && middle < 1.0))) {
+                noise = .6 * value(tile, inside, 1) + .4 * value(tile, inside, 4);
+            }
+            uint top = (vPages.z >> 16u) & 255u, midMaterial = (vPages.z >> 8u) & 255u;
+            float water = top == 10u || top == 12u ? shares.x + (midMaterial == 10u || midMaterial == 12u ? shares.y : 0.0) : 0.0;
+            float over = shoreEdge(shares.x, water, noise);
+            weights = vec3((1.0 - shares.z) * (1.0 - over), shares.z, (1.0 - shares.z) * over);
+            if (vSolid >= 16u) { float mid = shoreEdge(middle, water, noise); weights = vec3(1.0 - mid, mid - over, over); }
+        }
+        uint groundCount = 0u;
+        if (junction) {
+            groundCount = min(uint(vRect.z), 12u);
+            count = groundCount + 1u;
             noise = .6 * value(tile, inside, 1) + .4 * value(tile, inside, 4);
         }
-        uint top = (vPages.z >> 16u) & 255u, midMaterial = (vPages.z >> 8u) & 255u;
-        float water = top == 10u || top == 12u ? shares.x + (midMaterial == 10u || midMaterial == 12u ? shares.y : 0.0) : 0.0;
-        float over = shoreEdge(shares.x, water, noise);
-        weights = vec3((1.0 - shares.z) * (1.0 - over), shares.z, (1.0 - shares.z) * over);
-        if (vSolid >= 16u) { float mid = shoreEdge(middle, water, noise); weights = vec3(1.0 - mid, mid - over, over); }
-    }
-    uint groundCount = 0u;
-    if (junction) {
-        groundCount = min(uint(vRect.z), 12u);
-        count = groundCount + 1u;
-        noise = .6 * value(tile, inside, 1) + .4 * value(tile, inside, 4);
-    }
-    vec3 bary = vec3(shares.xy, 1.0 - shares.x - shares.y);
-    float water = junction ? dot(vec3(junctionWater(uint(vRect3.x)), junctionWater(uint(vRect3.y)), junctionWater(uint(vRect3.z))), bary) : 0.0;
-    float cumulative = 0.0, previous = 0.0;
-    vec4 texel = vec4(0);
-    // One filtered sampling site, with the same varying bound as WGSL.
-    for (uint index = 0u; index < count; index++) {
-        Layer layer = Layer(vUv, vPages.x, vRect, dx, dy);
-        vec4 header = vRect;
-        uint material = 0u;
-        float weight = 1.0;
-        if (single) {
-            if (bedOnly) { layer = Layer(vUv2, vPages.y, vRect2, dx2, dy2); header = vRect2; }
-        } else if (junction) {
-            if (index < groundCount) {
-                // Four 5-bit codes per word: rect x, y and, above, rect w.
-                uint slot = groundCount - 1u - index;
-                vec3 words = vec3(vRect.x, vRect.y, vRect.w);
-                uint word = uint(words[slot / 4u]);
-                material = (word >> ((slot % 4u) * 5u)) & 31u;
-                if (material == 31u) continue;
-                vec3 observations = vec3(junctionShare(uint(vRect3.x), material), junctionShare(uint(vRect3.y), material), junctionShare(uint(vRect3.z), material));
-                cumulative += dot(observations, bary);
-                float threshold = shoreEdge(cumulative, water, noise);
-                weight = (threshold - previous) * (1.0 - shares.z);
-                previous = threshold;
-                if (weight <= 0.0) continue;
-                header = sheet(material);
-            } else { weight = shares.z; header = vRect2; material = (vPages.z >> 8u) & 255u; }
-        } else {
-            weight = weights[index];
-            if (index == 1u) { layer = Layer(vUv2, vPages.y, vRect2, dx2, dy2); header = vRect2; }
-            if (index == 2u) { layer = Layer(vUv3, vPages.z, vRect3, dx3, dy3); header = vRect3; }
-            material = (vPages.z >> (index * 8u)) & 255u;
+        vec3 bary = vec3(shares.xy, 1.0 - shares.x - shares.y);
+        float water = junction ? dot(vec3(junctionWater(uint(vRect3.x)), junctionWater(uint(vRect3.y)), junctionWater(uint(vRect3.z))), bary) : 0.0;
+        float cumulative = 0.0, previous = 0.0;
+        // One filtered sampling site, with the same varying bound as WGSL.
+        for (uint index = 0u; index < count; index++) {
+            Layer layer = Layer(vUv, vPages.x, vRect, dx, dy);
+            vec4 header = vRect;
+            uint material = 0u;
+            float weight = 1.0;
+            if (single) {
+                if (bedOnly) { layer = Layer(vUv2, vPages.y, vRect2, dx2, dy2); header = vRect2; }
+            } else if (junction) {
+                if (index < groundCount) {
+                    // Four 5-bit codes per word: rect x, y and, above, rect w.
+                    uint slot = groundCount - 1u - index;
+                    vec3 words = vec3(vRect.x, vRect.y, vRect.w);
+                    uint word = uint(words[slot / 4u]);
+                    material = (word >> ((slot % 4u) * 5u)) & 31u;
+                    if (material == 31u) continue;
+                    vec3 observations = vec3(junctionShare(uint(vRect3.x), material), junctionShare(uint(vRect3.y), material), junctionShare(uint(vRect3.z), material));
+                    cumulative += dot(observations, bary);
+                    float threshold = shoreEdge(cumulative, water, noise);
+                    weight = (threshold - previous) * (1.0 - shares.z);
+                    previous = threshold;
+                    if (weight <= 0.0) continue;
+                    header = sheet(material);
+                } else { weight = shares.z; header = vRect2; material = (vPages.z >> 8u) & 255u; }
+            } else {
+                weight = weights[index];
+                if (index == 1u) { layer = Layer(vUv2, vPages.y, vRect2, dx2, dy2); header = vRect2; }
+                if (index == 2u) { layer = Layer(vUv3, vPages.z, vRect3, dx3, dy3); header = vRect3; }
+                material = (vPages.z >> (index * 8u)) & 255u;
+            }
+            if (weight <= 0.0) continue;
+            if (tiled) layer = tiledLayer(header, tile, local, gx, gy);
+            vec4 sampled = sampleLayer(layer, landscape && palette != 15u);
+            if (mixing && !coverageOnly) sampled = mixed(sampled, material, vPages.w, vTint % 32u);
+            if (single) texel = sampled; else texel += sampled * weight;
         }
-        if (weight <= 0.0) continue;
-        if (tiled) layer = tiledLayer(header, tile, local, gx, gy);
-        vec4 sampled = sampleLayer(layer, landscape && palette != 15u);
-        if (mixing && !coverageOnly) sampled = mixed(sampled, material, vPages.w, vTint % 32u);
-        if (single) texel = sampled; else texel += sampled * weight;
     }
     result = terrainColour(texel, appearance, tile, local, gx, gy);
 }`;
