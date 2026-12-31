@@ -42,6 +42,16 @@ fn imported_loops_are_out_of_step_and_one_shots_are_not() {
     }
 }
 
+/// The stock animation phase of `unit` drawn in `pose`.
+fn frame(
+    client: &Client,
+    unit: &aoe_protocol::GameplayUnitState,
+    pose: Pose,
+    travelled: f64,
+) -> u16 {
+    super::super::super::actors::animation_frame(client, unit, pose, travelled) >> 4
+}
+
 #[wasm_bindgen_test]
 async fn stock_units_of_one_kind_differ_but_release_attacks_together() {
     let scene = super::super::super::review_tests::contact_scene();
@@ -52,9 +62,6 @@ async fn stock_units_of_one_kind_differ_but_release_attacks_together() {
     first.id = EntityId(7);
     let mut second = first;
     second.id = EntityId(8);
-    let frame = |client: &crate::Client, unit, pose, travelled| {
-        super::super::super::actors::animation_frame(client, unit, pose, travelled) >> 4
-    };
     client.last_frame = 50.0;
     assert_ne!(
         frame(&client, &first, Pose::ArcherStand, 0.0),
