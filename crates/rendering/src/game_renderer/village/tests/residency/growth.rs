@@ -114,10 +114,16 @@ async fn native_atlas_growth_preserves_colour_owner_masks_and_accepts_new_pairs_
         let before = renderer.memory_usage();
         grow(&mut renderer, 12).await;
         let after = renderer.memory_usage();
-        let index = if backend == "canvas" { 2 } else { 0 };
+        // Each new Canvas page allocates one pointer for each 16 × 8
+        // block. Only the GPU tiers need full-size textures on growth.
+        let (index, page_bytes) = if backend == "canvas" {
+            (2, 128 * 256 * size_of::<usize>())
+        } else {
+            (0, crate::GAME_ATLAS_PAGE_BYTES)
+        };
         assert_eq!(
             after[index].1,
-            before[index].1 + 2 * crate::GAME_ATLAS_PAGE_BYTES,
+            before[index].1 + 2 * page_bytes,
             "{backend} memory"
         );
         draw(&mut renderer, &art, actor, camera).await;
@@ -129,6 +135,9 @@ async fn native_atlas_growth_preserves_colour_owner_masks_and_accepts_new_pairs_
         renderer
             .update_game_atlas(10, [2, 2], [1, 1], &[255, 0, 0, 255])
             .unwrap();
+        if backend == "canvas" {
+            assert_eq!(renderer.memory_usage()[2].1, after[2].1 + 16 * 8 * 4);
+        }
         art.resident[0].as_mut().unwrap().page = 10;
         draw(&mut renderer, &art, actor, camera).await;
         assert_eq!(
