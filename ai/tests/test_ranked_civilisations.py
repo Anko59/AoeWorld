@@ -99,7 +99,7 @@ def played(private, tmp_path, monkeypatch, data):
 
 def test_only_the_second_container_sees_the_file_and_the_public_log_hears_nothing(private, monkeypatch, tmp_path):
     monkeypatch.setenv("AOE_QUIET", "1")
-    data, fake = played(private, tmp_path, monkeypatch, returned({"civilisations": ["Northers"], "made": NAME}))
+    data, fake = played(private, tmp_path, monkeypatch, returned({"civilisations": ["Northers"], "result": {"own_units": [NAME]}}))
     assert data == fake.returned  # names of what is in the game may be said
     build, game = fake.commands
     assert build[-2:] == ["--build", "game"] and not any(str(private) in word for word in build)
@@ -171,7 +171,7 @@ def recording(card):
     files = {"orders.jsonl": encoded(json.dumps({"header": {"save": "1-start"}}).encode()),
              "1-start.json": encoded(json.dumps(card).encode()), "1-start.save": encoded(b"snapshot")}
     programs = dict(seats=[dict(player=0, orders=1, decisions=2, cpu_micros=3)], waste=[[0, 0, 0]], civilisations=["Northers"])
-    line = dict(programs=programs, seats=1, result=dict(ended_at_tick=60, series=[dict(seats=[{}])]),
+    line = dict(programs=programs, seats=1, result=dict(ended_at_tick=60, series=[dict(seats=[{}])], own_units=["Lantern Bearer"]),
                 realm_names={"0": "A"}, provinces=[])
     return line, files
 
