@@ -47,7 +47,12 @@ impl UnitKind {
 }
 
 pub fn building_max_hp(kind: BuildingKind, age: Age, researched: TechMask) -> u16 {
-    let base = kind.age_stats(age).0;
+    let base = kind.rules().max_hp;
+    let researched = researched
+        | [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+            .into_iter()
+            .take(age as usize)
+            .fold(0, |mask, tech| mask | tech.bit());
     let effects = crate::civilisation::CivilisationRules::public().building_durability(kind);
     let hp = crate::civilisation::native_stat_value(
         effects,
@@ -123,18 +128,12 @@ impl crate::GameWorld {
         };
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let armed = self.building_attack(player, to).is_some();
-        let stats = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial].map(|age| {
-            let (base, los) = self.building_age_stats(player, to, age);
-            (
-                self.building_hp_with_research(player, to, base, researched),
-                los,
-            )
-        });
+        let (base, los) = self.building_base_stats(player, to);
+        let hp = self.building_hp_with_research(player, to, base, researched);
         for &id in &ids {
             let upkeep = self.end_upkeep(id);
             if let Some(building) = self.economy.buildings.get_mut(&id) {
                 building.kind = to;
-                let (hp, los) = stats[building.age as usize];
                 refresh_hit_points(building, hp);
                 building.los = los;
                 if armed && building.is_complete() {
@@ -173,7 +172,7 @@ impl crate::GameWorld {
                 world
                     .player_buildings_of(player, kind)
                     .map(move |building| {
-                        let base = world.building_age_stats(player, kind, building.age).0;
+                        let base = world.building_base_stats(player, kind).0;
                         (
                             building.id,
                             world.building_hp_with_research(player, kind, base, researched),

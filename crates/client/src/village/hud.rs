@@ -243,13 +243,13 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
             let capacity = if unit.kind == UnitKind::FishingShip {
                 header::fishing_capacity(unit.player == owner, researched)
             } else {
-                let capacity = header::carry_capacity(
+                header::carry_capacity(
                     unit.player == owner,
                     researched,
                     unit.task == UnitTask::Farming,
-                );
-                capacity.max(unit.carried.map_or(0, |load| load.amount))
-            };
+                )
+            }
+            .max(unit.carried.map_or(0, |load| load.amount));
             [
                 f64::from(stats.attack),
                 f64::from(stats.melee_armour),

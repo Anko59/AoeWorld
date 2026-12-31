@@ -106,7 +106,7 @@ impl GameWorld {
             .current_building(kind, researched);
         let kind = if actor.is_imported() { kind } else { actor };
         let rules = kind.rules();
-        let (base_hp, los) = self.building_age_stats(player, kind, age);
+        let (base_hp, los) = self.building_base_stats(player, kind);
         let max_hp = self.building_hp_with_research(player, kind, base_hp, researched);
         if complete {
             self.install_building_collision(kind, footprint, true, bridge_span)?;

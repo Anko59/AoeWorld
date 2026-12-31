@@ -14,6 +14,14 @@ const DEFAULT: GatherEffects = GatherEffects {
 };
 
 impl CivilisationRules {
+    pub(crate) fn fishing_base_capacity(&self) -> u16 {
+        let source = GatherSource::FishingShip;
+        source
+            .base_capacity()
+            .saturating_add_signed(self.bonuses.personal_carry[source.index()])
+            .max(1)
+    }
+
     pub fn set_age_gather_multiplier(&mut self, age: Age, source: GatherSource, permyriad: u32) {
         if age > Age::Dark {
             self.bonuses.personal_age_gather[age as usize - 1][source.index()] = Some(permyriad);

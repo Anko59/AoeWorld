@@ -300,11 +300,7 @@ fn an_explicit_tower_age_command_replaces_the_record_delta_before_and_after_cons
         .find(|node| node.name == "WatchTower")
         .unwrap()
         .id as i16;
-    civ.research
-        .get_mut(&id(Tech::CastleAge))
-        .unwrap()
-        .commands
-        .push((5, target, -1, 0, 1.2));
+    civ.research.get_mut(&id(Tech::CastleAge)).unwrap().commands = vec![(5, target, -1, 0, 1.2)];
     let owner = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
     world
@@ -376,5 +372,51 @@ fn public_commands_reach_only_whole_tiles_of_tower_range() {
             let rules = civ.compiled(&Slots::default()).unwrap();
             assert_eq!(rules.tech_available(tech), amount == 1.);
         }
+    }
+}
+
+#[test]
+fn public_commands_reach_only_effective_speed_and_explicit_age_changes() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research
+        .get_mut(&id(Tech::FeudalAge))
+        .unwrap()
+        .commands
+        .clear();
+    let tech = Tech::Gillnets;
+    for commands in [
+        vec![(5, -1, 4, 5, 1.006)],
+        vec![(5, -1, 4, 5, 1.5), (0, 83, -1, 5, 1.)],
+    ] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = commands;
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert!(!rules.tech_available(tech));
+    }
+    let mut rules = civ.compiled(&Slots::default()).unwrap();
+    rules.set_gather_carry(GatherSource::FishingShip, 15);
+    let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
+    assert_eq!(menu.fishing_capacity(Tech::FishingLines.bit()), 35);
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let place = |w: &mut GameWorld, x| {
+        w.insert_building(
+            owner,
+            BuildingKind::House,
+            aoe_core::TileRect::from_xywh(x, 20, 2, 2),
+            true,
+        )
+        .unwrap()
+    };
+    let first = place(&mut world, 10);
+    let before = world.building(first).unwrap().max_hp;
+    world.complete_research(owner, Tech::FeudalAge, &mut Vec::new());
+    let second = place(&mut world, 15);
+    for id in [first, second] {
+        assert_eq!(world.building(id).unwrap().max_hp, before);
     }
 }

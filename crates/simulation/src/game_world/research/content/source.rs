@@ -172,5 +172,10 @@ fn encode_rules(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec
                 .map_or(0, |t| t as i32 + 1),
         ]);
     }
+    let seat = match profile {
+        Some(rules) => rules,
+        None => crate::civilisation::CivilisationRules::public(),
+    };
+    data.push(i32::from(seat.fishing_base_capacity()));
     data
 }

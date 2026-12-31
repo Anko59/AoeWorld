@@ -3,7 +3,7 @@
 //! baseline, but apply only research shared by both seats.
 use super::{BuildingBaseline, ImportedUnit, NativeUnitEffect, NativeUnitStat};
 use crate::game_world::combat;
-use crate::{Age, BuildingKind, GameWorld, UnitCombat, UnitKind};
+use crate::{BuildingKind, GameWorld, UnitCombat, UnitKind};
 use aoe_core::PlayerId;
 
 /// Which signed armour and attack entries still need research applied.
@@ -101,53 +101,11 @@ impl GameWorld {
         self.entity_building_rules(player, kind)?.building(kind)
     }
 
-    pub(crate) fn building_age_stats(
-        &self,
-        player: PlayerId,
-        kind: BuildingKind,
-        age: Age,
-    ) -> (u16, u8) {
-        let kind = self.site_actor(player, kind);
-        let rules = self
-            .entity_building_rules(player, kind)
-            .unwrap_or_else(|| self.research_rules(player));
-        let base = rules.building(kind);
-        let definition = kind.rules();
-        let hp = base.map_or(definition.max_hp, |row| row.hp);
-        let los = base.map_or(definition.los, |row| row.los);
-        if kind.is_imported() {
-            return (hp, los);
-        }
-        // Where a command owns a stat, its age transition is already applied
-        // by the HP or sight projection. Only add the other record deltas.
-        let effects = rules.building_durability(kind);
-        let mut hp_delta = 0;
-        let mut los_delta = 0;
-        for (old, new, tech) in [
-            (Age::Dark, Age::Feudal, crate::Tech::FeudalAge),
-            (Age::Feudal, Age::Castle, crate::Tech::CastleAge),
-            (Age::Castle, Age::Imperial, crate::Tech::ImperialAge),
-        ] {
-            if new <= definition.age || new > age {
-                continue;
-            }
-            let before = kind.age_stats(old);
-            let after = kind.age_stats(new);
-            let commanded = |stat| {
-                effects
-                    .iter()
-                    .any(|effect| effect.tech == tech && effect.stat == stat)
-            };
-            if !commanded(NativeUnitStat::HitPoints) {
-                hp_delta += i64::from(after.0) - i64::from(before.0);
-            }
-            if !commanded(NativeUnitStat::LineOfSight) {
-                los_delta += i32::from(after.1) - i32::from(before.1);
-            }
-        }
-        (
-            (i64::from(hp) + rules.building_age_hp_delta(kind, hp_delta)).clamp(1, 60_000) as u16,
-            (i32::from(los) + los_delta).clamp(0, 64) as u8,
+    pub(crate) fn building_base_stats(&self, player: PlayerId, kind: BuildingKind) -> (u16, u8) {
+        let actor = self.site_actor(player, kind);
+        self.building_baseline(player, kind).map_or_else(
+            || (actor.rules().max_hp, actor.rules().los),
+            |base| (base.hp, base.los),
         )
     }
 

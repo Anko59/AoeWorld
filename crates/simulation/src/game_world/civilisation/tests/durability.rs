@@ -178,7 +178,7 @@ fn native_fortification_research_extends_live_sight_and_modifies_only_own_weapon
 #[test]
 fn public_commands_reach_building_hp_and_naval_speed_in_order() {
     let kind = BuildingKind::Barracks;
-    let base = u32::from(kind.age_stats(Age::Imperial).0);
+    let base = 1800_u32;
     let hp = crate::building_max_hp(
         kind,
         Age::Imperial,

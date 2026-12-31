@@ -22,13 +22,27 @@ impl Default for BuildingDurability {
 }
 
 impl CivilisationRules {
-    pub fn set_building_durability(&mut self, kind: BuildingKind, effects: Vec<NativeUnitEffect>) {
+    pub fn set_building_durability(
+        &mut self,
+        kind: BuildingKind,
+        mut effects: Vec<NativeUnitEffect>,
+    ) {
+        for row in &mut effects {
+            if row.tech.advances_to().is_some()
+                && row.stat == NativeUnitStat::HitPoints
+                && let super::NativeStatChange::Add(amount) = &mut row.change
+            {
+                *amount =
+                    self.building_age_hp_delta(kind, i64::from(*amount))
+                        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+            }
+        }
         if !effects.is_empty() {
             self.building_durability.entry(kind).or_default().effects = effects;
         }
     }
 
-    /// Scale the generic age HP increase by the match-start HP multiplier, in parts per 10,000.
+    /// Scale additive age HP commands by the match-start HP multiplier, in parts per 10,000.
     pub fn set_building_age_hp_factor(&mut self, kind: BuildingKind, factor: u32) {
         if factor != UNCHANGED_HP_FACTOR {
             self.building_durability

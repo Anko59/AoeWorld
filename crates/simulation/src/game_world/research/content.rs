@@ -116,6 +116,7 @@ pub struct BrowserContent {
     pub replacements: Vec<TriggeredUpgrade>,
     building_upgrades: Vec<crate::civilisation::BuildingUpgrade>,
     pub building_techs: u128,
+    fishing_base: u16,
 }
 
 fn cost(row: &[i32]) -> Stockpile {
@@ -168,6 +169,11 @@ impl BrowserContent {
             .ok_or("invalid game content header")?;
         let length = 4 + buildings * BUILDING_WORDS + techs * TECH_WORDS + units * UNIT_WORDS;
         let (data, tail) = data.split_at_checked(length).ok_or("short game content")?;
+        let (&capacity, tail) = tail.split_first().ok_or("missing fishing capacity")?;
+        let fishing_base = u16::try_from(capacity)
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or("invalid fishing capacity")?;
         let (&size, words) = tail.split_first().ok_or("missing roster length")?;
         let size = usize::try_from(size).map_err(|_| "invalid roster size")?;
         if size > 65536 || size.div_ceil(4) != words.len() {
@@ -201,6 +207,7 @@ impl BrowserContent {
         }
         let mut offset = 4;
         let mut result = Self {
+            fishing_base,
             roster: None,
             replacements: Vec::new(),
             building_upgrades: Vec::new(),
@@ -414,7 +421,7 @@ impl BrowserContent {
         self.techs
             .iter()
             .filter(|row| researched & (1 << row.tech) != 0)
-            .fold(15_u16, |n, row| n.saturating_add(row.fish_carry))
+            .fold(self.fishing_base, |n, row| n.saturating_add(row.fish_carry))
     }
 
     pub fn carry_capacity(&self, researched: u128, farmer: bool) -> u16 {

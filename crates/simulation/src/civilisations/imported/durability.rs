@@ -106,7 +106,7 @@ pub(super) fn compile(
             .research
             .iter()
             .filter_map(|(&id, row)| Some((technology(id)?, &row.commands)));
-        let effects = age_commands
+        let mut effects: Vec<_> = age_commands
             .chain(research_commands)
             .flat_map(|(tech, commands)| {
                 commands.iter().filter_map(move |&cmd| {
@@ -115,6 +115,8 @@ pub(super) fn compile(
                 })
             })
             .collect();
+        // Age records establish the base before individual research bonuses.
+        effects.sort_by_key(|row| row.tech.advances_to().map_or(4, |age| age as u8));
         rules.set_building_durability(kind, effects);
     }
 }

@@ -434,7 +434,6 @@ impl NativeResearch {
             && food == 0
             && carry == 0
             && capacity_permyriad == 10_000
-            && speed_percent == 100
         {
             return Catalogue;
         }

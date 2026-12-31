@@ -254,35 +254,12 @@ impl GameWorld {
             }
             self.refresh_team_bonuses(player);
             self.refresh_farm_rates(player);
-            let old_age = match age {
-                super::Age::Imperial => super::Age::Castle,
-                super::Age::Castle => super::Age::Feudal,
-                _ => super::Age::Dark,
-            };
-            let stats = |kind| {
-                let (base, los) = self.building_age_stats(player, kind, age);
-                let (_, old_los) = self.building_age_stats(player, kind, old_age);
-                (
-                    self.building_hp_with_research(player, kind, base, researched),
-                    los,
-                    old_los,
-                )
-            };
-            let mut age_stats = [None; crate::BuildingKind::CODES.len()];
-            for row in crate::civilisation::Catalogue(self.civilisation_rules(player)).buildings() {
-                age_stats[row.kind as usize] = Some(stats(row.kind));
-            }
             for id in self.player_building_ids(player) {
                 let Some(building) = self.economy.buildings.get_mut(&id) else {
                     continue;
                 };
                 building.age = age;
                 self.vision.dirty_buildings.insert(id);
-                let Some((hp, los, old_los)) = age_stats[building.kind as usize] else {
-                    continue;
-                };
-                super::generic_effects::refresh_hit_points(building, hp);
-                building.los = building.los.saturating_add(los.saturating_sub(old_los));
             }
         }
         let rules = self.research_rules(player);
