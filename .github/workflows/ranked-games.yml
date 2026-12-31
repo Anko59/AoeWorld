@@ -1,0 +1,115 @@
+name: AoeWorld ranked games
+
+# The ranked games of the AI tournament, with the civilisations of the game (ai/league/guest/README.md,
+# "League runners"). The kit, its image and the AIs are the public ones of Anko59/AoeWorld-ais, at one commit
+# that the first job chooses. The private file of civilisations needs the key of the environment `night-art`:
+# one step downloads it, no other step has the key, and the file never enters a cache or an artifact. The code
+# that runs on the runner is `dev`'s; the kit's runs only in containers without network.
+# By schedule and by hand, never for a pull request or a fork. The first job ends in a minute when no game is
+# needed; GitHub skips many planned starts, hence six an hour.
+on:
+  schedule:
+    - cron: '2,12,22,32,42,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# A group of its own: ranked games never make the nightly film wait, and never cancel it.
+concurrency:
+  group: ranked-games
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    if: github.repository == 'Anko59/AoeWorld' && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      kit: ${{ steps.next.outputs.kit }}
+      lanes: ${{ steps.next.outputs.lanes }}
+      batch: ${{ steps.next.outputs.batch }}
+    steps:
+      # This repository's code, the public kit's data beside it: nothing of the kit runs on a runner.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", persist-credentials: false, sparse-checkout: ai/league }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Anko59/AoeWorld-ais
+          ref: main
+          path: kit
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /automatic.json
+            /arenas.json
+      - id: next
+        working-directory: kit
+        run: KIT_SHA=$(git rev-parse HEAD) PYTHONPATH="$GITHUB_WORKSPACE/ai" PYTHONSAFEPATH=1 python3 -m league.guest.lending.archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: decision
+          path: kit/decision.json
+          retention-days: 90
+          if-no-files-found: error
+  games:
+    needs: decide
+    if: needs.decide.outputs.lanes != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 130
+    environment: night-art
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.decide.outputs.lanes) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Anko59/AoeWorld-ais
+          ref: ${{ needs.decide.outputs.kit }}
+          path: kit
+          persist-credentials: false
+      # Built before the key is there: the one step that has it only downloads.
+      - run: make night-art-build
+      - run: make night-catalogue NIGHT_CATALOGUE=.cache/private/civilisations.json
+        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
+      - working-directory: kit
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n decision -D draw
+          mv draw/decision.json ranked.json
+          python3 "$GITHUB_WORKSPACE/ai/league/guest/lending/ranked.py" image
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - working-directory: kit
+        run: AOE_CATALOGUE="$GITHUB_WORKSPACE/.cache/private/civilisations.json" python3 "$GITHUB_WORKSPACE/ai/league/guest/lending/ranked.py" play
+        env:
+          AOE_QUIET: '1'
+          BATCH: ${{ needs.decide.outputs.batch }}
+          LANE: ${{ matrix.lane }}
+      - if: always()
+        run: rm -rf .cache/private
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ranked-${{ matrix.lane }}
+          path: kit/returns/lend-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: scores-${{ matrix.lane }}
+          path: kit/scores.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: observations-${{ matrix.lane }}
+          path: kit/observations/
+          if-no-files-found: ignore
+          retention-days: 90

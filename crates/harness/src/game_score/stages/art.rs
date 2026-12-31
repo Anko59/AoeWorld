@@ -224,12 +224,42 @@ mod tests {
         for entry in fs::read_dir(folder).unwrap().flatten() {
             let other = fs::read_to_string(entry.path()).unwrap();
             let name = entry.file_name();
-            if name != "night-art.yml" && name != "benchmark-nightly.yml" {
+            // The ranked games download the private civilisations; the test below holds their job.
+            if name != "night-art.yml"
+                && name != "benchmark-nightly.yml"
+                && name != "ranked-games.yml"
+            {
                 assert!(!other.contains("NIGHT_ART_TOKEN"), "{name:?}");
                 assert!(!other.contains("environment: night-art"), "{name:?}");
                 let switch = other.matches("NIGHT_ART").count();
                 assert_eq!(switch, usize::from(name == "benchmark-leg.yml"), "{name:?}");
             }
+        }
+    }
+
+    /// The ranked games run other people's programs: the key is in one step, which only downloads.
+    #[test]
+    fn the_ranked_games_use_the_key_in_one_step_on_dev_only() {
+        let text = read(".github/workflows/ranked-games.yml");
+        assert_eq!(text.matches("secrets.").count(), 1);
+        assert!(text.contains(
+            "- run: make night-catalogue NIGHT_CATALOGUE=.cache/private/civilisations.json\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }\n"
+        ));
+        assert!(text.contains(
+            "github.repository == 'Anko59/AoeWorld' && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'"
+        ));
+        assert_eq!(
+            text.matches("uses: actions/checkout").count(),
+            text.matches("persist-credentials: false").count()
+        );
+        for forbidden in [
+            "pull_request",
+            "actions/cache",
+            "write",
+            "inputs.",
+            "path: .cache",
+        ] {
+            assert!(!text.contains(forbidden), "{forbidden}");
         }
     }
 }

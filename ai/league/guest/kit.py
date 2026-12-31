@@ -23,7 +23,7 @@ from ..history import orders, patches
 from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
-from .lending import observations, plan, returns
+from .lending import hosted, observations, plan, returns
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
@@ -36,7 +36,8 @@ OWN["lending/worker.py"] = "worker.py"
 OWN["../pick.py"] = "pick.py"
 for module in ("ranked", "automatic", "archive", "capacity"):
     OWN[f"lending/{module}.py"] = f"{module}.py"
-OWN["lending/ranked.yml"] = ".github/workflows/ranked.yml"
+# The public repository's workflow goes once the games of the game's own workflow have been verified.
+OLD_WORKFLOW = ("lending/ranked.yml", ".github/workflows/ranked.yml")
 NEVER = {
     "a key": r"\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w+|AKIA[0-9A-Z]{16})|-----BEGIN [A-Z ]*PRIVATE KEY",
     "a path of this machine": r"/(home|Users)/(?!someone\b)\w|/tmp/[c]laude",
@@ -75,7 +76,8 @@ def frame(folder):
     """What every kit has."""
     folder = Path(folder)
     folder.mkdir(parents=True)
-    for name, place in OWN.items():
+    old = () if (hosted.root() / "handed-over").exists() else (OLD_WORKFLOW,)
+    for name, place in (*OWN.items(), *old):
         (folder / place).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(HERE / name, folder / place)
     (folder / "KINGDOMS.md").write_text(KINGDOMS)
@@ -171,7 +173,7 @@ def automatic(folder, there, living, excluded):
     if store.read(folder / "revision.json") != identity[:2]:
         return  # practice kits can still publish AIs but cannot supply ranked games
     fields = ("id", "series", "seats", "fitness", "stage", "from_minute", "planned", "wide", "ended",
-              "game_minutes", "arena", "finished_at", "engine")
+              "game_minutes", "arena", "finished_at", "engine", "civilisations")
     scores = []
     meta = store.read(store.ENGINE / "engine.json", {})
     for row in rating.counted(there["games"]):
@@ -182,6 +184,7 @@ def automatic(folder, there, living, excluded):
             row = dict(row, engine=identity[1])
         scores.append({key: row[key] for key in fields if key in row})
     data = dict(engine=identity[0], revision=identity[1], round=identity[2], pacts=bool(store.control()["pacts"]),
+                catalogue=plan.catalogue(),
                 families={n: there["families"][n] for n in sorted(living)}, busy=there["busy"],
                 settings=there["settings"], scores=scores, rejected=returns.rejected())
     store.write(folder / "automatic.json", data)

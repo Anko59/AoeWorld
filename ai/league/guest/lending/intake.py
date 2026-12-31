@@ -36,9 +36,15 @@ def unpack(data, spec):
     save = json.loads(orders.partition(b"\n")[0])["header"]["save"]
     if not re.fullmatch("[0-9]{1,24}-start", save) or set(files) != {"orders.jsonl", save + ".json", save + ".save"}:
         raise ValueError("unexpected recording")
-    if json.loads(base64.b64decode(files[save + ".json"], validate=True))["id"] != save or not base64.b64decode(files[save + ".save"], validate=True):
+    card = json.loads(base64.b64decode(files[save + ".json"], validate=True))
+    if card["id"] != save or not base64.b64decode(files[save + ".save"], validate=True):
         raise ValueError("wrong starting point")
     size = len(spec["seats"])
+    # The save holds no rules: its card names the file they come from and each player's civilisation.
+    drawn = card.get("civilisations") or {}
+    if (not drawn.get("catalogue") or drawn["catalogue"] != plan.catalogue() or sorted(player for player, _ in drawn["seats"]) != list(range(size))
+            or any(type(civilisation) is not int for _, civilisation in drawn["seats"])):
+        raise ValueError("a recording without civilisations")
     names, provinces = line["realm_names"], line["provinces"]
     if not isinstance(names, dict) or set(names) != {str(i) for i in range(size)}:
         raise ValueError("wrong realm names")
@@ -53,8 +59,11 @@ def unpack(data, spec):
         if not isinstance(name, str) or not name.strip() or len(name.encode()) > 256 or not name.isprintable():
             raise ValueError("invalid place name")
     programs = line["programs"]
-    if line["seats"] != size or len(programs["seats"]) != size or programs["civilisations"] != [None] * size:
+    civilisations = programs["civilisations"]
+    if line["seats"] != size or len(programs["seats"]) != size or len(civilisations) != size:
         raise ValueError("wrong seats")
+    if not all(isinstance(name, str) and name.isprintable() and 0 < len(name) <= 64 for name in civilisations):
+        raise ValueError("a realm played without a civilisation")
     if len(programs["waste"]) != size or any(len(row) != 3 for row in programs["waste"]):
         raise ValueError("wrong counters")
     counters = [n for row in programs["waste"] for n in row]
@@ -207,6 +216,7 @@ class Batch:
             if self.lane is not None:
                 store.write(group, dict(checked=name, sha256=here, accepted=list(self.returned)))
                 store.write(hosted.root() / "verified.json", self.identity)
+                (hosted.root() / "handed-over").touch()  # the old workflow may go (kit.py)
             service.checking = None
 
     def release(self, service):

@@ -9,6 +9,8 @@ def session(tmp_path, monkeypatch, count, cores=1):
     batch = "0123456789abcdef"
     names = [f"lend-{batch}-0-0{i}" for i in range(count)]
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "civilisations.json").write_text("made up")
+    monkeypatch.setenv("AOE_CATALOGUE", str(tmp_path / "civilisations.json"))
     (tmp_path / "engine.txt").write_text(batch)
     monkeypatch.setattr(worker, "queue", lambda: dict(engine=batch, batch=batch, games={n: dict(id=n) for n in names}))
     monkeypatch.setattr(worker.sys, "argv", ["worker", "--cores", str(cores), "--hours", "1"])
@@ -31,7 +33,7 @@ def test_one_failed_game_does_not_cancel_other_slots_or_the_queue(tmp_path, monk
 
     monkeypatch.setattr(worker, "Branch", lambda _: SimpleNamespace(done=set(), send=send))
 
-    def play(slot, name, engine, stop, deadline):
+    def play(slot, name, engine, stop, deadline, catalogue):
         if name == names[0]:
             if failure == "game":
                 raise RuntimeError("AI forfeited")

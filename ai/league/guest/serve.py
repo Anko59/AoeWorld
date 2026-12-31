@@ -74,6 +74,10 @@ def confined():
     tried = [subprocess.run([*games.sandbox("/usr/bin/" + name), *more], capture_output=True, text=True) for name, more in (("true", []), ("touch", [str(escaped)]))]
     if tried[0].returncode or not tried[1].returncode or escaped.exists():
         raise SystemExit(tried[0].stderr.strip() or "the programs of other people are not confined here")
+    if games.CIVILISATIONS.exists():  # private: no AI may read it
+        read = subprocess.run(games.sandbox("/usr/bin/head", "-c", "1", str(games.CIVILISATIONS.resolve())), capture_output=True)
+        if not read.returncode:
+            raise SystemExit("the programs of other people could read the private file of civilisations")
 
 
 def taken(source, target):
@@ -213,6 +217,8 @@ class Desk:
             with open(WORK / "practice.jsonl", "a") as out:
                 out.write(json.dumps(row) + "\n")
         told = desk.tell(played, row, ME, self)
+        if not games.CIVILISATIONS.exists():
+            told = f"Practice without civilisations: every realm had the same general one. Counted games play them.\n{told}"
         shutil.rmtree(played.dir, ignore_errors=True)
         events.keep()
         if spec.get("record") and recorded(spec["id"]):

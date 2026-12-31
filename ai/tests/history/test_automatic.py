@@ -9,14 +9,19 @@ from league.guest.lending import archive, automatic, plan, returns, worker
 
 def row(name="one", engine="new"):
     return dict(id=name, stage="ffa20", seats=["reference", "ai"] * 10, planned=90, fitness=[0.1, 0.2] * 10,
-                ended="time_limit", finished_at="2026-12-29T12:00:00Z", engine=engine)
+                ended="time_limit", finished_at="2026-12-29T12:00:00Z", engine=engine, civilisations=["N"] * 20)
 
 
 def source():
     # As it comes back from the published file: JSON has lists, no tuples.
     return json.loads(json.dumps(dict(
         engine="1234567890abcdef", revision="new", families={"ai": ["ai"], "reference": ["reference"]},
-        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[])))
+        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[], catalogue="c" * 64)))
+
+
+@pytest.fixture(autouse=True)
+def catalogue(monkeypatch):
+    monkeypatch.setattr(plan, "catalogue", lambda: "c" * 64)
 
 
 def test_no_failed_cancelled_duplicate_or_incomplete_score():
@@ -59,11 +64,11 @@ def test_issued_draw_reconstructed_only_for_its_published_main_run(monkeypatch):
     arenas = {"ffa20": [dict(name="west"), dict(name="east")]}
     public = dict(data=data, arenas=arenas)
     decision = dict(automatic.decide(data, [], arenas, "0" * 15 + "1"), **public, history=[], lanes=6)
-    run = dict(id=1, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha="a" * 40,
-               path=".github/workflows/ranked.yml", event="schedule", status="completed", conclusion="success")
+    run = dict(id=1, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha="a" * 40,
+               path=archive.PATH, event="schedule", status="completed", conclusion="success")
     monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 1])
     assert returns.checked(run, decision, public)["lanes"] == 6
-    for change in (dict(event="pull_request"), dict(head_branch="dev"), dict(conclusion="cancelled"),
+    for change in (dict(event="pull_request"), dict(head_branch="main"), dict(conclusion="cancelled"),
                    dict(head_repository={"full_name": "fork"}), dict(conclusion="skipped")):
         assert not archive.trusted({**run, **change})
     decision["games"][next(iter(decision["games"]))]["minutes"] = 1000
@@ -78,7 +83,7 @@ def test_last_engine_keeps_playing_until_the_new_image_is_ready(monkeypatch, tmp
     import json
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    monkeypatch.setenv("KIT_SHA", "f" * 40)
     monkeypatch.setenv("GITHUB_RUN_ID", "301")
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     old = source()
@@ -99,7 +104,7 @@ def test_artifact_scores_must_belong_to_their_lane(monkeypatch):
     decision = automatic.decide(source(), [], {"ffa20": [dict(name="west")]}, "0" * 16)
     decision["lanes"] = 2
     games = list(decision["games"])
-    score = dict(id=games[0], fitness=row()["fitness"], ended="won", finished_at=row()["finished_at"])
+    score = dict(id=games[0], fitness=row()["fitness"], civilisations=["N"] * 20, ended="won", finished_at=row()["finished_at"])
     monkeypatch.setattr(archive, "read", lambda artifact, _: [score] if artifact == 1 else [])
     files = {"scores-0": 1, "ranked-0": 3}
     assert [r["id"] for r in archive.score_rows(decision, files)] == [games[0]]
@@ -162,8 +167,8 @@ def test_scheduled_run_only_reserves_local_seats_after_proof_and_on_matching_kit
     monkeypatch.setattr(plan, "identity", lambda: identity)
     folder = hosted.root()
     sha = "a" * 40
-    run = dict(id=10, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha=sha,
-               path=".github/workflows/ranked.yml", event="schedule", status="in_progress")
+    run = dict(id=10, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha=sha,
+               path=archive.PATH, event="schedule", status="in_progress")
     decision = dict(kit=sha, data=data, batch=f"{10:016x}", lanes=6)
     store.write(folder / (sha + ".public"), dict(data=data))
     monkeypatch.setattr(worker, "api", lambda url: dict(workflow_runs=[run]))
@@ -189,8 +194,8 @@ def test_completed_scheduled_draw_reaches_replay_queue(tmp_path, monkeypatch):
     sha, batch = "a" * 40, f"{12:016x}"
     decision = dict(automatic.decide(data, [], arenas, batch), data=data, kit=sha, history=[], lanes=2, arenas=arenas)
     store.write(hosted.root() / (sha + ".public"), dict(data=data, arenas=arenas))
-    run = dict(id=12, head_branch="main", head_repository={"full_name": worker.REPO}, head_sha=sha,
-               path=".github/workflows/ranked.yml", event="schedule", status="completed", conclusion="failure")
+    run = dict(id=12, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha=sha,
+               path=archive.PATH, event="schedule", status="completed", conclusion="failure")
     monkeypatch.setattr(archive, "recent", lambda: [run])
     monkeypatch.setattr(archive, "artifacts", lambda run: {"decision": 1})
     monkeypatch.setattr(archive, "read", lambda *args: decision)

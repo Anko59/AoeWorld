@@ -9,16 +9,19 @@ else:
 
 def allowance():
     busy = 0
-    for repo in ("Anko59/AoeWorld", worker.REPO):
+    home = "Anko59/AoeWorld"
+    for repo in (home, worker.REPO):
         api = f"repos/{repo}/actions/runs"
         for state in ("queued", "waiting", "pending", "requested", "in_progress"):
             runs = worker.api(f"{api}?status={state}&per_page=100")
             if runs["total_count"] != len(runs["workflow_runs"]):
                 return 0
-            if state != "in_progress" and runs["total_count"]:
+            # Our own next run waits behind this one and takes no machine.
+            others = [r for r in runs["workflow_runs"] if r.get("path") != ".github/workflows/ranked-games.yml"]
+            if state != "in_progress" and others:
                 return 0
             for run in runs["workflow_runs"]:
-                if repo == worker.REPO and str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
+                if repo == home and str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
                     continue  # this decision job releases its machine before the games start
                 jobs = worker.api(f"{api}/{int(run['id'])}/jobs?per_page=100")
                 if not jobs["total_count"] or jobs["total_count"] != len(jobs["jobs"]):
