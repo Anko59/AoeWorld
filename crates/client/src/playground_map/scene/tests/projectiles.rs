@@ -256,3 +256,42 @@ fn launch_offset_rotates_with_the_weapon_and_stops_at_point_blank_range() {
     assert_eq!(muzzle(from, from, offset), from);
     assert_eq!(muzzle(from, [3.25, 4.0], offset), from);
 }
+
+#[wasm_bindgen_test]
+fn volley_reuses_endpoint_heights_only_for_matching_paths() {
+    use aoe_core::{Tick, WorldPosition};
+    let shot = ProjectileState {
+        launcher: None,
+        chemistry: false,
+        id: 1,
+        attacker: None,
+        from: WorldPosition::new(0, 0),
+        to: WorldPosition::new(2048, 0),
+        launched: Tick(1),
+        impact: Tick(10),
+        kind: ProjectileKind::Arrow,
+    };
+    let next = ProjectileState {
+        id: 2,
+        launched: Tick(2),
+        ..shot
+    };
+    let moved = ProjectileState {
+        to: WorldPosition::new(4096, 0),
+        ..next
+    };
+    let calls = std::cell::Cell::new(0);
+    let ground = |at: [f64; 2]| {
+        calls.set(calls.get() + 1);
+        at[0]
+    };
+    let mut slot = None;
+    volley_path(&mut slot, &shot, None, &ground);
+    assert_eq!(volley_path(&mut slot, &next, None, &ground).end_height, 3.0);
+    assert_eq!(calls.get(), 2);
+    assert_eq!(
+        volley_path(&mut slot, &moved, None, &ground).end_height,
+        5.0
+    );
+    assert_eq!(calls.get(), 4);
+}
