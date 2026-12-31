@@ -8,6 +8,9 @@ use std::collections::BTreeMap;
 
 /// Half-open runs of the far view's grid, by row.
 type Rows = BTreeMap<i32, Vec<(i32, i32)>>;
+/// One manager's rows as kept: a map within a map links its own tree code into
+/// the page.
+type Flat = Vec<(i32, Vec<(i32, i32)>)>;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
@@ -20,7 +23,7 @@ extern "C" {
 #[derive(Default)]
 pub(crate) struct Zones {
     pending: BTreeMap<EntityId, Vec<OfficeZoneChunk>>,
-    rows: BTreeMap<EntityId, Rows>,
+    rows: BTreeMap<EntityId, Flat>,
     edges: BTreeMap<EntityId, Vec<[i32; 4]>>,
 }
 
@@ -55,7 +58,7 @@ impl Zones {
         pending.extend(chunks);
         if complete && let Some(chunks) = self.pending.remove(&id) {
             self.edges.insert(id, outline(&chunks));
-            self.rows.insert(id, coarse(&chunks));
+            self.rows.insert(id, coarse(&chunks).into_iter().collect());
         }
         complete
     }
@@ -63,7 +66,7 @@ impl Zones {
     /// Every manager's walking zone on the far view's grid, as one.
     pub(crate) fn managed(&self) -> Rows {
         let mut all = Rows::new();
-        for (&y, runs) in self.rows.values().flatten() {
+        for &(y, ref runs) in self.rows.values().flatten() {
             all.entry(y).or_default().extend(runs);
         }
         all
