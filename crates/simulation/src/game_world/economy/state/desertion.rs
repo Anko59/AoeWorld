@@ -92,6 +92,14 @@ impl GameWorld {
     }
 
     pub(super) fn warn_of_hunger(&mut self, player: PlayerId) {
+        // One warning while it is still in the report log: a store that runs
+        // dry between deliveries must not repeat it every time.
+        let told = self
+            .hierarchy_alerts(player)
+            .is_some_and(|log| log.iter().any(|a| a.kind == AlertKind::ArmyHungry));
+        if told {
+            return;
+        }
         let Some(home) = self.realm_home(player) else {
             return;
         };

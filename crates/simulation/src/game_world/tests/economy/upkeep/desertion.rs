@@ -96,6 +96,7 @@ fn an_army_fed_as_fast_as_it_eats_keeps_its_soldiers() {
         seconds(&mut world, 6);
     }
     assert_eq!(gone(&world), 0);
+    assert_eq!(world.hierarchy_alerts(PLAYER).map_or(0, |a| a.len()), 1);
 }
 
 #[test]
