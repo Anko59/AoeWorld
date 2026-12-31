@@ -270,9 +270,13 @@ impl CivilisationRules {
 
     /// Resolve the identity that an order for this kind will actually queue.
     pub fn upgrade_unit(&self, kind: UnitKind, researched: u128) -> UnitKind {
-        imported::resolve(kind, researched, self.replacements(), |next| {
-            self.unit_available(next)
-        })
+        imported::resolve(
+            kind,
+            researched,
+            self.replacements(),
+            self.builtin_lines(),
+            |next| self.unit_available(next),
+        )
     }
 
     pub fn replacements(&self) -> impl Iterator<Item = TriggeredUpgrade> + Clone + '_ {
@@ -288,6 +292,7 @@ impl CivilisationRules {
                 })
             })
             .chain(self.triggered_upgrades.iter().copied())
+            .chain(self.stock_upgrades().iter().copied())
     }
 
     /// A native override of the public unit baseline.

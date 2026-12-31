@@ -1,11 +1,12 @@
 //! Information supplied by the civilisation tree. Only the seat owns this
 //! data. Moving units carry a small code irrespective of the size of the tree.
-use super::{CivilisationRules, TrainingSite};
+use super::{CivilisationRules, TrainingSite, TriggeredUpgrade};
 use crate::{Age, BuildingKind, UnitKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod captain;
+mod lines;
 mod names;
 pub use names::KindNames;
 mod timing;
@@ -17,6 +18,7 @@ pub(crate) struct Roster {
     buildings: BTreeMap<BuildingKind, BuildingBinding>,
     upgrades: Vec<BuildingUpgrade>,
     timing: BTreeMap<UnitKind, UnitTiming>,
+    stock_upgrades: Option<Vec<TriggeredUpgrade>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

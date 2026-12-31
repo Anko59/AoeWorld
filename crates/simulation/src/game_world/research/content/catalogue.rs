@@ -108,6 +108,8 @@ impl BrowserContent {
             kind,
             researched,
             self.replacements.iter().copied(),
+            // A seat from the data sends every upgrade it has.
+            self.replacements.is_empty(),
             |next| self.unit(next).is_some_and(|row| !row.sites.is_empty()),
         )
     }

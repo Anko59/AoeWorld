@@ -210,7 +210,11 @@ impl NativeBrowserSeat {
                     (*kind, row.name.as_str(), row.age, castle)
                 }),
         );
-        super::line_roots(self.replacements.iter().copied(), families)
+        super::line_roots(
+            self.replacements.iter().copied(),
+            families,
+            self.replacements.is_empty(),
+        )
     }
 
     pub fn prices(&self) -> &NativePrices {

@@ -378,6 +378,7 @@ fn matching_elite_actors_join_both_production_lines_across_ages() {
     let lines = line_roots(
         steps,
         [(castle, castle), (elite, elite), (companion, elite)],
+        true,
     );
     for kind in [castle, donjon, elite, companion] {
         assert_eq!(lines[kind as usize], castle);
