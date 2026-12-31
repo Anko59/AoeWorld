@@ -3,6 +3,8 @@
 //! naval slots. The catalogue binds these slots in DAT ID order within each ruleset. A saved
 //! seat carries the bindings required to replay the game.
 
+mod stores;
+pub use stores::*;
 mod buildings;
 mod class;
 pub use class::{CompanyKind, UnitClass};

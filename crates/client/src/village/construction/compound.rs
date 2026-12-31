@@ -438,13 +438,13 @@ pub(super) fn walls(sites: &[CampSite]) -> BTreeSet<TileCoord> {
     let walls = sites.iter().filter(|site| {
         shape(site.kind).is_some_and(|s| matches!(s.piece, CampPiece::Wall(_) | CampPiece::Gate(_)))
     });
-    walls
-        .filter_map(footprint)
-        .flat_map(|r| {
-            (r.min.y..r.max.y)
-                .flat_map(move |y| (r.min.x..r.max.x).map(move |x| TileCoord::new(x, y)))
-        })
-        .collect()
+    let mut joined = BTreeSet::new();
+    for r in walls.filter_map(footprint) {
+        for y in r.min.y..r.max.y {
+            joined.extend((r.min.x..r.max.x).map(|x| TileCoord::new(x, y)));
+        }
+    }
+    joined
 }
 
 #[cfg(test)]

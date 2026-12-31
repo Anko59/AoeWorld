@@ -155,7 +155,7 @@ impl GameWorld {
         let center = home.center.tile_floor();
         let r = STEWARD_RULES.radius_tiles;
         let victims: Vec<_> = self
-            .query(
+            .query_standing(
                 TileRect::from_xywh(center.x - r, center.y - r, 2 * r + 1, 2 * r + 1)
                     .clamp(self.config.width_tiles, self.config.height_tiles),
             )

@@ -135,7 +135,10 @@ pub(crate) fn living(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> V
 /// does not. Read only for seats that are already command-quiet.
 pub(crate) fn progress(world: &GameWorld, players: &[PlayerId]) -> Vec<(PlayerId, [u64; 8])> {
     let mut counts: BTreeMap<PlayerId, [u64; 2]> = players.iter().map(|&p| (p, [0; 2])).collect();
-    for unit in world.units().filter(|u| u.hp > 0) {
+    for unit in world
+        .units()
+        .filter(|u| u.hp > 0 && !world.is_deserter(u.id))
+    {
         if let Some(c) = counts.get_mut(&unit.player) {
             c[0] += world.file_size(unit.id) as u64;
         }

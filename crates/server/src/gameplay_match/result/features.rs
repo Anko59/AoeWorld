@@ -188,7 +188,11 @@ pub(crate) fn read(world: &GameWorld, players: &[PlayerId], tick_hz: u32) -> Vec
     let mut tallies: BTreeMap<PlayerId, Tally> =
         players.iter().map(|&p| (p, Tally::default())).collect();
     // The value of a wounded soldier depends on its own remaining health.
-    for unit in world.field_units().filter(|u| u.hp > 0) {
+    // A deserter walking away is nobody's soldier any more.
+    for unit in world
+        .field_units()
+        .filter(|u| u.hp > 0 && u.task != UnitTask::Deserting)
+    {
         if let Some(t) = tallies.get_mut(&unit.player) {
             add_unit(t, world, &unit);
         }
@@ -261,7 +265,10 @@ pub(crate) fn census(world: &GameWorld, players: &[PlayerId]) -> Vec<BTreeMap<St
             }
         }
     };
-    for unit in world.units().filter(|u| u.hp > 0) {
+    for unit in world
+        .units()
+        .filter(|u| u.hp > 0 && !world.is_deserter(u.id))
+    {
         count(
             unit.player,
             names.unit(unit.kind),

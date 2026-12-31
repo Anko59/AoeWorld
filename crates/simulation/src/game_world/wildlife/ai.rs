@@ -315,6 +315,7 @@ impl GameWorld {
         let target = a.state.target.and_then(|id| self.unit(id)).filter(|u| {
             u.hp > 0
                 && !self.embarked(u.id)
+                && !self.is_deserter(u.id)
                 && (rules.chase_tiles == 0
                     || distance(u.position, a.home) <= radius(i64::from(rules.chase_tiles)))
         });

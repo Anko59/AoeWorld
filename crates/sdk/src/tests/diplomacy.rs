@@ -282,3 +282,19 @@ fn the_first_decision_can_see_its_own_seated_king_before_the_diplomacy_frame() {
     }));
     assert_eq!(world.king(), Some(away));
 }
+
+#[test]
+fn a_visible_deserter_leaves_combat_queries_but_remains_observable() {
+    let mut world = started();
+    let mut soldier = unit(10, PlayerId(1), UnitKind::Militia);
+    world.units.insert(soldier.id, soldier);
+    assert_eq!(world.visible_enemies().len(), 1);
+
+    soldier.task = crate::UnitTask::Deserting;
+    world.units.insert(soldier.id, soldier);
+    let contact = world.unit(soldier.id).unwrap();
+    assert!(!contact.alive());
+    assert!(!contact.is_military());
+    assert!(world.enemy_units().next().is_none());
+    assert!(world.visible_enemies().is_empty());
+}

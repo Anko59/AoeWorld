@@ -1,6 +1,5 @@
 //! Decode each source plane once, compose bounded scratch, then copy cells.
 use super::{placement::Plane, streaming::Input, *};
-use std::collections::BTreeMap;
 
 impl Input<'_> {
     pub(super) async fn upload_sources(
@@ -23,17 +22,23 @@ impl Input<'_> {
             let colour = page(&atlas.color).await?;
             let player = page(&atlas.player).await?;
             let shadow = page(&atlas.shadow).await?;
-            let mut groups = BTreeMap::<_, Vec<usize>>::new();
+            // Only a few combinations of ownership, colour and layer occur
+            // on a page. Keep their upload order and each group's source order.
+            let mut groups: Vec<(_, Vec<usize>)> = Vec::new();
             for &semantic in &order[start..end] {
                 let f = &self.manifest.frames[self.selected[semantic]];
-                groups
-                    .entry((
-                        !self.maskable[semantic],
-                        actors::colour(self.actor_ranges, semantic, self.team),
-                        f.source == "graphics.drs:[32, 112, 108, 115]:226",
-                    ))
-                    .or_default()
-                    .push(semantic);
+                let key = (
+                    !self.maskable[semantic],
+                    actors::colour(self.actor_ranges, semantic, self.team),
+                    f.source == "graphics.drs:[32, 112, 108, 115]:226",
+                );
+                let at = groups
+                    .binary_search_by_key(&key, |g| g.0)
+                    .unwrap_or_else(|at| {
+                        groups.insert(at, (key, Vec::new()));
+                        at
+                    });
+                groups[at].1.push(semantic);
             }
             for ((unowned, team, _), group) in groups {
                 let owned = !unowned;

@@ -46,9 +46,16 @@ fn describe(rule: &TechRules) -> String {
             )
         }
         BuildingLos(tiles) => format!("Buildings: +{tiles} tiles of sight"),
-        AgeUp(age) => format!(
-            "Advance to the {age:?} Age, unlock its buildings, units and research, and upgrade building durability and sight"
-        ),
+        AgeUp(age) => {
+            let farms = match age {
+                crate::Age::Castle => ". Farms grow food 15% slower",
+                crate::Age::Imperial => ". Farms grow food 30% slower than before the Castle Age",
+                _ => "",
+            };
+            format!(
+                "Advance to the {age:?} Age, unlock its buildings, units and research, and upgrade building durability and sight{farms}"
+            )
+        }
         GatherRate { resource, percent } => {
             format!("{resource:?} gathering: +{}% rate", percent - 100)
         }

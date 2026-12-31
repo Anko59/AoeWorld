@@ -36,6 +36,17 @@ impl GameWorld {
         (units, stats)
     }
 
+    /// The units that take up room and can be acted on: a deserter is neither,
+    /// though `query` still shows him to who watches.
+    pub(in crate::game_world) fn query_standing(
+        &self,
+        rect: TileRect,
+    ) -> (Vec<GameUnit>, GameQueryStats) {
+        let (mut units, stats) = self.query(rect);
+        units.retain(|unit| !self.is_deserter(unit.id));
+        (units, stats)
+    }
+
     /// Commutative reductions can visit each unique bucket member directly.
     pub(in crate::game_world) fn visit_units_in_rect(
         &self,
@@ -48,7 +59,9 @@ impl GameWorld {
         };
         self.visit_buckets(rect, |bucket| {
             for &id in bucket {
-                if let Some(unit) = self.unit_in_rect(id, bounds) {
+                if let Some(unit) = self.unit_in_rect(id, bounds)
+                    && !self.is_deserter(id)
+                {
                     visit(unit);
                 }
             }

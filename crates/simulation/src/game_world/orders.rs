@@ -77,6 +77,9 @@ impl GameWorld {
         destination: WorldPosition,
         slots: Option<&mut SelectionSlots>,
     ) -> Result<bool, GameWorldError> {
+        if self.is_deserter(id) {
+            return Ok(false);
+        }
         let repeated = self.moving_towards(id, destination);
         let destination = if repeated
             || self

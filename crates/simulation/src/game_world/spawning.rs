@@ -265,6 +265,7 @@ impl GameWorld {
             route_work_kind: Default::default(),
             lookahead_work: None,
             route_renewals: 0,
+            deserting: false,
         });
         let state = self.units[self.units.len() - 1].state;
         self.track_unit_cell(&state);
