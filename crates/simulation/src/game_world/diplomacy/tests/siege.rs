@@ -219,6 +219,22 @@ fn soldiers_holding_fire_keep_their_order_beside_a_villager() {
     assert_eq!(w.unit(attacker).unwrap().attack_target, Some(town));
 }
 
+/// A Monk in the way does not hide the soldier behind him from the besiegers.
+#[test]
+fn soldiers_holding_fire_turn_on_defenders_who_come() {
+    let (mut w, town) = scene();
+    let low = w.building(town).unwrap().max_hp / 4 - 1;
+    set_hp(&mut w, town, low);
+    let attacker = w.spawn_militia(FIRST, at(119, 121)).unwrap();
+    w.issue_attack(FIRST, attacker, town).unwrap();
+    seconds(&mut w, 2);
+    w.spawn_kind(SECOND, UnitKind::Villager, at(117, 121))
+        .unwrap();
+    let defender = soldier(&mut w, SECOND, 116, 121);
+    seconds(&mut w, 3);
+    assert_eq!(w.unit(attacker).unwrap().attack_target, Some(defender));
+}
+
 #[test]
 fn an_unordered_army_takes_the_town_it_battered() {
     let (mut w, town) = scene();

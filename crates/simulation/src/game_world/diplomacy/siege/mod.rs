@@ -49,6 +49,13 @@ struct Presence {
     defended: bool,
 }
 
+/// Within [`OCCUPY_TILES`] of the footprint.
+fn beside(footprint: TileRect, tile: aoe_core::TileCoord) -> bool {
+    let x = tile.x - tile.x.clamp(footprint.min.x, footprint.max.x - 1);
+    let y = tile.y - tile.y.clamp(footprint.min.y, footprint.max.y - 1);
+    x * x + y * y <= OCCUPY_TILES * OCCUPY_TILES
+}
+
 fn at_most_half(hp: u16, max_hp: u16) -> bool {
     u32::from(hp) * 2 <= u32::from(max_hp)
 }
@@ -224,6 +231,53 @@ impl GameWorld {
             && self.armed(unit.player, unit.kind)
     }
 
+    /// The nearest enemy a soldier holding his fire turns on: a soldier or a
+    /// Monk, who could keep him from the town.
+    pub(in crate::game_world) fn nearest_threat(&self, holder: &GameUnit) -> Option<EntityId> {
+        let tile = holder.position.tile_floor();
+        let r = OCCUPY_TILES;
+        let area = TileRect::from_xywh(tile.x - r, tile.y - r, r * 2 + 1, r * 2 + 1);
+        let mut nearest = None::<(i64, EntityId)>;
+        self.visit_units_in_rect(area, |unit| {
+            if !(self.soldier(unit) || unit.kind == UnitKind::Monk && unit.hp > 0)
+                || !self.is_enemy(holder.player, unit.player)
+                || !self.unit_visible_to(holder.player, unit.id)
+            {
+                return;
+            }
+            let x = i64::from(unit.position.x - holder.position.x);
+            let y = i64::from(unit.position.y - holder.position.y);
+            let key = (x * x + y * y, unit.id);
+            nearest = Some(nearest.map_or(key, |best| best.min(key)));
+        });
+        nearest.map(|(_, id)| id)
+    }
+
+    /// Whether a fighter stood here would be too far to occupy or defend a seat
+    /// that can be taken. Such a man is not held in a battle: he walks up.
+    pub(in crate::game_world) fn too_far_to_occupy(
+        &self,
+        seat: EntityId,
+        position: aoe_core::WorldPosition,
+    ) -> bool {
+        self.economy.buildings.get(&seat).is_some_and(|b| {
+            b.kind.is_domain_seat()
+                && b.is_complete()
+                && at_most_half(b.hp, b.max_hp)
+                && !beside(b.footprint, position.tile_floor())
+        })
+    }
+
+    /// The seats this realm has ordered razed.
+    pub fn razed_seats(&self, player: PlayerId) -> impl Iterator<Item = EntityId> {
+        self.diplomacy
+            .conquests
+            .sieges
+            .iter()
+            .filter(move |(_, siege)| siege.razers.contains(&player))
+            .map(|(&id, _)| id)
+    }
+
     fn presence_at(&self, site: &crate::GameBuilding) -> Presence {
         let owner = site.player;
         let footprint = site.footprint;
@@ -247,10 +301,7 @@ impl GameWorld {
             if !self.soldier(unit) {
                 return;
             }
-            let tile = unit.position.tile_floor();
-            let x = tile.x - tile.x.clamp(footprint.min.x, footprint.max.x - 1);
-            let y = tile.y - tile.y.clamp(footprint.min.y, footprint.max.y - 1);
-            if x * x + y * y > r * r {
+            if !beside(footprint, unit.position.tile_floor()) {
                 return;
             }
             if unit.player == owner || self.allied_seats(owner, unit.player) {

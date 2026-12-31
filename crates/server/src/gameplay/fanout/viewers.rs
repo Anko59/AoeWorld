@@ -80,11 +80,8 @@ pub(super) fn with_own_razes(
     viewer: PlayerId,
 ) -> Arc<BuildingMap> {
     let mut shared = public.clone();
-    for b in world.buildings() {
-        if let Some(wire) = public
-            .get(&b.id)
-            .filter(|_| b.seat.razers.contains(&viewer))
-        {
+    for id in world.razed_seats(viewer) {
+        if let (Some(wire), Some(b)) = (public.get(&id), world.building(id)) {
             let marked = economy::mark_razing(wire.clone(), &b, viewer);
             Arc::make_mut(&mut shared).insert(b.id, marked);
         }

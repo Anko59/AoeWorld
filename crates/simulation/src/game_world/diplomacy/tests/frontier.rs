@@ -122,3 +122,23 @@ fn an_attack_order_on_a_ruin_with_its_king_inside_takes_it() {
         );
     }
 }
+
+/// Off screen an army is played as a battle, its men standing where they
+/// joined it. One that joined from beyond reach of the town walks up first.
+#[test]
+fn an_unwatched_army_across_open_ground_takes_it() {
+    let (mut w, town) = super::siege::scene();
+    w.set_human_seats(&[PlayerId(3)]);
+    w.set_human_views(&[]);
+    let low = w.building(town).unwrap().max_hp / 2;
+    super::siege::set_hp(&mut w, town, low);
+    let mut army = Vec::new();
+    for n in 0..8 {
+        army.push(w.spawn_militia(ATTACKER, at(100, 117 + n)).unwrap());
+    }
+    for id in army {
+        w.issue_attack_move(id, at(118, 121)).unwrap();
+    }
+    super::siege::seconds(&mut w, 90);
+    assert_eq!(w.building(town).map(|b| b.player), Some(ATTACKER));
+}

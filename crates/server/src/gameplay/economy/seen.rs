@@ -42,8 +42,8 @@ pub(in crate::gameplay) fn first_buildings(
         b.player == player || !b.is_unstarted() && (!close || overlaps(b.footprint, region))
     });
     let (mut shown, more) = first(visible, None, region, limit);
-    for b in world.buildings().filter(|b| !b.seat.razers.is_empty()) {
-        if let Some(wire) = shown.get_mut(&b.id) {
+    for id in world.razed_seats(sight.player) {
+        if let (Some(wire), Some(b)) = (shown.get_mut(&id), world.building(id)) {
             *wire = mark_razing(wire.clone(), &b, sight.player);
         }
     }
