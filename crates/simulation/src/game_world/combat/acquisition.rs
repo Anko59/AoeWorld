@@ -213,13 +213,12 @@ impl GameWorld {
             };
             // A soldier standing at a seat he holds his fire on keeps that order,
             // and leaves it only for who could keep him from taking it.
-            let holding = u
+            let held = u
                 .attack_target
-                .is_some_and(|seat| self.holds_fire(u.player, seat));
-            let found = if holding {
-                self.nearest_threat(&u)
-            } else {
-                probe.target
+                .filter(|&seat| self.holds_fire(u.player, seat));
+            let found = match held {
+                Some(seat) => self.seat_foe(&u, seat),
+                None => probe.target,
             };
             let target = found.filter(|&t| u.attack_target != Some(t)).filter(|&t| {
                 let Some((attack, _)) = building_attack else {

@@ -29,6 +29,10 @@ pub(crate) struct Siege {
     pressed: bool,
     /// Health at the last look, to tell a repair.
     seen: u16,
+    /// At the last look below a quarter: a defender and one soldier of each attacker.
+    foes: Vec<EntityId>,
+    /// Whose seat it was then: the count does not follow it to a new owner.
+    owner: Option<PlayerId>,
     razers: BTreeSet<PlayerId>,
 }
 
@@ -47,6 +51,8 @@ struct Presence {
     rivals: bool,
     /// Soldiers of the owner or of his allies.
     defended: bool,
+    /// A soldier or Monk of the owner's side, then one soldier per attacker.
+    foes: Vec<EntityId>,
 }
 
 /// Within [`OCCUPY_TILES`] of the footprint.
@@ -231,26 +237,19 @@ impl GameWorld {
             && self.armed(unit.player, unit.kind)
     }
 
-    /// The nearest enemy a soldier holding his fire turns on: a soldier or a
-    /// Monk, who could keep him from the town.
-    pub(in crate::game_world) fn nearest_threat(&self, holder: &GameUnit) -> Option<EntityId> {
-        let tile = holder.position.tile_floor();
-        let r = OCCUPY_TILES;
-        let area = TileRect::from_xywh(tile.x - r, tile.y - r, r * 2 + 1, r * 2 + 1);
-        let mut nearest = None::<(i64, EntityId)>;
-        self.visit_units_in_rect(area, |unit| {
-            if !(self.soldier(unit) || unit.kind == UnitKind::Monk && unit.hp > 0)
-                || !self.is_enemy(holder.player, unit.player)
-                || !self.unit_visible_to(holder.player, unit.id)
-            {
-                return;
-            }
-            let x = i64::from(unit.position.x - holder.position.x);
-            let y = i64::from(unit.position.y - holder.position.y);
-            let key = (x * x + y * y, unit.id);
-            nearest = Some(nearest.map_or(key, |best| best.min(key)));
-        });
-        nearest.map(|(_, id)| id)
+    /// Whom a soldier holding his fire at `seat` turns on: someone found beside
+    /// it at its last look who could keep him from the town.
+    pub(in crate::game_world) fn seat_foe(
+        &self,
+        holder: &GameUnit,
+        seat: EntityId,
+    ) -> Option<EntityId> {
+        let siege = self.diplomacy.conquests.sieges.get(&seat)?;
+        siege.foes.iter().copied().find(|&id| {
+            self.unit(id)
+                .is_some_and(|x| x.hp > 0 && self.is_enemy(holder.player, x.player))
+                && self.unit_visible_to(holder.player, id)
+        })
     }
 
     /// Whether a fighter stood here would be too far to occupy or defend a seat
@@ -297,22 +296,29 @@ impl GameWorld {
             return presence;
         }
         let mut attackers = BTreeMap::<PlayerId, (u32, EntityId)>::new();
+        let mut keeper = None::<EntityId>;
         self.visit_units_in_rect(area, |unit| {
-            if !self.soldier(unit) {
+            let soldier = self.soldier(unit);
+            if !soldier && !(unit.kind == UnitKind::Monk && unit.hp > 0) {
                 return;
             }
             if !beside(footprint, unit.position.tile_floor()) {
                 return;
             }
             if unit.player == owner || self.allied_seats(owner, unit.player) {
-                presence.defended = true;
-            } else if self.is_enemy(unit.player, owner) {
+                presence.defended |= soldier;
+                keeper = Some(keeper.map_or(unit.id, |id| id.min(unit.id)));
+            } else if soldier && self.is_enemy(unit.player, owner) {
                 let entry = attackers.entry(unit.player).or_insert((0, unit.id));
                 // A close file is one head for all its soldiers.
                 entry.0 += 1 + self.ranks.count(unit.id);
                 entry.1 = entry.1.min(unit.id);
             }
         });
+        presence.foes = keeper.into_iter().collect();
+        presence
+            .foes
+            .extend(attackers.values().map(|&(_, unit)| unit));
         // The side with the most soldiers there, the lower seat on a tie.
         presence.side = attackers
             .iter()
@@ -406,6 +412,15 @@ impl GameWorld {
             .collect();
         let Some(siege) = self.diplomacy.conquests.sieges.get_mut(&id) else {
             return;
+        };
+        if siege.owner.is_some_and(|before| before != owner) {
+            (siege.side, siege.progress) = (None, 0);
+        }
+        siege.owner = Some(owner);
+        siege.foes = if below_quarter(hp, max_hp) {
+            presence.foes
+        } else {
+            Vec::new()
         };
         siege.occupying = occupier.is_some();
         if let Some((side, _)) = occupier {

@@ -236,6 +236,21 @@ fn soldiers_holding_fire_turn_on_defenders_who_come() {
 }
 
 #[test]
+fn razing_an_outlying_seat_kills_its_manager_and_leaves_the_realm() {
+    let (mut w, town) = scene();
+    let steward = w
+        .spawn_kind(SECOND, UnitKind::Steward, at(119, 120))
+        .unwrap();
+    w.issue_garrison(SECOND, steward, town).unwrap();
+    w.advance();
+    let attacker = soldier(&mut w, FIRST, 60, 60);
+    hit(&mut w, (attacker, FIRST), town, 10_000);
+    assert!(w.building(town).is_none());
+    assert_eq!(w.unit(steward).map_or(0, |u| u.hp), 0);
+    assert_eq!(w.surrendered_to(SECOND), None);
+}
+
+#[test]
 fn an_unordered_army_takes_the_town_it_battered() {
     let (mut w, town) = scene();
     let low = w.building(town).unwrap().max_hp / 4 + 2;
