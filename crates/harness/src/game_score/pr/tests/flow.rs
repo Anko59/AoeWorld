@@ -62,6 +62,7 @@ pub(super) fn run_for(home: &Path) -> Run {
             map_hash: MAP.into(),
             list_hash: "list".into(),
             asked: false,
+            named: false,
         },
     }
 }

@@ -146,19 +146,6 @@ pub(crate) fn playable(world: &GameWorld, list: &StageList) -> Result<(), String
     Ok(())
 }
 
-/// For a measurement of stored scenes where no catalogue can be, such as a pull request's runner:
-/// the list plays with the general civilisation and says so. A game never does this.
-pub fn measurable(list: &mut StageList) -> Result<(), String> {
-    if list.civilisations.is_some() && Civilisations::installed()?.is_none() {
-        eprintln!(
-            "civilisations: no catalogue here, this stored scene is measured with the general \
-             civilisation"
-        );
-        list.civilisations = None;
-    }
-    Ok(())
-}
-
 impl crate::GameplayService {
     /// Makes the files of this match name its civilisations, when its save brought rules that
     /// the installed catalogue holds.

@@ -238,7 +238,8 @@ pub(crate) fn run(options: Options) -> Result<()> {
         package_directory,
         map_hash: package_hash.clone(),
         seats: stages.seats,
-        seed: 1,
+        // Another deal of civilisations and starts every night, the same one on every leg of it.
+        seed: options.run_id.unwrap_or(1),
         late_game_percent: None,
         record_orders: false,
         human: true,

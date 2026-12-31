@@ -111,12 +111,17 @@ game deletes the file before it builds or starts an AI. A leg takes the key on
 `dev` only. A ranked night without the catalogue fails.
 
 Saves, stage lists and checkpoints name each realm's civilisation by id and the
-catalogue by hash, never its rules; loading them takes the same catalogue. An
-ordinary server's own saves keep their rules. The nightly fidelity job downloads
-the catalogue the same way, on `dev` only. Recorded fights and the film trial have
-no catalogue and cannot open games with civilisations. A stored scene with units
-only a civilisation has is refused without it; other stored scenes are measured
-with the general civilisation, and the log says so.
+catalogue by hash, never its rules; loading them takes the same catalogue, and
+nothing is played or measured with a general civilisation in its place. An
+ordinary server's own saves keep their rules. The nightly fidelity job, the speed
+runs on `dev` and the spread of the night's lists download the catalogue the same
+way. A pull request has no key and plays no stored stage.
+
+Two things stay without civilisations, by decision. Recorded fights take no
+catalogue, because they are uploaded with their unit numbers, so they cannot be
+recorded from a night with civilisations. The film trial has no key, so it plays
+a new game of its own at the place of the last night, with the general
+civilisation, and cannot open a night's saves.
 
 To change the catalogue, upload it and pin its hash in one change.
 

@@ -48,8 +48,7 @@ pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
 
 fn read(path: &Path, ranked: bool) -> Result<Stage, BoxError> {
     let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let mut stored: Stored = serde_json::from_slice(&bytes)?;
-    aoe_server::civilisations::measurable(&mut stored.list)?;
+    let stored: Stored = serde_json::from_slice(&bytes)?;
     let public = stored.ai_game;
     if ranked
         && (!public

@@ -263,6 +263,20 @@ async fn files_of_a_game_name_civilisations_and_hold_nothing_of_the_catalogue() 
         .inspect_scale_world(|world| world.stage_list())
         .await;
     assert_eq!(again.civilisations, stored.civilisations);
+
+    // A later leg lays the list with its own seed: who has which civilisation comes from the list.
+    let reseeded = HeadlessPlan {
+        seed: 99,
+        ..plan.clone()
+    };
+    let (later, _) = HeadlessMatch::from_stage(&reseeded, &stored).await.unwrap();
+    let later = later
+        .gameplay()
+        .inspect_scale_world(|world| world.stage_list())
+        .await;
+    assert_eq!(later.civilisations, stored.civilisations);
+    // Nothing that reads a save goes on without the catalogue either.
+    assert!(crate::saved_start::ReadSave::open(save).is_err());
 }
 
 #[test]

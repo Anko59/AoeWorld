@@ -115,18 +115,10 @@ impl ReadSave {
         let directory = save.parent().ok_or("save has no parent")?;
         let loaded = read_save(directory, id.ok_or("invalid save path")?).map_err(|(_, e)| e)?;
         let mut world = loaded.file.world;
-        // Only measurements read a save this way: without the catalogue they say so and go on.
-        if let Some(refs) = &loaded.card.civilisations {
-            if crate::civilisations::Civilisations::installed()?.is_some() {
-                if let Some((_, rules)) = crate::civilisations::resolve(refs, None)? {
-                    world.put_civilisations(rules);
-                }
-            } else {
-                eprintln!(
-                    "civilisations: no catalogue here, this save is measured with the general \
-                     civilisation"
-                );
-            }
+        if let Some(refs) = &loaded.card.civilisations
+            && let Some((_, rules)) = crate::civilisations::resolve(refs, None)?
+        {
+            world.put_civilisations(rules);
         }
         let seats = loaded.file.seats.iter().enumerate();
         Ok(Self {

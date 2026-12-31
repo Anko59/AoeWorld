@@ -99,10 +99,16 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
     assert!(job.contains("run: make night-game-film NIGHT_NEEDS_ART=1"));
     // The drawn film is there first; this one takes its place only when it is finished.
     assert!(job.contains("overwrite: true"));
+    // Beside the film, the spread of the night's lists alone takes it, for the catalogue.
     let path = root().join(".github/workflows/benchmark-nightly.yml");
     let text = fs::read_to_string(path).unwrap();
-    assert_eq!(text.matches("secrets.").count(), 1, "no other job has it");
-    assert_eq!(text.matches("environment:").count(), 1);
+    assert_eq!(text.matches("secrets.").count(), 2, "no other job has it");
+    assert_eq!(text.matches("environment:").count(), 2);
+    let spread = nightly_job("spread");
+    assert!(spread.contains("github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'"));
+    assert!(spread.contains(
+        "run: make night-catalogue\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }"
+    ));
 }
 
 #[test]
@@ -305,4 +311,32 @@ fn the_fidelity_job_gets_the_catalogue_on_dev_alone_and_never_beside_recorded_fi
     )));
     // Neither the catalogue nor the runs by themselves are uploaded.
     assert!(!text.contains("civilisations.json") && !text.contains("runs.json"));
+}
+
+#[test]
+fn the_speed_runs_get_the_catalogue_on_dev_alone_and_never_on_a_pull_request() {
+    let text = include_str!("../../../../../.github/workflows/ci.yml");
+    let job = text.split_once("\n  game-stage:\n").unwrap().1;
+    let job = job.split_once("\n  game-score:\n").unwrap().0;
+    let guard = "github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'";
+    assert_eq!(job.matches(guard).count(), 3);
+    assert_eq!(text.matches("secrets.").count(), 1);
+    // That trigger would give a fork's branch the repository's own context.
+    assert!(!text.contains("pull_request_target"));
+    assert!(job.contains(&format!(
+        "{{ if: \"{guard}\", run: make night-catalogue, env: {{ NIGHT_ART_TOKEN: \"${{{{ secrets.NIGHT_ART_TOKEN }}}}\" }} }}"
+    )));
+    assert!(!job.contains("upload-artifact") && !job.contains("cache/save"));
+    // What a stage uploads is its outcome and its entry, no file of the checkout.
+    let action = include_str!("../../../../../.github/actions/game-stage/action.yml");
+    assert!(!action.contains("local-assets"));
+}
+
+#[test]
+fn every_night_deals_anew_and_the_film_trial_starts_a_new_game_at_the_stored_place() {
+    // One deal for all legs of a night, another the next night.
+    assert!(include_str!("mod.rs").contains("seed: options.run_id.unwrap_or(1),"));
+    let trial = nightly_job("film-trial");
+    assert!(trial.contains("--place $(jq -er .place .cache/benchmark/stages/middle.json)"));
+    assert!(!trial.contains("--from "));
 }

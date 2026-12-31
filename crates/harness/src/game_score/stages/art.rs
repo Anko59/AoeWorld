@@ -290,6 +290,7 @@ mod tests {
                 && name != "benchmark-nightly.yml"
                 && name != "benchmark-leg.yml"
                 && name != "nightly.yml"
+                && name != "ci.yml"
             {
                 assert!(!other.contains("NIGHT_ART_TOKEN"), "{name:?}");
                 assert!(!other.contains("environment: night-art"), "{name:?}");

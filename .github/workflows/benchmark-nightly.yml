@@ -303,8 +303,8 @@ jobs:
           key: benchmark-stages-
           restore-keys: benchmark-stages-
       - if: ${{ !inputs.trial_chain }}
-        env: { AOE_CIVILISATIONS: "0" } # made-up art, no key: the general civilisation, said in the log
-        run: make benchmark-stages BENCHMARK_STAGES_ARGS="--from .cache/benchmark/stages/middle.json --package-directory .cache/benchmark/map --out .cache/film-trial --budget-minutes 12 --moments 3000"
+        env: { AOE_CIVILISATIONS: "0" } # made-up art, no key: a new game with the general civilisation, said in the log
+        run: make benchmark-stages BENCHMARK_STAGES_ARGS="--place $(jq -er .place .cache/benchmark/stages/middle.json) --package-directory .cache/benchmark/map --out .cache/film-trial --budget-minutes 12 --moments 3000"
       - run: make night-game-film-build
       - run: make night-disk
       - if: inputs.trial_chain
@@ -331,6 +331,8 @@ jobs:
     if: always() && needs.summary.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # The lists name civilisations; their catalogue is private (docs/scale/nightly-film.md).
+    environment: ${{ github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && 'night-art' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
@@ -343,6 +345,12 @@ jobs:
             .cache/benchmark/stages
             .cache/benchmark/map
           key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+      # Built before the key is there: the one step that has it only downloads the catalogue.
+      - if: github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && steps.restore.outputs.cache-hit == 'true'
+        run: make night-art-build
+      - if: github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && steps.restore.outputs.cache-hit == 'true'
+        run: make night-catalogue
+        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
       - if: steps.restore.outputs.cache-hit == 'true'
         run: make benchmark-spread
       - if: steps.restore.outputs.cache-hit == 'true'
