@@ -196,7 +196,10 @@ impl GameWorld {
             .unit(id)
             .filter(|u| u.hp > 0 && u.player == player && u.kind == UnitKind::Villager)?;
         let tile = unit.position.tile_floor();
-        if unit.attack_target.is_some()
+        // An office order leaves a loaded villager to deliver first: offering
+        // one would use up a try that a free one further off needs.
+        if unit.carried.is_some()
+            || unit.attack_target.is_some()
             || self.economy.builders.contains_key(&id)
             || self.economy.stewards.transfers.contains_key(&id)
             || self.economy.garrison_orders.contains_key(&id)

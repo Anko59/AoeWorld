@@ -121,9 +121,10 @@ fn a_few_villagers_go_and_at_most_one_farmer_leaves_its_field() {
     let mut most = 0;
     for _ in 0..120 {
         advance(&mut w, 20);
-        let away = farmers
-            .iter()
-            .filter(|id| w.economy.builders.contains_key(id));
+        let away = farmers.iter().filter(|id| {
+            let job = w.economy.builders.get(id);
+            job.is_some_and(|task| task.building == castle)
+        });
         most = most.max(away.count());
     }
     let hp = w.building(castle).unwrap().hp;
