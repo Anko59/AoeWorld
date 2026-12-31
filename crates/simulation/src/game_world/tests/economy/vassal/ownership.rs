@@ -185,3 +185,45 @@ fn castle_assignments_agree_at_one_and_four_workers() {
     };
     assert_eq!(run(1), run(4));
 }
+
+#[test]
+fn a_full_castle_leaves_the_next_recruit_at_the_flag_until_a_place_opens() {
+    let (mut w, v, castle) = setup();
+    let owner = PlayerId(0);
+    w.set_human_seats(&[owner]);
+    for i in 0..6 {
+        w.insert_building(
+            owner,
+            BuildingKind::House,
+            TileRect::from_xywh(10 + 3 * i, 10, 2, 2),
+            true,
+        )
+        .unwrap();
+    }
+    let guards = muster::ours(&mut w, UnitKind::Knight, &muster::line(82, 82, 20));
+    for &guard in &guards {
+        assert!(w.assign_castle_guard(v, guard));
+    }
+    let spare = train_at_flag(&mut w, crate::RallyTarget::Building(castle));
+    let mut w = reload(&w);
+    assert_eq!(w.vassal_controller(spare), None);
+    assert_eq!(w.unit(spare).unwrap().stance, CombatStance::StandGround);
+    for &guard in &guards {
+        assert_eq!(w.vassal_controller(guard), Some(v));
+    }
+    w.issue_stop(owner, guards[0]).unwrap();
+    let barracks = w
+        .player_buildings_of(owner, BuildingKind::Barracks)
+        .next()
+        .unwrap()
+        .id;
+    w.issue_train(owner, barracks, UnitKind::Militia).unwrap();
+    advance(&mut w, 1500);
+    let next = w
+        .units()
+        .find(|u| u.kind == UnitKind::Militia && u.id != spare)
+        .unwrap();
+    assert_eq!(w.vassal_controller(next.id), Some(v));
+    assert_eq!(w.vassal_controller(spare), None);
+    assert_eq!(w.vassal_controller(guards[0]), None);
+}

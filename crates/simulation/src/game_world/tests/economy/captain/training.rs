@@ -160,3 +160,32 @@ fn a_full_fighting_roster_can_buy_one_engineer_and_release_a_cancelled_place() {
     assert_eq!(w.captain_controller(free), Some(captain));
     assert_eq!(w.captain_status(captain).unwrap().army_size, 51);
 }
+
+#[test]
+fn a_captains_paid_recruit_does_not_march_to_the_barracks_flag() {
+    let (mut w, _) = setup();
+    let player = PlayerId(0);
+    w.set_human_seats(&[player]);
+    let (barracks, _) = production(&mut w);
+    let flag = at(160, 160);
+    w.issue_set_rally(player, barracks, crate::RallyTarget::Ground(flag))
+        .unwrap();
+    let captain = soldier(&mut w, UnitKind::Captain, 105, 100);
+    w.issue_captain_mix(player, captain, [100, 0, 0, 0, 0])
+        .unwrap();
+    w.issue_captain_training(player, captain, true).unwrap();
+    decide(&mut w);
+    assert_eq!(queued(&w, barracks), [UnitKind::Militia]);
+    w.issue_captain_training(player, captain, false).unwrap();
+    for _ in 0..1500 {
+        w.advance();
+        if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+            assert_eq!(w.captain_controller(man.id), Some(captain));
+            assert_eq!(w.vassal_controller(man.id), None);
+            assert_ne!(w.movement_goal(man.id), Some(flag));
+            assert_ne!(man.stance, aoe_core::CombatStance::StandGround);
+            return;
+        }
+    }
+    panic!("the paid recruit never left the barracks");
+}
