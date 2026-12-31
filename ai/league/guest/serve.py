@@ -188,7 +188,7 @@ class Desk:
         """Plays one game; its row, or `None`, and what it wrote."""
         for name in dict.fromkeys(spec["seats"]):
             if name not in (ME, TODAY) and (error := compiled(store.CANDIDATES / name / "src", WORK / "bots" / name, name)):
-                raise RuntimeError(f"{name} does not compile here: {error[:500]}")
+                raise build.failure(name, error)
         played = games.Game(spec, {name: self.card(name) for name in spec["seats"]})
         while not played.done():
             doing(f"playing {len(spec['seats'])} realms on {spec['arena']['name']} for {(time.time() - played.started) / 60:.0f} minutes")

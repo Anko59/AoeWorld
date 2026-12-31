@@ -3,6 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 from league.guest.lending import worker
+from league import build, league, service
+from test_league import card, root  # noqa: F401  the league of a temporary folder
 
 
 def session(tmp_path, monkeypatch, count, cores=1):
@@ -125,3 +127,30 @@ def test_retry_respects_stop_and_deadline():
     assert not worker.upload(branch, "expired", b"data", stop, 0)
     assert not worker.upload(branch, "stopped", b"data", stop, float("inf"))
     assert calls == ["stopped"]
+
+
+@pytest.mark.parametrize("code, said", [
+    (137, ""), (101, "  process didn't exit successfully: `rustc --crate-name aoe_ai` (signal: 9, SIGKILL: kill)\n")])
+def test_a_build_killed_for_memory_is_tried_once_more_alone_and_is_no_fault_of_the_ai(root, monkeypatch, code, said):
+    started = []
+
+    def killed(command, stdout, **_):
+        started.append(command[-1])
+        stdout.write(f"error: could not compile `aoe-ai` (lib)\n{said}".encode())
+        stdout.flush()
+        return type("Process", (), {"returncode": code, "poll": lambda self: code})()
+
+    monkeypatch.setattr(build.subprocess, "Popen", killed)
+    (root / "a").mkdir()
+    (root / "a/ai.rs").write_text("")
+    one = build.Build("a", root / "a", root / "bot")
+    assert not one.done() and one.done()
+    assert ["-j 3" in started[0], "-j 1" in started[1], len(started)] == [True, True, 2]
+    assert one.finish() == build.NO_MEMORY
+    assert isinstance(build.failure("a", build.NO_MEMORY), MemoryError)
+    work = service.Service.__new__(service.Service)
+    work.league, work.games, work.mutators, one.kill = league.League(), [], [], lambda: None
+    work.league.cards["a"] = {**card("a"), "state": "building"}
+    work.builds = [(one, lambda error: pytest.fail("told the AI"))]
+    work.collect()
+    assert work.league.cards["a"]["state"] == "new" and not work.builds

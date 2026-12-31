@@ -196,8 +196,8 @@ class Service:
         for entry in [e for e in self.builds if e[0].done()]:
             self.builds.remove(entry)
             error = entry[0].finish()
-            if error == build.STOPPED:
-                self.note(f"{entry[0].name} was stopped from outside, it runs again")
+            if error in (build.STOPPED, build.NO_MEMORY):
+                self.note(f"{entry[0].name}: {error}, it runs again")
                 self.drop(entry[0])
             else:
                 entry[1](error)

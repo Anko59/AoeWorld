@@ -119,7 +119,7 @@ def leaks(path, data, observation=None):
 
 def build(name):
     """Compiles the AIs of one game. This container has no file of civilisations: their source could copy it."""
-    from league import games
+    from league import build, games
     from league.guest import serve
 
     if games.CIVILISATIONS.exists():
@@ -130,7 +130,7 @@ def build(name):
         if seat != serve.TODAY:
             error = serve.compiled(serve.store.CANDIDATES / seat / "src", serve.WORK / "bots" / seat, seat)
             if error:
-                raise RuntimeError(f"{seat} does not compile")
+                raise build.failure(seat, error)
 
 
 def inside(name):
