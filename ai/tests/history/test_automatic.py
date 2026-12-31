@@ -108,6 +108,22 @@ def test_the_laptop_draws_with_the_code_of_the_runs_commit(monkeypatch, this_dra
         returns.draw("a" * 40, data, [[]], arenas, "a" * 16)
 
 
+@pytest.mark.parametrize("child, kept", [(b"raise SystemExit(1)", True), (b"import os; os.kill(os.getpid(), 9)", False)])
+def test_only_code_that_draws_nothing_gives_a_run_up(monkeypatch, tmp_path, this_draw, child, kept):
+    from league import store
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    store.write(returns.directory() / ("a" * 40 + ".public"), {})
+    monkeypatch.setattr(archive, "recent", lambda: [{"id": 1}])
+    monkeypatch.setattr(returns, "receive", lambda *_: returns.draw("a" * 40, {}, [], {}, "a" * 16))
+    monkeypatch.setattr(returns, "sources", lambda _: (this_draw[0], child))
+    if kept:
+        returns.collect()
+    else:
+        with pytest.raises(RuntimeError, match="signal 9"):
+            returns.collect()
+    assert store.read(returns.directory() / "collected.json", []) == ([1] if kept else [])
+
+
 @pytest.mark.parametrize("status", ["ahead", "identical", "diverged", "behind", None])
 def test_only_a_commit_that_dev_holds_gives_its_code(monkeypatch, status):
     asked = []
