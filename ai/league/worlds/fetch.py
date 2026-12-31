@@ -39,7 +39,7 @@ def validate(run, line, cards):
     if (line["run"] != run["databaseId"] or line["engine"] != run["headSha"]
             or not all(re.fullmatch("[0-9a-f]{40}", line[key]) for key in ("engine", "kit"))):
         raise ValueError("night engine or source differs from its run")
-    if len(field) != SEATS or programs["civilisations"] != [None] * SEATS or len(programs["waste"]) != SEATS:
+    if len(field) != SEATS or len(programs["civilisations"]) != SEATS or len(programs["waste"]) != SEATS:
         raise ValueError("wrong night field")
     for entry in field:
         maintained = entry["source"] == "maintained"

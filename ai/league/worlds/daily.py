@@ -64,14 +64,13 @@ def compile_one(name, source, destination):
     from .. import build
 
     task = build.Build("daily-" + name, source, destination)
-    try:
-        task.process.wait(timeout=build.LIMIT)
-    except subprocess.TimeoutExpired:
-        task.kill()
-        raise
+    while not task.done():
+        time.sleep(0.5)
+    if task.late:
+        raise subprocess.TimeoutExpired(name, build.LIMIT)
     problem = task.finish()
-    if problem == build.STOPPED:
-        raise RuntimeError(f"Interrupted while building {name}")
+    if problem in (build.STOPPED, build.NO_MEMORY):
+        raise RuntimeError(f"Interrupted while building {name}: {problem}")
     return problem
 
 
