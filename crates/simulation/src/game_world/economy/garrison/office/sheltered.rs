@@ -47,12 +47,16 @@ impl GameWorld {
 
     /// Marks every villager inside `building` as its office's to let out.
     pub(in crate::game_world) fn mark_sheltered(&mut self, building: EntityId) {
-        let Some(b) = self.economy.buildings.get_mut(&building) else {
-            return;
-        };
-        if self.diplomacy.conquests.ai_seats.contains(&b.player) {
+        let unmarked = |g: &GarrisonedUnit| g.unit.kind == UnitKind::Villager && !g.intent.office;
+        if !self.economy.buildings.get(&building).is_some_and(|b| {
+            !self.diplomacy.conquests.ai_seats.contains(&b.player)
+                && b.garrison.iter().any(unmarked)
+        }) {
             return;
         }
+        let Some(b) = self.building_mut(building) else {
+            return;
+        };
         for held in &mut b.garrison {
             held.intent.office |= held.unit.kind == UnitKind::Villager;
         }

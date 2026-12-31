@@ -189,7 +189,10 @@ impl GameWorld {
         // The bell is the owner's order: whom it closes in stays in.
         if !self.economy.town_bells.contains(&building) {
             for &(shelter, _) in &shelters {
-                if let Some(b) = self.economy.buildings.get_mut(&shelter) {
+                let marked = |b: &crate::GameBuilding| b.garrison.iter().any(|g| g.intent.office);
+                if self.economy.buildings.get(&shelter).is_some_and(marked)
+                    && let Some(b) = self.building_mut(shelter)
+                {
                     for held in &mut b.garrison {
                         held.intent.office = false;
                     }
