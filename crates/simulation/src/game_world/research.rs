@@ -244,14 +244,15 @@ impl GameWorld {
                 if tech == Tech::Spies {
                     self.finish_spies(player);
                 }
-                self.release_production_reservation(player, ProductionKind::Technology(tech));
             } else {
                 self.sleep_research(id);
             }
         }
         self.economy.queues.research.tick = self.tick.0;
         let mut training_next = Vec::new();
+        // Earlier completions can unlock automatic rivals of later paid orders.
         for (id, player, tech) in finished {
+            self.release_production_reservation(player, ProductionKind::Technology(tech));
             if tech != Tech::Spies {
                 self.complete_research(player, tech, changed);
             }

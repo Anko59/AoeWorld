@@ -200,6 +200,31 @@ fn public_commands_reach_the_browser_and_world_once() {
 #[test]
 fn queued_choice_blocks_automatic_rival_during_other_completions() {
     let owner = PlayerId(0);
+    let (mut world, center) = automatic_choice();
+    world.issue_research(owner, center, Tech::Loom).unwrap();
+    world.complete_research(owner, Tech::DoubleBitAxe, &mut Vec::new());
+    assert!(!world.has_researched(owner, Tech::TownWatch));
+    let entry = world.building(center).unwrap().production_queue[0];
+    world
+        .issue_cancel_production(owner, center, entry.id, false)
+        .unwrap();
+    assert!(world.has_researched(owner, Tech::TownWatch));
+}
+
+#[test]
+fn public_commands_reach_only_training_for_conscription() {
+    let rules = CivilisationRules::public();
+    let mask = Tech::Conscription.bit();
+    let site = BuildingKind::Barracks;
+    assert_eq!(rules.personal_queue_factor(site, None, mask), 10_000);
+    assert_eq!(
+        rules.personal_queue_factor(site, Some(UnitKind::Militia), mask),
+        7519
+    );
+}
+
+fn automatic_choice() -> (GameWorld, aoe_core::EntityId) {
+    let owner = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(11)).unwrap()).unwrap();
     let mut rules = CivilisationRules::new(42);
     rules.exclude_pair(Tech::Loom, Tech::TownWatch);
@@ -222,25 +247,58 @@ fn queued_choice_blocks_automatic_rival_during_other_completions() {
     let state = world.economy.players.get_mut(&owner).unwrap();
     state.age = Age::Feudal;
     state.stockpile.gold = 500;
-    world.issue_research(owner, center, Tech::Loom).unwrap();
-    world.complete_research(owner, Tech::DoubleBitAxe, &mut Vec::new());
-    assert!(!world.has_researched(owner, Tech::TownWatch));
-    let entry = world.building(center).unwrap().production_queue[0];
-    world
-        .issue_cancel_production(owner, center, entry.id, false)
-        .unwrap();
-    world.grant_automatic_research(owner, &mut Vec::new());
-    assert!(world.has_researched(owner, Tech::TownWatch));
+    state.stockpile.wood = 500;
+    state.stockpile.food = 500;
+    (world, center)
 }
 
 #[test]
-fn public_commands_reach_only_training_for_conscription() {
-    let rules = CivilisationRules::public();
-    let mask = Tech::Conscription.bit();
-    let site = BuildingKind::Barracks;
-    assert_eq!(rules.personal_queue_factor(site, None, mask), 10_000);
+fn queued_choice_blocks_automatic_rival_when_two_orders_finish_together() {
+    let owner = PlayerId(0);
+    let (mut world, center) = automatic_choice();
+    let camp = world
+        .insert_building(
+            owner,
+            BuildingKind::LumberCamp,
+            aoe_core::TileRect::from_xywh(50, 50, 2, 2),
+            true,
+        )
+        .unwrap();
+    let second = world
+        .insert_building(
+            owner,
+            BuildingKind::TownCenter,
+            aoe_core::TileRect::from_xywh(60, 60, 4, 4),
+            true,
+        )
+        .unwrap();
+    assert!(center < camp && camp < second);
+    world
+        .issue_research(owner, camp, Tech::DoubleBitAxe)
+        .unwrap();
+    world.issue_research(owner, second, Tech::Loom).unwrap();
+    for id in [camp, second] {
+        let entry = world
+            .building_mut(id)
+            .unwrap()
+            .production_queue
+            .front_mut()
+            .unwrap();
+        entry.progress_ticks = entry.total_ticks - 1;
+    }
+    world.advance();
+    assert!(world.has_researched(owner, Tech::DoubleBitAxe));
+    assert!(world.has_researched(owner, Tech::Loom));
+    assert!(!world.has_researched(owner, Tech::TownWatch));
+}
+
+#[test]
+fn public_commands_reach_feudal_scout_before_husbandry() {
+    let scout = Catalogue(None).unit(UnitKind::Scout).unwrap();
     assert_eq!(
-        rules.personal_queue_factor(site, Some(UnitKind::Militia), mask),
-        7519
+        scout
+            .combat_at(Tech::FeudalAge.bit() | Tech::Husbandry.bit())
+            .speed_hundredths,
+        Some(170)
     );
 }

@@ -274,3 +274,16 @@ fn a_shipwright_card_without_ship_changes_is_withheld() {
     civ.research.insert(id, research(vec![]));
     assert!(!compiled(civ).tech_available(Tech::Shipwright));
 }
+
+#[test]
+fn a_missing_research_record_cannot_sell_a_public_card() {
+    let mut civ = invented(1, "Northlanders", true);
+    let id = bindings::TECHS
+        .iter()
+        .find(|row| row.0 == Tech::Forging)
+        .unwrap()
+        .1;
+    civ.tree.push(technology(id, "Unbound"));
+    civ.research.remove(&id);
+    assert!(!compiled(civ).tech_available(Tech::Forging));
+}

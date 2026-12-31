@@ -165,6 +165,9 @@ impl GameWorld {
         self.leave_army(player, building, entry.id);
         self.release_production_reservation(player, entry.kind);
         self.refund_production_cost(player, entry.paid);
+        if matches!(entry.kind, ProductionKind::Technology(_)) {
+            self.grant_automatic_research(player, &mut Vec::new());
+        }
         if index == 0 {
             self.stop_production_head(building);
             self.cancel_general_recruit(building);

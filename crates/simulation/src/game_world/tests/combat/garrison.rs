@@ -257,3 +257,35 @@ fn after_a_load_people_who_could_not_leave_a_destroyed_building_stand_there() {
         assert!(near.contains(tile), "{tile:?}");
     }
 }
+
+#[test]
+fn a_garrisoned_archer_uses_its_seat_attack_in_the_tower() {
+    use crate::{
+        Tech,
+        civilisation::{CivilisationRules, NativeStatChange, NativeUnitEffect, NativeUnitStat},
+    };
+    let mut world = world();
+    let owner = PlayerId(0);
+    let mut rules = CivilisationRules::new(1);
+    rules.set_stock_unit_effects(
+        UnitKind::Archer,
+        vec![NativeUnitEffect {
+            tech: Tech::Fletching,
+            stat: NativeUnitStat::Attack(3),
+            change: NativeStatChange::Add(3000),
+        }],
+    );
+    world.set_civilisation_rules(owner, rules).unwrap();
+    let tower = world
+        .insert_building(
+            owner,
+            BuildingKind::WatchTower,
+            TileRect::from_xywh(100, 100, 1, 1),
+            true,
+        )
+        .unwrap();
+    enter(&mut world, tower, UnitKind::Archer);
+    let before = world.building_arrow_count(tower);
+    world.complete_research(owner, Tech::Fletching, &mut Vec::new());
+    assert!(world.building_arrow_count(tower) > before + 1);
+}

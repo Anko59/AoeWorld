@@ -119,7 +119,7 @@ pub(super) fn compile_rows(
             .iter()
             .find(|node| node.kind == TreeKind::Tech && node.id == id)
             .or_else(|| active.iter().find(|node| node.trigger_tech == Some(id)));
-        rules.set_tech_available(tech, node.is_some());
+        rules.set_tech_available(tech, false);
         let (Some(node), Some(research)) = (node, civ.research.get(&id)) else {
             continue;
         };
@@ -154,6 +154,7 @@ pub(super) fn compile_rows(
             .or(node.building)
             .and_then(|id| slots.building(id));
         if let Some(site) = site {
+            rules.set_tech_available(tech, true);
             rules.bind_card(tech, site, age(node), research.outcome(tech));
         }
         if !tech.is_imported() {

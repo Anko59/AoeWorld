@@ -81,8 +81,7 @@ impl GameWorld {
                 | crate::UnitKind::Crossbowman
                 | crate::UnitKind::Arbalester
                 | crate::UnitKind::EliteSkirmisher => {
-                    let stats =
-                        super::researched_stats(g.unit.kind, self.is_feudal(b.player), researched);
+                    let stats = self.unit_state_stats(&g.unit);
                     u32::from(stats.attack) * 600 / stats.attack_period_centiseconds
                 }
                 _ => 0,

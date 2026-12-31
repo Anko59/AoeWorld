@@ -11,7 +11,8 @@ pub(super) fn unit_effects(
     unit: &NativeObject,
     technology: impl Fn(u16) -> Option<Tech>,
 ) -> Vec<NativeUnitEffect> {
-    civ.research
+    let mut effects: Vec<_> = civ
+        .research
         .iter()
         .filter_map(|(&id, row)| Some((technology(id)?, row)))
         .flat_map(|(tech, row)| {
@@ -20,7 +21,16 @@ pub(super) fn unit_effects(
                 .filter_map(move |&command| attribute_effect(tech, id, unit.unit_class, command))
         })
         .chain(age_unit_effects(civ, id, unit))
-        .collect()
+        .collect();
+    // Age changes establish the base for research multipliers. Keep the
+    // catalogue's order within each stage, including repeated commands.
+    effects.sort_by_key(|effect| match effect.tech {
+        Tech::FeudalAge => 0,
+        Tech::CastleAge => 1,
+        Tech::ImperialAge => 2,
+        _ => 3,
+    });
+    effects
 }
 
 fn age_unit_effects(
