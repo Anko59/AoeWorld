@@ -79,9 +79,9 @@ fn an_army_shrinks_to_what_its_income_feeds() {
 #[test]
 fn an_army_fed_as_fast_as_it_eats_keeps_its_soldiers() {
     let (mut world, _) = starving(100);
-    let each = bill(&world) / 10 + 1;
-    // A tenth of the bill and a little, every tenth of a minute: the store
-    // is emptied again and again, and stays short for a moment each time.
+    let each = bill(&world) / 10 - 1;
+    // Nearly a tenth of the bill every tenth of a minute: the store is emptied
+    // again and again, and stays short for a moment each time.
     for _ in 0..200 {
         let tick = world.tick().0;
         world.economy.credit_delivery(

@@ -34,7 +34,6 @@ fn march(place: Place, count: i32) -> Spell {
             w.spawn_kind(PlayerId(0), UnitKind::Militia, at).unwrap()
         })
         .collect();
-    w.provision(PlayerId(0), aoe_core::FOOD_SPOIL_FLOOR);
     let entrance = EXIT - 24;
     match place {
         Place::Town => {
@@ -53,6 +52,8 @@ fn march(place: Place, count: i32) -> Spell {
             TileRect::from_xywh(entrance, 52, EXIT - entrance, 30),
         ),
     }
+    // Fed for the march, or the soldiers desert on the way.
+    w.provision(PlayerId(0), aoe_core::FOOD_SPOIL_FLOOR);
     w.prepare_navigation(&|| false).unwrap();
     w.issue_formation_move(
         PlayerId(0),

@@ -75,6 +75,14 @@ fn a_long_order_uses_a_distant_site_when_it_beats_the_later_starts() {
 #[test]
 fn a_full_near_queue_does_not_hide_an_open_site_from_a_paid_waiter() {
     let mut world = plain();
+    // Below the store that spoils, so that only payments change it.
+    world
+        .economy
+        .players
+        .get_mut(&PLAYER)
+        .unwrap()
+        .stockpile
+        .food = 14_000;
     let far = build(&mut world, BuildingKind::Barracks, 20, 50);
     world.issue_train(PLAYER, far, UnitKind::Militia).unwrap();
     world

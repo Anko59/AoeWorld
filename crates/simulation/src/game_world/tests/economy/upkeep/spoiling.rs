@@ -16,9 +16,9 @@ fn only_the_part_above_the_limit_spoils_and_the_same_at_every_tick_rate() {
     };
     // The Scout alone eats 3 a minute, and nothing else leaves this store.
     assert_eq!(spent(15_000, 10), SCOUT);
-    let slow = spent(115_000, 10);
+    let slow = spent(120_000, 10);
     assert!((4_800..=5_010).contains(&slow), "{slow}");
-    assert_eq!(spent(115_000, 20), slow);
+    assert_eq!(spent(120_000, 20), slow);
 }
 
 #[test]
@@ -26,7 +26,7 @@ fn a_large_army_may_store_ten_minutes_of_its_bill() {
     assert_eq!(aoe_core::food_spoil_per_minute(20_000, 2_000), 0);
     assert_eq!(aoe_core::food_spoil_per_minute(30_000, 2_000), 500);
     assert_eq!(aoe_core::food_spoil_per_minute(15_000, 0), 0);
-    assert_eq!(aoe_core::food_spoil_per_minute(20_500_000, 5), 1_024_250);
-    let second = |s| u64::from(aoe_core::food_spoiled_in_second(16_000, 0, s));
+    assert_eq!(aoe_core::food_spoil_per_minute(20_500_000, 5), 1_024_000);
+    let second = |s| u64::from(aoe_core::food_spoiled_in_second(21_000, 0, s));
     assert_eq!((0..6_000).map(second).sum::<u64>(), 5_000);
 }
