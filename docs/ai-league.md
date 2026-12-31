@@ -47,7 +47,11 @@ to another engine, use the daily controller’s `prepare` and `activate` steps
 to switch the engine and rebuilt AIs together.
 
 GitHub Actions plays all ordinary ranked games. If runners are busy or offline,
-those games wait. The laptop verifies returns and can still play a due final.
+those games wait. The laptop verifies returns and plays only a due final.
+GitHub currently draws twenty-seat games from fresh starts. Ordinary fifty-seat
+and saved-position series stay paused. A final keeps its usual share, so after
+its first game it can wait indefinitely for a GitHub result. While a final is
+open the daily controller defers engine changes.
 
 Run these as `python3 -m league <command>` in `ai`, or in the league's own copy `code/`, which the
 background service uses:

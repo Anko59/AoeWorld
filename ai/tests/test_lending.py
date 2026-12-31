@@ -325,7 +325,13 @@ def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch, until)
     monkeypatch.setattr(hosted.finals, "running", lambda: final)
     monkeypatch.setattr(hosted.finals, "turns", lambda _: 2)
     assert hosted.local(service, [])
-    assert not hosted.local(service, [dict(purpose="league", series="f")])
+    played = [dict(purpose="league", series="f")]
+    assert not hosted.local(service, played)
+    # No local substitute for the ordinary game between two final games.
+    service.league.games = [dict(played[0], finished_at="z")]
+    assert not hosted.local(service, [])
+    service.league.games.append(dict(purpose="league", series="github", finished_at="z"))
+    assert hosted.local(service, [])
 
 
 @pytest.mark.parametrize("busy, expected", [(0, 6), (4, 6), (5, 4), (7, 3), (9, 1), (10, 0), (20, 0)])

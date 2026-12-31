@@ -144,7 +144,7 @@ def look(service):
             active, group = hosted.fetch(played, unpack)
             return active, group, None if group else fetch(played), None
         except (*BAD, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
-            return False, None, fetch(played), f"Ranked runners unavailable, playing locally: {error}"
+            return False, None, fetch(played), f"Ranked games waiting for GitHub: {error}"
 
     def received(answer):
         active, group, found, error = answer
