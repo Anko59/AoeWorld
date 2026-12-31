@@ -3,21 +3,30 @@
 //! hint, never a search. Nothing survives into the serial reservations.
 use super::{GameWorld, GameWorldError, LandBucket, PlayerId, REGION_PROOF_NODES, TileCoord};
 use aoe_map::RegionReachability;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
-type Key = (PlayerId, u8, TileCoord, TileCoord);
+#[cfg(test)]
+mod tests;
+
+type Key = (PlayerId, LandBucket, TileCoord, TileCoord);
 type Entry = Option<(Key, RegionReachability)>;
 
 #[derive(Debug)]
-pub(crate) struct RegionAnswers(Box<[Mutex<Entry>]>);
-
-impl Default for RegionAnswers {
-    fn default() -> Self {
-        Self((0..16384).map(|_| Mutex::new(None)).collect())
-    }
+pub(crate) struct RegionAnswers {
+    capacity: usize,
+    slots: OnceLock<Box<[Mutex<Entry>]>>,
 }
 
 impl RegionAnswers {
+    /// An ordinary search tries several neighbours. Only allocate on the
+    /// first region query, keeping the previous ceiling for large volleys.
+    pub(crate) fn for_searches(searches: usize) -> Self {
+        Self {
+            capacity: searches.saturating_mul(8).min(16_384).next_power_of_two(),
+            slots: OnceLock::new(),
+        }
+    }
+
     fn get(
         &self,
         key: Key,
@@ -26,7 +35,10 @@ impl RegionAnswers {
         use std::hash::{Hash, Hasher};
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         key.hash(&mut hash);
-        let slot = &self.0[hash.finish() as usize % self.0.len()];
+        let slots = self
+            .slots
+            .get_or_init(|| (0..self.capacity).map(|_| Mutex::new(None)).collect());
+        let slot = &slots[hash.finish() as usize % slots.len()];
         let mut entry = slot.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((at, answer)) = *entry
             && at == key
@@ -55,7 +67,7 @@ impl GameWorld {
             })
         };
         match &self.combat.region_answers {
-            Some(memo) => memo.get((player, bucket as u8, from, to), query),
+            Some(memo) => memo.get((player, bucket, from, to), query),
             None => query(),
         }
     }
