@@ -293,7 +293,9 @@ impl GameWorld {
                     self.route_origin(unit.kind, unit.position).tile_floor(),
                     at.tile_floor(),
                 )
-                .is_ok_and(|way| way != RegionReachability::Unreachable)
+                // A failed terrain read leaves the ordinary planner in charge.
+                .unwrap_or(RegionReachability::Unknown)
+                    != RegionReachability::Unreachable
             })
         })
     }
@@ -391,7 +393,7 @@ impl GameWorld {
             let index = self.lookup[&id];
             points.retain(|&at| self.work_queue_point_clear(index, at));
         }
-        if self.economy.stewards.automatic {
+        if self.check_work_contacts(&unit) {
             let mut checked = BTreeMap::new();
             points.retain(|&at| self.walking_contact_reachable(unit, at, &mut checked));
         }
@@ -437,7 +439,18 @@ impl GameWorld {
         target: TileCoord,
     ) -> Result<(), EconomyError> {
         let candidates = self.resource_work_positions(id, target);
-        self.approach_work_spots(id, &candidates, self.economy.stewards.automatic)
+        self.approach_work_spots(id, &candidates, false)
+    }
+
+    // A worker retrying after a delivery is no longer inside the Steward's
+    // order. Reject sealed contacts here too. A moving worker can change
+    // origin when the new trip interrupts its previous walk.
+    fn check_work_contacts(&self, unit: &crate::GameUnit) -> bool {
+        self.economy.stewards.automatic
+            || (unit.kind == UnitKind::Villager
+                && !unit.moving
+                && !unit.planning
+                && self.has_route_navigation())
     }
 
     pub(super) fn approach_work_spots(
@@ -449,6 +462,7 @@ impl GameWorld {
         let Some(unit) = self.unit(id) else {
             return Err(GameWorldError::Unreachable.into());
         };
+        let check_reach = check_reach || self.check_work_contacts(&unit);
         let mut failure = GameWorldError::Unreachable;
         let mut checked = BTreeMap::new();
         for direct in [true, false] {
