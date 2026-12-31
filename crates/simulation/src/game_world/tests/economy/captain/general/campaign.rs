@@ -76,6 +76,25 @@ fn the_general_follows_the_rear_captain_and_stays_back_from_the_stronghold() {
 }
 
 #[test]
+fn stop_before_the_first_dispatch_holds_until_the_next_general_order() {
+    let (mut w, _) = setup();
+    let c = soldier(&mut w, UnitKind::Captain, 100, 103);
+    let g = soldier(&mut w, UnitKind::General, 100, 100);
+    let order = GeneralOrder::Move(at(150, 103));
+    w.issue_general_order(ME, g, order).unwrap();
+    w.issue_stop(ME, c).unwrap();
+    advance(&mut w, 40);
+    assert_eq!(w.owner_captain_waypoints(c), None);
+    assert_eq!(
+        w.general_status(g).unwrap().armies[0].unwrap().state,
+        ArmyState::PlayerOrder
+    );
+    w.issue_general_order(ME, g, order).unwrap();
+    advance(&mut w, 40);
+    assert!(w.owner_captain_waypoints(c).is_some());
+}
+
+#[test]
 fn a_shift_click_waits_for_the_column_even_across_a_save() {
     let (mut w, _) = setup();
     let c = soldier(&mut w, UnitKind::Captain, 100, 103);
@@ -138,6 +157,11 @@ fn sheltering_the_general_keeps_the_armies_marching() {
     advance(&mut w, 150);
     assert!(w.unit(g).is_none());
     assert_eq!(w.owner_captain_waypoints(c), Some(march));
+    let mut loaded = reload(&w);
+    assert!(loaded.unit(g).is_none());
+    loaded.issue_ungarrison(ME, castle, Some(g)).unwrap();
+    assert_eq!(loaded.general_of(c), Some(g));
+    assert_eq!(loaded.general_status(g).unwrap().order, Some(order));
     w.issue_ungarrison(ME, castle, Some(g)).unwrap();
     assert_eq!(w.general_status(g).unwrap().order, Some(order));
 }

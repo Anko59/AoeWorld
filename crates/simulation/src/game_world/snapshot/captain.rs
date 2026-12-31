@@ -29,8 +29,14 @@ impl GameWorld {
                         solo: army.solo,
                         destination: army.destination,
                         owner_march: army.owner_march,
-                        order: army.order,
-                        strayed: army.strayed,
+                        // Routine standing orders must be issued afresh on load.
+                        // A detour during the player's march is part of that leg.
+                        order: army.owner_march.and(army.order),
+                        strayed: if army.owner_march.is_some() {
+                            army.strayed
+                        } else {
+                            0
+                        },
                         crossing: army.crossing,
                         crossing_after: army.crossing_after,
                         bridge: army.bridge,
@@ -198,8 +204,6 @@ impl GameWorld {
                 let Some(army) = self.economy.captains.armies.get_mut(&id) else {
                     return false;
                 };
-                army.order = order.filter(|(to, _)| self.config.valid_ground_position(*to));
-                army.strayed = strayed;
                 army.training = training;
                 army.mix = mix;
                 army.solo = solo;
@@ -215,6 +219,10 @@ impl GameWorld {
                     } else {
                         owner_march.map(|_| true)
                     };
+                    if army.owner_march.is_some() {
+                        army.order = order.filter(|(to, _)| self.config.valid_ground_position(*to));
+                        army.strayed = strayed;
+                    }
                     army.state = crate::CaptainState::Marching;
                     army.routed = None;
                 }

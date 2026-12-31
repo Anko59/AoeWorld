@@ -179,12 +179,14 @@ impl GameWorld {
     /// Stop on a delegated march holds that army until the next General
     /// order. Cancelling a player's own detour returns it to command.
     pub(crate) fn hold_delegated_captain(&mut self, id: EntityId) {
-        if let Some(g) = self.general_of(id)
-            && let Some(c) = self.economy.generals.commands.get_mut(&g)
-            && c.captains.insert(id, None).flatten().is_some()
-            && c.order.is_some()
-        {
-            c.held.insert(id);
+        let Some(g) = self.general_of(id) else { return };
+        // A Stop can arrive before the first dispatch of a new campaign.
+        let delegated = !self.captain_under_player(g, id);
+        if let Some(c) = self.economy.generals.commands.get_mut(&g) {
+            c.captains.insert(id, None);
+            if delegated && c.order.is_some() {
+                c.held.insert(id);
+            }
         }
     }
 

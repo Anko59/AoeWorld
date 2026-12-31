@@ -80,6 +80,9 @@ impl GameWorld {
         if unit.player != player {
             return Err(crate::EconomyError::NotOwner);
         }
+        if stop_column && unit.kind == crate::UnitKind::Captain {
+            self.hold_delegated_captain(id);
+        }
         self.interrupt_ride(index);
         self.demand_cancelled(id);
         if unit.kind.is_naval() {
@@ -88,7 +91,6 @@ impl GameWorld {
         self.stop_unit_orders(index);
         self.move_queues.remove(&id);
         if unit.kind == crate::UnitKind::Captain {
-            self.hold_delegated_captain(id);
             self.stop_captain(id);
         } else if stop_column && unit.kind == crate::UnitKind::General {
             self.stop_general(player, id);
