@@ -145,10 +145,31 @@ fn a_hidden_follow_on_upgrades_a_standard_line() {
 
     let rules = compiled(civ);
     let base = UnitKind::Militia;
+    assert_eq!(
+        rules.unit_binding(UnitKind::ManAtArms).unwrap().required,
+        Some(Tech::Loom)
+    );
     assert_eq!(rules.upgrade_unit(base, 0), base);
     assert_eq!(
         rules.upgrade_unit(base, Tech::Loom.bit()),
         UnitKind::ManAtArms
     );
     assert_eq!(rules.upgrade_line(base), vec![base, UnitKind::ManAtArms]);
+}
+
+#[test]
+fn a_standard_card_can_replace_a_unit_without_a_tree_link() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(74, "Bog guard", 1, None, None));
+    civ.tree.push(unit(75, "Marsh guard", 2, None, None));
+    civ.objects.insert(74, row(40));
+    civ.objects.insert(75, row(50));
+    civ.research
+        .insert(22, research(vec![(3, 74, 75, -1, 0.0)]));
+
+    let rules = compiled(civ);
+    assert_eq!(
+        rules.upgrade_unit(UnitKind::Militia, Tech::Loom.bit()),
+        UnitKind::ManAtArms
+    );
 }

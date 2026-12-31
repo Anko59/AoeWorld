@@ -406,6 +406,13 @@ fn supplied_lines_replace_default_ranks_even_when_empty() {
     );
     assert_eq!(profile.upgrade_unit(Archer, usual), Archer);
     assert_eq!(profile.upgrade_line(Archer), vec![Archer]);
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    world
+        .set_civilisation_rules(PlayerId(0), profile.clone())
+        .unwrap();
+    let encoded = world.native_browser_content(PlayerId(0)).unwrap().encode();
+    let browser = NativeBrowserContent::decode(&encoded).unwrap();
+    assert!(!browser.owner().unwrap().builtin_lines);
 
     let alternative = Tech::Loom.bit();
     profile.add_triggered_upgrade(TriggeredUpgrade {

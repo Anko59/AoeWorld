@@ -330,7 +330,7 @@ impl CivilisationRules {
         self.transport_capacity != Some(0)
             && self.roster.valid()
             && self.availability_valid()
-            && TriggeredUpgrade::acyclic(self.replacements())
+            && TriggeredUpgrade::acyclic(self.replacements(), self.builtin_lines())
             && self.bonuses.valid(self.id)
             && self.prices.valid()
             && self.combat_rewards.valid()

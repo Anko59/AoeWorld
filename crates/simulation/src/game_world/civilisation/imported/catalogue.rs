@@ -220,11 +220,12 @@ impl crate::GameWorld {
 impl super::TriggeredUpgrade {
     /// Validate the complete graph, including paths that cross the boundary
     /// between the table and a seat. Two sources can share a successor.
-    pub(crate) fn acyclic(steps: impl Iterator<Item = Self>) -> bool {
+    pub(crate) fn acyclic(steps: impl Iterator<Item = Self>, builtin: bool) -> bool {
         let mut edges = vec![Vec::new(); UnitKind::COUNT];
         let mut incoming = [0_usize; UnitKind::COUNT];
         let public = UnitKind::CODES
             .into_iter()
+            .filter(|_| builtin)
             .filter_map(|from| Some((from, from.next_rank()?)));
         for (from, to) in public.chain(steps.map(|step| (step.upgrade.from, step.upgrade.to))) {
             edges[from as usize].push(to);

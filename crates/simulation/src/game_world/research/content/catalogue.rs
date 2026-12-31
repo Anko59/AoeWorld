@@ -126,7 +126,7 @@ impl BrowserContent {
     }
 
     pub fn bind(mut self, seat: &NativeBrowserSeat) -> Self {
-        self.builtin_lines = seat.builtin_lines();
+        self.builtin_lines = seat.builtin_lines;
         self.replacements.clone_from(&seat.replacements);
         self.building_upgrades.clone_from(&seat.building_upgrades);
         self.building_techs = crate::civilisation::BuildingUpgrade::mask(&seat.building_upgrades);

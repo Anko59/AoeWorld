@@ -21,6 +21,7 @@ pub struct NativeBrowserContent {
 }
 
 pub struct NativeBrowserSeat {
+    pub(crate) builtin_lines: bool,
     pub units: Vec<(UnitKind, NativeBrowserUnit)>,
     pub buildings: Vec<(BuildingKind, NativeBrowserBuilding)>,
     pub research: Vec<(Tech, NativeBrowserResearch)>,
@@ -197,10 +198,6 @@ impl NativeBrowserSeat {
             .or_else(|| kind.identity())
     }
 
-    pub(crate) fn builtin_lines(&self) -> bool {
-        self.units.iter().all(|(kind, _)| kind.is_imported())
-    }
-
     pub(crate) fn production_lines(&self) -> [UnitKind; UnitKind::COUNT] {
         let families = super::catalogue::castle_families(
             self.units
@@ -217,7 +214,7 @@ impl NativeBrowserSeat {
         super::line_roots(
             self.replacements.iter().copied(),
             families,
-            self.builtin_lines(),
+            self.builtin_lines,
         )
     }
 
@@ -244,6 +241,7 @@ impl NativeBrowserSeat {
 
     fn project(rules: &CivilisationRules) -> Self {
         Self {
+            builtin_lines: rules.builtin_lines(),
             units: Catalogue(Some(rules))
                 .units()
                 .filter_map(|row| {
