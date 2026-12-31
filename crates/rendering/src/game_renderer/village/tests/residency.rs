@@ -321,9 +321,10 @@ fn all_environment_parts_use_dat_variants_timing_offsets_and_visible_residency()
             },
         ],
     });
+    // Resource 0 starts with the page clock; 9 runs half a loop ahead.
     let r = SceneResource {
         highlight: 0,
-        id: 9,
+        id: 0,
         position: [0.0; 2],
         kind: 1,
         visual_variant: 2,
@@ -336,6 +337,11 @@ fn all_environment_parts_use_dat_variants_timing_offsets_and_visible_residency()
     );
     assert_eq!(
         crate::scene_resource_native_frames(&art, &[r], camera(), 32),
+        vec![3, 5]
+    );
+    let ahead = SceneResource { id: 9, ..r };
+    assert_eq!(
+        crate::scene_resource_native_frames(&art, &[ahead], camera(), 31),
         vec![3, 5]
     );
     let mut frames = Vec::new();
