@@ -12,12 +12,33 @@ from . import archive, plan, ranked, worker
 from ... import store
 
 DRAWS = ("ai/league/pick.py", "ai/league/guest/lending/automatic.py")
-DRAW = """import json, sys
-sys.path.insert(0, sys.argv[1])
+CONFINE = Path(__file__).parents[1]  # the installed `confine.py`, never the run's commit's
+LIMIT = 600  # seconds for one draw
+TIMES = 3  # a draw that fails the same way so often is set aside
+UNCONFINED = "unconfined: "
+# The child shuts itself in before it loads a line of the run's commit: the system's libraries and its own two files
+# to read, nothing to write, no socket. Its input and its answer are pipes.
+DRAW = """import collections, json, math, operator, random, sys
+sys.path.insert(0, sys.argv[2])
+try:
+    import confine
+    confine.confine(sys.argv[1], confine.READ | confine.READ_DIRECTORY)
+    confine.no_network()
+except (ImportError, OSError, SystemExit) as error:
+    sys.exit("unconfined: " + str(error))
+sys.path[0] = sys.argv[1]
 import automatic
 data, groups, arenas, batch = json.load(sys.stdin)
 json.dump([automatic.decide(data, automatic.combine(*groups), arenas, batch), automatic.LANES], sys.stdout)
 """
+
+
+class Failed(Exception):
+    """The run's draw did not come to an answer; the message is how."""
+
+
+class Unconfined(Exception):
+    """This computer cannot shut the draw in, so it does not run."""
 
 
 @functools.cache
@@ -43,10 +64,16 @@ def draw(commit, data, groups, arenas, batch):
         for path, text in zip(DRAWS, sources(commit)):
             (Path(folder) / Path(path).name).write_bytes(text)
         try:
-            done = subprocess.run([sys.executable, "-I", "-B", "-c", DRAW, folder], input=json.dumps([data, groups, arenas, batch]),
-                                  capture_output=True, text=True, check=True, timeout=600)
-        except subprocess.CalledProcessError as error:
-            raise ValueError(f"The run's code draws nothing: {error.stderr[-300:]}") from error
+            done = subprocess.run([sys.executable, "-I", "-B", "-c", DRAW, folder, str(CONFINE)], env={},
+                                  input=json.dumps([data, groups, arenas, batch]), capture_output=True, text=True, timeout=LIMIT)
+        except subprocess.TimeoutExpired as error:
+            raise Failed(f"took over {LIMIT} s") from error
+    if done.returncode:
+        said = done.stderr.strip().splitlines()[-1:]
+        if said and said[0].startswith(UNCONFINED):
+            raise Unconfined(said[0])
+        how = f"was killed by signal {-done.returncode}" if done.returncode < 0 else f"ended with {done.returncode}"
+        raise Failed(f"{how}: {said[0][-300:]}" if said else how)
     return json.loads(done.stdout)
 
 
@@ -97,17 +124,31 @@ def collect():
     folder = directory()
     if not any(folder.glob("*.public")):
         return
-    cursor = folder / "collected.json"
-    visited = set(store.read(cursor, []))
+    cursor, waiting = folder / "collected.json", folder / "failed.json"
+    visited, failed = set(store.read(cursor, [])), store.read(waiting, {})
+    fresh = []
     for run in archive.recent():
-        number = int(run["id"])
-        if number in visited:
+        if int(run["id"]) in visited:
             break
+        fresh.append(run)
+    for run in [entry["run"] for entry in failed.values()] + fresh:
+        number = int(run["id"])
+        before = failed.pop(str(number), {})
         try:
             receive(run, number, folder)
+        except Unconfined as error:  # no run can be drawn here now: all stay for the next time
+            print(f"No ranked run is drawn again here, {error}", file=sys.stderr)
+            return
+        except Failed as error:
+            count = before["count"] + 1 if before.get("how") == str(error) else 1
+            if count < TIMES:
+                failed[str(number)] = dict(run=run, how=str(error), count=count)
+            else:
+                print(f"Setting ranked run {number} aside, {TIMES} times its draw {error}", file=sys.stderr)
         except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, zipfile.BadZipFile) as error:
             print(f"Skipping stale or invalid ranked run {number}: {error}", file=sys.stderr)
         visited.add(number)
+    store.write(waiting, failed)
     store.write(cursor, sorted(visited)[-100:])
 
 
@@ -131,7 +172,7 @@ def receive(run, number, folder):
         # Update the page with the evidence at the end of this run.
         latest = store.read(folder / "progress.json", {})
         if number > latest.get("run", 0):
-            groups = [issued["data"]["scores"], decision["history"], archive.score_rows(decision, files)]
+            groups = [issued["data"]["scores"], decision["history"], list(archive.score_rows(decision, files))]
             after, _ = draw(run["head_sha"], issued["data"], groups, issued["arenas"], checked_draw["batch"])
             store.write(folder / "progress.json", dict(run=number, identity=plan.identity(), text=archive.status(after)))
 
