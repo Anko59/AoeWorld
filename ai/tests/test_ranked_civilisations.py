@@ -115,7 +115,8 @@ def saved(text):
 
 @pytest.mark.parametrize("leak", [
     dict(save=b"\x04Rome\x01\x02" + saved(NAME) + b"\x07"),  # a save that kept its realm's rules: no field names at all
-    dict(save=b"\x04Rome" + saved("Lamp Oil")), dict(save=b"\x04Rome" + QUOTE.encode()), dict(report={"said": [QUOTE]})])
+    dict(save=b"\x04Rome" + saved("Lamp Oil")), dict(save=b"\x04Rome" + QUOTE.encode()), dict(report={"said": [QUOTE]}),
+    dict(save=b"\x04Rome before" + gzip.compress(saved(NAME) * 50) + b"after")])
 def test_a_return_that_quotes_the_file_stays_here(private, monkeypatch, tmp_path, leak):
     with pytest.raises(RuntimeError, match="quotes the private file"):
         played(private, tmp_path, monkeypatch, returned(**leak))
@@ -147,6 +148,14 @@ def test_a_runner_says_where_a_game_broke_and_nothing_else(private, monkeypatch,
         with pytest.raises(worker.Failed) as broken:
             worker.play((tmp_path, "c"), "game", "engine", threading.Event(), float("inf"), private)
         assert broken.value.where == where and QUOTE not in str(broken.value)
+
+
+def test_the_check_reads_packed_streams_inside_a_file(private):
+    packed = b"before" + gzip.compress(QUOTE.encode()) + b"after"
+    twice = b"x" + gzip.compress(b"y" + gzip.compress(QUOTE.encode())) + b"z"
+    for part in (packed, twice, packed[:-13]):  # a cut stream still gives what it holds
+        assert QUOTE.encode() not in part and worker.quotes(private, [part])
+    assert not worker.quotes(private, [b"before" + gzip.compress(b"Rome") + b"\x1f\x8b\x08 not a stream"])
 
 
 def test_a_scene_that_describes_a_civilisation_stays_here(private):

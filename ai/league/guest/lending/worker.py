@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import zlib
 from pathlib import Path
 
 REPO = "Anko59/AoeWorld-ais"
@@ -77,20 +78,43 @@ def readable(data):
     return bool(names and saves) and all(name in save for name in names for save in saves)
 
 
+def unpacked(data):
+    """The bytes, and every gzip stream anywhere in them unpacked, streams in streams too: notes of a map and event
+    logs are packed, and a word inside them does not show in the bytes of the file."""
+    found = [data]
+    for part in found:
+        at = part.find(b"\x1f\x8b\x08")
+        while at >= 0:
+            try:
+                # A cut stream still gives what it holds.
+                plain = zlib.decompressobj(wbits=31).decompress(memoryview(part)[at:])
+                if plain:
+                    found.append(plain)
+            except zlib.error:
+                pass
+            at = part.find(b"\x1f\x8b\x08", at + 1)
+    return found
+
+
+def quotes(path, parts, saves=()):
+    """Whether any of `parts` describes a civilisation, or any of `saves` names a part of one, packed or not."""
+    texts, names = needles(path)
+    return (any(text in plain for part in parts for plain in unpacked(part) for text in texts)
+            or any(name in plain for save in saves for plain in unpacked(save) for name in names))
+
+
 def leaks(path, data, observation=None):
     """Whether what goes out quotes the private file. A save holds no rules, so none of its names either; results,
     events and lists may name what is in the game, but never describe it."""
-    texts, names = needles(path)
     plain = gzip.decompress(data)
     report, files = json.loads(plain)
     files = {name: base64.b64decode(value) for name, value in files.items()}
-    said = [plain, json.dumps(report, ensure_ascii=False).encode(), *files.values()]
+    said = [data, json.dumps(report, ensure_ascii=False).encode(), *files.values()]
     if observation:
         sample = json.loads(observation)
         said.append(observation)
-        said += [gzip.decompress(base64.b64decode(scene)) for scene in sample.get("scenes", {}).values()]
-    return (any(text in part for text in texts for part in said)
-            or any(name in value for name in names for file, value in files.items() if file.endswith(".save")))
+        said += [base64.b64decode(scene) for scene in sample.get("scenes", {}).values()]
+    return quotes(path, said, [value for name, value in files.items() if name.endswith(".save")])
 
 
 def build(name):
