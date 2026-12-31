@@ -174,25 +174,6 @@ pub(super) fn transform_sample(
     source
 }
 
-/// Footprint wear darkens the sampled ground exactly as the GPU shaders do.
-pub(super) fn wear_sample(texel: [u8; 4], wear: u8) -> [u8; 4] {
-    if wear == 0 {
-        return texel;
-    }
-    let strength = f32::from(wear) / f32::from(crate::surface_mesh::WEAR_LEVELS);
-    let [red, green, blue] = crate::surface_mesh::WEAR_DARKEN;
-    transform_sample(
-        texel,
-        [
-            1.0 - red * strength,
-            1.0 - green * strength,
-            1.0 - blue * strength,
-            1.0,
-        ],
-        [0.0; 4],
-    )
-}
-
 /// Same tile-space metric as the two fragment shaders. The caller supplies
 /// the diamond UV before any native frame or mip transform.
 pub(super) fn road_cover(bits: u32, [u, v]: [f64; 2], tile: [i32; 2]) -> (f64, f64) {
@@ -257,7 +238,7 @@ pub(super) fn paint_road(
         return ground;
     }
     let (frame, local, _) = sheet.sample(atlas.directory(), face.texture_tile, uv, [[0.0; 2]; 2]);
-    let road = wear_sample(sample(atlas, frame, local, None), face.wear());
+    let road = sample(atlas, frame, local, None);
     std::array::from_fn(|i| {
         let paving = f64::from(road[i]) * if i == 3 { 1.0 } else { 1.0 - rut };
         (paving * cover + f64::from(ground[i]) * (1.0 - cover)).round() as u8

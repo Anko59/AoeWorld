@@ -3,7 +3,7 @@ use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
-fn foundation_dirt_covers_the_placed_footprint_on_sloping_ground() {
+fn town_center_site_preserves_sloping_ground() {
     let art = art();
     let site = SceneUnit {
         position: [0.0; 2],
@@ -28,9 +28,8 @@ fn foundation_dirt_covers_the_placed_footprint_on_sloping_ground() {
     let before = terrain.clone();
     crate::apply_building_foundations(&mut terrain, &art, &[site]);
     for (tile, source) in terrain.iter().zip(&before) {
-        let [x, y] = tile.position;
-        let dirt = x.abs() < 2.0 && y.abs() < 3.0;
-        assert_eq!(tile.material, if dirt { 2 } else { 0 });
+        assert_eq!(tile.material, source.material);
+        assert_eq!(tile.appearance, source.appearance);
         assert_eq!(tile.surface, source.surface);
         assert_eq!(tile.elevation_meters, source.elevation_meters);
     }
@@ -81,7 +80,7 @@ fn native_construction_clears_the_uphill_ground_without_moving_its_art_anchor() 
 }
 
 #[wasm_bindgen_test]
-fn explored_foundations_keep_dirt_and_crop_materials_before_fog_shading() {
+fn explored_buildings_keep_natural_and_crop_materials_before_fog_shading() {
     let mut art = art();
     art.compositions.push(crate::BuildingArt {
         unit_id: 50,
@@ -92,7 +91,7 @@ fn explored_foundations_keep_dirt_and_crop_materials_before_fog_shading() {
         construction: Vec::new(),
         damage: Vec::new(),
     });
-    for (kind, expected) in [(SceneUnitKind::TownCenter, 2), (SceneUnitKind::Farm, 17)] {
+    for (kind, expected) in [(SceneUnitKind::TownCenter, 0), (SceneUnitKind::Farm, 17)] {
         let mut terrain = vec![SceneTerrain {
             position: [0.5; 2],
             material: 0,
@@ -121,9 +120,9 @@ fn explored_foundations_keep_dirt_and_crop_materials_before_fog_shading() {
 }
 
 #[wasm_bindgen_test]
-fn foundations_extend_one_tile_and_retain_the_landscape_mixer() {
+fn dock_foundations_extend_one_tile_and_retain_the_landscape_mixer() {
     let art = art();
-    for kind in [SceneUnitKind::TownCenter, SceneUnitKind::foundation(109)] {
+    for kind in [SceneUnitKind::Dock, SceneUnitKind::foundation(45)] {
         let mut terrain = (-4..=4)
             .flat_map(|y| {
                 (-4..=4).map(move |x| SceneTerrain {
@@ -142,7 +141,11 @@ fn foundations_extend_one_tile_and_retain_the_landscape_mixer() {
                 })
             })
             .collect::<Vec<_>>();
-        crate::apply_building_foundations(&mut terrain, &art, &[unit(kind)]);
+        let dock = SceneUnit {
+            visual: crate::SceneUnitVisual::new(false).with_building_size([4, 4]),
+            ..unit(kind)
+        };
+        crate::apply_building_foundations(&mut terrain, &art, &[dock]);
         assert_eq!(terrain.iter().filter(|t| t.material == 2).count(), 36);
         for tile in terrain.iter().filter(|t| t.material == 2) {
             let appearance = tile
@@ -160,7 +163,7 @@ fn foundations_extend_one_tile_and_retain_the_landscape_mixer() {
 }
 
 #[wasm_bindgen_test]
-fn dat_foundation_replaces_ground_for_complete_and_unfinished_buildings() {
+fn ordinary_buildings_keep_the_ground_even_with_an_imported_foundation() {
     let mut art = art();
     art.compositions[0].foundation_material = Some(2);
     art.compositions[0].footprint = [4.0, 4.0];
@@ -178,25 +181,20 @@ fn dat_foundation_replaces_ground_for_complete_and_unfinished_buildings() {
     for kind in [SceneUnitKind::TownCenter, SceneUnitKind::foundation(109)] {
         let mut after = terrain.clone();
         crate::apply_building_foundations(&mut after, &art, &[unit(kind)]);
-        assert_eq!(after.iter().filter(|t| t.material == 2).count(), 36);
-        assert!(
-            after
-                .iter()
-                .zip(&terrain)
-                .all(|(a, b)| a.position == b.position && a.surface == b.surface)
-        );
-        let faces = crate::projected_surface_triangles(&after, camera());
-        assert!(
-            faces.iter().any(|f| f
-                .texture_materials
-                .is_some_and(|m| m.contains(&0) && m.contains(&2))),
-            "ordinary terrain blending owns the dirt border"
-        );
+        for (actual, original) in after.iter().zip(&terrain) {
+            assert_eq!(actual.position, original.position);
+            assert_eq!(actual.material, original.material);
+            assert_eq!(actual.surface, original.surface);
+            assert_eq!(actual.appearance, original.appearance);
+        }
+        for face in crate::projected_surface_triangles(&after, camera()) {
+            assert!(!face.texture_materials.is_some_and(|m| m.contains(&2)));
+        }
     }
     art.compositions[0].foundation_material = None;
     let mut after = terrain.clone();
     crate::apply_building_foundations(&mut after, &art, &[unit(SceneUnitKind::TownCenter)]);
-    assert_eq!(after.iter().filter(|t| t.material == 2).count(), 36);
+    assert!(after.iter().all(|t| t.material == 0));
 }
 
 #[wasm_bindgen_test]
@@ -228,7 +226,7 @@ fn farm_crops_stay_in_the_footprint_and_neighbouring_margins_do_not_erase_them()
 }
 
 #[wasm_bindgen_test]
-fn every_building_and_construction_has_dirt_even_when_trial_art_is_absent() {
+fn only_farms_replace_land_among_starting_buildings_without_trial_art() {
     let mut art = art();
     art.compositions.clear();
     for slot in 0..9 {
@@ -255,7 +253,11 @@ fn every_building_and_construction_has_dirt_even_when_trial_art_is_absent() {
                 },
             ];
             crate::apply_building_foundations(&mut terrain, &art, &[unit(kind)]);
-            assert_eq!(terrain[0].material, 2, "{kind:?}");
+            assert_eq!(
+                terrain[0].material,
+                if slot == 5 { 2 } else { 0 },
+                "{kind:?}"
+            );
             assert_eq!(terrain[1].material, 0, "outside {kind:?}");
         }
     }

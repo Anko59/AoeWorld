@@ -61,7 +61,7 @@ export function initStrategic(fog, actors) {
   label.hidden = true;
   initialScene.after(canvas, label);
   const context = canvas.getContext('2d', { alpha: false });
-  let terrain = null, terrainRevision = 0, previous = '', seatsSaid = '', redraws = 0;
+  let terrain = null, surveyed = null, terrainRevision = 0, previous = '', seatsSaid = '', redraws = 0;
   let previewKey = '';
   // `landRevision` counts the changes of who holds which land.
   let modelRevision = 0, landRevision = 0, landPaints = 0, lastState = null, realms = new Map(), land = new Map();
@@ -343,6 +343,13 @@ export function initStrategic(fog, actors) {
       contacts.update(c, fog.disabled, watched);
       if (tokens.update(a, e, b, portraits)) modelRevision++;
   }
+  // The close view has loaded its ground sheets: paint the map in their colours.
+  window.addEventListener('aoe-ground-colours', () => {
+    if (!surveyed) return;
+    terrain = paintTerrain(surveyed);
+    groundLayer.raster(terrain ? surveyed : null);
+    terrainRevision++; changed();
+  });
   return { frame, pick, present, preview, installSprites, reports,
     visibleUnits: () => canvas.hidden || canvas.dataset.detailPreview ? null : symbols.represented,
     navigation: reveal.navigation, cameraLink: reveal.link, interrupt: reveal.interrupt, cinematic: reveal.active, skipReveal: reveal.skip, entity: tokens.entity, update, cockpit: cockpit.update, production: cockpit.production, building: cockpit.building, commerce: cockpit.commerce,
@@ -398,7 +405,8 @@ export function initStrategic(fog, actors) {
     holdings(values, cell) { if (holdingsLayer.update(values, cell)) { landRevision++; modelRevision++; previous = ''; } },
     // All sites, or none and only the rows that `changed` and the ids that are `gone`.
     settlements(values, governed, changed = [], gone = []) {
-      const sites = values ? settlements.update(values, provinces) : settlements.patch(changed, gone, provinces);
+      const others = [provinces, groundLayer.farms];
+      const sites = values ? settlements.update(values, ...others) : settlements.patch(changed, gone, ...others);
       const held = provinces.buildings(sites ? settlements.rows() : null, governed, true);
       if (sites || held) { modelRevision++; previous = ''; }
     },
@@ -412,12 +420,13 @@ export function initStrategic(fog, actors) {
       controlsVisible = null;
       realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
-      settlements.reset(); provinces.buildings(settlements.rows()); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
+      settlements.reset(); groundLayer.farms.clear(); provinces.buildings(settlements.rows()); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
       landRevision++; seatsSaid = ''; domains.reset(); tokens.seated([]); tokens.update([], [], []); contacts.reset(); reports.reset();
       intelligence.reset();
       modelRevision++; previous = '';
     },
     terrain(raster) {
+      surveyed = raster;
       const started = performance.now();
       window.aoeTelemetry?.mark(10);
       try {

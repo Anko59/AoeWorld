@@ -107,6 +107,7 @@ pub struct BrowserContent {
     pub techs: Vec<BrowserTech>,
     pub units: Vec<BrowserUnit>,
     pub replacements: Vec<TriggeredUpgrade>,
+    builtin_lines: bool,
     building_upgrades: Vec<crate::civilisation::BuildingUpgrade>,
     pub building_techs: u128,
 }
@@ -164,6 +165,7 @@ impl BrowserContent {
         let mut offset = 4;
         let mut result = Self {
             replacements: Vec::new(),
+            builtin_lines: true,
             building_upgrades: Vec::new(),
             building_techs: crate::civilisation::BuildingUpgrade::mask(&[]),
             buildings: Vec::with_capacity(buildings),
@@ -327,7 +329,7 @@ impl BrowserContent {
                 buttons: Vec::new(),
             });
         }
-        result.set_lines(&crate::civilisation::line_roots([], []));
+        result.set_lines(&crate::civilisation::line_roots([], [], true));
         result.set_places();
         Ok(result)
     }

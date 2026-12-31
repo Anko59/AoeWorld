@@ -27,10 +27,10 @@ impl GroundPackets {
     pub(crate) fn resident_bytes(&self) -> usize {
         (self.painted.capacity() + self.order.capacity()) * size_of::<usize>()
             + self.packets.capacity() * size_of::<Sprite>()
-            + self.inputs.as_ref().map_or(0, |key| {
-                (key.ground.centers.capacity() + key.ground.farms.capacity())
-                    * size_of::<[f64; 2]>()
-            })
+            + self
+                .inputs
+                .as_ref()
+                .map_or(0, |key| key.ground.farms.capacity() * size_of::<[f64; 2]>())
     }
 
     fn append(&mut self, run: &mut Vec<(usize, Sprite)>) {
@@ -60,7 +60,6 @@ impl GroundPackets {
         for position in 0..self.painted.len() {
             let index = self.painted[position];
             let mut face = faces[index];
-            inputs.ground.apply(&mut face);
             inputs.ground.farm(&mut face, art);
             let packet = crate::web::surface_instance(&face, inputs.viewport, inputs.depth_origin);
             // Ground is opaque and its faces share only edges, so the depth
@@ -105,7 +104,7 @@ impl PreparedTerrain {
     ) {
         let mut ground = BuildingGround::new(units, camera);
         // Native crops are painted into the mesh itself. Only the small
-        // compatibility farm sheet and Town Center wear can still change.
+        // compatibility farm sheet can still change.
         if matches!(art.foundation.1, Some(crate::TerrainTopology::Dds { .. })) {
             ground.farms.clear();
         }
@@ -132,7 +131,6 @@ impl PreparedTerrain {
                 if !face.skirt()
                     && let Some(inputs) = &cache.inputs
                 {
-                    inputs.ground.apply(&mut resolved);
                     inputs.ground.farm(&mut resolved, art);
                 }
                 *packet = crate::web::surface_instance(&resolved, camera.viewport, depth_origin);
