@@ -147,6 +147,13 @@ pub(super) fn move_selection(
 /// Moves with an independently selected Engineer still go through army admission.
 pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
     use PendingAction as A;
+    // Dismiss each selected officer. Dismissal releases the soldiers
+    // under a selected Captain, even when the box includes the General.
+    if let A::Delete { entity_ids } = action {
+        let selected: std::collections::BTreeSet<_> = entity_ids.iter().copied().collect();
+        entity_ids.retain(|&id| world.captain_of(id).is_none_or(|c| !selected.contains(&c)));
+        return;
+    }
     // A manifest, shape or stance applies to the selected group as one.
     // Keep its members together, except those finishing a direct order.
     if let A::Load { unit_ids, .. }
