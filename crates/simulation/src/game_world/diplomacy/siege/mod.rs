@@ -25,14 +25,14 @@ pub(crate) struct Siege {
     /// The last look found one side occupying.
     occupying: bool,
     /// Seconds below a quarter with attackers about and nobody occupying.
-    stall: u8,
-    quiet: u8,
+    pub(super) stall: u8,
+    pub(super) quiet: u8,
     /// A hostile blow came at it since the last look.
     pressed: bool,
     /// Health at the last look, to tell a repair.
     seen: u16,
     /// At the last look below a quarter: a defender and one soldier of each attacker.
-    foes: Vec<EntityId>,
+    pub(super) foes: Vec<EntityId>,
     /// Whose seat it was then: the count does not follow it to a new owner.
     owner: Option<PlayerId>,
     razers: BTreeSet<PlayerId>,
