@@ -412,6 +412,7 @@ fn a_new_barracks_beats_one_working_every_other_tick() {
 }
 
 mod changes;
+mod ground;
 mod reprice;
 #[test]
 fn reserve_ignores_temporary_refunds_while_moving_paid_recruits() {
