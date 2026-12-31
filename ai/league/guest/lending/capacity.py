@@ -25,4 +25,7 @@ def allowance():
                     return 0
                 busy += sum(job["status"] in ("queued", "in_progress") for job in jobs["jobs"])
     free = 20 - busy
-    return 6 if free >= 16 else max(0, min(4, free - 10))
+    if free < 2:
+        return 0
+    # Keep a pair playing during busy CI. Extra lanes still leave ten for CI.
+    return 6 if free >= 16 else max(2, min(4, free - 10))
