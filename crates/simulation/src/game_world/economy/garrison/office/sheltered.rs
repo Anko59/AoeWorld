@@ -6,9 +6,9 @@
 use super::*;
 
 impl GameWorld {
-    /// The seats of `realms`, and every other building of a person that holds
-    /// a villager to let out: the office that sent it in may be gone. Reads
-    /// the occupied buildings, once.
+    /// The seats of `realms`, and every other building that holds a villager
+    /// to let out, of a person or a computer realm: the office that sent it in
+    /// may be gone. Reads the occupied buildings, once.
     pub(super) fn watched_shelters(
         &self,
         realms: &[(PlayerId, Vec<Seat>)],
@@ -20,9 +20,7 @@ impl GameWorld {
             .iter()
             .filter_map(|id| self.economy.buildings.get(id))
             .filter(|b| {
-                self.safety_turn(b.player)
-                    && !self.diplomacy.conquests.ai_seats.contains(&b.player)
-                    && b.garrison.iter().any(|g| g.intent.called_out())
+                self.safety_turn(b.player) && b.garrison.iter().any(|g| g.intent.called_out())
             })
         {
             watched.entry(b.player).or_insert_with(Vec::new).push(Seat {

@@ -149,6 +149,17 @@ fn a_new_steward_takes_over_the_boxed_in_of_its_whole_domain() {
 
 #[test]
 fn whom_a_dead_steward_left_inside_comes_out_once_calm() {
+    stranded_villagers_come_out(false);
+}
+
+#[test]
+fn a_computer_realms_stranded_villagers_come_out_too() {
+    stranded_villagers_come_out(true);
+}
+
+/// Villagers hide from a raid, then the Steward dies. A realm that turns out
+/// to be a computer's (`computer`) has the same villagers locked in there.
+fn stranded_villagers_come_out(computer: bool) {
     let (mut w, town) = setup();
     villagers(&mut w, 8);
     hire(&mut w, town);
@@ -169,6 +180,9 @@ fn whom_a_dead_steward_left_inside_comes_out_once_calm() {
         .unwrap();
     w.issue_ungarrison(P0, town, Some(steward)).unwrap();
     w.kill_unit(w.lookup[&steward]);
+    if computer {
+        w.diplomacy.conquests.ai_seats.insert(P0);
+    }
     // No office is left; the enemy still keeps them in.
     seconds(&mut w, 2);
     if w.lookup.contains_key(&raider) {
