@@ -131,6 +131,12 @@ fn every_listed_field_exists_in_the_saved_types() {
             super::super::field(clock, field).unwrap();
             continue;
         }
+        if owner == "ArmyOrder" {
+            // Private too.
+            let mut world = Value::serialized(&super::army::open_order().1).unwrap();
+            super::super::field(super::army::order(&mut world), field).unwrap();
+            continue;
+        }
         if owner == "HerdRecord" {
             // Private too; a village starts with herds.
             let (game, _) = GameWorld::default_with_village(Seed(5));

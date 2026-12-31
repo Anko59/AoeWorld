@@ -316,7 +316,7 @@ impl GameWorld {
             if unit.kind == UnitKind::Steward {
                 self.set_steward_town_center(id, Some(building));
             }
-            self.economy.occupied_garrisons.insert(building);
+            self.note_garrison_filled(building);
             self.wake_garrison(building);
             if unit.kind != UnitKind::King {
                 self.combat.tower_ready.entry(building).or_insert(0);
@@ -387,7 +387,7 @@ impl GameWorld {
         if unit.kind == UnitKind::Steward {
             self.set_steward_town_center(id, Some(building));
         }
-        self.economy.occupied_garrisons.insert(building);
+        self.note_garrison_filled(building);
         self.wake_garrison(building);
         if unit.kind != UnitKind::King {
             self.combat.tower_ready.entry(building).or_insert(0);

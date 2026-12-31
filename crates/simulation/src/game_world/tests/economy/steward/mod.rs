@@ -6,6 +6,7 @@ mod kingdom;
 mod manager;
 mod movement;
 mod office;
+mod places;
 mod realm;
 mod resources;
 mod settings;
