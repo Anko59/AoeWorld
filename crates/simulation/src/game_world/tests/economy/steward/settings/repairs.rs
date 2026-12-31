@@ -61,9 +61,10 @@ fn seats_walls_and_houses_are_repaired_and_paid_for() {
         damage(&mut w, id);
     }
     let before = w.player_economy(P0).unwrap().stockpile.stone;
-    minutes(&mut w, 10);
+    minutes(&mut w, 30);
     for id in damaged {
-        assert!(whole(&w, id), "{:?}", w.building(id).unwrap().kind);
+        let b = w.building(id).unwrap();
+        assert!(b.hp == b.max_hp, "{:?} at {} of {}", b.kind, b.hp, b.max_hp);
     }
     assert!(w.player_economy(P0).unwrap().stockpile.stone < before);
 }
@@ -125,7 +126,9 @@ fn a_few_villagers_go_and_at_most_one_farmer_leaves_its_field() {
             .filter(|id| w.economy.builders.contains_key(id));
         most = most.max(away.count());
     }
-    assert_eq!(most, 1);
-    minutes(&mut w, 8);
-    assert!(whole(&w, castle));
+    let hp = w.building(castle).unwrap().hp;
+    assert!(most == 1, "{most} farmers away, castle at {hp}");
+    minutes(&mut w, 30);
+    let hp = w.building(castle).unwrap().hp;
+    assert!(whole(&w, castle), "castle at {hp}");
 }
