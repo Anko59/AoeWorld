@@ -259,3 +259,105 @@ fn landscape_floor_restores_native_soil_and_preserves_metadata_free_and_absent_a
         );
     }
 }
+
+#[wasm_bindgen_test]
+fn natural_ground_is_continuous_across_world_tiles_and_period_boundaries() {
+    use landscape::margin;
+    let mut range = [1.0_f32, 0.0_f32];
+    for x in [-65, -1, 0, 31, 32, 524287] {
+        for step in 0..=64 {
+            let v = step as f32 / 64.0;
+            let ripple = margin([x, -17], [1.0, v]);
+            assert!((ripple - margin([x + 1, -17], [0.0, v])).abs() < 0.0001);
+            assert!((margin([-17, x], [v, 1.0]) - margin([-17, x + 1], [v, 0.0])).abs() < 0.0001);
+            range = [range[0].min(ripple), range[1].max(ripple)];
+            assert!((-0.5..=0.5).contains(&ripple));
+        }
+    }
+    assert!(range[1] - range[0] > 0.5);
+}
+
+#[wasm_bindgen_test]
+fn natural_ground_farm_edges_respect_adjoining_furrows_and_chunk_halo() {
+    use aoe_core::TileRect;
+    let mut tiles = mix::fixture::terrain(0);
+    for tile in &mut tiles {
+        let [x, y] = tile_key(tile.position);
+        if (-2..=3).contains(&x) && (-1..=1).contains(&y) {
+            tile.material = if x < 1 {
+                FARM_FIELD
+            } else {
+                UNSEEDED_FARM_FIELD
+            };
+            tile.appearance = None;
+        }
+    }
+    let mut art = mix::fixture::art();
+    art.terrain_topology[0] = Some(crate::TerrainTopology::Dds {
+        size: [256; 2],
+        period: [8; 2],
+        level: 0,
+    });
+    for _ in 0..2 {
+        let mut count = 0;
+        for x in [-4, 0] {
+            let rect = TileRect::from_xywh(x, -2, 4, 4);
+            let mut faces = chunk_surface_triangles(&tiles, rect, 1, true);
+            apply_terrain_textures(&mut faces, &art);
+            for f in faces
+                .iter()
+                .filter(|f| !f.skirt() && appearance::is_farm_field(f.material))
+            {
+                count += 1;
+                let [x, y] = f.texture_tile;
+                let expected = u32::from(x == -2)
+                    | u32::from(x == 3) << 1
+                    | u32::from(y == -1) << 2
+                    | u32::from(y == 1) << 3;
+                assert_eq!((f.appearance >> 4) & 15, expected);
+                assert_eq!(f.texture_blend.is_some(), expected != 0);
+                assert_eq!(f.texture_materials.unwrap()[0], f.material);
+                if expected != 0 {
+                    assert_eq!(landscape::soil(f.appearance, [0.5; 2], 0.5), 0.);
+                    let p = if x == -2 {
+                        [0., 0.5]
+                    } else if x == 3 {
+                        [1., 0.5]
+                    } else {
+                        [0.5, if y == -1 { 0. } else { 1. }]
+                    };
+                    assert_eq!(landscape::soil(f.appearance, p, -0.5), 1.);
+                }
+            }
+        }
+        assert_eq!(count, 36);
+        tiles.reverse();
+    }
+}
+
+#[wasm_bindgen_test]
+fn natural_ground_canopy_uses_shared_litter_instead_of_cell_owner() {
+    let a = 1;
+    let b = 1 | (1000 << 4) | (1000 << 14);
+    for ripple in [-0.5, 0.0, 0.5] {
+        let draw = |word| {
+            assert!(landscape::woodland(word));
+            let (changed, share) = landscape::forest(word, 0.5, ripple);
+            assert_eq!((changed >> 14) & 1023, (share * 1000.).round() as u32);
+            landscape::texel(
+                [[92, 155, 66, 255], [115, 90, 42, 255], [0; 4]],
+                [1. - share, share, 0.],
+                0,
+                changed,
+            )
+        };
+        assert_eq!(draw(a), draw(b));
+        assert_eq!(landscape::forest(a, 0., ripple).1, 0.);
+        assert_eq!(landscape::forest(b, 1., ripple).1, 1.);
+    }
+    assert_ne!(
+        landscape::forest(b, 0.5, -0.5).1,
+        landscape::forest(b, 0.5, 0.5).1
+    );
+    assert!(!landscape::woodland(1 | 500 << 14));
+}
