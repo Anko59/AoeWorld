@@ -297,7 +297,7 @@ perf-late-game-steps:
 # the debug harness will do. Only a dev push saves the perf leg. On a miss, populate the
 # release dependencies for game-stage in that job alone (rust-cache-save/action.yml).
 perf-bundle: perf-wasm-size job-bootstrap
-	@$(if $(filter push:refs/heads/dev,$(GITHUB_EVENT_NAME):$(GITHUB_REF)),$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release --locked -p aoe-harness))
+	@$(if $(filter push:refs/heads/dev,$(GITHUB_EVENT_NAME):$(GITHUB_REF)),$(if $(filter true,$(RUST_CACHE_EXACT)),,$(DOCKER_RUN) cargo build --release --locked -p aoe-harness --jobs 1))
 	@$(DOCKER_RUN) $(JOB_PROGRAM) perf-bundle
 
 perf-full: resource-bootstrap
