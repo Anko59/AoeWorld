@@ -132,30 +132,20 @@ td.place { width: 34px; color: var(--soft); }
   .chapters button:first-child:nth-last-child(odd) { flex-basis: 100%; }
 }
 
-/* Tournament distributions. The tick remains visible for a single game or a constant row. */
-.trend-head, .trends { display: grid; gap: 16px; }
-.trend-head .quiet, .trends .key, .versions { font-size: 14px; color: var(--soft); }
-.versions, .panels, .trends .key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
-.versions { list-style: none; }
-.versions code { color: var(--ink); }
-.trends { --band: var(--series-1); }
-.trends.reference { --band: var(--series-2); }
-.trends .panels { gap: 4px; }
-.panels button { border-color: transparent; background: transparent; }
-.panels button[aria-pressed="true"] { background: var(--ink); color: var(--page); }
-.panels button:hover { border-color: var(--rule); }
-.trends .measure { width: 230px; max-width: 100%; }
-.trends .key { gap: 6px 12px; }
-.trends .key strong { color: var(--ink); }
-.distributions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr)); gap: 32px 38px; }
-.distribution { display: grid; gap: 6px; align-content: start; font-variant-numeric: tabular-nums; }
-.distribution ol { display: grid; gap: 9px; list-style: none; }
-.distribution li { display: grid; grid-template-columns: 10ch minmax(0, 1fr) 11ch; gap: 8px; align-items: center; font-size: 13px; }
-.distribution strong { text-align: right; }
-.distribution .scale { display: flex; justify-content: space-between; font-size: 13px; margin: 0 calc(11ch + 8px) 0 calc(10ch + 8px); color: var(--soft); }
-.spread { position: relative; display: block; height: 20px; background: linear-gradient(var(--hair), var(--hair)) center / 100% 1px no-repeat; }
-.spread i, .spread b, .spread em { position: absolute; background: var(--band); }
-.spread i { top: 9px; height: 2px; left: 0; width: 100%; }
-.spread b { top: 4px; height: 12px; left: 20%; width: 60%; }
-.spread em { top: 0; height: 20px; left: 50%; width: 3px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px var(--page); }
-.key .spread { width: 64px; }
+/* Game trends: big plain numbers, then bars cut into named parts. */
+.typical { display: grid; gap: 14px; }
+.typical .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 12px; list-style: none; }
+.typical .tiles li { display: grid; gap: 2px; align-content: start; padding: 14px 16px; background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; }
+.typical .tiles strong { font: 600 34px/1.1 Cinzel, Georgia, serif; }
+.columns { display: grid; gap: 2px; margin-top: 10px; }
+.columns div { display: flex; align-items: end; gap: 4px; height: 44px; }
+.columns div span { flex: 1; display: flex; align-items: end; height: 100%; }
+.columns i { width: 100%; border-radius: 2px 2px 0 0; background: var(--context); }
+.columns span:last-child i { background: var(--series-1); }
+.columns small { display: flex; justify-content: space-between; }
+.figures { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 32px 40px; }
+.figures figure { display: grid; gap: 8px; align-content: start; }
+.figures .meter { height: 22px; }
+.parts { display: flex; gap: 2px; height: 22px; border-radius: 4px; overflow: hidden; }
+.parts i { flex-basis: 0; min-width: 2px; }
+.swatch { width: 11px; height: 11px; border-radius: 3px; }
