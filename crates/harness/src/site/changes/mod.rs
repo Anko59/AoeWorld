@@ -87,7 +87,7 @@ fn media(row: &Row, stills: &BTreeSet<String>) -> String {
         if item.get("picture").and_then(Value::as_bool) == Some(true) {
             let _ = write!(
                 html,
-                r#"<img src="{source}" alt="{caption}" loading="lazy">"#
+                r#"<a href="{source}"><img src="{source}" alt="{caption}" loading="lazy"></a>"#
             );
         } else {
             let poster = if stills.contains(id) {
@@ -129,11 +129,7 @@ pub(crate) fn entry(row: &Row, stills: &BTreeSet<String>) -> String {
     };
     let story = text::story(field(row, "text"));
     let media = media(row, stills);
-    let film = if media.contains("<video") {
-        " data-film"
-    } else {
-        ""
-    };
+    let film = if !media.is_empty() { " data-film" } else { "" };
     format!(
         r#"<article class="entry" id="pr-{number}" data-area="{area}"{film}><h3>{}</h3><small><a href="https://github.com/Anko59/AoeWorld/pull/{number}">#{number}</a> <time datetime="{merged}">{}</time> {place}</small>{media}{}{}{}</article>"#,
         escape(&title(row)),
@@ -170,7 +166,7 @@ pub(crate) fn body(rows: &[Row], stills: &BTreeSet<String>) -> String {
 <form class="controls" id="find" role="search">
 <input id="words" type="search" placeholder="Search" aria-label="Search the changes" autocomplete="off">
 <select id="area" aria-label="Kind of change"><option value="">All changes</option><option value="game">The game</option><option value="tools">Tools and tests</option></select>
-<label class="switch"><input type="checkbox" id="film"> With a film</label>
+<label class="switch"><input type="checkbox" id="film"> With a film or picture</label>
 </form>
 <p id="state" class="note" role="status">{} merged pull requests, newest first</p>
 <div id="entries" data-parts="{}">{}</div>

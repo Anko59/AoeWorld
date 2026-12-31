@@ -106,6 +106,9 @@ pub(crate) struct Setting {
     /// Its maps give every realm four times the usual ground.
     #[serde(deserialize_with = "yes")]
     wide: bool,
+    /// One game each night on GitHub: it is not weighed against the other kinds.
+    #[serde(deserialize_with = "yes")]
+    nightly: bool,
 }
 
 /// What one coding agent has cost; without a limit it runs on a subscription.
