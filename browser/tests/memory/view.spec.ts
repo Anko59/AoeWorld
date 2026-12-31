@@ -327,3 +327,81 @@ test("far roads trace only nearby blocks and let them go after a pan", async ({
   });
   expect(counts).toEqual([0, 1, 1, 2, 3, 4]);
 });
+
+test("the fine minimap borrows site positions and sees in-place edits", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const { initMinimapView } = await import("/navigation/view.js" as string);
+    const panel = document.createElement("div");
+    panel.innerHTML =
+      '<svg width="256" height="256"><g id="minimap-view"></g><g id="minimap-marks"></g></svg><button id="minimap-zoom"></button>';
+    document.body.append(panel);
+    const svg = panel.querySelector("svg");
+    const layer = panel.querySelector("#minimap-marks");
+    if (!svg || !layer) throw new Error("Missing minimap");
+    const view = initMinimapView(svg, panel, () => {});
+    view.update([512, 512], [256, 256]);
+    svg.dispatchEvent(new WheelEvent("wheel", { deltaY: -950 }));
+    view.wantsBuildings();
+    const crossing = [1, 268, 256, 2, 0xffff00];
+    view.actors([...crossing, 9, 256, 256, 1, 0xff0000]);
+    const reference = layer.innerHTML;
+    view.actors(crossing);
+    const bytes = view.bytes;
+    const rows = new Float64Array(4096 * 10);
+    rows.set([1, 254, 254, 258, 258, 0, 0xff0000, 1, 1, 1]);
+    for (let i = 1; i < 4096; i++)
+      rows.set([i + 1, 2, 2, 4, 4, 0, 0, 0, 0, 2], i * 10);
+    view.sites(rows);
+    const same = layer.innerHTML === reference;
+    for (let x = 0; x < 100; x++) {
+      rows[1] = 252 + (x % 10);
+      rows[3] = rows[1] + 4;
+      view.sites(rows);
+    }
+    const moved = layer.innerHTML !== reference;
+    const current = view.bytes;
+    view.sites([]);
+    const remaining = view.shown().records.length;
+    return { same, moved, bytes, current, remaining };
+  });
+  expect(result.same).toBe(true);
+  expect(result.moved).toBe(true);
+  expect(result.current).toBe(result.bytes);
+  expect(result.remaining).toBe(5);
+});
+
+test("trainer tabs follow living owned captains across selections", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    document.body.innerHTML = '<div id="selection-heading"></div>';
+    const path = "/interface/captain-panel.js";
+    const { initCaptainPanel } = await import(path);
+    initCaptainPanel();
+    type Panel = {
+      roster(rows: number[], stride: number): number;
+      update(row: number[]): void;
+    };
+    const { aoeCaptain } = window as unknown as { aoeCaptain: Panel };
+    const choose = document.getElementById("captain-trainer");
+    const select = (id: number) => aoeCaptain.update([id, ...Array(16).fill(0)]);
+    const mode = () => document.getElementById("captain-panel")?.dataset.mode;
+    select(11);
+    choose?.click();
+    let peak = 0;
+    for (let id = 100; id < 300; id++) {
+      select(id);
+      choose?.click();
+      const live = aoeCaptain.roster([11, 0, 0, 1, id, 0, 0, 1], 4);
+      peak = Math.max(peak, live);
+    }
+    select(11);
+    const kept = mode();
+    aoeCaptain.roster([], 4);
+    select(11);
+    return { peak, kept, reset: mode() };
+  });
+  expect(result).toEqual({ peak: 2, kept: "trainer", reset: "army" });
+});

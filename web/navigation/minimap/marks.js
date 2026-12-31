@@ -31,27 +31,38 @@ function grid(world, view, { width, height }, cell) {
     columns: Math.ceil((width + 2 * SPREAD_PX) / cell) + 1 };
 }
 
+// The far view owns the building rows. Project their centers directly,
+// without making a second actor stream on every HUD update.
+export function siteMarkers(sites, mark) {
+  for (let at = 0; at < sites.length; at += 10) {
+    mark(sites[at + 7] ? 9 : 1, (sites[at + 1] + sites[at + 3]) / 2,
+      (sites[at + 2] + sites[at + 4]) / 2, sites[at + 9], sites[at + 6], 1);
+  }
+}
+
 // The cells of every owner: units first, then buildings. A cell keeps its own
 // actors and one other player, the majority, then the smaller owner id: a
 // raider is found however many defend the place.
-function occupied(actors, { cell, across, down, origin, left, top, width, height, columns }, stride) {
+function occupied(actors, { cell, across, down, origin, left, top, width, height, columns }, stride, sites) {
   const layers = [new Map(), new Map()];
-  for (let at = 0; at + 4 < actors.length; at += stride) {
-    const count = stride === 6 ? actors[at + 5] : 1;
-    const kind = actors[at], owner = actors[at + 3];
-    const dx = actors[at + 1] * across, dy = actors[at + 2] * down;
+  function mark(kind, wx, wy, owner, colour, count) {
+    const dx = wx * across, dy = wy * down;
     // From the origin of the world: the same bits wherever the camera is.
     const x = (dx - dy) * width, y = (dx + dy) * height;
     // A unit just off the map may still show its cell or outline.
     const sx = origin[0] + x, sy = origin[1] + y, edge = kind & 1 ? SPREAD_PX : 2 * cell;
-    if (!(sx >= -edge && sy >= -edge && sx < width + edge && sy < height + edge && owner >= 0)) continue;
+    if (!(sx >= -edge && sy >= -edge && sx < width + edge && sy < height + edge && owner >= 0)) return;
     const place = (Math.floor(y / cell) - top) * columns + Math.floor(x / cell) - left, places = layers[kind & 1];
     let votes = places.get(place);
     if (!votes) places.set(place, votes = new Map());
     const vote = votes.get(owner);
     if (vote) vote.count += count;
-    else votes.set(owner, { place, owner, own: (kind & 8) !== 0, colour: actors[at + 4], count });
+    else votes.set(owner, { place, owner, own: (kind & 8) !== 0, colour, count });
   }
+  for (let at = 0; at + 4 < actors.length; at += stride) {
+    mark(actors[at], actors[at + 1], actors[at + 2], actors[at + 3], actors[at + 4], stride === 6 ? actors[at + 5] : 1);
+  }
+  if (sites) siteMarkers(sites, mark);
   return layers.map(places => {
     const sides = new Map();
     for (const votes of places.values()) {
@@ -199,12 +210,12 @@ export function initMarks(layer) {
     while (nodes.length > paths.length) nodes.pop().remove();
     shown = paths;
   }
-  return (actors, world, view, frame, stride = 5) => {
+  return (actors, world, view, frame, stride = 5, sites) => {
     if (!frame) { show([]); return; }
     const cell = Math.min(frame.width, frame.height) >= LARGE || view.zoom >= 3 ? 3 : 2;
     const grow = Math.max(.5, Math.min(3, (1.5 * frame.width * view.zoom / Math.max(...world) - cell) / 2));
     const cells = grid(world, view, frame, cell);
-    const [units, blocks] = occupied(actors, cells, stride);
+    const [units, blocks] = occupied(actors, cells, stride, sites);
     // One unit is one page px. The browser puts the svg on a whole px itself,
     // so the origin of the grid is rounded within it, letterboxing included.
     const shift = frame.inset.map((value, axis) => f(Math.round(value + cells.origin[axis]) - value)).join(' ');

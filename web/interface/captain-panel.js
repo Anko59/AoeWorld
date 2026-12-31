@@ -14,10 +14,11 @@ import { sliders } from '/interface/menu/slider.js';
 //           mix0..mix4, count0..count4, companies, (leader, kind, size, state)*companies, crossing].
 const roles = ['Infantry', 'Archers', 'Cavalry', 'Siege', 'Scouts'];
 const states = ['idle', 'marching', 'fighting'];
-const modes = new Map(); // Captain id -> 'army' | 'trainer'; a new Captain starts as army.
+
 
 export function initCaptainPanel() {
   initCommander();
+  const trainers = new Set();
   // The Rust callback is stored by buildings.js when the client binds; read it at click time.
   const send = (action, code) => window.aoeBuildings?.command?.(action, code);
   mountPanel('captain-panel', `<div id="captain-modes" role="tablist">
@@ -51,11 +52,19 @@ export function initCaptainPanel() {
   byId('captain-modes').addEventListener('click', event => {
     const mode = event.target.closest('button')?.dataset.mode;
     if (current === null || !mode) return;
-    modes.set(current, mode);
+    if (mode === 'trainer') trainers.add(current); else trainers.delete(current);
     renderMode(mode);
   });
   byId('captain-train').addEventListener('click', () => send(9, Number(!training)));
   window.aoeCaptain = {
+    // Owned Captains reach the army stream even outside the camera.
+    roster(armies, stride) {
+      if (!trainers.size) return 0;
+      const retired = new Set(trainers);
+      for (let at = 0; at < armies.length; at += stride) if (armies[at + 3]) retired.delete(armies[at]);
+      for (const id of retired) trainers.delete(id);
+      return trainers.size;
+    },
     update(values) {
       const commanding = values?.[0] === -1;
       general(commanding ? values : null);
@@ -77,7 +86,7 @@ export function initCaptainPanel() {
       const changed = id !== current, posture = states[state] ?? 'idle';
       current = id;
       training = isTraining === 1;
-      renderMode(modes.get(id) ?? 'army');
+      renderMode(trainers.has(id) ? 'trainer' : 'army');
       renderFields({
         'captain-panel': { hidden: false, 'data-captain': id, 'data-state': posture },
         'captain-chain': { innerHTML: chainMarkup([['Vassal', 'King'], ['Marshal', 'Marshal'], ['Captain', 'Captain']]) },

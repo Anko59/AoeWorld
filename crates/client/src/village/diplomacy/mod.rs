@@ -95,7 +95,7 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     // The view holds the Markets of one seat's alliance: a watcher marks none.
     let sites = view.markets.iter().filter(|_| !client.watching.spectator);
     client.village.diplomacy.trade_sites = sites.map(|m| (m.kind, m.tile)).collect();
-    client.village.diplomacy.relations.clear();
+    let previous = std::mem::take(&mut client.village.diplomacy.relations);
     client.village.diplomacy.opponents.clear();
     // A watcher is nobody here: every realm is named, none is "you", and no
     // stance of the seat whose view it receives colours another.
@@ -158,6 +158,9 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
             seat.offer as u32,
             r << 16 | g << 8 | b,
         ]);
+    }
+    if previous != client.village.diplomacy.relations {
+        client.village.sites_sent.set(None);
     }
     // Append first contacts after the fixed-width public score roster.
     let met = view.met.iter().filter(|_| !watching);
