@@ -8427,3 +8427,5 @@
 {"id":"0e288141|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"0e288141","value":1744282,"when":"2026-12-31T11:12:29Z"}
 {"id":"12f5c7f9|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"12f5c7f9","value":738471,"when":"2026-12-31T11:46:03Z"}
 {"id":"12f5c7f9|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"12f5c7f9","value":1744282,"when":"2026-12-31T11:46:03Z"}
+{"id":"9e80e05e|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"9e80e05e","value":746490,"when":"2026-12-31T11:50:14Z"}
+{"id":"9e80e05e|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"9e80e05e","value":1762373,"when":"2026-12-31T11:50:14Z"}
