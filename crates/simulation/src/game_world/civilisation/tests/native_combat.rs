@@ -95,9 +95,7 @@ fn imported_melee_projectile_releases_at_native_range_and_hits_melee_armour() {
             id: 3112,
             speed_hundredths: 650,
         }),
-        windup_millis: Some(250),
         range_hundredths: [0, 260],
-        death_millis: None,
         unit_class: 6,
         stat_effects: vec![
             NativeUnitEffect {
@@ -112,6 +110,13 @@ fn imported_melee_projectile_releases_at_native_range_and_hits_melee_armour() {
             },
         ],
     });
+    rules.set_unit_timing(
+        kind,
+        crate::civilisation::UnitTiming {
+            windup_millis: Some(250),
+            death_millis: None,
+        },
+    );
     rules.set_unit_damage(
         kind,
         NativeDamage {
@@ -137,9 +142,7 @@ fn imported_melee_projectile_releases_at_native_range_and_hits_melee_armour() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 0],
-        death_millis: None,
         unit_class: 6,
         stat_effects: vec![NativeUnitEffect {
             tech: Tech::ScaleBardingArmor,
@@ -288,9 +291,7 @@ fn fletching_updates_an_imported_foot_archers_attack_range_and_sight() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, u16::from(combat.range) * 100],
-        death_millis: None,
         unit_class: 6,
         stat_effects: [
             NativeUnitStat::Attack(3),

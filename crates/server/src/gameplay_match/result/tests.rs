@@ -91,9 +91,7 @@ fn the_result_uses_seat_prices_and_real_unit_names() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 100],
-        death_millis: None,
         stat_effects: vec![],
         unit_class: 6,
     });

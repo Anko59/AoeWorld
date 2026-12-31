@@ -41,9 +41,7 @@ fn imported_unit_uses_each_training_sites_time_and_elite_research() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 400],
-        death_millis: None,
         unit_class: 6,
         stat_effects: vec![],
     };
@@ -261,9 +259,7 @@ fn native_scout_start() -> (GameWorld, aoe_core::EntityId, UnitKind, UnitKind) {
             required: None,
             counted_prerequisites: None,
             projectile: None,
-            windup_millis: None,
             range_hundredths: [0, 0],
-            death_millis: None,
             unit_class: 6,
             stat_effects: vec![],
         });
@@ -326,9 +322,7 @@ fn a_captain_recruits_a_seat_specific_archer_at_the_castle() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 400],
-        death_millis: None,
         unit_class: 0,
         stat_effects: vec![],
     });

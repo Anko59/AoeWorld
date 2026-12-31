@@ -141,12 +141,7 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
     }
     let mut kills = SelectedCombatRecord::new(UnitKind::Militia.actor_key());
     let mut expected = BTreeSet::new();
-    // Antiquity's service ships are not offered until they have their service.
-    let offered = civ
-        .tree
-        .iter()
-        .filter(|n| n.available && !(n.kind == TreeKind::Unit && matches!(n.id, 2148 | 2149)));
-    for node in offered {
+    for node in civ.tree.iter().filter(|n| n.available) {
         let id = node.id;
         let label = format!("{} {} ({id})", civ.name, node.name);
         match node.kind {
@@ -198,10 +193,12 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
             TreeKind::Unit => {
                 let row = catalogue
                     .units()
+                    // The Captain borrows a hero's picture; he is not the hero.
                     .find(|row| {
-                        rules
-                            .unit_binding(row.kind)
-                            .is_some_and(|b| b.native_id == id)
+                        row.kind != aoe_simulation::UnitKind::Captain
+                            && rules
+                                .unit_binding(row.kind)
+                                .is_some_and(|b| b.native_id == id)
                     })
                     .unwrap_or_else(|| panic!("no unit for {label}"));
                 let kind = row.kind;
