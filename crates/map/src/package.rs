@@ -101,8 +101,8 @@ impl PreparationNote {
 pub struct MapPackage {
     pub schema_version: u16,
     pub generator_version: u16,
-    /// Generation behavior bound into this immutable package's identity. Only
-    /// [`GENERATION_RECIPE_VERSION`] is accepted.
+    /// Generation behavior bound into this immutable package's identity.
+    /// Maps already in play keep their original relief.
     pub generation_recipe_version: u16,
     pub request: MapRequest,
     pub estimate: MapEstimate,

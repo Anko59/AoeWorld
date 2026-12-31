@@ -113,3 +113,22 @@ fn snow_lies_on_the_crests_of_a_high_plateau_and_leaves_its_valleys() {
     assert!(snow > 200 && bare > 200, "{snow} snowy, {bare} bare");
     assert!(snowy / snow > open / bare + 50_000, "{land:?}");
 }
+
+#[test]
+fn sculpting_leaves_low_plains_flat_and_breaks_up_high_plateaux() {
+    let plain = range(|_, _| 400).with_sculpted_relief();
+    let high = range(|_, _| 5_000).with_sculpted_relief();
+    let mut low = i32::MAX;
+    let mut peak = 0;
+    for y in 72..104 {
+        for x in 72..104 {
+            let at = TileCoord::new(x, y);
+            assert_eq!(plain.sculpted_lift(at, 40_000, &|| false).unwrap(), 0);
+            let lift = high.sculpted_lift(at, 500_000, &|| false).unwrap();
+            assert!((0..=800).contains(&lift));
+            low = low.min(lift);
+            peak = peak.max(lift);
+        }
+    }
+    assert!(peak - low > 100, "plateau relief was {low} to {peak} cm");
+}

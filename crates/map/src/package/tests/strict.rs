@@ -1,4 +1,4 @@
-//! The strict reader accepts only the current schema and generation recipe.
+//! The strict reader accepts the current schema and known generation recipes.
 use super::*;
 
 fn modeled_environment(request: MapRequest) -> PreparedEnvironment {
@@ -139,4 +139,24 @@ fn duplicate_known_package_fields_never_collapse_before_deserialization() {
         &value[1..]
     );
     assert!(serde_json::from_str::<MapPackage>(&duplicated).is_err());
+}
+
+#[test]
+fn existing_maps_keep_their_recipe_and_identity_after_loading() {
+    let current = modeled_package(MapRequest::default());
+    let old = MapPackage::with_generation_recipe(
+        current.generator_version,
+        crate::UNSCULPTED_RECIPE_VERSION,
+        current.request,
+        current.source_locks.clone(),
+        current.projection.clone(),
+        current.provenance.clone(),
+        current.environment.clone(),
+    )
+    .unwrap();
+    assert_ne!(old.content_hash, current.content_hash);
+    let bytes = serde_json::to_vec(&old).unwrap();
+    let loaded: MapPackage = serde_json::from_slice(&bytes).unwrap();
+    loaded.validate().unwrap();
+    assert_eq!(loaded, old);
 }
