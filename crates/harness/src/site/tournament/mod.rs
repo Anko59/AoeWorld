@@ -8,6 +8,7 @@ pub(crate) mod live;
 mod observations;
 pub(crate) mod publish;
 pub(crate) mod read;
+mod statistics;
 pub(crate) mod summary;
 #[cfg(test)]
 mod tests;
@@ -20,7 +21,7 @@ use std::{
 };
 
 /// The files of the page beside `ai.html`, under `ai/`.
-pub(crate) const FILES: [(&str, &str); 13] = [
+pub(crate) const FILES: [(&str, &str); 22] = [
     ("ai/style.css", include_str!("page/style.css")),
     ("ai/app.js", include_str!("page/app.js")),
     ("ai/history.js", include_str!("page/history.js")),
@@ -31,6 +32,27 @@ pub(crate) const FILES: [(&str, &str); 13] = [
     ("ai/ranking.js", include_str!("page/ranking.js")),
     ("ai/groups.js", include_str!("page/groups.js")),
     ("ai/trends.js", include_str!("page/trends.js")),
+    (
+        "ai/trends/balance.js",
+        include_str!("page/trends/balance.js"),
+    ),
+    (
+        "ai/trends/chapters.js",
+        include_str!("page/trends/chapters.js"),
+    ),
+    ("ai/trends/civs.js", include_str!("page/trends/civs.js")),
+    (
+        "ai/trends/economy.js",
+        include_str!("page/trends/economy.js"),
+    ),
+    ("ai/trends/parts.js", include_str!("page/trends/parts.js")),
+    ("ai/trends/places.js", include_str!("page/trends/places.js")),
+    (
+        "ai/trends/survival.js",
+        include_str!("page/trends/survival.js"),
+    ),
+    ("ai/trends/units.js", include_str!("page/trends/units.js")),
+    ("ai/trends/war.js", include_str!("page/trends/war.js")),
     ("ai/games.js", include_str!("page/games.js")),
     ("ai/profile.js", include_str!("page/profile.js")),
     ("ai/workshop.js", include_str!("page/workshop.js")),
@@ -81,6 +103,9 @@ pub(crate) fn run(options: Options) -> Result<()> {
     let from = super::pick(options.from, "AI_RESULTS", None)?;
     if let Some(out) = options.out {
         fs::write(&out, serde_json::to_string(&results(&from)?)?)?;
+        if let Some(statistics) = statistics::build(&from)? {
+            fs::write(out.with_file_name(statistics::NAME), statistics)?;
+        }
         println!("ai dashboard: {}", out.display());
         return Ok(());
     }
@@ -101,7 +126,8 @@ pub(crate) fn run(options: Options) -> Result<()> {
 fn refresh(from: &Path, published: &mut Option<(String, Instant)>) -> Result<()> {
     let mut results = results(from)?;
     let at = std::mem::take(&mut results.published);
-    let content = serde_json::to_string(&results)?;
+    let statistics = statistics::build(from)?;
+    let content = serde_json::to_string(&results)? + statistics.as_deref().unwrap_or_default();
     if published
         .as_ref()
         .is_some_and(|(old, when)| *old == content && when.elapsed() < HEARTBEAT)
@@ -109,7 +135,11 @@ fn refresh(from: &Path, published: &mut Option<(String, Instant)>) -> Result<()>
         return Ok(());
     }
     results.published.clone_from(&at);
-    publish::publish(&serde_json::to_string(&results)?, &at)?;
+    publish::publish(
+        &serde_json::to_string(&results)?,
+        statistics.as_deref(),
+        &at,
+    )?;
     println!(
         "ai dashboard: {at}: {} AIs, {} games published",
         results.ais.len(),

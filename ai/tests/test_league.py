@@ -28,7 +28,7 @@ def game(seats, places, stage="duel", **more):
         "round": 1, "arena": "Po Valley", "finished_at": "2026-12-22T00:00:00Z", "game_minutes": 30,
         "ended": "won", "failed": [], "cpu_us": [100] * len(seats), "wall_seconds": 10,
         "score": [0.5] * len(seats), "kills": [0] * len(seats), "lost": [0] * len(seats),
-        "styles": [calm] * len(seats), **more,
+        "styles": [calm] * len(seats), "civilisations": ["North"] * len(seats), **more,
     }
 
 

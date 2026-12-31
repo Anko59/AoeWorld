@@ -6,17 +6,18 @@ import gzip
 import json
 import os
 import re
+import threading
 import time
-import zlib
 from pathlib import Path
 
 from .. import store
 from . import events, land, names, series
 
-VERSION = 1
+VERSION = 2
 COMPLETE = set()  # summaries already seen to be whole, so that the service does not read them again
 FAILED = set()  # games that could not be read: told once, and left until the file changes
-BROKEN = (OSError, EOFError, ValueError, KeyError, IndexError, TypeError, zlib.error)
+LOCK = threading.Lock()  # the league's thread and its event logs' removal write the same files
+WORKER = None
 
 
 def folder():
@@ -35,7 +36,12 @@ def current(name, log):
     return have.get("v") == VERSION and "events" in have
 
 
-def summarise(name, finished=None, logs=None):
+def summarise(name, finished=None, logs=None, engine=None):
+    with LOCK:
+        return made(name, finished, logs, engine)
+
+
+def made(name, finished, logs, engine):
     """Writes the summary of one stored game; nothing when it is there already. `logs` are further
     places an event log may lie."""
     source = store.GAMES / f"{name}.json.gz"
@@ -50,13 +56,15 @@ def summarise(name, finished=None, logs=None):
     seen = {kind for sample in line["result"]["series"] for seat in sample["seats"] for kind in seat["census"]}
     called = names.namer(line["programs"].get("civilisations") or [], seen)
     own = series.rename(line, called)
-    row = {"v": VERSION, **series.summary(line, finished, own)}
+    # Which build of the game played it: two builds are not the same contest.
+    engine = engine or store.read(folder() / f"{name}.json", {}).get("engine")
+    row = {"v": VERSION, "engine": engine, **series.summary(line, finished, own)}
     if log.exists():
         try:
             starts, row["events"] = events.summary(log, line, called, own)
             for seat, at in zip(row["seats"], starts):
                 seat["start"] = at
-        except (OSError, EOFError, ValueError, IndexError, zlib.error):
+        except Exception:
             row["events"] = None  # a log cut short is read once, not every time
     said = {kind for census in row["census"] for kind in census}
     if row.get("events"):
@@ -73,11 +81,27 @@ def summarise(name, finished=None, logs=None):
 
 
 def summarise_before_removal(name):
-    """For an event log that is about to go; a game that cannot be read does not keep it."""
+    """For an event log that is about to go; nothing that fails here may keep it or stop the league."""
     try:
         summarise(name)
-    except BROKEN:
+    except Exception:
         pass
+
+
+def beside_the_league(rows, note):
+    """A few games on a thread of its own: a late game's log takes seconds to read, and nothing
+    here may hold up or stop a step of the league."""
+    global WORKER
+    if WORKER and WORKER.is_alive():
+        return
+
+    def work():
+        try:
+            collect(rows, most=5, note=note)
+        except Exception as error:
+            note(f"no statistics this time: {error!r}")
+    WORKER = threading.Thread(target=work, daemon=True)
+    WORKER.start()
 
 
 def collect(rows=None, most=None, logs=None, note=None):
@@ -98,15 +122,16 @@ def collect(rows=None, most=None, logs=None, note=None):
             waiting.append((name, key))
     if not waiting:
         return 0
-    finished = {r["id"]: r.get("finished_at") for r in (rows if rows is not None else store.lines(store.ROOT / "games.jsonl"))}
-    made = 0
+    rows = {r["id"]: r for r in (rows if rows is not None else store.lines(store.ROOT / "games.jsonl"))}
+    count = 0
     for name, key in sorted(waiting):
-        if most is not None and made >= most:
+        if most is not None and count >= most:
             break
         try:
-            made += summarise(name, finished.get(name), logs)
-        except BROKEN as error:
+            row = rows.get(name, {})
+            count += summarise(name, row.get("finished_at"), logs, row.get("engine"))
+        except Exception as error:
             FAILED.add(key[:2])
             if note:
                 note(f"no statistics of {name}: {error!r}")
-    return made
+    return count

@@ -254,8 +254,8 @@ def test_a_game_that_goes_on_takes_the_catalogue_its_end_names(judge, tmp_path, 
     monkeypatch.setattr(games, "seat", lambda one: {})
     monkeypatch.setattr(games.subprocess, "Popen", lambda command, **_: started.append(command))
 
-    def play(name, arena):
-        spec = {"id": name, "stage": "ffa20", "arena": arena, "seed": 1, "seats": ["a", "b"], "purpose": "league"}
+    def play(name, arena, purpose="league"):
+        spec = {"id": name, "stage": "ffa20", "arena": arena, "seed": 1, "seats": ["a", "b"], "purpose": purpose}
         games.Game(spec, judge.cards)
         folder = store.RUN / name
         (folder / "end").write_text(name)
@@ -264,7 +264,7 @@ def test_a_game_that_goes_on_takes_the_catalogue_its_end_names(judge, tmp_path, 
         return games.ends("ffa20")[-1], "--civilisations" in started[-1]
 
     arena = {"name": "m", "package": "x", "cut": [0, 0, 480, 480]}
-    general, _ = play("s0001-00", arena)
+    general, _ = play("s0001-00", arena, "practice")  # a counted game is never played without the file
     games.CIVILISATIONS.write_text("{}")
     assert not play("s0002-00", general)[1], "an end without civilisations takes no catalogue"
     named, given = play("s0003-00", arena)
