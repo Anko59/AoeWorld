@@ -292,6 +292,9 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 index += 1 + usize::from(matches!(text, "-C" | "--chdir"));
             }
             "-S" | "--split-string" => {
+                if context.role.is_agent() {
+                    return Err("give env arguments separately".into());
+                }
                 let inner = rest
                     .get(index + 1)
                     .map(|w| w.text.clone())
@@ -299,7 +302,9 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 return line(context, &inner, state.cwd.clone(), state.depth + 1);
             }
             _ if text.starts_with("--unset=") => index += 1,
-            _ if text.starts_with('-') && context.role.duty_bound() => {
+            // An unparsed cluster such as -iCdir can move relative writes
+            // into a protected directory even for a helper without a duty.
+            _ if text.starts_with('-') && context.role.is_agent() => {
                 return Err(format!("unknown `env` option `{text}`"));
             }
             _ if text.starts_with('-') => index += 1,

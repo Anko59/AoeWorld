@@ -132,6 +132,10 @@ fn free_helpers_cannot_hide_protected_writes_behind_env_or_xargs() {
     for command in [
         "env -C gates rm registry.json",
         "env -Cgates rm registry.json",
+        "env -iCgates rm registry.json",
+        "env --chd=gates rm registry.json",
+        "env -S '-i' -C gates rm registry.json",
+        "env -S '-C gates rm registry.json'",
         "env --chdir gates rm registry.json",
         "env --chdir=gates rm registry.json",
         "ls gates/registry.json | xargs bzip2",
@@ -139,6 +143,11 @@ fn free_helpers_cannot_hide_protected_writes_behind_env_or_xargs() {
         denied(&fixture, Role::Other, command);
     }
     allowed(&fixture, Role::Other, "ls gates/registry.json | xargs cat");
+    allowed(
+        &fixture,
+        Role::Other,
+        "env -i -u LANG cat gates/registry.json",
+    );
 }
 
 #[test]
