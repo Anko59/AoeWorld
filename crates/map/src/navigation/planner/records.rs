@@ -144,15 +144,16 @@ impl Records {
             .enumerate()
             .filter_map(|(y, row)| Some((y, row.as_deref()?)))
             .flat_map(move |(y, row)| {
-                row.iter().enumerate().filter_map(move |(x, &code)| {
-                    (code != EMPTY).then(|| {
+                row.iter()
+                    .enumerate()
+                    .filter(|(_, code)| **code != EMPTY)
+                    .map(move |(x, &code)| {
                         let tile = TileCoord::new(
                             origin.x.wrapping_add(x as i32 - HALF),
                             origin.y.wrapping_add(y as i32 - HALF),
                         );
                         (tile, SearchRecord::from_compact(code))
                     })
-                })
             });
         near.chain(
             self.compact.iter().map(|(&local, &value)| {
