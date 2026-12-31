@@ -3,7 +3,7 @@
 //! realm. `Catalogue::technology` applies it, after the civilisation's own
 //! price bonus and before the civilisation's age factor and the neighbour
 //! discount, so every bonus keeps its percent. Tables keep the source's numbers.
-use super::{Age, Tech, TechRules};
+use super::{Age, TechRules};
 use crate::Stockpile;
 
 /// Castle Age technologies cost this many times the source's price.
@@ -15,7 +15,7 @@ impl TechRules {
     /// What the age makes of the listed price. Age advances keep theirs, and
     /// Spies is priced by its targets.
     pub fn price_factor(&self) -> u32 {
-        if self.tech.advances_to().is_some() || self.tech == Tech::Spies {
+        if self.tech.advances_to().is_some() || self.spies_service {
             return 1;
         }
         match self.age {

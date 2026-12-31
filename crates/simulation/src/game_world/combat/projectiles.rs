@@ -190,7 +190,7 @@ impl GameWorld {
         );
         let ticks = flight_ticks(from, to, speed, self.config.tick_hz);
         if !matches!(kind, ProjectileKind::Stone | ProjectileKind::Melee)
-            && self.has_ability(player, crate::Tech::Ballistics)
+            && self.has_ability(player, crate::Tech::Ballistics, source, building)
             && let Some(u) = self.unit(target).filter(|u| u.moving)
         {
             let lead = |now: i32, previous: i32, limit: i32| {

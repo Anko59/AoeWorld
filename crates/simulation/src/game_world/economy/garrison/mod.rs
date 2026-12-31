@@ -41,7 +41,7 @@ impl GameWorld {
         let mask = self.player_economy(player).map_or(0, |row| row.researched);
         let rate = self
             .research_rules(player)
-            .ability(crate::Tech::HerbalMedicine, mask)
+            .targeted_ability(crate::Tech::HerbalMedicine, mask, None, Some(kind))
             .unwrap_or(10_000);
         (ticks * 10_000 / u64::from(rate.max(1))).max(1)
     }

@@ -63,6 +63,7 @@ impl<'a> Catalogue<'a> {
             None => {
                 let card = self.0?.imported_research(tech)?;
                 crate::TechRules {
+                    spies_service: false,
                     tech,
                     building: card.site,
                     age: card.age,

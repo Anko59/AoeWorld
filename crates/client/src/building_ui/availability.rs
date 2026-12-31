@@ -177,7 +177,7 @@ pub(crate) fn research(
     if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
         return Availability::QueueFull;
     }
-    if r.tech == aoe_protocol::Tech::Spies as u8 {
+    if r.spies_service {
         return if p.spies.targets.is_empty() {
             Availability::NoEnemyKings
         } else if p.stockpile.gold < p.spies.gold {

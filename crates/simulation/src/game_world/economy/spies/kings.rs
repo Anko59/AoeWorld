@@ -66,6 +66,15 @@ impl Intelligence {
                     .iter()
                     .any(|entry| entry.kind.technology() == Some(crate::Tech::Spies))
             })
+            .filter(|b| {
+                save.civilisations
+                    .iter()
+                    .find(|(p, _)| *p == b.player)
+                    .map_or_else(
+                        || crate::civilisation::CivilisationRules::public().spies_service(),
+                        |(_, rules)| rules.spies_service(),
+                    )
+            })
             .map(|b| b.player);
         queued.collect::<BTreeSet<_>>() == self.pending.keys().copied().collect()
             && self.pending.iter().all(|(p, targets)| {

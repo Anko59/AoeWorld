@@ -99,8 +99,11 @@ impl GameWorld {
         tech: Tech,
         changed: &mut Vec<EntityId>,
     ) {
-        if tech == Tech::Spies {
-            return;
+        if tech == Tech::Spies && self.research_rules(player).spies_service() {
+            let rules = self.research_rules(player);
+            if rules.outcomes(tech.bit()).next().is_none() && rules.object_effect(tech).is_empty() {
+                return;
+            }
         }
         self.apply_research_completion(player, tech, changed);
         self.grant_automatic_research(player, changed);
@@ -131,7 +134,7 @@ impl GameWorld {
         }
         let state = self.player_economy(player)?;
         technologies.iter().copied().find(|&tech| {
-            if tech == Tech::Spies
+            if (tech == Tech::Spies && self.research_rules(player).spies_service())
                 || state.researched & tech.bit() != 0
                 || self.choice_blocked(player, tech)
             {

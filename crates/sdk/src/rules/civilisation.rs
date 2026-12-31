@@ -112,6 +112,10 @@ impl Civilisation {
         ))
     }
 
+    pub fn spies_service(&self) -> bool {
+        self.rules.spies_service()
+    }
+
     pub fn tech_cost(&self, tech: Tech, researched: &[Tech]) -> Stockpile {
         let native = native_tech(tech);
         let base = Catalogue(Some(&self.rules))

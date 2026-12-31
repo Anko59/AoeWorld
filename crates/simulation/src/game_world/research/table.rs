@@ -72,6 +72,7 @@ pub enum TechRequirement {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TechRules {
+    pub spies_service: bool,
     pub age: Age,
     pub tech: Tech,
     /// The kind of building whose queue researches it.

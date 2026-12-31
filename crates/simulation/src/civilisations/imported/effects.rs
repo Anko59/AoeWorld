@@ -54,6 +54,10 @@ fn attribute_effect(
     unit_class: i16,
     command: NativeEffectCommand,
 ) -> Option<NativeUnitEffect> {
+    // Monk recovery is consumed by conversion, never by weapon cooldown.
+    if tech == Tech::Illumination && id == 125 && command.0 == 5 && command.3 == 10 {
+        return None;
+    }
     let (stat, change) = attribute_change(id, unit_class, command)
         .or_else(|| blast_change(id, unit_class, command))?;
     Some(NativeUnitEffect { tech, stat, change })

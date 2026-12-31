@@ -31,10 +31,16 @@ pub use table::{
 };
 
 impl GameWorld {
-    pub(crate) fn has_ability(&self, player: PlayerId, tech: Tech) -> bool {
+    pub(crate) fn has_ability(
+        &self,
+        player: PlayerId,
+        tech: Tech,
+        unit: Option<crate::UnitKind>,
+        site: Option<crate::BuildingKind>,
+    ) -> bool {
         self.player_economy(player).is_some_and(|p| {
             self.research_rules(player)
-                .ability(tech, p.researched)
+                .targeted_ability(tech, p.researched, unit, site)
                 .is_some()
         })
     }
@@ -131,7 +137,7 @@ impl GameWorld {
         let diffusion = self.research_diffusion_percent(player, tech);
         let mut need = diffused_price(need, diffusion);
         let mut purchase = None;
-        if tech == Tech::Spies {
+        if rules.spies_service {
             let (gold, targets) = self.spies_offer(player);
             if targets.is_empty() {
                 return Err(EconomyError::NotResearchable);
@@ -247,7 +253,7 @@ impl GameWorld {
                 finished.push((id, player, tech));
                 building.production_queue.pop_front();
                 self.stop_production_head(id);
-                if tech == Tech::Spies {
+                if tech == Tech::Spies && self.research_rules(player).spies_service() {
                     self.finish_spies(player);
                 }
             } else {
@@ -259,9 +265,7 @@ impl GameWorld {
         // Earlier completions can unlock automatic rivals of later paid orders.
         for (id, player, tech) in finished {
             self.release_production_reservation(player, ProductionKind::Technology(tech));
-            if tech != Tech::Spies {
-                self.complete_research(player, tech, changed);
-            }
+            self.complete_research(player, tech, changed);
             if self
                 .economy
                 .buildings

@@ -70,6 +70,7 @@ impl BrowserBuilding {
 
 #[derive(Debug)]
 pub struct BrowserTech {
+    pub spies_service: bool,
     pub excludes: u128,
     pub tech: u8,
     pub building: u8,
@@ -243,7 +244,8 @@ impl BrowserContent {
                 || r[7] > codes as i32
                 || r[8] >= 1 << buildings
                 || r[9] > buildings as i32
-                || r[12] > 1
+                || r[12] > 3
+                || (r[12] & 2 != 0 && r[0] != crate::Tech::Spies as i32)
                 || r[13] > codes as i32
             {
                 return Err("invalid game content technology");
@@ -280,7 +282,8 @@ impl BrowserContent {
                     _ => return Err("invalid commission"),
                 },
                 farmer_carry: u16::try_from(r[22]).map_err(|_| "invalid farmer capacity")?,
-                available: r[12] != 0,
+                available: r[12] & 1 != 0,
+                spies_service: r[12] & 2 != 0,
                 counted_prerequisites: (r[13] > 0).then_some(ResearchPrerequisites {
                     technologies,
                     required: r[13] as u8,

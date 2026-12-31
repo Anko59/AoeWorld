@@ -169,7 +169,7 @@ export function initBuildings() {
   window.aoeBuildings = {
     techs: [],
     spies(gold, targets) {
-      const tech = rules?.techs.find(t => t?.id === 'research-spies');
+      const tech = rules?.techs.find(t => t?.spiesService);
       if (!tech) return;
       const realms = Array.from(targets, id => window.aoeDiplomacy?.name?.(id) ?? 'Realm ' + (id + 1)).join(', ');
       if (tech.realms === realms && tech.cost[2] === gold) return;

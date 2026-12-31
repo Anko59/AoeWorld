@@ -364,3 +364,79 @@ fn queued_choice_blocks_elapsed_time_from_passing_to_the_next_card() {
         );
     }
 }
+
+#[test]
+fn public_commands_reach_only_the_selected_actors_and_services() {
+    use crate::civilisations::{CivilisationPack, bindings, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    for (tech, commands) in [
+        (Tech::Ballistics, vec![(0, 4, -1, 19, 1.)]),
+        (Tech::HerbalMedicine, vec![(5, 109, -1, 108, 3.)]),
+        (Tech::Spies, vec![(5, 123, -1, 13, 1.2)]),
+    ] {
+        let id = bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
+        civ.research.get_mut(&id).unwrap().commands = commands;
+    }
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let aim = Tech::Ballistics;
+    assert_eq!(
+        rules.targeted_ability(aim, aim.bit(), Some(UnitKind::Archer), None),
+        Some(10000)
+    );
+    assert_eq!(
+        rules.targeted_ability(aim, aim.bit(), Some(UnitKind::Skirmisher), None),
+        None
+    );
+    assert_eq!(
+        rules.targeted_ability(aim, aim.bit(), None, Some(BuildingKind::Castle)),
+        None
+    );
+    let heal = Tech::HerbalMedicine;
+    assert_eq!(
+        rules.targeted_ability(heal, heal.bit(), None, Some(BuildingKind::TownCenter)),
+        Some(30000)
+    );
+    assert_eq!(
+        rules.targeted_ability(heal, heal.bit(), None, Some(BuildingKind::Castle)),
+        None
+    );
+    let monk = Catalogue(Some(&rules)).unit(UnitKind::Monk).unwrap();
+    assert_eq!(
+        monk.combat_at(Tech::Illumination.bit())
+            .attack_period_centiseconds,
+        monk.combat.attack_period_centiseconds
+    );
+    let row = Catalogue(Some(&rules)).technology(Tech::Spies).unwrap();
+    assert!(!row.spies_service);
+    assert_eq!(row.price_factor(), 12);
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(11)).unwrap()).unwrap();
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let castle = world
+        .insert_building(
+            owner,
+            BuildingKind::Castle,
+            aoe_core::TileRect::from_xywh(50, 50, 4, 4),
+            true,
+        )
+        .unwrap();
+    let state = world.economy.players.get_mut(&owner).unwrap();
+    state.age = Age::Imperial;
+    state.stockpile = row.cost;
+    world.issue_research(owner, castle, Tech::Spies).unwrap();
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut world = GameWorld::new(world.config()).unwrap();
+    world
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    let ticks = world.building(castle).unwrap().production_queue[0].total_ticks;
+    for _ in 0..=ticks {
+        world.advance();
+    }
+    assert!(world.has_researched(owner, Tech::Spies));
+}

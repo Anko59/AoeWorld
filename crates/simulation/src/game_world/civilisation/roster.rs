@@ -18,6 +18,8 @@ pub(crate) struct Roster {
     buildings: BTreeMap<BuildingKind, BuildingBinding>,
     upgrades: Vec<BuildingUpgrade>,
     timing: BTreeMap<UnitKind, UnitTiming>,
+    unit_abilities: BTreeMap<(crate::Tech, UnitKind), u32>,
+    site_abilities: BTreeMap<(crate::Tech, BuildingKind), u32>,
     abilities: BTreeMap<crate::Tech, u32>,
     economy_mask: u128,
     cards: BTreeMap<crate::Tech, (BuildingKind, Age, crate::TechEffect)>,
@@ -126,6 +128,7 @@ impl CivilisationRules {
             },
         };
         Some(crate::TechRules {
+            spies_service: tech == crate::Tech::Spies && self.spies_service(),
             age,
             tech,
             building,
@@ -134,6 +137,32 @@ impl CivilisationRules {
             requires,
             effect,
         })
+    }
+
+    pub(crate) fn bind_unit_ability(&mut self, tech: crate::Tech, kind: UnitKind, value: u32) {
+        self.roster.unit_abilities.insert((tech, kind), value);
+    }
+    pub(crate) fn bind_site_ability(&mut self, tech: crate::Tech, kind: BuildingKind, value: u32) {
+        self.roster.site_abilities.insert((tech, kind), value);
+    }
+    pub(crate) fn targeted_ability(
+        &self,
+        tech: crate::Tech,
+        mask: u128,
+        unit: Option<UnitKind>,
+        site: Option<BuildingKind>,
+    ) -> Option<u32> {
+        if mask & tech.bit() == 0 {
+            return None;
+        }
+        if let Some(kind) = unit {
+            return self.roster.unit_abilities.get(&(tech, kind)).copied();
+        }
+        let kind = self.current_building(site?, mask);
+        self.roster.site_abilities.get(&(tech, kind)).copied()
+    }
+    pub fn spies_service(&self) -> bool {
+        self.roster.abilities.contains_key(&crate::Tech::Spies)
     }
 
     pub(crate) fn ability(&self, tech: crate::Tech, researched: u128) -> Option<u32> {

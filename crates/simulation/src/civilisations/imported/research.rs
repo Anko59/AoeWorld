@@ -163,13 +163,8 @@ pub(super) fn compile_rows(
             .and_then(|id| slots.building(id));
         if let Some(site) = site {
             rules.set_tech_available(tech, true);
-            rules.bind_card(
-                tech,
-                site,
-                age(node),
-                research.economy(),
-                research.ability(tech, slots, active, civ),
-            );
+            let ability = research.ability(tech, slots, active, civ, rules);
+            rules.bind_card(tech, site, age(node), research.economy(), ability);
         }
         if !tech.is_imported() {
             rules.set_tech(tech, baseline);
@@ -207,6 +202,7 @@ impl NativeResearch {
         slots: &Slots,
         active: &[&CivilisationTreeNode],
         civ: &Civilisation,
+        rules: &mut CivilisationRules,
     ) -> Option<u32> {
         if tech == Tech::Redemption {
             // The two permissions can be granted separately.
@@ -222,53 +218,75 @@ impl NativeResearch {
             }
             return (permissions != 0).then_some(permissions);
         }
-        let command =
-            self.commands
-                .iter()
-                .find(|&&(op, id, class, attribute, value)| {
-                    if !value.is_finite() || value <= if op == 5 { 1. } else { 0. } {
-                        return false;
-                    }
-                    let mut targets = active.iter().copied().filter(|node| {
-                        node.kind != TreeKind::Tech
-                            && if id >= 0 {
-                                node.id == id as u16
-                            } else {
-                                class >= 0
-                                    && civ
-                                        .objects
-                                        .get(&node.id)
-                                        .is_some_and(|object| object.unit_class == class)
+        let mut result = None;
+        for &(op, id, class, attribute, value) in &self.commands {
+            if !value.is_finite() || value <= if op == 5 { 1. } else { 0. } {
+                continue;
+            }
+            let rate = (value * 10_000.).round() as u32;
+            match (tech, op, id, class, attribute) {
+                (Tech::Devotion | Tech::Faith, 1, 77 | 178 | 179, 0 | 1, _)
+                | (Tech::Theocracy, 1, 193, 0, _)
+                | (Tech::Heresy, 1, 192, 0, _)
+                | (Tech::Atonement, 1, 27, 0, _)
+                | (Tech::Spies, 1, 183 | 203, 0, _) => result = Some(rate),
+                (Tech::Ballistics, 0, _, _, 19)
+                | (Tech::Incendiaries, 0, _, _, 57)
+                | (Tech::HerbalMedicine, 5, _, _, 108)
+                | (Tech::Illumination, 5, _, _, 10) => {
+                    for node in active {
+                        let object = civ.objects.get(&node.id);
+                        let row_class = object.map_or(-1, |o| o.unit_class);
+                        if !super::super::passive::matches_object(node.id, row_class, id, class) {
+                            continue;
+                        }
+                        let projectile =
+                            object.and_then(|o| o.combat.as_ref()?.projectile).is_some();
+                        match node.kind {
+                            TreeKind::Unit => {
+                                let Some(kind) = slots.unit(node.id) else {
+                                    continue;
+                                };
+                                match tech {
+                                    Tech::Ballistics
+                                        if projectile
+                                            || kind.is_archery()
+                                            || crate::dat_projectile(kind).is_some() => {}
+                                    Tech::Incendiaries if kind.is_fire_line() => {}
+                                    Tech::Illumination if kind == UnitKind::Monk => {}
+                                    _ => continue,
+                                }
+                                rules.bind_unit_ability(tech, kind, rate);
                             }
-                    });
-                    match (tech, op, id, class, attribute) {
-                        (Tech::Ballistics, 0, _, _, 19) => targets.any(|node| {
-                            civ.objects
-                                .get(&node.id)
-                                .and_then(|object| object.combat.as_ref()?.projectile)
-                                .is_some()
-                                || slots.unit(node.id).is_some_and(|kind| {
-                                    kind.is_archery()
-                                        || crate::dat_projectile(kind).is_some() && !kind.is_siege()
-                                })
-                        }),
-                        (Tech::Incendiaries, 0, _, _, 57) => targets
-                            .any(|node| slots.unit(node.id).is_some_and(UnitKind::is_fire_line)),
-                        (Tech::HerbalMedicine, 5, _, _, 108) => {
-                            targets.any(|node| node.kind == TreeKind::Building)
+                            TreeKind::Building => {
+                                let Some(kind) = slots.building(node.id) else {
+                                    continue;
+                                };
+                                match tech {
+                                    Tech::Ballistics
+                                        if projectile
+                                            || matches!(
+                                                kind,
+                                                BuildingKind::TownCenter
+                                                    | BuildingKind::Castle
+                                                    | BuildingKind::WatchTower
+                                                    | BuildingKind::GuardTower
+                                                    | BuildingKind::Keep
+                                            ) => {}
+                                    Tech::HerbalMedicine => {}
+                                    _ => continue,
+                                }
+                                rules.bind_site_ability(tech, kind, rate);
+                            }
+                            _ => continue,
                         }
-                        (Tech::Illumination, 5, _, _, 10) => {
-                            targets.any(|node| slots.unit(node.id) == Some(UnitKind::Monk))
-                        }
-                        (Tech::Devotion | Tech::Faith, 1, 77 | 178 | 179, 0 | 1, _)
-                        | (Tech::Theocracy, 1, 193, 0, _)
-                        | (Tech::Heresy, 1, 192, 0, _)
-                        | (Tech::Atonement, 1, 27, 0, _)
-                        | (Tech::Spies, 1, 183 | 203, 0, _) => true,
-                        _ => false,
+                        result = Some(rate);
                     }
-                })?;
-        Some((command.4 * 10_000.).round() as u32)
+                }
+                _ => {}
+            }
+        }
+        result
     }
 
     fn economy(&self) -> crate::TechEffect {

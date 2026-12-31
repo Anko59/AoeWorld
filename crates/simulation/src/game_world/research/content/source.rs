@@ -91,7 +91,8 @@ fn encode_rules(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec
             count,
             r.seconds as i32,
             capacity as i32,
-            i32::from(profile.is_none_or(|profile| profile.tech_available(tech))),
+            i32::from(profile.is_none_or(|profile| profile.tech_available(tech)))
+                | (i32::from(r.spies_service) << 1),
             requirement.map_or(0, |req| i32::from(req.required)),
             mask as i32,
             (mask >> 32) as i32,
