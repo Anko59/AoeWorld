@@ -71,9 +71,16 @@ def test_a_game_stored_with_other_numbers_is_measured_again(tmp_path, monkeypatc
     assert games.measured(old)["styles"] == [style.measure(series, 0, 10)]
 
 
-def test_stored_slot_names_still_count_as_soldiers():
-    old = style.measure([minute(5, NativeUnit199=3, ImportedLand8=1, ImportedNaval2=1, Militia=5)], 0, 10)
-    assert old["army_unique"] == old["fine_0_own"] == 0.5
+def test_stored_slot_names_still_count_as_soldiers(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "GAMES", tmp_path)
+    series = [minute(5, NativeUnit199=3, ImportedLand8=1, ImportedNaval2=1, Militia=5)]
+    with gzip.open(tmp_path / "old.json.gz", "wt") as out:
+        json.dump({"result": {"series": series}}, out)
+    stale = {"id": "old", "seats": ["a"], "styles": [style.measure([minute(5, Militia=5)], 0, 10)]}
+    refreshed = games.measured(stale)
+    numbers = refreshed["styles"][0]
+    assert numbers["army_unique"] == numbers["fine_0_own"] == 0.5
+    assert games.measured(refreshed) is refreshed
 
 
 def test_civilisation_units_count_in_both_army_measures():

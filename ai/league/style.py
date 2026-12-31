@@ -8,6 +8,7 @@ import statistics
 
 from . import rating
 
+VERSION = 2  # imported soldiers count even when a game names them by slot
 ARMY = {
     "infantry": "Militia ManAtArms LongSwordsman TwoHandedSwordsman Champion Spearman Pikeman Halberdier Eagle",
     "archers": "Archer Crossbow Arbalest Skirmisher CavalryArcher HandCannoneer Slinger",
@@ -72,6 +73,11 @@ def fine(series, seat, tick_hz, own=()):
         out |= {f"fine_{start}_{kind}": math.log1p(count) for kind, count in most.items()}
         out[f"fine_{start}_kills"] = math.log1p(rows[-1]["features"]["kills"]) if rows else 0
     return out
+
+
+def measures(result, seats, tick_hz):
+    styles = [measure(result["series"], i, tick_hz, result.get("own_units", ())) for i in range(seats)]
+    return {"style_version": VERSION, "styles": styles}
 
 
 def measure(series, seat, tick_hz, own=()):

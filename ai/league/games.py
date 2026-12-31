@@ -450,17 +450,17 @@ def summary(spec, line, wall, began):
         "waste": programs["waste"],
         "civilisations": programs["civilisations"],
         "cpu_us": [round(s["cpu_micros"] / max(s["decisions"], 1)) for s in programs["seats"]],
-        "styles": [style.measure(result["series"], i, TICK_HZ, result.get("own_units", ())) for i in range(line["seats"])],
+        **style.measures(result, line["seats"], TICK_HZ),
     }
 
 
 def measured(row):
     """A stored game with the style numbers of today's code."""
-    if all(set(numbers) == style.NAMES for numbers in row["styles"]):
+    path = store.GAMES / f"{row['id']}.json.gz"
+    current = row.get("style_version") == style.VERSION or not path.is_file()
+    if current and all(set(numbers) == style.NAMES for numbers in row["styles"]):
         return row
-    with gzip.open(store.GAMES / f"{row['id']}.json.gz", "rt") as text:
-        result = json.load(text)["result"]
-    return {**row, "styles": [style.measure(result["series"], i, TICK_HZ, result.get("own_units", ())) for i in range(len(row["seats"]))]}
+    return {**row, **style.measures(stored(row["id"])["result"], len(row["seats"]), TICK_HZ)}
 
 
 def stored(name):
