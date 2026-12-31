@@ -167,7 +167,7 @@ export function initGround() {
           if (square.empty) continue;
           if (!square.data) {
             if (!square.asked && !twin?.asked && loading < REQUESTS && now >= quiet) { square.asked = true; void load(square); }
-          } else if (square.due && (!painted || performance.now() - begun < PAINT_MS) && (square.farmChanged || now - square.painted >= wait(square))) {
+          } else if (square.due && (!painted || performance.now() - begun < PAINT_MS) && now - square.painted >= (square.farmChanged ? PUBLISH_MS : wait(square))) {
             if (tiles && !painter.available(square)) continue;
             square.sides = sides;
             const counts = { felled: felled.counts(square), planted: planted.counts(square), sown: sown.counts(square) };

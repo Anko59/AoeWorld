@@ -1,5 +1,5 @@
 use super::*;
-use aoe_map::{Provenance, WaterKind};
+use aoe_map::{GroundMaterial, Provenance, WaterKind};
 use aoe_rendering::{SceneCamera, projected_surface_triangles};
 
 #[wasm_bindgen_test]

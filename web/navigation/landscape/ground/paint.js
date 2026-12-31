@@ -98,7 +98,7 @@ function rockFace(heights, at, land, classes) {
   const x = at % STRIDE, right = x + 1 < STRIDE ? at + 1 : at, left = x ? at - 1 : at;
   const rise = heights[right] + (heights[at + STRIDE] ?? heights[at]) - heights[left] - (heights[at - STRIDE] ?? heights[at]);
   // Only snow is bright in every channel.
-  const snow = within((Math.min(land[0], land[1], land[2]) - 140) / 40), light = 1 + Math.max(-.45, Math.min(.35, rise * .55));
+  const snow = within((Math.min(land[0], land[1], land[2]) - 160) / 40), light = 1 + Math.max(-.45, Math.min(.35, rise * .55));
   for (let c = 0; c < 3; c++) face[c] = (classes[ROCK][c] + (classes[SNOW][c] - classes[ROCK][c]) * snow * .6) * light;
   return face;
 }
