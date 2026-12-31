@@ -92,6 +92,47 @@ fn a_capture_shares_one_region_walk_and_rejects_the_seatless_island() {
 }
 
 #[test]
+fn ground_labelled_before_the_clock_leaves_a_capture_nothing_to_label() {
+    use crate::BuildingKind::{House, TownCenter};
+    let capture = |prepare: bool| {
+        let mut world = walled_world();
+        let town = |w: &mut GameWorld, owner, x, y| {
+            w.insert_building(owner, TownCenter, TileRect::from_xywh(x, y, 4, 4), true)
+                .unwrap()
+        };
+        let seat = town(&mut world, PlayerId(0), 80, 80);
+        town(&mut world, PlayerId(0), 80, 900);
+        town(&mut world, PlayerId(1), 60, 80);
+        let houses: Vec<_> = [(836, 68), (84, 700)]
+            .into_iter()
+            .map(|(x, y)| {
+                let at = TileRect::from_xywh(x, y, 2, 2);
+                world.insert_building(PlayerId(0), House, at, true).unwrap()
+            })
+            .collect();
+        if prepare {
+            world.prepare_navigation(&|| false).unwrap();
+        }
+        let passed = world
+            .transfer_domain(seat, PlayerId(1), &mut Vec::new())
+            .unwrap();
+        let owners: Vec<_> = houses
+            .iter()
+            .map(|&id| world.building(id).unwrap().player)
+            .collect();
+        (
+            passed.buildings,
+            owners,
+            world.counters()["capture_ground_tiles"],
+        )
+    };
+    let (cold, ready) = (capture(false), capture(true));
+    assert_eq!((cold.0, &cold.1), (ready.0, &ready.1));
+    assert!(cold.2 > 0);
+    assert_eq!(ready.2, 0, "cold read {}", cold.2);
+}
+
+#[test]
 fn an_island_seat_costs_only_its_own_chunk_for_a_mainland_claim() {
     let world = walled_world();
     let mainland = (EntityId(1), TileRect::from_xywh(80, 496, 4, 4));

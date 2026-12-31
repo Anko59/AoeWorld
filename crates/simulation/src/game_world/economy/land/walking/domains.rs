@@ -51,6 +51,27 @@ impl GameWorld {
     }
 }
 
+impl GameWorld {
+    /// Label the ground a handover searches before the clock starts: the
+    /// first captures of a game otherwise each labelled a part of the map
+    /// inside a tick.
+    pub(in crate::game_world) fn label_handover_ground(&self, cancelled: &dyn Fn() -> bool) {
+        if !matches!(self.terrain, Terrain::Map { .. }) {
+            return;
+        }
+        // Gates differ by player; a handover of another relabels their chunks.
+        let mut ground = Ground::new(self, PlayerId(0));
+        // What the walking cache holds was warmed for the zones: leave it.
+        ground.kept = false;
+        self.economy
+            .walking
+            .atlas
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .with(&ground, |regions| regions.load_all(&ground, cancelled));
+    }
+}
+
 /// Exact on open ground and a lower bound everywhere else.
 fn distance(a: TileCoord, b: TileCoord) -> u32 {
     let (x, y) = (a.x.abs_diff(b.x), a.y.abs_diff(b.y));
@@ -63,6 +84,8 @@ struct Ground<'a> {
     region: Option<MapRegionGround<'a>>,
     overlay: Option<&'a aoe_map::ResourceOverlay>,
     tiles: Cell<u64>,
+    /// Whether sampled terrain stays in the walking cache.
+    kept: bool,
 }
 
 impl<'a> Ground<'a> {
@@ -80,6 +103,7 @@ impl<'a> Ground<'a> {
             region,
             overlay,
             tiles: Cell::new(0),
+            kept: true,
         }
     }
 
@@ -159,7 +183,11 @@ impl<'a> Ground<'a> {
             .region
             .as_ref()
             .map_or([Some(u8::MAX); AREA], |region| {
-                *walking.ground_chunk(region, key, size)
+                if self.kept {
+                    *walking.ground_chunk(region, key, size)
+                } else {
+                    region.territory_chunk(key, size)
+                }
             });
         let (x, y) = (key.0 * CHUNK_TILES, key.1 * CHUNK_TILES);
         let bounds = TileRect::from_xywh(x, y, CHUNK_TILES, CHUNK_TILES);
