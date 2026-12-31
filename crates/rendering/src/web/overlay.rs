@@ -143,9 +143,10 @@ impl Overlays {
                     count: None,
                 }],
             });
+            let hiding = [Some(instances), Some(&asked)];
             let gather = build(
                 ("vs_hidden_unit", "fs_silhouette"),
-                Some(&[Some(instances), Some(&asked)][..]),
+                Some(&hiding[..]),
                 &[target(FORMAT, None)],
                 None,
             );

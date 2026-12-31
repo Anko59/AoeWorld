@@ -368,7 +368,7 @@ async fn webgl_contours_return_after_context_loss_with_live_coverage() {
         render(&mut renderer, &mut [actor, blocker(4)]);
         assert_pixel(&canvas, 87, 64, line([0, 0, 255]));
         assert_pixel(&canvas, 48, 64, [220, 30, 80, 255]);
-        assert_pixel(&canvas, 80, 64, faint([0.0, 0.0, 1.0]));
+        assert_pixel(&canvas, 80, 64, [240, 200, 20, 255]);
         let stats = renderer.contour_stats();
         assert_eq!(
             (stats.context_lost, stats.context_restored),
