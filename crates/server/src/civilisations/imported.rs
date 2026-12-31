@@ -226,7 +226,7 @@ impl Civilisation {
         }
         let triggers: BTreeSet<_> = active
             .iter()
-            .filter(|node| node.kind == TreeKind::Unit && slots.units.contains_key(&node.id))
+            .filter(|node| node.kind == TreeKind::Unit && slots.unit(node.id).is_some())
             .filter_map(|node| node.trigger_tech)
             .chain(bindings::TECHS.iter().map(|&(_, id)| id))
             .filter(|id| !techs.contains_key(id))
