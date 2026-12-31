@@ -150,6 +150,7 @@ impl GameWorld {
         if !site.kind.is_domain_seat()
             || !site.is_complete()
             || !self.is_enemy(player, site.player)
+            || self.validate_realms(site.player, player).is_err()
             || !self.building_visible_to(player, site.footprint)
         {
             return Err(EconomyError::InvalidTarget);
@@ -162,6 +163,14 @@ impl GameWorld {
         }
         self.publish_siege(building);
         Ok(())
+    }
+
+    /// The fall a finished occupation commits, for tests of what follows it.
+    #[cfg(test)]
+    pub(crate) fn take_seat(&mut self, seat: EntityId, winner: PlayerId, soldier: EntityId) {
+        let site = self.economy.buildings.get(&seat).expect("a seat");
+        let fall = Fall::seat(site.player, winner, seat, soldier, site.footprint.min);
+        self.diplomacy.conquests.pending.push(fall);
     }
 
     /// Occupation progress of a seat, in seconds of [`OCCUPY_SECONDS`], and by whom.

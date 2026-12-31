@@ -37,14 +37,7 @@ fn the_governors_town_passes_across_the_border_but_the_rest_of_the_province_stay
     );
     w.advance_surrender(&mut changes);
     assert_eq!(w.building(second).unwrap().player, P0);
-    w.resolve_hit(
-        (soldier, enemy),
-        second,
-        hp,
-        0,
-        crate::DamageKind::Melee,
-        &mut changes,
-    );
+    w.take_seat(second, enemy, soldier);
     w.advance_surrender(&mut changes);
     assert_eq!(w.province_rule(2), ProvinceRule::Ungoverned);
     assert_eq!(w.unit(governor).unwrap().hp, 0);

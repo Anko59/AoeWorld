@@ -147,11 +147,15 @@ fn a_manager_holds_a_seat_down_to_a_quarter_and_dies_when_it_is_taken() {
     w.issue_garrison(SECOND, steward, town).unwrap();
     w.advance();
     let max = w.building(town).unwrap().max_hp;
-    soldier(&mut w, FIRST, 118, 123);
+    // The garrisoned town shoots, so each look gets a fresh soldier.
     for hp in [max / 2, max / 4 + 1] {
+        soldier(&mut w, FIRST, 118, 123);
         set_hp(&mut w, town, hp);
         seconds(&mut w, 25);
         assert_eq!(w.building(town).unwrap().player, SECOND);
+    }
+    for x in 118..121 {
+        soldier(&mut w, FIRST, x, 123);
     }
     set_hp(&mut w, town, max / 4);
     seconds(&mut w, 22);
@@ -241,7 +245,8 @@ fn a_contested_zombie_town_is_gone_within_a_minute_and_a_half() {
         }
         set_hp(&mut w, town, 200);
         for n in 0..6 {
-            w.spawn_militia(FIRST, at(119, 119 + n)).unwrap();
+            let id = w.spawn_militia(FIRST, at(119, 119 + n)).unwrap();
+            w.issue_attack(FIRST, id, town).unwrap();
         }
         seconds(&mut w, 20);
         let hp = w.building(town).map(|b| b.hp).expect("held at first");

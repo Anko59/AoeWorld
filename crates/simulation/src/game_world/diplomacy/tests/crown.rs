@@ -162,6 +162,9 @@ fn the_king_dying_in_or_out_of_the_capital_gives_every_town_to_his_killer() {
         if outside {
             w.issue_ungarrison(SECOND, home, Some(king)).unwrap();
         } else {
+            // Below a quarter only an army told to raze goes on hitting.
+            w.set_fog_disabled(true);
+            w.issue_raze(FIRST, home, true).unwrap();
             w.building_mut(home).unwrap().hp = 100;
             strike(&mut w, attacker, home, 10);
             assert_eq!(w.building(home).unwrap().player, SECOND);
