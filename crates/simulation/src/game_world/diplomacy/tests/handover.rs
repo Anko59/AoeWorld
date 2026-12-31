@@ -1,6 +1,6 @@
 use super::{FIRST, SECOND, at, world};
 use crate::{BuildingKind, GameWorld, HandoverError, UnitKind};
-use aoe_core::{EntityId, PlayerId, TileRect};
+use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 
 fn building(world: &mut GameWorld, kind: BuildingKind, x: i32, y: i32, side: i32) -> EntityId {
     world
@@ -397,14 +397,15 @@ fn repeated_captures_take_the_same_people_on_one_and_six_workers() {
                     .map(|(owner, x)| (w.spawn_militia(owner, at(x, 42)).unwrap(), owner));
                 let mut hashes = Vec::new();
                 for (i, source) in attacks.into_iter().cycle().take(6).enumerate() {
-                    w.resolve_hit(
-                        source,
+                    let loser = w.building(castle).unwrap().player;
+                    let fall = super::super::capture::Fall::seat(
+                        loser,
+                        source.1,
                         castle,
-                        10_000,
-                        0,
-                        crate::DamageKind::Melee,
-                        &mut Vec::new(),
+                        source.0,
+                        TileCoord::new(110, 120),
                     );
+                    w.diplomacy.conquests.pending.push(fall);
                     w.advance();
                     assert_eq!(w.counters()["domains_captured"], i as u64 + 1);
                     for id in [castle, distant] {

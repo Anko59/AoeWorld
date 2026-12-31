@@ -7,6 +7,8 @@ pub(crate) struct Conquests {
     pub(crate) ai_seats: BTreeSet<PlayerId>,
     pub(super) crowns: BTreeMap<PlayerId, super::crown::Crown>,
     pub(super) pending: Vec<super::capture::Fall>,
+    /// Damaged seats and those being occupied.
+    pub(super) sieges: BTreeMap<EntityId, super::siege::Siege>,
     pub(super) history: Vec<ConquestEvent>,
     pub(super) unclaimed: BTreeSet<PlayerId>,
     pub(super) surrendered: BTreeMap<PlayerId, PlayerId>,
@@ -24,6 +26,7 @@ impl Conquests {
                 .iter()
                 .all(|e| pair(e.loser, e.winner) && e.at.x >= 0 && e.at.y >= 0)
             && self.pending.iter().all(|f| pair(f.loser, f.winner))
+            && self.sieges.values().all(|s| s.valid(players))
             && self
                 .surrendered
                 .iter()
@@ -55,6 +58,12 @@ impl Conquests {
                 hash.update(&crown.capital.map_or(u32::MAX, |id| id.0).to_le_bytes());
                 hash.update(&crown.since.to_le_bytes());
             }
+        }
+        if !self.sieges.is_empty()
+            && let Ok(bytes) = postcard::to_allocvec(&self.sieges)
+        {
+            hash.update(b"sieges\0");
+            hash.update(&bytes);
         }
         if (!self.pending.is_empty() || !self.surrendered.is_empty() || !self.unclaimed.is_empty())
             && let Ok(bytes) =
@@ -92,8 +101,8 @@ impl GameWorld {
         !self.diplomacy.conquests.pending.is_empty()
     }
 
-    /// The first blow to cross a threshold wins it. Commit in combat order
-    /// after every attack, so reindexing villagers cannot invalidate a hit.
+    /// Commit after every attack and every look at the sieges, so reindexing
+    /// villagers cannot invalidate a hit.
     pub(crate) fn advance_surrender(&mut self, changed: &mut Vec<EntityId>) {
         let _span = self.part_span("combat_surrender");
         if !self.has_pending_conquest() {

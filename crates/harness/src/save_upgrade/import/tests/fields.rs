@@ -1,6 +1,6 @@
 //! Check the field list against the actual saved types.
-use super::{Value, WorldSnapshot, small_world};
-use aoe_core::Seed;
+use super::{Value, WorldSnapshot, place, small_world};
+use aoe_core::{ConquestEvent, ConquestKind, EntityId, PlayerId, Seed, TileCoord};
 use aoe_simulation::{GameWorld, UnitRecord};
 use serde::de::{self, Visitor};
 
@@ -137,6 +137,13 @@ fn every_listed_field_exists_in_the_saved_types() {
             super::super::field(super::army::order(&mut world), field).unwrap();
             continue;
         }
+        if owner == "Conquests" {
+            // Private too.
+            let mut world = Value::serialized(&small_world(5)).unwrap();
+            let conquests = super::super::field(&mut world, "conquests").unwrap();
+            super::super::field(conquests, field).unwrap();
+            continue;
+        }
         if owner == "HerdRecord" {
             // Private too; a village starts with herds.
             let (game, _) = GameWorld::default_with_village(Seed(5));
@@ -190,4 +197,26 @@ fn an_earlier_herd_reads_as_one_of_a_single_species() {
     assert_eq!((herd.members, herd.due), (vec![7, 8], Some(9)));
     assert!(herd.others.is_empty());
     assert_eq!(changes.added(), 1);
+}
+
+/// Where the length of an empty map of sieges is saved: right before the conquests so far.
+/// No save older than snapshot 108 has it.
+pub(super) fn sieges(world: &WorldSnapshot) -> usize {
+    let fall = ConquestEvent {
+        tick: 1,
+        kind: ConquestKind::SeatCaptured,
+        winner: PlayerId(1),
+        loser: PlayerId(0),
+        entity: EntityId(1),
+        attacker: None,
+        at: TileCoord::new(1, 1),
+    };
+    let history = place(world, |other| {
+        let mut named = Value::serialized(&*other).unwrap();
+        let conquests = super::super::field(&mut named, "conquests").unwrap();
+        *super::super::field(conquests, "history").unwrap() =
+            Value::serialized(&vec![fall]).unwrap();
+        *other = named.deserialized().unwrap();
+    });
+    history - 1
 }
