@@ -319,7 +319,7 @@ fn an_unordered_army_takes_the_town_it_battered() {
 }
 
 #[test]
-fn a_contested_zombie_town_is_gone_within_a_minute_and_a_half() {
+fn a_contested_zombie_town_is_gone_within_two_minutes() {
     for rival in [false, true] {
         let (mut w, town) = scene();
         if rival {
@@ -330,7 +330,7 @@ fn a_contested_zombie_town_is_gone_within_a_minute_and_a_half() {
         } else {
             soldier(&mut w, SECOND, 133, 121);
         }
-        set_hp(&mut w, town, 60);
+        set_hp(&mut w, town, 100);
         for n in 0..6 {
             let id = w.spawn_militia(FIRST, at(119, 119 + n)).unwrap();
             w.issue_attack(FIRST, id, town).unwrap();
@@ -338,8 +338,8 @@ fn a_contested_zombie_town_is_gone_within_a_minute_and_a_half() {
         seconds(&mut w, 20);
         let hp = w.building(town).map(|b| b.hp).expect("held at first");
         // With nobody of its owner there, the fire takes some of it.
-        assert_eq!(hp == 60, !rival);
-        seconds(&mut w, 70);
+        assert_eq!(hp == 100, !rival);
+        seconds(&mut w, 100);
         // A lone defender may fall to them, and the town with him: it is
         // no longer its owner's either way. With two attackers it is razed.
         let left = w.building(town).map(|b| (b.player, b.hp));
