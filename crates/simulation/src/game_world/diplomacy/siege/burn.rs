@@ -7,7 +7,7 @@ const BURN_SECONDS: u16 = 180;
 impl GameWorld {
     /// One second of fire for a seat with no officer, no soldier of its owner
     /// and no repair since the last look. A realm's last seat never burns.
-    pub(super) fn burn_seat(&mut self, id: EntityId, defended: bool) {
+    pub(super) fn burn_seat(&mut self, id: EntityId, defended: bool, changed: &mut Vec<EntityId>) {
         let Some(site) = self.economy.buildings.get(&id) else {
             return;
         };
@@ -33,14 +33,17 @@ impl GameWorld {
             }
             return;
         }
-        self.burn_down(id);
+        self.burn_down(id, changed);
     }
 
-    fn burn_down(&mut self, id: EntityId) {
+    fn burn_down(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
         let Some(site) = self.economy.buildings.get(&id) else {
             return;
         };
         let (owner, kind, at) = (site.player, site.kind, site.footprint.min);
+        let inside: Vec<_> = site.garrison.iter().map(|g| g.unit.id).collect();
+        // Those inside are back on the map: the tick reports them.
+        changed.extend(inside);
         self.diplomacy.conquests.sieges.remove(&id);
         self.destroy_building(id);
         self.diplomacy.seats_razed += 1;

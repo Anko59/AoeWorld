@@ -48,3 +48,17 @@ fn a_soldier_a_manager_a_quarter_or_the_last_seat_keeps_it_standing() {
         assert_eq!(w.building(town).map(|b| b.hp), Some(low), "{case}");
     }
 }
+
+#[test]
+fn villagers_inside_a_burning_ruin_come_out() {
+    let (mut w, town) = scene();
+    let villager = w
+        .spawn_kind(SECOND, UnitKind::Villager, at(119, 120))
+        .unwrap();
+    w.issue_garrison(SECOND, villager, town).unwrap();
+    w.advance();
+    set_hp(&mut w, town, 8);
+    seconds(&mut w, 5);
+    assert!(w.building(town).is_none());
+    assert!(w.unit(villager).is_some_and(|u| u.hp > 0));
+}

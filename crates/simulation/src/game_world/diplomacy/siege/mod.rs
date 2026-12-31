@@ -255,7 +255,7 @@ impl GameWorld {
 
     /// Looks at each watched seat once a second, and at each other seat for
     /// enemies beside it, spread over the ticks of that second.
-    pub(crate) fn advance_sieges(&mut self) {
+    pub(crate) fn advance_sieges(&mut self, changed: &mut Vec<EntityId>) {
         let _span = self.part_span("combat_sieges");
         let second = u64::from(self.config.tick_hz).max(1);
         let now = self.tick.0;
@@ -293,7 +293,7 @@ impl GameWorld {
                     {
                         self.watch_seat(id);
                     }
-                    self.siege_turn(id, presence);
+                    self.siege_turn(id, presence, changed);
                 }
                 None => {
                     self.diplomacy.conquests.sieges.remove(&id);
@@ -303,7 +303,7 @@ impl GameWorld {
     }
 
     /// One second of one seat.
-    fn siege_turn(&mut self, id: EntityId, presence: Presence) {
+    fn siege_turn(&mut self, id: EntityId, presence: Presence, changed: &mut Vec<EntityId>) {
         let Some(site) = self.economy.buildings.get(&id) else {
             return;
         };
@@ -324,6 +324,15 @@ impl GameWorld {
                 && !presence.defended
                 && self.validate_realms(owner, side).is_ok()
         });
+        // An ally who now has more soldiers there takes over the count.
+        let joined = occupier.is_some_and(|(side, _)| {
+            self.diplomacy
+                .conquests
+                .sieges
+                .get(&id)
+                .and_then(|s| s.side)
+                .is_some_and(|before| self.allied_seats(before, side))
+        });
         let Some(siege) = self.diplomacy.conquests.sieges.get_mut(&id) else {
             return;
         };
@@ -331,7 +340,9 @@ impl GameWorld {
         if let Some((side, _)) = occupier {
             if siege.side != Some(side) {
                 siege.side = Some(side);
-                siege.progress = 0;
+                if !joined {
+                    siege.progress = 0;
+                }
             }
             siege.progress += 1;
         } else {
@@ -372,7 +383,7 @@ impl GameWorld {
                 .push(Fall::seat(owner, winner, id, soldier, at));
         }
         if !taken {
-            self.burn_seat(id, presence.defended);
+            self.burn_seat(id, presence.defended, changed);
         }
         self.publish_siege(id);
     }
