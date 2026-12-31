@@ -8,14 +8,17 @@ use crate::{Facing, GameWorld};
 use aoe_core::{AlertKind, EntityId, PlayerId, WorldPosition};
 use std::collections::BTreeMap;
 
-/// Unpaid food that sends away one unit of bill (food a minute). The warning
-/// shrinks with the bill, so the gap between bill and income halves about
-/// every 80 seconds.
-const HUNGER_PER_DESERTER_FOOD: u64 = 3;
+/// Hunger counts in eighths: an unpaid food adds eight and a paid one takes
+/// one back. So an army fed nine meals in ten or better forgets its gaps.
+const HUNGER_PER_UNPAID_FOOD: u64 = 8;
+/// Hunger that sends away one unit of bill (food a minute): three unpaid
+/// food. The warning shrinks with the bill, so the gap between bill and
+/// income halves about every 80 seconds.
+const HUNGER_PER_DESERTER_FOOD: u64 = 3 * HUNGER_PER_UNPAID_FOOD;
 /// A deserter nobody loses sight of is gone after this long.
 const DESERTER_SECONDS: u64 = 60;
 /// The heaviest bill of one soldier stays below half of this.
-const HUNGER_SPARE: u64 = 64;
+const HUNGER_SPARE: u64 = 64 * HUNGER_PER_UNPAID_FOOD;
 /// World steps of the eight headings, in `Facing` order.
 const HEADINGS: [(i32, i32); 8] = [
     (1, 1),
@@ -40,7 +43,7 @@ const FACINGS: [Facing; 8] = [
 
 /// The warning: this much food may go unpaid before anybody leaves.
 const fn grace(bill: u32) -> u64 {
-    bill as u64
+    bill as u64 * HUNGER_PER_UNPAID_FOOD
 }
 
 /// Hunger never piles up far beyond the warning: nobody leaves all at once.
@@ -61,11 +64,13 @@ fn settled(hunger: u64, bill: u32) -> u64 {
     }
 }
 
-/// The hunger after `unpaid` more food.
-pub(super) fn hungrier(hunger: u64, unpaid: u32, bill: u32) -> u64 {
-    settled(hunger, bill)
-        .saturating_add(u64::from(unpaid))
-        .min(most_hunger(bill))
+/// The hunger after a meal of `paid` food that fell short by `unpaid`, and
+/// whether this shortfall is the first since hunger was forgotten.
+pub(super) fn after_meal(hunger: u64, paid: u32, unpaid: u32, bill: u32) -> (u64, bool) {
+    let before = settled(hunger, bill).saturating_sub(u64::from(paid));
+    let added = u64::from(unpaid) * HUNGER_PER_UNPAID_FOOD;
+    let after = before.saturating_add(added).min(most_hunger(bill));
+    (after, before == 0 && unpaid > 0)
 }
 
 /// Soldiers on foot or mounted. Kings, managers, villagers, ships, siege

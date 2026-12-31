@@ -69,14 +69,19 @@ impl GameWorld {
                 state.debit_stock().food = food.saturating_sub(bill);
             }
             state.upkeep_shortage = bill > food || (food == 0 && state.upkeep_shortage);
-            if bill > food {
-                let unpaid = bill - food;
-                let hunger = super::desertion::hungrier(state.upkeep_hunger, unpaid, units);
-                if hunger <= u64::from(unpaid) {
+            if bill > 0 {
+                let (hunger, first) = super::desertion::after_meal(
+                    state.upkeep_hunger,
+                    bill.min(food),
+                    bill.saturating_sub(food),
+                    units,
+                );
+                state.upkeep_hunger = hunger;
+                if first {
                     newly_hungry.push(*player);
                 }
-                state.upkeep_hunger = hunger;
-            } else if state.stockpile.food >= units {
+            }
+            if bill <= food && state.stockpile.food >= units {
                 // A minute of the bill in store: the warning starts afresh.
                 state.upkeep_hunger = 0;
             }

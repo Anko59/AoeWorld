@@ -190,7 +190,8 @@ pub struct PlayerEconomy {
     pub population_used: u32,
     pub(crate) upkeep_remainder: u32,
     pub(crate) upkeep_shortage: bool,
-    /// Food the army went without and no deserter has yet made up for.
+    /// Food the army went without, in eighths, that no meal or deserter has
+    /// made up for.
     pub(crate) upkeep_hunger: u64,
     /// Part of a wood of building upkeep carried to the next second.
     pub(crate) wood_remainder: u32,
