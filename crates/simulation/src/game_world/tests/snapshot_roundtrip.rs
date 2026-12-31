@@ -428,3 +428,43 @@ fn route_failure_issuer_survives_queueing_but_is_unknown_after_restore() {
         );
     }
 }
+
+#[test]
+fn upgrades_visit_occupied_shelters_then_pending_ejections_in_scan_order() {
+    let (mut w, start) = flat();
+    let player = PlayerId(0);
+    w.initialize_village(player, start).unwrap();
+    let center = w.buildings().next().unwrap().id;
+    let villager = w
+        .units()
+        .find(|u| u.kind == crate::UnitKind::Villager)
+        .unwrap()
+        .id;
+    w.issue_garrison(player, villager, center).unwrap();
+    for _ in 0..800 {
+        if w.building(center).unwrap().garrison.len() == 2 {
+            break;
+        }
+        w.advance();
+    }
+    let b = w.economy.buildings.get_mut(&center).unwrap();
+    assert_eq!(b.garrison.len(), 2);
+    b.player = PlayerId(1);
+    let pending = b.garrison.pop().unwrap();
+    w.economy
+        .ejections
+        .insert(center, (b.footprint, vec![pending]));
+    let expected: Vec<_> = w
+        .economy
+        .buildings
+        .values()
+        .flat_map(|b| &b.garrison)
+        .chain(w.economy.ejections.values().flat_map(|(_, units)| units))
+        .filter(|g| g.unit.player == player)
+        .map(|g| g.unit.id)
+        .collect();
+    assert_eq!(expected.len(), 2);
+    let mut actual = Vec::new();
+    w.refresh_sheltered_units(player, |u| actual.push(u.id));
+    assert_eq!(actual, expected);
+}
