@@ -44,7 +44,7 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, out: &mut Vec<Scene
             .and_then(|id| catalogue.as_ref()?.launcher(id))
             .filter(|_| now < shot.impact.0 as f64)
             .map_or([0.0; 3], |row| row.offset);
-        let position = muzzle(at.as_tiles(), to, offset);
+        let position = super::muzzle(at.as_tiles(), to, offset);
         if client.fog.state(position.map(|v| v.floor() as i32)) != 2 {
             continue;
         }
