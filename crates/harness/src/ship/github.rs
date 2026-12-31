@@ -10,8 +10,27 @@ pub(super) fn attachable_video(path: &Path) -> bool {
     attachable(path, &["mp4", "mov", "webm"])
 }
 
-/// The screenshots of SHIP_PICTURES, separated by spaces.
+/// Code that decides what the player sees.
+const DRAWN: [&str; 3] = ["crates/rendering/src/", "crates/client/src/", "web/"];
+
+/// A change of the drawing brings a film or pictures, so that the Changes page shows it by itself.
+pub(super) fn shows_itself(change: &super::levels::Change, media: usize, list: &str) -> Result<()> {
+    let drawn = |part: &&super::levels::Part| {
+        part.behaviour && DRAWN.iter().any(|folder| part.path.starts_with(folder))
+    };
+    match change.parts.iter().find(drawn) {
+        Some(part) if media == 0 && list.trim() != "none" => Err(format!(
+            "{} draws the game: give SHIP_VIDEO or SHIP_PICTURES (before and after). SHIP_PICTURES=none when the player sees no difference.",
+            part.path
+        )
+        .into()),
+        _ => Ok(()),
+    }
+}
+
+/// The screenshots of SHIP_PICTURES, separated by spaces, or `none`.
 pub(super) fn pictures(list: &str) -> Result<Vec<PathBuf>> {
+    let list = if list.trim() == "none" { "" } else { list };
     list.split_whitespace()
         .map(|name| {
             let path = Path::new(name);

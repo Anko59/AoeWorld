@@ -22,6 +22,7 @@ fn a_completed_night_gives_reproducible_draws_and_rejects_a_replaced_save() {
         late_game_percent: None,
         record_orders: false,
         human: true,
+        civilisations: None,
     };
     let temp = tempfile::tempdir().unwrap();
     let folder = temp.path().join("stages/moments");

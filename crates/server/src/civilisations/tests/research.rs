@@ -130,6 +130,7 @@ fn stock_unit_effects_unlock_native_research_and_apply_after_completion() {
             kind,
             position: WorldPosition::from_tile_center(TileCoord::new(42, 42)).unwrap(),
         }],
+        civilisations: None,
     });
     assert_eq!((applied.buildings_placed, applied.units_placed), (1, 1));
     let castle = world.buildings().next().unwrap().id;

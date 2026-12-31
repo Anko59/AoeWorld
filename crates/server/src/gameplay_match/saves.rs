@@ -5,6 +5,7 @@
 //! builds the same map, restores the snapshot into it, and starts the AI
 //! opponents again with the ordinary skirmish machinery.
 use super::{MatchError, MatchPaths, MatchRules, skirmish, warmup};
+use crate::civilisations::Civilisations;
 use crate::{AppState, GameplayService};
 use aoe_core::{PlayerId, TileRect};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
@@ -83,6 +84,7 @@ impl GameplayService {
         let guard = self.world.clone().read_owned().await;
         let started = std::time::Instant::now();
         let checkpoint = self.history.checkpoint(&guard);
+        let named = guard.civilisation_refs();
         // The match waits for as long as the guard is held.
         let world = tokio::task::spawn_blocking(move || {
             guard
@@ -106,7 +108,10 @@ impl GameplayService {
             .await
             .map_err(|error| error.to_string())?;
         tokio::task::spawn_blocking(move || {
-            let world = world.finish();
+            let mut world = world.finish();
+            if named.is_some() {
+                world.take_civilisations();
+            }
             let tick = world.tick;
             let (units, buildings) = (world.all_unit_count(), world.buildings.len());
             let opponents = seats.iter().filter(|seat| !seat.human).count();
@@ -131,6 +136,7 @@ impl GameplayService {
                 bytes: bytes.len() as u64,
                 save_ms: started.elapsed().as_millis() as u64,
                 ai,
+                civilisations: named,
             };
             disk.publish(&directory, &bytes, &card)
                 .map_err(|error| error.to_string())?;
@@ -262,7 +268,7 @@ pub(super) async fn build(
                     *loaded,
                     &cancelled,
                     paths.packages.as_deref(),
-                    (hz, None),
+                    (hz, None, None),
                     timing::restore,
                 )
                 .map(|(service, (report, spent))| {
@@ -302,8 +308,7 @@ fn resume_service(
     loaded: Loaded,
     cancelled: &dyn Fn() -> bool,
     directory: Option<&FsPath>,
-    tick_hz: u32,
-    cut: Option<TileRect>,
+    (tick_hz, cut, civilisations): (u32, Option<TileRect>, Option<&Civilisations>),
 ) -> Result<(GameplayService, aoe_simulation::RestoreReport), MatchError> {
     resume_with(
         package,
@@ -311,7 +316,7 @@ fn resume_service(
         loaded,
         cancelled,
         directory,
-        (tick_hz, cut),
+        (tick_hz, cut, civilisations),
         |world, saved, hash, cancelled| {
             let saved = std::borrow::Cow::Owned(saved);
             world.restore_snapshot_with_probe(saved, hash, cancelled, &mut |_| {})
@@ -326,7 +331,7 @@ fn resume_with<R>(
     loaded: Loaded,
     cancelled: &dyn Fn() -> bool,
     directory: Option<&FsPath>,
-    (tick_hz, cut): (u32, Option<TileRect>),
+    (tick_hz, cut, civilisations): (u32, Option<TileRect>, Option<&Civilisations>),
     restore: timing::Restore<R>,
 ) -> Result<(GameplayService, R), MatchError> {
     let content_hash = package.content_hash;
@@ -352,10 +357,21 @@ fn resume_with<R>(
         .map(|seat| aoe_core::EntityId(seat.primary_unit_id))
         .collect();
     world.preserve_campaign_primaries(starts.iter().copied());
-    let saved = loaded.file.world;
+    let mut saved = loaded.file.world;
+    let mut named = None;
+    if let Some(refs) = &loaded.card.civilisations
+        && let Some((catalogue, rules)) =
+            crate::civilisations::resolve(refs, civilisations).map_err(MatchError::Civilisations)?
+    {
+        saved.put_civilisations(rules);
+        named = Some(catalogue.hash());
+    }
     let report = restore(&mut world, saved, content_hash, cancelled).map_err(|error| {
         MatchError::Navigation(format!("the saved game cannot be restored: {error}"))
     })?;
+    if let Some(catalogue) = named {
+        world.set_civilisation_catalogue(catalogue);
+    }
     let humans: Vec<bool> = seats.iter().map(|seat| seat.human).collect();
     let terrain = warmup::camera(&world, &starts, &humans, &content_hash_hex, cancelled)?;
     warmup::prepare(&world, &starts, cancelled)?;

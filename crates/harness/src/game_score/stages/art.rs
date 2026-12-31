@@ -10,6 +10,31 @@ use std::{
 };
 
 const KEY: &str = "NIGHT_ART_TOKEN";
+/// The civilisation catalogue: a file of the art's repository, and the hash it must have.
+const CATALOGUE: &str = "civilisations.json";
+pub(crate) const PIN: &str = "gates/benchmark/civilisations.blake3";
+
+/// The pinned hash, 64 hex digits; anything else means no catalogue is pinned yet.
+fn pinned(text: &str) -> std::result::Result<String, String> {
+    let line = text.trim();
+    if line.len() == 64 && line.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(line.to_ascii_lowercase())
+    } else {
+        Err(format!("{PIN} pins no catalogue yet"))
+    }
+}
+
+/// Keeps `bytes` at `out` only when they are the pinned catalogue.
+fn keep_pinned(bytes: &[u8], pin: &str, out: &Path) -> Result<()> {
+    if blake3::hash(bytes).to_hex().as_str() != pin {
+        return Err("night-art: the catalogue is not the pinned one".into());
+    }
+    if let Some(folder) = out.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(out, bytes)?;
+    Ok(())
+}
 
 #[derive(Debug, Deserialize, PartialEq)]
 struct Repository {
@@ -46,6 +71,8 @@ fn the_one(repositories: Vec<Repository>) -> std::result::Result<String, String>
 fn ask(key: &str, path: &str, to: Stdio) -> std::result::Result<Vec<u8>, String> {
     let accept = if path.contains("/releases/assets/") {
         "Accept: application/octet-stream"
+    } else if path.contains("/contents/") {
+        "Accept: application/vnd.github.raw+json"
     } else {
         "Accept: application/vnd.github+json"
     };
@@ -92,14 +119,36 @@ fn kind(name: &str) -> &'static str {
     }
 }
 
-/// Downloads every file of the newest release into `out`, a folder Git ignores.
-pub(crate) fn run(out: &Path) -> Result<()> {
+/// The key and the one private repository it reads.
+fn open() -> Result<(String, String)> {
     let key = std::env::var(KEY).unwrap_or_default();
     if key.is_empty() {
         return Err(format!("{KEY} is empty: the environment night-art has no such secret").into());
     }
     let listed = ask(&key, "user/repos?per_page=100", Stdio::piped())?;
     let repository = the_one(parse(&listed)?)?;
+    Ok((key, repository))
+}
+
+/// Downloads only the civilisation catalogue to `out`, and keeps it only if it has the pinned
+/// hash. Nothing of it is printed.
+pub(crate) fn catalogue(out: &Path) -> Result<()> {
+    let pin = pinned(&fs::read_to_string(PIN)?)?;
+    let (key, repository) = open()?;
+    let path = format!("repos/{repository}/contents/{CATALOGUE}");
+    let bytes = ask(&key, &path, Stdio::piped())
+        .map_err(|_| "the key does not read the civilisation catalogue")?;
+    keep_pinned(&bytes, &pin, out)?;
+    println!(
+        "night-art: the pinned civilisation catalogue arrived, {:.1} MB.",
+        bytes.len() as f64 / 1e6
+    );
+    Ok(())
+}
+
+/// Downloads every file of the newest release into `out`, a folder Git ignores.
+pub(crate) fn run(out: &Path) -> Result<()> {
+    let (key, repository) = open()?;
     let newest = ask(
         &key,
         &format!("repos/{repository}/releases/latest"),
@@ -192,6 +241,19 @@ mod tests {
         assert!("part-02" < "part-10", "the shell joins them in this order");
     }
 
+    #[test]
+    fn only_the_pinned_catalogue_is_kept_and_a_placeholder_pins_none() {
+        assert!(pinned("PIN-NOT-SET\n").is_err());
+        assert!(pinned("").is_err());
+        let folder = tempfile::tempdir().unwrap();
+        let out = folder.path().join("local-assets/civilisations.json");
+        let pin = pinned(&blake3::hash(b"made up").to_hex()).unwrap();
+        assert!(keep_pinned(b"another", &pin, &out).is_err());
+        assert!(!out.exists());
+        keep_pinned(b"made up", &pin, &out).unwrap();
+        assert_eq!(fs::read(out).unwrap(), b"made up");
+    }
+
     /// The rules of #2588 for the job that holds the key.
     #[test]
     fn the_key_is_given_to_one_step_on_dev_and_nothing_of_the_art_leaves_the_runner() {
@@ -218,8 +280,8 @@ mod tests {
         ] {
             assert!(!text.contains(forbidden), "{forbidden}");
         }
-        // Only the film of the nightly game (see the test of its job) uses the key as well; the
-        // game's leg reads the switch, to know whether its battles are worth a save.
+        // The film of the nightly game (see the test of its job) uses the key as well, and each
+        // leg of the game in one step, for the civilisation catalogue alone.
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
         for entry in fs::read_dir(folder).unwrap().flatten() {
             let other = fs::read_to_string(entry.path()).unwrap();
@@ -227,12 +289,12 @@ mod tests {
             // The ranked games download the private civilisations; the test below holds their job.
             if name != "night-art.yml"
                 && name != "benchmark-nightly.yml"
+                && name != "benchmark-leg.yml"
                 && name != "ranked-games.yml"
             {
                 assert!(!other.contains("NIGHT_ART_TOKEN"), "{name:?}");
                 assert!(!other.contains("environment: night-art"), "{name:?}");
-                let switch = other.matches("NIGHT_ART").count();
-                assert_eq!(switch, usize::from(name == "benchmark-leg.yml"), "{name:?}");
+                assert!(!other.contains("NIGHT_ART"), "{name:?}");
             }
         }
     }

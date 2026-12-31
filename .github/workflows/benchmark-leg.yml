@@ -27,6 +27,9 @@ jobs:
   play:
     runs-on: ubuntu-24.04
     timeout-minutes: 358
+    # The civilisation catalogue is private game data (docs/scale/nightly-film.md). The variable comes
+    # first: naming an environment GitHub does not know would create it. A trial names none.
+    environment: ${{ !inputs.trial && vars.NIGHT_ART == 'on' && 'night-art' || '' }}
     # A draft release is listed only to a token that can push; this job writes nothing.
     permissions:
       contents: write
@@ -51,7 +54,14 @@ jobs:
           path: .cache/benchmark/stages
           key: benchmark-chain-${{ inputs.chain }}-${{ steps.previous.outputs.leg }}
           fail-on-cache-miss: true
-      # Public sources only. Neither checkout retains credentials. Only the earlier fetch step has a token.
+      # Built before the key is there: the one step that has it only downloads the catalogue.
+      - if: ${{ !inputs.trial }}
+        run: make night-art-build
+      - if: ${{ !inputs.trial }}
+        run: make night-catalogue
+        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
+      # Public sources only. Neither checkout retains credentials. The game has no token, and it
+      # deletes the catalogue file before it builds or starts an AI.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Anko59/AoeWorld-ais
@@ -59,7 +69,7 @@ jobs:
           path: .cache/night-ais
           persist-credentials: false
           sparse-checkout: ais
-      - run: make benchmark-tournament BENCHMARK_STAGES_ARGS="--league ${{ inputs.kit }} --run-id ${{ github.run_id }} ${{ inputs.trial && '--league-trial' || '' }} --place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume ${{ vars.NIGHT_ART == 'on' && '--moments 36000' || '' }}"
+      - run: make benchmark-tournament BENCHMARK_STAGES_ARGS="--league ${{ inputs.kit }} --run-id ${{ github.run_id }} ${{ inputs.trial && '--league-trial' || '' }} --place ${{ inputs.place }} --package-directory .cache/benchmark/map ${{ !inputs.trial && '--remove-civilisations' || '' }} --resume ${{ vars.NIGHT_ART == 'on' && '--moments 36000' || '' }}"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages

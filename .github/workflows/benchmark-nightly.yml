@@ -98,24 +98,28 @@ jobs:
     needs: plan
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
+    secrets: inherit # the leg takes the key of its environment, night-art
     with: { chain: "${{ needs.plan.outputs.chain }}", leg: 1, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
   leg-2:
     needs: [plan, leg-1]
     if: needs.leg-1.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
+    secrets: inherit # the leg takes the key of its environment, night-art
     with: { chain: "${{ needs.plan.outputs.chain }}", leg: 2, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
   leg-3:
     needs: [plan, leg-2]
     if: needs.leg-2.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
+    secrets: inherit # the leg takes the key of its environment, night-art
     with: { chain: "${{ needs.plan.outputs.chain }}", leg: 3, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
   leg-4:
     needs: [plan, leg-3]
     if: needs.leg-3.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
+    secrets: inherit # the leg takes the key of its environment, night-art
     with: { chain: "${{ needs.plan.outputs.chain }}", leg: 4, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}", kit: "${{ needs.plan.outputs.kit }}", trial: "${{ inputs.league_trial || false }}" }
   summary:
     needs: [plan, leg-1, leg-2, leg-3, leg-4]
@@ -299,13 +303,16 @@ jobs:
           key: benchmark-stages-
           restore-keys: benchmark-stages-
       - if: ${{ !inputs.trial_chain }}
+        env: { AOE_CIVILISATIONS: "0" } # made-up art, no key: the general civilisation, said in the log
         run: make benchmark-stages BENCHMARK_STAGES_ARGS="--from .cache/benchmark/stages/middle.json --package-directory .cache/benchmark/map --out .cache/film-trial --budget-minutes 12 --moments 3000"
       - run: make night-game-film-build
       - run: make night-disk
       - if: inputs.trial_chain
         run: make night-game-film
+        env: { AOE_CIVILISATIONS: "0" }
       - if: ${{ !inputs.trial_chain }}
         run: make night-game-film NIGHT_STAGES="$PWD/.cache/film-trial"
+        env: { AOE_CIVILISATIONS: "0" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: film-trial

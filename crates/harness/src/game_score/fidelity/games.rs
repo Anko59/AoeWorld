@@ -48,7 +48,8 @@ pub(super) fn list(path: &Path) -> Result<Stage, BoxError> {
 
 fn read(path: &Path, ranked: bool) -> Result<Stage, BoxError> {
     let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let stored: Stored = serde_json::from_slice(&bytes)?;
+    let mut stored: Stored = serde_json::from_slice(&bytes)?;
+    aoe_server::civilisations::measurable(&mut stored.list)?;
     let public = stored.ai_game;
     if ranked
         && (!public
@@ -96,6 +97,7 @@ pub(super) async fn resume(
         late_game_percent: None,
         record_orders: false,
         human: false,
+        civilisations: None,
     };
     let (game, placed) = HeadlessMatch::from_stage_region(&plan, &start.list, cut, None).await?;
     if placed.units_skipped > 0 {
