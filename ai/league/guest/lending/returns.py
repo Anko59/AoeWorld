@@ -44,8 +44,10 @@ def draw(commit, data, groups, arenas, batch):
             (Path(folder) / Path(path).name).write_bytes(text)
         try:
             done = subprocess.run([sys.executable, "-I", "-B", "-c", DRAW, folder], input=json.dumps([data, groups, arenas, batch]),
-                                  capture_output=True, text=True, check=True, timeout=600)
+                                  capture_output=True, text=True, check=True, timeout=600, env={})
         except subprocess.CalledProcessError as error:
+            if error.returncode < 0:  # killed, so this machine's trouble: the run is tried again
+                raise RuntimeError(f"The draw was killed by signal {-error.returncode}") from error
             raise ValueError(f"The run's code draws nothing: {error.stderr[-300:]}") from error
     return json.loads(done.stdout)
 
