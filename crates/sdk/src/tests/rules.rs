@@ -140,10 +140,15 @@ fn seat_market_quotes_use_the_same_commission_as_the_game() {
     ))
     .unwrap();
     let civ = &mut pack.civilisations[0];
-    civ.research.get_mut(&15).unwrap().commands = vec![(1, 78, 0, -1, 0.07)];
+    civ.research.get_mut(&15).unwrap().commands = vec![(1, 78, 0, -1, 0.07), (1, 46, 0, -1, 0.125)];
     let native = civ.compiled(&Slots::default()).unwrap();
     let market = native.market_rules(sim::Tech::Guilds.bit());
     let seat = rules::Civilisation::from_rules(native);
+    assert_eq!(
+        rules::tribute_cost(Some(&seat), &[crate::Tech::Guilds], 100),
+        113
+    );
+    assert_eq!(rules::tribute_cost(Some(&seat), &[], 100), 130);
     let quote = |buy| rules::market_quote_for(Some(&seat), &[crate::Tech::Guilds], 100, buy);
     assert_eq!((quote(true), quote(false)), (107, 93));
     assert_eq!(

@@ -130,3 +130,63 @@ fn public_commands_reach_deployed_weapons_and_fallback_speed_but_skip_unchanged_
         }
     }
 }
+
+#[test]
+fn public_commands_reach_only_present_jobs_and_describe_fractional_rates() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    civ.tree.retain(|node| node.name != "FishingShip");
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.unit_available(UnitKind::FishingShip));
+    assert!(!rules.tech_available(tech));
+    civ.research.get_mut(&id(tech)).unwrap().commands = vec![
+        (5, 13, -1, 13, 1.3),
+        (4, 13, -1, 14, 2.),
+        (5, 214, -1, 13, 1.005),
+        (1, 78, 0, -1, 0.125),
+        (1, 46, 0, -1, 0.175),
+    ];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let text = rules.research_effect(tech);
+    assert!(!text.contains("Fishing ship"));
+    assert!(text.contains("Farming: +0.5%"));
+    assert!(text.contains("Market commission: 12.5%"));
+    assert!(text.contains("Tribute fee: 17.5%"));
+    assert_eq!(rules.tribute_cost(tech.bit(), 100), 118);
+}
+
+#[test]
+fn actual_imported_reach_can_change_without_a_displayed_range_change() {
+    let mut rules = CivilisationRules::new(1);
+    let kind = UnitKind::from_imported_land(0).unwrap();
+    let tech = Tech::from_imported_slot(0).unwrap();
+    let mut combat = *crate::unit_combat(UnitKind::Archer);
+    combat.kind = kind;
+    for (change, active) in [
+        (NativeStatChange::Set(425), false),
+        (NativeStatChange::Add(25), true),
+    ] {
+        rules.add_imported_unit(ImportedUnit {
+            native_id: 3001,
+            name: "Marsh bowman".into(),
+            age: Age::Feudal,
+            combat,
+            training_sites: vec![],
+            required: None,
+            counted_prerequisites: None,
+            projectile: None,
+            range_hundredths: [0, 425],
+            unit_class: 6,
+            stat_effects: vec![NativeUnitEffect {
+                tech,
+                stat: NativeUnitStat::Range,
+                change,
+            }],
+        });
+        let unit = rules.imported_unit(kind).unwrap();
+        assert_eq!(unit.researched_combat(tech.bit()), combat);
+        assert_eq!(unit.reach(tech.bit()), if active { 450 } else { 425 });
+        assert_eq!(rules.has_permanent_effect(tech), active);
+    }
+}

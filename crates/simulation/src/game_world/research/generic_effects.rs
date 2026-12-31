@@ -82,19 +82,27 @@ impl crate::civilisation::CivilisationRules {
         }
         rules
     }
-}
 
-impl crate::GameWorld {
-    pub fn tribute_rate(&self, player: aoe_core::PlayerId) -> u16 {
-        let mask = self.player_economy(player).map_or(0, |row| row.researched);
-        self.research_rules(player)
-            .outcomes(mask)
+    pub fn tribute_rate(&self, mask: TechMask) -> u16 {
+        self.outcomes(mask)
             .filter_map(|effect| match effect {
                 crate::TechEffect::VillagerEconomy { tribute, .. } => tribute,
                 _ => None,
             })
             .min()
             .unwrap_or(super::BASE_TRIBUTE)
+    }
+
+    pub fn tribute_cost(&self, mask: TechMask, amount: u32) -> u64 {
+        let amount = u64::from(amount);
+        amount + (amount * u64::from(self.tribute_rate(mask))).div_ceil(10_000)
+    }
+}
+
+impl crate::GameWorld {
+    pub fn tribute_rate(&self, player: aoe_core::PlayerId) -> u16 {
+        self.research_rules(player)
+            .tribute_rate(self.player_economy(player).map_or(0, |row| row.researched))
     }
 
     pub fn player_market(&self, player: aoe_core::PlayerId) -> crate::MarketRules {

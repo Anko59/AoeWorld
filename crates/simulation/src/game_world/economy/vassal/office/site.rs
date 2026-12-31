@@ -17,17 +17,6 @@ impl GameWorld {
         destinations
     }
 
-    pub(super) fn master_builder_accepts(&self, site: OfficeId, intent: Intent) -> bool {
-        self.building(site.anchor).is_some_and(|b| {
-            intent.at == b.footprint.min
-                && match intent.goal {
-                    Goal::WorksOrder(WorksGoal::Build(kind)) => !b.is_complete() && b.kind == kind,
-                    Goal::WorksOrder(WorksGoal::Repair) => b.is_complete() && b.hp < b.max_hp,
-                    _ => false,
-                }
-        })
-    }
-
     pub(in super::super::super) fn master_builder_order(
         &self,
         building: EntityId,

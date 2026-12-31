@@ -59,7 +59,7 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
         }
         for (name, fee) in [("Market commission", commission), ("Tribute fee", tribute)] {
             if let Some(rate) = fee {
-                parts.push(format!("{name}: {}%", rate / 100));
+                parts.push(format!("{name}: {}%", f64::from(rate) / 100.));
             }
         }
         for resource in [Food, Wood, Gold, Stone] {
@@ -67,7 +67,7 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
             if rate != 10_000 {
                 parts.push(format!(
                     "{resource:?} gathering: {:+}% rate",
-                    (i64::from(rate) - 10_000) / 100
+                    (f64::from(rate) - 10_000.) / 100.
                 ));
             }
         }
@@ -78,7 +78,7 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
             if *rate != 10_000 {
                 parts.push(format!(
                     "{name}: {:+}% rate",
-                    (i64::from(*rate) - 10_000) / 100
+                    (f64::from(*rate) - 10_000.) / 100.
                 ));
             }
         }
@@ -91,7 +91,7 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
         if capacity_permyriad != 10_000 {
             parts.push(format!(
                 "Villagers: {:+}% carry capacity",
-                (i64::from(capacity_permyriad) - 10_000) / 100
+                (f64::from(capacity_permyriad) - 10_000.) / 100.
             ));
         }
         if speed_percent != 100 {
@@ -108,9 +108,14 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
                 "Enemy conversion attempts succeed {}% of the time",
                 conversion_chance(mask) / 10
             ),
-            Tech::HerbalMedicine => format!("Garrison healing: {}% of normal", strength / 100),
+            Tech::HerbalMedicine => format!(
+                "Garrison healing: {}% of normal",
+                f64::from(strength) / 100.
+            ),
             Tech::Theocracy => "Only the successful Monk recovers after a group conversion".into(),
-            Tech::Illumination => format!("Monk recovery: {}% of normal", strength / 100),
+            Tech::Illumination => {
+                format!("Monk recovery: {}% of normal", f64::from(strength) / 100.)
+            }
             Tech::Atonement => "Monks can convert enemy Monks".into(),
             Tech::Redemption if strength == 1 => "Monks can convert most buildings".into(),
             Tech::Redemption if strength == 2 => "Monks can convert siege units".into(),

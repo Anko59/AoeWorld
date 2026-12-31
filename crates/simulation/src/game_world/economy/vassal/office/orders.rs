@@ -35,28 +35,6 @@ impl GameWorld {
         self.economy.offices.request_works(to, intent, self.tick.0)
     }
 
-    pub fn issue_works_order(
-        &mut self,
-        player: PlayerId,
-        office: OfficeId,
-        intent: Intent,
-    ) -> bool {
-        let Some(record) = self.office(office).filter(|record| record.player == player) else {
-            return false;
-        };
-        let valid = match office.rank {
-            OfficeRank::WardenOfTheMarch => self.economy.offices.children(office).any(|child| {
-                self.office(child).is_some_and(|office| {
-                    self.works_order_in_area(player, office.territory, intent)
-                })
-            }),
-            OfficeRank::Castellan => self.works_order_in_area(player, record.territory, intent),
-            OfficeRank::MasterBuilder => self.master_builder_accepts(office, intent),
-            _ => false,
-        };
-        valid && self.economy.offices.direct(player, office, intent)
-    }
-
     fn works_order_in_area(&self, player: PlayerId, territory: Territory, intent: Intent) -> bool {
         let at = intent.at;
         let Some(goal) = works_goal(intent) else {

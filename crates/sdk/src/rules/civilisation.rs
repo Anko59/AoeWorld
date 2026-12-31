@@ -251,6 +251,18 @@ impl Civilisation {
     }
 }
 
+fn seat_rules(seat: Option<&Civilisation>) -> &CivilisationRules {
+    match seat {
+        Some(civ) => &civ.rules,
+        None => CivilisationRules::public(),
+    }
+}
+
+/// Resources debited for tribute, including the seat's rounded fee.
+pub fn tribute_cost(seat: Option<&Civilisation>, researched: &[Tech], amount: u32) -> u64 {
+    seat_rules(seat).tribute_cost(research_mask(researched), amount)
+}
+
 /// Quote one lot using the research visible to the buyer or seller.
 pub fn market_quote_for(
     seat: Option<&Civilisation>,
@@ -258,11 +270,7 @@ pub fn market_quote_for(
     price: u16,
     buy: bool,
 ) -> u32 {
-    let rules = match seat {
-        Some(civ) => &civ.rules,
-        None => CivilisationRules::public(),
-    };
-    let market = rules.market_rules(research_mask(researched));
+    let market = seat_rules(seat).market_rules(research_mask(researched));
     if buy {
         market.buy_cost(price)
     } else {

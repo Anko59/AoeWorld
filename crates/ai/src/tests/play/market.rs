@@ -83,3 +83,59 @@ fn market_buy_spends_the_seats_discounted_price() {
         assert_eq!(market_orders(&seat).len(), usize::from(gold == 107));
     }
 }
+
+#[test]
+fn ally_gets_tribute_only_when_the_compiled_fee_leaves_the_reserve_intact() {
+    use aoe_sdk::{
+        AllianceOffer, DiplomacyEntry, DiplomacyMessage, DiplomacySeat, DiplomacyView,
+        DiplomaticStance, PlayerId, ResourceKind, Tech,
+    };
+    use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.research.get_mut(&15).unwrap().commands = vec![(1, 46, 0, -1, 0.125)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let ally = PlayerId(1);
+    let viewer = PlayerId(0);
+    for extra in [112, 113] {
+        let bank = crate::config::Config::default().market_gold_reserve + extra;
+        let mut w = world(with_age(
+            eco(0, 0, bank, 4, 10),
+            Age::Imperial,
+            &[Tech::Guilds],
+        ));
+        w.civilisation = Some(aoe_sdk::rules::Civilisation::from_rules(rules.clone()));
+        w.diplomacy = Some(DiplomacyView {
+            met: vec![ally],
+            revision: 1,
+            viewer,
+            seats: vec![DiplomacySeat {
+                player: ally,
+                name: None,
+                stance: DiplomaticStance::Ally,
+                offer: AllianceOffer::None,
+                truce_seconds: 0,
+            }],
+            log: vec![DiplomacyEntry {
+                id: 1,
+                from: ally,
+                to: viewer,
+                message: DiplomacyMessage::RequestTribute {
+                    resource: ResourceKind::Gold,
+                    amount: 100,
+                },
+            }],
+            ..Default::default()
+        });
+        assert!(play_fresh(&w).1.orders.contains(&Order::DiplomacyMessage {
+            player: ally,
+            message: DiplomacyMessage::Reply {
+                request: 1,
+                accepted: extra == 113
+            }
+        }));
+    }
+}

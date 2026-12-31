@@ -98,6 +98,9 @@ impl CivilisationRules {
             return false;
         }
         effects::project_combat(*combat, rows, tech.bit(), range) != *combat
+            || self
+                .imported_unit(combat.kind)
+                .is_some_and(|unit| unit.reach(tech.bit()) != unit.reach(0))
             || extra_stats(
                 rows,
                 tech,
@@ -134,7 +137,9 @@ fn extra_stats(
             Target::Unit(combat, range) => {
                 // Already compared in the projection, including rounding and clamping.
                 if effects::display_slot(row.stat, combat.attack_kind, range).is_some()
-                    || matches!(row.stat, Range | DisplayedRange | Reload) {return false;}
+                    || matches!(row.stat, Range | DisplayedRange | Reload) {
+                    return false;
+                }
                 None
             }
             Target::Site(site) => site.attack,

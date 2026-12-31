@@ -61,7 +61,7 @@ fn has_effect(
     slots: &Slots,
     research: &NativeResearch,
 ) -> bool {
-    research.economy() != crate::TechEffect::Catalogue
+    research.economy(active, slots) != crate::TechEffect::Catalogue
         || prices::has_target(civ, active, slots, &research.commands)
         || has_unit_target(civ, active, slots, &research.commands)
         || super::durability::has_target(civ, active, slots, &research.commands)
@@ -171,7 +171,7 @@ pub(super) fn compile_rows(
             .and_then(|id| slots.building(id));
         if let Some(site) = site {
             rules.set_tech_available(tech, true);
-            let economy = research.economy();
+            let economy = research.economy(active, slots);
             if let crate::TechEffect::VillagerEconomy {
                 capacity_permyriad, ..
             } = economy
@@ -343,14 +343,27 @@ impl NativeResearch {
         result
     }
 
-    fn economy(&self) -> crate::TechEffect {
+    fn economy(&self, active: &[&CivilisationTreeNode], slots: &Slots) -> crate::TechEffect {
         use super::super::passive::gather::{SOURCES, work_rate};
         use crate::TechEffect::*;
         use crate::civilisation::GatherSource;
+        let has = |kind| {
+            active
+                .iter()
+                .any(|node| node.kind == TreeKind::Unit && slots.unit(node.id) == Some(kind))
+        };
+        let fishing_ship = has(UnitKind::FishingShip);
+        let workers_available = has(UnitKind::Villager);
+        let market = active.iter().any(|node| {
+            node.kind == TreeKind::Building && slots.building(node.id) == Some(BuildingKind::Market)
+        });
         let construction = work_rate(&self.commands, [118, 212], 4)
+            .filter(|_| workers_available)
             .unwrap_or(10_000)
             .max(1);
-        let fishing = work_rate(&self.commands, [13, 13], 21).unwrap_or(10_000);
+        let fishing = work_rate(&self.commands, [13, 13], 21)
+            .filter(|_| fishing_ship)
+            .unwrap_or(10_000);
         let mut fish_carry = 0_f64;
         let mut commission = None;
         let mut tribute = None;
@@ -360,9 +373,14 @@ impl NativeResearch {
         let mut speed = 1.0_f64;
         for &(op, id, class, attribute, value) in &self.commands {
             match (op, id, class, attribute) {
-                (1, 78, 0, _) => commission = Some((value.clamp(0., 1.) * 10_000.).round() as u16),
-                (1, 46, 0, _) => tribute = Some((value.clamp(0., 1.) * 10_000.).round() as u16),
-                (4, 13, _, 14) | (4, -1, 21, 14) => fish_carry += f64::from(value),
+                (1, 78, 0, _) if market => {
+                    commission = Some((value.clamp(0., 1.) * 10_000.).round() as u16)
+                }
+                (1, 46, 0, _) if market => {
+                    tribute = Some((value.clamp(0., 1.) * 10_000.).round() as u16)
+                }
+                (4, 13, _, 14) | (4, -1, 21, 14) if fishing_ship => fish_carry += f64::from(value),
+                _ if !workers_available => continue,
                 (1, 69, 1, _) => food += f64::from(value),
                 (4, 214 | 259, _, 14) => {
                     let slot = &mut carry[usize::from(id == 259)];
@@ -380,7 +398,8 @@ impl NativeResearch {
         let speed_percent = (speed * 100.).round() as u16;
         let mut rates = [10_000; 8];
         for (source, workers, _) in SOURCES {
-            if !matches!(source, GatherSource::FishingShip)
+            if workers_available
+                && !matches!(source, GatherSource::FishingShip)
                 && let Some(rate) = work_rate(&self.commands, workers, 4)
             {
                 rates[source.index()] = rate;
