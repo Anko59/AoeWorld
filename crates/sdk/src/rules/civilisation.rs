@@ -152,6 +152,29 @@ impl Civilisation {
             )
     }
 
+    /// Every unit this civilisation can have: its command code, real name,
+    /// class and the buildings that train it.
+    pub fn units(&self) -> impl Iterator<Item = (UnitKind, sim::civilisation::UnitEntry<'_>)> {
+        Catalogue(Some(&self.rules))
+            .units()
+            .map(|row| (public_unit(row.kind), row))
+    }
+
+    /// The unit of this name, whatever its spaces, punctuation and capitals:
+    /// `"Man-at-Arms"` and `"ManAtArms"` are the same.
+    pub fn unit_named(&self, name: &str) -> Option<UnitKind> {
+        let plain = |name: &str| {
+            name.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        };
+        let wanted = plain(name);
+        self.units()
+            .find(|(_, row)| plain(row.name) == wanted)
+            .map(|(kind, _)| kind)
+    }
+
     /// The public row, including its name, portrait, producers and card buttons.
     pub fn unit(&self, kind: UnitKind) -> Option<sim::civilisation::UnitEntry<'_>> {
         Catalogue(Some(&self.rules)).unit(native_unit(kind))

@@ -44,7 +44,7 @@ impl EventLog {
                     "units\t{minute}\t{}\t{}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}\t{gathers}",
                     unit.player.0,
                     unit.id.0,
-                    unit.kind,
+                    self.names.unit(unit.kind),
                     unit.task,
                     at.x,
                     at.y,
@@ -64,11 +64,11 @@ impl EventLog {
             }
             let queue: Vec<_> = building
                 .queued_units()
-                .map(UnitKind::actor_key)
+                .map(|kind| self.names.unit(kind).to_owned())
                 .chain(
                     building
                         .queued_technologies()
-                        .map(|tech| format!("{tech:?}")),
+                        .map(|tech| world.technology_name(building.player, tech)),
                 )
                 .collect();
             write(
@@ -77,7 +77,7 @@ impl EventLog {
                     "buildings\t{minute}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                     building.player.0,
                     building.id.0,
-                    building.kind,
+                    self.names.building(building.kind),
                     building.footprint.min.x,
                     building.footprint.min.y,
                     building.hp,
@@ -127,8 +127,9 @@ impl EventLog {
             // Of one owner and kind in one area of 16 tiles: how many, and where the first is.
             let mut groups: BTreeMap<(PlayerId, String, i32, i32), (u32, TileCoord)> =
                 BTreeMap::new();
+            let names = &self.names;
             let mut see = |owner, kind: Kind, at: TileCoord| {
-                let key = (owner, kind.to_string(), at.x / 16, at.y / 16);
+                let key = (owner, kind.name(names).to_owned(), at.x / 16, at.y / 16);
                 groups.entry(key).or_insert((0, at)).0 += 1;
             };
             for unit in all.iter().filter(|unit| unit.player != player) {

@@ -148,6 +148,15 @@ impl NativeFrames {
                     }
                     if let Some(address) = art.resident[evicted as usize - 1].take() {
                         art.pick_masks.evict(address);
+                        if matches!(renderer, aoe_rendering::GameRenderer::Canvas { .. }) {
+                            let old = self.cell(evicted as u32)?;
+                            let size = tile_size(old.size).map_err(error)?;
+                            let origin = [address.uv[0], address.uv[1]]
+                                .map(|v| (v * GAME_ATLAS_SIDE as f32) as u32 - u32::from(GUTTER));
+                            renderer
+                                .release_game_atlas_pair(address.page, origin, size.map(u32::from))
+                                .map_err(error)?;
+                        }
                     }
                     changed = true;
                 }

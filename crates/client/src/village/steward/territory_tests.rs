@@ -40,12 +40,29 @@ fn an_office_shape_is_swapped_atomically_and_can_be_removed() {
     let id = EntityId(4);
     let chunk = |x| (TileCoord::new(x, 0), [1; 32]);
     assert!(zones.receive(id, true, true, vec![chunk(1)]));
-    let before = zones.edges[&id].clone();
+    let before = outline(&[chunk(1)]);
     assert!(!zones.receive(id, true, false, vec![chunk(2)]));
-    assert_eq!(zones.edges[&id], before);
+    assert_eq!(zones.shape(id).map(|s| &s.edges), Some(&before));
     assert!(zones.receive(id, false, true, vec![chunk(3)]));
-    assert!(zones.edges[&id].iter().all(|edge| edge[0] >= 64));
+    let after = outline(&[chunk(2), chunk(3)]);
+    assert_eq!(zones.shape(id).map(|s| &s.edges), Some(&after));
+    assert!(after.iter().all(|edge| edge[0] >= 64));
     assert!(zones.receive(id, true, true, vec![]));
-    assert!(!zones.edges.contains_key(&id));
+    assert!(zones.shape(id).is_none());
     assert!(!zones.receive(id, false, true, vec![chunk(4)]));
+}
+
+#[wasm_bindgen_test]
+fn rejected_replacement_keeps_both_views_of_the_office() {
+    let mut zones = Zones::default();
+    let id = EntityId(7);
+    let chunk = |x| (TileCoord::new(x, 0), [1; 32]);
+    assert!(zones.receive(id, true, true, vec![chunk(0)]));
+    let rows = zones.managed();
+    let edges = outline(&[chunk(0)]);
+    assert!(!zones.receive(id, true, false, vec![chunk(2)]));
+    assert!(!zones.receive(id, false, true, vec![chunk(1)]));
+    assert_eq!(zones.managed(), rows);
+    assert_eq!(zones.shape(id).map(|s| &s.edges), Some(&edges));
+    assert!(!zones.receive(id, false, true, vec![chunk(3)]));
 }

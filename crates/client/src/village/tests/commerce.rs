@@ -226,9 +226,7 @@ fn an_imperial_replacement_is_the_only_offer_in_both_views() {
         required: Some(upgrade),
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 500],
-        death_millis: None,
         stat_effects: vec![],
         unit_class: 0,
     });

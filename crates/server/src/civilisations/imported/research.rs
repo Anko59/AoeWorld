@@ -13,7 +13,8 @@ pub(super) fn compile_slots(
             (active
                 .iter()
                 .any(|node| node.kind == TreeKind::Tech && node.id == id)
-                && (row.enables().any(|id| slots.units.contains_key(&id))
+                && (!is_choice(civ, active, row)
+                    || row.enables().any(|id| slots.units.contains_key(&id))
                     || is_supported_unique(civ, active, slots, id, row)
                     || row.upgrades().any(|(from, to)| {
                         slots.units.contains_key(&from)
@@ -53,6 +54,20 @@ pub(super) fn compile_slots(
                 })
         })
         .collect()
+}
+
+/// One of a set of which a player takes only one (DAT command 102 closes the
+/// others). The game has no such choice yet, so offering all of them would
+/// give more than the source does.
+fn is_choice(civ: &Civilisation, active: &[&CivilisationTreeNode], row: &NativeResearch) -> bool {
+    row.commands.iter().any(|&(op, _, _, _, other)| {
+        op == 102
+            && active.iter().any(|node| {
+                node.kind == TreeKind::Tech
+                    && f32::from(node.id) == other
+                    && civ.research.contains_key(&node.id)
+            })
+    })
 }
 
 fn is_supported_unique(

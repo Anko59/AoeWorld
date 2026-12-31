@@ -2,7 +2,6 @@
 use super::{ClientMessage, Error, economy};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeSet;
 
 /// A decoding bound, far above what a view of the largest world holds; the
 /// simulation has no animal limit. A full list stays under `MAX_MESSAGE`.
@@ -68,7 +67,7 @@ pub(super) fn validate_client(message: &ClientMessage) -> Result<(), Error> {
     if let ClientMessage::HuntOrder { unit_ids, .. } = message
         && (unit_ids.is_empty()
             || unit_ids.len() > economy::MAX_BUILD_GROUP
-            || unit_ids.iter().collect::<BTreeSet<_>>().len() != unit_ids.len())
+            || !super::all_different(unit_ids))
     {
         return Err(Error::InvalidEconomyState);
     }

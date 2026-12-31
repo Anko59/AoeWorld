@@ -371,6 +371,13 @@ pub enum Error {
     Invalid(#[from] postcard::Error),
 }
 
+/// Whether no item stands in the list twice. Inserts one at a time: collecting
+/// into a set links a whole sort for the browser.
+fn all_different<T: Copy + Ord>(items: &[T]) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    items.iter().all(|item| seen.insert(*item))
+}
+
 fn check_size(bytes: &[u8]) -> Result<(), Error> {
     if bytes.len() > MAX_MESSAGE {
         Err(Error::TooLarge)

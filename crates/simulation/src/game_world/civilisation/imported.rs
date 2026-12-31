@@ -28,9 +28,7 @@ pub struct ImportedUnit {
     pub required: Option<Tech>,
     pub counted_prerequisites: Option<super::ResearchPrerequisites>,
     pub projectile: Option<ImportedProjectile>,
-    pub windup_millis: Option<u16>,
     pub range_hundredths: [u16; 2],
-    pub death_millis: Option<u16>,
     pub stat_effects: Vec<NativeUnitEffect>,
     /// The DAT unit class, which decides whether the unit is cavalry.
     pub unit_class: i16,
