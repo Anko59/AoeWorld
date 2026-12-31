@@ -11,7 +11,6 @@
 use super::{HeadlessError, HeadlessMatch, HeadlessPlan};
 use crate::GameplayService;
 use crate::gameplay::SlotSetup;
-use crate::gameplay_match::MatchError;
 use crate::gameplay_match::places::Places;
 use aoe_core::PlayerId;
 use aoe_simulation::{GameWorld, StageApplied, StageList};
@@ -24,17 +23,7 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         list: &StageList,
     ) -> Result<(Self, StageApplied), HeadlessError> {
-        Self::from_stage_with_candidates(plan, list, None).await
-    }
-
-    /// `from_stage` with one config per AI seat in slot order (`seat_players` names them): how
-    /// `ai-games` plays candidates on half the seats of a stage.
-    pub async fn from_stage_with_candidates(
-        plan: &HeadlessPlan,
-        list: &StageList,
-        candidates: Option<&[aoe_ai::Config]>,
-    ) -> Result<(Self, StageApplied), HeadlessError> {
-        Self::from_stage_region(plan, list, None, candidates).await
+        Self::from_stage_region(plan, list, None, None).await
     }
 
     /// Restore a stage on the original map or the public arena it was played on.
@@ -93,7 +82,7 @@ impl HeadlessMatch {
             names,
         );
         Ok((
-            Self::with_gameplay(&state, service, plan, candidates, false).await,
+            Self::with_gameplay(&state, service, plan, candidates).await,
             applied,
         ))
     }
@@ -143,42 +132,9 @@ fn player_setups(world: &GameWorld, list: &StageList) -> Vec<SlotSetup> {
         .collect()
 }
 
-/// A stage laid on the world of a cut match (`rules.stage` of `from_match_rules_stored`). The
-/// seats are the players of the list that own a unit, in list order; `humans` says which are
-/// persons. Returns the service and the units placed.
-pub(in crate::gameplay_match) fn lay_on_world(
-    mut world: GameWorld,
-    list: &StageList,
-    seed: u64,
-    humans: &[bool],
-    hash: [u8; 32],
-    place: &Places<'_>,
-    catalogue: Option<&crate::civilisations::Civilisations>,
-) -> Result<(GameplayService, u64), MatchError> {
-    crate::civilisations::install(&mut world, list.civilisations.as_ref(), catalogue)
-        .map_err(MatchError::Civilisations)?;
-    crate::civilisations::playable(&world, list).map_err(MatchError::Civilisations)?;
-    let list = in_seed_order(list, seed);
-    let applied = world.apply_stage_list(&list);
-    let mut setups = player_setups(&world, &list);
-    if setups.len() != humans.len() {
-        return Err(MatchError::Stage(format!(
-            "{} players own a unit after laying the stage, {} seats asked",
-            setups.len(),
-            humans.len()
-        )));
-    }
-    for (setup, human) in setups.iter_mut().zip(humans) {
-        setup.human = *human;
-    }
-    let names = place.names(&world, &setups);
-    let service = GameplayService::from_named_world_slots(world, setups, Some(hash), None, names);
-    Ok((service, applied.units_placed as u64))
-}
-
 /// `list` with its units in the order `seed` gives: SplitMix64 drives a Fisher-Yates shuffle, so
 /// a seed is always the same order.
-pub(crate) fn in_seed_order(list: &StageList, seed: u64) -> StageList {
+fn in_seed_order(list: &StageList, seed: u64) -> StageList {
     let mut state = seed;
     let mut next = || {
         state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);

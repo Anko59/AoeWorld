@@ -1,12 +1,7 @@
-//! Starts of `ai-games` from a real game (#2316 task 7): a save read as a stage list, then either
-//! the whole stage on its own map (the nightly late stage: 99 seats) or one of its challenges cut
-//! to a tile rectangle (`challenge.rs`). Candidates sit on every other seat, the Rust reference
-//! AI on the rest, and the record names the start and the candidate seats.
-use super::challenge::{Challenge, choose, cut_list};
-use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open_source};
-use aoe_core::{TileCoord, TileRect};
-use aoe_simulation::StageList;
-use serde::Serialize;
+//! A saved game read as a stage list for game-score comparisons.
+use super::HeadlessError;
+use aoe_core::{FIXED_SUBUNITS_PER_TILE, TileCoord, TileRect};
+use aoe_simulation::{StageList, StageUnit};
 use std::path::Path;
 
 /// A stage list and where it came from: what a start is cut from.
@@ -52,175 +47,72 @@ impl SavedStart {
     }
 }
 
-/// What a start was, for the result line.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct StartRecord {
-    /// `saved_cut` (a challenge cut from the list) or `stage` (the whole list).
-    pub kind: &'static str,
-    pub name: String,
-    pub source_hash: String,
-    pub map_hash: String,
-    /// The tick the list was taken at.
-    pub tick: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub challenge: Option<&'static str>,
-    /// Half-open source tiles of a cut.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rectangle: Option<TileRect>,
-    /// The player of each seat in slot order, as the list numbers them.
-    pub seat_players: Vec<u16>,
-    /// The slots that play a candidate; every other seat plays the reference AI.
-    pub candidate_seats: Vec<usize>,
+fn tile_of(unit: &StageUnit) -> TileCoord {
+    TileCoord::new(
+        unit.position.x.div_euclid(FIXED_SUBUNITS_PER_TILE),
+        unit.position.y.div_euclid(FIXED_SUBUNITS_PER_TILE),
+    )
 }
 
-/// A running start, its record and the config of every seat in slot order.
-pub struct Started {
-    pub game: HeadlessMatch,
-    pub record: StartRecord,
-    pub configs: Vec<aoe_ai::Config>,
-}
-
-/// The config of each of `seats` slots: even slots play `candidates` in turn (odd slots when
-/// `flip`), the rest the default (reference) config. No candidates: every seat is the default.
-fn seat_configs(
-    seats: usize,
-    candidates: &[aoe_ai::Config],
-    flip: bool,
-) -> (Vec<aoe_ai::Config>, Vec<usize>) {
-    let mut taken = Vec::new();
-    let configs = (0..seats)
-        .map(|slot| {
-            if candidates.is_empty() || (slot % 2 == 0) == flip {
-                aoe_ai::Config::default()
-            } else {
-                taken.push(slot);
-                candidates[(taken.len() - 1) % candidates.len()].clone()
-            }
+/// The part of `list` inside `rect`, in the tiles of a map cut at `rect`: the units standing in
+/// it, the buildings wholly in it and the players that own a unit there.
+pub fn cut_list(list: &StageList, rect: TileRect) -> StageList {
+    let (dx, dy) = (
+        rect.min.x * FIXED_SUBUNITS_PER_TILE,
+        rect.min.y * FIXED_SUBUNITS_PER_TILE,
+    );
+    let units: Vec<StageUnit> = list
+        .units
+        .iter()
+        .filter(|unit| rect.contains(tile_of(unit)))
+        .map(|unit| {
+            let mut unit = unit.clone();
+            unit.position.x -= dx;
+            unit.position.y -= dy;
+            unit
         })
         .collect();
-    (configs, taken)
-}
-
-impl HeadlessMatch {
-    /// Starts `start` whole (`challenge` none: `from_stage`) or cut to `challenge`, on the
-    /// packages in `packages`, laying its units in the order of `seed`.
-    pub async fn start_saved(
-        start: &SavedStart,
-        challenge: Option<Challenge>,
-        packages: &Path,
-        seed: u64,
-        candidates: &[aoe_ai::Config],
-        flip: bool,
-    ) -> Result<Started, HeadlessError> {
-        let (list, rectangle) = match challenge {
-            None => (start.list.clone(), None),
-            Some(challenge) => {
-                let rectangle = pick(start, challenge, packages).await?;
-                (cut_list(&start.list, rectangle), Some(rectangle))
-            }
-        };
-        let players = Self::seat_players(&list);
-        if players.is_empty() {
-            return Err(HeadlessError("the start leaves no player a unit".into()));
-        }
-        let (configs, candidate_seats) = seat_configs(players.len(), candidates, flip);
-        let plan = HeadlessPlan {
-            package_directory: packages.to_owned(),
-            map_hash: start.map_hash.clone(),
-            seats: players.len(),
-            seed,
-            late_game_percent: None,
-            record_orders: false,
-            human: false,
-            civilisations: None,
-        };
-        let game = match rectangle {
-            Some(rectangle) => {
-                Self::start_on_stage(&plan, Some(&configs), Some(rectangle), Some(list)).await?
-            }
-            None => {
-                Self::from_stage_with_candidates(&plan, &list, Some(&configs))
-                    .await?
-                    .0
-            }
-        };
-        let record = StartRecord {
-            kind: if rectangle.is_some() {
-                "saved_cut"
-            } else {
-                "stage"
-            },
-            name: start.name.clone(),
-            source_hash: start.source_hash.clone(),
-            map_hash: start.map_hash.clone(),
-            tick: start.list.tick,
-            challenge: challenge.map(Challenge::name),
-            rectangle,
-            seat_players: players.iter().map(|player| player.0).collect(),
-            candidate_seats,
-        };
-        Ok(Started {
-            game,
-            record,
-            configs,
+    let buildings = list
+        .buildings
+        .iter()
+        .filter(|b| {
+            b.footprint.min.x >= rect.min.x
+                && b.footprint.min.y >= rect.min.y
+                && b.footprint.max.x <= rect.max.x
+                && b.footprint.max.y <= rect.max.y
         })
+        .map(|b| {
+            let mut b = b.clone();
+            for corner in [&mut b.footprint.min, &mut b.footprint.max] {
+                corner.x -= rect.min.x;
+                corner.y -= rect.min.y;
+            }
+            b
+        })
+        .collect::<Vec<_>>();
+    let players: Vec<_> = list
+        .players
+        .iter()
+        .filter(|player| units.iter().any(|unit| unit.player == player.player))
+        .cloned()
+        .collect();
+    // A player with buildings alone keeps its civilisation: some of them only it has.
+    let owners: std::collections::BTreeSet<_> = units
+        .iter()
+        .map(|unit| unit.player)
+        .chain(buildings.iter().map(|building| building.player))
+        .collect();
+    StageList {
+        version: list.version,
+        tick: list.tick,
+        // They name the tiles of the whole map.
+        resources: None,
+        players,
+        buildings,
+        units,
+        civilisations: list.civilisations.clone().map(|mut named| {
+            named.seats.retain(|(player, _)| owners.contains(player));
+            named
+        }),
     }
-}
-
-async fn pick(
-    start: &SavedStart,
-    challenge: Challenge,
-    packages: &Path,
-) -> Result<TileRect, HeadlessError> {
-    let package = crate::read_package(&packages.join(format!("{}.json", start.map_hash)))
-        .map_err(|error| HeadlessError(error.to_string()))?;
-    let side = i32::try_from(package.estimate.tiles_per_side)
-        .map_err(|error| HeadlessError(error.to_string()))?;
-    let world = match challenge {
-        Challenge::River => Some(river_world(packages, &start.map_hash).await?),
-        _ => None,
-    };
-    let river = |tile: TileCoord| {
-        world.as_ref().is_some_and(|world| {
-            let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() else {
-                return false;
-            };
-            matches!(
-                generator.water_at_with_cancel(tile, &|| false),
-                Ok(Some(aoe_map::WaterKind::River))
-            )
-        })
-    };
-    choose(&start.list, challenge, side, &river).ok_or_else(|| {
-        HeadlessError(format!(
-            "the {} challenge finds no place in {}",
-            challenge.name(),
-            start.name
-        ))
-    })
-}
-
-/// The source world's terrain, read only: no navigation, nothing written to the store.
-async fn river_world(
-    packages: &Path,
-    map_hash: &str,
-) -> Result<aoe_simulation::GameWorld, HeadlessError> {
-    use aoe_map::EnvironmentPageProvider;
-    use std::sync::{Arc, atomic::AtomicBool};
-    let (state, package) = open_source(packages, map_hash, false).await?;
-    let provider = crate::maps::page_residency(&state, &package, Arc::new(AtomicBool::new(false)))
-        .await
-        .map_err(|(_, message)| HeadlessError(message))?;
-    tokio::task::spawn_blocking(move || {
-        match provider {
-            Some(provider) => aoe_simulation::GameWorld::from_page_provider(
-                package,
-                provider as Arc<dyn EnvironmentPageProvider>,
-            ),
-            None => aoe_simulation::GameWorld::from_map(package),
-        }
-        .map_err(|error| HeadlessError(error.to_string()))
-    })
-    .await
-    .map_err(|_| HeadlessError("the world task failed".to_owned()))?
 }
