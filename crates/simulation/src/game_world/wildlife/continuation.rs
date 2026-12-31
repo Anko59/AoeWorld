@@ -52,12 +52,13 @@ impl GameWorld {
                     let Some(a) = self.wildlife.animals.get(id).map(|a| a.state) else {
                         continue;
                     };
-                    // Any huntable food near the spent one, live or a carcass
-                    // with food left, as DE hunters move on: no herd identity.
+                    // Huntable food near the spent one, live or a carcass with
+                    // food left: no herd identity. A beast that fights back is
+                    // taken on only by who already hunts its kind, or on an order.
                     let huntable = if kind.is_herdable() {
                         a.kind.is_herdable() && a.owner == Some(player)
                     } else {
-                        a.kind.huntable()
+                        a.kind.huntable() && (!a.kind.is_quarry() || a.kind == kind)
                     };
                     let gap = distance(origin, a.position);
                     // The work-spot search is by far the dearest test, so it

@@ -118,6 +118,8 @@ verifies each profile against the installation. `make assets-import-de` also
 writes how each regional pose is drawn into the actor pack's manifest, where
 the client reads it with the frames; none of it enters Git or the build.
 Without such a pack the client draws a placeholder for these species.
+A carcass is the animal's own body where the install draws one: the game data
+alone would lay chickens down as sheep and hares as deer.
 
 ## Storage and residency
 

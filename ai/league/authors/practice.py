@@ -75,12 +75,6 @@ def spec(league, mutator, stage, asked, minutes=None, study=None):
         return out
     out["minutes"] = games.STAGES[stage]["minutes"]
     out["counts"] = {"mine": me, "program": version(mutator.built, mutator.card()["decision_hz"])}
-    series = next((s for s in league.open_series() if s["stage"] == stage and not s["order"] and "save" not in s["arena"]), None)
-    if series:  # the very starts of the ranked games that are played now, for AIs that had them least
-        out |= {"arena": series["arena"], "seed": series["seed"], "minutes": min(series["minutes"], games.STAGES[stage]["minutes"]),
-                "seats": pick.seated(out["seats"], list(series["seats"].values()), chance)}
-        out["counts"]["beside"] = series["id"]
-        return out
     made = store.read(store.ROOT / "jobs.json", {})
     turn = made.get("maps", {}).get(stage, 0)
     store.write(store.ROOT / "jobs.json", {**made, "maps": {**made.get("maps", {}), stage: turn + 1}})

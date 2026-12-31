@@ -71,6 +71,27 @@ def test_a_game_stored_with_other_numbers_is_measured_again(tmp_path, monkeypatc
     assert games.measured(old)["styles"] == [style.measure(series, 0, 10)]
 
 
+def test_stored_slot_names_still_count_as_soldiers(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "GAMES", tmp_path)
+    series = [minute(5, NativeUnit199=3, ImportedLand8=1, ImportedNaval2=1, Militia=5)]
+    with gzip.open(tmp_path / "old.json.gz", "wt") as out:
+        json.dump({"result": {"series": series}}, out)
+    stale = {"id": "old", "seats": ["a"], "styles": [style.measure([minute(5, Militia=5)], 0, 10)]}
+    refreshed = games.measured(stale)
+    numbers = refreshed["styles"][0]
+    assert numbers["army_unique"] == numbers["fine_0_own"] == 0.5
+    assert games.measured(refreshed) is refreshed
+    def unexpected_read(*args):
+        raise AssertionError("a cached style should not reopen the archive")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(gzip, "open", unexpected_read)
+        assert games.measured(stale) == refreshed
+    with gzip.open(tmp_path / "old.json.gz", "wt") as out:
+        json.dump({"result": {"series": [minute(5, Militia=7)]}}, out)
+    assert games.measured(stale)["styles"][0]["army_unique"] == 0
+
+
 def test_civilisation_units_count_in_both_army_measures():
     measured = style.measure([minute(5, EliteBogHunter=5, Militia=5, BogFort=3)], 0, 10, {"EliteBogHunter"})
     assert measured["army_unique"] == measured["fine_0_own"] == 0.5

@@ -318,13 +318,13 @@ vec4 terrainColour(vec4 texel, uint appearance, ivec2 tile, vec2 local, vec2 gx,
     // Keep a single coast sampling site after the ordinary, mixed and
     // water paths converge. Inline filtering is expensive to duplicate.
     bool coastOnly = (vSolid & 4u) != 0u && vPages.w == 29u;
-    vec4 worn = texel;
-    if (!coastOnly) worn = shaded(texel, vColor, vTint % 32u, appearance);
+    vec4 surface_texel = texel;
+    if (!coastOnly) surface_texel = shaded(texel, vColor, vTint % 32u, appearance);
     if (coastOnly || vBank.w > 0.) {
-        worn = coast(tile,fract(vUv),local,gx,gy,worn);
-        if (coastOnly) worn = shaded(worn, vColor, vTint % 32u, appearance);
+        surface_texel = coast(tile,fract(vUv),local,gx,gy,surface_texel);
+        if (coastOnly) surface_texel = shaded(surface_texel, vColor, vTint % 32u, appearance);
     }
-    if (coverageOnly) return worn;
+    if (coverageOnly) return surface_texel;
     bool slope = vSolid == 3u && (vPages.w & 1u) != 0u && vRect3.w < 0.;
     if (slope || ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u)) {
         uint bits = slope ? uint(-vRect3.w) : (vPages.x >> 19u) & 2047u;
@@ -335,11 +335,11 @@ vec4 terrainColour(vec4 texel, uint appearance, ivec2 tile, vec2 local, vec2 gx,
         uint material = bits >> 9u == 1u ? 2u : bits >> 9u == 2u ? 24u : 18u;
         if (band.x > 0.) {
             vec4 road = sampleLayer(tiledLayer(sheet(material), tile, local, gx, gy), true);
-            worn = mix(worn, vec4(road.rgb * (1. - band.y), road.a), band.x);
+            surface_texel = mix(surface_texel, vec4(road.rgb * (1. - band.y), road.a), band.x);
         }
     }
     float lit = 1.0 + vShade * .04;
-    return vec4(worn.rgb * (vec3(1) - vec3(.20, .32, .38) * (float((vTint / 32u) % 16u) / 15.0)) * lit * vFog, worn.a);
+    return vec4(surface_texel.rgb * lit * vFog, surface_texel.a);
 }
 void main() {
     vec2 dx = dFdx(vUv), dy = dFdy(vUv);

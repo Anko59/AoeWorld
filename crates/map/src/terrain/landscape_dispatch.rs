@@ -32,6 +32,8 @@ pub struct RasterSurface {
     pub historical_land_use: crate::historical_parcels::LandUse,
     pub canopy_strength: u16,
     pub material: GroundMaterial,
+    /// Ecology of the tile: dry palettes draw grass as dry grass.
+    pub palette: EcologicalPalette,
     pub geographic_height_centimeters: i32,
 }
 
@@ -44,6 +46,7 @@ impl From<&LandscapePoint> for RasterSurface {
             historical_land_use: point.historical_land_use,
             canopy_strength: point.tile.appearance.canopy_strength,
             material: terrain.material,
+            palette: point.tile.appearance.palette,
             geographic_height_centimeters: terrain.geographic_height_centimeters,
         }
     }

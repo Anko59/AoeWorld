@@ -1,21 +1,17 @@
 // Paints one square of ground from what the server counted in it: trees, water
-// and rock per sample, and in close squares the kind of open land. Relief and
-// the land of wide squares come from the minimap raster. Its palette colours
-// all of them, so every step of detail shares one set of colours.
-import { palette } from '/navigation/landscape/terrain.js';
+// and rock per sample, and in close squares the sheet of ground. Relief and the
+// land of wide squares come from the minimap raster.
+import { groundColours, palette } from '/navigation/landscape/terrain.js';
 
 export const SIDE = 128;
 export const STRIDE = SIDE + 2;
 const CELLS = STRIDE * STRIDE;
-// The kinds of open land after the three counts, one per two by two samples,
+// The sheets of open land after the three counts, one per two by two samples,
 // in squares of up to four tiles a sample. Its high four bits are the light on
 // the ridges of a high range, 1 to 15, or 0 where the raster's light holds.
 export const LAND_STRIDE = SIDE / 2 + 2;
 export const bytesOf = level => CELLS * 3 + (level <= 2 ? LAND_STRIDE * LAND_STRIDE : 0);
 const FOREST = 2, ROCK = 5, SNOW = 6, FIRST_WATER = 8, LAST_WATER = 11;
-// A felled wood is the brown forest floor of the detailed view, as dark beside
-// this palette's grass and soil as it is there, with a stump on some tiles.
-export const CLEARED = [116, 92, 54];
 const STUMP = [72, 52, 32], STUMPS = 1 / 6;
 const WATER = [palette[8], palette[10], palette[9], palette[11]];
 // Texels per tile once single trees can be told apart.
@@ -26,7 +22,9 @@ const wet = kind => kind >= FIRST_WATER && kind <= LAST_WATER;
 
 // The open land under forests and water, from the nearest open sample: a tree
 // or a river is then drawn exactly where it stands.
+// The colours travel with it, to the painter's thread too.
 export function openLand({ samples, cells }) {
+  const colours = groundColours();
   const kinds = new Int8Array(samples * samples).fill(-1), queue = [];
   for (let i = 0; i < kinds.length; i++) {
     const kind = cells[i] & 15;
@@ -40,11 +38,11 @@ export function openLand({ samples, cells }) {
   }
   const values = new Float32Array(samples * samples * 4);
   for (let i = 0; i < kinds.length; i++) {
-    const colour = palette[Math.max(0, kinds[i])];
+    const colour = colours.classes[Math.max(0, kinds[i])];
     values.set(colour, i * 4);
     values[i * 4 + 3] = lightOf(cells[i] >> 4);
   }
-  return { samples, values };
+  return { samples, values, colours };
 }
 
 // Red, green, blue and light at a tile position, between four raster samples.
@@ -96,11 +94,12 @@ function rockHeights(data, reach) {
 // The colour of rock on this land, lit from the north-west like the relief.
 // Among snow, snow lies on it.
 const face = [0, 0, 0];
-function rockFace(heights, at, land) {
+function rockFace(heights, at, land, classes) {
   const x = at % STRIDE, right = x + 1 < STRIDE ? at + 1 : at, left = x ? at - 1 : at;
   const rise = heights[right] + (heights[at + STRIDE] ?? heights[at]) - heights[left] - (heights[at - STRIDE] ?? heights[at]);
+  // Only snow is bright in every channel.
   const snow = within((Math.min(land[0], land[1], land[2]) - 160) / 40), light = 1 + Math.max(-.45, Math.min(.35, rise * .55));
-  for (let c = 0; c < 3; c++) face[c] = (palette[ROCK][c] + (palette[SNOW][c] - palette[ROCK][c]) * snow * .6) * light;
+  for (let c = 0; c < 3; c++) face[c] = (classes[ROCK][c] + (classes[SNOW][c] - classes[ROCK][c]) * snow * .6) * light;
   return face;
 }
 
@@ -124,7 +123,7 @@ function landOf({ level, x, y, data, sides }, land) {
         if (ridge) { lit += weight; light += lightOf(ridge) * weight; }
         if (!kind) continue;
         known += weight;
-        for (let c = 0; c < 3; c++) colour[c] += palette[kind - 1][c] * weight;
+        for (let c = 0; c < 3; c++) colour[c] += land.colours.ground[kind - 1][c] * weight;
       }
       // What the four do not say stays as it was.
       for (let c = 0; c < 3; c++) out[c] = out[c] * (1 - known) + colour[c];
@@ -136,16 +135,18 @@ function landOf({ level, x, y, data, sides }, land) {
 }
 
 // One texel per sample, the border included.
-function paintSamples({ level, data }, open, felled, planted, pixels) {
+function paintSamples({ level, data }, open, { felled, planted, sown }, { classes, floor, field }, pixels) {
   const heights = rockHeights(data, level ? 1 : 2), tiles = 4 ** level, out = [0, 0, 0];
   for (let at = 0; at < CELLS; at++) {
     if (data[at] === 255) continue;
     for (let c = 0; c < 3; c++) out[c] = open[at * 4 + c];
     const trees = Math.min(1, data[at] / 254 + planted[at] / tiles), gone = Math.min(trees, felled[at] / tiles);
     const rock = rockAt(data, at);
-    if (rock) mix(out, rockFace(heights, at, out), rock * .8);
-    mix(out, CLEARED, Math.min(1, gone * 1.4) * .9);
-    mix(out, palette[FOREST], (trees - gone) ** .75 * .96);
+    if (rock) mix(out, rockFace(heights, at, out, classes), rock * .8);
+    mix(out, field, Math.min(1, sown[at] / tiles));
+    // The floor of a wood, then as much of it as its crowns cover.
+    mix(out, floor, Math.min(1, trees * 1.4) * .9);
+    mix(out, palette[FOREST], (trees - gone) ** .75 * .7);
     const water = data[CELLS + at];
     // A narrow river keeps some colour in a wide sample.
     if (water & 63) mix(out, WATER[water >> 6], ((water & 63) / 63) ** .6);
@@ -156,13 +157,14 @@ function paintSamples({ level, data }, open, felled, planted, pixels) {
 
 // `TEXELS` texels per tile: round shores, rocks and clearings, single crowns
 // and stumps.
-function paintTiles({ x, y, data }, open, felled, planted, pixels) {
+function paintTiles({ x, y, data }, open, { felled, planted, sown }, { classes, floor, field }, pixels) {
   const wide = STRIDE * TEXELS, out = [0, 0, 0];
-  const rocks = new Float32Array(CELLS), solid = new Float32Array(CELLS), cleared = new Uint8Array(CELLS), wet = new Float32Array(CELLS);
+  const rocks = new Float32Array(CELLS), solid = new Float32Array(CELLS), wood = new Float32Array(CELLS), crops = new Float32Array(CELLS), wet = new Float32Array(CELLS);
   for (let at = 0; at < CELLS; at++) {
     rocks[at] = rockAt(data, at);
     solid[at] = rocks[at] > .5 ? rocks[at] : 0;
-    cleared[at] = felled[at] && (data[at] || planted[at]) ? 1 : 0;
+    wood[at] = data[at] !== 255 && (data[at] || planted[at]) ? 1 : 0;
+    crops[at] = sown[at] ? 1 : 0;
     wet[at] = (data[CELLS + at] & 63) / 63;
   }
   const height = new Float32Array(wide * wide), heights = rockHeights(data, 2);
@@ -177,10 +179,12 @@ function paintTiles({ x, y, data }, open, felled, planted, pixels) {
     const between = values => values[a] * wa + values[b] * wb + values[a + down] * wc + values[b + down] * wd;
     const landBetween = c => open[a * 4 + c] * wa + open[b * 4 + c] * wb + open[(a + down) * 4 + c] * wc + open[(b + down) * 4 + c] * wd;
     for (let c = 0; c < 3; c++) out[c] = landBetween(c);
+    const crop = between(crops);
+    if (crop) mix(out, field, within((crop - .2) * 1.7));
     const rock = between(solid);
-    if (rock) mix(out, rockFace(heights, at, out), within((rock - .35) * 3.3) * .85);
-    const gone = between(cleared);
-    if (gone) mix(out, CLEARED, within((gone - .25) * 2.5) * .8);
+    if (rock) mix(out, rockFace(heights, at, out, classes), within((rock - .35) * 3.3) * .85);
+    const litter = between(wood);
+    if (litter) mix(out, floor, within((litter - .2) * 1.7) * .85);
     const water = between(wet);
     if (water > .28) {
       const kinds = [at, at + 1, at - 1, at + STRIDE, at - STRIDE].find(i => data[CELLS + i] & 63);
@@ -200,7 +204,7 @@ function paintTiles({ x, y, data }, open, felled, planted, pixels) {
     const cx = (sx + .5 + (chance - .5) * .4) * TEXELS, cy = (sy + .5 + (other - .5) * .4) * TEXELS;
     const gone = felled[at] > 0;
     if (gone && noise(sx + x * SIDE + 13, sy + y * SIDE) > STUMPS) continue;
-    const radius = boulder ? (.32 + chance * .12) * TEXELS : gone ? .8 : (.62 + chance * .22) * TEXELS;
+    const radius = boulder ? (.32 + chance * .12) * TEXELS : gone ? .8 : (.55 + chance * .22) * TEXELS;
     const tone = .86 + other * .3;
     for (let ty = Math.max(0, Math.floor(cy - radius)); ty < Math.min(wide, cy + radius); ty++) {
       for (let tx = Math.max(0, Math.floor(cx - radius)); tx < Math.min(wide, cx + radius); tx++) {
@@ -209,24 +213,24 @@ function paintTiles({ x, y, data }, open, felled, planted, pixels) {
         if (rise <= 0 || rise + chance * .2 <= height[t] || !pixels[t * 4 + 3]) continue;
         height[t] = rise + chance * .2;
         const light = gone ? 1 : tone * (.78 + rise * .34 - (dx + dy) * .22);
-        const colour = boulder ? palette[ROCK] : gone ? STUMP : palette[FOREST];
+        const colour = boulder ? classes[ROCK] : gone ? STUMP : palette[FOREST];
         for (let c = 0; c < 3; c++) pixels[t * 4 + c] = colour[c] * light;
       }
     }
   }
 }
 
-// `felled` counts the felled tiles of each sample, `planted` those where the
-// match placed a tree.
-export function squarePixels(square, land, felled, planted) {
+// `counts` holds per sample the tiles felled, those where the match placed a
+// tree, and those a farm has sown.
+export function squarePixels(square, land, counts) {
   const wide = STRIDE * (square.tiles ? TEXELS : 1);
   const pixels = new Uint8ClampedArray(wide * wide * 4);
-  (square.tiles ? paintTiles : paintSamples)(square, landOf(square, land), felled, planted, pixels);
+  (square.tiles ? paintTiles : paintSamples)(square, landOf(square, land), counts, land.colours, pixels);
   return pixels;
 }
 
-export function paintSquare(square, land, felled, planted) {
-  return putSquare(square, squarePixels(square, land, felled, planted));
+export function paintSquare(square, land, counts) {
+  return putSquare(square, squarePixels(square, land, counts));
 }
 
 export function putSquare(square, pixels) {

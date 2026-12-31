@@ -290,7 +290,7 @@ fn unseeded_farm_uses_bare_furrows_until_construction_completes() {
 }
 
 #[wasm_bindgen_test]
-fn feudal_and_imperial_buildings_paint_native_foundations_and_aprons_only_on_land() {
+fn only_docks_in_later_ages_paint_their_foundations_and_aprons_on_land() {
     for (slot, id) in [
         (26, 87),
         (27, 101),
@@ -363,7 +363,7 @@ fn feudal_and_imperial_buildings_paint_native_foundations_and_aprons_only_on_lan
                             appearance,
                         }];
                         apply_building_foundations(&mut tiles, &art, &[test_unit(kind)]);
-                        if water == 0 && material == 0 {
+                        if matches!(id, 133 | 51) && water == 0 && material == 0 {
                             assert_eq!(
                                 tiles[0].material,
                                 foundation.unwrap_or(2),
@@ -373,7 +373,7 @@ fn feudal_and_imperial_buildings_paint_native_foundations_and_aprons_only_on_lan
                         } else {
                             assert_eq!(
                                 tiles[0].material, material,
-                                "water {water}, {kind:?} at {x}"
+                                "original ground at water {water}, {kind:?} at {x}"
                             );
                             assert_eq!(tiles[0].appearance, appearance);
                         }

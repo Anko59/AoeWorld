@@ -21,6 +21,7 @@ pub struct NativeBrowserContent {
 }
 
 pub struct NativeBrowserSeat {
+    pub(crate) builtin_lines: bool,
     pub units: Vec<(UnitKind, NativeBrowserUnit)>,
     pub buildings: Vec<(BuildingKind, NativeBrowserBuilding)>,
     pub research: Vec<(Tech, NativeBrowserResearch)>,
@@ -210,7 +211,11 @@ impl NativeBrowserSeat {
                     (*kind, row.name.as_str(), row.age, castle)
                 }),
         );
-        super::line_roots(self.replacements.iter().copied(), families)
+        super::line_roots(
+            self.replacements.iter().copied(),
+            families,
+            self.builtin_lines,
+        )
     }
 
     pub fn prices(&self) -> &NativePrices {
@@ -236,6 +241,7 @@ impl NativeBrowserSeat {
 
     fn project(rules: &CivilisationRules) -> Self {
         Self {
+            builtin_lines: rules.builtin_lines(),
             units: Catalogue(Some(rules))
                 .units()
                 .filter_map(|row| {
