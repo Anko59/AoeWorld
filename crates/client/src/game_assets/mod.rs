@@ -242,8 +242,8 @@ pub(crate) fn team_colour() -> [u8; 3] {
     [colour[0], colour[1], colour[2]]
 }
 
-/// GPU sinks receive one finished page at a time. CPU sinks can expose the
-/// atlas they already retain, filled in source order before `finish`.
+/// A sink accepts full pages, source batches or a flat startup buffer.
+/// The renderer installs the new atlas only at `finish`.
 pub trait AtlasSink {
     fn source_batches(&self) -> bool {
         false
