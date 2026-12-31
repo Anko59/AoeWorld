@@ -319,6 +319,10 @@ impl GameWorld {
         self.forget_foundation_worker(unit);
         self.forget_order_demand(id);
         self.cancel_garrison_order(id);
+        // Before its orders stop: that would end the voyage of everyone.
+        for journey in self.economy.transport_journeys.values_mut() {
+            journey.passengers.retain(|&passenger| passenger != id);
+        }
         self.release_held_attacker(id, &mut Vec::new());
         if self.economy.rangers.crewed.contains_key(&id) {
             self.release_ranger_scouts(unit.player, &[id]);
