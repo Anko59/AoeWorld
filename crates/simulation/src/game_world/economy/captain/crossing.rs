@@ -341,6 +341,7 @@ impl GameWorld {
         .clamp(self.config.width_tiles, self.config.height_tiles);
         self.query(rect).0.into_iter().any(|u| {
             u.hp > 0
+                && !self.is_deserter(u.id)
                 && u.kind != UnitKind::Villager
                 && self.is_enemy(player, u.player)
                 && self.unit_state_stats(&u).attack > 0

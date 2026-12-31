@@ -161,18 +161,32 @@ impl GameWorld {
             let found = self
                 .units
                 .matching(player, |u| u.hp > 0 && can_desert(u.kind));
-            candidates.extend(found.into_iter().filter_map(|at| {
-                let u = self.units[at].state;
-                (!self.is_deserter(u.id) && !self.embarked(u.id)).then_some((
-                    player,
-                    u.id,
-                    u.kind.food_upkeep_weight(),
-                ))
-            }));
+            let mut theirs: Vec<_> = found
+                .into_iter()
+                .filter_map(|at| {
+                    let u = self.units[at].state;
+                    (!self.is_deserter(u.id) && !self.embarked(u.id)).then_some((
+                        player,
+                        u.id,
+                        u.kind.food_upkeep_weight(),
+                    ))
+                })
+                .collect();
+            // Each sends at least one man, so no more than these are read:
+            // picked without sorting the whole army.
+            let most = usize::try_from(due[&player]).unwrap_or(usize::MAX);
+            if theirs.len() > most {
+                theirs.select_nth_unstable_by_key(most, |&(_, id, _)| std::cmp::Reverse(id));
+                theirs.truncate(most);
+            }
+            candidates.append(&mut theirs);
         }
         // Storage order differs after a load: the identity decides.
         candidates.sort_unstable_by_key(|&(player, id, _)| (player, std::cmp::Reverse(id)));
         for (player, id, weight) in candidates {
+            if due.is_empty() {
+                break;
+            }
             let weight = u64::from(weight.max(1));
             let owed = due.get(&player).map_or(0, |&left| left / weight);
             if owed == 0 {

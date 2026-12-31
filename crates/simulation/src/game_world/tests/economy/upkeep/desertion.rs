@@ -222,6 +222,23 @@ fn a_marching_file_opens_only_as_far_as_men_leave() {
 }
 
 #[test]
+fn a_deserter_is_no_target_and_gives_no_sight() {
+    let (mut world, army) = starving(40);
+    seconds(&mut world, 75);
+    let deserter = *army
+        .iter()
+        .rev()
+        .find(|&&id| world.is_deserter(id))
+        .unwrap();
+    let unit = world.unit(deserter).unwrap();
+    assert!(world.unit_observer(&unit).is_none());
+    let enemy = aoe_core::PlayerId(1);
+    let at = world.unit(deserter).unwrap().position;
+    let foe = world.spawn_militia(enemy, at).unwrap();
+    assert!(world.issue_attack(enemy, foe, deserter).is_err());
+}
+
+#[test]
 fn villagers_officers_and_engines_stay() {
     let (mut world, _) = starving(0);
     let stay: Vec<_> = [
