@@ -380,6 +380,7 @@ def test_sittings_share_the_job_and_enter_only_changed_source(root):  # noqa: F8
         before = judge.cards[name]["state"]
         new = sittings.submit(judge, two)
         assert judge.cards[name]["state"] == before and new["state"] != "replaced"
+        assert new["previous"] == name and new["roots"]
         assert (store.CANDIDATES / name / "src/ai.rs").exists()
         judge.set(new, "dropped", "out")
         name = new["id"]

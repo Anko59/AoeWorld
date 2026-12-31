@@ -51,18 +51,18 @@ def sandbox(program, *arguments):
 
 
 def ancestors(cards, name):
-    """The AIs that `name` goes back to: itself when it was written from nothing or has grown into a family of its own
-    (`founds`, see `lineage.found`). The old AI is only its own ancestor."""
+    """The founders `name` goes back to, as `lineage.found` measured them: itself when it was written from nothing or has
+    grown into a family of its own. The old AI is only its own ancestor."""
     seen, todo, first = set(), [name], []
     while todo:
         one = todo.pop(0)
         if one not in seen:
             seen.add(one)
-            kin = [] if cards[one].get("founds") else cards[one].get("parents", [])
-            parents = [p for p in kin if p in cards and p != "reference"]
+            measured = cards[one].get("roots")
+            parents = [] if measured else [p for p in cards[one].get("parents", []) if p in cards and p != "reference"]
             todo[:0] = parents
-            first += [] if parents else [one]
-    return first
+            first += [] if parents else measured or [one]
+    return list(dict.fromkeys(first))
 
 
 def seat(card):

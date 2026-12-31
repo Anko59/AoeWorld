@@ -37,22 +37,35 @@ def identify(card, source):
     card["id"] = "entry_" + old.removesuffix("_open") + "__" + (store.slug(card["name"]) or "entry")
     known = store.candidates()
     relate(card, source, known)
-    found(card, fingerprint(source), known, lambda name: archived(name, store.CANDIDATES))
+    found(card, fingerprint(source), known)
 
 
 KIN = 0.75  # an AI is of a family while at least this share of its own code is the founder's
 
 
-def found(card, own, known, code):
-    """A descendant founds a family once more than a quarter of its code is no founder's of its line any more.
-    Measured against the founders, not the parent: many small steps count like one large one."""
+def found(card, own, known, code=lambda name: archived(name, store.CANDIDATES)):
+    """Writes the founders an AI goes back to into its `roots`. Once more than a quarter of its code is no founder's of
+    its line any more, it is a founder itself. Measured against founders, not parents: small steps add up like a large one.
+    The author's previous version belongs to the line whether or not it was declared."""
     from ..games import ancestors
 
-    card.pop("founds", None)
-    first = [n for n in ancestors({**known, card["id"]: card}, card["id"]) if n != card["id"]]
-    if own and first and all(len(own & code(n)) < KIN * len(own) for n in first):
-        card["founds"] = True
-    card["family"] = known[first[0]]["family"] if first and "founds" not in card else card["id"]
+    line = [n for n in dict.fromkeys([card.get("previous"), *card.get("parents", [])]) if n in known and n not in ("reference", card["id"])]
+    first = list(dict.fromkeys(root for n in line for root in ancestors(known, n)))
+    held = {n: len(own & code(n)) / len(own) if own else 0 for n in first}
+    first.sort(key=lambda n: -held[n])
+    close = [n for n in first if held[n] >= KIN]
+    if not own or (first and not close and len(own & set().union(*map(code, first))) >= KIN * len(own)):
+        close = first  # nothing to measure, or a merge of several lines with little of its own: of all of them
+    card["roots"] = close or [card["id"]]
+    card["family"] = known[close[0]]["family"] if close else card["id"] if first else card.get("family", card["id"])
+
+
+def settle(cards):
+    """Gives AIs from before this rule their founders, the oldest first."""
+    for card in sorted(cards.values(), key=lambda c: (c.get("created", ""), c["id"])):
+        if "roots" not in card and card["kind"] != "reference":
+            found(card, archived(card["id"], store.CANDIDATES), cards)
+            store.save(card)
 
 
 def relate(card, source, known):

@@ -10,6 +10,7 @@ import subprocess
 import time
 
 from . import build, store
+from .authors import lineage
 from .guest import REPOSITORY
 from .history import reports
 from .guest.lending import intake
@@ -160,6 +161,7 @@ def enter(league, login, pull, commit, sources, wrong):
         "commit": commit, "pull": pull, "round": store.control()["round"], "created": store.now(), "decision_hz": hz,
         "state": "failed" if wrong else "new", "why": wrong or "waiting for its first test",
     }
+    lineage.found(card, lineage.fingerprint(home / "src"), league.cards)
     reports.receive(claims, card)
     store.save(card)
     league.cards[ident] = card

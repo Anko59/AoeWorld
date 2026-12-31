@@ -59,7 +59,7 @@ background service uses:
 | `set leave=7500` | somebody needs that many MB: all games and builds are given up as soon as less is free, and nothing starts until `leave=0` |
 | `set large=0` | no new game of 50 realms starts until `large=1`: for a day with many pauses, in which none of them would reach its end. The page says that they are off |
 | `set workers=6 beside=2 mutators=3 minutes=60 plays=12` | games at once, games at once while a game server runs on the machine, mutators at once, their time and practice games: `kept=2` places of all are for them, no more and no fewer; with `plays=0` there are none |
-| `set pacts=0` | no AI makes an alliance, all stay enemies. With `pacts=1`, the usual, only seats that share a first ancestor stay enemies, and a game gives a third seat to a family only when nothing is open about anybody else or there are too few families. A final may say `"pacts": 0` for itself in `final.json`. Games without any pact count for their final only; in the row of an older game `pacts` names relatives that were allied in it, and there they do not count (`rating.counted`) |
+| `set pacts=0` | no AI makes an alliance, all stay enemies. With `pacts=1`, the usual, only seats that share a founder stay enemies, and a game gives a third seat to a family only when nothing is open about anybody else or there are too few families. A final may say `"pacts": 0` for itself in `final.json`. Games without any pact count for their final only; in the row of an older game `pacts` names relatives that were allied in it, and there they do not count (`rating.counted`) |
 
 It keeps 3 GB of memory and 12 GB of disk free for others, gives each game one processor and a memory
 limit, and runs below everything else in priority. When it sees an `aoe-server` process, such as the
@@ -101,8 +101,9 @@ the closest match can be added without a declaration, at 90% Jaccard similarity
 or above. A declared tie wins. The full similarity list is separate.
 A descendant founds a family of its own once more than a quarter of its code
 is no longer the founder's. The comparison is with the founder of the line, so
-many small steps count like one large one. Members of one family cannot ally
-and share the places a game has for a family.
+many small steps count like one large one. A card's `roots` lists its founders.
+A merge with little code of its own belongs to every line it came from. Members
+of one family cannot ally and share the places a game has for a family.
 After eight ranked games or removal, a returning author has priority over a new job.
 Up to four sittings share time, practice games, large games and spend. Each restores
 the submitted source, card and notes and lists results for all versions. FINISHED
