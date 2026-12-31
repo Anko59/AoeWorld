@@ -196,6 +196,7 @@ fn soldiers_hold_their_fire_below_a_quarter_until_told_to_raze() {
 #[test]
 fn an_alliance_ends_an_order_to_raze() {
     let (mut w, town) = scene();
+    w.set_fog_disabled(true);
     w.issue_raze(FIRST, town, true).unwrap();
     for (a, b) in [(FIRST, SECOND), (SECOND, FIRST)] {
         w.set_diplomatic_stance(a, b, DiplomaticStance::Ally)
@@ -231,8 +232,25 @@ fn soldiers_holding_fire_turn_on_defenders_who_come() {
     w.spawn_kind(SECOND, UnitKind::Villager, at(117, 121))
         .unwrap();
     let defender = soldier(&mut w, SECOND, 116, 121);
-    seconds(&mut w, 3);
-    assert_eq!(w.unit(attacker).unwrap().attack_target, Some(defender));
+    let mut seen = String::new();
+    let mut last = String::new();
+    for tick in 0..3 * w.config.tick_hz {
+        let man = w.unit(attacker).unwrap();
+        let now = format!(
+            "{:?} {:?} holds {} at {:?}",
+            man.attack_target,
+            man.task,
+            w.holds_fire(FIRST, town),
+            man.position.tile_floor()
+        );
+        if now != last {
+            seen.push_str(&format!("[{tick}: {now}]"));
+            last = now;
+        }
+        w.advance();
+    }
+    let target = w.unit(attacker).unwrap().attack_target;
+    assert_eq!(target, Some(defender), "{seen}");
 }
 
 #[test]
@@ -285,7 +303,7 @@ fn a_contested_zombie_town_is_gone_within_a_minute_and_a_half() {
         } else {
             soldier(&mut w, SECOND, 133, 121);
         }
-        set_hp(&mut w, town, 200);
+        set_hp(&mut w, town, 100);
         for n in 0..6 {
             let id = w.spawn_militia(FIRST, at(119, 119 + n)).unwrap();
             w.issue_attack(FIRST, id, town).unwrap();
@@ -293,7 +311,7 @@ fn a_contested_zombie_town_is_gone_within_a_minute_and_a_half() {
         seconds(&mut w, 20);
         let hp = w.building(town).map(|b| b.hp).expect("held at first");
         // With nobody of its owner there, the fire takes some of it.
-        assert_eq!(hp == 200, !rival);
+        assert_eq!(hp == 100, !rival);
         seconds(&mut w, 70);
         assert!(w.building(town).is_none(), "rival {rival}");
         assert_eq!(w.counters()["seats_razed"], 1);

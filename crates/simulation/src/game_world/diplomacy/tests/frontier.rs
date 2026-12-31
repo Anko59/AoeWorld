@@ -49,44 +49,31 @@ fn town_under_attack(watched: bool) -> (GameWorld, EntityId, Vec<EntityId>) {
     (w, town, army)
 }
 
-/// What stands around the town, for the report of a failure.
+/// What stands around the town, for the one line a failure prints.
 fn report(w: &GameWorld, town: EntityId, army: &[EntityId], second: u32) -> String {
     let Some(site) = w.building(town) else {
-        return format!("{second}s: town razed\n");
+        return format!("[{second}s razed]");
     };
-    let near = |x: i32, y: i32| {
-        let (min, max) = (site.footprint.min, site.footprint.max);
-        let dx = x - x.clamp(min.x, max.x - 1);
-        let dy = y - y.clamp(min.y, max.y - 1);
-        dx * dx + dy * dy <= 100
-    };
-    let mut line = format!(
-        "{second}s: owner {} hp {} occupation {:?}",
-        site.player.0,
-        site.hp,
-        w.occupation(town)
-    );
     let living: Vec<_> = army.iter().filter_map(|&id| w.unit(id)).collect();
-    let close = living
-        .iter()
-        .filter(|u| near(u.position.tile_floor().x, u.position.tile_floor().y))
-        .count();
     let ordered = living
         .iter()
         .filter(|u| u.attack_target == Some(town))
         .count();
-    let _ = write!(
-        line,
-        " army {} near {close} ordered {ordered} defenders",
+    let mut line = format!(
+        "[{second}s owner {} occ {:?} army {} ordered {ordered} first",
+        site.player.0,
+        w.occupation(town),
         living.len()
     );
-    for u in w.units() {
-        let tile = u.position.tile_floor();
-        if u.player == OWNER && near(tile.x, tile.y) && w.soldier(&u) {
-            let _ = write!(line, " {:?}", u.kind);
-        }
+    for u in living.iter().take(3) {
+        let at = u.position.tile_floor();
+        let _ = write!(
+            line,
+            " {},{} {:?} {:?}",
+            at.x, at.y, u.task, u.attack_target
+        );
     }
-    line.push('\n');
+    line.push(']');
     line
 }
 
@@ -106,7 +93,9 @@ fn an_attack_order_on_a_ruin_with_its_king_inside_takes_it() {
         for second in 0..240 {
             if second % 5 == 0 {
                 pending.retain(|&id| w.issue_attack(ATTACKER, id, town).is_err());
-                seen.push_str(&report(&w, town, &army, second));
+                if second % 20 == 0 {
+                    seen.push_str(&report(&w, town, &army, second));
+                }
             }
             for _ in 0..w.config.tick_hz {
                 w.advance();
