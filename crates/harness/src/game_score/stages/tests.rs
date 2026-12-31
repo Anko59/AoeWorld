@@ -99,16 +99,19 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
     assert!(job.contains("run: make night-game-film NIGHT_NEEDS_ART=1"));
     // The drawn film is there first; this one takes its place only when it is finished.
     assert!(job.contains("overwrite: true"));
-    // Beside the film, the spread of the night's lists alone takes it, for the catalogue.
+    // For the catalogue: the film itself, the spread of the night's lists and the frozen game.
+    let catalogue = "run: make night-catalogue\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }";
+    assert!(job.find("run: make night-art\n") < job.find(catalogue));
+    assert!(job.find(catalogue) < job.find("run: make night-game-film NIGHT_NEEDS_ART=1"));
     let path = root().join(".github/workflows/benchmark-nightly.yml");
     let text = fs::read_to_string(path).unwrap();
-    assert_eq!(text.matches("secrets.").count(), 2, "no other job has it");
-    assert_eq!(text.matches("environment:").count(), 2);
-    let spread = nightly_job("spread");
-    assert!(spread.contains("github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'"));
-    assert!(spread.contains(
-        "run: make night-catalogue\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }"
-    ));
+    assert_eq!(text.matches("secrets.").count(), 4, "no other job has it");
+    assert_eq!(text.matches("environment:").count(), 3);
+    for name in ["spread", "reference"] {
+        let other = nightly_job(name);
+        assert!(other.contains("github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'"));
+        assert!(other.contains(catalogue), "{name}");
+    }
 }
 
 #[test]
@@ -309,8 +312,23 @@ fn the_fidelity_job_gets_the_catalogue_on_dev_alone_and_never_beside_recorded_fi
     assert!(fidelity.contains(&format!(
         "- if: {guard}\n        run: make night-catalogue\n        env: {{ NIGHT_ART_TOKEN: \"${{{{ secrets.NIGHT_ART_TOKEN }}}}\" }}"
     )));
-    // Neither the catalogue nor the runs by themselves are uploaded.
-    assert!(!text.contains("civilisations.json") && !text.contains("runs.json"));
+    // Neither the catalogue nor the runs by themselves are uploaded: the catalogue is named only
+    // where a comparison with an older tree asks whether this job has it.
+    let named: Vec<_> = text
+        .lines()
+        .filter(|line| line.contains("civilisations.json"))
+        .map(str::trim_start)
+        .collect();
+    let asks =
+        "[[ ! -f local-assets/civilisations.json || -f gates/benchmark/civilisations.blake3 ]]";
+    assert_eq!(named.len(), 2);
+    assert!(named.iter().all(|line| line.starts_with(asks)), "{named:?}");
+    assert_eq!(
+        text.matches("local-assets").count(),
+        2,
+        "no upload of the folder either"
+    );
+    assert!(!text.contains("runs.json"));
 }
 
 #[test]

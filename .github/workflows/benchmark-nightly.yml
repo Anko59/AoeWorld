@@ -250,6 +250,9 @@ jobs:
       - run: make night-disk
       - run: make night-art
         env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
+      # The night's saves name their civilisations; the art brings no rules.
+      - run: make night-catalogue
+        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
       - run: make night-game-film NIGHT_NEEDS_ART=1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -391,10 +394,17 @@ jobs:
       max-parallel: 1
       matrix: { place: [england, pannonia] } # gates/benchmark/reference.json
     permissions: { contents: write, issues: write }
+    environment: ${{ github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && 'night-art' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: dev, persist-credentials: false }
       - uses: ./.github/actions/docker-setup
+      # A frozen game that names civilisations is replayed with their rules.
+      - if: github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'
+        run: make night-art-build
+      - if: github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on'
+        run: make night-catalogue
+        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
       - run: make benchmark-reference-data BENCHMARK_REFERENCE_DATA_ARGS="--place ${{ matrix.place }}"
         env: { GH_TOKEN: "${{ github.token }}" }
       - run: make benchmark-reference BENCHMARK_REFERENCE_ARGS="--place ${{ matrix.place }} ${{ (inputs.reference_probes || vars.AOE_REFERENCE_PROBES == 'true') && '--probes' || '' }}"

@@ -203,6 +203,7 @@ jobs:
             echo "Testing $(git write-tree) with and without simulation changes from $SHA" >> "$GITHUB_STEP_SUMMARY"
           else
             git checkout --detach "$SHA"
+            [[ ! -f local-assets/civilisations.json || -f gates/benchmark/civilisations.blake3 ]] # an older tree would play the general civilisation
           fi
       # Only public games and the public unit table: no save leaves the cache.
       - if: steps.scenes.outputs.ready == 'true' && inputs.record_fights
@@ -251,6 +252,7 @@ jobs:
             echo "Tree without the change $(git write-tree)" >> "$GITHUB_STEP_SUMMARY"
           else
             git checkout --detach HEAD^1
+            [[ ! -f local-assets/civilisations.json || -f gates/benchmark/civilisations.blake3 ]] # an older tree would play the general civilisation
           fi
           make fidelity FIDELITY_ARGS="--nightly .cache/benchmark/draws --package-directory .cache/benchmark/map --nudges 2 --jobs 2 --scenario w1 --moments 3 --whole-minutes $MINUTES --out .cache/parent"
           jq -es 'length == 2 and (.[0].draw | length > 0) and .[0].draw == .[1].draw' .cache/fidelity/fidelity.json .cache/parent/fidelity.json

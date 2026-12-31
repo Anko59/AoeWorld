@@ -111,11 +111,13 @@ game deletes the file before it builds or starts an AI. A leg takes the key on
 `dev` only. A ranked night without the catalogue fails.
 
 Saves, stage lists and checkpoints name each realm's civilisation by id and the
-catalogue by hash, never its rules; loading them takes the same catalogue, and
-nothing is played or measured with a general civilisation in its place. An
-ordinary server's own saves keep their rules. The nightly fidelity job, the speed
-runs on `dev` and the spread of the night's lists download the catalogue the same
-way. A pull request has no key and plays no stored stage.
+catalogue by hash, never its rules; loading them takes the same catalogue, and nothing
+is played or measured with a general civilisation in its place. An ordinary server's own
+saves keep their rules. The nightly fidelity job, the speed runs on `dev`, the spread of
+the night's lists, the film of the game and the frozen reference game download the
+catalogue the same way; `make measure` lends its copy to the merge base. A pull request
+has no key and needs none: `ci.yml` runs its speed jobs on `dev` only. The fidelity
+comparison with an older revision fails when that revision cannot name civilisations.
 
 Two things stay without civilisations, by decision. Recorded fights take no
 catalogue, because they are uploaded with their unit numbers, so they cannot be
