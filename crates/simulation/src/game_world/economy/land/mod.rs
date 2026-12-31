@@ -30,7 +30,6 @@ pub(crate) struct Cache {
     rows: BTreeMap<i32, Vec<HoldingSpan>>,
     totals: BTreeMap<PlayerId, u64>,
     viewers: BTreeMap<(PlayerId, bool), Arc<LandControl>>,
-    rebuilds: u64,
     index: index::Index,
     own_sources: BTreeMap<PlayerId, Vec<(PlayerId, TileCoord, i32)>>,
     /// Each viewer's drawn influence and the sources it was drawn from, kept
@@ -209,14 +208,6 @@ impl GameWorld {
         let mut cache = lock();
         cache.known.insert(viewer, known);
         rows
-    }
-
-    pub fn land_control_rebuilds(&self) -> u64 {
-        self.economy
-            .land
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .rebuilds
     }
 }
 

@@ -19,29 +19,6 @@ pub enum StartSearchResult {
 }
 
 impl Terrain {
-    /// Finds a clear village start, preferring connected inland lowlands.
-    /// A failed long-exit preference falls back to passable terrain; the
-    /// source landscape is never flattened or cleared.
-    pub fn starting_tile(&self, config: WorldConfig) -> Option<TileCoord> {
-        match self.search_start(config, START_SEARCH_CHUNKS, || false) {
-            StartSearchResult::Found(tile) => Some(tile),
-            _ => None,
-        }
-    }
-
-    /// Bounds local certification chunks; the global lattice and exact scan
-    /// have independent finite budgets. Cancellation is supplied by the
-    /// adapter; pure terrain does not read clocks, files, or process state.
-    pub fn search_start(
-        &self,
-        config: WorldConfig,
-        max_chunks: usize,
-        cancelled: impl Fn() -> bool,
-    ) -> StartSearchResult {
-        self.search_start_checked(config, max_chunks, cancelled)
-            .unwrap_or(StartSearchResult::Unavailable)
-    }
-
     /// Return the center of a clear, resource-aware 5x5 area, preferring inland
     /// ground and a large reachable region. The global survey uses fixed
     /// budgets; the final exact fallback visits at most the finite map area.

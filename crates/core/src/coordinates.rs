@@ -240,15 +240,6 @@ impl WorldConfig {
         u16::try_from(REFERENCE_HZ.div_ceil(self.tick_hz.max(1))).unwrap_or(u16::MAX)
     }
 
-    /// A per-tick work budget written at [`REFERENCE_HZ`], rescaled so the
-    /// work done per second of game time is the same at this rate.
-    #[inline]
-    pub fn scaled_budget(&self, per_tick: u32) -> u32 {
-        let scaled = (u64::from(per_tick) * u64::from(REFERENCE_HZ))
-            .div_ceil(u64::from(self.tick_hz.max(1)));
-        u32::try_from(scaled).unwrap_or(u32::MAX)
-    }
-
     pub fn validate(self) -> Result<(), CoordinateError> {
         if !(1..=MAX_WORLD_DIMENSION_TILES).contains(&self.width_tiles)
             || !(1..=MAX_WORLD_DIMENSION_TILES).contains(&self.height_tiles)
