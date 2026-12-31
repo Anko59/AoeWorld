@@ -325,8 +325,11 @@ impl GameWorld {
 
     pub(crate) fn death_duration(&self, player: PlayerId, kind: UnitKind) -> u64 {
         match kind {
-            kind if let Some(timing) = self.unit_timing(player, kind) => {
-                timing.death_millis.map_or(1000, u64::from)
+            kind if let Some(millis) = self
+                .unit_timing(player, kind)
+                .and_then(|timing| timing.death_millis) =>
+            {
+                u64::from(millis)
             }
             crate::UnitKind::Villager | crate::UnitKind::Engineer => 1500_u64,
             crate::UnitKind::Scout => 1900,

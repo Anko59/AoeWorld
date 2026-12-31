@@ -105,3 +105,25 @@ fn another_record_of_the_transport_ship_is_the_transport_ship() {
         "Bog barge"
     );
 }
+
+#[test]
+fn a_tower_that_a_technology_builds_waits_for_it() {
+    let mut civ = invented(1, "Northlanders", true);
+    let mut tower = technology(2990, "Peat tower");
+    tower.kind = TreeKind::Building;
+    civ.tree.push(tower);
+    let mut record = row(900);
+    record.enabled = false;
+    civ.objects.insert(2990, record);
+    civ.tree.push(technology(1500, "Peat masonry"));
+    // Command 2 makes DAT object 2990 available.
+    civ.research
+        .insert(1500, research(vec![(2, 2990, 1, -1, 0.0)]));
+    let rules = compiled(civ);
+    let (kind, tech) = (
+        aoe_simulation::BuildingKind::from_imported_slot(0).unwrap(),
+        rules.imported_technologies().next().unwrap().0,
+    );
+    assert_eq!(rules.imported_building(kind).unwrap().required, Some(tech));
+    assert!(rules.tech_available(tech));
+}
