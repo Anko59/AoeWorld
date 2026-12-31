@@ -163,9 +163,16 @@ def idle(why, wave):
 def runners(deadline):
     # Leave room for another decision job if the queue lasts longer than five hours.
     until = min(deadline, time.time() + 5 * 3600)
+    waited = False
     while time.time() < until:
         if free := capacity.allowance():
+            if waited:
+                head = worker.api(f"repos/{worker.REPO}/git/ref/heads/main")
+                if head["object"]["sha"] != os.environ["KIT_SHA"]:
+                    print("New kit during the wait. Draw again before playing.")
+                    return 0
             return free
+        waited = True
         print("No free runners, checking again in five minutes.", flush=True)
         time.sleep(300)
     return 0
@@ -184,6 +191,8 @@ def choose(wave=1):
     else:
         last, results = scoreboard(artifacts(dict(id=os.environ["GITHUB_RUN_ID"])), wave - 1)
         started = last["started"]
+        if last["lanes"] and not results:
+            raise RuntimeError("No lane returned a score. Stop before dispatching more games.")
     # Leave time for the last games and uploads inside roughly twenty hours.
     deadline = started + 19 * 3600
     if time.time() >= deadline:

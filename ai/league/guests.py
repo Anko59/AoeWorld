@@ -73,6 +73,8 @@ def look(service):
         return
     service.asked = time.time()
     intake.look(service)
+    if (store.ROOT / "kit" / "publishing").exists():
+        share(service)  # retry even if no more results have arrived
     if not allowed:
         return
     cards = service.league.cards.values()
@@ -107,18 +109,22 @@ def share(service):
     last = store.ROOT / "kit" / "shared"
     if not (last.parent / "engine.txt").exists() or getattr(service, "sharing", False):
         return
+    attempt = last.with_name("publishing")
+    if attempt.exists() and time.time() - attempt.stat().st_mtime < 1800:
+        return
     roster = sorted(service.league.living())
     if last.exists() and time.time() - last.stat().st_mtime < SHARE_SECONDS and set(roster) <= set(store.read(last, [])):
         return
     from .guest import kit  # it needs the league, which needs the service that needs this
 
+    attempt.touch()
     shown = kit.shown(service.league)  # here, where nothing changes meanwhile
     service.sharing = True
 
     def work():
         try:
             return kit.refresh(shown), True
-        except (RuntimeError, OSError, ValueError) as error:
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
             return f"the guests' repository was not brought up to date: {error}", False
 
     def done(result):
@@ -127,6 +133,7 @@ def share(service):
         service.note(message)
         if published:
             store.write(last, roster)
+            attempt.unlink(missing_ok=True)
             if set(service.league.living()) - set(roster):
                 share(service)  # another hand-in completed while this kit was being published
 

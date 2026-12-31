@@ -283,7 +283,7 @@ def test_the_workflow_gives_the_key_to_one_step_that_only_downloads():
     assert "python3 -m league.guest.lending.archive" in text  # dev's code, never the public kit's
     assert "group: ranked-games\n  cancel-in-progress: false" in text
     uploaded = [line.split("path: ")[1] for line in text.splitlines() if line.strip().startswith("path: ")]
-    assert uploaded == ["kit", "kit/decision.json", "kit", "kit/returns/lend-*", "kit/scores.json", "kit/observations/"]
+    assert uploaded == ["kit", "kit/decision.json", "kit", "kit/returns/lend-*", "kit/observations/", "kit/scores.json"]
 
 
 def test_a_replay_with_another_file_judges_nobody(private, monkeypatch, tmp_path):

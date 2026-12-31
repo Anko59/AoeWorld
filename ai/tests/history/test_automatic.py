@@ -374,6 +374,7 @@ def test_each_wave_rechecks_capacity_and_uses_the_previous_scores_and_new_kit(tm
     monkeypatch.setenv("KIT_SHA", "a" * 40)
     monkeypatch.setattr(archive, "previous", lambda: ({}, []))
     monkeypatch.setattr(archive.ranked, "available", lambda *_: True)
+    monkeypatch.setattr(worker, "api", lambda url: {"object": {"sha": "a" * 40}})
     capacity = iter([0, 0, 1, 2])
     waits = []
     monkeypatch.setattr(archive.capacity, "allowance", lambda: next(capacity))
@@ -402,6 +403,10 @@ def test_each_wave_rechecks_capacity_and_uses_the_previous_scores_and_new_kit(tm
     assert "prefix=w02-" in out.read_text()
     files["w02-decision"] = second
     out.unlink()
+    with pytest.raises(RuntimeError, match="No lane returned"):
+        archive.choose(3)
+    files["w02-ranked-0"] = True
+    files["w02-scores-0"] = [row(next(iter(second["games"])))]
     monkeypatch.setattr(automatic, "questions", lambda *_: ([], []))
     archive.choose(3)
     assert store.read(tmp_path / "decision.json")["certain"]
@@ -457,3 +462,23 @@ def test_wave_artifacts_cross_pages_without_mixing_lanes(monkeypatch):
     assert archive.waves(files) == [2]
     assert archive.wave_files(files, 1)["ranked-0"]["name"] == "ranked-0"
     assert archive.wave_files(files, 2)["ranked-0"]["name"] == "w02-ranked-0"
+
+
+def test_a_new_kit_during_a_wait_needs_a_fresh_draw(monkeypatch):
+    free = iter([0, 2])
+    monkeypatch.setattr(archive.capacity, "allowance", lambda: next(free))
+    monkeypatch.setattr(archive.time, "sleep", lambda _: None)
+    monkeypatch.setenv("KIT_SHA", "a" * 40)
+    monkeypatch.setattr(worker, "api", lambda _: {"object": {"sha": "b" * 40}})
+    assert archive.runners(float("inf")) == 0
+
+
+def test_the_next_run_uses_the_last_nonempty_wave(monkeypatch):
+    run = dict(id=19, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha="a" * 40,
+               path=archive.PATH, event="schedule", status="completed", conclusion="success")
+    artifact = dict(expired=False, size_in_bytes=5000, workflow_run=run)
+    monkeypatch.setattr(worker, "api", lambda url: dict(artifacts=[artifact]) if "name=decision" in url else run)
+    files = {"decision": dict(lanes=0), "w02-decision": dict(lanes=0, history=[row()]), "w03-decision": {}}
+    monkeypatch.setattr(archive, "artifacts", lambda _: files)
+    monkeypatch.setattr(archive, "read", lambda artifact, _: artifact)
+    assert archive.previous() == (files["w02-decision"], [])
