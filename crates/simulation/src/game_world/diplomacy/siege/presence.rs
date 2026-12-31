@@ -87,6 +87,20 @@ impl GameWorld {
         })
     }
 
+    /// Whether `target` is a soldier `holder` can strike from where he stands.
+    pub(in crate::game_world) fn soldier_in_reach(
+        &self,
+        holder: &GameUnit,
+        target: EntityId,
+    ) -> bool {
+        let stats = self.unit_state_stats(holder);
+        let (_, range) = self.native_attack_ranges(holder.player, &stats);
+        self.unit(target).is_some_and(|u| self.soldier(&u))
+            && self
+                .attack_order_goal(target, holder.player, true)
+                .is_some_and(|goal| goal.distance_squared(holder.position) <= range * range)
+    }
+
     /// Whether a fighter stood here would be too far to occupy or defend a seat
     /// that can be taken. Such a man is not held in a battle: he walks up.
     pub(in crate::game_world) fn too_far_to_occupy(

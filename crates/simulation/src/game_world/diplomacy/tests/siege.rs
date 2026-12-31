@@ -271,6 +271,29 @@ fn a_ram_holding_fire_keeps_its_order_when_defenders_come() {
     assert_eq!(w.unit(ram).unwrap().attack_target, Some(town));
 }
 
+/// A gun beyond the ring still draws the man it shoots at.
+#[test]
+fn a_soldier_holding_fire_answers_a_shooter_outside_the_ring() {
+    let (mut w, town) = scene();
+    w.set_fog_disabled(true);
+    let low = w.building(town).unwrap().max_hp / 4 - 1;
+    set_hp(&mut w, town, low);
+    let knight = w
+        .spawn_kind(FIRST, UnitKind::Paladin, at(119, 121))
+        .unwrap();
+    w.issue_attack(FIRST, knight, town).unwrap();
+    seconds(&mut w, 2);
+    let gun = w
+        .spawn_kind(SECOND, UnitKind::BombardCannon, at(108, 121))
+        .unwrap();
+    let mut answered = false;
+    for _ in 0..15 * w.config.tick_hz {
+        w.advance();
+        answered |= w.unit(knight).is_some_and(|u| u.attack_target == Some(gun));
+    }
+    assert!(answered);
+}
+
 #[test]
 fn a_volley_of_a_whole_file_stops_below_a_quarter_unless_razing() {
     let (mut w, town) = scene();
