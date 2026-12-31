@@ -13,6 +13,9 @@ pub(super) const TOWN_CENTER_AGES: [u16; 3] = [71, 141, 142];
 pub(super) const DOCK: u16 = 45;
 pub(super) const DOCK_AGES: [u16; 3] = [133, 47, 51];
 
+/// Antiquity's own records for the transport and the merchant ship.
+pub(super) const UNIT_ALTERNATES: [(U, u16); 2] = [(U::TransportShip, 2148), (U::TradeCog, 2149)];
+
 pub(super) fn unit_stats_id(kind: U, id: u16) -> u16 {
     aoe_core::unit_roster!(stats U kind id)
 }

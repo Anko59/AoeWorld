@@ -9,7 +9,9 @@ mod tests;
 use super::{HeadlessError, HeadlessMatch};
 use crate::gameplay_match::AppliedOrder;
 use aoe_core::{EntityId, PlayerId, TileCoord};
-use aoe_simulation::{BuildingKind, GameBuilding, GameUnit, GameWorld, UnitKind, UnitTask};
+use aoe_simulation::{
+    BuildingKind, GameBuilding, GameUnit, GameWorld, UnitKind, UnitTask, civilisation::KindNames,
+};
 use flate2::{Compression, write::GzEncoder};
 use std::{
     collections::BTreeMap,
@@ -30,11 +32,11 @@ enum Kind {
     Building(BuildingKind),
 }
 
-impl std::fmt::Display for Kind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Kind {
+    fn name(self, names: &KindNames) -> &str {
         match self {
-            Self::Unit(kind) => write!(f, "{kind}"),
-            Self::Building(kind) => write!(f, "{kind}"),
+            Self::Unit(kind) => names.unit(kind),
+            Self::Building(kind) => names.building(kind),
         }
     }
 }
@@ -70,6 +72,8 @@ pub struct EventLog {
     meetings: usize,
     all_met: bool,
     last: Option<u64>,
+    /// Taken from the seats' rules when the first state is seen.
+    names: KindNames,
 }
 
 fn write(out: &mut Out, row: std::fmt::Arguments<'_>) -> std::io::Result<()> {
@@ -125,6 +129,7 @@ impl EventLog {
             meetings: 0,
             all_met: false,
             last: None,
+            names: KindNames::default(),
         })
     }
 
@@ -134,6 +139,9 @@ impl EventLog {
         world: &GameWorld,
         orders: Vec<AppliedOrder>,
     ) -> std::io::Result<()> {
+        if self.last.is_none() {
+            self.names = world.kind_names();
+        }
         for order in &orders {
             let action = serde_json::from_str(&order.order).unwrap_or_default();
             if order.tick > 0 {
@@ -154,7 +162,7 @@ impl EventLog {
             let kind = self
                 .known
                 .get(&event.entity)
-                .map(|(_, kind)| kind.to_string())
+                .map(|(_, kind)| kind.name(&self.names).to_owned())
                 .unwrap_or_default();
             self.event(
                 event.tick * SECOND / u64::from(aoe_core::REFERENCE_HZ),
@@ -232,7 +240,9 @@ impl EventLog {
             By::Nobody => "\t\t".to_owned(),
             By::Realm(player) => format!("{}\t\t", player.0),
             By::Attacker(by) => match self.known.get(&by) {
-                Some((owner, kind)) => format!("{}\t{}\t{kind}", owner.0, by.0),
+                Some((owner, kind)) => {
+                    format!("{}\t{}\t{}", owner.0, by.0, kind.name(&self.names))
+                }
                 None => format!("\t{}\t", by.0),
             },
         };
@@ -257,7 +267,7 @@ impl EventLog {
             let old = before(world, unit.id, |id| self.known.contains_key(id));
             let before = self.known.get(&old).map(|(owner, _)| *owner);
             if before != Some(unit.player) {
-                let kind = unit.kind.actor_key();
+                let kind = self.names.unit(unit.kind).to_owned();
                 self.known
                     .insert(unit.id, (unit.player, Kind::Unit(unit.kind)));
                 let (what, by) = match before {
@@ -280,7 +290,7 @@ impl EventLog {
             // Hunger, deletion and drowning leave an older hit or none.
             let died_at = unit.death_tick.map_or(tick, |at| at.0);
             let by = unit.last_hit.filter(|hit| hit.tick.0 + SECOND >= died_at);
-            let kind = unit.kind.actor_key();
+            let kind = self.names.unit(unit.kind).to_owned();
             let by = by.map_or(By::Nobody, |hit| By::Attacker(hit.attacker));
             let which = Some((unit.id, tile(&unit)));
             self.event(died_at, unit.player, "lost", &kind, which, by)?;
@@ -295,7 +305,7 @@ impl EventLog {
             if !self.players.contains(&building.player) {
                 continue;
             }
-            let standing = Standing::of(&building);
+            let standing = Standing::of(&building, &self.names);
             let old = before(world, building.id, |id| self.standing.contains_key(id));
             let before = self.standing.remove(&old);
             let what = match &before {
@@ -356,8 +366,10 @@ impl EventLog {
             let new = economy.researched & !realm.researched;
             realm.researched = economy.researched;
             for code in (0..128).filter(|bit| new >> bit & 1 == 1) {
-                let name = aoe_sdk::Tech::from_code(code)
-                    .map_or_else(|| code.to_string(), |tech| format!("{tech:?}"));
+                let name = aoe_simulation::Tech::from_code(code).map_or_else(
+                    || code.to_string(),
+                    |tech| world.technology_name(economy.player, tech),
+                );
                 told.push((economy.player, "researched", name));
             }
         }
@@ -375,10 +387,10 @@ impl EventLog {
 }
 
 impl Standing {
-    fn of(building: &GameBuilding) -> Self {
+    fn of(building: &GameBuilding, names: &KindNames) -> Self {
         Self {
             owner: building.player,
-            kind: building.kind.actor_key(),
+            kind: names.building(building.kind).to_owned(),
             at: building.footprint.min,
             complete: building.is_complete(),
         }

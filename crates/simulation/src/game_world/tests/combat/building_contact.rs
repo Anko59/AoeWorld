@@ -25,12 +25,17 @@ fn imported_melee(w: &mut GameWorld, player: PlayerId, range: u16) -> UnitKind {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: Some(500),
         range_hundredths: [0, range],
-        death_millis: None,
         unit_class: 6,
         stat_effects: vec![],
     });
+    rules.set_unit_timing(
+        kind,
+        crate::civilisation::UnitTiming {
+            windup_millis: Some(500),
+            death_millis: None,
+        },
+    );
     w.set_civilisation_rules(player, rules).unwrap();
     kind
 }
