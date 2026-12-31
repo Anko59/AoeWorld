@@ -199,6 +199,13 @@ impl GameWorld {
             {
                 continue;
             }
+            if self.economy.generals.commands[&unit.id]
+                .retry
+                .get(&captain)
+                .is_some_and(|&(to, after)| to == dispatch.destination && self.tick.0 < after)
+            {
+                continue;
+            }
             if self
                 .issue_owner_captain_move(captain, dispatch.destination, false)
                 .is_ok()
@@ -206,9 +213,16 @@ impl GameWorld {
                 self.economy.generals.dispatches += 1;
                 self.enlist_engineers(captain);
                 if let Some(c) = self.economy.generals.commands.get_mut(&unit.id) {
+                    c.retry.remove(&captain);
                     c.captains.insert(captain, Some(dispatch.destination));
                 }
                 changed.push(captain);
+            } else if let Some(c) = self.economy.generals.commands.get_mut(&unit.id) {
+                let after = self
+                    .tick
+                    .0
+                    .saturating_add(5 * u64::from(self.config.tick_hz));
+                c.retry.insert(captain, (dispatch.destination, after));
             }
         }
         if let Some(to) = plan.follow.filter(|&at| self.config.valid_map_position(at)) {

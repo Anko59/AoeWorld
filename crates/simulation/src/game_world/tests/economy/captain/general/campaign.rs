@@ -95,6 +95,27 @@ fn stop_before_the_first_dispatch_holds_until_the_next_general_order() {
 }
 
 #[test]
+fn the_generals_arrival_alone_cannot_skip_a_queued_army_leg() {
+    let (mut w, _) = setup();
+    let c = soldier(&mut w, UnitKind::Captain, 100, 103);
+    let g = soldier(&mut w, UnitKind::General, 100, 100);
+    w.issue_captain_pacify(ME, c, at(100, 180)).unwrap();
+    let first = GeneralOrder::Move(at(106, 100));
+    w.issue_general_order(ME, g, first).unwrap();
+    w.issue_player_formation_move(ME, &[g], Formation::Line, at(150, 100), true, false)
+        .unwrap();
+    let ticks = 15 * w.config.tick_hz;
+    advance(&mut w, ticks);
+    assert_eq!(w.general_status(g).unwrap().order, Some(first));
+    w.issue_stop(ME, c).unwrap();
+    advance(&mut w, 40);
+    assert_eq!(
+        w.owner_captain_waypoints(c).unwrap()[0].position,
+        at(106, 100)
+    );
+}
+
+#[test]
 fn a_shift_click_waits_for_the_column_even_across_a_save() {
     let (mut w, _) = setup();
     let c = soldier(&mut w, UnitKind::Captain, 100, 103);

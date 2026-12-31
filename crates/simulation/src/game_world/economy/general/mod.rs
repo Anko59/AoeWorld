@@ -39,6 +39,8 @@ pub struct Command {
     // Last objective accepted by each Captain. A player order breaks delegation.
     captains: BTreeMap<EntityId, Option<WorldPosition>>,
     held: BTreeSet<EntityId>,
+    // Reconsider a refused destination after the route has had time to change.
+    retry: BTreeMap<EntityId, (WorldPosition, u64)>,
     pending: BTreeMap<EntityId, u64>,
     lost: BTreeSet<EntityId>,
     waypoints: VecDeque<WorldPosition>,
@@ -67,6 +69,7 @@ impl Manager {
                 .values()
                 .map(|c| {
                     tree(&c.captains)
+                        + tree(&c.retry)
                         + tree(&c.pending)
                         + set(&c.lost)
                         + set(&c.held)
@@ -158,6 +161,7 @@ impl GameWorld {
         {
             command.captains.remove(&id);
             command.held.remove(&id);
+            command.retry.remove(&id);
             if self.economy.captains.vacancies.contains_key(&id)
                 && command.lost.len() < usize::from(command.wanted)
             {
@@ -172,6 +176,7 @@ impl GameWorld {
             && let Some(c) = self.economy.generals.commands.get_mut(&g)
         {
             c.held.remove(&id);
+            c.retry.remove(&id);
             c.captains.insert(id, None);
         }
     }
@@ -354,6 +359,7 @@ impl GameWorld {
         };
         c.order = None;
         c.held.clear();
+        c.retry.clear();
         c.waypoints.clear();
         c.journey = None;
         c.contact = None;

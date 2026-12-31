@@ -15,6 +15,7 @@ impl super::super::Economy {
                 command.lost.len() as u8,
                 command.pending.len() as u8,
                 command.held.len() as u8,
+                command.retry.len() as u8,
             ]);
             match command.order {
                 None => {
@@ -43,6 +44,11 @@ impl super::super::Economy {
             for (captain, last) in &command.captains {
                 hash.update(&captain.0.to_le_bytes());
                 point(hash, *last);
+            }
+            for (captain, &(to, tick)) in &command.retry {
+                hash.update(&captain.0.to_le_bytes());
+                point(hash, Some(to));
+                hash.update(&tick.to_le_bytes());
             }
             for (castle, serial) in &command.pending {
                 hash.update(&castle.0.to_le_bytes());
@@ -96,6 +102,9 @@ impl GameWorld {
                     .is_none_or(|u| u.hp > 0 && u.player == unit.player)
         });
         c.held.retain(|id| c.captains.contains_key(id));
+        c.retry.retain(|id, (to, _)| {
+            c.captains.contains_key(id) && self.config.valid_map_position(*to)
+        });
         c.pending.retain(|&id, serial| {
             self.building(id).is_some_and(|b| {
                 b.player == unit.player

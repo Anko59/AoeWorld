@@ -23,10 +23,11 @@ impl GameWorld {
             }
             sent = true;
         }
-        sent || (c.journey == Some(goal)
+        // The officer can move alone, but cannot spend a queued army
+        // waypoint before even one Captain has accepted the current leg.
+        sent || (c.captains.is_empty()
             && (distance(unit.position, goal) <= (3 * 1024_i64).pow(2)
-                || self.movement_failure(unit.id).is_some()))
-            || (c.captains.is_empty() && distance(unit.position, goal) <= (3 * 1024_i64).pow(2))
+                || (c.journey == Some(goal) && self.movement_failure(unit.id).is_some())))
     }
 
     pub(super) fn next_general_leg(&mut self, unit: GameUnit) {

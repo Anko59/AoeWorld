@@ -40,6 +40,10 @@ a General with his Captains and soldiers, one move goes to the General.
 Stop on a delegated march holds that Captain until you give the General
 a new order, even across queued legs.
 Stop on your own detour cancels it and returns him to his General.
+The General can move alone when every Captain is busy. With Captains on
+the roster, a queued leg waits until at least one of them has taken and
+finished the current leg. A refused destination is tried again after five
+game seconds. A new destination can be tried immediately.
 A soldier given a separate order still answers to you. Free Engineers can
 help at one bridge or put up forward Barracks during a campaign.
 
