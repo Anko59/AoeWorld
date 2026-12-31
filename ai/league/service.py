@@ -95,7 +95,7 @@ class Service:
         if time.time() - self.refreshed > 20 and worlds.refresh(self.league):
             self.refreshed = time.time()
             events.keep()
-            stats.collect(self.league.games, most=5, note=self.note)
+            stats.beside_the_league(list(self.league.games), self.note)
             if said := finals.settle(self.league):
                 self.note(said)
             guests.share(self)

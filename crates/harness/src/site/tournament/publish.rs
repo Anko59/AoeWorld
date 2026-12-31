@@ -49,13 +49,11 @@ pub(crate) fn commit_body(tree: &str, at: &str) -> Value {
         "author": who, "committer": who})
 }
 
-pub(crate) fn publish(results: &str, at: &str) -> Result<()> {
+pub(crate) fn publish(results: &str, statistics: Option<&str>, at: &str) -> Result<()> {
     let file = |path: &str, content: &str| json!({"path": path, "mode": "100644", "type": "blob", "content": content});
-    let tree = api(
-        "POST",
-        "git/trees",
-        &json!({"tree": [file("results.json", results), file("README.md", README)]}),
-    )?;
+    let mut files = vec![file("results.json", results), file("README.md", README)];
+    files.extend(statistics.map(|content| file(super::statistics::NAME, content)));
+    let tree = api("POST", "git/trees", &json!({ "tree": files }))?;
     let commit = api("POST", "git/commits", &commit_body(sha(&tree)?, at))?;
     let commit = sha(&commit)?;
     let moved = api(
