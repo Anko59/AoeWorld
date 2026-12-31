@@ -349,17 +349,33 @@ def test_shared_runner_capacity(monkeypatch, busy, expected):
     assert capacity.allowance() == expected
 
 
-def test_a_queued_job_in_a_running_workflow_prevents_dispatch(home, monkeypatch):
+def test_a_pending_site_run_uses_no_runner(monkeypatch):
+    from league.guest.lending import capacity
+
+    def api(path):
+        assert "/jobs?" not in path
+        runs = [dict(id=2, path=".github/workflows/site.yml")] if "status=pending" in path else []
+        return dict(total_count=len(runs), workflow_runs=runs)
+
+    monkeypatch.setattr(worker, "api", api)
+    assert capacity.allowance() == 6
+
+
+@pytest.mark.parametrize("queued, expected", [(1, 6), (7, 2), (9, 0), (20, 0)])
+def test_queued_jobs_share_capacity_with_running_jobs(monkeypatch, queued, expected):
     from league.guest.lending import capacity
 
     def api(path):
         if "/jobs?" in path:
-            return dict(total_count=1, jobs=[dict(status="queued")])
-        runs = [dict(id=1)] if "status=in_progress" in path else []
+            jobs = [dict(status="queued")] * queued if "-ais/" in path else [
+                dict(status="in_progress"), dict(status="waiting"), dict(status="completed")]
+            return dict(total_count=len(jobs), jobs=jobs)
+        state = "queued" if "-ais/" in path else "in_progress"
+        runs = [dict(id=1)] if f"status={state}" in path else []
         return dict(total_count=len(runs), workflow_runs=runs)
 
     monkeypatch.setattr(worker, "api", api)
-    assert capacity.allowance() == 0
+    assert capacity.allowance() == expected
 
 
 def test_collect_only_this_games_observation(home, monkeypatch):
