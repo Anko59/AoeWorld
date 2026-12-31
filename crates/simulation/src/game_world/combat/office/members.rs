@@ -114,6 +114,11 @@ impl GameWorld {
         // inside a battle has a first leg to check for new obstructions.
         // By where he stands on the map, which is what counts at a seat:
         // one who joined from farther off walks up before he is held.
+        // One holding his fire fights in detail: there he turns on whoever
+        // keeps him from the town.
+        if self.holds_fire(unit.player, target) {
+            return None;
+        }
         if self.too_far_to_occupy(target, unit.position) {
             return None;
         }
