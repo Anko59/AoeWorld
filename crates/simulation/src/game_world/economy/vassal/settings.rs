@@ -68,6 +68,23 @@ pub struct VassalEffects {
 }
 
 impl GameWorld {
+    pub(super) fn owned_vassal(
+        &mut self,
+        player: PlayerId,
+        id: EntityId,
+    ) -> Result<&mut Domain, EconomyError> {
+        let d = self
+            .economy
+            .vassals
+            .domains
+            .get_mut(&id)
+            .ok_or(EconomyError::UnknownEntity)?;
+        if d.player != player {
+            return Err(EconomyError::NotOwner);
+        }
+        Ok(d)
+    }
+
     pub fn issue_vassal_settings(
         &mut self,
         player: PlayerId,
@@ -109,7 +126,15 @@ impl Domain {
 }
 
 impl GameWorld {
-    /// The soldiers their owner took from a Vassal, for a save.
+    pub(in crate::game_world::economy) fn on_personal_guard(
+        &self,
+        player: PlayerId,
+        id: EntityId,
+    ) -> bool {
+        self.economy.vassals.manual.contains(&id) && self.vision.human_seats.contains(&player)
+    }
+
+    /// Soldiers kept under their owner's command, for a save.
     pub(crate) fn vassal_releases(&self) -> Vec<EntityId> {
         self.economy.vassals.manual.iter().copied().collect()
     }
@@ -120,5 +145,55 @@ impl GameWorld {
             self.release_vassal_unit(id);
             self.economy.vassals.manual.insert(id);
         }
+    }
+}
+
+impl GameWorld {
+    pub(in crate::game_world::economy) fn give_castle_guard(
+        &mut self,
+        castle: EntityId,
+        soldier: EntityId,
+    ) -> bool {
+        let Some(vassal) = self.building(castle).and_then(|b| {
+            b.garrison
+                .iter()
+                .find(|g| g.unit.kind == UnitKind::Vassal && g.unit.hp > 0)
+                .map(|g| g.unit.id)
+        }) else {
+            return false;
+        };
+        self.assign_castle_guard(vassal, soldier)
+    }
+
+    pub(crate) fn assign_castle_guard(&mut self, vassal: EntityId, soldier: EntityId) -> bool {
+        let Some(u) = self.unit(soldier) else {
+            return false;
+        };
+        if u.hp == 0
+            || self.embarked(soldier)
+            || self.soldier_role(u.player, u.kind).is_none()
+            || self.captain_of(soldier).is_some()
+            || self.awaiting_captain(soldier)
+            || self.ranger_of(soldier).is_some()
+            || self.vassal_controller(soldier).is_some()
+        {
+            return false;
+        }
+        self.enlist_guard(vassal, soldier, u.player)
+    }
+
+    pub(crate) fn castle_guards(&self) -> Vec<(EntityId, EntityId)> {
+        self.economy
+            .vassals
+            .controlled
+            .iter()
+            .filter_map(|(&soldier, &vassal)| {
+                let domain = self.economy.vassals.domains.get(&vassal)?;
+                self.vision
+                    .human_seats
+                    .contains(&domain.player)
+                    .then_some((soldier, vassal))
+            })
+            .collect()
     }
 }

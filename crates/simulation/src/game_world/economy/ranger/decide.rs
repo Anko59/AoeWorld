@@ -282,6 +282,7 @@ impl GameWorld {
                 && !self.commanded(u.id)
                 && !self.economy.rangers.crewed.contains_key(&u.id)
                 && !self.economy.rangers.released.contains(&u.id)
+                && !self.on_personal_guard(u.player, u.id)
             {
                 found.push((distance(u.position.tile_floor(), here), u.id));
             }

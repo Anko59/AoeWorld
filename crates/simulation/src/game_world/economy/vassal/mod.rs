@@ -201,23 +201,17 @@ impl GameWorld {
     pub fn vassal_controller(&self, id: EntityId) -> Option<EntityId> {
         self.economy.vassals.controlled.get(&id).copied()
     }
-    fn owned_vassal(
-        &mut self,
-        player: PlayerId,
-        id: EntityId,
-    ) -> Result<&mut Domain, EconomyError> {
-        let d = self
-            .economy
-            .vassals
-            .domains
-            .get_mut(&id)
-            .ok_or(EconomyError::UnknownEntity)?;
-        if d.player != player {
-            return Err(EconomyError::NotOwner);
+    fn enlist_guard(&mut self, id: EntityId, soldier: EntityId, player: PlayerId) -> bool {
+        let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
+            return false;
+        };
+        if d.player != player || d.soldiers.len() >= VASSAL_LIMIT {
+            return false;
         }
-        Ok(d)
+        d.soldiers.insert(soldier);
+        self.economy.vassals.controlled.insert(soldier, id);
+        true
     }
-
     pub(crate) fn deactivate_vassal(&mut self, id: EntityId) {
         self.economy.vassals.planning.remove(&id);
         self.economy.vassals.cells = None;
@@ -371,31 +365,30 @@ impl GameWorld {
                     self.vassal_set_member(unit, id, false);
                 }
             }
-            for u in units.iter().filter(|u| u.player == player) {
-                // Both the roll and the member list already excluded
-                // passengers. Ask the other offices only about idle troops.
-                if u.kind == UnitKind::Villager
-                    || u.moving
-                    || u.planning
-                    || u.task != UnitTask::Idle
-                    || self.soldier_role(u.player, u.kind).is_none()
-                    || self.vassal_controller(u.id).is_some()
-                    || self.captain_of(u.id).is_some()
-                    || self.awaiting_captain(u.id)
-                    || self.ranger_of(u.id).is_some()
-                    || self.economy.vassals.manual.contains(&u.id)
-                    || self.economy.garrison_orders.contains_key(&u.id)
-                {
-                    continue;
+            // People give a Castle its guards explicitly. Computer realms keep
+            // recruiting from the local roll.
+            if !self.vision.human_seats.contains(&player) {
+                for u in units.iter().filter(|u| u.player == player) {
+                    // Both the roll and the member list already excluded
+                    // passengers. Ask the other offices only about idle troops.
+                    if u.kind == UnitKind::Villager
+                        || u.moving
+                        || u.planning
+                        || u.task != UnitTask::Idle
+                        || self.soldier_role(u.player, u.kind).is_none()
+                        || self.vassal_controller(u.id).is_some()
+                        || self.captain_of(u.id).is_some()
+                        || self.awaiting_captain(u.id)
+                        || self.ranger_of(u.id).is_some()
+                        || self.economy.vassals.manual.contains(&u.id)
+                        || self.economy.garrison_orders.contains_key(&u.id)
+                    {
+                        continue;
+                    }
+                    if !self.enlist_guard(id, u.id, player) {
+                        break;
+                    }
                 }
-                let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
-                    break;
-                };
-                if d.soldiers.len() >= VASSAL_LIMIT {
-                    break;
-                }
-                d.soldiers.insert(u.id);
-                self.economy.vassals.controlled.insert(u.id, id);
             }
             self.vassal_defend(id, &units, wolves, changed);
             self.vassal_develop(id, march_goals);

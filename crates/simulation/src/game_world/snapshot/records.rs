@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 113;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 114;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -60,7 +60,7 @@ pub struct WorldSnapshot {
     /// Trade Carts and Cogs on a route; the others stand where their owner stopped
     /// them. A run from the trader itself starts at a Market or Dock of its owner.
     pub trades: Vec<TradeRecord>,
-    /// Soldiers their owner took from a Vassal, who leaves them alone from then on.
+    /// Soldiers kept under their owner’s command by a rally or a direct order.
     pub vassal_released: Vec<EntityId>,
     pub(crate) labour: super::orders::SavedLabour,
     /// Ships on their way to take people aboard or to land them.
@@ -81,6 +81,8 @@ pub struct WorldSnapshot {
     pub(crate) next_projectile: u64,
     pub(crate) projectiles: Vec<crate::Projectile>,
     pub(crate) combat_records: super::super::match_statistics::CombatCheckpoint,
+    /// Soldiers explicitly given to a seated Vassal, in soldier ID order.
+    pub(crate) castle_guards: Vec<(EntityId, EntityId)>,
 }
 
 /// A player's last sight of foreign buildings, including unseen destruction.
@@ -217,6 +219,10 @@ impl WorldSnapshot {
             && self.units.iter().all(|u| ordinary_id(u.unit.id))
             && self.buildings.iter().all(|b| ordinary_id(b.id))
             && self.combat_records.valid_ids(ordinary_id)
+            && self
+                .castle_guards
+                .iter()
+                .all(|&(soldier, vassal)| ordinary_id(soldier) && ordinary_id(vassal))
             && self.vassal_released.iter().all(|&id| ordinary_id(id))
             && self
                 .animals

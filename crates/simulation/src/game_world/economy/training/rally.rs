@@ -105,6 +105,29 @@ impl GameWorld {
         let Some(unit) = self.unit(id) else {
             return;
         };
+        let personal = self.vision.human_seats.contains(&unit.player)
+            && self.soldier_role(unit.player, unit.kind).is_some();
+        // Paid reinforcements already belong to their company.
+        if personal && self.captain_of(id).is_some() {
+            return;
+        }
+        self.send_to_flag(unit, rally);
+        // Starting a walk releases a guard. Hand him over only afterwards.
+        if personal {
+            if let RallyTarget::Building(castle) = rally.target
+                && self.give_castle_guard(castle, id)
+            {
+                return;
+            }
+            // The owner's order outlasts the walk, even when a new Captain
+            // takes stock of the idle soldiers nearby.
+            self.economy.vassals.manual.insert(id);
+            self.units[self.lookup[&id]].state.stance = aoe_core::CombatStance::StandGround;
+        }
+    }
+
+    fn send_to_flag(&mut self, unit: crate::GameUnit, rally: RallyPoint) {
+        let id = unit.id;
         let assigned = match rally.target {
             RallyTarget::Resource(node)
                 if matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) =>

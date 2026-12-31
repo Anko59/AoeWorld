@@ -27,7 +27,7 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     if empty.version < 89 {
         empty.trades.clear();
     }
-    let mut bytes = encode(&empty);
+    let mut bytes = fields::without_guards(&empty);
     // The dead animals, the traders, the freed soldiers, the six lists of
     // workers and patrols and the trips of transports follow each other.
     let freed = place(&empty, |w| w.vassal_released.push(EntityId(1)));
@@ -149,7 +149,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
     let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [86, 87, 88, 89, 90, 91, 92, 97, 98, 99, 105] {
+    for version in [86, 87, 88, 89, 90, 91, 92, 97, 98, 99, 105, 113] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;

@@ -125,6 +125,8 @@ impl WorldSnapshot {
         self.animals.retain(|animal| inside(animal.position));
         self.carcasses.retain(|dead| inside(dead.animal.position));
         self.trades.retain(|run| units.contains(&run.unit));
+        self.castle_guards
+            .retain(|(soldier, vassal)| units.contains(soldier) && units.contains(vassal));
         self.vassal_released.retain(|id| units.contains(id));
         self.labour.cut(|id| units.contains(id));
         self.transport_trips

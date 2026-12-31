@@ -220,3 +220,12 @@ pub(super) fn sieges(world: &WorldSnapshot) -> usize {
     });
     history - 1
 }
+
+/// Before 114 the world ended just before the empty guard list. The
+/// envelope ends with one more byte for the absent history.
+pub(super) fn without_guards(world: &WorldSnapshot) -> Vec<u8> {
+    assert!(world.version < 114);
+    let mut bytes = super::encode(world);
+    assert_eq!(bytes.remove(bytes.len() - 2), 0);
+    bytes
+}

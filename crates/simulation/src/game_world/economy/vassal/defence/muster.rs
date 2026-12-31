@@ -250,25 +250,28 @@ impl GameWorld {
             .filter(|(_, r)| r.vassal == id)
             .map(|(&g, _)| g)
             .collect();
-        let free: Vec<_> = self
-            .economy
-            .captains
-            .armies
-            .keys()
-            .copied()
-            .filter(|g| {
-                !recalls.contains_key(g)
-                    && !self.embarked(*g)
-                    && self.unit(*g).is_some_and(|u| {
-                        u.player == player
-                            && u.hp > 0
-                            && within(center, u.position, CALL_RADIUS)
-                            && self.general_of(u.id).is_none()
-                            && !self.captain_has_owner_order(u)
-                            && self.vassal_help_reachable(&u, raid_at)
-                    })
-            })
-            .collect();
+        let free: Vec<_> = if self.vision.human_seats.contains(&player) {
+            Vec::new()
+        } else {
+            self.economy
+                .captains
+                .armies
+                .keys()
+                .copied()
+                .filter(|g| {
+                    !recalls.contains_key(g)
+                        && !self.embarked(*g)
+                        && self.unit(*g).is_some_and(|u| {
+                            u.player == player
+                                && u.hp > 0
+                                && within(center, u.position, CALL_RADIUS)
+                                && self.general_of(u.id).is_none()
+                                && !self.captain_has_owner_order(u)
+                                && self.vassal_help_reachable(&u, raid_at)
+                        })
+                })
+                .collect()
+        };
         let (mut all, mut near) = (0, 0);
         for &g in called.iter().chain(&free) {
             let (whole, close) = self.company_strength(g, muster, raid_at.tile_floor());

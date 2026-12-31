@@ -66,3 +66,103 @@ fn a_truce_ends_the_guards_fight_without_removing_him_from_duty() {
     assert_eq!(w.movement_failure(guard), None);
     assert_eq!(w.unit(enemy).unwrap().hp, hp);
 }
+
+fn train_at_flag(w: &mut GameWorld, target: crate::RallyTarget) -> EntityId {
+    let owner = PlayerId(0);
+    w.set_human_seats(&[owner]);
+    w.set_fog_disabled(true);
+    let barracks = w
+        .insert_building(
+            owner,
+            BuildingKind::Barracks,
+            TileRect::from_xywh(104, 92, 3, 3),
+            true,
+        )
+        .unwrap();
+    w.issue_set_rally(owner, barracks, target).unwrap();
+    w.issue_train(owner, barracks, UnitKind::Militia).unwrap();
+    advance(w, 1500);
+    w.units().find(|u| u.kind == UnitKind::Militia).unwrap().id
+}
+
+fn reload(w: &GameWorld) -> GameWorld {
+    let mut loaded = world();
+    loaded.set_human_seats(&[PlayerId(0)]);
+    loaded
+        .restore_snapshot(&w.snapshot([0; 32]).unwrap(), [0; 32], &|| false)
+        .unwrap();
+    loaded
+}
+
+#[test]
+fn a_ground_flag_inside_a_castles_domain_remains_the_players_order() {
+    let (mut w, v, _) = setup();
+    let flag = at(99, 99);
+    let man = train_at_flag(&mut w, crate::RallyTarget::Ground(flag));
+    assert_eq!(
+        w.unit(man).unwrap().position.tile_floor(),
+        flag.tile_floor()
+    );
+    assert_eq!(w.vassal_controller(man), None);
+    let mut w = reload(&w);
+    let captain = w
+        .spawn_kind(PlayerId(0), UnitKind::Captain, at(96, 98))
+        .unwrap();
+    let other = w
+        .spawn_kind(PlayerId(0), UnitKind::Knight, at(100, 97))
+        .unwrap();
+    w.insert_building(
+        PlayerId(1),
+        BuildingKind::House,
+        TileRect::from_xywh(195, 190, 2, 2),
+        true,
+    )
+    .unwrap();
+    muster::theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &muster::line(114, 88, 3),
+    );
+    muster::seconds(&mut w, 10);
+    assert!(w.vassal_status(v).unwrap().alert);
+    assert_eq!(w.vassal_status(v).unwrap().responding, 0);
+    assert_eq!(w.economy.captains.armies[&captain].destination, None);
+    assert_eq!(w.vassal_controller(other), None);
+    assert_eq!(w.vassal_controller(man), None);
+    assert_eq!(w.captain_of(man), None);
+    let guard = w.unit(man).unwrap();
+    assert_eq!(guard.position.tile_floor(), flag.tile_floor());
+    assert_eq!(guard.stance, CombatStance::StandGround);
+    assert!(!guard.moving && !guard.planning);
+}
+
+#[test]
+fn rallying_to_the_castle_assigns_its_guard_until_the_player_takes_him_back() {
+    let (mut w, v, castle) = setup();
+    let man = train_at_flag(&mut w, crate::RallyTarget::Building(castle));
+    assert_eq!(w.vassal_controller(man), Some(v));
+    let mut w = reload(&w);
+    assert_eq!(w.vassal_controller(man), Some(v));
+    w.issue_stop(PlayerId(0), man).unwrap();
+    advance(&mut w, 100);
+    assert_eq!(w.vassal_controller(man), None);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn castle_assignments_agree_at_one_and_four_workers() {
+    let run = |threads| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| {
+                let (mut w, v, castle) = setup();
+                let man = train_at_flag(&mut w, crate::RallyTarget::Building(castle));
+                assert_eq!(w.vassal_controller(man), Some(v));
+                w.canonical_hash()
+            })
+    };
+    assert_eq!(run(1), run(4));
+}

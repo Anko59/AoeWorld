@@ -36,7 +36,16 @@ destination. Stop cancels the march and its queue.
 The destination comes first, then destroying enemies in sight, then keeping
 the Captain alive, then preserving his men. The Captain follows behind the
 formation. Neither losses nor wounds trigger an automatic withdrawal.
-A Vassal can call a nearby idle Captain to defend his Castle.
+A computer player’s Vassal can call a nearby idle Captain to defend his Castle.
+
+## Gather points and Castle guards
+
+Set a training building’s gather point on the ground to have new soldiers
+walk there and stand their ground. A new Captain leaves them there.
+To give recruits to a Vassal, set the gather point directly on his occupied
+Castle. He can command up to 20 guards. Further recruits hold beside the
+Castle. A direct order takes a guard back. A Vassal leaves your other
+soldiers and Captains alone. Recruits ordered for an army still join it.
 
 Drag over a Captain and his men to give the same order as selecting him alone.
 Other Captains in the selection each lead their own companies. An independent
