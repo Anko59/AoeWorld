@@ -148,7 +148,12 @@ function outlineHidden(bridge, count, hover) {
     beginLayer(bridge, target);
     gl.disable(gl.BLEND);
     gl.useProgram(bridge.programs[2]);
+    // Each hidden unit asks the coverage mask how much of it is covered.
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bridge.mask);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.BLEND);
     endLayer(bridge);
     const scale = [bridge.coverageSize[0] / bridge.canvas.width,

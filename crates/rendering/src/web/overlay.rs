@@ -21,6 +21,8 @@ struct Screen {
     paint: wgpu::RenderPipeline,
     layer: occlusion::Mask,
     group: wgpu::BindGroup,
+    /// The coverage mask, for a gathering that asks what hides each sprite.
+    asks: Option<wgpu::BindGroup>,
 }
 
 impl Screen {
@@ -40,6 +42,7 @@ impl Screen {
             paint,
             layer,
             group,
+            asks: None,
         }
     }
 
@@ -55,6 +58,9 @@ impl Screen {
         let mut pass = occlusion::begin(encoder, label, &colours, None);
         pass.set_pipeline(&self.gather);
         instances.set_on(&mut pass);
+        if let Some(asks) = &self.asks {
+            pass.set_bind_group(1, asks, &[]);
+        }
         for range in ranges {
             pass.draw(0..6, range.clone());
         }
@@ -124,15 +130,30 @@ impl Overlays {
             self.shadows = Some(Screen::new(device, size, gather, paint, None));
         }
         if !self.hidden.is_empty() && self.silhouettes.is_none() {
+            let asked = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("coverage asked by hidden units"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Uint,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                }],
+            });
             let gather = build(
-                ("vs_unit_contour", "fs_silhouette"),
-                Some(&sprites[..]),
+                ("vs_hidden_unit", "fs_silhouette"),
+                Some(&[Some(instances), Some(&asked)][..]),
                 &[target(FORMAT, None)],
                 None,
             );
             let paint = build(("vs_screen", "fs_outline"), None, &[blended(format)], None);
             let size = [width, height];
-            self.silhouettes = Some(Screen::new(device, size, gather, paint, Some(mask)));
+            let mut screen = Screen::new(device, size, gather, paint, Some(mask));
+            screen.asks = Some(occlusion::group(device, &asked, &[(0, mask)]));
+            self.silhouettes = Some(screen);
         }
     }
 

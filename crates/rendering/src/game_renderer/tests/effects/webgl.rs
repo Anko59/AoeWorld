@@ -1,6 +1,10 @@
 //! The fallback must render the same coverage effects as WebGPU, using real GL pixels.
 use super::*;
-use crate::web::tests::occlusion::faint;
+use crate::web::tests::occlusion::outlined;
+
+fn line(colour: [u8; 3]) -> [u8; 4] {
+    outlined(colour.map(|c| f32::from(c) / 255.0))
+}
 
 fn effect_atlas() -> Vec<u8> {
     let mut pixels = vec![0; crate::GAME_ATLAS_BYTES];
@@ -56,7 +60,7 @@ fn webgl_unoccluded_units_do_not_allocate_a_coverage_backing() {
     assert_pixel(&canvas, 48, 64, [220, 30, 80, 255]);
     render(&mut renderer, &mut [actor, blocker(4)]);
     assert_eq!(size(&renderer), [128.0, 128.0]);
-    assert_pixel(&canvas, 87, 64, [0, 0, 255, 255]);
+    assert_pixel(&canvas, 87, 64, line([0, 0, 255]));
 }
 
 #[wasm_bindgen_test]
@@ -76,10 +80,10 @@ fn webgl_hidden_contours_preserve_holes_mirroring_player_colour_and_painter_ties
                     [actor, blocker(4)]
                 };
                 render(&mut renderer, &mut scene);
-                assert_pixel(&canvas, 87, 64, [colour[0], colour[1], colour[2], 255]);
+                assert_pixel(&canvas, 87, 64, line(colour));
                 assert_pixel(&canvas, 48, 64, [220, 30, 80, 255]);
                 assert_pixel(&canvas, 72, 64, [220, 30, 80, 255]);
-                assert_pixel(&canvas, 80, 64, faint(colour.map(|c| f32::from(c) / 255.0)));
+                assert_pixel(&canvas, 80, 64, [240, 200, 20, 255]);
                 assert_pixel(&canvas, 95, 64, [240, 200, 20, 255]);
             }
         }
@@ -87,7 +91,7 @@ fn webgl_hidden_contours_preserve_holes_mirroring_player_colour_and_painter_ties
     let mut actor = body(0).with_unit_contour(Some([0, 0, 255]));
     actor.depths = [1.0; 4];
     for (mut scene, expected) in [
-        ([actor, blocker(4)], [0, 0, 255, 255]),
+        ([actor, blocker(4)], line([0, 0, 255])),
         ([blocker(4), actor], [220, 30, 80, 255]),
     ] {
         render(&mut renderer, &mut scene);
@@ -105,7 +109,7 @@ fn webgl_contours_require_tall_opaque_coverage_and_survive_resize() {
     }
     renderer.resize(256, 128).unwrap();
     render(&mut renderer, &mut [actor, blocker(4)]);
-    assert_pixel(&canvas, 175, 64, [0, 0, 255, 255]);
+    assert_pixel(&canvas, 175, 64, line([0, 0, 255]));
     renderer.resize(128, 128).unwrap();
     let mut atlas = effect_atlas();
     for y in 0..16 {
@@ -201,7 +205,7 @@ fn webgl_coverage_reuses_attachments_and_releases_idle_storage() {
             &js_sys::Reflect::get(renderer.test_bridge(), &"coverageSize".into()).unwrap(),
         );
         assert_eq!(size.get(0).as_f64(), Some(f64::from(side)));
-        assert_pixel(&canvas, side * 87 / 128, side / 2, [0, 0, 255, 255]);
+        assert_pixel(&canvas, side * 87 / 128, side / 2, line([0, 0, 255]));
     }
     // Coverage needs R8UI + DEPTH_COMPONENT24 (four-byte storage) and the
     // hidden units one RGBA layer. World colour stays in the browser
@@ -224,7 +228,7 @@ fn webgl_coverage_reuses_attachments_and_releases_idle_storage() {
         unreachable!()
     };
     render(renderer, &mut [actor, blocker(4)]);
-    assert_pixel(&canvas, 21, 16, [0, 0, 255, 255]);
+    assert_pixel(&canvas, 21, 16, line([0, 0, 255]));
     for _ in 0..59 {
         render(renderer, &mut [actor]);
         assert!(coverage_texture_is_live(renderer.test_bridge(), &retained));
@@ -241,13 +245,13 @@ fn webgl_coverage_reuses_attachments_and_releases_idle_storage() {
     assert_eq!(size.get(0).as_f64(), Some(0.0));
     assert_eq!(size.get(1).as_f64(), Some(0.0));
     render(renderer, &mut [actor, blocker(4)]);
-    assert_pixel(&canvas, 21, 16, [0, 0, 255, 255]);
+    assert_pixel(&canvas, 21, 16, line([0, 0, 255]));
     renderer.resize(2048, 2048).unwrap();
     render(renderer, &mut [actor, blocker(4)]);
     // Large canvases keep full-resolution world colour and contour kernels;
     // only the shared coverage/depth pass uses half-size axes (one megapixel).
     assert_pixel(&canvas, 768, 1024, [220, 30, 80, 255]);
-    assert_pixel(&canvas, 1407, 1024, [0, 0, 255, 255]);
+    assert_pixel(&canvas, 1407, 1024, line([0, 0, 255]));
     for mode in [16, 32] {
         render(renderer, &mut [body(mode), blocker(4)]);
         assert!(
@@ -314,13 +318,13 @@ fn webgl_contours_return_after_a_long_run_without_effects() {
     let actor = body(0).with_unit_contour(Some([0, 0, 255]));
     for _ in 0..3 {
         render(&mut renderer, &mut [actor, blocker(4)]);
-        assert_pixel(&canvas, 87, 64, [0, 0, 255, 255]);
+        assert_pixel(&canvas, 87, 64, line([0, 0, 255]));
         for _ in 0..90 {
             render(&mut renderer, &mut [actor]);
         }
         assert_pixel(&canvas, 87, 64, [220, 30, 80, 255]);
         render(&mut renderer, &mut [actor, blocker(4)]);
-        assert_pixel(&canvas, 87, 64, [0, 0, 255, 255]);
+        assert_pixel(&canvas, 87, 64, line([0, 0, 255]));
     }
 }
 
@@ -351,7 +355,7 @@ async fn webgl_contours_return_after_context_loss_with_live_coverage() {
     let actor = body(0).with_unit_contour(Some([0, 0, 255]));
     for round in 0..3 {
         render(&mut renderer, &mut [actor, blocker(4)]);
-        assert_pixel(&canvas, 87, 64, [0, 0, 255, 255]);
+        assert_pixel(&canvas, 87, 64, line([0, 0, 255]));
         let restored = lose_and_restore_context(renderer.test_bridge());
         assert!(
             !renderer.render(&mut [actor, blocker(4)]).unwrap_or(true),
@@ -362,7 +366,7 @@ async fn webgl_contours_return_after_context_loss_with_live_coverage() {
             .expect("context restored");
         assert_eq!(restore_error(renderer.test_bridge()), "", "round {round}");
         render(&mut renderer, &mut [actor, blocker(4)]);
-        assert_pixel(&canvas, 87, 64, [0, 0, 255, 255]);
+        assert_pixel(&canvas, 87, 64, line([0, 0, 255]));
         assert_pixel(&canvas, 48, 64, [220, 30, 80, 255]);
         assert_pixel(&canvas, 80, 64, faint([0.0, 0.0, 1.0]));
         let stats = renderer.contour_stats();
@@ -391,7 +395,7 @@ fn webgl_transparent_terrain_preserves_the_coverage_of_objects_behind_it() {
     let mut face = super::instance(&face);
     face.depths = [2.0; 4];
     render(&mut renderer, &mut [actor, blocker(4), face]);
-    assert_pixel(&canvas, 87, 64, [0, 0, 255, 255]);
+    assert_pixel(&canvas, 87, 64, line([0, 0, 255]));
 }
 
 #[wasm_bindgen_test]

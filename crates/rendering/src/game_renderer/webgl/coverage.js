@@ -22,10 +22,36 @@ void main() {
     coverage = (body && (vPages.w & 4u) != 0u ? 1u : 0u)
              | (body && (vPages.w & 48u) != 0u ? 2u : 0u);
 }`;
+    const hidden = vertex.replace('void main()', 'void spriteVertex()') + HIDDEN;
     return [[vertex, fragment], [vertex, mask],
-        [only('(pages.w & 8u) != 0u && (pages.w & 48u) == 0u'), SILHOUETTE],
+        [hidden, SILHOUETTE],
         [only('(pages.w & 48u) != 0u'), CONTOUR], [SCREEN, SHADOWS], [SCREEN, OUTLINE]];
 }
+
+// A hidden unit is outlined only when at least half of its body is behind
+// something tall, so that a sail or a head behind a roof gets no lines.
+const HIDDEN = `
+uniform highp usampler2D mask;
+bool mostlyHidden() {
+    ivec2 screen = textureSize(mask, 0);
+    vec2 texels = vec2(textureSize(atlas, 0).xy);
+    int body = 0, covered = 0;
+    for (int i = 0; i < 36; i++) {
+        vec2 t = (vec2(i % 6, i / 6) + 0.5) / 6.0;
+        ivec2 texel = ivec2((uv.xy + t * uv.zw) * texels);
+        if (texelFetch(atlas, ivec3(texel, int(pages.x)), 0).a < .8) continue;
+        vec2 ndc = positionRadius.xy + (vec2(t.x, 1.0 - t.y) * 2.0 - 1.0) * positionRadius.zw;
+        ivec2 at = ivec2((ndc * 0.5 + 0.5) * vec2(screen));
+        if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, screen))) continue;
+        body++;
+        covered += int(texelFetch(mask, at, 0).r & 1u);
+    }
+    return body > 0 && covered * 2 >= body;
+}
+void main() {
+    if (color.w < 0.0 || (pages.w & 56u) != 8u || !mostlyHidden()) { gl_Position = vec4(2,2,2,1); return; }
+    spriteVertex();
+}`;
 
 const SCREEN = `#version 300 es
 void main() {
@@ -47,7 +73,7 @@ void main() {
 }`;
 
 // Every hidden body goes into one layer, so that a crowd gets one outline
-// around it and one faint fill, however many stand behind the wood.
+// around it, however many stand behind the wood.
 const SILHOUETTE = `#version 300 es
 precision highp float;
 precision highp int;
@@ -65,6 +91,8 @@ void main() {
     result = vec4(vRect2.rgb, 1);
 }`;
 
+// A thin line round the hidden part, over the occluder only; no fill. A pixel
+// with a body on both sides counts as inside, which merges a crowd.
 const OUTLINE = `#version 300 es
 precision highp float;
 precision highp int;
@@ -72,16 +100,34 @@ uniform highp sampler2D silhouette;
 uniform highp usampler2D mask;
 uniform vec2 maskScale;
 out vec4 result;
-float alphaAt(ivec2 texel) {
-    return texelFetch(silhouette, clamp(texel, ivec2(0), textureSize(silhouette, 0) - 1), 0).a;
+vec4 colourAt(ivec2 texel) {
+    return texelFetch(silhouette, clamp(texel, ivec2(0), textureSize(silhouette, 0) - 1), 0);
+}
+vec4 towards(ivec2 texel, ivec2 step) {
+    for (int i = 1; i <= 3; i++) {
+        vec4 found = colourAt(texel + step * i);
+        if (found.a >= .5) return found;
+    }
+    return vec4(0);
+}
+vec4 groupColour(ivec2 texel) {
+    vec4 here = colourAt(texel);
+    if (here.a >= .5) return here;
+    ivec2 axes[4] = ivec2[4](ivec2(2, 0), ivec2(0, 2), ivec2(2, 2), ivec2(2, -2));
+    for (int i = 0; i < 4; i++) {
+        vec4 one = towards(texel, axes[i]);
+        if (one.a >= .5 && towards(texel, -axes[i]).a >= .5) return one;
+    }
+    return vec4(0);
 }
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.xy * maskScale);
-    vec4 centre = texelFetch(silhouette, texel, 0);
-    if (centre.a < .5 || (texelFetch(mask, texel, 0).r & 1u) == 0u) discard;
-    float around = min(min(alphaAt(texel - ivec2(1, 0)), alphaAt(texel + ivec2(1, 0))),
-        min(alphaAt(texel - ivec2(0, 1)), alphaAt(texel + ivec2(0, 1))));
-    result = vec4(centre.rgb, around < .5 ? 1.0 : .22);
+    if ((texelFetch(mask, texel, 0).r & 1u) == 0u) discard;
+    vec4 found = groupColour(texel);
+    if (found.a < .5) discard;
+    if (groupColour(texel - ivec2(1, 0)).a >= .5 && groupColour(texel + ivec2(1, 0)).a >= .5 &&
+        groupColour(texel - ivec2(0, 1)).a >= .5 && groupColour(texel + ivec2(0, 1)).a >= .5) discard;
+    result = vec4(found.rgb, .65);
 }`;
 
 const CONTOUR = `#version 300 es
