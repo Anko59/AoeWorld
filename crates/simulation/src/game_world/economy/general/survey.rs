@@ -101,6 +101,7 @@ impl GameWorld {
                 if hostile(self.lookup.bucket_owner(other))
                     && let Some(v) = self.unit(other)
                     && v.hp > 0
+                    && !self.is_deserter(other)
                     && self.unit_visible_to(u.player, other)
                 {
                     if distance(u.position, v.position) <= (12 * 1024_i64).pow(2) {

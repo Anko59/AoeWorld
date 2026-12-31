@@ -259,7 +259,10 @@ pub(crate) fn census(world: &GameWorld, players: &[PlayerId]) -> Vec<BTreeMap<St
             *seat.entry(kind).or_default() += n;
         }
     };
-    for unit in world.units().filter(|u| u.hp > 0) {
+    for unit in world
+        .units()
+        .filter(|u| u.hp > 0 && !world.is_deserter(u.id))
+    {
         count(
             unit.player,
             unit.kind.actor_key(),

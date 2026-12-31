@@ -108,6 +108,7 @@ impl GameWorld {
         let mut units: Vec<StageUnit> = self
             .units()
             .filter(|unit| unit.kind != UnitKind::King || unit.hp > 0)
+            .filter(|unit| !self.is_deserter(unit.id))
             .map(|unit| StageUnit {
                 player: unit.player,
                 kind: unit.kind,
