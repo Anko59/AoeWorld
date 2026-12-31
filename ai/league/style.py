@@ -2,11 +2,14 @@
 distance between two ways of playing. Style never adds to strength: it decides who gets games and
 which AIs are kept as the best of their kind (`keep`)."""
 
+import gzip
+import json
 import math
+import os
 import random
 import statistics
 
-from . import rating
+from . import rating, store
 
 VERSION = 2  # imported soldiers count even when a game names them by slot
 ARMY = {
@@ -73,6 +76,26 @@ def fine(series, seat, tick_hz, own=()):
         out |= {f"fine_{start}_{kind}": math.log1p(count) for kind, count in most.items()}
         out[f"fine_{start}_kills"] = math.log1p(rows[-1]["features"]["kills"]) if rows else 0
     return out
+
+
+def refreshed(path, seats, tick_hz):
+    """Reuse a remeasured archive until the game is replaced or scoring changes."""
+    source = path.stat()
+    key = [VERSION, seats, tick_hz, source.st_mtime_ns, source.st_size]
+    cache = path.parent / ".styles" / (path.name + ".json")
+    saved = store.read(cache, {})
+    if saved.get("key") == key:
+        return saved["measures"]
+    with gzip.open(path, "rt") as text:
+        result = measures(json.load(text)["result"], seats, tick_hz)
+    try:
+        # The service and a reporting command can refresh the same game at once.
+        fresh = cache.with_suffix(f".{os.getpid()}.tmp")
+        store.write(fresh, {"key": key, "measures": result})
+        fresh.replace(cache)
+    except OSError:
+        pass  # Read-only archives can still be scored.
+    return result
 
 
 def measures(result, seats, tick_hz):

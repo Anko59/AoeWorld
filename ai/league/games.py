@@ -460,7 +460,7 @@ def measured(row):
     current = row.get("style_version") == style.VERSION or not path.is_file()
     if current and all(set(numbers) == style.NAMES for numbers in row["styles"]):
         return row
-    return {**row, **style.measures(stored(row["id"])["result"], len(row["seats"]), TICK_HZ)}
+    return {**row, **style.refreshed(path, len(row["seats"]), TICK_HZ)}
 
 
 def stored(name):

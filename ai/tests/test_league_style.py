@@ -81,6 +81,15 @@ def test_stored_slot_names_still_count_as_soldiers(tmp_path, monkeypatch):
     numbers = refreshed["styles"][0]
     assert numbers["army_unique"] == numbers["fine_0_own"] == 0.5
     assert games.measured(refreshed) is refreshed
+    def unexpected_read(*args):
+        raise AssertionError("a cached style should not reopen the archive")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(gzip, "open", unexpected_read)
+        assert games.measured(stale) == refreshed
+    with gzip.open(tmp_path / "old.json.gz", "wt") as out:
+        json.dump({"result": {"series": [minute(5, Militia=7)]}}, out)
+    assert games.measured(stale)["styles"][0]["army_unique"] == 0
 
 
 def test_civilisation_units_count_in_both_army_measures():
