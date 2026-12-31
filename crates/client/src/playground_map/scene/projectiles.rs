@@ -161,10 +161,10 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
             ground(origin) + launch,
             ground(to) + 1.0,
             distance,
-            native.map_or(arc, |(_, _, arc)| arc),
+            native.map_or(arc, |(_, _, arc, _)| arc),
             fraction,
         );
-        let (kind, frame) = if let Some((kind, clip, _)) = native {
+        let (kind, frame) = if let Some((kind, clip, _, _)) = native {
             let phase = civilisations::projectile_phase(clip, elapsed / hz, slope);
             (kind, native_heading(from, to) | phase << 4)
         } else {
@@ -194,12 +194,19 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
             };
             (SceneUnitKind::actor(pose as u16), frame)
         };
+        let visual = aoe_rendering::SceneUnitVisual::new(true);
+        let plain_arrow = matches!(pose, Pose::Arrow | Pose::NativeArrow | Pose::GalleyArrow)
+            && !(shot.chemistry && native.is_some_and(|(_, _, _, burning)| burning));
         units.push(
             SceneUnit {
                 id: particles::scene_id(shot.id, false),
                 kind,
                 position,
-                visual: aoe_rendering::SceneUnitVisual::new(true).with_effect(),
+                visual: if plain_arrow {
+                    visual.with_plain_arrow()
+                } else {
+                    visual.with_effect()
+                },
                 facing: 0,
                 elevation_meters: height.max(ground(position)) as f32,
             }

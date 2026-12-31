@@ -97,3 +97,13 @@ fn compact_visual_roundtrips_all_supported_players_and_preserves_selection() {
         assert!(visual.selected() && visual.moving());
     }
 }
+
+#[test]
+fn distant_plain_arrows_hold_their_size_and_contrast_without_tinting_fire() {
+    let visual = SceneUnitVisual::new(true);
+    let arrow = visual.with_plain_arrow();
+    assert_eq!(arrow.sprite_style(0.48), (0.9, [0.48, 0.48, 0.48, 1.0]));
+    assert_eq!(arrow.sprite_style(1.0), (1.0, [1.0; 4]));
+    assert_eq!(arrow.sprite_style(1.3), (1.3, [1.0; 4]));
+    assert_eq!(visual.with_effect().sprite_style(0.48), (0.48, [1.0; 4]));
+}

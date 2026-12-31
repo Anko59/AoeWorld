@@ -416,7 +416,7 @@ pub(super) fn projectile(
     catalogue: &CivilisationArt,
     id: u16,
     chemistry: bool,
-) -> Option<(SceneUnitKind, NativeAnimation, f64)> {
+) -> Option<(SceneUnitKind, NativeAnimation, f64, bool)> {
     let shot = catalogue.projectile(id)?;
     let index = shot.chemistry.filter(|_| chemistry).unwrap_or(shot.art);
     let (slot, mut art) = civilisation_animation(catalogue, index)?;
@@ -431,7 +431,7 @@ pub(super) fn projectile(
         art.frame_seconds = 0.0;
     }
     let kind = SceneUnitKind::imported_actor(slot, false, false)?;
-    Some((kind, art, f64::from(shot.arc)))
+    Some((kind, art, f64::from(shot.arc), index != shot.art))
 }
 
 pub(super) fn projectile_phase(clip: NativeAnimation, seconds: f64, slope: f64) -> u16 {

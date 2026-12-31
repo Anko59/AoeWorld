@@ -468,8 +468,10 @@ fn chemistry_selects_the_alternate_only_for_upgraded_projectiles() {
         }],
         ..Default::default()
     };
-    let (plain, _, arc) = projectile(&art, 3, false).unwrap();
-    let (burning, fire, fire_arc) = projectile(&art, 3, true).unwrap();
+    let (plain, _, arc, upgraded) = projectile(&art, 3, false).unwrap();
+    assert!(!upgraded);
+    let (burning, fire, fire_arc, upgraded) = projectile(&art, 3, true).unwrap();
+    assert!(upgraded);
     assert_ne!(plain, burning);
     assert_eq!(fire.id, 2);
     assert_eq!(projectile_phase(fire, 0.5, 0.0), 4);
