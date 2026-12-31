@@ -191,8 +191,14 @@ impl GameWorld {
             .map_or(UnitKind::Scout, |rules| rules.starting_scout());
         let near = |at: TileCoord| distance(at, here) <= ADOPT_TILES;
         let mut free = Vec::new();
+        let personal = self.vision.human_seats.contains(&player);
         for b in self.player_buildings_of(player, BuildingKind::Stable) {
             if !b.is_complete() || !near(b.footprint.min) {
+                continue;
+            }
+            // Even a nearby flag reserves these scouts for their owner.
+            // Neither buy one nor count it towards the crew.
+            if personal && b.rally_point.is_some() {
                 continue;
             }
             // A scout already on the way fills the next place.
