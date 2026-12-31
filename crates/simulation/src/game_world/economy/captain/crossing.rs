@@ -339,8 +339,9 @@ impl GameWorld {
             2 * GUARD_TILES + 1,
         )
         .clamp(self.config.width_tiles, self.config.height_tiles);
-        self.query(rect).0.into_iter().any(|u| {
+        self.query_standing(rect).0.into_iter().any(|u| {
             u.hp > 0
+                && !self.is_deserter(u.id)
                 && u.kind != UnitKind::Villager
                 && self.is_enemy(player, u.player)
                 && self.unit_state_stats(&u).attack > 0
@@ -382,7 +383,7 @@ impl GameWorld {
             2 * ENLIST_TILES + 1,
         )
         .clamp(self.config.width_tiles, self.config.height_tiles);
-        for unit in self.query(rect).0 {
+        for unit in self.query_standing(rect).0 {
             if unit.kind == UnitKind::Engineer
                 && unit.player == commander.player
                 && !unit.moving

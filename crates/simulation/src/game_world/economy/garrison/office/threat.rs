@@ -71,6 +71,7 @@ impl GameWorld {
             let u = &self.units[index].state;
             let here = cell(u.position.tile_floor());
             if u.hp > 0
+                && !self.is_deserter(*id)
                 && self.soldier_role(u.player, u.kind).is_some()
                 && !seen.armed.contains(&here)
                 && self.unit_visible_to(player, *id)

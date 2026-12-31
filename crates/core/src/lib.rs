@@ -39,7 +39,9 @@ pub use diplomacy::{
     DiplomacyNotice, MAX_DIPLOMACY_LOG, ResourceKind,
 };
 pub use economy_kinds::{
-    AnimalKind, AnimalRole, CompanyKind, UnitClass, WILDLIFE_RULES, WildlifeRules,
+    AnimalKind, AnimalRole, CompanyKind, FOOD_SPOIL_BILL_MINUTES, FOOD_SPOIL_FLOOR,
+    FOOD_SPOIL_PERCENT_PER_MINUTE, UnitClass, WILDLIFE_RULES, WildlifeRules, food_above_store,
+    food_spoil_per_minute, food_spoiled_in_second,
 };
 mod coordinates;
 mod tile_line;

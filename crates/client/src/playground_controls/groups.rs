@@ -7,7 +7,8 @@ fn positions(client: &Client) -> Vec<f64> {
     let owner = crate::playground::game::village::mine(client);
     let mut values = Vec::new();
     for u in client.units.values() {
-        let p = if u.player == owner && u.hp > 0 {
+        // Like the dead, a deserter drops out of his control group.
+        let p = if u.player == owner && u.hp > 0 && u.task != aoe_protocol::UnitTask::Deserting {
             u.position.as_tiles()
         } else {
             [f64::NAN; 2]
@@ -62,7 +63,17 @@ pub(in super::super) fn update(client: &Client) {
 
 #[inline(never)]
 pub(in crate::playground) fn key(client: &mut Client, action: u32) {
-    let selected: Vec<_> = client.selected.units.iter().map(|id| id.0).collect();
+    let serving = |id: &&EntityId| {
+        let unit = client.units.get(id);
+        unit.is_none_or(|u| u.task != aoe_protocol::UnitTask::Deserting)
+    };
+    let selected: Vec<_> = client
+        .selected
+        .units
+        .iter()
+        .filter(serving)
+        .map(|id| id.0)
+        .collect();
     let result = navigation::control_group(action, &selected, &positions(client)).to_vec();
     if result.is_empty() {
         return;

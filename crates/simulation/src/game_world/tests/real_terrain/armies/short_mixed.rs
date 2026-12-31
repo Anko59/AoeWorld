@@ -57,6 +57,8 @@ fn cross_failing(
                 .unwrap()
         })
         .collect::<Vec<_>>();
+    // Fed, or the soldiers desert during the long march.
+    f.world.provision(PlayerId(0), aoe_core::FOOD_SPOIL_FLOOR);
     let goal = tile(goal.0, goal.1);
     let counted = ids
         .iter()

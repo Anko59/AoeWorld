@@ -225,6 +225,10 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) {
         let (attacker_id, attacker_player) = source;
+        // A deserter is out of the fight: blasts and shots in flight pass it.
+        if self.is_deserter(target) {
+            return;
+        }
         // A shot aimed at a third realm can still reach a truce partner
         // through a blast or pass-through. Even friendly fire must spare it.
         if self.diplomacy.peace.any()
@@ -446,7 +450,7 @@ impl GameWorld {
                 changed.extend(occupants);
                 if building_kind == crate::BuildingKind::Bridge {
                     let rect = footprint;
-                    changed.extend(self.query(rect).0.into_iter().map(|u| u.id));
+                    changed.extend(self.query_standing(rect).0.into_iter().map(|u| u.id));
                 }
                 if seat && !allied {
                     self.seat_razed(target, source, changed);

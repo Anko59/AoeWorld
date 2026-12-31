@@ -145,7 +145,7 @@ impl Ai {
             && self.start.wood < 700
             && logs < count * 2
             && !(castle && count >= 45 && self.timber);
-        // A hungry army strikes at half speed and nobody new is trained.
+        // A hungry army loses soldiers and nobody new is trained.
         turn.bank.food = turn
             .bank
             .food

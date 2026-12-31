@@ -78,7 +78,7 @@ impl Ai {
         self.starving = clock > 170 && stock.food < 120 && fed < 8 + count;
         self.lean = clock > 150 && stock.food < 150 && fed < count * 14;
         self.woodless = count >= 14 && clock > 480 && stock.wood < 130 && logs * 2 < count * 3;
-        // A hungry army strikes at half speed and nobody new is trained.
+        // A hungry army loses soldiers and nobody new is trained.
         turn.bank.food = turn
             .bank
             .food

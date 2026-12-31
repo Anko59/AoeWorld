@@ -306,7 +306,7 @@ impl GameWorld {
         };
         let around = self.clamp_around(footprint);
         let overlapping = self
-            .query(around)
+            .query_standing(around)
             .0
             .into_iter()
             .filter(|u| u.hp > 0 && overlaps(footprint, u))
@@ -439,7 +439,7 @@ impl GameWorld {
             .collect::<Vec<_>>();
         debug_assert_eq!(
             units.iter().map(|u| u.id).collect::<Vec<_>>(),
-            self.query(rect)
+            self.query_standing(rect)
                 .0
                 .iter()
                 .filter(|u| u.hp > 0)
