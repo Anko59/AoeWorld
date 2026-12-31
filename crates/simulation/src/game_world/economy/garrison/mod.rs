@@ -121,8 +121,8 @@ impl GameWorld {
             .copied()
             .unwrap_or_else(|| self.shelter_intent(actor.kind, unit));
         intent.bell = None;
-        // A new order: an office that sends one marks it afterwards.
-        intent.office = false;
+        // A person's new order: an office that sends one marks it afterwards.
+        intent.office &= self.diplomacy.conquests.ai_seats.contains(&player);
         let footprint = shelter.footprint;
         // A man in a held fight is first put where he has walked to.
         self.halt_held(unit);

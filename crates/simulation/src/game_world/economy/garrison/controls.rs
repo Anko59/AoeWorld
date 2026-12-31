@@ -211,6 +211,16 @@ impl GameWorld {
                     self.economy.town_bells.insert(building);
                 }
             }
+            // So do those an office has sent that are still walking.
+            for (&unit, intent) in self.economy.shelter_intents.iter_mut() {
+                let target = self.economy.garrison_orders.get(&unit);
+                if intent.called_out()
+                    && target.is_some_and(|at| shelters.iter().any(|&(id, _)| id == *at))
+                {
+                    intent.bell = Some(building);
+                    self.economy.town_bells.insert(building);
+                }
+            }
             // Nobody left to call in must not read as the all-clear below.
             if self.economy.town_bells.contains(&building) {
                 return self.ring_in(player, origin, range, building, shelters);
