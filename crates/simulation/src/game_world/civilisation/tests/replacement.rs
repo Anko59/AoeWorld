@@ -324,3 +324,74 @@ fn public_commands_reach_only_eligible_targets_after_final_assignments() {
         .commands = vec![(5, -1, 4, 14, 0.)];
     assert!(civ.compiled(&Slots::default()).is_err());
 }
+
+#[test]
+fn public_commands_reach_only_explicit_successors_and_net_bonuses() {
+    use crate::civilisations::{CivilisationPack, bindings, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    let id = |tech| bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
+    let tech = Tech::Crossbowman;
+    let successor = civ
+        .tree
+        .iter_mut()
+        .find(|node| {
+            node.name == "Crossbowman" && node.kind == crate::civilisations::TreeKind::Unit
+        })
+        .unwrap();
+    successor.link = Some(4);
+    successor.link_kind = Some("Unit".into());
+    successor.trigger_tech = Some(id(tech));
+    civ.research.get_mut(&id(Tech::Gillnets)).unwrap().commands = vec![
+        (4, 13, -1, 14, 5.),
+        (4, 13, -1, 14, -5.),
+        (4, 214, -1, 14, 5.),
+        (4, 214, -1, 14, -5.),
+        (1, 69, 1, -1, 5.),
+        (1, 69, 1, -1, -5.),
+    ];
+    for (commands, expected) in [
+        (vec![], UnitKind::Archer),
+        (vec![(3, 4, 7, -1, 0.)], UnitKind::Skirmisher),
+    ] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = commands;
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert_eq!(rules.upgrade_unit(UnitKind::Archer, tech.bit()), expected);
+        assert!(!rules.tech_available(Tech::Gillnets));
+        assert_eq!(rules.outcomes(Tech::Gillnets.bit()).count(), 0);
+    }
+}
+
+#[test]
+fn public_commands_reach_either_exclusive_building_across_restore() {
+    let owner = PlayerId(0);
+    let source = BuildingKind::Dock;
+    let choices = [
+        (Tech::Loom, BuildingKind::Mill),
+        (Tech::TownWatch, BuildingKind::Market),
+    ];
+    let mut rules = CivilisationRules::new(42);
+    rules.exclude_pair(Tech::Loom, Tech::TownWatch);
+    for (tech, to) in choices {
+        rules.add_building_upgrade(BuildingUpgrade {
+            from: source,
+            to,
+            tech,
+        });
+    }
+    for (tech, expected) in choices {
+        let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+        world.set_civilisation_rules(owner, rules.clone()).unwrap();
+        world
+            .initialize_village(owner, TileCoord::new(32, 32))
+            .unwrap();
+        world.complete_research(owner, tech, &mut Vec::new());
+        let save = world.snapshot([0; 32]).unwrap();
+        let mut restored = GameWorld::new(world.config()).unwrap();
+        restored
+            .restore_snapshot(&save, [0; 32], &|| false)
+            .unwrap();
+        assert_eq!(restored.site_actor(owner, source), expected);
+    }
+}

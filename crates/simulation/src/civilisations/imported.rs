@@ -235,7 +235,7 @@ impl Civilisation {
                 prerequisites(row, technology)
             };
             if let Some(requirement) = requirement {
-                let upgrades = native_upgrades(row, slots, rules, &active, id);
+                let upgrades = native_upgrades(row, slots, rules);
                 for upgrade in upgrades {
                     rules.add_triggered_upgrade(TriggeredUpgrade {
                         requirement,
@@ -363,30 +363,11 @@ fn native_upgrades(
     row: &NativeResearch,
     slots: &Slots,
     rules: &CivilisationRules,
-    active: &[&CivilisationTreeNode],
-    tech: u16,
 ) -> Vec<UnitUpgrade> {
-    // The first predecessor gives the production line. Prefer the visible
-    // tree link: effects can start with another civilisation's unit (DAT 521).
-    // Keep every effect for existing units and orders, including conversions.
-    let previous = active.iter().filter_map(|node| {
-        if node.kind != TreeKind::Unit
-            || node.trigger_tech != Some(tech)
-            || !matches!(
-                node.link_kind.as_deref(),
-                Some("Unit" | "UnitUpgrade" | "UniqueUnit" | "RegionalUnit")
-            )
-        {
-            return None;
-        }
-        let from = node.link?;
-        active
-            .iter()
-            .any(|n| n.kind == TreeKind::Unit && n.id == from)
-            .then_some((from, node.id))
-    });
+    // Tree links describe presentation and requirements. Only replacement
+    // commands can change a fielded unit or an outstanding order.
     let mut result = Vec::new();
-    for (from, to) in previous.chain(row.upgrades()) {
+    for (from, to) in row.upgrades() {
         let (Some(from), Some(to)) = (slots.unit(from), slots.unit(to)) else {
             continue;
         };

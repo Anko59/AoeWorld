@@ -62,21 +62,41 @@ impl BuildingUpgrade {
     }
 
     pub(crate) fn valid_steps(steps: &[Self]) -> bool {
-        steps.len() <= BuildingKind::CODES.len()
-            && steps.iter().enumerate().all(|(i, step)| {
-                !steps[..i].iter().any(|other| other.from == step.from)
-                    && Self::terminal(step.from, u128::MAX, steps).is_some()
+        if steps.len() > BuildingKind::CODES.len()
+            || steps.iter().enumerate().any(|(i, step)| {
+                steps[..i]
+                    .iter()
+                    .any(|other| other.from == step.from && other.tech == step.tech)
             })
+        {
+            return false;
+        }
+        // Strip leaves from all branches. A cycle on the second choice
+        // would be invisible to a walk that always chose the first one.
+        let mut edges = steps.to_vec();
+        while !edges.is_empty() {
+            let mut sources = [false; BuildingKind::CODES.len()];
+            for step in &edges {
+                sources[step.from as usize] = true;
+            }
+            let before = edges.len();
+            edges.retain(|step| sources[step.to as usize]);
+            if before == edges.len() {
+                return false;
+            }
+        }
+        true
     }
 
     fn terminal(mut kind: BuildingKind, researched: u128, steps: &[Self]) -> Option<BuildingKind> {
         for _ in BuildingKind::CODES {
-            let Some(step) = steps.iter().find(|step| step.from == kind).copied() else {
+            let Some(step) = steps
+                .iter()
+                .find(|step| step.from == kind && researched & step.tech.bit() != 0)
+                .copied()
+            else {
                 return Some(kind);
             };
-            if researched & step.tech.bit() == 0 {
-                return Some(kind);
-            }
             kind = step.to;
         }
         // Traversing as many edges as there are codes repeats a vertex.
@@ -266,6 +286,16 @@ impl Roster {
                         == *others
             })
             && BuildingUpgrade::valid_steps(&self.upgrades)
+            && self.upgrades.iter().enumerate().all(|(i, step)| {
+                self.upgrades[..i]
+                    .iter()
+                    .filter(|other| other.from == step.from)
+                    .all(|other| {
+                        self.exclusions
+                            .get(&step.tech)
+                            .is_some_and(|mask| mask & other.tech.bit() != 0)
+                    })
+            })
             && self.upgrades.iter().all(|step| {
                 [step.from, step.to]
                     .iter()

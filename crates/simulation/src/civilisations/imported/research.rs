@@ -179,7 +179,7 @@ pub(super) fn compile_rows(
             continue;
         }
         let site = site.ok_or_else(|| format!("no site for DAT technology {id}"))?;
-        let upgrades = native_upgrades(research, slots, rules, active, id);
+        let upgrades = native_upgrades(research, slots, rules);
         rules.add_imported_research(
             tech,
             ImportedResearch {
@@ -335,31 +335,31 @@ impl NativeResearch {
             .unwrap_or(10_000)
             .max(1);
         let fishing = work_rate(&self.commands, [13, 13], 21).unwrap_or(10_000);
-        let mut fish_carry = 0_u16;
+        let mut fish_carry = 0_f64;
         let mut commission = None;
         let mut tribute = None;
-        let mut food = 0_u16;
-        let mut carry = [0_u16; 2];
+        let mut food = 0_f64;
+        let mut carry = [0_f64; 2];
         let mut capacity = 1.0_f64;
         let mut speed = 1.0_f64;
         for &(op, id, class, attribute, value) in &self.commands {
             match (op, id, class, attribute) {
                 (1, 78, 0, _) => commission = Some((value.clamp(0., 1.) * 10_000.).round() as u16),
                 (1, 46, 0, _) => tribute = Some((value.clamp(0., 1.) * 10_000.).round() as u16),
-                (4, 13, _, 14) | (4, -1, 21, 14) => {
-                    fish_carry = fish_carry.saturating_add(value as u16)
-                }
-                (1, 69, 1, _) => food = food.saturating_add(value as u16),
+                (4, 13, _, 14) | (4, -1, 21, 14) => fish_carry += f64::from(value),
+                (1, 69, 1, _) => food += f64::from(value),
                 (4, 214 | 259, _, 14) => {
                     let slot = &mut carry[usize::from(id == 259)];
-                    *slot = slot.saturating_add(value as u16);
+                    *slot += f64::from(value);
                 }
                 (5, -1, 4, 14) => capacity *= f64::from(value),
                 (5, -1, 4, 5) => speed *= f64::from(value),
                 _ => {}
             }
         }
-        let carry = carry[0].max(carry[1]);
+        let carry = carry[0].max(carry[1]).round() as u16;
+        let food = food.round() as u16;
+        let fish_carry = fish_carry.round() as u16;
         let capacity_permyriad = (capacity * 10_000.).round() as u32;
         let speed_percent = (speed * 100.).round() as u16;
         let mut rates = [10_000; 8];
