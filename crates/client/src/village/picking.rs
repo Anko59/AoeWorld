@@ -328,27 +328,29 @@ pub(in super::super) fn double_building(client: &mut Client) {
     let scale = client.camera.viewport[1] / f64::from(client.canvas.client_height().max(1));
     let top = bar_bottom(client, scale);
     let bottom = client.camera.viewport[1] - 208.0 * scale;
-    let visible = client
-        .rendered_frame
-        .painted_units()
-        .iter()
-        .enumerate()
-        .filter_map(|(index, unit)| {
-            let parts = client.rendered_frame.parts(index);
-            let intersects = |[left, y, right, base]: [f64; 4]| {
-                right >= 0.0 && base >= top && left < client.camera.viewport[0] && y < bottom
-            };
-            let visible = if parts.is_empty() {
-                let (camera, _) = client.rendered_frame.view()?;
-                let p = camera
-                    .world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
-                intersects([p.x, p.y, p.x, p.y])
-            } else {
-                parts.iter().any(|part| intersects(part.bounds))
-            };
-            visible.then_some(unit.id)
-        })
-        .collect::<std::collections::BTreeSet<_>>();
+    let mut visible = std::collections::BTreeSet::new();
+    visible.extend(
+        client
+            .rendered_frame
+            .painted_units()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, unit)| {
+                let parts = client.rendered_frame.parts(index);
+                let intersects = |[left, y, right, base]: [f64; 4]| {
+                    right >= 0.0 && base >= top && left < client.camera.viewport[0] && y < bottom
+                };
+                let visible = if parts.is_empty() {
+                    let (camera, _) = client.rendered_frame.view()?;
+                    let p = camera
+                        .world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
+                    intersects([p.x, p.y, p.x, p.y])
+                } else {
+                    parts.iter().any(|part| intersects(part.bounds))
+                };
+                visible.then_some(unit.id)
+            }),
+    );
     let candidates = client
         .village
         .buildings
