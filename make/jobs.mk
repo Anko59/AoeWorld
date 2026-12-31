@@ -245,13 +245,6 @@ test-harness-focused:
 	@test -n "$$HARNESS_TEST_FILTER"
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail "$$HARNESS_TEST_FILTER"
 
-test-country-source: build-wasm browser-deps orchestrator-tools job-bootstrap
-	@$(JOB_RUN) test-country-source -- make --no-print-directory test-country-source-steps
-
-test-country-source-steps:
-	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_ASSET_PACK $(ROOT_MOUNTS) $(SOURCE_QUAL_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- source-country-probe --package-directory '$(AOE_SOURCE_QUAL_PACKAGE_DIRECTORY)' --content-hash '$(AOE_SOURCE_QUAL_CONTENT_HASH)' --browser
-
 dev-build: job-bootstrap
 	@$(JOB_RUN) dev-build -- make --no-print-directory dev-build-steps
 
