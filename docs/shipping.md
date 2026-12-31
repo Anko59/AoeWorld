@@ -15,8 +15,12 @@ make ship-watch
   MOV or WebM, with letters, digits, dots, underscores or hyphens in the filename.
   Keep private inputs and recordings out of Git. If GitHub refuses an upload,
   ship warns and continues. Check the PR and attach the clip manually.
+- For a visual change without a film, add its screenshots with
+  `SHIP_PICTURES="/absolute/path/wood-before-after.png ..."` (PNG or JPEG, separated
+  by spaces). The file name becomes the caption on the Changes page. Give them again
+  when you ship again.
 - Use `make describe-check` with the same arguments to validate the title,
-  description and video. Use `make review` for [review](review.md) alone.
+  description and media. Use `make review` for [review](review.md) alone.
 - `make ship SHIP_DRAFT=1` publishes a reviewed draft. When changing the
   publisher itself, use `SHIP_DRAFT=checkout` to try the checkout's build
   on a branch you trust. To request auto-merge, run
@@ -44,7 +48,7 @@ The [level definitions](../gates/levels.json) also account for the paths changed
 
 - Under `## Why`, give one quote, link, screenshot or measured result and up
   to two lines explaining the need.
-- Under `## What`, use one or two lines. Ship puts the video here.
+- Under `## What`, use one or two lines. Ship puts the video and pictures here.
 - Under `## For AI`, explain checks, decisions and limits. Include the benchmark
   row for gameplay and any issue directives. Optional `game-score:` and
   `game-score-count:` lines pass through to the published description.

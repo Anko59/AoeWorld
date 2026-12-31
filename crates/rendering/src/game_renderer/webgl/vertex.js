@@ -22,6 +22,7 @@ flat out vec4 vRect2;
 flat out vec4 vRect3;
 out float vShade;
 out float vFog;
+flat out vec4 vBank;
 const vec2 corners[6] = vec2[6](
     vec2(-1,-1), vec2(1,-1), vec2(1,1),
     vec2(-1,-1), vec2(1,1), vec2(-1,1));
@@ -61,6 +62,7 @@ void main() {
     vWeights = vec3(1,0,0);
     vShade = 0.0;
     vFog = 1.0;
+    vBank = vec4(0);
     if (color.w < 0.0) {
         // Skip the degenerate second triangle before any atlas fetch.
         if (vertex >= 3u) { gl_Position = vec4(2,2,2,1); return; }
@@ -92,13 +94,18 @@ void main() {
             if (tiled) {
                 vec2 locals[3] = vec2[3](uv.xy, uv.zw, terrainBlend0.xy);
                 vUv = locals[corner];
+                if (terrainBlend0.x < -16.) {
+                    uvec2 axes = uvec2(-1.-terrainBlend0.x, terrainBlend0.y);
+                    vUv = (vec2((axes >> (8u*corner)) & 255u) - 64.) / 128.;
+                    vBank = uv;
+                }
                 vRect = sheet(pages.z & 255u);
                 vSolid = 5u;
             }
             if (color.w == -3.0) {
                 if (tiled) {
                     vRect2 = sheet((pages.z >> 8u) & 255u);
-                    if ((uint(terrainBlend0.z) & 3u) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
+                    if (pages.w != 29u && (uint(terrainBlend0.z) & 3u) != 3u) vRect3 = sheet((pages.z >> 16u) & 255u);
                 } else {
                     vUv2 = terrainAtlasUv(terrainBlend0, local);
                     vUv3 = vRect3.w < 0. ? local : terrainAtlasUv(terrainBlend1, local);
