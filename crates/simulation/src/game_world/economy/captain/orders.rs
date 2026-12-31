@@ -18,10 +18,11 @@ impl GameWorld {
             .copied()
             .filter(|&id| {
                 let captain = self.captain_of(id);
+                let officer = captain.unwrap_or(id);
                 captain.is_none_or(|g| !leaders.contains(&g))
-                    && self
-                        .general_of(captain.unwrap_or(id))
-                        .is_none_or(|g| !leaders.contains(&g))
+                    && self.general_of(officer).is_none_or(|g| {
+                        !leaders.contains(&g) || self.captain_under_player(g, officer)
+                    })
             })
             .collect()
     }

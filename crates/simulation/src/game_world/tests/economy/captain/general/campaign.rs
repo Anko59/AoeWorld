@@ -141,3 +141,39 @@ fn sheltering_the_general_keeps_the_armies_marching() {
     w.issue_ungarrison(ME, castle, Some(g)).unwrap();
     assert_eq!(w.general_status(g).unwrap().order, Some(order));
 }
+
+#[test]
+fn a_new_commission_waits_for_troops_before_moving_or_chasing_an_enemy() {
+    let (mut w, castle) = setup();
+    w.set_fog_disabled(true);
+    let enemy = PlayerId(1);
+    w.initialize_village(enemy, TileCoord::new(192, 190))
+        .unwrap();
+    let g = soldier(&mut w, UnitKind::General, 100, 100);
+    w.issue_general_order(
+        ME,
+        g,
+        GeneralOrder::Form {
+            captains: 1,
+            gather: at(120, 110),
+        },
+    )
+    .unwrap();
+    advance(&mut w, 30);
+    let ticks = w.building(castle).unwrap().production_queue[0].total_ticks as u32;
+    w.issue_manager_reserve(ME, None).unwrap();
+    w.issue_general_order(ME, g, GeneralOrder::Defeat(enemy))
+        .unwrap();
+    let mut w = reload(&w);
+    advance(&mut w, ticks + 100);
+    let row = w.general_status(g).unwrap().armies[0].unwrap();
+    assert_eq!((row.state, row.soldiers), (ArmyState::Joining, 0));
+    assert!(w.unit(row.captain).unwrap().position.tile_floor().x < 100);
+    assert_eq!(w.owner_captain_waypoints(row.captain), None);
+    assert_eq!(w.counters()["general_dispatches"], 0);
+    w.issue_general_order(ME, g, GeneralOrder::Move(at(160, 110)))
+        .unwrap();
+    advance(&mut w, 80);
+    assert_eq!(w.owner_captain_waypoints(row.captain), None);
+    assert_eq!(w.counters()["general_dispatches"], 0);
+}

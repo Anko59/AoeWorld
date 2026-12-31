@@ -22,7 +22,8 @@ the armies, their strengths, their Engineers and what they are doing.
 * **Trainer** sets how many Captains to keep. Check the price, choose a
   gathering point and click the map. The price covers missing Captains
   at 800 food and 800 gold each. It excludes later replacements and their
-  soldiers. New Captains start with Train on. Select one to change his mix
+  soldiers. New Captains start with Train on and wait for troops before
+  joining a march or campaign. Select one to change his mix
   or switch training off.
 
 The target survives a new march or Stop. To release everyone, set zero

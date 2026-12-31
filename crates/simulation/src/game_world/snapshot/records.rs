@@ -161,6 +161,9 @@ pub enum Management {
         destination: Option<WorldPosition>,
         /// Presence marks an owner march, and the flag records attack-move.
         owner_march: Option<bool>,
+        /// A commander's separate leg and the turns used on detours.
+        order: Option<(WorldPosition, bool)>,
+        strayed: u8,
         /// What the army does about the water ahead of it.
         crossing: Option<aoe_core::Crossing>,
         /// The tick a waiting army looks again.

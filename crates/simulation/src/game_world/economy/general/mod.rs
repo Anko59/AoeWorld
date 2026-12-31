@@ -188,6 +188,14 @@ impl GameWorld {
         }
     }
 
+    pub(super) fn captain_under_player(&self, general: EntityId, captain: EntityId) -> bool {
+        let c = &self.economy.generals.commands[&general];
+        c.held.contains(&captain)
+            || self
+                .unit(captain)
+                .is_some_and(|u| self.player_busy(u, c.captains[&captain]))
+    }
+
     fn player_busy(&self, u: GameUnit, last: Option<WorldPosition>) -> bool {
         let army = &self.economy.captains.armies[&u.id];
         // The Captain can muster on reachable ground beside the requested
@@ -206,6 +214,13 @@ impl GameWorld {
         for (row, (&captain, &last)) in armies.iter_mut().zip(&c.captains) {
             let a = self.economy.captains.armies.get(&captain)?;
             let engineer = a.engineer().is_some();
+            let soldiers = (a.members.len() as u16).saturating_sub(u16::from(engineer));
+            let mustering = a.training
+                && soldiers == 0
+                && matches!(
+                    c.order,
+                    Some(GeneralOrder::Move(_) | GeneralOrder::Defeat(_))
+                );
             let state = if self.awaiting_captain(captain) {
                 ArmyState::Joining
             } else if c.held.contains(&captain)
@@ -214,6 +229,10 @@ impl GameWorld {
                     .is_none_or(|u| self.embarked(captain) || self.player_busy(u, last))
             {
                 ArmyState::PlayerOrder
+            } else if mustering {
+                // A new commission needs troops before its first campaign.
+                // Keep it out of both dispatch and rear-escort selection.
+                ArmyState::Joining
             } else {
                 match a.state {
                     CaptainState::Idle => ArmyState::Idle,
@@ -225,7 +244,7 @@ impl GameWorld {
                 captain,
                 state,
                 engineer,
-                soldiers: (a.members.len() as u16).saturating_sub(u16::from(engineer)),
+                soldiers,
             });
         }
         Some(GeneralStatus {

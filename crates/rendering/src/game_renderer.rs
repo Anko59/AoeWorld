@@ -115,7 +115,7 @@ pub enum GameRenderer {
         canvas: HtmlCanvasElement,
         context: CanvasRenderingContext2d,
         atlas: [Option<HtmlCanvasElement>; 4],
-        source_atlas: Vec<u8>,
+        source_atlas: atlas_upload::CanvasAtlas,
         presentation: CanvasPresentation,
     },
 }
@@ -200,7 +200,7 @@ impl GameRenderer {
                 canvas: replacement.clone(),
                 context: main_context,
                 atlas: [None, None, None, None],
-                source_atlas: Vec::new(),
+                source_atlas: Default::default(),
                 presentation: CanvasPresentation::new(replacement.width(), replacement.height()),
             },
             replacement,
@@ -215,8 +215,8 @@ impl GameRenderer {
         }
     }
 
-    /// Takes the only WASM copy of the atlas. GPU tiers release it after
-    /// upload; Canvas keeps it as its raster source without duplicating it.
+    /// Accept a prebuilt flat atlas. Canvas extracts the occupied blocks.
+    /// The game loader streams sources directly to avoid this temporary copy.
     /// The art's terrain frame directory is written into the atlas first, so
     /// every tier resolves a world tile to its native frame from the same bytes.
     pub fn upload_game_atlas(&mut self, art: &GameArt, mut pixels: Vec<u8>) -> Result<(), String> {
@@ -230,11 +230,8 @@ impl GameRenderer {
                 presentation,
                 ..
             } => {
-                if crate::atlas_pages(pixels.len()).is_none() {
-                    return Err("Invalid game atlas size".into());
-                }
+                *source_atlas = atlas_upload::CanvasAtlas::from_pixels(&pixels)?;
                 *atlas = [None, None, None, None];
-                *source_atlas = pixels;
                 presentation.invalidate();
                 Ok(())
             }
@@ -452,18 +449,15 @@ impl GameRenderer {
 fn legacy_page<'a>(
     canvas: &HtmlCanvasElement,
     pages: &'a mut [Option<HtmlCanvasElement>; 4],
-    pixels: &[u8],
+    pixels: &atlas_upload::CanvasAtlas,
     page: u32,
 ) -> Result<&'a HtmlCanvasElement, String> {
     let slot = pages.get_mut(page as usize).ok_or("Invalid atlas page")?;
     if slot.is_none() {
-        let start = page as usize * crate::GAME_ATLAS_PAGE_BYTES;
-        let source = pixels
-            .get(start..start + crate::GAME_ATLAS_PAGE_BYTES)
-            .ok_or("Game atlas is not uploaded")?;
+        let source = pixels.page(page)?;
         let atlas = new_atlas(canvas)?;
         let data = ImageData::new_with_u8_clamped_array_and_sh(
-            Clamped(source),
+            Clamped(&source),
             GAME_ATLAS_SIDE,
             GAME_ATLAS_SIDE,
         )

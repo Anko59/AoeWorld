@@ -137,7 +137,7 @@ impl<'a> SharedSink<'a> {
 
 impl AtlasSink for SharedSink<'_> {
     fn source_batches(&self) -> bool {
-        self.shared.borrow().renderer.backend() == "webgpu"
+        self.shared.borrow().renderer.uses_source_batches()
     }
     fn write_source(
         &mut self,
@@ -159,7 +159,7 @@ impl AtlasSink for SharedSink<'_> {
             self.shared
                 .borrow_mut()
                 .renderer
-                .begin_streaming_atlas(pages, filled)?,
+                .begin_source_atlas(pages, filled)?,
         );
         Ok(())
     }

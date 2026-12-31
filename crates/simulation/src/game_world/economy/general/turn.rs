@@ -248,6 +248,11 @@ impl GameWorld {
         build: bool,
         changed: &mut Vec<EntityId>,
     ) {
+        let worksite = assist
+            .and_then(|id| self.building(id))
+            .and_then(|b| position(b.footprint.min).ok())
+            .unwrap_or(unit.position);
+        let reach = super::super::captain::CAPTAIN_INFLUENCE_TILES * 1024;
         let builders: Vec<_> = view
             .captains
             .iter()
@@ -258,9 +263,11 @@ impl GameWorld {
                 (self.captain_controller(id) == Some(captain)
                     && !self.economy.builders.contains_key(&id)
                     && !self.embarked(id)
-                    && self
-                        .unit(id)
-                        .is_some_and(|u| u.hp > 0 && u.player == unit.player))
+                    && self.unit(id).is_some_and(|u| {
+                        u.hp > 0
+                            && u.player == unit.player
+                            && distance(u.position, worksite) <= reach * reach
+                    }))
                 .then_some(id)
             })
             .collect();

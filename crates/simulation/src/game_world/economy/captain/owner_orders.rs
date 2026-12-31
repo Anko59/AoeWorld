@@ -243,7 +243,17 @@ impl GameWorld {
         if strayed > 0 && marches && army.commander_march.is_some_and(|(to, _)| to != leg) {
             army.commander_march = None;
         }
-        if !carries {
+        // Company-only orders leave the commander's own detour intact.
+        // They cannot renew that detour indefinitely.
+        let aside = one_by_one
+            && army
+                .order
+                .is_some_and(|(to, _)| to != self.config.snap_ground_position(leg))
+            && !plan
+                .orders
+                .iter()
+                .any(|o| o.who == mind::CaptainActor::Captain);
+        if !carries || aside {
             army.strayed = strayed.saturating_add(1);
         }
         self.apply_captain_plan(captain, plan, changed, work);

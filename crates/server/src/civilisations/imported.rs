@@ -4,7 +4,7 @@ use aoe_simulation::{
     Age, BuildingKind, Tech, UnitKind,
     civilisation::{
         CivilisationRules, ImportedBuilding, ImportedResearch, ImportedUnit, ResearchBaseline,
-        ResearchPrerequisites, TrainingSite, TriggeredUpgrade, UnitUpgrade,
+        ResearchPrerequisites, TrainingSite, TriggeredUpgrade, UnitTiming, UnitUpgrade,
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -75,6 +75,10 @@ impl Civilisation {
         };
         let units = slots.units.iter().map(|(&id, &kind)| (kind, id));
         for (kind, id) in bindings::UNITS.iter().copied().chain(units) {
+            let id = bindings::UNIT_ALTERNATES
+                .iter()
+                .find(|row| row.0 == kind && shown(TreeKind::Unit, row.1).is_some())
+                .map_or(id, |row| row.1);
             let node = shown(TreeKind::Unit, id);
             let source = bindings::unit_stats_id(kind, id);
             let row = self.objects.get(&source);
@@ -102,6 +106,16 @@ impl Civilisation {
             let hp = hp(self.id, source, row, default.hp)?;
             let combat = super::compile::unit(rules, kind, row, seconds, hp);
             rules.set_unit_traits(kind, effects::unit_traits(self, source, row));
+            // A delay of nothing is no delay: a built-in soldier given one would
+            // restart its swing on every blow for no effect.
+            let windup = row.combat.as_ref().and_then(|c| c.windup_millis);
+            rules.set_unit_timing(
+                kind,
+                UnitTiming {
+                    windup_millis: windup.filter(|&millis| millis > 0 || kind.is_imported()),
+                    death_millis: row.death_millis,
+                },
+            );
             // Project research already supplies shared effects on named lines.
             let stat_effects = effects::unit_effects(self, source, row, |id| {
                 if kind.is_imported() {
@@ -134,12 +148,10 @@ impl Civilisation {
                 required,
                 counted_prerequisites,
                 projectile: row.combat.as_ref().and_then(|source| source.projectile),
-                windup_millis: row.combat.as_ref().and_then(|source| source.windup_millis),
                 range_hundredths: row.combat.as_ref().map_or([0, 0], |source| {
                     [source.min_range_hundredths, source.range_hundredths]
                         .map(|n| n.clamp(0, 6400) as u16)
                 }),
-                death_millis: row.death_millis,
                 stat_effects,
                 unit_class: row.unit_class,
             });
@@ -189,7 +201,10 @@ impl Civilisation {
                     name: node.name.clone(),
                     age: age(node),
                     baseline,
-                    required: row.required_tech.and_then(technology),
+                    required: row
+                        .required_tech
+                        .and_then(technology)
+                        .or_else(|| (!row.enabled).then(|| gates.get(&id).copied()).flatten()),
                     population_support: row.housing,
                     garrison: row.garrison,
                     accepts,

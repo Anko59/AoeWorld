@@ -166,12 +166,9 @@ pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
         return;
     }
     let ids = match action {
-        A::Hunt { unit_ids, .. }
-        | A::Delete {
-            entity_ids: unit_ids,
+        A::Hunt { unit_ids, .. } | A::StopSelection(unit_ids) | A::PatrolSelection(unit_ids, _) => {
+            unit_ids
         }
-        | A::StopSelection(unit_ids)
-        | A::PatrolSelection(unit_ids, _) => unit_ids,
         A::Build { builder_ids, .. }
         | A::BuildWall { builder_ids, .. }
         | A::BuildGate { builder_ids, .. }

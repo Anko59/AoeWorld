@@ -29,6 +29,8 @@ impl GameWorld {
                         solo: army.solo,
                         destination: army.destination,
                         owner_march: army.owner_march,
+                        order: army.order,
+                        strayed: army.strayed,
                         crossing: army.crossing,
                         crossing_after: army.crossing_after,
                         bridge: army.bridge,
@@ -186,6 +188,8 @@ impl GameWorld {
                 solo,
                 destination,
                 owner_march,
+                order,
+                strayed,
                 crossing,
                 crossing_after,
                 bridge,
@@ -194,6 +198,8 @@ impl GameWorld {
                 let Some(army) = self.economy.captains.armies.get_mut(&id) else {
                     return false;
                 };
+                army.order = order.filter(|(to, _)| self.config.valid_ground_position(*to));
+                army.strayed = strayed;
                 army.training = training;
                 army.mix = mix;
                 army.solo = solo;

@@ -1,4 +1,4 @@
-//! CPU backends already retain the full atlas; fill it in source order so
+//! WebGL retains startup pixels for restoration. Fill them in source order so
 //! each PNG is decoded once, including the aligned player-mask destination.
 use super::{placement::Plane, streaming::Input, *};
 

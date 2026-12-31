@@ -422,9 +422,7 @@ fn only_armed_imported_units_guard_a_bank() {
             required: None,
             counted_prerequisites: None,
             projectile: None,
-            windup_millis: None,
             range_hundredths: [0, 100],
-            death_millis: None,
             stat_effects: vec![],
             unit_class: 6,
         });

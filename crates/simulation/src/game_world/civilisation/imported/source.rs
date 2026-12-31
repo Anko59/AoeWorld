@@ -314,15 +314,22 @@ impl GameWorld {
     }
 
     pub fn attack_windup(&self, player: PlayerId, kind: UnitKind) -> Option<u64> {
-        self.imported_unit_stats(player, kind)
-            .and_then(|row| row.windup_millis.map(u64::from))
+        self.unit_timing(player, kind)
+            .and_then(|timing| timing.windup_millis.map(u64::from))
             .or_else(|| combat::native_attack_windup_millis(kind))
+    }
+
+    fn unit_timing(&self, player: PlayerId, kind: UnitKind) -> Option<super::super::UnitTiming> {
+        self.entity_rules(player, kind)?.unit_timing(kind)
     }
 
     pub(crate) fn death_duration(&self, player: PlayerId, kind: UnitKind) -> u64 {
         match kind {
-            kind if let Some(row) = self.imported_unit_stats(player, kind) => {
-                row.death_millis.map_or(1000, u64::from)
+            kind if let Some(millis) = self
+                .unit_timing(player, kind)
+                .and_then(|timing| timing.death_millis) =>
+            {
+                u64::from(millis)
             }
             crate::UnitKind::Villager | crate::UnitKind::Engineer => 1500_u64,
             crate::UnitKind::Scout => 1900,

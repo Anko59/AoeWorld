@@ -160,7 +160,10 @@ pub(crate) struct Sheet {
 
 pub(crate) fn sheet(atlas: &[u8], material: u8) -> Option<Sheet> {
     let material = usize::from(material);
-    if crate::atlas_pages(atlas.len()).is_none() || material >= MATERIALS {
+    // Canvas keeps only these two rows contiguous. Full atlases also start here.
+    if material >= MATERIALS
+        || (atlas.len() != ENTRIES * 4 && crate::atlas_pages(atlas.len()).is_none())
+    {
         return None;
     }
     let (a, b) = (
