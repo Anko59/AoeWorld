@@ -110,6 +110,15 @@ fn a_recruit_does_not_appear_in_a_closed_pocket() {
 
 #[test]
 fn a_paid_recruit_leaves_on_the_captains_side_of_the_wall() {
+    paid_recruit(false);
+}
+
+#[test]
+fn a_paid_recruit_leaves_on_the_sheltered_captains_side_of_the_wall() {
+    paid_recruit(true);
+}
+
+fn paid_recruit(shelter: bool) {
     let mut w = village();
     w.set_human_seats(&[PLAYER]);
     w.economy.players.get_mut(&PLAYER).unwrap().age = Age::Castle;
@@ -121,9 +130,16 @@ fn a_paid_recruit_leaves_on_the_captains_side_of_the_wall() {
     w.issue_captain_mix(PLAYER, captain, [100, 0, 0, 0, 0])
         .unwrap();
     w.issue_captain_training(PLAYER, captain, true).unwrap();
+    let mut sent = false;
     for _ in 0..2000 {
         w.advance();
+        if shelter && !sent && !w.building(barracks).unwrap().production_queue.is_empty() {
+            let castle = put(&mut w, BuildingKind::Castle, 38, 48, 4);
+            w.issue_garrison(PLAYER, captain, castle).unwrap();
+            sent = true;
+        }
         if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+            assert_eq!(w.unit(captain).is_none(), shelter);
             assert_eq!(w.captain_controller(man.id), Some(captain));
             assert!(man.position.tile_floor().x < 50, "{man:?}");
             return;

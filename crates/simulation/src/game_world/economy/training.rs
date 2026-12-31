@@ -163,16 +163,10 @@ impl GameWorld {
             }
             // The same command that owns a recruit's walk chooses his exit.
             // A flag across a wall must not strand a paid reinforcement there.
-            let captain = self
-                .economy
-                .captains
-                .recruits
-                .get(&id)
+            let captain = self.recruiting_captain_at(id, player);
+            let destination = captain
                 .filter(|_| self.vision.human_seats.contains(&player))
-                .and_then(|&id| self.unit(id))
-                .filter(|u| u.player == player && u.hp > 0)
-                .map(|u| u.position.tile_floor());
-            let destination = captain.or_else(|| rally.map(|r| r.position.tile_floor()));
+                .or_else(|| rally.map(|r| r.position.tile_floor()));
             let toward = goal.or(destination).unwrap_or(front);
             let exits = training_exits(footprint, toward);
             let mut connected = goal.is_none();
@@ -272,7 +266,7 @@ impl GameWorld {
                     self.release_queued_units(player, 1);
                 }
                 self.start_production_head(id);
-                self.finish_captain_recruit(id, unit);
+                self.finish_captain_recruit(id, unit, captain.is_some());
                 self.governor_places_trained(player, unit, kind, id);
                 if kind.is_councillor() {
                     self.seat_councillor(unit, id);
