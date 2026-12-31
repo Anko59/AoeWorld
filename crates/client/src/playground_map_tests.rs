@@ -425,6 +425,7 @@ fn remote_high_relief_is_probed_beyond_the_decoded_cache_and_low_probes_are_skip
     );
     let discovery = heights::candidate_chunks(camera, config, (0, 9_000), 65_536);
     assert!(discovery.len() < 65_536);
+    assert_eq!(truncated, &discovery[..MAX_CACHED_CHUNKS]);
     assert!(discovery.contains(&high));
     assert!(heights::chunk_may_be_visible(
         camera,

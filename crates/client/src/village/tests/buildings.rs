@@ -122,13 +122,13 @@ fn only_what_the_far_view_draws_of_a_building_changes_its_sites() {
 #[wasm_bindgen_test]
 fn site_changes_merge_insertions_removals_and_hidden_rows() {
     use crate::playground::game::strategic::changed_sites;
-    let mut before = [1, 3, 5, 7, 9].map(building);
-    let mut after = [2, 3, 4, 5, 6].map(building);
+    let mut before = [1, 3, 5, 7, 9, 11].map(building);
+    let mut after = [2, 3, 4, 5, 6, 9].map(building);
     before[0].hp = 0;
     after[2].hp = 0;
     after[3].hp = 0;
     let ids = Vec::from_iter(changed_sites(&before, &after));
-    assert_eq!(ids, [2, 5, 6, 7, 9].map(EntityId));
+    assert_eq!(ids, [2, 5, 6, 7, 11].map(EntityId));
 }
 
 #[wasm_bindgen_test]
