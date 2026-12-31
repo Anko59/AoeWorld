@@ -51,7 +51,7 @@ fn setup_in(mut w: GameWorld) -> (GameWorld, EntityId) {
 fn trained(w: &mut GameWorld, town_center: EntityId) -> EntityId {
     w.issue_train(PlayerId(0), town_center, UnitKind::Steward)
         .unwrap();
-    let ticks = 60 * w.config().tick_hz;
+    let ticks = 60 * w.config().tick_hz + 20;
     advance(w, ticks);
     // It went in by itself: these tests seat it by hand, and start with
     // training off.

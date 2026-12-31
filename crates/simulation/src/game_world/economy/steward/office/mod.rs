@@ -24,7 +24,7 @@ impl GameWorld {
             let settings = self.economy.steward_homes[&id].settings;
             // A person's Steward keeps its own settings, also over what the
             // last holder of this office ordered. AI realms are as before.
-            let default = self.steward_default_settings(player);
+            let default = StewardSettings::default();
             let ai = self.diplomacy.conquests.ai_seats.contains(&player);
             if self.office(office).is_some_and(|office| {
                 let tick = self.tick.0;
@@ -35,18 +35,6 @@ impl GameWorld {
             }) {
                 self.set_prefect_intent(id, player, settings);
             }
-        }
-    }
-
-    /// What a new Steward of `player` is set to. A person's trains villagers;
-    /// an AI realm's office keeps training off, as before.
-    pub(in crate::game_world) fn steward_default_settings(
-        &self,
-        player: PlayerId,
-    ) -> StewardSettings {
-        StewardSettings {
-            training: !self.diplomacy.conquests.ai_seats.contains(&player),
-            ..StewardSettings::default()
         }
     }
 

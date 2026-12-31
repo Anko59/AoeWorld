@@ -161,13 +161,6 @@ pub(crate) struct Manager {
     /// The buildings domains sweep, by player and cell; derived, not saved.
     pub(crate) sites: snapshot::sites::Sites,
 }
-impl Home {
-    pub(in crate::game_world) fn stop_training(&mut self) {
-        self.settings.training = false;
-        self.status.settings.training = false;
-    }
-}
-
 impl GameWorld {
     pub(crate) fn register_steward(
         &mut self,
@@ -187,7 +180,6 @@ impl GameWorld {
             }
             domains.insert(id, center);
         }
-        let settings = self.steward_default_settings(player);
         self.economy.steward_homes.insert(
             id,
             Home {
@@ -225,11 +217,8 @@ impl GameWorld {
                 walk_recheck: false,
                 navy: navy::Fleet::default(),
                 stalls: BTreeMap::new(),
-                status: StewardStatus {
-                    settings,
-                    ..StewardStatus::default()
-                },
-                settings,
+                status: StewardStatus::default(),
+                settings: StewardSettings::default(),
                 realm_office: self.diplomacy.conquests.ai_seats.contains(&player),
             },
         );

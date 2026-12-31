@@ -265,6 +265,11 @@ impl GameWorld {
                     || (kind == UnitKind::Captain && castle && self.send_replacement(unit, id));
                 if stays {
                     // Entering replaces the march to an army's flag and the rally.
+                    // It trains villagers until its owner turns that off.
+                    if let Some(home) = self.economy.steward_homes.get_mut(&unit) {
+                        home.settings.training = true;
+                        home.status.settings.training = true;
+                    }
                     if !self.economy.garrison_orders.contains_key(&unit) {
                         let _ = self.send_steward_home(player, unit, id);
                     }

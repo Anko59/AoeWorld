@@ -12,7 +12,7 @@ fn domain(villagers: i32) -> (GameWorld, EntityId, EntityId) {
             .unwrap();
     }
     w.issue_train(P0, town, UnitKind::Steward).unwrap();
-    let ticks = 60 * w.config().tick_hz;
+    let ticks = 60 * w.config().tick_hz + 20;
     advance(&mut w, ticks);
     let steward = w
         .building(town)

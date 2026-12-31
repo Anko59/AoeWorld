@@ -100,7 +100,7 @@ fn training_counts_existing_workers_all_tc_queues_and_sheltered_villagers() {
     // A manually sheltered resident still belongs to the economic census.
     let worker = w.units().find(|u| u.kind == UnitKind::Villager).unwrap().id;
     w.issue_garrison(PlayerId(0), worker, tc).unwrap();
-    advance(&mut w, 1_000);
+    advance(&mut w, 20);
     assert!(
         w.building(tc)
             .unwrap()
@@ -108,6 +108,8 @@ fn training_counts_existing_workers_all_tc_queues_and_sheltered_villagers() {
             .iter()
             .any(|g| g.unit.id == worker)
     );
+    // Once it is calm the Steward lets him out; he stays counted.
+    advance(&mut w, 980);
     assert_eq!(queued(&w), 0);
     // Nobody is trained while others here find no work: only the busy stay,
     // and they fill the domain up to a lower limit.

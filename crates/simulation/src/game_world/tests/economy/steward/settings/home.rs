@@ -6,7 +6,7 @@ const P0: PlayerId = PlayerId(0);
 
 fn train_steward(w: &mut GameWorld, town: EntityId) {
     w.issue_train(P0, town, UnitKind::Steward).unwrap();
-    let ticks = 60 * w.config().tick_hz;
+    let ticks = 60 * w.config().tick_hz + 20;
     advance(w, ticks);
 }
 
@@ -94,6 +94,10 @@ fn a_waiting_steward_still_waits_after_a_load_and_not_after_its_town_falls() {
     let steward = walking(&w).unwrap();
     let (mut loaded, _) = roundtrip(&w, world());
     let villager = loaded.building(town).unwrap().garrison[0].unit.id;
+    assert_eq!(
+        loaded.steward_settings(steward).map(|s| s.training),
+        Some(true)
+    );
     loaded.issue_ungarrison(P0, town, Some(villager)).unwrap();
     advance(&mut loaded, 20);
     assert_eq!(inside(&loaded, town), Some(steward));
@@ -170,13 +174,4 @@ fn a_waiting_steward_takes_no_place_from_villagers_on_their_way_in() {
     for id in villagers {
         assert_eq!(loaded.economy.garrison_orders.get(&id), Some(&town));
     }
-}
-
-#[test]
-fn a_steward_laid_before_its_seat_is_known_to_be_ai_has_training_off() {
-    let (mut w, _) = setup();
-    let at = WorldPosition::from_tile_center(TileCoord::new(78, 84)).unwrap();
-    let steward = w.spawn_kind(P0, UnitKind::Steward, at).unwrap();
-    w.set_diplomacy_ai_seats(&[P0]);
-    assert_eq!(w.steward_settings(steward).map(|s| s.training), Some(false));
 }

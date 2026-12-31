@@ -16,7 +16,7 @@ fn villagers(w: &mut GameWorld, count: i32) -> Vec<EntityId> {
 
 fn hire(w: &mut GameWorld, town: EntityId) {
     w.issue_train(P0, town, UnitKind::Steward).unwrap();
-    let ticks = 60 * w.config().tick_hz;
+    let ticks = 60 * w.config().tick_hz + 20;
     advance(w, ticks);
 }
 
@@ -43,7 +43,10 @@ fn villagers_hidden_from_a_raid_come_out_again_also_after_a_load() {
     assert!(inside(&w, town, UnitKind::Villager) > 0, "they hid");
     let (mut loaded, _) = roundtrip(&w, world());
     for w in [&mut w, &mut loaded] {
-        w.issue_delete(PlayerId(1), &[raider]).unwrap();
+        // The Town Center's arrows may have killed it already.
+        if let Some(&index) = w.lookup.get(&raider) {
+            w.kill_unit(index);
+        }
         seconds(w, 40);
         assert_eq!(inside(w, town, UnitKind::Villager), 0);
         assert_eq!(inside(w, town, UnitKind::Steward), 1);
