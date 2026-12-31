@@ -5,6 +5,7 @@
 use super::super::*;
 use crate::GameUnit;
 use aoe_core::Formation;
+use aoe_map::{LandBucket, RegionReachability};
 
 /// Nearby field commanders are close enough to act as a local reserve.
 const CALL_RADIUS: i32 = 32;
@@ -16,24 +17,28 @@ pub(super) const GATHERED_TILES: i32 = 6;
 pub(super) const COVER_TILES: i32 = 10;
 /// A Captain this close to the point or the raid fights beside the group.
 const JOIN_TILES: i32 = 16;
-/// Enemy soldiers this close to the nearest one belong to the same raid.
-const RAID_TILES: i32 = 16;
+/// Enemy soldiers this close to the nearest man belong to the same raid: far
+/// enough that a lone one in front does not hide the army behind him.
+const RAID_TILES: i32 = 32;
 /// How long a raid seen stays feared after it drops out of sight.
 const RAID_MEMORY_SECONDS: u64 = 10;
 /// A raid that walked on this far from where the group was sent redirects it.
 const RAID_MOVED_TILES: i32 = 6;
 
-/// Against villagers, who add nothing to a raid's strength.
+/// The fewest who go out together, if the Vassal has that many.
 const FEW_SOLDIERS: usize = 3;
+/// A raid's strength this close to a gathering point stands on it.
+const ON_POINT_TILES: i32 = 5;
 
-/// Go out with five quarters of the raid's strength.
-fn enough_to_go(own: u64, raid: u64) -> bool {
-    own * 4 >= raid * 5
+/// Go out with five quarters of the raid's strength, or with three quarters
+/// under the Castle, whose arrows make up the rest.
+fn enough_to_go(own: u64, raid: u64, home: bool) -> bool {
+    own * 4 >= raid * if home { 3 } else { 5 }
 }
 
-/// Turn back below three quarters of it. The gap stops them flip-flopping.
-fn too_weak(own: u64, raid: u64) -> bool {
-    own * 4 < raid * 3
+/// Turn back a half below that. The gap stops them flip-flopping.
+fn too_weak(own: u64, raid: u64, home: bool) -> bool {
+    own * 4 < raid * if home { 2 } else { 3 }
 }
 
 impl GameWorld {
@@ -69,15 +74,43 @@ impl GameWorld {
         })
     }
 
-    /// One of eight points beside the Castle, on the raid's side.
-    pub(super) fn vassal_muster_point(&self, center: TileCoord, raid: TileCoord) -> TileCoord {
+    /// One of eight points beside the Castle: the raid's side if soldiers can
+    /// walk there from a door, else the nearest side they can.
+    pub(super) fn vassal_muster_point(
+        &self,
+        player: PlayerId,
+        castle: EntityId,
+        center: TileCoord,
+        raid: TileCoord,
+    ) -> TileCoord {
+        const SIDES: [(i32, i32); 8] = [
+            (1, 0),
+            (1, 1),
+            (0, 1),
+            (-1, 1),
+            (-1, 0),
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+        ];
         let (dx, dy) = (raid.x - center.x, raid.y - center.y);
         let long = dx.abs().max(dy.abs()).max(1);
         let side = |d: i32| if 2 * d.abs() >= long { d.signum() } else { 0 };
-        let ideal = TileCoord::new(
-            center.x + side(dx) * MUSTER_TILES,
-            center.y + side(dy) * MUSTER_TILES,
-        );
+        let toward = (side(dx), side(dy));
+        let first = SIDES.iter().position(|&s| s == toward).unwrap_or(2);
+        [0, 1, 7, 2, 6, 3, 5, 4]
+            .into_iter()
+            .filter_map(|turn| {
+                let (x, y) = SIDES[(first + turn) % 8];
+                let ideal =
+                    TileCoord::new(center.x + x * MUSTER_TILES, center.y + y * MUSTER_TILES);
+                self.passable_near(ideal)
+            })
+            .find(|&point| self.open_to_a_door(player, castle, point))
+            .unwrap_or(TileCoord::new(center.x, center.y + 4))
+    }
+
+    fn passable_near(&self, ideal: TileCoord) -> Option<TileCoord> {
         (0..=3)
             .flat_map(|ring: i32| {
                 (-ring..=ring).flat_map(move |y| {
@@ -87,7 +120,73 @@ impl GameWorld {
                 })
             })
             .find(|&tile| self.tile_passable(tile))
-            .unwrap_or(TileCoord::new(center.x, center.y + 4))
+    }
+
+    /// Not a pocket walled off from the Castle. What the region layer cannot
+    /// decide counts as open.
+    fn open_to_a_door(&self, player: PlayerId, castle: EntityId, point: TileCoord) -> bool {
+        let Some(footprint) = self.economy.buildings.get(&castle).map(|b| b.footprint) else {
+            return true;
+        };
+        LandBucket::for_radius(UnitKind::Militia.collision_radius()).is_none_or(|bucket| {
+            crate::game_world::economy::placement::perimeter(footprint)
+                .into_iter()
+                .filter(|&door| self.tile_passable(door))
+                .any(|door| {
+                    !matches!(
+                        self.land_reachable_bounded(player, bucket, door, point),
+                        Ok(RegionReachability::Unreachable)
+                    )
+                })
+        })
+    }
+
+    /// What an enemy adds to a raid: soldiers and Kings by the estimate, a
+    /// Captain three eighths of it, about twenty Militia when unhurt. Monks
+    /// and other officers add nothing.
+    fn raider_strength(&self, unit: &GameUnit) -> u64 {
+        match unit.kind {
+            UnitKind::Captain => self.fighting_strength(unit) * 3 / 8,
+            UnitKind::King => self.fighting_strength(unit),
+            kind if self.soldier_role(unit.player, kind).is_some() => self.fighting_strength(unit),
+            _ => 0,
+        }
+    }
+
+    /// The enemy soldiers around `tile`: their strength in all, under the
+    /// Castle's arrows and on the gathering point.
+    fn raid_strength(
+        &self,
+        player: PlayerId,
+        tile: TileCoord,
+        center: TileCoord,
+        point: TileCoord,
+    ) -> (u64, u64, u64) {
+        let around = TileRect::from_xywh(
+            tile.x - RAID_TILES,
+            tile.y - RAID_TILES,
+            2 * RAID_TILES + 1,
+            2 * RAID_TILES + 1,
+        );
+        let (mut all, mut covered, mut on_point) = (0, 0, 0);
+        self.visit_units_in_rect(around, |u| {
+            if u.hp > 0
+                && self.is_enemy(player, u.player)
+                && within(tile, u.position, RAID_TILES)
+                && self.unit_visible_to(player, u.id)
+                && !self.spy_hidden(u.id)
+            {
+                let strength = self.raider_strength(u);
+                all += strength;
+                if within(center, u.position, COVER_TILES) {
+                    covered += strength;
+                }
+                if within(point, u.position, ON_POINT_TILES) {
+                    on_point += strength;
+                }
+            }
+        });
+        (all, covered, on_point)
     }
 
     /// Judge the raid, then keep the soldiers gathered, send them or bring
@@ -100,37 +199,33 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) {
         let d = &self.economy.vassals.domains[&id];
-        let (player, center) = (d.player, d.center);
+        let (player, center, castle, out_to) = (d.player, d.center, d.castle, d.sortie_to);
         let soldiers: Vec<_> = d.soldiers.iter().filter_map(|&s| self.unit(s)).collect();
-        let muster = self.vassal_muster_point(center, raid_at.tile_floor());
-        if !self.vassal_can_walk(player, muster, enemy, raid_at) {
-            self.vassal_shoot_across(id, enemy, muster, changed);
+        let tile = raid_at.tile_floor();
+        let usual = self.vassal_muster_point(player, castle, center, tile);
+        if !self.vassal_can_walk(player, usual, enemy, raid_at) {
+            self.vassal_shoot_across(id, enemy, usual, changed);
             return;
         }
         let building = self.building(enemy).is_some();
-        // Only a raid under the arrows is fought whatever its strength. A hit
-        // from further off must not draw them out to an army they cannot meet.
-        let home = within(center, raid_at, COVER_TILES);
-        // The raid may stand half outside the domain's own ground.
-        let tile = raid_at.tile_floor();
-        let around = TileRect::from_xywh(
-            tile.x - RAID_TILES,
-            tile.y - RAID_TILES,
-            2 * RAID_TILES + 1,
-            2 * RAID_TILES + 1,
-        );
-        let mut raid: u64 = 0;
-        self.visit_units_in_rect(around, |u| {
-            if u.hp > 0
-                && self.is_enemy(player, u.player)
-                && self.soldier_role(u.player, u.kind).is_some()
-                && within(tile, u.position, RAID_TILES)
-                && self.unit_visible_to(player, u.id)
-                && !self.spy_hidden(u.id)
-            {
-                raid += self.fighting_strength(u);
-            }
-        });
+        let (mut raid, covered, on_point) = self.raid_strength(player, tile, center, usual);
+        // A probe at the Castle does not hide the army the group went out to.
+        if let Some(to) = out_to {
+            raid = raid.max(self.raid_strength(player, to.tile_floor(), center, usual).0);
+        }
+        // Home is where the raid's strength is, not its nearest man.
+        let home = if raid == 0 {
+            within(center, raid_at, COVER_TILES)
+        } else {
+            covered * 2 >= raid
+        };
+        // Do not gather where the raid already stands.
+        let muster = if home && raid != 0 && on_point * 2 >= raid {
+            let behind = TileCoord::new(2 * center.x - tile.x, 2 * center.y - tile.y);
+            self.vassal_muster_point(player, castle, center, behind)
+        } else {
+            usual
+        };
         // Going out is judged against the worst seen lately; turning back only
         // against what is there, or a group winning its fight would leave it.
         let (kept, seen) = self.economy.vassals.domains[&id].raid_seen;
@@ -184,40 +279,33 @@ impl GameWorld {
         let wiped_out = d.sortie.is_empty();
         let was_out = d.sortie_to.is_some();
         let mut sortie = d.sortie.clone();
-        // Away from home only the point counts: soldiers still beside the raid
-        // after falling back would be summed with those waiting and sent in again.
-        let ready = |u: &GameUnit| {
-            within(muster, u.position, GATHERED_TILES)
-                || home && within(raid_at.tile_floor(), u.position, GATHERED_TILES)
-        };
+        // Only the point counts: soldiers still beside the raid after falling
+        // back would be summed with those waiting and sent in again.
+        let ready = |u: &GameUnit| within(muster, u.position, GATHERED_TILES);
         let strength_of = |world: &Self, list: &IdList| -> u64 {
             list.iter()
                 .filter_map(|&s| world.unit(s))
                 .map(|u| world.fighting_strength(&u))
                 .sum()
         };
-        // Strength cannot judge a building or villagers: ask for numbers. A
-        // soldier with no way to the point is not waited for.
+        // Nobody goes alone, and strength cannot judge a building: ask for
+        // numbers. A soldier with no way to the point is not waited for.
         let able = soldiers
             .iter()
             .filter(|u| self.movement_failure(u.id).is_none())
             .count();
         let needed = if building {
             able / 2 + 1
-        } else if feared == 0 {
-            FEW_SOLDIERS.min(able)
         } else {
-            0
+            FEW_SOLDIERS.min(able)
         };
         let mut retreat = Vec::new();
         if was_out && !sortie.is_empty() {
-            if !home && too_weak(strength_of(self, &sortie) + near, raid) {
+            if too_weak(strength_of(self, &sortie) + near, raid, home) {
                 retreat = sortie.iter().copied().collect();
                 sortie.clear();
-            } else if home {
-                sortie.extend(soldiers.iter().filter(|u| ready(u)).map(|u| u.id));
-            } else if sortie.len() < needed {
-                // Too few are left out there: those waiting join them, together.
+            } else if home || sortie.len() < needed {
+                // Those waiting join them, but only several together.
                 let fresh: Vec<_> = soldiers
                     .iter()
                     .filter(|u| !sortie.contains(&u.id) && ready(u))
@@ -229,9 +317,8 @@ impl GameWorld {
             }
         } else {
             sortie = soldiers.iter().filter(|u| ready(u)).map(|u| u.id).collect();
-            if !home
-                && (sortie.len() < needed
-                    || !enough_to_go(strength_of(self, &sortie) + near, feared))
+            if sortie.len() < needed
+                || !enough_to_go(strength_of(self, &sortie) + near, feared, home)
             {
                 sortie.clear();
             }
@@ -256,21 +343,28 @@ impl GameWorld {
         // Captains who need the soldiers go to the point, then out and back
         // with them. Those strong enough alone, or with no soldier to wait
         // for, go straight to the raid.
-        let wait = !home
-            && sortie.is_empty()
-            && (!retreat.is_empty() || able > 0 && !enough_to_go(all, feared));
+        let wait = sortie.is_empty()
+            && (!retreat.is_empty() || able > 0 && !enough_to_go(all, feared, home));
         let goal = match WorldPosition::from_tile_center(muster) {
             Ok(point) if wait => point,
             _ => raid_at,
         };
         if !retreat.is_empty() {
             self.record_vassal_decision();
-            self.move_together(player, &retreat, muster, false);
+            if home && let Ok(point) = WorldPosition::from_tile_center(muster) {
+                // Each to the point itself: a formation's far places would
+                // read as strayed, and be attack-moved back into the raid.
+                for &id in &retreat {
+                    let _ = self.issue_move(id, point);
+                }
+            } else {
+                self.move_together(player, &retreat, muster, false);
+            }
         }
-        if !home && !called.is_empty() && too_weak(own + all, raid) {
+        if !called.is_empty() && too_weak(own + all, raid, home) {
             self.finish_vassal_recall(id);
         } else {
-            if home || enough_to_go(own + all, feared) {
+            if enough_to_go(own + all, feared, home) {
                 for g in free {
                     self.call_captain(id, g, goal);
                 }
