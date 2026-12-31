@@ -10,8 +10,15 @@ def identity():
     return [path.read_text().split()[0], store.read(store.ENGINE / "engine.json", {}).get("commit"), store.control()["round"]]
 
 
+def catalogue():
+    """The BLAKE3 of the file of civilisations that counts, as the engine in use pins it; `None` without the file."""
+    pin = store.ENGINE / "src/gates/benchmark/civilisations.blake3"
+    return pin.read_text().split()[0] if pin.is_file() and games.CIVILISATIONS.is_file() else None
+
+
 def upcoming(league):
-    if not store.read(store.ROOT / "guests.json") or len(league.living()) < 2:
+    private = catalogue()
+    if not private or not store.read(store.ROOT / "guests.json") or len(league.living()) < 2:
         return {}
     engine, revision, number = identity()
     if not revision or store.read(store.ROOT / "kit" / "matched.json") != [engine, revision]:
@@ -42,7 +49,7 @@ def upcoming(league):
                               purpose="league", arena=arena, minutes=pick.length(kind), record=True, public=True, final=False,
                               pacts=bool(store.control()["pacts"]), families={n: games.ancestors(league.cards, n) for n in seats})
         index += 1
-    return dict(batch=batch, engine=engine, games=rows)
+    return dict(batch=batch, engine=engine, catalogue=private, games=rows)
 
 
 def publish(folder, plan, excluded, filename="upcoming.json"):

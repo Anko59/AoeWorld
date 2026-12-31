@@ -30,6 +30,8 @@ def checked(run, decision, published):
     if not archive.trusted(run) or not published:
         raise ValueError("Unrecognised run or kit")
     data = published["data"]
+    if not data.get("catalogue") or data["catalogue"] != plan.catalogue():
+        raise ValueError("Other civilisations than here")
     identity = [data["engine"], data["revision"], data["round"]]
     if identity != plan.identity() or decision["data"] != data or decision["arenas"] != published["arenas"]:
         raise ValueError("Different kit or round")
@@ -71,11 +73,13 @@ def receive(run, number, folder):
     if "decision" not in files:
         return
     decision = archive.read(files["decision"], "decision.json")
+    if "lanes" not in decision:
+        return  # a run that played nothing
     sha = decision["kit"]
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Bad revision")
     issued = store.read(folder / (sha + ".public"))
-    if issued and (folder / (run["head_sha"] + ".public")).is_file():
+    if issued:
         checked_draw = checked(run, decision, issued)
         if checked_draw["lanes"]:
             path = folder / (checked_draw["batch"] + ".issued")
