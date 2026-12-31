@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 const MAX_DEPTH: usize = 8;
 
+#[derive(Clone)]
 pub(crate) struct State {
     pub(crate) cwd: Option<PathBuf>,
     depth: usize,
@@ -185,7 +186,8 @@ pub(crate) fn dispatch(
         "sudo" | "doas" | "su" | "pkexec" | "run0" => Err(
             "privileged commands are never run by a Claude session; ask the person to run it in their own terminal".into(),
         ),
-        "env" => env(context, state, rest, join),
+        // env changes directory in the child, never in the calling shell.
+        "env" => env(context, &mut state.clone(), rest, join),
         "nice" | "nohup" | "time" | "timeout" | "stdbuf" | "ionice" | "exec" | "builtin"
         | "command" => wrapped(context, state, base, rest, join),
         "xargs" => xargs(context, state, rest, join),
@@ -288,8 +290,17 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 if context.role.is_agent() {
                     return Err("agents change directory with `cd`, not `env -C`".into());
                 }
-                state.cwd = None;
-                index += 1 + usize::from(matches!(text, "-C" | "--chdir"));
+                let directory = if matches!(text, "-C" | "--chdir") {
+                    index += 1;
+                    rest.get(index).ok_or("missing env directory")?.clone()
+                } else {
+                    word.with_text(text.strip_prefix("--chdir=").unwrap_or(&text[2..]))
+                };
+                state.cwd = context.resolve(state.cwd.as_deref(), &directory)?;
+                if state.cwd.is_none() {
+                    return Err("give env a plain directory".into());
+                }
+                index += 1;
             }
             "-S" | "--split-string" => {
                 if context.role.is_agent() {

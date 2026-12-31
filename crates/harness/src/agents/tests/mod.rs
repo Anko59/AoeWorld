@@ -127,6 +127,21 @@ fn runtimes_refuse_hook_edits_and_unreadable_input() {
 mod prune;
 
 #[test]
+fn env_changes_only_the_child_directory() {
+    let fixture = Fixture::new();
+    for command in [
+        "env -C. true && touch .git/config",
+        "env --chdir=docs true && touch .git/config",
+        "env -C .git touch config",
+        "env -C.git touch config",
+        "env --chdir=.git touch config",
+    ] {
+        denied(&fixture, Role::Main, command);
+    }
+    allowed(&fixture, Role::Main, "env -Cdocs touch index.md");
+}
+
+#[test]
 fn free_helpers_cannot_hide_protected_writes_behind_env_or_xargs() {
     let fixture = Fixture::new();
     for command in [
