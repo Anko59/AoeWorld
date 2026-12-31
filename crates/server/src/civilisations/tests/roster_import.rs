@@ -419,3 +419,25 @@ fn shared_economic_cards_use_only_supplied_commands() {
         assert_eq!(view.fishing_capacity(mask), if present { 24 } else { 15 });
     }
 }
+
+#[test]
+fn an_empty_ability_record_does_not_sell_a_named_effect() {
+    let mut civ = invented(1, "Northlanders", true);
+    let abilities = [
+        Tech::MurderHoles,
+        Tech::HerbalMedicine,
+        Tech::Theocracy,
+        Tech::Ballistics,
+        Tech::Redemption,
+    ];
+    for tech in abilities {
+        let id = bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
+        civ.tree.push(technology(id, "Empty ability"));
+        civ.research.insert(id, research(Vec::new()));
+    }
+    let rules = compiled(civ);
+    for tech in abilities {
+        assert!(!rules.tech_available(tech));
+        assert!(rules.research_effect(tech).is_empty());
+    }
+}

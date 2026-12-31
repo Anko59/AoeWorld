@@ -70,12 +70,7 @@ impl GameWorld {
             .garrison
             .iter()
             .map(|g| match g.unit.kind {
-                crate::UnitKind::Villager => {
-                    3 * (5
-                        + u32::from(self.has_researched(b.player, crate::Tech::Fletching))
-                        + u32::from(self.has_researched(b.player, crate::Tech::BodkinArrow))
-                        + u32::from(self.has_researched(b.player, crate::Tech::Bracer)))
-                }
+                crate::UnitKind::Villager => 3 * u32::from(arrow.attack),
                 crate::UnitKind::Archer
                 | crate::UnitKind::Skirmisher
                 | crate::UnitKind::Crossbowman

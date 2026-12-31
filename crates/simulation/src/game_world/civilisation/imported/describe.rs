@@ -18,8 +18,6 @@ fn add(changes: &mut Changes, subject: &str, change: String) {
 }
 
 impl CivilisationRules {
-    /// The effect text of the imported technology `tech`; empty when the game
-    /// applies nothing for it.
     pub(crate) fn object_effect(&self, tech: Tech) -> String {
         let mut parts = self.replaced(tech);
         let unlocked = self.unlocked(tech);
@@ -380,6 +378,7 @@ fn stat_change(effect: &NativeUnitEffect, combat: Option<&UnitCombat>) -> String
         Attack(class) => format!("attack against {}", class_name(class)),
         Reload => "time between attacks".into(),
         Range | DisplayedRange => "range".into(),
+        MinimumRange => "minimum range".into(),
         Accuracy => "accuracy".into(),
         BlastRadius => "blast radius".into(),
         BlastDamage => "blast damage".into(),

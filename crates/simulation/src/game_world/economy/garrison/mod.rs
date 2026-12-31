@@ -38,11 +38,12 @@ impl GameWorld {
     /// times as fast (+500%).
     pub(crate) fn garrison_heal_ticks(&self, player: PlayerId, kind: BuildingKind) -> u64 {
         let ticks = kind.heal_seconds() * u64::from(self.config.tick_hz);
-        if self.has_researched(player, crate::Tech::HerbalMedicine) {
-            (ticks / 6).max(1)
-        } else {
-            ticks
-        }
+        let mask = self.player_economy(player).map_or(0, |row| row.researched);
+        let rate = self
+            .research_rules(player)
+            .ability(crate::Tech::HerbalMedicine, mask)
+            .unwrap_or(10_000);
+        (ticks * 10_000 / u64::from(rate.max(1))).max(1)
     }
 
     pub(crate) fn steward_reserved(&self, b: &GameBuilding, except: Option<EntityId>) -> bool {

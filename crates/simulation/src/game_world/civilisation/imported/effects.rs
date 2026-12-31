@@ -11,6 +11,7 @@ pub enum NativeUnitStat {
     Attack(i16),
     Reload,
     Range,
+    MinimumRange,
     DisplayedRange,
     Accuracy,
     BlastRadius,

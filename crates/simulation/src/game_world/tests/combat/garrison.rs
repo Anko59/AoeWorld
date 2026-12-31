@@ -289,3 +289,39 @@ fn a_garrisoned_archer_uses_its_seat_attack_in_the_tower() {
     world.complete_research(owner, Tech::Fletching, &mut Vec::new());
     assert!(world.building_arrow_count(tower) > before + 1);
 }
+
+#[test]
+fn archer_only_research_does_not_raise_villager_firepower() {
+    use crate::{
+        Tech,
+        civilisation::{CivilisationRules, NativeStatChange, NativeUnitEffect, NativeUnitStat},
+    };
+    let mut world = world();
+    let owner = PlayerId(0);
+    let mut rules = CivilisationRules::new(1);
+    rules.set_building_durability(
+        BuildingKind::WatchTower,
+        vec![NativeUnitEffect {
+            tech: Tech::Masonry,
+            stat: NativeUnitStat::HitPoints,
+            change: NativeStatChange::Add(100),
+        }],
+    );
+    world.set_civilisation_rules(owner, rules).unwrap();
+    let tower = world
+        .insert_building(
+            owner,
+            BuildingKind::WatchTower,
+            TileRect::from_xywh(100, 100, 1, 1),
+            true,
+        )
+        .unwrap();
+    for _ in 0..3 {
+        enter(&mut world, tower, UnitKind::Villager);
+    }
+    let before = world.building_arrow_count(tower);
+    for tech in [Tech::Fletching, Tech::BodkinArrow, Tech::Bracer] {
+        world.complete_research(owner, tech, &mut Vec::new());
+    }
+    assert_eq!(world.building_arrow_count(tower), before);
+}

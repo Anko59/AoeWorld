@@ -89,10 +89,7 @@ impl CivilisationRules {
         age: Age,
         effect: crate::TechEffect,
     ) {
-        if !matches!(
-            effect,
-            crate::TechEffect::Catalogue | crate::TechEffect::AgeUp(_)
-        ) {
+        if matches!(effect, crate::TechEffect::VillagerEconomy { .. }) {
             self.roster.economy_mask |= tech.bit();
         }
         self.roster.cards.insert(tech, (building, age, effect));
@@ -132,6 +129,16 @@ impl CivilisationRules {
             requires,
             effect,
         })
+    }
+
+    pub(crate) fn ability(&self, tech: crate::Tech, researched: u128) -> Option<u32> {
+        if researched & tech.bit() == 0 {
+            return None;
+        }
+        match self.roster.cards.get(&tech)?.2 {
+            crate::TechEffect::Ability(strength) => Some(strength),
+            _ => None,
+        }
     }
 
     pub(crate) fn outcomes(
@@ -193,10 +200,7 @@ impl Roster {
                 .cards
                 .iter()
                 .filter(|(_, (_, _, effect))| {
-                    !matches!(
-                        effect,
-                        crate::TechEffect::Catalogue | crate::TechEffect::AgeUp(_)
-                    )
+                    matches!(effect, crate::TechEffect::VillagerEconomy { .. })
                 })
                 .fold(0, |bits, (tech, _)| bits | tech.bit())
             && self.exclusions.iter().all(|(tech, others)| {

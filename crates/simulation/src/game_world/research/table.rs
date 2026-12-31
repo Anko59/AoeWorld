@@ -34,6 +34,7 @@ pub enum TechEffect {
     /// All changes are carried by the seat's effect and replacement tables.
     Catalogue,
     AgeUp(Age),
+    Ability(u32),
     VillagerEconomy {
         rates: [u32; 4],
         construction: u32,

@@ -158,11 +158,12 @@ impl GameWorld {
         if !rules.building_upgrades().iter().any(|row| row.tech == tech) {
             return;
         }
-        let sites: Vec<_> = rules
-            .building_upgrades()
-            .iter()
-            .filter(|row| row.tech == tech)
-            .map(|row| row.from)
+        let sites: Vec<_> = crate::BuildingKind::CODES
+            .into_iter()
+            .filter(|&service| {
+                rules.current_building(service, researched & !tech.bit())
+                    != rules.current_building(service, researched)
+            })
             .collect();
         for kind in sites {
             let Some(actor) = self.building_baseline(player, kind) else {

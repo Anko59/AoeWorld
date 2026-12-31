@@ -89,6 +89,23 @@ fn roll(tick: u64, monk: EntityId, target: EntityId) -> u64 {
 }
 
 impl GameWorld {
+    fn ability_mask(&self, player: PlayerId) -> TechMask {
+        let mask = self.player_economy(player).map_or(0, |p| p.researched);
+        let rules = self.research_rules(player);
+        [
+            Tech::Theocracy,
+            Tech::Illumination,
+            Tech::Atonement,
+            Tech::Redemption,
+            Tech::Faith,
+            Tech::Devotion,
+            Tech::Heresy,
+        ]
+        .into_iter()
+        .filter(|&tech| rules.ability(tech, mask).is_some())
+        .fold(0, |bits, tech| bits | tech.bit())
+    }
+
     /// One conversion attempt by `monk` on `target`.
     pub(super) fn monk_strike(
         &mut self,
@@ -99,7 +116,7 @@ impl GameWorld {
         let Some(owner) = self.unit(monk).map(|u| u.player) else {
             return;
         };
-        let mine = self.player_economy(owner).map_or(0, |p| p.researched);
+        let mine = self.ability_mask(owner);
         let (victim_player, is_unit) = if let Some(u) = self.unit(target) {
             if !convertible_unit(u.kind, mine) {
                 self.end_attack(monk, changed);
@@ -119,17 +136,15 @@ impl GameWorld {
             self.end_attack(monk, changed);
             return;
         };
-        let theirs = self
-            .player_economy(victim_player)
-            .map_or(0, |p| p.researched);
+        let theirs = self.ability_mask(victim_player);
         if roll(self.tick.0, monk, target) % FULL_CHANCE >= conversion_chance(theirs) {
             return;
         }
         // The attempt succeeded: the Monk (and, without Theocracy, every Monk
         // converting the same target) must recover its faith.
         let mut rest = REST_SECONDS * u64::from(self.config.tick_hz);
-        if mine & Tech::Illumination.bit() != 0 {
-            rest /= 2;
+        if let Some(rate) = self.research_rules(owner).ability(Tech::Illumination, mine) {
+            rest = (rest * 10_000 / u64::from(rate.max(1))).max(1);
         }
         let resting: Vec<EntityId> = if mine & Tech::Theocracy.bit() != 0 {
             vec![monk]

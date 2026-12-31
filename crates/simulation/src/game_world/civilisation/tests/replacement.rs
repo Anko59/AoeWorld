@@ -179,6 +179,26 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
             upgrades: vec![],
         },
     );
+    let port = BuildingKind::from_imported_slot(1).unwrap();
+    let mut last = profile.imported_building(harbour).unwrap().clone();
+    last.native_id = 3203;
+    last.name = "Fortified harbour".into();
+    last.baseline.hp = 3000;
+    last.baseline.los = 12;
+    profile.add_imported_building(port, last);
+    profile.bind_building(
+        port,
+        BuildingBinding {
+            native_id: 3203,
+            name: "Fortified harbour".into(),
+            button: 5,
+        },
+    );
+    profile.add_building_upgrade(BuildingUpgrade {
+        from: harbour,
+        to: port,
+        tech: Tech::Shipwright,
+    });
     profile.set_building_durability(
         harbour,
         vec![
@@ -242,4 +262,15 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
     assert_eq!(world.building(site).unwrap().max_hp, 2375);
     assert_eq!(world.building(second).unwrap().max_hp, 2375);
     assert_eq!(world.building_arrow_count(second), 1);
+    world.complete_research(owner, Tech::Shipwright, &mut Vec::new());
+    let third = world
+        .insert_building(owner, dock, TileRect::from_xywh(70, 60, 3, 3), true)
+        .unwrap();
+    for id in [site, second, third] {
+        let building = world.building(id).unwrap();
+        assert_eq!(
+            (building.kind, building.max_hp, building.los),
+            (dock, 3000, 12)
+        );
+    }
 }

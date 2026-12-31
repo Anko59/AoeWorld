@@ -73,9 +73,6 @@ impl GameWorld {
             building_combat(kind).attack?
         };
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        if self.has_researched(player, Tech::MurderHoles) && kind != BuildingKind::TownCenter {
-            s.min_range = 0;
-        }
         if researched != 0 {
             use crate::civilisation::{NativeUnitStat, native_stat_value};
 
@@ -86,6 +83,8 @@ impl GameWorld {
                 s.attack = (value(NativeUnitStat::Attack(3), i64::from(s.attack) * 100) / 100)
                     .clamp(0, i64::from(u16::MAX)) as u16;
             }
+            s.min_range = (value(NativeUnitStat::MinimumRange, i64::from(s.min_range) * 100) / 100)
+                .clamp(0, 64) as u8;
             s.range =
                 (value(NativeUnitStat::Range, i64::from(s.range) * 100) / 100).clamp(0, 64) as u8;
             s.period_centiseconds =

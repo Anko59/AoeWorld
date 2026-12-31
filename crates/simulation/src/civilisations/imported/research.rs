@@ -199,8 +199,29 @@ impl NativeResearch {
             Tech::FeudalAge => AgeUp(Age::Feudal),
             Tech::CastleAge => AgeUp(Age::Castle),
             Tech::ImperialAge => AgeUp(Age::Imperial),
-            _ => self.economy(),
+            _ => self.ability(tech).unwrap_or_else(|| self.economy()),
         }
+    }
+
+    fn ability(&self, tech: Tech) -> Option<crate::TechEffect> {
+        let operation = match tech {
+            Tech::Ballistics | Tech::Incendiaries => 0,
+            Tech::HerbalMedicine | Tech::Illumination => 5,
+            Tech::Devotion
+            | Tech::Faith
+            | Tech::Theocracy
+            | Tech::Redemption
+            | Tech::Atonement
+            | Tech::Heresy
+            | Tech::Spies => 1,
+            _ => return None,
+        };
+        let command = self.commands.iter().find(|&&(op, _, _, _, value)| {
+            op == operation && value > if op == 5 { 1.0 } else { 0.0 }
+        })?;
+        Some(crate::TechEffect::Ability(
+            (command.4 * 10_000.).round() as u32
+        ))
     }
 
     fn economy(&self) -> crate::TechEffect {

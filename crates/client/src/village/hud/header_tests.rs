@@ -56,12 +56,16 @@ fn selected_farmer_uses_the_active_seats_capacity() -> Result<(), wasm_bindgen::
     use crate::building_ui::content;
     let mut seat = aoe_simulation::BrowserContent::decode(&aoe_simulation::browser_content())?;
     let row = &mut seat.techs[aoe_simulation::Tech::HeavyPlow as usize];
+    row.fish_carry = 9;
     row.farmer_carry = 3;
     row.capacity_permyriad = 15_000;
     let mask = aoe_simulation::Tech::HeavyPlow.bit();
     let old = content::replace_seat_rules(Some(std::sync::Arc::new(seat)));
     let capacity = super::carry_capacity(true, mask, true);
+    let local = super::fishing_capacity(true, mask);
+    let foreign = super::fishing_capacity(false, mask);
     content::replace_seat_rules(old);
     assert_eq!(capacity, 18);
+    assert_eq!((local, foreign), (24, 15));
     Ok(())
 }

@@ -31,6 +31,14 @@ pub use table::{
 };
 
 impl GameWorld {
+    pub(crate) fn has_ability(&self, player: PlayerId, tech: Tech) -> bool {
+        self.player_economy(player).is_some_and(|p| {
+            self.research_rules(player)
+                .ability(tech, p.researched)
+                .is_some()
+        })
+    }
+
     fn choice_blocked(&self, player: PlayerId, tech: Tech) -> bool {
         let excludes = self.research_rules(player).excludes(tech);
         excludes != 0

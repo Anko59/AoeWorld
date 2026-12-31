@@ -9,10 +9,23 @@ fn change(
     row: Option<&NativeObject>,
     command: NativeEffectCommand,
 ) -> Option<(NativeUnitStat, NativeStatChange)> {
-    let (stat, value) = effects::attribute_change(id, row.map_or(-1, |r| r.unit_class), command)?;
+    let (op, target, class, attr, amount) = command;
+    let minimum = attr == 20;
+    let attribute = if minimum { 12 } else { attr };
+    let (mut stat, value) = effects::attribute_change(
+        id,
+        row.map_or(-1, |r| r.unit_class),
+        (op, target, class, attribute, amount),
+    )?;
+    if minimum {
+        stat = NativeUnitStat::MinimumRange;
+    }
     if matches!(
         stat,
-        NativeUnitStat::Attack(3) | NativeUnitStat::Reload | NativeUnitStat::Range
+        NativeUnitStat::Attack(3)
+            | NativeUnitStat::Reload
+            | NativeUnitStat::Range
+            | NativeUnitStat::MinimumRange
     ) && row.is_some_and(|r| r.combat.as_ref().and_then(building_attack).is_none())
     {
         return None;
@@ -25,6 +38,7 @@ fn change(
             | NativeUnitStat::Attack(3 | 16)
             | NativeUnitStat::Reload
             | NativeUnitStat::Range
+            | NativeUnitStat::MinimumRange
             | NativeUnitStat::Projectiles
             | NativeUnitStat::Regeneration
     )

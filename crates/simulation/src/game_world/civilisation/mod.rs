@@ -401,6 +401,7 @@ impl CivilisationRules {
                                 | NativeUnitStat::LineOfSight
                                 | NativeUnitStat::Attack(3 | 16)
                                 | NativeUnitStat::Reload
+                                | NativeUnitStat::MinimumRange
                                 | NativeUnitStat::Range
                                 | NativeUnitStat::Projectiles
                                 | NativeUnitStat::Regeneration

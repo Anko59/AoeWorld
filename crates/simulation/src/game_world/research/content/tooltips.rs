@@ -92,16 +92,16 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
             String::new()
         }
 
-        Catalogue => match tech {
+        Catalogue => String::new(),
+        Ability(strength) => match tech {
             Tech::Ballistics => "Non-siege projectiles lead moving targets".into(),
-            Tech::MurderHoles => "Defences can fire at targets directly underneath them".into(),
             Tech::Devotion | Tech::Faith => format!(
                 "Enemy conversion attempts succeed {}% of the time",
                 conversion_chance(mask) / 10
             ),
-            Tech::HerbalMedicine => "Garrisoned units heal six times as fast".into(),
+            Tech::HerbalMedicine => format!("Garrison healing: {}% of normal", strength / 100),
             Tech::Theocracy => "Only the successful Monk recovers after a group conversion".into(),
-            Tech::Illumination => "Monks recover twice as fast after converting a target".into(),
+            Tech::Illumination => format!("Monk recovery: {}% of normal", strength / 100),
             Tech::Atonement => "Monks can convert enemy Monks".into(),
             Tech::Redemption => "Monks can convert siege units and most buildings".into(),
             Tech::Heresy => "Your units die when converted".into(),
