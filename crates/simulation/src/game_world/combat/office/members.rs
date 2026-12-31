@@ -112,7 +112,9 @@ impl GameWorld {
         }
         // A far chase was rejected above. Only a fighter already marching
         // inside a battle has a first leg to check for new obstructions.
-        if self.too_far_to_occupy(target, start) {
+        // By where he stands on the map, which is what counts at a seat:
+        // one who joined from farther off walks up before he is held.
+        if self.too_far_to_occupy(target, unit.position) {
             return None;
         }
         if out != start && !self.open_approach(unit.kind, out, Goal::Unit(start, 0), 0) {
