@@ -12,6 +12,7 @@ fn two_seats() -> (tempfile::TempDir, HeadlessPlan) {
         late_game_percent: None,
         record_orders: false,
         human: false,
+        civilisations: None,
     };
     (directory, plan)
 }
@@ -167,6 +168,7 @@ fn realms(sizes: &[(u16, i32)]) -> StageList {
         players: players.collect(),
         buildings: Vec::new(),
         units: units.collect(),
+        civilisations: None,
     }
 }
 

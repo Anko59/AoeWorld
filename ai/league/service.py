@@ -9,7 +9,7 @@ import time
 import traceback
 from concurrent import futures
 
-from . import build, dashboard, engine, finals, games, guests, rating, store, worlds
+from . import build, dashboard, engine, finals, games, guests, rating, stats, store, worlds
 from .authors import desk, events, lineage, mutators, practice, sittings, study
 from .guest.lending import hosted, intake
 from .league import BUILT_IN, League
@@ -95,6 +95,7 @@ class Service:
         if time.time() - self.refreshed > 20 and worlds.refresh(self.league):
             self.refreshed = time.time()
             events.keep()
+            stats.beside_the_league(list(self.league.games), self.note)
             if said := finals.settle(self.league):
                 self.note(said)
             guests.share(self)
@@ -195,9 +196,10 @@ class Service:
         for entry in [e for e in self.builds if e[0].done()]:
             self.builds.remove(entry)
             error = entry[0].finish()
-            if error == build.STOPPED:
-                self.note(f"{entry[0].name} was stopped from outside, it runs again")
+            if error in (build.STOPPED, build.NO_MEMORY):
+                self.note(f"{entry[0].name}: {error}, it runs again")
                 self.drop(entry[0])
+                daily.set_aside(self.league, entry[0].name)
             else:
                 entry[1](error)
         for entry in [e for e in self.looks if e[0].done()]:
@@ -287,6 +289,8 @@ class Service:
             self.ready(mutator, words, None)
             return
         mutator.serving = "waiting"
+        if build.put_off(mutator.job["id"]):
+            return mutator.answer(f"Not compiled: {build.NO_MEMORY}. Your program is not at fault, ask again later.")
         if not self.room("build"):
             return
         mutator.serving = "building"
@@ -327,7 +331,9 @@ class Service:
         details = mutator.card()
         card = {"id": me, "home": str(mutator.cache), "parents": details.get("parents", []), "decision_hz": details["decision_hz"]}
         if mutator.job.get("kind") == "open":
+            card["previous"] = mutator.job.get("previous")
             lineage.relate(card, mutator.cache / "built", self.league.cards)
+            lineage.found(card, lineage.fingerprint(mutator.cache / "built"), self.league.cards)
         began, program = time.time(), practice.version(mutator.built, card["decision_hz"])
         if checking and getattr(mutator, "looked", None) != mutator.built:
             def then(_, trouble):
@@ -444,7 +450,7 @@ class Service:
         return True
 
     def admit_new(self):
-        for card in [c for c in self.league.cards.values() if c["state"] == "new"] if self.basics() else ():
+        for card in [c for c in self.league.cards.values() if c["state"] == "new" and not build.put_off(c["id"])] if self.basics() else ():
             daily.rejoin(self, card) if "before_pause" in card else self.admit(card)
 
     def admit(self, card):

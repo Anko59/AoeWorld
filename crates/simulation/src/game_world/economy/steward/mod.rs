@@ -138,6 +138,8 @@ pub(crate) struct Manager {
     /// Only accepted owner orders on an already managed worker add membership.
     /// Live units bound this set; snapshots remove idle entries, deaths remove directly.
     pub(super) manual: IdTree,
+    /// Occupied buildings by place, for the counts of places; derived.
+    pub(crate) shelters: manager::Shelters,
     /// Worker -> destination until an automatic arrival is adopted or cancelled.
     pub(crate) transfers: manager::Transfers,
     /// Office mode: transfers no person sees, held where the villager stands
@@ -468,6 +470,7 @@ impl Manager {
             + self.relocated.storage_bytes()
             + self.member_of.storage_bytes()
             + self.sites.storage_bytes()
+            + self.shelters.storage_bytes()
             + self.domains.as_ref().map_or(0, |d| d.storage_bytes())
     }
 }

@@ -26,8 +26,8 @@ pub use planner::{
     RouteTerrain, route_neighbor_clear,
 };
 pub use regions::{
-    ANY_PLAYER, LandBucket, MapRegionGround, RegionChunk, RegionGround, RegionReachability,
-    RegionStats, RegionTile, RegionVisit, Regions, Rounds, clipped_region_labels,
+    ANY_PLAYER, LandBucket, MapRegionGround, March, RegionChunk, RegionGround, RegionReachability,
+    RegionStats, RegionTile, RegionVisit, Regions, Rounds, Spread, clipped_region_labels,
 };
 pub use step_masks::{RouteStepMasks, STEP_MASK_WALKABLE, StepMask, step_index};
 

@@ -84,7 +84,8 @@ impl GameWorld {
             if record.management.is_some() && self.restore_management(record) {
                 report.managers += 1;
             }
-            if record.garrison_in.is_some() || record.embarked_in.is_some() {
+            if record.garrison_in.is_some() || record.embarked_in.is_some() || steward_order(record)
+            {
                 continue;
             }
             let supplied = self.use_saved_route(id, record.route.as_ref(), None);
@@ -213,6 +214,20 @@ impl GameWorld {
                     report.jobs_lost += 1;
                 }
             }
+        }
+        // Last, so a Steward that was waiting beside a full Town Center takes
+        // no place from anyone who held one.
+        for record in snapshot.units.iter().filter(|r| steward_order(r)) {
+            let (id, player) = (record.unit.id, record.unit.player);
+            let Some(building) = record.garrison_order else {
+                continue;
+            };
+            let supplied = self.use_saved_route(id, record.route.as_ref(), None);
+            match self.send_steward_home(player, id, building) {
+                Ok(()) => report.jobs_resumed += 1,
+                Err(_) => report.jobs_lost += 1,
+            }
+            self.finish_saved_route(id, supplied);
         }
         self.restore_player_queues(&snapshot.units, &failed_orders);
         for record in &snapshot.units {
@@ -409,4 +424,12 @@ impl GameWorld {
         }
         Ok(())
     }
+}
+
+/// A Steward on its way into a building, or waiting beside it.
+fn steward_order(record: &UnitRecord) -> bool {
+    record.unit.kind == crate::UnitKind::Steward
+        && record.garrison_order.is_some()
+        && record.garrison_in.is_none()
+        && record.embarked_in.is_none()
 }

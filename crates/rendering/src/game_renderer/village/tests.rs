@@ -328,7 +328,8 @@ fn layered_mill_composes_static_body_and_every_sail_frame_and_culls_animation() 
             f
         })
         .collect();
-    let mill = unit(SceneUnitKind::Mill);
+    let mut mill = unit(SceneUnitKind::Mill);
+    mill.id = EntityId(0); // Starts with the page clock.
     for tick in 0..86 {
         let mut emitted = Vec::new();
         building(&art, mill, camera(), tick * 100, &mut |entry| {

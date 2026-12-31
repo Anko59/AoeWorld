@@ -185,6 +185,7 @@ impl GameWorld {
         self.economy.land_samples.clear();
         self.economy.step_masks.clear();
         self.regions_changed_everywhere();
+        self.economy.army_orders.forget_walks();
         self.economy.work_positions.clear();
         self.combat.ground.changed_everywhere();
         self.clearance.clear();
@@ -283,6 +284,7 @@ impl GameWorld {
     }
 
     fn finish_closed(&mut self, areas: &[aoe_core::TileRect]) {
+        self.army_ground_closed(areas);
         let visited = self.clear_affected_planners(areas, false) + self.clear_movement_errors();
         self.passes
             .record(crate::game_world::Pass::CollisionClosed, visited);

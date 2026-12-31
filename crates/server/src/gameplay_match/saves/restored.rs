@@ -2,6 +2,7 @@
 use super::super::places;
 use super::{read_save, resume_service};
 use crate::GameplayService;
+use crate::civilisations::Civilisations;
 use aoe_core::{PlayerId, TileRect};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
 use aoe_simulation::WorldSnapshot;
@@ -17,16 +18,16 @@ impl GameplayService {
         packages: &FsPath,
         hz: u32,
     ) -> Result<(Self, aoe_simulation::RestoreReport), String> {
-        Self::from_saved_cut(save, packages, hz, None, None)
+        Self::from_saved_cut(save, packages, (hz, None), None, None)
     }
     /// `from_saved_replay` on the part of the map the game was played on,
     /// which a save does not tell.
     pub(crate) fn from_saved_cut(
         save: &FsPath,
         packages: &FsPath,
-        hz: u32,
-        cut: Option<TileRect>,
+        (hz, cut): (u32, Option<TileRect>),
         opening: Option<&str>,
+        civilisations: Option<&Civilisations>,
     ) -> Result<(Self, aoe_simulation::RestoreReport), String> {
         let id = save
             .file_stem()
@@ -91,8 +92,7 @@ impl GameplayService {
             loaded,
             &|| false,
             Some(packages),
-            hz,
-            cut,
+            (hz, cut, civilisations),
         )
         .map_err(|e| e.to_string())
     }
@@ -114,13 +114,19 @@ impl ReadSave {
         let id = save.file_stem().and_then(|s| s.to_str());
         let directory = save.parent().ok_or("save has no parent")?;
         let loaded = read_save(directory, id.ok_or("invalid save path")?).map_err(|(_, e)| e)?;
+        let mut world = loaded.file.world;
+        if let Some(refs) = &loaded.card.civilisations
+            && let Some((_, rules)) = crate::civilisations::resolve(refs, None)?
+        {
+            world.put_civilisations(rules);
+        }
         let seats = loaded.file.seats.iter().enumerate();
         Ok(Self {
             map_hash: loaded.card.map_hash,
             people: seats
                 .filter_map(|(slot, seat)| seat.human.then_some(PlayerId(slot as u16)))
                 .collect(),
-            world: loaded.file.world,
+            world,
         })
     }
 }

@@ -53,8 +53,12 @@ pub(crate) fn run(options: Options) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let (tick, list) =
-        runtime.block_on(service.inspect_scale_world(|world| (world.tick().0, world.stage_list())));
+    let (tick, list) = runtime.block_on(async {
+        service.name_civilisations().await;
+        service
+            .inspect_scale_world(|world| (world.tick().0, world.stage_list()))
+            .await
+    });
     let stored = Stored {
         cut: None,
         ai_game: false,

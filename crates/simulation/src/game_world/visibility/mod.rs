@@ -274,10 +274,13 @@ impl GameWorld {
     }
 
     pub fn building_visible_to(&self, player: PlayerId, footprint: TileRect) -> bool {
-        (footprint.min.y..footprint.max.y).any(|y| {
-            (footprint.min.x..footprint.max.x)
-                .any(|x| self.visibility(player, TileCoord::new(x, y)) == TileVisibility::Visible)
-        })
+        if self.vision.disabled {
+            return footprint.width() > 0 && footprint.height() > 0;
+        }
+        self.vision
+            .players
+            .get(&player)
+            .is_some_and(|v| v.any_visible(footprint))
     }
 
     pub fn building_entity_visible_to(&self, player: PlayerId, id: EntityId) -> bool {

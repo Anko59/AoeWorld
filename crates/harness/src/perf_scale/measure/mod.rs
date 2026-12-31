@@ -159,6 +159,25 @@ fn base_tree(root: &Path, base: &str) -> Result<PathBuf> {
     Ok(tree)
 }
 
+/// A save that names civilisations is replayed with their rules: the merge base gets a copy of
+/// this checkout's catalogue. One from before civilisations would play them as none.
+fn lend_catalogue(root: &Path, base: &Path, save: &Path) -> Result<()> {
+    let card = save.with_extension("json");
+    let text = fs::read_to_string(&card).map_err(|e| format!("{}: {e}", card.display()))?;
+    let card: Value = serde_json::from_str(&text).map_err(|e| format!("save card: {e}"))?;
+    if card["civilisations"].is_null() {
+        return Ok(());
+    }
+    if !base.join("gates/benchmark/civilisations.blake3").is_file() {
+        return Err("measure: the merge base is older than civilisations".into());
+    }
+    let catalogue = "local-assets/civilisations.json";
+    fs::create_dir_all(base.join("local-assets"))
+        .and_then(|()| fs::copy(root.join(catalogue), base.join(catalogue)))
+        .map_err(|e| format!("measure: {catalogue} did not reach the merge base: {e}"))?;
+    Ok(())
+}
+
 /// `make measure`: issue `MEASURE_ISSUE`, this clean checkout against its merge base with dev.
 pub(crate) fn run() -> Result<()> {
     let issue: u64 = std::env::var("MEASURE_ISSUE")
@@ -175,6 +194,7 @@ pub(crate) fn run() -> Result<()> {
     let base = git::git(&root, &["merge-base", "origin/dev", "HEAD"])?;
     let short = base.chars().take(12).collect::<String>();
     let base_tree = base_tree(&root, &base)?;
+    lend_catalogue(&root, &base_tree, &inputs.save)?;
     let base_report = replay(&base_tree, &inputs, 1, "base-1")?;
     let head_report = replay(&root, &inputs, 1, "head-1")?;
     let six = replay(&root, &inputs, 6, "head-6")?;

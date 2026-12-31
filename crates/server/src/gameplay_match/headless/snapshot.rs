@@ -7,7 +7,7 @@ use crate::gameplay_match::{MatchRules, construction};
 use crate::{AppState, Config, GameplayService};
 use aoe_core::{PlayerId, TileRect};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
-use aoe_simulation::{GameWorld, WorldSnapshot};
+use aoe_simulation::{CivilisationRefs, GameWorld, WorldSnapshot};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, atomic::AtomicBool};
@@ -49,9 +49,14 @@ impl HeadlessMatch {
     ) -> Result<Self, HeadlessError> {
         let directory = &plan.package_directory;
         let (state, package) = open(directory, &plan.map_hash).await?;
-        let (service, _) =
-            GameplayService::from_saved_replay(save, directory, Config::DEFAULT_SIM_HZ)
-                .map_err(HeadlessError)?;
+        let (service, _) = GameplayService::from_saved_cut(
+            save,
+            directory,
+            (Config::DEFAULT_SIM_HZ, None),
+            None,
+            plan.civilisations.as_ref(),
+        )
+        .map_err(HeadlessError)?;
         let seats = service.slot_infos().await;
         if service.map_hash() != Some(package.content_hash)
             || !plan.human
@@ -74,8 +79,15 @@ impl HeadlessMatch {
 
     /// The world now, as the bytes `from_snapshot` reads.
     pub async fn snapshot_bytes(&self) -> Result<Vec<u8>, HeadlessError> {
-        let snapshot = self.snapshot().await?;
-        postcard::to_allocvec(&snapshot).map_err(|error| HeadlessError(error.to_string()))
+        let mut snapshot = self.snapshot().await?;
+        let named = self
+            .gameplay
+            .inspect_scale_world(|world| world.civilisation_refs())
+            .await;
+        if named.is_some() {
+            snapshot.take_civilisations();
+        }
+        postcard::to_allocvec(&(named, snapshot)).map_err(|error| HeadlessError(error.to_string()))
     }
 
     /// The world now.
@@ -109,8 +121,22 @@ impl HeadlessMatch {
         cut: Option<TileRect>,
         candidates: Option<&[aoe_ai::Config]>,
     ) -> Result<Self, HeadlessError> {
-        let snapshot: WorldSnapshot =
+        let (named, mut snapshot): (Option<CivilisationRefs>, WorldSnapshot) =
             postcard::from_bytes(bytes).map_err(|error| HeadlessError(error.to_string()))?;
+        if named.is_none() && plan.civilisations.is_some() {
+            return Err(HeadlessError(
+                "a catalogue was given for a game played without civilisations".into(),
+            ));
+        }
+        let mut catalogue = None;
+        if let Some(named) = &named
+            && let Some((found, rules)) =
+                crate::civilisations::resolve(named, plan.civilisations.as_ref())
+                    .map_err(HeadlessError)?
+        {
+            snapshot.put_civilisations(rules);
+            catalogue = Some(found.hash());
+        }
         let (directory, hash) = (&plan.package_directory, &plan.map_hash);
         let (state, package, mut world) = Self::stage_ground(directory, hash, cut).await?;
         if cut.is_some() {
@@ -125,6 +151,9 @@ impl HeadlessMatch {
                 &mut |_| {},
             )
             .map_err(|error| HeadlessError(format!("the snapshot cannot be restored: {error}")))?;
+        if let Some(catalogue) = catalogue {
+            world.set_civilisation_catalogue(catalogue);
+        }
         let mut primary = BTreeMap::new();
         for unit in world.units() {
             let id = primary.entry(unit.player).or_insert(unit.id);

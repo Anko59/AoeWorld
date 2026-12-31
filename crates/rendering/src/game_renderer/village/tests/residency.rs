@@ -321,9 +321,10 @@ fn all_environment_parts_use_dat_variants_timing_offsets_and_visible_residency()
             },
         ],
     });
+    // Resource 0 starts with the page clock; 9 runs half a loop ahead.
     let r = SceneResource {
         highlight: 0,
-        id: 9,
+        id: 0,
         position: [0.0; 2],
         kind: 1,
         visual_variant: 2,
@@ -338,12 +339,29 @@ fn all_environment_parts_use_dat_variants_timing_offsets_and_visible_residency()
         crate::scene_resource_native_frames(&art, &[r], camera(), 32),
         vec![3, 5]
     );
+    let ahead = SceneResource { id: 9, ..r };
+    assert_eq!(
+        crate::scene_resource_native_frames(&art, &[ahead], camera(), 31),
+        vec![3, 5]
+    );
     let mut frames = Vec::new();
     environment::frames(&art, r, 32, &mut |f| frames.push(f));
-    assert_eq!(
-        frames[0].anchor,
-        [base.anchor[0] + 7.0, base.anchor[1] - 11.0]
-    );
+    // At tile (0, 0) the tree seed is zero. Both axes have the same
+    // displacement, so their horizontal contributions cancel. The DAT
+    // offset belongs to the source frame, before the shared tree scale.
+    let scale = 0.96_f32 - 0.52 * (127.5 / 512.0);
+    let down = 24.0 * (255.0 / 512.0);
+    assert_eq!(frames.len(), 2);
+    for (frame, [x, y]) in frames.iter().zip([[7.0, -11.0], [0.0, 0.0]]) {
+        assert_eq!(frame.size, base.size.map(|v| v * scale));
+        assert_eq!(
+            frame.anchor,
+            [
+                (base.anchor[0] + x) * scale,
+                (base.anchor[1] + y) * scale + down
+            ]
+        );
+    }
     let chopped = SceneResource {
         kind: SceneResource::CHOPPED_TREE,
         ..r

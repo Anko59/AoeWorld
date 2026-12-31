@@ -27,7 +27,8 @@ fn sprite(
     corpse: bool,
     building: bool,
 ) -> Option<SceneUnit> {
-    let (kind, frame) = sprite_frame(catalogue, id, clock, looping, heading, corpse, building)?;
+    let loops = looping.then_some(body.id.0);
+    let (kind, frame) = sprite_frame(catalogue, id, clock, loops, heading, corpse, building)?;
     body.kind = kind;
     Some(body.with_actor_frame(frame))
 }
@@ -36,14 +37,18 @@ fn sprite_frame(
     catalogue: &CivilisationArt,
     id: Option<u16>,
     clock: f64,
-    looping: bool,
+    // The entity whose looping clip this is; `None` plays once from `clock`.
+    looping: Option<u32>,
     heading: u16,
     corpse: bool,
     building: bool,
 ) -> Option<(SceneUnitKind, u16)> {
     let (slot, clip) = civilisation_animation(catalogue, id?)?;
     let kind = SceneUnitKind::imported_actor(slot, corpse, building)?;
-    Some((kind, heading | (clip.phase(clock, looping) << 4)))
+    let period = clip.duration() + f64::from(clip.replay_seconds);
+    let offset = looping.map_or(0.0, |id| aoe_core::loop_offset(id.into(), period));
+    let phase = clip.phase(clock + offset, looping.is_some());
+    Some((kind, heading | (phase << 4)))
 }
 
 fn manager_role(kind: aoe_protocol::UnitKind) -> Option<&'static str> {
@@ -191,7 +196,8 @@ pub(super) fn unit(
     } else {
         (art.idle, clock, true)
     };
-    let (kind, frame) = sprite_frame(&rows, graphic, clock, looping, heading, corpse, false)?;
+    let loops = looping.then_some(state.id.0);
+    let (kind, frame) = sprite_frame(&rows, graphic, clock, loops, heading, corpse, false)?;
     Some((kind, frame, moving))
 }
 

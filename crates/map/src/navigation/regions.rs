@@ -36,6 +36,7 @@ mod proofs;
 pub use proofs::RegionStats;
 mod ray;
 mod sparse;
+pub use sparse::{March, Spread};
 mod terrain;
 pub use label::Input as RegionChunk;
 pub use terrain::MapRegionGround;
@@ -162,9 +163,6 @@ struct ChunkRegions {
     comp: Vec<u16>,
 }
 
-/// A node's label, the direction asked (reverse or not) and its neighbours.
-type CachedAdjacency = (u16, bool, Vec<(u32, u16)>);
-
 #[derive(Debug)]
 pub struct Regions {
     bucket: LandBucket,
@@ -182,9 +180,8 @@ pub struct Regions {
     gate_access: BTreeMap<u32, (u32, bool, bool)>,
     /// Per player: gated edges admitted, folded into a small union-find.
     closures: BTreeMap<u32, BTreeMap<u32, u32>>,
-    /// Per chunk: its nodes' neighbours before the per-player gate filter,
-    /// as `lazy::adjacent` found them. Dropped with the chunk or a neighbour.
-    adjacency: RegionCache<u32, Vec<CachedAdjacency>>,
+    /// Per chunk, dropped with the chunk or a neighbour.
+    adjacency: RegionCache<u32, course::ChunkCache>,
     /// The chunks each gate's tiles were labelled in: a gate's change stamps
     /// only them (a stale entry stamps one chunk too many, never too few).
     gate_chunks: BTreeMap<u32, BTreeSet<u32>>,

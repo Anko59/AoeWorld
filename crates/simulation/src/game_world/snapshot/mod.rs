@@ -8,7 +8,8 @@
 mod capture;
 pub use capture::Captured;
 mod captain;
-mod civilisation_balances;
+mod civilisations;
+pub use civilisations::CivilisationRefs;
 mod cut;
 mod harvest;
 mod orders;
@@ -198,6 +199,7 @@ impl GameWorld {
             return Err(SnapshotError::Diplomacy);
         }
         self.diplomacy.conquests = take(&mut snapshot.conquests);
+        self.restore_sieges();
         probe(RestorePhase::Units);
         self.restore_shelters(&snapshot.shelters);
         self.restore_idle_clocks(&snapshot.steward_idle_since);

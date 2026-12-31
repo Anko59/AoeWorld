@@ -9,14 +9,15 @@ import sqlite3
 import threading
 import time
 
-from .. import games, store
+from .. import games, stats, store
+from ..stats.series import CIVIL
 
 TABLES = {
     "orders": "tick player name result units unit target x y body",
     "events": "tick player what kind id x y by by_id by_kind",
-    "units": "minute player id kind task x y hp max_hp target inside",
+    "units": "minute player id kind task x y hp max_hp target inside gathers",
     "buildings": "minute player id kind x y hp max_hp done garrison queue",
-    "realms": "minute player alive age food wood gold stone population housing villagers idle idle_seconds soldiers income",
+    "realms": "minute player alive age food wood gold stone population housing villagers idle idle_seconds soldiers income delivered_food delivered_wood delivered_gold delivered_stone",
     "seen": "minute player owner kind count x y",
 }
 MADE = """
@@ -28,9 +29,7 @@ CREATE VIEW refused AS SELECT player, name, result, count(*) AS orders, min(tick
 ROWS, CELL, TEXT = 200, 300, 24_000  # of one answer
 SECONDS = 20  # of one question
 NEAR, PAUSE = 20, 300  # tiles and ticks between two losses of one fight
-CIVILIANS = ", ".join(f"'{kind}'" for kind in (  # as the game counts soldiers (`is_soldier`)
-    "Villager Engineer Scout King Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
-    "HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog").split())
+CIVILIANS = ", ".join(f"'{kind}'" for kind in sorted(CIVIL | {"Captain"}))  # his companies count, not he
 OPEN = 6  # databases that are kept
 MOST_BYTES = 3 << 30  # of all event logs together
 ALLOWED = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
@@ -69,10 +68,11 @@ def made(game):
         base.execute(f"CREATE TABLE {name} ({', '.join(f'{c} NUMERIC' for c in columns.split())})")
         marks[name] = f"INSERT INTO {name} VALUES ({', '.join('?' * len(columns.split()))})"
     waiting = {name: [] for name in TABLES}
+    widths = {name: len(columns.split()) for name, columns in TABLES.items()}
     with gzip.open(source, "rt") as text:
         for row in csv.reader(text, delimiter="\t", quoting=csv.QUOTE_NONE):
-            rows = waiting[row[0]]
-            rows.append([cell or None for cell in row[1:]])
+            rows, width = waiting[row[0]], widths[row[0]]
+            rows.append(([cell or None for cell in row[1:]] + [None] * width)[:width])  # an older log has fewer columns
             if len(rows) == 20_000:
                 base.executemany(marks[row[0]], rows)
                 rows.clear()
@@ -203,5 +203,6 @@ def keep():
     for path in sorted(store.EVENTS.glob("*.tsv.gz"), key=lambda p: -p.stat().st_mtime):
         total += path.stat().st_size
         if total > MOST_BYTES:
+            stats.summarise_before_removal(path.name[: -len(".tsv.gz")])
             path.unlink()
     games.keep_recordings()

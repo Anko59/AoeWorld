@@ -96,6 +96,7 @@ pub(super) async fn resume(
         late_game_percent: None,
         record_orders: false,
         human: false,
+        civilisations: None,
     };
     let (game, placed) = HeadlessMatch::from_stage_region(&plan, &start.list, cut, None).await?;
     if placed.units_skipped > 0 {

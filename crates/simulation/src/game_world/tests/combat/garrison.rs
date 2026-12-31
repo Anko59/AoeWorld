@@ -99,7 +99,26 @@ fn garrison_destruction_ejects_every_occupant_and_replay_is_deterministic() {
         .map(|kind| enter(&mut world, building, kind))
         .collect();
         world.building_mut(building).unwrap().hp = 1;
+        // Not the last seat: razing that would hand the kingdom over.
+        world
+            .insert_building(
+                PlayerId(0),
+                BuildingKind::TownCenter,
+                TileRect::from_xywh(160, 160, 4, 4),
+                true,
+            )
+            .unwrap();
+        // A realm needs a building of its own to order a seat razed.
+        world
+            .insert_building(
+                PlayerId(1),
+                BuildingKind::House,
+                TileRect::from_xywh(140, 140, 2, 2),
+                true,
+            )
+            .unwrap();
         let enemy = world.spawn_militia(PlayerId(1), at(104, 100)).unwrap();
+        world.issue_raze(PlayerId(1), building, true).unwrap();
         world.issue_attack(PlayerId(1), enemy, building).unwrap();
         let mut destruction_changes = Vec::new();
         for _ in 0..100 {

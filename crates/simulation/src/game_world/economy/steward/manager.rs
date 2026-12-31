@@ -6,10 +6,12 @@ mod idle;
 mod market;
 mod openings;
 mod produce;
+mod shelters;
 mod strays;
 mod transfer;
 mod transfers;
 
+pub(crate) use shelters::Shelters;
 pub(crate) use strays::IdleClock;
 pub(crate) use transfers::Transfers;
 

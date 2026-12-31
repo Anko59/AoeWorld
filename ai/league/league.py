@@ -38,6 +38,7 @@ class League:
             self.cards[name] = {**card, "name": title, "family": family, "idea": idea}  # as it is called now
             if self.cards[name] != card:
                 store.save(self.cards[name])
+        lineage.settle(self.cards)
         rows = store.lines(store.ROOT / "games.jsonl")
         lineage.resolve(rows, self.cards)
         self.games = [games.measured(g) for g in rows if g["purpose"] != "practice"]
@@ -207,7 +208,7 @@ class League:
         names = sorted({n for g in ranked for n in g["seats"]} | set(self.living()))
         if getattr(self, "weighed", None) != (len(ranked), names):
             self.weighed = (len(ranked), names)
-            self.estimate = pick.Estimate(ranked, names, settings=self.settings)
+            self.estimate = pick.Estimate(ranked, names, settings=self.settings, weight=pick.weight)
             self.draws = self.estimate.draws()
         self.odds, self.pools = rating.judged([self.cards[name] for name in self.living()], self.estimate, self.draws)
 

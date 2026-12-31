@@ -415,6 +415,7 @@ mod tests {
             late_game_percent: None,
             record_orders: false,
             human: false,
+            civilisations: None,
         };
         (hash, HeadlessMatch::start(&plan).await.unwrap())
     }

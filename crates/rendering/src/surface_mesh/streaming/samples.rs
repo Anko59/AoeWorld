@@ -9,6 +9,7 @@ type Demand = Rc<[(u32, usize)]>;
 /// is listed once instead of once per camera step.
 pub struct GroundPatch {
     tiles: Vec<SceneTerrain>,
+    pub(super) uniform_water: Option<u8>,
     min: [f64; 3],
     max: [f64; 3],
     /// Latest art identity and frame list for each density level.
@@ -33,7 +34,12 @@ impl GroundPatch {
                 max[axis] = max[axis].max(value);
             }
         }
+        let uniform_water = tiles
+            .first()
+            .map(|t| t.material)
+            .filter(|&m| matches!(m, 5 | 10 | 11) && tiles.iter().all(|t| t.material == m));
         Self {
+            uniform_water,
             tiles,
             min,
             max,

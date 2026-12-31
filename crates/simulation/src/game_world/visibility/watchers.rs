@@ -2,7 +2,7 @@
 //! refreshes only for players currently seeing it. A destroyed building leaves
 //! memory at once for its owner and its watchers; for everyone else it stays as
 //! a ghost until a tile of its site is seen again.
-use super::{PlayerVision, TileVisibility, Vision};
+use super::{PlayerVision, Vision};
 use crate::GameWorld;
 use crate::game_world::IdMap;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
@@ -125,10 +125,33 @@ impl PlayerVision {
         }
     }
 
-    fn any_visible(&self, footprint: TileRect) -> bool {
-        (footprint.min.y..footprint.max.y).any(|y| {
-            (footprint.min.x..footprint.max.x)
-                .any(|x| self.state(TileCoord::new(x, y)) == TileVisibility::Visible)
+    /// Look up the counters once per chunk. An explored tile with no
+    /// visible counter cannot reveal a building.
+    pub(super) fn any_visible(&self, footprint: TileRect) -> bool {
+        use super::state::counter_index;
+        const SIDE: usize = aoe_core::SPATIAL_CHUNK_TILES as usize;
+        let TileRect { min, max } = footprint;
+        if min.x >= max.x || min.y >= max.y {
+            return false;
+        }
+        let ((west, north), first) = counter_index(min);
+        let ((east, south), last) = counter_index(TileCoord::new(max.x - 1, max.y - 1));
+        (north..=south).any(|y| {
+            let top = if y == north { first / SIDE } else { 0 };
+            let bottom = if y == south { last / SIDE + 1 } else { SIDE };
+            (west..=east).any(|x| {
+                let Some(chunk) = self.visible.get(&(x, y)) else {
+                    return false;
+                };
+                let left = if x == west { first % SIDE } else { 0 };
+                let right = if x == east { last % SIDE + 1 } else { SIDE };
+                (top..bottom).any(|row| {
+                    let start = row * SIDE;
+                    chunk.counts[start + left..start + right]
+                        .iter()
+                        .any(|&count| count > 0)
+                })
+            })
         })
     }
 }
@@ -295,17 +318,13 @@ impl GameWorld {
         let mut watchers = Watchers::One([player]);
         let mut asked = 0;
         if !private {
-            // Counts with the question itself, so none is asked uncounted.
-            let mut sees = |player| {
-                asked += 1;
-                self.building_visible_to(player, footprint)
-            };
             for (&seen, vision) in &self.vision.players {
                 // Without a visible tile nobody sees this building.
                 if vision.visible_tiles == 0 {
                     continue;
                 }
-                if sees(seen) {
+                asked += 1;
+                if vision.any_visible(footprint) {
                     watchers.insert(seen);
                 }
             }

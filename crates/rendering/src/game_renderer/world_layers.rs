@@ -2,11 +2,14 @@ use super::*;
 use std::cmp::Ordering;
 
 const TERRAIN_LAYER: u8 = 0;
-const SHADOW_LAYER: u8 = 1;
-const GROUND_LAYER: u8 = 2;
-const SELECTION_LAYER: u8 = 3;
-const OBJECT_LAYER: u8 = 4;
-const PAINTER_LAYER: u8 = 5;
+// Bridge decks lie under the gathered shadows, so that shadows fall on them.
+const DECK_SHADOW_LAYER: u8 = 1;
+const DECK_LAYER: u8 = 2;
+const SHADOW_LAYER: u8 = 3;
+const GROUND_LAYER: u8 = 4;
+const SELECTION_LAYER: u8 = 5;
+const OBJECT_LAYER: u8 = 6;
+const PAINTER_LAYER: u8 = 7;
 
 impl GameRenderer {
     pub(super) fn world_layers(
@@ -233,10 +236,12 @@ pub(super) fn layer_order(layer: &WorldLayer) -> (f64, u8, u64) {
         WorldLayer::Surface(triangle) => (triangle_depth(triangle), TERRAIN_LAYER, 0),
         WorldLayer::Selection(_, depth) => (*depth, SELECTION_LAYER, 0),
         WorldLayer::Sprite(sprite, _, depth, id) if sprite.is_ground() => {
-            let layer = if sprite.pages[3] & Sprite::CAST_SHADOW != 0 {
-                SHADOW_LAYER
-            } else {
-                GROUND_LAYER
+            let deck = sprite.pages[3] & Sprite::DECK != 0;
+            let layer = match sprite.pages[3] & Sprite::CAST_SHADOW != 0 {
+                true if deck => DECK_SHADOW_LAYER,
+                true => SHADOW_LAYER,
+                false if deck => DECK_LAYER,
+                false => GROUND_LAYER,
             };
             (*depth, layer, *id)
         }

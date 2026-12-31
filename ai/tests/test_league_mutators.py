@@ -153,7 +153,8 @@ def big(judge, strengths, count, seed=1):
         spec = judge.next_game([], big=False)
         fitness = [max(0.0, 0.2 + strengths.get(n, 0) / 3 + chance.gauss(0, 0.13)) for n in spec["seats"]]
         judge.games.append({"id": spec["id"], "stage": "ffa20", "seats": spec["seats"], "series": spec["series"], "turn": spec["turn"],
-                            "arena": spec["arena"]["name"], "fitness": fitness, "ended": "time_limit", "game_minutes": spec["minutes"]})
+                            "arena": spec["arena"]["name"], "fitness": fitness, "ended": "time_limit", "game_minutes": spec["minutes"],
+                            "civilisations": ["North"] * len(spec["seats"])})
 
 
 def test_the_formula_finds_the_strong_and_stops_playing_the_weak(root):
@@ -242,6 +243,8 @@ def test_ranked_games_are_recorded_and_a_game_played_again_starts_a_new_recordin
     store.write(root / "final.json", {"ais": ["a", "b", "reference"], "series": [], "of_games": 75, "since": ""})
     spec = judge.next_game([])
     store.write(store.ENGINE / "engine.json", {"commit": "0123456789abcdef"})
+    monkeypatch.setattr(games, "CIVILISATIONS", root / "civilisations.json")
+    store.write(games.CIVILISATIONS, {})
     monkeypatch.setattr(games, "seat", lambda one: {})
     monkeypatch.setattr(games.subprocess, "Popen", lambda command, **_: started.append(command))
     place = root / "recordings" / "0123456789ab" / spec["id"]
@@ -343,7 +346,7 @@ def test_trial_names_are_distinct_from_retry_jobs(root):  # noqa: F811
     assert child["id"] != "r3_trial_m_again"
 
 
-def test_sittings_share_the_job_and_replace_only_changed_source(root):  # noqa: F811
+def test_sittings_share_the_job_and_enter_only_changed_source(root):  # noqa: F811
     from test_league import game
     from league.authors import sittings
 
@@ -377,8 +380,10 @@ def test_sittings_share_the_job_and_replace_only_changed_source(root):  # noqa: 
         if n == 2:
             assert (two.dir / "src/ai.rs").read_text() == "one"
         (two.dir / "src/ai.rs").write_text(str(n))
+        before = judge.cards[name]["state"]
         new = sittings.submit(judge, two)
-        assert judge.cards[name]["state"] == "replaced"
+        assert judge.cards[name]["state"] == before and new["state"] != "replaced"
+        assert new["previous"] == name and new["roots"]
         assert (store.CANDIDATES / name / "src/ai.rs").exists()
         judge.set(new, "dropped", "out")
         name = new["id"]
@@ -411,6 +416,20 @@ def test_author_can_finish_without_replacing_the_ranked_ai(root):  # noqa: F811
     (two.dir / "FINISHED").touch()
     assert sittings.submit(judge, two) is first
     assert "original" in judge.living() and "again" not in judge.cards
+
+
+def test_a_later_version_never_ends_the_best_ai(root):  # noqa: F811
+    from league.authors import sittings
+
+    judge = league.League()
+    judge.cards["original"] = card("original")
+    two = at_work(job("again", entry("Writer"), previous="original"))
+    two.early = False
+    said(two)
+    (two.dir / "src/ai.rs").write_text("a later version")
+    later = sittings.submit(judge, two)
+    assert later["id"] != "original" and later["id"] in judge.cards
+    assert "original" in judge.living(), "only results end an AI"
 
 
 def test_workspace_metadata_cannot_change_an_assignment(root):  # noqa: F811

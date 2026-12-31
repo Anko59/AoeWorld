@@ -7,6 +7,8 @@ use std::sync::Arc;
 pub(super) type ReachableChunks = BTreeMap<u32, BTreeSet<u16>>;
 
 mod route;
+mod spread;
+pub use spread::{March, Spread};
 
 pub(super) fn octile(a: TileCoord, b: TileCoord) -> u32 {
     let (dx, dy) = (a.x.abs_diff(b.x), a.y.abs_diff(b.y));

@@ -15,7 +15,7 @@ def test_measure_only_a_public_game_with_a_reference_seat():
             worker.check_draw({**spec, **change}, revision)
     with pytest.raises(ValueError):
         worker.check_draw(spec, revision[:16])
-    line = dict(result={"ended_at_tick": 750}, programs={"civilisations": [None, None]})
+    line = dict(result={"ended_at_tick": 750}, programs={"civilisations": ["North", "South"]})
     sample = worker.observation(spec, revision, line, {"ticks": 750, "rows": {"size.units": 30}})
     assert len(sample.pop("result")) == 64 and sample.pop("scenes") == {}
     assert sample == dict(id="game", size=2, engine=revision, ais=spec["seats"], map="hill",
@@ -39,8 +39,8 @@ def test_only_matching_verified_games_reach_the_public_scene_draw(tmp_path, monk
     arena = dict(name="hill", package=package, cut=[64, 32, 480, 480])
     spec = dict(id="lend-0123456789abcdef-4-00", seats=["other", "reference"], arena=arena, public=True,
                 final=False, purpose="league", record=True)
-    line = dict(result={"ended_at_tick": 6000}, programs={"civilisations": [None, None]})
-    stage = dict(version=1, tick=6000, resources=None, units=[], buildings=[], players=[{}, {}])
+    line = dict(result={"ended_at_tick": 6000}, programs={"civilisations": ["North", "South"]})
+    stage = dict(version=1, tick=6000, resources=None, units=[], buildings=[], players=[{}, {}], civilisations={})
     sample = worker.observation(spec, revision, line, dict(ticks=6000, scenes=[stage],
                                 rows={"size.units": 30}, reference={"size.units": 7}, phase_us={"movement": 42}))
     digest = hosted.digest(line["result"])
