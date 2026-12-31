@@ -126,6 +126,7 @@ impl Output {
 
     fn civilisation(&mut self, &(id, ref seat): &(u16, NativeBrowserSeat)) {
         self.u16(id);
+        self.u8(u8::from(seat.builtin_lines));
         self.list(&seat.units, Output::unit);
         self.list(&seat.buildings, Output::building);
         self.list(&seat.research, Output::research);

@@ -220,11 +220,12 @@ impl crate::GameWorld {
 impl super::TriggeredUpgrade {
     /// Validate the complete graph, including paths that cross the boundary
     /// between the table and a seat. Two sources can share a successor.
-    pub(crate) fn acyclic(steps: impl Iterator<Item = Self>) -> bool {
+    pub(crate) fn acyclic(steps: impl Iterator<Item = Self>, builtin: bool) -> bool {
         let mut edges = vec![Vec::new(); UnitKind::COUNT];
         let mut incoming = [0_usize; UnitKind::COUNT];
         let public = UnitKind::CODES
             .into_iter()
+            .filter(|_| builtin)
             .filter_map(|from| Some((from, from.next_rank()?)));
         for (from, to) in public.chain(steps.map(|step| (step.upgrade.from, step.upgrade.to))) {
             edges[from as usize].push(to);
@@ -254,6 +255,7 @@ pub(crate) fn resolve(
     mut kind: UnitKind,
     mut researched: u128,
     replacements: impl Iterator<Item = super::TriggeredUpgrade> + Clone,
+    builtin: bool,
     available: impl Fn(UnitKind) -> bool,
 ) -> UnitKind {
     for _ in 0..UnitKind::COUNT {
@@ -264,7 +266,11 @@ pub(crate) fn resolve(
             kind = next.upgrade.to;
             continue;
         }
-        let next = kind.upgraded(researched);
+        let next = if builtin {
+            kind.upgraded(researched)
+        } else {
+            kind
+        };
         if next == kind {
             break;
         }
@@ -285,11 +291,21 @@ pub(crate) fn resolve(
 pub(crate) fn line_roots(
     steps: impl IntoIterator<Item = super::TriggeredUpgrade>,
     families: impl IntoIterator<Item = (UnitKind, UnitKind)>,
+    builtin: bool,
 ) -> [UnitKind; UnitKind::COUNT] {
-    let mut previous = UnitKind::CODES.map(UnitKind::production_line);
+    let mut previous = UnitKind::CODES.map(|kind| {
+        // Packing a Trebuchet is not an upgrade: it is one line with or without data.
+        if builtin || kind == UnitKind::TrebuchetUnpacked {
+            kind.production_line()
+        } else {
+            kind
+        }
+    });
     for step in steps {
-        let from = step.upgrade.from.production_line();
-        let to = step.upgrade.to.production_line();
+        let (mut from, mut to) = (step.upgrade.from, step.upgrade.to);
+        if builtin {
+            (from, to) = (from.production_line(), to.production_line());
+        }
         if from != to && previous[to as usize] == to {
             previous[to as usize] = from;
         }
@@ -349,7 +365,11 @@ impl CivilisationRules {
     }
 
     pub fn production_lines(&self) -> [UnitKind; UnitKind::COUNT] {
-        line_roots(self.replacements(), self.castle_unit_families())
+        line_roots(
+            self.replacements(),
+            self.castle_unit_families(),
+            self.builtin_lines(),
+        )
     }
 }
 
