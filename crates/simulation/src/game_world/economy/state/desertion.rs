@@ -226,9 +226,14 @@ impl GameWorld {
     }
 
     fn turn_out_hungry(&mut self, player: PlayerId, mut weight: u64) {
-        let shelters: Vec<_> = self.economy.occupied_garrisons.iter().copied().collect();
+        // Only this realm's buildings are read, not every garrison of the world.
+        let shelters: Vec<_> = self
+            .player_building_ids(player)
+            .into_iter()
+            .filter(|id| self.economy.occupied_garrisons.contains(id))
+            .collect();
         for building in shelters {
-            let Some(b) = self.building(building).filter(|b| b.player == player) else {
+            let Some(b) = self.building(building) else {
                 continue;
             };
             let mut leaving = std::collections::BTreeSet::new();

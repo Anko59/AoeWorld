@@ -250,6 +250,27 @@ fn a_deserter_is_no_target_and_gives_no_sight() {
 }
 
 #[test]
+fn hungry_soldiers_leave_their_shelter_to_desert() {
+    let (mut world, army) = starving(10);
+    set_stock(&mut world, 5_000, 0, 0, 0);
+    let shelter = world
+        .player_buildings_of(PLAYER, BuildingKind::TownCenter)
+        .next()
+        .unwrap()
+        .id;
+    for &id in &army {
+        world.issue_garrison(PLAYER, id, shelter).unwrap();
+    }
+    seconds(&mut world, 60);
+    let inside = world.building(shelter).unwrap().garrison.len();
+    assert!(inside > 0);
+    set_stock(&mut world, 0, 0, 0, 0);
+    seconds(&mut world, 300);
+    assert!(gone(&world) > 0);
+    assert!(world.building(shelter).unwrap().garrison.len() < inside);
+}
+
+#[test]
 fn villagers_officers_and_engines_stay() {
     let (mut world, _) = starving(0);
     let stay: Vec<_> = [
