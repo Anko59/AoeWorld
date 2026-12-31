@@ -45,7 +45,7 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     command('build-menu', 'Economic buildings', ['build', 'towncenter'], 'economy', 'Q'),
     command('build-military-menu', 'Military buildings', ['military', 'soldier'], 'military', 'W'),
   ];
-  if (card.type === 'enemy' && card.building && shelter.whose > 1) return [razeCommand(shelter.whose === 3)];
+  if (card.type === 'enemy' && card.building && (shelter.whose === 2 || shelter.whose === 3)) return [razeCommand(shelter.whose === 3)];
   if (card.villagers && page !== 'closed') {
     const options = [], extra = [];
     rules.buildings.forEach((rule, code) => {

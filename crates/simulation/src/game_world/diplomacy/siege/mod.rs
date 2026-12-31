@@ -1,6 +1,7 @@
 //! Taking a town. Hits only damage; a seat at zero health is gone. One side's
 //! soldiers standing at a weak seat, with no defender near, take it instead.
-//! Only seats that were damaged are looked at, each once a second.
+//! Each seat is looked at once a second: a damaged one is followed, another
+//! only while enemies stand beside it.
 mod burn;
 use super::capture::{Fall, manager};
 use super::*;
@@ -60,7 +61,7 @@ fn officer_inside(site: &crate::GameBuilding) -> bool {
 }
 
 impl GameWorld {
-    /// Damaged seats are the only ones anybody looks at.
+    /// Starts following a seat: one that was hit, or has enemies beside it.
     pub(crate) fn watch_seat(&mut self, id: EntityId) {
         if self
             .economy
@@ -72,19 +73,8 @@ impl GameWorld {
         }
     }
 
-    /// A save keeps every siege; a converted or older one gets its damaged
-    /// seats back here.
+    /// A save keeps every siege; only what players see is written again.
     pub(crate) fn restore_sieges(&mut self) {
-        let damaged: Vec<_> = self
-            .economy
-            .buildings
-            .values()
-            .filter(|b| b.hp < b.max_hp)
-            .map(|b| b.id)
-            .collect();
-        for id in damaged {
-            self.watch_seat(id);
-        }
         let watched: Vec<_> = self.diplomacy.conquests.sieges.keys().copied().collect();
         for id in watched {
             self.publish_siege(id);
@@ -263,21 +253,24 @@ impl GameWorld {
         presence
     }
 
+    /// Looks at each watched seat once a second, and at each other seat for
+    /// enemies beside it, spread over the ticks of that second.
     pub(crate) fn advance_sieges(&mut self) {
-        if self.diplomacy.conquests.sieges.is_empty() {
-            return;
-        }
         let _span = self.part_span("combat_sieges");
         let second = u64::from(self.config.tick_hz).max(1);
         let now = self.tick.0;
-        let due: Vec<_> = self
-            .diplomacy
-            .conquests
-            .sieges
-            .keys()
-            .copied()
-            .filter(|id| (now + u64::from(id.0)).is_multiple_of(second))
-            .collect();
+        let phase = |id: &EntityId| (now + u64::from(id.0)).is_multiple_of(second);
+        let sieges = &self.diplomacy.conquests.sieges;
+        let mut due: Vec<_> = sieges.keys().copied().filter(phase).collect();
+        let seats = self.economy.dropoffs.iter().filter(|((_, kind), _)| {
+            matches!(kind, BuildingKind::TownCenter | BuildingKind::Castle)
+        });
+        due.extend(
+            seats
+                .flat_map(|(_, ids)| ids.iter().copied())
+                .filter(|id| phase(id) && !sieges.contains_key(id)),
+        );
+        due.sort_unstable();
         let world = &*self;
         let seen = parallel::map_with_grain(&due, 8, |&id| {
             world
@@ -289,7 +282,19 @@ impl GameWorld {
         });
         for (id, presence) in due.into_iter().zip(seen) {
             match presence {
-                Some(presence) => self.siege_turn(id, presence),
+                Some(presence) => {
+                    // A damaged seat or one with enemies beside it is followed.
+                    if presence.side.is_some()
+                        || self
+                            .economy
+                            .buildings
+                            .get(&id)
+                            .is_some_and(|b| b.hp < b.max_hp)
+                    {
+                        self.watch_seat(id);
+                    }
+                    self.siege_turn(id, presence);
+                }
                 None => {
                     self.diplomacy.conquests.sieges.remove(&id);
                 }
@@ -310,6 +315,12 @@ impl GameWorld {
             || self.king_in_exile(owner);
         let occupier = presence.side.filter(|&(side, _)| {
             weak && !presence.rivals
+                && self
+                    .diplomacy
+                    .conquests
+                    .sieges
+                    .get(&id)
+                    .is_none_or(|s| !s.razers.contains(&side))
                 && !presence.defended
                 && self.validate_realms(owner, side).is_ok()
         });
@@ -346,18 +357,23 @@ impl GameWorld {
         siege
             .razers
             .retain(|p| self.economy.players.contains_key(p));
-        if whole && presence.side.is_none() && siege.progress == 0 && siege.razers.is_empty() {
+        let idle = presence.side.is_none() && siege.progress == 0 && siege.razers.is_empty();
+        let mut taken = false;
+        if whole && idle {
             self.diplomacy.conquests.sieges.remove(&id);
         } else if let Some((winner, soldier)) = occupier
             && siege.progress >= OCCUPY_SECONDS
         {
             siege.progress = 0;
+            taken = true;
             self.diplomacy
                 .conquests
                 .pending
                 .push(Fall::seat(owner, winner, id, soldier, at));
         }
-        self.burn_seat(id, presence.defended);
+        if !taken {
+            self.burn_seat(id, presence.defended);
+        }
         self.publish_siege(id);
     }
 }

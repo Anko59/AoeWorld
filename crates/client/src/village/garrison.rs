@@ -225,7 +225,7 @@ pub(super) fn present(client: &Client) {
 }
 
 /// The selected seat for its card, for its owner and for everybody else:
-/// whose (1 mine, 2 another's, 3 another's I raze), occupation in percent
+/// whose (1 mine, 2 an enemy's, 3 an enemy's I raze, 4 a friend's), occupation in percent
 /// and whether soldiers hold their fire. Empty where there is no seat.
 fn siege_card(client: &Client) -> Vec<u8> {
     let seat = client.village.buildings.iter().find(|b| {
@@ -234,6 +234,8 @@ fn siege_card(client: &Client) -> Vec<u8> {
     seat.map_or_else(Vec::new, |b| {
         let whose = if b.player == owner(client) {
             1
+        } else if !super::diplomacy::at_war(client, b.player) {
+            4
         } else if b.flags.razing() {
             3
         } else {

@@ -87,7 +87,14 @@ fn viewer_state(
         .into_iter()
         .collect();
     let buildings = if let Some(public) = public {
-        Buildings::Full(public.clone(), private.cloned().unwrap_or_default())
+        let mut own = private.cloned().unwrap_or_default();
+        for b in world.buildings() {
+            if let Some(wire) = public.get(&b.id).filter(|_| !b.seat.razers.is_empty()) {
+                let marked = economy::mark_razing(wire.clone(), &b, viewer);
+                own.insert(b.id, marked);
+            }
+        }
+        Buildings::Full(public.clone(), own)
     } else if rebuild {
         Buildings::Full(
             Arc::new(economy::buildings(world, viewer)),
@@ -101,7 +108,9 @@ fn viewer_state(
                 .map(|id| {
                     let live = world.building(*id);
                     let shown = live.filter(|b| b.player == viewer || !b.is_unstarted());
-                    (*id, shown.map(|b| wire_building_state(&b, None)))
+                    let wire = shown
+                        .map(|b| economy::mark_razing(wire_building_state(&b, None), &b, viewer));
+                    (*id, wire)
                 })
                 .collect(),
         )

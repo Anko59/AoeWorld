@@ -82,6 +82,16 @@ fn twenty_unopposed_seconds_take_a_weak_seat_and_its_health_stays() {
     );
 }
 
+/// Nobody hit it and nobody sits in it: standing beside it is enough.
+#[test]
+fn an_undamaged_empty_seat_is_taken_too() {
+    let (mut w, town) = scene();
+    soldier(&mut w, FIRST, 118, 121);
+    seconds(&mut w, 22);
+    let site = w.building(town).unwrap();
+    assert_eq!((site.player, site.hp), (FIRST, site.max_hp));
+}
+
 #[test]
 fn defenders_stop_the_count_which_then_drains_and_resumes() {
     let (mut w, town) = scene();
@@ -164,7 +174,11 @@ fn soldiers_hold_their_fire_below_a_quarter_until_told_to_raze() {
     );
     w.issue_raze(FIRST, town, true).unwrap();
     assert_eq!(w.building(town).unwrap().seat.razers, vec![FIRST]);
-    seconds(&mut w, 6);
+    seconds(&mut w, 25);
+    assert!(
+        w.building(town).is_none_or(|b| b.player == SECOND),
+        "an army told to raze does not take the seat"
+    );
     assert!(w.building(town).is_none_or(|b| b.hp < low));
     assert!(w.issue_raze(SECOND, town, true).is_err());
 }
