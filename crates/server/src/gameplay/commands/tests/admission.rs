@@ -190,3 +190,35 @@ fn general_orders_require_ownership_and_reach_all_three_captains() {
         assert!(world.unit(army.captain).unwrap().position.tile_floor().x > 108);
     }
 }
+
+#[test]
+fn stopping_a_delegated_captain_through_the_server_keeps_him_on_hold() {
+    use aoe_core::{ArmyState, GeneralOrder, PlayerId};
+    let (mut world, general) = aoe_simulation::GameWorld::general_demo(Seed(7)).unwrap();
+    let player = PlayerId(0);
+    let order = PendingAction::General {
+        entity_id: general,
+        order: GeneralOrder::Move(WorldPosition::new(145 * 1024 + 512, 128 * 1024 + 512)),
+    };
+    let roster = |w: &aoe_simulation::GameWorld| w.general_status(general).unwrap().armies;
+    let captain = roster(&world)[0].unwrap().captain;
+    for stop in [
+        PendingAction::Stop { entity_id: captain },
+        PendingAction::StopSelection(vec![captain]),
+    ] {
+        assert_eq!(
+            apply(&mut world, player, order.clone()),
+            CommandResult::Accepted
+        );
+        for _ in 0..30 {
+            world.advance();
+        }
+        assert_ne!(roster(&world)[0].unwrap().state, ArmyState::PlayerOrder);
+        assert_eq!(apply(&mut world, player, stop), CommandResult::Accepted);
+        for _ in 0..40 {
+            world.advance();
+        }
+        assert_eq!(roster(&world)[0].unwrap().state, ArmyState::PlayerOrder);
+        assert_ne!(roster(&world)[1].unwrap().state, ArmyState::PlayerOrder);
+    }
+}

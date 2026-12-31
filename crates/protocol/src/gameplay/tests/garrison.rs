@@ -193,6 +193,7 @@ fn general_roster_is_private_bounded_and_unambiguous() {
         order: Some(GeneralOrder::Defeat(PlayerId(7))),
         wanted: 3,
         queued: 2,
+        released: 0,
         armies: [None; 10],
     };
     g.armies[0] = Some(GeneralArmy {
@@ -214,7 +215,7 @@ fn general_roster_is_private_bounded_and_unambiguous() {
     };
     let bytes = encode_server(&message(g)).unwrap();
     assert_eq!(decode_server(&bytes).unwrap(), message(g));
-    let mut tail = vec![2, 1, 1, 7, 3, 2, 1, 3, 42, 1, 1];
+    let mut tail = vec![2, 1, 1, 7, 3, 2, 0, 1, 3, 42, 1, 1];
     tail.extend([0; 12]);
     assert!(bytes.ends_with(&tail));
     let ServerMessage::Snapshot { units, .. } = message(g) else {
@@ -224,6 +225,7 @@ fn general_roster_is_private_bounded_and_unambiguous() {
     assert_eq!(units[0].for_viewer(PlayerId(7)).general(), None);
     let invalid = |bad| assert!(encode_server(&message(bad)).is_err());
     invalid(GeneralStatus { queued: 10, ..g });
+    invalid(GeneralStatus { released: 8, ..g });
     invalid(GeneralStatus { wanted: 1, ..g });
     invalid(GeneralStatus {
         order: Some(GeneralOrder::Defeat(PlayerId(0))),

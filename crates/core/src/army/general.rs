@@ -55,5 +55,7 @@ pub struct GeneralStatus {
     pub order: Option<GeneralOrder>,
     pub wanted: u8,
     pub queued: u8,
+    /// Paid Castle orders released by a lower target, still available until delivery.
+    pub released: u8,
     pub armies: [Option<GeneralArmy>; GENERAL_ARMIES],
 }

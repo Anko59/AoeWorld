@@ -84,8 +84,10 @@ impl GameWorld {
         if serial != expected || self.economy.generals.commands[&general].open_places() == 0 {
             return false;
         }
-        self.attach_army(general, captain);
+        // The last arrival fills the final open place. Select his waiting
+        // companies before changing that count.
         let dead = self.economy.generals.commands[&general].successor(self);
+        self.attach_army(general, captain);
         if let Some(dead) = dead {
             self.send_successor(captain, dead);
             // Retain the claim until the successor reaches the company, even if he dies en route.

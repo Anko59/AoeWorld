@@ -232,6 +232,7 @@ impl GameWorld {
             order: c.order,
             wanted: c.wanted,
             queued: c.pending.len().min(c.open_places()) as u8,
+            released: c.pending.len().saturating_sub(c.open_places()) as u8,
             armies,
         })
     }

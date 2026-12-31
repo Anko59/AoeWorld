@@ -12,10 +12,17 @@ impl GameWorld {
         }
         let mut sent = false;
         for (&id, &last) in &c.captains {
-            if c.held.contains(&id) {
+            // Count only accepted legs. A detached Captain, a successor
+            // still joining or an army unable to accept this point cannot
+            // veto progress by the rest of the column.
+            if c.held.contains(&id)
+                || last != Some(goal)
+                || self.awaiting_captain(id)
+                || self.embarked(id)
+            {
                 continue;
             }
-            if last != Some(goal) || self.economy.captains.armies[&id].owner_march.is_some() {
+            if self.economy.captains.armies[&id].owner_march.is_some() {
                 return false;
             }
             sent = true;

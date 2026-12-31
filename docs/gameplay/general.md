@@ -27,7 +27,7 @@ the armies, their strengths, their Engineers and what they are doing.
 The target survives a new march or Stop. To release everyone, set zero
 and choose a gathering point. Lowering the target releases excess Captains
 and leaves excess paid orders in the Castle for the player. Raising it
-again counts those purchases until delivery. Form also picks up nearby
+again counts those purchases until delivery, including in the price preview. Form also picks up nearby
 idle Captains before buying new ones. A General
 uses idle Castles and respects the realm's management reserve.
 
@@ -43,7 +43,7 @@ help at one bridge or put up forward Barracks during a campaign.
 The companies of a fallen Captain finish their last orders and hold.
 If the target calls for a replacement, a Castle must train him at full
 price. He walks to the waiting companies before he can command them.
-If a General dies, his Captains finish their orders independently. Nobody
+While a General shelters, the Captains keep marching. If a General dies, his Captains finish their orders independently. Nobody
 in the field is promoted.
 
 ## Decisions

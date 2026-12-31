@@ -116,3 +116,20 @@ fn a_sheltered_general_takes_orders_from_the_conqueror_after_release() {
     w.issue_general_order(foe, g, order).unwrap();
     assert_eq!(w.general_status(g).unwrap().order, Some(order));
 }
+
+#[test]
+fn sheltering_the_general_keeps_the_armies_marching() {
+    let (mut w, castle) = setup();
+    let c = soldier(&mut w, UnitKind::Captain, 100, 103);
+    let g = soldier(&mut w, UnitKind::General, 94, 92);
+    let order = GeneralOrder::Move(at(172, 105));
+    w.issue_general_order(ME, g, order).unwrap();
+    advance(&mut w, 20);
+    let march = w.owner_captain_waypoints(c).unwrap();
+    w.issue_garrison(ME, g, castle).unwrap();
+    advance(&mut w, 150);
+    assert!(w.unit(g).is_none());
+    assert_eq!(w.owner_captain_waypoints(c), Some(march));
+    w.issue_ungarrison(ME, castle, Some(g)).unwrap();
+    assert_eq!(w.general_status(g).unwrap().order, Some(order));
+}

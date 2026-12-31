@@ -289,7 +289,8 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
         unit.kind != UnitKind::General
             || !alive
             || usize::from(g.wanted) > aoe_core::GENERAL_ARMIES
-            || !aoe_core::general_roster_fits(n, usize::from(g.queued))
+            || !aoe_core::general_roster_fits(n, usize::from(g.queued) + usize::from(g.released))
+            || (g.released > 0 && n + usize::from(g.queued) < usize::from(g.wanted))
             || (g.queued > 0 && n + usize::from(g.queued) > usize::from(g.wanted))
             || matches!(g.order, Some(aoe_core::GeneralOrder::Form { captains, .. }) if captains != g.wanted)
             || g.order.is_some_and(|o| {

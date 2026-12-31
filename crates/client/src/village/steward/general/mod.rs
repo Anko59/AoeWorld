@@ -21,7 +21,7 @@ pub(super) fn values(id: EntityId, status: GeneralStatus, enemies: &[PlayerId]) 
         -1.,
         f64::from(id.0),
         f64::from(status.wanted),
-        f64::from(status.queued),
+        f64::from(status.queued + status.released),
         order,
         x,
         y,

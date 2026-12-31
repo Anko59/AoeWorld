@@ -192,6 +192,7 @@ pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
 /// Accepted overrides apply detachment after the order succeeds. Formation
 /// marches and attacks resolve commandership within their simulation paths.
 pub(super) fn commanded_units(
+    world: &GameWorld,
     action: &PendingAction,
 ) -> Option<(Vec<EntityId>, Option<aoe_core::WorldPosition>)> {
     match action {
@@ -205,7 +206,16 @@ pub(super) fn commanded_units(
         | PendingAction::BuildGate { builder_ids, .. }
         | PendingAction::BuildBridge { builder_ids, .. }
         | PendingAction::Construct { builder_ids, .. } => Some((builder_ids.clone(), None)),
-        PendingAction::StopSelection(ids) => Some((ids.clone(), None)),
+        // issue_stop already holds a delegated Captain. Replaying a second
+        // override here would return him straight to the General.
+        PendingAction::StopSelection(ids) => Some((
+            ids.iter()
+                .copied()
+                .filter(|&id| world.general_of(id).is_none())
+                .collect(),
+            None,
+        )),
+        PendingAction::Stop { entity_id } if world.general_of(*entity_id).is_some() => None,
         PendingAction::AutoScout {
             entity_id,
             enabled: true,

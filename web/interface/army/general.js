@@ -82,7 +82,7 @@ export function generalPanel(panel) {
     }
     renderFields({
       'captain-chain': { innerHTML: chainMarkup([['Vassal', 'King'], ['Marshal', 'Marshal'], ['General', 'General']]) },
-      'general-order': { textContent: `${label} · ${size}${target ? '/' + target : ''} Captains${queued ? ' · ' + queued + ' queued' : ''}` },
+      'general-order': { textContent: `${label} · ${size}${target ? '/' + target : ''} Captains${queued ? ' · ' + queued + ' paid' : ''}` },
       'general-list': { innerHTML: rows.join('') || '<li>Choose Trainer to raise an army.</li>' },
     });
     quote();

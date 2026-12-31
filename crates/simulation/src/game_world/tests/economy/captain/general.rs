@@ -309,6 +309,7 @@ fn reducing_the_target_releases_paid_captains_without_refunding_or_stealing_them
     assert_eq!(w.general_status(g).unwrap().queued, 1);
     w.issue_general_order(ME, g, form(0)).unwrap();
     assert_eq!(w.general_status(g).unwrap().queued, 0);
+    assert_eq!(w.general_status(g).unwrap().released, 1);
     assert_eq!(w.building(castle).unwrap().production_queue[0].id, head.id);
     advance(&mut w, head.total_ticks as u32 + 20);
     let c = w

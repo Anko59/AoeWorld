@@ -36,7 +36,7 @@ fn apply_with_slots(
     }
     let mut action = action;
     selections::keep_commanders(world, &mut action);
-    let commanded = selections::commanded_units(&action);
+    let commanded = selections::commanded_units(world, &action);
     let ordered = selections::ordered_units(&action);
     let result = match action {
         PendingAction::Deal(other, action) => world.deal_order(player, other, action),
