@@ -278,10 +278,20 @@ fn change_directory(context: &Context, state: &mut State, rest: &[Word], join: J
 fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdict {
     let mut index = 0;
     while let Some(word) = rest.get(index) {
+        // Expansion can supply an option, or remove a word altogether.
+        // Once the child is known its own rules judge computed operands.
+        if context.role.is_agent() && !word.plain() {
+            return Err("give env literal options and a literal command".into());
+        }
         let text = word.text.as_str();
         match text {
             "-i" | "--ignore-environment" | "-0" | "--null" | "-v" | "--debug" | "-" => index += 1,
-            "-u" | "--unset" => index += 2,
+            "-u" | "--unset" => {
+                if context.role.is_agent() && !rest.get(index + 1).is_some_and(Word::plain) {
+                    return Err("give env a literal variable name to unset".into());
+                }
+                index += 2;
+            }
             "--" => {
                 index += 1;
                 break;
@@ -330,6 +340,9 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
         }
     }
     match rest.get(index..) {
+        Some([head, ..]) if context.role.is_agent() && !head.plain() => {
+            Err("give env a literal command".into())
+        }
         Some(inner) if !inner.is_empty() => dispatch(context, state, inner, join),
         _ => Ok(()),
     }
