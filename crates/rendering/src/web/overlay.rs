@@ -12,11 +12,11 @@ pub(super) struct Overlays {
     /// Runs of units that may stand behind something tall.
     pub(super) hidden: Vec<Range<u32>>,
     shadows: Option<Screen>,
-    pub(super) silhouettes: Option<Screen>,
+    silhouettes: Option<Screen>,
 }
 
 /// Sprites gathered into a layer, then painted onto the screen at once.
-pub(super) struct Screen {
+struct Screen {
     gather: wgpu::RenderPipeline,
     paint: wgpu::RenderPipeline,
     layer: occlusion::Mask,
@@ -24,7 +24,6 @@ pub(super) struct Screen {
 }
 
 impl Screen {
-    #[inline(never)]
     fn new(
         device: &wgpu::Device,
         [width, height]: [u32; 2],
@@ -44,7 +43,6 @@ impl Screen {
         }
     }
 
-    #[inline(never)]
     fn gather(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -82,7 +80,6 @@ impl Overlays {
             .sum()
     }
 
-    #[inline(never)]
     pub(super) fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -90,7 +87,7 @@ impl Overlays {
         format: wgpu::TextureFormat,
         mask: &wgpu::TextureView,
         [width, height]: [u32; 2],
-        [shadows, outlines]: [bool; 2],
+        shadows: bool,
     ) {
         let sprites = [Some(instances)];
         let blended = |format| target(format, Some(wgpu::BlendState::ALPHA_BLENDING));
@@ -126,7 +123,7 @@ impl Overlays {
             let size = [width.div_ceil(half), height.div_ceil(half)];
             self.shadows = Some(Screen::new(device, size, gather, paint, None));
         }
-        if outlines && self.silhouettes.is_none() {
+        if !self.hidden.is_empty() && self.silhouettes.is_none() {
             let gather = build(
                 ("vs_unit_contour", "fs_silhouette"),
                 Some(&sprites[..]),
@@ -179,7 +176,11 @@ impl Overlays {
         view: &wgpu::TextureView,
         instances: &InstanceBuffer,
     ) {
-        let Some(found) = &self.silhouettes else {
+        let Some(found) = self
+            .silhouettes
+            .as_ref()
+            .filter(|_| !self.hidden.is_empty())
+        else {
             return;
         };
         found.gather(encoder, occlusion::PASS, instances, &mut self.hidden.iter());

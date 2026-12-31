@@ -104,7 +104,6 @@ impl Plane {
 
     /// Blend the authored shadow under the body, even where they overlap.
     /// A bridge deck's own shadow stays under the deck and is drawn as it is.
-    #[inline(never)]
     pub(in crate::game_renderer) fn native_shadow(
         self,
         art: &GameArt,
@@ -115,18 +114,19 @@ impl Plane {
         if art.has_resident_shadow(frame.stream) {
             sprite.pages[0] = crate::atlas_mask_page(sprite.pages[0]);
             sprite.pages[3] = Sprite::CAST_SHADOW;
-            let weight = if deck { 1.0 } else { NATIVE_SHADOW_WEIGHT };
-            sprite.color = [0.0, 0.0, 0.0, weight];
-            // A deck's shadow has no outline, so only the layer bit differs.
-            sprite.pages[3] |= u32::from(deck) * Sprite::DECK;
-            self.lay((sprite, frame, depth, id), emit);
+            sprite.color = [0.0, 0.0, 0.0, NATIVE_SHADOW_WEIGHT];
+            if deck {
+                sprite.color[3] = 1.0;
+                self.lay_deck((sprite, frame, depth, id), emit);
+            } else {
+                self.lay((sprite, frame, depth, id), emit);
+            }
         }
     }
 
     /// A footprint body sorted at its near corner `depth`: above that corner's
     /// row it stands, while everything drawn below the corner
     /// (foundation edges, a collapse's debris and dust) lie on the ground.
-    #[inline(never)]
     pub(in crate::game_renderer) fn footprint(
         self,
         (sprite, frame, depth, id): (Sprite, GameFrame, f64, u64),
@@ -144,7 +144,6 @@ impl Plane {
 
     /// A finished deck is ground art that keeps its owner's outline where a
     /// building stands in front of it.
-    #[inline(never)]
     pub(in crate::game_renderer) fn lay_deck(
         self,
         (sprite, frame, _, id): (Sprite, GameFrame, f64, u64),
@@ -157,7 +156,6 @@ impl Plane {
     }
 
     /// Flat art (corpses, rubble, stumps, cast shadows) entirely on the ground.
-    #[inline(never)]
     pub(in crate::game_renderer) fn lay(
         self,
         (sprite, frame, _, id): (Sprite, GameFrame, f64, u64),

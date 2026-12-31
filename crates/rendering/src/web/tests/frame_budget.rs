@@ -126,9 +126,11 @@ fn contour_runs_batch_adjacent_candidates_and_preserve_order_across_pages() {
     scene[5].color[3] = f32::NAN;
     scene[5].pages[3] = 8;
     let mut ranges = vec![99..100];
-    draw::write_contour_ranges(&scene, &mut ranges);
-    assert_eq!(ranges, vec![1..3, 6..7], "hovered bodies need no runs");
-    draw::write_contour_ranges(&[], &mut ranges);
+    draw::write_contour_ranges(&scene, false, &mut ranges);
+    assert_eq!(ranges, vec![1..3, 6..7], "hidden units");
+    draw::write_contour_ranges(&scene, true, &mut ranges);
+    assert_eq!(ranges, vec![3..5], "resource hover rims");
+    draw::write_contour_ranges(&[], false, &mut ranges);
     assert!(
         ranges.is_empty(),
         "a clear frame must not retain previous contour draws"

@@ -1,5 +1,5 @@
-//! GPU-only coverage: one byte per backing pixel, and the world passes.
-use super::Renderer;
+//! GPU-only coverage: one byte per backing pixel and eligible contour runs.
+use super::{Renderer, draw, instance_buffer::InstanceBuffer};
 
 pub(super) const PASS: &str = "hidden units and resource hover contours";
 
@@ -39,6 +39,54 @@ impl Mask {
     }
 }
 
+pub(super) struct Contour {
+    pipeline: wgpu::RenderPipeline,
+    bind_group: wgpu::BindGroup,
+}
+impl Contour {
+    pub(super) fn new(
+        device: &wgpu::Device,
+        instances: &wgpu::BindGroupLayout,
+        format: wgpu::TextureFormat,
+        mask: &wgpu::TextureView,
+    ) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("occlusion mask layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Uint,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        Self {
+            pipeline: draw::contour_pipeline(device, instances, &layout, format),
+            bind_group: group(device, &layout, &[(0, mask)]),
+        }
+    }
+    pub(super) fn rebind(&mut self, device: &wgpu::Device, mask: &wgpu::TextureView) {
+        let layout = self.pipeline.get_bind_group_layout(1);
+        self.bind_group = group(device, &layout, &[(0, mask)]);
+    }
+    fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        instances: &InstanceBuffer,
+        ranges: &[std::ops::Range<u32>],
+    ) {
+        pass.set_pipeline(&self.pipeline);
+        instances.set_on(pass);
+        pass.set_bind_group(1, &self.bind_group, &[]);
+        for range in ranges {
+            pass.draw(0..6, range.clone());
+        }
+    }
+}
+
 impl Renderer {
     /// Shared by presentation and GPU readback tests, including both passes.
     pub(crate) fn encode_world(
@@ -70,10 +118,20 @@ impl Renderer {
         if self.has_occlusion {
             self.overlays.outline_hidden(encoder, view, &self.instances);
         }
+        if !self.contour_draws.is_empty()
+            && let Some(contour) = &self.occlusion
+        {
+            // The mask is sampled only after its world attachment pass ends.
+            // World depth and final painter coverage preserve transparent holes
+            // and equal-depth ties, without CPU overlap tests or extra packets.
+            let colours = [Some(attachment(view, wgpu::LoadOp::Load))];
+            let kept = Some((depth, wgpu::LoadOp::Load));
+            let mut pass = begin(encoder, PASS, &colours, kept);
+            contour.draw(&mut pass, &self.instances, &self.contour_draws);
+        }
     }
 }
 
-#[inline(never)]
 pub(super) fn group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
@@ -93,7 +151,6 @@ pub(super) fn group(
     })
 }
 
-#[inline(never)]
 pub(super) fn begin<'a>(
     encoder: &'a mut wgpu::CommandEncoder,
     label: &str,
