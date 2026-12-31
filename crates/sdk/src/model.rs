@@ -42,7 +42,10 @@ impl Unit {
         self.state.commanded_by
     }
     pub fn captain(&self) -> Option<aoe_protocol::CaptainStatus> {
-        self.state.captain
+        self.state.captain()
+    }
+    pub fn general(&self) -> Option<aoe_protocol::GeneralStatus> {
+        self.state.general()
     }
     pub fn transport_capacity(&self) -> u8 {
         self.state.transport_capacity()

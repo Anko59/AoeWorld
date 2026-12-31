@@ -139,7 +139,7 @@ impl GameWorld {
 }
 
 impl Army {
-    pub(super) fn engineer(&self) -> Option<EntityId> {
+    pub(in crate::game_world::economy) fn engineer(&self) -> Option<EntityId> {
         self.companies
             .iter()
             .find(|c| c.arm == ENGINEERS)?
@@ -203,7 +203,7 @@ impl Army {
 /// How far behind the army's final position the commander stands.
 const BEHIND: i64 = 24 * 1024;
 /// A new objective this close to the army's current one keeps its order.
-const NEAR_OBJECTIVE: i64 = 16 * 1024;
+pub(in crate::game_world::economy) const NEAR_OBJECTIVE: i64 = 16 * 1024;
 /// A soldier this close to the objective needs no new click.
 pub(super) const ARRIVED: i64 = 12 * 1024;
 

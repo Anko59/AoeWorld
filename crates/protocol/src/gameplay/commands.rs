@@ -452,6 +452,11 @@ pub enum ClientMessage {
         building_id: EntityId,
         raze: bool,
     },
+    GeneralOrder {
+        sequence: u64,
+        entity_id: EntityId,
+        order: aoe_core::GeneralOrder,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

@@ -46,7 +46,7 @@ fn unit(last_hit: Option<HitState>) -> GameplayUnitState {
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        captain: None,
+        command: Default::default(),
         stance: Default::default(),
     }
 }

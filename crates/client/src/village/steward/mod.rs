@@ -9,6 +9,7 @@ mod territory;
 pub(crate) use territory::Zones;
 pub(in super::super) use territory::receive as receive_zone;
 mod abbot;
+mod general;
 mod governor;
 mod heroes;
 mod province;
@@ -88,7 +89,7 @@ pub(super) fn commander_values(
     }
     units
         .get(&captain)
-        .and_then(|u| u.captain)
+        .and_then(|u| u.captain())
         .map_or_else(Vec::new, |g| {
             panel_values(captain, g).into_iter().take(3).collect()
         })
@@ -122,8 +123,13 @@ fn captain_panel(client: &Client, player: PlayerId) -> Vec<f64> {
         .units
         .get(id)
         .filter(|u| u.player == player && u.hp > 0)
-        .and_then(|u| u.captain)
-        .map_or_else(Vec::new, |g| panel_values(*id, g))
+        .map_or_else(Vec::new, |u| match u.command {
+            aoe_protocol::CommandStatus::General(g) => {
+                general::values(*id, g, &client.village.diplomacy.opponents)
+            }
+            aoe_protocol::CommandStatus::Captain(g) => panel_values(*id, g),
+            aoe_protocol::CommandStatus::None => Vec::new(),
+        })
 }
 
 /// The selected Captain's Train button or a mix slider.
@@ -135,7 +141,7 @@ pub(in super::super) fn captain_command(client: &mut Client, action: u32, code: 
         .units
         .get(&id)
         .filter(|u| u.player == owner(client) && u.hp > 0)
-        .and_then(|u| u.captain)
+        .and_then(|u| u.captain())
     else {
         return;
     };
@@ -143,7 +149,7 @@ pub(in super::super) fn captain_command(client: &mut Client, action: u32, code: 
         return;
     };
     if let aoe_protocol::CaptainCommand::SetMix { mix } = command
-        && let Some(captain) = client.units.get_mut(&id).and_then(|u| u.captain.as_mut())
+        && let Some(captain) = client.units.get_mut(&id).and_then(|u| u.captain_mut())
     {
         // The sliders are the player's: show the change before the server echoes it.
         captain.mix = mix;
@@ -234,7 +240,7 @@ pub(super) fn present(client: &Client, scale: f64) {
         .iter()
         .find_map(|id| client.units.get(id).filter(|u| u.player == player))
     {
-        if let Some(g) = u.captain {
+        if let Some(g) = u.captain() {
             let state = match g.state {
                 aoe_protocol::CaptainState::Idle => "idle",
                 aoe_protocol::CaptainState::Marching => "marching",
@@ -268,6 +274,10 @@ pub(super) fn menu_order(
     place: Option<aoe_core::WorldPosition>,
 ) {
     if targeting::needs_place(code) && place.is_none() {
+        return;
+    }
+    if matches!(code, 20 | 21 | 30..=40) {
+        general::order(client, code, target, place);
         return;
     }
     if (7..=10).contains(&code) {

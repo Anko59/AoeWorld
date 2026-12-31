@@ -72,6 +72,7 @@ impl GameWorld {
         if ids.iter().any(|id| {
             self.is_held(*id)
                 || self.economy.captains.armies.contains_key(id)
+                || self.economy.generals.commands.contains_key(id)
                 || (attack_move && self.captain_controller(*id).is_some())
                 || self.unit(*id).is_some_and(|unit| {
                     matches!(unit.kind, UnitKind::Trebuchet | UnitKind::TrebuchetUnpacked)

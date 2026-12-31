@@ -57,6 +57,7 @@ pub(in crate::game_world::combat) const fn unit_armour(kind: UnitKind) -> Classe
         | UnitKind::Cavalier
         | UnitKind::Paladin
         | UnitKind::Hussar
+        | UnitKind::General
         | UnitKind::Captain => &[(Cavalry, 0)],
         UnitKind::Militia
         | UnitKind::ManAtArms
@@ -193,6 +194,7 @@ pub(in crate::game_world::combat) const fn unit_attacks(kind: UnitKind) -> Class
         | UnitKind::MasterOfCoin
         | UnitKind::TradeCart
         | UnitKind::TradeCog
+        | UnitKind::General
         | UnitKind::Captain => &[],
         _ => &[],
     }

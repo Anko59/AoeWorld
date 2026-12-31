@@ -194,3 +194,10 @@ Captains. A normal ground order to a Captain also clears enemies along the
 route and at the destination. A selection containing one of his soldiers and
 the Captain orders only the Captain. Separately ordered soldiers finish their
 queue and then rejoin. See [companies and recruitment](gameplay/captain.md).
+
+A [General](gameplay/general.md) takes `Order::General { unit, order }`.
+Set `order` to `GeneralOrder::Move(to)`, `GeneralOrder::Defeat(player)` or
+`GeneralOrder::Form { captains, gather }`. Read `unit.general()` for the
+current order, target, paid places and each Captain's strength and state.
+Only the owner receives this information. A mixed move routes through the
+highest selected commander in each army.

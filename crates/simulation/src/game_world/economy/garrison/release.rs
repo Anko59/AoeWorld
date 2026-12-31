@@ -168,6 +168,13 @@ impl GameWorld {
             self.set_steward_town_center(state.id, None);
         }
         self.insert_map_unit(state, occupant.next_hit_tick);
+        // Conquest retires the former owner's roster while the officer
+        // is sheltered. Ordinary exits keep their existing command.
+        if state.kind == UnitKind::General
+            && !self.economy.generals.commands.contains_key(&state.id)
+        {
+            self.register_general(state.id);
+        }
         true
     }
 
