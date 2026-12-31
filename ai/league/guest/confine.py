@@ -13,8 +13,13 @@ OLDEST = 3  # before that, cutting a file short is not covered
 EXECUTE, READ, READ_DIRECTORY = 1 << 0, 1 << 2, 1 << 3
 # Everything that the kernel's version knows of: files, then TCP, then sockets and signals to programs outside.
 FILES, NETWORK, SCOPE = {3: 0x7FFF, 4: 0x7FFF}, 0b11, 0b11
-# For `no_network`: the machine's audit number, and its system calls that open a socket, one of them by a ring.
-SOCKETS = {"x86_64": (0xC000003E, 41, 425), "aarch64": (0xC00000B7, 198, 425)}
+# Landlock leaves metadata changes open. Audit architecture, socket and io_uring_setup,
+# then mode, owner, timestamps, set/remove extended attributes (including *at).
+DENIED = {
+    "x86_64": (0xC000003E, 41, 425, 90, 91, 268, 452, 92, 93, 94, 260, 132, 235, 261, 280,
+               188, 189, 190, 197, 198, 199, 463, 466),
+    "aarch64": (0xC00000B7, 198, 425, 52, 53, 452, 54, 55, 88, 5, 6, 7, 14, 15, 16, 463, 466),
+}
 MISSING = "this computer's containers cannot confine the programs of other people: their Linux has no Landlock (6.2 or newer)"
 
 
@@ -46,12 +51,12 @@ def confine(program, may=EXECUTE | READ):
     call(RESTRICT, ctypes.c_int(inside), ctypes.c_uint(0))
 
 
-def no_network():
-    """No socket of any kind from now on. Landlock holds back TCP alone: this also holds back UDP and the sockets
+def restrict_draw():
+    """No metadata changes or sockets. Landlock holds back TCP alone: this also holds back UDP and the sockets
     by which programs of this computer talk, its password store among them."""
-    if platform.machine() not in SOCKETS:
+    if platform.machine() not in DENIED:
         raise SystemExit("no filter of sockets for this machine")
-    arch, *calls = SOCKETS[platform.machine()]
+    arch, *calls = DENIED[platform.machine()]
 
     class Line(ctypes.Structure):
         _fields_ = [("code", ctypes.c_uint16), ("yes", ctypes.c_uint8), ("no", ctypes.c_uint8), ("k", ctypes.c_uint32)]
