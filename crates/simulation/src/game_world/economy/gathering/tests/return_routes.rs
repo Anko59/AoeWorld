@@ -24,6 +24,39 @@ fn fenced_source() -> (GameWorld, EntityId) {
 }
 
 #[test]
+fn eight_sealed_queue_places_do_not_hide_the_open_far_side() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
+    let target = TileCoord::new(100, 100);
+    // The west, north and south contacts are inside the walls. Only
+    // (101, 100) opens to the outside, around the back of the site.
+    for y in 98..=102 {
+        for x in 98..=101 {
+            if x == 98 || y == 98 || y == 102 || (x == 101 && y != 100) || (x, y) == (100, 100) {
+                world
+                    .insert_building(
+                        PlayerId(0),
+                        crate::BuildingKind::PalisadeWall,
+                        TileRect::from_xywh(x, y, 1, 1),
+                        true,
+                    )
+                    .unwrap();
+            }
+        }
+    }
+    let from = position(TileCoord::new(94, 100)).unwrap();
+    let worker = world.spawn_villager(PlayerId(0), from).unwrap();
+    let far = TileCoord::new(101, 100);
+    let spots = world.static_work_positions(UnitKind::Villager, target);
+    let mut points = spots.inner.clone();
+    points.sort_unstable_by_key(|at| (at.x - from.x).pow(2) + (at.y - from.y).pow(2));
+    assert_eq!(points.iter().position(|p| p.tile_floor() == far), Some(8));
+    assert!(world.queue_resource_approach(worker, target));
+    let order = world.movement_order(worker).unwrap();
+    assert_eq!(order.destination.tile_floor(), far);
+    assert_eq!(world.route_metrics.stuck, 0);
+}
+
+#[test]
 fn a_returning_worker_skips_sealed_contacts_and_tries_again_after_an_opening() {
     let (mut world, worker) = fenced_source();
     let target = TileCoord::new(108, 100);
