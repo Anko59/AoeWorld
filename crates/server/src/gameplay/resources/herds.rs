@@ -1,11 +1,11 @@
 //! Map-only wildlife journal. Stock changes checkpoint independently of terrain
-//! harvests.
+//! harvests: at most once a game minute, written away from the tick.
 use super::{ResourceLifecycleError, persistence_succeeded, store};
 use aoe_simulation::{GameWorld, MapHerdSnapshot};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 #[derive(Deserialize, Serialize)]
@@ -21,6 +21,7 @@ struct Written {
     generation: u64,
     live_revision: u64,
     retry: bool,
+    writing: bool,
 }
 
 pub(super) struct HerdPersistence {
@@ -28,7 +29,7 @@ pub(super) struct HerdPersistence {
     hash: [u8; 32],
     byte_limit: u64,
     clock_origin: u64,
-    written: Mutex<Written>,
+    written: Arc<Mutex<Written>>,
 }
 
 impl HerdPersistence {
@@ -54,43 +55,50 @@ impl HerdPersistence {
             hash,
             byte_limit,
             clock_origin,
-            written: Mutex::new(written),
+            written: Arc::new(Mutex::new(written)),
         })
     }
 
+    /// Called under the world guard: copies the numbers and hands them to a
+    /// writer thread.
     pub(super) fn step(&self, world: &GameWorld) {
-        persistence_succeeded(self.persist(world));
-    }
-
-    fn persist(&self, world: &GameWorld) -> Result<bool, ResourceLifecycleError> {
-        let mut written = self
-            .written
-            .lock()
-            .map_err(|_| ResourceLifecycleError::Task)?;
-        let revision = world.wildlife_revision();
-        let tick = self.clock_origin.saturating_add(world.tick().0);
-        if written.retry || revision != written.live_revision {
-            let stock = world.map_herd_snapshot();
-            let generation = written
-                .generation
-                .checked_add(1)
-                .ok_or(ResourceLifecycleError::StaleRevision)?;
-            let checkpoint = Checkpoint {
-                map_content_hash: self.hash,
-                generation,
-                tick,
-                stock,
-            };
-            let synced = save(&self.directory, self.hash, self.byte_limit, &checkpoint)?;
-            *written = Written {
-                generation,
-                live_revision: revision,
-                retry: !synced,
-            };
-            Ok(synced)
-        } else {
-            Ok(true)
+        let minute = 60 * u64::from(world.config().tick_hz);
+        if !world.tick().0.is_multiple_of(minute) {
+            return;
         }
+        let Ok(mut written) = self.written.lock() else {
+            persistence_succeeded(Err(ResourceLifecycleError::Task));
+            return;
+        };
+        let revision = world.wildlife_revision();
+        if written.writing || (!written.retry && revision == written.live_revision) {
+            return;
+        }
+        let Some(generation) = written.generation.checked_add(1) else {
+            persistence_succeeded(Err(ResourceLifecycleError::StaleRevision));
+            return;
+        };
+        let checkpoint = Checkpoint {
+            map_content_hash: self.hash,
+            generation,
+            tick: self.clock_origin.saturating_add(world.tick().0),
+            stock: world.map_herd_snapshot(),
+        };
+        written.writing = true;
+        let (directory, hash, byte_limit) = (self.directory.clone(), self.hash, self.byte_limit);
+        let shared = Arc::clone(&self.written);
+        std::thread::spawn(move || {
+            let result = save(&directory, hash, byte_limit, &checkpoint);
+            if let Ok(mut written) = shared.lock() {
+                written.writing = false;
+                written.retry = !matches!(result, Ok(true));
+                if result.is_ok() {
+                    written.generation = generation;
+                    written.live_revision = revision;
+                }
+            }
+            persistence_succeeded(result);
+        });
     }
 }
 
@@ -116,8 +124,12 @@ fn read(
     hash: [u8; 32],
     byte_limit: u64,
 ) -> Result<Option<Checkpoint>, ResourceLifecycleError> {
+    let path = store::path(directory, hash);
     let checkpoint: Option<Checkpoint> =
-        store::load_json(&store::path(directory, hash), byte_limit)?;
+        store::load_json(&path, byte_limit).map_err(|error| match error {
+            ResourceLifecycleError::Json(_) => ResourceLifecycleError::HerdJournal(path.clone()),
+            other => other,
+        })?;
     if checkpoint
         .as_ref()
         .is_some_and(|value| value.map_content_hash != hash)

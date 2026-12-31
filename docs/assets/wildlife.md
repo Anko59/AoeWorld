@@ -79,15 +79,20 @@ and simulation at one and four workers.
 
 The land is divided into squares of 64 tiles. A square keeps, for each wild
 species, how many live there and how many lived there at first. The first
-number is never passed. Village animals count into it. The rest of a square is
-read from its habitat the first time a unit or a person's view comes within a
-square of it: two to six grazers by biome, and in some squares small game, two
-boar-like defenders or two predators. Livestock is not counted. It never
-breeds and stays where it is.
+number is never passed. Village animals count into it. Livestock is not
+counted. It never breeds and stays where it is.
 
-Animals are on the map while somebody is near. After five minutes alone they
-are only numbers, and they are placed again round the same spot when somebody
-returns. Once a game minute:
+A square wakes, and its animals are put on the map, when a person's unit or
+camera is in or beside it, when a computer player's villager without work can
+see into it, or while one of its animals is hunted. The first time, its wild
+numbers are read from its habitat: two to six grazers by biome, and in some
+squares small game, two boar-like defenders or two predators. Predators are
+not placed within their sight and ten tiles of a building. After five minutes
+without any of these the animals are only numbers again.
+
+Each square has its turn every five seconds to wake or fold, and once a game
+minute to step its numbers. The turn follows from the square's place, so no
+tick handles the whole map and a loaded game continues like the one saved.
 
 - a square with two or more of a species and room grows on a logistic curve,
   from a tenth to nine tenths in about three game hours (large beasts half as
@@ -95,11 +100,15 @@ returns. Once a game minute:
 - a square with none or one of a species receives, about every forty minutes,
   one from a square up to three away that has a pair and more than half of its
   own number. That square keeps its animals;
-- buildings, with four tiles round them, take land from a square. Animals move
-  away from them, and the surplus walks to a neighbour or, unseen, is gone,
-  down to two;
+- buildings, with four tiles round them, take land from a square. Animals no
+  person watches leave the map and come back on open ground; the others walk
+  there. The surplus walks to a neighbour or, unseen, is gone, down to two;
 - predators are also limited to one for every eight prey in the square and its
   neighbours.
+
+A map-only game keeps these numbers in its wildlife journal, written at most
+once a game minute. A journal written before the squares cannot be read and
+has to be deleted.
 
 ## Gameplay and artwork
 

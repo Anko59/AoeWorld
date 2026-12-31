@@ -5,8 +5,12 @@ use crate::{GameWorld, Terrain};
 use aoe_core::{AnimalKind, AnimalRole, TileCoord};
 use aoe_map::Biome;
 
-/// Tiles tried for the place of a herd.
-const TRIES: u64 = 12;
+/// Tiles tried at random for the place of a herd.
+const TRIES: u64 = 6;
+/// Spots along one side of a square searched when those fail: a coast.
+const GRID: u64 = 8;
+/// Predators start this much farther from a building than they see.
+const PREDATOR_MARGIN_TILES: i32 = 10;
 
 /// Grazing animals one square of each land carries.
 fn grazers(biome: Biome) -> u32 {
@@ -25,17 +29,34 @@ impl GameWorld {
         matches!(&self.terrain, Terrain::Map { generator, .. } if generator.has_biome_field())
     }
 
-    /// A tile of the range for one herd, or None on water and in towns.
+    /// A tile of the range for one herd, or None where it is all water or
+    /// town. Only the ground is read: the spawn checks the rest.
     fn herd_site(&self, id: RangeId, domain: u64) -> Option<TileCoord> {
         let origin = TileCoord::new(id.0 * RANGE_TILES, id.1 * RANGE_TILES);
         let span = RANGE_TILES as u64;
-        (0..TRIES).find_map(|n| {
-            let roll = self.start_roll(origin, domain + n);
-            let tile = TileCoord::new(
-                origin.x + (roll % span) as i32,
-                origin.y + ((roll >> 32) % span) as i32,
-            );
-            (self.tile_free(tile) && self.animal_spawn_open(tile)).then_some(tile)
+        let step = span / GRID;
+        let start = self.start_roll(origin, domain + TRIES);
+        (0..TRIES)
+            .map(|n| {
+                let roll = self.start_roll(origin, domain + n);
+                (roll % span, (roll >> 32) % span)
+            })
+            .chain((0..GRID * GRID).map(|n| {
+                let at = (start.wrapping_add(n)) % (GRID * GRID);
+                (at % GRID * step + step / 2, at / GRID * step + step / 2)
+            }))
+            .map(|(x, y)| TileCoord::new(origin.x + x as i32, origin.y + y as i32))
+            .find(|&tile| self.tile_passable(tile))
+    }
+
+    /// No building within what a predator sees, and a margin.
+    fn far_from_villages(&self, tile: TileCoord, kind: AnimalKind) -> bool {
+        let reach = i32::from(kind.rules().sight_tiles) + PREDATOR_MARGIN_TILES;
+        self.buildings().all(|b| {
+            let ground = b.footprint;
+            let dx = (ground.min.x - tile.x).max(tile.x - ground.max.x + 1);
+            let dy = (ground.min.y - tile.y).max(tile.y - ground.max.y + 1);
+            dx.max(dy) > reach
         })
     }
 
@@ -82,6 +103,9 @@ impl GameWorld {
             } else {
                 self.herd_site(id, 3200 + 100 * n as u64)
             };
+            let site = site.filter(|&at| {
+                kind.role() != AnimalRole::Predator || self.far_from_villages(at, kind)
+            });
             if let Some(site) = site {
                 self.wildlife.ranges.settle(kind, count, site);
             }

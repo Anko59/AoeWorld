@@ -1,136 +1,17 @@
-//! The animals on the map follow the numbers: they wake when somebody comes
-//! near, fold back after a while alone, and are born, move and die with them.
+//! The animals on the map follow the numbers: they are born, move and die
+//! with them.
+use super::land::Settled;
 use super::{Change, RANGE_TILES, RangeId, Ranges, range_of};
 use crate::GameWorld;
-use crate::game_world::wildlife::{AnimalTask, CELL_TILES, cell, cell_of, unit_key};
-use aoe_core::{AnimalKind, AnimalRole, EntityId, TileCoord, TileRect, WorldPosition};
+use crate::game_world::wildlife::{cell, cell_of};
+use aoe_core::{AnimalKind, AnimalRole, EntityId, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Alone this long, a range folds its animals back into numbers.
-const SLEEP_SECONDS: u64 = 300;
 /// How far from its anchor a herd stands.
 const HERD_SPREAD: i32 = 5;
 
 impl GameWorld {
-    pub(crate) fn advance_wildlife_ranges(&mut self) {
-        let hz = u64::from(self.config.tick_hz);
-        if self.tick.0 % hz == 1 % hz {
-            self.visit_ranges();
-        }
-        if self.tick.0 != 0 && self.tick.0.is_multiple_of(60 * hz) {
-            let buildings = self.note_land_use();
-            let changes = self.wildlife.ranges.step();
-            if !changes.is_empty() {
-                self.wildlife.revision += 1;
-            }
-            for change in changes {
-                self.follow_change(change);
-            }
-            self.fill_awake_ranges();
-            self.keep_clear_of(&buildings);
-        }
-    }
-
-    /// Wakes the ranges at and beside every unit, human view and hunt.
-    fn visit_ranges(&mut self) {
-        const CELLS: i32 = RANGE_TILES / CELL_TILES;
-        // Sorted sets: the order of the hash map does not reach the state.
-        let mut centres: BTreeSet<RangeId> = self
-            .wildlife
-            .unit_cells
-            .keys()
-            .map(|&key| {
-                let (x, y) = (key as u32 as i32, (key >> 32) as u32 as i32);
-                (x.div_euclid(CELLS), y.div_euclid(CELLS))
-            })
-            .collect();
-        for region in self.watched_regions() {
-            let (from, to) = (range_of(region.min), range_of(region.max));
-            for y in from.1..=to.1 {
-                centres.extend((from.0..=to.0).map(|x| (x, y)));
-            }
-        }
-        for job in self.wildlife.hunts.values() {
-            if let Some(animal) = self.wildlife.animals.get(&job.animal) {
-                centres.insert(range_of(animal.home.tile_floor()));
-            }
-        }
-        let width = self.config.width_tiles.div_euclid(RANGE_TILES);
-        let height = self.config.height_tiles.div_euclid(RANGE_TILES);
-        let mut near = BTreeSet::new();
-        for (x, y) in centres {
-            for y in (y - 1).max(0)..=(y + 1).min(height) {
-                near.extend(((x - 1).max(0)..=(x + 1).min(width)).map(|x| (x, y)));
-            }
-        }
-        let land = self.has_wild_land();
-        let now = self.tick.0;
-        for id in near {
-            if self.wildlife.ranges.want(id, now, land) {
-                self.wake_range(id);
-            }
-        }
-        let alone = now.saturating_sub(SLEEP_SECONDS * u64::from(self.config.tick_hz));
-        for id in self.wildlife.ranges.idle_since(alone) {
-            self.fold_range(id);
-        }
-    }
-
-    fn wake_range(&mut self, id: RangeId) {
-        let Some(range) = self.wildlife.ranges.get(id) else {
-            return;
-        };
-        if !range.seeded && self.has_wild_land() {
-            self.seed_range(id);
-        }
-        let Some(range) = self.wildlife.ranges.get(id) else {
-            return;
-        };
-        let stocks: Vec<_> = range
-            .stocks
-            .iter()
-            .map(|(&kind, stock)| (kind, stock.alive))
-            .collect();
-        for (kind, alive) in stocks {
-            let present = self.members_of(id, kind).len() as u32;
-            self.spawn_wild(id, kind, alive.saturating_sub(present), false);
-        }
-        self.wildlife.ranges.set_awake(id, true);
-    }
-
-    /// Folds a range only while all its animals are at rest and unwatched; one
-    /// that is not keeps the range awake for another look. Carcasses are not
-    /// listed, so their food stays.
-    fn fold_range(&mut self, id: RangeId) {
-        let members: Vec<_> = self
-            .wildlife
-            .members
-            .get(&id)
-            .map(|ids| ids.iter().copied().collect())
-            .unwrap_or_default();
-        if !members.iter().all(|&animal| self.may_vanish(animal)) {
-            return;
-        }
-        for animal in members {
-            self.remove_animal(animal);
-        }
-        self.wildlife.ranges.set_awake(id, false);
-    }
-
-    /// Whole, idle, not hunted and in nobody's sight.
-    fn may_vanish(&self, id: EntityId) -> bool {
-        let Some(a) = self.animal(id) else {
-            return true;
-        };
-        a.hp == a.kind.rules().hp
-            && a.task == AnimalTask::Idle
-            && !a.moving
-            && a.target.is_none()
-            && self.unnoticed(a.position)
-            && self.wildlife.hunts.values().all(|job| job.animal != id)
-    }
-
-    fn remove_animal(&mut self, id: EntityId) {
+    pub(super) fn remove_animal(&mut self, id: EntityId) {
         if let Some(animal) = self.animal(id) {
             let key = cell(animal.position);
             self.drop_animal(id, key);
@@ -146,23 +27,17 @@ impl GameWorld {
         })
     }
 
-    /// No unit stands in the cells around `at`, so nothing is seen to jump.
-    pub(super) fn out_of_sight(&self, at: WorldPosition) -> bool {
-        let (cx, cy) = cell(at);
-        (cy - 1..=cy + 1).all(|y| {
-            (cx - 1..=cx + 1).all(|x| {
-                self.wildlife
-                    .unit_cells
-                    .get(&unit_key((x, y)))
-                    .is_none_or(|bucket| bucket.units.len() == bucket.dead)
-            })
-        })
-    }
-
     /// Puts `number` of a range's animals round its anchor, or elsewhere in
     /// the range when that ground is taken. One that finds none stays a number.
     /// `unseen`: nobody may see it appear.
-    fn spawn_wild(&mut self, id: RangeId, kind: AnimalKind, number: u32, unseen: bool) {
+    fn spawn_wild(
+        &mut self,
+        id: RangeId,
+        kind: AnimalKind,
+        number: u32,
+        settled: &Settled,
+        unseen: bool,
+    ) {
         let Some(anchor) = self.wildlife.ranges.stock(id, kind).map(|s| s.anchor) else {
             return;
         };
@@ -183,7 +58,8 @@ impl GameWorld {
                     inside(anchor.x + (roll % width) as i32 - spread, origin.x),
                     inside(anchor.y + ((roll >> 32) % width) as i32 - spread, origin.y),
                 );
-                !self.living_animal_at(tile)
+                !super::land::near_building(settled, tile)
+                    && !self.living_animal_at(tile)
                     && self.tile_free(tile)
                     && self.herd_place(tile).is_some_and(|at| {
                         (!unseen || self.unnoticed(at)) && self.spawn_herd_recruit(kind, at).is_ok()
@@ -192,29 +68,37 @@ impl GameWorld {
         }
     }
 
-    /// No unit near and no person's view on `at`.
-    pub(super) fn unnoticed(&self, at: WorldPosition) -> bool {
-        let tile = at.tile_floor();
-        self.out_of_sight(at)
-            && !self.watched_rect(TileRect::new(tile, TileCoord::new(tile.x + 1, tile.y + 1)))
+    /// Puts on the map what the numbers of a square have and the map lacks.
+    pub(super) fn spawn_missing(&mut self, id: RangeId, settled: &Settled, unseen: bool) {
+        for (kind, alive) in self.wildlife.ranges.living(id) {
+            let present = self.members_of(id, kind).len() as u32;
+            if kind.role() != AnimalRole::Herdable && alive > present {
+                self.spawn_wild(id, kind, alive - present, settled, unseen);
+            }
+        }
     }
 
     /// Births, newcomers and those that found no ground before.
-    fn fill_awake_ranges(&mut self) {
-        for (id, kind, alive) in self.wildlife.ranges.awake_stocks() {
-            let present = self.members_of(id, kind).len() as u32;
-            if kind.role() != AnimalRole::Herdable && alive > present {
-                self.spawn_wild(id, kind, alive - present, true);
+    pub(super) fn fill_awake_ranges(&mut self, due: &[RangeId], settled: &Settled) {
+        for &id in due {
+            if self.awake(id) {
+                self.spawn_missing(id, settled, true);
             }
         }
     }
 
     /// Takes up to `number` unwatched animals off the map.
-    fn remove_unseen(&mut self, id: RangeId, kind: AnimalKind, number: u32) -> u32 {
+    fn remove_unseen(
+        &mut self,
+        id: RangeId,
+        kind: AnimalKind,
+        number: u32,
+        hunted: &BTreeSet<EntityId>,
+    ) -> u32 {
         let found: Vec<_> = self
             .members_of(id, kind)
             .into_iter()
-            .filter(|&a| self.may_vanish(a))
+            .filter(|&a| self.may_vanish(a, hunted))
             .take(number as usize)
             .collect();
         let removed = found.len() as u32;
@@ -228,19 +112,19 @@ impl GameWorld {
         self.wildlife.ranges.get(id).is_some_and(|r| r.awake)
     }
 
-    fn follow_change(&mut self, change: Change) {
+    pub(super) fn follow_change(&mut self, change: Change, hunted: &BTreeSet<EntityId>) {
         match change {
             Change::Born => {}
             Change::Moved(from, to, kind, number) => {
                 if self.awake(from) {
-                    let moved = self.remove_unseen(from, kind, number);
+                    let moved = self.remove_unseen(from, kind, number, hunted);
                     self.wildlife
                         .ranges
                         .take_back(from, to, kind, number - moved);
                 }
             }
             Change::Surplus(id, kind, number) => {
-                for _ in 0..self.remove_unseen(id, kind, number) {
+                for _ in 0..self.remove_unseen(id, kind, number, hunted) {
                     self.wildlife.ranges.take(id, kind);
                 }
             }

@@ -10,6 +10,7 @@ mod land;
 mod seed;
 #[cfg(test)]
 mod tests;
+mod wake;
 mod world;
 
 pub(crate) const RANGE_TILES: i32 = 64;
@@ -152,15 +153,6 @@ impl Ranges {
         !range.awake || (land && !range.seeded)
     }
 
-    /// Awake ranges nobody has been near since before `tick`.
-    pub fn idle_since(&self, tick: u64) -> Vec<RangeId> {
-        self.ranges
-            .iter()
-            .filter(|(_, range)| range.awake && range.seen < tick)
-            .map(|(&id, _)| id)
-            .collect()
-    }
-
     pub fn set_seeded(&mut self, id: RangeId) {
         self.ranges.entry(id).or_default().seeded = true;
     }
@@ -284,15 +276,19 @@ impl Ranges {
         land.min(prey / PREY_PER_PREDATOR)
     }
 
-    /// One game minute. Every range, so a restored game steps like the one
-    /// that saved it.
+    /// One game minute of every range.
+    #[cfg(test)]
     pub fn step(&mut self) -> Vec<Change> {
-        let mut changes = Vec::new();
         let ids: Vec<_> = self.ranges.keys().copied().collect();
-        for id in ids {
-            let kinds: Vec<_> = self.ranges[&id].stocks.keys().copied().collect();
+        self.step_ids(&ids)
+    }
+
+    /// One game minute of these ranges.
+    pub fn step_ids(&mut self, ids: &[RangeId]) -> Vec<Change> {
+        let mut changes = Vec::new();
+        for &id in ids {
             // Livestock neither breeds nor wanders off.
-            for kind in kinds {
+            for (kind, _) in self.living(id) {
                 if kind.role() != AnimalRole::Herdable {
                     self.step_stock(id, kind, &mut changes);
                 }
@@ -400,18 +396,15 @@ impl Ranges {
         }
     }
 
-    /// What every awake range should have on the map.
-    pub fn awake_stocks(&self) -> Vec<(RangeId, AnimalKind, u32)> {
-        self.ranges
-            .iter()
-            .filter(|(_, range)| range.awake)
-            .flat_map(|(&id, range)| {
-                range
-                    .stocks
-                    .iter()
-                    .map(move |(&kind, stock)| (id, kind, stock.alive))
-            })
-            .collect()
+    /// How many of each species live in a square.
+    pub fn living(&self, id: RangeId) -> Vec<(AnimalKind, u32)> {
+        self.ranges.get(&id).map_or_else(Vec::new, |range| {
+            range
+                .stocks
+                .iter()
+                .map(|(&kind, stock)| (kind, stock.alive))
+                .collect()
+        })
     }
 
     pub fn update_hash(&self, hash: &mut blake3::Hasher) {

@@ -40,6 +40,10 @@ pub enum ResourceLifecycleError {
     World(#[from] GameWorldError),
     #[error("resource persistence task failed")]
     Task,
+    #[error(
+        "the wildlife journal {0} cannot be read (one written before wildlife ranges has no numbers); delete it to activate this map"
+    )]
+    HerdJournal(PathBuf),
 }
 
 pub struct PersistedDepletion {

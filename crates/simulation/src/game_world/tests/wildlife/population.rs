@@ -69,8 +69,8 @@ fn land_left_alone_keeps_only_numbers_until_somebody_comes_near() {
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
     for w in [&mut w, &mut restored] {
-        w.spawn_villager(PlayerId(0), at(170, 170)).unwrap();
-        seconds(w, 2);
+        w.spawn_villager(PlayerId(0), at(112, 112)).unwrap();
+        seconds(w, 6);
         assert_eq!(living(w, AnimalKind::Deer), 4);
     }
 }
@@ -92,7 +92,7 @@ fn a_wounded_animal_and_a_carcass_outlast_the_five_minutes_alone() {
 #[test]
 fn a_hunted_herd_comes_back_and_never_passes_its_first_number() {
     let mut w = world();
-    w.spawn_villager(PlayerId(0), at(170, 101)).unwrap();
+    w.spawn_villager(PlayerId(0), at(120, 101)).unwrap();
     let deer = herd(&mut w, 8);
     for &id in &deer[2..] {
         assert!(w.strike_animal(id, EntityId(u32::MAX), u16::MAX));
@@ -100,7 +100,8 @@ fn a_hunted_herd_comes_back_and_never_passes_its_first_number() {
     seconds(&mut w, 2);
     let minute = 60 * u64::from(w.config().tick_hz);
     for n in 1..=600 {
-        w.tick.0 = n * minute;
+        // The turn of the herd's square, the sixth of the map.
+        w.tick.0 = n * minute + 5;
         w.advance_wildlife_ranges();
         assert!(living(&w, AnimalKind::Deer) <= 8);
     }
@@ -111,13 +112,15 @@ fn a_hunted_herd_comes_back_and_never_passes_its_first_number() {
 fn a_walk_away_from_a_new_town_goes_on_after_a_restore() {
     let mut w = world();
     herd(&mut w, 4);
-    // Somebody near, so the herd walks and does not jump.
+    // A person near, so the herd walks and does not leave the map.
+    w.set_human_seats(&[PlayerId(0)]);
     w.spawn_villager(PlayerId(0), at(101, 108)).unwrap();
     w.place_town_center(PlayerId(0), TileCoord::new(106, 101))
         .unwrap();
     seconds(&mut w, 61);
     let snapshot = w.snapshot([0; 32]).unwrap();
     let mut restored = world();
+    restored.set_human_seats(&[PlayerId(0)]);
     restored
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
@@ -160,8 +163,11 @@ fn a_restored_game_steps_its_numbers_like_the_one_that_saved_it() {
     let minute = 60 * u64::from(w.config().tick_hz);
     for n in 2..=200 {
         for w in [&mut w, &mut restored] {
-            w.tick.0 = n * minute;
-            w.advance_wildlife_ranges();
+            // The turns of the hares' square and of the wolves'.
+            for square in 0..2 {
+                w.tick.0 = n * minute + square;
+                w.advance_wildlife_ranges();
+            }
         }
         assert_eq!(w.range_records(), restored.range_records(), "minute {n}");
     }
