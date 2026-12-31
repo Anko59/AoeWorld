@@ -18,7 +18,7 @@ export function war({ stats, days, by, total }) {
   const dead = killers.reduce((n, [, k]) => n + k, 0);
   const jump = stats.jump;
   const taken = jump && [jump.before, jump.same, jump.new].every((t) => t.logs >= FEW)
-    && ` New maps came with the build of ${dated(stats.versions.at(-1).from.slice(0, 10))}: a game saw ${tidy(jump.before.towns / jump.before.logs)} taken on a map before it, ${tidy(jump.same.towns / jump.same.logs)} on those maps since, ${tidy(jump.new.towns / jump.new.logs)} on the new ones. Thin evidence: only ${plural(jump.maps, 'map')} played on both builds, with ${jump.before.logs}, ${jump.same.logs} and ${jump.new.logs} recorded games.`;
+    && ` Over all days: new maps came with the build of ${dated(jump.from.slice(0, 10))}: a game saw ${tidy(jump.before.towns / jump.before.logs)} taken on a map before it, ${tidy(jump.same.towns / jump.same.logs)} on those maps since, ${tidy(jump.new.towns / jump.new.logs)} on the new ones. Thin evidence: only ${plural(jump.maps, 'map')} played on both builds, with ${jump.before.logs}, ${jump.same.logs} and ${jump.new.logs} recorded games.`;
   return [
     wide(block(logs ? `Town Centers change hands ${each('log_towns')} times in the first hour` : 'War', `The first hour of a game of 20 realms. ${plural(games, 'game')} for the killed, ${plural(logs, 'game')} with a full record for the rest.`,
       big([

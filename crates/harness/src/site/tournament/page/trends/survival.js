@@ -19,7 +19,7 @@ export function survival({ stats, days, by, total }) {
   const jump = stats.jump;
   // Said only with games enough on each side.
   const maps = jump && [jump.before, jump.same, jump.new].every((t) => t.games >= FEW)
-    && `New maps came with the newest build. On maps played before it, ${tidy(jump.same.alive / jump.same.games)} realms are left after an hour (${tidy(jump.before.alive / jump.before.games)} before it); on the new maps, ${tidy(jump.new.alive / jump.new.games)}. Thin evidence: only ${plural(jump.maps, 'map')} played on both builds, with ${jump.before.games} games before, ${jump.same.games} since, and ${jump.new.games} on new maps.`;
+    && `Over all days: new maps came with the build of ${dated(jump.from.slice(0, 10))}. On maps the build before also played, ${tidy(jump.same.alive / jump.same.games)} realms are left after an hour (${tidy(jump.before.alive / jump.before.games)} before it); on the new maps, ${tidy(jump.new.alive / jump.new.games)}. Thin evidence: only ${plural(jump.maps, 'map')} played on both builds, with ${jump.before.games} games before, ${jump.same.games} since, and ${jump.new.games} on new maps.`;
   return [
     now?.games >= FEW && before.games >= FEW && wide(block(`Since the newest version of the game, ${tidy(now.alive / now.games)} realms are left after an hour, before it ${tidy(before.alive / before.games)}`,
       'Realms alive after one hour, by build of the game. A new build changes the rules, and other maps and AIs played too.',

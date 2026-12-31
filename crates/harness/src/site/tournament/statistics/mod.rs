@@ -85,14 +85,19 @@ struct Tally {
 
 #[derive(Debug, Serialize)]
 struct Jump {
-    /// How many maps both builds played: the comparison is no wider than that.
+    /// When the build that brought new maps first played.
+    from: String,
+    /// How many maps it and the build before both played: the comparison is no wider than that.
     maps: u32,
-    /// The build before the newest, on the maps that were played again.
+    /// The build before on those maps, then the one that brought new maps, on the same ones
+    /// and on maps no earlier build had played.
     before: Tally,
-    /// The newest on those maps, and on maps the other had not played.
     same: Tally,
     new: Tally,
 }
+
+/// Fewer games than this on either side and a build is not set apart.
+const COMPARED: usize = 10;
 
 fn tally(games: &[&input::Game]) -> Tally {
     let mut tally = Tally::default();
@@ -110,31 +115,52 @@ fn tally(games: &[&input::Game]) -> Tally {
     tally
 }
 
+fn played_on<'a>(games: &'a [input::Game], engine: &str) -> Vec<&'a input::Game> {
+    games
+        .iter()
+        .filter(|g| g.from_minute == 0 && g.engine.as_deref() == Some(engine))
+        .collect()
+}
+
+fn maps_of<'a>(games: &[&'a input::Game]) -> BTreeSet<&'a str> {
+    games.iter().map(|g| g.map.name.as_str()).collect()
+}
+
+/// The latest build that brought maps never played before it, with games enough to tell.
 fn jump(games: &[input::Game], versions: &[Version]) -> Option<Jump> {
-    let [.., before, now] = versions else {
-        return None;
-    };
-    let on = |engine: &str| -> Vec<&input::Game> {
-        games
+    (1..versions.len()).rev().find_map(|at| {
+        let had: BTreeSet<&str> = versions[..at]
             .iter()
-            .filter(|g| g.from_minute == 0 && g.engine.as_deref() == Some(engine))
-            .collect()
-    };
-    let earlier = on(&before.engine);
-    let had: BTreeSet<&str> = earlier.iter().map(|g| g.map.name.as_str()).collect();
-    let (same, new): (Vec<_>, Vec<_>) = on(&now.engine)
-        .into_iter()
-        .partition(|g| had.contains(g.map.name.as_str()));
-    let again: BTreeSet<&str> = same.iter().map(|g| g.map.name.as_str()).collect();
-    let earlier: Vec<_> = earlier
-        .into_iter()
-        .filter(|g| again.contains(g.map.name.as_str()))
-        .collect();
-    Some(Jump {
-        maps: again.len() as u32,
-        before: tally(&earlier),
-        same: tally(&same),
-        new: tally(&new),
+            .flat_map(|v| maps_of(&played_on(games, &v.engine)))
+            .collect();
+        let earlier = played_on(games, &versions[at - 1].engine);
+        let last = maps_of(&earlier);
+        let now = played_on(games, &versions[at].engine);
+        let new: Vec<_> = now
+            .iter()
+            .copied()
+            .filter(|g| !had.contains(g.map.name.as_str()))
+            .collect();
+        let same: Vec<_> = now
+            .iter()
+            .copied()
+            .filter(|g| last.contains(g.map.name.as_str()))
+            .collect();
+        if new.len() < COMPARED || same.len() < COMPARED {
+            return None;
+        }
+        let again = maps_of(&same);
+        let earlier: Vec<_> = earlier
+            .into_iter()
+            .filter(|g| again.contains(g.map.name.as_str()))
+            .collect();
+        Some(Jump {
+            from: versions[at].from.clone(),
+            maps: again.len() as u32,
+            before: tally(&earlier),
+            same: tally(&same),
+            new: tally(&new),
+        })
     })
 }
 

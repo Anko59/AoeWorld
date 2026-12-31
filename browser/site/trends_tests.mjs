@@ -164,6 +164,7 @@ function made() {
     },
     first_research: { Loom: 200 },
     jump: {
+      from: "2026-12-30T20:20:00Z",
       maps: 2,
       before: { games: 20, alive: 280, logs: 12, towns: 600 },
       same: { games: 20, alive: 270, logs: 12, towns: 1100 },
