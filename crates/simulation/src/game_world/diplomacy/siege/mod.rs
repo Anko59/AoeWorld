@@ -246,7 +246,8 @@ impl GameWorld {
                 presence.defended = true;
             } else if self.is_enemy(unit.player, owner) {
                 let entry = attackers.entry(unit.player).or_insert((0, unit.id));
-                entry.0 += 1;
+                // A close file is one head for all its soldiers.
+                entry.0 += 1 + self.ranks.count(unit.id) as u32;
                 entry.1 = entry.1.min(unit.id);
             }
         });
@@ -331,6 +332,16 @@ impl GameWorld {
                 .and_then(|s| s.side)
                 .is_some_and(|before| self.allied_seats(before, side))
         });
+        // A truce or an alliance ends an order to raze.
+        let gone: Vec<_> = self
+            .diplomacy
+            .conquests
+            .sieges
+            .get(&id)
+            .into_iter()
+            .flat_map(|s| s.razers.iter().copied())
+            .filter(|&p| !self.economy.players.contains_key(&p) || !self.is_enemy(p, owner))
+            .collect();
         let Some(siege) = self.diplomacy.conquests.sieges.get_mut(&id) else {
             return;
         };
@@ -363,9 +374,7 @@ impl GameWorld {
                 (siege.stall, siege.quiet) = (0, 0);
             }
         }
-        siege
-            .razers
-            .retain(|p| self.economy.players.contains_key(p));
+        siege.razers.retain(|p| !gone.contains(p));
         let mut taken = false;
         if !half && siege.progress == 0 && siege.razers.is_empty() {
             self.diplomacy.conquests.sieges.remove(&id);

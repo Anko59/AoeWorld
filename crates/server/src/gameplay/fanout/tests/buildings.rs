@@ -251,3 +251,31 @@ async fn an_order_to_raze_shows_only_to_the_realm_that_gave_it() {
     );
     assert!(mark_razing(shared, &town, PlayerId(1)).flags.razing());
 }
+
+#[test]
+fn a_full_view_marks_a_raze_in_place_and_only_for_its_realm() {
+    let mut world = aoe_simulation::GameWorld::new(
+        aoe_core::WorldConfig::new(64, 64, aoe_core::Seed(1)).unwrap(),
+    )
+    .unwrap();
+    let town = world
+        .place_town_center(PlayerId(0), aoe_core::TileCoord::new(20, 20))
+        .unwrap();
+    world
+        .place_town_center(PlayerId(1), aoe_core::TileCoord::new(40, 40))
+        .unwrap();
+    world.set_fog_disabled(true);
+    world.issue_raze(PlayerId(1), town, true).unwrap();
+    let public = Arc::new(
+        world
+            .buildings()
+            .map(|b| (b.id, wire_building_state(&b, None)))
+            .collect::<BuildingMap>(),
+    );
+    let own = super::super::viewers::with_own_razes(&world, &public, PlayerId(1));
+    assert_eq!(own.len(), public.len());
+    assert!(own[&town].flags.razing());
+    assert!(!public[&town].flags.razing());
+    let other = super::super::viewers::with_own_razes(&world, &public, PlayerId(0));
+    assert!(Arc::ptr_eq(&other, &public));
+}
