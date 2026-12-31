@@ -287,3 +287,40 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
         );
     }
 }
+
+#[test]
+fn public_commands_reach_only_eligible_targets_after_final_assignments() {
+    use crate::civilisations::{CivilisationPack, bindings, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    let id = |tech| bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
+    let native = |name: &str| civ.tree.iter().find(|node| node.name == name).unwrap().id as i16;
+    for (tech, commands) in [
+        (
+            Tech::Ballistics,
+            vec![
+                (0, native("Archer"), -1, 19, 1.),
+                (0, native("Archer"), -1, 19, 0.),
+                (0, native("Mangonel"), -1, 19, 1.),
+                (0, native("FireShip"), -1, 19, 1.),
+            ],
+        ),
+        (Tech::HerbalMedicine, vec![(5, native("Farm"), -1, 108, 3.)]),
+        (
+            Tech::Atonement,
+            vec![(1, 27, 0, -1, 1.), (1, 27, 0, -1, 0.)],
+        ),
+    ] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = commands;
+    }
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    for tech in [Tech::Ballistics, Tech::HerbalMedicine, Tech::Atonement] {
+        assert!(!rules.tech_available(tech), "{tech:?}");
+    }
+    civ.research
+        .get_mut(&id(Tech::Wheelbarrow))
+        .unwrap()
+        .commands = vec![(5, -1, 4, 14, 0.)];
+    assert!(civ.compiled(&Slots::default()).is_err());
+}

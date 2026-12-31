@@ -19,6 +19,10 @@ pub enum ProjectileKind {
 }
 
 impl ProjectileKind {
+    pub(crate) fn can_lead(self) -> bool {
+        !matches!(self, Self::Stone | Self::Melee)
+    }
+
     fn volley(self, extra: u8) -> Self {
         if extra == 0 {
             return self;
@@ -189,7 +193,7 @@ impl GameWorld {
             |(shot, _)| shot.speed_hundredths,
         );
         let ticks = flight_ticks(from, to, speed, self.config.tick_hz);
-        if !matches!(kind, ProjectileKind::Stone | ProjectileKind::Melee)
+        if kind.can_lead()
             && self.has_ability(player, crate::Tech::Ballistics, source, building)
             && let Some(u) = self.unit(target).filter(|u| u.moving)
         {

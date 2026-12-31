@@ -163,8 +163,16 @@ pub(super) fn compile_rows(
             .and_then(|id| slots.building(id));
         if let Some(site) = site {
             rules.set_tech_available(tech, true);
+            let economy = research.economy();
+            if let crate::TechEffect::VillagerEconomy {
+                capacity_permyriad, ..
+            } = economy
+                && !(1..=1_000_000).contains(&capacity_permyriad)
+            {
+                return Err("invalid villager capacity multiplier".into());
+            }
             let ability = research.ability(tech, slots, active, civ, rules);
-            rules.bind_card(tech, site, age(node), research.economy(), ability);
+            rules.bind_card(tech, site, age(node), economy, ability);
         }
         if !tech.is_imported() {
             rules.set_tech(tech, baseline);
@@ -204,32 +212,27 @@ impl NativeResearch {
         civ: &Civilisation,
         rules: &mut CivilisationRules,
     ) -> Option<u32> {
-        if tech == Tech::Redemption {
-            // The two permissions can be granted separately.
-            let mut permissions = 0;
-            for &(op, id, mode, _, value) in &self.commands {
-                if op == 1 && mode == 0 && matches!(id, 28 | 29) {
-                    let bit = 1 << (id - 28);
-                    permissions &= !bit;
-                    if value > 0. {
-                        permissions |= bit;
-                    }
-                }
-            }
-            return (permissions != 0).then_some(permissions);
-        }
-        let mut result = None;
+        let mut resources = BTreeMap::<i16, f32>::new();
+        let mut units = BTreeMap::new();
+        let mut sites = BTreeMap::new();
         for &(op, id, class, attribute, value) in &self.commands {
-            if !value.is_finite() || value <= if op == 5 { 1. } else { 0. } {
+            if !value.is_finite() {
                 continue;
             }
-            let rate = (value * 10_000.).round() as u32;
             match (tech, op, id, class, attribute) {
                 (Tech::Devotion | Tech::Faith, 1, 77 | 178 | 179, 0 | 1, _)
                 | (Tech::Theocracy, 1, 193, 0, _)
                 | (Tech::Heresy, 1, 192, 0, _)
+                | (Tech::Redemption, 1, 28 | 29, 0, _)
                 | (Tech::Atonement, 1, 27, 0, _)
-                | (Tech::Spies, 1, 183 | 203, 0, _) => result = Some(rate),
+                | (Tech::Spies, 1, 183 | 203, 0, _) => {
+                    let current = resources.entry(id).or_default();
+                    if class == 0 {
+                        *current = value;
+                    } else {
+                        *current += value;
+                    }
+                }
                 (Tech::Ballistics, 0, _, _, 19)
                 | (Tech::Incendiaries, 0, _, _, 57)
                 | (Tech::HerbalMedicine, 5, _, _, 108)
@@ -240,50 +243,85 @@ impl NativeResearch {
                         if !super::super::passive::matches_object(node.id, row_class, id, class) {
                             continue;
                         }
-                        let projectile =
-                            object.and_then(|o| o.combat.as_ref()?.projectile).is_some();
-                        match node.kind {
+                        let slot = match node.kind {
                             TreeKind::Unit => {
                                 let Some(kind) = slots.unit(node.id) else {
                                     continue;
                                 };
+                                let leading = crate::dat_projectile(kind).map_or_else(
+                                    || {
+                                        kind.is_archery()
+                                            || (kind.is_imported()
+                                                && object
+                                                    .and_then(|o| o.combat.as_ref()?.projectile)
+                                                    .is_some())
+                                    },
+                                    |shot| shot.kind.can_lead(),
+                                );
                                 match tech {
-                                    Tech::Ballistics
-                                        if projectile
-                                            || kind.is_archery()
-                                            || crate::dat_projectile(kind).is_some() => {}
+                                    Tech::Ballistics if leading => {}
                                     Tech::Incendiaries if kind.is_fire_line() => {}
                                     Tech::Illumination if kind == UnitKind::Monk => {}
                                     _ => continue,
                                 }
-                                rules.bind_unit_ability(tech, kind, rate);
+                                units.entry(kind).or_insert(1.0_f64)
                             }
                             TreeKind::Building => {
                                 let Some(kind) = slots.building(node.id) else {
                                     continue;
                                 };
+                                let Some(site) =
+                                    crate::civilisation::Catalogue(Some(rules)).building(kind)
+                                else {
+                                    continue;
+                                };
                                 match tech {
-                                    Tech::Ballistics
-                                        if projectile
-                                            || matches!(
-                                                kind,
-                                                BuildingKind::TownCenter
-                                                    | BuildingKind::Castle
-                                                    | BuildingKind::WatchTower
-                                                    | BuildingKind::GuardTower
-                                                    | BuildingKind::Keep
-                                            ) => {}
-                                    Tech::HerbalMedicine => {}
+                                    Tech::Ballistics if site.attack.is_some() => {}
+                                    Tech::HerbalMedicine if site.garrison > 0 => {}
                                     _ => continue,
                                 }
-                                rules.bind_site_ability(tech, kind, rate);
+                                sites.entry(kind).or_insert(1.0_f64)
                             }
                             _ => continue,
+                        };
+                        if op == 5 {
+                            *slot *= f64::from(value);
+                        } else {
+                            *slot = f64::from(value);
                         }
-                        result = Some(rate);
                     }
                 }
                 _ => {}
+            }
+        }
+        if tech == Tech::Redemption {
+            let permissions = resources
+                .into_iter()
+                .filter(|(_, v)| *v > 0.)
+                .fold(0, |bits, (id, _)| bits | 1 << (id - 28));
+            return (permissions != 0).then_some(permissions);
+        }
+        // Only final assignments count. A reset on one target leaves the others intact.
+        let mut result = resources.values().any(|&v| v > 0.).then_some(10_000);
+        let strength = |value: f64| {
+            let rate = (value * 10_000.).round() as u32;
+            let threshold = if matches!(tech, Tech::Illumination | Tech::HerbalMedicine) {
+                10_000
+            } else {
+                0
+            };
+            (rate > threshold).then_some(rate)
+        };
+        for (kind, value) in units {
+            if let Some(rate) = strength(value) {
+                rules.bind_unit_ability(tech, kind, rate);
+                result = Some(rate);
+            }
+        }
+        for (kind, value) in sites {
+            if let Some(rate) = strength(value) {
+                rules.bind_site_ability(tech, kind, rate);
+                result = Some(rate);
             }
         }
         result

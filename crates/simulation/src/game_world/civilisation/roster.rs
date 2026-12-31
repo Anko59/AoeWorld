@@ -245,7 +245,7 @@ impl Roster {
                 } => {
                     commission.is_none_or(|fee| fee <= 10_000)
                         && tribute.is_none_or(|fee| fee <= 10_000)
-                        && *capacity_permyriad <= 1_000_000
+                        && (1..=1_000_000).contains(capacity_permyriad)
                         && *construction > 0
                 }
             })
