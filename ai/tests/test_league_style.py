@@ -4,7 +4,7 @@ import gzip
 import json
 import random
 
-from test_league import card, minute, root  # noqa: F401 (a fixture)
+from test_league import card, game, minute, root  # noqa: F401 (a fixture)
 
 from league import games, league, store, style
 
@@ -96,3 +96,27 @@ def test_civilisation_units_count_in_both_army_measures():
     measured = style.measure([minute(5, EliteBogHunter=5, Militia=5, BogFort=3)], 0, 10, {"EliteBogHunter"})
     assert measured["army_unique"] == measured["fine_0_own"] == 0.5
     assert measured["soldiers"] == 0.2
+
+
+def test_league_starts_with_broken_archives_and_retries_repairs(root, capsys):
+    store.GAMES.mkdir()
+    sample = minute(5, Knight=3)
+    sample["seats"] *= 2
+    good = gzip.compress(json.dumps({"result": {"series": [sample]}}).encode())
+    archives = {"short": good[:-5], "invalid": gzip.compress(b"{"), "empty": gzip.compress(b'{"result":{"series":[]}}'), "healthy": good}
+    rows = [game(["reference", "example"], [1, 2], id=name) for name in archives]
+    (root / "games.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    for name, data in archives.items():
+        (store.GAMES / f"{name}.json.gz").write_bytes(data)
+
+    loaded = league.League().games
+    assert loaded[:-1] == rows[:-1]
+    assert loaded[-1]["style_version"] == style.VERSION
+    assert loaded[-1]["styles"][0] == style.measure([sample], 0, 10)
+    log = capsys.readouterr().err
+    for row in rows[:-1]:
+        assert f"Game {row['id']} " in log
+    assert "Game healthy " not in log
+
+    (store.GAMES / "short.json.gz").write_bytes(good)
+    assert league.League().games[0]["styles"] == loaded[-1]["styles"]
