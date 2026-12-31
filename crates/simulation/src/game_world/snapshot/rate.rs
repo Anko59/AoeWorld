@@ -15,9 +15,6 @@ impl WorldSnapshot {
                 .unwrap_or(u64::MAX)
         };
         self.tick = at(self.tick);
-        for player in &mut self.players {
-            player.upkeep_slow_ticks = at(player.upkeep_slow_ticks);
-        }
         for progress in self.farm_progress.values_mut() {
             progress.retime(at);
         }

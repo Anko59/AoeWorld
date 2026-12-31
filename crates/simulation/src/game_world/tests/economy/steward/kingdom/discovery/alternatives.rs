@@ -198,7 +198,8 @@ fn alternative_fixture(kind: ResourceKind, bad_count: usize, layout: Layout) -> 
     }
     assert!(w.nearest_resource(start, kind, 10, None).is_none());
     w.economy.players.get_mut(&PlayerId(0)).unwrap().age = Age::Castle;
-    reserves(&mut w, 30_000, 30_000, 30_000, 30_000);
+    // Food stays below the store that spoils.
+    reserves(&mut w, 10_000, 30_000, 30_000, 30_000);
     for _ in 0..2 {
         w.issue_farm_reseed(PlayerId(0), mill, true).unwrap();
     }

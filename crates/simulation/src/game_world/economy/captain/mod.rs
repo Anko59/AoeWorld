@@ -325,6 +325,7 @@ impl GameWorld {
             || self.company_arm(u.player, u.kind).is_none()
             || u.hp == 0
             || self.embarked(u.id)
+            || self.is_deserter(u.id)
             || self.economy.captains.controlled.contains_key(&u.id)
         {
             return;

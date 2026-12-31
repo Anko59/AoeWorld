@@ -194,6 +194,7 @@ impl GameWorld {
                                         u.hp > 0
                                             && (u.hp < u.max_hp || self.ranks.injured(u.id))
                                             && !self.embarked(u.id)
+                                            && !self.is_deserter(u.id)
                                             && !u.kind.is_naval()
                                             && !u.kind.is_siege()
                                     })

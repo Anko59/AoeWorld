@@ -131,6 +131,12 @@ pub(crate) struct Economy {
     /// Food paid to standing armies for upkeep since this world was made or
     /// loaded (observation only). Not hashed and not snapshotted.
     pub(crate) upkeep_food_paid: u64,
+    /// Soldiers walking away hungry; rebuilt from their task on restore.
+    pub(crate) deserters: IdTree,
+    /// Since this world was made or loaded (observation only).
+    pub(crate) soldiers_deserted: u64,
+    /// Food spoiled since then (observation only).
+    pub(crate) food_spoiled: u64,
     /// Researches started with a diffusion discount. Telemetry only: not
     /// hashed and not snapshotted.
     pub(crate) diffused_research_discounts: u64,

@@ -197,6 +197,12 @@ impl GameWorld {
         UnitRecord {
             unit: GameUnit {
                 holds_relic: false,
+                // An order given since its last step must not save it as a soldier.
+                task: if stored.deserting {
+                    crate::UnitTask::Deserting
+                } else {
+                    stored.state.task
+                },
                 ..stored.state
             },
             next_hit_tick: stored.next_hit_tick,

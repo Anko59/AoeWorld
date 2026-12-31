@@ -172,7 +172,7 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo], tick_hz: u32) -
         .units()
         .map(|u| (u, u.position, false))
         .chain(sheltered.map(|(u, at)| (u, at, true)))
-        .filter(|(u, _, _)| u.hp > 0)
+        .filter(|(u, _, _)| u.hp > 0 && !world.is_deserter(u.id))
     {
         let player = players.entry(unit.player).or_insert_with(|| Player {
             id: unit.player.0,

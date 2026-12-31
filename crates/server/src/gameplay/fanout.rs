@@ -148,7 +148,15 @@ fn build_session(
         region,
         watch_towns: view.watch_towns,
     };
-    let slots = frame.current(world, &lens, scratch);
+    let mut slots = frame.current(world, &lens, scratch);
+    // A computer player is not told of its own deserters: they are no longer
+    // its soldiers. A person still watches them walk away.
+    if view.ai {
+        slots.retain(|&slot| {
+            let unit = frame.state(slot);
+            unit.player != view.viewer || !world.is_deserter(unit.id)
+        });
+    }
     // The frame already holds each unit's owner and health this tick, so
     // only the viewer's living units are looked up in the world.
     let move_queues = if waypoints {

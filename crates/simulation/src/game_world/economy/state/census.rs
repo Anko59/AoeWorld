@@ -33,7 +33,9 @@ impl GameWorld {
             }
         };
         for unit in &self.units {
-            add(&unit.state);
+            if !unit.deserting {
+                add(&unit.state);
+            }
         }
         for building in self.economy.buildings.values() {
             for occupant in &building.garrison {

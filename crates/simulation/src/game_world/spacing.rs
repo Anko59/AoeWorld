@@ -25,7 +25,7 @@ impl GameWorld {
         let tile = self.units[index].state.position.tile_floor();
         if self.units[index].formation.is_some() || self.units[index].order.is_some() {
             self.idle_spacing.remove(id, tile);
-        } else if self.units[index].state.hp > 0 && !self.embarked(id) {
+        } else if self.units[index].state.hp > 0 && !self.embarked(id) && !self.is_deserter(id) {
             self.idle_spacing.insert(id, tile);
         }
     }

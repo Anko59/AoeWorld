@@ -286,6 +286,10 @@ impl GameWorld {
         previous_tile: TileCoord,
         unit: &GameUnit,
     ) {
+        // A deserter is off the ground: no mirror holds him.
+        if self.is_deserter(id) {
+            return;
+        }
         self.combat.quiet.wake(id);
         self.combat.healing.wake(id);
         if unit.hp > 0 && unit.hp < unit.max_hp && !unit.kind.is_naval() && !unit.kind.is_siege() {

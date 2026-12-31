@@ -207,6 +207,7 @@ pub(super) fn stage(world: &mut GameWorld, staging: &Staging, seed: u64) -> Resu
             ids.push(id);
         }
         units += ids.len();
+        world.fill_granary(player);
         let goal = match army.from {
             Side::Near => choke.far,
             Side::Far => choke.near,
