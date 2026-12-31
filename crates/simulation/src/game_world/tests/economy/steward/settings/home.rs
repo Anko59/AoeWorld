@@ -26,8 +26,8 @@ fn walking(w: &GameWorld) -> Option<EntityId> {
 
 /// Fills every place of the Town Center with villagers.
 fn crowd(w: &mut GameWorld, town: EntityId) {
-    let building = w.building(town).unwrap();
-    for i in 0..w.building_garrison_capacity(&building) {
+    let places = w.building_garrison_capacity(&w.building(town).unwrap());
+    for i in 0..places {
         let tile = TileCoord::new(84 + i32::from(i % 5), 84 + i32::from(i / 5));
         let id = w
             .spawn_villager(P0, WorldPosition::from_tile_center(tile).unwrap())
@@ -38,7 +38,7 @@ fn crowd(w: &mut GameWorld, town: EntityId) {
     advance(w, ticks);
     assert_eq!(
         w.building(town).unwrap().garrison.len(),
-        usize::from(w.building_garrison_capacity(&building))
+        usize::from(places)
     );
 }
 
@@ -150,8 +150,7 @@ fn a_waiting_steward_takes_no_place_from_villagers_on_their_way_in() {
     let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
     // Spawned first, so a load meets it before the villagers.
     let steward = w.spawn_kind(P0, UnitKind::Steward, at(78, 84)).unwrap();
-    let building = w.building(town).unwrap();
-    let places = w.building_garrison_capacity(&building);
+    let places = w.building_garrison_capacity(&w.building(town).unwrap());
     let villagers: Vec<_> = (0..places)
         .map(|i| {
             let tile = at(70 + i32::from(i % 5), 70 + i32::from(i / 5));

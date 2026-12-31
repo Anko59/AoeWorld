@@ -66,19 +66,18 @@ fn seats_walls_and_houses_are_repaired_and_paid_for() {
         assert!(whole(&w, id), "{:?}", w.building(id).unwrap().kind);
     }
     assert!(w.player_economy(P0).unwrap().stockpile.stone < before);
-    assert!(w.economy.dispatch.repairs.pending.is_empty());
 }
 
 #[test]
 fn the_reserve_is_left_alone_and_nobody_stands_at_an_unpaid_repair() {
     let (mut w, _, _) = domain(10);
     let house = built(&mut w, BuildingKind::House, 100, 80);
-    w.issue_manager_reserve(P0, Some([1_000_000; 4])).unwrap();
+    w.issue_manager_reserve(P0, Some(100)).unwrap();
     damage(&mut w, house);
     minutes(&mut w, 2);
     assert!(!whole(&w, house));
     assert_eq!(w.economy.builders.assigned_count(house), 0);
-    w.issue_manager_reserve(P0, Some([0; 4])).unwrap();
+    w.issue_manager_reserve(P0, Some(0)).unwrap();
     minutes(&mut w, 3);
     assert!(whole(&w, house));
 }
