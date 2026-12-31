@@ -109,12 +109,7 @@ impl DiplomacyView {
         self.revision > 0
             && self.met.len() <= MAX_ECONOMY_PLAYERS
             && !self.met.contains(&self.viewer)
-            && self
-                .met
-                .iter()
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-                == self.met.len()
+            && crate::gameplay::all_different(&self.met)
             && self.valid_deals()
             && self.tribute_fee_permyriad <= 10_000
             && self.log.len() <= MAX_DIPLOMACY_LOG

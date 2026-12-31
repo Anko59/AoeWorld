@@ -78,7 +78,8 @@ fn source(icon: i16, technology: bool) -> String {
 
 /// Manager and council seat icons: role to DE unit id. The browser draws from the same
 /// table in `web/interface/menu/manager-icons.js`; a test keeps the two the same.
-const MANAGER_ICONS: [(&str, i16); 15] = [
+const MANAGER_ICONS: [(&str, i16); 16] = [
+    ("General", i16::MAX),
     ("Governor", 838),
     ("Steward", 1040),
     ("Vassal", 1037),
@@ -116,13 +117,21 @@ pub(super) fn resolve(
     let dat = crate::dat::de_survey::inflate(&dat)?;
     // Company cards and managers need hero portraits without loading unused actor timelines.
     let mut heroes = vec![432, 200, 198, 170];
-    heroes.extend(MANAGER_ICONS.map(|(_, unit)| unit));
+    // Reserve the last interface slot for the stock General. Keep source
+    // identifiers in the hero table and never request the slot as a DAT id.
+    let general = aoe_core::stock_general_portrait()
+        .ok_or_else(|| invalid("DE icons", 0, "missing stock General"))?;
+    heroes.extend(MANAGER_ICONS.map(|(_, unit)| if unit == i16::MAX { general } else { unit }));
     units.extend(
         crate::dat::de_units::find(&dat, &heroes)?
             .into_iter()
             .filter(|(id, _)| heroes.contains(id))
             .map(|(id, unit)| (id, unit.icon)),
     );
+    let portrait = *units
+        .get(&general)
+        .ok_or_else(|| invalid("DE icons", 0, "missing General portrait"))?;
+    units.insert(i16::MAX, portrait);
     let mut technologies = crate::dat::de_survey::technology_icons(&dat)?;
     let tech_files = named_inventory(&install.join("widgetui/textures/ingame/tech"), None)?;
     // The DAT lists researches whose art the install does not ship.

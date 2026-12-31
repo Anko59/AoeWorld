@@ -80,7 +80,7 @@ impl GameWorld {
         let span = (sx * sx + sy * sy).max(1);
         let reach = tile * 3 / 10;
         let mut hits: Vec<EntityId> = self
-            .query(rect)
+            .query_standing(rect)
             .0
             .into_iter()
             // Allies and neutrals on the line are spared, as in DE; the unit
@@ -183,7 +183,7 @@ impl GameWorld {
             (tile.y + span + 1).min(h) - y0,
         );
         let mut out: Vec<EntityId> = self
-            .query(rect)
+            .query_standing(rect)
             .0
             .into_iter()
             .filter(|u| u.hp > 0 && u.player != player)

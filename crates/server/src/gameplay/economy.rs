@@ -94,7 +94,18 @@ pub(super) fn command_state(world: &GameWorld, unit: &GameUnit, state: &mut Game
     state.home_castle = world.captain_castle(unit.id);
     state.managed_by = world.steward_controller(unit.id);
     state.commanded_by = world.captain_controller(unit.id);
-    state.captain = world.captain_status(unit.id).map(wire_captain);
+    use aoe_protocol::CommandStatus;
+    state.command = match unit.kind {
+        aoe_simulation::UnitKind::Captain => world
+            .captain_status(unit.id)
+            .map(wire_captain)
+            .map(CommandStatus::Captain),
+        aoe_simulation::UnitKind::General => {
+            world.general_status(unit.id).map(CommandStatus::General)
+        }
+        _ => None,
+    }
+    .unwrap_or_default();
 }
 pub(super) fn wire_captain(g: aoe_simulation::CaptainStatus) -> aoe_protocol::CaptainStatus {
     aoe_protocol::CaptainStatus {
@@ -177,9 +188,8 @@ pub(super) fn wire_unit(
         planning: unit.planning && unit.hp > 0,
         facing: unit.facing as u8,
         kind: wire_kind(unit.kind),
-        // A body at 0 HP is Dying whatever a late movement or job pass wrote to
-        // its task: the wire requires it, and a mismatch used to fail every
-        // Snapshot and Tick that carried the corpse.
+        // The wire requires Dying at 0 HP even if a late job changed the task.
+        // A mismatch invalidates every snapshot and tick carrying the body.
         task: match if unit.hp == 0 {
             aoe_simulation::UnitTask::Dying
         } else {
@@ -189,6 +199,7 @@ pub(super) fn wire_unit(
             aoe_simulation::UnitTask::Moving => UnitTask::Moving,
             aoe_simulation::UnitTask::Gathering => UnitTask::Gathering,
             aoe_simulation::UnitTask::Carrying => UnitTask::Carrying,
+            aoe_simulation::UnitTask::Deserting => UnitTask::Deserting,
             aoe_simulation::UnitTask::Returning => UnitTask::Returning,
             aoe_simulation::UnitTask::Building => UnitTask::Building,
             aoe_simulation::UnitTask::Seeding => UnitTask::Seeding,
@@ -215,7 +226,7 @@ pub(super) fn wire_unit(
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        captain: None,
+        command: Default::default(),
         stance: unit.stance,
         death_hunt: unit.death_hunt,
         carried: unit.carried.map(|load| CarriedResource {

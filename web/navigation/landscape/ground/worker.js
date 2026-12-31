@@ -2,8 +2,8 @@
 import { squarePixels } from '/navigation/landscape/ground/paint.js';
 
 let land;
-self.onmessage = ({ data: { raster, square, gone, trees } }) => {
+self.onmessage = ({ data: { raster, square, counts } }) => {
   if (raster) land = raster;
-  const pixels = squarePixels(square, land, gone, trees);
+  const pixels = squarePixels(square, land, counts);
   self.postMessage(pixels, [pixels.buffer]);
 };

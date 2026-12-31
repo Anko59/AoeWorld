@@ -1,7 +1,7 @@
 use super::*;
 use aoe_map::{
-    DecorationFamily, EcologicalPalette, MapChunkGenerator, NativeExposure, NativeHeightBand,
-    ObjectKind, ResourceKind, ResourceVisualFamily, WaterKind,
+    DecorationFamily, EcologicalPalette, GroundMaterial, MapChunkGenerator, NativeExposure,
+    NativeHeightBand, ObjectKind, ResourceKind, ResourceVisualFamily, WaterKind,
 };
 use wasm_bindgen_test::wasm_bindgen_test;
 

@@ -1,4 +1,4 @@
-//! Footprint wear and Farm textures share ground triangles across backends.
+//! Dock foundations and farm textures share ground triangles across backends.
 use super::*;
 use crate::surface_mesh::{FARM_FIELD, UNSEEDED_FARM_FIELD};
 pub(super) mod contacts;
@@ -7,13 +7,10 @@ pub(crate) use packets::GroundPackets;
 
 #[derive(PartialEq)]
 pub(super) struct BuildingGround {
-    centers: Vec<[f64; 2]>,
     farms: Vec<[f64; 2]>,
 }
-/// Paint the DAT's foundation material plus a one-tile apron before tessellation.
-/// The decoded building record has no margin field. The ordinary world-anchored
-/// terrain mixer owns the apron border in all three backends. Water retains
-/// its own sheet beneath coastal buildings, including Dock construction sites.
+/// Only farms and docks replace the land beneath them. Keep their apron in
+/// the terrain mixer and leave water intact. Roads are painted separately.
 pub fn apply_building_foundations(
     terrain: &mut [SceneTerrain],
     art: &GameArt,
@@ -34,17 +31,13 @@ pub fn apply_building_foundations(
     let foundations = units
         .iter()
         .filter_map(|unit| {
-            if unit.visual.ghost()
-                || unit.visual.moving()
-                || unit.kind.rubble()
-                || unit
-                    .kind
-                    .building_slot()
-                    .is_some_and(|slot| (65..74).contains(&slot))
-            {
+            if unit.visual.ghost() || unit.visual.moving() || unit.kind.rubble() {
                 return None;
             }
-            let id = unit.kind.oriented_building_id(unit.facing)?;
+            let id = unit.kind.building_id()?;
+            if !matches!(id, 50 | 45 | 133 | 47 | 51) {
+                return None;
+            }
             let building = art.compositions.iter().find(|b| b.unit_id == id);
             let half = unit.visual.building_half_size().unwrap_or_else(|| {
                 super::world_sprites::bounds::building_half_extent(*unit, building)
@@ -164,12 +157,6 @@ impl Foundation {
 
 impl BuildingGround {
     pub(super) fn new(units: &[SceneUnit], camera: SceneCamera) -> Self {
-        let mut centers = Vec::new();
-        for unit in units.iter().filter(|u| !u.visual.ghost()) {
-            if unit.kind == SceneUnitKind::TownCenter {
-                centers.push(unit.position);
-            }
-        }
         let projection = Camera {
             center: camera.center,
             zoom: camera.zoom,
@@ -196,7 +183,7 @@ impl BuildingGround {
             })
             .map(|u| u.position)
             .collect();
-        Self { centers, farms }
+        Self { farms }
     }
 
     pub(super) fn compatibility_farms(&self, camera: SceneCamera) -> Vec<ProjectedSurfaceTriangle> {
@@ -231,43 +218,6 @@ impl BuildingGround {
 
     pub(super) fn farm(&self, face: &mut ProjectedSurfaceTriangle, art: &GameArt) {
         farm(face, &self.farms, art);
-    }
-
-    #[inline(never)]
-    pub(super) fn apply(&self, face: &mut ProjectedSurfaceTriangle) {
-        if face.skirt() {
-            return;
-        }
-        if self.centers.is_empty() {
-            return;
-        }
-        let points = &face.points;
-        let center = [
-            (points[0].world[0] + points[1].world[0] + points[2].world[0]) / 3.0,
-            (points[0].world[1] + points[1].world[1] + points[2].world[1]) / 3.0,
-        ];
-        let mut distance = f64::INFINITY;
-        for building in &self.centers {
-            let next = (center[0] - building[0])
-                .abs()
-                .max((center[1] - building[1]).abs());
-            if next < distance {
-                distance = next;
-            }
-        }
-        let strength = ((3.4 - distance) / 1.4).clamp(0.0, 1.0) as f32;
-        // One stable variation per source tile, shared by its two triangles.
-        let hash = (face.tile[0] as u32).wrapping_mul(0x9e37_79b9)
-            ^ (face.tile[1] as u32).wrapping_mul(0x85eb_ca6b);
-        let strength = strength * (0.90 + (hash % 11) as f32 * 0.01);
-        let [red, green, blue] = crate::surface_mesh::WEAR_DARKEN;
-        face.scale_color([
-            1.0 - red * strength,
-            1.0 - green * strength,
-            1.0 - blue * strength,
-        ]);
-        // Textured ground ignores `color`: the same strength rides the packet.
-        face.set_wear((strength * f32::from(crate::surface_mesh::WEAR_LEVELS)).round() as u8);
     }
 }
 

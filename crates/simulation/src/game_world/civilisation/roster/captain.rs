@@ -6,10 +6,18 @@ use aoe_core::CaptainType::*;
 
 impl CivilisationRules {
     pub(in crate::game_world::civilisation) fn set_captain_type(&mut self, name: &str) {
-        let kind = UnitKind::Captain;
-        let (Some((speciality, hero)), Some(stock)) =
+        for kind in [UnitKind::Captain, UnitKind::General] {
+            self.set_leader_type(name, kind);
+        }
+    }
+
+    fn set_leader_type(&mut self, name: &str, kind: UnitKind) {
+        let (Some((speciality, _)), Some(stock)) =
             (aoe_core::captain(name), Catalogue(None).unit(kind))
         else {
+            return;
+        };
+        let Some(hero) = aoe_core::manager_art_unit(name, stock.name) else {
             return;
         };
         let mut combat = *stock.combat;

@@ -77,6 +77,7 @@ mod manager_titles;
 mod prices;
 mod production;
 mod research;
+mod roster_import;
 mod team;
 mod throughput;
 

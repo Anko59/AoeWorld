@@ -42,7 +42,10 @@ impl Unit {
         self.state.commanded_by
     }
     pub fn captain(&self) -> Option<aoe_protocol::CaptainStatus> {
-        self.state.captain
+        self.state.captain()
+    }
+    pub fn general(&self) -> Option<aoe_protocol::GeneralStatus> {
+        self.state.general()
     }
     pub fn transport_capacity(&self) -> u8 {
         self.state.transport_capacity()
@@ -53,15 +56,17 @@ impl Unit {
     pub fn idle(&self) -> bool {
         self.state.task == UnitTask::Idle && !self.state.moving
     }
-    /// Dying or dead units stay listed for about a second; they are not targets.
+    /// Deserters and dying units can still be visible but cannot fight or be targeted.
     pub fn alive(&self) -> bool {
         Self::living(&self.state)
     }
     pub(crate) fn living(state: &GameplayUnitState) -> bool {
-        state.hp > 0 && state.task != UnitTask::Dying && state.death_tick.is_none()
+        state.hp > 0
+            && !matches!(state.task, UnitTask::Dying | UnitTask::Deserting)
+            && state.death_tick.is_none()
     }
     pub fn is_military(&self) -> bool {
-        Self::military_kind(self.state.kind)
+        self.state.task != UnitTask::Deserting && Self::military_kind(self.state.kind)
     }
     pub(crate) fn military_kind(kind: UnitKind) -> bool {
         !matches!(

@@ -113,6 +113,7 @@ impl UnitKind {
             self,
             Self::Steward
                 | Self::Governor
+                | Self::General
                 | Self::Abbot
                 | Self::Admiral
                 | Self::Merchant
@@ -166,6 +167,9 @@ impl GameWorld {
         let mut vision = Vec::new();
         let touched = self.units.matching(player, |s| s.kind == from && s.hp > 0);
         for at in touched {
+            if self.units[at].deserting {
+                continue;
+            }
             let s = &mut self.units[at].state;
             s.kind = to;
             upgraded += 1 + self.ranks.count(s.id);

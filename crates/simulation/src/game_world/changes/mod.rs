@@ -38,6 +38,12 @@ impl Journal {
         self.ids.push(id);
     }
 
+    fn contains(&self, id: EntityId) -> bool {
+        self.words
+            .get(id.0 as usize / 64)
+            .is_some_and(|word| word & (1 << (id.0 % 64)) != 0)
+    }
+
     fn extend(&mut self, ids: impl IntoIterator<Item = EntityId>) {
         for id in ids {
             self.insert(id);
@@ -371,6 +377,7 @@ impl GameWorld {
         ids.extend(self.wildlife.take_unit_changes());
         ids.extend(self.economy.cargo.take_changes());
         ids.extend(self.economy.captains.armies.take_changes());
+        ids.extend(self.economy.generals.commands.take_changes());
         ids.extend(self.economy.abbots.records.take_changes());
         ids.extend(self.economy.rangers.records.take_changes());
         ids.extend(self.economy.captains.controlled.take_changes());
@@ -382,6 +389,22 @@ impl GameWorld {
             for at in 0..ids.ids.len() {
                 if let Some(captain) = self.economy.captains.controlled.get(&ids.ids[at]) {
                     ids.insert(*captain);
+                }
+            }
+        }
+        // An army can make thousands of soldiers dirty in one tick. Only
+        // its Captain's report can change the General's panel.
+        let leaders = &self.economy.generals.leaders;
+        if leaders.len() < ids.ids.len() {
+            for (&captain, &general) in leaders {
+                if ids.contains(captain) {
+                    ids.insert(general);
+                }
+            }
+        } else {
+            for at in 0..ids.ids.len() {
+                if let Some(&general) = leaders.get(&ids.ids[at]) {
+                    ids.insert(general);
                 }
             }
         }

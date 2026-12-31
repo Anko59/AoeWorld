@@ -61,7 +61,7 @@ fn a_staged_match_with_one_seat_left_is_decided_for_it() {
 }
 
 #[test]
-fn the_result_uses_seat_prices_and_the_same_identities_as_the_kill_ledger() {
+fn the_result_uses_seat_prices_and_real_unit_names() {
     use aoe_simulation::{
         Age, BuildingKind,
         civilisation::{CivilisationRules, ImportedUnit, TrainingSite},
@@ -92,9 +92,7 @@ fn the_result_uses_seat_prices_and_the_same_identities_as_the_kill_ledger() {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 100],
-        death_millis: None,
         stat_effects: vec![],
         unit_class: 6,
     });
@@ -107,6 +105,6 @@ fn the_result_uses_seat_prices_and_the_same_identities_as_the_kill_ledger() {
     assert!(seat.alive);
     assert_eq!(seat.features.military, 81.0 + 2.0 * 98.0);
     let census = super::features::census(&world, &[player]);
-    assert_eq!(census[0].get(&kind.actor_key()), Some(&2));
+    assert_eq!(census[0].get("ArmouredGuard"), Some(&2));
     assert_eq!(census[0].get("Militia"), Some(&1));
 }

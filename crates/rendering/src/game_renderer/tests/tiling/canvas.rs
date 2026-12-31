@@ -38,6 +38,8 @@ fn canvas_terrain_texels_are_world_anchored_across_zoom_and_mesh_lod() {
     let (canvas, context) = target_canvas().expect("browser Canvas target");
     let mut presentation = CanvasPresentation::new(canvas.width(), canvas.height());
     let atlas = fixture::atlas();
+    let blocks = crate::game_renderer::atlas_upload::CanvasAtlas::from_pixels(&atlas).unwrap();
+    let mut tiled = CanvasPresentation::new(canvas.width(), canvas.height());
     let mut dirt = Vec::new();
     for case in 0..fixture::CASES {
         let layers = fixture::scene(case)
@@ -54,6 +56,18 @@ fn canvas_terrain_texels_are_world_anchored_across_zoom_and_mesh_lod() {
             false,
         )
         .unwrap();
+        canvas_depth::render_canvas_world(
+            &canvas,
+            &context,
+            &blocks,
+            &mut tiled,
+            &layers,
+            fixture::camera(case),
+            false,
+        )
+        .unwrap();
+        assert_eq!(tiled.color_buffer, presentation.color_buffer, "case {case}");
+        assert_eq!(tiled.depth_buffer, presentation.depth_buffer, "case {case}");
         for (probe, [x, y]) in fixture::PROBES.into_iter().enumerate() {
             let actual = pixel(&presentation.color_buffer, x, y);
             fixture::assert_probe(case, probe, actual, 0);
@@ -246,7 +260,7 @@ fn canvas_one_level_sand_water_bank_covers_the_review_probe() {
 }
 
 #[wasm_bindgen_test]
-fn canvas_building_wear_darkens_native_textured_terrain() {
+fn canvas_buildings_preserve_native_textured_terrain() {
     use crate::game_renderer::wear_fixture as wear;
     let (canvas, context) = target_canvas().expect("browser Canvas target");
     let mut presentation = CanvasPresentation::new(canvas.width(), canvas.height());
@@ -269,7 +283,7 @@ fn canvas_building_wear_darkens_native_textured_terrain() {
         .unwrap();
         probes.push(fixture::PROBES.map(|[x, y]| pixel(&presentation.color_buffer, x, y)));
     }
-    wear::assert_worn(&probes[0], &probes[1]);
+    wear::assert_unchanged(&probes[0], &probes[1]);
 }
 
 #[wasm_bindgen_test]

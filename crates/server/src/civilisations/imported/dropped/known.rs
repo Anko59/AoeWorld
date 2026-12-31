@@ -61,7 +61,7 @@ reasons! {
     Start Own Operation [3] => "no starting replacement for this actor pair";
     Start Own Operation [7] => "a starting effect cannot place actors";
     Start Own Operation [8] => "only hidden grants resolved by the importer take effect at start";
-    Start Own Operation [101,103] => "only a bound paid or timed research recipe can be adjusted";
+    Start Own Operation [101] => "only a bound paid or timed research recipe can be adjusted";
     Start Allies BuildingAttribute [21] => "no allied projectile replacement";
     Start Allies Resource [33] => "no allied effect functions";
     Start Allies Operation [8] => "no shared technology grant at start";
@@ -91,12 +91,12 @@ reasons! {
     Team Own Operation [103] => "only global research time and site rates are shared";
     Team Allies Operation [8] => "team research cannot unlock another player's technology";
 
-    Technology Own UnitAttribute [1,5,8,9,10,11,12,22,23,44,115] => "no reachable research card or bound combat record for this change";
+    Technology Own UnitAttribute [22,44,115] => "no reachable research card or bound combat record for this change";
     Technology Own UnitAttribute [13,14] => "no researched work or carry modifier for this job";
     Technology Own UnitAttribute [16,20,42,57,65,66,73,74,77,130,158] => "the researched unit profile has no field for this weapon or task parameter";
     Technology Own UnitAttribute [59,60,61,62,81] => "no charge attack";
     Technology Own UnitAttribute [63] => "only armour bypass and its resistance have combat rules";
-    Technology Own UnitAttribute [101,103,104,105] => "no reachable research and training recipe for this change";
+    Technology Own UnitAttribute [101,103,105] => "no reachable research and training recipe for this change";
     Technology Own UnitAttribute [107] => "the missile cap cannot change independently of the volley";
     Technology Own UnitAttribute [110] => "a unit takes a whole population place";
     Technology Own UnitAttribute [125] => "a unit has one kind of projectile";

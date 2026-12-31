@@ -8,7 +8,7 @@ use crate::{EconomyError, GameWorldError, MovementWaypoint};
 const STRAY_TURNS: u8 = 60;
 
 impl GameWorld {
-    pub(super) fn issue_owner_captain_move(
+    pub(in crate::game_world::economy) fn issue_owner_captain_move(
         &mut self,
         id: EntityId,
         destination: WorldPosition,
@@ -159,7 +159,12 @@ impl GameWorld {
             self.unit(id).is_none_or(|u| u.hp == 0 || self.embarked(id))
                 || self.movement_failure(id).is_some()
         };
+        // A routed formation can still have its commander away on a
+        // separate order. Finishing that detour does not finish this leg.
         let finished = (army.routed == Some(leg) || reached_or_failed(id))
+            && army
+                .order
+                .is_none_or(|(to, _)| to == self.config.snap_ground_position(leg))
             && army.companies.iter().all(|s| {
                 (s.final_leg && s.march.is_some_and(|(objective, _)| objective == leg))
                     || s.members.iter().copied().all(reached_or_failed)
@@ -238,7 +243,17 @@ impl GameWorld {
         if strayed > 0 && marches && army.commander_march.is_some_and(|(to, _)| to != leg) {
             army.commander_march = None;
         }
-        if !carries {
+        // Company-only orders leave the commander's own detour intact.
+        // They cannot renew that detour indefinitely.
+        let aside = one_by_one
+            && army
+                .order
+                .is_some_and(|(to, _)| to != self.config.snap_ground_position(leg))
+            && !plan
+                .orders
+                .iter()
+                .any(|o| o.who == mind::CaptainActor::Captain);
+        if !carries || aside {
             army.strayed = strayed.saturating_add(1);
         }
         self.apply_captain_plan(captain, plan, changed, work);
@@ -358,7 +373,7 @@ impl GameWorld {
         }
     }
 
-    pub(super) fn captain_unit_busy(&self, u: &GameUnit) -> bool {
+    pub(in crate::game_world::economy) fn captain_unit_busy(&self, u: &GameUnit) -> bool {
         u.moving
             || u.planning
             || u.attack_target.is_some()

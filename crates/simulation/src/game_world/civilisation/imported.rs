@@ -28,9 +28,7 @@ pub struct ImportedUnit {
     pub required: Option<Tech>,
     pub counted_prerequisites: Option<super::ResearchPrerequisites>,
     pub projectile: Option<ImportedProjectile>,
-    pub windup_millis: Option<u16>,
     pub range_hundredths: [u16; 2],
-    pub death_millis: Option<u16>,
     pub stat_effects: Vec<NativeUnitEffect>,
     /// The DAT unit class, which decides whether the unit is cavalry.
     pub unit_class: i16,
@@ -170,7 +168,7 @@ impl crate::GameWorld {
     /// the imported weapon's actual reach and projectile.
     pub fn melee_attack_positions(&self, unit: &crate::GameUnit) -> bool {
         // The one built-in card whose weapon differs from seat to seat.
-        if unit.kind == UnitKind::Captain {
+        if unit.kind.army_leader() {
             return self.base_unit_stats(unit.player, unit.kind).attack_kind
                 == crate::DamageKind::Melee;
         }

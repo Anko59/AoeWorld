@@ -59,7 +59,7 @@ fn canvas_zero_backing_size_does_not_advance_presentation() {
         context: context(&canvas).unwrap(),
         atlas: [None, None, None, None],
         presentation: CanvasPresentation::new(0, 128),
-        source_atlas: Vec::new(),
+        source_atlas: Default::default(),
         canvas,
     };
     let art = GameArt {

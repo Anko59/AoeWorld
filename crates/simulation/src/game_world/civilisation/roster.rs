@@ -6,12 +6,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod captain;
+mod lines;
+mod names;
+pub use names::KindNames;
+mod timing;
+pub use timing::UnitTiming;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Roster {
     units: BTreeMap<UnitKind, UnitBinding>,
     buildings: BTreeMap<BuildingKind, BuildingBinding>,
     upgrades: Vec<BuildingUpgrade>,
+    timing: BTreeMap<UnitKind, UnitTiming>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -174,7 +174,7 @@ impl GameWorld {
                 radius * 2 + 1,
             )
             .clamp(self.config.width_tiles, self.config.height_tiles);
-            let wounded = self.query(bounds).0.into_iter().any(|u| {
+            let wounded = self.query_standing(bounds).0.into_iter().any(|u| {
                 let dx = i64::from(u.position.x) - i64::from(m.position.x);
                 let dy = i64::from(u.position.y) - i64::from(m.position.y);
                 u.id != id

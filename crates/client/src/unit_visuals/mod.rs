@@ -83,12 +83,14 @@ pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> 
         return if sheep { ShepherdWalk } else { HunterWalk };
     }
     if u.hunt_target.is_some() && u.task == UnitTask::Gathering {
-        return if !u.moving {
+        return if u.moving {
+            if sheep { ShepherdWalk } else { HunterWalk }
+        } else if animal.is_none_or(|a| a.hp == 0) {
             Butcher
         } else if sheep {
-            ShepherdWalk
+            ShepherdStand
         } else {
-            HunterWalk
+            HunterStand
         };
     }
     let carcass = animal.is_some_and(|a| a.hp == 0);
@@ -100,8 +102,12 @@ pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> 
             ShepherdStand
         } else if carcass {
             Butcher
+        } else if animal.is_some_and(|a| a.moving) {
+            // A led animal still on its way is waited for.
+            ShepherdStand
         } else {
-            ShepherdWork
+            // The shepherd's own work graphic is carving; this one strikes.
+            VillagerAttack
         };
     }
     if u.task == UnitTask::Hunting {

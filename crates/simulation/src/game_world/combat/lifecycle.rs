@@ -57,6 +57,15 @@ impl GameWorld {
         player: aoe_core::PlayerId,
         id: EntityId,
     ) -> Result<(), crate::EconomyError> {
+        self.stop_actor(player, id, true)
+    }
+
+    pub(in crate::game_world) fn stop_actor(
+        &mut self,
+        player: aoe_core::PlayerId,
+        id: EntityId,
+        stop_column: bool,
+    ) -> Result<(), crate::EconomyError> {
         if self.animal(id).is_some() {
             return self.stop_sheep(player, id);
         }
@@ -71,6 +80,12 @@ impl GameWorld {
         if unit.player != player {
             return Err(crate::EconomyError::NotOwner);
         }
+        if self.is_deserter(id) {
+            return Ok(());
+        }
+        if stop_column && unit.kind == crate::UnitKind::Captain {
+            self.hold_delegated_captain(id);
+        }
         self.interrupt_ride(index);
         self.demand_cancelled(id);
         if unit.kind.is_naval() {
@@ -80,6 +95,8 @@ impl GameWorld {
         self.move_queues.remove(&id);
         if unit.kind == crate::UnitKind::Captain {
             self.stop_captain(id);
+        } else if stop_column && unit.kind == crate::UnitKind::General {
+            self.stop_general(player, id);
         }
         Ok(())
     }
@@ -131,6 +148,11 @@ impl GameWorld {
         sorted.sort_unstable();
         if sorted.windows(2).any(|pair| pair[0] == pair[1]) {
             return Err(crate::EconomyError::OrderTooLarge);
+        }
+        // A deserter takes no order: nobody cashes him in. The rest go.
+        sorted.retain(|&id| !self.is_deserter(id));
+        if sorted.is_empty() {
+            return Err(crate::EconomyError::InvalidTarget);
         }
         for &id in &sorted {
             if let Some(unit) = self.unit(id) {
@@ -240,6 +262,7 @@ impl GameWorld {
         if unit.kind.is_trebuchet() {
             self.combat.trebuchets_transforming.remove(&unit.id);
         }
+        let deserter = self.economy.deserters.remove(&unit.id);
         if unit.death_tick.is_none() {
             self.record_unit_outcome(unit.id, unit.player, unit.kind, cause);
             let manager = !matches!(cause, Death::Voluntary)
@@ -258,10 +281,12 @@ impl GameWorld {
                 self.record_office_loss(unit.id);
                 self.economy.navy.crossings.take(unit.id);
             }
-            self.change_unit_census(unit.player, Some(unit.kind), None, 1);
             // The corpse stays in its bucket but no longer counts as present.
-            let bucket = self.units[index].bucket;
-            self.chunks.presence.remove(bucket, unit.player);
+            if !deserter {
+                self.change_unit_census(unit.player, Some(unit.kind), None, 1);
+                let bucket = self.units[index].bucket;
+                self.chunks.presence.remove(bucket, unit.player);
+            }
             if unit.kind.is_fire_line()
                 && self.has_researched(unit.player, crate::Tech::Incendiaries)
             {
@@ -323,6 +348,7 @@ impl GameWorld {
         self.cancel_hunt(id);
         self.economy.builders.remove(&id);
         if unit.kind != crate::UnitKind::King
+            && !deserter
             && let Some(economy) = self.economy.players.get_mut(&player)
         {
             economy.population_used = economy.population_used.saturating_sub(1);
@@ -375,7 +401,8 @@ impl GameWorld {
         if unit.kind == crate::UnitKind::Monk {
             self.drop_monks_relic(unit);
         }
-        if unit.hp > 0 {
+        let deserter = self.economy.deserters.remove(&id);
+        if unit.hp > 0 && !deserter {
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);
         }
         self.clear_planner(index);

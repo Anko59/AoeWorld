@@ -130,7 +130,7 @@ def shown(league):
         "living": living,
         "upcoming": plan.upcoming(league),
         "settings": league.settings,
-        "busy": sorted({pick.region(s["arena"]) for s in league.open_series()}),
+        "busy": sorted({pick.region(s["arena"]) for s in league.open_series() if s["order"]}),
         "families": {n: games.ancestors(league.cards, n) for n in living},
         "rated": [{"id": n, "name": league.cards[n]["name"], "written_on": patches.written(league.cards[n]), "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
         "games": [*league.games],

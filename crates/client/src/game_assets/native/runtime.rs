@@ -91,6 +91,13 @@ impl NativeFrames {
         if art.resident.len() != self.cells.len() {
             return Err(error("Native residency inventory changed"));
         }
+        // The ground's colours stream like pictures about to come into view.
+        let mut pending = self.ground.wanted(art).peekable();
+        let ahead = pending
+            .peek()
+            .is_some()
+            .then(|| prefetch.iter().copied().chain(pending).collect::<Vec<_>>());
+        let prefetch = ahead.as_deref().unwrap_or(prefetch);
         self.retain_demand(required.iter().chain(prefetch).chain(keep).copied())?;
         let keys: Vec<_> = required
             .iter()
@@ -148,6 +155,15 @@ impl NativeFrames {
                     }
                     if let Some(address) = art.resident[evicted as usize - 1].take() {
                         art.pick_masks.evict(address);
+                        if matches!(renderer, aoe_rendering::GameRenderer::Canvas { .. }) {
+                            let old = self.cell(evicted as u32)?;
+                            let size = tile_size(old.size).map_err(error)?;
+                            let origin = [address.uv[0], address.uv[1]]
+                                .map(|v| (v * GAME_ATLAS_SIDE as f32) as u32 - u32::from(GUTTER));
+                            renderer
+                                .release_game_atlas_pair(address.page, origin, size.map(u32::from))
+                                .map_err(error)?;
+                        }
                     }
                     changed = true;
                 }
@@ -165,6 +181,7 @@ impl NativeFrames {
                 let planes = self
                     .decode(id)?
                     .ok_or_else(|| error("Admitted native chunk disappeared"))?;
+                self.ground.note(id, &planes[0]);
                 let (pixels, has_shadow) = pixels::compose(&planes, p, cell.owned, cell.team)?;
                 // The colour plane is the drawn body: mask its frame rect
                 // (inside the padded tile) for pixel-accurate picking.

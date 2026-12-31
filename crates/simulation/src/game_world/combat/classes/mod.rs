@@ -130,7 +130,7 @@ impl GameWorld {
     /// The row of the armour tables a unit wears: a Captain wears his type's. A seat
     /// without a civilisation keeps the mounted one.
     pub(super) fn armour_kind(&self, player: aoe_core::PlayerId, kind: UnitKind) -> UnitKind {
-        if kind != UnitKind::Captain {
+        if !kind.army_leader() {
             return kind;
         }
         match self.dat_class(player, kind) {

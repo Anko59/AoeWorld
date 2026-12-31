@@ -36,7 +36,7 @@ pub(super) fn offsets(
 }
 
 pub(super) fn sample(
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     address: crate::AtlasAddress,
     local: [f64; 2],
     offsets: Option<[[f64; 2]; 4]>,
@@ -94,7 +94,7 @@ pub(super) fn sprite_offsets(uv: [f32; 4], size: [f64; 2]) -> Option<[[f64; 2]; 
 /// negative for mirrored sprites, so order the corners). Transparent taps
 /// contribute no colour; a fully transparent footprint keeps `center`.
 pub(super) fn sprite_sample(
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     sprite: Sprite,
     uv: [f32; 4],
     texture: [f64; 2],
@@ -143,7 +143,12 @@ pub(super) fn sprite_sample(
 mod tests;
 
 /// Recolour only imported player-mask pixels, before the box kernel.
-pub(super) fn owner_sample(atlas: &[u8], sprite: Sprite, x: f64, y: f64) -> [u8; 4] {
+pub(super) fn owner_sample(
+    atlas: &(impl Pixels + ?Sized),
+    sprite: Sprite,
+    x: f64,
+    y: f64,
+) -> [u8; 4] {
     let base = sample_atlas(atlas, sprite.pages[0], x, y);
     if sprite.pages[3] & Sprite::PLAYER_MASK == 0 {
         return base;
@@ -167,25 +172,6 @@ pub(super) fn transform_sample(
             (f32::from(source[channel]) * multiply[channel] + offset[channel]).round() as u8;
     }
     source
-}
-
-/// Footprint wear darkens the sampled ground exactly as the GPU shaders do.
-pub(super) fn wear_sample(texel: [u8; 4], wear: u8) -> [u8; 4] {
-    if wear == 0 {
-        return texel;
-    }
-    let strength = f32::from(wear) / f32::from(crate::surface_mesh::WEAR_LEVELS);
-    let [red, green, blue] = crate::surface_mesh::WEAR_DARKEN;
-    transform_sample(
-        texel,
-        [
-            1.0 - red * strength,
-            1.0 - green * strength,
-            1.0 - blue * strength,
-            1.0,
-        ],
-        [0.0; 4],
-    )
 }
 
 /// Same tile-space metric as the two fragment shaders. The caller supplies
@@ -241,7 +227,7 @@ pub(super) fn road_band(bits: u32, [u, v]: [f64; 2], verge: f64) -> (f64, f64) {
 }
 
 pub(super) fn paint_road(
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     sheet: crate::surface_mesh::directory::Sheet,
     face: &crate::surface_mesh::ProjectedSurfaceTriangle,
     uv: [f64; 2],
@@ -251,8 +237,8 @@ pub(super) fn paint_road(
     if cover == 0.0 {
         return ground;
     }
-    let (frame, local, _) = sheet.sample(atlas, face.texture_tile, uv, [[0.0; 2]; 2]);
-    let road = wear_sample(sample(atlas, frame, local, None), face.wear());
+    let (frame, local, _) = sheet.sample(atlas.directory(), face.texture_tile, uv, [[0.0; 2]; 2]);
+    let road = sample(atlas, frame, local, None);
     std::array::from_fn(|i| {
         let paving = f64::from(road[i]) * if i == 3 { 1.0 } else { 1.0 - rut };
         (paving * cover + f64::from(ground[i]) * (1.0 - cover)).round() as u8
@@ -261,7 +247,7 @@ pub(super) fn paint_road(
 
 #[inline(never)]
 pub(super) fn sample_terrain_atlas(
-    atlas: &[u8],
+    atlas: &(impl Pixels + ?Sized),
     address: crate::AtlasAddress,
     local: [f64; 2],
 ) -> [u8; 4] {

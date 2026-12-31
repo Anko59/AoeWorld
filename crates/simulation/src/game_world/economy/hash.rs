@@ -21,6 +21,7 @@ impl Economy {
         }
         self.hash_steward_manager(hash);
         self.hash_captains(hash);
+        self.hash_generals(hash);
         self.army_orders.hash(hash);
         self.hash_abbots(hash);
         self.hash_rangers(hash);
@@ -137,7 +138,7 @@ impl Economy {
             hash.update(&player.population_used.to_le_bytes());
             hash.update(&player.upkeep_remainder.to_le_bytes());
             hash.update(&[u8::from(player.upkeep_shortage)]);
-            hash.update(&player.upkeep_slow_ticks.to_le_bytes());
+            hash.update(&player.upkeep_hunger.to_le_bytes());
             hash.update(&player.wood_remainder.to_le_bytes());
             hash.update(&[player.wood_short_seconds]);
             hash.update(&player.population_cap.to_le_bytes());

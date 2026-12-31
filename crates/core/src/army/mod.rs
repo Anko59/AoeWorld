@@ -1,6 +1,8 @@
 //! Orders to raise an army, as the rules keep them and the page shows them.
 //! A kind of unit is its wire code.
+mod general;
 use crate::WorldPosition;
+pub use general::*;
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 
 /// Kinds in one order: a guard for frames. Neither the number of men nor the
@@ -75,7 +77,8 @@ impl ArmyMix {
         let share = |part: u32| u64::from(total) * u64::from(part);
         let mut men: Vec<_> = parts.iter().map(|&(_, p)| share(p) / sum).collect();
         let mut order: Vec<_> = (0..parts.len()).collect();
-        order.sort_by_key(|&at| (std::cmp::Reverse(share(parts[at].1) % sum), at));
+        // Largest remainder first; equal ones stay in the order given.
+        crate::sort_by_u64(&mut order, |&at| sum - share(parts[at].1) % sum);
         let missing = u64::from(total) - men.iter().sum::<u64>();
         for &at in order.iter().take(missing as usize) {
             men[at] += 1;

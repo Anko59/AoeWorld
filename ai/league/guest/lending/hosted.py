@@ -78,9 +78,11 @@ def playing():
         if not archive.source(run) or run["status"] != "in_progress":
             continue
         files = archive.artifacts(run)
-        if "decision" not in files:
+        waves = archive.waves(files)
+        if not waves:
             continue
-        draw = archive.read(files["decision"], "decision.json")
+        wave = waves[-1]
+        draw = archive.read(files[archive.prefix(wave) + "decision"], "decision.json")
         if not re.fullmatch("[0-9a-f]{40}", str(draw.get("kit"))):
             continue
         published = store.read(root() / (draw["kit"] + ".public"))
@@ -89,7 +91,7 @@ def playing():
         data = published["data"]
         if [data["engine"], data["revision"], data["round"]] != plan.identity():
             continue
-        if draw.get("data") == data and draw.get("lanes") and draw.get("batch") == f"{int(run['id']):016x}":
+        if draw.get("data") == data and draw.get("lanes") and draw.get("batch") == archive.batch_id(int(run["id"]), wave):
             return True
     return False
 
@@ -105,10 +107,13 @@ def fetch(played, unpack):
         issued = store.read(path)
         if issued["identity"] != plan.identity() or path.with_suffix(".done").exists():
             continue
+        if "wave" in issued and all(path.with_suffix(f".lane{i}").exists() for i in range(issued["lanes"])):
+            path.with_suffix(".done").touch()
+            continue
         sha = issued["commit"]
         if "run" in issued:
             record = worker.api(f"{API}/runs/{int(issued['run'])}")
-            runs = {"workflow_runs": [record] if archive.trusted(record) and record["id"] == issued["run"] else []}
+            runs = {"workflow_runs": [record] if archive.collecting(record) and record["id"] == issued["run"] else []}
         else:
             runs = worker.api(f"{WORKFLOW}/runs?branch={archive.BRANCH}&event=workflow_dispatch&head_sha={sha}")
         for run in runs["workflow_runs"]:
@@ -119,10 +124,10 @@ def fetch(played, unpack):
             busy |= running and not issued["pilot"] and proven()
             if run["status"] not in ("completed", "in_progress"):
                 continue
-            artifacts = worker.api(f"{API}/runs/{int(run['id'])}/artifacts")["artifacts"]
-            for artifact in artifacts:
-                match = re.fullmatch("ranked-([0-5])", artifact["name"])
-                if not match or artifact["expired"] or (issued["pilot"] and match[1] != "0"):
+            files = archive.wave_files({a["name"]: a for a in archive.listing(run)}, issued.get("wave", 1))
+            for filename, artifact in files.items():
+                match = re.fullmatch("ranked-([0-5])", filename)
+                if not match or (issued["pilot"] and match[1] != "0"):
                     continue
                 lane = int(match[1])
                 if lane >= issued["lanes"]:
@@ -130,8 +135,8 @@ def fetch(played, unpack):
                 names = ranked.assigned(issued, issued["engine"], issued["batch"], issued["pilot"], lane)
                 if not set(names) - played or path.with_suffix(f".lane{lane}").exists():
                     continue
-                extra = next((a for a in artifacts if a["name"] == f"observations-{lane}" and not a["expired"]), None)
-                if running and not extra:
+                extra = files.get(f"observations-{lane}")
+                if running and not extra and "wave" not in issued:
                     continue  # the workflow uploads the recordings first
                 data = download(artifact)
                 try:
@@ -152,13 +157,7 @@ def fetch(played, unpack):
     return busy, None
 
 
-def active(service):
-    return time.monotonic() < getattr(service, "ranked_until", 0)
-
-
 def local(service, running):
-    """Only a due final needs a local ranked seat while the runners are playing."""
-    if not active(service):
-        return True
+    """GitHub plays ordinary ranked games. Only a due final runs here."""
     final = finals.running()
     return bool(final and finals.due(service.league, final, running))

@@ -42,16 +42,22 @@ esac"#,
 printf '%s\n' 'Input #0' 'Duration: 00:00:02.00, start: 0' 'Stream #0: Video: VP9' 'Stream #1: Audio: Opus'
 "#,
     );
+    // Codex prints the plain answer, Claude wraps it. Only the blocked run asks Claude.
     stub(
         "claude",
         r#"
 [ "$AOE_AGENT_ROLE" = reviewer ]
+[ "$MODE" = blocked ]
 echo review >> ../log
-if [ "$MODE" = blocked ]; then
-  printf '%s\n' '{"result":"{\"grade\":4,\"summary\":\"Blocking defect\",\"findings\":[]}"}'
-  exit
-fi
-printf '%s\n' '{"result":"{\"grade\":9,\"summary\":\"Checked the diff.\",\"findings\":[{\"severity\":\"minor\",\"detail\":\"Suggestion\",\"test_integrity\":false}]}"}'"#,
+printf '%s\n' '{"result":"{\"grade\":4,\"summary\":\"Blocking defect\",\"findings\":[]}"}'"#,
+    );
+    stub(
+        "codex",
+        r#"
+[ "$AOE_AGENT_ROLE" = reviewer ]
+[ "$MODE" != blocked ]
+echo review >> ../log
+printf '%s\n' '{"grade":9,"summary":"Checked the diff.","findings":[{"severity":"minor","detail":"Suggestion","test_integrity":false}]}'"#,
     );
     stub(
         "gh",
@@ -86,6 +92,10 @@ fi"#,
             .env("MODE", mode)
             .env("SHIP_ISSUE", "12")
             .env("SHIP_MODEL", "test-model")
+            .env(
+                "SHIP_REVIEWER",
+                if mode == "blocked" { "claude" } else { "" },
+            )
             .env_remove("SHIP_FORCE")
             .env("SHIP_DRAFT", if mode == "draft" { "1" } else { "0" })
             .env("CI", "1")

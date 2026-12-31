@@ -11,6 +11,8 @@ pub(crate) use construction::camps::SavedCamps;
 #[path = "economy/construction/demo.rs"]
 mod demo;
 pub use demo::{BehaviourScene, LateGameSeat, LateGameSeeded};
+#[path = "economy/state/desertion.rs"]
+mod desertion;
 mod dropoff;
 pub(crate) use dropoff::TripSite;
 mod farm;
@@ -72,7 +74,11 @@ mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
 mod captain;
+pub(crate) mod general;
 pub(crate) use captain::WaitingArmy;
+pub use general::{
+    ArmyDispatch, ArmyReportView, GeneralMind, GeneralPlan, GeneralView, TodaysGeneral,
+};
 pub(crate) mod ranger;
 pub(crate) mod spies;
 mod steward;
@@ -133,6 +139,8 @@ pub enum UnitTask {
     Fishing,
     /// Constructing a farm by sowing seed.
     Seeding,
+    /// A hungry soldier walking away for good.
+    Deserting,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CarriedResource {
@@ -186,7 +194,9 @@ pub struct PlayerEconomy {
     pub population_used: u32,
     pub(crate) upkeep_remainder: u32,
     pub(crate) upkeep_shortage: bool,
-    pub(crate) upkeep_slow_ticks: u64,
+    /// Food the army went without, in eighths, that no meal or deserter has
+    /// made up for.
+    pub(crate) upkeep_hunger: u64,
     /// Part of a wood of building upkeep carried to the next second.
     pub(crate) wood_remainder: u32,
     /// Seconds to pay in full before the buildings work at full speed; 0 when paid.
@@ -432,6 +442,7 @@ impl super::GameWorld {
             .armies
             .keys()
             .chain(captains.controlled.keys())
+            .chain(self.economy.generals.commands.keys())
             .chain(self.economy.stewards.controlled.keys())
             .copied()
     }

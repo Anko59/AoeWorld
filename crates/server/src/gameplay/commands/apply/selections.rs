@@ -147,6 +147,13 @@ pub(super) fn move_selection(
 /// Moves with an independently selected Engineer still go through army admission.
 pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
     use PendingAction as A;
+    // Dismiss each selected officer. Dismissal releases the soldiers
+    // under a selected Captain, even when the box includes the General.
+    if let A::Delete { entity_ids } = action {
+        let selected: std::collections::BTreeSet<_> = entity_ids.iter().copied().collect();
+        entity_ids.retain(|&id| world.captain_of(id).is_none_or(|c| !selected.contains(&c)));
+        return;
+    }
     // A manifest, shape or stance applies to the selected group as one.
     // Keep its members together, except those finishing a direct order.
     if let A::Load { unit_ids, .. }
@@ -166,12 +173,9 @@ pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
         return;
     }
     let ids = match action {
-        A::Hunt { unit_ids, .. }
-        | A::Delete {
-            entity_ids: unit_ids,
+        A::Hunt { unit_ids, .. } | A::StopSelection(unit_ids) | A::PatrolSelection(unit_ids, _) => {
+            unit_ids
         }
-        | A::StopSelection(unit_ids)
-        | A::PatrolSelection(unit_ids, _) => unit_ids,
         A::Build { builder_ids, .. }
         | A::BuildWall { builder_ids, .. }
         | A::BuildGate { builder_ids, .. }
@@ -183,7 +187,7 @@ pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
     if ids.len() > 1
         && ids
             .iter()
-            .any(|&id| world.unit(id).is_some_and(|u| u.kind == UnitKind::Captain))
+            .any(|&id| world.unit(id).is_some_and(|u| u.kind.army_leader()))
     {
         *ids = world.captain_selection(ids);
     }
@@ -192,6 +196,7 @@ pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
 /// Accepted overrides apply detachment after the order succeeds. Formation
 /// marches and attacks resolve commandership within their simulation paths.
 pub(super) fn commanded_units(
+    world: &GameWorld,
     action: &PendingAction,
 ) -> Option<(Vec<EntityId>, Option<aoe_core::WorldPosition>)> {
     match action {
@@ -205,7 +210,16 @@ pub(super) fn commanded_units(
         | PendingAction::BuildGate { builder_ids, .. }
         | PendingAction::BuildBridge { builder_ids, .. }
         | PendingAction::Construct { builder_ids, .. } => Some((builder_ids.clone(), None)),
-        PendingAction::StopSelection(ids) => Some((ids.clone(), None)),
+        // issue_stop already holds a delegated Captain. Replaying a second
+        // override here would return him straight to the General.
+        PendingAction::StopSelection(ids) => Some((
+            ids.iter()
+                .copied()
+                .filter(|&id| world.general_of(id).is_none())
+                .collect(),
+            None,
+        )),
+        PendingAction::Stop { entity_id } if world.general_of(*entity_id).is_some() => None,
         PendingAction::AutoScout {
             entity_id,
             enabled: true,

@@ -91,6 +91,7 @@ fn owner_masks_colour_canvas_taps_before_minification_without_tinting_native_blu
     atlas[..8].copy_from_slice(&[65, 145, 245, 255, 65, 145, 245, 255]);
     let mask = 3 * crate::GAME_ATLAS_PAGE_BYTES;
     atlas[mask..mask + 4].copy_from_slice(&[7, 255, 255, 0]);
+    let atlas = crate::game_renderer::atlas_upload::CanvasAtlas::from_pixels(&atlas).unwrap();
     for colour in crate::PLAYER_COLOURS {
         let sprite = Sprite {
             position: [0.0; 2],

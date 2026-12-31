@@ -68,10 +68,6 @@ fn a_regeneration_technology_gets_a_card_and_its_effect() {
 /// game does not have yet, by DE name, with the reason.
 const WITHOUT_CARD: &[(&str, &str)] = &[
     (
-        "Japanese: Kataparuto",
-        "Trebuchet pack speed; unpacked reload not bound",
-    ),
-    (
         "Saracens: Bimaristan",
         "engine flag 7: Monks heal several units",
     ),
@@ -82,10 +78,6 @@ const WITHOUT_CARD: &[(&str, &str)] = &[
     (
         "Huns: Atheism",
         "engine flag 56: victory timers and Spies price",
-    ),
-    (
-        "Italians: Pirotechnia",
-        "projectile pass-through (67, 68, 119)",
     ),
     (
         "Hindustanis: Grand Trunk Road",

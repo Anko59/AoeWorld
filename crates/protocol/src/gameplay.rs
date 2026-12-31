@@ -53,7 +53,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 90;
+pub const VERSION: u16 = 93;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
@@ -117,8 +117,8 @@ pub struct UnitState {
     pub stance: CombatStance,
     /// Owner-only Captain controlling this soldier.
     pub commanded_by: Option<EntityId>,
-    /// Owner-only army summary for a living Captain.
-    pub captain: Option<CaptainStatus>,
+    /// At most one field command, regardless of rank.
+    pub command: CommandStatus,
     /// Authority clock for a native action whose timing is visible in play.
     pub native_action: Option<NativeAction>,
 }
@@ -129,13 +129,42 @@ pub enum NativeAction {
     AttackStarted(Tick),
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum CommandStatus {
+    #[default]
+    None,
+    Captain(CaptainStatus),
+    General(aoe_core::GeneralStatus),
+}
+
 impl UnitState {
+    pub fn captain(&self) -> Option<CaptainStatus> {
+        match self.command {
+            CommandStatus::Captain(status) => Some(status),
+            _ => None,
+        }
+    }
+
+    pub fn captain_mut(&mut self) -> Option<&mut CaptainStatus> {
+        match &mut self.command {
+            CommandStatus::Captain(status) => Some(status),
+            _ => None,
+        }
+    }
+
+    pub fn general(&self) -> Option<aoe_core::GeneralStatus> {
+        match self.command {
+            CommandStatus::General(status) => Some(status),
+            _ => None,
+        }
+    }
+
     pub fn for_viewer(mut self, viewer: PlayerId) -> Self {
         if self.player != viewer {
             self.home_castle = None;
             self.managed_by = None;
             self.commanded_by = None;
-            self.captain = None;
+            self.command = CommandStatus::None;
             self.stance = CombatStance::Aggressive;
         }
         self
@@ -369,6 +398,13 @@ pub enum Error {
     InvalidEconomyState,
     #[error("invalid postcard message: {0}")]
     Invalid(#[from] postcard::Error),
+}
+
+/// Whether no item stands in the list twice. Inserts one at a time: collecting
+/// into a set links a whole sort for the browser.
+fn all_different<T: Copy + Ord>(items: &[T]) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    items.iter().all(|item| seen.insert(*item))
 }
 
 fn check_size(bytes: &[u8]) -> Result<(), Error> {

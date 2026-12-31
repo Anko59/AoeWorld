@@ -2,6 +2,7 @@
 use super::{buildings::*, *};
 mod group_builders;
 mod unwatched;
+mod yields;
 
 fn at(x: i32, y: i32) -> TileCoord {
     TileCoord::new(x, y)

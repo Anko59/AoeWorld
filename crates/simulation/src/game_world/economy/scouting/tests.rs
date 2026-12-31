@@ -88,9 +88,7 @@ fn auto_scout_accepts_imported_cavalry_by_dat_class_and_refuses_imported_infantr
             required: None,
             counted_prerequisites: None,
             projectile: None,
-            windup_millis: None,
             range_hundredths: [0, 100],
-            death_millis: None,
             stat_effects: vec![],
             unit_class,
         });

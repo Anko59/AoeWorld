@@ -18,7 +18,7 @@ export function managerTitle(role, civ) {
 export const ownTitle = role => managerTitle(role, window.aoeCivilisations?.viewerName?.());
 export const titleOfPlayer = (role, player) => managerTitle(role, window.aoeCivilisations?.nameOf?.(player));
 
-// A civilisation's Captain as the client sends him with its roster: [how he fights, hero].
+// A civilisation's Captain and General share a fighting type. Their portraits follow in rank order.
 const captainOf = civ => window.aoeCaptains?.get(civ);
 export const ownCaptainLeads = () => captainOf(window.aoeCivilisations?.viewerName?.())?.[0] ?? '';
 export const captainOfPlayer = player => captainOf(window.aoeCivilisations?.nameOf?.(player));

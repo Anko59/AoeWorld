@@ -29,7 +29,7 @@ pub(super) fn menu(units: &[(UnitKind, u8)]) -> (Vec<&'static str>, Vec<[u16; 3]
         .iter()
         .map(|&(kind, code)| (crate::building_ui::content::unit_class(kind), kind, code))
         .collect();
-    sorted.sort_by_key(|row| row.0.menu_order());
+    aoe_core::sort_by_u64(&mut sorted, |row| row.0.menu_order() as u64);
     let mut labels = Vec::new();
     let mut rows = Vec::with_capacity(units.len());
     for (class, kind, code) in sorted {

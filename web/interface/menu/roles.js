@@ -86,6 +86,13 @@ function governor(building, page, state, send) {
 // The grid for this selection: `commands` unchanged unless a manager is what is selected.
 export function roleCommands(card, commands, page, view) {
   const single = card.count === 1 && card.owned;
+  if (single && card.kind === 'General') {
+    return [
+      order('general-move', 'Move armies · click a destination', art('move', 'soldier'), [31, 20], 'Q', 'Q'),
+      order('general-hold', 'Stop the armies', art('stop', 'stop'), [3, 1], 'R', 'G'),
+      ...commands.filter(entry => entry.id.startsWith('stance-') || entry.id === 'garrison' || entry.id === 'delete-units'),
+    ];
+  }
   if (single && card.kind === 'Captain' && roles.has('Captain')) {
     return captain(roles.get('Captain'), commands.filter(entry => entry.id === 'delete-units'));
   }

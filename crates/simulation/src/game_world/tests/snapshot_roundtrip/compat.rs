@@ -115,9 +115,7 @@ fn busy() -> GameWorld {
         required: None,
         counted_prerequisites: None,
         projectile: None,
-        windup_millis: None,
         range_hundredths: [0, 0],
-        death_millis: None,
         stat_effects: vec![],
         unit_class: 12,
     });

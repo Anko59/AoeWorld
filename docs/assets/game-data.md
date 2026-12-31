@@ -94,8 +94,8 @@ connectivity chooses its orientation. Static House variants follow entity id,
 while Mill sails use the native frame duration.
 Indices remove repeated strings from browser startup without changing offsets,
 draw order or animation. The ten buildings in the current gameplay protocol,
-including Dock and its native wake animation, occupy the live atlas. Foundation
-terrain and its apron paint land samples only; water keeps its authored sheet
+including Dock and its native wake animation, occupy the live atlas. Farm and dock
+foundations and their aprons paint land samples only; water keeps its authored sheet
 and surface metadata beneath completed Docks and construction sites.
 The packing proofs validate full source prefixes before applying the client's
 existing fisherman selection: 70/140 cells. The Dock's native 60-cell wake at

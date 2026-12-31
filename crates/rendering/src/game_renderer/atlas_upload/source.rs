@@ -1,4 +1,4 @@
-//! Source-order GPU blits: one reusable two-plane texture, bounded submissions.
+//! Source-order copies into Canvas blocks or a WebGPU texture.
 use super::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
@@ -50,8 +50,12 @@ impl GameRenderer {
         if invalid {
             return Err("Invalid source atlas batch".into());
         }
+        if let (Self::Canvas { .. }, Staging::Canvas(canvas)) = (&*self, &mut upload.0) {
+            canvas.write_source(colour, mask, copies)?;
+            return Ok(js_sys::Promise::resolve(&wasm_bindgen::JsValue::UNDEFINED));
+        }
         let (Self::WebGpu(renderer), Staging::Gpu(destination, _)) = (self, &upload.0) else {
-            return Err("Source blits require WebGPU".into());
+            return Err("Source blits require a matching renderer".into());
         };
         renderer.check_health()?;
         renderer.health.allow_upload()?;

@@ -17,7 +17,7 @@ pub(crate) use imported::{DamageEffects, line_roots, resolve};
 mod prices;
 mod rewards;
 mod roster;
-pub use roster::{BuildingBinding, BuildingUpgrade, UnitBinding};
+pub use roster::{BuildingBinding, BuildingUpgrade, KindNames, UnitBinding, UnitTiming};
 mod team_stats;
 mod throughput;
 mod traits;
@@ -270,9 +270,13 @@ impl CivilisationRules {
 
     /// Resolve the identity that an order for this kind will actually queue.
     pub fn upgrade_unit(&self, kind: UnitKind, researched: u128) -> UnitKind {
-        imported::resolve(kind, researched, self.replacements(), |next| {
-            self.unit_available(next)
-        })
+        imported::resolve(
+            kind,
+            researched,
+            self.replacements(),
+            self.builtin_lines(),
+            |next| self.unit_available(next),
+        )
     }
 
     pub fn replacements(&self) -> impl Iterator<Item = TriggeredUpgrade> + Clone + '_ {
@@ -326,7 +330,7 @@ impl CivilisationRules {
         self.transport_capacity != Some(0)
             && self.roster.valid()
             && self.availability_valid()
-            && TriggeredUpgrade::acyclic(self.replacements())
+            && TriggeredUpgrade::acyclic(self.replacements(), self.builtin_lines())
             && self.bonuses.valid(self.id)
             && self.prices.valid()
             && self.combat_rewards.valid()

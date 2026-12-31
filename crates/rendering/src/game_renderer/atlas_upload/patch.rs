@@ -89,6 +89,26 @@ impl GameRenderer {
             renderer.prioritize_atlas_updates();
         }
     }
+    /// A smaller replacement need not overwrite the whole evicted cell.
+    /// GPU textures have fixed storage, but Canvas can give back both planes.
+    pub fn release_game_atlas_pair(
+        &mut self,
+        page: u32,
+        origin: [u32; 2],
+        size: [u32; 2],
+    ) -> Result<(), String> {
+        if let Self::Canvas {
+            source_atlas,
+            presentation,
+            ..
+        } = self
+        {
+            source_atlas.release(page, origin, size)?;
+            presentation.invalidate();
+        }
+        Ok(())
+    }
+
     /// Updates an existing layer; geometry and the allocated layer budget stay fixed.
     pub fn update_game_atlas(
         &mut self,
@@ -138,7 +158,8 @@ impl GameRenderer {
                 presentation,
                 ..
             } => {
-                copy(source_atlas, page, origin, size, pixels)?;
+                validate(page, origin, size, pixels, source_atlas.pages())?;
+                source_atlas.write(page, origin, size, pixels, size[0] as usize);
                 *atlas = [None, None, None, None];
                 presentation.invalidate();
                 Ok(())

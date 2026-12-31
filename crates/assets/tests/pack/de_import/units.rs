@@ -28,7 +28,7 @@ pub(super) fn append(bytes: &mut Vec<u8>) {
             *assigned = graphic;
         }
     }
-    for id in super::HERO_PORTRAITS {
+    for id in super::hero_portraits() {
         units.entry(id).or_insert([-1; 8]);
     }
     for (id, g) in units {
@@ -38,7 +38,7 @@ pub(super) fn append(bytes: &mut Vec<u8>) {
             -1
         };
         let mut row = record(id, &g, dead);
-        if super::HERO_PORTRAITS.contains(&id) {
+        if super::hero_portraits().any(|hero| hero == id) {
             row[51..53].copy_from_slice(&id.to_le_bytes());
         }
         if let Some(&graphic) = construction.get(&id) {

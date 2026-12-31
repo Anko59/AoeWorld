@@ -153,6 +153,15 @@ pub(super) fn counter_index(tile: TileCoord) -> ((i32, i32), usize) {
 }
 
 impl super::Vision {
+    /// Whether any player sees `tile` now. With fog off everyone does.
+    pub(crate) fn anyone_sees(&self, tile: TileCoord) -> bool {
+        self.disabled
+            || self
+                .players
+                .values()
+                .any(|v| v.state(tile) == super::TileVisibility::Visible)
+    }
+
     /// A counter chunk exists exactly while at least one tile is visible.
     /// A foreign unit in any other chunk cannot be seen, even on explored land.
     pub(crate) fn sees_chunk(&self, player: PlayerId, chunk: ChunkCoord) -> bool {

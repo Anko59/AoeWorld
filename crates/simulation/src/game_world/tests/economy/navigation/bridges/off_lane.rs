@@ -26,6 +26,7 @@ fn a_body_off_a_diagonal_decks_lane_walks_off_the_deck() {
                 let Ok(id) = world.spawn_kind(PlayerId(0), UnitKind::Paladin, at) else {
                     continue;
                 };
+                world.provision(PlayerId(0), aoe_core::FOOD_SPOIL_FLOOR);
                 tried += 1;
                 world.issue_move(id, goal).unwrap();
                 advance(&mut world, 400);

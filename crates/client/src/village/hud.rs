@@ -279,6 +279,8 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
                     18.0
                 }
                 Some(aoe_protocol::NativeAction::TrebuchetTransform(_)) => 19.0,
+                // The animals' tasks follow from 13 on.
+                _ if unit.task == UnitTask::Deserting => 20.0,
                 _ => unit.task as u8 as f64,
             },
             if unit.kind == UnitKind::Monk && super::relics::carries(client, unit.id) {

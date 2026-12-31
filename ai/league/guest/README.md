@@ -72,13 +72,19 @@ the group. A difference blocks the whole account and discards its pending result
 ## League runners
 
 A workflow of the game's own repository, `Anko59/AoeWorld`, plays them on `dev`, by schedule and by hand. It takes this repository's kit at one commit, its image and
-its AIs. Up to six runners play twenty-realm games to settle the top ten. Each pair needs 90% confidence or a gap
+its AIs. Each wave checks out the latest published kit and counts the preceding
+wave's scores, even while the run is open. A new eligible AI prompts publication.
+With no room, the draw checks capacity again every five minutes. A run stops
+when the ranking settles or starts no more waves after 19 hours, allowing about
+an hour for the last games. The workflow has room for 48 waves.
+
+Up to six runners play twenty-realm games to settle the top ten. Each pair needs 90% confidence or a gap
 under 30 points. Membership needs 90% even at the boundary. A new engine, and a game without civilisations,
-counts a quarter; each AI needs a fresh start. The last working kit plays while the next image builds. A busy
-queue takes priority. The draw leaves at least ten runners free. Games stop after 85 minutes so reports can upload
+counts a quarter; each AI needs a fresh start. The last working kit plays while the next image builds. The draw counts
+running and queued jobs and leaves at least ten runners free for CI. Games stop after 85 minutes so reports can upload
 before the job ends.
 They use the same offline kit and Landlock check as a guest. One step downloads the private file of civilisations;
 it alone has the key, and no AI is compiled or run there. The file never enters a cache or an artifact.
 Each runner returns its reports and recordings as an artifact. The laptop checks one randomly chosen game from each
 group before accepting it. A mismatch discards the group and reports a bug. It has no effect on a guest account.
-When runners are unavailable the laptop keeps playing ranked games.
+When runners are unavailable, ranked games wait. Only a due final plays on the laptop.

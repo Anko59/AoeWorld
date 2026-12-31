@@ -228,7 +228,7 @@ impl crate::game_world::StoredUnit {
     /// The owner of a living unit; `None` for a corpse, which is present in
     /// its bucket but not in the summary.
     pub(crate) fn living_owner(&self) -> Option<PlayerId> {
-        self.state.death_tick.is_none().then_some(self.state.player)
+        (self.state.death_tick.is_none() && !self.deserting).then_some(self.state.player)
     }
 }
 
