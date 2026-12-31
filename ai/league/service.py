@@ -374,8 +374,8 @@ class Service:
         if kind == "build" and self.builds:  # one compile at a time: each takes up to 3 GB
             return False
         used = len(self.games) + 2 * len(self.builds)
-        if practice and self.workers > 1 and (getattr(self, "checking", None) or not hosted.active(self)) and not any(game.spec["purpose"] == "league" for game, _ in self.games):
-            used += 1
+        if practice and self.workers > 1 and not any(g.spec["purpose"] == "league" for g, _ in self.games):
+            used += bool(getattr(self, "checking", None) or hosted.local(self, []))
         need = max(MIN_FREE_MB[kind], MIN_FREE_MB["extra"] if used >= SURE_PLACES else 0)
         return used < (self.workers and self.workers + (check or kind == "build")) and free_memory() > need
 
