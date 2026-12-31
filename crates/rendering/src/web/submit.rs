@@ -102,6 +102,15 @@ impl Renderer {
                 self.config.format,
             ));
         }
+        self.overlays.prepare(
+            &self.device,
+            &self.pipeline.get_bind_group_layout(0),
+            self.config.format,
+            [self.config.width, self.config.height],
+            self.draws
+                .iter()
+                .any(|(_, kind)| *kind == draw::Kind::Shadow),
+        );
         if self.mixed_pipeline.is_none()
             && self
                 .draws

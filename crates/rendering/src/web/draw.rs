@@ -8,9 +8,16 @@ pub(super) enum Kind {
     Plain,
     Mixed,
     Ground,
+    /// Cast shadows: gathered into their own layer and laid once.
+    Shadow,
 }
 
 impl Sprite {
+    /// A shadow that goes into the shared layer instead of being blended alone.
+    pub(crate) fn gathered_shadow(&self) -> bool {
+        self.is_ground() && self.pages[3] & (Self::CAST_SHADOW | Self::DECK) == Self::CAST_SHADOW
+    }
+
     /// Ground whose neighbouring materials meet inside the face.
     pub(crate) fn mixes_ground(&self) -> bool {
         self.color[3] == -3.0
@@ -30,7 +37,9 @@ pub(super) fn draw_ranges(instances: &[Sprite]) -> Vec<(Range<u32>, Kind)> {
 pub(super) fn write_draw_ranges(instances: &[Sprite], ranges: &mut Vec<(Range<u32>, Kind)>) {
     ranges.clear();
     for (index, sprite) in instances.iter().enumerate() {
-        let kind = if sprite.is_ground() {
+        let kind = if sprite.gathered_shadow() {
+            Kind::Shadow
+        } else if sprite.is_ground() {
             Kind::Ground
         } else if sprite.mixes_ground() {
             Kind::Mixed
@@ -111,11 +120,6 @@ fn pipeline_for(
     mask: Option<&wgpu::BindGroupLayout>,
     tested_depth_write: Option<bool>,
 ) -> wgpu::RenderPipeline {
-    let source = Cow::Borrowed(shader_source(mixed));
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("shared world shader"),
-        source: wgpu::ShaderSource::Wgsl(source),
-    });
     let mut layouts = vec![Some(layout)];
     layouts.extend(mask.map(Some));
     let mut targets = vec![Some(wgpu::ColorTargetState {
@@ -130,50 +134,79 @@ fn pipeline_for(
             write_mask: wgpu::ColorWrites::RED,
         }));
     }
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("sprite pipeline layout"),
-        bind_group_layouts: &layouts,
-        immediate_size: 0,
+    let entries = if mask.is_some() {
+        ("vs_unit_contour", "fs_unit_contour")
+    } else {
+        ("vs_main", "fs_main")
+    };
+    let depth = (
+        tested_depth_write.unwrap_or(false),
+        if tested_depth_write.is_some() {
+            wgpu::CompareFunction::LessEqual
+        } else {
+            wgpu::CompareFunction::Always
+        },
+    );
+    build(
+        device,
+        mixed,
+        entries,
+        Some(&layouts),
+        &targets,
+        Some(depth),
+    )
+}
+
+/// Sprite pipelines name their layouts and read the instance buffer. Screen
+/// triangles pass none and derive theirs from the layer they read.
+pub(super) fn build(
+    device: &wgpu::Device,
+    mixed: bool,
+    (vertex, fragment): (&str, &str),
+    layouts: Option<&[Option<&wgpu::BindGroupLayout>]>,
+    targets: &[Option<wgpu::ColorTargetState>],
+    depth: Option<(bool, wgpu::CompareFunction)>,
+) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("shared world shader"),
+        source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(shader_source(mixed))),
     });
+    let layout = layouts.map(|bind_group_layouts| {
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("sprite pipeline layout"),
+            bind_group_layouts,
+            immediate_size: 0,
+        })
+    });
+    let attributes = wgpu::vertex_attr_array![
+        0 => Float32x4, 1 => Float32x4, 2 => Float32x4,
+        3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Uint32x4
+    ];
+    let instances = [Some(wgpu::VertexBufferLayout {
+        array_stride: std::mem::size_of::<Sprite>() as u64,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &attributes,
+    })];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("sprite pipeline"),
-        layout: Some(&pipeline_layout),
+        layout: layout.as_ref(),
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some(if mask.is_some() {
-                "vs_unit_contour"
-            } else {
-                "vs_main"
-            }),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: std::mem::size_of::<Sprite>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &wgpu::vertex_attr_array![
-                    0 => Float32x4, 1 => Float32x4, 2 => Float32x4,
-                    3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Uint32x4
-                ],
-            })],
+            entry_point: Some(vertex),
+            buffers: if layouts.is_some() { &instances } else { &[] },
             compilation_options: Default::default(),
         },
         fragment: Some(wgpu::FragmentState {
             module: &shader,
-            entry_point: Some(if mask.is_some() {
-                "fs_unit_contour"
-            } else {
-                "fs_main"
-            }),
-            targets: &targets,
+            entry_point: Some(fragment),
+            targets,
             compilation_options: Default::default(),
         }),
         primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: Some(wgpu::DepthStencilState {
+        depth_stencil: depth.map(|(write, compare)| wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth24Plus,
-            depth_write_enabled: Some(tested_depth_write.unwrap_or(false)),
-            depth_compare: Some(if tested_depth_write.is_some() {
-                wgpu::CompareFunction::LessEqual
-            } else {
-                wgpu::CompareFunction::Always
-            }),
+            depth_write_enabled: Some(write),
+            depth_compare: Some(compare),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),

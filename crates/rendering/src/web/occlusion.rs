@@ -7,8 +7,18 @@ pub(super) struct Mask {
 }
 impl Mask {
     pub(super) fn new(device: &wgpu::Device, width: u32, height: u32) -> Self {
+        Self::of(device, width, height, wgpu::TextureFormat::R8Uint)
+    }
+
+    /// One screen-sized texture that a pass writes and a later one reads.
+    pub(super) fn of(
+        device: &wgpu::Device,
+        width: u32,
+        height: u32,
+        format: wgpu::TextureFormat,
+    ) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("object silhouette coverage"),
+            label: Some("screen coverage or layer"),
             size: wgpu::Extent3d {
                 width,
                 height,
@@ -17,7 +27,7 @@ impl Mask {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R8Uint,
+            format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -53,25 +63,12 @@ impl Contour {
         });
         Self {
             pipeline: draw::contour_pipeline(device, instances, &layout, format),
-            bind_group: Self::group(device, &layout, mask),
+            bind_group: group(device, &layout, &[(0, mask)]),
         }
     }
-    fn group(
-        device: &wgpu::Device,
-        layout: &wgpu::BindGroupLayout,
-        mask: &wgpu::TextureView,
-    ) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("occlusion mask"),
-            layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(mask),
-            }],
-        })
-    }
     pub(super) fn rebind(&mut self, device: &wgpu::Device, mask: &wgpu::TextureView) {
-        self.bind_group = Self::group(device, &self.pipeline.get_bind_group_layout(1), mask);
+        let layout = self.pipeline.get_bind_group_layout(1);
+        self.bind_group = group(device, &layout, &[(0, mask)]);
     }
     fn draw(
         &self,
@@ -98,26 +95,22 @@ impl Renderer {
         clear: wgpu::Color,
     ) {
         let depth = &self.depth_view;
+        self.overlays
+            .gather_shadows(encoder, &self.instances, &self.draws);
         {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("world colour and occlusion coverage"),
-                color_attachments: &[
-                    Some(attachment(view, wgpu::LoadOp::Clear(clear))),
-                    Some(attachment(
-                        &self.mask.view,
-                        wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    )),
-                ],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                ..Default::default()
-            });
+            let clear = wgpu::LoadOp::Clear(clear);
+            let empty = wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT);
+            let colours = [
+                Some(attachment(view, clear)),
+                Some(attachment(&self.mask.view, empty)),
+            ];
+            let far = Some((depth, wgpu::LoadOp::Clear(1.0)));
+            let mut pass = begin(
+                encoder,
+                "world colour and occlusion coverage",
+                &colours,
+                far,
+            );
             self.draw_on(&mut pass, count);
         }
         if self.has_occlusion
@@ -126,25 +119,58 @@ impl Renderer {
             // The mask is sampled only after its world attachment pass ends.
             // World depth and final painter coverage preserve transparent holes
             // and equal-depth ties, without CPU overlap tests or extra packets.
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("hidden units and resource hover contours"),
-                color_attachments: &[Some(attachment(view, wgpu::LoadOp::Load))],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                ..Default::default()
-            });
+            let colours = [Some(attachment(view, wgpu::LoadOp::Load))];
+            let kept = Some((depth, wgpu::LoadOp::Load));
+            let label = "hidden units and resource hover contours";
+            let mut pass = begin(encoder, label, &colours, kept);
             contour.draw(&mut pass, &self.instances, &self.contour_draws);
         }
     }
 }
 
-fn attachment(
+pub(super) fn group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    views: &[(u32, &wgpu::TextureView)],
+) -> wgpu::BindGroup {
+    let entries: Vec<_> = views
+        .iter()
+        .map(|&(binding, view)| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        })
+        .collect();
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("occlusion mask"),
+        layout,
+        entries: &entries,
+    })
+}
+
+pub(super) fn begin<'a>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    label: &str,
+    color_attachments: &[Option<wgpu::RenderPassColorAttachment<'_>>],
+    depth: Option<(&wgpu::TextureView, wgpu::LoadOp<f32>)>,
+) -> wgpu::RenderPass<'a> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments,
+        depth_stencil_attachment: depth.map(|(view, load)| {
+            wgpu::RenderPassDepthStencilAttachment {
+                view,
+                depth_ops: Some(wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }
+        }),
+        ..Default::default()
+    })
+}
+
+pub(super) fn attachment(
     view: &wgpu::TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPassColorAttachment<'_> {

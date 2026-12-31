@@ -75,3 +75,34 @@ fn fs_unit_contour(in: VertexOutput) -> @location(0) vec4<f32> {
     if (mask & 1u) == 0u || edge_alpha(in, dx, dy, 1.5) < 0.2 { discard; }
     return vec4<f32>(in.rect2.rgb, 1.0);
 }
+struct Screen {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+@vertex
+fn vs_screen(@builtin(vertex_index) vertex: u32) -> Screen {
+    let corner = vec2<f32>(f32((vertex << 1u) & 2u), f32(vertex & 2u));
+    return Screen(vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0), vec2<f32>(corner.x, 1.0 - corner.y));
+}
+@group(0) @binding(3) var screen_layer: texture_2d<f32>;
+fn layer_alpha(texel: vec2<i32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(screen_layer));
+    return textureLoad(screen_layer, clamp(texel, vec2<i32>(0), size - 1), 0).a;
+}
+// The strongest shadow over each pixel was gathered; lay it once, smoothed.
+@fragment
+fn fs_shadow_layer(in: Screen) -> WorldFragment {
+    let point = in.uv * vec2<f32>(textureDimensions(screen_layer)) - 0.5;
+    let low = vec2<i32>(floor(point));
+    let between = fract(point);
+    let top = mix(layer_alpha(low), layer_alpha(low + vec2<i32>(1, 0)), between.x);
+    let bottom = mix(layer_alpha(low + vec2<i32>(0, 1)), layer_alpha(low + vec2<i32>(1, 1)), between.x);
+    // The darkest core keeps a little over 40 % of the light.
+    let alpha = min(mix(top, bottom, between.y), 0.58);
+    if alpha <= 0.0 { discard; }
+    return WorldFragment(vec4<f32>(0.0, 0.0, 0.0, alpha), 0u);
+}
+@fragment
+fn fs_gather_shadow(in: VertexOutput) -> @location(0) vec4<f32> {
+    return world_colour(in);
+}

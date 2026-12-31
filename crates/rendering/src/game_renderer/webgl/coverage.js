@@ -21,8 +21,27 @@ void main() {
     coverage = (body && (vPages.w & 4u) != 0u ? 1u : 0u)
              | (body && (vPages.w & 48u) != 0u ? 2u : 0u);
 }`;
-    return [[vertex, fragment], [vertex, mask], [contourVertex, CONTOUR]];
+    return [[vertex, fragment], [vertex, mask], [contourVertex, CONTOUR], [SCREEN, SHADOWS]];
 }
+
+const SCREEN = `#version 300 es
+void main() {
+    vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(corner * 2.0 - 1.0, 0, 1);
+}`;
+
+// The strongest shadow over each pixel was gathered; lay it once.
+const SHADOWS = `#version 300 es
+precision highp float;
+uniform highp sampler2D mask;
+uniform vec2 pixel;
+out vec4 result;
+void main() {
+    // The darkest core keeps a little over 40 % of the light.
+    float alpha = min(texture(mask, gl_FragCoord.xy * pixel).a, 0.58);
+    if (alpha <= 0.0) discard;
+    result = vec4(0, 0, 0, alpha);
+}`;
 
 const CONTOUR = `#version 300 es
 precision highp float;

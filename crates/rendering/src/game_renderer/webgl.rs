@@ -62,6 +62,8 @@ extern "C" {
         contours: &[u8],
         world_count: usize,
         ground_start: usize,
+        shadow_start: usize,
+        shadow_end: usize,
         ground_end: usize,
         black: bool,
         effects: bool,
@@ -303,6 +305,12 @@ impl WebGlRenderer {
             .unwrap_or(world_count);
         let ground_end =
             ground_start + sprites[ground_start..world_count].partition_point(Sprite::is_ground);
+        // Gathered shadows form one run, after the decks among the ground art.
+        let ground = &sprites[ground_start..ground_end];
+        let first = ground.iter().position(Sprite::gathered_shadow);
+        let shadow_start = ground_start + first.unwrap_or(0);
+        let shadow_end = shadow_start
+            + sprites[shadow_start..ground_end].partition_point(Sprite::gathered_shadow);
         let depth = normalize_depths_with_stats(sprites);
         // wasm-bindgen borrows a memory view for this synchronous import.
         // JS uploads the changed range synchronously and never retains its view.
@@ -325,6 +333,8 @@ impl WebGlRenderer {
                 bytemuck::cast_slice(&self.contours),
                 world_count,
                 ground_start,
+                shadow_start,
+                shadow_end,
                 ground_end,
                 black,
                 depth.effects(),
