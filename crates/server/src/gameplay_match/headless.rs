@@ -7,7 +7,6 @@
 //! wants it. Every slot is an AI seat played by the Rust AI in process, except
 //! the person's when the plan asks for one (`human`). This driver schedules
 //! those seats explicitly so game-score histories can be compared.
-mod challenge;
 mod events;
 mod game_result;
 mod human;
@@ -16,7 +15,7 @@ mod plan;
 mod save_every;
 mod saved;
 mod snapshot;
-pub(super) mod stage;
+mod stage;
 #[cfg(test)]
 mod tests;
 
@@ -24,10 +23,9 @@ use super::{MatchRules, StartUnits, ai_seats::SteppedSeats, launch};
 use crate::{AppState, Config, GameplayService};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
 use aoe_simulation::GameWorld;
-pub use challenge::{Challenge, choose as choose_challenge, cut_list};
 pub use human::Delivered;
 pub use plan::HeadlessPlan;
-pub use saved::{SavedStart, StartRecord, Started};
+pub use saved::{SavedStart, cut_list};
 use std::{
     path::Path,
     sync::{Arc, atomic::AtomicBool},
@@ -182,7 +180,7 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
     ) -> Result<Self, HeadlessError> {
-        Self::start_inner(plan, candidates, None, None, &[], false).await
+        Self::start_inner(plan, candidates, None, &[]).await
     }
 
     /// The cut is in source tiles. Its navigation is baked only after clipping.
@@ -191,7 +189,7 @@ impl HeadlessMatch {
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
     ) -> Result<Self, HeadlessError> {
-        Self::start_on_stage(plan, candidates, cut, None).await
+        Self::start_inner(plan, candidates, cut, &[]).await
     }
 
     /// `start_on_region` where the seats play the civilisations `ids` of the plan's catalogue,
@@ -205,19 +203,7 @@ impl HeadlessMatch {
         if !ids.is_empty() && plan.civilisations.is_none() {
             return Err(HeadlessError("civilisations without a catalogue".into()));
         }
-        Self::start_inner(plan, candidates, cut, None, ids, false).await
-    }
-
-    /// `start_on_region` that lays `stage` on the cut instead of settling villages (a saved
-    /// state's units and buildings in the cut's own tiles). `plan.seats` must equal
-    /// `seat_players(stage).len()`.
-    pub async fn start_on_stage(
-        plan: &HeadlessPlan,
-        candidates: Option<&[aoe_ai::Config]>,
-        cut: Option<aoe_core::TileRect>,
-        stage: Option<aoe_simulation::StageList>,
-    ) -> Result<Self, HeadlessError> {
-        Self::start_inner(plan, candidates, cut, stage, &[], false).await
+        Self::start_inner(plan, candidates, cut, ids).await
     }
 
     /// `start_on_region` that records the whole game (docs/spectator.md), to
@@ -229,7 +215,7 @@ impl HeadlessMatch {
         cut: Option<aoe_core::TileRect>,
         to: &crate::replay::RecordTo,
     ) -> Result<Self, HeadlessError> {
-        let (state, service) = Self::launched(plan, candidates, cut, None, &[]).await?;
+        let (state, service) = Self::launched(plan, candidates, cut, &[]).await?;
         let service = service
             .recorded(
                 to,
@@ -239,55 +225,17 @@ impl HeadlessMatch {
             )
             .await
             .map_err(|error| HeadlessError(error.to_string()))?;
-        Ok(Self::with_gameplay(&state, service, plan, candidates, false).await)
-    }
-
-    /// Save the first AI's inputs from join through the requested decision.
-    /// Return the stream and the peak number of units in one observation.
-    pub async fn capture_probe(
-        plan: &HeadlessPlan,
-        decisions: usize,
-        tick_limit: u64,
-    ) -> Result<(Vec<u8>, usize), HeadlessError> {
-        let game = Self::start_inner(plan, None, None, None, &[], true).await?;
-        for _ in 0..tick_limit {
-            game.tick().await?;
-            let seats = game.seats.lock().await;
-            let probe = seats
-                .probe()
-                .ok_or_else(|| HeadlessError("missing probe seat".into()))?;
-            if probe.decisions() == decisions {
-                let bytes =
-                    postcard::to_allocvec(probe).map_err(|e| HeadlessError(e.to_string()))?;
-                return Ok((bytes, probe.peak_units()));
-            }
-        }
-        Err(HeadlessError(
-            "probe did not reach requested decisions".into(),
-        ))
-    }
-
-    /// Toggle collection around each counted feed and decide, never setup or dispatch.
-    pub fn replay_probe(
-        bytes: &[u8],
-        config: aoe_ai::Config,
-        toggle: impl FnMut(),
-    ) -> Result<usize, HeadlessError> {
-        let probe: super::ai_seats::Probe =
-            postcard::from_bytes(bytes).map_err(|e| HeadlessError(e.to_string()))?;
-        probe.replay(config, toggle).map_err(HeadlessError)
+        Ok(Self::with_gameplay(&state, service, plan, candidates).await)
     }
 
     async fn start_inner(
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
-        stage: Option<aoe_simulation::StageList>,
         ids: &[u16],
-        record: bool,
     ) -> Result<Self, HeadlessError> {
-        let (state, service) = Self::launched(plan, candidates, cut, stage, ids).await?;
-        Ok(Self::with_gameplay(&state, service, plan, candidates, record).await)
+        let (state, service) = Self::launched(plan, candidates, cut, ids).await?;
+        Ok(Self::with_gameplay(&state, service, plan, candidates).await)
     }
 
     /// The match of `plan` with nobody seated.
@@ -295,7 +243,6 @@ impl HeadlessMatch {
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
         cut: Option<aoe_core::TileRect>,
-        stage: Option<aoe_simulation::StageList>,
         ids: &[u16],
     ) -> Result<(AppState, GameplayService), HeadlessError> {
         if let Some(configs) = candidates {
@@ -319,16 +266,7 @@ impl HeadlessMatch {
         }
         .with_seed(plan.seed);
         rules.cut = cut;
-        rules.stage = stage;
-        // A stage names who played what; only a new game draws.
-        let drawn = plan
-            .civilisations
-            .as_ref()
-            .filter(|_| rules.stage.is_none());
         if let Some(catalogue) = plan.civilisations.as_ref() {
-            rules.catalogue = Some(catalogue.clone());
-        }
-        if let Some(catalogue) = drawn {
             let catalog = catalogue.catalog();
             rules.civilisations = if ids.is_empty() {
                 catalog.seats(None, plan.seats).dealt(plan.seed)
@@ -361,13 +299,12 @@ impl HeadlessMatch {
         mut gameplay: GameplayService,
         plan: &HeadlessPlan,
         candidates: Option<&[aoe_ai::Config]>,
-        record: bool,
     ) -> Self {
         gameplay.headless = true;
         gameplay.ai_seats.record_orders(plan.record_orders);
         gameplay.probe().time_parts();
         let seats = tokio::sync::Mutex::new(
-            SteppedSeats::with_candidates(state, &gameplay, candidates, record).await,
+            SteppedSeats::with_candidates(state, &gameplay, candidates).await,
         );
         let human = if plan.human {
             Some(tokio::sync::Mutex::new(human::Human::join(&gameplay).await))

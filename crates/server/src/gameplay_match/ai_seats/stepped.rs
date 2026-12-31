@@ -24,14 +24,13 @@ pub(crate) struct SteppedSeats {
 
 impl SteppedSeats {
     pub(crate) async fn new(state: &AppState, game: &GameplayService) -> Self {
-        Self::with_candidates(state, game, None, false).await
+        Self::with_candidates(state, game, None).await
     }
 
     pub(crate) async fn with_candidates(
         state: &AppState,
         game: &GameplayService,
         candidates: Option<&[aoe_ai::Config]>,
-        record: bool,
     ) -> Self {
         let mut seats = Vec::new();
         for (index, info) in game
@@ -41,12 +40,9 @@ impl SteppedSeats {
             .filter(|slot| !slot.human)
             .enumerate()
         {
-            let record = record && index == 0;
             let seat = match candidates {
-                Some(configs) => {
-                    Seat::connect(game, info, true, configs[index].clone(), record).await
-                }
-                None => Seat::chosen(game, info, true, record).await,
+                Some(configs) => Seat::connect(game, info, true, configs[index].clone()).await,
+                None => Seat::chosen(game, info, true).await,
             };
             if let Some(mut seat) = seat {
                 seat.index = index;
@@ -61,10 +57,6 @@ impl SteppedSeats {
             next: Vec::new(),
             following: Vec::new(),
         }
-    }
-
-    pub(in crate::gameplay_match) fn probe(&self) -> Option<&super::Probe> {
-        self.seats.iter().find_map(|seat| seat.probe.as_deref())
     }
 
     /// Seats without an order and without a progress check for `limit` ticks, as (session,
