@@ -156,6 +156,14 @@ impl GameWorld {
         if self.engineer_moves_on(builder, None, Some(left)) {
             return;
         }
+        // One lent from its field to a repair goes back there, as after a
+        // foundation.
+        if let Some(player) = self.unit(builder).map(|u| u.player)
+            && let Some((_, job)) = self.economy.dispatch.lent.remove(&builder)
+            && self.return_to_job(player, builder, job)
+        {
+            return;
+        }
         if !self.next_queued_build(builder) && !self.continue_foundation(builder, None, Some(left))
         {
             self.resume_trade(builder);
