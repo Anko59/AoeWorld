@@ -375,3 +375,58 @@ test("the far ground shows a farm as a field of the close view's colour", async 
   expect(seen.farm).toBe(64);
   expect(seen.house).toBe(0);
 });
+
+test("late cuts coalesce behind a snapshot without losing the next cut", async ({
+  page,
+}) => {
+  const kept = await page.evaluate(async () => {
+    const path = "/navigation/landscape/resources.js";
+    const { initResources } = await import(path);
+    const frames: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (run) => frames.push(run);
+    const resources = initResources({ disabled: true, revision: 0 });
+    resources.world(16384, 16384);
+    resources.add([1, 0.5, 0.5, 0, 0, 1, 1.5, 0.5, 2, 0]);
+    const old = new Uint32Array(12000);
+    for (let at = 0; at < old.length; at += 2) old[at] = at + 4;
+    resources.remove(old, true, true);
+    for (let n = 0; n < 1000; n++) resources.remove([0, 0], false, false, true);
+    resources.remove([2, 0], false, false, true);
+    const waiting = resources.pendingJobs;
+    for (let n = 0; n < 200; n++) resources.remove(old, true, false);
+    const partial = resources.pendingJobs;
+    resources.remove([2, 0], false, false, true);
+    for (let n = 0; n < 32; n++) frames.shift()?.(0);
+    const cut = resources.size;
+    resources.remove([2, 0], true, true);
+    for (let n = 0; n < 32; n++) frames.shift()?.(0);
+    return {
+      waiting,
+      partial,
+      cut,
+      live: resources.size,
+      frames: frames.length,
+    };
+  });
+  expect(kept).toEqual({ waiting: 2, partial: 3, cut: 0, live: 1, frames: 0 });
+});
+
+test("abandoned resource pages leave no spent tiles in the live map", async ({
+  page,
+}) => {
+  const kept = await page.evaluate(async () => {
+    const path = "/navigation/landscape/resources.js";
+    const { initResources } = await import(path);
+    const resources = initResources({ disabled: true, revision: 0 });
+    resources.world(1024, 1024);
+    resources.add([1, 0.5, 0.5, 0, 0, 1, 1.5, 0.5, 2, 0]);
+    for (let x = 0; x < 100; x++) resources.remove([x << 1, 0], true, false);
+    resources.remove([2, 0], false, false, true);
+    const visible = resources.items(20).length;
+    const live = resources.size;
+    resources.remove([0, 0], true, false);
+    resources.remove([2, 0], false, true);
+    return { visible, live, after: resources.size };
+  });
+  expect(kept).toEqual({ visible: 1, live: 1, after: 0 });
+});

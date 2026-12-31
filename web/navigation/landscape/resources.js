@@ -72,6 +72,7 @@ function initWork(done) {
     if (jobs.length) later(); else done();
   }
   return {
+    get size() { return jobs.length; },
     add(job, batch) {
       jobs.push({ job, batch });
       // A hidden page gets no frames: each change works off a part of what waits.
@@ -79,6 +80,7 @@ function initWork(done) {
       later();
     },
     // Chart, discovery and visibility work have no depletion batch.
+    discard(batch) { jobs = jobs.filter(item => item.batch !== batch); },
     supersede(batch) { jobs = jobs.filter(item => !item.batch || item.batch === batch); },
     clear() { jobs = []; },
   };
@@ -93,7 +95,7 @@ export function initResources(fog, changed = () => {}) {
   // the stock keeps its own list of those.
   const blank = (room = 0) => ({ cells: [createCells(FINE, room), createCells(COARSE, room >> 3)], waiting: new Map(), living: 0 });
   const chart = initChart(changed), work = initWork(() => { if (dirty) changed(); });
-  let batch = {}, charted = false, book = blank(), width = 1, height = 1, version = 0, stamp = -Infinity, dirty = false;
+  let batch = {}, snapshot = null, charted = false, book = blank(), width = 1, height = 1, version = 0, stamp = -Infinity, dirty = false;
   // The world and fog switch the book was counted for, and the fog it knows.
   let counted = '', fogged = -1, recounting = false, revealing = false;
   function count(into, kind, x, y, n) {
@@ -200,21 +202,37 @@ export function initResources(fog, changed = () => {}) {
       nodes.set(key, node); book.living += node.count; show(book, node);
     }
   }
+  function cut(key) {
+    if (!spent.has(key)) { spent.add(key); change(key, -1); }
+  }
+  // Between replacements a cut is idempotent. One job consumes each
+  // pending tile once, including additions made while the job yielded.
+  function* drain(batch) {
+    for (const key of batch.cuts) {
+      batch.cuts.delete(key);
+      cut(key);
+      yield;
+    }
+    batch.cuts = null;
+  }
   function* remove(ids, snapshot, complete) {
+    // Earlier pages can still be abandoned. Publish their cuts only
+    // when the final page has arrived, just like the amount cache.
+    const { listed } = snapshot;
+    if (complete) for (const key of listed) { cut(key); yield; }
     for (let at = 0; at + 1 < ids.length; at += 2, yield) {
       const key = idKey(ids[at], ids[at + 1]);
-      snapshot.listed?.add(key);
-      if (spent.has(key)) continue;
-      spent.add(key); change(key, -1);
+      listed.add(key);
+      if (complete) cut(key);
     }
-    if (!complete || !snapshot.listed) return;
-    for (const key of spent) { if (!snapshot.listed.has(key)) { spent.delete(key); change(key, 1); } yield; }
-    snapshot.listed = null;
+    if (!complete) return;
+    for (const key of spent) { if (!listed.has(key)) { spent.delete(key); change(key, 1); } yield; }
   }
   function visit(unit, near, add) {
     book.cells[REACH.resource / 4 / unit >= COARSE ? 1 : 0].visit(near, add);
   }
   return {
+    get pendingJobs() { return work.size; },
     get version() { return version; },
     get hiddenBytes() { return stock.hiddenBytes; },
     get charted() { return charted; },
@@ -243,16 +261,26 @@ export function initResources(fog, changed = () => {}) {
     add,
     // Ids of nodes that are gone. A snapshot, from `begin` to `complete`, lists
     // them all, so what it leaves out stands again.
-    remove(ids, begin, complete) {
-      if (begin) batch = { listed: new Set() };
-      // Only a complete replacement supersedes earlier pages and deltas.
-      // Any cuts already applied are reconciled against the new list.
-      if (complete) work.supersede(batch);
-      if (ids.length || begin || complete) work.add(remove(new Uint32Array(ids), batch, complete), batch);
+    remove(ids, begin, complete, delta) {
+      // As in the Rust cache, a new first page or standalone delta
+      // abandons an unfinished snapshot. Keep the last complete one.
+      if (snapshot && (begin || delta)) { work.discard(snapshot); snapshot = null; }
+      if (begin) snapshot = { listed: new Set() };
+      if (snapshot) {
+        if (complete) work.supersede(snapshot);
+        if (ids.length || complete) work.add(remove(new Uint32Array(ids), snapshot, complete), snapshot);
+        if (complete) { snapshot = null; batch = {}; }
+        return;
+      }
+      if (!ids.length) return;
+      const start = !batch.cuts;
+      const cuts = batch.cuts ??= new Set();
+      for (let at = 0; at + 1 < ids.length; at += 2) cuts.add(idKey(ids[at], ids[at + 1]));
+      if (start) work.add(drain(batch), batch);
     },
     // The same map may follow, after a reconnect: its chart is asked for again.
     reset() {
-      work.clear(); incoming.clear(); nodes.clear(); stock = empty; spent.clear(); batch = {}; charted = false; chart.map();
+      work.clear(); incoming.clear(); nodes.clear(); stock = empty; spent.clear(); batch = {}; snapshot = null; charted = false; chart.map();
       book = blank(); counted = ''; recounting = revealing = false; version++;
     },
   };
