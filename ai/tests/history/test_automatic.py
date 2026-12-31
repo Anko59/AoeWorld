@@ -22,6 +22,7 @@ def source():
 @pytest.fixture(autouse=True)
 def catalogue(monkeypatch):
     monkeypatch.setattr(plan, "catalogue", lambda: "c" * 64)
+    monkeypatch.setattr(archive.ranked, "pinned", lambda: "c" * 64)
 
 
 def test_no_failed_cancelled_duplicate_or_incomplete_score():

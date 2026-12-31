@@ -124,6 +124,8 @@ def choose():
         data, arenas, sha = last["data"], last["arenas"], last["kit"]
     if data.get("draw") != automatic.code():
         return idle("The kit's draw is made by other code than this one: the league has to install dev and publish.")
+    if data.get("catalogue") != ranked.pinned():
+        return idle("The kit's civilisations are not the ones pinned here: the league has to publish.")
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid kit commit")
     excluded = set(data.get("rejected", []))

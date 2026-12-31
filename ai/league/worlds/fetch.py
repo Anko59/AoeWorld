@@ -41,6 +41,8 @@ def validate(run, line, cards):
         raise ValueError("night engine or source differs from its run")
     if len(field) != SEATS or len(programs["civilisations"]) != SEATS or len(programs["waste"]) != SEATS:
         raise ValueError("wrong night field")
+    if not all(programs["civilisations"]):
+        raise ValueError("a night played without civilisations does not count")
     for entry in field:
         maintained = entry["source"] == "maintained"
         if (entry["id"] not in cards or entry["id"] == "example" or entry["source"] not in ("maintained", "leader", "few games")

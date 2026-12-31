@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from league import build, games, pick, service, store
+from league.worlds import daily
 from league.guest.lending import archive, automatic, capacity, intake, plan, ranked, returns, worker
 
 ROOT = Path(__file__).parents[2]
@@ -347,3 +348,54 @@ def test_a_build_out_of_memory_twice_lets_others_go_first(monkeypatch, tmp_path)
     judge.league = SimpleNamespace(cards={name: dict(id=name, state="new") for name in ("big", "small")})
     judge.admit_new()
     assert asked == ["small"]
+
+
+def test_a_kit_of_another_pin_plays_nothing(monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_REPOSITORY", archive.HOME)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    store.write(tmp_path / "automatic.json", dict(catalogue="9" * 64, draw=automatic.code(), engine="e"))
+    store.write(tmp_path / "arenas.json", {})
+    monkeypatch.setattr(archive, "previous", lambda: ({}, []))
+    monkeypatch.setattr(archive.ranked, "available", lambda *_: True)
+    monkeypatch.setattr(archive.ranked, "pinned", lambda: PIN)
+    monkeypatch.setenv("KIT_SHA", "f" * 40)
+    archive.choose()
+    assert "lanes=[]" in (tmp_path / "out").read_text() and "pinned" in capsys.readouterr().out
+
+
+def test_an_ai_without_memory_three_times_is_set_aside_in_the_open(monkeypatch, tmp_path):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
+    monkeypatch.setattr(build, "SHORT", {"big": build.TIMES - 1})
+    card = dict(id="big", state="building", why="being compiled")
+    judge = SimpleNamespace(cards={"big": card}, set=lambda card, state, why: card.update(state=state, why=why))
+    daily.set_aside(judge, "aoe-league-big")
+    assert card["state"] == "building"  # twice is not yet too often
+    build.SHORT["big"] = build.TIMES
+    daily.set_aside(judge, "aoe-league-big")
+    assert (card["state"], card["why"], card["before_pause"][0]) == ("paused", build.SET_ASIDE, "new")
+
+
+def test_the_daily_install_goes_on_without_an_ai_that_finds_no_memory(monkeypatch, tmp_path):
+    built = []
+
+    class Starved:
+        late = False
+
+        def __init__(self, name, *_):
+            built.append(name)
+
+        def done(self):
+            return True
+
+        def finish(self):
+            return build.NO_MEMORY
+
+    monkeypatch.setattr(build, "Build", Starved)
+    assert daily.compile_one("big", tmp_path, tmp_path / "bot") == build.NO_MEMORY and len(built) == build.TIMES
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path)
+    cards = {name: dict(state="active", why="") for name in ("big", "small")}
+    answers = {name: dict(source="s", orders="o", error=build.NO_MEMORY if name == "big" else None) for name in cards}
+    rows = daily.changes(cards, answers, lambda _: "s")
+    assert (rows["big"]["state"], rows["big"]["why"]) == ("paused", build.SET_ASIDE) and rows["small"]["state"] == "active"

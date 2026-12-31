@@ -63,15 +63,30 @@ def compile_one(name, source, destination):
     import subprocess
     from .. import build
 
-    task = build.Build("daily-" + name, source, destination)
-    while not task.done():
-        time.sleep(0.5)
-    if task.late:
-        raise subprocess.TimeoutExpired(name, build.LIMIT)
-    problem = task.finish()
-    if problem in (build.STOPPED, build.NO_MEMORY):
-        raise RuntimeError(f"Interrupted while building {name}: {problem}")
+    for _ in range(build.TIMES):
+        task = build.Build("daily-" + name, source, destination)
+        while not task.done():
+            time.sleep(0.5)
+        if task.late:
+            raise subprocess.TimeoutExpired(name, build.LIMIT)
+        problem = task.finish()
+        if problem == build.STOPPED:
+            raise RuntimeError(f"Interrupted while building {name}")
+        if problem != build.NO_MEMORY:
+            break
     return problem
+
+
+def set_aside(league, job):
+    """Pauses the candidate of a build that found no memory too often: it keeps its place in the queue of no
+    build and is tried again on the next engine. That is no failed program."""
+    from .. import build
+
+    name = job.removeprefix("aoe-league-")
+    card = league.cards.get(name)
+    if card and build.SHORT.get(name, 0) >= build.TIMES:
+        card.setdefault("before_pause", ["new" if card["state"] == "building" else card["state"], card["why"]])
+        league.set(card, "paused", build.SET_ASIDE)
 
 
 def needs_bot(key, card, home):
@@ -158,6 +173,8 @@ def prepare(live, sha):
 
 def changes(cards, answers, digest):
     """Only paused programs lose a seat. Their score and previous status survive the next rebuild."""
+    from .. import build
+
     result = {}
     for key, card in cards.items():
         if not needs_bot(key, card, store.CANDIDATES / key):
@@ -173,7 +190,8 @@ def changes(cards, answers, digest):
             raise ValueError("Changed source during staging")
         saved = card.get("before_pause", [card["state"], card["why"]])
         if entry["error"]:
-            result[key] = dict(card, state="paused", why="does not build or play on this engine", before_pause=saved)
+            why = build.SET_ASIDE if entry["error"] == build.NO_MEMORY else "does not build or play on this engine"
+            result[key] = dict(card, state="paused", why=why, before_pause=saved)
         else:
             result[key] = dict(card, state=saved[0], why=saved[1], orders_hash=entry["orders"])
             result[key].pop("before_pause", None)

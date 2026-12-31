@@ -34,6 +34,9 @@ BANNED = {
 
 WAIT = 15 * 60  # seconds before a build that found no memory is tried again: others go first
 PUT_OFF = {}  # by name, until when
+TIMES = 3  # builds in a row without memory, then the AI is set aside until the next engine
+SHORT = {}  # by name, how many
+SET_ASIDE = f"{NO_MEMORY} compiling it {TIMES} times; it is tried again on the next engine"
 
 
 def put_off(name):
@@ -170,9 +173,11 @@ class Build:
             self.target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(built, self.target)
             shutil.rmtree(self.home, ignore_errors=True)
+            SHORT.pop(self.name.removeprefix("aoe-league-"), None)
             return None
         if self.retried and self.killed():
-            PUT_OFF[self.name.removeprefix("aoe-league-")] = time.time() + WAIT
+            name = self.name.removeprefix("aoe-league-")
+            PUT_OFF[name], SHORT[name] = time.time() + WAIT, SHORT.get(name, 0) + 1
             return NO_MEMORY
         text = (self.home / "log").read_text(errors="replace")
         first = re.search(r"^error(\[|:)", text, re.M)

@@ -47,7 +47,7 @@ def night():
     for i, seat in enumerate(sample["seats"], 1):
         seat.update(player=i, closeness=0.1, features=dict(age=1, military=0, kills=0, losses=0))
     result["result"].update(tick_hz=10, series=[dict(sample, tick=t) for t in range(0, fetch.TICKS + 1, 600)])
-    result["programs"].update(civilisations=[None]*99, waste=[[0]*3]*99)
+    result["programs"].update(civilisations=["Northers"]*99, waste=[[0]*3]*99)
     for seat in result["programs"]["seats"]:
         seat.update(cpu_micros=100, decisions=1, orders=1)
     result["programs"]["seats"][1]["forfeit"] = [900, "failure"]
@@ -114,6 +114,13 @@ def test_morning_reads_only_dev_and_forecasts_before_the_draw_even_on_a_differen
     assert pick.setting(row) == "ffa100-360"
     assert row["stage"] not in games.STAGES and row["stage"] not in pick.GAMES_PER_MAP
     assert dashboard.by_kind(judge)["a"]["night-100"][0] == 49
+
+
+def test_a_night_without_civilisations_does_not_count(root):
+    sheet = night()
+    sheet["programs"]["civilisations"] = [None] * 99
+    with pytest.raises(ValueError, match="without civilisations"):
+        fetch.validate(dict(databaseId=1, headSha="b" * 40), sheet, {"a": {}, "reference": {}})
 
 
 def test_one_rejected_night_does_not_hide_the_next(root, monkeypatch, capsys):
