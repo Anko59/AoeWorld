@@ -207,6 +207,7 @@ pub(super) fn stage(world: &mut GameWorld, staging: &Staging, seed: u64) -> Resu
             ids.push(id);
         }
         units += ids.len();
+        feed(world, player);
         let goal = match army.from {
             Side::Near => choke.far,
             Side::Far => choke.near,
@@ -234,4 +235,10 @@ pub(super) fn stage(world: &mut GameWorld, staging: &Staging, seed: u64) -> Resu
         ));
     }
     Ok(Staged { orders, units })
+}
+
+/// Fills the store of `player` with all the food that keeps: unfed soldiers desert.
+pub(crate) fn feed(world: &mut GameWorld, player: PlayerId) {
+    let ten_minutes = world.food_upkeep(player).0.saturating_mul(10);
+    world.provision(player, ten_minutes.max(aoe_core::FOOD_SPOIL_FLOOR));
 }

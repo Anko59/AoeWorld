@@ -96,6 +96,7 @@ fn deploy(world: &mut GameWorld, o: &Parameters) -> Result<Armies, BoxError> {
         }
         out.spawned += ids.len() as u32;
         out.ids.push(ids);
+        crate::game_score::staging::feed(world, player);
     }
     for i in 0..o.armies {
         let ids = &out.ids[i as usize];
