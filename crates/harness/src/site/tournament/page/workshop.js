@@ -123,10 +123,11 @@ function kinds(data) {
   // A small game that only coding agents play for practice has no length; it shows once one was played.
   const rows = data.status.settings.filter((one) => known(one.minutes) || one.games > 0);
   if (!rows.length) return null;
-  const size = (one) => (one.from_save ? 0 : 1e6 * one.realms + (one.minutes ?? 0));
+  const size = (one) => (one.from_save || one.nightly ? 0 : 1e6 * one.realms + (one.minutes ?? 0));
   const largest = rows.reduce((a, b) => (size(b) > size(a) ? b : a));
   const foretells = (one) => {
-    if (one === largest) return 'it is the largest';
+    if (one.nightly) return 'counts by itself';
+    if (one === largest) return 'the others are judged by it';
     return one.learned ? 'learned from games' : 'still a guess';
   };
   const columns = [
@@ -135,17 +136,17 @@ function kinds(data) {
       as: 'who',
       cell: (one) => [
         h('b', {}, plural(one.realms, 'realm')),
-        h('small', {}, [!known(one.minutes) && (one.realms === 2 ? 'the test of a new AI' : 'practice of a coding agent'), one.from_save && 'from a saved game', one.wide && 'four times the ground for each'].filter(Boolean).join(' · ')),
+        h('small', {}, [!known(one.minutes) && (one.realms === 2 ? 'the test of a new AI' : 'practice of a coding agent'), one.from_save && 'from a saved game', one.wide && 'four times the ground for each', one.nightly && 'each night on GitHub'].filter(Boolean).join(' · ')),
       ],
     },
     { title: 'Stops after', n: true, as: 'fact', cell: (one) => (known(one.minutes) ? `${number(one.minutes)} min` : '–') },
     { title: 'Games so far', n: true, as: 'fact', cell: (one) => number(one.games) },
     { title: 'Computing time of one', n: true, as: 'fact', cell: computing },
-    { title: 'What it says about the largest', as: 'fact', cell: foretells },
+    { title: 'What it says about the longest games of 50', as: 'fact', cell: foretells },
   ];
   return section(
     'Kinds of games',
-    'The largest and longest games come closest to what the AIs are meant for, but take the most computing time. The smaller ones are played as far as they foretell who does well in the largest.',
+    'The largest and longest games come closest to what the AIs are meant for, but take the most computing time. The smaller ones are played as far as they foretell who does well in the longest games of 50 realms. The nightly game of 99 counts too, but is not weighed against the others.',
     table(columns, rows, 'agents'),
   );
 }
