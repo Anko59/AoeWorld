@@ -49,29 +49,77 @@ fn town_under_attack(watched: bool) -> (GameWorld, EntityId, Vec<EntityId>) {
     (w, town, army)
 }
 
-/// What stands around the town, for the one line a failure prints.
+/// Everything about the town and its besiegers, on the one line a failure
+/// prints: a CI round is long.
 fn report(w: &GameWorld, town: EntityId, army: &[EntityId], second: u32) -> String {
     let Some(site) = w.building(town) else {
         return format!("[{second}s razed]");
     };
+    let foot = site.footprint;
+    let away = |x: i32, y: i32| {
+        (foot.min.x - x)
+            .max(x - foot.max.x + 1)
+            .max(foot.min.y - y)
+            .max(y - foot.max.y + 1)
+    };
     let living: Vec<_> = army.iter().filter_map(|&id| w.unit(id)).collect();
-    let ordered = living
+    let gaps: Vec<_> = living
         .iter()
-        .filter(|u| u.attack_target == Some(town))
-        .count();
+        .map(|u| {
+            let at = u.position.tile_floor();
+            away(at.x, at.y)
+        })
+        .collect();
+    let count = |test: &dyn Fn(&crate::GameUnit) -> bool| living.iter().filter(|u| test(u)).count();
     let mut line = format!(
-        "[{second}s owner {} occ {:?} army {} ordered {ordered} first",
+        "[{second}s owner {} hp {} at {},{}..{},{} occ {:?} {:?} army {} gap {:?}..{:?} \
+         ordered {} moving {} held {}",
         site.player.0,
+        site.hp,
+        foot.min.x,
+        foot.min.y,
+        foot.max.x,
+        foot.max.y,
         w.occupation(town),
-        living.len()
+        w.diplomacy.conquests.sieges.get(&town),
+        living.len(),
+        gaps.iter().min(),
+        gaps.iter().max(),
+        count(&|u| u.attack_target == Some(town)),
+        count(&|u| u.moving || u.planning),
+        count(&|u| w.is_held(u.id)),
     );
-    for u in living.iter().take(3) {
+    for u in living.iter().take(4) {
         let at = u.position.tile_floor();
         let _ = write!(
             line,
-            " {},{} {:?} {:?}",
-            at.x, at.y, u.task, u.attack_target
+            " ({} {:?} {},{} {:?} on {:?} held {})",
+            u.id.0,
+            u.kind,
+            at.x,
+            at.y,
+            u.task,
+            u.attack_target,
+            w.is_held(u.id)
         );
+    }
+    for u in w
+        .units
+        .iter()
+        .map(|u| &u.state)
+        .filter(|u| u.player == OWNER && u.hp > 0)
+    {
+        let at = u.position.tile_floor();
+        if away(at.x, at.y) <= 14 {
+            let _ = write!(
+                line,
+                " def {} {:?} gap {} hp {}",
+                u.id.0,
+                u.kind,
+                away(at.x, at.y),
+                u.hp
+            );
+        }
     }
     line.push(']');
     line
@@ -93,7 +141,7 @@ fn an_attack_order_on_a_ruin_with_its_king_inside_takes_it() {
         for second in 0..240 {
             if second % 5 == 0 {
                 pending.retain(|&id| w.issue_attack(ATTACKER, id, town).is_err());
-                if second % 20 == 0 {
+                if second <= 60 || second % 20 == 0 {
                     seen.push_str(&report(&w, town, &army, second));
                 }
             }
