@@ -25,7 +25,7 @@ Those who stay suffer nothing when unfed.
 
 ## Large food stores and late farms
 
-Food above ten minutes of the army's bill, and above 15,000, spoils by 5% a
+Food above ten minutes of the army's bill, and above 20,000, spoils by 5% a
 game minute. Farms grow 0.40 food a second in the Dark and Feudal Ages, 0.34
 in the Castle Age and 0.28 in the Imperial Age, before civilisation bonuses.
 

@@ -54,7 +54,10 @@ impl GameWorld {
             if !seen.insert(id) {
                 return Err(EconomyError::OrderTooLarge);
             }
-            let Some(u) = self.unit(id).filter(|u| u.hp > 0 && !self.embarked(id)) else {
+            let Some(u) = self
+                .unit(id)
+                .filter(|u| u.hp > 0 && !self.embarked(id) && !self.is_deserter(id))
+            else {
                 continue;
             };
             if u.player != player {

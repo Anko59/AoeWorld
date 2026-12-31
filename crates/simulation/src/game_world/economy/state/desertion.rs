@@ -383,7 +383,7 @@ impl GameWorld {
             let to = WorldPosition::new(from.x + dx * reach, from.y + dy * reach);
             (self.config.valid_map_position(to)
                 && !self.economy.blocked_tiles.contains(&to.tile_floor())
-                && self.body_step_clear(unit.kind, from, to))
+                && self.interaction_static_clear(unit.kind, to))
             .then_some(to)
         });
         let state = &mut self.units[index].state;

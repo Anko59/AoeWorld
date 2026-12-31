@@ -3,7 +3,7 @@
 
 /// A store of this much or less never spoils. Above the Imperial Age's price,
 /// so saving for it costs nothing.
-pub const FOOD_SPOIL_FLOOR: u32 = 15_000;
+pub const FOOD_SPOIL_FLOOR: u32 = 20_000;
 /// Minutes of the army's food bill a store may hold before it spoils.
 pub const FOOD_SPOIL_BILL_MINUTES: u32 = 10;
 /// Share of the part above the limit that spoils in a game minute.
