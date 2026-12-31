@@ -65,8 +65,8 @@ impl GameWorld {
         player: PlayerId,
         position: WorldPosition,
     ) -> Result<EntityId, crate::GameWorldError> {
-        let kind =
-            UnitKind::Militia.upgraded(self.player_economy(player).map_or(0, |p| p.researched));
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let kind = self.upgrade_unit_kind(player, UnitKind::Militia, researched);
         self.spawn_kind(player, kind, position)
     }
 }
