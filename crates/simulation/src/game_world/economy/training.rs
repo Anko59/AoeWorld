@@ -225,7 +225,11 @@ impl GameWorld {
                 });
                 // A split ring has a geometrically reachable exit. Wait
                 // rather than strand the recruit across a wall.
-                if destination.is_some() && self.vision.human_seats.contains(&player) {
+                if elsewhere.is_some()
+                    && self.vision.human_seats.contains(&player)
+                    && (captain.is_some()
+                        || (rally.is_some() && self.soldier_role(player, kind).is_some()))
+                {
                     found
                 } else {
                     found.or(elsewhere)

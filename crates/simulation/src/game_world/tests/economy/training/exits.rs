@@ -198,3 +198,27 @@ fn paid_recruit(shelter: bool, occupied: Option<Release>) {
     }
     panic!("the Captain received no recruit");
 }
+
+#[test]
+fn a_steward_can_enter_home_when_the_flag_side_is_occupied() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    w.economy.players.get_mut(&PLAYER).unwrap().age = Age::Castle;
+    yard(&mut w, 49, 4);
+    let town = put(&mut w, BuildingKind::TownCenter, 49, 49, 4);
+    w.issue_set_rally(PLAYER, town, crate::RallyTarget::Ground(at(40, 50)))
+        .unwrap();
+    for (x, y) in (48..=53).map(|y| (48, y)).chain([(49, 48), (49, 53)]) {
+        w.spawn_villager(PLAYER, at(x, y)).unwrap();
+    }
+    w.issue_train(PLAYER, town, UnitKind::Steward).unwrap();
+    let ticks = 60 * w.config().tick_hz + 20;
+    advance(&mut w, ticks);
+    assert!(
+        w.building(town)
+            .unwrap()
+            .garrison
+            .iter()
+            .any(|g| g.unit.kind == UnitKind::Steward)
+    );
+}
