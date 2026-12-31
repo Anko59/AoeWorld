@@ -187,11 +187,12 @@ impl GameWorld {
                     .map(|b| perimeter(b.footprint)),
                 _ => None,
             };
-            let flag = match target {
-                Some(rally::RallyTarget::Ground(at)) if soldier && captain.is_none() => {
-                    Some(at.tile_floor())
-                }
-                _ => None,
+            let flag = if personal && captain.is_some() {
+                captain
+            } else if soldier && approaches.is_none() {
+                destination
+            } else {
+                None
             };
             let wanted = (goal.is_none() && flag.is_none() && approaches.is_none())
                 .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
