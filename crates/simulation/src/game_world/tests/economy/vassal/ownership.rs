@@ -82,14 +82,21 @@ fn train_at_flag(w: &mut GameWorld, target: crate::RallyTarget) -> EntityId {
     w.issue_set_rally(owner, barracks, target).unwrap();
     w.issue_train(owner, barracks, UnitKind::Militia).unwrap();
     advance(w, 1500);
-    w.units().find(|u| u.kind == UnitKind::Militia).unwrap().id
+    w.units()
+        .filter(|u| u.kind == UnitKind::Militia)
+        .map(|u| u.id)
+        .max()
+        .unwrap()
 }
 
 fn reload(w: &GameWorld) -> GameWorld {
     let mut loaded = world();
     loaded.set_human_seats(&[PlayerId(0)]);
+    let mut snapshot = w.snapshot([0; 32]).unwrap();
+    // Exercise the same grouping pass as a campaign load with 450k records.
+    snapshot.assemble_marching_files(&loaded);
     loaded
-        .restore_snapshot(&w.snapshot([0; 32]).unwrap(), [0; 32], &|| false)
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
     loaded
 }
@@ -104,7 +111,13 @@ fn a_ground_flag_inside_a_castles_domain_remains_the_players_order() {
         flag.tile_floor()
     );
     assert_eq!(w.vassal_controller(man), None);
+    let neighbour = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, at(100, 99))
+        .unwrap();
+    w.issue_stance(PlayerId(0), &[neighbour], CombatStance::StandGround)
+        .unwrap();
     let mut w = reload(&w);
+    assert!(w.unit(neighbour).is_some());
     let captain = w
         .spawn_kind(PlayerId(0), UnitKind::Captain, at(96, 98))
         .unwrap();
@@ -140,9 +153,15 @@ fn a_ground_flag_inside_a_castles_domain_remains_the_players_order() {
 #[test]
 fn rallying_to_the_castle_assigns_its_guard_until_the_player_takes_him_back() {
     let (mut w, v, castle) = setup();
+    w.set_human_seats(&[PlayerId(0)]);
+    let first = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, at(96, 93))
+        .unwrap();
     let man = train_at_flag(&mut w, crate::RallyTarget::Building(castle));
+    assert_ne!(first, man);
     assert_eq!(w.vassal_controller(man), Some(v));
     let mut w = reload(&w);
+    assert_eq!(w.vassal_controller(first), None);
     assert_eq!(w.vassal_controller(man), Some(v));
     w.issue_stop(PlayerId(0), man).unwrap();
     advance(&mut w, 100);
