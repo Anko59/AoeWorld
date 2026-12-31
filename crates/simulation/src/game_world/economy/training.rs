@@ -223,9 +223,8 @@ impl GameWorld {
                     }
                     leads
                 });
-                // A split ring has a geometrically reachable exit. If all
-                // such tiles are occupied, sleep until an exit changes
-                // instead of stranding the player's recruit across a wall.
+                // A split ring has a geometrically reachable exit. Wait
+                // rather than strand the recruit across a wall.
                 if destination.is_some() && self.vision.human_seats.contains(&player) {
                     found
                 } else {
@@ -239,6 +238,8 @@ impl GameWorld {
             let Some(tile) = spawn else {
                 if !connected && !environment_pending {
                     self.retry_army_head(player, id, entry);
+                } else if elsewhere.is_some() && !environment_pending {
+                    self.retry_split_exit(id);
                 } else if !environment_pending {
                     self.sleep_training(id, true);
                 }

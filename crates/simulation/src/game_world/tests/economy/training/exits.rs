@@ -110,20 +110,37 @@ fn a_recruit_does_not_appear_in_a_closed_pocket() {
 
 #[test]
 fn a_paid_recruit_leaves_on_the_captains_side_of_the_wall() {
-    paid_recruit(false, false);
+    paid_recruit(false, None);
 }
 
 #[test]
 fn a_paid_recruit_leaves_on_the_sheltered_captains_side_of_the_wall() {
-    paid_recruit(true, false);
+    paid_recruit(true, None);
 }
 
 #[test]
 fn a_paid_recruit_waits_for_an_exit_on_the_captains_side() {
-    paid_recruit(false, true);
+    paid_recruit(false, Some(Release::Blockers));
 }
 
-fn paid_recruit(shelter: bool, occupied: bool) {
+#[test]
+fn opening_a_distant_wall_releases_a_waiting_recruit() {
+    paid_recruit(false, Some(Release::Wall));
+}
+
+#[test]
+fn losing_the_captain_releases_a_waiting_recruit_to_the_flag() {
+    paid_recruit(false, Some(Release::Captain));
+}
+
+#[derive(Clone, Copy)]
+enum Release {
+    Blockers,
+    Wall,
+    Captain,
+}
+
+fn paid_recruit(shelter: bool, occupied: Option<Release>) {
     let mut w = village();
     w.set_human_seats(&[PLAYER]);
     w.economy.players.get_mut(&PLAYER).unwrap().age = Age::Castle;
@@ -135,7 +152,7 @@ fn paid_recruit(shelter: bool, occupied: bool) {
     w.issue_captain_mix(PLAYER, captain, [100, 0, 0, 0, 0])
         .unwrap();
     w.issue_captain_training(PLAYER, captain, true).unwrap();
-    if occupied {
+    if let Some(release) = occupied {
         let mut blockers = Vec::new();
         for (x, y) in (48..=52).map(|y| (48, y)).chain([(49, 48), (49, 52)]) {
             blockers.push(w.spawn_villager(PLAYER, at(x, y)).unwrap());
@@ -145,7 +162,14 @@ fn paid_recruit(shelter: bool, occupied: bool) {
         let building = w.building(barracks).unwrap();
         let entry = building.production_queue.front().unwrap();
         assert_eq!(entry.progress_ticks, entry.total_ticks);
-        w.issue_delete(PLAYER, &blockers).unwrap();
+        let clear = match release {
+            Release::Blockers => blockers,
+            Release::Wall => (43..=45)
+                .map(|y| w.building_at(TileCoord::new(50, y)).unwrap())
+                .collect(),
+            Release::Captain => vec![captain],
+        };
+        w.issue_delete(PLAYER, &clear).unwrap();
     }
     let mut sent = false;
     for _ in 0..2000 {
@@ -156,6 +180,16 @@ fn paid_recruit(shelter: bool, occupied: bool) {
             sent = true;
         }
         if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+            if matches!(occupied, Some(Release::Captain)) {
+                assert_eq!(w.captain_controller(man.id), None);
+                assert!(man.position.tile_floor().x > 50);
+                return;
+            }
+            if matches!(occupied, Some(Release::Wall)) {
+                assert_eq!(w.captain_controller(man.id), Some(captain));
+                assert!(man.position.tile_floor().x > 50);
+                return;
+            }
             assert_eq!(w.unit(captain).is_none(), shelter);
             assert_eq!(w.captain_controller(man.id), Some(captain));
             assert!(man.position.tile_floor().x < 50, "{man:?}");
