@@ -129,7 +129,8 @@ fn publish(root: &Path, command: Commands) -> Result<()> {
         .as_deref()
         .map(|p| github::probe_video(root, p))
         .transpose()?;
-    let mut media = github::pictures(&env("SHIP_PICTURES").unwrap_or_default())?;
+    let pictures = env("SHIP_PICTURES").unwrap_or_default();
+    let mut media = github::pictures(&pictures)?;
     media.splice(0..0, video);
     let issues = env("SHIP_ISSUE")
         .map(|text| crate::planning::ship_issue::numbers(&text))
@@ -141,6 +142,7 @@ fn publish(root: &Path, command: Commands) -> Result<()> {
     let check = matches!(command, Commands::DescribeCheck);
     let (_, base) = git::base(root, "dev", !check)?;
     let change = levels::Change::collect_working(root, levels, "dev", false)?;
+    github::shows_itself(&change, media.len(), &pictures)?;
     let (problems, floor) =
         describe::level_problems(template.level, levels, &change, probe.map(Some));
     if !problems.is_empty() {
