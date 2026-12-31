@@ -174,3 +174,56 @@ fn damaged_canvas_frames_match_fresh_rasters_with_alpha_depth_fog_and_removals()
         assert_eq!(cached.depth_buffer, fresh.depth_buffer, "frame {step}");
     }
 }
+
+/// The GPU paths draw shadows stronger into a capped layer. Canvas blends each
+/// one by itself, so a stronger weight would turn their cores black.
+#[wasm_bindgen_test]
+fn canvas_draws_a_cast_shadow_at_its_authored_strength() {
+    let Some((canvas, context)) = target_canvas() else {
+        assert!(false, "browser canvas is unavailable");
+        return;
+    };
+    let mut atlas = vec![0; crate::GAME_ATLAS_BYTES];
+    for y in 0..8 {
+        for x in 0..8 {
+            atlas[(y * crate::GAME_ATLAS_SIDE as usize + x) * 4 + 3] = 64;
+        }
+    }
+    let side = 8.0 / crate::GAME_ATLAS_SIDE as f32;
+    let uv = [0.0, 0.0, side, side];
+    let shadow = crate::web::Sprite {
+        position: [-0.25, 0.25],
+        radius: [0.0625; 2],
+        color: [0.0, 0.0, 0.0, 3.5],
+        uv,
+        depths: [0.0; 4],
+        terrain_blend: [[0.0; 4]; 2],
+        pages: [0, 0, 0, crate::web::Sprite::CAST_SHADOW],
+    };
+    let frame = crate::GameFrame {
+        stream: 0,
+        atlas: crate::AtlasAddress { page: 0, uv },
+        size: [8.0; 2],
+        anchor: [0.0; 2],
+    };
+    let ground = WorldLayer::Surface(triangle(
+        [[20.0, 20.0], [108.0, 20.0], [64.0, 108.0]],
+        [0.0; 3],
+        [0.2, 0.4, 0.8],
+    ));
+    let mut presentation = CanvasPresentation::new(canvas.width(), canvas.height());
+    canvas_depth::render_canvas_world(
+        &canvas,
+        &context,
+        &atlas,
+        &mut presentation,
+        &[ground, WorldLayer::Sprite(shadow, frame, 100.0, 0)],
+        test_camera(),
+        false,
+    )
+    .expect("Canvas frame should render");
+    assert_eq!(
+        pixel(&presentation.color_buffer, 48, 48),
+        [38, 76, 153, 255]
+    );
+}
