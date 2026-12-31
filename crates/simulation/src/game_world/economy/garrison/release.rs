@@ -45,7 +45,7 @@ impl GameWorld {
         Ok(())
     }
 
-    pub(super) fn release_matching(
+    pub(in crate::game_world) fn release_matching(
         &mut self,
         building: EntityId,
         mut matches: impl FnMut(&GarrisonedUnit) -> bool,
