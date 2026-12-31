@@ -15,7 +15,9 @@ mod gathering;
 
 mod arrival;
 mod rebalance;
-use arrival::{Offers, Trips};
+mod trips;
+use arrival::Offers;
+use trips::Trips;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ArmyOrder {
@@ -30,7 +32,8 @@ pub(crate) struct ArmyOrder {
     arrival_seconds: Option<[u64; 2]>,
     #[serde(skip)]
     issued: Option<u64>,
-    #[serde(skip)]
+    /// Priced walks are kept until their ground closes, so they are saved:
+    /// a loaded game must not price them afresh.
     trips: Trips,
     /// The Captains who came to lead the men.
     captains: Vec<EntityId>,
@@ -98,6 +101,7 @@ impl ArmyOrders {
                 hash.update(&entry.to_le_bytes());
                 hash.update(&[line]);
             }
+            order.trips.hash(hash);
         }
     }
 }
@@ -266,7 +270,7 @@ impl GameWorld {
         }
         let mut offers = initial.unwrap_or_else(|| self.army_sites(&order));
         let mut trips = std::mem::take(&mut order.trips);
-        trips.begin(self.economy.army_ground_version);
+        trips.begin(|id| self.economy.buildings.contains_key(id));
         let had_sites: Vec<_> = offers.iter().map(|sites| !sites.empty()).collect();
         let mut no_way = self.reconsider_army(&mut order, &mut offers, &mut trips);
         let mut stopped: Vec<_> = order.lines.iter().map(|line| line.left() == 0).collect();
@@ -334,6 +338,7 @@ impl GameWorld {
         }
         order.arrival_seconds = self.army_estimate(&order, &mut offers, &mut trips);
         self.route_metrics.army_route_queries += trips.searches;
+        trips.done();
         order.trips = trips;
         let done = |line: &ArmyLine| line.trained >= line.wanted;
         if order.lines.iter().all(done) {
@@ -431,9 +436,9 @@ impl GameWorld {
         }
         for order in orders.open.values_mut() {
             order.issued = None;
-            order.trips = Trips::default();
+            // The report must not add walks the saved game did not hold.
             let mut sites = self.army_sites(order);
-            order.arrival_seconds = self.army_estimate(order, &mut sites, &mut Trips::default());
+            order.arrival_seconds = self.army_estimate(order, &mut sites, &mut order.trips.clone());
         }
         self.economy.armies_by_player = orders
             .open

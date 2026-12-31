@@ -44,28 +44,32 @@ impl GameWorld {
                     .get(site)
                     .is_some_and(|b| b.player == home.player && home.covers(b.footprint, 0))
         };
-        // The building index changes hands with the building. Check only
-        // this realm's shelter kinds, including custom ones from the SDK.
-        let shelters = self
-            .economy
-            .dropoffs
-            .range((home.player, BuildingKind::TownCenter)..)
-            .take_while(|((owner, _), _)| *owner == home.player)
-            .flat_map(|(_, ids)| ids)
-            .filter(|&site| occupied.contains(site) && local(site));
+        // A covered building has its corner within the radius of the centre,
+        // so only those cells are read. Its owner is read from the building.
+        let center = home.center.tile_floor();
+        let reach = STEWARD_RULES.radius_tiles + 1;
+        let near = self.economy.stewards.shelters.near(center, reach);
         #[cfg(test)]
+        let near = near.inspect(|_| {
+            let looked = &self.economy.stewards.shelters.looked;
+            looked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        });
+        let shelters = near.filter(|site| occupied.contains(site) && local(site));
+        // Left out of release test runs, which time the count.
+        #[cfg(all(test, debug_assertions))]
         {
-            let mut found: Vec<_> = shelters.clone().copied().collect();
+            let uncounted = self.economy.stewards.shelters.near(center, reach);
+            let mut found: Vec<_> = uncounted
+                .filter(|site| occupied.contains(site) && local(site))
+                .collect();
             found.sort_unstable();
             let all: Vec<_> = occupied.iter().copied().filter(local).collect();
-            assert_eq!(
-                found, all,
-                "occupied shelters diverged from the realm index"
-            );
+            assert_eq!(found, all, "occupied shelters diverged from the cell index");
         }
         let inside = sites
+            .copied()
             .chain(shelters)
-            .filter_map(|site| self.economy.buildings.get(site));
+            .filter_map(|site| self.economy.buildings.get(&site));
         here.count()
             + away.count()
             + offices.transfers.to(id).count()
@@ -210,11 +214,12 @@ impl GameWorld {
         let near = towns
             .iter()
             .map(|(&id, &center)| (id, center))
-            .filter(|&(id, _)| {
-                id != from && self.steward_neighbours(from, id) && !self.steward_lacks_work(id)
-            });
+            .filter(|&(id, _)| id != from && self.steward_neighbours(from, id));
+        // Whether a town lacks work walks its people: asked nearest first,
+        // and only of those with room, not of every neighbour for each villager.
         self.nearest_walkable_steward(player, at, near, |id| {
             self.steward_can_receive(id, incoming.get(&id).copied().unwrap_or(0))
+                && !self.steward_lacks_work(id)
         })
     }
 

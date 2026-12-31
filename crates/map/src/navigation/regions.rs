@@ -36,6 +36,7 @@ mod proofs;
 pub use proofs::RegionStats;
 mod ray;
 mod sparse;
+pub use sparse::{March, Spread};
 mod terrain;
 pub use label::Input as RegionChunk;
 pub use terrain::MapRegionGround;
