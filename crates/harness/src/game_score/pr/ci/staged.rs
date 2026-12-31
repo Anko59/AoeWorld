@@ -23,8 +23,8 @@ pub(crate) struct Staged {
     pub list_hash: String,
     /// Counted on request (`asked`), with phase and function costs from a line-table build.
     pub asked: bool,
-    /// The list names civilisations: it opens with their catalogue alone.
-    pub named: bool,
+    /// The catalogue the list names civilisations of: it opens with that one alone.
+    pub named: Option<String>,
 }
 
 /// The private catalogue, where `make night-catalogue` puts it, in a checkout.
@@ -56,22 +56,28 @@ impl Staged {
             map_hash: stored.package_hash,
             list_hash: blake3::hash(&bytes).to_hex().to_string(),
             asked: false,
-            named: stored.list.civilisations.is_some(),
+            named: stored.list.civilisations.map(|named| named.catalogue),
         })
     }
 
     /// Whether the checkout at `root` can open the list; the reason in one line when not.
     pub(crate) fn opens(&self, root: &Path) -> Result<(), String> {
-        if !self.named || root.join(CATALOGUE).is_file() {
+        let Some(named) = &self.named else {
             return Ok(());
+        };
+        let held = fs::read(root.join(CATALOGUE)).map_err(|_| {
+            "the stage list names civilisations and there is no catalogue here".to_owned()
+        })?;
+        if blake3::hash(&held).to_hex().as_str() != named {
+            return Err("the stage list names another catalogue than the one here".to_owned());
         }
-        Err("the stage list names civilisations and there is no catalogue here".to_owned())
+        Ok(())
     }
 
     /// The merge base plays the same list with the same catalogue: a copy in its checkout. A base
     /// from before civilisations would play them as none, so it is not compared.
     pub(crate) fn lend(&self, root: &Path, base: &Path) -> Result<(), String> {
-        if !self.named {
+        if self.named.is_none() {
             return Ok(());
         }
         if !base.join(PIN).is_file() {
