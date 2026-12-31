@@ -72,7 +72,7 @@ impl HeadlessMatch {
                 "wrong map or seats for league save".to_owned(),
             ));
         }
-        let mut game = Self::with_gameplay(&state, service, plan, Some(configs), false).await;
+        let mut game = Self::with_gameplay(&state, service, plan, Some(configs)).await;
         game.saved_combat = combat;
         Ok(game)
     }
@@ -192,7 +192,7 @@ impl HeadlessMatch {
             None,
             names,
         );
-        Ok(Self::with_gameplay(&state, service, plan, candidates, false).await)
+        Ok(Self::with_gameplay(&state, service, plan, candidates).await)
     }
 }
 

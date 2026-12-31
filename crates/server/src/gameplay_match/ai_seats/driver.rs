@@ -4,7 +4,6 @@
 //! submits through the socket dispatch. The game takes the ready orders at
 //! ordinary intake, and warm-ups delay their orders the same way as for sockets.
 mod pool;
-mod probe;
 mod program;
 mod winner;
 use super::Stats;
@@ -15,7 +14,6 @@ use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 use aoe_sdk::rules::Civilisation;
 use aoe_sdk::{Event, Mirror, Observation, Order, TerrainObservation, ViewPolicy};
 use pool::pool;
-pub(in crate::gameplay_match) use probe::Probe;
 pub use program::{SeatProgram, SeatReport};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -51,7 +49,6 @@ pub(super) struct Seat {
     pub(super) progress_tick: u64,
     pub(super) progress: Option<[u64; 8]>,
     pub(super) period: u64,
-    pub(super) probe: Option<Box<Probe>>,
     /// The seat's own program, which then plays instead of `brain`.
     pub(super) program: Option<Box<program::Running>>,
     /// The join message, for a program that takes the seat over.
@@ -101,7 +98,6 @@ impl Seat {
         slot: SlotInfo,
         stepped: bool,
         config: AiConfig,
-        record: bool,
     ) -> Option<Self> {
         let (sender, receiver) = mpsc::channel(SEAT_QUEUE);
         let (session, welcome) = game.join_slot(slot.token, sender).await.ok()?;
@@ -117,7 +113,6 @@ impl Seat {
             .await
             .civilisation_rules(slot.player)
             .cloned();
-        let probe = record.then(|| Box::new(Probe::new(welcome.clone(), rules.clone())));
         if let Some(rules) = rules {
             mirror.set_civilisation(Civilisation::from_rules(rules));
         }
@@ -128,7 +123,6 @@ impl Seat {
             .await;
         let mut seat = Self::new(session, receiver, mirror, period, config);
         seat.player = slot.player;
-        seat.probe = probe;
         seat.welcome = stepped.then_some(welcome);
         Some(seat)
     }
@@ -141,7 +135,6 @@ impl Seat {
         config: AiConfig,
     ) -> Self {
         Self {
-            probe: None,
             program: None,
             welcome: None,
             #[cfg(test)]
@@ -167,9 +160,6 @@ impl Seat {
     }
 
     fn feed(&mut self, loaded: Vec<Loaded>, observation: Option<Observation>) {
-        if let Some(probe) = &mut self.probe {
-            probe.push(&loaded, &observation);
-        }
         // Take the delivery available when the worker starts: acknowledgements
         // (the tick sends a Rust seat no frames). Each depends on its
         // predecessor, so fold them in order up to that point.
@@ -177,9 +167,6 @@ impl Seat {
             let Ok(message) = self.receiver.try_recv() else {
                 break;
             };
-            if let Some(probe) = &mut self.probe {
-                probe.message(&message);
-            }
             self.events.extend(self.mirror.apply(message));
         }
         // The realm as the last decision tick saw it, whole.
@@ -260,22 +247,13 @@ impl Seat {
             return self.think_outside(loaded, observation);
         }
         self.feed(loaded, observation);
-        let messages = if self.due() {
-            if let Some(probe) = &mut self.probe {
-                probe.decision();
-            }
-            think(self)
-        } else {
-            Vec::new()
-        };
+        let messages = if self.due() { think(self) } else { Vec::new() };
         Round {
             messages,
             wanted: self.wanted_chunks(),
         }
     }
 
-    // Clock arithmetic depends on the sampled times. Keep game telemetry
-    // outside the two functions counted by the instruction probe.
     pub(super) fn timed_decision(&mut self, stats: &Stats) -> Messages {
         let started = thread_cpu();
         let messages = self.decide();
@@ -468,7 +446,7 @@ impl GameplayService {
             .filter(|slot| !slot.human)
         {
             if !players.contains(&info.player)
-                && let Some(seat) = Seat::chosen(self, info, false, false).await
+                && let Some(seat) = Seat::chosen(self, info, false).await
             {
                 players.insert(info.player);
                 tokio::spawn(run(seat, live.clone(), decision(info.player)));
