@@ -17,7 +17,7 @@ pub(crate) use imported::{DamageEffects, line_roots, resolve};
 mod prices;
 mod rewards;
 mod roster;
-pub use roster::{BuildingBinding, BuildingUpgrade, UnitBinding};
+pub use roster::{BuildingBinding, BuildingUpgrade, KindNames, UnitBinding};
 mod team_stats;
 mod throughput;
 mod traits;
