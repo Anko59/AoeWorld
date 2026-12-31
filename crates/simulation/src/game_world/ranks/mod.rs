@@ -212,6 +212,8 @@ impl GameWorld {
             && !k.is_trader()
             && !k.is_councillor()
             && !unit.holds_relic
+            && unit.task != crate::UnitTask::Deserting
+            && !self.is_deserter(unit.id)
             && !matches!(
                 k,
                 UnitKind::Spy | UnitKind::Monk | UnitKind::Captain | UnitKind::Vassal
@@ -239,9 +241,20 @@ impl GameWorld {
     }
 
     pub(super) fn deploy_file(&mut self, id: EntityId) {
-        let file = self.ranks.take(id);
+        self.deploy_followers(id, usize::MAX);
+    }
+
+    /// Opens at most `limit` places of a file, the last ones first to leave
+    /// it, and returns the soldiers who now stand on the map.
+    pub(super) fn deploy_followers(&mut self, id: EntityId, limit: usize) -> Vec<EntityId> {
+        let mut file = self.ranks.take(id);
+        let kept = file.len().saturating_sub(limit);
+        let opened = file.split_off(kept);
+        self.ranks.put(id, file);
+        let file = opened;
+        let mut deployed = Vec::with_capacity(file.len());
         if file.is_empty() {
-            return;
+            return deployed;
         }
         let index = self.lookup[&id];
         let head = self.units[index].state;
@@ -314,6 +327,7 @@ impl GameWorld {
             u.moving = false;
             u.planning = false;
             self.insert_map_unit(u, next_hit);
+            deployed.push(u.id);
             if let Some(until) = transform {
                 self.combat.trebuchets_transforming.insert(u.id, until.0);
             }
@@ -364,6 +378,7 @@ impl GameWorld {
                 }
             }
         }
+        deployed
     }
 }
 

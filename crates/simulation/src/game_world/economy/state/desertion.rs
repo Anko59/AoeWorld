@@ -143,11 +143,8 @@ impl GameWorld {
                     .then_some((player, over / HUNGER_PER_DESERTER_FOOD))
             })
             .collect();
-        // A file of ranks deploys first; its men can leave in the next pass.
-        for _pass in 0..3 {
-            if due.is_empty() || !self.desert_pass(&mut due) {
-                break;
-            }
+        if !due.is_empty() {
+            self.desert_pass(&mut due);
         }
         // Whoever is still owed waits inside walls: turn them out to leave.
         for (player, weight) in due {
@@ -155,8 +152,9 @@ impl GameWorld {
         }
     }
 
-    /// Returns whether a file was deployed, which may have added candidates.
-    fn desert_pass(&mut self, due: &mut BTreeMap<PlayerId, u64>) -> bool {
+    /// Newest first; a marching file sends its followers before its head, and
+    /// only as many places open as have to leave.
+    fn desert_pass(&mut self, due: &mut BTreeMap<PlayerId, u64>) {
         // Only the hungry realms' own units are read.
         let mut candidates: Vec<(PlayerId, EntityId, u32)> = Vec::new();
         for &player in due.keys() {
@@ -174,32 +172,33 @@ impl GameWorld {
         }
         // Storage order differs after a load: the identity decides.
         candidates.sort_unstable_by_key(|&(player, id, _)| (player, std::cmp::Reverse(id)));
-        let mut deployed = false;
-        let mut full = None;
         for (player, id, weight) in candidates {
-            let Some(left) = due.get_mut(&player).filter(|_| full != Some(player)) else {
-                continue;
-            };
             let weight = u64::from(weight.max(1));
-            if weight > *left {
-                full = Some(player);
-                due.remove(&player);
+            let owed = due.get(&player).map_or(0, |&left| left / weight);
+            if owed == 0 {
                 continue;
             }
-            *left -= weight;
-            if *left == 0 {
-                due.remove(&player);
+            let file = self.ranks.count(id) as usize;
+            let mut leaving = self.deploy_followers(id, usize::try_from(owed).unwrap_or(file));
+            if (leaving.len() as u64) < owed && self.ranks.count(id) == 0 {
+                leaving.push(id);
             }
-            deployed |= self.ranks.count(id) > 0;
-            self.deploy_file(id);
-            self.desert(id);
+            for &soldier in &leaving {
+                self.desert(soldier);
+            }
+            let gone = weight * leaving.len() as u64;
+            if let Some(left) = due.get_mut(&player) {
+                *left = left.saturating_sub(gone);
+                if *left == 0 {
+                    due.remove(&player);
+                }
+            }
             if let Some(state) = self.economy.players.get_mut(&player) {
                 state.upkeep_hunger = state
                     .upkeep_hunger
-                    .saturating_sub(weight * HUNGER_PER_DESERTER_FOOD);
+                    .saturating_sub(gone * HUNGER_PER_DESERTER_FOOD);
             }
         }
-        deployed
     }
 
     fn turn_out_hungry(&mut self, player: PlayerId, mut weight: u64) {

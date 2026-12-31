@@ -202,6 +202,17 @@ fn an_upgrade_leaves_deserters_out_of_the_count() {
 }
 
 #[test]
+fn a_marching_file_opens_only_as_far_as_men_leave() {
+    let (mut world, army) = starving(1);
+    world.enlist(army[0], 59).unwrap();
+    seconds(&mut world, 75);
+    let left = u64::from(world.ranks.count(army[0]));
+    assert!(gone(&world) > 0);
+    assert_eq!(left + gone(&world), 59);
+    assert!(!world.is_deserter(army[0]));
+}
+
+#[test]
 fn villagers_officers_and_engines_stay() {
     let (mut world, _) = starving(0);
     let stay: Vec<_> = [
