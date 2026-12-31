@@ -9,7 +9,11 @@ mod kinds;
 mod tests;
 
 use serde::Serialize;
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 pub(crate) const NAME: &str = "statistics.json";
 
@@ -30,6 +34,8 @@ struct Statistics {
     records: Vec<balance::Record>,
     /// One of each build of the game, in the order they first played.
     versions: Vec<Version>,
+    /// Maps and rules may change together: the two newest builds, set apart by map.
+    jump: Option<Jump>,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,6 +71,71 @@ fn versions(games: &[input::Game]) -> Vec<Version> {
         found[at].alive += u64::from(game.alive.get(60).copied().unwrap_or(last));
     }
     found
+}
+
+#[derive(Debug, Default, Serialize)]
+struct Tally {
+    games: u32,
+    /// Realms alive an hour in, added up.
+    alive: u64,
+    /// Those with an event log, and the Town Centers taken in their first hour.
+    logs: u32,
+    towns: u64,
+}
+
+#[derive(Debug, Serialize)]
+struct Jump {
+    /// How many maps both builds played: the comparison is no wider than that.
+    maps: u32,
+    /// The build before the newest, on the maps that were played again.
+    before: Tally,
+    /// The newest on those maps, and on maps the other had not played.
+    same: Tally,
+    new: Tally,
+}
+
+fn tally(games: &[&input::Game]) -> Tally {
+    let mut tally = Tally::default();
+    for game in games {
+        let Some(&last) = game.alive.last() else {
+            continue;
+        };
+        tally.games += 1;
+        tally.alive += u64::from(game.alive.get(60).copied().unwrap_or(last));
+        if let Some(events) = &game.events {
+            tally.logs += 1;
+            tally.towns += days::first_hour(&events.towns);
+        }
+    }
+    tally
+}
+
+fn jump(games: &[input::Game], versions: &[Version]) -> Option<Jump> {
+    let [.., before, now] = versions else {
+        return None;
+    };
+    let on = |engine: &str| -> Vec<&input::Game> {
+        games
+            .iter()
+            .filter(|g| g.from_minute == 0 && g.engine.as_deref() == Some(engine))
+            .collect()
+    };
+    let earlier = on(&before.engine);
+    let had: BTreeSet<&str> = earlier.iter().map(|g| g.map.name.as_str()).collect();
+    let (same, new): (Vec<_>, Vec<_>) = on(&now.engine)
+        .into_iter()
+        .partition(|g| had.contains(g.map.name.as_str()));
+    let again: BTreeSet<&str> = same.iter().map(|g| g.map.name.as_str()).collect();
+    let earlier: Vec<_> = earlier
+        .into_iter()
+        .filter(|g| again.contains(g.map.name.as_str()))
+        .collect();
+    Some(Jump {
+        maps: again.len() as u32,
+        before: tally(&earlier),
+        same: tally(&same),
+        new: tally(&new),
+    })
 }
 
 fn json(path: &Path) -> Option<serde_json::Value> {
@@ -123,12 +194,14 @@ fn gather(games: &[input::Game], from: &Path) -> Statistics {
     let balance = balance::balance(&dated, &mut kinds);
     let managers = balance::managers(&dated, &mut kinds);
     let folder = from.join("statistics");
+    let versions = versions(games);
     Statistics {
         civs: civs::civs(&dated, &ratings),
         ais: civs::own_units(&dated, &names),
         places: civs::places(&dated, &ratings, &folder),
         records: balance::records(&dated, &names),
-        versions: versions(games),
+        jump: jump(games, &versions),
+        versions,
         balance,
         managers,
         first_research,

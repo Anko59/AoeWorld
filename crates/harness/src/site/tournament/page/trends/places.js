@@ -19,6 +19,9 @@ const starts = (place, since) => place.starts.map(({ at, days }) => {
   return met ? { at, rows, beaten, met, edge: Math.min(at[0], at[1], place.side - at[0], place.side - at[1]) / place.side } : null;
 }).filter(Boolean);
 
+// Every game seats twenty realms, so the seats of a map's starts count its games in the chosen days.
+const played = (found) => Math.round(found.reduce((n, f) => n + f.rows.reduce((m, r) => m + r[1], 0), 0) / 20);
+
 function map(place, found) {
   const cells = place.water.length;
   const spots = found.map((f) => ({ x: (f.at[0] * cells) / place.side, y: (f.at[1] * cells) / place.side, share: f.beaten / f.met }));
@@ -48,11 +51,12 @@ function map(place, found) {
   return h('figure', {}, h('h3', {}, place.name),
     s('svg', { viewBox: `0 0 ${cells} ${cells}`, class: 'land', role: 'img', 'aria-label': `How starts do on ${place.name}` },
       s('rect', { x: 0, y: 0, width: cells, height: cells, class: 'sea' }), land),
-    h('p', { class: 'quiet' }, `${plural(place.placed, 'game')}`));
+    h('p', { class: 'quiet' }, `${plural(played(found), 'game')}`));
 }
 
 export function places({ stats, since, days }) {
-  const all = [...stats.places].sort((a, b) => b.placed - a.placed).map((p) => [p, starts(p, since)]).filter(([, f]) => f.length);
+  const all = stats.places.map((p) => [p, starts(p, since)]).filter(([, f]) => f.length)
+    .sort((a, b) => played(b[1]) - played(a[1]));
   const every = all.flatMap(([, found]) => found);
   const share = (list) => {
     const met = list.reduce((n, f) => n + f.met, 0);
@@ -65,10 +69,10 @@ export function places({ stats, since, days }) {
     const realms = rows.reduce((n, r) => n + r[1], 0);
     return realms >= FEW * 5 ? (100 * rows.reduce((n, r) => n + r[3], 0)) / rows.reduce((n, r) => n + r[4], 0) : null;
   });
-  const placed = stats.places.reduce((n, p) => n + p.placed, 0);
+  const placed = all.reduce((n, [, found]) => n + played(found), 0);
   const [edge, , , middle] = bands.map(([, v]) => v);
   return [
-    wide(block(edge > middle ? 'Starting at the edge of the map beats starting in the middle' : 'Where it is good to start',
+    wide(block(middle !== null && edge > middle ? 'Starting at the edge of the map beats starting in the middle' : 'Where it is good to start',
       `Rivals beaten by where a realm starts. Starts within a fifth of the map\u2019s width of its edge did better than the others on ${better} of ${all.length} maps. ${plural(placed, 'ranked game')} with known start places.`,
       bars(bands.filter(([, v]) => v !== null).map(([name, v]) => ({ name, value: v, text: percent(v, 1) })), { max: 1 }))),
     wide(block('Edge against inland, day by day', 'Percent of rivals beaten. By the edge: within a fifth of the map\u2019s width of it.',
@@ -76,7 +80,7 @@ export function places({ stats, since, days }) {
         { name: 'By the edge', colour: '--series-1', values: daily(true) },
         { name: 'Inland', colour: '--series-2', values: daily(false) },
       ], { words: 'day played', zoomed: true, format: (v) => `${Math.round(v)}%` }))),
-    wide(block('Map by map', `At most ${Math.max(0, ...stats.places.map((place) => place.placed))} games a map have known start places so far: a hint, not proof. The sea is left blue-grey.`,
+    wide(block('Map by map', `At most ${Math.max(0, ...all.map(([, found]) => played(found)))} games a map have known start places so far: a hint, not proof. The sea is left blue-grey.`,
       h('ul', { class: 'legend' }, [[4, '70% of rivals beaten or more'], [2, '60%'], [0, 'half'], [-2, '40%'], [-4, '30% or less']].map(([level, words]) =>
         h('li', {}, h('i', { class: 'swatch', style: `background:${colour(level)}` }), words))),
       h('div', { class: 'maps' }, all.map(([place, found]) => map(place, found))))),
