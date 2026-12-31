@@ -275,6 +275,25 @@ async fn files_of_a_game_name_civilisations_and_hold_nothing_of_the_catalogue() 
         .inspect_scale_world(|world| world.stage_list())
         .await;
     assert_eq!(later.civilisations, stored.civilisations);
+    // A snapshot and its catalogue give the same seats again, as a league game that goes on does.
+    let gone_on = HeadlessMatch::from_snapshot(&plan, &snapshot, None, None)
+        .await
+        .unwrap();
+    let gone_on = gone_on
+        .gameplay()
+        .inspect_scale_world(|world| world.civilisation_refs())
+        .await;
+    assert_eq!(gone_on, Some(refs.clone()));
+
+    // A part of the map where a seat has buildings and no unit keeps its civilisation.
+    let mut emptied = stored.clone();
+    let seat = refs.seats[1].0;
+    emptied.units.retain(|unit| unit.player != seat);
+    assert!(emptied.buildings.iter().any(|b| b.player == seat));
+    let whole = aoe_core::TileRect::from_xywh(0, 0, 100_000, 100_000);
+    let cut = crate::saved_start::cut_list(&emptied, whole);
+    assert_eq!(cut.civilisations, stored.civilisations);
+
     // Nothing that reads a save goes on without the catalogue either.
     assert!(crate::saved_start::ReadSave::open(save).is_err());
 }
@@ -333,4 +352,41 @@ fn the_real_catalogue_is_named_by_the_pinned_hash() {
     }
     let pin = std::fs::read_to_string(root.join("gates/benchmark/civilisations.blake3")).unwrap();
     assert_eq!(Civilisations::load(&path).unwrap().hex(), pin.trim());
+}
+
+/// A league's later leg takes its catalogue before the file is removed, so that no AI built
+/// beside it can read it, and resumes the save with what it holds.
+#[tokio::test]
+async fn a_league_save_resumes_after_the_catalogue_file_is_gone() {
+    let (store, private) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (path, civilisations) = catalogue(private.path(), NAMES);
+    let plan = HeadlessPlan {
+        package_directory: store.path().to_owned(),
+        map_hash: package(store.path()),
+        seats: 2,
+        seed: 3,
+        late_game_percent: None,
+        record_orders: false,
+        human: true,
+        civilisations: Some(civilisations),
+    };
+    let game = HeadlessMatch::start(&plan).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let card = game
+        .gameplay()
+        .save_game(folder.path().to_owned(), "leg".into())
+        .await
+        .unwrap();
+    let refs = card.civilisations.clone().expect("named civilisations");
+    std::fs::remove_file(path).unwrap();
+    let save = folder.path().join(format!("{}.save", card.id));
+    let configs = [aoe_ai::Config::default()];
+    let resumed = HeadlessMatch::resume_night(&plan, &configs, &save, vec![[0, 0]])
+        .await
+        .unwrap();
+    let held = resumed
+        .gameplay()
+        .inspect_scale_world(|world| world.civilisation_refs())
+        .await;
+    assert_eq!(held, Some(refs));
 }
