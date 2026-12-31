@@ -267,7 +267,7 @@ impl GameWorld {
 
     /// Every realm's danger is read once a second, a share of the realms on
     /// each tick.
-    pub(super) fn safety_turn(&self, player: PlayerId) -> bool {
+    pub(in super::super) fn safety_turn(&self, player: PlayerId) -> bool {
         let hz = u64::from(self.config.tick_hz).max(1);
         self.tick.0 % hz == u64::from(player.0) % hz
     }

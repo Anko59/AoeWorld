@@ -75,8 +75,7 @@ impl GameWorld {
         for home in self.economy.steward_homes.values_mut() {
             home.realm_office = players.contains(&home.player);
             if new_world && home.realm_office {
-                home.settings.training = false;
-                home.status.settings.training = false;
+                home.stop_training();
             }
         }
     }

@@ -234,6 +234,14 @@ impl GameWorld {
                 self.cancel_garrison_order(id);
                 continue;
             };
+            if self.economy.steward_waiting.contains(&id)
+                && self
+                    .building(building)
+                    .is_some_and(|b| b.hp > 0 && b.is_complete() && b.player == unit.player)
+                && !self.admit_waiting_steward(id, building)
+            {
+                continue;
+            }
             let Some(shelter) = self
                 .building(building)
                 .filter(|b| b.hp > 0 && b.is_complete() && b.player == unit.player)
@@ -241,11 +249,6 @@ impl GameWorld {
                 self.drop_garrison_order(id, changed);
                 continue;
             };
-            if self.economy.steward_waiting.contains(&id)
-                && !self.admit_waiting_steward(id, building)
-            {
-                continue;
-            }
             if !adjacent(shelter.footprint, unit.position.tile_floor())
                 && !shelter.footprint.contains(unit.position.tile_floor())
             {

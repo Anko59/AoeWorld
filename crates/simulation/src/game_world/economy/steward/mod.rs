@@ -161,6 +161,13 @@ pub(crate) struct Manager {
     /// The buildings domains sweep, by player and cell; derived, not saved.
     pub(crate) sites: snapshot::sites::Sites,
 }
+impl Home {
+    pub(in crate::game_world) fn stop_training(&mut self) {
+        self.settings.training = false;
+        self.status.settings.training = false;
+    }
+}
+
 impl GameWorld {
     pub(crate) fn register_steward(
         &mut self,

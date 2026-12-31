@@ -65,7 +65,9 @@ impl GameWorld {
             return true;
         }
         // No way there: the order is dropped next tick, like any other.
-        let _ = self.approach_garrison(steward, footprint);
+        if self.approach_garrison(steward, footprint).is_ok() {
+            self.units[self.lookup[&steward]].state.task = UnitTask::Moving;
+        }
         false
     }
 }
