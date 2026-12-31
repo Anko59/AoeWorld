@@ -18,7 +18,9 @@ make ship-watch
 - For a visual change without a film, add its screenshots with
   `SHIP_PICTURES="/absolute/path/wood-before-after.png ..."` (PNG or JPEG, separated
   by spaces). The file name becomes the caption on the Changes page. Give them again
-  when you ship again.
+  when you ship again. A change to the drawing code is refused without a film or
+  pictures: the owner looks for it on the Changes page (#3241 came without). Set
+  `SHIP_PICTURES=none` when the player sees no difference.
 - Use `make describe-check` with the same arguments to validate the title,
   description and media. Use `make review` for [review](review.md) alone.
 - `make ship SHIP_DRAFT=1` publishes a reviewed draft. When changing the
