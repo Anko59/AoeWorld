@@ -83,10 +83,16 @@ extern "C" {
     fn context_restored_count(this: &GlBridge) -> u32;
 }
 
+#[wasm_bindgen(module = "/src/game_renderer/webgl/vertex.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = terrainVertex)]
+    fn terrain_vertex() -> JsValue;
+}
+
 #[wasm_bindgen(module = "/src/game_renderer/webgl/shaders.js")]
 extern "C" {
     #[wasm_bindgen(js_name = terrainShaders)]
-    fn terrain_shaders() -> JsValue;
+    fn terrain_shaders(vertex: &JsValue) -> JsValue;
 }
 
 #[wasm_bindgen(module = "/src/game_renderer/webgl/coverage.js")]
@@ -227,7 +233,7 @@ impl WebGlRenderer {
         Ok(Self {
             bridge: GlBridge::create(
                 canvas,
-                &coverage_shaders(&terrain_shaders()),
+                &coverage_shaders(&terrain_shaders(&terrain_vertex())),
                 &instance_draws(),
                 &atlas_store(crate::GAME_ATLAS_SIDE),
             )

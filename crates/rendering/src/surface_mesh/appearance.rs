@@ -231,6 +231,20 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
             triangle.tint = 0;
         }
         triangle.appearance &= !super::landscape::NATIVE_ICE;
+        if is_farm_field(triangle.material) && triangle.appearance & 15 == 15 {
+            if planar
+                && let (Some(crop), Some(dirt)) = (
+                    sheets.address(triangle.material, triangle.texture_tile),
+                    sheets.address(2, triangle.texture_tile),
+                )
+            {
+                triangle.texture_materials = Some([triangle.material, 2, triangle.material]);
+                triangle.texture_uv = Some(crop);
+                triangle.texture_blend = Some([dirt, crop]);
+                continue;
+            }
+            triangle.appearance = 0;
+        }
         if mix::texture(triangle, &sheets) {
             if !art.water_depth[2].0.is_empty() {
                 triangle.appearance |= super::landscape::NATIVE_ICE;

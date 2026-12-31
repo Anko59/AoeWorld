@@ -133,3 +133,57 @@ fn road_cover(bits: u32, p: vec2<f32>, tile: vec2<i32>) -> vec2<f32> {
     let rut = 0.21 * (1.0 - smoothstep(0.012, 0.062, abs(d - 0.14)));
     return vec2<f32>(cover, select(rut, 0.0, square));
 }
+
+// World coordinates repeat only after 32 complete tiles. Keep the fractional
+// part separate until the integer origin has wrapped, even on very large maps.
+fn margin(tile: vec2<i32>, inside: vec2<f32>) -> f32 {
+    let q = (vec2<f32>(tile & vec2<i32>(31)) + inside) / 32.0;
+    let phase = q.x * vec3<f32>(11.0, 43.0, -91.0) + q.y * vec3<f32>(-17.0, 29.0, 137.0);
+    return dot(abs(fract(phase) - vec3<f32>(0.5)), vec3<f32>(1.0, 0.6, 0.4)) - 0.5;
+}
+fn soil(word: u32, p: vec2<f32>, ripple: f32) -> f32 {
+    let side = f32((word >> 8u) & 63u);
+    let edges = (vec4<u32>(word) & vec4<u32>(16u, 32u, 64u, 128u)) != vec4<u32>(0u);
+    let d = select(vec4<f32>(1.0), vec4<f32>(p.x, side-p.x, p.y, side-p.y), edges);
+    return 1.0 - smoothstep(0.0, 0.18 + 0.30 * ripple, min(min(d.x, d.y), min(d.z, d.w)));
+}
+
+fn terrain_uv(mode: u32, corner: u32) -> vec2<f32> {
+    switch mode {
+        case 0u: {
+            if corner == 0u { return vec2<f32>(0.5, 0.0); }
+            if corner == 1u { return vec2<f32>(1.0, 0.5); }
+            return vec2<f32>(0.5, 1.0);
+        }
+        case 1u: {
+            if corner == 0u { return vec2<f32>(0.5, 0.0); }
+            if corner == 1u { return vec2<f32>(0.5, 1.0); }
+            return vec2<f32>(0.0, 0.5);
+        }
+        case 2u: {
+            if corner == 0u { return vec2<f32>(0.5, 0.0); }
+            if corner == 1u { return vec2<f32>(1.0, 0.5); }
+            return vec2<f32>(0.0, 0.5);
+        }
+        case 3u: {
+            if corner == 0u { return vec2<f32>(1.0, 0.5); }
+            if corner == 1u { return vec2<f32>(0.5, 1.0); }
+            return vec2<f32>(0.0, 0.5);
+        }
+        case 4u: {
+            if corner == 0u { return vec2<f32>(0.3, 0.3); }
+            if corner == 1u { return vec2<f32>(0.7, 0.3); }
+            return vec2<f32>(0.7, 0.7);
+        }
+        case 5u: {
+            if corner == 0u { return vec2<f32>(0.3, 0.3); }
+            if corner == 1u { return vec2<f32>(0.7, 0.7); }
+            return vec2<f32>(0.3, 0.7);
+        }
+        default: { return vec2<f32>(0.0, 0.0); }
+    }
+}
+fn terrain_atlas_uv(rect: vec4<f32>, local: vec2<f32>) -> vec2<f32> {
+    let pixel = vec2<f32>(1.0) / vec2<f32>(textureDimensions(sprite_atlas));
+    return rect.xy + pixel * 0.5 + local * max(rect.zw - pixel, vec2<f32>(0.0));
+}

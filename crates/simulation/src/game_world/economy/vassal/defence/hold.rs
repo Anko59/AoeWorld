@@ -1,9 +1,12 @@
 //! Soldiers who are not out: waiting at the gathering point, or back home.
 use super::super::*;
 use super::muster::{COVER_TILES, GATHERED_TILES};
+use crate::game_world::economy::captain::distance;
 
 /// A waiting soldier follows an enemy no further than this from the point.
 const LEASH_TILES: i32 = 10;
+/// With the raid at home he fights only what comes this close.
+const HOME_LEASH_TILES: i32 = 5;
 
 impl GameWorld {
     /// Walk to the point and stay. A soldier fights whatever comes to him
@@ -19,19 +22,26 @@ impl GameWorld {
         let Some(u) = self.unit(soldier) else {
             return;
         };
-        // Already on the way there, perhaps with the group falling back.
+        // Already on the way there. One falling back, or called off a chase,
+        // walks on without being turned round to fight again.
         let coming = (u.moving || u.planning)
             && self
                 .movement_goal(soldier)
-                .is_some_and(|goal| within(muster, goal, GATHERED_TILES))
-            && (!home || self.offensive_continuation(soldier).is_some());
+                .is_some_and(|goal| within(muster, goal, GATHERED_TILES));
         let leave = match u.attack_target {
             Some(target) => self
                 .unit(target)
                 .map(|t| t.position)
                 .or_else(|| self.building_tile(target))
                 .is_some_and(|at| {
-                    !within(muster, at, LEASH_TILES) && !within(center, at, COVER_TILES)
+                    if home {
+                        // Or within his own reach: a shot is always answered.
+                        let reach = i64::from(self.base_unit_stats(u.player, u.kind).range) + 1;
+                        !within(muster, at, HOME_LEASH_TILES)
+                            && distance(u.position, at) > (reach * 1024).pow(2)
+                    } else {
+                        !within(muster, at, LEASH_TILES) && !within(center, at, COVER_TILES)
+                    }
                 }),
             None => !coming && !within(muster, u.position, GATHERED_TILES - 2),
         };

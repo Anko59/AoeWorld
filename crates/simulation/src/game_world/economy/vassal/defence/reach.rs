@@ -12,6 +12,7 @@ impl GameWorld {
     pub(super) fn vassal_raiders(
         &self,
         player: PlayerId,
+        castle: EntityId,
         center: TileCoord,
         units: &[GameUnit],
     ) -> (Option<Raider>, Option<Raider>) {
@@ -31,7 +32,8 @@ impl GameWorld {
             )
         };
         let walks = |u: &GameUnit| {
-            let muster = self.vassal_muster_point(center, u.position.tile_floor());
+            let tile = u.position.tile_floor();
+            let muster = self.vassal_muster_point(player, castle, center, tile);
             self.vassal_can_walk(player, muster, u.id, u.position)
         };
         let Some(first) = units.iter().filter(raider).min_by_key(order) else {
