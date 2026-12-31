@@ -37,12 +37,21 @@ fn rows(cells: &[Option<CellSample>], grid: CellGrid, [x, y]: [i32; 2]) -> Optio
     let mut sand = 0_u32;
     let mut land = 0_u32;
     let mut dry = 2_u8;
+    let mut substrate = false;
     let mut lo = u8::MAX;
     let mut hi = 0;
     for (j, row) in samples.iter_mut().enumerate() {
         for (i, code) in row.iter_mut().enumerate() {
             let at = [x.checked_add(i as i32 - 2)?, y.checked_add(j as i32 - 2)?];
             let sample = grid_neighbor(cells, grid, at)?;
+            if (i, j) == (2, 2)
+                && !appearance::water_material(sample.material)
+                && !appearance::is_farm_field(sample.material)
+            {
+                // Keep the entire inland mix, including dry grass, canopy, and
+                // road substrate. Foundations without ecology use the sand mask.
+                substrate = sample.appearance.is_some() || !matches!(sample.material, 2 | 3);
+            }
             if (1..=3).contains(&i) && (1..=3).contains(&j) {
                 let bit = 1 << (3 * (j - 1) + i - 1);
                 match sample.material {
@@ -51,7 +60,7 @@ fn rows(cells: &[Option<CellSample>], grid: CellGrid, [x, y]: [i32; 2]) -> Optio
                     m @ (0 | 1 | 6 | 13..=16 | 20..=23) => {
                         land |= bit;
                         if dry == 2 || (i == 2 && j == 2) {
-                            dry = m;
+                            dry = mix::ground(sample).map_or(if m == 6 { 0 } else { m }, |v| v.0);
                         }
                     }
                     _ => {}
@@ -80,10 +89,14 @@ fn rows(cells: &[Option<CellSample>], grid: CellGrid, [x, y]: [i32; 2]) -> Optio
     {
         return None;
     }
+    // Water beyond the wet apron never reads an arbitrary inland neighbour.
+    if samples[2][2] != 0 {
+        dry = 2;
+    }
     let [a, b, c] = [0, 1, 2]
         .map(|j| super::super::landscape::pack_floors([0, 1, 2].map(|i| control(&samples, i, j))));
     Some(AtlasAddress {
-        page: u32::from(dry) | sand << 8,
+        page: u32::from(dry) | sand << 8 | (u32::from(substrate) << 17),
         uv: [a, b, c, -1.0 - (ford | land << 9) as f32],
     })
 }
@@ -103,11 +116,7 @@ pub(super) fn assign(
     }
     let mut last = None;
     for face in faces {
-        if face.skirt()
-            || !face.pickable()
-            || face.tint > 3
-            || matches!(face.material, 4 | 7..=9 | 18)
-        {
+        if face.skirt() || !face.pickable() || face.tint > 3 {
             continue;
         }
         let tile = face.texture_tile;

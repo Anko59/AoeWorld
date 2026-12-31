@@ -207,11 +207,13 @@ fn coast_mask(bits: u32, u: vec3<f32>, v: vec3<f32>) -> f32 {
         + u.z * vec3<f32>((rows >> vec3<u32>(2u)) & vec3<u32>(1u));
     return dot(v, shares);
 }
-fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>) -> vec4<f32> {
+fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>, gx: vec2<f32>, gy: vec2<f32>, ground: vec4<f32>) -> vec4<f32> {
+    let overlay = in.bank.w > 0.0;
+    let rows = select(in.rect3, in.bank, overlay);
     let u = coast_basis(in.uv.x);
     let v = coast_basis(in.uv.y);
-    let field = (v.x * coast_row(u32(in.rect3.x), u) + v.y * coast_row(u32(in.rect3.y), u)
-        + v.z * coast_row(u32(in.rect3.z), u)) / 15.0;
+    let field = (v.x * coast_row(u32(rows.x), u) + v.y * coast_row(u32(rows.y), u)
+        + v.z * coast_row(u32(rows.z), u)) / 15.0;
     let p = (vec2<f32>(tile & vec2<i32>(63)) + inside) * 0.09817477;
     let swell = sin(p.x * vec3<f32>(5.0,-3.0,13.0) + p.y * vec3<f32>(2.0,7.0,-5.0));
     let reach = smoothstep(0.0, 0.3, min(field.x,1.0-field.x));
@@ -221,7 +223,11 @@ fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>,
     let depth = field.y * smoothstep(0.62, 0.96, level);
     let middle = smoothstep(0.01,0.5333333,depth);
     let deep = smoothstep(0.5333333,0.99,depth);
-    let masks = u32(in.rect3.w) | ((in.pages.z >> 16u) << 24u);
+    var masks = u32(rows.w) | ((in.pages.z >> 16u) << 24u);
+    if overlay {
+        let bits = u32(rows.w) - 1u;
+        masks = (bits & 511u) | ((bits >> 9u) << 18u);
+    }
     var colour = vec4<f32>(0.0);
     if sea < 1.0 {
         var sand = coast_sample(tiled_layer(sheet(2u),tile,local,gx,gy));
@@ -230,7 +236,9 @@ fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>,
             sand = mix(sand,coast_sample(tiled_layer(sheet(3u),tile,local,gx,gy)),amount);
         }
         var beach = sand;
-        if (in.pages.z & 255u) != 2u {
+        if overlay {
+            beach = mix(ground, sand, smoothstep(0.14,0.30,field.x));
+        } else if (in.pages.z & 255u) != 2u {
             var soil_cover = smoothstep(0.12, 0.32, field.x);
             let dry = in.pages.z & 255u;
             let ripple = margin(tile,inside);
@@ -247,7 +255,7 @@ fn coast(in: VertexOutput, tile: vec2<i32>, inside: vec2<f32>, local: vec2<f32>,
         colour = beach * mix(vec4<f32>(1.0),vec4<f32>(0.76,0.80,0.86,1.0),wet) * (1.0-sea);
     }
     if sea > 0.0 && middle < 1.0 {
-        let shallow = coast_sample(tiled_layer(in.rect2,tile,local,gx,gy));
+        let shallow = coast_sample(tiled_layer(sheet(10u),tile,local,gx,gy));
         let wash = 1.0 - smoothstep(0.56,0.94,level);
         var water = shallow + vec4<f32>(0.085,0.13,0.065,0.0)*wash;
         if (masks & 511u) != 0u {

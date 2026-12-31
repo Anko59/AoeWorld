@@ -201,3 +201,149 @@ fn curved_coast_preserves_sand_grass_and_ford_masks_inside_one_packet() {
     assert_eq!((masks >> 9) & 511, 0b001_001_001);
     assert_eq!(masks >> 18, 0b010_000_000);
 }
+
+// The outer border of the coast overlay is between pixels 43 and 44.
+// A constant dry biome must survive on both sides, down to its litter.
+fn bank(case: usize) -> Vec<SceneTerrain> {
+    let mut tiles = shore_terrain();
+    for tile in &mut tiles {
+        if tile.position[0] < 0. {
+            tile.material = [6, 0, 7, 4, 8, 9, 18][case];
+            let a = tile.appearance.as_mut().unwrap();
+            a.palette = match case {
+                0 => 1,
+                1 => 3,
+                _ => 5,
+            };
+            a.floor_strength = if case == 0 { 1000 } else { 0 };
+            a.canopy_strength = a.floor_strength;
+        }
+    }
+    tiles
+}
+
+fn bank_faces(case: usize, x: i32) -> Vec<ProjectedSurfaceTriangle> {
+    let mut art = coast_art();
+    art.terrain[11] = vec![frame(7)];
+    let mut faces = chunk_surface_triangles(&bank(case), TileRect::from_xywh(x, 0, 1, 1), 1, true);
+    apply_terrain_textures(&mut faces, &art);
+    faces
+}
+
+pub(crate) fn banks() -> (Vec<u8>, Vec<ProjectedSurfaceTriangle>) {
+    let mut art = coast_art();
+    art.terrain[11] = vec![frame(7)];
+    let mut all = Vec::new();
+    for case in 0..4 {
+        for x in -2..=0 {
+            for mut f in bank_faces(case, x) {
+                for p in &mut f.points {
+                    p.screen.x = 84. + 40. * p.world[0];
+                    p.screen.y = case as f64 * 32. + 32. * p.world[1];
+                }
+                all.push(f);
+            }
+        }
+    }
+    (atlas_for(&art), all)
+}
+
+pub(crate) const BANKS: [[u32; 2]; 12] = [
+    [43, 16],
+    [44, 16],
+    [95, 16],
+    [43, 48],
+    [44, 48],
+    [95, 48],
+    [43, 80],
+    [44, 80],
+    [95, 80],
+    [43, 112],
+    [44, 112],
+    [95, 112],
+];
+pub(crate) fn check_banks(pixels: [[u8; 4]; 12]) {
+    for (row, [outer, inner, water]) in pixels.as_chunks::<3>().0.iter().enumerate() {
+        assert_eq!(inner[3], 255);
+        assert!(
+            outer.iter().zip(inner).all(|(a, b)| a.abs_diff(*b) <= 4),
+            "{row}: {pixels:?}"
+        );
+        assert!(
+            water[2] > water[0] && water[2] > water[1],
+            "{row}: {water:?}"
+        );
+        match row {
+            0 => assert!(inner[0] < 105 && inner[1] < 65, "{inner:?}"),
+            1 => assert!(
+                inner[0] > 140 && inner[1] > 130 && inner[2] < 80,
+                "{inner:?}"
+            ),
+            2 => assert!(inner[2] > 220, "{inner:?}"),
+            _ => assert!(inner[0] > 140 && inner[2] < 110, "{inner:?}"),
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn curved_coast_keeps_dry_ecology_and_hard_banks_in_the_same_profile() {
+    for case in 0..7 {
+        let water = bank_faces(case, 0)[0].texture_blend.unwrap()[1].uv;
+        for face in bank_faces(case, -1) {
+            let overlay = coast::overlay(&face).expect("keep the native bank");
+            for y in [0., 0.25, 1.] {
+                assert_eq!(
+                    coast::profile(overlay, [1., y]),
+                    coast::profile(water, [0., y])
+                );
+            }
+            if case == 0 {
+                assert!(face.floor_strengths.unwrap().contains(&255));
+                assert_eq!(face.appearance & 15, 3);
+            }
+            if case == 1 {
+                assert_eq!(face.texture_materials.unwrap()[0], 1);
+                assert_eq!((face.appearance >> 1) & 7, 3);
+            }
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn curved_coast_missing_water_sheet_retains_original_mix() {
+    let mut art = coast_art();
+    art.terrain[5].clear();
+    let mut faces = chunk_surface_triangles(&bank(0), TileRect::from_xywh(-1, 0, 2, 1), 1, true);
+    apply_terrain_textures(&mut faces, &art);
+    assert!(!faces.is_empty());
+    assert!(
+        faces
+            .iter()
+            .all(|face| face.appearance != coast::COAST && coast::overlay(face).is_none())
+    );
+}
+
+#[wasm_bindgen_test]
+fn curved_coast_uniform_open_sea_does_not_stream_shore_depths() {
+    let mut art = coast_art();
+    let topology = art.terrain_topology[0];
+    art.terrain_topology[5] = topology;
+    art.terrain[5][0].stream = 301;
+    for (i, (frames, t)) in art.water_depth[..2].iter_mut().enumerate() {
+        *t = topology;
+        frames[0].stream = 302 + i as u32;
+    }
+    let mut tiles = transect();
+    for t in &mut tiles {
+        t.material = 11;
+        t.surface.water = 1;
+    }
+    let open = crate::scene_terrain_frames(&mut art, &tiles, camera(0));
+    assert!(open.contains(&303));
+    assert!(!open.contains(&301) && !open.contains(&302));
+    let bank = tiles.iter_mut().find(|t| t.position == [0.5, 0.5]).unwrap();
+    bank.material = 2;
+    bank.surface.water = 0;
+    let edge = crate::scene_terrain_frames(&mut art, &tiles, camera(0));
+    assert!([301, 302, 303].iter().all(|id| edge.contains(id)));
+}

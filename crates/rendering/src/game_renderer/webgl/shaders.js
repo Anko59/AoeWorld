@@ -14,6 +14,7 @@ flat in vec4 vRect2;
 flat in vec4 vRect3;
 in float vShade;
 in float vFog;
+flat in vec4 vBank;
 out vec4 result;
 // Coverage reuses the alpha/discard rules and has no colour attachment.
 const bool coverageOnly = false;
@@ -228,10 +229,12 @@ float coastMask(uint bits, vec3 u, vec3 v) {
     vec3 shares = u.x*vec3(rows & 1u) + u.y*vec3((rows >> 1u) & 1u) + u.z*vec3((rows >> 2u) & 1u);
     return dot(v, shares);
 }
-vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy) {
+vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy, vec4 ground) {
+    bool overlay = vBank.w > 0.;
+    vec4 rows = overlay ? vBank : vRect3;
     vec3 u = coastBasis(vUv.x), v = coastBasis(vUv.y);
-    vec2 field = (v.x * coastRow(uint(vRect3.x), u) + v.y * coastRow(uint(vRect3.y), u)
-        + v.z * coastRow(uint(vRect3.z), u)) / 15.;
+    vec2 field = (v.x * coastRow(uint(rows.x), u) + v.y * coastRow(uint(rows.y), u)
+        + v.z * coastRow(uint(rows.z), u)) / 15.;
     vec2 p = (vec2(tile & ivec2(63)) + inside) * .09817477;
     vec3 swell = sin(p.x * vec3(5.,-3.,13.) + p.y * vec3(2.,7.,-5.));
     float reach = smoothstep(0., .3, min(field.x,1.-field.x));
@@ -241,7 +244,11 @@ vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy) {
     float depth = field.y * smoothstep(.62, .96, level);
     float middle = smoothstep(.01,.5333333,depth);
     float deep = smoothstep(.5333333,.99,depth);
-    uint masks = uint(vRect3.w) | ((vPages.z >> 16u) << 24u);
+    uint masks = uint(rows.w) | ((vPages.z >> 16u) << 24u);
+    if (overlay) {
+        uint bits = uint(rows.w) - 1u;
+        masks = (bits & 511u) | ((bits >> 9u) << 18u);
+    }
     vec4 colour = vec4(0);
     if (sea < 1.) {
         vec4 sand = sampleLayer(tiledLayer(sheet(2u),tile,local,gx,gy),true);
@@ -250,7 +257,9 @@ vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy) {
             sand = mix(sand,sampleLayer(tiledLayer(sheet(3u),tile,local,gx,gy),true),amount);
         }
         vec4 beach = sand;
-        if ((vPages.z & 255u) != 2u) {
+        if (overlay) {
+            beach = mix(ground, sand, smoothstep(.14,.30,field.x));
+        } else if ((vPages.z & 255u) != 2u) {
             float soilCover = smoothstep(.12, .32, field.x);
             uint dry = vPages.z & 255u;
             float ripple = margin(tile,inside);
@@ -262,7 +271,7 @@ vec4 coast(ivec2 tile, vec2 inside, vec2 local, vec2 gx, vec2 gy) {
         colour = beach * mix(vec4(1),vec4(.76,.80,.86,1),wet) * (1.-sea);
     }
     if (sea > 0. && middle < 1.) {
-        vec4 shallow = sampleLayer(tiledLayer(vRect2,tile,local,gx,gy),true);
+        vec4 shallow = sampleLayer(tiledLayer(sheet(10u),tile,local,gx,gy),true);
         float wash = 1. - smoothstep(.56,.94,level);
         shallow.rgb += vec3(.085,.13,.065)*wash;
         if ((masks & 511u) != 0u) {
@@ -302,6 +311,7 @@ vec2 roadCover(uint bits, vec2 p, ivec2 tile) {
 vec4 terrainColour(vec4 texel, uint appearance, ivec2 tile, vec2 local, vec2 gx, vec2 gy) {
     vec4 worn = shaded(texel, vColor, vTint % 32u, appearance);
     if (coverageOnly) return worn;
+    if (vBank.w > 0.) worn = coast(tile,fract(vUv),local,gx,gy,worn);
     bool slope = vSolid == 3u && (vPages.w & 1u) != 0u && vRect3.w < 0.;
     if (slope || ((vSolid & 4u) != 0u && vPages.x >> 30u == 1u)) {
         uint bits = slope ? uint(-vRect3.w) : (vPages.x >> 19u) & 2047u;
@@ -355,7 +365,7 @@ void main() {
         gy = vec2(.5 * (dy.x - dy.y), .5 * (dy.x + dy.y));
     }
     if (tiled && vPages.w == 29u) {
-        result = terrainColour(coast(tile,inside,local,gx,gy), vPages.w, tile, local, gx, gy);
+        result = terrainColour(coast(tile,inside,local,gx,gy,vec4(0)), vPages.w, tile, local, gx, gy);
         return;
     }
     if (!blend && !mixing) {

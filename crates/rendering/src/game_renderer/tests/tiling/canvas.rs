@@ -405,3 +405,26 @@ fn canvas_curved_coast_has_wet_sand_foam_and_two_soft_depth_borders() {
     .unwrap();
     ground::check(ground::PROBES.map(|[x, y]| pixel(&presentation.color_buffer, x, y)));
 }
+
+#[wasm_bindgen_test]
+fn canvas_curved_coast_preserves_litter_dry_grass_snow_and_rock() {
+    use crate::surface_mesh::mix::fixture::coast as ground;
+    let (atlas, faces) = ground::banks();
+    let (canvas, context) = target_canvas().unwrap();
+    let mut presentation = CanvasPresentation::new(canvas.width(), canvas.height());
+    let layers = faces
+        .into_iter()
+        .map(WorldLayer::Surface)
+        .collect::<Vec<_>>();
+    canvas_depth::render_canvas_world(
+        &canvas,
+        &context,
+        &atlas,
+        &mut presentation,
+        &layers,
+        crate::surface_mesh::mix::fixture::camera(0),
+        false,
+    )
+    .unwrap();
+    ground::check_banks(ground::BANKS.map(|[x, y]| pixel(&presentation.color_buffer, x, y)));
+}

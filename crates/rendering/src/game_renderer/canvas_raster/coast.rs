@@ -14,6 +14,7 @@ pub(super) fn sample(
     barycentric: [f64; 3],
     gradient: [[f64; 2]; 2],
     stencil: crate::AtlasAddress,
+    ground: Option<[u8; 4]>,
 ) -> [u8; 4] {
     let position = [0, 1].map(|axis| {
         locals[0][axis] * barycentric[0]
@@ -42,7 +43,12 @@ pub(super) fn sample(
     let depth = depth * smooth(0.62, 0.96, level);
     let middle = smooth(0.01, 8.0 / 15.0, depth);
     let deep = smooth(8.0 / 15.0, 0.99, depth);
-    let masks = rows[3] as u32 | stencil.page << 24;
+    let masks = if ground.is_some() {
+        let bits = rows[3] as u32 - 1;
+        (bits & 511) | (bits >> 9) << 18
+    } else {
+        rows[3] as u32 | stencil.page << 24
+    };
     let mut beach = [0.0; 4];
     if sea < 1.0 {
         let dry = triangle.texture_materials.map(|m| m[0]);
@@ -55,7 +61,12 @@ pub(super) fn sample(
             sand
         };
         beach = sand;
-        if dry != Some(2) {
+        if let Some(ground) = ground {
+            // The outer ring of a straight bank reaches 0.10 coverage.
+            // Its dry edge must still match the unmodified inland face.
+            let f = smooth(0.14, 0.30, cover);
+            beach = std::array::from_fn(|i| f32::from(ground[i]) * (1.0 - f) + sand[i] * f);
+        } else if dry != Some(2) {
             let mut apron = smooth(0.12, 0.32, cover);
             let land = masks >> 9;
             if matches!(dry, Some(17 | 19)) {
@@ -80,7 +91,7 @@ pub(super) fn sample(
     }
     let mut water = [0.0; 4];
     if sea > 0.0 && middle < 1.0 {
-        water = read(sheets[1]);
+        water = read(directory::sheet(atlas, 10).unwrap_or(sheets[1]));
         let wash = 1.0 - smooth(0.56, 0.94, level);
         for (channel, tint) in water.iter_mut().zip([0.085, 0.13, 0.065]) {
             *channel += 255.0 * tint * wash;
@@ -96,7 +107,7 @@ pub(super) fn sample(
     }
     let mut blue = [0.0; 4];
     if middle > deep {
-        blue = read(sheets[2]);
+        blue = read(directory::sheet(atlas, 5).unwrap_or(sheets[2]));
     }
     let mut dark = [0.0; 4];
     if deep > 0.0 {
@@ -113,6 +124,9 @@ pub(super) fn sample(
         for (channel, tint) in colour.iter_mut().zip([0.99, 0.98, 0.89]) {
             *channel += (255.0 * tint - *channel) * foam;
         }
+    }
+    if ground.is_some() {
+        return colour.map(|c| c.round() as u8);
     }
     let lit = landscape::blend(
         [colour; 3],

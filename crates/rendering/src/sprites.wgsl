@@ -24,6 +24,7 @@ struct VertexOutput {
     @location(10) @interpolate(flat) rect3: vec4<f32>,
     @location(11) shade: f32,
     @location(12) fog: f32,
+    @location(13) @interpolate(flat) bank: vec4<f32>,
 };
 fn directory(entry: u32) -> vec4<f32> {
     return floor(textureLoad(sprite_atlas, vec2<u32>(entry % 2048u, entry / 2048u), 0u, 0u) * 255.0 + 0.5);
@@ -75,6 +76,11 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
             if tiled {
                 let locals = array<vec2<f32>, 3>(sprite.uv.xy, sprite.uv.zw, sprite.terrain_blend[0].xy);
                 out.uv = locals[corner];
+                if sprite.terrain_blend[0].x < -16.0 {
+                    let axes = vec2<u32>(u32(-1.0 - sprite.terrain_blend[0].x), u32(sprite.terrain_blend[0].y));
+                    out.uv = (vec2<f32>((axes >> vec2<u32>(8u * corner)) & vec2<u32>(255u)) - 64.0) / 128.0;
+                    out.bank = sprite.uv;
+                }
                 out.rect = sheet(sprite.pages.z & 255u);
                 out.solid = 5u;
             }
@@ -362,7 +368,7 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
     // #endif
     var texel = vec4<f32>(0.0);
     if tiled && appearance == 29u {
-        texel = coast(in, tile, inside, local, gx, gy);
+        texel = coast(in, tile, inside, local, gx, gy, vec4<f32>(0.0));
         count = 0u;
     }
     for (var index = 0u; index < count; index++) {
@@ -422,6 +428,7 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
     }
     // Packet tint_kind carries wear and slope shade above its five tint bits.
     var worn = shaded(texel, in.color, in.tint_kind % 32u, appearance);
+    if in.bank.w > 0.0 { worn = coast(in, tile, inside, local, gx, gy, worn); }
     let slope = !tiled && landscape && blend && in.rect3.w < 0.0;
     if slope || (tiled && (in.pages.x >> 30u) == 1u) {
         var bits = (in.pages.x >> 19u) & 2047u;

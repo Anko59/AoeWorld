@@ -51,6 +51,7 @@ pub(super) fn colour_bytes([width, height]: [f32; 2]) -> usize {
 fn scan<'t>(
     groups: &Groups<'_>,
     terrain: impl Iterator<Item = &'t SceneTerrain>,
+    shelf_needed: bool,
     mut add: impl FnMut(u32, usize),
 ) {
     let mut complete = [false; directory::MATERIALS];
@@ -65,7 +66,7 @@ fn scan<'t>(
         // The coastal spline has a two-tile radius. A deep shelf can
         // cross medium water directly into the shallows at the bank.
         let water = appearance::water_material(tile.material);
-        let shelf = water
+        let shelf = (water && shelf_needed)
             .then_some([10, 5])
             .into_iter()
             .flatten()
@@ -145,6 +146,23 @@ pub fn scene_terrain_frames<'a>(
             || screen.x > camera.viewport[0] + margin
             || screen.y > camera.viewport[1] + margin)
     };
+    // A uniform sea needs just its own depth. Decide across patches:
+    // a bank can run exactly between two otherwise uniform chunks.
+    let shelf = match terrain {
+        SceneGround::Tiles(tiles) => !tiles.first().is_some_and(|first| {
+            matches!(first.material, 5 | 10 | 11)
+                && tiles.iter().all(|t| t.material == first.material)
+        }),
+        SceneGround::Patches(patches) => {
+            let mut visible = patches
+                .iter()
+                .filter(|p| p.coverage(projection, margin) != Coverage::Outside);
+            !visible
+                .next()
+                .and_then(|p| p.uniform_water)
+                .is_some_and(|m| visible.all(|p| p.uniform_water == Some(m)))
+        }
+    };
     // DE's native 2x ground has about 205 texels per DAT tile; our tile is 32 px.
     let mut density = 6.4 / camera.zoom.max(0.01);
     let mut initial = 0;
@@ -171,19 +189,19 @@ pub fn scene_terrain_frames<'a>(
             }
         };
         match terrain {
-            SceneGround::Tiles(tiles) => scan(&groups, tiles.iter().filter(shown), &mut add),
+            SceneGround::Tiles(tiles) => scan(&groups, tiles.iter().filter(shown), shelf, &mut add),
             SceneGround::Patches(patches) => {
-                let sheets = identity(&groups);
+                let sheets = identity(&groups) ^ u64::from(shelf);
                 for patch in patches {
                     match patch.coverage(projection, margin) {
                         Coverage::Outside => {}
                         Coverage::Partial => {
-                            scan(&groups, patch.tiles().iter().filter(shown), &mut add);
+                            scan(&groups, patch.tiles().iter().filter(shown), shelf, &mut add);
                         }
                         Coverage::Inside => {
                             let frames = patch.demand(candidate, sheets, |tiles| {
                                 let mut found = std::collections::BTreeMap::new();
-                                scan(&groups, tiles.iter(), |stream, size| {
+                                scan(&groups, tiles.iter(), shelf, |stream, size| {
                                     found.insert(stream, size);
                                 });
                                 found.into_iter().collect()

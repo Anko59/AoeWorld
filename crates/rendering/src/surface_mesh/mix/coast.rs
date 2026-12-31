@@ -4,6 +4,13 @@ use super::*;
 
 pub(crate) const COAST: u32 = 13 | (1 << 4);
 
+/// A negative height in a tiled first address marks an overlay. Its
+/// page stays valid. Tiled colour addresses come from the directory.
+pub(crate) fn overlay(face: &ProjectedSurfaceTriangle) -> Option<[f32; 4]> {
+    let uv = face.texture_uv?.uv;
+    (face.mode() == directory::TILED && uv[3] < 0.0).then(|| [uv[0], uv[1], uv[2], -uv[3]])
+}
+
 pub(in crate::surface_mesh) fn texture(
     face: &mut ProjectedSurfaceTriangle,
     sheets: &Palette<'_>,
@@ -19,6 +26,8 @@ pub(in crate::surface_mesh) fn texture(
     if !planar {
         return false;
     }
+    let substrate = stencil.page & (1 << 17) != 0;
+    stencil.page &= (1 << 17) - 1;
     let mut masks = (-1.0 - stencil.uv[3]) as u32;
     let dry = if appearance::is_farm_field(face.material) {
         masks = (masks & 511) | (face.appearance & 511) << 9;
@@ -27,6 +36,10 @@ pub(in crate::surface_mesh) fn texture(
         masks |= (stencil.page >> 8) << 18;
         stencil.page as u8
     };
+    // Group 12 is the generic grass fallback, never a water sheet.
+    if sheets.sheet(10).is_none_or(|(group, _, _)| group == 12) {
+        return false;
+    }
     let frame = |material| sheets.address(material, face.texture_tile);
     let (Some(a), Some(b), Some(_), Some(_), Some(_)) =
         (frame(dry), frame(10), frame(2), frame(5), frame(11))
@@ -38,6 +51,27 @@ pub(in crate::surface_mesh) fn texture(
     }
     if masks >> 18 != 0 && frame(3).is_none() {
         return false;
+    }
+    if substrate {
+        // The ordinary two-sheet shoreline repurposes the ecological palette
+        // and floor weights for water. The spline already supplies that layer.
+        if vegetative(face.material)
+            && face.appearance & support::FULL == 0
+            && let Some([base, middle, 10 | 12]) = face.texture_materials
+            && base == middle
+        {
+            face.texture_materials = Some([base; 3]);
+            face.mix = [0; 6];
+        }
+        // Keep the original three sheets, junction words, forest weights,
+        // palette and road. Only the wet part is replaced in the fragment.
+        appearance::apply_land(face, sheets, planar);
+        if let Some(address) = &mut face.texture_uv {
+            let wet_masks = (masks & 511) | (masks >> 18) << 9;
+            stencil.uv[3] = -((wet_masks + 1) as f32);
+            address.uv = stencil.uv;
+        }
+        return true;
     }
     // The low 24 bits are exact as a float. The top three replace
     // the unused third sheet id in a coast packet.
