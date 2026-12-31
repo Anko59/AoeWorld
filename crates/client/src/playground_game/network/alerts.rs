@@ -180,7 +180,6 @@ pub(super) fn report_of(
     let (kind, label) = match alert.kind {
         AlertKind::ManagerAttacked => ("attacked", format!("{who} attacked")),
         AlertKind::ArmyApproaching => ("attacked", "Army approaching".to_owned()),
-        AlertKind::ArmyHungry => ("attacked", "Soldiers hungry".to_owned()),
         AlertKind::ManagerKilled => (
             "killed",
             format!(

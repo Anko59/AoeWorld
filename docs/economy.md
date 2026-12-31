@@ -16,7 +16,8 @@ Check the food bill per minute in the HUD before expanding your army.
 With the store empty, new military training stops. Once as much food as one
 minute of the bill has gone unpaid, soldiers start to desert, the newest first:
 what is owed adds up until it covers the newest, however much he costs, and
-nobody older goes in his place. The gap between bill and income roughly halves
+nobody older goes in his place. Soldiers outside walls go first, and those
+sheltered in the realm's own buildings are turned out after them. The gap between bill and income roughly halves
 every 80 seconds. A store that
 again holds ten minutes of the bill clears the hunger and restarts the warning.
 Food paid while three minutes of the bill stay in store makes up for as much
