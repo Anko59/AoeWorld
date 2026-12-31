@@ -3,6 +3,7 @@ game is summarised once."""
 
 import gzip
 import json
+import os
 
 import pytest
 from league import stats, store
@@ -146,11 +147,16 @@ def test_an_old_name_of_a_civilisations_unit_is_read_from_the_catalogue(root):
     row = {"unit_class": 0, "locations": []}
     store.write(store.ROOT / "civilisations.json", {"civilisations": [
         {"name": "Maya", "era": "one", "tree": units, "objects": {"900": row, "800": row}}]})
-    name = names.namer(["Maya"])
+    name = names.namer(["Maya"], {"King"})
     built_in = len(names.roster())
     assert name("ImportedLand000") == name(f"NativeUnit{built_in}") == "MadeUpBowman"
     assert name("ImportedNaval000") == "MadeUpRaft" and names.navy() == {"MadeUpRaft"}
     assert name("Archer") == "Archer" and name("ImportedLand007") == "ImportedLand007"
+    before = names.namer(["Maya"], set())
+    assert before(f"NativeUnit{built_in - 1}") == "MadeUpBowman", "one kind less before the King"
+    assert name("Captain") == "Captain" and name("Admiral") == "Admiral"
+    old = names.namer(["Maya"], {"General"})
+    assert [old(k) for k in ("General", "Captain", "Admiral")] == ["Captain", "Admiral", "HighAdmiral"]
     played(log=False)
     with gzip.open(store.GAMES / "g1.json.gz", "rt") as text:
         line = json.load(text)
@@ -164,3 +170,36 @@ def test_an_old_name_of_a_civilisations_unit_is_read_from_the_catalogue(root):
     assert said["census"][0]["MadeUpBowman"] == 2
     seat = said["seats"][0]
     assert (seat["soldier_minutes"], seat["own_minutes"]) == (820 + 82, 82)
+
+
+def test_broken_games_neither_stop_the_others_nor_are_told_twice(root):
+    for name in ("a1", "a2", "b"):
+        played(name, log=False)
+    for name in ("a1", "a2"):
+        whole = bytearray((store.GAMES / f"{name}.json.gz").read_bytes())
+        whole[20:40] = bytes(20)
+        (store.GAMES / f"{name}.json.gz").write_bytes(bytes(whole))
+    told = []
+    assert stats.collect([], most=1, note=told.append) == 1 and kept("b")
+    assert stats.collect([], most=1, note=told.append) == 0 and len(told) == 2
+
+
+def test_a_game_played_again_or_an_old_summary_is_made_anew(root, monkeypatch):
+    played(log=False)
+    stats.collect([])
+    monkeypatch.setattr(stats, "VERSION", 2)
+    stats.COMPLETE.clear()
+    assert stats.collect([]) == 1 and kept()["v"] == 2
+    played(log=False)
+    later = (store.RESULTS / "statistics/g1.json").stat().st_mtime_ns + 1_000_000
+    os.utime(store.GAMES / "g1.json.gz", ns=(later, later))
+    assert stats.collect([]) == 1
+
+
+def test_what_a_log_said_stays_when_the_summary_is_older_than_the_code(root, monkeypatch):
+    played()
+    stats.collect([])
+    (store.EVENTS / "g1.tsv.gz").unlink()
+    monkeypatch.setattr(stats, "VERSION", 2)
+    stats.COMPLETE.clear()
+    assert stats.collect([]) == 0 and kept()["events"]

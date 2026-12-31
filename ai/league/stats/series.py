@@ -8,7 +8,7 @@ STEP = 5  # minutes between the samples kept of counts that move slowly
 LEAD_AT = 30  # minute at which the leader is noted
 CIVIL = frozenset(  # as the game counts soldiers (`is_soldier`)
     "Villager Engineer Scout King Steward Vassal Governor Abbot Ranger Captain Merchant Pioneer Chancellor Marshal Admiral Spymaster "
-    "HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog".split())
+    "HighAdmiral HighChaplain MasterOfCoin Spy FishingShip TransportShip TradeCart TradeCog".split())
 
 
 def soldiers(census, army):

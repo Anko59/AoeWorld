@@ -13,6 +13,8 @@ LAND, NAVAL = 320, 24  # imported slots, after the roster's own kinds
 NOT_OFFERED = {2148, 2149}  # ships with no service here
 DOCKS = {45, 1189, 2119, 2172}
 OLD = re.compile(r"(NativeUnit|ImportedLand|ImportedNaval)(\d+)")
+# Officers renamed on 29 December: a game from before shows it by its `General`.
+OFFICERS = {"Captain": "Admiral", "Admiral": "HighAdmiral"}
 
 
 def key(name):
@@ -62,15 +64,21 @@ def catalogue(path):
     return eras, slots, len(rows)
 
 
-def namer(civilisations, path=None):
-    """A function from an old kind to its name, for one game; any other word stays as it is."""
+def namer(civilisations, seen, path=None):
+    """A function from an old kind to its name, for one game whose censuses hold the kinds `seen`;
+    any other word stays as it is. A game without a King is from the engine that had one kind of
+    the roster less, so its `NativeUnit` numbers begin one lower."""
     eras, slots, built_in = catalogue(path or store.ROOT / "civilisations.json")
     named = slots.get(next((eras[c] for c in civilisations if c in eras), None), {})
+    built_in -= "King" not in seen
+    officers = OFFICERS if "General" in seen else {}
 
     def name(kind):
+        if kind == "General":
+            return "Captain"
         found = OLD.fullmatch(kind)
         if not found:
-            return kind
+            return officers.get(kind, kind)
         sort, number = found[1], int(found[2])
         if sort == "NativeUnit":
             number -= built_in
