@@ -176,3 +176,17 @@ fn a_replacement_steward_lets_out_whom_a_dead_one_left_inside() {
     seconds(&mut w, 40);
     assert_eq!(inside(&w, town, UnitKind::Villager), 0);
 }
+
+#[test]
+fn a_second_ring_lets_out_whom_the_bell_took_over() {
+    let (mut w, town) = setup();
+    let ids = villagers(&mut w, 5);
+    box_in(&mut w, town, &ids);
+    hire(&mut w, town);
+    w.issue_town_bell(P0, town).unwrap();
+    seconds(&mut w, 30);
+    assert_eq!(inside(&w, town, UnitKind::Villager), 5);
+    w.issue_town_bell(P0, town).unwrap();
+    seconds(&mut w, 1);
+    assert_eq!(inside(&w, town, UnitKind::Villager), 0);
+}

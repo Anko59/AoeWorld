@@ -186,17 +186,26 @@ impl GameWorld {
         })
         .map(|b| (b.id, center(b.footprint)))
         .collect();
-        // The bell is the owner's order: whom it closes in stays in.
-        if !self.economy.town_bells.contains(&building) {
+        // The bell is the owner's order: a person's first ring takes over the
+        // marked villagers already inside, and the all-clear lets them out.
+        if !self.economy.town_bells.contains(&building)
+            && !self.diplomacy.conquests.ai_seats.contains(&player)
+        {
             for &(shelter, _) in &shelters {
                 let marked = |b: &crate::GameBuilding| b.garrison.iter().any(|g| g.intent.office);
                 if self.economy.buildings.get(&shelter).is_some_and(marked)
                     && let Some(b) = self.building_mut(shelter)
                 {
-                    for held in &mut b.garrison {
+                    for held in b.garrison.iter_mut().filter(|g| g.intent.office) {
                         held.intent.office = false;
+                        held.intent.bell = Some(building);
                     }
+                    self.economy.town_bells.insert(building);
                 }
+            }
+            // Nobody left to call in must not read as the all-clear below.
+            if self.economy.town_bells.contains(&building) {
+                return self.ring_in(player, origin, range, building, shelters);
             }
         }
         if self.economy.town_bells.remove(&building) {
@@ -241,6 +250,18 @@ impl GameWorld {
             }
         }
 
+        self.ring_in(player, origin, range, building, shelters)
+    }
+
+    /// Sends the villagers around the bell of `building` into `shelters`.
+    fn ring_in(
+        &mut self,
+        player: PlayerId,
+        origin: aoe_core::TileCoord,
+        range: u64,
+        building: EntityId,
+        shelters: Vec<(EntityId, aoe_core::TileCoord)>,
+    ) -> Result<(), EconomyError> {
         let rect = TileRect::from_xywh(
             origin.x - BELL_RANGE,
             origin.y - BELL_RANGE,
