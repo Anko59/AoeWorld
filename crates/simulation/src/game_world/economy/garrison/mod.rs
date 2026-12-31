@@ -103,7 +103,11 @@ impl GameWorld {
                 .get(&building)
                 .copied()
                 .unwrap_or(0),
-        ) - usize::from(self.economy.garrison_orders.get(&unit) == Some(&building));
+        ) - usize::from(
+            // A waiting Steward's order holds no place to give back.
+            self.economy.garrison_orders.get(&unit) == Some(&building)
+                && !self.economy.steward_waiting.contains(&unit),
+        );
         if shelter.garrison.len() + reserved
             >= usize::from(self.building_garrison_capacity(&shelter))
         {

@@ -143,3 +143,32 @@ fn training_switched_off_stays_off_in_the_next_town_and_after_a_load() {
     advance(&mut loaded, ticks);
     assert_eq!(loaded.steward_settings(steward), Some(off));
 }
+
+#[test]
+fn a_waiting_steward_takes_no_place_from_villagers_on_their_way_in() {
+    let (mut w, town) = setup();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    // Spawned first, so a load meets it before the villagers.
+    let steward = w.spawn_kind(P0, UnitKind::Steward, at(78, 84)).unwrap();
+    let building = w.building(town).unwrap();
+    let places = w.building_garrison_capacity(&building);
+    let villagers: Vec<_> = (0..places)
+        .map(|i| {
+            let tile = at(70 + i32::from(i % 5), 70 + i32::from(i / 5));
+            let id = w.spawn_villager(P0, tile).unwrap();
+            w.issue_garrison(P0, id, town).unwrap();
+            id
+        })
+        .collect();
+    w.send_steward_home(P0, steward, town).unwrap();
+    // Told again while it waits: still no place, and no order lost.
+    assert_eq!(
+        w.issue_garrison(P0, steward, town),
+        Err(crate::EconomyError::GarrisonFull)
+    );
+    let (loaded, _) = roundtrip(&w, world());
+    assert!(loaded.economy.steward_waiting.contains(&steward));
+    for id in villagers {
+        assert_eq!(loaded.economy.garrison_orders.get(&id), Some(&town));
+    }
+}
