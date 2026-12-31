@@ -110,15 +110,20 @@ fn a_recruit_does_not_appear_in_a_closed_pocket() {
 
 #[test]
 fn a_paid_recruit_leaves_on_the_captains_side_of_the_wall() {
-    paid_recruit(false);
+    paid_recruit(false, false);
 }
 
 #[test]
 fn a_paid_recruit_leaves_on_the_sheltered_captains_side_of_the_wall() {
-    paid_recruit(true);
+    paid_recruit(true, false);
 }
 
-fn paid_recruit(shelter: bool) {
+#[test]
+fn a_paid_recruit_waits_for_an_exit_on_the_captains_side() {
+    paid_recruit(false, true);
+}
+
+fn paid_recruit(shelter: bool, occupied: bool) {
     let mut w = village();
     w.set_human_seats(&[PLAYER]);
     w.economy.players.get_mut(&PLAYER).unwrap().age = Age::Castle;
@@ -130,6 +135,18 @@ fn paid_recruit(shelter: bool) {
     w.issue_captain_mix(PLAYER, captain, [100, 0, 0, 0, 0])
         .unwrap();
     w.issue_captain_training(PLAYER, captain, true).unwrap();
+    if occupied {
+        let mut blockers = Vec::new();
+        for (x, y) in (48..=52).map(|y| (48, y)).chain([(49, 48), (49, 52)]) {
+            blockers.push(w.spawn_villager(PLAYER, at(x, y)).unwrap());
+        }
+        advance(&mut w, 1500);
+        assert!(w.units().all(|u| u.kind != UnitKind::Militia));
+        let building = w.building(barracks).unwrap();
+        let entry = building.production_queue.front().unwrap();
+        assert_eq!(entry.progress_ticks, entry.total_ticks);
+        w.issue_delete(PLAYER, &blockers).unwrap();
+    }
     let mut sent = false;
     for _ in 0..2000 {
         w.advance();

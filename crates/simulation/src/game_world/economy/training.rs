@@ -223,7 +223,14 @@ impl GameWorld {
                     }
                     leads
                 });
-                found.or(elsewhere)
+                // A split ring has a geometrically reachable exit. If all
+                // such tiles are occupied, sleep until an exit changes
+                // instead of stranding the player's recruit across a wall.
+                if destination.is_some() && self.vision.human_seats.contains(&player) {
+                    found
+                } else {
+                    found.or(elsewhere)
+                }
             });
             #[cfg(test)]
             {
