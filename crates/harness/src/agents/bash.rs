@@ -285,7 +285,7 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
         }
         let text = word.text.as_str();
         match text {
-            "-i" | "--ignore-environment" | "-0" | "--null" | "-v" | "--debug" | "-" => index += 1,
+            "-i" | "--ignore-environment" | "-0" | "--null" | "-v" | "--debug" => index += 1,
             "-u" | "--unset" => {
                 if context.role.is_agent() && !rest.get(index + 1).is_some_and(Word::plain) {
                     return Err("give env a literal variable name to unset".into());
@@ -296,6 +296,7 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
                 index += 1;
                 break;
             }
+            "-" => break,
             _ if text == "--chdir" || text.starts_with("--chdir=") || text.starts_with("-C") => {
                 if context.role.is_agent() {
                     return Err("agents change directory with `cd`, not `env -C`".into());
@@ -331,6 +332,10 @@ fn env(context: &Context, state: &mut State, rest: &[Word], join: Join) -> Verdi
             _ if text.starts_with('-') => index += 1,
             _ => break,
         }
+    }
+    // GNU env consumes one optional "-" after options, even after "--".
+    if rest.get(index).is_some_and(|w| w.plain() && w.text == "-") {
+        index += 1;
     }
     // The option terminator does not end env's NAME=value list. GNU env
     // accepts names beyond shell identifiers, so never dispatch one as a tool.
