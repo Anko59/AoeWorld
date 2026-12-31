@@ -252,7 +252,6 @@ enum Command {
         candidate: Option<PathBuf>,
         previous: Option<PathBuf>,
     },
-    SourceCountryProbe(e2e::CountryProbeArgs),
     SourceQualify {
         #[arg(long)]
         package_directory: PathBuf,

@@ -1,7 +1,6 @@
 //! Bounded qualification against immutable, verified source-backed packages.
 
 mod activation;
-mod country;
 mod diagnostics;
 mod geographic;
 mod lifecycle;
@@ -14,7 +13,6 @@ mod report;
 mod route;
 mod workload;
 
-pub use country::{SourceCountryProbe, run_source_country_probe};
 pub use navigation_report::SourceScaleEvidence;
 use report::{
     LogicalMemoryEvidence, QualificationSections, QualificationVerdict, RoutePlanningDiagnostic,

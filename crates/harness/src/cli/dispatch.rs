@@ -225,7 +225,6 @@ pub(super) fn run(
                 .ok_or("previous release required")?;
             release::rehearse(&candidate, &previous)?;
         }
-        Command::SourceCountryProbe(args) => e2e::country_probe(&args)?,
         Command::SourceQualify {
             package_directory,
             content_hash,
