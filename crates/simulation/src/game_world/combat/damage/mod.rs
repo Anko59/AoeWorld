@@ -400,7 +400,7 @@ impl GameWorld {
             let complete = building.is_complete();
             let seat = complete && building_kind.is_domain_seat();
             let (player, killed, max_hp) = (building.player, building.hp == 0, building.max_hp);
-            if seat && hp < max_hp {
+            if seat {
                 self.watch_seat(target);
             }
             if first_damage && hp < max_hp {

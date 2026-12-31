@@ -138,7 +138,8 @@ fn three_minutes_away_undo_a_vassals_defence_and_the_last_town_ends_exile() {
     let king = w.king(SECOND).unwrap().0;
     // Out of the Castle's arrows, near enough to occupy it.
     super::siege::soldier(&mut w, FIRST, 80, 151);
-    w.watch_seat(castle);
+    let half = w.building(castle).unwrap().max_hp / 2;
+    super::siege::set_hp(&mut w, castle, half);
     super::siege::seconds(&mut w, 25);
     assert_eq!(w.building(castle).unwrap().player, SECOND);
     w.issue_ungarrison(SECOND, home, Some(king)).unwrap();

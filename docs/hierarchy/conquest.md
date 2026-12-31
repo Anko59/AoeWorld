@@ -10,7 +10,7 @@ Select the capital to see **King seated**. **Move King** sends him outside.
 Select him and choose **Seat King**, then right-click another owned Town
 Center, Castle or Palace. He must reach it and enter. The countdown runs in
 game seconds from departure, including time on a ship. At zero, enemy soldiers
-can occupy even a managed seat. Seating the King restores the defence
+can occupy even a managed seat at half health. Seating the King restores the defence
 immediately. The Palace can house the King but has no
 domain of its own. A King inside a Palace dies when it is razed.
 
@@ -21,8 +21,9 @@ the whole kingdom.
 Soldiers take a seat by standing within 10 tiles of it for 20 seconds with no
 defender and no rival attacker there. Villagers, managers, Kings, ships and
 unarmed units do not count. The count drains by one each second it cannot go
-on. The seat must be at half health or less, have no King or manager inside, or
-belong to a King in exile. The building keeps its health.
+on. The seat must be at half health or less. With a King or manager inside it
+must be at a quarter or less, unless the King is in exile. A seat above half
+health is never taken. The building keeps its health.
 
 Below a quarter health armies hold their fire and occupy. After 30 seconds in
 which nobody can occupy, they shoot again. **Raze** orders your army to destroy

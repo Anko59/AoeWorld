@@ -82,14 +82,18 @@ fn twenty_unopposed_seconds_take_a_weak_seat_and_its_health_stays() {
     );
 }
 
-/// Nobody hit it and nobody sits in it: standing beside it is enough.
+/// However empty, a healthy town does not change hands to whoever walks past.
 #[test]
-fn an_undamaged_empty_seat_is_taken_too() {
+fn a_seat_above_half_health_is_never_taken() {
     let (mut w, town) = scene();
+    let max = w.building(town).unwrap().max_hp;
     soldier(&mut w, FIRST, 118, 121);
-    seconds(&mut w, 22);
-    let site = w.building(town).unwrap();
-    assert_eq!((site.player, site.hp), (FIRST, site.max_hp));
+    for hp in [max, max / 2 + 1] {
+        set_hp(&mut w, town, hp);
+        seconds(&mut w, 25);
+        assert_eq!(w.building(town).unwrap().player, SECOND);
+        assert_eq!(progress(&w, town), 0);
+    }
 }
 
 #[test]
@@ -135,7 +139,7 @@ fn two_attackers_take_nothing_unless_they_are_allies() {
 }
 
 #[test]
-fn a_manager_holds_a_seat_above_half_and_dies_when_it_is_taken() {
+fn a_manager_holds_a_seat_down_to_a_quarter_and_dies_when_it_is_taken() {
     let (mut w, town) = scene();
     let steward = w
         .spawn_kind(SECOND, UnitKind::Steward, at(119, 120))
@@ -144,10 +148,12 @@ fn a_manager_holds_a_seat_above_half_and_dies_when_it_is_taken() {
     w.advance();
     let max = w.building(town).unwrap().max_hp;
     soldier(&mut w, FIRST, 118, 123);
-    set_hp(&mut w, town, max / 2 + 1);
-    seconds(&mut w, 25);
-    assert_eq!(w.building(town).unwrap().player, SECOND);
-    set_hp(&mut w, town, max / 2);
+    for hp in [max / 2, max / 4 + 1] {
+        set_hp(&mut w, town, hp);
+        seconds(&mut w, 25);
+        assert_eq!(w.building(town).unwrap().player, SECOND);
+    }
+    set_hp(&mut w, town, max / 4);
     seconds(&mut w, 22);
     assert_eq!(w.building(town).unwrap().player, FIRST);
     assert_eq!(w.unit(steward).map_or(0, |u| u.hp), 0);

@@ -9,8 +9,8 @@ After three continuous minutes away he is in exile until seated again.
 Hits never hand a completed Town Center or Castle over, and at zero health it
 is destroyed. To take one, keep soldiers within 10 tiles of it for 20 seconds
 with none of its owner's or a rival's soldiers there. That works at half health
-or less, at any health when no King or manager is inside, and against a King in
-exile. Below a quarter health soldiers stop shooting it while it can still be
+or less, or at a quarter or less when a King or manager is inside and the King
+is not in exile. A seat above half health is never taken. Below a quarter health soldiers stop shooting it while it can still be
 taken; after 30 seconds in which nobody can take it they shoot again. Programs
 cannot order a raze. A ruin below a quarter with no manager, defender or repair
 burns down, except a realm's last one. The domain changes hands. Capture of the capital or last
