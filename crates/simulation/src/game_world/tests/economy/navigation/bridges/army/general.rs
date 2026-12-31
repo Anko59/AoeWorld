@@ -36,7 +36,9 @@ fn general_pools_engineers_on_one_bridge_without_taking_a_players_builder() {
                 .id
         })
         .collect();
-    w.issue_move(crew[2], at(14, 26)).unwrap();
+    // A completed walk returns an Engineer to his Captain. Keep the
+    // player's order in flight while the vanguard reaches the river.
+    w.issue_move(crew[2], at(14, 58)).unwrap();
     w.captain_player_order(ME, &[crew[2]], None);
     w.set_general_mind(ME, Arc::new(Vanguard));
     w.issue_general_order(ME, g, GeneralOrder::Move(at(48, 20)))

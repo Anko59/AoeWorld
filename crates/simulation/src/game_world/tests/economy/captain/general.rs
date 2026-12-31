@@ -80,6 +80,9 @@ fn reserve_cancellation_and_restore_keep_just_one_paid_place() {
     let mut w = reload(&w);
     assert_eq!(w.general_status(g).unwrap().order, Some(order));
     assert_eq!(w.general_status(g).unwrap().queued, 1);
+    // The commission is already paid. Close the reserve before graduation
+    // so the new Captain cannot place his own orders for troops.
+    w.issue_manager_reserve(ME, None).unwrap();
     let ticks = 61 * u32::from(w.config.tick_hz);
     advance(&mut w, ticks);
     let status = w.general_status(g).unwrap();
@@ -232,10 +235,13 @@ fn the_search_does_not_depend_on_the_location_of_an_unseen_village() {
         let (mut w, _) = setup();
         w.set_fog_disabled(false);
         let foe = PlayerId(1);
-        w.initialize_village(foe, TileCoord::new(x, 190)).unwrap();
-        w.introduce(ME, foe);
+        // The sweep is staggered by General id. Generate the variable-size
+        // enemy settlement after the two officers so their ids stay fixed.
         let c = soldier(&mut w, UnitKind::Captain, 100, 103);
         let g = soldier(&mut w, UnitKind::General, 100, 100);
+        w.initialize_village(foe, TileCoord::new(x, 190)).unwrap();
+        w.introduce(ME, foe);
+        assert!(w.remembered_land_buildings(ME).all(|b| b.player != foe));
         w.issue_general_order(ME, g, GeneralOrder::Defeat(foe))
             .unwrap();
         let hz = u32::from(w.config.tick_hz);
