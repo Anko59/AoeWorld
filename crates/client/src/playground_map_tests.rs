@@ -1,5 +1,5 @@
 use super::*;
-use aoe_map::MapChunkGenerator;
+use aoe_map::{GroundMaterial, MapChunkGenerator};
 use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
 wasm_bindgen_test_configure!(run_in_browser);
@@ -21,19 +21,19 @@ fn snow_ice_mud_and_shallows_have_distinct_scene_materials() {
     ];
     for (index, material) in materials.iter().enumerate() {
         for other in &materials[..index] {
-            assert_ne!(terrain_material(*material), terrain_material(*other));
+            assert_ne!(material.scene_code(), other.scene_code());
         }
     }
-    assert_eq!(terrain_material(GroundMaterial::Snow), 7);
-    assert_eq!(terrain_material(GroundMaterial::Rock), 4);
+    assert_eq!(GroundMaterial::Snow.scene_code(), 7);
+    assert_eq!(GroundMaterial::Rock.scene_code(), 4);
 }
 
 #[wasm_bindgen_test]
 fn water_depth_classes_keep_their_scene_materials() {
-    assert_eq!(terrain_material(GroundMaterial::Shore), 10);
-    assert_eq!(terrain_material(GroundMaterial::Water), 5);
-    assert_eq!(terrain_material(GroundMaterial::DeepWater), 11);
-    assert_eq!(terrain_material(GroundMaterial::Ford), 12);
+    assert_eq!(GroundMaterial::Shore.scene_code(), 10);
+    assert_eq!(GroundMaterial::Water.scene_code(), 5);
+    assert_eq!(GroundMaterial::DeepWater.scene_code(), 11);
+    assert_eq!(GroundMaterial::Ford.scene_code(), 12);
 }
 
 #[path = "playground_map/tests/resource_viewport_tests.rs"]

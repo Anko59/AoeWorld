@@ -1,5 +1,12 @@
 use super::*;
 
+fn small_dock() -> SceneUnit {
+    SceneUnit {
+        visual: crate::SceneUnitVisual::new(false).with_building_size([2, 2]),
+        ..test_unit(SceneUnitKind::Dock)
+    }
+}
+
 #[wasm_bindgen_test]
 fn dense_foundation_painting_only_tests_nearby_candidates() {
     let art = crate::surface_mesh::mix::fixture::art();
@@ -18,7 +25,7 @@ fn dense_foundation_painting_only_tests_nearby_candidates() {
         .flat_map(|y| {
             (-8..8).map(move |x| SceneUnit {
                 position: [f64::from(x * 6), f64::from(y * 6)],
-                ..test_unit(SceneUnitKind::House)
+                ..small_dock()
             })
         })
         .collect();
@@ -62,9 +69,9 @@ fn overlapping_foundation_precedence_survives_bucket_boundaries() {
         position: [8.0, 0.0],
         ..test_unit(SceneUnitKind::Farm)
     };
-    let house = SceneUnit {
+    let dock = SceneUnit {
         position: [9.5, 0.0],
-        ..test_unit(SceneUnitKind::House)
+        ..small_dock()
     };
     let tile = |x| SceneTerrain {
         position: [x, 0.0],
@@ -74,9 +81,9 @@ fn overlapping_foundation_precedence_survives_bucket_boundaries() {
         appearance: None,
     };
     let mut tiles = [tile(7.5), tile(8.25), tile(9.0)];
-    apply_building_foundations(&mut tiles, &art, &[farm, house]);
+    apply_building_foundations(&mut tiles, &art, &[farm, dock]);
     assert_eq!(tiles.map(|tile| tile.material), [17, 17, 2]);
-    apply_building_foundations(&mut tiles, &art, &[house, farm]);
+    apply_building_foundations(&mut tiles, &art, &[dock, farm]);
     assert_eq!(tiles.map(|tile| tile.material), [17, 17, 17]);
 }
 
@@ -96,7 +103,7 @@ fn foundation_painting_checks_only_the_local_bucket_for_a_single_building() {
         .collect();
     let mut units: Vec<_> = (0..200)
         .map(|i| {
-            let mut unit = test_unit(SceneUnitKind::House);
+            let mut unit = small_dock();
             unit.position = [1000.0 + f64::from(i) * 4.0; 2];
             unit
         })
@@ -114,7 +121,7 @@ fn foundation_painting_checks_only_the_local_bucket_for_a_single_building() {
         0,
         "offscreen foundations need only bounds rejection"
     );
-    units.push(test_unit(SceneUnitKind::House));
+    units.push(small_dock());
     SAMPLE_VISITS.set(0);
     apply_building_foundations(&mut tiles, &art, &units);
     assert_eq!(

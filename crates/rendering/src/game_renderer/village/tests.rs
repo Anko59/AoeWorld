@@ -178,7 +178,7 @@ fn town_center_preserves_the_pack_order_for_overlapping_native_parts() {
 }
 
 #[wasm_bindgen_test]
-fn building_ground_is_darkened_on_the_shared_surface_without_extra_layers() {
+fn building_preserves_ground_colour_and_depth_without_extra_layers() {
     let art = art();
     let terrain = (-6..6)
         .flat_map(|y| {
@@ -209,45 +209,20 @@ fn building_ground_is_darkened_on_the_shared_surface_without_extra_layers() {
             .count(),
         surfaces.len()
     );
-    let changed = layers
-        .iter()
-        .filter_map(|layer| match layer {
-            WorldLayer::Surface(face) => Some(face),
-            _ => None,
-        })
-        .filter(|after| {
-            let before = surfaces
-                .iter()
-                .find(|b| (0..3).all(|i| b.points[i].screen == after.points[i].screen))
-                .expect("every drawn face comes from a surface");
-            for (after, before) in after.points.iter().zip(before.points) {
-                assert_eq!(after.world, before.world, "wear preserves the ground depth");
-            }
-            assert!(
-                after
-                    .color
-                    .iter()
-                    .zip(before.color)
-                    .all(|(after, before)| *after <= before)
-            );
-            let center =
-                [0, 1].map(|axis| before.points.iter().map(|p| p.world[axis]).sum::<f64>() / 3.0);
-            if center
-                .into_iter()
-                .any(|coordinate| (coordinate - 0.5).abs() >= 3.4)
-            {
-                assert_eq!(
-                    after.color, before.color,
-                    "ground outside the footprint halo is untouched"
-                );
-            }
-            after.color != before.color
-        })
-        .count();
-    assert!(
-        changed > 0,
-        "a building must wear the terrain below and around its footprint"
-    );
+    for layer in &layers {
+        let WorldLayer::Surface(after) = layer else {
+            continue;
+        };
+        let before = surfaces
+            .iter()
+            .find(|b| (0..3).all(|i| b.points[i].screen == after.points[i].screen))
+            .expect("every drawn face comes from a surface");
+        for (after, before) in after.points.iter().zip(before.points) {
+            assert_eq!(after.world, before.world);
+        }
+        assert_eq!(after.color, before.color);
+        assert_eq!(after.texture_mode, before.texture_mode);
+    }
 }
 
 #[wasm_bindgen_test]

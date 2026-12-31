@@ -82,7 +82,9 @@ time from the authoritative presentation clock.
 Farm crops remain terrain triangles. The DE terrain directory supplies bare
 furrows (`g_fc1`) for placement and construction, then the planted field
 (`g_fm1`) on completion. Both sheets use the generic mip importer and
-view-dependent residency. The dirt apron blends with the surrounding ground.
+view-dependent residency. Farms and docks keep their land aprons. Other buildings
+and construction sites leave the ground and its lighting unchanged. Roads
+keep their own surface through towns.
 
 ## Validation
 

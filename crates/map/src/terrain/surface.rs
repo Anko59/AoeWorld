@@ -151,3 +151,32 @@ fn has_excessive_source_grade(corners: [i32; 4], compression: Ratio) -> bool {
             .saturating_mul(200)
             .saturating_mul(i64::from(compression.numerator))
 }
+
+impl GroundMaterial {
+    /// The ground sheet this material draws, as both views number them.
+    pub fn scene_code(self) -> u8 {
+        match self {
+            Self::TemperateGrass => 0,
+            Self::DryGrass => 1,
+            Self::Dirt => 2,
+            Self::Sand => 3,
+            Self::Rock => 4,
+            Self::Water => 5,
+            Self::ForestFloor => 6,
+            Self::Snow => 7,
+            Self::Ice => 8,
+            Self::Mud => 9,
+            Self::Shore => 10,
+            Self::DeepWater => 11,
+            Self::Ford => 12,
+            Self::GrassDirt => 13,
+            Self::WornGrass => 14,
+            Self::LushGrass => 15,
+            Self::Gravel => 16,
+            Self::Savannah => 20,
+            Self::CrackedDesert => 21,
+            Self::JungleGrass => 22,
+            Self::FlowerGrass => 23,
+        }
+    }
+}

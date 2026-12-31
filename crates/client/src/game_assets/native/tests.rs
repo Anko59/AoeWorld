@@ -468,3 +468,9 @@ fn a_pan_back_can_reuse_downloads_before_they_expire() {
     native.suspend();
     assert_eq!(native.cached_bytes(), 0);
 }
+
+#[wasm_bindgen_test]
+fn a_ground_sheet_takes_the_mean_of_the_pixels_that_show() {
+    let rgba = [10, 20, 30, 255, 30, 40, 50, 255, 200, 200, 200, 0];
+    assert_eq!(colours::mean(&rgba), [20, 30, 40]);
+}

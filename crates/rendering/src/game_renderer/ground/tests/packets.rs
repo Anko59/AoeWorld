@@ -67,7 +67,7 @@ fn compare(
 }
 
 #[wasm_bindgen_test]
-fn ground_packets_match_full_sort_through_fog_wear_farm_and_projection_changes() {
+fn ground_packets_match_full_sort_through_fog_town_farm_and_projection_changes() {
     let mut art = fixture::art();
     let mut camera = fixture::camera(0);
     let mut faces = fixture::scene(0);
@@ -88,7 +88,7 @@ fn ground_packets_match_full_sort_through_fog_wear_farm_and_projection_changes()
     assert!(clear == compare(&plan, &art, &[], camera, 0.0, &|_| 1.0));
     assert_eq!(plan.resident_bytes(), warm);
     let town = [test_unit(SceneUnitKind::TownCenter)];
-    assert!(clear != compare(&plan, &art, &town, camera, 0.0, &|_| 1.0));
+    assert!(clear == compare(&plan, &art, &town, camera, 0.0, &|_| 1.0));
     let farm = [test_unit(SceneUnitKind::Farm)];
     art.buildings[5] = vec![art.terrain[0][0]];
     let planted = compare(&plan, &art, &farm, camera, 0.0, &|_| 1.0);

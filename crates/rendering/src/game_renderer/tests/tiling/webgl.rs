@@ -225,7 +225,7 @@ fn webgl_one_level_sand_water_bank_covers_the_review_probe() {
 }
 
 #[wasm_bindgen_test]
-fn webgl_building_wear_darkens_native_textured_terrain() {
+fn webgl_buildings_preserve_native_textured_terrain() {
     use crate::game_renderer::wear_fixture as wear;
     let mut probes = Vec::new();
     let (canvas, mut renderer) = target(&fixture::atlas());
@@ -237,7 +237,7 @@ fn webgl_building_wear_darkens_native_textured_terrain() {
         render(&mut renderer, &mut packets);
         probes.push(fixture::PROBES.map(|[x, y]| pixel(&canvas, x, y)));
     }
-    wear::assert_worn(&probes[0], &probes[1]);
+    wear::assert_unchanged(&probes[0], &probes[1]);
 }
 
 #[wasm_bindgen_test]
