@@ -452,6 +452,8 @@ impl GameWorld {
         let side = if id.0.is_multiple_of(2) { 1 } else { 7 };
         let turns = [0, side, 8 - side, 2 * side, 16 - 2 * side];
         let from = unit.position;
+        // Something was built over him: any step leads out.
+        let shut_in = self.economy.blocked_tiles.contains(&from.tile_floor());
         let next = turns.iter().find_map(|turn| {
             let (dx, dy) = HEADINGS[(ahead + turn) % 8];
             let reach = if dx != 0 && dy != 0 {
@@ -463,7 +465,8 @@ impl GameWorld {
             // Every gate is open to him.
             let tile = to.tile_floor();
             (self.config.valid_map_position(to)
-                && (self.economy.gate_tiles.contains_key(&tile)
+                && (shut_in
+                    || self.economy.gate_tiles.contains_key(&tile)
                     || (!self.economy.blocked_tiles.contains(&tile)
                         && self
                             .unit_tile_passable(unit.kind, tile, &|| false)

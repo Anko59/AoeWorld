@@ -165,6 +165,27 @@ fn a_deserter_blocks_nobody_and_walks_through_shut_gates() {
 }
 
 #[test]
+fn a_deserter_built_over_walks_out_and_no_building_work_sees_him() {
+    let (mut world, army) = starving(40);
+    seconds(&mut world, 75);
+    let deserter = *army.iter().find(|&&id| world.is_deserter(id)).unwrap();
+    let from = world.unit(deserter).unwrap().position;
+    let here = from.tile_floor();
+    let area = TileRect::from_xywh(here.x - 1, here.y - 1, 3, 3);
+    assert!(world.query(area).0.iter().any(|u| u.id == deserter));
+    let standing = world.query_standing(area).0;
+    assert!(standing.iter().all(|u| u.id != deserter));
+    for x in area.min.x..area.max.x {
+        for y in area.min.y..area.max.y {
+            world.economy.blocked_tiles.insert(TileCoord::new(x, y));
+        }
+    }
+    seconds(&mut world, 1);
+    assert_ne!(world.unit(deserter).unwrap().position, from);
+    assert_eq!(world.collisions.sampling_slot(deserter), u64::MAX);
+}
+
+#[test]
 fn food_coming_back_stops_the_desertions() {
     let (mut world, _) = starving(100);
     seconds(&mut world, 100);

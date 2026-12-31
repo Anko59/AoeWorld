@@ -24,7 +24,7 @@ impl GameWorld {
         );
         // This one-time spatial query completes the census even when unrelated
         // units fill more than one enemy-survey slice. Query order is canonical.
-        let (units, _) = self.query(aoe_core::TileRect { min, max });
+        let (units, _) = self.query_standing(aoe_core::TileRect { min, max });
         for v in units {
             if v.player == u.player
                 && distance(u.position, v.position) <= (24 * 1024_i64).pow(2)

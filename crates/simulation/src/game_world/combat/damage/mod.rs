@@ -448,7 +448,7 @@ impl GameWorld {
                 changed.extend(occupants);
                 if building_kind == crate::BuildingKind::Bridge {
                     let rect = footprint;
-                    changed.extend(self.query(rect).0.into_iter().map(|u| u.id));
+                    changed.extend(self.query_standing(rect).0.into_iter().map(|u| u.id));
                 }
                 self.note_razed(target, attacker_id);
                 self.destroy_building(target);

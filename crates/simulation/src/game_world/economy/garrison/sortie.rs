@@ -30,7 +30,7 @@ impl GameWorld {
             2 * SORTIE_TILES + 1,
         );
         let (mut found, mut standing) = (Vec::new(), true);
-        for unit in self.query(area).0 {
+        for unit in self.query_standing(area).0 {
             if unit.hp > 0
                 && !self.is_deserter(unit.id)
                 && self.is_enemy(player, unit.player)
