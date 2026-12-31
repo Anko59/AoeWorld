@@ -68,7 +68,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
   if (moves || fighters.length) commands.push('stop-units');
   if (owned && !selected.some(a => a.kind === 'King') && selected.some(a => available(a) && !wildlife.has(a.kind))) commands.push('delete-units');
   if (selected.some(a => available(a) && isUnit(a.kind) && a.attack > 0)) commands.push('attack-move-units');
-  if (fighters.length) commands.push('patrol-units');
+  if (fighters.some(a => a.kind !== 'General')) commands.push('patrol-units');
   if (fighters.length) commands.push('stance');
   if (selected.filter(a => available(a) && unitCommandRules(a.kind, unitRules)?.formation).length > 1) commands.push('formation');
   if (owned && count === 1 && first.kind === 'Captain') commands.push('captain-pacify');

@@ -124,7 +124,12 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         assert_eq!((cursor.art.width, cursor.art.height), (side, side));
         assert_eq!(cursor.hot, [2, 3]);
     }
-    for id in fixture::HERO_PORTRAITS {
+    let hero = aoe_core::stock_general_portrait().unwrap();
+    assert_eq!(
+        interface.units[&i32::from(i16::MAX)],
+        interface.units[&i32::from(hero)]
+    );
+    for id in fixture::hero_portraits() {
         assert!(interface.units.contains_key(&i32::from(id)), "hero {id}");
         let source = format!("de/interface/{id}.dds");
         assert!(manifest.frames.iter().any(|f| f.source == source));

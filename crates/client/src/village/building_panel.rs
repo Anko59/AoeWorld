@@ -360,7 +360,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         }
         (6, 1) => {
             if super::selection::owned_units(client)
-                .any(|unit| super::orders::can_choose_stance(unit.kind))
+                .any(|unit| super::orders::can_patrol(unit.kind))
             {
                 construction::cancel(client);
                 arm_move(client, "patrol");

@@ -212,7 +212,7 @@ fn give(
             continue;
         }
         if client.village.patrol_move {
-            if can_choose_stance(unit.kind) {
+            if can_patrol(unit.kind) {
                 patrols.push(id);
             }
             continue;
@@ -382,14 +382,16 @@ pub(in super::super) fn focus_town_center(client: &mut Client, select: bool) {
 }
 
 pub(super) fn can_form(kind: UnitKind) -> bool {
-    !kind.is_naval()
-        && (can_choose_stance(kind)
-            || kind.army_leader()
-            || matches!(kind, UnitKind::Monk | UnitKind::Engineer))
+    use UnitKind::{Captain, Engineer, Monk};
+    !kind.is_naval() && (can_choose_stance(kind) || matches!(kind, Captain | Monk | Engineer))
 }
 
 pub(super) fn can_choose_stance(kind: UnitKind) -> bool {
-    kind != UnitKind::Villager && !kind.army_leader() && can_attack_move(kind)
+    !matches!(kind, UnitKind::Villager | UnitKind::Captain) && can_attack_move(kind)
+}
+
+pub(super) fn can_patrol(kind: UnitKind) -> bool {
+    !kind.army_leader() && can_choose_stance(kind)
 }
 
 pub(crate) fn can_attack_move(kind: UnitKind) -> bool {

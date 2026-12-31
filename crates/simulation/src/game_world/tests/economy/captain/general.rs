@@ -83,7 +83,7 @@ fn reserve_cancellation_and_restore_keep_just_one_paid_place() {
     // The commission is already paid. Close the reserve before graduation
     // so the new Captain cannot place his own orders for troops.
     w.issue_manager_reserve(ME, None).unwrap();
-    let ticks = 61 * u32::from(w.config.tick_hz);
+    let ticks = 61 * w.config.tick_hz;
     advance(&mut w, ticks);
     let status = w.general_status(g).unwrap();
     assert_eq!(status.queued, 0);
@@ -244,7 +244,7 @@ fn the_search_does_not_depend_on_the_location_of_an_unseen_village() {
         assert!(w.remembered_land_buildings(ME).all(|b| b.player != foe));
         w.issue_general_order(ME, g, GeneralOrder::Defeat(foe))
             .unwrap();
-        let hz = u32::from(w.config.tick_hz);
+        let hz = w.config.tick_hz;
         advance(&mut w, hz + 1);
         w.owner_captain_waypoints(c).unwrap()
     }
@@ -365,7 +365,7 @@ fn defeat_search_moves_past_a_blocked_first_point() {
     w.introduce(ME, foe);
     w.issue_general_order(ME, g, GeneralOrder::Defeat(foe))
         .unwrap();
-    let hz = u32::from(w.config.tick_hz);
+    let hz = w.config.tick_hz;
     let mut clear = reload(&w);
     advance(&mut clear, hz);
     let first = clear.owner_captain_waypoints(captain).unwrap()[0]

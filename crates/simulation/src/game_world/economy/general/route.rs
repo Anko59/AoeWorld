@@ -6,10 +6,6 @@ impl GameWorld {
     /// General trails the column and need never touch the destination.
     pub(super) fn column_finished(&self, unit: GameUnit, goal: WorldPosition) -> bool {
         let c = &self.economy.generals.commands[&unit.id];
-        if c.captains.is_empty() {
-            return distance(unit.position, goal) <= (3 * 1024_i64).pow(2)
-                || (c.journey == Some(goal) && self.movement_failure(unit.id).is_some());
-        }
         let mut sent = false;
         for (&id, &last) in &c.captains {
             // Count only accepted legs. A detached Captain, a successor
@@ -27,13 +23,17 @@ impl GameWorld {
             }
             sent = true;
         }
-        sent
+        sent || (c.journey == Some(goal)
+            && (distance(unit.position, goal) <= (3 * 1024_i64).pow(2)
+                || self.movement_failure(unit.id).is_some()))
+            || (c.captains.is_empty() && distance(unit.position, goal) <= (3 * 1024_i64).pow(2))
     }
 
     pub(super) fn next_general_leg(&mut self, unit: GameUnit) {
         let Some(c) = self.economy.generals.commands.get_mut(&unit.id) else {
             return;
         };
+        let held = std::mem::take(&mut c.held);
         let mut remaining = std::mem::take(&mut c.waypoints);
         while let Some(to) = remaining.pop_front() {
             if self
@@ -42,6 +42,8 @@ impl GameWorld {
             {
                 if let Some(c) = self.economy.generals.commands.get_mut(&unit.id) {
                     c.waypoints = remaining;
+                    // The queued order predates the player's individual Stop.
+                    c.held = held;
                 }
                 return;
             }

@@ -12,7 +12,7 @@ fn a_newly_revealed_town_outranks_the_unit_we_were_chasing() {
     let scout = w.spawn_kind(foe, UnitKind::Militia, at(104, 100)).unwrap();
     w.issue_general_order(ME, g, GeneralOrder::Defeat(foe))
         .unwrap();
-    let hz = u32::from(w.config.tick_hz);
+    let hz = w.config.tick_hz;
     advance(&mut w, hz);
     assert!(w.unit_visible_to(ME, scout));
     assert!(
@@ -79,6 +79,7 @@ fn the_general_follows_the_rear_captain_and_stays_back_from_the_stronghold() {
 fn a_shift_click_waits_for_the_column_even_across_a_save() {
     let (mut w, _) = setup();
     let c = soldier(&mut w, UnitKind::Captain, 100, 103);
+    let held = soldier(&mut w, UnitKind::Captain, 100, 106);
     let g = soldier(&mut w, UnitKind::General, 100, 100);
     let first = at(120, 103);
     let second = at(120, 140);
@@ -93,12 +94,19 @@ fn a_shift_click_waits_for_the_column_even_across_a_save() {
         Some(GeneralOrder::Move(first))
     );
     assert_eq!(w.owner_captain_waypoints(c).unwrap()[0].position, first);
+    assert!(w.owner_captain_waypoints(held).is_some());
+    w.issue_stop(ME, held).unwrap();
     advance(&mut w, 1000);
     assert_eq!(
         w.general_status(g).unwrap().order,
         Some(GeneralOrder::Move(second))
     );
     assert!(w.unit(c).unwrap().position.tile_floor().y > 110);
+    assert_eq!(
+        w.general_status(g).unwrap().armies[1].unwrap().state,
+        ArmyState::PlayerOrder
+    );
+    assert!(w.unit(held).unwrap().position.tile_floor().y < 110);
 }
 
 #[test]

@@ -142,6 +142,16 @@ pub fn captain(civ: &str) -> Option<(CaptainType, u16)> {
     Some((*class, heroes[0]))
 }
 
+/// The stock army officer fights mounted. Civilisation games override the
+/// menu portrait and field figure together through unit_for.
+pub fn stock_general_portrait() -> Option<i16> {
+    HEROES
+        .iter()
+        .find(|row| row.1 == Cavalry)
+        .and_then(|row| unit_for(row.0, "General"))
+        .and_then(|id| i16::try_from(id).ok())
+}
+
 type Heroes = (&'static str, CaptainType, [u16; 3]);
 
 /// Each civilisation's Captain type, then its Captain, Vassal and Admiral, sorted by name.

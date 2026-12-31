@@ -58,7 +58,10 @@ fn follow_column(view: &GeneralView, goal: WorldPosition) -> Option<WorldPositio
         .filter(|a| !matches!(a.army.state, ArmyState::Joining | ArmyState::PlayerOrder))
         .max_by_key(|a| distance(a.position, goal));
     let Some(rear) = rear else {
-        return (view.captains.is_empty() && view.contact.is_none()).then_some(goal);
+        return view
+            .order
+            .destination()
+            .or_else(|| (view.captains.is_empty() && view.contact.is_none()).then_some(goal));
     };
     let post = rear.position;
     if view.contact.is_none() || distance(post, goal) >= (16 * 1024_i64).pow(2) {
