@@ -168,7 +168,14 @@ pub fn import(
         .update(b"local streamed civilisation art and architecture, SLD deltas and source-over\0");
     hasher.update(dat_blake3.as_bytes());
     for (id, samples) in needed {
-        if let Some(resolved) = source.resolve(id, samples, assemblies.roots(id))? {
+        if let Some(mut resolved) = source.resolve(id, samples, assemblies.roots(id))? {
+            if catalogue
+                .projectiles
+                .iter()
+                .any(|shot| shot.chemistry == Some(id))
+            {
+                resolved.align_pitch_layers();
+            }
             let hash = resolved.hash(&install)?;
             hasher.update(hash.as_bytes());
             sprites.push(SpriteRef {
