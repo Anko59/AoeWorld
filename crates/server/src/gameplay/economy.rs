@@ -94,7 +94,18 @@ pub(super) fn command_state(world: &GameWorld, unit: &GameUnit, state: &mut Game
     state.home_castle = world.captain_castle(unit.id);
     state.managed_by = world.steward_controller(unit.id);
     state.commanded_by = world.captain_controller(unit.id);
-    state.captain = world.captain_status(unit.id).map(wire_captain);
+    use aoe_protocol::CommandStatus;
+    state.command = match unit.kind {
+        aoe_simulation::UnitKind::Captain => world
+            .captain_status(unit.id)
+            .map(wire_captain)
+            .map(CommandStatus::Captain),
+        aoe_simulation::UnitKind::General => {
+            world.general_status(unit.id).map(CommandStatus::General)
+        }
+        _ => None,
+    }
+    .unwrap_or_default();
 }
 pub(super) fn wire_captain(g: aoe_simulation::CaptainStatus) -> aoe_protocol::CaptainStatus {
     aoe_protocol::CaptainStatus {
@@ -215,7 +226,7 @@ pub(super) fn wire_unit(
         home_castle: None,
         managed_by: None,
         commanded_by: None,
-        captain: None,
+        command: Default::default(),
         stance: unit.stance,
         death_hunt: unit.death_hunt,
         carried: unit.carried.map(|load| CarriedResource {

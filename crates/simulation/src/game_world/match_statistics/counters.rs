@@ -82,6 +82,10 @@ impl GameWorld {
             self.economy.captains.survey_work,
         );
         counters.insert("army_bridges".to_owned(), self.economy.captains.bridges);
+        counters.insert(
+            "general_dispatches".to_owned(),
+            self.economy.generals.dispatches,
+        );
         let skipped = self
             .passes
             .visited(crate::game_world::Pass::ClashLooksSkipped);

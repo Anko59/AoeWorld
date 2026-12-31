@@ -170,6 +170,7 @@ impl GameWorld {
                     .is_some_and(|captain| !self.captain_has_owner_order(captain))
                 && army.state == CaptainState::Idle
                 && self.army_has_room(army, u.player, u.kind)
+                && self.general_of(**id).is_none()
                 && !order.captains.contains(id)
                 && !self
                     .economy

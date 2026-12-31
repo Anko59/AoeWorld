@@ -72,7 +72,11 @@ mod abbot;
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
 mod captain;
+pub(crate) mod general;
 pub(crate) use captain::WaitingArmy;
+pub use general::{
+    ArmyDispatch, ArmyReportView, GeneralMind, GeneralPlan, GeneralView, TodaysGeneral,
+};
 pub(crate) mod ranger;
 pub(crate) mod spies;
 mod steward;
@@ -432,6 +436,7 @@ impl super::GameWorld {
             .armies
             .keys()
             .chain(captains.controlled.keys())
+            .chain(self.economy.generals.commands.keys())
             .chain(self.economy.stewards.controlled.keys())
             .copied()
     }

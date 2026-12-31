@@ -83,6 +83,10 @@ pub(super) enum PendingAction {
     Delete {
         entity_ids: Vec<EntityId>,
     },
+    General {
+        entity_id: EntityId,
+        order: aoe_core::GeneralOrder,
+    },
     CaptainPacify {
         entity_id: EntityId,
         destination: WorldPosition,

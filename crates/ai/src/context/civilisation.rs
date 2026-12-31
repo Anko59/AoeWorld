@@ -15,8 +15,10 @@ fn unit_profile(civ: Option<&Civilisation>, kind: UnitKind) -> UnitProfile {
 }
 
 fn fighter(civ: Option<&Civilisation>, kind: UnitKind) -> Option<UnitProfile> {
-    if matches!(kind, UnitKind::Villager | UnitKind::Captain | UnitKind::Spy)
-        || (kind == UnitKind::Scout && civ.is_none())
+    if matches!(
+        kind,
+        UnitKind::Villager | UnitKind::General | UnitKind::Captain | UnitKind::Spy
+    ) || (kind == UnitKind::Scout && civ.is_none())
     {
         return None;
     }

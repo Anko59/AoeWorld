@@ -3,6 +3,34 @@ use super::{UnitKind, state};
 use crate::{GameWorld, HoldingSpan};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 impl GameWorld {
+    /// After the enemy's last known building falls, intersect current sight
+    /// with the target realm's occupied chunks. Minimum id is independent of
+    /// the visibility table's hash order.
+    pub(crate) fn visible_campaign_target(
+        &self,
+        viewer: PlayerId,
+        target: PlayerId,
+    ) -> Option<crate::GameUnit> {
+        if self.fog_disabled() {
+            return self
+                .player_units(target)
+                .find(|u| u.hp > 0 && self.unit_visible_to(viewer, u.id));
+        }
+        let vision = self.vision.players.get(&viewer)?;
+        vision
+            .visible
+            .keys()
+            .map(|&(x, y)| aoe_core::ChunkCoord { x, y })
+            .filter(|&key| self.chunks.presence.players(key).any(|p| p == target))
+            .filter_map(|key| self.chunks.get(&key))
+            .flatten()
+            .filter(|&&id| {
+                self.lookup.bucket_owner(id) == target && self.unit_visible_to(viewer, id)
+            })
+            .filter_map(|&id| self.unit(id).filter(|u| u.hp > 0))
+            .min_by_key(|u| u.id)
+    }
+
     /// Last sightings only; no live-world scan or visibility probes per viewer.
     pub(crate) fn remembered_land_buildings(
         &self,

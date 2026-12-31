@@ -49,6 +49,7 @@ pub(super) fn hold(action: &A, held: &mut std::collections::BTreeSet<EntityId>) 
         | A::CaptainPacify { entity_id, .. }
         | A::CaptainTraining { entity_id, .. }
         | A::CaptainMix { entity_id, .. }
+        | A::General { entity_id, .. }
         | A::Patrol(entity_id, _) => std::slice::from_ref(entity_id),
         _ => return,
     };

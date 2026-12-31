@@ -24,6 +24,9 @@ pub(crate) use nights::Night;
 #[serde(deny_unknown_fields)]
 pub(super) struct Pin {
     pub(super) place: String,
+    /// Only pins recorded before #3200 need the officer rename.
+    #[serde(default)]
+    pre_captain_titles: bool,
     /// How many of the rows of [`modes`] a night plays: the whole map watched costs hours in a
     /// large game.
     pub(super) nightly_rows: usize,
@@ -64,8 +67,8 @@ impl Pin {
 
 /// A frozen list from before #3200 calls the Captain a General, its Admiral a Captain and its
 /// High Admiral an Admiral. Its game stays the same, so its nights stay comparable.
-pub(super) fn current_names(list: String) -> String {
-    if !list.contains(r#""kind":"General""#) {
+pub(super) fn current_names(list: String, pre_captain_titles: bool) -> String {
+    if !pre_captain_titles {
         return list;
     }
     [
@@ -113,7 +116,7 @@ pub(crate) fn data(place: &str, freeze: bool) -> Result<(), BoxError> {
         );
     } else {
         let bytes = nightly::download(&repository, pool.required_asset(&name)?)?;
-        let bytes = current_names(String::from_utf8(bytes)?).into_bytes();
+        let bytes = current_names(String::from_utf8(bytes)?, pin.pre_captain_titles).into_bytes();
         pin.check(&bytes)?;
         nightly::fetch_map(
             &repository,

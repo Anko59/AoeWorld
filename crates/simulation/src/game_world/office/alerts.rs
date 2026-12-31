@@ -227,6 +227,7 @@ impl GameWorld {
         let role = match kind {
             UnitKind::Steward => AlertRole::Steward,
             UnitKind::Captain => AlertRole::Captain,
+            UnitKind::General => AlertRole::General,
             UnitKind::Admiral => AlertRole::Admiral,
             UnitKind::Governor => AlertRole::Governor,
             UnitKind::Vassal => AlertRole::Vassal,

@@ -465,6 +465,8 @@ fn a_tower_at_the_bank_keeps_the_engineers_back() {
     assert_eq!(bridges(&world), 0);
 }
 
+#[path = "army/general.rs"]
+mod general;
 #[path = "army/survey.rs"]
 mod survey;
 

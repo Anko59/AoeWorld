@@ -88,7 +88,7 @@ pub(super) fn roster(w: &GameWorld, p: PlayerId) -> Vec<Place> {
 fn relevant(role: &str, alert: Option<AlertRole>) -> bool {
     match alert {
         None => true,
-        Some(AlertRole::Marshal | AlertRole::Captain) => role == "Marshal",
+        Some(AlertRole::Marshal | AlertRole::General | AlertRole::Captain) => role == "Marshal",
         Some(
             AlertRole::Steward | AlertRole::Governor | AlertRole::Vassal | AlertRole::Chancellor,
         ) => role == "Chancellor",

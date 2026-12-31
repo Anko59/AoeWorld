@@ -17,6 +17,12 @@ pub(super) const HERO_PORTRAITS: [i16; 19] = [
     439,
 ];
 
+pub(super) fn hero_portraits() -> impl Iterator<Item = i16> {
+    HERO_PORTRAITS
+        .into_iter()
+        .chain(aoe_core::stock_general_portrait())
+}
+
 pub(super) fn actors(install: &Path) {
     let graphics = install.join("resources/_common/drs/graphics");
     let dat = install.join("resources/_common/dat");
@@ -135,7 +141,7 @@ pub(super) fn actors(install: &Path) {
     }
     native_interface(install);
     // Company cards and managers resolve native hero portraits independently of actor timelines.
-    for id in HERO_PORTRAITS {
+    for id in hero_portraits() {
         fs::write(
             install.join(format!("widgetui/textures/ingame/units/{id}_50730.dds")),
             super::dds(),

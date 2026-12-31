@@ -127,10 +127,17 @@ async function watcherOrdersNothing(page: Page) {
       ),
     );
   await expect.poll(async () => (await villagers()).length).toBeGreaterThan(0);
+  // Clicking near a walking villager can open the realm card without
+  // selecting the unit. It covers the right side of the map on the next try.
+  const closeCard = async () => {
+    const close = page.locator(".overseer.beside .picked header button");
+    if (await close.isVisible()) await close.click();
+  };
   // They walk: take the next one until a click holds.
   let attempt = 0;
   let at = { x: 0, y: 0 };
   await expect(async () => {
+    await closeCard();
     const found = await villagers();
     const next = found[attempt++ % found.length];
     if (!next) throw new Error("No villager in view");
@@ -141,7 +148,15 @@ async function watcherOrdersNothing(page: Page) {
   }).toPass({ timeout: 20_000 });
   const selected = (await actors(page)).filter((a) => a.selected);
   expect(selected.map((a) => a.player)).toEqual([viewed]);
-  const click = await sentByRightClick(page, at.x + 90, at.y + 60);
+  await closeCard();
+  const target = { x: at.x + 90, y: at.y + 60 };
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.id,
+      target,
+    ),
+  ).toBe("scene");
+  const click = await sentByRightClick(page, target.x, target.y);
   expect(click).toMatchObject({ presses: 1, frames: 0 });
   await panel.evaluate((element: HTMLElement) => {
     element.hidden = false;

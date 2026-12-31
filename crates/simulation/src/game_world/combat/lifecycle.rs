@@ -57,6 +57,15 @@ impl GameWorld {
         player: aoe_core::PlayerId,
         id: EntityId,
     ) -> Result<(), crate::EconomyError> {
+        self.stop_actor(player, id, true)
+    }
+
+    pub(in crate::game_world) fn stop_actor(
+        &mut self,
+        player: aoe_core::PlayerId,
+        id: EntityId,
+        stop_column: bool,
+    ) -> Result<(), crate::EconomyError> {
         if self.animal(id).is_some() {
             return self.stop_sheep(player, id);
         }
@@ -71,6 +80,9 @@ impl GameWorld {
         if unit.player != player {
             return Err(crate::EconomyError::NotOwner);
         }
+        if stop_column && unit.kind == crate::UnitKind::Captain {
+            self.hold_delegated_captain(id);
+        }
         self.interrupt_ride(index);
         self.demand_cancelled(id);
         if unit.kind.is_naval() {
@@ -80,6 +92,8 @@ impl GameWorld {
         self.move_queues.remove(&id);
         if unit.kind == crate::UnitKind::Captain {
             self.stop_captain(id);
+        } else if stop_column && unit.kind == crate::UnitKind::General {
+            self.stop_general(player, id);
         }
         Ok(())
     }

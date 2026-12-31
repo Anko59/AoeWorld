@@ -262,6 +262,7 @@ impl GameWorld {
                         u.player == player
                             && u.hp > 0
                             && within(center, u.position, CALL_RADIUS)
+                            && self.general_of(u.id).is_none()
                             && !self.captain_has_owner_order(u)
                             && self.vassal_help_reachable(&u, raid_at)
                     })
