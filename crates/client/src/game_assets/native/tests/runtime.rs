@@ -268,3 +268,29 @@ async fn review_eviction_releases_differently_sized_mask() {
     }
     canvas.remove();
 }
+
+#[wasm_bindgen_test]
+fn shared_ground_streams_leave_the_queue_together() {
+    let mut art = empty_art();
+    for slot in 0..2 {
+        art.terrain[slot] = vec![GameFrame {
+            stream: slot as u32 + 1,
+            atlas: AtlasAddress::WHITE,
+            size: [1.0; 2],
+            anchor: [0.0; 2],
+        }];
+    }
+    let mut sheets = colours::Colours::default();
+    assert!(sheets.wanted(&art).filter(|&id| id == 1).count() > 1);
+    sheets.note(1, &[10, 20, 30, 255]);
+    assert_eq!(sheets.wanted(&art).collect::<Vec<_>>(), vec![2, 2, 2]);
+    let window = web_sys::window().unwrap();
+    let key = JsValue::from_str("aoeGroundColours");
+    let old = js_sys::Reflect::get(&window, &key).unwrap();
+    sheets.note(2, &[50, 60, 70, 255]);
+    let loaded = js_sys::Reflect::get(&window, &key).unwrap();
+    js_sys::Reflect::set(&window, &key, &old).unwrap();
+    let grass = js_sys::Reflect::get(&loaded, &JsValue::from_str("0")).unwrap();
+    assert_eq!(js_sys::Array::from(&grass).get(1).as_f64(), Some(20.0));
+    assert_eq!(sheets.wanted(&art).count(), 0);
+}

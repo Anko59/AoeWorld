@@ -394,7 +394,7 @@ pub(crate) fn terrain_group(
     Some((group, &frames[range], topology))
 }
 
-fn terrain_group_all(
+pub(super) fn terrain_group_all(
     art: &GameArt,
     material: u8,
 ) -> Option<(usize, &[GameFrame], Option<crate::TerrainTopology>)> {

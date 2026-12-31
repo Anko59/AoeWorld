@@ -5,7 +5,8 @@ import { ROW, createCells, rowOf } from '/navigation/landscape/places/rows.js';
 
 const SIDE = 128, STRIDE = 65536;
 // Walls, gates and crossing foundations belong to the road switch.
-const WALLS = new Set([7, 15, 20, 21, 22, 23]), FARM = 5;
+const WALLS = new Set([7, 15, 20, 21, 22, 23]);
+export const FARM = 5;
 const RANK = { 0: 9, 16: 8, 17: 6, 18: 5, 19: 5, 6: 4, 13: 4, 10: 4, 11: 4, 9: 4, 12: 3, 8: 3, 14: 3, 4: 2, 2: 2, 3: 2, 1: 1 };
 const rankOf = row => (RANK[row[5]] ?? 1) * 2 + row[7];
 
@@ -44,27 +45,20 @@ function wallPaths(ids, rows) {
   return walls;
 }
 
-// Only the closer marker range needs individual houses and farm furrows.
+// Only the closer marker range needs individual houses.
 function individualPlots(ids, rows) {
-  const detail = { plots: new Map(), farms: null, furrows: null, symbols: [] };
+  const detail = { plots: new Map(), symbols: [] };
   for (const id of ids) {
     const at = rowOf(rows, id), kind = rows[at + 5], colour = rows[at + 6];
     if (WALLS.has(kind)) continue;
     const x0 = rows[at + 1], y0 = rows[at + 2], x1 = rows[at + 3], y1 = rows[at + 4];
-    if (kind === FARM) {
-      detail.farms ??= new Path2D(); detail.furrows ??= new Path2D();
-      detail.farms.rect(x0, y0, x1 - x0, y1 - y0);
-      for (let n = 1; n < 4; n++) {
-        const x = x0 + (x1 - x0) * n / 4;
-        detail.furrows.moveTo(x, y0); detail.furrows.lineTo(x, y1);
-      }
-    } else {
-      let path = detail.plots.get(colour);
-      if (!path) detail.plots.set(colour, path = new Path2D());
-      path.rect(x0, y0, x1 - x0, y1 - y0);
-      const row = rows.slice(at, at + ROW);
-      (detail.symbols[rankOf(row)] ??= []).push(row);
-    }
+    // Farms are part of the ground (`landscape/ground`).
+    if (kind === FARM) continue;
+    let path = detail.plots.get(colour);
+    if (!path) detail.plots.set(colour, path = new Path2D());
+    path.rect(x0, y0, x1 - x0, y1 - y0);
+    const row = rows.slice(at, at + ROW);
+    (detail.symbols[rankOf(row)] ??= []).push(row);
   }
   return detail;
 }

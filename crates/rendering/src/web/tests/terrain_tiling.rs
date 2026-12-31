@@ -146,7 +146,7 @@ async fn webgpu_one_level_sand_water_bank_covers_the_review_probe() {
 }
 
 #[wasm_bindgen_test]
-async fn webgpu_building_wear_darkens_native_textured_terrain() {
+async fn webgpu_buildings_preserve_native_textured_terrain() {
     use crate::game_renderer::wear_fixture as wear;
     let mut renderer = surface_renderer_with_atlas(&fixture::atlas()).await;
     let mut probes = Vec::new();
@@ -159,7 +159,7 @@ async fn webgpu_building_wear_darkens_native_textured_terrain() {
         probes.push(read_pixels(&renderer, faces.len() as u32, five).await);
     }
     renderer.device.destroy();
-    wear::assert_worn(&probes[0], &probes[1]);
+    wear::assert_unchanged(&probes[0], &probes[1]);
 }
 
 #[wasm_bindgen_test]

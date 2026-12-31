@@ -10,7 +10,7 @@
 //! around a lattice corner, so both faces at a corner agree) and interpolated
 //! across each face by the shaders and the Canvas raster. Each vertex carries a
 //! signed four-bit code: the low mantissa bits of the face's `color`, flagged
-//! in `order`, and the packet carries them above the footprint wear
+//! in `order`, and the packet carries them above the texture and tint bits
 //! (`Sprite::color.z`); no new struct fields, buffers or passes.
 
 /// Brightness change per code step (4 %).
@@ -44,7 +44,7 @@ pub(crate) fn factor(code: f32) -> f32 {
     1.0 + code * STEP
 }
 
-/// Three vertex codes as the twelve bits above the footprint wear.
+/// Three vertex codes as the twelve bits above the texture and tint bits.
 pub(crate) fn packed(codes: [i8; 3]) -> u32 {
     codes
         .iter()

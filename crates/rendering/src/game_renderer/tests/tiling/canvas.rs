@@ -260,7 +260,7 @@ fn canvas_one_level_sand_water_bank_covers_the_review_probe() {
 }
 
 #[wasm_bindgen_test]
-fn canvas_building_wear_darkens_native_textured_terrain() {
+fn canvas_buildings_preserve_native_textured_terrain() {
     use crate::game_renderer::wear_fixture as wear;
     let (canvas, context) = target_canvas().expect("browser Canvas target");
     let mut presentation = CanvasPresentation::new(canvas.width(), canvas.height());
@@ -283,7 +283,7 @@ fn canvas_building_wear_darkens_native_textured_terrain() {
         .unwrap();
         probes.push(fixture::PROBES.map(|[x, y]| pixel(&presentation.color_buffer, x, y)));
     }
-    wear::assert_worn(&probes[0], &probes[1]);
+    wear::assert_unchanged(&probes[0], &probes[1]);
 }
 
 #[wasm_bindgen_test]

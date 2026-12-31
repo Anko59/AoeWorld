@@ -35,8 +35,8 @@ export function initSettlements(portraitFor) {
   const places = () => bases.list(snapshot);
   const prune = () => { for (const [id,node] of nodes) if (!live.has(id)) { node.remove(); nodes.delete(id); } };
   return {
-    // `others` also hears of every building that is gone, new or different.
-    update(values, others) {
+    // `others` also hear of every building that is gone, new or different.
+    update(values, ...others) {
       if (values.length === snapshot.length) {
         let at = 0;
         while (at < values.length && snapshot[at] === values[at]) at++;
@@ -44,7 +44,7 @@ export function initSettlements(portraitFor) {
       }
       // The input can alias WASM memory. Own the latest sites immediately,
       // but build paths and symbol rows only when the map draws them.
-      const rows = sortedRows(values), all = [bases, plots, ...others ? [others] : []];
+      const rows = sortedRows(values), all = [bases, plots, ...others];
       eachChange(snapshot, rows, (rows, at) => { for (const one of all) one.remove(rows, at); },
         (rows, at) => { for (const one of all) one.add(rows, at); });
       ({ buffer, rows: snapshot } = storeRows(buffer, rows));
@@ -52,9 +52,9 @@ export function initSettlements(portraitFor) {
       return true;
     },
     // The rows that changed, in id order, and the ids of buildings that are gone.
-    patch(rows, gone, others) {
+    patch(rows, gone, ...others) {
       if (!rows.length && !gone.length) return false;
-      const all = [bases, plots, ...others ? [others] : []];
+      const all = [bases, plots, ...others];
       const next = patchRows({ buffer, rows: snapshot }, rows, gone, (rows, at) => { for (const one of all) one.remove(rows, at); },
         (rows, at) => { for (const one of all) one.add(rows, at); });
       buffer = next.buffer; snapshot = next.rows;
@@ -91,11 +91,6 @@ export function initSettlements(portraitFor) {
           }
           if (!buildings) continue;
           fields += group.fields;
-          if (detail?.farms) {
-            context.fillStyle = '#baa05a'; context.fill(detail.farms);
-            context.strokeStyle = '#6c5936'; context.stroke(detail.farms);
-            context.stroke(detail.furrows);
-          }
           // At settlement scale, only holdings tint the ground.
           if (ownership && detail) for (const [colour, path] of detail.plots) {
             context.fillStyle = context.strokeStyle = actorColour(colour);
