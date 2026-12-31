@@ -57,10 +57,15 @@ pub(super) fn write_draw_ranges(instances: &[Sprite], ranges: &mut Vec<(Range<u3
 }
 
 /// Filter eligible runs without repacking, re-uploading or changing painter order.
-pub(super) fn write_contour_ranges(instances: &[Sprite], ranges: &mut Vec<Range<u32>>) {
+/// Hidden units and hovered bodies go to different programs.
+pub(super) fn write_contour_ranges(
+    instances: &[Sprite],
+    hover: bool,
+    ranges: &mut Vec<Range<u32>>,
+) {
     ranges.clear();
     for (index, sprite) in instances.iter().enumerate() {
-        if !sprite.effect_candidate() {
+        if !sprite.effect_candidate() || (sprite.pages[3] & 48 != 0) != hover {
             continue;
         }
         let index = index as u32;

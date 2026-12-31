@@ -1,6 +1,8 @@
 //! GPU-only coverage: one byte per backing pixel and eligible contour runs.
 use super::{Renderer, draw, instance_buffer::InstanceBuffer};
 
+pub(super) const PASS: &str = "hidden units and resource hover contours";
+
 pub(super) struct Mask {
     pub(super) texture: wgpu::Texture,
     pub(super) view: wgpu::TextureView,
@@ -113,7 +115,10 @@ impl Renderer {
             );
             self.draw_on(&mut pass, count);
         }
-        if self.has_occlusion
+        if self.has_occlusion {
+            self.overlays.outline_hidden(encoder, view, &self.instances);
+        }
+        if !self.contour_draws.is_empty()
             && let Some(contour) = &self.occlusion
         {
             // The mask is sampled only after its world attachment pass ends.
@@ -121,8 +126,7 @@ impl Renderer {
             // and equal-depth ties, without CPU overlap tests or extra packets.
             let colours = [Some(attachment(view, wgpu::LoadOp::Load))];
             let kept = Some((depth, wgpu::LoadOp::Load));
-            let label = "hidden units and resource hover contours";
-            let mut pass = begin(encoder, label, &colours, kept);
+            let mut pass = begin(encoder, PASS, &colours, kept);
             contour.draw(&mut pass, &self.instances, &self.contour_draws);
         }
     }

@@ -359,6 +359,8 @@ fn resume_with<R>(
     let humans: Vec<bool> = seats.iter().map(|seat| seat.human).collect();
     let terrain = warmup::camera(&world, &starts, &humans, &content_hash_hex, cancelled)?;
     warmup::prepare(&world, &starts, cancelled)?;
+    // Not in `prepare_navigation`: many tests call that on large maps.
+    world.label_handover_ground(cancelled);
     world
         .prepare_navigation(cancelled)
         .map_err(GameWorldError::Environment)?;
