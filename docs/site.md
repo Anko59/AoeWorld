@@ -190,14 +190,11 @@ branch holds one commit without a parent, replaced each time through the GitHub 
 minutes of silence the page says that results stopped coming. GitHub may serve a file up to five
 minutes old.
 
-- [Game trends](https://anko59.github.io/AoeWorld/ai.html#/trends) groups completed, measured
-  league games by engine commit and starting realm count. Each game counts once, including
-  games older than the Games tab. The line spans the range, the band covers the middle half
-  and the mark shows the median. Quartiles interpolate between games in sorted order.
-  Missing rows stay out of that row's count. The Reference view follows the first seat of
-  the same old AI in every draw. It has no share of machine timings or global route work.
-  Phase clocks can overlap. A changed field of AIs, map mix or runner changes these trends.
-  Use [one saved start on both versions](scale/game-score.md#ranked-starts) to compare cost.
+- [Game trends](https://anko59.github.io/AoeWorld/ai.html#/trends) shows the middle ranked game
+  of the newest version, in plain numbers, with the lowest and highest game under each. Once two
+  versions have five games each, columns show the change. Every game counts once. The field of AIs
+  and the maps change too, so use
+  [one saved start on both versions](scale/game-score.md#ranked-starts) to compare cost.
 - Ratings are the tournament's own; nothing is rated twice. The range shown is 1.96 standard deviations.
 - An AI counts for its family and its author from its fifth game: before that its rating is the default.
 - A family's coat of arms follows from its place in the list, oldest first (`page/shields.js`): one of 8 colours, a light or dark

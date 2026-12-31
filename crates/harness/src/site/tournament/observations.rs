@@ -1,11 +1,8 @@
 //! Each game gets one vote, regardless of length, map or how many realms survived.
 //! Only known numeric rows reach the site. No worker files or raw diagnostic labels.
 use super::read::Game;
-use crate::game_score::pr::numbers;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-
-type Values = BTreeMap<String, f64>;
 
 #[derive(Clone, Debug, Deserialize)]
 pub(super) struct Observation {
@@ -15,9 +12,7 @@ pub(super) struct Observation {
     ais: Vec<String>,
     size: usize,
     ticks: u64,
-    rows: Values,
-    reference: Values,
-    phase_us: Values,
+    rows: BTreeMap<String, f64>,
 }
 
 impl Observation {
@@ -32,7 +27,6 @@ impl Observation {
 
 #[derive(Debug, Serialize)]
 pub(super) struct Trends {
-    labels: BTreeMap<&'static str, &'static str>,
     versions: Vec<Version>,
 }
 
@@ -44,7 +38,6 @@ struct Version {
     maps: usize,
     latest: String,
     rows: BTreeMap<&'static str, Spread>,
-    reference: BTreeMap<&'static str, Spread>,
 }
 
 /// Number of measurements, extremes, quartiles and median. Missing rows stay missing.
@@ -70,15 +63,27 @@ fn spread(values: impl Iterator<Item = f64>) -> Option<Spread> {
     Some(Spread { n, q })
 }
 
-const PHASES: [&str; 8] = [
-    "movement",
-    "ai_seats",
-    "combat",
-    "gathering",
-    "construction",
-    "orders",
-    "search",
-    "stewards",
+/// The measures the page tells (`page/trends.js`).
+const TOLD: [&str; 19] = [
+    "size.units_produced",
+    "size.villagers",
+    "size.completed_town_centers",
+    "size.buildings_produced",
+    "size.technologies_researched",
+    "size.idle_villagers_permille",
+    "fights.kills",
+    "counters.domains_captured",
+    "realm_meetings",
+    "economy.delivered.food",
+    "economy.delivered.wood",
+    "economy.delivered.gold",
+    "economy.delivered.stone",
+    "arrival.marches.arrived",
+    "arrival.marches.into_fight",
+    "arrival.marches.replaced",
+    "arrival.marches.stopped",
+    "arrival.marches.lost",
+    "cost.tick_ms.p95",
 ];
 
 pub(super) fn trends(games: &[Game]) -> Trends {
@@ -103,33 +108,12 @@ pub(super) fn trends(games: &[Game]) -> Trends {
             .or_insert_with(Vec::new)
             .push((game, sample));
     }
-    let mut labels = BTreeMap::new();
     let mut versions = Vec::new();
     for ((engine, size), group) in groups {
         let mut rows = BTreeMap::new();
-        let mut reference = BTreeMap::new();
-        for (path, label) in numbers::labels() {
+        for path in TOLD {
             if let Some(s) = spread(group.iter().filter_map(|(_, o)| o.rows.get(path).copied())) {
                 rows.insert(path, s);
-                labels.insert(path, label);
-            }
-            if let Some(s) = spread(
-                group
-                    .iter()
-                    .filter_map(|(_, o)| o.reference.get(path).copied()),
-            ) {
-                reference.insert(path, s);
-                labels.insert(path, label);
-            }
-        }
-        // Phase clocks overlap. Convert each game's total to microseconds per tick before grouping.
-        for phase in PHASES {
-            if let Some(s) = spread(
-                group
-                    .iter()
-                    .filter_map(|(_, o)| Some(*o.phase_us.get(phase)? / o.ticks as f64)),
-            ) {
-                rows.insert(phase, s);
             }
         }
         if let Some(minutes) = spread(group.iter().filter_map(|(g, _)| g.game_minutes)) {
@@ -151,9 +135,8 @@ pub(super) fn trends(games: &[Game]) -> Trends {
                 .unwrap_or_default()
                 .into(),
             rows,
-            reference,
         });
     }
     versions.sort_by(|a, b| b.latest.cmp(&a.latest));
-    Trends { labels, versions }
+    Trends { versions }
 }
