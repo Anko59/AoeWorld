@@ -185,3 +185,81 @@ fn a_farmer_goes_back_to_its_field_when_the_money_runs_out() {
     assert!(w.economy.builders.get(&farmer).is_none());
     assert!(w.unit(farmer).unwrap().task != crate::UnitTask::Idle);
 }
+
+#[test]
+fn a_farmer_goes_back_to_its_field_when_the_repair_ends() {
+    let (mut w, _, _) = domain(0);
+    let farm = built(&mut w, BuildingKind::Farm, 96, 96);
+    let at = WorldPosition::from_tile_center(TileCoord::new(96, 103)).unwrap();
+    let farmer = w.spawn_villager(P0, at).unwrap();
+    w.issue_farm(P0, farmer, farm).unwrap();
+    minutes(&mut w, 1);
+    let house = built(&mut w, BuildingKind::House, 112, 96);
+    damage(&mut w, house);
+    let mut was_lent = false;
+    for _ in 0..20_000 {
+        advance(&mut w, 1);
+        was_lent |= w.economy.dispatch.lent.get(&farmer).is_some();
+        if whole(&w, house) {
+            break;
+        }
+    }
+    assert!(was_lent && whole(&w, house));
+    // The last repair wakes the crew. They see the healthy site next tick.
+    advance(&mut w, 1);
+    assert!(w.economy.builders.get(&farmer).is_none());
+    let field = w.economy.gatherers.get(&farmer).and_then(|g| g.farm);
+    assert_eq!(field, Some(farm));
+}
+
+/// Close a wall after the census. Only the optional loaded worker
+/// can still reach the castle, and it cannot be dispatched until it delivers.
+fn cut_off_with_one_walled_in(other: bool) -> bool {
+    let (package, pages, water) = fixture::flat_fixture(false);
+    let mut empty =
+        GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new()).unwrap();
+    built(&mut empty, BuildingKind::TownCenter, 64, 64);
+    let (mut w, town) = setup_in(empty);
+    let steward = trained(&mut w, town);
+    w.issue_garrison(P0, steward, town).unwrap();
+    let spawn = |w: &mut GameWorld, x, y| {
+        let at = WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+        w.spawn_villager(P0, at).unwrap()
+    };
+    let trapped = spawn(&mut w, 98, 98);
+    let busy = other.then(|| spawn(&mut w, 86, 86));
+    // Close the wall one tick before this realm dispatches repairs.
+    let ticks = 10 * w.config().tick_hz - 1;
+    advance(&mut w, ticks);
+    assert_eq!(w.steward_controller(trapped), Some(steward));
+    w.wake_gatherer(trapped);
+    let index = w.lookup[&trapped];
+    w.units[index].state.carried = None;
+    if let Some(id) = busy {
+        assert_eq!(w.steward_controller(id), Some(steward));
+        w.wake_gatherer(id);
+        let index = w.lookup[&id];
+        w.units[index].state.carried = Some(crate::CarriedResource {
+            kind: aoe_map::ResourceKind::Wood,
+            amount: 5,
+        });
+    }
+    let at = w.unit(trapped).unwrap().position.tile_floor();
+    for x in -2_i32..=2 {
+        for y in -2_i32..=2 {
+            if x.abs().max(y.abs()) == 2 {
+                built(&mut w, BuildingKind::StoneWall, at.x + x, at.y + y);
+            }
+        }
+    }
+    let castle = built(&mut w, BuildingKind::Castle, 112, 96);
+    damage(&mut w, castle);
+    advance(&mut w, 1);
+    w.construction_parked(castle)
+}
+
+#[test]
+fn a_repair_is_cut_off_only_when_nobody_of_the_domain_could_walk_there() {
+    assert!(cut_off_with_one_walled_in(false));
+    assert!(!cut_off_with_one_walled_in(true));
+}

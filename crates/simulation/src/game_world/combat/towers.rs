@@ -167,6 +167,7 @@ impl GameWorld {
                 self.attack_goal(target, area.player)
                     .is_some_and(|g| area.accepts(g))
                     && self.target_visible_to(area.player, target)
+                    && !self.holds_fire(area.player, target)
             });
         let mut look = Look::in_place();
         let target = manual.or_else(|| {

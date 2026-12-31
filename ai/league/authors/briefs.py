@@ -6,9 +6,15 @@ Each realm starts with one King. His death defeats the realm. A seated King's
 Town Center or Castle is the capital. Away from a seat he has no capital.
 After three continuous minutes away he is in exile until seated again.
 
-An enemy hit captures a completed Town Center or Castle at half health or
-below. A King, Governor, Steward or Vassal inside holds it until zero health unless the King
-is in exile. The domain changes hands. Capture of the capital or last
+Hits never hand a completed Town Center or Castle over, and at zero health it
+is destroyed. To take one, keep soldiers within 10 tiles of it for 20 seconds
+with none of its owner's or a rival's soldiers there. That works at half health
+or less, or at a quarter or less when a King or manager is inside and the King
+is not in exile. A seat above half health is never taken. A taken seat brings
+its domain. Below a quarter health soldiers stop shooting it while it can still
+be taken; after 30 seconds in which nobody can take it they shoot again. Programs
+cannot order a raze. A ruin below a quarter with no manager, defender or repair
+burns down, except a realm's last one. Capture of the capital or last
 completed seat kills the King and transfers the kingdom to the conqueror.
 Governors manage provinces and can found Town Centers and set resource shares.
 
@@ -107,7 +113,13 @@ Each command starts with {tool}. The game allowance is {plays} including studies
   Table definitions are in {code}/authors/events.py. One minute is 600 ticks.
 - state <game> <minute> <realm> gives the recorded state.
 - orders lists games, realms and refusals per order and engine in recorded league games.
-- Optional `report bug|tournament|balance "<text>" [game [minute|tick=N [realm [unit|x,y]]]]` tells the makers about a game bug, tournament idea or balance suggestion and counts neither for nor against you.
 - notes reads the shared notebook. note "<text>" adds up to 1000 characters.
 - wait retrieves the result of a pending request.
+
+## Reports
+
+When a recording shows the game or the SDK doing something its rules do not explain,
+`report bug "<text>" [game [minute|tick=N [realm [unit|x,y]]]]` is how the makers hear of it; notes are not
+read for this. Tournament ideas and balance wishes go the same way, as `report tournament` or
+`report balance`. A report counts neither for nor against you.
 """

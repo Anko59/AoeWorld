@@ -206,3 +206,26 @@ fn a_second_ring_lets_out_whom_the_bell_took_over() {
     seconds(&mut w, 1);
     assert_eq!(inside(&w, town, UnitKind::Villager), 0);
 }
+
+#[test]
+fn a_hired_builder_is_still_hired_after_a_town_bell() {
+    let (mut w, town) = setup();
+    let site = w
+        .insert_building(
+            P0,
+            BuildingKind::Castle,
+            aoe_core::TileRect::from_xywh(100, 100, 4, 4),
+            false,
+        )
+        .unwrap();
+    let builder = villagers(&mut w, 1)[0];
+    w.issue_construct(P0, &[builder], site).unwrap();
+    box_in(&mut w, town, &[builder]);
+    // As a Vassal's works sends the builder it hired to shelter.
+    let held = &mut w.building_mut(town).unwrap().garrison[0].intent;
+    (held.office, held.hired) = (true, true);
+    w.issue_town_bell(P0, town).unwrap();
+    w.issue_town_bell(P0, town).unwrap();
+    assert_eq!(inside(&w, town, UnitKind::Villager), 0);
+    assert!(w.economy.dispatch.hired.contains(&builder));
+}

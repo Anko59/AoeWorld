@@ -138,6 +138,10 @@ impl GameWorld {
                 {
                     task.works_repair = true;
                 }
+                // Back on the works' job, the builder is the works' again.
+                if intent.hired && self.economy.builders.contains_key(&unit) {
+                    self.economy.dispatch.hired.insert(unit);
+                }
             }
             None => {}
         }

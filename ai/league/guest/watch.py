@@ -15,6 +15,7 @@ from pathlib import Path
 
 PORT = 8377  # as in `tool`
 KIT, GAME, HERE = Path("/kit"), Path("/game"), Path("/league/watch")  # HERE has the server, its page, and the guest's art as `local-assets`
+CATALOGUE = Path("/civilisations.json")  # the guest's private file, mounted by `tool` when there is one
 
 
 def unpacked(source, target):
@@ -41,6 +42,21 @@ def pack(packs):
     return next((p for p in whole if (p / "civilisations" / "manifest.json").exists()), whole[0] if whole else None)
 
 
+def beside(here, catalogue, tmp):
+    """The folder the server runs in. A recording names its civilisations without their rules, which the server reads from
+    `local-assets`, beside the art; neither mount can be written, so both are linked into a folder of the container's own."""
+    if not catalogue.exists():
+        return here
+    home = tmp / "run"
+    (home / "local-assets").mkdir(parents=True)
+    (home / "web").symlink_to(here / "web")
+    for one in (here / "local-assets").glob("*"):
+        if one.name != "civilisations.json":
+            (home / "local-assets" / one.name).symlink_to(one)
+    (home / "local-assets" / "civilisations.json").symlink_to(catalogue)
+    return home
+
+
 def page(game):
     """The address that shows the whole of the played part of the map."""
     with open(game / "orders.jsonl") as orders:
@@ -56,7 +72,7 @@ def main(tmp=Path("/tmp")):
     settings = {"AOE_BIND": f"0.0.0.0:{PORT}", "AOE_SCENARIO": "smoke", "AOE_WATCH_GAME": str(game), "AOE_MAP_PACKAGE_DIRECTORY": str(maps(KIT / "maps", tmp / "maps"))}
     if art := pack(HERE / "local-assets" / "packs"):
         settings["AOE_ASSET_PACK"] = f"local-assets/packs/{art.name}"
-    server = subprocess.Popen([str(HERE / "aoe-server")], cwd=HERE, env={**os.environ, **settings})
+    server = subprocess.Popen([str(HERE / "aoe-server")], cwd=beside(HERE, CATALOGUE, tmp), env={**os.environ, **settings})
     while server.poll() is None:
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/spectate", timeout=5):

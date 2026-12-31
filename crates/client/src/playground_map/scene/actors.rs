@@ -128,11 +128,15 @@ pub(super) fn animation_frame(
     }
     // A walking unit's frame follows the distance it has really covered.
     let walking = unit.moving && unit.hp > 0 && unit.death_tick.is_none();
-    let clock = if walking {
+    let mut clock = if walking {
         crate::unit_visuals::walk_clock(unit.kind, travelled)
     } else {
         super::projectiles::pose_clock(client, unit, pose)
     };
+    // A shooter's clock is aimed at its release frame.
+    if aoe_assets::catalog::units::release_frame(pose).is_none() {
+        clock = crate::unit_visuals::staggered(pose, unit.id, clock);
+    }
     let mut frame = crate::unit_visuals::packed_frame(
         pose,
         unit.facing,

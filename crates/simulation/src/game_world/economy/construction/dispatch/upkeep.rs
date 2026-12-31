@@ -142,6 +142,8 @@ impl GameWorld {
             })
             .count();
         let mut charged = 0;
+        // Some Steward's free villagers were asked and none had a way.
+        let mut stuck = false;
         for &steward in &stewards {
             let home = &self.economy.steward_homes[&steward];
             let allowed = (home.workers.len() / WORKERS_PER_REPAIRER).max(1);
@@ -169,7 +171,10 @@ impl GameWorld {
                 .collect();
             // Those without a job first, farmers last.
             let mut sent = 0;
-            for (_, _, worker) in self.builders_with_a_way(site, hands, take + 2, assigned == 0) {
+            // A few free villagers cannot speak for the domain: no mark yet.
+            let ways = self.builders_with_a_way(site, hands, take + 2, false);
+            stuck |= ways.is_empty();
+            for (_, _, worker) in ways {
                 if sent == take {
                     break;
                 }
@@ -193,6 +198,16 @@ impl GameWorld {
             }
             wanted -= sent;
             charged += sent;
+        }
+        // Cut off only when nobody of the domain could walk there, busy or not.
+        if stuck && charged == 0 && assigned == 0 {
+            let everyone = stewards
+                .iter()
+                .flat_map(|id| &self.economy.steward_homes[id].workers)
+                .filter(|&&id| self.unit(id).is_some_and(|u| u.kind == UnitKind::Villager))
+                .map(|&id| (Tier::Idle, 0, id))
+                .collect();
+            self.builders_with_a_way(site, everyone, 1, true);
         }
         for steward in stewards {
             *lent.entry(steward).or_default() += charged;

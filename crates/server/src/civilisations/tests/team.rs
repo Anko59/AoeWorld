@@ -79,6 +79,7 @@ fn allied_creation_times_match_recipient_classes_once_per_civilisation() {
             kind: UnitKind::Villager,
             position: WorldPosition::from_tile_center(TileCoord::new(39, 39)).unwrap(),
         }],
+        civilisations: None,
     });
     assert_eq!((applied.buildings_placed, applied.units_placed), (4, 1));
     let range = world

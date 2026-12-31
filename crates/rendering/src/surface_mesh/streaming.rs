@@ -51,6 +51,7 @@ pub(super) fn colour_bytes([width, height]: [f32; 2]) -> usize {
 fn scan<'t>(
     groups: &Groups<'_>,
     terrain: impl Iterator<Item = &'t SceneTerrain>,
+    shelf_needed: bool,
     mut add: impl FnMut(u32, usize),
 ) {
     let mut complete = [false; directory::MATERIALS];
@@ -62,7 +63,19 @@ fn scan<'t>(
             .appearance
             .filter(|a| a.road != 0)
             .map(|a| appearance::road_sheet(a.road));
-        for material in [tile.material, 0, 2, 6].into_iter().chain(road) {
+        // The coastal spline has a two-tile radius. A deep shelf can
+        // cross medium water directly into the shallows at the bank.
+        let water = appearance::water_material(tile.material);
+        let shelf = (water && shelf_needed)
+            .then_some([10, 5])
+            .into_iter()
+            .flatten()
+            .filter(|&m| m != tile.material);
+        for material in [tile.material, 0, 2, 6]
+            .into_iter()
+            .chain(road)
+            .chain(shelf)
+        {
             let Some((_, frames, Some(t @ TerrainTopology::Dds { .. }))) =
                 groups.get(usize::from(material)).copied().flatten()
             else {
@@ -77,13 +90,18 @@ fn scan<'t>(
             let Some((grid, period)) = t.grid() else {
                 continue;
             };
+            let radius = if shelf_needed && water && matches!(material, 5 | 10 | 11) {
+                2.0
+            } else {
+                1.0
+            };
             let lo = [0, 1].map(|i| {
-                ((tile.position[i] - 1.0) * f64::from(grid[i]) / f64::from(period[i])).floor()
+                ((tile.position[i] - radius) * f64::from(grid[i]) / f64::from(period[i])).floor()
                     as i32
             });
             let hi = [0, 1].map(|i| {
-                ((tile.position[i] + 2.0) * f64::from(grid[i]) / f64::from(period[i])).floor()
-                    as i32
+                ((tile.position[i] + radius + 1.0) * f64::from(grid[i]) / f64::from(period[i]))
+                    .floor() as i32
             });
             for y in lo[1]..=hi[1] {
                 for x in lo[0]..=hi[0] {
@@ -106,6 +124,15 @@ pub fn scene_terrain_frames<'a>(
     terrain: impl Into<SceneGround<'a>>,
     camera: SceneCamera,
 ) -> Vec<u32> {
+    frames(art, terrain.into(), camera, true)
+}
+
+pub(super) fn frames(
+    art: &mut GameArt,
+    terrain: SceneGround<'_>,
+    camera: SceneCamera,
+    coast: bool,
+) -> Vec<u32> {
     if !art
         .terrain_topology
         .iter()
@@ -113,7 +140,6 @@ pub fn scene_terrain_frames<'a>(
     {
         return Vec::new();
     }
-    let terrain = terrain.into();
     let projection = Camera {
         center: camera.center,
         zoom: camera.zoom,
@@ -127,6 +153,24 @@ pub fn scene_terrain_frames<'a>(
             || screen.y < -margin
             || screen.x > camera.viewport[0] + margin
             || screen.y > camera.viewport[1] + margin)
+    };
+    // A uniform sea needs just its own depth. Decide across patches:
+    // a bank can run exactly between two otherwise uniform chunks.
+    let shelf = match terrain {
+        _ if !coast => false,
+        SceneGround::Tiles(tiles) => !tiles.first().is_some_and(|first| {
+            matches!(first.material, 5 | 10 | 11)
+                && tiles.iter().all(|t| t.material == first.material)
+        }),
+        SceneGround::Patches(patches) => {
+            let mut visible = patches
+                .iter()
+                .filter(|p| p.coverage(projection, margin) != Coverage::Outside);
+            !visible
+                .next()
+                .and_then(|p| p.uniform_water)
+                .is_some_and(|m| visible.all(|p| p.uniform_water == Some(m)))
+        }
     };
     // DE's native 2x ground has about 205 texels per DAT tile; our tile is 32 px.
     let mut density = 6.4 / camera.zoom.max(0.01);
@@ -154,19 +198,19 @@ pub fn scene_terrain_frames<'a>(
             }
         };
         match terrain {
-            SceneGround::Tiles(tiles) => scan(&groups, tiles.iter().filter(shown), &mut add),
+            SceneGround::Tiles(tiles) => scan(&groups, tiles.iter().filter(shown), shelf, &mut add),
             SceneGround::Patches(patches) => {
-                let sheets = identity(&groups);
+                let sheets = identity(&groups) ^ u64::from(shelf);
                 for patch in patches {
                     match patch.coverage(projection, margin) {
                         Coverage::Outside => {}
                         Coverage::Partial => {
-                            scan(&groups, patch.tiles().iter().filter(shown), &mut add);
+                            scan(&groups, patch.tiles().iter().filter(shown), shelf, &mut add);
                         }
                         Coverage::Inside => {
                             let frames = patch.demand(candidate, sheets, |tiles| {
                                 let mut found = std::collections::BTreeMap::new();
-                                scan(&groups, tiles.iter(), |stream, size| {
+                                scan(&groups, tiles.iter(), shelf, |stream, size| {
                                     found.insert(stream, size);
                                 });
                                 found.into_iter().collect()

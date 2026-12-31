@@ -394,24 +394,7 @@ impl GameWorld {
             }
             let since = *self.economy.safety.calm_since.entry(shelter).or_insert(now);
             if now.saturating_sub(since) >= hold {
-                let rehire: Vec<_> =
-                    self.economy
-                        .buildings
-                        .get(&shelter)
-                        .map_or_else(Vec::new, |b| {
-                            b.garrison
-                                .iter()
-                                .filter(|g| g.intent.office && g.intent.hired)
-                                .map(|g| g.unit.id)
-                                .collect()
-                        });
                 self.release_matching(shelter, |occupant| occupant.intent.called_out(), true);
-                // Back on the works' job, the builder is the works' again.
-                for id in rehire {
-                    if self.economy.builders.contains_key(&id) {
-                        self.economy.dispatch.hired.insert(id);
-                    }
-                }
                 self.economy.safety.calm_since.remove(&shelter);
             }
         }

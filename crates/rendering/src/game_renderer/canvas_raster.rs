@@ -6,6 +6,8 @@ use crate::{
     },
 };
 const WATER_TINT: [u8; 3] = [38, 113, 190];
+#[path = "canvas_raster/coast.rs"]
+mod coast;
 #[path = "canvas_raster/filter.rs"]
 mod filter;
 use filter::{sample_terrain_atlas, transform_sample, wear_sample};
@@ -63,6 +65,7 @@ pub(super) fn raster_surface_region(
     }
     let blend = triangle.texture_blend;
     let full = mix::support::packed(triangle).map(|packed| (packed, mix::support::palette(packed)));
+    let bank = mix::coast::overlay(triangle);
     let appearance = triangle.appearance;
     let landscape =
         appearance != 0 && triangle.tint <= 3 && triangle.vegetated() && !triangle.skirt();
@@ -146,7 +149,13 @@ pub(super) fn raster_surface_region(
                 second += plane.x[1];
                 continue;
             }
-            let unlit = if let (Some(_), Some((packed, palette))) = (texture, full) {
+            let unlit = if let (Some((locals, sheets)), Some([_, rows])) =
+                (tiled.filter(|_| appearance == mix::coast::COAST), blend)
+            {
+                coast::sample(
+                    triangle, atlas, locals, sheets, weights, gradient, rows, None,
+                )
+            } else if let (Some(_), Some((packed, palette))) = (texture, full) {
                 junction::sample(
                     triangle,
                     atlas,
@@ -262,6 +271,20 @@ pub(super) fn raster_surface_region(
                     (triangle.color[2] * 255.0).round() as u8,
                     u8::MAX,
                 ]
+            };
+            let unlit = if let (Some(uv), Some((locals, sheets))) = (bank, tiled) {
+                coast::sample(
+                    triangle,
+                    atlas,
+                    locals,
+                    sheets,
+                    weights,
+                    gradient,
+                    crate::AtlasAddress { page: 0, uv },
+                    Some(unlit),
+                )
+            } else {
+                unlit
             };
             let unlit = if let Some(sheet) = road {
                 let uv = [0, 1].map(|i| (0..3).map(|k| local_uv[k][i] * weights[k]).sum());

@@ -64,6 +64,20 @@ fn slow_siege_is_named_and_a_conquered_realm_is_told_what_was_taken() {
     has(format!("1 taken TownCenter {} 0  ", center.0));
     has(format!("0 converted Villager {} 1  ", villager.0));
     has(format!("1 taken Villager {} 0  ", villager.0));
+    let width = |table: &str| {
+        let mut widths = rows(&path).into_iter().filter(|row| row[0] == table);
+        widths.next().map(|row| row.len())
+    };
+    assert_eq!(
+        width("units"),
+        Some(13),
+        "the last column is what it gathers"
+    );
+    assert_eq!(
+        width("realms"),
+        Some(20),
+        "four more for deliveries by resource"
+    );
     let meetings = rows(&path)
         .into_iter()
         .filter(|row| row[0] == "events" && row[3] == "met")

@@ -150,7 +150,7 @@ impl<'a> Palette<'a> {
         Self { art, sheets }
     }
 
-    fn sheet(&self, material: u8) -> Option<Sheet<'a>> {
+    pub(super) fn sheet(&self, material: u8) -> Option<Sheet<'a>> {
         if let Some(sheets) = &self.sheets
             && let Some(sheet) = sheets.get(usize::from(material))
         {
@@ -208,8 +208,7 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
                 triangle.material = 4;
             }
         }
-        // Physical cliff ledges keep surrounding ground. A pack with
-        // absent/incomplete face art still needs visible impassable rock.
+        // A pack with missing cliff art still needs visible impassable rock.
         if !triangle.pickable() && !triangle.skirt() && !super::cliff_art::available(art) {
             triangle.material = 4;
             triangle.tint = 2;
@@ -231,114 +230,124 @@ pub(crate) fn apply_terrain_textures(triangles: &mut [ProjectedSurfaceTriangle],
             triangle.tint = 0;
         }
         triangle.appearance &= !super::landscape::NATIVE_ICE;
-        if is_farm_field(triangle.material) && triangle.appearance & 15 == 15 {
-            if planar
-                && let (Some(crop), Some(dirt)) = (
-                    sheets.address(triangle.material, triangle.texture_tile),
-                    sheets.address(2, triangle.texture_tile),
-                )
-            {
-                triangle.texture_materials = Some([triangle.material, 2, triangle.material]);
-                triangle.texture_uv = Some(crop);
-                triangle.texture_blend = Some([dirt, crop]);
-                continue;
-            }
-            triangle.appearance = 0;
+        if !mix::coast::texture(triangle, &sheets, planar) {
+            apply_land(triangle, &sheets, planar);
         }
-        if mix::texture(triangle, &sheets) {
-            if !art.water_depth[2].0.is_empty() {
-                triangle.appearance |= super::landscape::NATIVE_ICE;
-            }
-            continue;
-        }
-        // Rock and snow draw native ground colours on pure and mixed faces.
-        // Vertical closures and missing cliff art retain their stone kernel.
-        let cliff = triangle.skirt() || (!triangle.pickable() && !super::cliff_art::available(art));
-        let procedural = |material: u8| {
-            (material == 4 && cliff)
-                || material == 9
-                || (material == 8 && art.water_depth[2].0.is_empty())
-        };
-        if procedural(triangle.material) {
-            triangle.texture_materials = None;
-            let ramp = triangle.tint == 1 || matches!(triangle.tint, 21..=26);
-            triangle.tint = match triangle.material {
-                7 => 6,
-                8 => 8,
-                9 => 9,
-                _ if triangle.skirt() || matches!(triangle.tint, 7 | 23) => 7,
-                _ if matches!(triangle.tint, 2 | 12) => 12,
-                _ => 5,
-            };
-            if ramp {
-                // Reserve base+16 codes without changing the surface packet ABI.
-                triangle.tint += 16;
-            }
-        }
-        if triangle
-            .texture_materials
-            .is_some_and(|materials| materials.into_iter().any(procedural))
-        {
-            triangle.texture_materials = None;
-        }
-        // A face over several tiles samples each tile's own frame, so its layers
-        // differ whenever their sheets do, whatever the origin tile happens to show.
-        let tiled = triangle.mode() == directory::TILED;
-        let distinct = |first: u8, second: u8, a: &AtlasAddress, b: &AtlasAddress| {
-            if tiled {
-                sheets.sheet(first).map(|group| group.0)
-                    != sheets.sheet(second).map(|group| group.0)
-            } else {
-                a != b
-            }
-        };
-        if triangle.appearance & 1 != 0
-            && matches!(triangle.material, 0 | 1 | 2 | 6)
-            && triangle.tint <= 3
-            && !triangle.skirt()
-        {
-            let palette = (triangle.appearance >> 1) & 7;
-            let dry = triangle.material == 1 || matches!(palette, 3 | 4);
-            // Ecological palettes must not replace authoritative dirt with grass.
-            let primary = if triangle.material == 2 {
-                2
-            } else if dry {
-                1
-            } else {
-                0
-            };
-            let a = sheets.address(primary, triangle.texture_tile);
-            // Restore reviewed native leaf litter, retaining its coordinate-stable
-            // accent selection, not claiming periodic seams. Packs without optional
-            // forest art fall back to a dirt bed.
-            let bed = sheets.bed();
-            let b = sheets.address(bed, triangle.texture_tile);
-            triangle.texture_materials = Some([primary, bed, primary]);
-            triangle.texture_uv = a;
-            // Identical coherent addresses need one sample, not three reads of
-            // the same bed (especially once each minified read is filtered).
-            triangle.texture_blend = a
-                .zip(b)
-                .filter(|(a, b)| distinct(primary, bed, a, b))
-                .map(|(a, b)| [b, a]);
-            continue;
-        }
-        let materials = triangle.texture_materials.unwrap_or([triangle.material; 3]);
-        let mut frames = [None; 3];
-        for index in 0..3 {
-            frames[index] = sheets.address(materials[index], triangle.texture_tile);
-        }
-        triangle.texture_uv = frames[0];
-        triangle.texture_blend = match frames {
-            [Some(a), Some(b), Some(c)]
-                if distinct(materials[0], materials[1], &a, &b)
-                    || distinct(materials[0], materials[2], &a, &c) =>
-            {
-                Some([b, c])
-            }
-            _ => None,
-        };
     }
+}
+
+pub(super) fn apply_land(
+    triangle: &mut ProjectedSurfaceTriangle,
+    sheets: &Palette<'_>,
+    planar: bool,
+) {
+    if is_farm_field(triangle.material) && triangle.appearance & 15 == 15 {
+        if planar
+            && let (Some(crop), Some(dirt)) = (
+                sheets.address(triangle.material, triangle.texture_tile),
+                sheets.address(2, triangle.texture_tile),
+            )
+        {
+            triangle.texture_materials = Some([triangle.material, 2, triangle.material]);
+            triangle.texture_uv = Some(crop);
+            triangle.texture_blend = Some([dirt, crop]);
+            return;
+        }
+        triangle.appearance = 0;
+    }
+    if mix::texture(triangle, sheets) {
+        if !sheets.art.water_depth[2].0.is_empty() {
+            triangle.appearance |= super::landscape::NATIVE_ICE;
+        }
+        return;
+    }
+    // Rock and snow draw native ground colours on pure and mixed faces.
+    // Vertical closures and missing cliff art retain their stone kernel.
+    let cliff =
+        triangle.skirt() || (!triangle.pickable() && !super::cliff_art::available(sheets.art));
+    let procedural = |material: u8| {
+        (material == 4 && cliff)
+            || material == 9
+            || (material == 8 && sheets.art.water_depth[2].0.is_empty())
+    };
+    if procedural(triangle.material) {
+        triangle.texture_materials = None;
+        let ramp = triangle.tint == 1 || matches!(triangle.tint, 21..=26);
+        triangle.tint = match triangle.material {
+            7 => 6,
+            8 => 8,
+            9 => 9,
+            _ if triangle.skirt() || matches!(triangle.tint, 7 | 23) => 7,
+            _ if matches!(triangle.tint, 2 | 12) => 12,
+            _ => 5,
+        };
+        if ramp {
+            // Reserve base+16 codes without changing the surface packet ABI.
+            triangle.tint += 16;
+        }
+    }
+    if triangle
+        .texture_materials
+        .is_some_and(|materials| materials.into_iter().any(procedural))
+    {
+        triangle.texture_materials = None;
+    }
+    // A face over several tiles samples each tile's own frame, so its layers
+    // differ whenever their sheets do, whatever the origin tile happens to show.
+    let tiled = triangle.mode() == directory::TILED;
+    let distinct = |first: u8, second: u8, a: &AtlasAddress, b: &AtlasAddress| {
+        if tiled {
+            sheets.sheet(first).map(|group| group.0) != sheets.sheet(second).map(|group| group.0)
+        } else {
+            a != b
+        }
+    };
+    if triangle.appearance & 1 != 0
+        && matches!(triangle.material, 0 | 1 | 2 | 6)
+        && triangle.tint <= 3
+        && !triangle.skirt()
+    {
+        let palette = (triangle.appearance >> 1) & 7;
+        let dry = triangle.material == 1 || matches!(palette, 3 | 4);
+        // Ecological palettes must not replace authoritative dirt with grass.
+        let primary = if triangle.material == 2 {
+            2
+        } else if dry {
+            1
+        } else {
+            0
+        };
+        let a = sheets.address(primary, triangle.texture_tile);
+        // Restore reviewed native leaf litter, retaining its coordinate-stable
+        // accent selection, not claiming periodic seams. Packs without optional
+        // forest art fall back to a dirt bed.
+        let bed = sheets.bed();
+        let b = sheets.address(bed, triangle.texture_tile);
+        triangle.texture_materials = Some([primary, bed, primary]);
+        triangle.texture_uv = a;
+        // Identical coherent addresses need one sample, not three reads of
+        // the same bed (especially once each minified read is filtered).
+        triangle.texture_blend = a
+            .zip(b)
+            .filter(|(a, b)| distinct(primary, bed, a, b))
+            .map(|(a, b)| [b, a]);
+        return;
+    }
+    let materials = triangle.texture_materials.unwrap_or([triangle.material; 3]);
+    let mut frames = [None; 3];
+    for index in 0..3 {
+        frames[index] = sheets.address(materials[index], triangle.texture_tile);
+    }
+    triangle.texture_uv = frames[0];
+    triangle.texture_blend = match frames {
+        [Some(a), Some(b), Some(c)]
+            if distinct(materials[0], materials[1], &a, &b)
+                || distinct(materials[0], materials[2], &a, &c) =>
+        {
+            Some([b, c])
+        }
+        _ => None,
+    };
 }
 
 /// Procedural appearance kernel mirrored by both GPU fragment shaders.
@@ -407,9 +416,6 @@ fn terrain_group_all(
     }
     // Snow and rock own distinct native sheets; ice is an optional water sheet.
     // Missing forest art uses dirt uniformly: no 8×8 parity substitution.
-    // Water classes: the light shallow sheet is terrain group 5; medium,
-    // deep and walkable marsh use their optional sheets. AoK terrain 4
-    // (Shallows / g_sha, SLP 15014) distinguishes water that can be waded.
     let depth = match material {
         5 => Some(0),
         11 => Some(1),
@@ -427,8 +433,7 @@ fn terrain_group_all(
             sheet.1,
         ));
     }
-    // Regional DE ground (scene 20–23: savannah, cracked desert, jungle grass,
-    // flower grass) keeps its own directory group and terrain slot 12–15.
+    // Regional ground uses terrain slots 12–15.
     if (REGIONAL_GROUND..REGIONAL_GROUND + 4).contains(&material) {
         let slot = usize::from(material) - 8;
         if !art.terrain[slot].is_empty() {

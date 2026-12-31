@@ -159,8 +159,8 @@ pub(in crate::game_renderer) fn frames_select(
             let row = usize::from(r.visual_variant) % angles;
             let phase = if p.frame_rate > 0.0 {
                 let step = f64::from(p.frame_rate) * 1000.0;
-                let clock =
-                    animation as f64 % (step * count as f64 + f64::from(p.replay_delay) * 1000.0);
+                let period = step * count as f64 + f64::from(p.replay_delay) * 1000.0;
+                let clock = (animation as f64 + aoe_core::loop_offset(r.id, period)) % period;
                 ((clock / step) as usize).min(count - 1)
             } else {
                 usize::from(r.visual_variant) % count
@@ -279,7 +279,7 @@ pub(super) fn emit(
             let depth = object_depth(WorldObject::Resource(r, logical, None));
             let plane = Plane::at(r.position, r.elevation_meters, camera);
             let entry = (sprite, scaled(frame, camera.zoom as f32), depth, r.id);
-            plane.native_shadow(art, entry, out);
+            plane.native_shadow(art, false, entry, out);
             if lies_flat(r) {
                 plane.lay(entry, out);
             } else if mountain {

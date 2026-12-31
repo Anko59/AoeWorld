@@ -9,16 +9,26 @@ A single province can hold several independent domains. See [kingdom management]
 Select the capital to see **King seated**. **Move King** sends him outside.
 Select him and choose **Seat King**, then right-click another owned Town
 Center, Castle or Palace. He must reach it and enter. The countdown runs in
-game seconds from departure, including time on a ship. At zero, a seated
-manager can no longer hold a seat below half its health. Seating the King
-restores the defence immediately. The Palace can house the King but has no
+game seconds from departure, including time on a ship. At zero, enemy soldiers
+can occupy even a managed seat at half health. Seating the King restores the defence
+immediately. The Palace can house the King but has no
 domain of its own. A King inside a Palace dies when it is razed.
 
-For example, consider two towns with maximum health of 2,400. The King stays
-in the first. The second has a Steward and 900 HP left. If the Steward flees,
-the next enemy blow takes the second town. It stands at 600 HP. The first
-town and the army remain independent. Had the King died, both towns, stores
-and army would have passed to the victor.
+Hits only damage a Town Center or Castle. At zero health it is destroyed.
+Razing the capital around the King, or a realm's last seat, gives the victor
+the whole kingdom.
+
+Soldiers take a seat by standing within 10 tiles of it for 20 seconds with no
+defender and no rival attacker there. Villagers, managers, Kings, ships and
+unarmed units do not count. The count drains by one each second it cannot go
+on. The seat must be at half health or less. With a King or manager inside it
+must be at a quarter or less, unless the King is in exile. A seat above half
+health is never taken. The building keeps its health.
+
+Below a quarter health armies hold their fire and occupy. After 30 seconds in
+which nobody can occupy, they shoot again. **Raze** orders your army to destroy
+the seat instead. A ruin below a quarter with no manager, defender or repair
+burns down in about three minutes. A realm's last seat never burns.
 
 A flag marks a captured seat on the map. A crown marks the fall of a kingdom.
 Select the report to go there. The diplomacy log keeps the two realms' recent
@@ -41,9 +51,8 @@ A wall or shore uses an accessible approach. Ground with no route to any
 seat remains with the old realm. An embarked worker travels with the ship.
 A King in a Palace never changes sides with a nearby town.
 
-Combat settles claims in hit order after attacks finish. The first hit to
-cross the threshold owns the claim, even when another army strikes in the
-same tick. Captures give no razing reward. A kingdom can pass twice in that
+A seat changes hands after the attacks of a tick finish. The side with the most
+soldiers beside it takes it. Captures give no razing reward. A kingdom can pass twice in that
 tick. If both Kings die, neither realm can win. Death by accident or
 wildlife ends the reign without crediting a player.
 

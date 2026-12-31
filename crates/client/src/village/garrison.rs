@@ -13,10 +13,10 @@ use aoe_protocol::{
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function garrison_update(v, seconds) { window.aoeGarrison?.update(v, seconds); }"
+    inline_js = "export function garrison_update(v, seconds, siege) { window.aoeGarrison?.update(v, seconds, siege); }"
 )]
 extern "C" {
-    fn garrison_update(v: &[f64], seconds: i32);
+    fn garrison_update(v: &[f64], seconds: i32, siege: &[u8]);
 }
 
 fn capacity(kind: BuildingKind) -> u8 {
@@ -221,7 +221,42 @@ pub(super) fn present(client: &Client) {
             as i32,
         _ => -1,
     };
-    garrison_update(&values, remaining);
+    garrison_update(&values, remaining, &siege_card(client));
+}
+
+/// The selected seat for its card, for its owner and for everybody else:
+/// whose (1 mine, 2 an enemy's, 3 an enemy's I raze, 4 a friend's), occupation in percent
+/// and whether soldiers hold their fire. Empty where there is no seat.
+fn siege_card(client: &Client) -> Vec<u8> {
+    let seat = client.village.buildings.iter().find(|b| {
+        client.selected.units.is_empty() && Some(b.id) == client.selected.building_id && is_seat(b)
+    });
+    seat.map_or_else(Vec::new, |b| {
+        let whose = if b.player == owner(client) {
+            1
+        } else if !super::diplomacy::at_war(client, b.player) {
+            4
+        } else if b.flags.razing() {
+            3
+        } else {
+            2
+        };
+        vec![
+            whose,
+            occupation_percent(b.flags),
+            u8::from(b.flags.fire_held()),
+        ]
+    })
+}
+
+/// A finished Town Center or Castle, the buildings that can be taken.
+pub(super) fn is_seat(b: &GameplayBuildingState) -> bool {
+    matches!(b.kind, BuildingKind::TownCenter | BuildingKind::Castle)
+        && b.construction == ConstructionState::Complete
+}
+
+pub(super) fn occupation_percent(flags: aoe_protocol::BuildingFlags) -> u8 {
+    (u16::from(flags.occupation()) * 100 / 15) as u8
 }
 
 pub(super) fn menu_action(client: &mut Client, code: u32, target: aoe_core::EntityId) {
@@ -249,6 +284,11 @@ pub(super) fn menu_action(client: &mut Client, code: u32, target: aoe_core::Enti
         3 => Message::TownBellOrder {
             sequence,
             building_id,
+        },
+        5 | 6 => Message::RazeOrder {
+            sequence,
+            building_id,
+            raze: code == 5,
         },
         _ => return,
     };

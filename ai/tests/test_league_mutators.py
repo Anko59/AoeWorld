@@ -153,7 +153,8 @@ def big(judge, strengths, count, seed=1):
         spec = judge.next_game([], big=False)
         fitness = [max(0.0, 0.2 + strengths.get(n, 0) / 3 + chance.gauss(0, 0.13)) for n in spec["seats"]]
         judge.games.append({"id": spec["id"], "stage": "ffa20", "seats": spec["seats"], "series": spec["series"], "turn": spec["turn"],
-                            "arena": spec["arena"]["name"], "fitness": fitness, "ended": "time_limit", "game_minutes": spec["minutes"]})
+                            "arena": spec["arena"]["name"], "fitness": fitness, "ended": "time_limit", "game_minutes": spec["minutes"],
+                            "civilisations": ["North"] * len(spec["seats"])})
 
 
 def test_the_formula_finds_the_strong_and_stops_playing_the_weak(root):
@@ -242,6 +243,8 @@ def test_ranked_games_are_recorded_and_a_game_played_again_starts_a_new_recordin
     store.write(root / "final.json", {"ais": ["a", "b", "reference"], "series": [], "of_games": 75, "since": ""})
     spec = judge.next_game([])
     store.write(store.ENGINE / "engine.json", {"commit": "0123456789abcdef"})
+    monkeypatch.setattr(games, "CIVILISATIONS", root / "civilisations.json")
+    store.write(games.CIVILISATIONS, {})
     monkeypatch.setattr(games, "seat", lambda one: {})
     monkeypatch.setattr(games.subprocess, "Popen", lambda command, **_: started.append(command))
     place = root / "recordings" / "0123456789ab" / spec["id"]

@@ -111,6 +111,8 @@ pub(crate) struct Economy {
     pub(crate) upkeep_units: BTreeMap<PlayerId, u32>,
     pub(crate) wood: super::WoodUpkeep,
     pub(crate) civilisations: Vec<Option<crate::civilisation::SeatRules>>,
+    /// The catalogue those rules come from, when files name them (`snapshot/civilisations.rs`).
+    pub(crate) catalogue: Option<[u8; 32]>,
     pub(crate) gather_effects: Vec<Option<crate::civilisation::GatherEffects>>,
     pub(crate) harvest_progress: BTreeMap<(PlayerId, u8), gathering::HarvestProgress>,
     pub(crate) team_bonuses: BTreeMap<PlayerId, crate::civilisation::TeamBonuses>,

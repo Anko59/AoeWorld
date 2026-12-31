@@ -20,6 +20,8 @@ def home(monkeypatch, tmp_path):
     (tmp_path / "kit/engine.txt").write_text("0123456789abcdef")
     store.write(store.ENGINE / "engine.json", {"commit": "abc"})
     store.write(tmp_path / "kit/matched.json", plan.identity()[:2])
+    monkeypatch.setattr(plan, "catalogue", lambda: "a" * 64)
+    monkeypatch.setattr(intake, "played_with", lambda name: "a" * 64)  # test_ranked_civilisations reads the recording
     return tmp_path
 
 
@@ -41,9 +43,10 @@ def bundle(save="123-start", city="Diyarbakır"):
         return base64.b64encode(data).decode()
 
     files = {"orders.jsonl": encoded(json.dumps({"header": {"save": save}}).encode()),
-             save + ".json": encoded(json.dumps({"id": save}).encode()), save + ".save": encoded(b"snapshot")}
+             save + ".json": encoded(json.dumps({"id": save, "civilisations": {"catalogue": "a" * 64, "seats": [[0, 1]]}}).encode()),
+             save + ".save": encoded(b"snapshot")}
     seat = dict(player=0, orders=1, decisions=2, cpu_micros=3)
-    programs = dict(seats=[seat], waste=[[0, 0, 0]], civilisations=[None])
+    programs = dict(seats=[seat], waste=[[0, 0, 0]], civilisations=["Northers"])
     line = dict(programs=programs, seats=1, result=dict(ended_at_tick=60, series=[dict(seats=[{}])]))
     line.update(realm_names={"0": city}, provinces=[dict(name="Malatya", area=12, at=dict(x=1, y=2))])
     return gzip.compress(json.dumps([line, files]).encode())
@@ -133,7 +136,7 @@ def test_stopped_worker_never_starts_another_container(tmp_path, monkeypatch):
     stopped = threading.Event()
     stopped.set()
     monkeypatch.setattr(worker.subprocess, "Popen", lambda *a: pytest.fail("started after stop"))
-    assert worker.play((tmp_path, "slot"), "game", "engine", stopped, float("inf")) is None
+    assert worker.play((tmp_path, "slot"), "game", "engine", stopped, float("inf"), tmp_path / "civilisations.json") is None
 
 
 def test_fork_branch_preserves_the_previous_tree_and_never_forces(monkeypatch):
@@ -207,10 +210,10 @@ def test_only_the_issued_main_dispatch_can_supply_an_artifact(home, monkeypatch)
 
     issued = issued_games(home)
     store.write(hosted.root() / "a.issued", issued)
-    run = dict(head_sha=issued["commit"], head_branch="main", event="workflow_dispatch", head_repository={"full_name": worker.REPO},
-               path=".github/workflows/ranked.yml", id=3, status="in_progress")
+    run = dict(head_sha=issued["commit"], head_branch="dev", event="workflow_dispatch", head_repository={"full_name": "Anko59/AoeWorld"},
+               path=".github/workflows/ranked-games.yml", id=3, status="in_progress")
     queries = []
-    bad = [dict(run, **change) for change in (dict(head_branch="dev"), dict(head_sha="other"), dict(event="pull_request"),
+    bad = [dict(run, **change) for change in (dict(head_branch="main"), dict(head_sha="other"), dict(event="pull_request"),
                                               dict(path="other"), dict(head_repository={"full_name": "fork"}))]
     monkeypatch.setattr(worker, "api", lambda url: queries.append(url) or dict(workflow_runs=bad, artifacts=[]))
     assert hosted.fetch(set(), intake.unpack) == (False, None)
@@ -281,8 +284,8 @@ def test_completed_runs_return_games_but_reserve_no_slots(home, monkeypatch, con
     issued = issued_games(home)
     store.write(hosted.root() / "a.issued", issued)
     store.write(hosted.root() / "verified.json", plan.identity())
-    run = dict(head_sha=issued["commit"], head_branch="main", event="workflow_dispatch", head_repository={"full_name": worker.REPO},
-               path=".github/workflows/ranked.yml", id=3, status="completed", conclusion=conclusion)
+    run = dict(head_sha=issued["commit"], head_branch="dev", event="workflow_dispatch", head_repository={"full_name": "Anko59/AoeWorld"},
+               path=".github/workflows/ranked-games.yml", id=3, status="completed", conclusion=conclusion)
     monkeypatch.setattr(worker, "api", lambda url: dict(workflow_runs=[run], artifacts=[dict(name="ranked-0", expired=False)]))
     monkeypatch.setattr(hosted, "download", lambda *_: b"artifact")
     monkeypatch.setattr(hosted, "read_group", lambda *_: {"game": "returned"})

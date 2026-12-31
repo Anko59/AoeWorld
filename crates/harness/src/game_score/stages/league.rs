@@ -170,15 +170,18 @@ impl Sheet {
         if reports.len() != self.field.len() {
             return Err("missing night seats".into());
         }
-        let waste = game
+        let (waste, civilisations) = game
             .gameplay()
             .inspect_scale_world(|world| {
-                reports
-                    .iter()
-                    .map(|s| world.march_waste(PlayerId(s.player)))
-                    .collect::<Vec<_>>()
+                let name = |p| Some(world.civilisation_rules(p)?.name()?.to_owned());
+                let players = || reports.iter().map(|s| PlayerId(s.player));
+                (
+                    players().map(|p| world.march_waste(p)).collect::<Vec<_>>(),
+                    players().map(name).collect(),
+                )
             })
             .await;
+        self.programs.civilisations = civilisations;
         for ((total, leg), (counts, extra)) in self
             .programs
             .seats
