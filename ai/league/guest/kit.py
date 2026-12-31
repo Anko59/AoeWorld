@@ -23,7 +23,7 @@ from ..history import orders, patches
 from ..authors.briefs import KINGDOMS
 from ..league import BUILT_IN, League
 from . import REPOSITORY
-from .lending import hosted, observations, plan, returns
+from .lending import automatic as ranked_games, hosted, observations, plan, returns
 
 HERE = Path(__file__).parent
 LOST = 3  # lost games of each AI that go along, for `losses`
@@ -36,7 +36,8 @@ OWN["lending/worker.py"] = "worker.py"
 OWN["../pick.py"] = "pick.py"
 for module in ("ranked", "automatic", "archive", "capacity"):
     OWN[f"lending/{module}.py"] = f"{module}.py"
-# The public repository's workflow goes once the games of the game's own workflow have been verified.
+# The public repository's workflow goes once the games of the game's own workflow have been verified. With these
+# files it only says that it has nothing to play: it has no file of civilisations, so it is no fallback.
 OLD_WORKFLOW = ("lending/ranked.yml", ".github/workflows/ranked.yml")
 NEVER = {
     "a key": r"\b(sk-[\w-]{16,}|gh[pousr]_\w{20,}|github_pat_\w+|AKIA[0-9A-Z]{16})|-----BEGIN [A-Z ]*PRIVATE KEY",
@@ -184,7 +185,7 @@ def automatic(folder, there, living, excluded):
             row = dict(row, engine=identity[1])
         scores.append({key: row[key] for key in fields if key in row})
     data = dict(engine=identity[0], revision=identity[1], round=identity[2], pacts=bool(store.control()["pacts"]),
-                catalogue=plan.catalogue(),
+                catalogue=plan.catalogue(), draw=ranked_games.code(),
                 families={n: there["families"][n] for n in sorted(living)}, busy=there["busy"],
                 settings=there["settings"], scores=scores, rejected=returns.rejected())
     store.write(folder / "automatic.json", data)

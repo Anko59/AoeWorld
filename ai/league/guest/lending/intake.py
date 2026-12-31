@@ -23,6 +23,12 @@ def allowed():
             if re.fullmatch("[a-zA-Z0-9-]{1,39}", login) and login.lower() not in stopped]
 
 
+def played_with(name):
+    """The file of civilisations the replay here was played with, as its own recording says."""
+    for card in store.ROOT.glob(f"recordings/*/{name}/*-start.json"):
+        return (store.read(card, {}).get("civilisations") or {}).get("catalogue")
+
+
 def unpack(data, spec):
     """Bound decompression and take just one recording, without archive paths or links."""
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as packed:
@@ -190,6 +196,11 @@ class Batch:
             return
         expected, _, _, _ = unpack(self.returned[name][1], game.spec)
         local = games.stored(name)["result"]
+        # Another file here gives another game: that is no fault of whoever played it.
+        if row and played_with(name) != plan.catalogue():
+            service.note(f"The civilisations file here is not the pinned one, {name} is not judged. Install the pinned file.")
+            service.checking = None
+            return
         if self.lane is not None:
             group = hosted.root() / (name.split("-")[1] + f".lane{self.lane}")
             here, there = hosted.digest(local), hosted.digest(expected["result"])

@@ -6,10 +6,11 @@ import json
 import subprocess
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from league import games, pick, store
-from league.guest.lending import archive, automatic, intake, plan, ranked, returns, worker
+from league import build, games, pick, service, store
+from league.guest.lending import archive, automatic, capacity, intake, plan, ranked, returns, worker
 
 ROOT = Path(__file__).parents[2]
 QUOTE = "Made-up folk of the north, fond of lanterns."
@@ -227,7 +228,8 @@ def test_only_the_games_own_workflow_on_dev_is_believed():
 
 
 @pytest.mark.parametrize("repository, catalogue, why", [
-    ("Anko59/AoeWorld", None, "does not yet play"), ("Anko59/AoeWorld-ais", PIN, "plays them")])
+    ("Anko59/AoeWorld", None, "does not yet play"), ("Anko59/AoeWorld-ais", PIN, "plays them"),
+    ("Anko59/AoeWorld-ais", None, "plays them")])
 def test_each_workflow_plays_only_its_own_kits(monkeypatch, tmp_path, capsys, repository, catalogue, why):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_REPOSITORY", repository)
@@ -272,3 +274,76 @@ def test_the_workflow_gives_the_key_to_one_step_that_only_downloads():
     assert "group: ranked-games\n  cancel-in-progress: false" in text
     uploaded = [line.split("path: ")[1] for line in text.splitlines() if line.strip().startswith("path: ")]
     assert uploaded == ["kit", "kit/decision.json", "kit", "kit/returns/lend-*", "kit/scores.json", "kit/observations/"]
+
+
+def test_a_replay_with_another_file_judges_nobody(private, monkeypatch, tmp_path):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(plan, "catalogue", lambda: PIN)
+    card = tmp_path / "recordings/abc/game/1-start.json"
+    store.write(card, {"civilisations": {"catalogue": "9" * 64}})
+    monkeypatch.setattr(games, "stored", lambda name: {"result": {}})
+    monkeypatch.setattr(intake, "unpack", lambda data, spec: ({"result": {"other": 1}}, None, None, None))
+    said = []
+    batch = intake.Batch.__new__(intake.Batch)
+    batch.lane, batch.returned, batch.login, batch.valid = None, {"game": ({}, b"", {})}, "Guest", lambda: True
+    service = SimpleNamespace(checking=batch, note=said.append)
+    batch.finish(service, SimpleNamespace(spec={"id": "game"}), dict(failed=[]))
+    assert service.checking is None and "not the pinned one" in said[0] and not (tmp_path / "lending").exists()
+    assert intake.played_with("game") == "9" * 64 and intake.played_with("other") is None
+
+
+def test_a_kit_drawn_by_other_code_plays_nothing(monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_REPOSITORY", archive.HOME)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    store.write(tmp_path / "automatic.json", dict(catalogue=PIN, draw="other", engine="e"))
+    store.write(tmp_path / "arenas.json", {})
+    monkeypatch.setattr(archive, "previous", lambda: ({}, []))
+    monkeypatch.setattr(archive.ranked, "available", lambda *_: True)
+    monkeypatch.setenv("KIT_SHA", "f" * 40)
+    archive.choose()
+    assert "lanes=[]" in (tmp_path / "out").read_text() and "other code" in capsys.readouterr().out
+
+
+def test_idle_runs_cost_the_next_one_no_request(monkeypatch):
+    run = dict(head_repository={"full_name": archive.HOME}, head_branch="dev", path=archive.PATH, event="schedule",
+               status="completed", conclusion="success", id=7)
+    rows = [dict(expired=False, size_in_bytes=150, workflow_run=dict(id=n, head_branch="dev")) for n in range(100)]
+    last = dict(expired=False, size_in_bytes=5000, workflow_run=dict(id=7, head_branch="dev"))
+    asked = []
+
+    def api(path):
+        asked.append(path)
+        if "name=decision" in path:
+            return dict(artifacts=rows if path.endswith("&page=1") else [last])
+        return run
+
+    monkeypatch.setattr(worker, "api", api)
+    monkeypatch.setattr(archive, "artifacts", lambda _: {"decision": 1})
+    monkeypatch.setattr(archive, "read", lambda *_: {"lanes": 0})
+    assert archive.previous() == ({"lanes": 0}, []) and len(asked) == 3
+
+
+def test_a_pending_run_of_our_own_leaves_the_lanes(monkeypatch):
+    def api(path):
+        runs = [dict(id=2, path=archive.PATH)] if "status=pending" in path and "-ais/" not in path else []
+        assert "/jobs?" not in path
+        return dict(total_count=len(runs), workflow_runs=runs)
+
+    monkeypatch.setattr(worker, "api", api)
+    assert capacity.allowance() == 6
+
+
+def test_a_build_out_of_memory_twice_lets_others_go_first(monkeypatch, tmp_path):
+    monkeypatch.setattr(build, "PUT_OFF", {})
+    one = build.Build.__new__(build.Build)
+    one.name, one.retried, one.late = "aoe-league-big", True, False
+    one.process, one.home, one.target = SimpleNamespace(returncode=137), tmp_path, tmp_path / "bot"
+    (tmp_path / "log").write_text("")
+    assert one.finish() == build.NO_MEMORY and build.put_off("big") and not build.put_off("small")
+    asked = []
+    judge = service.Service.__new__(service.Service)
+    judge.basics, judge.admit = lambda: True, lambda card: asked.append(card["id"])
+    judge.league = SimpleNamespace(cards={name: dict(id=name, state="new") for name in ("big", "small")})
+    judge.admit_new()
+    assert asked == ["small"]

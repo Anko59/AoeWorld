@@ -16,7 +16,7 @@ def source():
     # As it comes back from the published file: JSON has lists, no tuples.
     return json.loads(json.dumps(dict(
         engine="1234567890abcdef", revision="new", families={"ai": ["ai"], "reference": ["reference"]},
-        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[], catalogue="c" * 64)))
+        settings=pick.SETTINGS, round=1, pacts=True, busy=[], scores=[], catalogue="c" * 64, draw=automatic.code())))
 
 
 @pytest.fixture(autouse=True)

@@ -32,6 +32,13 @@ BANNED = {
     r"\basm!": "assembly",
 }
 
+WAIT = 15 * 60  # seconds before a build that found no memory is tried again: others go first
+PUT_OFF = {}  # by name, until when
+
+
+def put_off(name):
+    return PUT_OFF.get(name, 0) > time.time()
+
 
 def sources(directory):
     directory = Path(directory)
@@ -165,6 +172,7 @@ class Build:
             shutil.rmtree(self.home, ignore_errors=True)
             return None
         if self.retried and self.killed():
+            PUT_OFF[self.name.removeprefix("aoe-league-")] = time.time() + WAIT
             return NO_MEMORY
         text = (self.home / "log").read_text(errors="replace")
         first = re.search(r"^error(\[|:)", text, re.M)

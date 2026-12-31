@@ -288,6 +288,8 @@ class Service:
             self.ready(mutator, words, None)
             return
         mutator.serving = "waiting"
+        if build.put_off(mutator.job["id"]):
+            return mutator.answer(f"Not compiled: {build.NO_MEMORY}. Your program is not at fault, ask again later.")
         if not self.room("build"):
             return
         mutator.serving = "building"
@@ -447,7 +449,7 @@ class Service:
         return True
 
     def admit_new(self):
-        for card in [c for c in self.league.cards.values() if c["state"] == "new"] if self.basics() else ():
+        for card in [c for c in self.league.cards.values() if c["state"] == "new" and not build.put_off(c["id"])] if self.basics() else ():
             daily.rejoin(self, card) if "before_pause" in card else self.admit(card)
 
     def admit(self, card):

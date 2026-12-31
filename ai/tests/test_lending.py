@@ -21,6 +21,7 @@ def home(monkeypatch, tmp_path):
     store.write(store.ENGINE / "engine.json", {"commit": "abc"})
     store.write(tmp_path / "kit/matched.json", plan.identity()[:2])
     monkeypatch.setattr(plan, "catalogue", lambda: "a" * 64)
+    monkeypatch.setattr(intake, "played_with", lambda name: "a" * 64)  # test_ranked_civilisations reads the recording
     return tmp_path
 
 

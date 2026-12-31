@@ -22,6 +22,7 @@ HOME, BRANCH, PATH = "Anko59/AoeWorld", "dev", ".github/workflows/ranked-games.y
 API = f"repos/{HOME}/actions"
 WORKFLOW = API + "/workflows/ranked-games.yml"
 EVENTS = ("workflow_dispatch", "schedule")
+EMPTY = 1024  # bytes: an artifact smaller than this holds no draw
 LIMIT = 256 << 20  # 90 days of hourly 50-game draws including twenty public seat IDs per game
 
 
@@ -80,15 +81,23 @@ def score_rows(decision, files):
 
 
 def previous():
-    for run in recent():
-        files = artifacts(run)
-        if "decision" not in files:
-            continue
-        decision = read(files["decision"], "decision.json")
-        if "lanes" not in decision:
-            continue
-        return decision, list(score_rows(decision, files))
-    return {}, []
+    page = 1
+    while True:
+        rows = worker.api(f"{API}/artifacts?name=decision&per_page=100&page={page}")["artifacts"]  # newest first
+        for row in rows:
+            # An idle run's decision is empty, a few bytes: told from a draw without another request.
+            if row["expired"] or row["size_in_bytes"] < EMPTY or row["workflow_run"]["head_branch"] != BRANCH:
+                continue
+            run = worker.api(f"{API}/runs/{int(row['workflow_run']['id'])}")
+            if not trusted(run):
+                continue
+            files = artifacts(run)
+            decision = read(files["decision"], "decision.json") if "decision" in files else {}
+            if "lanes" in decision:
+                return decision, list(score_rows(decision, files))
+        if len(rows) < 100:
+            return {}, []
+        page += 1
 
 
 def idle(why):
@@ -101,9 +110,9 @@ def idle(why):
 def choose():
     data = json.loads(Path("automatic.json").read_text()) if Path("automatic.json").exists() else None
     repository = os.environ.get("GITHUB_REPOSITORY", HOME)
-    if data and data.get("catalogue") and repository != HOME:
+    if repository != HOME:
         return idle(f"These games play the civilisations: {HOME} plays them.")
-    if repository == HOME and not (data and data.get("catalogue")):
+    if not (data and data.get("catalogue")):
         return idle("The kit does not yet play the civilisations.")
     last, results = previous()
     arenas = json.loads(Path("arenas.json").read_text())
@@ -113,6 +122,8 @@ def choose():
         if not last or not ranked.available(worker, last["engine"]):
             raise RuntimeError("No matching image yet")
         data, arenas, sha = last["data"], last["arenas"], last["kit"]
+    if data.get("draw") != automatic.code():
+        return idle("The kit's draw is made by other code than this one: the league has to install dev and publish.")
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Invalid kit commit")
     excluded = set(data.get("rejected", []))

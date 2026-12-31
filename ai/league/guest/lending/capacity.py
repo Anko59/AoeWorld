@@ -18,8 +18,10 @@ def allowance():
                 return 0
             # Our own next run waits behind this one and takes no machine.
             others = [r for r in runs["workflow_runs"] if r.get("path") != ".github/workflows/ranked-games.yml"]
-            if state != "in_progress" and others:
-                return 0
+            if state != "in_progress":
+                if others:
+                    return 0
+                continue  # what is left is our own next run: it has no jobs yet
             for run in runs["workflow_runs"]:
                 if repo == home and str(run["id"]) == os.environ.get("GITHUB_RUN_ID"):
                     continue  # this decision job releases its machine before the games start
