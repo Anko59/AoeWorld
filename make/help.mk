@@ -2,7 +2,7 @@ help:
 	@echo 'AoeWorld'
 	@echo '  make next            List open issues by priority and age'
 	@echo '  make issue           Read a title, optional labels, blank line and body from stdin'
-	@echo '  make ship            Set SHIP_TITLE, SHIP_BODY, SHIP_MODEL and optional SHIP_ISSUE, SHIP_VIDEO or SHIP_DRAFT=1'
+	@echo '  make ship            Set SHIP_TITLE, SHIP_BODY, SHIP_MODEL and optional SHIP_ISSUE, SHIP_VIDEO, SHIP_PICTURES or SHIP_DRAFT=1'
 	@echo '  make level-floor     Print the minimum PR level (level-stats shows recent levels)'
 	@echo '  make describe-check  Check the PR template, title and optional video'
 	@echo '  make ship-watch      Watch CI for HEAD'

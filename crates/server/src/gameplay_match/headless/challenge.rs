@@ -189,12 +189,18 @@ pub fn cut_list(list: &StageList, rect: TileRect) -> StageList {
             }
             b
         })
-        .collect();
-    let players = list
+        .collect::<Vec<_>>();
+    let players: Vec<_> = list
         .players
         .iter()
         .filter(|player| units.iter().any(|unit| unit.player == player.player))
         .cloned()
+        .collect();
+    // A player with buildings alone keeps its civilisation: some of them only it has.
+    let owners: std::collections::BTreeSet<_> = units
+        .iter()
+        .map(|unit| unit.player)
+        .chain(buildings.iter().map(|building| building.player))
         .collect();
     StageList {
         version: list.version,
@@ -204,5 +210,9 @@ pub fn cut_list(list: &StageList, rect: TileRect) -> StageList {
         players,
         buildings,
         units,
+        civilisations: list.civilisations.clone().map(|mut named| {
+            named.seats.retain(|(player, _)| owners.contains(player));
+            named
+        }),
     }
 }

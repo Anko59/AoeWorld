@@ -6,9 +6,15 @@ Each realm starts with one King. His death defeats the realm. A seated King's
 Town Center or Castle is the capital. Away from a seat he has no capital.
 After three continuous minutes away he is in exile until seated again.
 
-An enemy hit captures a completed Town Center or Castle at half health or
-below. A King, Governor, Steward or Vassal inside holds it until zero health unless the King
-is in exile. The domain changes hands. Capture of the capital or last
+Hits never hand a completed Town Center or Castle over, and at zero health it
+is destroyed. To take one, keep soldiers within 10 tiles of it for 20 seconds
+with none of its owner's or a rival's soldiers there. That works at half health
+or less, or at a quarter or less when a King or manager is inside and the King
+is not in exile. A seat above half health is never taken. A taken seat brings
+its domain. Below a quarter health soldiers stop shooting it while it can still
+be taken; after 30 seconds in which nobody can take it they shoot again. Programs
+cannot order a raze. A ruin below a quarter with no manager, defender or repair
+burns down, except a realm's last one. Capture of the capital or last
 completed seat kills the King and transfers the kingdom to the conqueror.
 Governors manage provinces and can found Town Centers and set resource shares.
 
@@ -46,8 +52,8 @@ Time available is {minutes} minutes excluding tool waits. {extra}
 - src/ai.rs provides pub fn new() -> impl Player. Extra modules go under src/ai/.
   A new job starts with a minimal compiling Player with no orders.
 - Up to four sittings share the time and games. After eight ranked games or removal,
-  the same author may submit a replacement. Create FINISHED on return to keep the
-  previous entry. Unchanged source also ends the job.
+  the same author may submit another version. Every version is ranked by its own games
+  and earlier ones stay in. FINISHED or unchanged source on return ends the job.
 - card.json has a name, idea, decision_hz (0.2 to 4, default 2), and "from",
   an array of candidate IDs whose code was taken, empty for an independent entry.
 - NOTES.md contains the author's notes. NOTEBOOK.md contains shared author notes.

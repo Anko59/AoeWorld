@@ -4,6 +4,7 @@ mod catalog;
 mod compile;
 mod homelands;
 mod imported;
+mod named;
 mod pack;
 mod passive;
 mod routes;
@@ -13,6 +14,8 @@ mod tests;
 pub(crate) use catalog::Catalog;
 pub use catalog::study_trees;
 pub(crate) use homelands::SeatCivilisations;
+pub use named::Civilisations;
+pub(crate) use named::{install, playable, resolve};
 
 pub(crate) use routes::routes;
 

@@ -48,17 +48,16 @@ pub(super) async fn start(
         let bytes = std::fs::read(path)?;
         return Ok(HeadlessMatch::from_snapshot(plan, &bytes, cut, Some(configs)).await?);
     }
-    let drawn = options.civilisations.as_deref();
     let Some(folder) = &options.record else {
-        let roster = drawn.map(|path| (path, options.seat_civilisations.as_slice()));
-        return Ok(HeadlessMatch::start_on_region_with(plan, Some(configs), cut, roster).await?);
+        let ids = &options.seat_civilisations;
+        return Ok(HeadlessMatch::start_on_region_with(plan, Some(configs), cut, ids).await?);
     };
     let to = RecordTo {
         folder: folder.clone(),
         revision: revision(),
         marks: Marks::default(),
     };
-    Ok(HeadlessMatch::start_recorded(plan, Some(configs), cut, drawn, &to).await?)
+    Ok(HeadlessMatch::start_recorded(plan, Some(configs), cut, &to).await?)
 }
 
 /// `--save-end`: the world as the game left it, and beside it when that was and who is left.

@@ -1,14 +1,16 @@
 use crate::{
     GAME_ATLAS_SIDE,
     surface_mesh::{
-        ProjectedSurfaceTriangle, directory, mix, relief, surface_render_depth,
+        ProjectedSurfaceTriangle, directory, landscape, mix, relief, surface_render_depth,
         triangle_texture_coordinates,
     },
 };
 const WATER_TINT: [u8; 3] = [38, 113, 190];
+#[path = "canvas_raster/coast.rs"]
+mod coast;
 #[path = "canvas_raster/filter.rs"]
 mod filter;
-use filter::{transform_sample, wear_sample};
+use filter::{sample_terrain_atlas, transform_sample, wear_sample};
 #[path = "canvas_raster/junction.rs"]
 mod junction;
 #[path = "canvas_raster/mixing.rs"]
@@ -63,6 +65,7 @@ pub(super) fn raster_surface_region(
     }
     let blend = triangle.texture_blend;
     let full = mix::support::packed(triangle).map(|packed| (packed, mix::support::palette(packed)));
+    let bank = mix::coast::overlay(triangle);
     let appearance = triangle.appearance;
     let landscape =
         appearance != 0 && triangle.tint <= 3 && triangle.vegetated() && !triangle.skirt();
@@ -89,7 +92,7 @@ pub(super) fn raster_surface_region(
     let Some(plane) = RasterPlane::new(triangle.points) else {
         return;
     };
-    let gradient = if landscape {
+    let gradient = if landscape && appearance & 15 != 15 {
         filter::gradients(&plane, local_uv)
     } else {
         [[0.0; 2]; 2]
@@ -146,7 +149,13 @@ pub(super) fn raster_surface_region(
                 second += plane.x[1];
                 continue;
             }
-            let unlit = if let (Some(_), Some((packed, palette))) = (texture, full) {
+            let unlit = if let (Some((locals, sheets)), Some([_, rows])) =
+                (tiled.filter(|_| appearance == mix::coast::COAST), blend)
+            {
+                coast::sample(
+                    triangle, atlas, locals, sheets, weights, gradient, rows, None,
+                )
+            } else if let (Some(_), Some((packed, palette))) = (texture, full) {
                 junction::sample(
                     triangle,
                     atlas,
@@ -177,6 +186,9 @@ pub(super) fn raster_surface_region(
                     })
                 };
                 let mut local = interpolate(local_uv);
+                let mut appearance = appearance;
+                let mut floor =
+                    landscape::interpolated_floor_weights(floor_endpoints, appearance, weights);
                 let mut blend_locals = [local; 2];
                 let (mut sampler, mut blend) = (sampler, blend);
                 let (mut primary_filter, mut secondary_filter) = (primary_filter, secondary_filter);
@@ -185,7 +197,18 @@ pub(super) fn raster_surface_region(
                     let cell = position.map(f64::floor);
                     let tile = [0, 1]
                         .map(|axis| triangle.texture_tile[axis].wrapping_add(cell[axis] as i32));
-                    local = directory::diamond([position[0] - cell[0], position[1] - cell[1]]);
+                    let inside = [position[0] - cell[0], position[1] - cell[1]];
+                    if landscape && blend.is_some() {
+                        (appearance, floor) = landscape::border(
+                            appearance,
+                            floor,
+                            floor_endpoints.is_some(),
+                            tile,
+                            inside,
+                            position,
+                        );
+                    }
+                    local = directory::diamond(inside);
                     let (address, uv, grad) = sheets[0].sample(atlas, tile, local, gradient);
                     sampler = address;
                     let secondary = [sheets[1], sheets[2]]
@@ -210,11 +233,6 @@ pub(super) fn raster_surface_region(
                             sample_terrain_atlas(atlas, third, blend_locals[1])
                         },
                     ];
-                    let floor = crate::surface_mesh::landscape::interpolated_floor_weights(
-                        floor_endpoints,
-                        appearance,
-                        weights,
-                    );
                     if landscape {
                         sample = crate::surface_mesh::landscape::texel(
                             samples,
@@ -254,6 +272,20 @@ pub(super) fn raster_surface_region(
                     u8::MAX,
                 ]
             };
+            let unlit = if let (Some(uv), Some((locals, sheets))) = (bank, tiled) {
+                coast::sample(
+                    triangle,
+                    atlas,
+                    locals,
+                    sheets,
+                    weights,
+                    gradient,
+                    crate::AtlasAddress { page: 0, uv },
+                    Some(unlit),
+                )
+            } else {
+                unlit
+            };
             let unlit = if let Some(sheet) = road {
                 let uv = [0, 1].map(|i| (0..3).map(|k| local_uv[k][i] * weights[k]).sum());
                 filter::paint_road(atlas, sheet, triangle, uv, unlit)
@@ -276,39 +308,6 @@ pub(super) fn raster_surface_region(
             first += plane.x[0];
             second += plane.x[1];
         }
-    }
-}
-
-#[inline(never)]
-fn sample_terrain_atlas(atlas: &[u8], address: crate::AtlasAddress, local: [f64; 2]) -> [u8; 4] {
-    let rect = address.uv;
-    let side = f64::from(GAME_ATLAS_SIDE);
-    // Preserve the reference add/multiply order at texel boundaries.
-    let sample = |local: [f64; 2]| {
-        sample_atlas(
-            atlas,
-            address.page,
-            (f64::from(rect[0]) * side + 0.5)
-                + local[0] * (f64::from(rect[2]) * side - 1.0).max(0.0),
-            (f64::from(rect[1]) * side + 0.5)
-                + local[1] * (f64::from(rect[3]) * side - 1.0).max(0.0),
-        )
-    };
-    let center = sample(local);
-    let distance = (local[0] - 0.5).abs() + (local[1] - 0.5).abs();
-    let extent = f64::from(rect[2].min(rect[3])) * side;
-    let diamond = ((f64::from(rect[2]) - 2.0 * f64::from(rect[3])) * side + 1.0).abs() <= 1.0;
-    // The mesh owns coverage. Only repair the native diamond's one-texel
-    // staircase; retain transparency elsewhere and leave object alpha alone.
-    if center[3] == 0
-        && diamond
-        && rect.iter().all(|v| v.is_finite())
-        && extent > 2.0
-        && (0.47..=0.50001).contains(&distance)
-    {
-        sample(local.map(|v| v + (0.5 - v) * (2.0 / extent)))
-    } else {
-        center
     }
 }
 

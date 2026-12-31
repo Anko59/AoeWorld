@@ -13,7 +13,7 @@ mod tests;
 
 /// Spans around the stages of the combat phase, one each per tick, timed in
 /// replays and headless games and never on a live server.
-pub const COMBAT_SPANS: [&str; 13] = [
+pub const COMBAT_SPANS: [&str; 14] = [
     "combat_garrisons",
     "combat_projectiles",
     "combat_held",
@@ -26,6 +26,7 @@ pub const COMBAT_SPANS: [&str; 13] = [
     "combat_aid",
     "combat_healing",
     "combat_regeneration",
+    "combat_sieges",
     "combat_surrender",
 ];
 
@@ -312,6 +313,15 @@ impl GameWorld {
             // A packed Trebuchet must unpack in place before its first shot.
             self.set_trebuchet_packed(index, false);
             changed.push(id);
+            return;
+        }
+        // A seat below a quarter is left standing: they occupy it instead.
+        if self.hold_fire(before.player, attacker.target) {
+            self.reset_native_swing(id, before.kind, changed);
+            self.units[index].state.task = UnitTask::Idle;
+            if self.units[index].state != before {
+                changed.push(id);
+            }
             return;
         }
         let ready = self.weapon_ready(index, changed);

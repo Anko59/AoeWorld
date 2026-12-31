@@ -24,46 +24,8 @@ struct VertexOutput {
     @location(10) @interpolate(flat) rect3: vec4<f32>,
     @location(11) shade: f32,
     @location(12) fog: f32,
+    @location(13) @interpolate(flat) bank: vec4<f32>,
 };
-fn terrain_uv(mode: u32, corner: u32) -> vec2<f32> {
-    switch mode {
-        case 0u: {
-            if corner == 0u { return vec2<f32>(0.5, 0.0); }
-            if corner == 1u { return vec2<f32>(1.0, 0.5); }
-            return vec2<f32>(0.5, 1.0);
-        }
-        case 1u: {
-            if corner == 0u { return vec2<f32>(0.5, 0.0); }
-            if corner == 1u { return vec2<f32>(0.5, 1.0); }
-            return vec2<f32>(0.0, 0.5);
-        }
-        case 2u: {
-            if corner == 0u { return vec2<f32>(0.5, 0.0); }
-            if corner == 1u { return vec2<f32>(1.0, 0.5); }
-            return vec2<f32>(0.0, 0.5);
-        }
-        case 3u: {
-            if corner == 0u { return vec2<f32>(1.0, 0.5); }
-            if corner == 1u { return vec2<f32>(0.5, 1.0); }
-            return vec2<f32>(0.0, 0.5);
-        }
-        case 4u: {
-            if corner == 0u { return vec2<f32>(0.3, 0.3); }
-            if corner == 1u { return vec2<f32>(0.7, 0.3); }
-            return vec2<f32>(0.7, 0.7);
-        }
-        case 5u: {
-            if corner == 0u { return vec2<f32>(0.3, 0.3); }
-            if corner == 1u { return vec2<f32>(0.7, 0.7); }
-            return vec2<f32>(0.3, 0.7);
-        }
-        default: { return vec2<f32>(0.0, 0.0); }
-    }
-}
-fn terrain_atlas_uv(rect: vec4<f32>, local: vec2<f32>) -> vec2<f32> {
-    let pixel = vec2<f32>(1.0) / vec2<f32>(textureDimensions(sprite_atlas));
-    return rect.xy + pixel * 0.5 + local * max(rect.zw - pixel, vec2<f32>(0.0));
-}
 fn directory(entry: u32) -> vec4<f32> {
     return floor(textureLoad(sprite_atlas, vec2<u32>(entry % 2048u, entry / 2048u), 0u, 0u) * 255.0 + 0.5);
 }
@@ -114,13 +76,18 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
             if tiled {
                 let locals = array<vec2<f32>, 3>(sprite.uv.xy, sprite.uv.zw, sprite.terrain_blend[0].xy);
                 out.uv = locals[corner];
+                if sprite.terrain_blend[0].x < -16.0 {
+                    let axes = vec2<u32>(u32(-1.0 - sprite.terrain_blend[0].x), u32(sprite.terrain_blend[0].y));
+                    out.uv = (vec2<f32>((axes >> vec2<u32>(8u * corner)) & vec2<u32>(255u)) - 64.0) / 128.0;
+                    out.bank = sprite.uv;
+                }
                 out.rect = sheet(sprite.pages.z & 255u);
                 out.solid = 5u;
             }
             if sprite.color.w == -3.0 {
                 if tiled {
                     out.rect2 = sheet((sprite.pages.z >> 8u) & 255u);
-                    if (u32(sprite.terrain_blend[0].z) & 3u) != 3u {
+                    if sprite.pages.w != 29u && (u32(sprite.terrain_blend[0].z) & 3u) != 3u {
                         out.rect3 = sheet((sprite.pages.z >> 16u) & 255u);
                     }
                 } else {
@@ -326,16 +293,37 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         gx = vec2<f32>(0.5 * (dx.x - dx.y), 0.5 * (dx.x + dx.y));
         gy = vec2<f32>(0.5 * (dy.x - dy.y), 0.5 * (dy.x + dy.y));
     }
+    var shares = in.weights;
+    var appearance = in.pages.w;
+    let palette = appearance & 15u;
+    var ripple = 0.0;
+    if tiled && landscape && blend {
+        let bed = select(shares.y, shares.z, in.solid >= 8u);
+        let forest = palette < 11u && (appearance & 536870912u) != 0u &&
+            ((appearance >> 4u) & 1023u) == ((appearance >> 14u) & 1023u);
+        if palette == 15u || (forest && bed > 0.0 && bed < 1.0) {
+            ripple = margin(tile, inside);
+        }
+        if forest {
+            let litter = bed + 1.8 * ripple * bed * (1.0 - bed);
+            appearance = (appearance & ~(1023u << 14u)) | (u32(round(litter * 1000.0)) << 14u);
+            if in.solid >= 8u { shares.z = litter; }
+            else { shares = vec3<f32>(1.0 - litter, litter, 0.0); }
+        } else if palette == 15u {
+            let cover = soil(appearance, in.uv, ripple);
+            shares = vec3<f32>(1.0 - cover, cover, 0.0);
+        }
+    }
     // #if mixing
-    let single = !blend || (landscape && !mixing && (in.weights.y <= 0.0 || in.weights.y >= 1.0));
+    let single = !blend || (landscape && !mixing && (shares.y <= 0.0 || shares.y >= 1.0));
     // #else
-    let single = !blend || (landscape && (in.weights.y <= 0.0 || in.weights.y >= 1.0));
+    let single = !blend || (landscape && (shares.y <= 0.0 || shares.y >= 1.0));
     // #endif
-    let bed_only = blend && single && in.weights.y >= 1.0;
+    let bed_only = blend && single && shares.y >= 1.0;
     var weights = vec3<f32>(1.0, 0.0, 0.0);
     var count = 1u;
     if blend && !single {
-        weights = in.weights;
+        weights = shares;
         count = 3u;
         // #if mixing
         if landscape && !mixing { count = 2u; }
@@ -350,17 +338,17 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
     // #if mixing
     var noise = 0.5;
     if mixing && !junction {
-        let middle = in.weights.x + in.weights.y;
-        if (in.solid >= 16u || in.weights.z < 1.0) &&
-            ((in.weights.x > 0.0 && in.weights.x < 1.0) ||
+        let middle = shares.x + shares.y;
+        if (in.solid >= 16u || shares.z < 1.0) &&
+            ((shares.x > 0.0 && shares.x < 1.0) ||
              (in.solid >= 16u && middle > 0.0 && middle < 1.0)) {
             noise = 0.6 * value(tile, inside, 1) + 0.4 * value(tile, inside, 4);
         }
         let top = (in.pages.z >> 16u) & 255u;
         let mid_material = (in.pages.z >> 8u) & 255u;
-        let water = select(0.0, in.weights.x + select(0.0, in.weights.y, mid_material == 10u || mid_material == 12u), top == 10u || top == 12u);
-        let over = shore_edge(in.weights.x, water, noise);
-        weights = vec3<f32>((1.0 - in.weights.z) * (1.0 - over), in.weights.z, (1.0 - in.weights.z) * over);
+        let water = select(0.0, shares.x + select(0.0, shares.y, mid_material == 10u || mid_material == 12u), top == 10u || top == 12u);
+        let over = shore_edge(shares.x, water, noise);
+        weights = vec3<f32>((1.0 - shares.z) * (1.0 - over), shares.z, (1.0 - shares.z) * over);
         if in.solid >= 16u {
             let mid = shore_edge(middle, water, noise);
             weights = vec3<f32>(1.0 - mid, mid - over, over);
@@ -372,13 +360,15 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         count = ground_count + 1u;
         noise = 0.6 * value(tile, inside, 1) + 0.4 * value(tile, inside, 4);
     }
-    let bary = vec3<f32>(in.weights.xy, 1.0 - in.weights.x - in.weights.y);
+    let bary = vec3<f32>(shares.xy, 1.0 - shares.x - shares.y);
     var water = 0.0;
     if junction { water = dot(vec3<f32>(junction_water(u32(in.rect3.x)), junction_water(u32(in.rect3.y)), junction_water(u32(in.rect3.z))), bary); }
     var cumulative = 0.0;
     var previous = 0.0;
     // #endif
     var texel = vec4<f32>(0.0);
+    let coast_only = tiled && appearance == 29u;
+    if coast_only { count = 0u; }
     for (var index = 0u; index < count; index++) {
         var layer = Layer(in.uv, in.pages.x, in.rect, dx, dy);
         var header = in.rect;
@@ -400,15 +390,15 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
                 let word = u32(words[slot / 4u]);
                 material = (word >> ((slot % 4u) * 5u)) & 31u;
                 if material == 31u { continue; }
-                let shares = vec3<f32>(junction_share(u32(in.rect3.x), material), junction_share(u32(in.rect3.y), material), junction_share(u32(in.rect3.z), material));
-                cumulative += dot(shares, bary);
+                let observations = vec3<f32>(junction_share(u32(in.rect3.x), material), junction_share(u32(in.rect3.y), material), junction_share(u32(in.rect3.z), material));
+                cumulative += dot(observations, bary);
                 let threshold = shore_edge(cumulative, water, noise);
-                weight = (threshold - previous) * (1.0 - in.weights.z);
+                weight = (threshold - previous) * (1.0 - shares.z);
                 previous = threshold;
                 if weight <= 0.0 { continue; }
                 header = sheet(material);
             } else {
-                weight = in.weights.z;
+                weight = shares.z;
                 header = in.rect2;
                 material = (in.pages.z >> 8u) & 255u;
             }
@@ -424,7 +414,7 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         if weight <= 0.0 { continue; }
         if tiled { layer = tiled_layer(header, tile, local, gx, gy); }
         var sample: vec4<f32>;
-        if landscape {
+        if landscape && palette != 15u {
             sample = terrain_sample(layer.uv, layer.page, layer.rect, layer.dx, layer.dy);
         } else {
             sample = terrain_sample(layer.uv, layer.page, layer.rect, vec2<f32>(0.0), vec2<f32>(0.0));
@@ -435,7 +425,12 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
         if single { texel = sample; } else { texel += sample * weight; }
     }
     // Packet tint_kind carries wear and slope shade above its five tint bits.
-    var worn = shaded(texel, in.color, in.tint_kind % 32u, in.pages.w);
+    var worn = texel;
+    if !coast_only { worn = shaded(texel, in.color, in.tint_kind % 32u, appearance); }
+    if coast_only || in.bank.w > 0.0 {
+        worn = coast(in, tile, inside, local, gx, gy, worn);
+        if coast_only { worn = shaded(worn, in.color, in.tint_kind % 32u, appearance); }
+    }
     let slope = !tiled && landscape && blend && in.rect3.w < 0.0;
     if slope || (tiled && (in.pages.x >> 30u) == 1u) {
         var bits = (in.pages.x >> 19u) & 2047u;

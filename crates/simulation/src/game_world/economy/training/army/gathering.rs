@@ -182,14 +182,17 @@ impl GameWorld {
         let Some(goal) = self.army_ground(UnitKind::Captain, order.place) else {
             return;
         };
+        let mut spreads = super::trips::Spreads::new();
         let nearest = free
             .filter_map(|(&id, _)| self.unit(id))
             .filter(|g| g.player == u.player && g.hp > 0)
             .filter(|g| self.army_can_walk(g.player, g.kind, g.position.tile_floor(), goal))
             .filter_map(|g| {
-                let length =
-                    self.army_walk_length(g.player, g.kind, g.position.tile_floor(), goal)?;
-                Some((length, g.id))
+                let at = g.position.tile_floor();
+                let walker = (g.player, g.kind);
+                let walk = self.army_walk(&mut spreads, walker, &[at], goal, (at, at));
+                let walk = walk.ok()??;
+                Some((walk.length, g.id))
             })
             .min();
         let Some((_, captain)) = nearest else { return };

@@ -14,6 +14,7 @@ use aoe_core::{ChunkCoord, SPATIAL_CHUNK_TILES, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod retreat;
+mod sheltered;
 mod threat;
 
 /// Side of a danger cell, in tiles.
@@ -233,6 +234,22 @@ impl GameWorld {
                 });
             }
         }
+        // A new Steward waiting beside a full Town Center already watches it.
+        for id in &self.economy.steward_waiting {
+            if let Some(town) = self
+                .economy
+                .garrison_orders
+                .get(id)
+                .and_then(|town| self.economy.buildings.get(town))
+                .filter(|b| b.hp > 0 && b.is_complete() && self.safety_turn(b.player))
+            {
+                realms.entry(town.player).or_default().push(Seat {
+                    player: town.player,
+                    at: footprint_center(town.footprint),
+                    shelter: town.id,
+                });
+            }
+        }
         for seat in self.vassal_seats(|player| self.safety_turn(player)) {
             if self
                 .economy
@@ -248,7 +265,7 @@ impl GameWorld {
 
     /// Every realm's danger is read once a second, a share of the realms on
     /// each tick.
-    pub(super) fn safety_turn(&self, player: PlayerId) -> bool {
+    pub(in super::super) fn safety_turn(&self, player: PlayerId) -> bool {
         let hz = u64::from(self.config.tick_hz).max(1);
         self.tick.0 % hz == u64::from(player.0) % hz
     }
@@ -292,8 +309,9 @@ impl GameWorld {
     /// The pass: read the danger, pull back the threatened, release the calm.
     pub(crate) fn advance_office_safety(&mut self) {
         let realms = self.office_seats();
+        let watched = self.watched_shelters(&realms);
         let world = &*self;
-        let read = parallel::par_map_each(&realms, |(player, seats)| {
+        let read = parallel::par_map_each(&watched, |(player, seats)| {
             domain_chunks(seats)
                 .filter(|&chunk| world.enemies_present(&world.chunks.presence, chunk, *player))
                 .filter(|&chunk| world.vision.sees_chunk(*player, chunk))
@@ -335,14 +353,16 @@ impl GameWorld {
             self.pull_threatened(&realms);
         }
         if !self.economy.occupied_garrisons.is_empty() {
-            let seats: Vec<Seat> = realms.into_iter().flat_map(|(_, seats)| seats).collect();
-            self.sortie(&seats);
-            self.release_calm(&seats);
+            let flat = |realms: Vec<(PlayerId, Vec<Seat>)>| -> Vec<Seat> {
+                realms.into_iter().flat_map(|(_, seats)| seats).collect()
+            };
+            self.sortie(&flat(realms));
+            self.release_calm(&flat(watched));
         }
     }
 
-    /// Lets the pulled-back villagers of a shelter go back to work once no
-    /// danger has been near it for a while.
+    /// Lets sheltered villagers go back to work once no danger has been near
+    /// their shelter for a while (`sheltered.rs` says who and where).
     fn release_calm(&mut self, seats: &[Seat]) {
         let now = self.tick.0;
         let hold = CALM_SECONDS * u64::from(self.config.tick_hz);
@@ -357,7 +377,7 @@ impl GameWorld {
                     .economy
                     .buildings
                     .get(&shelter)
-                    .is_some_and(|b| b.garrison.iter().any(|g| g.intent.office))
+                    .is_some_and(|b| b.garrison.iter().any(|g| g.intent.called_out()))
             {
                 continue;
             }
@@ -374,24 +394,7 @@ impl GameWorld {
             }
             let since = *self.economy.safety.calm_since.entry(shelter).or_insert(now);
             if now.saturating_sub(since) >= hold {
-                let rehire: Vec<_> =
-                    self.economy
-                        .buildings
-                        .get(&shelter)
-                        .map_or_else(Vec::new, |b| {
-                            b.garrison
-                                .iter()
-                                .filter(|g| g.intent.office && g.intent.hired)
-                                .map(|g| g.unit.id)
-                                .collect()
-                        });
-                self.release_matching(shelter, |occupant| occupant.intent.office, true);
-                // Back on the works' job, the builder is the works' again.
-                for id in rehire {
-                    if self.economy.builders.contains_key(&id) {
-                        self.economy.dispatch.hired.insert(id);
-                    }
-                }
+                self.release_matching(shelter, |occupant| occupant.intent.called_out(), true);
                 self.economy.safety.calm_since.remove(&shelter);
             }
         }

@@ -1,15 +1,12 @@
 //! Soft borders between ground materials and shallow shore water.
 //!
-//! Each displayed vertex takes the share of every ground material among its
-//! four incident source tiles. A quad whose corners see more than one
-//! material draws layers ordered by `rank`: the base, an optional
-//! middle material or the forest-floor bed, and the overlay. Shares pass
-//! through a world-anchored noisy threshold, so a border is a soft irregular
-//! band centred on the tile edge, identical from both sides and at every zoom.
-//! Junctions retain every observation and evaluate cumulative weights in that
-//! same order, so omitted zero-share layers cannot change an edge colour.
-//! Displayed vertices only: no resident-world map. Roads (18) have their own edge mask.
+//! Each displayed vertex takes its shares from the four incident source
+//! tiles. World-anchored thresholds blend the base, middle or forest bed,
+//! and overlay in rank order. Junctions retain every observation and use
+//! cumulative weights, so a zero-share layer cannot change the edge.
+//! Roads (18) and the inner strip of each field have separate masks.
 use super::{appearance::Palette, *};
+pub(crate) mod coast;
 pub(crate) mod support;
 mod thin;
 
@@ -64,7 +61,9 @@ pub(crate) fn vegetative(material: u8) -> bool {
 impl ProjectedSurfaceTriangle {
     /// Faces drawn through the appearance word: palette, bed and filtered sheets.
     pub(crate) fn vegetated(&self) -> bool {
-        vegetative(self.material)
+        self.appearance == coast::COAST
+            || vegetative(self.material)
+            || self.appearance & 15 == 15
             || self.mix != [0; 6]
             || self.appearance & support::FULL != 0
             || (self.floor_strengths.is_some()

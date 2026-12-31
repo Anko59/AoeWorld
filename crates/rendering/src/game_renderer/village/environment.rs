@@ -159,8 +159,8 @@ pub(in crate::game_renderer) fn frames_select(
             let row = usize::from(r.visual_variant) % angles;
             let phase = if p.frame_rate > 0.0 {
                 let step = f64::from(p.frame_rate) * 1000.0;
-                let clock =
-                    animation as f64 % (step * count as f64 + f64::from(p.replay_delay) * 1000.0);
+                let period = step * count as f64 + f64::from(p.replay_delay) * 1000.0;
+                let clock = (animation as f64 + aoe_core::loop_offset(r.id, period)) % period;
                 ((clock / step) as usize).min(count - 1)
             } else {
                 usize::from(r.visual_variant) % count
@@ -180,9 +180,31 @@ pub(in crate::game_renderer) fn frames_select(
             stride,
         );
         f.anchor = [0, 1].map(|i| f.anchor[i] - p.offset[i]);
+        if matches!(
+            r.kind,
+            1 | SceneResource::CHOPPED_TREE | SceneResource::TREE_STUMP
+        ) {
+            f = tree_frame(f, r);
+        }
         emit(f);
     }
 }
+// Move the art inside the resource tile. All parts, including the native
+// shadow and the later stump, use one displacement in 96 x 48 source pixels.
+// Apply it before culling and picking so the trunk and alpha mask agree.
+fn tree_frame(frame: GameFrame, r: SceneResource) -> GameFrame {
+    let [x, y] = r.position.map(|p| p.floor() as i32 as u32);
+    let mut seed = x.wrapping_mul(0x9e37_79b9) ^ y.wrapping_mul(0x85eb_ca6b);
+    seed = (seed ^ (seed >> 16)).wrapping_mul(0x7feb_352d);
+    seed ^= seed >> 15;
+    let offset = |bits: u32| ((bits & 255) as f32 - 127.5) / 512.0;
+    let (a, b) = (offset(seed), offset(seed >> 8));
+    let mut f = scaled(frame, 0.96 + 0.52 * offset(seed >> 16));
+    f.anchor[0] -= 48.0 * (a - b);
+    f.anchor[1] -= 24.0 * (a + b);
+    f
+}
+
 pub(super) fn primary(art: &GameArt, r: SceneResource, animation: usize) -> Option<GameFrame> {
     let mut first = None;
     frames(art, r, animation, &mut |f| {
@@ -257,7 +279,7 @@ pub(super) fn emit(
             let depth = object_depth(WorldObject::Resource(r, logical, None));
             let plane = Plane::at(r.position, r.elevation_meters, camera);
             let entry = (sprite, scaled(frame, camera.zoom as f32), depth, r.id);
-            plane.native_shadow(art, entry, out);
+            plane.native_shadow(art, false, entry, out);
             if lies_flat(r) {
                 plane.lay(entry, out);
             } else if mountain {
