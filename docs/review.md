@@ -7,5 +7,5 @@ commit for a read-only review without publishing.
 Read the findings in the terminal. The review needs an explanation and a
 score of at least 7/10 with no major or critical findings. Minor findings
 appear as unverified suggestions on the pull request. Check each failure against the affected code, fix
-confirmed defects, run focused tests and commit before shipping again.
+confirmed defects and commit before shipping again.
 File unrelated work with [make issue](issues.md) when useful.

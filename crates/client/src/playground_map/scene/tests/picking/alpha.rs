@@ -189,11 +189,12 @@ async fn presented_building_survives_skipped_animation_boundary() {
             ..part.frame
         },
     ];
-    present(&mut client, 199);
-    client.last_frame = 200.0;
+    // Building 8 runs seven eighths of the 400 ms loop ahead: it turns at 250.
+    present(&mut client, 249);
+    client.last_frame = 250.0;
     click(&mut client, [60.0, -80.0]);
     assert_eq!(client.selected.building_id, Some(EntityId(8)));
-    present(&mut client, 200);
+    present(&mut client, 250);
     click(&mut client, [60.0, -80.0]);
     assert_eq!(client.selected.building_id, None);
     client.canvas.remove();

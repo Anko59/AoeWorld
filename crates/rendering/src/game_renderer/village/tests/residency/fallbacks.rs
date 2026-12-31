@@ -83,7 +83,7 @@ fn cold_native_environment_parts_keep_their_own_previous_geometry_and_dat_offset
         damage: Vec::new(),
     });
     let r = SceneResource {
-        id: 55,
+        id: 0, // Starts with the page clock.
         position: [0.5; 2],
         elevation_meters: 0.0,
         kind: 1,

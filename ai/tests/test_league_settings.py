@@ -246,6 +246,33 @@ def test_games_go_on_from_the_ends_of_others(judge, tmp_path):
     assert judge.open_series() == [], "only the engine that wrote an end goes on from it: the series is over, nobody is blamed"
 
 
+def test_a_game_that_goes_on_takes_the_catalogue_its_end_names(judge, tmp_path, monkeypatch):
+    started = []
+    for name in ("RUN", "MAPS", "EVENTS"):
+        monkeypatch.setattr(store, name, tmp_path / name.lower())
+    monkeypatch.setattr(games, "CIVILISATIONS", tmp_path / "civilisations.json")
+    monkeypatch.setattr(games, "seat", lambda one: {})
+    monkeypatch.setattr(games.subprocess, "Popen", lambda command, **_: started.append(command))
+
+    def play(name, arena):
+        spec = {"id": name, "stage": "ffa20", "arena": arena, "seed": 1, "seats": ["a", "b"], "purpose": "league"}
+        games.Game(spec, judge.cards)
+        folder = store.RUN / name
+        (folder / "end").write_text(name)
+        store.write(folder / "end.json", {"tick": 600, "seats": list(range(11))})
+        games.keep_end(spec, line([0], [1], 1), folder)
+        return games.ends("ffa20")[-1], "--civilisations" in started[-1]
+
+    arena = {"name": "m", "package": "x", "cut": [0, 0, 480, 480]}
+    general, _ = play("s0001-00", arena)
+    games.CIVILISATIONS.write_text("{}")
+    assert not play("s0002-00", general)[1], "an end without civilisations takes no catalogue"
+    named, given = play("s0003-00", arena)
+    assert given
+    again, given = play("s0004-00", named)
+    assert given and again["save"]["civilisations"], "and so does the end of the game that went on"
+
+
 def test_a_setting_with_more_room_has_its_own_maps_and_its_own_numbers(judge):
     judge.weigh()
     assert "ffa20-90-wide" not in {judge.setting(n, True)[0] for n in range(1, 40)}, "it has no maps yet"

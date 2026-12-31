@@ -103,6 +103,7 @@ fn battle(native_id: u16, stock_kind: Option<UnitKind>, researched: bool) -> (Ga
             },
         ],
         units: Vec::new(),
+        civilisations: None,
     };
     assert_eq!(world.apply_stage_list(&stage).buildings_placed, 2);
     if researched {

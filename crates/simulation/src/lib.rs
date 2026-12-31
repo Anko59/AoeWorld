@@ -42,9 +42,11 @@ pub use game_world::{
     ArmyGoal, Goal, IntelContact, IntelContactKind, IntelReport, Intent, NavyGoal, Office,
     OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat, Territory, WorksGoal,
 };
+pub use game_world::{
+    CivilisationRefs, RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot,
+};
 pub use game_world::{GovernorCard, GovernorGoal, GovernorOrder, GovernorStatus, ProvinceRule};
 pub use game_world::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
-pub use game_world::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 pub use game_world::{browser_content, browser_content_for, browser_research_tooltips};
 mod movement_speed;

@@ -276,11 +276,7 @@ pub(crate) fn packed_frame(
             });
         ((elapsed - delay).max(0.0) / millis).min((stride - 1) as f64) as u8
     } else {
-        ((time.max(0.0)
-            % (f64::from(source.stride) * source.frame_millis()
-                + f64::from(source.replay_delay_seconds()) * 1000.0))
-            / millis)
-            .min((stride - 1) as f64) as u8
+        ((time.max(0.0) % loop_millis(pose)) / millis).min((stride - 1) as f64) as u8
     };
     if !matches!(pose, Pose::Arrow | Pose::Javelin | Pose::Stone | Pose::Bolt) {
         let direction = (20 - u16::from(facing % 8) * 2) % 16;
@@ -288,6 +284,20 @@ pub(crate) fn packed_frame(
     } else {
         u16::from(facing % 8) | (u16::from(phase) << 3)
     }
+}
+
+/// One turn of a looping pose, its replay delay included.
+fn loop_millis(pose: Pose) -> f64 {
+    let source = sprites()[pose as usize];
+    f64::from(source.stride) * source.frame_millis()
+        + f64::from(source.replay_delay_seconds()) * 1000.0
+}
+
+/// `clock` moved on by the unit's own share of the loop. Only for clocks that
+/// loop: death and decay ignore it, and a shooter's release clock must not pass
+/// through here. A melee swing on frame time is a loop like any other.
+pub(crate) fn staggered(pose: Pose, id: aoe_core::EntityId, clock: f64) -> f64 {
+    clock + aoe_core::loop_offset(id.0.into(), loop_millis(pose))
 }
 
 /// Tiles per second at which a walk animation plays at its native rate: the

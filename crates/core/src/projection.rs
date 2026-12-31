@@ -1,5 +1,13 @@
 use crate::{TileCoord, TileRect, WorldConfig};
 
+/// How far into its loop the animation of entity `id` runs ahead, so that
+/// neighbours of one kind do not move in step. `period` is the length of the
+/// loop with its replay delay, in any unit. There are eight steps, so few
+/// different frames are loaded at once, and ids in a row land far apart.
+pub fn loop_offset(id: u64, period: f64) -> f64 {
+    (id.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 61) as f64 * period / 8.0
+}
+
 #[cfg(test)]
 #[path = "projection/tests/edges.rs"]
 mod edge_tests;
@@ -185,3 +193,7 @@ mod tests {
         assert!(rect.max.x <= 100 && rect.max.y <= 80);
     }
 }
+
+#[cfg(test)]
+#[path = "projection/tests/stagger.rs"]
+mod stagger_tests;

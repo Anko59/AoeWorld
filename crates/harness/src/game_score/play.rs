@@ -89,6 +89,7 @@ impl Game {
             record_orders: plan.record_orders,
             // One seat is the scripted person: what a browser costs the server is measured.
             human: true,
+            civilisations: None,
         };
         if let Start::Stage(stage) = scenario.start {
             let stored = read_stage(plan, stage)?;

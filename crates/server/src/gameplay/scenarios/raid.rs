@@ -35,6 +35,7 @@ impl GameplayService {
                 },
             ],
             units: Vec::new(),
+            civilisations: None,
         };
         if world.apply_stage_list(&stage).buildings_skipped > 0 {
             return Err(EconomyError::InvalidFootprint);
