@@ -7,6 +7,38 @@ from league import store
 from league.worlds import daily
 
 
+@pytest.mark.parametrize("commit, same_binary", [("old", True), ("current", False), ("current", True)])
+def test_direct_install_checks_compiled_ais_before_changing_the_engine(tmp_path, monkeypatch, commit, same_binary):
+    import hashlib
+    from league import engine
+    from league.history import patches
+
+    monkeypatch.setattr(store, "ENGINE", tmp_path / "engine")
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
+    bot = store.CANDIDATES / "one" / "bot"
+    bot.parent.mkdir(parents=True)
+    bot.write_bytes(b"compiled")
+    binary = tmp_path / "harness"
+    binary.write_bytes(b"same" if same_binary else b"new")
+    store.write(store.ENGINE / "engine.json", dict(commit=commit, harness_sha256=hashlib.sha256(b"same").hexdigest()))
+    monkeypatch.setattr(engine, "git", lambda *_: "current")
+
+    def reviewed(*_):
+        raise RuntimeError("reached patch review")
+
+    monkeypatch.setattr(patches, "reviewed", reviewed)
+    if commit == "current" and same_binary:
+        with pytest.raises(RuntimeError, match="reached patch review"):
+            engine.install(binary)
+    else:
+        with pytest.raises(SystemExit, match=r"league.worlds.daily prepare.*league.worlds.daily activate"):
+            engine.install(binary)
+    assert bot.read_bytes() == b"compiled"
+    bot.parent.rename(store.CANDIDATES / "example")
+    with pytest.raises(RuntimeError, match="reached patch review"):
+        engine.install(binary)
+
+
 def test_green_scheduled_dev_only():
     current = {"commit": "a" * 40, "installed_at": "2026-12-29T01:00:00Z"}
     run = dict(event="schedule", head_branch="dev", head_repository={"full_name": "Anko59/AoeWorld"},
