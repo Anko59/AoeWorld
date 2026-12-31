@@ -58,6 +58,26 @@ impl Regions {
         }
     }
 
+    /// Labels every chunk under `min..=max` that is not labelled as its
+    /// ground is now, so that no later search has to. Stops early when
+    /// `cancelled` or when the ground cannot be read.
+    pub fn load_area(
+        &mut self,
+        ground: &dyn RegionGround,
+        (min, max): (TileCoord, TileCoord),
+        cancelled: &dyn Fn() -> bool,
+    ) {
+        let within = |tile: i32, chunks: i32| tile.div_euclid(CHUNK).clamp(0, chunks - 1);
+        for y in within(min.y, self.chunks_y)..=within(max.y, self.chunks_y) {
+            for x in within(min.x, self.chunks_x)..=within(max.x, self.chunks_x) {
+                if cancelled() || !ground.available() {
+                    return;
+                }
+                self.load(ground, (y * self.chunks_x + x) as u32);
+            }
+        }
+    }
+
     /// Chunks whose labels are held.
     pub fn loaded_chunks(&self) -> usize {
         self.pending.len()
@@ -100,6 +120,7 @@ impl Regions {
         let (chunk, own) = node;
         let cached = self.adjacency.get(&chunk).and_then(|nodes| {
             nodes
+                .adjacent
                 .iter()
                 .find(|(label, back, _)| *label == own && *back == reverse)
                 .map(|(_, _, next)| next.clone())
@@ -176,7 +197,7 @@ impl Regions {
                 out.insert((other, label));
             }
         }
-        self.adjacency.entry(chunk).or_default().push((
+        self.adjacency.entry(chunk).or_default().adjacent.push((
             own,
             reverse,
             out.iter().copied().collect(),

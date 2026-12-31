@@ -191,10 +191,28 @@ pub(crate) fn surface_instance(
     // origin tile and its layer materials; the fragment resolves each frame.
     let tiled = (triangle.mode() == crate::surface_mesh::directory::TILED).then(|| {
         let local = crate::surface_mesh::directory::locals(triangle).map(|l| l.map(|v| v as f32));
+        let mut uv = [local[0][0], local[0][1], local[1][0], local[1][1]];
+        let mut last = local[2];
+        if let Some(stencil) = crate::surface_mesh::mix::coast::overlay(triangle) {
+            // Refined corners are unit tile coordinates. Leave a half-tile
+            // margin for sculpted banks. Three bytes fit exactly in an f32.
+            let axis = |i: usize| {
+                local.iter().enumerate().fold(0_u32, |word, (k, p)| {
+                    word | (((p[i] * 128.0 + 64.0).round().clamp(0.0, 255.0) as u32) << (8 * k))
+                }) as f32
+            };
+            uv = stencil;
+            last = [-1.0 - axis(0), axis(1)];
+        }
         let mix = triangle.mix;
         let share =
             |corner: usize| f32::from(u16::from(mix[corner]) | u16::from(mix[3 + corner]) << 8);
         let full = crate::surface_mesh::mix::support::packed(triangle);
+        let controls = if triangle.appearance == crate::surface_mesh::mix::coast::COAST {
+            blend.map(|addresses| addresses[1])
+        } else {
+            None
+        };
         let sheets = full.map(crate::surface_mesh::mix::support::palette);
         let palette = sheets.map(crate::surface_mesh::mix::support::palette_words);
         let mode = if full.is_some() {
@@ -210,32 +228,32 @@ pub(crate) fn surface_instance(
             .texture_materials
             .unwrap_or([triangle.material; 3])
             .map(u32::from);
-        let third = sheets.map_or(layers[2], |p| {
+        let third = sheets.map_or(controls.map_or(layers[2], |c| c.page), |p| {
             p.into_iter()
                 .filter(|material| *material != crate::surface_mesh::mix::support::EMPTY)
                 .count() as u32
         });
         (
-            [local[0][0], local[0][1], local[1][0], local[1][1]],
+            uv,
             // Modes 1/2 carry overlay and middle shares. Mode 3 carries four
             // observations per corner and the palette in the spare words, the
             // third one above the mode bits.
             [
                 [
-                    local[2][0],
-                    local[2][1],
+                    last[0],
+                    last[1],
                     crate::surface_mesh::mix::support::mode_word(
                         mode as u32,
                         palette.map_or(0.0, |p| p[2]),
                     ),
                     palette.map_or(0.0, |p| p[0]),
                 ],
-                [
+                controls.map(|c| c.uv).unwrap_or([
                     full.map_or(share(0), |p| p[0] as f32),
                     full.map_or(share(1), |p| p[1] as f32),
                     full.map_or(share(2), |p| p[2] as f32),
                     palette.map_or(0.0, |p| p[1]),
-                ],
+                ]),
             ],
             [
                 // Tiled packets carry a signed x. A 01 prefix tags a road,

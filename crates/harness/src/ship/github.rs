@@ -1,8 +1,51 @@
 use super::{Result, describe, git};
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 pub(super) mod account;
 pub(crate) use account::run as gh;
 pub(super) fn attachable_video(path: &Path) -> bool {
+    attachable(path, &["mp4", "mov", "webm"])
+}
+
+/// Code that decides what the player sees.
+const DRAWN: [&str; 3] = ["crates/rendering/src/", "crates/client/src/", "web/"];
+
+/// A change of the drawing brings a film or pictures, so that the Changes page shows it by itself.
+pub(super) fn shows_itself(change: &super::levels::Change, media: usize, list: &str) -> Result<()> {
+    let drawn = |part: &&super::levels::Part| {
+        part.behaviour && DRAWN.iter().any(|folder| part.path.starts_with(folder))
+    };
+    match change.parts.iter().find(drawn) {
+        Some(part) if media == 0 && list.trim() != "none" => Err(format!(
+            "{} draws the game: give SHIP_VIDEO or SHIP_PICTURES (before and after). SHIP_PICTURES=none when the player sees no difference.",
+            part.path
+        )
+        .into()),
+        _ => Ok(()),
+    }
+}
+
+/// The screenshots of SHIP_PICTURES, separated by spaces, or `none`.
+pub(super) fn pictures(list: &str) -> Result<Vec<PathBuf>> {
+    let list = if list.trim() == "none" { "" } else { list };
+    list.split_whitespace()
+        .map(|name| {
+            let path = Path::new(name);
+            if !attachable(path, &["png", "jpg", "jpeg"]) {
+                return Err(format!(
+                    "SHIP_PICTURES {name} must be a .png or .jpg file named with letters, digits, `.`, `_` or `-` only"
+                )
+                .into());
+            }
+            fs::canonicalize(path).map_err(|e| format!("SHIP_PICTURES {name}: {e}").into())
+        })
+        .collect()
+}
+
+fn attachable(path: &Path, extensions: &[&str]) -> bool {
     let safe_name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -13,13 +56,10 @@ pub(super) fn attachable_video(path: &Path) -> bool {
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
         });
     safe_name
-        && matches!(
-            path.extension()
-                .and_then(|extension| extension.to_str())
-                .map(str::to_ascii_lowercase)
-                .as_deref(),
-            Some("mp4" | "mov" | "webm")
-        )
+        && path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|e| extensions.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 /// Duration and sound of a video, read by ffmpeg in the pinned browser image.
@@ -151,7 +191,7 @@ pub(super) fn publish(
     subject: &git::Subject,
     title: &str,
     render: impl FnOnce(f64, &str) -> Result<String>,
-    video: Option<&Path>,
+    media: &[PathBuf],
     delivery: &super::delivery::Delivery,
     draft: bool,
 ) -> Result<()> {
@@ -219,13 +259,16 @@ pub(super) fn publish(
         return Err("remote head changed during publication".into());
     }
     println!("{}", pr.url);
-    if let Some(video) = video
-        && let Err(error) = attach_video(root, &repo, &pr, video, &body)
-    {
-        eprintln!(
-            "ship: warning: check the video on {} and attach manually if missing: {error}",
-            pr.url
-        );
+    let mut described = body;
+    for file in media {
+        match attach(root, &repo, &pr, file, &described) {
+            Ok(body) => described = body,
+            Err(error) => eprintln!(
+                "ship: warning: check {} on {} and attach it manually if missing: {error}",
+                file.display(),
+                pr.url
+            ),
+        }
     }
     if draft {
         println!("ship: reviewed draft, auto-merge is off");
@@ -288,25 +331,22 @@ pub(super) fn publish(
 
 // GitHub CLI may need project permissions for this edit. A failed upload must
 // leave a usable description, without any local file reference.
-fn attach_video(root: &Path, repo: &str, pr: &Pull, video: &Path, body: &str) -> Result<()> {
+fn attach(root: &Path, repo: &str, pr: &Pull, media: &Path, body: &str) -> Result<String> {
+    let mut file = media.to_str().ok_or("invalid media path")?.to_owned();
+    if !attachable_video(media) {
+        let name = media.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+        file = format!("{file}#{}", name.replace(['-', '_'], " "));
+    }
     gh(
         root,
-        &[
-            "pr",
-            "edit",
-            &pr.url,
-            "--repo",
-            repo,
-            "--attach",
-            video.to_str().ok_or("invalid video path")?,
-        ],
+        &["pr", "edit", &pr.url, "--repo", repo, "--attach", &file],
     )?;
     let endpoint = format!("repos/{repo}/pulls/{}", pr.number);
     let after = gh(root, &["api", &endpoint, "--jq", ".body"])?.replace("\r\n", "\n");
-    let placed = describe::place_video(body, &after);
+    let placed = describe::place_media(body, &after);
     if placed != after {
         let file = tempfile::NamedTempFile::new()?;
-        fs::write(file.path(), placed)?;
+        fs::write(file.path(), &placed)?;
         gh(
             root,
             &[
@@ -320,5 +360,5 @@ fn attach_video(root: &Path, repo: &str, pr: &Pull, video: &Path, body: &str) ->
             ],
         )?;
     }
-    Ok(())
+    Ok(placed)
 }

@@ -19,7 +19,12 @@ impl PreparedTerrain {
     ) -> Self {
         // Density selection must precede material assignment. Keep the chosen
         // level and demand for the lifetime of this camera/ground snapshot.
-        let mut required = scene_terrain_frames(art, terrain, camera);
+        // Only refined unit meshes carry the unresolved coast stencil.
+        // Use the actual packets since zoom alone does not determine the LOD.
+        let coast = surfaces
+            .iter()
+            .any(|face| face.texture_blend.is_some_and(|pair| pair[0].uv[3] < 0.0));
+        let mut required = streaming::frames(art, terrain.into(), camera, coast);
         required.extend(scene_cliff_native_frames(art, surfaces));
         Self {
             required,
