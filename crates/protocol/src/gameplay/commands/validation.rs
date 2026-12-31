@@ -141,13 +141,11 @@ pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error
         attack_move,
         ..
     } = message
-    {
-        if !ClientMessage::valid_selection(unit_ids)
+        && (!ClientMessage::valid_selection(unit_ids)
             || destination.is_some_and(|p| p.x < 0 || p.y < 0)
-            || (destination.is_none() && (*queued || *attack_move))
-        {
-            return Err(Error::InvalidEconomyState);
-        }
+            || (destination.is_none() && (*queued || *attack_move)))
+    {
+        return Err(Error::InvalidEconomyState);
     }
     Ok(())
 }
