@@ -67,7 +67,6 @@ extern "C" {
         ground_end: usize,
         black: bool,
         effects: bool,
-        hover: bool,
         start: usize,
         end: usize,
     ) -> Result<bool, JsValue>;
@@ -326,7 +325,6 @@ impl WebGlRenderer {
                     .copied(),
             );
         }
-        let hover = self.contours.iter().any(|sprite| sprite.pages[3] & 48 != 0);
         let changed = self.upload.changed(bytes);
         let presented = self
             .bridge
@@ -340,7 +338,6 @@ impl WebGlRenderer {
                 ground_end,
                 black,
                 depth.effects(),
-                hover,
                 changed.start,
                 changed.end,
             )

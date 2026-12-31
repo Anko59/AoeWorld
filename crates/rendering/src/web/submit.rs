@@ -35,7 +35,6 @@ impl Renderer {
             + self.instances.retained_bytes()
             + self.draws.capacity() * std::mem::size_of::<(std::ops::Range<u32>, draw::Kind)>()
             + self.contour_draws.capacity() * std::mem::size_of::<std::ops::Range<u32>>()
-            + self.overlays.resident_bytes()
     }
 
     /// Fresh world depths, normalized in caller-owned scratch before one upload.
@@ -70,10 +69,8 @@ impl Renderer {
         self.contour_stats.record(depth);
         self.has_occlusion = depth.effects();
         self.contour_draws.clear();
-        self.overlays.hidden.clear();
         if self.has_occlusion {
-            draw::write_contour_ranges(instances, true, &mut self.contour_draws);
-            draw::write_contour_ranges(instances, false, &mut self.overlays.hidden);
+            draw::write_contour_ranges(instances, &mut self.contour_draws);
         }
         if self.has_occlusion && self.occlusion.is_none() {
             self.occlusion = Some(occlusion::Contour::new(
@@ -109,7 +106,6 @@ impl Renderer {
             &self.device,
             &self.pipeline.get_bind_group_layout(0),
             self.config.format,
-            &self.mask.view,
             [self.config.width, self.config.height],
             self.draws
                 .iter()
@@ -161,7 +157,6 @@ impl Renderer {
             draw_calls: if did_present {
                 self.draws.len()
                     + self.contour_draws.len()
-                    + self.overlays.hidden.len()
                     + usize::from((self.painter_start as usize) < visible)
             } else {
                 0

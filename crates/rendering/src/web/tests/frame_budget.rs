@@ -118,7 +118,7 @@ extern "C" {
 #[wasm_bindgen_test]
 fn contour_runs_batch_adjacent_candidates_and_preserve_order_across_pages() {
     let mut scene = [solid_sprite(); 8];
-    for (index, page, flags) in [(1, 4, 8), (2, 2, 8), (3, 1, 16), (4, 3, 32), (6, 2, 8)] {
+    for (index, page, flags) in [(1, 4, 8), (2, 2, 16), (4, 3, 32), (6, 2, 8)] {
         scene[index].pages = [page, 0, 0, flags];
     }
     scene[0].color[3] = -2.0; // Surface appearance bits are not contour flags.
@@ -126,11 +126,9 @@ fn contour_runs_batch_adjacent_candidates_and_preserve_order_across_pages() {
     scene[5].color[3] = f32::NAN;
     scene[5].pages[3] = 8;
     let mut ranges = vec![99..100];
-    draw::write_contour_ranges(&scene, false, &mut ranges);
-    assert_eq!(ranges, vec![1..3, 6..7], "hidden units");
-    draw::write_contour_ranges(&scene, true, &mut ranges);
-    assert_eq!(ranges, vec![3..5], "resource hover rims");
-    draw::write_contour_ranges(&[], false, &mut ranges);
+    draw::write_contour_ranges(&scene, &mut ranges);
+    assert_eq!(ranges, vec![1..3, 4..5, 6..7]);
+    draw::write_contour_ranges(&[], &mut ranges);
     assert!(
         ranges.is_empty(),
         "a clear frame must not retain previous contour draws"
