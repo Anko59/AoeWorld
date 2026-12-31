@@ -145,7 +145,7 @@ function kinds(data) {
   ];
   return section(
     'Kinds of games',
-    'The largest and longest games come closest to what the AIs are meant for, but take the most computing time. The smaller ones are played as far as they foretell who does well in the largest.',
+    'The largest and longest games come closest to what the AIs are meant for, but take the most computing time. The smaller ones are played as far as they foretell who does well in the largest. The one with 99 realms is played each night on GitHub.',
     table(columns, rows, 'agents'),
   );
 }

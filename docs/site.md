@@ -223,7 +223,7 @@ minutes old.
 - `map.water` and `from_minute` of a game (the minute of the save it started from) stand in its row; without them nothing does.
 - `settings` in `status.json` are the kinds of games: `realms`, `minutes`, `games`, `from_save`, `wide` (four times the ground for each realm), `core_seconds` (the computing
   time of one, measured from the fourth game on) and `learned`, true once games show how well a kind foretells the
-  largest one, by which the others are judged. `gain`, `shows` and `lasting_error` are not published.
+  one of 50 realms, by which the others are judged. The nightly game of 99 realms is listed without a computing time. `gain`, `shows` and `lasting_error` are not published.
 - `status.json` also carries who is at work, games under way, waiting and postponed jobs, spending and `limits`
   (`tournament/live.rs`); an entry of an unexpected shape is left out alone.
 - `final-round-<n>.json` (`tournament/finals.rs`) is the settled result of a round's final: the Finals tab shows
