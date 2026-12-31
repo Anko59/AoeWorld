@@ -323,16 +323,13 @@ fn a_hundred_realms_price_one_walk_each_for_a_thousand_men() {
         assert_eq!((line.queued, line.left()), (5, 5));
     }
     assert_eq!(world.route_metrics.army_route_queries, 100);
-    // A ground edit invalidates every quote, but the refreshes are spread
-    // over the second. Stable ground then costs no further route searches.
+    // A house across one realm's walk costs that walk alone a new search.
     build(&mut world, BuildingKind::House, 907, 10);
     let second = world.config().tick_hz;
-    advance(&mut world, 1);
-    assert!((101..200).contains(&world.route_metrics.army_route_queries));
-    advance(&mut world, second - 1);
-    assert_eq!(world.route_metrics.army_route_queries, 200);
     advance(&mut world, second);
-    assert_eq!(world.route_metrics.army_route_queries, 200);
+    assert_eq!(world.route_metrics.army_route_queries, 101);
+    advance(&mut world, second);
+    assert_eq!(world.route_metrics.army_route_queries, 101);
     for seat in 0..100 {
         let line = world.army_orders(PlayerId(seat)).0[0].lines[0];
         assert_eq!((line.queued, line.left()), (5, 5));
@@ -416,6 +413,7 @@ fn a_new_barracks_beats_one_working_every_other_tick() {
 }
 
 mod changes;
+mod reprice;
 #[test]
 fn reserve_ignores_temporary_refunds_while_moving_paid_recruits() {
     let mut w = plain();
