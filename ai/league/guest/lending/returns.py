@@ -46,8 +46,8 @@ def draw(commit, data, groups, arenas, batch):
             done = subprocess.run([sys.executable, "-I", "-B", "-c", DRAW, folder], input=json.dumps([data, groups, arenas, batch]),
                                   capture_output=True, text=True, check=True, timeout=600, env={})
         except subprocess.CalledProcessError as error:
-            if error.returncode < 0:  # killed, so this machine's trouble: the run is tried again
-                raise RuntimeError(f"The draw was killed by signal {-error.returncode}") from error
+            if error.returncode < 0 or "MemoryError" in error.stderr:  # this machine's trouble: tried again
+                raise RuntimeError(f"The draw was stopped ({error.returncode}): {error.stderr[-300:]}") from error
             raise ValueError(f"The run's code draws nothing: {error.stderr[-300:]}") from error
     return json.loads(done.stdout)
 
@@ -133,7 +133,7 @@ def receive(run, number, folder):
         # Update the page with the evidence at the end of this run.
         latest = store.read(folder / "progress.json", {})
         if number > latest.get("run", 0):
-            groups = [issued["data"]["scores"], decision["history"], archive.score_rows(decision, files)]
+            groups = [issued["data"]["scores"], decision["history"], list(archive.score_rows(decision, files))]
             after, _ = draw(run["head_sha"], issued["data"], groups, issued["arenas"], checked_draw["batch"])
             store.write(folder / "progress.json", dict(run=number, identity=plan.identity(), text=archive.status(after)))
 

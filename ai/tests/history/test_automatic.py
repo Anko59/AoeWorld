@@ -108,7 +108,27 @@ def test_the_laptop_draws_with_the_code_of_the_runs_commit(monkeypatch, this_dra
         returns.draw("a" * 40, data, [[]], arenas, "a" * 16)
 
 
-@pytest.mark.parametrize("child, kept", [(b"raise SystemExit(1)", True), (b"import os; os.kill(os.getpid(), 9)", False)])
+def test_an_accepted_run_writes_what_it_says(monkeypatch, tmp_path):
+    from league import store
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    data = source()
+    arenas = {"ffa20": [dict(name="west")]}
+    sha = "a" * 40
+    monkeypatch.setattr(plan, "identity", lambda: [data["engine"], "new", 1])
+    decision = dict(automatic.decide(data, [], arenas, f"{5:016x}"), data=data, arenas=arenas, kit=sha, history=[], lanes=0)
+    store.write(returns.directory() / (sha + ".public"), dict(data=data, arenas=arenas))
+    run = dict(id=5, head_branch="dev", head_repository={"full_name": archive.HOME}, head_sha=sha,
+               path=archive.PATH, event="schedule", status="completed", conclusion="success")
+    monkeypatch.setattr(archive, "recent", lambda: [run])
+    monkeypatch.setattr(archive, "artifacts", lambda _: {"decision": 1})
+    monkeypatch.setattr(archive, "read", lambda *_: decision)
+    returns.collect()
+    written = store.read(returns.directory() / "progress.json", {})
+    assert written["run"] == 5 and written["text"] == archive.status(automatic.decide(data, [], arenas, f"{5:016x}"))
+
+
+@pytest.mark.parametrize("child, kept", [(b"raise SystemExit(1)", True), (b"import os; os.kill(os.getpid(), 9)", False),
+                                         (b"raise MemoryError", False)])
 def test_only_code_that_draws_nothing_gives_a_run_up(monkeypatch, tmp_path, this_draw, child, kept):
     from league import store
     monkeypatch.setattr(store, "ROOT", tmp_path)
@@ -119,7 +139,7 @@ def test_only_code_that_draws_nothing_gives_a_run_up(monkeypatch, tmp_path, this
     if kept:
         returns.collect()
     else:
-        with pytest.raises(RuntimeError, match="signal 9"):
+        with pytest.raises(RuntimeError, match="stopped"):
             returns.collect()
     assert store.read(returns.directory() / "collected.json", []) == ([1] if kept else [])
 
