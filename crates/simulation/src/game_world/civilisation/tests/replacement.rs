@@ -429,6 +429,9 @@ fn public_commands_reach_the_available_site_and_a_trigger_only_building() {
     assert_eq!(card.building, BuildingKind::University);
     assert_ne!(card.seconds, 999);
     assert!(rules.tech_available(Tech::GuardTower));
+    civ.research.get_mut(&140).unwrap().locations.truncate(1);
+    let absent = civ.compiled(&Slots::default()).unwrap();
+    assert!(!absent.tech_available(Tech::GuardTower));
     let owner = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
     world.set_civilisation_rules(owner, rules).unwrap();

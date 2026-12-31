@@ -173,7 +173,12 @@ pub(super) fn compile_rows(
             .or(node.building)
             .and_then(|id| slots.building(id));
         if let Some(site) = site {
-            rules.set_tech_available(tech, true);
+            // Keep the baseline for prerequisites and scoring, but never offer
+            // a paid card whose producer is absent from this seat.
+            rules.set_tech_available(
+                tech,
+                baseline.is_automatic() || rules.building_available(site),
+            );
             let economy = research.economy(active, slots);
             if let crate::TechEffect::VillagerEconomy {
                 capacity_permyriad, ..

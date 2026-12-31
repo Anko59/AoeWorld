@@ -166,9 +166,7 @@ impl GameWorld {
     }
 
     fn refresh_upgraded_sites(&mut self, player: PlayerId, tech: Tech, researched: u128) {
-        let Some(rules) = self.civilisation_rules(player) else {
-            return;
-        };
+        let rules = self.research_rules(player);
         if !rules.building_upgrades().iter().any(|row| row.tech == tech) {
             return;
         }
@@ -180,6 +178,14 @@ impl GameWorld {
             })
             .collect();
         for kind in sites {
+            // Resolve the whole chain, including successors bought earlier.
+            let terminal = self
+                .research_rules(player)
+                .current_building(kind, researched);
+            if !terminal.is_imported() && terminal != kind {
+                self.upgrade_buildings(player, kind, terminal);
+                continue;
+            }
             let Some(actor) = self.building_baseline(player, kind) else {
                 continue;
             };
@@ -241,16 +247,6 @@ impl GameWorld {
         else {
             return;
         };
-        let upgrades: Vec<_> = self
-            .research_rules(player)
-            .building_upgrades()
-            .iter()
-            .filter(|edge| edge.tech == tech && !edge.to.is_imported())
-            .copied()
-            .collect();
-        for edge in upgrades {
-            self.upgrade_buildings(player, edge.from, edge.to);
-        }
         if let Some(age) = row.tech.advances_to() {
             self.civilisation_age_resources(player, age);
             if let Some(state) = self.economy.players.get_mut(&player) {

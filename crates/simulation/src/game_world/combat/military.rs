@@ -18,6 +18,31 @@ pub fn class_bonus(attacker: UnitKind, victim: UnitKind) -> u16 {
     super::classes::unit_bonus(attacker, victim)
 }
 
+impl BuildingAttack {
+    pub(crate) fn project(
+        self,
+        effects: &[crate::civilisation::NativeUnitEffect],
+        researched: u128,
+    ) -> Self {
+        use crate::civilisation::{NativeUnitStat, native_stat_value};
+        let mut s = self;
+        if researched != 0 {
+            let value = |stat, base| native_stat_value(effects, stat, researched, base);
+            if s.kind == DamageKind::Pierce {
+                s.attack = (value(NativeUnitStat::Attack(3), i64::from(s.attack) * 100) / 100)
+                    .clamp(0, i64::from(u16::MAX)) as u16;
+            }
+            s.min_range = (value(NativeUnitStat::MinimumRange, i64::from(s.min_range) * 100) / 100)
+                .clamp(0, 64) as u8;
+            s.range =
+                (value(NativeUnitStat::Range, i64::from(s.range) * 100) / 100).clamp(0, 64) as u8;
+            s.period_centiseconds =
+                value(NativeUnitStat::Reload, i64::from(s.period_centiseconds)).max(1) as u32;
+        }
+        s
+    }
+}
+
 impl GameWorld {
     pub fn unit_stats(&self, id: EntityId) -> Option<UnitCombat> {
         self.unit(id).map(|unit| self.unit_state_stats(&unit))
@@ -57,7 +82,7 @@ impl GameWorld {
     }
 
     pub fn building_attack(&self, player: PlayerId, kind: BuildingKind) -> Option<BuildingAttack> {
-        let mut s = if let Some(base) = self.building_baseline(player, kind) {
+        let s = if let Some(base) = self.building_baseline(player, kind) {
             base.attack?
         } else if kind == BuildingKind::TownCenter {
             // The firepower calculation supplies zero arrows without a garrison.
@@ -72,24 +97,7 @@ impl GameWorld {
             building_combat(kind).attack?
         };
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        if researched != 0 {
-            use crate::civilisation::{NativeUnitStat, native_stat_value};
-
-            let actor = self.site_actor(player, kind);
-            let effects = self.building_durability(player, actor);
-            let value = |stat, base| native_stat_value(effects, stat, researched, base);
-            if s.kind == DamageKind::Pierce {
-                s.attack = (value(NativeUnitStat::Attack(3), i64::from(s.attack) * 100) / 100)
-                    .clamp(0, i64::from(u16::MAX)) as u16;
-            }
-            s.min_range = (value(NativeUnitStat::MinimumRange, i64::from(s.min_range) * 100) / 100)
-                .clamp(0, 64) as u8;
-            s.range =
-                (value(NativeUnitStat::Range, i64::from(s.range) * 100) / 100).clamp(0, 64) as u8;
-            s.period_centiseconds =
-                value(NativeUnitStat::Reload, i64::from(s.period_centiseconds)).max(1) as u32;
-        }
-        Some(s)
+        Some(s.project(self.building_durability(player, kind), researched))
     }
     /// Coarse seat reports may miss a building the firing soldier sees.
     /// Keep the formation's sight decision through approach and launch.

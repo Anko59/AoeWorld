@@ -122,24 +122,32 @@ impl crate::GameWorld {
             return;
         };
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let hp = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial].map(|age| {
-            self.building_hp_with_research(
-                player,
-                to,
-                self.building_age_stats(player, to, age).0,
-                researched,
+        let armed = self.building_attack(player, to).is_some();
+        let stats = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial].map(|age| {
+            let (base, los) = self.building_age_stats(player, to, age);
+            (
+                self.building_hp_with_research(player, to, base, researched),
+                los,
             )
         });
         for &id in &ids {
             let upkeep = self.end_upkeep(id);
             if let Some(building) = self.economy.buildings.get_mut(&id) {
                 building.kind = to;
-                refresh_hit_points(building, hp[building.age as usize]);
+                let (hp, los) = stats[building.age as usize];
+                refresh_hit_points(building, hp);
+                building.los = los;
+                if armed && building.is_complete() {
+                    self.combat.tower_ready.entry(id).or_insert(0);
+                } else {
+                    self.combat.tower_ready.remove(&id);
+                }
                 self.vision.dirty_buildings.insert(id);
                 let footprint = building.footprint;
                 self.land_building_changed(id);
                 self.steward_building_removed(id, player, footprint);
                 self.steward_site_added(id, player, to, footprint);
+                self.update_building_vision(id);
             }
             if let Some(from) = upkeep {
                 self.upkeep_starts_at(id, from);

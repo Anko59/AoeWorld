@@ -70,6 +70,9 @@ impl CivilisationRules {
                     .clamp(1, i64::from(u16::MAX))
                     != hp
                 || effects::line_of_sight(los, rows, mask) != los
+                || site
+                    .attack
+                    .is_some_and(|weapon| weapon.project(rows, mask) != weapon)
                 || extra_stats(
                     rows,
                     tech,
@@ -174,7 +177,12 @@ fn extra_stats(
                 }
                 None
             }
-            Target::Site(site) => site.attack,
+            Target::Site(site) => {
+                if matches!(row.stat, Reload | Range | MinimumRange | Attack(3)) {
+                    return false;
+                }
+                site.attack
+            }
         };
         let base = match row.stat {
             Speed => {
@@ -230,7 +238,7 @@ fn extra_stats(
                     );
                 }
                 if let Some(weapon) = attack
-                    && matches!(class, 3 | 16)
+                    && class == 16
                 {
                     i64::from(weapon.attack) * 100
                 } else {

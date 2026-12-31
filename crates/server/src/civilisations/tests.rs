@@ -27,18 +27,30 @@ fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
         emblem: format!("{}.png", "a".repeat(64)),
         description: "Team Bonus:\nFaster trading".into(),
         starting_scout_id: None,
-        tree: vec![CivilisationTreeNode {
-            id: 22,
-            name: "Spinning".into(),
-            kind: TreeKind::Tech,
-            available: can_research,
-            age: Some(1),
-            building: Some(109),
-            link: None,
-            link_kind: None,
-            trigger_tech: None,
-            node_type: Some("Research".into()),
-        }],
+        tree: {
+            let loom = CivilisationTreeNode {
+                id: 22,
+                name: "Spinning".into(),
+                kind: TreeKind::Tech,
+                available: can_research,
+                age: Some(1),
+                building: Some(109),
+                link: None,
+                link_kind: None,
+                trigger_tech: None,
+                node_type: Some("Research".into()),
+            };
+            let site = |id, name: &str| CivilisationTreeNode {
+                id,
+                name: name.to_owned(),
+                kind: TreeKind::Building,
+                available: true,
+                building: None,
+                node_type: None,
+                ..loom.clone()
+            };
+            vec![site(82, "Castle"), site(109, "Town Center"), loom]
+        },
         objects: BTreeMap::new(),
         research: BTreeMap::new(),
         passive: Vec::new(),

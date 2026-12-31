@@ -331,3 +331,50 @@ fn an_explicit_tower_age_command_replaces_the_record_delta_before_and_after_cons
         assert_eq!(world.building(id).unwrap().max_hp, before * 6 / 5);
     }
 }
+
+#[test]
+fn reverse_order_building_research_reaches_the_same_terminal_rank_as_construction() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let place = |w: &mut GameWorld, x| {
+        w.insert_building(
+            owner,
+            BuildingKind::WatchTower,
+            aoe_core::TileRect::from_xywh(x, 20, 1, 1),
+            true,
+        )
+        .unwrap()
+    };
+    let first = place(&mut world, 10);
+    world.complete_research(owner, Tech::Keep, &mut Vec::new());
+    assert_eq!(
+        world.building(first).unwrap().kind,
+        BuildingKind::WatchTower
+    );
+    world.complete_research(owner, Tech::GuardTower, &mut Vec::new());
+    let second = place(&mut world, 15);
+    let old = world.building(first).unwrap();
+    let new = world.building(second).unwrap();
+    assert_eq!(old.kind, BuildingKind::Keep);
+    assert_eq!(
+        (old.kind, old.max_hp, old.los),
+        (new.kind, new.max_hp, new.los)
+    );
+}
+
+#[test]
+fn public_commands_reach_only_whole_tiles_of_tower_range() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    for attr in [12, 20] {
+        for amount in [0.25, 1.] {
+            civ.research.get_mut(&id(tech)).unwrap().commands = vec![(4, 79, -1, attr, amount)];
+            let rules = civ.compiled(&Slots::default()).unwrap();
+            assert_eq!(rules.tech_available(tech), amount == 1.);
+        }
+    }
+}
