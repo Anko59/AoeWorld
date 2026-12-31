@@ -62,8 +62,11 @@ impl GameWorld {
                     }
                 }
             }
+            // Each Steward's free villagers are read once a pass, however
+            // many of its buildings are damaged.
+            let mut free = BTreeMap::new();
             for (_, site) in sites {
-                self.repair_site(player, site, &mut lent, changed);
+                self.repair_site(player, site, &mut lent, &mut free, changed);
             }
         }
         self.economy.stewards.automatic = automatic;
@@ -74,6 +77,7 @@ impl GameWorld {
         player: PlayerId,
         site: EntityId,
         lent: &mut BTreeMap<EntityId, usize>,
+        hands_of: &mut BTreeMap<EntityId, Vec<(Tier, EntityId)>>,
         changed: &mut Vec<EntityId>,
     ) {
         let Some(b) = self
@@ -142,10 +146,22 @@ impl GameWorld {
             if take == 0 {
                 continue;
             }
-            let hands: Vec<_> = home
-                .workers
+            let ready = hands_of.entry(steward).or_insert_with(|| {
+                home.workers
+                    .iter()
+                    .filter_map(|&id| self.repair_hand(player, steward, id))
+                    .collect()
+            });
+            ready.retain(|(_, id)| !self.economy.builders.contains_key(id));
+            if ready.is_empty() {
+                continue;
+            }
+            let hands: Vec<_> = ready
                 .iter()
-                .filter_map(|&id| self.repair_hand(player, steward, id, footprint))
+                .filter_map(|&(tier, id)| {
+                    let tile = self.unit(id)?.position.tile_floor();
+                    Some((tier, foundations::footprint_gap(tile, footprint), id))
+                })
                 .collect();
             // Those without a job first, farmers last.
             let mut sent = 0;
@@ -179,14 +195,13 @@ impl GameWorld {
         }
     }
 
-    /// A villager of `steward` free to repair, ranked by what it leaves.
+    /// A villager of `steward` free to repair, with what it would leave.
     fn repair_hand(
         &self,
         player: PlayerId,
         steward: EntityId,
         id: EntityId,
-        footprint: TileRect,
-    ) -> Option<(Tier, u64, EntityId)> {
+    ) -> Option<(Tier, EntityId)> {
         let unit = self
             .unit(id)
             .filter(|u| u.hp > 0 && u.player == player && u.kind == UnitKind::Villager)?;
@@ -208,6 +223,6 @@ impl GameWorld {
             Some(task) if task.farm.is_none() => Tier::Managed,
             Some(_) => Tier::Manual,
         };
-        Some((tier, foundations::footprint_gap(tile, footprint), id))
+        Some((tier, id))
     }
 }
