@@ -105,15 +105,14 @@ fn canvas_subrectangles_match_flat_rgba_and_empty_blocks_return_to_zero_cost() {
 #[wasm_bindgen_test]
 async fn canvas_source_batches_keep_masks_and_terrain_across_headers_and_growth() {
     use crate::GAME_ATLAS_PAGE_BYTES;
-    let canvas = web_sys::window()
-        .unwrap()
-        .document()
-        .unwrap()
+    let document = web_sys::window().unwrap().document().unwrap();
+    let canvas: web_sys::HtmlCanvasElement = document
         .create_element("canvas")
         .unwrap()
         .dyn_into()
         .unwrap();
-    let (mut renderer, _) = GameRenderer::new_with_backend(canvas, Some("canvas"))
+    document.body().unwrap().append_child(&canvas).unwrap();
+    let (mut renderer, canvas) = GameRenderer::new_with_backend(canvas, Some("canvas"))
         .await
         .unwrap();
     let mut upload = renderer.begin_source_atlas(16, 8).unwrap();
@@ -184,4 +183,5 @@ async fn canvas_source_batches_keep_masks_and_terrain_across_headers_and_growth(
     assert_eq!(source_atlas.texel(5, 15, 7), [3, 51, 80, 120]);
     assert_eq!(source_atlas.texel(5, 31, 9), [3, 51, 80, 121]);
     assert_eq!(source_atlas.texel(5, 16, 8), [0; 4]);
+    canvas.remove();
 }
