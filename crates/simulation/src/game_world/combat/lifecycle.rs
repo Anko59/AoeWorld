@@ -71,6 +71,9 @@ impl GameWorld {
         if unit.player != player {
             return Err(crate::EconomyError::NotOwner);
         }
+        if self.is_deserter(id) {
+            return Ok(());
+        }
         self.interrupt_ride(index);
         self.demand_cancelled(id);
         if unit.kind.is_naval() {

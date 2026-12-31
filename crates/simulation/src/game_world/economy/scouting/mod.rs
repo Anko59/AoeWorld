@@ -149,7 +149,7 @@ impl GameWorld {
     ) -> Result<(), EconomyError> {
         let unit = self
             .unit(id)
-            .filter(|u| u.hp > 0 && !self.embarked(u.id))
+            .filter(|u| u.hp > 0 && !self.embarked(u.id) && !self.is_deserter(u.id))
             .ok_or(EconomyError::UnknownEntity)?;
         if unit.player != player {
             return Err(EconomyError::NotOwner);
