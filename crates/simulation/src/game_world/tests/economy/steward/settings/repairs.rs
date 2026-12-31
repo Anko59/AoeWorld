@@ -185,3 +185,69 @@ fn a_farmer_goes_back_to_its_field_when_the_money_runs_out() {
     assert!(w.economy.builders.get(&farmer).is_none());
     assert!(w.unit(farmer).unwrap().task != crate::UnitTask::Idle);
 }
+
+#[test]
+fn a_farmer_goes_back_to_its_field_when_the_repair_ends() {
+    let (mut w, _, _) = domain(0);
+    let farm = built(&mut w, BuildingKind::Farm, 96, 96);
+    let at = WorldPosition::from_tile_center(TileCoord::new(96, 103)).unwrap();
+    let farmer = w.spawn_villager(P0, at).unwrap();
+    w.issue_farm(P0, farmer, farm).unwrap();
+    minutes(&mut w, 1);
+    let house = built(&mut w, BuildingKind::House, 112, 96);
+    damage(&mut w, house);
+    let mut was_lent = false;
+    for _ in 0..20_000 {
+        advance(&mut w, 1);
+        was_lent |= w.economy.dispatch.lent.get(&farmer).is_some();
+        if whole(&w, house) {
+            break;
+        }
+    }
+    assert!(was_lent && whole(&w, house));
+    assert!(w.economy.builders.get(&farmer).is_none());
+    let field = w.economy.gatherers.get(&farmer).and_then(|g| g.farm);
+    assert_eq!(field, Some(farm));
+}
+
+/// Two villagers of one domain, the first walled in where it was born, and a
+/// damaged castle. The second is kept busy when `other` is set, and is not
+/// there at all otherwise. Says whether the castle was ever marked cut off.
+fn cut_off_with_one_walled_in(other: bool) -> bool {
+    let (mut w, town) = setup();
+    for (x, y) in (96..=100).flat_map(|x| (96..=100).map(move |y| (x, y))) {
+        if x == 96 || x == 100 || y == 96 || y == 100 {
+            built(&mut w, BuildingKind::StoneWall, x, y);
+        }
+    }
+    let spawn = |w: &mut GameWorld, x, y| {
+        let at = WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+        w.spawn_villager(P0, at).unwrap()
+    };
+    spawn(&mut w, 98, 98);
+    let free = other.then(|| spawn(&mut w, 86, 86));
+    w.issue_train(P0, town, UnitKind::Steward).unwrap();
+    let ticks = 60 * w.config().tick_hz + 20;
+    advance(&mut w, ticks);
+    let castle = built(&mut w, BuildingKind::Castle, 112, 96);
+    damage(&mut w, castle);
+    let mut marked = false;
+    for _ in 0..10 * w.config().tick_hz {
+        if let Some(id) = free {
+            let index = w.lookup[&id];
+            w.units[index].state.carried = Some(crate::CarriedResource {
+                kind: aoe_map::ResourceKind::Wood,
+                amount: 5,
+            });
+        }
+        advance(&mut w, 1);
+        marked |= w.construction_parked(castle);
+    }
+    marked
+}
+
+#[test]
+fn a_repair_is_cut_off_only_when_nobody_of_the_domain_could_walk_there() {
+    assert!(cut_off_with_one_walled_in(false));
+    assert!(!cut_off_with_one_walled_in(true));
+}
