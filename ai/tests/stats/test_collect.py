@@ -13,6 +13,8 @@ from league.stats import land, names
 ROWS = """events\t0\t4\tstart\tTownCenter\t1\t10\t20\t\t\t
 events\t0\t9\tstart\tTownCenter\t2\t90\t20\t\t\t
 events\t0\t4\tstart\tSteward\t3\t11\t20\t\t\t
+events\t0\t4\tresearched\tWheelbarrow\t\t\t\t\t\t
+events\t900\t9\ttrained\tSteward\t60\t90\t20\t\t\t
 events\t700\t4\ttrained\tArcher\t4\t11\t21\t\t\t
 events\t700\t4\ttrained\tArcher\t5\t11\t22\t\t\t
 events\t1300\t9\tlost\tVillager\t6\t90\t21\t4\t4\tArcher
@@ -26,9 +28,9 @@ events\t1600\t4\tcaptured\tTownCenter\t2\t90\t20\t9\t\t
 events\t3100\t4\tlost\tSteward\t3\t11\t20\t9\t12\tVillager
 events\t3200\t4\tresearched\tLoom\t\t\t\t\t\t
 orders\t20\t4\tStewardSettings\tAccepted\t1\t3\t\t\t\t{}
-units\t5\t4\t10\tVillager\tFarming\t30\t33\t25\t25\t\t
+units\t5\t4\t10\tVillager\tFarming\t30\t33\t25\t25\t\t\tFood
 units\t6\t4\t10\tVillager\tIdle\t30\t33\t25\t25\t\t
-realms\t5\t4\t1\tFeudal\t100\t50\t30\t20\t20\t25\t18\t3\t90\t2\t400
+realms\t5\t4\t1\tFeudal\t100\t50\t30\t20\t20\t25\t18\t3\t90\t2\t400\t200\t100\t60\t40
 """
 
 
@@ -74,9 +76,9 @@ def kept(name="g1"):
 
 def test_the_minutes_say_who_lived_and_what_stood(root):
     played(log=False)
-    assert stats.collect([{"id": "g1", "finished_at": "2026-12-30T10:00:00Z"}]) == 1
+    assert stats.collect([{"id": "g1", "finished_at": "2026-12-30T10:00:00Z", "engine": "abc123"}]) == 1
     row = kept()
-    assert row["finished"] == "2026-12-30T10:00:00Z" and "events" not in row
+    assert row["finished"] == "2026-12-30T10:00:00Z" and "events" not in row and row["engine"] == "abc123"
     assert row["alive"][0] == 2 and row["alive"][20] == 1 and row["lead"] == 0 and row["won"]
     assert row["at"][:3] == [0, 5, 10] and row["census"][1] == {"Villager": 17, "Archer": 5, "TownCenter": 1}
     ann, bob = row["seats"]
@@ -90,15 +92,17 @@ def test_the_event_log_adds_kills_conquests_and_managers(root):
     row = kept()
     said = row["events"]
     assert [seat["start"] for seat in row["seats"]] == [[10, 20], [90, 20]]
-    assert said["trained"] == {"Archer": {"0": 2}}
+    assert said["trained"] == {"Archer": {"0": 2}, "Steward": {"0": 1}}
     assert said["duels"] == {"Archer>Villager": 1, "Archer>House": 1, "Villager>Steward": 1}
     assert said["alone"] == {"Villager": 1}, "one died of nobody's hand"
-    assert said["monks"] == {"Archer": 1} and said["changed"] == {"0": 1}, "a convert has a new number"
-    assert said["razed"] == {"House": 1}, "a unit that died is no razed building"
-    assert said["towns"] == {"0": 1} and said["first_research"] == {"Loom": 1}
+    assert said["monks"] == {"0": 1} and said["changed"] == {"0": 1}, "a convert has a new number"
+    assert said["razed"] == {"0": 1}, "a unit that died is no razed building"
+    assert said["towns"] == {"0": 1} and said["first_research"] == {"Loom": 1}, "what a realm holds at the start was not researched"
+    assert said["gathers"] == {"5": {"Food": 1}} and said["delivered"] == {"5": [1, 200, 100, 60, 40]}
     assert said["tasks"] == {"5": {"Farming": 1}}
     assert said["realms"] == {"5": [1, 100, 50, 30, 20, 400]}
-    assert said["managers"]["Steward"] == {"made": 1, "lost": 1, "lived": 5, "first": [0], "orders": {"StewardSettings": 1}}
+    assert said["managers"]["Steward"] == {"made": 2, "lost": 1, "lived": 8, "first": [0, 1], "trained": 1, "trainers": 1,
+                                           "orders": {"StewardSettings": 1}}
 
 
 def test_a_game_is_read_again_only_for_a_log_it_has_not_seen(root):
@@ -128,6 +132,23 @@ def test_a_broken_game_or_log_stops_nothing(root):
     assert stats.collect([], note=told.append) == 1
     assert len(told) == 1 and "g1" in told[0]
     assert kept("g2")["events"] is None and stats.collect([]) == 0
+
+
+def test_nothing_that_fails_stops_the_league(root, monkeypatch):
+    played()
+
+    def broken(*_):
+        raise ZeroDivisionError("made up")
+    monkeypatch.setattr(land, "keep", broken)
+    stats.summarise_before_removal("g1")
+    told = []
+    stats.beside_the_league([], told.append)
+    stats.WORKER.join(timeout=30)
+    assert len(told) == 1 and "made up" in told[0]
+    monkeypatch.setattr(stats, "collect", broken)
+    stats.beside_the_league([], told.append)
+    stats.WORKER.join(timeout=30)
+    assert len(told) == 2
 
 
 def test_the_land_of_a_map_is_drawn_from_its_water(root, monkeypatch):
@@ -187,9 +208,9 @@ def test_broken_games_neither_stop_the_others_nor_are_told_twice(root):
 def test_a_game_played_again_or_an_old_summary_is_made_anew(root, monkeypatch):
     played(log=False)
     stats.collect([])
-    monkeypatch.setattr(stats, "VERSION", 2)
+    monkeypatch.setattr(stats, "VERSION", 99)
     stats.COMPLETE.clear()
-    assert stats.collect([]) == 1 and kept()["v"] == 2
+    assert stats.collect([]) == 1 and kept()["v"] == 99
     played(log=False)
     later = (store.RESULTS / "statistics/g1.json").stat().st_mtime_ns + 1_000_000
     os.utime(store.GAMES / "g1.json.gz", ns=(later, later))
@@ -200,6 +221,6 @@ def test_what_a_log_said_stays_when_the_summary_is_older_than_the_code(root, mon
     played()
     stats.collect([])
     (store.EVENTS / "g1.tsv.gz").unlink()
-    monkeypatch.setattr(stats, "VERSION", 2)
+    monkeypatch.setattr(stats, "VERSION", 99)
     stats.COMPLETE.clear()
     assert stats.collect([]) == 0 and kept()["events"]
