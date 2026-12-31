@@ -5,6 +5,7 @@ mod budget;
 mod chunk;
 pub use chunk::{chunk_surface_halo, chunk_surface_triangles};
 mod cliffs;
+mod fields;
 mod grid;
 use grid::*;
 mod landscape;
@@ -280,6 +281,7 @@ fn mesh_surfaces(
         appearance::assign_materials(&mut result, terrain);
         floor::assign(&mut result, terrain);
         mix::assign(&mut result, terrain);
+        fields::borders(terrain, &mut result);
     }
     cliffs::sculpt(&mut result, &cells, grid, camera);
     // Material support belongs to the original integer vertices. Bevel their

@@ -137,3 +137,63 @@ fn a_longer_list_of_art_costs_a_frame_nothing() {
     assert!(walked > 20 * read, "{walked} walked, {read} read");
     assert_eq!(walked_in_a_frame(&long, &view), walked + 100 * read);
 }
+
+#[wasm_bindgen_test]
+fn natural_ground_breaks_tree_rows_without_moving_targets_between_stages() {
+    let mut art = art();
+    for id in [349, 415] {
+        art.environment.push(recipe(&art, id, 0));
+    }
+    let mut widths = BTreeSet::new();
+    let mut offsets = BTreeSet::new();
+    for x in -12..12 {
+        let r = SceneResource {
+            kind: 1,
+            id: 7,
+            position: [f64::from(x) + 0.5, 0.5],
+            visual_family: 1,
+            visual_variant: 0,
+            highlight: 0,
+            elevation_meters: 0.,
+        };
+        let f = scene_resource_frame(&art, r).unwrap();
+        let base = art.compositions[0].parts[0].frame;
+        let scale = f.size[0] / base.size[0];
+        let [dx, dy] = [0, 1].map(|i| base.anchor[i] * scale - f.anchor[i]);
+        assert!((0.83..1.1).contains(&scale));
+        assert!(dx.abs() / 48. + dy.abs() / 24. <= 0.501);
+        widths.insert(f.size[0].to_bits());
+        offsets.insert(dy.to_bits());
+        for kind in [1, SceneResource::CHOPPED_TREE, SceneResource::TREE_STUMP] {
+            let other = scene_resource_frame(
+                &art,
+                SceneResource {
+                    kind,
+                    id: 9,
+                    highlight: 1,
+                    ..r
+                },
+            )
+            .unwrap();
+            assert_eq!(f.anchor, other.anchor);
+            assert_eq!(f.size, other.size);
+        }
+        let camera = SceneCamera {
+            center: r.position,
+            ..camera()
+        };
+        let bounds = resource_sprite_bounds(r, f, camera).unwrap();
+        let point = aoe_core::ScreenPoint { x: 400., y: 300. };
+        assert_eq!(
+            scene_resource_pick(&art, r, camera, 0, point).unwrap().0,
+            bounds
+        );
+        let drawn = world_sprite_frames(&art, &[], &[r], &[], camera, 0);
+        let (sprite, _, _, _) = drawn.last().unwrap();
+        assert!(
+            (f64::from(sprite.position[0] - sprite.radius[0]) * 400. + 400. - bounds[0]).abs()
+                < 0.001
+        );
+    }
+    assert!(widths.len() > 12 && offsets.len() > 12);
+}
