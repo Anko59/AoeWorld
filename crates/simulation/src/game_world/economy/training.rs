@@ -144,7 +144,7 @@ impl GameWorld {
                 continue;
             }
             let entry = entry.id;
-            let rally = building.rally_point;
+            let mut rally = building.rally_point;
             let footprint = building.footprint;
             let player = building.player;
             let castle = building.kind == crate::BuildingKind::Castle;
@@ -177,11 +177,7 @@ impl GameWorld {
             let seat_tile = kind.is_councillor().then_some(footprint.min);
             // Without an army to join, a building between two areas lets the
             // recruit out on the side he is wanted (#3170).
-            let wanted = goal
-                .is_none()
-                .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
-                .flatten();
-            let personal = wanted.is_some() && self.vision.human_seats.contains(&player);
+            let personal = goal.is_none() && self.vision.human_seats.contains(&player);
             let soldier = personal && self.soldier_role(player, kind).is_some();
             let target = rally.map(|r| r.target);
             let approaches = match target {
@@ -191,10 +187,16 @@ impl GameWorld {
                     .map(|b| perimeter(b.footprint)),
                 _ => None,
             };
-            let wait = personal
-                && (captain.is_some()
-                    || approaches.is_some()
-                    || (soldier && matches!(target, Some(rally::RallyTarget::Ground(_)))));
+            let flag = match target {
+                Some(rally::RallyTarget::Ground(at)) if soldier && captain.is_none() => {
+                    Some(at.tile_floor())
+                }
+                _ => None,
+            };
+            let wanted = (goal.is_none() && flag.is_none() && approaches.is_none())
+                .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
+                .flatten();
+            let wait = personal && (captain.is_some() || approaches.is_some() || flag.is_some());
             let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {
                 let found = exits.into_iter().find(|tile| {
@@ -231,16 +233,34 @@ impl GameWorld {
                     if !free {
                         return false;
                     }
-                    let leads = wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to))
-                        || approaches.as_ref().is_some_and(|tiles| {
-                            tiles.iter().any(|&to| {
-                                !self.economy.blocked_tiles.contains(&to)
-                                    && self
-                                        .unit_tile_passable(kind, to, &|| false)
-                                        .unwrap_or(false)
-                                    && self.army_can_walk(player, kind, *tile, to)
-                            })
-                        });
+                    let leads = if let Some(at) = flag {
+                        // A free flag is exact. Only look beside it when the
+                        // tile itself became blocked after the order.
+                        if self.army_tile(kind, at, 0).is_some() {
+                            self.army_can_walk(player, kind, *tile, at)
+                        } else {
+                            let beside = (1..256)
+                                .filter_map(|n| self.army_tile(kind, at, n))
+                                .find(|&to| self.army_can_walk(player, kind, *tile, to));
+                            if let Some(point) = &mut rally
+                                && let Some(to) = beside.and_then(|t| position(t).ok())
+                            {
+                                point.position = to;
+                                point.target = rally::RallyTarget::Ground(to);
+                            }
+                            beside.is_some()
+                        }
+                    } else if let Some(tiles) = &approaches {
+                        tiles.iter().any(|&to| {
+                            !self.economy.blocked_tiles.contains(&to)
+                                && self
+                                    .unit_tile_passable(kind, to, &|| false)
+                                    .unwrap_or(false)
+                                && self.army_can_walk(player, kind, *tile, to)
+                        })
+                    } else {
+                        wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to))
+                    };
                     if !leads {
                         elsewhere.get_or_insert(*tile);
                     }

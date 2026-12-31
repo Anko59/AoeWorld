@@ -276,3 +276,39 @@ fn the_castle_across_a_split_exit_waits_in_both_work_modes() {
     }
     assert_eq!(run(false), run(true));
 }
+
+#[test]
+fn a_sealed_yard_releases_the_recruit_after_a_gap_opens() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    yard(&mut w, 49, 0);
+    let b = put(&mut w, BuildingKind::Barracks, 36, 49, 3);
+    w.issue_set_rally(PLAYER, b, crate::RallyTarget::Ground(at(60, 50)))
+        .unwrap();
+    w.issue_train(PLAYER, b, UnitKind::Militia).unwrap();
+    advance(&mut w, 1500);
+    assert!(w.units().all(|u| u.kind != UnitKind::Militia));
+    let gap: Vec<_> = (49..=51)
+        .map(|y| w.building_at(TileCoord::new(50, y)).unwrap())
+        .collect();
+    w.issue_delete(PLAYER, &gap).unwrap();
+    advance(&mut w, 1500);
+    let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+    assert_eq!(man.position.tile_floor(), TileCoord::new(60, 50));
+}
+
+#[test]
+fn a_house_covering_the_flag_still_gets_its_guard() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    let b = put(&mut w, BuildingKind::Barracks, 36, 49, 3);
+    w.issue_set_rally(PLAYER, b, crate::RallyTarget::Ground(at(60, 50)))
+        .unwrap();
+    w.issue_train(PLAYER, b, UnitKind::Militia).unwrap();
+    put(&mut w, BuildingKind::House, 60, 50, 2);
+    advance(&mut w, 1500);
+    let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+    let tile = man.position.tile_floor();
+    assert!((59..=62).contains(&tile.x) && (49..=52).contains(&tile.y));
+    assert!(w.building_at(tile).is_none());
+}
