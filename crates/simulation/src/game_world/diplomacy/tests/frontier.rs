@@ -49,11 +49,14 @@ fn town_under_attack(watched: bool) -> (GameWorld, EntityId, Vec<EntityId>) {
     (w, town, army)
 }
 
-/// Everything about the town and its besiegers, on the one line a failure
-/// prints: a CI round is long.
+/// The town and its besiegers in one short line. A failed CI run keeps only
+/// the 200 columns after each "panicked at", 4 KiB in all.
 fn report(w: &GameWorld, town: EntityId, army: &[EntityId], second: u32) -> String {
     let Some(site) = w.building(town) else {
-        return format!("[{second}s razed]");
+        return format!(
+            "panicked at t{second} razed {:?}",
+            w.counters().get("seats_razed")
+        );
     };
     let foot = site.footprint;
     let away = |x: i32, y: i32| {
@@ -63,75 +66,43 @@ fn report(w: &GameWorld, town: EntityId, army: &[EntityId], second: u32) -> Stri
             .max(y - foot.max.y + 1)
     };
     let living: Vec<_> = army.iter().filter_map(|&id| w.unit(id)).collect();
-    let gaps: Vec<_> = living
-        .iter()
-        .map(|u| {
-            let at = u.position.tile_floor();
-            away(at.x, at.y)
-        })
-        .collect();
+    let gap = |u: &crate::GameUnit| {
+        let at = u.position.tile_floor();
+        away(at.x, at.y)
+    };
     let count = |test: &dyn Fn(&crate::GameUnit) -> bool| living.iter().filter(|u| test(u)).count();
+    let siege = w.diplomacy.conquests.sieges.get(&town);
     let mut line = format!(
-        "[{second}s owner {} hp {} at {},{}..{},{} occ {:?} {:?} army {} gap {:?}..{:?} \
-         ordered {} moving {} held {}",
+        "panicked at t{second} o{} hp{} {:?} q{:?} n{} <=10:{} ord{} mov{} held{}",
         site.player.0,
         site.hp,
-        foot.min.x,
-        foot.min.y,
-        foot.max.x,
-        foot.max.y,
         w.occupation(town),
-        w.diplomacy.conquests.sieges.get(&town),
+        siege.map(|s| (s.stall, s.quiet, s.foes.len())),
         living.len(),
-        gaps.iter().min(),
-        gaps.iter().max(),
+        count(&|u| gap(u) <= 10),
         count(&|u| u.attack_target == Some(town)),
         count(&|u| u.moving || u.planning),
         count(&|u| w.is_held(u.id)),
     );
-    for u in living.iter().take(4) {
-        let at = u.position.tile_floor();
+    if let Some(u) = living.iter().min_by_key(|u| gap(u)) {
         let _ = write!(
             line,
-            " ({} {:?} {},{} {:?} on {:?} held {})",
+            " m{} g{} {:?}>{:?}",
             u.id.0,
-            u.kind,
-            at.x,
-            at.y,
+            gap(u),
             u.task,
-            u.attack_target,
-            w.is_held(u.id)
+            u.attack_target.map(|t| t.0)
         );
     }
-    for u in w
-        .units
-        .iter()
-        .map(|u| &u.state)
-        .filter(|u| u.player == OWNER && u.hp > 0)
+    let near = w.units.iter().map(|u| &u.state);
+    for u in near
+        .filter(|u| u.player == OWNER && u.hp > 0 && gap(u) <= 12)
+        .take(2)
     {
-        let at = u.position.tile_floor();
-        if away(at.x, at.y) <= 14 {
-            let _ = write!(
-                line,
-                " def {} {:?} {:?} on {:?} gap {} hp {}",
-                u.id.0,
-                u.kind,
-                u.task,
-                u.attack_target,
-                away(at.x, at.y),
-                u.hp
-            );
-        }
+        let _ = write!(line, " d{} {:?} g{} hp{}", u.id.0, u.kind, gap(u), u.hp);
     }
-    line.push(']');
+    line.truncate(198);
     line
-}
-
-/// The test log cuts long lines.
-pub(super) fn wrapped(text: &str) -> String {
-    let marks: Vec<_> = text.chars().collect();
-    let lines: Vec<String> = marks.chunks(160).map(|c| c.iter().collect()).collect();
-    lines.join("\n")
 }
 
 #[test]
@@ -150,8 +121,9 @@ fn an_attack_order_on_a_ruin_with_its_king_inside_takes_it() {
         for second in 0..240 {
             if second % 5 == 0 {
                 pending.retain(|&id| w.issue_attack(ATTACKER, id, town).is_err());
-                if second <= 60 || second % 20 == 0 {
+                if second <= 60 || second % 30 == 0 {
                     seen.push_str(&report(&w, town, &army, second));
+                    seen.push('\n');
                 }
             }
             for _ in 0..w.config.tick_hz {
@@ -165,8 +137,7 @@ fn an_attack_order_on_a_ruin_with_its_king_inside_takes_it() {
         assert_eq!(
             w.building(town).map(|b| b.player),
             Some(ATTACKER),
-            "watched {watched}\n{}",
-            wrapped(&seen)
+            "watched {watched}\n{seen}"
         );
     }
 }
