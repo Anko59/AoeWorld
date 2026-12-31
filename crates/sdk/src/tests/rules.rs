@@ -163,3 +163,32 @@ fn seat_market_quotes_use_the_same_commission_as_the_game() {
         public.buy_cost(100)
     );
 }
+
+#[test]
+fn shared_successors_are_listed_by_both_research_choices() {
+    use aoe_simulation::{
+        Tech as T, UnitKind as U,
+        civilisation::{CivilisationRules, ResearchPrerequisites, TriggeredUpgrade, UnitUpgrade},
+    };
+    let mut native = CivilisationRules::new(1);
+    native.exclude_pair(T::Crossbowman, T::EliteSkirmisher);
+    native.add_triggered_upgrade(TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: T::EliteSkirmisher.bit(),
+            required: 1,
+        },
+        upgrade: UnitUpgrade {
+            from: U::Skirmisher,
+            to: U::Crossbowman,
+        },
+    });
+    let civ = rules::Civilisation::from_rules(native);
+    for tech in [crate::Tech::Crossbowman, crate::Tech::EliteSkirmisher] {
+        let card = civ
+            .technologies()
+            .iter()
+            .find(|row| row.tech == tech)
+            .unwrap();
+        assert!(card.unlocks.contains(&crate::UnitKind::Crossbowman));
+    }
+}

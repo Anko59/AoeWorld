@@ -14,6 +14,7 @@ pub use diffusion::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffu
 mod effects;
 mod era_price;
 mod generic_effects;
+pub(crate) use generic_effects::changes_compact_bonus;
 pub(crate) const BASE_TRIBUTE: u16 = 3000;
 
 pub(crate) mod table;

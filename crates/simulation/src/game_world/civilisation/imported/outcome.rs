@@ -173,8 +173,39 @@ fn extra_stats(
                     |mask| Some(profile.blast.project(rows, mask)).filter(|blast| blast.active());
                 return active(0) != active(tech.bit());
             }
-            Armour(class) => damage.map_or(0, |d| amount(&d.armours, class)),
-            Attack(class) => damage.map_or(0, |d| amount(&d.attacks, class)),
+            Armour(class) => {
+                if let Some(profile) = damage {
+                    i64::from(profile.armour(class)) * 100
+                } else if let Target::Site(site) = target {
+                    let stats = crate::building_combat(site.kind);
+                    match class {
+                        4 => i64::from(stats.melee_armour) * 100,
+                        3 => i64::from(stats.pierce_armour) * 100,
+                        _ => 0,
+                    }
+                } else {
+                    return false;
+                }
+            }
+            Attack(class) => {
+                if let Target::Unit(combat, _) = target
+                    && damage.is_none()
+                {
+                    return crate::game_world::research::changes_compact_bonus(
+                        combat.kind,
+                        rows,
+                        tech,
+                        class,
+                    );
+                }
+                if let Some(weapon) = attack
+                    && matches!(class, 3 | 16)
+                {
+                    i64::from(weapon.attack) * 100
+                } else {
+                    damage.map_or(0, |d| amount(&d.attacks, class))
+                }
+            }
             Accuracy => {
                 let Target::Unit(combat, _) = target else {
                     return false;

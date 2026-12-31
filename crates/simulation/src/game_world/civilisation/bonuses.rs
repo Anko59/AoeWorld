@@ -167,14 +167,25 @@ impl CivilisationRules {
         )
     }
 
+    pub(crate) fn project_stock(&self, combat: UnitCombat, researched: u128) -> UnitCombat {
+        let rows = self
+            .bonuses
+            .stock_unit_effects
+            .get(&combat.kind)
+            .map_or(&[][..], Vec::as_slice);
+        imported::effects::project_stock(combat, rows, researched)
+    }
+
     /// Public baseline with passive age effects. Researched combat upgrades
     /// other than the age transitions are supplied separately by the player.
     pub fn passive_combat(&self, kind: UnitKind, age_techs: u128) -> UnitCombat {
         super::Catalogue(Some(self)).unit(kind).map_or_else(
             || {
-                self.unit(kind)
+                let base = self
+                    .unit(kind)
                     .copied()
-                    .unwrap_or_else(|| *crate::unit_combat(kind))
+                    .unwrap_or_else(|| *crate::unit_combat(kind));
+                self.project_stock(base, age_techs)
             },
             |entry| entry.combat_at(age_techs),
         )
@@ -260,11 +271,8 @@ impl GameWorld {
         researched: u128,
         combat: UnitCombat,
     ) -> UnitCombat {
-        imported::effects::project_stock(
-            combat,
-            self.stock_unit_effects(player, combat.kind),
-            researched,
-        )
+        self.research_rules(player)
+            .project_stock(combat, researched)
     }
 
     pub(crate) fn stock_unit_sight(

@@ -316,6 +316,9 @@ fn bind_technology_units(
                 }
             }
             if row.required == Some(tech)
+                || row
+                    .counted
+                    .is_some_and(|need| need.technologies & tech.bit() != 0)
                 || row.sites.iter().any(|site| site.required == Some(tech))
             {
                 card.unlocks.push(kind);

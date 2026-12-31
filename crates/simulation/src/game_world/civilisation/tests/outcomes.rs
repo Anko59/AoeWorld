@@ -235,3 +235,43 @@ fn public_commands_reach_fishing_ship_fallback_speed_but_require_effective_blast
         assert_eq!(rules.has_permanent_effect(tech), effective);
     }
 }
+
+#[test]
+fn public_commands_reach_only_consumed_secondary_classes_on_compact_units() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    for (attribute, class, offered) in [
+        (9, 8, false),
+        (8, 8, false),
+        (9, 11, true),
+        (9, 17, true),
+        (9, 27, true),
+    ] {
+        civ.research.get_mut(&id(tech)).unwrap().commands =
+            vec![(4, 4, -1, attribute, (class * 256 + 1) as f32)];
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert_eq!(rules.tech_available(tech), offered, "{attribute}/{class}");
+    }
+}
+
+#[test]
+fn deployed_weapon_projections_match_the_world_without_a_training_card() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let kind = UnitKind::TrebuchetUnpacked;
+    let unit = world.spawn_kind(owner, kind, position(50, 50)).unwrap();
+    let before = world.unit_stats(unit).unwrap();
+    let tech = Tech::SiegeEngineers;
+    world.complete_research(owner, tech, &mut Vec::new());
+    let after = world.unit_stats(unit).unwrap();
+    assert_eq!(after.range, before.range + 1);
+    assert_eq!(crate::researched_stats(kind, false, tech.bit()), after);
+    assert_eq!(
+        crate::apply_research_stats(before, false, tech.bit()),
+        after
+    );
+}

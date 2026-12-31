@@ -8,11 +8,10 @@ pub fn researched_stats(kind: UnitKind, feudal: bool, researched: u128) -> UnitC
 }
 
 pub fn apply_research_stats(s: UnitCombat, feudal: bool, researched: u128) -> UnitCombat {
-    let Some(mut entry) = crate::civilisation::Catalogue(None).unit(s.kind) else {
-        return s;
-    };
-    entry.combat = &s;
-    entry.combat_at(researched | if feudal { Tech::FeudalAge.bit() } else { 0 })
+    crate::civilisation::CivilisationRules::public().project_stock(
+        s,
+        researched | if feudal { Tech::FeudalAge.bit() } else { 0 },
+    )
 }
 
 pub fn class_bonus(attacker: UnitKind, victim: UnitKind) -> u16 {

@@ -214,14 +214,8 @@ impl crate::GameWorld {
         if researched == 0 {
             return 0;
         }
-        let class = if self.building(target).is_some() {
-            11
-        } else {
-            match self.unit(target).map(|u| u.kind) {
-                Some(kind) if kind.is_ram() => 17,
-                Some(UnitKind::Spearman | UnitKind::Pikeman | UnitKind::Halberdier) => 27,
-                _ => return 0,
-            }
+        let Some(class) = bonus_class(self.unit(target).map(|u| u.kind)) else {
+            return 0;
         };
         extra_damage(
             self.stock_unit_effects(player, kind),
@@ -249,6 +243,32 @@ impl crate::GameWorld {
             attack,
         )
     }
+}
+
+fn bonus_class(unit: Option<UnitKind>) -> Option<i16> {
+    match unit {
+        None => Some(11),
+        Some(kind) if kind.is_ram() => Some(17),
+        Some(UnitKind::Spearman | UnitKind::Pikeman | UnitKind::Halberdier) => Some(27),
+        _ => None,
+    }
+}
+
+/// Check the same target classes and rounded damage as a compact weapon hit.
+pub(crate) fn changes_compact_bonus(
+    kind: UnitKind,
+    rows: &[crate::civilisation::NativeUnitEffect],
+    tech: Tech,
+    class: i16,
+) -> bool {
+    let changes = |base| extra_damage(rows, tech.bit(), class, base) > 0;
+    (bonus_class(None) == Some(class)
+        && BuildingKind::CODES
+            .into_iter()
+            .any(|target| changes(crate::unit_building_bonus(kind, target))))
+        || UnitKind::CODES.into_iter().any(|target| {
+            bonus_class(Some(target)) == Some(class) && changes(crate::class_bonus(kind, target))
+        })
 }
 
 fn extra_damage(
