@@ -171,6 +171,9 @@ impl GameWorld {
         id: EntityId,
         destination: WorldPosition,
     ) -> Result<bool, EconomyError> {
+        if self.is_deserter(id) {
+            return Ok(false);
+        }
         self.start_leg(id, destination, true, None)
     }
 

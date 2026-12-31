@@ -101,6 +101,7 @@ impl GameWorld {
         };
         if let Some(unit) = self.unit(target) {
             return (unit.hp > 0
+                && !self.is_deserter(target)
                 && targetable(unit.player)
                 && !self.embarked(target)
                 && !self.spy_hidden(target))
@@ -160,6 +161,7 @@ impl GameWorld {
                     let goal = Goal::Unit(u.position, u.kind.collision_radius());
                     if !self.is_enemy(area.player, u.player)
                         || u.hp == 0
+                        || self.is_deserter(id)
                         || self.embarked(id)
                         || !area.accepts(goal)
                         || !self.unit_visible_to(area.player, id)
@@ -222,6 +224,7 @@ impl GameWorld {
                     .get(&c.id)
                     .map(|&at| &self.units[at].state)
                     .is_some_and(|u| u.hp > 0 && self.is_enemy(area.player, u.player))
+                && !self.is_deserter(c.id)
                 && !self.embarked(c.id)
                 && self.unit_visible_to(area.player, c.id)
                 && !(c.kind == crate::UnitKind::Spy && self.spy_hidden(c.id))

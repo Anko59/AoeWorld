@@ -290,7 +290,7 @@ impl GameWorld {
             2 * BELL_RANGE + 1,
             2 * BELL_RANGE + 1,
         );
-        let mut villagers = self.query(rect).0;
+        let mut villagers = self.query_standing(rect).0;
         villagers.retain(|u| {
             u.player == player
                 && u.kind == UnitKind::Villager

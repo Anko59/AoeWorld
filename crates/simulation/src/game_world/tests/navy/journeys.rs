@@ -64,3 +64,34 @@ fn after_a_load_a_ship_still_lands_its_people() {
     let landed = loaded.unit(soldier).unwrap().position.tile_floor();
     assert!(landed.x >= east.x - 1, "{landed:?}, shore {east:?}");
 }
+
+#[test]
+fn a_man_who_deserts_on_the_way_to_a_ship_does_not_end_the_voyage_of_the_rest() {
+    let mut world = river();
+    let (west, west_water, _, _) = banks(&world);
+    // A realm with a building keeps a food store.
+    let house = TileRect::from_xywh(west.x - 20, west.y - 6, 2, 2);
+    world
+        .insert_building(PlayerId(0), crate::BuildingKind::House, house, true)
+        .unwrap();
+    let boat = ship(&mut world, UnitKind::TransportShip, west_water, 0);
+    let [first, last] = [6, 8].map(|back| {
+        let tile = TileCoord::new(west.x - back, west.y);
+        world.spawn_militia(PlayerId(0), at(tile)).unwrap()
+    });
+    world.issue_load(PlayerId(0), &[first, last], boat).unwrap();
+    // Hungry enough for one of the two to leave: the newest.
+    let bill = u64::from(world.food_upkeep(PlayerId(0)).0);
+    let realm = world.economy.players.get_mut(&PlayerId(0)).unwrap();
+    realm.stockpile.food = 0;
+    realm.upkeep_hunger = bill * 8 + 24 * bill / 2;
+    for _ in 0..800 {
+        world.advance();
+        if !world.transport_cargo(boat).is_empty() {
+            break;
+        }
+    }
+    assert_eq!(world.economy.soldiers_deserted, 1);
+    assert!(world.unit(last).is_none_or(|_| world.is_deserter(last)));
+    assert_eq!(world.transport_cargo(boat), &[first]);
+}

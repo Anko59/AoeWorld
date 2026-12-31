@@ -84,6 +84,7 @@ impl GameWorld {
                 .iter()
                 .any(|m| (e.x - m.x).abs() <= CLASH_TILES && (e.y - m.y).abs() <= CLASH_TILES)
                 && self.unit(c.id).is_some_and(|u| u.hp > 0)
+                && !self.is_deserter(c.id)
                 && !self.embarked(c.id)
                 && !self.spy_hidden(c.id)
             {

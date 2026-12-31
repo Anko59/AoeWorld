@@ -20,6 +20,7 @@ impl GameWorld {
         // herd there is no raid.
         let raider = |u: &&GameUnit| {
             u.hp > 0
+                && !self.is_deserter(u.id)
                 && self.is_enemy(player, u.player)
                 && self.unit_visible_to(player, u.id)
                 && !self.spy_hidden(u.id)

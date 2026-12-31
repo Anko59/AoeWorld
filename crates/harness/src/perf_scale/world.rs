@@ -191,6 +191,7 @@ pub(super) fn build(params: &Params) -> Result<Built, BoxError> {
                 *notes.entry("spawn_rejected").or_default() += 1;
             }
         }
+        world.fill_granary(player.id);
     }
     timings.insert("spawn_units_s", spawn_started.elapsed().as_secs_f64());
 

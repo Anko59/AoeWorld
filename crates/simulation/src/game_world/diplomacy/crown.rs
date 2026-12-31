@@ -124,7 +124,11 @@ impl GameWorld {
         );
         let mut close = false;
         self.visit_units_in_rect(area, |unit| {
-            if close || unit.hp == 0 || !self.is_enemy(unit.player, player) {
+            if close
+                || unit.hp == 0
+                || self.is_deserter(unit.id)
+                || !self.is_enemy(unit.player, player)
+            {
                 return;
             }
             let tile = unit.position.tile_floor();

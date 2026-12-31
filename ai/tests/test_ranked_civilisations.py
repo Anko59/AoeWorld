@@ -266,7 +266,16 @@ def test_the_workflow_gives_the_key_to_one_step_that_only_downloads():
     workflow = (ROOT / ".github/workflows/ranked-games.yml").read_text()
     text = "\n".join(line for line in workflow.splitlines() if not line.lstrip().startswith("#"))
     assert "pull_request" not in text and "actions/cache" not in text
-    assert text.count("secrets.") == 1 and text.count("environment: night-art") == 1
+    assert text.count("secrets.") == 1 and text.count("environment: &art night-art") == 1
+    assert text.count("environment: *art") == text.count("steps: *play") == 47
+    assert text.count("environment:") == 48
+    for wave in range(2, 49):
+        previous = f"{wave - 1:02}"
+        this = f"{wave:02}"
+        assert f"draw{this}: {{needs: [draw{previous}, play{previous}]" in text
+        assert f"needs.draw{previous}.outputs.again == 'true'" in text
+        assert f"play{this}: {{needs: draw{this}," in text
+        assert f"fromJSON(needs.draw{this}.outputs.matrix)" in text
     assert ("- run: make night-catalogue NIGHT_CATALOGUE=.cache/private/civilisations.json\n"
             '        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }\n') in text
     assert text.count("actions/checkout@") == text.count("persist-credentials: false") == 4
@@ -274,7 +283,7 @@ def test_the_workflow_gives_the_key_to_one_step_that_only_downloads():
     assert "python3 -m league.guest.lending.archive" in text  # dev's code, never the public kit's
     assert "group: ranked-games\n  cancel-in-progress: false" in text
     uploaded = [line.split("path: ")[1] for line in text.splitlines() if line.strip().startswith("path: ")]
-    assert uploaded == ["kit", "kit/decision.json", "kit", "kit/returns/lend-*", "kit/scores.json", "kit/observations/"]
+    assert uploaded == ["kit", "kit/decision.json", "kit", "kit/returns/lend-*", "kit/observations/", "kit/scores.json"]
 
 
 def test_a_replay_with_another_file_judges_nobody(private, monkeypatch, tmp_path):
