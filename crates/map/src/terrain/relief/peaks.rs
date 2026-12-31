@@ -103,7 +103,7 @@ impl MapChunkGenerator {
     /// Height of the drawn land at a tile corner in geographic centimetres:
     /// the source with the ridges of the world map on it, before the banks of
     /// rivers and lakes flatten them. `None` for a map without relief.
-    pub fn shaped_height(
+    pub(super) fn compute_height(
         &self,
         x: i32,
         y: i32,
@@ -140,7 +140,7 @@ impl MapChunkGenerator {
     }
 
     /// Source height of a tile corner; `None` for a map without relief.
-    pub(super) fn corner_height(
+    pub(super) fn source_height(
         &self,
         x: i32,
         y: i32,

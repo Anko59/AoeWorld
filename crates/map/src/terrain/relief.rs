@@ -26,6 +26,7 @@ impl crate::MapRequest {
 mod cover;
 pub(crate) use cover::Cover;
 pub(in crate::terrain) use cover::Latitudes;
+mod heights;
 mod peaks;
 pub(in crate::terrain) use peaks::{ALPINE_CM, FOOTHILLS_CM, ridge, ridge_strength};
 pub(crate) use peaks::{GROUP_REACH, Group, LATTICE, Peak, mountain_piece};

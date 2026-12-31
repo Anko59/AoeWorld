@@ -132,3 +132,18 @@ fn sculpting_leaves_low_plains_flat_and_breaks_up_high_plateaux() {
     }
     assert!(peak - low > 100, "plateau relief was {low} to {peak} cm");
 }
+
+#[test]
+fn sculpted_corners_belong_to_one_map_and_survive_cache_collisions() {
+    let high = range(|x, y| 4_000 + 30 * x - 10 * y).with_sculpted_relief();
+    let low = range(|_, _| 100).with_sculpted_relief();
+    let read = |map: &MapChunkGenerator, x| map.shaped_height(x, 64, &|| false).unwrap().unwrap();
+    let expected = read(&high, 32);
+    assert_ne!(expected, read(&low, 32));
+    assert_ne!(expected, read(&high, 96));
+    assert_eq!(expected, read(&high, 32));
+    assert_eq!(
+        expected,
+        std::thread::spawn(move || read(&high, 32)).join().unwrap()
+    );
+}
