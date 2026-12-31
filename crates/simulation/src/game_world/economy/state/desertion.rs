@@ -6,7 +6,7 @@
 use super::{BuildingKind, UnitKind, UnitTask};
 use crate::{Facing, GameWorld};
 use aoe_core::{AlertKind, EntityId, PlayerId, WorldPosition};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Hunger counts in eighths, and an unpaid food adds eight.
 const HUNGER_PER_UNPAID_FOOD: u64 = 8;
@@ -193,16 +193,17 @@ impl GameWorld {
         }
     }
 
-    /// Newest first; a marching file sends its followers before its head, and
-    /// only as many places open as have to leave.
+    /// Newest first, whatever he costs: what is owed adds up until it covers
+    /// him, and nobody older or cheaper goes instead. A marching file sends its
+    /// followers before its head, and only as many places open as have to leave.
     fn desert_pass(&mut self, due: &mut BTreeMap<PlayerId, u64>) {
         // Only the hungry realms' own units are read.
         let mut candidates: Vec<(PlayerId, EntityId, u32)> = Vec::new();
         for &player in due.keys() {
             let owed = due[&player];
-            let found = self.units.matching(player, |u| {
-                u.hp > 0 && can_desert(u.kind) && u64::from(u.kind.food_upkeep_weight()) <= owed
-            });
+            let found = self
+                .units
+                .matching(player, |u| u.hp > 0 && can_desert(u.kind));
             let mut theirs: Vec<_> = found
                 .into_iter()
                 .filter_map(|at| {
@@ -226,13 +227,21 @@ impl GameWorld {
         // Storage order differs after a load: the identity decides.
         candidates.sort_unstable_by_key(|&(player, id, _)| (player, std::cmp::Reverse(id)));
         let mut all = Vec::new();
+        // Realms whose newest soldier is not covered yet.
+        let mut waiting = BTreeSet::new();
         for (player, id, weight) in candidates {
             if due.is_empty() {
                 break;
             }
             let weight = u64::from(weight.max(1));
             let owed = due.get(&player).map_or(0, |&left| left / weight);
+            if waiting.contains(&player) {
+                continue;
+            }
             if owed == 0 {
+                if due.contains_key(&player) {
+                    waiting.insert(player);
+                }
                 continue;
             }
             let file = self.ranks.count(id) as usize;
@@ -255,6 +264,7 @@ impl GameWorld {
                     .saturating_sub(gone * HUNGER_PER_DESERTER_FOOD);
             }
         }
+        due.retain(|player, _| !waiting.contains(player));
         // Each marching group is rebuilt once, not once for every leaver.
         self.leave_groups(&all);
         for soldier in all {
@@ -269,21 +279,30 @@ impl GameWorld {
             .into_iter()
             .filter(|id| self.economy.occupied_garrisons.contains(id))
             .collect();
-        for building in shelters {
-            let Some(b) = self.building(building) else {
-                continue;
-            };
-            let mut leaving = std::collections::BTreeSet::new();
-            for occupant in &b.garrison {
-                let w = u64::from(occupant.unit.kind.food_upkeep_weight().max(1));
-                if can_desert(occupant.unit.kind) && w <= weight {
-                    weight -= w;
-                    leaving.insert(occupant.unit.id);
-                }
+        // Newest first here too: whoever is not covered yet keeps the rest in.
+        let mut inside: Vec<_> = shelters
+            .iter()
+            .filter_map(|&building| Some((building, self.building(building)?)))
+            .flat_map(|(building, b)| {
+                b.garrison
+                    .iter()
+                    .filter(|o| can_desert(o.unit.kind))
+                    .map(|o| (o.unit.id, o.unit.kind.food_upkeep_weight(), building))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        inside.sort_unstable_by_key(|&(id, ..)| std::cmp::Reverse(id));
+        let mut leaving = BTreeMap::<EntityId, BTreeSet<EntityId>>::new();
+        for (id, w, building) in inside {
+            let w = u64::from(w.max(1));
+            if w > weight {
+                break;
             }
-            if !leaving.is_empty() {
-                self.release_matching(building, |o| leaving.contains(&o.unit.id), false);
-            }
+            weight -= w;
+            leaving.entry(building).or_default().insert(id);
+        }
+        for (building, ids) in leaving {
+            self.release_matching(building, |o| ids.contains(&o.unit.id), false);
         }
     }
 
@@ -364,11 +383,26 @@ impl GameWorld {
         state.auto_scout = false;
         state.attack_target = None;
         state.stance = aoe_core::CombatStance::NoAttack;
+        // Off the ground for everyone else, like a passenger: nothing he walks
+        // through is blocked by him, and no gate waits for him.
+        self.untrack_unit_at(id, unit.position);
         self.wake_player_training(unit.player);
     }
 
     pub(crate) fn restore_deserter(&mut self, id: EntityId, heading: Facing) {
         self.enter_desertion(id, heading);
+    }
+
+    pub(crate) fn return_deserter(&mut self, id: EntityId, at: WorldPosition) {
+        let Some(&index) = self.lookup.get(&id) else {
+            return;
+        };
+        let state = &mut self.units[index].state;
+        (state.position, state.previous_position) = (at, at);
+        let chunk = aoe_core::ChunkCoord::from_position(at);
+        if self.units[index].bucket != chunk {
+            self.move_bucket(index, chunk);
+        }
     }
 
     /// Walks every deserter a step, in identity order; no route is searched.
@@ -427,9 +461,14 @@ impl GameWorld {
                 pace
             };
             let to = WorldPosition::new(from.x + dx * reach, from.y + dy * reach);
+            // Every gate is open to him.
+            let tile = to.tile_floor();
             (self.config.valid_map_position(to)
-                && !self.economy.blocked_tiles.contains(&to.tile_floor())
-                && self.interaction_static_clear(unit.kind, to))
+                && (self.economy.gate_tiles.contains_key(&tile)
+                    || (!self.economy.blocked_tiles.contains(&tile)
+                        && self
+                            .unit_tile_passable(unit.kind, tile, &|| false)
+                            .unwrap_or(false))))
             .then_some(to)
         });
         let state = &mut self.units[index].state;
@@ -441,9 +480,9 @@ impl GameWorld {
             // Walled in: try another way next tick.
             None => state.facing = FACINGS[(ahead + 2 * side) % 8],
         }
-        let stepped = *state;
-        if next.is_some() {
-            self.track_unit_step(id, from.tile_floor(), &stepped);
+        let chunk = aoe_core::ChunkCoord::from_position(state.position);
+        if self.units[index].bucket != chunk {
+            self.move_bucket(index, chunk);
         }
     }
 }

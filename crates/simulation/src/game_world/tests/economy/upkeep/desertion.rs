@@ -124,6 +124,47 @@ fn a_realm_that_buys_a_minute_every_two_loses_soldiers_until_the_bill_fits() {
 }
 
 #[test]
+fn the_newest_leaves_first_even_when_he_costs_more_than_older_ones() {
+    let (mut world, _) = starving(40);
+    let knight = world
+        .spawn_kind(PLAYER, UnitKind::Knight, at(70, 72))
+        .unwrap();
+    for _ in 0..200 {
+        seconds(&mut world, 1);
+        if gone(&world) > 0 {
+            break;
+        }
+    }
+    assert_eq!(gone(&world), 1);
+    assert!(world.is_deserter(knight));
+}
+
+#[test]
+fn a_deserter_blocks_nobody_and_walks_through_shut_gates() {
+    let (mut world, army) = starving(40);
+    seconds(&mut world, 75);
+    let deserter = *army.iter().find(|&&id| world.is_deserter(id)).unwrap();
+    let from = world.unit(deserter).unwrap().position;
+    assert_eq!(world.collisions.sampling_slot(deserter), u64::MAX);
+    // Another man may stand exactly where he stands.
+    world.spawn_militia(PLAYER, from).unwrap();
+    // Every tile around him is a shut gate.
+    let here = from.tile_floor();
+    for x in here.x - 3..=here.x + 3 {
+        for y in here.y - 3..=here.y + 3 {
+            let tile = TileCoord::new(x, y);
+            world.economy.blocked_tiles.insert(tile);
+            world
+                .economy
+                .gate_tiles
+                .insert(tile, EntityId(u32::MAX - 1));
+        }
+    }
+    seconds(&mut world, 1);
+    assert_ne!(world.unit(deserter).unwrap().position, from);
+}
+
+#[test]
 fn food_coming_back_stops_the_desertions() {
     let (mut world, _) = starving(100);
     seconds(&mut world, 100);
@@ -245,6 +286,11 @@ fn desertion_under_way_survives_a_save() {
     let (mut loaded, report) = super::super::super::snapshot_roundtrip::roundtrip(&world, fresh);
     assert_eq!(report.units_lost, 0);
     assert!(leaving.iter().all(|&id| loaded.is_deserter(id)));
+    let places = |world: &GameWorld| -> Vec<_> {
+        let found = leaving.iter().filter_map(|&id| world.unit(id));
+        found.map(|u| u.position).collect()
+    };
+    assert_eq!(places(&loaded), places(&world));
     assert_eq!(bill(&loaded), bill(&world));
     assert_eq!(people(&loaded), people(&world));
     assert_eq!(loaded.unit_census()[&PLAYER], world.unit_census()[&PLAYER]);

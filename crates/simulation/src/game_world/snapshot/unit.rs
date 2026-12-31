@@ -68,6 +68,9 @@ impl GameWorld {
         }
         if state.task == crate::UnitTask::Deserting {
             self.restore_deserter(id, state.facing);
+            // He blocks nothing, so he stands exactly where he was saved, even
+            // where somebody else stands too.
+            self.return_deserter(id, state.position);
         }
         report.units += 1;
     }

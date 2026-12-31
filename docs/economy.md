@@ -15,15 +15,19 @@ advancing. Build two different qualifying building types for each age.
 Check the food bill per minute in the HUD before expanding your army.
 With the store empty, new military training stops. Once as much food as one
 minute of the bill has gone unpaid, soldiers start to desert, the newest first:
-the gap between bill and income roughly halves every 80 seconds. A store that
+what is owed adds up until it covers the newest, however much he costs, and
+nobody older goes in his place. The gap between bill and income roughly halves
+every 80 seconds. A store that
 again holds ten minutes of the bill clears the hunger and restarts the warning.
 Food paid while three minutes of the bill stay in store makes up for as much
 that went unpaid. Food eaten as it arrives makes up for an eighth, so an army
 fed nine meals in ten keeps its soldiers and one fed by half shrinks. Deserters walk away from
 the Town Centers, accept no order and vanish out of everybody's sight, or after
 a minute. Villagers, the King, managers, Captains, Monks, Spies, Engineers,
-ships, siege engines and trade carts stay, as do soldiers aboard a transport.
-Those who stay suffer nothing when unfed.
+ships, siege engines and trade carts stay.
+Soldiers in an ally's building or aboard a ship do not desert while there.
+Those who stay suffer nothing when unfed. Deserters block nobody, walk through
+every gate, and a computer player is not told of its own.
 
 ## Large food stores and late farms
 
