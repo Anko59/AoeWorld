@@ -199,6 +199,7 @@ class Service:
             if error in (build.STOPPED, build.NO_MEMORY):
                 self.note(f"{entry[0].name}: {error}, it runs again")
                 self.drop(entry[0])
+                daily.set_aside(self.league, entry[0].name)
             else:
                 entry[1](error)
         for entry in [e for e in self.looks if e[0].done()]:

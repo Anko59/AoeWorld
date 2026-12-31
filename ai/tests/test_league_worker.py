@@ -141,6 +141,8 @@ def test_a_build_killed_for_memory_is_tried_once_more_alone_and_is_no_fault_of_t
         return type("Process", (), {"returncode": code, "poll": lambda self: code})()
 
     monkeypatch.setattr(build.subprocess, "Popen", killed)
+    monkeypatch.setattr(build, "SHORT", {})
+    monkeypatch.setattr(build, "PUT_OFF", {})
     (root / "a").mkdir()
     (root / "a/ai.rs").write_text("")
     one = build.Build("a", root / "a", root / "bot")

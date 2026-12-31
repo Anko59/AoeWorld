@@ -33,7 +33,7 @@ jobs:
     steps:
       # This repository's code, the public kit's data beside it: nothing of the kit runs on a runner.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { ref: "${{ github.sha }}", persist-credentials: false, sparse-checkout: ai/league }
+        with: { ref: "${{ github.sha }}", persist-credentials: false, sparse-checkout: "ai/league\ngates/benchmark" }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Anko59/AoeWorld-ais
