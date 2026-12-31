@@ -162,7 +162,16 @@ def measure(series, seat, tick_hz, own=()):
 
 
 # What is measured now. A stored game that has other numbers is measured again.
-NAMES = set(measure([{"tick": 0, "seats": [{"census": {}, "features": {"age": 0, "kills": 0, "losses": 0}}]}], 0, 10))
+EMPTY = measure([{"tick": 0, "seats": [{"census": {}, "features": {"age": 0, "kills": 0, "losses": 0}}]}], 0, 10)
+NAMES = set(EMPTY)
+
+
+def comparable(numbers):
+    """Use empty-game defaults only for absent fields, leaving the archive summary intact."""
+    if numbers.keys() == NAMES:
+        return numbers
+    return {key: numbers.get(key, default) for key, default in EMPTY.items()}
+
 
 # Each group weighs the same in the distance, whatever its number of numbers.
 GROUPS = {

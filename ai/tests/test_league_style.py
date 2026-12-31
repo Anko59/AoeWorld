@@ -105,14 +105,22 @@ def test_league_starts_with_broken_archives_and_retries_repairs(root, capsys):
     good = gzip.compress(json.dumps({"result": {"series": [sample]}}).encode())
     archives = {"short": good[:-5], "invalid": gzip.compress(b"{"), "empty": gzip.compress(b'{"result":{"series":[]}}'), "healthy": good}
     rows = [game(["reference", "example"], [1, 2], id=name) for name in archives]
+    historical = rows[0]["styles"][0]
+    del historical["uses_HighAdmiral"]
+    historical["uses_General"] = 0.75
+    historical["soldiers"] = 0.5
     (root / "games.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     for name, data in archives.items():
         (store.GAMES / f"{name}.json.gz").write_bytes(data)
 
-    loaded = league.League().games
+    judge = league.League()
+    loaded = judge.games
     assert loaded[:-1] == rows[:-1]
     assert loaded[-1]["style_version"] == style.VERSION
     assert loaded[-1]["styles"][0] == style.measure([sample], 0, 10)
+    reference = judge.cards["reference"]["style"]
+    assert reference["soldiers"] == (0.5 + loaded[-1]["styles"][0]["soldiers"]) / 4
+    assert reference["uses_HighAdmiral"] == 0 and "uses_General" not in reference
     log = capsys.readouterr().err
     for row in rows[:-1]:
         assert f"Game {row['id']} " in log
