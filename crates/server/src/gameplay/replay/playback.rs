@@ -6,6 +6,7 @@ use super::game::{
 use super::notes::Note;
 use super::{RecordedCommand, Result};
 use crate::GameplayService;
+use crate::civilisations::Civilisations;
 use crate::gameplay::commands::queue::QueuedCommand;
 use crate::gameplay::tick::IntakeOrder;
 use aoe_core::TileRect;
@@ -109,6 +110,7 @@ impl GameplayService {
         to: &RecordTo,
         packages: &Path,
         cut: Option<TileRect>,
+        civilisations: Option<&Civilisations>,
     ) -> Result<Self> {
         let folder = to.folder.as_path();
         std::fs::create_dir_all(folder)?;
@@ -116,7 +118,8 @@ impl GameplayService {
         let card = self
             .save_game(folder.to_owned(), "start".to_owned())
             .await?;
-        let service = Self::restored(folder, &card.id, packages, hz, cut, None).await?;
+        let service =
+            Self::restored(folder, &card.id, packages, (hz, cut), None, civilisations).await?;
         let header = {
             let world = service.world.read().await;
             GameHeader {
@@ -146,15 +149,23 @@ impl GameplayService {
         folder: &Path,
         save: &str,
         packages: &Path,
-        hz: u32,
-        cut: Option<TileRect>,
+        (hz, cut): (u32, Option<TileRect>),
         opening: Option<&str>,
+        civilisations: Option<&Civilisations>,
     ) -> Result<Self> {
         let opening = opening.map(str::to_owned);
         let save = folder.join(format!("{save}.save"));
         let packages = packages.to_owned();
+        let civilisations = civilisations.cloned();
         let (service, _) = tokio::task::spawn_blocking(move || {
-            Self::from_saved_cut(&save, &packages, hz, cut, opening.as_deref())
+            let civilisations = civilisations.as_ref();
+            Self::from_saved_cut(
+                &save,
+                &packages,
+                (hz, cut),
+                opening.as_deref(),
+                civilisations,
+            )
         })
         .await??;
         Ok(service)
@@ -168,9 +179,9 @@ impl GameplayService {
             folder,
             &header.save,
             packages,
-            header.tick_hz,
-            header.cut,
+            (header.tick_hz, header.cut),
             Some(&header.save),
+            None,
         )
         .await?;
         {
@@ -204,8 +215,15 @@ impl GameplayService {
             .skip_to(at)?
             .ok_or("the recording does not reach its save")?;
         let (hz, cut) = (reader.header.tick_hz, reader.header.cut);
-        let service =
-            Self::restored(folder, &save, packages, hz, cut, Some(&reader.header.save)).await?;
+        let service = Self::restored(
+            folder,
+            &save,
+            packages,
+            (hz, cut),
+            Some(&reader.header.save),
+            None,
+        )
+        .await?;
         let same = {
             let world = service.world.read().await;
             if world.tick().0 != at {

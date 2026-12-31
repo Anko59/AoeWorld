@@ -194,7 +194,11 @@ fn mill_animation_uses_dat_frame_duration_without_changing_delta_order() {
     let second = art.compositions[0].parts[1].frame;
     art.compositions[0].parts[0].animation = vec![first, second];
     art.compositions[0].parts[0].frame_rate = 0.2;
-    let u = unit(SceneUnitKind::Mill);
+    let mut u = unit(SceneUnitKind::Mill);
+    // Entity 2 runs an eighth of the loop ahead; entity 0 starts with the page.
+    let ahead = super::super::world_sprite_frames(&art, &[], &[], &[u], camera(), 199);
+    assert_eq!(ahead[0].1.atlas, second.atlas);
+    u.id = aoe_core::EntityId(0);
     assert!(super::super::scene_unit_animates(&art, u, camera()));
     for (animation, expected) in [(0, first), (199, first), (200, second), (400, first)] {
         let frames = super::super::world_sprite_frames(&art, &[], &[], &[u], camera(), animation);

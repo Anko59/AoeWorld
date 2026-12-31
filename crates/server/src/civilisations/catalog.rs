@@ -12,6 +12,8 @@ const MAX_CIVILISATIONS: usize = 128;
 pub(super) const MAX_EMBLEM_BYTES: u64 = 1024 * 1024;
 
 pub(crate) struct Catalog {
+    /// BLAKE3 of the catalogue file: what files name it by.
+    pub(super) hash: [u8; 32],
     pub(super) civs: BTreeMap<u16, (Civilisation, CivilisationRules)>,
     pub(super) emblem_directory: PathBuf,
 }
@@ -27,7 +29,9 @@ impl Catalog {
         }
         let pack = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
         let directory = path.parent().ok_or("missing catalogue directory")?;
-        Self::from_pack(pack, directory.join("civilisation-emblems"))
+        let mut catalog = Self::from_pack(pack, directory.join("civilisation-emblems"))?;
+        catalog.hash = *blake3::hash(&bytes).as_bytes();
+        Ok(catalog)
     }
 
     pub(super) fn from_pack(
@@ -85,6 +89,7 @@ impl Catalog {
             })
             .collect::<Result<_, String>>()?;
         Ok(Self {
+            hash: [0; 32],
             civs,
             emblem_directory,
         })

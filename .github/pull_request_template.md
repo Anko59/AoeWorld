@@ -10,7 +10,7 @@
 At most two lines: why this PR is needed.
 
 ## What
-At most two lines: what was implemented. The showcase video (SHIP_VIDEO) goes here.
+At most two lines: what was implemented. The showcase video (SHIP_VIDEO) or screenshots (SHIP_PICTURES) go here.
 
 ## For AI
 Design decisions, checks, risks and limits. Optional game-score notes go here.

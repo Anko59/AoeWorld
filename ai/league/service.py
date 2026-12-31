@@ -9,7 +9,7 @@ import time
 import traceback
 from concurrent import futures
 
-from . import build, dashboard, engine, finals, games, guests, rating, store, worlds
+from . import build, dashboard, engine, finals, games, guests, rating, stats, store, worlds
 from .authors import desk, events, lineage, mutators, practice, sittings, study
 from .guest.lending import hosted, intake
 from .league import BUILT_IN, League
@@ -95,6 +95,7 @@ class Service:
         if time.time() - self.refreshed > 20 and worlds.refresh(self.league):
             self.refreshed = time.time()
             events.keep()
+            stats.collect(self.league.games, most=5, note=self.note)
             if said := finals.settle(self.league):
                 self.note(said)
             guests.share(self)

@@ -63,8 +63,15 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
     assert_eq!(list(&directory).len(), 1);
 
     let loaded = read_save(&directory, &card.id).expect("readable");
-    let (resumed, report) =
-        resume_service(package.clone(), None, loaded, &|| false, None, 20, None).expect("resumed");
+    let (resumed, report) = resume_service(
+        package.clone(),
+        None,
+        loaded,
+        &|| false,
+        None,
+        (20, None, None),
+    )
+    .expect("resumed");
     assert_eq!(report.units_lost + report.buildings_lost, 0, "{report:?}");
     assert_eq!(resumed.slot_infos().await.len(), 3);
     assert_eq!(resumed.slots[1].name.as_deref(), Some("Lyon"));
@@ -194,6 +201,7 @@ fn a_save_from_an_earlier_format_reports_its_version_not_a_decoding_error() {
             bytes: 0,
             save_ms: 0,
             ai: Vec::new(),
+            civilisations: None,
         })
         .expect("card"),
     )
@@ -271,6 +279,7 @@ fn a_real_save_encodes_its_version_where_the_reader_looks_for_it() {
             bytes: 0,
             save_ms: 0,
             ai: Vec::new(),
+            civilisations: None,
         })
         .expect("card"),
     )
