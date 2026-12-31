@@ -67,6 +67,8 @@ impl GameWorld {
         if building.hp < building.max_hp {
             self.note_works_damage(id);
         }
+        // A seat damaged while it was built can already be open to occupation.
+        self.watch_seat(id);
         self.begin_upkeep(id);
         self.land_building_changed(id);
         self.unindex_foundation(id, player, footprint);

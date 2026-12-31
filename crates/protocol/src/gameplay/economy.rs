@@ -215,10 +215,10 @@ pub struct ProductionState {
     pub progress_ticks: u64,
     pub total_ticks: u64,
 }
-/// Public visual state. Keep gate and garrison markers in one wire byte;
+/// Public visual state. Keep gate, garrison and siege markers in one wire byte;
 /// the occupant roster is a separate, owner-only field in ordinary play.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "u8", into = "u8")]
+#[serde(from = "u8", into = "u8")]
 pub struct BuildingFlags(u8);
 
 impl BuildingFlags {
@@ -233,15 +233,30 @@ impl BuildingFlags {
     pub const fn occupied(self) -> bool {
         self.0 & 2 != 0
     }
+
+    /// Adds what a seat under siege shows: soldiers holding their fire, the
+    /// viewer's order to raze it, and occupation progress from 0 to 15.
+    pub const fn with_siege(self, held: bool, razing: bool, progress: u8) -> Self {
+        let progress = if progress > 15 { 15 } else { progress };
+        Self((self.0 & 3) | ((held as u8) << 2) | ((razing as u8) << 3) | (progress << 4))
+    }
+
+    pub const fn fire_held(self) -> bool {
+        self.0 & 4 != 0
+    }
+
+    pub const fn razing(self) -> bool {
+        self.0 & 8 != 0
+    }
+
+    pub const fn occupation(self) -> u8 {
+        self.0 >> 4
+    }
 }
 
-impl TryFrom<u8> for BuildingFlags {
-    type Error = &'static str;
-
-    fn try_from(value: u8) -> Result<Self, Self::Error> {
-        (value <= 3)
-            .then_some(Self(value))
-            .ok_or("unknown building flag")
+impl From<u8> for BuildingFlags {
+    fn from(value: u8) -> Self {
+        Self(value)
     }
 }
 

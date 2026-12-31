@@ -27,7 +27,9 @@ impl GameplayService {
             | GameplayClientMessage::CancelArmyOrder { .. }
             | GameplayClientMessage::GarrisonSelectionOrder { .. }
             | GameplayClientMessage::DropOffSelectionOrder { .. }
-            | GameplayClientMessage::BuildGateOrder { .. } => {
+            | GameplayClientMessage::BuildGateOrder { .. }
+            | GameplayClientMessage::RazeOrder { .. }
+            | GameplayClientMessage::ManagerReserveOrder { .. } => {
                 super::direct::dispatch(service, session_id, message).await
             }
             GameplayClientMessage::TrainOrder { .. }
@@ -275,15 +277,6 @@ impl GameplayService {
             } => {
                 service
                     .queue_set_rally(session_id, sequence, building_id, target)
-                    .await
-            }
-            GameplayClientMessage::ManagerReserveOrder { sequence, share } => {
-                service
-                    .queue_command(
-                        session_id,
-                        sequence,
-                        super::PendingAction::ManagerReserve(share),
-                    )
                     .await
             }
             GameplayClientMessage::VassalSettingsOrder {

@@ -81,7 +81,7 @@ pub use game_world::{
     ROUTE_REACH, ROUTE_REQUESTERS, RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus,
     RecruitView, RouteAttribution, RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell,
     RouteSchedulerStats, SPACING_SPANS, STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS,
-    ScoutWork, SelectionSlots, StewardRules, StewardSettings, StewardStatus, StewardWait,
+    ScoutWork, SeatMark, SelectionSlots, StewardRules, StewardSettings, StewardStatus, StewardWait,
     StewardWork, Stockpile, TECH_RULES, TREBUCHET_TRANSFORM_WORK, TREBUCHET_WORK_PER_SECOND_TENTHS,
     Tech, TechEffect, TechMask, TechRequirement, TechRules, TechTarget, TickPhase, TodaysCaptain,
     UNIT_COMBAT, UnitCombat, UnitCost, UnitKind, UnitTask, UnitTraining, VASSAL_LIMIT,

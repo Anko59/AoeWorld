@@ -12,8 +12,7 @@ import zlib
 from ... import finals, store
 from . import archive, observations, plan, ranked, returns, worker
 
-API = f"repos/{worker.REPO}/actions"
-WORKFLOW = API + "/workflows/ranked.yml"
+API, WORKFLOW = archive.API, archive.WORKFLOW
 DAY = 86400
 ORIGIN = "GitHub Actions"
 
@@ -74,22 +73,23 @@ def playing():
     """Only give up local seats after a match, and only for this exact public kit."""
     if not proven() or not any(root().glob("*.public")):
         return False
-    runs = worker.api(f"{WORKFLOW}/runs?branch=main&status=in_progress")["workflow_runs"]
-    for run in runs:
+    found = worker.api(f"{WORKFLOW}/runs?branch={archive.BRANCH}&status=in_progress")
+    for run in found["workflow_runs"] if found else []:
         if not archive.source(run) or run["status"] != "in_progress":
-            continue
-        published = store.read(root() / (run["head_sha"] + ".public"))
-        if not published:
-            continue
-        data = published["data"]
-        if [data["engine"], data["revision"], data["round"]] != plan.identity():
             continue
         files = archive.artifacts(run)
         if "decision" not in files:
             continue
         draw = archive.read(files["decision"], "decision.json")
-        if (draw.get("kit") == run["head_sha"] and draw.get("data") == data and draw.get("lanes")
-                and draw.get("batch") == f"{int(run['id']):016x}"):
+        if not re.fullmatch("[0-9a-f]{40}", str(draw.get("kit"))):
+            continue
+        published = store.read(root() / (draw["kit"] + ".public"))
+        if not published:
+            continue
+        data = published["data"]
+        if [data["engine"], data["revision"], data["round"]] != plan.identity():
+            continue
+        if draw.get("data") == data and draw.get("lanes") and draw.get("batch") == f"{int(run['id']):016x}":
             return True
     return False
 
@@ -110,10 +110,10 @@ def fetch(played, unpack):
             record = worker.api(f"{API}/runs/{int(issued['run'])}")
             runs = {"workflow_runs": [record] if archive.trusted(record) and record["id"] == issued["run"] else []}
         else:
-            runs = worker.api(f"{WORKFLOW}/runs?branch=main&event=workflow_dispatch&head_sha={sha}")
+            runs = worker.api(f"{WORKFLOW}/runs?branch={archive.BRANCH}&event=workflow_dispatch&head_sha={sha}")
         for run in runs["workflow_runs"]:
-            if (run["head_sha"] != sha or run["head_branch"] != "main" or run["event"] not in (archive.EVENTS if "run" in issued else ("workflow_dispatch",))
-                    or run["head_repository"]["full_name"] != worker.REPO or run["path"] != ".github/workflows/ranked.yml"):
+            if (run["head_sha"] != sha or run["head_branch"] != archive.BRANCH or run["event"] not in (archive.EVENTS if "run" in issued else ("workflow_dispatch",))
+                    or run["head_repository"]["full_name"] != archive.HOME or run["path"] != archive.PATH):
                 continue
             running = run["status"] == "in_progress"
             busy |= running and not issued["pilot"] and proven()
