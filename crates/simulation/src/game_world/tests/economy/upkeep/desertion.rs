@@ -186,6 +186,24 @@ fn a_deserter_built_over_walks_out_and_no_building_work_sees_him() {
 }
 
 #[test]
+fn a_realm_with_nobody_who_would_leave_is_not_warned() {
+    let (mut world, scout, _) = village();
+    world.set_tick_hz(HZ);
+    world.issue_delete(PLAYER, &[scout]).unwrap();
+    for x in [56, 58] {
+        world.spawn_kind(PLAYER, UnitKind::Monk, at(x, 72)).unwrap();
+    }
+    set_stock(&mut world, 0, 0, 0, 0);
+    seconds(&mut world, 200);
+    let alerts = world.hierarchy_alerts(PLAYER);
+    assert!(alerts.is_none_or(|log| {
+        log.iter()
+            .all(|a| a.kind != aoe_core::AlertKind::ArmyHungry)
+    }));
+    assert_eq!(gone(&world), 0);
+}
+
+#[test]
 fn food_coming_back_stops_the_desertions() {
     let (mut world, _) = starving(100);
     seconds(&mut world, 100);

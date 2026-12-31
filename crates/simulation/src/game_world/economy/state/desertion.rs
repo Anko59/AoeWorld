@@ -121,7 +121,7 @@ impl GameWorld {
                 a.kind == AlertKind::ArmyHungry && self.tick.0.saturating_sub(a.tick.0) < kept
             })
         });
-        if told {
+        if told || !self.can_lose_soldiers(player) {
             return;
         }
         let Some(home) = self.realm_home(player) else {
@@ -136,6 +136,16 @@ impl GameWorld {
             "The food is gone. Soldiers who are not fed will start to leave in a minute."
                 .to_owned(),
         );
+    }
+
+    /// Has the realm anyone who would leave? A fleet, siege or Monks alone
+    /// neither desert nor are searched for.
+    fn can_lose_soldiers(&self, player: PlayerId) -> bool {
+        self.unit_census().get(&player).is_some_and(|row| {
+            UnitKind::CODES
+                .iter()
+                .any(|&kind| row[kind as usize] > 0 && can_desert(kind))
+        })
     }
 
     /// The middle of the realm's Town Centers, or else its King.
@@ -180,7 +190,7 @@ impl GameWorld {
             .filter_map(|(&player, p)| {
                 let bill = self.food_upkeep(player).0;
                 let over = p.upkeep_hunger.saturating_sub(grace(bill));
-                (bill > 0 && over >= HUNGER_PER_DESERTER_FOOD)
+                (bill > 0 && over >= HUNGER_PER_DESERTER_FOOD && self.can_lose_soldiers(player))
                     .then_some((player, over / HUNGER_PER_DESERTER_FOOD))
             })
             .collect();

@@ -28,7 +28,8 @@ a minute. Villagers, the King, managers, Captains, Monks, Spies, Engineers,
 ships, siege engines and trade carts stay.
 Soldiers in an ally's building or aboard a ship do not desert while there.
 Those who stay suffer nothing when unfed. Deserters block nobody, walk through
-every gate, and a computer player is not told of its own.
+every gate, and a computer player is not told of its own. A click shows one as
+Deserting; box selection and control groups leave him out.
 
 ## Large food stores and late farms
 

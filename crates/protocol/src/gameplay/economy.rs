@@ -94,6 +94,8 @@ pub enum UnitTask {
     Fishing,
     /// Adding construction progress to a farm by sowing seed.
     Seeding,
+    /// Walking away from a realm that cannot feed him: no order reaches him.
+    Deserting,
 }
 pub use aoe_core::ResourceKind;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
