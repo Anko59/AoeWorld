@@ -371,7 +371,7 @@ impl GameWorld {
                     .economy
                     .buildings
                     .get(&shelter)
-                    .is_some_and(|b| b.garrison.iter().any(|g| g.intent.office))
+                    .is_some_and(|b| b.garrison.iter().any(|g| g.intent.called_out()))
             {
                 continue;
             }
@@ -399,7 +399,7 @@ impl GameWorld {
                                 .map(|g| g.unit.id)
                                 .collect()
                         });
-                self.release_matching(shelter, |occupant| occupant.intent.office, true);
+                self.release_matching(shelter, |occupant| occupant.intent.called_out(), true);
                 // Back on the works' job, the builder is the works' again.
                 for id in rehire {
                     if self.economy.builders.contains_key(&id) {

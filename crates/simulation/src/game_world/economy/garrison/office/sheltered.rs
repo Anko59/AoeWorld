@@ -28,7 +28,7 @@ impl GameWorld {
             .filter(|b| {
                 self.safety_turn(b.player)
                     && !self.diplomacy.conquests.ai_seats.contains(&b.player)
-                    && b.garrison.iter().any(|g| g.intent.office)
+                    && b.garrison.iter().any(|g| g.intent.called_out())
             })
             .map(|b| (b.id, b.player, b.footprint))
             .collect();

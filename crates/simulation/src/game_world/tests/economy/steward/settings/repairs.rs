@@ -162,3 +162,26 @@ fn a_few_villagers_go_and_at_most_one_farmer_leaves_its_field() {
     let hp = w.building(castle).unwrap().hp;
     assert!(whole(&w, castle), "castle at {hp}");
 }
+
+#[test]
+fn a_farmer_goes_back_to_its_field_when_the_money_runs_out() {
+    let (mut w, _, _) = domain(0);
+    let farm = built(&mut w, BuildingKind::Farm, 96, 96);
+    let at = WorldPosition::from_tile_center(TileCoord::new(96, 103)).unwrap();
+    let farmer = w.spawn_villager(P0, at).unwrap();
+    w.issue_farm(P0, farmer, farm).unwrap();
+    minutes(&mut w, 1);
+    let castle = built(&mut w, BuildingKind::Castle, 112, 96);
+    damage(&mut w, castle);
+    for _ in 0..120 {
+        advance(&mut w, 20);
+        if w.economy.dispatch.lent.get(&farmer).is_some() {
+            break;
+        }
+    }
+    assert!(w.economy.dispatch.lent.get(&farmer).is_some());
+    w.issue_manager_reserve(P0, Some(100)).unwrap();
+    minutes(&mut w, 1);
+    assert!(w.economy.builders.get(&farmer).is_none());
+    assert!(w.unit(farmer).unwrap().task != crate::UnitTask::Idle);
+}

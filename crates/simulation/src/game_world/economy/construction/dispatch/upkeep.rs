@@ -104,7 +104,11 @@ impl GameWorld {
             }
             let crew = self.repair_crew(site);
             for worker in crew {
+                let lent_from = self.economy.dispatch.lent.get(&worker).copied();
                 if self.issue_stop(player, worker).is_ok() {
+                    if let Some((_, job)) = lent_from {
+                        self.return_to_job(player, worker, job);
+                    }
                     changed.push(worker);
                 }
             }
