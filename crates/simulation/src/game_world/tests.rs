@@ -143,7 +143,7 @@ mod far_orders;
 mod physical_movement;
 #[path = "tests/movement/queue.rs"]
 mod queue;
-mod routes;
+pub(super) mod routes;
 mod scale_hooks;
 #[path = "tests/movement/stop.rs"]
 mod stop;

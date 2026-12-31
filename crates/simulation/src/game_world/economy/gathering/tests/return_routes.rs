@@ -24,6 +24,31 @@ fn fenced_source() -> (GameWorld, EntityId) {
 }
 
 #[test]
+fn an_unavailable_region_is_not_a_sealed_work_site() {
+    use std::sync::atomic::Ordering;
+    let (terrain, fail) = crate::game_world::tests::routes::toggle_provider_terrain();
+    let mut world = GameWorld::new(WorldConfig::new(64, 64, Seed(0)).unwrap()).unwrap();
+    world.terrain = terrain;
+    let worker = world
+        .spawn_villager(PlayerId(0), position(TileCoord::new(4, 4)).unwrap())
+        .unwrap();
+    let spots = [position(TileCoord::new(60, 50)).unwrap()];
+    if let Terrain::Map { generator, .. } = &mut world.terrain {
+        *generator = generator.fork_queries();
+    }
+    fail.store(true, Ordering::Relaxed);
+    assert!(matches!(
+        world.approach_work_spots(worker, &spots, false),
+        Err(EconomyError::Movement(GameWorldError::Environment(
+            aoe_map::EnvironmentPageError::Unavailable
+        )))
+    ));
+    fail.store(false, Ordering::Relaxed);
+    world.approach_work_spots(worker, &spots, false).unwrap();
+    assert_eq!(world.movement_order(worker).unwrap().destination, spots[0]);
+}
+
+#[test]
 fn eight_sealed_queue_places_do_not_hide_the_open_far_side() {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
     let target = TileCoord::new(100, 100);

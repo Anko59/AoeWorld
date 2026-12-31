@@ -293,7 +293,9 @@ impl GameWorld {
                     self.route_origin(unit.kind, unit.position).tile_floor(),
                     at.tile_floor(),
                 )
-                .is_ok_and(|way| way != RegionReachability::Unreachable)
+                // A failed terrain read leaves the ordinary planner in charge.
+                .unwrap_or(RegionReachability::Unknown)
+                    != RegionReachability::Unreachable
             })
         })
     }
