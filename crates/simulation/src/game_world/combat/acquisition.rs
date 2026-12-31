@@ -211,7 +211,19 @@ impl GameWorld {
                     self.acquire_target(&area, buildings)
                 }
             };
-            let target = probe.target.filter(|&t| {
+            // A soldier standing at a seat he holds his fire on keeps that order,
+            // and leaves it for who could keep him from taking it, or an enemy
+            // soldier in his weapon's reach.
+            let held = u.attack_target.filter(|&seat| {
+                self.holds_fire(u.player, seat) && !self.too_far_to_occupy(seat, u.position)
+            });
+            let found = match held {
+                Some(seat) => self
+                    .seat_foe(&u, seat)
+                    .or_else(|| probe.target.filter(|&t| self.soldier_in_reach(&u, t))),
+                None => probe.target,
+            };
+            let target = found.filter(|&t| u.attack_target != Some(t)).filter(|&t| {
                 let Some((attack, _)) = building_attack else {
                     return true;
                 };

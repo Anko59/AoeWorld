@@ -218,4 +218,5 @@ pub(super) enum PendingAction {
         occupant: EntityId,
         percent: u8,
     },
+    Raze(EntityId, bool),
 }

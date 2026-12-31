@@ -1,10 +1,13 @@
+mod burn;
 mod chat;
 mod conquest;
 mod crown;
 mod deals;
 mod flares;
+mod frontier;
 mod handover;
 mod meetings;
+mod siege;
 mod truce;
 mod vision;
 
@@ -382,7 +385,8 @@ fn the_last_seat_lost_defeats_a_human_too() {
     world.advance();
     assert_eq!(world.surrendered_to(FIRST), Some(SECOND));
     assert_eq!(world.surrendered_to(SECOND), None);
-    assert_eq!(world.building(human_home).unwrap().player, SECOND);
+    // Razing the last seat brings the kingdom; the razed building is gone.
+    assert!(world.building(human_home).is_none());
 }
 
 #[cfg(not(target_arch = "wasm32"))]

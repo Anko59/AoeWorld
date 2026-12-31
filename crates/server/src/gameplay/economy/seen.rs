@@ -41,9 +41,29 @@ pub(in crate::gameplay) fn first_buildings(
     let visible = world.buildings().filter(|b| {
         b.player == player || !b.is_unstarted() && (!close || overlaps(b.footprint, region))
     });
-    first(visible, None, region, limit)
+    let (mut shown, more) = first(visible, None, region, limit);
+    for id in world.razed_seats(sight.player) {
+        if let (Some(wire), Some(b)) = (shown.get_mut(&id), world.building(id)) {
+            *wire = mark_razing(wire.clone(), &b, sight.player);
+        }
+    }
+    (shown, more)
 }
 
+/// A viewer who sees everything shares one encoding, which carries nobody's
+/// order to raze: this adds his own.
+pub(in crate::gameplay) fn mark_razing(
+    mut wire: GameplayBuildingState,
+    state: &aoe_simulation::GameBuilding,
+    viewer: PlayerId,
+) -> GameplayBuildingState {
+    if state.seat.razers.contains(&viewer) {
+        wire.flags = wire
+            .flags
+            .with_siege(state.seat.held, true, state.seat.progress);
+    }
+    wire
+}
 /// Both live and remembered buildings arrive in id order. Once a message
 /// fills, a later id can displace only the last of a lower priority group.
 /// Skip conversion of everything that cannot enter the first message.
@@ -90,10 +110,9 @@ pub(in crate::gameplay) fn buildings(
         .known_buildings(player)
         .iter()
         .map(|state| {
-            (
-                state.id,
-                wire_building_state(state, (!world.fog_disabled()).then_some(player)),
-            )
+            let viewer = (!world.fog_disabled()).then_some(player);
+            let wire = wire_building_state(state, viewer);
+            (state.id, mark_razing(wire, state, player))
         })
         .collect()
 }

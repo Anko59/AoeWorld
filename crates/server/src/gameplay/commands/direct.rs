@@ -111,6 +111,14 @@ pub(super) async fn dispatch(
                 queued,
             },
         ),
+        GameplayClientMessage::RazeOrder {
+            sequence,
+            building_id,
+            raze,
+        } => (sequence, PendingAction::Raze(building_id, raze)),
+        GameplayClientMessage::ManagerReserveOrder { sequence, share } => {
+            (sequence, PendingAction::ManagerReserve(share))
+        }
         _ => return,
     };
     service.queue_command(session, sequence, action).await;

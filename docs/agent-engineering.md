@@ -20,8 +20,9 @@ measured against the scale ladder of #1587.
 ## Workflow
 
 Use Dockerized Make targets. Before committing, run `make hooks-install`,
-`make hooks-check`, `make fmt-check`, `make structure-check` and tests for the
-changed logic. For example,
+`make hooks-check`, `make fmt-check` and `make structure-check`, then ship. CI
+runs every suite on the pull request, so finished work never waits for local
+tests. A focused test helps while you write, for example,
 
 ```sh
 make test-harness-focused HARNESS_TEST_FILTER=agents::
