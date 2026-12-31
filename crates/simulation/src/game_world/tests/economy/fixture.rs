@@ -57,9 +57,7 @@ pub(crate) fn unique_units<const N: usize>(
             required: None,
             counted_prerequisites: None,
             projectile: None,
-            windup_millis: None,
             range_hundredths: [0, 100 * u16::from(combat.range)],
-            death_millis: None,
             unit_class,
             stat_effects: vec![],
         });

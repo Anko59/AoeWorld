@@ -90,6 +90,11 @@ fn example(kind: Kind) -> Vec<Dropped> {
             id,
             4.0,
         ),
+        // Every tree technology has a card, so only an actor the tree lacks
+        // still loses these.
+        (Source::Technology, UnitAttribute(id @ (22 | 44 | 103 | 105 | 115))) => {
+            (4, 118, -1, id, 4.0)
+        }
         (_, UnitAttribute(id)) => (4, ANIMAL, -1, id, 4.0),
         (_, BuildingAttribute(id)) => (4, CASTLE, -1, id, 4.0),
         (_, Resource(id)) => (1, id, 1, -1, 4.0),

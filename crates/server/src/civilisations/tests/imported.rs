@@ -117,7 +117,10 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
     assert_eq!(native.age, Age::Castle);
     assert_eq!(native.combat.attack_kind, DamageKind::Melee);
     assert_eq!(native.projectile.unwrap().id, 2048);
-    assert_eq!(native.windup_millis, Some(380));
+    assert_eq!(
+        profiles[0].unit_timing(kind).unwrap().windup_millis,
+        Some(380)
+    );
     assert_eq!(native.training_sites[1].seconds, 21);
     assert_eq!(
         profiles[0].unit_damage(kind).unwrap().attacks,

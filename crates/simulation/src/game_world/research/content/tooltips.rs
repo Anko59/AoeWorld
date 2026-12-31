@@ -60,9 +60,10 @@ fn describe(rule: &TechRules) -> String {
             capacity_permyriad,
             speed_percent,
         } => {
-            let capacity = f64::from(capacity_permyriad - 10_000) / 100.0;
+            // Whole percent in integers: formatting a float costs the client kilobytes.
+            let capacity = (capacity_permyriad - 10_000 + 50) / 100;
             format!(
-                "Villagers: +{capacity:.0}% carry capacity, +{}% movement speed",
+                "Villagers: +{capacity}% carry capacity, +{}% movement speed",
                 speed_percent - 100
             )
         }

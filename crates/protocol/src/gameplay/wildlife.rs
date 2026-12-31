@@ -2,7 +2,6 @@
 use super::{ClientMessage, Error, economy};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeSet;
 
 pub const MAX_ANIMALS: usize = economy::MAX_ECONOMY_PLAYERS * 32;
 
@@ -66,7 +65,7 @@ pub(super) fn validate_client(message: &ClientMessage) -> Result<(), Error> {
     if let ClientMessage::HuntOrder { unit_ids, .. } = message
         && (unit_ids.is_empty()
             || unit_ids.len() > economy::MAX_BUILD_GROUP
-            || unit_ids.iter().collect::<BTreeSet<_>>().len() != unit_ids.len())
+            || !super::all_different(unit_ids))
     {
         return Err(Error::InvalidEconomyState);
     }

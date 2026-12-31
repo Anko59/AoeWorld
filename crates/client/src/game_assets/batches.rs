@@ -1,4 +1,4 @@
-//! Decode each source plane once, compose bounded scratch, then GPU-blit cells.
+//! Decode each source plane once, compose bounded scratch, then copy cells.
 use super::{placement::Plane, streaming::Input, *};
 use std::collections::BTreeMap;
 
