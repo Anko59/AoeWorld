@@ -218,3 +218,16 @@ async fn webgpu_slope_beside_missing_terrain_still_renders_brighter_than_flat() 
     renderer.device.destroy();
     relief::assert_clipped_lit(&pixels);
 }
+
+#[wasm_bindgen_test]
+async fn webgpu_natural_ground_keeps_the_crop_interior_and_matches_the_edge_probes() {
+    use crate::surface_mesh::mix::fixture as ground;
+    let (atlas, faces) = ground::margins();
+    let mut renderer = surface_renderer_with_atlas(&atlas).await;
+    renderer
+        .render_world_layers(&faces, &[], [0., 0., 0., 1.])
+        .unwrap();
+    let pixels = read_pixels(&renderer, faces.len() as u32, ground::MARGIN_PROBES).await;
+    renderer.device.destroy();
+    ground::assert_margins(pixels);
+}
