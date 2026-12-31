@@ -7,7 +7,7 @@ else:
     import worker
 
 
-def allowance():
+def free_runners():
     busy = 0
     home = "Anko59/AoeWorld"
     for repo in (home, worker.REPO):
@@ -24,5 +24,21 @@ def allowance():
                 if jobs["total_count"] != len(jobs["jobs"]):
                     return 0
                 busy += sum(job["status"] in ("queued", "in_progress") for job in jobs["jobs"])
-    free = 20 - busy
+    return 20 - busy
+
+
+def allowance():
+    """The Captains trial keeps ten runners available for CI."""
+    return lanes(free_runners())
+
+
+def lanes(free):
     return 6 if free >= 16 else max(0, min(4, free - 10))
+
+
+def ranked_allowance():
+    free = free_runners()
+    if free < 2:
+        return 0
+    # Keep a pair playing during busy CI. Extra lanes still leave ten for CI.
+    return max(2, lanes(free))

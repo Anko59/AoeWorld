@@ -81,7 +81,8 @@ an hour for the last games. The workflow has room for 48 waves.
 Up to six runners play twenty-realm games to settle the top ten. Each pair needs 90% confidence or a gap
 under 30 points. Membership needs 90% even at the boundary. A new engine, and a game without civilisations,
 counts a quarter; each AI needs a fresh start. The last working kit plays while the next image builds. The draw counts
-running and queued jobs and leaves at least ten runners free for CI. Games stop after 85 minutes so reports can upload
+running and queued jobs. When at least two runners are free, ranked games get at least two. The draw adds
+more only when it can leave ten free for CI. Games stop after 85 minutes so reports can upload
 before the job ends.
 They use the same offline kit and Landlock check as a guest. One step downloads the private file of civilisations;
 it alone has the key, and no AI is compiled or run there. The file never enters a cache or an artifact.
