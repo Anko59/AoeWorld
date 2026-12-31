@@ -259,6 +259,7 @@ impl GameWorld {
             .as_ref()
             .and_then(|probe| probe.cache_span());
         self.invalidate_collision_caches(area);
+        self.army_ground_closed(area);
         self.discard_attack_plans();
         if let Some(areas) = &mut self.collision_subscribers.closing {
             areas.push(area);
