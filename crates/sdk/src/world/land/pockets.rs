@@ -35,6 +35,8 @@ enum Step {
 struct Footing<'a> {
     world: &'a World,
     ground: WalkGround<'a>,
+    /// Valid only during this walk. A later delivery may replace the chunk.
+    last_chunk: Option<(i32, i32)>,
     /// How far a walk leads away from its start before the ground counts as
     /// open. Kept walks use size alone, which no start changes.
     reach: i32,
@@ -69,6 +71,7 @@ impl<'a> Footing<'a> {
         Self {
             world,
             ground: WalkGround::default(),
+            last_chunk: None,
             reach: OPEN_REACH,
             memo: Walked {
                 taken,
@@ -79,7 +82,7 @@ impl<'a> Footing<'a> {
 
     fn standing(&mut self, tile: TileCoord) -> Option<Option<EntityId>> {
         let chunk = (tile.x.div_euclid(CHUNK), tile.y.div_euclid(CHUNK));
-        if self.memo.chunks.insert(chunk) {
+        if self.last_chunk != Some(chunk) && self.memo.chunks.insert(chunk) {
             let area = TileRect::from_xywh(chunk.0 * CHUNK, chunk.1 * CHUNK, CHUNK, CHUNK);
             let world = self.world;
             for node in world.nodes(None, Some(area)) {
@@ -89,6 +92,7 @@ impl<'a> Footing<'a> {
                 }
             }
         }
+        self.last_chunk = Some(chunk);
         self.memo.taken.get(&tile).copied()
     }
 
@@ -123,13 +127,20 @@ impl<'a> Footing<'a> {
             }
             let from = TileCoord::new(x, y);
             for to in sides(from) {
+                // Every tile except the seed was admitted by a clear step.
+                // An edge back into this same walk cannot add a tile or
+                // expose fog. A different walk still needs a passable edge.
+                let known = self.memo.seen.get(&to).copied();
+                if known == Some(own) && to != start {
+                    continue;
+                }
                 match self.step(from, to) {
                     Step::Unknown => return own,
                     Step::Shut | Step::Into(_) => continue,
                     Step::Clear => {}
                 }
-                match self.memo.seen.get(&to) {
-                    Some(&known) if known == own => {}
+                match known {
+                    Some(index) if index == own => {}
                     // Only an open ground is left before all of it is seen.
                     Some(_) => return own,
                     None => {
@@ -378,6 +389,7 @@ impl World {
                     footing: Footing {
                         world: self,
                         ground: WalkGround::default(),
+                        last_chunk: None,
                         reach: i32::MAX,
                         memo: turn.walked,
                     },
@@ -388,6 +400,7 @@ impl World {
             Some(turn) => Footing {
                 world: self,
                 ground: WalkGround::default(),
+                last_chunk: None,
                 reach: i32::MAX,
                 memo: turn.walked,
             },
