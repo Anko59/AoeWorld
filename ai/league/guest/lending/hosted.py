@@ -157,8 +157,6 @@ def active(service):
 
 
 def local(service, running):
-    """Only a due final needs a local ranked seat while the runners are playing."""
-    if not active(service):
-        return True
+    """GitHub plays ordinary ranked games. Only a due final runs here."""
     final = finals.running()
     return bool(final and finals.due(service.league, final, running))

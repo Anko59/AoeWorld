@@ -30,6 +30,13 @@ def install(binary, live=None):
     from .history import patches
 
     revision = git("rev-parse", "HEAD").strip()
+    # A direct install leaves compiled candidates in place. Daily staging
+    # builds them again in a separate directory before switching engines.
+    if any(bot.is_file() for bot in store.CANDIDATES.glob("*/bot")):
+        installed = store.read(store.ENGINE / "engine.json", {})
+        if installed.get("commit") != revision or installed.get("harness_sha256") != hashlib.sha256(Path(binary).read_bytes()).hexdigest():
+            raise SystemExit("Compiled AIs belong to another engine. Use python3 -m league.worlds.daily prepare "
+                             "and then python3 -m league.worlds.daily activate to rebuild them together.")
     history = patches.reviewed(live or store.ROOT, revision)
     engine = store.ENGINE
     engine.mkdir(parents=True, exist_ok=True)

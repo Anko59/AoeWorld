@@ -86,6 +86,9 @@ def test_a_restart_gives_unfinished_jobs_back_and_keeps_what_was_ready(root):  #
 
 
 def test_ranked_games_leave_places_for_the_mutators_at_work(monkeypatch):
+    # Exercise slot and memory limits when a final is due.
+    monkeypatch.setattr(service.finals, "running", lambda: {"series": ["f"]})
+    monkeypatch.setattr(service.finals, "due", lambda *_: True)
     monkeypatch.setattr(service, "free_memory", lambda: 9000)
     monkeypatch.setattr(service.shutil, "disk_usage", lambda path: SimpleNamespace(free=1 << 40))
     # With two places the authors would otherwise take both, and no ranked game ever started.

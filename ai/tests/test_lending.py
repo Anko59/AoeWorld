@@ -293,7 +293,7 @@ def test_completed_runs_return_games_but_reserve_no_slots(home, monkeypatch, con
     assert not busy and lane == 0 and returned == {"game": "returned"}
 
 
-def test_actions_outage_keeps_guest_intake_and_local_games(home, monkeypatch):
+def test_actions_outage_keeps_guest_intake_without_starting_local_ranked_games(home, monkeypatch):
     from league.guest.lending import hosted
 
     def outage(*_):
@@ -306,14 +306,22 @@ def test_actions_outage_keeps_guest_intake_and_local_games(home, monkeypatch):
     monkeypatch.setattr(hosted, "fetch", outage)
     monkeypatch.setattr(intake, "fetch", lambda _: ("Guest", plan.identity(), {"one": ({"seats": []}, None, {})}))
     intake.look(service)
-    assert service.checking.login == "Guest" and hosted.local(service, [])
+    assert service.checking.login == "Guest" and not hosted.local(service, [])
 
 
-def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch):
+@pytest.mark.parametrize("until", [0, float("inf")])
+def test_ranked_games_stay_on_github_even_without_an_active_runner(home, until):
+    from league.guest.lending import hosted
+
+    assert not hosted.local(SimpleNamespace(ranked_until=until), [])
+
+
+@pytest.mark.parametrize("until", [0, float("inf")])
+def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch, until):
     from league.guest.lending import hosted
 
     final = dict(series=["f"], since="yesterday", of_games=10)
-    service = SimpleNamespace(league=SimpleNamespace(games=[], open_series=lambda: []), ranked_until=float("inf"))
+    service = SimpleNamespace(league=SimpleNamespace(games=[], open_series=lambda: []), ranked_until=until)
     monkeypatch.setattr(hosted.finals, "running", lambda: final)
     monkeypatch.setattr(hosted.finals, "turns", lambda _: 2)
     assert hosted.local(service, [])
