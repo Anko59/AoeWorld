@@ -52,8 +52,25 @@ fn hunt_work_poses_play_only_in_reach_and_never_while_a_route_is_planned() {
     );
     assert_eq!(
         unit_pose(&u, Some(&animal(AnimalKind::Sheep, TILE, 7))),
-        Pose::ShepherdWork
+        Pose::VillagerAttack
     );
+    // No living animal is carved, however many blows it takes.
+    for task in [UnitTask::Shepherding, UnitTask::Gathering] {
+        u.task = task;
+        for kind in [
+            AnimalKind::WaterBuffalo,
+            AnimalKind::CowA,
+            AnimalKind::Elephant,
+        ] {
+            let pose = unit_pose(&u, Some(&animal(kind, TILE, 1)));
+            assert_ne!(pose, Pose::Butcher, "{kind:?} {task:?}");
+            assert_ne!(pose, Pose::ShepherdWork, "{kind:?} {task:?}");
+        }
+    }
+    u.task = UnitTask::Shepherding;
+    let mut coming = animal(AnimalKind::WaterBuffalo, TILE, 14);
+    coming.moving = true;
+    assert_eq!(unit_pose(&u, Some(&coming)), Pose::ShepherdStand);
     assert_eq!(
         unit_pose(&u, Some(&animal(AnimalKind::Sheep, TILE, 0))),
         Pose::Butcher

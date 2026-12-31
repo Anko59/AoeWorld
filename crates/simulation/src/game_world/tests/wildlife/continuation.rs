@@ -93,6 +93,34 @@ fn a_hunter_does_not_chase_a_deer_beyond_the_replacement_radius() {
 }
 
 #[test]
+fn a_hunter_goes_on_to_a_beast_that_fights_back_only_from_its_own_kind() {
+    use AnimalKind::{Boar, Deer, Elephant};
+    for (hunted, other, goes) in [
+        (Deer, Boar, false),
+        (Deer, Elephant, false),
+        (Boar, Elephant, false),
+        (Boar, Boar, true),
+        (Boar, Deer, true),
+    ] {
+        let (mut w, worker, old) = hunting(hunted, false);
+        let next = w.spawn_animal(other, at(105, 100)).unwrap();
+        // The beast it starts on is dead before it can bite.
+        leave_one_unit_of_food(&mut w, worker, old);
+        run(&mut w, 200);
+        assert_eq!(
+            w.hunting_target(worker) == Some(next) || w.animal(next).is_none_or(|a| a.hp == 0),
+            goes,
+            "{hunted:?} then {other:?}"
+        );
+        // An explicit order still sends it.
+        if !goes {
+            w.issue_hunt(PlayerId(0), &[worker], next).unwrap();
+            assert_eq!(w.hunting_target(worker), Some(next));
+        }
+    }
+}
+
+#[test]
 fn a_loaded_game_keeps_the_meat_on_the_ground_and_who_cuts_it() {
     let (mut saved, worker, attended) = hunting(AnimalKind::Deer, false);
     let left = saved.spawn_animal(AnimalKind::Deer, at(120, 120)).unwrap();

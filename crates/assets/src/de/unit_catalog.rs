@@ -107,8 +107,13 @@ fn select(install: &Path, regenerate: bool) -> Result<Vec<Selected>, Error> {
             Action::Carry => valid(u.carrying, valid(u.walking, idle)),
             Action::Death => valid(u.dying, idle),
             Action::DeathEffect(_) => u.dying,
-            Action::Decay => units.get(&u.dead).map_or(valid(u.dying, idle), |corpse| {
-                valid(corpse.standing, valid(u.dying, idle))
+            Action::Decay => wildlife::own_carcass(&graphics, u.id, u.dying, |file| {
+                directory.join(format!("{file}.sld")).is_file()
+            })
+            .unwrap_or_else(|| {
+                units.get(&u.dead).map_or(valid(u.dying, idle), |corpse| {
+                    valid(corpse.standing, valid(u.dying, idle))
+                })
             }),
         };
         if binding.pose == Pose::FireStream {

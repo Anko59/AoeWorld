@@ -59,4 +59,6 @@ soldiers and manually commanded units keep their orders.
 
 [Regional wildlife](assets/wildlife.md) varies with the habitat of each herd.
 Lead owned livestock with a move order. Villagers use bows to hunt game.
+A hunter goes on by itself to other game, but takes on boars, elephants and
+other beasts that fight back only when told to or when already hunting their kind.
 The arrow deals damage on impact. Defensive quarry fights back.
