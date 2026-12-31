@@ -58,14 +58,23 @@ impl Regions {
         }
     }
 
-    /// Labels every chunk that is not labelled as its ground is now, so that
-    /// no later search has to. Stops early when `cancelled`.
-    pub fn load_all(&mut self, ground: &dyn RegionGround, cancelled: &dyn Fn() -> bool) {
-        for chunk in 0..(self.chunks_x * self.chunks_y) as u32 {
-            if cancelled() {
-                return;
+    /// Labels every chunk under `min..=max` that is not labelled as its
+    /// ground is now, so that no later search has to. Stops early when
+    /// `cancelled` or when the ground cannot be read.
+    pub fn load_area(
+        &mut self,
+        ground: &dyn RegionGround,
+        (min, max): (TileCoord, TileCoord),
+        cancelled: &dyn Fn() -> bool,
+    ) {
+        let within = |tile: i32, chunks: i32| tile.div_euclid(CHUNK).clamp(0, chunks - 1);
+        for y in within(min.y, self.chunks_y)..=within(max.y, self.chunks_y) {
+            for x in within(min.x, self.chunks_x)..=within(max.x, self.chunks_x) {
+                if cancelled() || !ground.available() {
+                    return;
+                }
+                self.load(ground, (y * self.chunks_x + x) as u32);
             }
-            self.load(ground, chunk);
         }
     }
 
