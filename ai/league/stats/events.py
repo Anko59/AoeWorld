@@ -47,6 +47,9 @@ def summary(path, line, name, own):
                     if kind == "TownCenter":
                         starts[seat] = [int(p[6]), int(p[7])]
                 elif what == "trained":
+                    # A soldier may die before the next minute census.
+                    if kind not in roster:
+                        own.add(kind)
                     trained.setdefault(kind, Counter())[bucket(minute)] += 1
                 elif what == "lost":
                     lost[kind] += 1

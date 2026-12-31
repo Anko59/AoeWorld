@@ -13,7 +13,7 @@ from pathlib import Path
 from .. import store
 from . import events, land, names, series
 
-VERSION = 2
+VERSION = 3
 COMPLETE = set()  # summaries already seen to be whole, so that the service does not read them again
 FAILED = set()  # games that could not be read: told once, and left until the file changes
 LOCK = threading.Lock()  # the league's thread and its event logs' removal write the same files
