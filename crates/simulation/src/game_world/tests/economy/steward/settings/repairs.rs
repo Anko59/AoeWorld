@@ -205,45 +205,57 @@ fn a_farmer_goes_back_to_its_field_when_the_repair_ends() {
         }
     }
     assert!(was_lent && whole(&w, house));
+    // The last repair wakes the crew. They see the healthy site next tick.
+    advance(&mut w, 1);
     assert!(w.economy.builders.get(&farmer).is_none());
     let field = w.economy.gatherers.get(&farmer).and_then(|g| g.farm);
     assert_eq!(field, Some(farm));
 }
 
-/// Two villagers of one domain, the first walled in where it was born, and a
-/// damaged castle. The second is kept busy when `other` is set, and is not
-/// there at all otherwise. Says whether the castle was ever marked cut off.
+/// Close a wall after the census. Only the optional loaded worker
+/// can still reach the castle, and it cannot be dispatched until it delivers.
 fn cut_off_with_one_walled_in(other: bool) -> bool {
-    let (mut w, town) = setup();
-    for (x, y) in (96..=100).flat_map(|x| (96..=100).map(move |y| (x, y))) {
-        if x == 96 || x == 100 || y == 96 || y == 100 {
-            built(&mut w, BuildingKind::StoneWall, x, y);
-        }
-    }
+    let (package, pages, water) = fixture::flat_fixture(false);
+    let mut empty =
+        GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new()).unwrap();
+    built(&mut empty, BuildingKind::TownCenter, 64, 64);
+    let (mut w, town) = setup_in(empty);
+    let steward = trained(&mut w, town);
+    w.issue_garrison(P0, steward, town).unwrap();
     let spawn = |w: &mut GameWorld, x, y| {
         let at = WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
         w.spawn_villager(P0, at).unwrap()
     };
-    spawn(&mut w, 98, 98);
-    let free = other.then(|| spawn(&mut w, 86, 86));
-    w.issue_train(P0, town, UnitKind::Steward).unwrap();
-    let ticks = 60 * w.config().tick_hz + 20;
+    let trapped = spawn(&mut w, 98, 98);
+    let busy = other.then(|| spawn(&mut w, 86, 86));
+    // Close the wall one tick before this realm dispatches repairs.
+    let ticks = 10 * w.config().tick_hz - 1;
     advance(&mut w, ticks);
+    assert_eq!(w.steward_controller(trapped), Some(steward));
+    w.wake_gatherer(trapped);
+    let index = w.lookup[&trapped];
+    w.units[index].state.carried = None;
+    if let Some(id) = busy {
+        assert_eq!(w.steward_controller(id), Some(steward));
+        w.wake_gatherer(id);
+        let index = w.lookup[&id];
+        w.units[index].state.carried = Some(crate::CarriedResource {
+            kind: aoe_map::ResourceKind::Wood,
+            amount: 5,
+        });
+    }
+    let at = w.unit(trapped).unwrap().position.tile_floor();
+    for x in -2_i32..=2 {
+        for y in -2_i32..=2 {
+            if x.abs().max(y.abs()) == 2 {
+                built(&mut w, BuildingKind::StoneWall, at.x + x, at.y + y);
+            }
+        }
+    }
     let castle = built(&mut w, BuildingKind::Castle, 112, 96);
     damage(&mut w, castle);
-    let mut marked = false;
-    for _ in 0..10 * w.config().tick_hz {
-        if let Some(id) = free {
-            let index = w.lookup[&id];
-            w.units[index].state.carried = Some(crate::CarriedResource {
-                kind: aoe_map::ResourceKind::Wood,
-                amount: 5,
-            });
-        }
-        advance(&mut w, 1);
-        marked |= w.construction_parked(castle);
-    }
-    marked
+    advance(&mut w, 1);
+    w.construction_parked(castle)
 }
 
 #[test]
