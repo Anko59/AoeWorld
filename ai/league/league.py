@@ -38,6 +38,7 @@ class League:
             self.cards[name] = {**card, "name": title, "family": family, "idea": idea}  # as it is called now
             if self.cards[name] != card:
                 store.save(self.cards[name])
+        lineage.settle(self.cards)
         rows = store.lines(store.ROOT / "games.jsonl")
         lineage.resolve(rows, self.cards)
         self.games = [games.measured(g) for g in rows if g["purpose"] != "practice"]

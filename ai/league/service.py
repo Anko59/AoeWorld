@@ -327,7 +327,9 @@ class Service:
         details = mutator.card()
         card = {"id": me, "home": str(mutator.cache), "parents": details.get("parents", []), "decision_hz": details["decision_hz"]}
         if mutator.job.get("kind") == "open":
+            card["previous"] = mutator.job.get("previous")
             lineage.relate(card, mutator.cache / "built", self.league.cards)
+            lineage.found(card, lineage.fingerprint(mutator.cache / "built"), self.league.cards)
         began, program = time.time(), practice.version(mutator.built, card["decision_hz"])
         if checking and getattr(mutator, "looked", None) != mutator.built:
             def then(_, trouble):
