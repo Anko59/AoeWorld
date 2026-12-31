@@ -21,7 +21,7 @@ pub(super) use kinds::{native_building, native_kind, native_tech, wire_kind};
 use kinds::{wire_building, wire_market_prices, wire_tech};
 #[cfg(test)]
 pub(super) use seen::subscription_buildings;
-pub(super) use seen::{building_in_camera, buildings, first_buildings, overlaps};
+pub(super) use seen::{building_in_camera, buildings, first_buildings, mark_razing, overlaps};
 use vassal::{wire_governor, wire_vassal};
 
 /// A camera following the next tick needs only an admission decision.
@@ -301,7 +301,12 @@ pub(super) fn wire_building_state(
             aoe_simulation::Age::Imperial => aoe_protocol::Age::Imperial,
         },
         id: state.id,
-        flags: aoe_protocol::BuildingFlags::new(state.gate_open, !state.garrison.is_empty()),
+        flags: aoe_protocol::BuildingFlags::new(state.gate_open, !state.garrison.is_empty())
+            .with_siege(
+                state.seat.held,
+                viewer.is_some_and(|v| state.seat.razers.contains(&v)),
+                state.seat.progress,
+            ),
         rally_point: state
             .rally_point
             .filter(|_| viewer.is_none_or(|player| state.player == player))

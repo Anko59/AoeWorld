@@ -24,7 +24,8 @@ fn idle_military_includes_armies_and_warships_but_not_workers_or_transports() {
         );
         assert_eq!(
             village.idle_villagers.len(),
-            usize::from(kind == UnitKind::Villager)
+            usize::from(matches!(kind, UnitKind::Villager | UnitKind::FishingShip)),
+            "{kind:?}"
         );
         unit.player = PlayerId(1);
         village.remember_idle(PlayerId(0), &unit);

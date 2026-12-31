@@ -70,7 +70,8 @@ function drawFoundations(positions) {
   let labels = '';
   for (let i = 0; i < positions.length; i += 3) {
     const [x, y, progress] = positions.subarray(i, i + 3);
-    labels += `<span style="left:${x}px;top:${y}px">${Math.floor(progress / 10)}%<progress max="1000" value="${progress}"></progress></span>`;
+    const done = Math.abs(progress);
+    labels += `<span style="left:${x}px;top:${y}px"${progress < 0 ? ' class="occupation"' : ''}>${progress < 0 ? 'Taking ' : ''}${Math.floor(done / 10)}%<progress max="1000" value="${done}"></progress></span>`;
   }
   renderFields({ 'construction-labels': { innerHTML: labels } });
 }

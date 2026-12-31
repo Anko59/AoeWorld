@@ -23,7 +23,13 @@ impl GameWorld {
         if unit.hp == 0
             || ((unit.moving || unit.planning) && !marching)
             || !(marching || matches!(unit.task, UnitTask::Idle | UnitTask::Carrying))
-            || self.combat.attackers.contains_key(&unit.id)
+            || self.combat.attackers.get(&unit.id).is_some_and(|a| {
+                // One holding his fire at a seat answers a man who strikes him.
+                unit.kind.targets_buildings_only()
+                    || unit.kind == UnitKind::Petard
+                    || self.unit(attacker).is_none()
+                    || !self.holds_fire(unit.player, a.target)
+            })
             || self.economy.gatherers.contains_key(&unit.id)
             || self.economy.builders.contains_key(&unit.id)
             || unit.stance == CombatStance::NoAttack

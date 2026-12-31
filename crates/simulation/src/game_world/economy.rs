@@ -201,7 +201,7 @@ pub struct PlayerEconomy {
 }
 #[path = "economy/construction/building.rs"]
 mod building_state;
-pub use building_state::GameBuilding;
+pub use building_state::{GameBuilding, SeatMark};
 
 /// The single current rules table. Rates are hundredths of a resource / second;
 /// speed is tiles / second. Scout speed remains the world's movement config.

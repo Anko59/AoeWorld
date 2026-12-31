@@ -54,6 +54,9 @@ fn a_held_clock_from_snapshot_103_loads_without_a_way() {
     then.version = 103;
     let mut bytes = encode(&then);
     assert_eq!(bytes.remove(tag), 0);
+    let sieges = super::fields::sieges(&without);
+    assert!(sieges < tag);
+    assert_eq!(bytes.remove(sieges), 0);
 
     let converted = super::super::convert(&bytes).unwrap();
     assert_eq!(converted.world.version, WORLD_SNAPSHOT_VERSION);
