@@ -7,10 +7,11 @@ const MINUTES: u32 = 10;
 
 fn food_per_minute(research: &[Tech]) -> f64 {
     let (mut world, _, _, farm) = mill_and_farm();
+    // The field stands before the research: its rate has to follow the age.
+    finish(&mut world, farm, 700);
     for &tech in research {
         world.complete_research(PlayerId(0), tech, &mut Vec::new());
     }
-    finish(&mut world, farm, 700);
     world.building_mut(farm).unwrap().food_remaining = Some(60_000);
     let minute = 60 * world.config().tick_hz;
     advance(&mut world, minute);

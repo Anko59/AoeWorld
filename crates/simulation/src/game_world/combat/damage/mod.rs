@@ -225,6 +225,10 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) {
         let (attacker_id, attacker_player) = source;
+        // A deserter is out of the fight: blasts and shots in flight pass it.
+        if self.is_deserter(target) {
+            return;
+        }
         // A shot aimed at a third realm can still reach a truce partner
         // through a blast or pass-through. Even friendly fire must spare it.
         if self.diplomacy.peace.any()
