@@ -1,5 +1,5 @@
 // How many realms are left at each minute, how long one lives, how fast it advances.
-import { plural } from '../dom.js';
+import { h, plural } from '../dom.js';
 import { ALIKE, bars, big, block, COLOURS, dated, FEW, lines, percent, tidy, wide } from './parts.js';
 
 export function survival({ stats, days, by, total }) {
@@ -16,9 +16,14 @@ export function survival({ stats, days, by, total }) {
   // Nothing is said of the newest build before it has games enough.
   const [before, now] = stats.versions.slice(-2);
   const built = (v) => `From ${new Date(v.from).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  const jump = stats.jump;
+  // Said only with games enough on each side.
+  const maps = jump && [jump.before, jump.same, jump.new].every((t) => t.games >= FEW)
+    && `Over all days: new maps came with the build of ${dated(jump.from.slice(0, 10))}. On maps the build before also played, ${tidy(jump.same.alive / jump.same.games)} realms are left after an hour (${tidy(jump.before.alive / jump.before.games)} before it); on the new maps, ${tidy(jump.new.alive / jump.new.games)}. Thin evidence: only ${plural(jump.maps, 'map')} played on both builds, with ${jump.before.games} games before, ${jump.same.games} since, and ${jump.new.games} on new maps.`;
   return [
     now?.games >= FEW && before.games >= FEW && wide(block(`Since the newest version of the game, ${tidy(now.alive / now.games)} realms are left after an hour, before it ${tidy(before.alive / before.games)}`,
-      'Realms alive after one hour, by build of the game. A new build changes the rules, and other AIs played too.',
+      'Realms alive after one hour, by build of the game. A new build changes the rules, and other maps and AIs played too.',
+      maps && h('p', { class: 'note' }, maps),
       bars(builds.map((v) => ({ name: built(v), value: v.alive / v.games, text: `${tidy(v.alive / v.games)} realms, ${plural(v.games, 'game')}` })), { max: 20 }))),
     wide(block(`${tidy(total((d) => d.alive) / games)} of 20 realms are still there after an hour`,
       `${plural(games, 'ranked game')}.`,
@@ -42,7 +47,7 @@ export function survival({ stats, days, by, total }) {
         name, value: aged[i].n / realms,
         text: `${percent(aged[i].n, realms)}${aged[i].n ? `, minute ${Math.round(aged[i].at / aged[i].n)}` : ''}`,
       })), { max: 1 })),
-    block('What is researched first', `Share of realms in ${plural(total((d) => d.logs), 'fully recorded game')}; all days.`,
+    block('What is researched first', 'Share of the realms that researched anything, over every fully recorded game of all days.',
       bars(Object.entries(stats.first_research).filter(([, n]) => n >= 0.005 * Object.values(stats.first_research).reduce((a, b) => a + b, 0))
         .sort((a, b) => b[1] - a[1]).slice(0, 8)
         .map(([name, n]) => ({ name, value: n, text: percent(n, Object.values(stats.first_research).reduce((a, b) => a + b, 0)) })))),

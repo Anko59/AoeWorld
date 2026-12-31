@@ -163,6 +163,13 @@ function made() {
       ],
     },
     first_research: { Loom: 200 },
+    jump: {
+      from: "2026-12-30T20:20:00Z",
+      maps: 2,
+      before: { games: 20, alive: 280, logs: 12, towns: 600 },
+      same: { games: 20, alive: 270, logs: 12, towns: 1100 },
+      new: { games: 40, alive: 320, logs: 12, towns: 1700 },
+    },
     records: [
       {
         what: "Biggest army of one realm",
@@ -239,4 +246,39 @@ test("survival draws when only one build of the game has played", async () => {
   fresh.chaptersView(context);
   await new Promise((done) => setImmediate(done));
   assert.doesNotThrow(() => fresh.chaptersView(context));
+});
+
+test("places follow the chosen days and claim no edge without a middle", async () => {
+  const one = made();
+  one.places[0].starts = one.places[0].starts.slice(0, 1);
+  one.places[0].placed = 99;
+  globalThis.fetch = async () => ({ ok: true, json: async () => one });
+  const fresh =
+    await import("../../crates/harness/src/site/tournament/page/trends/chapters.js?places");
+  const context = { id: "places", data: {}, redraw() {} };
+  fresh.chaptersView(context);
+  await new Promise((done) => setImmediate(done));
+  const page = fresh
+    .chaptersView(context)
+    .nodes.map((node) => node.textContent)
+    .join(" ");
+  assert.match(page, /Where it is good to start/);
+  assert.match(page, /4 games/);
+  assert.doesNotMatch(page, /99 games/);
+});
+
+test("survival and war say how the new maps did", async () => {
+  globalThis.fetch = async () => ({ ok: true, json: async () => made() });
+  const fresh =
+    await import("../../crates/harness/src/site/tournament/page/trends/chapters.js?maps");
+  const context = { id: "survival", data: {}, redraw() {} };
+  fresh.chaptersView(context);
+  await new Promise((done) => setImmediate(done));
+  for (const [id, words] of [
+    ["survival", /on the new maps, 8\. Thin evidence: only 2 maps/],
+    ["war", /142 on the new ones\. Thin evidence: only 2 maps/],
+  ]) {
+    const { nodes } = fresh.chaptersView({ ...context, id });
+    assert.match(nodes.map((node) => node.textContent).join(" "), words);
+  }
 });
