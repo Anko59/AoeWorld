@@ -101,6 +101,29 @@ fn an_army_fed_as_fast_as_it_eats_keeps_its_soldiers() {
 }
 
 #[test]
+fn a_realm_that_buys_a_minute_every_two_loses_soldiers_until_the_bill_fits() {
+    let (mut world, _) = starving(100);
+    let minute = bill(&world);
+    for _ in 0..10 {
+        let tick = world.tick().0;
+        world.economy.credit_delivery(
+            PLAYER,
+            CarriedResource {
+                kind: ResourceKind::Food,
+                amount: u16::try_from(minute).unwrap(),
+            },
+            tick,
+            HZ,
+        );
+        seconds(&mut world, 120);
+    }
+    // Half of the first bill is what arrives.
+    let left = bill(&world);
+    assert!(left <= minute * 13 / 20, "{left} of {minute}");
+    assert!(left >= minute / 3, "{left} of {minute}");
+}
+
+#[test]
 fn food_coming_back_stops_the_desertions() {
     let (mut world, _) = starving(100);
     seconds(&mut world, 100);

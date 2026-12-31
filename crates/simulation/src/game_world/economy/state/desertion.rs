@@ -8,9 +8,16 @@ use crate::{Facing, GameWorld};
 use aoe_core::{AlertKind, EntityId, PlayerId, WorldPosition};
 use std::collections::BTreeMap;
 
-/// Hunger counts in eighths: an unpaid food adds eight and a paid one takes
-/// one back. So an army fed nine meals in ten or better forgets its gaps.
+/// Hunger counts in eighths, and an unpaid food adds eight.
 const HUNGER_PER_UNPAID_FOOD: u64 = 8;
+/// A food paid while this many minutes of the bill stay in store makes up for
+/// an unpaid one: food has come back.
+const STOCKED_MINUTES: u32 = 3;
+/// Food eaten as it arrives makes up for an eighth. So an army fed nine meals
+/// in ten forgets its gaps, and one fed by half loses soldiers until it fits.
+const HUNGER_PER_LEAN_FOOD: u64 = 1;
+/// A store of this many minutes of the bill clears all hunger.
+const FULL_STORE_MINUTES: u32 = 10;
 /// Hunger that sends away one unit of bill (food a minute): three unpaid
 /// food. The warning shrinks with the bill, so the gap between bill and
 /// income halves about every 80 seconds.
@@ -64,10 +71,24 @@ fn settled(hunger: u64, bill: u32) -> u64 {
     }
 }
 
-/// The hunger after a meal of `paid` food that fell short by `unpaid`, and
-/// whether this shortfall is the first since hunger was forgotten.
-pub(super) fn after_meal(hunger: u64, paid: u32, unpaid: u32, bill: u32) -> (u64, bool) {
-    let before = settled(hunger, bill).saturating_sub(u64::from(paid));
+/// The hunger after a meal of `paid` food that fell short by `unpaid` and left
+/// `store` food, and whether this shortfall is the first since it was forgotten.
+pub(super) fn after_meal(
+    hunger: u64,
+    paid: u32,
+    unpaid: u32,
+    store: u32,
+    bill: u32,
+) -> (u64, bool) {
+    if unpaid == 0 && store >= bill.saturating_mul(FULL_STORE_MINUTES) {
+        return (0, false);
+    }
+    let worth = if store >= bill.saturating_mul(STOCKED_MINUTES) {
+        HUNGER_PER_UNPAID_FOOD
+    } else {
+        HUNGER_PER_LEAN_FOOD
+    };
+    let before = settled(hunger, bill).saturating_sub(u64::from(paid) * worth);
     let added = u64::from(unpaid) * HUNGER_PER_UNPAID_FOOD;
     let after = before.saturating_add(added).min(most_hunger(bill));
     (after, before == 0 && unpaid > 0)
