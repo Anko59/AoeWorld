@@ -98,7 +98,7 @@ def limits(league):
 def settings_told(league):
     """Every kind of ranked game, what it tells, and whether that was learned from games or is still a guess."""
     found = getattr(league, "gains", {})
-    nightly = [{"setting": kind, "realms": int(kind.split("-")[0][3:]) - 1, "minutes": pick.length(kind), **league.basis.get(kind, {})}  # one seat is the scripted player's
+    nightly = [{"setting": kind, "realms": int(kind.split("-")[0][3:]) - 1, "minutes": pick.length(kind), "nightly": True, **league.basis.get(kind, {})}  # one seat is the scripted player's
                for kind in league.settings if kind.split("-")[0] in pick.WORLDS]
     return nightly + [{"setting": kind, "realms": games.STAGES[kind.split("-")[0]]["seats"], "minutes": pick.length(kind) if "-" in kind else None, "from_save": pick.saved(kind), "wide": pick.form(kind) == "wide",
              "core_seconds": round(seconds), "shows": round(shown, 2), "lasting_error": round(error, 3), "gain": round(found[kind] * 1e6, 2) if kind in found else None,
