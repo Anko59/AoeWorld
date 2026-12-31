@@ -290,6 +290,8 @@ mod tests {
             if name != "night-art.yml"
                 && name != "benchmark-nightly.yml"
                 && name != "benchmark-leg.yml"
+                && name != "nightly.yml"
+                && name != "ci.yml"
                 && name != "ranked-games.yml"
             {
                 assert!(!other.contains("NIGHT_ART_TOKEN"), "{name:?}");

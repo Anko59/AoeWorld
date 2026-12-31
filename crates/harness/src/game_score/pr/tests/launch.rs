@@ -133,6 +133,7 @@ fn a_stage_is_counted_by_phase_when_the_daily_run_asks() {
         map_hash: "map".to_owned(),
         list_hash: "list".to_owned(),
         asked,
+        named: false,
     };
     assert_ne!(staged(true).keyed_map(), staged(false).keyed_map());
 }
@@ -280,4 +281,43 @@ fn half_a_copy_never_passes_for_a_build() {
         b"whole"
     );
     assert!(!lent.join("libold-1.rlib").exists() && !to.join("release.partial").exists());
+}
+
+#[test]
+fn the_merge_base_reads_the_same_catalogue_or_is_not_compared() {
+    let stage = |named| crate::game_score::pr::ci::staged::Staged {
+        scenario: "stage-late".to_owned(),
+        directory: std::path::PathBuf::from("/stages"),
+        map_hash: "map".to_owned(),
+        list_hash: "list".to_owned(),
+        asked: false,
+        named,
+    };
+    let (root, base) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let catalogue = "local-assets/civilisations.json";
+    assert!(stage(false).opens(root.path()).is_ok());
+    assert!(
+        stage(true)
+            .opens(root.path())
+            .unwrap_err()
+            .contains("no catalogue")
+    );
+    std::fs::create_dir_all(root.path().join("local-assets")).unwrap();
+    std::fs::write(root.path().join(catalogue), "made up").unwrap();
+    assert!(stage(true).opens(root.path()).is_ok());
+    let old = stage(true).lend(root.path(), base.path()).unwrap_err();
+    assert!(old.contains("older than civilisations"), "{old}");
+    assert!(stage(false).lend(root.path(), base.path()).is_ok());
+    assert!(!base.path().join(catalogue).exists());
+    std::fs::create_dir_all(base.path().join("gates/benchmark")).unwrap();
+    std::fs::write(
+        base.path().join("gates/benchmark/civilisations.blake3"),
+        "pin",
+    )
+    .unwrap();
+    stage(true).lend(root.path(), base.path()).unwrap();
+    assert_eq!(
+        std::fs::read(base.path().join(catalogue)).unwrap(),
+        b"made up"
+    );
 }

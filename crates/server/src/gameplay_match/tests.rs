@@ -6,6 +6,8 @@ use aoe_simulation::GameWorld;
 pub(crate) mod ai_seats;
 #[path = "tests/headless.rs"]
 mod headless;
+#[path = "tests/measured_saves.rs"]
+mod measured_saves;
 #[path = "tests/private_files.rs"]
 mod private_files;
 #[path = "tests/real_package.rs"]

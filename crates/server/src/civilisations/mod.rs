@@ -14,8 +14,8 @@ mod tests;
 pub(crate) use catalog::Catalog;
 pub use catalog::study_trees;
 pub(crate) use homelands::SeatCivilisations;
-pub use named::{Civilisations, measurable};
-pub(crate) use named::{install, resolve};
+pub use named::Civilisations;
+pub(crate) use named::{install, playable, resolve};
 
 pub(crate) use routes::routes;
 
