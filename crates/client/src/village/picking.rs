@@ -305,6 +305,7 @@ pub(in super::super) fn double_click(client: &mut Client, unit: EntityId) {
     let candidates = client
         .units
         .values()
+        .filter(|u| u.task != aoe_protocol::UnitTask::Deserting)
         .map(|u| {
             let p = map::screen_position(client, position_at(client, u.id));
             (

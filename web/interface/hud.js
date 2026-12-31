@@ -91,8 +91,9 @@ export function initInterface() {
       if (resource === 'wood' && state.woodUpkeep) parts.push(`Upkeep of old buildings −${amount(state.woodUpkeep)}/min`);
       if (resource === 'wood' && state.woodUpkeepShortage) parts.push('Too little wood for upkeep, which leaves the last 100: these buildings, except Town Centers, train and research at half speed');
       if (resource === 'food') parts.push(`Army upkeep −${amount(state.foodUpkeep)}/min`);
+      if (resource === 'food' && state.foodSpoils) parts.push(`Large store spoils −${amount(state.foodSpoils)}/min`);
       if (resource === 'food' && falls) parts.push(`At this rate the food ${lasts}`);
-      if (resource === 'food' && state.foodUpkeepShortage) parts.push('Army food shortage: recruitment blocked, army attacks half as often');
+      if (resource === 'food' && state.foodUpkeepShortage) parts.push('Army food shortage: recruitment blocked, soldiers desert until the army is fed');
       const counter = byId(`counter-${resource}`);
       if (counter) updateButtonTooltip(counter, parts.join(' · '), name);
     });
@@ -132,12 +133,13 @@ export function initInterface() {
     labels.loads(state.actors.filter(a=>onMap(a) && a.load));
   };
   window.aoeInterface = { details: updateDetails, fell: (kind, x, y) => collapseSound(actorKind(kind), x, y), numeric(values,status) {
-    const tasks=['Idle','Moving','Gathering','Carrying','Returning to drop-off','Attacking','Dying','Building','Farming','Hunting','Shepherding','Fishing','Seeding','Idle','Fleeing','Attacking','Dying','Carcass','Packing','Unpacking'];
+    const tasks=['Idle','Moving','Gathering','Carrying','Returning to drop-off','Attacking','Dying','Building','Farming','Hunting','Shepherding','Fishing','Seeding','Idle','Fleeing','Attacking','Dying','Carcass','Packing','Unpacking','Deserting'];
     const resources=['food','wood','gold','stone',''];
     const state={stockpile:values.slice(0,4),population:values.slice(4,6),workers:values.slice(6,10),seconds:values[10],art:values[11]===1,status,actors:[],selected:[],queue:null,trainingRows:[]};
     state.idleVillagers=values[13];
     state.idleMilitary=values[14];
     state.foodUpkeep=values[15];
+    state.foodSpoils=values[51];
     state.foodUpkeepShortage=values[16]===1;
     // Income per minute: wood, food, gold, stone (the owner's last twelve five-second buckets).
     state.income={wood:values[17],food:values[18],gold:values[19],stone:values[20]};
@@ -147,7 +149,7 @@ export function initInterface() {
     state.foodLasts=values[37];
     treasury(values[38], values.slice(39,43), values.slice(43,47), values.slice(47,51), state.stockpile);
     state.kept = values.slice(43,47);
-    const headerLength = 51;
+    const headerLength = 52;
     const [speed,tickHz,baseAttack,reload,sight,...bonuses]=Array.from(values.subarray(21,33));
     const details={speed,tickHz,baseAttack,reload,sight,bonuses};
     let at=headerLength;

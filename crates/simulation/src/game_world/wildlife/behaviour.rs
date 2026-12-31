@@ -207,7 +207,7 @@ impl GameWorld {
     ) -> Option<EntityId> {
         let target = target.filter(|id| {
             self.unit(*id)
-                .is_some_and(|u| u.hp > 0 && !self.embarked(*id))
+                .is_some_and(|u| u.hp > 0 && !self.embarked(*id) && !self.is_deserter(*id))
                 || self.animal(*id).is_some_and(|p| p.hp > 0)
         });
         if a.state.target != target {

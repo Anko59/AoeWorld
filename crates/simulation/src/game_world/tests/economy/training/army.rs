@@ -225,6 +225,14 @@ fn twelve_men_wait_nearby_instead_of_crossing_the_realm() {
 #[test]
 fn new_barracks_takes_waiters_without_changing_the_payment_or_the_head() {
     let mut world = plain();
+    // Below the store that spoils, so that only payments change it.
+    world
+        .economy
+        .players
+        .get_mut(&PLAYER)
+        .unwrap()
+        .stockpile
+        .food = 14_000;
     let old = build(&mut world, BuildingKind::Barracks, 20, 40);
     world.issue_train(PLAYER, old, UnitKind::Militia).unwrap();
     let head = world.building(old).unwrap().production_queue[0];

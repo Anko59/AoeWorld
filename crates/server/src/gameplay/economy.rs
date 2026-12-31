@@ -188,9 +188,8 @@ pub(super) fn wire_unit(
         planning: unit.planning && unit.hp > 0,
         facing: unit.facing as u8,
         kind: wire_kind(unit.kind),
-        // A body at 0 HP is Dying whatever a late movement or job pass wrote to
-        // its task: the wire requires it, and a mismatch used to fail every
-        // Snapshot and Tick that carried the corpse.
+        // The wire requires Dying at 0 HP even if a late job changed the task.
+        // A mismatch invalidates every snapshot and tick carrying the body.
         task: match if unit.hp == 0 {
             aoe_simulation::UnitTask::Dying
         } else {
@@ -200,6 +199,7 @@ pub(super) fn wire_unit(
             aoe_simulation::UnitTask::Moving => UnitTask::Moving,
             aoe_simulation::UnitTask::Gathering => UnitTask::Gathering,
             aoe_simulation::UnitTask::Carrying => UnitTask::Carrying,
+            aoe_simulation::UnitTask::Deserting => UnitTask::Deserting,
             aoe_simulation::UnitTask::Returning => UnitTask::Returning,
             aoe_simulation::UnitTask::Building => UnitTask::Building,
             aoe_simulation::UnitTask::Seeding => UnitTask::Seeding,

@@ -298,6 +298,7 @@ impl GameWorld {
                     state.age = age;
                 }
                 self.refresh_team_bonuses(player);
+                self.refresh_farm_rates(player);
                 let old_age = match age {
                     super::Age::Imperial => super::Age::Castle,
                     super::Age::Castle => super::Age::Feudal,
