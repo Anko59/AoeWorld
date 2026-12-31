@@ -208,3 +208,24 @@ fn a_civilisation_without_a_farm_in_its_tree_may_still_farm() {
     let catalog = catalog_for(vec![invented(1, "Northlanders", true)]);
     assert!(catalog.chosen(&[1])[0].building_available(BuildingKind::Farm));
 }
+
+#[test]
+fn projectile_selectors_grant_ballistics_to_their_firing_units() {
+    use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    let archer = civ.objects.get_mut(&4).unwrap();
+    archer.combat = row(40).combat;
+    let projectile = archer.combat.as_ref().unwrap().projectile.unwrap();
+    let tech = bindings::TECHS
+        .iter()
+        .find(|entry| entry.0 == Tech::Ballistics)
+        .unwrap()
+        .1;
+    civ.research.get_mut(&tech).unwrap().commands = vec![(0, projectile.id as i16, -1, 19, 1.)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(Tech::Ballistics));
+}

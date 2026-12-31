@@ -86,10 +86,7 @@ fn native_building_durability_updates_existing_and_new_structures() {
     world.building_mut(house).unwrap().hp -= 10;
     world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
     let h = world.building(house).unwrap();
-    assert_eq!(
-        h.max_hp,
-        BuildingKind::House.age_stats(Age::Feudal).0 * 6 / 5
-    );
+    assert_eq!(h.max_hp, BuildingKind::House.rules().max_hp * 6 / 5);
     assert_eq!(h.hp, h.max_hp - 10);
 
     let post = place(&mut world, imported, 20);

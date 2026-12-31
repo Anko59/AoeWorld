@@ -275,3 +275,59 @@ fn deployed_weapon_projections_match_the_world_without_a_training_card() {
         after
     );
 }
+
+#[test]
+fn public_commands_reach_only_sites_with_queues() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    for (name, offered) in [("House", false), ("Barracks", true), ("Blacksmith", true)] {
+        let target = civ.tree.iter().find(|node| node.name == name).unwrap().id as i16;
+        civ.research.get_mut(&id(tech)).unwrap().commands = vec![(5, target, -1, 13, 1.2)];
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert_eq!(rules.tech_available(tech), offered, "{name}");
+    }
+}
+
+#[test]
+fn an_explicit_tower_age_command_replaces_the_record_delta_before_and_after_construction() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tower = BuildingKind::WatchTower;
+    let target = civ
+        .tree
+        .iter()
+        .find(|node| node.name == "WatchTower")
+        .unwrap()
+        .id as i16;
+    civ.research
+        .get_mut(&id(Tech::CastleAge))
+        .unwrap()
+        .commands
+        .push((5, target, -1, 0, 1.2));
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .set_civilisation_rules(owner, civ.compiled(&Slots::default()).unwrap())
+        .unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    world.complete_research(owner, Tech::FeudalAge, &mut Vec::new());
+    let place = |w: &mut GameWorld, x| {
+        w.insert_building(
+            owner,
+            tower,
+            aoe_core::TileRect::from_xywh(x, 20, 1, 1),
+            true,
+        )
+        .unwrap()
+    };
+    let first = place(&mut world, 10);
+    let before = world.building(first).unwrap().max_hp;
+    world.complete_research(owner, Tech::CastleAge, &mut Vec::new());
+    let second = place(&mut world, 15);
+    for id in [first, second] {
+        assert_eq!(world.building(id).unwrap().max_hp, before * 6 / 5);
+    }
+}

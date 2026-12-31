@@ -253,7 +253,23 @@ impl NativeResearch {
                     for node in active {
                         let object = civ.objects.get(&node.id);
                         let row_class = object.map_or(-1, |o| o.unit_class);
-                        if !super::super::passive::matches_object(node.id, row_class, id, class) {
+                        // Some leading commands select the projectile shared by
+                        // several actors, others select the firing actor itself.
+                        let shot = object.and_then(|o| o.combat.as_ref()?.projectile);
+                        let projectile_match = tech == Tech::Ballistics
+                            && shot.is_some_and(|p| {
+                                let projectile_class =
+                                    civ.objects.get(&p.id).map_or(-1, |r| r.unit_class);
+                                super::super::passive::matches_object(
+                                    p.id,
+                                    projectile_class,
+                                    id,
+                                    class,
+                                )
+                            });
+                        if !projectile_match
+                            && !super::super::passive::matches_object(node.id, row_class, id, class)
+                        {
                             continue;
                         }
                         let slot = match node.kind {
@@ -262,13 +278,7 @@ impl NativeResearch {
                                     continue;
                                 };
                                 let leading = crate::dat_projectile(kind).map_or_else(
-                                    || {
-                                        kind.is_archery()
-                                            || (kind.is_imported()
-                                                && object
-                                                    .and_then(|o| o.combat.as_ref()?.projectile)
-                                                    .is_some())
-                                    },
+                                    || kind.is_archery() || (kind.is_imported() && shot.is_some()),
                                     |shot| shot.kind.can_lead(),
                                 );
                                 match tech {

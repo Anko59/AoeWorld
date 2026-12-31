@@ -1,6 +1,6 @@
 //! Decide whether a paid card changes play before presentation rounds the result.
 use super::{Catalogue, NativeUnitEffect, NativeUnitStat, effects};
-use crate::civilisation::{CivilisationRules, NativeDamage, PriceTarget};
+use crate::civilisation::{CivilisationRules, CreationTarget, NativeDamage, PriceTarget};
 use crate::{Tech, UnitCombat, UnitKind};
 
 impl CivilisationRules {
@@ -25,10 +25,7 @@ impl CivilisationRules {
                             .and_then(|row| row.requirement)
                             .is_some_and(|need| need.technologies & mask != 0)
                 })
-            || self.creation_effects.keys().any(|&target| {
-                self.personal_creation_factor(target, mask)
-                    != self.personal_creation_factor(target, 0)
-            })
+            || self.changes_available_queue(tech)
         {
             return true;
         }
@@ -85,6 +82,40 @@ impl CivilisationRules {
             }
         }
         false
+    }
+
+    fn changes_available_queue(&self, tech: Tech) -> bool {
+        let catalogue = Catalogue(Some(self));
+        let changed = |site, unit| {
+            self.personal_queue_factor(site, unit, tech.bit())
+                != self.personal_queue_factor(site, unit, 0)
+        };
+        self.creation_effects.iter().any(|(&target, effects)| {
+            if !effects.iter().any(|&(trigger, _)| trigger == Some(tech)) {
+                return false;
+            }
+            match target {
+                CreationTarget::Unit(kind) => catalogue.unit(kind).is_some_and(|row| {
+                    row.sites.iter().any(|site| {
+                        self.building_available(site.building) && changed(site.building, Some(kind))
+                    })
+                }),
+                CreationTarget::Site(site) if self.building_available(site) => {
+                    catalogue
+                        .queue(site)
+                        .any(|unit| changed(site, Some(unit.kind)))
+                        || (changed(site, None)
+                            && catalogue.technologies().any(|row| {
+                                row.tech != tech
+                                    && row.building == site
+                                    && self.tech_available(row.tech)
+                                    && row.seconds > 0
+                                    && self.excludes(tech) & row.tech.bit() == 0
+                            }))
+                }
+                _ => false,
+            }
+        })
     }
 
     fn changes_unit(
