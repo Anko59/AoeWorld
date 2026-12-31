@@ -221,7 +221,7 @@ def test_only_the_issued_main_dispatch_can_supply_an_artifact(home, monkeypatch)
     bad.append(run)
     store.write(hosted.root() / "verified.json", plan.identity())
     assert hosted.fetch(set(), intake.unpack) == (True, None)
-    assert queries[-1].endswith("/runs/3/artifacts")
+    assert queries[-1].endswith("/runs/3/artifacts?per_page=100&page=1")
 
 
 def test_no_zip_paths_wrong_lane_or_half_pilot(home):

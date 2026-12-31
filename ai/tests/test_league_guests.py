@@ -8,6 +8,7 @@ import sys
 import tarfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from league import build, dashboard, games, guests, store
@@ -109,7 +110,9 @@ def test_the_public_repository_is_brought_up_to_date_every_few_hours(tmp_path, m
     monkeypatch.setattr(kit_maker, "shown", lambda league: "as it is now")
     monkeypatch.setattr(kit_maker, "refresh", lambda there: f"published {there}")
     said = []
-    service = type("S", (), {"league": None, "note": said.append, "beside": lambda self, work, then: then(work[0]())})()
+    roster = ["one"]
+    service = SimpleNamespace(league=SimpleNamespace(living=lambda: roster), note=said.append,
+                              beside=lambda work, then: then(work[0]()))
     guests.share(service)
     assert not said, "there is no kit here"
     (tmp_path / "kit").mkdir()
@@ -120,6 +123,34 @@ def test_the_public_repository_is_brought_up_to_date_every_few_hours(tmp_path, m
     os.utime(tmp_path / "kit" / "shared", (0, 0))
     guests.share(service)
     assert len(said) == 2
+    roster.append("new")
+    guests.share(service)
+    guests.share(service)
+    assert len(said) == 3
+
+
+def test_failed_kit_publication_waits_before_rebuilding(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    (kit / "engine.txt").write_text("1")
+    attempts = []
+    service = SimpleNamespace(league=SimpleNamespace(living=lambda: ["new"]), note=lambda _: None,
+                              beside=lambda work, then: then(work[0]()))
+
+    def fail(_):
+        raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(kit_maker, "shown", attempts.append)
+    monkeypatch.setattr(kit_maker, "refresh", fail)
+    guests.share(service)
+    guests.share(service)
+    assert len(attempts) == 1 and not (kit / "shared").exists()
+    os.utime(kit / "publishing", (0, 0))
+    monkeypatch.setattr(kit_maker, "refresh", lambda _: "published")
+    guests.share(service)
+    assert len(attempts) == 2 and store.read(kit / "shared") == ["new"]
+    assert not (kit / "publishing").exists()
 
 
 def test_an_ai_with_a_mail_address_in_it_is_left_out_and_the_others_are_published(tmp_path, monkeypatch):

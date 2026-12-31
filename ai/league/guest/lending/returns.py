@@ -97,8 +97,8 @@ def remember(folder, commit):
         store.write(directory() / (commit + ".public"), dict(data=data, arenas=store.read(folder / "arenas.json")))
 
 
-def checked(run, decision, published):
-    if not archive.trusted(run) or not published:
+def checked(run, decision, published, wave=1):
+    if not archive.collecting(run) or not published:
         raise ValueError("Unrecognised run or kit")
     data = published["data"]
     if not data.get("catalogue") or data["catalogue"] != plan.catalogue():
@@ -106,7 +106,7 @@ def checked(run, decision, published):
     identity = [data["engine"], data["revision"], data["round"]]
     if identity != plan.identity() or decision["data"] != data or decision["arenas"] != published["arenas"]:
         raise ValueError("Different kit or round")
-    batch = f"{int(run['id']):016x}"
+    batch = archive.batch_id(int(run["id"]), wave)
     if decision["batch"] != batch or decision["engine"] != identity[0] or decision["revision"] != identity[1]:
         raise ValueError("Different batch or engine")
     # Do not let an artifact supply a private map, a path, extra arguments, or
@@ -117,7 +117,7 @@ def checked(run, decision, published):
     lanes = decision["lanes"]
     if type(lanes) is not int or not 0 <= lanes <= min(len(expected["games"]), most):
         raise ValueError("Invalid lane count")
-    return dict(expected, identity=identity, lanes=lanes, pilot=False, run=run["id"], commit=run["head_sha"])
+    return dict(expected, identity=identity, lanes=lanes, pilot=False, wave=wave, run=run["id"], commit=run["head_sha"])
 
 
 def collect():
@@ -126,56 +126,66 @@ def collect():
         return
     cursor, waiting = folder / "collected.json", folder / "failed.json"
     visited, failed = set(store.read(cursor, [])), store.read(waiting, {})
-    fresh = []
+    pending = {key: entry["run"] for key, entry in failed.items()}
     for run in archive.recent():
-        if int(run["id"]) in visited:
-            break
-        fresh.append(run)
-    for run in [entry["run"] for entry in failed.values()] + fresh:
         number = int(run["id"])
-        before = failed.pop(str(number), {})
+        if number in visited:
+            break
+        files = archive.artifacts(run)
+        waves = archive.waves(files)
+        for wave in waves:
+            key = archive.batch_id(number, wave)
+            if not (folder / (key + ".received")).exists():
+                pending[key] = dict(run, wave=wave, latest=wave == waves[-1], files=archive.wave_files(files, wave))
+        if run.get("status") != "in_progress":
+            visited.add(number)
+    for key, run in pending.items():
+        number = int(run["id"])
+        before = failed.pop(key, {})
         try:
-            receive(run, number, folder)
-        except Unconfined as error:  # no run can be drawn here now: all stay for the next time
+            if receive(run, number, folder) is False:
+                continue  # the games of this wave are still running
+        except Unconfined as error:
             print(f"No ranked run is drawn again here, {error}", file=sys.stderr)
             return
         except Failed as error:
-            # Paths and object addresses in stderr can change on each attempt.
             count = before.get("count", 0) + 1
             if count < TIMES:
-                failed[str(number)] = dict(run=run, count=count)
-            else:
-                print(f"Setting ranked run {number} aside after {TIMES} failures, last draw {error}", file=sys.stderr)
+                failed[key] = dict(run=run, count=count)
+                continue
+            print(f"Setting ranked batch {key} aside after {TIMES} failures, last draw {error}", file=sys.stderr)
         except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, zipfile.BadZipFile) as error:
-            print(f"Skipping stale or invalid ranked run {number}: {error}", file=sys.stderr)
-        visited.add(number)
+            print(f"Skipping stale or invalid ranked batch {key}: {error}", file=sys.stderr)
+        (folder / (key + ".received")).touch()
     store.write(waiting, failed)
     store.write(cursor, sorted(visited)[-100:])
 
 
 def receive(run, number, folder):
-    files = archive.artifacts(run)
-    if "decision" not in files:
-        return
+    wave, files = run["wave"], run["files"]
     decision = archive.read(files["decision"], "decision.json")
     if "lanes" not in decision:
-        return  # a run that played nothing
+        return
+    # A later draw proves even a partially failed wave is finished.
+    if run["status"] == "in_progress" and run["latest"]:
+        if any(f"scores-{lane}" not in files or f"ranked-{lane}" not in files for lane in range(decision["lanes"])):
+            return False
     sha = decision["kit"]
     if not re.fullmatch("[0-9a-f]{40}", sha):
         raise ValueError("Bad revision")
     issued = store.read(folder / (sha + ".public"))
     if issued:
-        checked_draw = checked(run, decision, issued)
+        checked_draw = checked(run, decision, issued, wave)
         if checked_draw["lanes"]:
             path = folder / (checked_draw["batch"] + ".issued")
             if not path.exists():
                 store.write(path, checked_draw)
-        # Update the page with the evidence at the end of this run.
+        # Update the page with the evidence at the end of this wave.
         latest = store.read(folder / "progress.json", {})
-        if number > latest.get("run", 0):
+        if (number, wave) > (latest.get("run", 0), latest.get("wave", 0)):
             groups = [issued["data"]["scores"], decision["history"], list(archive.score_rows(decision, files))]
             after, _ = draw(run["head_sha"], issued["data"], groups, issued["arenas"], checked_draw["batch"])
-            store.write(folder / "progress.json", dict(run=number, identity=plan.identity(), text=archive.status(after)))
+            store.write(folder / "progress.json", dict(run=number, wave=wave, identity=plan.identity(), text=archive.status(after)))
 
 
 if __name__ == "__main__":
