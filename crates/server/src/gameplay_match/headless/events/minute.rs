@@ -35,10 +35,13 @@ impl EventLog {
             count[2] += u32::from(is_soldier(unit.kind));
             let at = tile(&unit);
             let optional = |id: Option<EntityId>| id.map_or(String::new(), |id| id.0.to_string());
+            let gathers = world
+                .gathering_kind(unit.id)
+                .map_or_else(String::new, |kind| format!("{kind:?}"));
             write(
                 &mut self.out,
                 format_args!(
-                    "units\t{minute}\t{}\t{}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    "units\t{minute}\t{}\t{}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}\t{gathers}",
                     unit.player.0,
                     unit.id.0,
                     self.names.unit(unit.kind),
@@ -90,11 +93,12 @@ impl EventLog {
             let [villagers, idle, soldiers] =
                 counts.get(&economy.player).copied().unwrap_or_default();
             let realm = self.realms.entry(economy.player).or_default();
-            let income: u64 = world.recent_deliveries(economy.player).iter().sum();
+            let [food, wood, gold, stone] = world.recent_deliveries(economy.player);
+            let income = food + wood + gold + stone;
             write(
                 &mut self.out,
                 format_args!(
-                    "realms\t{minute}\t{}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}\t{villagers}\t{idle}\t{}\t{soldiers}\t{income}",
+                    "realms\t{minute}\t{}\t{}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}\t{villagers}\t{idle}\t{}\t{soldiers}\t{income}\t{food}\t{wood}\t{gold}\t{stone}",
                     economy.player.0,
                     u8::from(realm.alive),
                     economy.age,

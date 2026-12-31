@@ -82,7 +82,7 @@ doctor() {
     else say "to come: \`./tool start\` fetches the tournament's image, about 1 GB"; fi
   fi
   if [ -s $WORK/civilisations.json ]; then say "ok: the civilisations of the game"
-  else say "note: without the private file of civilisations every realm plays the same general one. The tool works all the same."; fi
+  else say "note: without the private file of civilisations your practice gives every realm the same general one, and you cannot play counted games (worker)."; fi
   if [ $WRONG = 0 ]; then say "ALL GOOD."; else say "Repair the first PROBLEM, then run ./tool doctor again."; fi
   return $WRONG
 }
