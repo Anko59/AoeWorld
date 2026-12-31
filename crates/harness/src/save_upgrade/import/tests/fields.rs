@@ -131,6 +131,13 @@ fn every_listed_field_exists_in_the_saved_types() {
             super::super::field(clock, field).unwrap();
             continue;
         }
+        if owner == "Conquests" {
+            // Private too.
+            let mut world = Value::serialized(&small_world(5)).unwrap();
+            let conquests = super::super::field(&mut world, "conquests").unwrap();
+            super::super::field(conquests, field).unwrap();
+            continue;
+        }
         if owner == "HerdRecord" {
             // Private too; a village starts with herds.
             let (game, _) = GameWorld::default_with_village(Seed(5));
