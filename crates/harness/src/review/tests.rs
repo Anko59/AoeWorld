@@ -12,14 +12,16 @@ fn a_grade_alone_cannot_override_a_blocker() {
 }
 
 #[test]
-fn codex_reviews_unless_claude_is_asked_for() {
+fn codex_reviews_where_installed_unless_claude_is_asked_for() {
     for name in [None, Some(""), Some("codex")] {
-        let command = reviewer(name).unwrap();
+        let command = reviewer(name, true).unwrap();
         assert_eq!(command.get_program(), "codex");
         assert!(command.get_args().any(|arg| arg == "read-only"));
     }
-    assert_eq!(reviewer(Some("claude")).unwrap().get_program(), "claude");
-    assert!(reviewer(Some("nobody")).is_err());
+    for (name, codex) in [(Some("claude"), true), (None, false)] {
+        assert_eq!(reviewer(name, codex).unwrap().get_program(), "claude");
+    }
+    assert!(reviewer(Some("nobody"), true).is_err());
 }
 #[test]
 fn both_reviewers_answers_are_read() {
