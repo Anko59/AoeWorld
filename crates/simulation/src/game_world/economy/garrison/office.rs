@@ -309,8 +309,9 @@ impl GameWorld {
     /// The pass: read the danger, pull back the threatened, release the calm.
     pub(crate) fn advance_office_safety(&mut self) {
         let realms = self.office_seats();
+        let watched = self.watched_shelters(&realms);
         let world = &*self;
-        let read = parallel::par_map_each(&realms, |(player, seats)| {
+        let read = parallel::par_map_each(&watched, |(player, seats)| {
             domain_chunks(seats)
                 .filter(|&chunk| world.enemies_present(&world.chunks.presence, chunk, *player))
                 .filter(|&chunk| world.vision.sees_chunk(*player, chunk))
@@ -352,9 +353,11 @@ impl GameWorld {
             self.pull_threatened(&realms);
         }
         if !self.economy.occupied_garrisons.is_empty() {
-            let seats: Vec<Seat> = realms.into_iter().flat_map(|(_, seats)| seats).collect();
-            self.sortie(&seats);
-            self.release_calm(&seats);
+            let flat = |realms: Vec<(PlayerId, Vec<Seat>)>| -> Vec<Seat> {
+                realms.into_iter().flat_map(|(_, seats)| seats).collect()
+            };
+            self.sortie(&flat(realms));
+            self.release_calm(&flat(watched));
         }
     }
 
@@ -363,7 +366,10 @@ impl GameWorld {
     fn release_calm(&mut self, seats: &[Seat]) {
         let now = self.tick.0;
         let hold = CALM_SECONDS * u64::from(self.config.tick_hz);
-        let held = self.watched_shelters(seats);
+        let held: BTreeSet<_> = seats
+            .iter()
+            .map(|seat| (seat.shelter, seat.player, seat.at))
+            .collect();
         let mut kept = BTreeSet::new();
         for (shelter, player, at) in held {
             if !self.economy.occupied_garrisons.contains(&shelter)

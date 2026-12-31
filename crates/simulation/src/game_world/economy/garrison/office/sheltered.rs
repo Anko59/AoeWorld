@@ -1,26 +1,20 @@
-//! Which shelters an office lets its villagers out of once calm, and who else
-//! a person's Steward counts as its own. Only a villager with the office mark
+//! Which shelters let their villagers out once calm, with an office or after
+//! it has ended, and who else a person's Steward counts as its own. Only a villager with the office mark
 //! goes out: one an office or a raid sent in, one found inside a town at its
 //! capture, and whoever sat in the domain when its Steward took office. One
 //! sent in by hand after that stays.
 use super::*;
 
 impl GameWorld {
-    /// The shelters to watch this tick: the offices' seats, and every building
-    /// on a person's Steward's ground that holds a marked villager. Reads the
-    /// occupied buildings, once.
+    /// The seats of `realms`, and every other building of a person that holds
+    /// a villager to let out: the office that sent it in may be gone. Reads
+    /// the occupied buildings, once.
     pub(super) fn watched_shelters(
-        &mut self,
-        seats: &[Seat],
-    ) -> BTreeSet<(EntityId, PlayerId, TileCoord)> {
-        let mut watched: BTreeSet<_> = seats
-            .iter()
-            .map(|seat| (seat.shelter, seat.player, seat.at))
-            .collect();
-        if self.economy.stewards.homes.is_empty() {
-            return watched;
-        }
-        let marked: Vec<_> = self
+        &self,
+        realms: &[(PlayerId, Vec<Seat>)],
+    ) -> Vec<(PlayerId, Vec<Seat>)> {
+        let mut watched: BTreeMap<_, _> = realms.iter().cloned().collect();
+        for b in self
             .economy
             .occupied_garrisons
             .iter()
@@ -30,19 +24,14 @@ impl GameWorld {
                     && !self.diplomacy.conquests.ai_seats.contains(&b.player)
                     && b.garrison.iter().any(|g| g.intent.called_out())
             })
-            .map(|b| (b.id, b.player, b.footprint))
-            .collect();
-        for (shelter, player, footprint) in marked {
-            let waiting = self
-                .economy
-                .garrison_stewards
-                .get(&shelter)
-                .is_some_and(|id| self.economy.steward_waiting.contains(id));
-            if waiting || !self.stewards_over(player, footprint).is_empty() {
-                watched.insert((shelter, player, footprint_center(footprint)));
-            }
+        {
+            watched.entry(b.player).or_insert_with(Vec::new).push(Seat {
+                player: b.player,
+                at: footprint_center(b.footprint),
+                shelter: b.id,
+            });
         }
-        watched
+        watched.into_iter().collect()
     }
 
     /// Marks every villager inside `building` as its office's to let out.

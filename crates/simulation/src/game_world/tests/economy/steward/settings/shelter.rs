@@ -148,7 +148,7 @@ fn a_new_steward_takes_over_the_boxed_in_of_its_whole_domain() {
 }
 
 #[test]
-fn a_replacement_steward_lets_out_whom_a_dead_one_left_inside() {
+fn whom_a_dead_steward_left_inside_comes_out_once_calm() {
     let (mut w, town) = setup();
     villagers(&mut w, 8);
     hire(&mut w, town);
@@ -157,7 +157,8 @@ fn a_replacement_steward_lets_out_whom_a_dead_one_left_inside() {
         .spawn_kind(PlayerId(1), UnitKind::Militia, at(78, 84))
         .unwrap();
     seconds(&mut w, 30);
-    assert!(inside(&w, town, UnitKind::Villager) > 0, "they hid");
+    let hid = inside(&w, town, UnitKind::Villager);
+    assert!(hid > 0, "they hid");
     let steward = w
         .building(town)
         .unwrap()
@@ -168,11 +169,12 @@ fn a_replacement_steward_lets_out_whom_a_dead_one_left_inside() {
         .unwrap();
     w.issue_ungarrison(P0, town, Some(steward)).unwrap();
     w.kill_unit(w.lookup[&steward]);
-    if let Some(&index) = w.lookup.get(&raider) {
-        w.kill_unit(index);
+    // No office is left; the enemy still keeps them in.
+    seconds(&mut w, 2);
+    if w.lookup.contains_key(&raider) {
+        assert!(inside(&w, town, UnitKind::Villager) > 0);
+        w.kill_unit(w.lookup[&raider]);
     }
-    seconds(&mut w, 30);
-    hire(&mut w, town);
     seconds(&mut w, 40);
     assert_eq!(inside(&w, town, UnitKind::Villager), 0);
 }
