@@ -209,12 +209,15 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         },
     );
     let planned = match staged {
-        Ok(stage) => super::plan(
-            &root,
-            base.as_deref(),
-            options.package_directory.as_deref(),
-            stage,
-        )?,
+        Ok(stage) => match stage.opens(&root) {
+            Ok(()) => super::plan(
+                &root,
+                base.as_deref(),
+                options.package_directory.as_deref(),
+                stage,
+            )?,
+            Err(reason) => Plan::Skip(reason),
+        },
         Err(reason) => Plan::Skip(format!("{}: {reason}", staged::UNAVAILABLE)),
     };
     let mut functions = String::new();

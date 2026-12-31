@@ -15,6 +15,7 @@ impl GameWorld {
     /// Passes the named buildings of `from`, and whoever of `from` is inside,
     /// to `to`.
     pub(crate) fn transfer_buildings(&mut self, from: PlayerId, to: PlayerId, ids: &[EntityId]) {
+        let person = !self.diplomacy.conquests.ai_seats.contains(&to);
         for &id in ids {
             let Some(building) = self.building(id) else {
                 continue;
@@ -117,6 +118,8 @@ impl GameWorld {
                         keep_health_share(&mut occupant.unit, captain_hp);
                         reset_conquered_unit(&mut occupant.unit, to);
                         occupant.intent = Default::default();
+                        // The new owner's offices let the villagers out.
+                        occupant.intent.office = person && kind == UnitKind::Villager;
                         occupant.steward = None;
                         occupant.vassal = None;
                         occupant.governor = None;

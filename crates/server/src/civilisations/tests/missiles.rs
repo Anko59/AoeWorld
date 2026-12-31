@@ -95,6 +95,7 @@ fn first_volley(researched: bool) -> u16 {
             },
         ],
         units: Vec::new(),
+        civilisations: None,
     };
     assert_eq!(world.apply_stage_list(&stage).buildings_placed, 2);
     if researched {

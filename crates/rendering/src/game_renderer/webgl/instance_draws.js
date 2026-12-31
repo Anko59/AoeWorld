@@ -58,8 +58,9 @@ function drawWorld(gl, count, worldCount, groundStart, groundEnd, coverage = fal
         instanceOffset(gl, 0);
 }
 
-// A screen layer for what must not add up where sprites overlap: cast shadows
-// keep the strongest value per pixel. Programs: 0 world, 3 shadow layer.
+// Screen layers that must not add up where sprites overlap: cast shadows keep
+// the strongest value per pixel and hidden units form one silhouette.
+// Programs: 0 world, 2 silhouette, 3 hover rim, 4 shadow layer, 5 outline.
 function layer(bridge, name, width, height, filter) {
     const found = bridge.layers[name];
     if (found && found.width === width && found.height === height) return found;
@@ -124,7 +125,7 @@ function gatherShadows(bridge, start, end) {
 }
 
 function layShadows(bridge) {
-    const gl = bridge.gl, program = bridge.programs[3];
+    const gl = bridge.gl, program = bridge.programs[4];
     gl.useProgram(program);
     gl.uniform2f(gl.getUniformLocation(program, 'pixel'),
         1 / gl.drawingBufferWidth, 1 / gl.drawingBufferHeight);
@@ -140,8 +141,52 @@ function layShadows(bridge) {
     gl.useProgram(bridge.programs[0]);
 }
 
+// Called after the coverage pass with the contour instances bound and uploaded.
+function outlineHidden(bridge, count, hover) {
+    const gl = bridge.gl;
+    const target = layer(bridge, 'silhouettes', ...bridge.coverageSize, gl.NEAREST);
+    beginLayer(bridge, target);
+    gl.disable(gl.BLEND);
+    gl.useProgram(bridge.programs[2]);
+    // Each hidden unit asks the coverage mask how much of it is covered.
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bridge.mask);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.enable(gl.BLEND);
+    endLayer(bridge);
+    const scale = [bridge.coverageSize[0] / bridge.canvas.width,
+        bridge.coverageSize[1] / bridge.canvas.height];
+    const outline = bridge.programs[5];
+    gl.useProgram(outline);
+    gl.uniform2f(gl.getUniformLocation(outline, 'maskScale'), ...scale);
+    gl.uniform1i(gl.getUniformLocation(outline, 'silhouette'), 2);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bridge.mask);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.bindVertexArray(bridge.screenVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE1);
+    if (hover) {
+        const rim = bridge.programs[3];
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.GEQUAL);
+        gl.depthMask(false);
+        gl.useProgram(rim);
+        gl.uniform2f(gl.getUniformLocation(rim, 'maskScale'), ...scale);
+        gl.bindVertexArray(bridge.contourVao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+    }
+    gl.enable(gl.DEPTH_TEST);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+}
+
 const draws = {
-    stride: STRIDE, instanceLayout, drawWorld, gatherShadows, layShadows,
+    stride: STRIDE, instanceLayout, drawWorld, gatherShadows, layShadows, outlineHidden,
     releaseLayer, layerBytes,
 };
 

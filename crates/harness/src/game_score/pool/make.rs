@@ -93,6 +93,7 @@ fn good_start(packages: &Path, hash: &str) -> (bool, usize, usize, String) {
         record_orders: false,
         // The start alone is checked: nobody needs to watch it.
         human: false,
+        civilisations: None,
     }));
     let villages = match started {
         Ok(_) => SEATS,

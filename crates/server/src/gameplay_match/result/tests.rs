@@ -16,6 +16,7 @@ async fn a_short_game_plays_to_a_record_that_repeats_for_the_same_seed() {
         late_game_percent: None,
         record_orders: false,
         human: false,
+        civilisations: None,
     };
     let mut records = Vec::new();
     for _ in 0..2 {

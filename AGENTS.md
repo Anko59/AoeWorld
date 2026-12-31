@@ -22,7 +22,8 @@ experiments. Before adding a rule, explain the harm and where it happened.
 - Keep unrelated work separate. `make next` lists open issues by priority.
   The main session, testers and implementers can file an [issue](docs/issues.md).
 - Commit on a feature branch. Before committing run `make hooks-install`,
-  `make hooks-check`, `make fmt-check`, `make structure-check` and focused tests.
+  `make hooks-check`, `make fmt-check` and `make structure-check`. Then ship.
+  CI tests every pull request, so finished work never waits for local tests.
   Publish only with [make ship](docs/shipping.md), setting `SHIP_MODEL` to
   your model ID. Fill in [the PR template](.github/pull_request_template.md).
   Use `SHIP_ISSUE` or a line `Closes #N` for completed work.

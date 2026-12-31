@@ -148,6 +148,7 @@ dialog h1 { font:28px var(--font-heading); margin-bottom:22px; }
 #construction-labels { position:fixed; inset:54px 0 var(--bottom); pointer-events:none; overflow:hidden; z-index:2; }
 #construction-labels span { position:fixed; transform:translate(-50%,-100%); width:70px; color:#fff0c1; text-shadow:0 1px 3px #000; text-align:center; font-size:11px; }
 #construction-labels progress { display:block; width:70px; height:6px; accent-color:#d5b569; }
+#construction-labels .occupation progress { accent-color:#d0432f; }
 html:is([data-lod=map],[data-lod=markers]) #construction-labels { display:none; }
 
 #building-panel { display:flex; align-items:center; gap:4px 12px; flex-wrap:wrap; margin-top:4px; font-size:12px; line-height:1.15; }

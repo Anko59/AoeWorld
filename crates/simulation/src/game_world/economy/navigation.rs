@@ -171,7 +171,6 @@ impl GameWorld {
         if let Terrain::Map { generator, overlay } = &self.terrain {
             generator.prepare_navigation(overlay, cancelled)?;
         }
-        self.label_handover_ground(cancelled);
         Ok(())
     }
 

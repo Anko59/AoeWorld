@@ -84,6 +84,12 @@ enum Command {
     NightArt {
         #[arg(long, default_value = "local-assets/night")]
         out: PathBuf,
+        /// Where the pinned civilisation catalogue goes.
+        #[arg(long, default_value = "local-assets/civilisations.json")]
+        catalogue: PathBuf,
+        /// Download the catalogue and no art.
+        #[arg(long)]
+        catalogue_only: bool,
     },
     /// Make the saved moments of the nightly game ready to be watched, for its film.
     NightMoments {

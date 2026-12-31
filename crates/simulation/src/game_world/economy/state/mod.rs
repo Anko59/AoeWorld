@@ -92,6 +92,8 @@ pub(crate) struct Economy {
     pub(crate) safety: super::garrison::office::Safety,
     /// Derived from live Steward garrison orders, at most one per Town Center.
     pub(crate) garrison_stewards: IdMap<EntityId>,
+    /// New Stewards whose Town Center is full: their order stands, holding no place.
+    pub(crate) steward_waiting: BTreeSet<EntityId>,
     /// A Castle may have several Vassals on their way. Index them by destination.
     pub(crate) garrison_vassals: BTreeSet<(EntityId, EntityId)>,
     pub(crate) garrison_reservations: IdMap<u8>,
@@ -109,6 +111,8 @@ pub(crate) struct Economy {
     pub(crate) upkeep_units: BTreeMap<PlayerId, u32>,
     pub(crate) wood: super::WoodUpkeep,
     pub(crate) civilisations: Vec<Option<crate::civilisation::SeatRules>>,
+    /// The catalogue those rules come from, when files name them (`snapshot/civilisations.rs`).
+    pub(crate) catalogue: Option<[u8; 32]>,
     pub(crate) gather_effects: Vec<Option<crate::civilisation::GatherEffects>>,
     pub(crate) harvest_progress: BTreeMap<(PlayerId, u8), gathering::HarvestProgress>,
     pub(crate) team_bonuses: BTreeMap<PlayerId, crate::civilisation::TeamBonuses>,

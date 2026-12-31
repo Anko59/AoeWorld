@@ -146,6 +146,15 @@ function groupReport(selected, card) {
   return `${hp} / ${maximum} HP · ${stat}`;
 }
 
+// What both sides read on a seat that is being taken.
+export function siegeLines(card, { whose, occupation, held }) {
+  const lines = {};
+  if (occupation) lines.task = `${whose === 1 ? 'Being taken by the enemy' : 'Being taken'} · ${occupation}%`;
+  if (whose === 2 && held) lines.hint = 'Soldiers hold their fire here: stand beside it with no defender near for 20 seconds to take it';
+  if (whose === 3) lines.hint = 'Your soldiers will raze it';
+  return lines;
+}
+
 // A single pass owns the identity, record and active sheet. Each presenter
 // receives the same snapshot, including an empty one when selection clears.
 export function selectionCentre(send) {
@@ -203,9 +212,10 @@ export function selectionCentre(send) {
       } else if (shelter.exile >= 0 && ['King', 'TownCenter', 'Castle'].includes(card.kind)) {
         const time = Math.floor(shelter.exile / 60) + ':' + String(shelter.exile % 60).padStart(2, '0');
         card.task = shelter.exile ? 'Exile in ' + time : 'King in exile';
-        card.load = shelter.exile ? 'Seat the King before your domains lose protection' : 'Even managed seats fall at half health';
+        card.load = shelter.exile ? 'Seat the King before your domains lose protection' : 'Enemy soldiers can take even your managed seats';
       }
     }
+    if (card.building && card.count === 1) Object.assign(card, siegeLines(card, shelter));
     identity(card, selected, kind => actorCost(kind, rules)?.reduce((sum, amount) => sum + amount, 0));
     const report = byId('group-report');
     const summary = groupReport(selected, card);

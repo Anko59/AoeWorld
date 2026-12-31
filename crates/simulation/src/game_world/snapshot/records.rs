@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 106;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 108;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -312,6 +312,7 @@ impl BuildingRecord {
             upkeep_from: self.upkeep_from,
             upkeep_price: 0,
             garrison: Vec::new(),
+            seat: Default::default(),
         }
     }
 }

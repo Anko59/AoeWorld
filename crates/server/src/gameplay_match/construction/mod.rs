@@ -163,6 +163,7 @@ impl GameplayService {
                 humans,
                 content_hash,
                 &place,
+                rules.catalogue.as_ref(),
             );
         }
         // A seat's civilisation is its choice, or that of a homeland near the

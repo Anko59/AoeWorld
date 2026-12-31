@@ -80,6 +80,7 @@ fn world(
             })
             .collect(),
         units: Vec::new(),
+        civilisations: None,
     });
     assert_eq!(applied.buildings_placed, sites.len());
     (world, config, tech)

@@ -140,6 +140,9 @@ class Game:
         self.dir = store.RUN / spec["id"]
         self.dir.mkdir(parents=True, exist_ok=True)
         stage, arena = STAGES[spec["stage"]], spec["arena"]
+        # A counted game plays the civilisations or not at all. Practice of a guest without the private file says so.
+        if (spec.get("public") or not store.ALONE and spec["purpose"] == "league") and not CIVILISATIONS.exists():
+            raise RuntimeError("No civilisations: a counted game is never played without them")
         store.write(self.dir / "seats.json", [{**seat(cards[name]), "families": spec.get("families", {}).get(name) or ancestors(cards, name)} for name in spec["seats"]])
         minutes = spec.get("minutes", stage["minutes"])
         executable = "study-harness" if spec.get("seat_civilisations") else "aoe-harness"
@@ -155,7 +158,7 @@ class Game:
         command += ["--answer-seconds", "36000" if spec["purpose"] == "league" else "30", "--programs", str(self.dir / "seats.json"), "--out", str(self.dir / "game.json")]
         if not spec.get("pacts", True):
             command += ["--no-pacts"]
-        if CIVILISATIONS.exists() and not start and not spec.get("public"):  # a realm that goes on has its own already
+        if CIVILISATIONS.exists() and (not start or start.get("civilisations")):  # an end names its own
             command += ["--civilisations", str(CIVILISATIONS)]
             if ids := spec.get("seat_civilisations"):
                 command += ["--seat-civilisations", ",".join(map(str, ids))]
@@ -174,6 +177,7 @@ class Game:
         # takes more than its share of the machine.
         self.scope = f"league-{spec['id']}.scope"
         environment = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "RUST_LOG": "warn"}
+        environment |= {} if CIVILISATIONS.exists() else {"AOE_CIVILISATIONS": "0"}  # the engine's word for a trial without them
         cache = Path(os.environ.get("AOE_GEODATA_CACHE") or store.ROOT / "geodata")
         if cache.is_dir():
             environment["AOE_GEODATA_CACHE"] = str(cache.resolve())
@@ -347,7 +351,7 @@ def keep_end(spec, line, folder):
         return
     home.mkdir(parents=True, exist_ok=True)
     shutil.move(folder / "end", home / f"{spec['id']}.end")
-    start = {"file": f"{spec['id']}.end", "minute": round(told["tick"] / TICK_HZ / 60), "realms": len(told["seats"])}
+    start = {"file": f"{spec['id']}.end", "minute": round(told["tick"] / TICK_HZ / 60), "realms": len(told["seats"]), **({"civilisations": True} if (spec["arena"]["save"].get("civilisations") if "save" in spec["arena"] else CIVILISATIONS.exists()) else {})}
     store.write(home / f"{spec['id']}.json", {**spec["arena"], "stage": spec["stage"], "save": start})
     used = {s["arena"].get("save", {}).get("file") for s in store.read(store.ROOT / "series.json", [])}
     for old in [end["save"]["file"] for end in ends(spec["stage"])][:-ENDS]:
@@ -377,10 +381,7 @@ def places(line):
     winners = {i for i, seat in enumerate(line["programs"]["seats"]) if seat["player"] in result["winners"]}
     lasted = [float("inf") if i not in out else out[i] for i in range(count)]
     if winners:
-        lasted = [
-            float("inf") if i in winners else min(lasted[i], result["ended_at_tick"])
-            for i in range(count)
-        ]
+        lasted = [float("inf") if i in winners else min(lasted[i], result["ended_at_tick"]) for i in range(count)]
     return [1 + sum(other > mine for other in lasted) for mine in lasted]
 
 
@@ -448,9 +449,7 @@ def summary(spec, line, wall, began):
         "orders": [seat.get("orders", 0) for seat in programs["seats"]],
         "waste": programs["waste"],
         "civilisations": programs["civilisations"],
-        "cpu_us": [
-            round(s["cpu_micros"] / max(s["decisions"], 1)) for s in programs["seats"]
-        ],
+        "cpu_us": [round(s["cpu_micros"] / max(s["decisions"], 1)) for s in programs["seats"]],
         "styles": [style.measure(result["series"], i, TICK_HZ) for i in range(line["seats"])],
     }
 

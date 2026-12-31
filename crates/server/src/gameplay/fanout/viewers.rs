@@ -72,6 +72,23 @@ pub(super) fn viewer_states(
 /// Viewers one worker task builds at least; a tick usually has few rebuilds,
 /// so small tasks would cost more to schedule than to run.
 const VIEWERS_PER_TASK: usize = 4;
+/// The shared buildings as `viewer` sees them: its own copy only when it
+/// has ordered a seat razed. The private buildings never repeat a shared id.
+pub(super) fn with_own_razes(
+    world: &GameWorld,
+    public: &Arc<BuildingMap>,
+    viewer: PlayerId,
+) -> Arc<BuildingMap> {
+    let mut shared = public.clone();
+    for id in world.razed_seats(viewer) {
+        if let (Some(wire), Some(b)) = (public.get(&id), world.building(id)) {
+            let marked = economy::mark_razing(wire.clone(), &b, viewer);
+            Arc::make_mut(&mut shared).insert(b.id, marked);
+        }
+    }
+    shared
+}
+
 fn viewer_state(
     world: &GameWorld,
     sight: Sight,
@@ -87,7 +104,8 @@ fn viewer_state(
         .into_iter()
         .collect();
     let buildings = if let Some(public) = public {
-        Buildings::Full(public.clone(), private.cloned().unwrap_or_default())
+        let shared = with_own_razes(world, public, viewer);
+        Buildings::Full(shared, private.cloned().unwrap_or_default())
     } else if rebuild {
         Buildings::Full(
             Arc::new(economy::buildings(world, viewer)),
@@ -101,7 +119,9 @@ fn viewer_state(
                 .map(|id| {
                     let live = world.building(*id);
                     let shown = live.filter(|b| b.player == viewer || !b.is_unstarted());
-                    (*id, shown.map(|b| wire_building_state(&b, None)))
+                    let wire = shown
+                        .map(|b| economy::mark_razing(wire_building_state(&b, None), &b, viewer));
+                    (*id, wire)
                 })
                 .collect(),
         )

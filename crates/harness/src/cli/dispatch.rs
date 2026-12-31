@@ -74,7 +74,16 @@ pub(super) fn run(
             game_score::stages::reference::data(&place, freeze)?
         }
         Command::BenchmarkReference(options) => game_score::stages::reference::run(options)?,
-        Command::NightArt { out } => game_score::stages::art::run(&out)?,
+        Command::NightArt {
+            out,
+            catalogue,
+            catalogue_only,
+        } => {
+            if !catalogue_only {
+                game_score::stages::art::run(&out)?;
+            }
+            game_score::stages::art::catalogue(&catalogue)?;
+        }
         Command::NightMoments {
             directory,
             packages,

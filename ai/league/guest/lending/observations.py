@@ -64,7 +64,7 @@ def keep(row, spec):
         if len(data) > 8 << 20:
             raise ValueError("Oversized scene")
         stage = json.loads(data)
-        if stage["tick"] != tick or set(stage) != {"version", "tick", "resources", "players", "buildings", "units"}:
+        if stage["tick"] != tick or set(stage) != {"version", "tick", "resources", "players", "buildings", "units", "civilisations"}:
             raise ValueError("Invalid stage list")
         saved.append(stage)
     arena = spec["arena"]

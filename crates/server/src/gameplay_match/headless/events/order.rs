@@ -35,7 +35,7 @@ impl super::HeadlessMatch {
             "Train" | "TrainBatch" | "Research" => "train",
             "ManagerReserve" | "StewardSettings" | "VassalSettings" | "CaptainMix"
             | "CaptainTraining" => "settings",
-            "Attack" => "attack",
+            "Attack" | "Raze" => "attack",
             _ => "other",
         }
     }

@@ -363,8 +363,9 @@ pub(super) fn building_select(
                 let phase = if destroyed {
                     (elapsed / step) as usize
                 } else {
-                    let phase = (animation as f64 + step * 1e-5)
-                        % (step * count as f64 + f64::from(part.replay_delay) * 1000.0);
+                    let period = step * count as f64 + f64::from(part.replay_delay) * 1000.0;
+                    let offset = aoe_core::loop_offset(unit.id.0.into(), period);
+                    let phase = (animation as f64 + offset + step * 1e-5) % period;
                     (phase / step + 1e-5) as usize
                 };
                 phase.min(count - 1)
@@ -433,6 +434,8 @@ pub(super) fn sprite_building(
         marker(unit, camera, emit);
         return;
     }
+    let animation =
+        animation + aoe_core::loop_offset(unit.id.0.into(), frames.len() as f64) as usize;
     let index = if (9..=12).contains(&art_slot) || matches!(art_slot, 24 | 43) {
         usize::from(unit.facing & 15).min(frames.len() - 1)
     } else if art_slot == 40 {
