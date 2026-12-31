@@ -292,7 +292,6 @@ impl CivilisationRules {
                 })
             })
             .chain(self.triggered_upgrades.iter().copied())
-            .chain(self.stock_upgrades().iter().copied())
     }
 
     /// A native override of the public unit baseline.

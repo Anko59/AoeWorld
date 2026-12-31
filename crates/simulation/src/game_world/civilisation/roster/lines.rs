@@ -1,22 +1,12 @@
 //! Upgrade lines. A civilisation from the import brings every upgrade itself;
 //! the built-in ranks stand in only without the data.
-use super::{CivilisationRules, TriggeredUpgrade};
+use super::CivilisationRules;
 use crate::UnitKind;
 
 impl CivilisationRules {
-    /// The upgrades the import gives to the built-in technologies. Once set,
-    /// the built-in ranks no longer apply to this civilisation.
-    pub fn set_stock_upgrades(&mut self, steps: Vec<TriggeredUpgrade>) {
-        self.roster.stock_upgrades = Some(steps);
-    }
-
-    pub(crate) fn stock_upgrades(&self) -> &[TriggeredUpgrade] {
-        self.roster.stock_upgrades.as_deref().unwrap_or_default()
-    }
-
-    /// Whether the built-in ranks stand in for upgrades.
+    /// A loaded roster supplies its own ranks even if no upgrades are available.
     pub(crate) fn builtin_lines(&self) -> bool {
-        self.roster.stock_upgrades.is_none()
+        self.roster.units.keys().all(|kind| kind.is_imported())
     }
 
     /// Every rank of `kind`'s line this civilisation can field, earliest first.

@@ -108,8 +108,7 @@ impl BrowserContent {
             kind,
             researched,
             self.replacements.iter().copied(),
-            // A seat from the data sends every upgrade it has.
-            self.replacements.is_empty(),
+            self.builtin_lines,
             |next| self.unit(next).is_some_and(|row| !row.sites.is_empty()),
         )
     }
@@ -127,6 +126,7 @@ impl BrowserContent {
     }
 
     pub fn bind(mut self, seat: &NativeBrowserSeat) -> Self {
+        self.builtin_lines = seat.builtin_lines();
         self.replacements.clone_from(&seat.replacements);
         self.building_upgrades.clone_from(&seat.building_upgrades);
         self.building_techs = crate::civilisation::BuildingUpgrade::mask(&seat.building_upgrades);

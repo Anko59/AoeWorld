@@ -197,6 +197,10 @@ impl NativeBrowserSeat {
             .or_else(|| kind.identity())
     }
 
+    pub(crate) fn builtin_lines(&self) -> bool {
+        self.units.iter().all(|(kind, _)| kind.is_imported())
+    }
+
     pub(crate) fn production_lines(&self) -> [UnitKind; UnitKind::COUNT] {
         let families = super::catalogue::castle_families(
             self.units
@@ -213,7 +217,7 @@ impl NativeBrowserSeat {
         super::line_roots(
             self.replacements.iter().copied(),
             families,
-            self.replacements.is_empty(),
+            self.builtin_lines(),
         )
     }
 

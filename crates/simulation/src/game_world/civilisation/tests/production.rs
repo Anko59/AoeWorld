@@ -385,3 +385,40 @@ fn matching_elite_actors_join_both_production_lines_across_ages() {
     }
     assert_eq!(lines[unrelated as usize], unrelated);
 }
+
+#[test]
+fn supplied_lines_replace_default_ranks_even_when_empty() {
+    use UnitKind::{Archer, Crossbowman};
+    let mut profile = CivilisationRules::new(7);
+    let usual = Tech::Crossbowman.bit();
+    assert_eq!(profile.upgrade_unit(Archer, usual), Crossbowman);
+    profile.bind_unit(
+        Archer,
+        UnitBinding {
+            name: "Bow".into(),
+            native_id: 9001,
+            class: 0,
+            age: Age::Feudal,
+            required: None,
+            sites: vec![],
+            buttons: vec![],
+        },
+    );
+    assert_eq!(profile.upgrade_unit(Archer, usual), Archer);
+    assert_eq!(profile.upgrade_line(Archer), vec![Archer]);
+
+    let alternative = Tech::Loom.bit();
+    profile.add_triggered_upgrade(TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: alternative,
+            required: 1,
+        },
+        upgrade: UnitUpgrade {
+            from: Archer,
+            to: Crossbowman,
+        },
+    });
+    assert_eq!(profile.upgrade_unit(Archer, usual), Archer);
+    assert_eq!(profile.upgrade_unit(Archer, alternative), Crossbowman);
+    assert_eq!(profile.upgrade_line(Crossbowman), vec![Archer, Crossbowman]);
+}

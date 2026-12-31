@@ -228,6 +228,7 @@ impl Civilisation {
             .iter()
             .filter(|node| node.kind == TreeKind::Unit && slots.units.contains_key(&node.id))
             .filter_map(|node| node.trigger_tech)
+            .chain(bindings::TECHS.iter().map(|&(_, id)| id))
             .filter(|id| !techs.contains_key(id))
             .collect();
         for id in triggers {
@@ -252,22 +253,6 @@ impl Civilisation {
                 }
             }
         }
-        let stock: Vec<_> = bindings::TECHS
-            .iter()
-            .filter_map(|&(tech, id)| Some((tech, id, self.research.get(&id)?)))
-            .flat_map(|(tech, id, row)| {
-                native_upgrades(row, slots, rules, &active, id)
-                    .into_iter()
-                    .map(move |upgrade| TriggeredUpgrade {
-                        requirement: ResearchPrerequisites {
-                            technologies: tech.bit(),
-                            required: 1,
-                        },
-                        upgrade,
-                    })
-            })
-            .collect();
-        rules.set_stock_upgrades(stock);
         for (tech, commands) in [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
             .into_iter()
             .zip(&self.age_passive)
