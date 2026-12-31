@@ -126,6 +126,26 @@ pub(crate) fn install(
     Ok(())
 }
 
+/// Refuses a list whose units or buildings only a civilisation has, where the seat that owns them
+/// has none: the world would leave them out and the scene would not be the one stored.
+pub(crate) fn playable(world: &GameWorld, list: &StageList) -> Result<(), String> {
+    let none = |player| world.civilisation_rules(player).is_none();
+    let units = list.units.iter();
+    let buildings = list.buildings.iter();
+    if units
+        .map(|u| (u.player, u.kind.is_imported()))
+        .chain(buildings.map(|b| (b.player, b.kind.is_imported())))
+        .any(|(player, own)| own && none(player))
+    {
+        return Err(
+            "this stored scene holds units or buildings only a civilisation has and there is no \
+             catalogue here (local-assets/civilisations.json)"
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
 /// For a measurement of stored scenes where no catalogue can be, such as a pull request's runner:
 /// the list plays with the general civilisation and says so. A game never does this.
 pub fn measurable(list: &mut StageList) -> Result<(), String> {

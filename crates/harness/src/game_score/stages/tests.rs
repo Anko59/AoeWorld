@@ -251,6 +251,7 @@ fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg
     assert_eq!(fetch.matches("GH_TOKEN").count(), 1);
     // The key of the catalogue is in one step, which only downloads, before any AI source.
     assert_eq!(leg.matches("secrets.").count(), 1);
+    assert_eq!(leg.matches("github.ref == 'refs/heads/dev'").count(), 3);
     assert!(fetch.contains(
         "run: make night-catalogue\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }"
     ));
@@ -266,4 +267,42 @@ fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg
         .find(|line| line.contains("target/release/aoe-harness benchmark-stages"))
         .unwrap();
     assert!(runner.contains("docker run --network none") && !runner.contains("TOKEN"));
+}
+
+#[test]
+fn a_ranked_night_needs_the_catalogue_and_removes_the_file_it_read() {
+    use clap::Parser;
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        options: super::Options,
+    }
+    let load = |more: &[&str]| {
+        let line = ["night"].iter().chain(more);
+        super::catalogue::load(&Cli::parse_from(line).options)
+    };
+    assert!(load(&["--league", "kit", "--run-id", "1"]).is_err());
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("civilisations.json");
+    let name = path.to_str().unwrap();
+    assert!(load(&["--civilisations", name]).is_err());
+    // The file goes even when it cannot be read: the AIs are built beside it.
+    fs::write(&path, "not a catalogue").unwrap();
+    assert!(load(&["--civilisations", name, "--remove-civilisations"]).is_err());
+    assert!(!path.exists());
+}
+
+#[test]
+fn the_fidelity_job_gets_the_catalogue_on_dev_alone_and_never_beside_recorded_fights() {
+    let text = include_str!("../../../../../.github/workflows/nightly.yml");
+    assert!(!text.contains("pull_request"));
+    assert_eq!(text.matches("secrets.").count(), 1);
+    let fidelity = text.split_once("\n  fidelity:\n").unwrap().1;
+    let guard = "github.ref == 'refs/heads/dev' && !inputs.record_fights && vars.NIGHT_ART == 'on'";
+    assert_eq!(fidelity.matches(guard).count(), 3);
+    assert!(fidelity.contains(&format!(
+        "- if: {guard}\n        run: make night-catalogue\n        env: {{ NIGHT_ART_TOKEN: \"${{{{ secrets.NIGHT_ART_TOKEN }}}}\" }}"
+    )));
+    // Neither the catalogue nor the runs by themselves are uploaded.
+    assert!(!text.contains("civilisations.json") && !text.contains("runs.json"));
 }

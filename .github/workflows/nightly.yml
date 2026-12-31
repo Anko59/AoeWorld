@@ -147,6 +147,9 @@ jobs:
   fidelity:
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.scene_chain && inputs.compare_whole && 355 || inputs.record_fights && 180 || 60 }}
+    # The civilisation catalogue is private game data (docs/scale/nightly-film.md). Recorded
+    # fights are uploaded with their unit numbers, so that run takes no catalogue.
+    environment: ${{ github.ref == 'refs/heads/dev' && !inputs.record_fights && vars.NIGHT_ART == 'on' && 'night-art' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -155,6 +158,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+      # Built before the key is there: the one step that has it only downloads the catalogue.
+      - if: github.ref == 'refs/heads/dev' && !inputs.record_fights && vars.NIGHT_ART == 'on'
+        run: make night-art-build
+      - if: github.ref == 'refs/heads/dev' && !inputs.record_fights && vars.NIGHT_ART == 'on'
+        run: make night-catalogue
+        env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
       - id: scenes
         uses: ./.github/actions/night-scenes
         with: { chain: "${{ inputs.scene_chain }}" }

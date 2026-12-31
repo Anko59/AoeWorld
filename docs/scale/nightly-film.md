@@ -107,13 +107,15 @@ Every realm of the game plays its own civilisation. The catalogue with their
 rules is private game data, `civilisations.json` at the root of the art's
 repository, with its hash pinned in `gates/benchmark/civilisations.blake3`.
 Each leg of the game downloads it in one step (`make night-catalogue`), and the
-game deletes the file before it builds or starts an AI. A ranked night without
-it fails.
+game deletes the file before it builds or starts an AI. A leg takes the key on
+`dev` only. A ranked night without the catalogue fails.
 
 Saves, stage lists and checkpoints name each realm's civilisation by id and the
 catalogue by hash, never its rules; loading them takes the same catalogue. An
-ordinary server's own saves keep their rules. Where no catalogue can be (a pull
-request's game score, fidelity, the film trial) the stored scene is measured
+ordinary server's own saves keep their rules. The nightly fidelity job downloads
+the catalogue the same way, on `dev` only. Recorded fights and the film trial have
+no catalogue and cannot open games with civilisations. A stored scene with units
+only a civilisation has is refused without it; other stored scenes are measured
 with the general civilisation, and the log says so.
 
 To change the catalogue, upload it and pin its hash in one change.

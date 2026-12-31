@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 358
     # The civilisation catalogue is private game data (docs/scale/nightly-film.md). The variable comes
     # first: naming an environment GitHub does not know would create it. A trial names none.
-    environment: ${{ !inputs.trial && vars.NIGHT_ART == 'on' && 'night-art' || '' }}
+    environment: ${{ !inputs.trial && github.ref == 'refs/heads/dev' && vars.NIGHT_ART == 'on' && 'night-art' || '' }}
     # A draft release is listed only to a token that can push; this job writes nothing.
     permissions:
       contents: write
@@ -55,9 +55,9 @@ jobs:
           key: benchmark-chain-${{ inputs.chain }}-${{ steps.previous.outputs.leg }}
           fail-on-cache-miss: true
       # Built before the key is there: the one step that has it only downloads the catalogue.
-      - if: ${{ !inputs.trial }}
+      - if: ${{ !inputs.trial && github.ref == 'refs/heads/dev' }}
         run: make night-art-build
-      - if: ${{ !inputs.trial }}
+      - if: ${{ !inputs.trial && github.ref == 'refs/heads/dev' }}
         run: make night-catalogue
         env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
       # Public sources only. Neither checkout retains credentials. The game has no token, and it
