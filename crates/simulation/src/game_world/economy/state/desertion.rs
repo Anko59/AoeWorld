@@ -117,13 +117,17 @@ impl GameWorld {
         self.unit(king).map(|u| u.position)
     }
 
-    /// Once a game second: hungry realms lose soldiers, the newest first.
-    pub(super) fn desert_hungry_soldiers(&mut self) {
+    /// Once a game second for each realm, on its own tick `phase`: a hungry
+    /// realm loses soldiers, the newest first.
+    pub(super) fn desert_hungry_soldiers(&mut self, phase: u64) {
+        let hz = u64::from(self.config.tick_hz);
         let bills: Vec<_> = self
             .economy
             .players
             .iter()
-            .filter(|(_, p)| p.stockpile.food == 0 && p.upkeep_hunger > 0)
+            .filter(|&(player, p)| {
+                u64::from(player.0) % hz == phase && p.stockpile.food == 0 && p.upkeep_hunger > 0
+            })
             .map(|(&player, _)| (player, self.food_upkeep(player).0))
             .collect();
         for (player, bill) in bills {
@@ -135,7 +139,7 @@ impl GameWorld {
             .economy
             .players
             .iter()
-            .filter(|(_, p)| p.stockpile.food == 0)
+            .filter(|&(player, p)| u64::from(player.0) % hz == phase && p.stockpile.food == 0)
             .filter_map(|(&player, p)| {
                 let bill = self.food_upkeep(player).0;
                 let over = p.upkeep_hunger.saturating_sub(grace(bill));
@@ -184,6 +188,7 @@ impl GameWorld {
         }
         // Storage order differs after a load: the identity decides.
         candidates.sort_unstable_by_key(|&(player, id, _)| (player, std::cmp::Reverse(id)));
+        let mut all = Vec::new();
         for (player, id, weight) in candidates {
             if due.is_empty() {
                 break;
@@ -194,13 +199,12 @@ impl GameWorld {
                 continue;
             }
             let file = self.ranks.count(id) as usize;
-            let mut leaving = self.deploy_followers(id, usize::try_from(owed).unwrap_or(file));
+            let mut leaving =
+                self.deploy_followers(id, usize::try_from(owed).unwrap_or(file), false);
             if (leaving.len() as u64) < owed && self.ranks.count(id) == 0 {
                 leaving.push(id);
             }
-            for &soldier in &leaving {
-                self.desert(soldier);
-            }
+            all.extend_from_slice(&leaving);
             let gone = weight * leaving.len() as u64;
             if let Some(left) = due.get_mut(&player) {
                 *left = left.saturating_sub(gone);
@@ -213,6 +217,11 @@ impl GameWorld {
                     .upkeep_hunger
                     .saturating_sub(gone * HUNGER_PER_DESERTER_FOOD);
             }
+        }
+        // Each marching group is rebuilt once, not once for every leaver.
+        self.leave_groups(&all);
+        for soldier in all {
+            self.desert(soldier);
         }
     }
 
@@ -268,6 +277,11 @@ impl GameWorld {
         self.forget_foundation_worker(unit);
         self.forget_order_demand(id);
         self.cancel_garrison_order(id);
+        self.release_held_attacker(id, &mut Vec::new());
+        if self.economy.rangers.crewed.contains_key(&id) {
+            self.release_ranger_scouts(unit.player, &[id]);
+            self.economy.rangers.released.remove(&id);
+        }
         self.move_queues.remove(&id);
         if let Some(&index) = self.lookup.get(&id) {
             self.stop_unit_orders(index);

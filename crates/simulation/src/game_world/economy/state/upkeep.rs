@@ -86,8 +86,7 @@ impl GameWorld {
         for player in newly_hungry {
             self.warn_of_hunger(player);
         }
-        if second_ends {
-            self.desert_hungry_soldiers();
-        }
+        // Each realm has its own tick of the second, to spread the work.
+        self.desert_hungry_soldiers(phase);
     }
 }

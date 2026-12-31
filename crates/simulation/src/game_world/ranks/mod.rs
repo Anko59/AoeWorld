@@ -241,12 +241,18 @@ impl GameWorld {
     }
 
     pub(super) fn deploy_file(&mut self, id: EntityId) {
-        self.deploy_followers(id, usize::MAX);
+        self.deploy_followers(id, usize::MAX, true);
     }
 
     /// Opens at most `limit` places of a file, the last ones first to leave
-    /// it, and returns the soldiers who now stand on the map.
-    pub(super) fn deploy_followers(&mut self, id: EntityId, limit: usize) -> Vec<EntityId> {
+    /// it, and returns the soldiers who now stand on the map. They take up
+    /// the file's orders only with `march`.
+    pub(super) fn deploy_followers(
+        &mut self,
+        id: EntityId,
+        limit: usize,
+        march: bool,
+    ) -> Vec<EntityId> {
         let mut file = self.ranks.take(id);
         let kept = file.len().saturating_sub(limit);
         let opened = file.split_off(kept);
@@ -338,6 +344,9 @@ impl GameWorld {
                 // A manual order follows each soldier when the file opens,
                 // including after restoring the order from its head.
                 self.economy.captains.manual.insert(u.id, tick);
+            }
+            if !march {
+                continue;
             }
             if let Some(target) = head.attack_target
                 && self
