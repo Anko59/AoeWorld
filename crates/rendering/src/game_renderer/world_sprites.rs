@@ -256,7 +256,7 @@ pub(super) fn emit_world_sprite_frames(
                         picks.record(art, unit_index, sprite, frame, camera, index, phase);
                         let entry = (sprite, frame, above_foundation(depth), id);
                         if !unit.visual.ghost() {
-                            plane.native_shadow(art, entry, &mut emit);
+                            plane.native_shadow(art, deck, entry, &mut emit);
                         }
                         if deck {
                             plane.lay_deck(entry, &mut emit);
@@ -398,7 +398,7 @@ pub(super) fn emit_world_sprite_frames(
         let entry = (sprite, scaled_frame, depth, id);
         let casts_shadow = roof_lift.is_none() && !unit.visual.ghost() && !unit.visual.effect();
         if casts_shadow && frame.stream != 0 {
-            plane.native_shadow(art, entry, &mut emit);
+            plane.native_shadow(art, deck, entry, &mut emit);
         } else if casts_shadow
             && !corpse
             && let Some((shadow, shadow_frame)) = alpha_shadow(

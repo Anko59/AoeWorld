@@ -24,6 +24,12 @@ fn ground_decals_draw_between_terrain_and_upright_objects_regardless_of_depth() 
     decal.pages[3] = Sprite::GROUND;
     let mut shadow = decal;
     shadow.pages[3] |= Sprite::CAST_SHADOW;
+    // A bridge deck and its own shadow stay under the gathered shadows.
+    let mut deck = decal;
+    deck.pages[3] |= Sprite::DECK;
+    let mut deck_shadow = shadow;
+    deck_shadow.pages[3] |= Sprite::DECK;
+    assert!(shadow.gathered_shadow() && !deck_shadow.gathered_shadow());
     let props = Sprite::zeroed();
     let painter = props.with_painter_order(-50.0);
     let layers = ordered_world_layers(
@@ -34,6 +40,8 @@ fn ground_decals_draw_between_terrain_and_upright_objects_regardless_of_depth() 
             (decal, frame, 20.0, 3),
             (shadow, frame, 30.0, 2),
             (terrain, frame, 40.0, 1),
+            (deck, frame, 50.0, 7),
+            (deck_shadow, frame, 50.0, 6),
         ],
         &[],
         camera,
@@ -45,7 +53,7 @@ fn ground_decals_draw_between_terrain_and_upright_objects_regardless_of_depth() 
             _ => unreachable!(),
         })
         .collect::<Vec<_>>();
-    assert_eq!(ids, [1, 2, 3, 4, 5]);
+    assert_eq!(ids, [1, 6, 7, 2, 3, 4, 5]);
 }
 #[wasm_bindgen_test::wasm_bindgen_test]
 fn composed_layer_sort_matches_two_stable_sorts_on_exact_depth_and_id_ties() {
