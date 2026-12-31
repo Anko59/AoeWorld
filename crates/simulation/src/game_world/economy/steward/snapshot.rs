@@ -328,9 +328,9 @@ impl GameWorld {
             if u.hp == 0 || !matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip) {
                 continue;
             }
-            let Some(domains) = self.economy.stewards.by_player.get(&u.player) else {
+            if !self.economy.stewards.by_player.contains_key(&u.player) {
                 continue;
-            };
+            }
             // Applied during a census sweep too: a unit that steps past the
             // sweep's cursor is still placed by its own tile change.
             let tile = u.position.tile_floor();
@@ -343,12 +343,7 @@ impl GameWorld {
             {
                 continue;
             }
-            let owner = domains.keys().copied().find(|d| {
-                self.economy
-                    .steward_homes
-                    .get(d)
-                    .is_some_and(|h| h.owns_resident(u.kind, u.position))
-            });
+            let owner = self.domain_of_resident(u.player, u.kind, u.position);
             self.steward_set_member(id, owner, Some(tile));
         }
     }
