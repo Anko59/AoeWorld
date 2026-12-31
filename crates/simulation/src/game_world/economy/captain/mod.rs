@@ -184,7 +184,9 @@ impl GameWorld {
             },
         );
         self.found_army_office(u, home);
-        if self.open_command(u.player, castle).is_none() {
+        if self.open_command(u.player, castle).is_none()
+            && !self.economy.generals.commissioning_successor
+        {
             self.recruit_captain_army(id);
             self.resume_army_intent(id);
         }
@@ -219,6 +221,9 @@ impl GameWorld {
         self.economy.captains.work
     }
     pub(crate) fn forget_captain(&mut self, id: EntityId) {
+        if !self.economy.generals.commands.is_empty() {
+            self.forget_general_link(id);
+        }
         self.leave_waiting_army(id);
         self.economy.captains.manual.remove(&id);
         if let Some(army) = self.economy.captains.armies.remove(&id) {

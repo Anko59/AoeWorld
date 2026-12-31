@@ -30,8 +30,8 @@ macro_rules! define_unit_kinds {
         }
 
         impl UnitKind {
-            pub const ALL: [Self; 75] = [$(Self::$builtin,)*];
-            pub const CODES: [Self; 419] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
+            pub const ALL: [Self; 76] = [$(Self::$builtin,)*];
+            pub const CODES: [Self; 420] = [$(Self::$builtin,)* $(Self::$land,)* $(Self::$naval,)*];
             /// Every unit code, built in or imported; per-kind tables hold this many rows.
             pub const COUNT: usize = Self::CODES.len();
             const IMPORTED_LAND: [Self; 320] = [$(Self::$land,)*];
@@ -81,7 +81,7 @@ macro_rules! define_unit_kinds {
                 match self {
                     Self::LightCavalry | Self::Hussar => $crate::UnitClass::Scout,
                     Self::Abbot => $crate::UnitClass::Monk,
-                    Self::King | Self::Vassal | Self::Captain | Self::Steward | Self::Governor
+                    Self::King | Self::Vassal | Self::General | Self::Captain | Self::Steward | Self::Governor
                     | Self::Ranger | Self::Admiral | Self::Merchant | Self::Pioneer
                     | Self::Spy | Self::Chancellor | Self::Marshal | Self::HighAdmiral
                     | Self::Spymaster | Self::HighChaplain | Self::MasterOfCoin
@@ -91,6 +91,10 @@ macro_rules! define_unit_kinds {
                         None => $crate::UnitClass::Other,
                     },
                 }
+            }
+
+            pub const fn army_leader(self) -> bool {
+                matches!(self, Self::Captain | Self::General)
             }
 
             /// Raises foundations and repairs buildings on land. Only a Villager

@@ -11,7 +11,10 @@ pub use manager_titles::{
     CIV_TITLES, GENERIC_TITLES, TITLE_ROLES, civilisation_group, manager_title,
 };
 mod army;
-pub use army::{ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyWait, MAX_ARMY_KINDS};
+pub use army::{
+    ArmyLine, ArmyMix, ArmyReport, ArmyReports, ArmyState, ArmyWait, GENERAL_ARMIES, GeneralArmy,
+    GeneralOrder, GeneralStatus, MAX_ARMY_KINDS, general_roster_fits,
+};
 mod camp;
 pub use camp::{
     CAMP_REACH, Camp, CampGap, CampOrder, CampPiece, CampRefusal, CampShape, CampSite, Camps,

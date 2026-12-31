@@ -384,14 +384,12 @@ pub(in super::super) fn focus_town_center(client: &mut Client, select: bool) {
 pub(super) fn can_form(kind: UnitKind) -> bool {
     !kind.is_naval()
         && (can_choose_stance(kind)
-            || matches!(
-                kind,
-                UnitKind::Captain | UnitKind::Monk | UnitKind::Engineer
-            ))
+            || kind.army_leader()
+            || matches!(kind, UnitKind::Monk | UnitKind::Engineer))
 }
 
 pub(super) fn can_choose_stance(kind: UnitKind) -> bool {
-    !matches!(kind, UnitKind::Villager | UnitKind::Captain) && can_attack_move(kind)
+    kind != UnitKind::Villager && !kind.army_leader() && can_attack_move(kind)
 }
 
 pub(crate) fn can_attack_move(kind: UnitKind) -> bool {

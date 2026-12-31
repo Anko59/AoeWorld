@@ -17,7 +17,7 @@ const command = (id, label, art, order, key, props) => action(id, label, ['comma
 const entity = (id, label, kind, order, key, props) => action(id, label, ['entity', kind], order, key, props);
 const withCode = code => ({ disabled: code !== 1, reason: disabledReasons[code] });
 // Managers are trained one at a time: Shift must never queue five Vassals.
-const singles = ['Vassal', 'Captain', 'Steward', 'Governor', 'Abbot', 'Ranger', 'Admiral', 'Merchant', 'Pioneer',
+const singles = ['Vassal', 'Captain', 'General', 'Steward', 'Governor', 'Abbot', 'Ranger', 'Admiral', 'Merchant', 'Pioneer',
   'Chancellor', 'Marshal', 'HighAdmiral', 'Spymaster', 'HighChaplain', 'MasterOfCoin'];
 const formations = ['Line', 'Box', 'Staggered', 'Flank'];
 const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
@@ -158,7 +158,7 @@ function buildingCommands(card, state, shelter, rules) {
       { cost: price(cost), costData: cost, eats, batch: !singles.includes(kind), ...withCode(code) });
     // What the tooltip says before the price's upkeep and the key.
     const note = tradeSite[kind] ? `earns gold only with a friend's ${tradeSite[kind]}`
-      : kind === 'Captain' ? ownCaptainLeads() : '';
+      : ['Captain', 'General'].includes(kind) ? ownCaptainLeads() : '';
     if (note) entry.reason = [note, entry.reason].filter(Boolean).join(' · ');
     (cell >= gridKeys.length || [...general, ...train].some(row => row.cell === key)
       ? extra : train).push(entry);

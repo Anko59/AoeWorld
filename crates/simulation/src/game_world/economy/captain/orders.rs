@@ -9,11 +9,20 @@ impl GameWorld {
         let leaders: BTreeSet<_> = ids
             .iter()
             .copied()
-            .filter(|id| self.economy.captains.armies.contains_key(id))
+            .filter(|id| {
+                self.economy.captains.armies.contains_key(id)
+                    || self.economy.generals.commands.contains_key(id)
+            })
             .collect();
         ids.iter()
             .copied()
-            .filter(|&id| self.captain_of(id).is_none_or(|g| !leaders.contains(&g)))
+            .filter(|&id| {
+                let captain = self.captain_of(id);
+                captain.is_none_or(|g| !leaders.contains(&g))
+                    && self
+                        .general_of(captain.unwrap_or(id))
+                        .is_none_or(|g| !leaders.contains(&g))
+            })
             .collect()
     }
 
@@ -32,6 +41,7 @@ impl GameWorld {
                 continue;
             }
             if self.economy.captains.armies.contains_key(&id) {
+                self.captain_takes_player_order(id);
                 captains.push(id);
             } else if let Some(commander) = self.captain_of(id) {
                 if sorted.binary_search(&commander).is_ok() {
@@ -93,9 +103,10 @@ impl GameWorld {
         attack_move: bool,
         prepared: Option<crate::PreparedFormationMove>,
     ) -> Result<(), EconomyError> {
-        let plain = !ids
-            .iter()
-            .any(|id| self.economy.captains.armies.contains_key(id));
+        let plain = !ids.iter().any(|id| {
+            self.economy.captains.armies.contains_key(id)
+                || self.economy.generals.commands.contains_key(id)
+        });
         if plain {
             self.issue_formation_move_prepared(
                 player,
@@ -110,10 +121,13 @@ impl GameWorld {
             return Ok(());
         }
         let (ids, _) = self.formation_members(player, ids)?;
+        let ids = self.captain_selection(&ids);
         let mut independent = Vec::new();
         let mut commanders = Vec::new();
         for &id in &ids {
-            if self.economy.captains.armies.contains_key(&id) {
+            if self.economy.captains.armies.contains_key(&id)
+                || self.economy.generals.commands.contains_key(&id)
+            {
                 commanders.push(id);
             } else if self
                 .captain_of(id)
@@ -125,8 +139,20 @@ impl GameWorld {
         let mut accepted = false;
         let mut error = EconomyError::UnknownEntity;
         for id in commanders {
+            if self.economy.generals.commands.contains_key(&id) {
+                match self.issue_general_order(
+                    player,
+                    id,
+                    aoe_core::GeneralOrder::Move(destination),
+                ) {
+                    Ok(()) => accepted = true,
+                    Err(reason) => error = reason,
+                }
+                continue;
+            }
             match self.issue_owner_captain_move(id, destination, queued) {
                 Ok(()) => {
+                    self.captain_takes_player_order(id);
                     self.engineers_follow_order(player, id, &independent);
                     self.enlist_engineers(id);
                     independent.retain(|&member| self.captain_of(member) != Some(id));
@@ -161,7 +187,7 @@ impl GameWorld {
         ids: &[EntityId],
         target: EntityId,
     ) -> Result<(), EconomyError> {
-        let ids = Self::canonical_group_selection(ids)?;
+        let ids = self.captain_selection(&Self::canonical_group_selection(ids)?);
         if ids.iter().any(|&id| {
             self.unit(id)
                 .map(|u| u.player)
@@ -179,14 +205,22 @@ impl GameWorld {
             {
                 continue;
             }
-            if self.economy.captains.armies.contains_key(&id) {
+            if self.economy.captains.armies.contains_key(&id)
+                || self.economy.generals.commands.contains_key(&id)
+            {
                 let goal = self
                     .attack_order_goal(target, player, true)
                     .map(|g| g.centre());
-                match goal
-                    .ok_or(EconomyError::InvalidTarget)
-                    .and_then(|at| self.issue_captain_pacify(player, id, at))
-                {
+                match goal.ok_or(EconomyError::InvalidTarget).and_then(|at| {
+                    self.issue_player_formation_move(
+                        player,
+                        &[id],
+                        Formation::Line,
+                        at,
+                        false,
+                        true,
+                    )
+                }) {
                     Ok(()) => accepted = true,
                     Err(reason) => error = reason,
                 }

@@ -16,8 +16,10 @@ impl GameWorld {
         if unit.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if matches!(unit.kind, UnitKind::Villager | UnitKind::Captain)
-            || !self.armed(unit.player, unit.kind)
+        if matches!(
+            unit.kind,
+            UnitKind::Villager | UnitKind::General | UnitKind::Captain
+        ) || !self.armed(unit.player, unit.kind)
         {
             return Err(EconomyError::WrongUnitKind);
         }

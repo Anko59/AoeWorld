@@ -14,6 +14,7 @@ enum Wish {
     Detour,
     /// Turns a few tiles aside once, then marches on.
     ShortDetour,
+    CaptainAside,
     /// Marches the army and sends its first company elsewhere in the same plan.
     Split,
     Nothing,
@@ -46,6 +47,14 @@ impl CaptainMind for Wilful {
             },
             Wish::ShortDetour => CaptainPlan {
                 march: march(if legs.len() == 1 { at(60, 40) } else { leg }),
+                ..Default::default()
+            },
+            Wish::CaptainAside if legs.len() == 1 => CaptainPlan {
+                march: march(leg),
+                ..Default::default()
+            },
+            Wish::CaptainAside => CaptainPlan {
+                orders: vec![order(CaptainActor::Captain, at(26, 34))],
                 ..Default::default()
             },
             Wish::Split => CaptainPlan {
@@ -130,4 +139,14 @@ fn a_company_sent_elsewhere_in_a_march_plan_comes_back_to_it() {
 fn a_mind_that_gives_no_order_cannot_hold_the_march_open() {
     let (mut w, mind, captain, men) = march(Wish::Nothing);
     arrives(&mut w, &mind, captain, &men);
+}
+
+#[test]
+fn sending_the_captain_aside_after_routing_does_not_finish_the_players_march() {
+    let (mut w, mind, captain, men) = march(Wish::CaptainAside);
+    for id in men {
+        w.kill_unit(w.lookup[&id]);
+    }
+    arrives(&mut w, &mind, captain, &[captain]);
+    assert!(mind.legs.lock().unwrap().len() > 1);
 }

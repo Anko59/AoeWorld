@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{SavedFormationRoute, SavedRoute};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 108;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 112;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -187,6 +187,7 @@ pub enum Management {
         size: u16,
         soldiers: Vec<super::super::ranks::Soldier>,
     },
+    General(Box<super::super::economy::general::Command>),
 }
 
 impl WorldSnapshot {

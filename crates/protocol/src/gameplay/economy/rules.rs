@@ -277,13 +277,38 @@ pub(crate) fn unit_rule(unit: &UnitState) -> Option<&'static str> {
                     | UnitKind::HighChaplain
                     | UnitKind::MasterOfCoin
                     | UnitKind::Captain
+                    | UnitKind::General
                     | UnitKind::Monk
             )
             || unit.kind.is_naval()
     }) {
         return Some("unit.commanded_by");
     }
-    if unit.captain.is_some_and(|g| {
+    if unit.general().is_some_and(|g| {
+        let n = g.armies.iter().flatten().count();
+        unit.kind != UnitKind::General
+            || !alive
+            || usize::from(g.wanted) > aoe_core::GENERAL_ARMIES
+            || !aoe_core::general_roster_fits(n, usize::from(g.queued))
+            || (g.queued > 0 && n + usize::from(g.queued) > usize::from(g.wanted))
+            || matches!(g.order, Some(aoe_core::GeneralOrder::Form { captains, .. }) if captains != g.wanted)
+            || g.order.is_some_and(|o| {
+                !o.valid_for(unit.player) || o.destination().is_some_and(|p| p.x < 0 || p.y < 0)
+            })
+            || g.armies.iter().enumerate().any(|(i, a)| {
+                a.is_some_and(|a| {
+                    i >= n || a.soldiers > 200
+                        || a.captain == unit.id
+                        || g.armies[..i]
+                            .iter()
+                            .flatten()
+                            .any(|b| b.captain == a.captain)
+                })
+            })
+    }) {
+        return Some("unit.general");
+    }
+    if unit.captain().is_some_and(|g| {
         let (crews, fighting) =
             g.companies
                 .iter()

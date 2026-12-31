@@ -55,9 +55,8 @@ fn garrison_and_selective_or_all_ungarrison_have_current_golden_wire() {
     assert_eq!(encode_server(&ack).unwrap(), [3, 3, 33, 4]);
 }
 
-#[test]
-fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
-    let mut u = UnitState {
+fn commander() -> UnitState {
+    UnitState {
         id: EntityId(2),
         player: PlayerId(0),
         position: WorldPosition::new(1024, 2048),
@@ -83,11 +82,15 @@ fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
         home_castle: Some(EntityId(9)),
         managed_by: None,
         commanded_by: None,
-        captain: None,
+        command: Default::default(),
         stance: Default::default(),
-    };
+    }
+}
 
-    u.captain = Some(crate::CaptainStatus {
+#[test]
+fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
+    let mut u = commander();
+    u.command = crate::CommandStatus::Captain(crate::CaptainStatus {
         army_size: 200,
         state: crate::CaptainState::Fighting,
         training: true,
@@ -106,7 +109,7 @@ fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
     });
     assert_eq!(u.for_viewer(PlayerId(0)), u);
     let foreign = u.for_viewer(PlayerId(1));
-    assert_eq!(foreign.captain, None);
+    assert_eq!(foreign.command, crate::CommandStatus::None);
     assert_eq!(foreign.commanded_by, None);
     assert_eq!(foreign.home_castle, None);
     let message = |u| ServerMessage::Snapshot {
@@ -117,8 +120,8 @@ fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
         buildings: vec![],
     };
     let bytes = encode_server(&message(u)).unwrap();
-    let valid = u.captain;
-    let army = u.captain.as_mut().unwrap();
+    let valid = u.command;
+    let army = u.captain_mut().unwrap();
     army.companies[10] = Some(crate::CompanyStatus {
         leader: EntityId(110),
         kind: crate::CompanyKind::Engineers,
@@ -129,30 +132,27 @@ fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
     assert_eq!(army.soldiers(), 200);
     assert!(encode_server(&message(u)).is_ok());
     // Still below the overall bound, but a second Engineer is invalid.
-    let army = u.captain.as_mut().unwrap();
+    let army = u.captain_mut().unwrap();
     army.companies[0].as_mut().unwrap().size = 19;
     army.counts[0] = 199;
     army.companies[10].as_mut().unwrap().size = 2;
     assert!(encode_server(&message(u)).is_err());
-    u.captain = valid;
-    u.captain.as_mut().unwrap().companies[0]
-        .as_mut()
-        .unwrap()
-        .size = 21;
+    u.command = valid;
+    u.captain_mut().unwrap().companies[0].as_mut().unwrap().size = 21;
     assert!(
         encode_server(&message(u)).is_err(),
         "bounded typed capacity"
     );
-    u.captain = valid;
-    u.captain.as_mut().unwrap().companies[1] = u.captain.unwrap().companies[0];
+    u.command = valid;
+    u.captain_mut().unwrap().companies[1] = u.captain().unwrap().companies[0];
     assert!(encode_server(&message(u)).is_err(), "distinct leaders");
-    u.captain = valid;
-    u.captain.as_mut().unwrap().companies[0] = None;
+    u.command = valid;
+    u.captain_mut().unwrap().companies[0] = None;
     assert!(
         encode_server(&message(u)).is_err(),
         "the roster accounts for every soldier"
     );
-    u.captain = valid;
+    u.command = valid;
     // Current wire: state, training, queue, mix, counts, offices and native action.
     let roster: Vec<u8> = (100..110).flat_map(|id| [1, id, 0, 20, 2]).collect();
     let mut tail = vec![0, 1, 200, 1, 2, 1, 3, 35, 30, 20, 10, 5, 200, 1, 0, 0, 0, 0];
@@ -160,14 +160,14 @@ fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
     tail.extend_from_slice(&[0, 0, 0, 0, 0]);
     assert_eq!(&bytes[bytes.len() - tail.len()..], tail);
     assert_eq!(decode_server(&bytes).unwrap(), message(u));
-    u.captain.as_mut().unwrap().state = crate::CaptainState::Idle;
+    u.captain_mut().unwrap().state = crate::CaptainState::Idle;
     let idle = encode_server(&message(u)).unwrap();
     tail[4] = 0;
     assert_eq!(&idle[idle.len() - tail.len()..], tail);
     assert_eq!(decode_server(&idle).unwrap(), message(u));
-    u.captain.as_mut().unwrap().army_size = 201;
+    u.captain_mut().unwrap().army_size = 201;
     assert!(encode_server(&message(u)).is_err());
-    u.captain = None;
+    u.command = crate::CommandStatus::None;
     u.home_castle = None;
     u.kind = UnitKind::Steward;
     u.commanded_by = Some(EntityId(88));
@@ -181,4 +181,64 @@ fn captain_summary_and_command_tags_are_bounded_owner_only_state() {
     assert_eq!(u.for_viewer(PlayerId(1)).commanded_by, None);
     u.commanded_by = Some(u.id);
     assert!(encode_server(&message(u)).is_err());
+}
+
+#[test]
+fn general_roster_is_private_bounded_and_unambiguous() {
+    use aoe_core::{ArmyState, GeneralArmy, GeneralOrder, GeneralStatus};
+    let mut u = commander();
+    u.home_castle = None;
+    u.kind = UnitKind::General;
+    let mut g = GeneralStatus {
+        order: Some(GeneralOrder::Defeat(PlayerId(7))),
+        wanted: 3,
+        queued: 2,
+        armies: [None; 10],
+    };
+    g.armies[0] = Some(GeneralArmy {
+        captain: EntityId(3),
+        soldiers: 42,
+        state: ArmyState::Marching,
+        engineer: true,
+    });
+    let message = |status| {
+        let mut actor = u;
+        actor.command = crate::CommandStatus::General(status);
+        ServerMessage::Snapshot {
+            revision: 1,
+            tick: Tick(1),
+            units: vec![actor],
+            players: vec![],
+            buildings: vec![],
+        }
+    };
+    let bytes = encode_server(&message(g)).unwrap();
+    assert_eq!(decode_server(&bytes).unwrap(), message(g));
+    let mut tail = vec![2, 1, 1, 7, 3, 2, 1, 3, 42, 1, 1];
+    tail.extend([0; 12]);
+    assert!(bytes.ends_with(&tail));
+    let ServerMessage::Snapshot { units, .. } = message(g) else {
+        unreachable!()
+    };
+    assert_eq!(units[0].for_viewer(PlayerId(0)).general(), Some(g));
+    assert_eq!(units[0].for_viewer(PlayerId(7)).general(), None);
+    let invalid = |bad| assert!(encode_server(&message(bad)).is_err());
+    invalid(GeneralStatus { queued: 10, ..g });
+    invalid(GeneralStatus { wanted: 1, ..g });
+    invalid(GeneralStatus {
+        order: Some(GeneralOrder::Defeat(PlayerId(0))),
+        ..g
+    });
+    invalid(GeneralStatus {
+        order: Some(GeneralOrder::Form {
+            captains: 4,
+            gather: u.position,
+        }),
+        ..g
+    });
+    g.queued = 0;
+    g.armies[1] = g.armies[0];
+    invalid(g);
+    g.armies[0] = None;
+    invalid(g);
 }

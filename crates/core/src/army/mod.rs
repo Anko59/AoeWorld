@@ -1,6 +1,8 @@
 //! Orders to raise an army, as the rules keep them and the page shows them.
 //! A kind of unit is its wire code.
+mod general;
 use crate::WorldPosition;
+pub use general::*;
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 
 /// Kinds in one order: a guard for frames. Neither the number of men nor the

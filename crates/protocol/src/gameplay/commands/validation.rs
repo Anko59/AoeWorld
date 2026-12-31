@@ -1,6 +1,13 @@
 use super::*;
 
 pub(in crate::gameplay) fn validate(message: &ClientMessage) -> Result<(), Error> {
+    if let ClientMessage::GeneralOrder { order, .. } = message
+        && (order.destination().is_some_and(|p| p.x < 0 || p.y < 0)
+            || matches!(order,aoe_core::GeneralOrder::Form { captains, .. }
+                if !aoe_core::general_roster_fits(usize::from(*captains),0)))
+    {
+        return Err(Error::InvalidEconomyState);
+    }
     if let ClientMessage::DealOrder { action, .. } = message
         && !action.valid()
     {

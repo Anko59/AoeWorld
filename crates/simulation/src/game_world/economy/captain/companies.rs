@@ -139,7 +139,7 @@ impl GameWorld {
 }
 
 impl Army {
-    pub(super) fn engineer(&self) -> Option<EntityId> {
+    pub(in crate::game_world::economy) fn engineer(&self) -> Option<EntityId> {
         self.companies
             .iter()
             .find(|c| c.arm == ENGINEERS)?

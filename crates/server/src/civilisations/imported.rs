@@ -402,7 +402,7 @@ fn hp(civ: u16, id: u16, row: &NativeObject, fallback: u16) -> Result<u16, Strin
 }
 
 /// The DE units whose record in this civilisation draws its managers (#1977): its king,
-/// monk, merchant, the mounted envoy and three heroes. The art importer streams them with
+/// monk, merchant, the mounted envoy and four heroes. The art importer streams them with
 /// the roster.
 pub(super) fn manager_art_units(name: &str) -> std::collections::BTreeSet<u16> {
     aoe_core::TITLE_ROLES

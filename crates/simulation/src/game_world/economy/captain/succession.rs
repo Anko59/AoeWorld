@@ -83,6 +83,7 @@ impl GameWorld {
                 m.waiting.remove(&replacement);
             }
             m.vacancies.remove(&dead);
+            self.close_general_vacancy(dead);
         }
     }
 
@@ -99,7 +100,11 @@ impl GameWorld {
             .captains
             .vacancies
             .iter()
-            .filter(|(_, army)| army.player == player && army.replacement.is_none())
+            .filter(|(id, army)| {
+                army.player == player
+                    && army.replacement.is_none()
+                    && !self.economy.generals.fallen.contains_key(*id)
+            })
             .min_by_key(|(id, army)| (army.castle != castle, **id))
             .map(|(&id, _)| id)
     }
@@ -116,6 +121,14 @@ impl GameWorld {
         let Some(dead) = self.open_command(unit.player, Some(castle)) else {
             return false;
         };
+        self.send_successor(id, dead)
+    }
+
+    pub(in crate::game_world::economy) fn send_successor(
+        &mut self,
+        id: EntityId,
+        dead: EntityId,
+    ) -> bool {
         let m = &mut self.economy.captains;
         let Some(vacancy) = m.vacancies.get_mut(&dead) else {
             return false;
@@ -202,6 +215,7 @@ impl GameWorld {
         for leader in leaders {
             self.set_sergeant(leader, true);
         }
+        self.close_general_vacancy(dead);
         self.set_army_recruitment(id);
         false
     }

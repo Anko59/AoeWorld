@@ -237,6 +237,9 @@ fn apply_with_slots(
         ),
         PendingAction::Stop { entity_id } => world.issue_stop(player, entity_id),
         PendingAction::Delete { entity_ids } => world.issue_delete(player, &entity_ids),
+        PendingAction::General { entity_id, order } => {
+            world.issue_general_order(player, entity_id, order)
+        }
         PendingAction::CaptainPacify {
             entity_id,
             destination,
@@ -290,7 +293,7 @@ fn apply_with_slots(
             if !world.config().valid_map_position(destination) {
                 return CommandResult::RejectedInvalidDestination;
             }
-            if unit.kind == aoe_simulation::UnitKind::Captain {
+            if unit.kind.army_leader() {
                 world.issue_player_formation_move(
                     player,
                     &[entity_id],

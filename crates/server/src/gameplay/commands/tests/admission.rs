@@ -163,3 +163,30 @@ fn vassal_development_cannot_be_changed_by_another_owner() {
         [20, 50, 80]
     );
 }
+
+#[test]
+fn general_orders_require_ownership_and_reach_all_three_captains() {
+    use aoe_core::{GeneralOrder, PlayerId};
+    let (mut world, general) = aoe_simulation::GameWorld::general_demo(Seed(7)).unwrap();
+    let action = PendingAction::General {
+        entity_id: general,
+        order: GeneralOrder::Move(WorldPosition::new(145 * 1024 + 512, 128 * 1024 + 512)),
+    };
+    assert_eq!(
+        apply(&mut world, PlayerId(1), action.clone()),
+        CommandResult::RejectedNotOwner
+    );
+    assert_eq!(
+        apply(&mut world, PlayerId(0), action),
+        CommandResult::Accepted
+    );
+    for _ in 0..50 {
+        world.advance();
+    }
+    let status = world.general_status(general).unwrap();
+    assert_eq!(status.armies.iter().flatten().count(), 3);
+    for army in status.armies.into_iter().flatten() {
+        assert!(army.soldiers > 0);
+        assert!(world.unit(army.captain).unwrap().position.tile_floor().x > 108);
+    }
+}

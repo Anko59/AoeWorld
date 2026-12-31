@@ -11,6 +11,13 @@ impl GameWorld {
             crate::UnitKind::Vassal => self
                 .vassal_status(id)
                 .map(|status| Management::Vassal(status.settings)),
+            crate::UnitKind::General => self
+                .economy
+                .generals
+                .commands
+                .get(&id)
+                .cloned()
+                .map(|c| Management::General(Box::new(c))),
             crate::UnitKind::Captain => {
                 self.economy
                     .captains
@@ -228,6 +235,7 @@ impl GameWorld {
                 self.restore_spy_reveal(id, reveal_left);
                 true
             }
+            Some(Management::General(_)) => record.unit.kind == crate::UnitKind::General,
             Some(Management::Ranks { .. }) | None => false,
         }
     }

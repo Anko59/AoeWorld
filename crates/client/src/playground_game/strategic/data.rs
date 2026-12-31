@@ -149,7 +149,7 @@ pub(in super::super) fn army_record(
         return None;
     }
     let owned = u.player == owner;
-    let g = u.captain.filter(|_| owned);
+    let g = u.captain().filter(|_| owned);
     let p = u.position.as_tiles();
     let target = destination.filter(|_| owned).unwrap_or([f64::NAN; 2]);
     let mut v = [0.0; 17];

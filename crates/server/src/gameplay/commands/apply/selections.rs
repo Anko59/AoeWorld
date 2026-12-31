@@ -183,7 +183,7 @@ pub(super) fn keep_commanders(world: &GameWorld, action: &mut PendingAction) {
     if ids.len() > 1
         && ids
             .iter()
-            .any(|&id| world.unit(id).is_some_and(|u| u.kind == UnitKind::Captain))
+            .any(|&id| world.unit(id).is_some_and(|u| u.kind.army_leader()))
     {
         *ids = world.captain_selection(ids);
     }

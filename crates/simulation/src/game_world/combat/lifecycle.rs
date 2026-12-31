@@ -79,7 +79,10 @@ impl GameWorld {
         self.stop_unit_orders(index);
         self.move_queues.remove(&id);
         if unit.kind == crate::UnitKind::Captain {
+            self.captain_takes_player_order(id);
             self.stop_captain(id);
+        } else if unit.kind == crate::UnitKind::General {
+            self.stop_general(player, id);
         }
         Ok(())
     }
