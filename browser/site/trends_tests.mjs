@@ -210,3 +210,21 @@ for (const id of [
     assert.doesNotMatch(page, /NaN|undefined|\[object|Infinity/);
   });
 }
+
+test("a file that cannot be loaded is not asked for again at once", async () => {
+  let asked = 0;
+  globalThis.fetch = async () => {
+    asked += 1;
+    return { ok: false, status: 404 };
+  };
+  const fresh =
+    await import("../../crates/harness/src/site/tournament/page/trends/chapters.js?failed");
+  const context = {
+    id: "war",
+    data: {},
+    redraw: () => fresh.chaptersView(context),
+  };
+  fresh.chaptersView(context);
+  await new Promise((done) => setImmediate(done));
+  assert.equal(asked, 1);
+});

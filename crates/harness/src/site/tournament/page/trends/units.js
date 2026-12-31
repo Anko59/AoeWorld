@@ -57,7 +57,7 @@ export function units({ stats, days, by, total }) {
         name: a.name, colour: a.colour,
         values: stats.by_minute.map((m) => (m.games ? (m.units[a.kind] ?? 0) / m.games : null)),
       })), { words: 'minute of the game' })),
-    block(war < 1 ? 'There is no war at sea' : 'Ships', `Ships trained in the first hour on a map with water, average of ${plural(water, 'game')}.`,
+    water > 0 && block(war < 1 ? 'There is no war at sea' : 'Ships', `Ships trained in the first hour on a map with water, average of ${plural(water, 'game')}.`,
       big([[tidy(fishing), 'Fishing Ships a game'], [tidy(war), 'warships a game']]),
       bars(shipRows)),
   ].filter(Boolean);

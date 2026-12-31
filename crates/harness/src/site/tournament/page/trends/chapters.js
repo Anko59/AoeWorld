@@ -9,7 +9,7 @@ import { places } from './places.js';
 import { survival } from './survival.js';
 import { units } from './units.js';
 import { war } from './war.js';
-import { dated, sum } from './parts.js';
+import { block, dated, sum } from './parts.js';
 
 const CHAPTERS = [
   ['', 'Typical game'],
@@ -24,17 +24,20 @@ const CHAPTERS = [
 ];
 
 let stats;
-let asked = false;
+let due = 0;
 let failed = false;
 let since = 0;
 
+// A failed load is tried again after a minute, not by the redraw that follows it; a loaded file is
+// read again after ten.
 function load(redraw) {
-  if (asked) return;
-  asked = true;
+  if (Date.now() < due) return;
+  due = Infinity;
+  const next = (minutes) => { due = Date.now() + minutes * 60_000; };
   fetch(SOURCE.replace('results.json', 'statistics.json'), { cache: 'no-store' })
     .then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error(answer.status))))
-    .then((next) => { stats = next; failed = false; })
-    .catch(() => { failed = true; asked = false; })
+    .then((read) => { stats = read; failed = false; next(10); })
+    .catch(() => { failed = true; next(1); })
     .finally(redraw);
 }
 
@@ -58,5 +61,8 @@ export function chaptersView(context) {
   const days = stats.days.slice(since);
   const by = stats.by_day.slice(since);
   const view = { stats, since, days, by, redraw, total: (of) => sum(by, of) };
-  return { title, nodes: [strip, picker, h('div', { class: 'charts' }, chapter(view))].filter(Boolean) };
+  // Days with only games continued from a save have nothing these chapters can average.
+  const none = ['units', 'survival', 'war', 'economy'].includes(id) && !view.total((d) => d.games);
+  const drawn = none ? block('No game from the start in these days') : chapter(view);
+  return { title, nodes: [strip, picker, h('div', { class: 'charts' }, drawn)].filter(Boolean) };
 }

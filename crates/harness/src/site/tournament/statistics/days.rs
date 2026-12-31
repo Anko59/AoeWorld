@@ -100,6 +100,14 @@ fn minute_slot(minute: &str) -> Option<usize> {
     (slot < SLOTS).then_some(slot)
 }
 
+/// The set length of a game of this many minutes: one won early counts with those that ran it out.
+fn set_length(minutes: f64) -> u32 {
+    [HOUR, LINE_END, 150]
+        .into_iter()
+        .find(|&length| minutes <= f64::from(length) + 0.5)
+        .unwrap_or(minutes.round() as u32)
+}
+
 pub(super) fn add_game(day: &mut Day, minutes: &mut Vec<Minute>, kinds: &mut Kinds, game: &Game) {
     day.civ_games += u32::from(game.civilised());
     day.plain_games += u32::from(!game.civilised());
@@ -122,7 +130,7 @@ pub(super) fn add_game(day: &mut Day, minutes: &mut Vec<Minute>, kinds: &mut Kin
         )
     };
     day.alive += alive_at(HOUR);
-    let end = day.ends.entry(game.minutes.round() as u32).or_default();
+    let end = day.ends.entry(set_length(game.minutes)).or_default();
     end[0] += 1;
     end[1] += alive_at(u32::MAX);
     let early = game

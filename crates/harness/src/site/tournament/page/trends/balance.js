@@ -18,7 +18,7 @@ export function balance({ stats }) {
     trades.length > 0 && block(`${trades[0].name} trades best`, `${plural(games, 'game')} with a full record, all days. Units with ${number(ENOUGH)} losses or more.`,
       h('h3', {}, 'Kills for each unit lost'), bars(trades)),
     worth.length > 0 && block(`Most value for the price: ${worth[0].name}`, 'Price of the units it kills, for each resource spent on training it. 1 means it pays for itself. Units mostly handed out free, such as the first scout, are left out.',
-      bars(worth), h('p', { class: 'note' }, "Units only some civilisations have are not listed: their prices are not public.")),
+      bars(worth), h('p', { class: 'note' }, "Units only some civilisations have are not listed: their prices are not public. Killing them, or buildings, adds no value here.")),
     wide(block('Who kills whom', 'Row kills column. Darker is more. Point at a square for the number; a narrow screen scrolls sideways.',
       h('div', { class: 'square' }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}), square.map((k) => h('th', { scope: 'col' }, h('span', {}, stats.kinds[k].name))))),

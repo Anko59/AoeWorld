@@ -22,7 +22,9 @@ function ranking({ stats, since }) {
 let picked = null;
 
 function course({ since, days, redraw }, rows) {
-  const chosen = picked ?? [...rows.slice(0, 3), ...rows.filter((r) => r.seats >= ENOUGH).slice(-3)]
+  // With few civilisations the best three and the worst three are partly the same.
+  const ends = new Set([...rows.slice(0, 3), ...rows.filter((r) => r.seats >= ENOUGH).slice(-3)]);
+  const chosen = picked ?? [...ends]
     .map((r, i) => [r.name, COLOURS[i]]);
   const change = (next) => { picked = next; redraw(); };
   const free = COLOURS.slice(0, 6).filter((c) => !chosen.some(([, used]) => used === c));

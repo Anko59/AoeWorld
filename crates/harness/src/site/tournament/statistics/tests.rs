@@ -53,7 +53,7 @@ fn days_civilisations_and_starts_add_up() {
     assert_eq!(data["by_day"][0]["civ_games"], 1);
     assert_eq!(data["by_day"][1]["games"], 1, "a trial is not ranked");
     assert_eq!(data["by_day"][1]["logs"], 0);
-    assert_eq!(data["by_day"][0]["ends"]["10"], json!([1, 1]));
+    assert_eq!(data["by_day"][0]["ends"]["60"], json!([1, 1]));
     assert_eq!(data["by_day"][0]["alive"], 1);
     assert_eq!(data["civs"].as_array().unwrap().len(), 1);
     assert_eq!(data["civs"][0]["days"][0][3], 1.0, "one rival beaten");
