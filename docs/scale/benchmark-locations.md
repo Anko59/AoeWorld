@@ -55,20 +55,20 @@ publish it.
 
 ## When the generator changes
 
-`make benchmark-pool-check` runs in the `game-score` job of CI. It compares the
-pool with this code's `MAP_SCHEMA_VERSION` and `GENERATION_RECIPE_VERSION`
-(`crates/map/src/lib.rs`), and checks that every listed place has a map.
+A pool stays valid while the game can read its schema and still plays its
+recipe, provided every listed place has a map. For example, new maps use
+recipe 6, but the benchmark still plays its original recipe 5 maps with
+their original terrain and hashes. A new default recipe alone does not
+require rebuilding the pool.
 
-- **The pool matches:** it says how many places give a good start.
-- **It does not:** it prints a warning that says plainly that the pool no
-  longer matches the map generator, and how to make it again. The check
-  fails nothing, because only a machine that can fetch the sources can make
-  the maps again.
+The `game-score` job runs `make benchmark-pool-check` in CI. It reports how
+many places give a good start or warns that the pool needs rebuilding.
+Only a machine with access to the sources can rebuild it.
 
-A change that moves `MAP_SCHEMA_VERSION` or `GENERATION_RECIPE_VERSION` makes
-the pool again in the same pull request: `make benchmark-pool` on the owner's
-Mac writes the new hashes and versions together, then the new archives go to
-the draft release. Never edit the versions in `pool.json` by hand: the pool
-then claims maps it does not have (#1304). The nightly game checks the map it
-fetches and stops at once, naming the schemas, when the pool is stale; pull
-requests skip their stages as "map unavailable" until the pool is made again.
+When support for the pool's schema or recipe ends, regenerate the pool in
+the same pull request. Run `make benchmark-pool` on the owner's Mac to
+write the new hashes and versions together, then update the private draft
+release. Never edit the versions in `pool.json` by hand. That would claim
+maps the pool does not have (#1304). When the pool is stale, the nightly
+game stops and reports the incompatible versions. Pull requests skip their
+stages as "map unavailable" until the pool is rebuilt.

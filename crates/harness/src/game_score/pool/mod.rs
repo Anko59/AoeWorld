@@ -13,7 +13,7 @@ mod tests;
 
 pub(crate) use make::{Options as MakeOptions, run as make};
 
-use aoe_map::{GENERATION_RECIPE_VERSION, MAP_SCHEMA_VERSION};
+use aoe_map::{GENERATION_RECIPE_VERSION, MAP_SCHEMA_VERSION, UNSCULPTED_RECIPE_VERSION};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{collections::BTreeSet, fs, path::Path};
@@ -122,8 +122,10 @@ impl Pool {
 pub(crate) fn verdict(locations: &Locations, pool: &Pool) -> (bool, String) {
     let remake = "run `make benchmark-pool` on a machine that can fetch the map sources \
                   (docs/scale/benchmark-locations.md)";
-    if (pool.schema_version, pool.generation_recipe_version)
-        != (MAP_SCHEMA_VERSION, GENERATION_RECIPE_VERSION)
+    // A map keeps the ground of its own recipe, so a pool lasts as long as the game plays that recipe.
+    let played = [GENERATION_RECIPE_VERSION, UNSCULPTED_RECIPE_VERSION];
+    if pool.schema_version != MAP_SCHEMA_VERSION
+        || !played.contains(&pool.generation_recipe_version)
     {
         return (
             false,
@@ -157,7 +159,8 @@ pub(crate) fn verdict(locations: &Locations, pool: &Pool) -> (bool, String) {
         true,
         format!(
             "The benchmark map pool matches the map generator (schema {MAP_SCHEMA_VERSION} recipe \
-             {GENERATION_RECIPE_VERSION}): {good} of {} places give a good start.",
+             {}): {good} of {} places give a good start.",
+            pool.generation_recipe_version,
             pool.places.len()
         ),
     )

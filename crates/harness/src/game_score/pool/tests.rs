@@ -95,7 +95,7 @@ fn a_pool_of_another_recipe_says_plainly_that_it_no_longer_matches() {
         &two_places(),
         &pool(
             MAP_SCHEMA_VERSION,
-            GENERATION_RECIPE_VERSION - 1,
+            UNSCULPTED_RECIPE_VERSION - 1,
             Vec::new(),
         ),
     );
@@ -122,4 +122,16 @@ fn a_pool_that_misses_places_names_them_and_a_full_one_counts_the_good_starts() 
     );
     assert!(matches);
     assert!(line.contains("1 of 2 places give a good start"), "{line}");
+}
+
+#[test]
+fn a_pool_of_an_older_recipe_the_game_still_plays_stays_valid_under_its_own_number() {
+    let places = vec![pooled("a", true), pooled("b", true)];
+    let old = pool(MAP_SCHEMA_VERSION, UNSCULPTED_RECIPE_VERSION, places);
+    let (matches, line) = verdict(&two_places(), &old);
+    assert!(matches, "{line}");
+    assert!(
+        line.contains(&format!("recipe {UNSCULPTED_RECIPE_VERSION}")),
+        "{line}"
+    );
 }
