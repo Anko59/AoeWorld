@@ -164,5 +164,21 @@ pub(super) fn cliff_ground(cells: &[Option<CellSample>], grid: CellGrid, [x, y]:
             })
         })
         .count();
+    // A material blend can touch the opposite corner of any of the
+    // four quads sharing this vertex. Fade to the ground sheet before
+    // that blend takes over, including on the pure side of the seam.
+    if count > 0 {
+        let mut material = None;
+        for dy in -2..=1 {
+            for dx in -2..=1 {
+                if let Some(cell) = grid_neighbor(cells, grid, [x + dx, y + dy]) {
+                    if material.is_some_and(|m| m != cell.material) {
+                        return 255;
+                    }
+                    material = Some(cell.material);
+                }
+            }
+        }
+    }
     [255, 240, 118, 71, 48][count]
 }

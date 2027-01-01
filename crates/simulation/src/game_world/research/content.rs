@@ -71,6 +71,7 @@ impl BrowserBuilding {
 
 #[derive(Debug)]
 pub struct BrowserTech {
+    prerequisite_only: bool,
     pub spies_service: bool,
     pub excludes: u128,
     pub tech: u8,
@@ -278,7 +279,7 @@ impl BrowserContent {
                 || r[7] > codes as i32
                 || r[8] >= 1 << buildings
                 || r[9] > buildings as i32
-                || r[12] > 3
+                || r[12] > 7
                 || (r[12] & 2 != 0 && r[0] != crate::Tech::Spies as i32)
                 || r[13] > codes as i32
             {
@@ -295,6 +296,7 @@ impl BrowserContent {
                 return Err("invalid game content research requirements");
             }
             result.techs.push(BrowserTech {
+                prerequisite_only: r[12] & 4 != 0,
                 excludes,
                 tech: r[0] as u8,
                 building: r[1] as u8,
@@ -456,3 +458,19 @@ pub use tooltips::browser_research_tooltips;
 
 #[cfg(test)]
 mod tests;
+
+impl BrowserContent {
+    /// Count all committed choices together, including pending orders.
+    pub fn redundant_research(&self, card: &BrowserTech, chosen: u128) -> bool {
+        let bit = 1_u128 << card.tech;
+        card.prerequisite_only
+            && !self.techs.iter().any(|other| {
+                other.available
+                    && chosen & (1_u128 << other.tech) == 0
+                    && other.excludes & (chosen | bit) == 0
+                    && other
+                        .counted_prerequisites
+                        .is_some_and(|need| need.technologies & bit != 0 && !need.met(chosen))
+            })
+    }
+}

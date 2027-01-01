@@ -31,6 +31,51 @@ impl CivilisationRules {
             )
     }
 
+    pub(in crate::game_world::civilisation) fn unlocks_unit(
+        &self,
+        unit: &crate::civilisation::UnitEntry<'_>,
+        tech: Tech,
+        before: u128,
+    ) -> bool {
+        unit.sites.iter().any(|site| {
+            let direct = unit.required == Some(tech) || site.required == Some(tech);
+            if !direct
+                && unit
+                    .counted
+                    .is_none_or(|need| need.technologies & tech.bit() == 0)
+            {
+                return false;
+            }
+            let Some(producer) = crate::civilisation::Catalogue(Some(self)).building(site.building)
+            else {
+                return false;
+            };
+            if !self.building_available(site.building) {
+                return false;
+            }
+            let ages = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+                .into_iter()
+                .take(unit.age.max(producer.age) as usize)
+                .filter(|&t| self.card(t).is_some());
+            let chosen = ages
+                .chain(
+                    [unit.required, site.required, producer.required]
+                        .into_iter()
+                        .flatten(),
+                )
+                .fold((before & !self.unavailable_techs) | tech.bit(), |m, t| {
+                    m | t.bit()
+                });
+            let goal = unit.counted.unwrap_or(ResearchPrerequisites {
+                technologies: tech.bit(),
+                required: 1,
+            });
+            self.reachable(chosen, self.unavailable_techs, goal, &|done| {
+                direct || !goal.met(done & !tech.bit())
+            })
+        })
+    }
+
     fn reachable(
         &self,
         chosen: u128,

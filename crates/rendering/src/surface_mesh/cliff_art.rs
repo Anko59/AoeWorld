@@ -160,6 +160,9 @@ pub(super) fn apply(face: &mut ProjectedSurfaceTriangle, art: &GameArt) -> bool 
         return false;
     }
     if !face.skirt() {
+        // The rock crop only has one ground layer. Keep the shared
+        // vertex blend wherever the slope meets another material.
+        let mixed = face.mix != [0; 6] || face.appearance & mix::support::FULL != 0;
         let crop = art
             .environment
             .get(264)
@@ -167,6 +170,9 @@ pub(super) fn apply(face: &mut ProjectedSurfaceTriangle, art: &GameArt) -> bool 
         let strengths = face.slope_weights();
         face.texture_mode &= !SLOPE;
         face.texture_uv = None;
+        if mixed || strengths == Some([255; 3]) {
+            return false;
+        }
         let Some(address) = crop else { return false };
         let Some(ground) = slope_ground(face, art) else {
             return false;

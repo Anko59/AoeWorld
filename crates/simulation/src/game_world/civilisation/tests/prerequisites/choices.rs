@@ -315,3 +315,52 @@ fn a_dock_replaced_by_a_mill_keeps_its_paid_fishing_order() {
         Some(UnitKind::FishingShip)
     );
 }
+
+#[test]
+fn the_only_unlock_cannot_require_an_excluded_age() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research.remove(&id(Tech::Crossbowman));
+    civ.research.get_mut(&id(Tech::Loom)).unwrap().commands =
+        vec![(102, -1, -1, -1, f32::from(id(Tech::CastleAge)))];
+    let unit = civ
+        .tree
+        .iter_mut()
+        .find(|r| r.kind == TreeKind::Unit && r.id == 24)
+        .unwrap();
+    unit.age = Some(3);
+    unit.trigger_tech = Some(id(Tech::Loom));
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(Tech::Loom));
+}
+
+#[test]
+fn browser_combines_the_queue_and_completed_alternatives() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research
+        .get_mut(&id(Tech::Loom))
+        .unwrap()
+        .commands
+        .clear();
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch), id(Tech::DoubleBitAxe)];
+    row.required_count = 2;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
+    let loom = menu
+        .techs
+        .iter()
+        .find(|r| r.tech == Tech::Loom as u8)
+        .unwrap();
+    assert!(loom.available);
+    let queued = Tech::TownWatch.bit();
+    let done = Tech::DoubleBitAxe.bit();
+    for mask in [queued, done, queued | done] {
+        assert_eq!(menu.redundant_research(loom, mask), mask == queued | done);
+        assert_eq!(
+            rules.purchase_blocked(Tech::Loom, mask),
+            mask == queued | done
+        );
+    }
+}

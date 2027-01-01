@@ -102,17 +102,14 @@ impl CivilisationRules {
                 && !self.effect_after(tech, self.mandatory_research(tech) | chosen))
     }
 
+    pub(crate) fn prerequisite_only(&self, tech: Tech) -> bool {
+        self.tech_available(tech)
+            && self.ability(tech, tech.bit()).is_none()
+            && !self.direct_effect(tech, self.mandatory_research(tech))
+    }
+
     fn effect_after(&self, tech: Tech, before: u128) -> bool {
-        let mask = tech.bit();
-        let after = before | mask;
-        if tech.advances_to().is_some()
-            || self.changes_economy(tech, before)
-            || self.upgrades_after(tech, before).next().is_some()
-            || self.building_upgrades().iter().any(|step| {
-                step.tech == tech
-                    && self.current_building(step.from, before)
-                        != self.current_building(step.from, after)
-            })
+        self.direct_effect(tech, before)
             || (0..Tech::CODE_COUNT)
                 .filter_map(|i| Tech::from_code(i as u8))
                 .any(|other| {
@@ -127,6 +124,19 @@ impl CivilisationRules {
                                 self.contributes(tech, need, before | other.bit(), |_| true)
                             })
                 })
+    }
+
+    fn direct_effect(&self, tech: Tech, before: u128) -> bool {
+        let mask = tech.bit();
+        let after = before | mask;
+        if tech.advances_to().is_some()
+            || self.changes_economy(tech, before)
+            || self.upgrades_after(tech, before).next().is_some()
+            || self.building_upgrades().iter().any(|step| {
+                step.tech == tech
+                    && self.current_building(step.from, before)
+                        != self.current_building(step.from, after)
+            })
             || self.changes_available_queue(tech, before)
         {
             return true;
@@ -136,12 +146,7 @@ impl CivilisationRules {
             self.prices().price(target, after, base) != self.prices().price(target, before, base)
         };
         for unit in catalogue.units() {
-            if !unit.sites.is_empty()
-                && (unit.required == Some(tech)
-                    || unit.sites.iter().any(|site| site.required == Some(tech))
-                    || unit
-                        .counted
-                        .is_some_and(|need| self.contributes(tech, need, before, |_| true)))
+            if self.unlocks_unit(&unit, tech, before)
                 || unit.combat.training.is_some_and(|training| {
                     price(PriceTarget::Unit(unit.kind), training.cost.into())
                 })

@@ -15,7 +15,7 @@ struct Entry {
     dressing_roll: Option<u64>,
     cover: Option<Option<crate::terrain::relief::Cover>>,
     landscape: Option<LandscapeSample>,
-    input: Option<crate::landscape_patches::Input>,
+    input: Option<TileInput>,
     /// Unfiltered density, keyed by the explicit wildness it was read with.
     density: Option<(Option<u16>, crate::landscape_patches::DensitySample)>,
     reserved: Option<bool>,
