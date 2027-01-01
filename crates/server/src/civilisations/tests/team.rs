@@ -22,6 +22,11 @@ fn allied_creation_times_match_recipient_classes_once_per_civilisation() {
         seconds: 30,
         button: 1,
     }];
+    receiver.tree.push(CivilisationTreeNode {
+        kind: TreeKind::Building,
+        node_type: None,
+        ..unit(87, "Archery Range", 2, None, None)
+    });
     receiver.objects.insert(4, archer);
     receiver.tree.push(unit(4, "Archer", 2, None, None));
     let mut house = row(550);

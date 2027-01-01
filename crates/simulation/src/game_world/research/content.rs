@@ -291,11 +291,7 @@ impl BrowserContent {
             };
             let technologies = mask(&r[14..18]);
             let excludes = mask(&r[18..22]);
-            if excludes >> codes != 0
-                || excludes & (1_u128 << r[0]) != 0
-                || r[13] as u32 > technologies.count_ones()
-                || technologies >> codes != 0
-            {
+            if excludes & (1_u128 << r[0]) != 0 || r[13] as u32 > technologies.count_ones() {
                 return Err("invalid game content research requirements");
             }
             result.techs.push(BrowserTech {

@@ -137,7 +137,7 @@ impl GameWorld {
                 .iter()
                 .filter_map(|other| self.economy.players.get(other))
                 .fold(0_u128, |mask, state| mask | state.researched);
-            let entries: Vec<(Tech, u8)> = (0..127_u8)
+            let entries: Vec<(Tech, u8)> = (0..Tech::CODE_COUNT as u8)
                 .filter(|code| union & (1_u128 << code) != 0)
                 .filter_map(Tech::from_code)
                 .filter_map(|tech| {

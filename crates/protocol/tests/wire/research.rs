@@ -64,10 +64,13 @@ fn inconsistent_research_state_is_refused() {
         vec![player(Age::Dark, Tech::FeudalAge.bit())],
         vec![],
     ));
-    refused(tick_with(
-        vec![player(Age::Dark, 1 << Tech::CODE_COUNT)],
-        vec![],
-    ));
+    let last = Tech::from_imported_slot(22).unwrap();
+    assert_eq!(last.bit(), 1_u128 << 127);
+    let message = tick_with(vec![player(Age::Dark, last.bit())], vec![]);
+    assert_eq!(
+        decode_gameplay_server(&encode_gameplay_server(&message).unwrap()).unwrap(),
+        message
+    );
     refused(tick_with(vec![], vec![center(loom(501, 500))]));
     refused(tick_with(vec![], vec![center(loom(0, 0))]));
     let mut foundation = center(loom(1, 500));

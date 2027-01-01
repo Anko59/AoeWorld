@@ -423,3 +423,35 @@ fn every_answer_of_the_kept_walk_is_the_answer_of_a_fresh_one() {
     }
     assert!(found > 0 && refused > 0, "{found} found, {refused} refused");
 }
+
+#[test]
+fn cached_footprints_preserve_streets_after_replacement_and_removal() {
+    let mut world = map(|_, _| (true, false), |_, _| true);
+    world.buildings.clear();
+    let near = TileCoord::new(80, 80);
+    let check = |w: &World| {
+        for gap in [0, 1, 3] {
+            let kind = BuildingKind::House;
+            let expected = tile_by_tile(w, kind, near, 8, gap, &[]);
+            assert_eq!(w.find_build_site(kind, near, 8, gap, &[]), expected);
+        }
+    };
+    check(&world);
+    let mut b = building(301, ME, ConstructionState::Complete);
+    for x in [82, 79, 72, 110] {
+        b.footprint = TileRect::from_xywh(x, 80, 2, 2);
+        world.buildings.insert(b.id, b.clone());
+        check(&world);
+    }
+    b.footprint = TileRect::from_xywh(82, 80, 2, 2);
+    world.buildings.insert(b.id, b.clone());
+    check(&world);
+    b.kind = BuildingKind::Farm;
+    world.buildings.insert(b.id, b.clone());
+    assert_eq!(
+        world.find_build_site(BuildingKind::House, near, 8, 0, &[]),
+        Some(near)
+    );
+    world.buildings.remove(&b.id);
+    check(&world);
+}

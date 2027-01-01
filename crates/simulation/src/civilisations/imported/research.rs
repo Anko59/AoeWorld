@@ -195,7 +195,7 @@ pub(super) fn compile_rows(
             continue;
         }
         let site = site.ok_or_else(|| format!("no site for DAT technology {id}"))?;
-        let upgrades = native_upgrades(research, slots, rules);
+        let upgrades = native_upgrades(research, slots, rules, active);
         rules.add_imported_research(
             tech,
             ImportedResearch {

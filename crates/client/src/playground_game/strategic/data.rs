@@ -41,11 +41,13 @@ pub(in super::super) fn site_buildings<'a>(
 ) -> impl Iterator<Item = &'a GameplayBuildingState> {
     // Delivery already checked what the viewer knows, including remembered
     // buildings outside the detailed fog subscription.
-    buildings.into_iter().filter(|b| {
-        !(matches!(b.kind, BuildingKind::Bridge | BuildingKind::Road)
-            && crate::strategic::far_crossing_visible(b.hp, b.construction))
-            && crate::strategic::far_building_visible(b.hp, b.construction)
-    })
+    buildings.into_iter().filter(|b| is_site(b))
+}
+
+pub(in super::super) fn is_site(b: &GameplayBuildingState) -> bool {
+    !(matches!(b.kind, BuildingKind::Bridge | BuildingKind::Road)
+        && crate::strategic::far_crossing_visible(b.hp, b.construction))
+        && crate::strategic::far_building_visible(b.hp, b.construction)
 }
 
 /// All sites are sent again after this long, in between only changed ones.

@@ -116,6 +116,11 @@ fn native_research_price_changes_apply_to_new_training_and_cancel_refunds_origin
     archer.unit_class = 18;
     archer.cost = prices(0, 25, 45, 0);
     archer.locations = archery_range();
+    civ.tree.push(CivilisationTreeNode {
+        kind: TreeKind::Building,
+        node_type: None,
+        ..unit(87, "Archery Range", 2, None, None)
+    });
     civ.objects.insert(4, archer);
     civ.tree.push(unit(4, "Archer", 2, None, None));
     let mut trader = row(70);
@@ -243,9 +248,9 @@ fn a_text_says_what_the_player_gets() {
     assert_eq!(text_of(prices), "Archer: costs 50 more wood, 50 less stone");
     let fixed = vec![(0, 4, -1, 105, 0.0), (0, 4, -1, 103, 80.0)];
     assert_eq!(text_of(fixed), "Archer: costs 0 gold, 80 food");
-    assert_eq!(text_of(vec![(5, 4, -1, 0, 1.2695)]), "Archer: +27% HP");
+    assert_eq!(text_of(vec![(5, 4, -1, 0, 1.2695)]), "Archer: +26.95% HP");
     let reload = vec![(5, 4, -1, 10, 0.8333)];
-    assert_eq!(text_of(reload), "Archer: -17% time between attacks");
+    assert_eq!(text_of(reload), "Archer: -16.67% time between attacks");
 }
 
 #[test]

@@ -235,7 +235,7 @@ impl Civilisation {
                 prerequisites(row, technology)
             };
             if let Some(requirement) = requirement {
-                let upgrades = native_upgrades(row, slots, rules);
+                let upgrades = native_upgrades(row, slots, rules, &active);
                 for upgrade in upgrades {
                     rules.add_triggered_upgrade(TriggeredUpgrade {
                         requirement,
@@ -363,6 +363,7 @@ fn native_upgrades(
     row: &NativeResearch,
     slots: &Slots,
     rules: &CivilisationRules,
+    active: &[&CivilisationTreeNode],
 ) -> Vec<UnitUpgrade> {
     // Tree links describe presentation and requirements. Only replacement
     // commands can change a fielded unit or an outstanding order.
@@ -375,6 +376,23 @@ fn native_upgrades(
         if from != to && rules.unit_available(to) && !result.contains(&upgrade) {
             result.push(upgrade);
         }
+    }
+    // Several commands can converge on the same actor. Prefer its displayed
+    // parent for the menu line, preserving command order for each source.
+    if result.len() > 1 {
+        let linked: BTreeSet<_> = active
+            .iter()
+            .filter(|n| n.kind == TreeKind::Unit)
+            .filter_map(|n| Some((slots.unit(n.link?)?, slots.unit(n.id)?)))
+            .filter(|&(from, to)| result.contains(&UnitUpgrade { from, to }))
+            .map(|pair| pair.0)
+            .collect();
+        result.sort_by_key(|step| {
+            (
+                !rules.unit_available(step.from),
+                !linked.contains(&step.from),
+            )
+        });
     }
     result
 }

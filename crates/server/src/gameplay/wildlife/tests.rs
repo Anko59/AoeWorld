@@ -60,3 +60,29 @@ async fn leaving_sight_removes_enemy_and_wolf_and_resync_does_not_restore_them()
         }
     }
 }
+
+#[test]
+fn an_archer_supplies_a_launcher_even_for_a_plain_arrow() {
+    use aoe_simulation::UnitKind;
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    world.set_fog_disabled(true);
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 32)).unwrap();
+    let owner = PlayerId(0);
+    let archer = world.spawn_kind(owner, UnitKind::Archer, at(32)).unwrap();
+    let target = world
+        .spawn_kind(PlayerId(1), UnitKind::Villager, at(35))
+        .unwrap();
+    world.issue_attack(owner, archer, target).unwrap();
+    for _ in 0..100 {
+        world.advance();
+        let shots = super::projectiles(&world, TileRect::from_xywh(24, 24, 16, 16), owner);
+        if let Some(shot) = shots.first() {
+            assert_eq!(shot.attacker, Some(archer));
+            assert!(shot.launcher.is_some());
+            assert!(!shot.chemistry);
+            assert_eq!(shot.kind, aoe_protocol::ProjectileKind::Arrow);
+            return;
+        }
+    }
+    panic!("expected an archer volley");
+}

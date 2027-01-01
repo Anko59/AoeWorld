@@ -66,3 +66,60 @@ fn conquest_reindexes_imported_dropoffs_by_the_receiving_seats_rules() {
     assert_eq!(w.dropoff_order(b, from, gold), [store, town]);
     assert_eq!(w.dropoff_order(b, from, wood), [town]);
 }
+
+#[test]
+fn local_depots_and_every_fallback_match_the_full_order() {
+    let mut w = world();
+    let player = PlayerId(0);
+    let kind = ResourceKind::Food;
+    let mill = BuildingKind::Mill;
+    let left = place(&mut w, player, mill, 24);
+    let x = w.building(left).unwrap().footprint.max.x;
+    let right = place(&mut w, player, mill, x + 11);
+    for i in 0..32 {
+        w.insert_building(
+            player,
+            mill,
+            TileRect::from_xywh(4 + i % 8 * 10, 50 + i / 8 * 10, 3, 3),
+            true,
+        )
+        .unwrap();
+    }
+    let tie = TileCoord::new(x + 5, 32);
+    let dock = place(&mut w, player, BuildingKind::Dock, x + 4);
+    let pending = w
+        .insert_building(player, mill, TileRect::from_xywh(10, 44, 3, 3), false)
+        .unwrap();
+    let check = |w: &GameWorld, from| {
+        for (docks, scope) in [(true, Scope::All), (false, Scope::NoDocks)] {
+            let expected = w.ordered_dropoffs(player, from, kind, scope);
+            let actual = w
+                .land_dropoffs(player, from, kind, docks)
+                .collect::<Vec<_>>();
+            assert_eq!(actual, expected, "{from:?}, docks {docks}");
+        }
+    };
+    let sites = w.dropoff_sites(player, kind).unwrap();
+    assert_eq!(w.nearby_land_dropoff(sites, tie), Some(left));
+    assert_eq!(
+        w.land_dropoffs(player, tie, kind, false)
+            .take(2)
+            .collect::<Vec<_>>(),
+        [left, right]
+    );
+    assert_eq!(w.land_dropoffs(player, tie, kind, true).next(), Some(dock));
+    for y in (0..96).step_by(5) {
+        for x in (0..96).step_by(3) {
+            check(&w, TileCoord::new(x, y));
+        }
+    }
+    w.economy.buildings.get_mut(&pending).unwrap().state = crate::ConstructionState::Complete;
+    let near = TileCoord::new(10, 47);
+    check(&w, near);
+    assert_eq!(
+        w.land_dropoffs(player, near, kind, false).next(),
+        Some(pending)
+    );
+    w.remove_building(left);
+    check(&w, tie);
+}

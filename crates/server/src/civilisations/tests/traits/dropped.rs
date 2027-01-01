@@ -117,6 +117,9 @@ fn example(kind: Kind) -> Vec<Dropped> {
         Source::Team => civ.team = vec![command],
         Source::Technology => {
             civ = researching(vec![(4, ANIMAL, -1, 109, 15.0), command]);
+            if kind.what == Operation(102) {
+                civ.research.get_mut(&MAGHREBI).unwrap().locations.clear();
+            }
             // Some otherwise supported changes are on an ordinary research
             // row without a card or a trigger in the playable tree.
             if matches!(

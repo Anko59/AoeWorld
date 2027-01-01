@@ -104,7 +104,12 @@ impl GameWorld {
         (0..256).find_map(|n| self.army_tile(kind, middle, n))
     }
 
-    fn army_tile(&self, kind: UnitKind, middle: TileCoord, n: u32) -> Option<TileCoord> {
+    pub(in crate::game_world::economy::training) fn army_tile(
+        &self,
+        kind: UnitKind,
+        middle: TileCoord,
+        n: u32,
+    ) -> Option<TileCoord> {
         let [x, y] = ring(n);
         let tile = TileCoord::new(middle.x.saturating_add(x), middle.y.saturating_add(y));
         (!self.economy.blocked_tiles.contains(&tile)

@@ -293,6 +293,7 @@ impl CivilisationRules {
                 })
             })
             .chain(self.triggered_upgrades.iter().copied())
+            .filter(|step| self.unit_available(step.upgrade.to))
     }
 
     /// A native override of the public unit baseline.

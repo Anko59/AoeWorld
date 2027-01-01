@@ -308,6 +308,8 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     // A projectile starting on this tick exercises its independent baseline
     // without depending on combat wind-up or attack-range timing.
     built.sessions[0].projectiles = vec![ProjectileState {
+        launcher: None,
+        chemistry: false,
         id: 1,
         attacker: None,
         from: at(20, 20),

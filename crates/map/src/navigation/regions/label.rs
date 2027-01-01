@@ -31,6 +31,7 @@ pub(super) fn neighbour(cell: usize, direction: usize) -> Option<usize> {
     (x >= 0 && y >= 0 && x < CHUNK && y < CHUNK).then_some((y * CHUNK + x) as usize)
 }
 
+#[derive(Clone)]
 pub struct Input {
     pub(super) classes: Vec<RegionTile>,
     pub(super) steps: Steps,
@@ -152,6 +153,21 @@ pub(super) fn classified(ground: &dyn RegionGround, key: (i32, i32), size: (i32,
 
 impl Input {
     pub const STEP_OFFSETS: [(i32, i32); 8] = NEIGHBOURS;
+
+    /// An observer without a single discovery in this area uses one of
+    /// two masks. Build the ordinary representation and signature once.
+    pub fn undiscovered(open: bool) -> Self {
+        static OPEN: std::sync::OnceLock<Input> = std::sync::OnceLock::new();
+        static CLOSED: std::sync::OnceLock<Input> = std::sync::OnceLock::new();
+        if open {
+            OPEN.get_or_init(|| Self::new(vec![RegionTile::Open; CELLS], vec![255; CELLS]))
+                .clone()
+        } else {
+            CLOSED
+                .get_or_init(|| Self::new(vec![RegionTile::Blocked; CELLS], vec![0; CELLS]))
+                .clone()
+        }
+    }
 
     /// Water has no gates or directed steps. Read the chunk and one-cell
     /// halo once. Neighbouring bits also say whether both orthogonal

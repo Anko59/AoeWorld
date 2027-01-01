@@ -86,7 +86,7 @@ export const buildingRule = (kind, rules) => rules[structures.get(kind)] ?? nati
 export const unitCommandRules = (kind, unitRules) => unitRules[kind] ?? native[0].get(actors.get(kind));
 
 /** Every technology code, built in or imported (Rust: Tech::CODE_COUNT). */
-export const techCodes = 127;
+export const techCodes = 128;
 let listedTechs = new Map();
 export const techTitle = code => listedTechs.get(code)?.name ??
   (techKinds[code] ? techName(techKinds[code]) : 'Civilisation upgrade');

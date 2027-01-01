@@ -11,7 +11,7 @@ mod data;
 mod seats;
 #[cfg(test)]
 pub(super) use data::{army_record, changed_sites, site_buildings, site_record};
-pub(super) use data::{note_sites, refresh_ground, update};
+pub(super) use data::{is_site, note_sites, refresh_ground, update};
 
 #[wasm_bindgen(inline_js = "
 export function strategic_pick(point) {
@@ -23,7 +23,7 @@ export function strategic_preview(state) { window.aoeNavigation?.strategic?.prev
 export function strategic_cinematic() { return window.aoeNavigation?.strategic?.cinematic() ?? false; }
 export function strategic_present() { window.aoeNavigation?.strategic?.present(); }
 export function strategic_entity(x, y) { return window.aoeNavigation?.strategic?.entity(x, y) ?? NaN; }
-export function strategic_depleted(ids, begin, complete) { window.aoeNavigation?.strategic?.depleted(ids, begin, complete); }
+export function strategic_depleted(...args) { window.aoeNavigation?.strategic?.depleted(...args); }
 ")]
 extern "C" {
     fn strategic_frame(state: &[f64]) -> bool;
@@ -32,7 +32,7 @@ extern "C" {
     fn strategic_pick(point: &mut [f64]);
     fn strategic_present();
     fn strategic_entity(x: f64, y: f64) -> f64;
-    pub(super) fn strategic_depleted(ids: &[u32], begin: bool, complete: bool);
+    pub(super) fn strategic_depleted(ids: &[u32], begin: bool, complete: bool, delta: bool);
 }
 
 pub(super) fn level(client: &Client) -> Lod {

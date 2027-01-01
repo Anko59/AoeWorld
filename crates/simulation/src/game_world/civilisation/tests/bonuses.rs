@@ -81,7 +81,7 @@ fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
         ],
     );
     world.set_civilisation_rules(player, rules).unwrap();
-    world
+    let scout = world
         .initialize_village(player, TileCoord::new(30, 30))
         .unwrap();
     let planning_stats = world.civilisation_rules(player).unwrap().passive_combat(
@@ -106,7 +106,7 @@ fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
     world.complete_research(player, Tech::FeudalAge, &mut changed);
     let accesses = world.units.accesses();
     world.publish_unit_changes(&[]);
-    assert_eq!(world.unit_changes(), &[knight]);
+    assert_eq!(world.unit_changes(), &[scout, knight]);
     let upgraded = world.unit(knight).unwrap();
     assert_eq!(upgraded.max_hp, baseline.hp * 12 / 10);
     assert_eq!(upgraded.max_hp, planning_stats.hp);

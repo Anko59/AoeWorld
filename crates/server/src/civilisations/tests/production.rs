@@ -49,7 +49,7 @@ fn check_rank_card(
     bot: &aoe_sdk::rules::Civilisation,
     trigger: Tech,
     code: aoe_sdk::UnitKind,
-    line: aoe_sdk::UnitKind,
+    line: Option<aoe_sdk::UnitKind>,
     label: &str,
 ) {
     let card = bot
@@ -61,6 +61,7 @@ fn check_rank_card(
         card.unlocks.contains(&code),
         "SDK unlock missing for {label}"
     );
+    let Some(line) = line else { return };
     assert!(
         card.upgrades.contains(&line),
         "SDK upgrade missing for {label}"

@@ -85,7 +85,11 @@ fn imported_unit_uses_each_training_sites_time_and_elite_research() {
     let seat = browser.owner().unwrap();
     assert_eq!(seat.unit(base).unwrap().combat, combat);
     assert_eq!(seat.unit(elite).unwrap().required, Some(upgrade));
-    assert_eq!(seat.research[0].0, upgrade);
+    assert!(
+        seat.research
+            .iter()
+            .any(|(tech, row)| *tech == upgrade && row.native_id == 3020)
+    );
     let replacement = seat
         .replacements
         .iter()

@@ -1,5 +1,5 @@
 //! A save of snapshot 105 kept an open army order and no priced walks.
-use super::{Value, WorldSnapshot, encode, place};
+use super::{Value, WorldSnapshot, place};
 use aoe_core::{ArmyMix, PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, UnitKind, WORLD_SNAPSHOT_VERSION};
 
@@ -40,7 +40,7 @@ fn an_open_army_order_from_snapshot_105_loads_and_prices_its_walks_afresh() {
     let count = place(&without, |other| other.clone_from(&world));
     let mut then = without.clone();
     then.version = 105;
-    let mut bytes = encode(&then);
+    let mut bytes = super::fields::without_guards(&then);
     assert_eq!(bytes.remove(count), 0);
     let sieges = super::fields::sieges(&without);
     assert!(sieges < count);

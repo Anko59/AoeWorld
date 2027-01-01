@@ -137,7 +137,7 @@ pub struct ManagerReserve {
 }
 
 /// Every technology has at most one discount.
-pub const MAX_RESEARCH_DISCOUNTS: usize = 127;
+pub const MAX_RESEARCH_DISCOUNTS: usize = Tech::CODE_COUNT;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameplayPlayerState {
     pub player: PlayerId,

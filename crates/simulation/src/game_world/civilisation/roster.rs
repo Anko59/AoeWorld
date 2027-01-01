@@ -271,7 +271,6 @@ impl Roster {
             })
             && self.exclusions.iter().all(|(tech, others)| {
                 others & tech.bit() == 0
-                    && others >> crate::Tech::CODE_COUNT == 0
                     && self
                         .exclusions
                         .iter()

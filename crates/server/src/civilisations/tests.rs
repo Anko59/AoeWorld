@@ -93,6 +93,36 @@ mod roster_import;
 mod team;
 mod throughput;
 
+fn with_loom(mut civ: Civilisation) -> Civilisation {
+    civ.tree.push(imported::unit(83, "Villager", 1, None, None));
+    civ.objects.insert(
+        83,
+        NativeObject {
+            locations: vec![NativeLocation {
+                building: 109,
+                seconds: aoe_simulation::VILLAGE_RULES.villager_training_seconds as i16,
+                button: 1,
+            }],
+            ..imported::row(25)
+        },
+    );
+    civ.research.insert(
+        22,
+        NativeResearch {
+            commands: vec![(4, 83, -1, 0, 10.)],
+            locations: vec![NativeLocation {
+                building: 109,
+                seconds: aoe_simulation::TECH_RULES[Tech::Loom as usize].seconds as i16,
+                button: 2,
+            }],
+            cost: Stockpile::default(),
+            prerequisites: vec![],
+            required_count: 0,
+        },
+    );
+    civ
+}
+
 #[test]
 fn study_material_excludes_private_catalogue_fields() {
     let dir = tempfile::tempdir().unwrap();
@@ -101,7 +131,7 @@ fn study_material_excludes_private_catalogue_fields() {
         dat_blake3: "b".repeat(64),
         civilisations: vec![
             invented(8, "Riverfolk", false),
-            invented(3, "Northlanders", true),
+            with_loom(invented(3, "Northlanders", true)),
         ],
     };
     std::fs::write(&path, serde_json::to_vec(&pack).unwrap()).unwrap();

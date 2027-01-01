@@ -113,7 +113,11 @@ fn public_commands_reach_deployed_weapons_and_fallback_speed_but_skip_unchanged_
     let archer = base.unit(UnitKind::Archer).unwrap();
     let deployed = UnitKind::TrebuchetUnpacked;
     assert!(base.unit_available(UnitKind::Trebuchet));
-    assert!(!base.unit_available(deployed));
+    assert!(
+        crate::civilisation::Catalogue(Some(&base))
+            .unit(deployed)
+            .is_none_or(|entry| entry.sites.is_empty())
+    );
     for (command, offered) in [
         ((0, 4, -1, 12, f32::from(archer.range)), false),
         ((4, 42, -1, 12, 1.), true),

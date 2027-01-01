@@ -21,8 +21,7 @@ fn valid_discounts(discounts: &[ResearchDiscount]) -> bool {
 fn valid_research(player: &GameplayPlayerState) -> bool {
     // A seat owns the minimum age of each card. Only the age advances
     // themselves are universal facts encoded in this message.
-    player.researched >> Tech::CODE_COUNT == 0
-        && (player.age >= Age::Feudal) == (player.researched & Tech::FeudalAge.bit() != 0)
+    (player.age >= Age::Feudal) == (player.researched & Tech::FeudalAge.bit() != 0)
         && (player.age >= Age::Castle) == (player.researched & Tech::CastleAge.bit() != 0)
         && (player.age == Age::Imperial) == (player.researched & Tech::ImperialAge.bit() != 0)
 }

@@ -271,7 +271,16 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
                         })
                         .unwrap_or_else(|| panic!("no research for {label}"));
                     assert_eq!(row.required, Some(trigger), "{label}");
-                    check_rank_card(&bot, trigger, code, profile.line, &label);
+                    let replaces = civ.research[&trigger_id]
+                        .upgrades()
+                        .any(|pair| pair == (previous, node.id));
+                    check_rank_card(
+                        &bot,
+                        trigger,
+                        code,
+                        replaces.then_some(profile.line),
+                        &label,
+                    );
                     let mask = trigger.bit();
                     for site in row.sites {
                         let gate = site.required.map_or(0, |tech| tech.bit());
@@ -284,18 +293,25 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
                             "locked {label}"
                         );
                     }
-                    assert_eq!(rules.upgrade_unit(before.kind, mask), kind, "{label}");
-                    assert_eq!(menu.current(before.kind, mask), kind, "{label}");
-                    assert_eq!(menu.line(before.kind), menu.line(kind), "{label}");
-                    for prior in before.sites {
-                        assert!(!menu.offered(prior.building, before.kind, mask), "{label}");
-                        if row.site(prior.building).is_some() {
-                            assert_eq!(
-                                menu.train_place(prior.building, before.kind),
-                                menu.train_place(prior.building, kind),
-                                "{label}"
-                            );
+                    // A tree link may only unlock a neighbour. The command
+                    // determines whether existing troops change identity.
+                    let current = rules.upgrade_unit(before.kind, mask);
+                    assert_eq!(menu.current(before.kind, mask), current, "{label}");
+                    if replaces {
+                        assert_eq!(current, kind, "{label}");
+                        assert_eq!(menu.line(before.kind), menu.line(kind), "{label}");
+                        for prior in before.sites {
+                            assert!(!menu.offered(prior.building, before.kind, mask), "{label}");
+                            if row.site(prior.building).is_some() {
+                                assert_eq!(
+                                    menu.train_place(prior.building, before.kind),
+                                    menu.train_place(prior.building, kind),
+                                    "{label}"
+                                );
+                            }
                         }
+                    } else {
+                        assert_ne!(current, kind, "tree link alone replaced {label}");
                     }
                 }
                 let producer = node.building.expect("tree unit without a producer");

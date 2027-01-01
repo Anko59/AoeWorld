@@ -206,16 +206,7 @@ fn review_key(name: &str) -> u64 {
     })
 }
 
-const ADDITIONAL_REASONS: &[(u64, &str)] = &[
-    (
-        0x0b2b227298c29762,
-        "Projectile changes need unavailable actors and class accuracy alone has no supported target",
-    ),
-    (
-        0x0827cae784d3da9c,
-        "No trainable actor for the reload and work-rate commands",
-    ),
-];
+const ADDITIONAL_REASONS: &[(u64, &str)] = &[];
 
 #[test]
 fn every_wanted_unique_or_regional_technology_has_a_card_or_a_named_reason() {

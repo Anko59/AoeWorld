@@ -133,6 +133,7 @@ impl GameWorld {
             let ProductionKind::Unit(kind) = entry.kind else {
                 continue;
             };
+            let completed = entry.progress_ticks == entry.total_ticks;
             entry.progress_ticks = entry
                 .progress_ticks
                 .saturating_add(step)
@@ -142,7 +143,7 @@ impl GameWorld {
                 continue;
             }
             let entry = entry.id;
-            let rally = building.rally_point;
+            let mut rally = building.rally_point;
             let footprint = building.footprint;
             let player = building.player;
             let castle = building.kind == crate::BuildingKind::Castle;
@@ -159,7 +160,14 @@ impl GameWorld {
                 self.retry_army_head(player, id, entry);
                 continue;
             }
-            let toward = goal.unwrap_or_else(|| rally.map_or(front, |r| r.position.tile_floor()));
+            // The same command that owns a recruit's walk chooses his exit.
+            // A flag across a wall must not strand a paid reinforcement there.
+            let captain = self.recruiting_captain_at(id, player);
+            let destination = captain
+                .filter(|_| self.vision.human_seats.contains(&player))
+                .map(|(at, _)| at)
+                .or_else(|| rally.map(|r| r.position.tile_floor()));
+            let toward = goal.or(destination).unwrap_or(front);
             let exits = training_exits(footprint, toward);
             let mut connected = goal.is_none();
             #[cfg(test)]
@@ -169,13 +177,35 @@ impl GameWorld {
             let seat_tile = kind.is_councillor().then_some(footprint.min);
             // Without an army to join, a building between two areas lets the
             // recruit out on the side he is wanted (#3170).
-            let wanted = goal
-                .is_none()
-                .then(|| {
-                    let rally = rally.map(|r| r.position.tile_floor());
-                    self.wanted_beyond_exits(player, kind, footprint, rally)
-                })
+            let personal = goal.is_none() && self.vision.human_seats.contains(&player);
+            let soldier = personal && self.soldier_role(player, kind).is_some();
+            let footprint_target = match captain {
+                Some((_, shelter)) if personal => shelter,
+                None if soldier => rally.and_then(|r| match r.target {
+                    rally::RallyTarget::Building(id) => self
+                        .building(id)
+                        .filter(|b| b.player == player)
+                        .map(|b| b.footprint),
+                    _ => None,
+                }),
+                _ => None,
+            };
+            let approaches = footprint_target.map(perimeter);
+            let wait = personal && (captain.is_some() || (soldier && rally.is_some()));
+            // The first attempt is immediate. A completed head, including one
+            // restored from a save, retries on the building's tick each second.
+            let hz = u64::from(self.config.tick_hz);
+            let phase = (self.tick.0 % hz + hz - u64::from(id.0) % hz) % hz;
+            if completed && (soldier || (personal && kind == UnitKind::Engineer)) && phase != 0 {
+                self.retry_split_exit(id, hz - phase);
+                continue;
+            }
+            let flag = destination.filter(|_| wait && approaches.is_none());
+            let wanted = (goal.is_none() && flag.is_none() && approaches.is_none())
+                .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
                 .flatten();
+            let covered = flag.filter(|&at| self.army_tile(kind, at, 0).is_none());
+            let mut free_exits = Vec::new();
             let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {
                 let found = exits.into_iter().find(|tile| {
@@ -212,13 +242,50 @@ impl GameWorld {
                     if !free {
                         return false;
                     }
-                    let leads = wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to));
+                    let leads = if covered.is_some() {
+                        free_exits.push(*tile);
+                        false
+                    } else if let Some(at) = flag {
+                        self.army_can_walk(player, kind, *tile, at)
+                    } else if let Some(tiles) = &approaches {
+                        tiles.iter().any(|&to| {
+                            !self.economy.blocked_tiles.contains(&to)
+                                && self
+                                    .unit_tile_passable(kind, to, &|| false)
+                                    .unwrap_or(false)
+                                && self.army_can_walk(player, kind, *tile, to)
+                        })
+                    } else {
+                        wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to))
+                    };
                     if !leads {
                         elsewhere.get_or_insert(*tile);
                     }
                     leads
                 });
-                found.or(elsewhere)
+                if let Some(at) = covered
+                    && !free_exits.is_empty()
+                {
+                    // Compare landings before exits. The first free exit
+                    // might only reach the far side of a nearby wall.
+                    let mut nearby: Vec<_> = (1..256)
+                        .filter_map(|n| self.army_tile(kind, at, n))
+                        .collect();
+                    nearby.sort_by_key(|&to| distance_squared(at, to));
+                    for to in nearby {
+                        if let Some(&exit) = free_exits
+                            .iter()
+                            .find(|&&exit| self.army_can_walk(player, kind, exit, to))
+                        {
+                            if let Some(point) = &mut rally {
+                                point.position = position(to).ok()?;
+                                point.target = rally::RallyTarget::Ground(point.position);
+                            }
+                            return Some(exit);
+                        }
+                    }
+                }
+                if wait { found } else { found.or(elsewhere) }
             });
             #[cfg(test)]
             {
@@ -227,6 +294,8 @@ impl GameWorld {
             let Some(tile) = spawn else {
                 if !connected && !environment_pending {
                     self.retry_army_head(player, id, entry);
+                } else if elsewhere.is_some() && !environment_pending {
+                    self.retry_split_exit(id, hz - phase);
                 } else if !environment_pending {
                     self.sleep_training(id, true);
                 }
@@ -261,7 +330,7 @@ impl GameWorld {
                     self.release_queued_units(player, 1);
                 }
                 self.start_production_head(id);
-                self.finish_captain_recruit(id, unit);
+                self.finish_captain_recruit(id, unit, captain.is_some());
                 self.governor_places_trained(player, unit, kind, id);
                 if kind.is_councillor() {
                     self.seat_councillor(unit, id);
