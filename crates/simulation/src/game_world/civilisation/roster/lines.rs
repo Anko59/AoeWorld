@@ -150,6 +150,23 @@ impl CivilisationRules {
             let Some(unit) = self.unit_binding(step.upgrade.to) else {
                 continue;
             };
+            if let Some(entry) = crate::civilisation::Catalogue(Some(self)).unit(step.upgrade.to)
+                && entry
+                    .required
+                    .map(|tech| crate::civilisation::ResearchPrerequisites {
+                        technologies: tech.bit(),
+                        required: 1,
+                    })
+                    .into_iter()
+                    .chain(entry.counted)
+                    .any(|gate| !self.necessarily_after(step.requirement, gate))
+            {
+                return Err(format!(
+                    "civilisation {} unit row {}: promotion before training unlock",
+                    self.id(),
+                    unit.native_id
+                ));
+            }
             let advance = [
                 crate::Tech::FeudalAge,
                 crate::Tech::CastleAge,

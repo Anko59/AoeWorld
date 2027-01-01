@@ -3,6 +3,9 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "promotion before training unlock",
+        "unreachable dependency cycle on unavailable producer",
+        "unreachable dependency cycle on unavailable indirect producer",
         "promotion before destination age on unavailable advance",
         "cyclic or overlong automatic chain",
         "promotion before destination age",
@@ -35,6 +38,30 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "promotion before training unlock" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Unit && n.id == 24)
+                    .unwrap()
+                    .trigger_tech = Some(key);
+            }
+            "unreachable dependency cycle on unavailable producer"
+            | "unreachable dependency cycle on unavailable indirect producer" => {
+                let mut site = civ.objects[&4].clone();
+                site.enabled = false;
+                civ.objects.insert(109, site);
+                row.commands.push((2, 109, 1, -1, 0.));
+                if reason.contains("indirect") {
+                    row.locations[0].building = 82;
+                    civ.tree
+                        .iter_mut()
+                        .find(|n| n.kind == TreeKind::Tech && n.id == key)
+                        .unwrap()
+                        .building = Some(82);
+                    row.prerequisites = vec![id(Tech::TownWatch)];
+                    row.required_count = 1;
+                }
+            }
             "promotion before destination age on unavailable advance" => {
                 civ.tree
                     .iter_mut()

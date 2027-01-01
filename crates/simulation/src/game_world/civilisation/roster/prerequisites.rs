@@ -99,16 +99,20 @@ impl CivilisationRules {
                     return false;
                 }
                 if let Some(card) = self.card(tech) {
-                    let ages = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+                    let producer = self
+                        .building_binding(card.building)
+                        .and_then(|b| b.required)
+                        .map_or(0, Tech::bit);
+                    let mandatory = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
                         .into_iter()
                         .take(card.age as usize)
                         .filter(|advance| self.card(*advance).is_some())
-                        .fold(0, |mask, advance| mask | advance.bit());
-                    if ages & !done != 0 {
-                        if ages & !chosen != 0 {
+                        .fold(producer, |mask, advance| mask | advance.bit());
+                    if mandatory & !done != 0 {
+                        if mandatory & !chosen != 0 {
                             missing = Some(ResearchPrerequisites {
-                                technologies: ages,
-                                required: ages.count_ones() as u8,
+                                technologies: mandatory,
+                                required: mandatory.count_ones() as u8,
                             });
                         }
                         continue;
