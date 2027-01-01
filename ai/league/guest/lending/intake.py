@@ -241,13 +241,14 @@ class Batch:
         self.checks.remove(name)
         self.here.add(name)
         self.returned[name] = (game.spec, None, row)
+        if self.lane is not None:  # one match proves the engine, whatever becomes of the other replays
+            store.write(hosted.root() / "verified.json", self.identity)
+            (hosted.root() / "handed-over").touch()  # the old workflow may go (kit.py)
         if not self.checks:
             if self.lane is None:
                 self.release(service)
             else:
                 self.accept(service, name.split("-")[1], checked=name, sha256=here)
-                store.write(hosted.root() / "verified.json", self.identity)
-                (hosted.root() / "handed-over").touch()  # the old workflow may go (kit.py)
             service.checking = None
 
     def accept(self, service, batch, **check):

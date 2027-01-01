@@ -323,6 +323,24 @@ def test_a_replay_that_fails_holds_up_only_an_unproven_engine(home, proven):
     assert (hosted.root() / f"{name.split('-')[1]}.lane3").exists() == proven
 
 
+def test_one_match_proves_the_engine_even_when_the_next_replay_fails(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    issued, accepted = issued_games(home, 2), []
+    report = {"result": {"series": [1]}}
+    monkeypatch.setattr(intake, "unpack", lambda *_: (report, {}, {}, "start"))
+    monkeypatch.setattr(games, "stored", lambda _: report)
+    group = {n: (spec, None, dict(id=n)) for n, spec in issued["games"].items()}
+    batch = intake.Batch(hosted.ORIGIN, plan.identity(), group, {}, 3)
+    batch.checks = set(group)
+    service = SimpleNamespace(checking=batch, league=SimpleNamespace(games=[], add=accepted.append), note=lambda _: None)
+    first, second = group
+    batch.finish(service, SimpleNamespace(spec=group[first][0]), dict(id=first, failed=[]))
+    assert hosted.proven() and service.checking and not accepted
+    batch.finish(service, SimpleNamespace(spec=group[second][0]), None)
+    assert service.checking is None and len(accepted) == 2
+
+
 def test_every_ai_without_a_ranked_game_here_is_in_a_replay(home):
     seats = {"1": ["old", "new"], "2": ["old", "newer"], "3": ["old"], "4": ["old", "new"]}
     batch = intake.Batch("GitHub", plan.identity(), {n: (dict(seats=s, stage="ffa20"), None, {}) for n, s in seats.items()}, {}, 0)
