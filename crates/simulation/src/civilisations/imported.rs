@@ -98,7 +98,8 @@ impl Civilisation {
         }
         let projection = Projection::compile(self, &active, slots, rules, &techs)?;
         let technology = |id| projection.cards.get(&id).copied();
-        let mut commands = commands::Commands::compile(self, &projection, slots, rules)?;
+        let mut commands = commands::Commands::compile(self, &projection)?;
+        commands.validate(self, &projection, slots, rules)?;
         active.retain(|node| {
             node.kind != TreeKind::Unit
                 || node

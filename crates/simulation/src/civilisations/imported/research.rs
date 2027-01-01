@@ -171,6 +171,22 @@ impl super::super::NativeLocation {
 }
 
 impl commands::Card {
+    pub(super) fn resources(
+        commands: &[crate::civilisations::NativeEffectCommand],
+    ) -> BTreeMap<i16, f32> {
+        let mut values = BTreeMap::new();
+        for &(op, id, mode, _, value) in commands {
+            if op == 1 {
+                let current = values.entry(id).or_default();
+                if mode == 0 {
+                    *current = value;
+                } else {
+                    *current += value;
+                }
+            }
+        }
+        values
+    }
     // Genie attribute and resource selectors, independent of other commands
     // on the card. Only an applicable target can enable an ability.
     fn ability(
@@ -182,96 +198,80 @@ impl commands::Card {
         civ: &Civilisation,
         rules: &mut CivilisationRules,
     ) -> Option<u32> {
-        let mut resources = BTreeMap::<i16, f32>::new();
+        let resources = Self::resources(commands);
         let mut units = BTreeMap::new();
         let mut sites = BTreeMap::new();
         for &(op, id, class, _, value) in commands {
             if !value.is_finite() {
                 continue;
             }
-            match op {
-                1 => {
-                    let current = resources.entry(id).or_default();
-                    if class == 0 {
-                        *current = value;
+            if matches!(op, 0 | 5) {
+                let mut seen_units = BTreeSet::new();
+                let mut seen_sites = BTreeSet::new();
+                for node in active {
+                    let object = civ.objects.get(&node.id);
+                    let row_class = object.map_or(-1, |o| o.unit_class);
+                    // Some leading commands select the projectile shared by
+                    // several actors, others select the firing actor itself.
+                    let shot = object.and_then(|o| o.combat.as_ref()?.projectile);
+                    let projectile_match = tech == Tech::Ballistics
+                        && shot.is_some_and(|p| {
+                            let projectile_class =
+                                civ.objects.get(&p.id).map_or(-1, |r| r.unit_class);
+                            super::super::passive::matches_object(p.id, projectile_class, id, class)
+                        });
+                    if !projectile_match
+                        && !super::super::passive::matches_object(node.id, row_class, id, class)
+                    {
+                        continue;
+                    }
+                    let slot = match node.kind {
+                        TreeKind::Unit => {
+                            let Some(kind) = slots.unit(node.id) else {
+                                continue;
+                            };
+                            let leading = crate::dat_projectile(kind).map_or_else(
+                                || kind.is_archery() || (kind.is_imported() && shot.is_some()),
+                                |shot| shot.kind.can_lead(),
+                            );
+                            match tech {
+                                Tech::Ballistics if leading => {}
+                                Tech::Incendiaries if kind.is_fire_line() => {}
+                                Tech::Illumination if kind == UnitKind::Monk => {}
+                                _ => continue,
+                            }
+                            if !seen_units.insert(kind) {
+                                continue;
+                            }
+                            units.entry(kind).or_insert(1.0_f64)
+                        }
+                        TreeKind::Building => {
+                            let Some(kind) = slots.building(node.id) else {
+                                continue;
+                            };
+                            let Some(site) =
+                                crate::civilisation::Catalogue(Some(rules)).building(kind)
+                            else {
+                                continue;
+                            };
+                            match tech {
+                                Tech::Ballistics if site.attack.is_some() => {}
+                                Tech::HerbalMedicine if site.garrison > 0 => {}
+                                _ => continue,
+                            }
+                            if !seen_sites.insert(kind) {
+                                continue;
+                            }
+                            sites.entry(kind).or_insert(1.0_f64)
+                        }
+                        _ => continue,
+                    };
+                    if op == 5 {
+                        *slot *= f64::from(value);
                     } else {
-                        *current += value;
+                        *slot = f64::from(value);
                     }
                 }
-                0 | 5 => {
-                    let mut seen_units = BTreeSet::new();
-                    let mut seen_sites = BTreeSet::new();
-                    for node in active {
-                        let object = civ.objects.get(&node.id);
-                        let row_class = object.map_or(-1, |o| o.unit_class);
-                        // Some leading commands select the projectile shared by
-                        // several actors, others select the firing actor itself.
-                        let shot = object.and_then(|o| o.combat.as_ref()?.projectile);
-                        let projectile_match = tech == Tech::Ballistics
-                            && shot.is_some_and(|p| {
-                                let projectile_class =
-                                    civ.objects.get(&p.id).map_or(-1, |r| r.unit_class);
-                                super::super::passive::matches_object(
-                                    p.id,
-                                    projectile_class,
-                                    id,
-                                    class,
-                                )
-                            });
-                        if !projectile_match
-                            && !super::super::passive::matches_object(node.id, row_class, id, class)
-                        {
-                            continue;
-                        }
-                        let slot = match node.kind {
-                            TreeKind::Unit => {
-                                let Some(kind) = slots.unit(node.id) else {
-                                    continue;
-                                };
-                                let leading = crate::dat_projectile(kind).map_or_else(
-                                    || kind.is_archery() || (kind.is_imported() && shot.is_some()),
-                                    |shot| shot.kind.can_lead(),
-                                );
-                                match tech {
-                                    Tech::Ballistics if leading => {}
-                                    Tech::Incendiaries if kind.is_fire_line() => {}
-                                    Tech::Illumination if kind == UnitKind::Monk => {}
-                                    _ => continue,
-                                }
-                                if !seen_units.insert(kind) {
-                                    continue;
-                                }
-                                units.entry(kind).or_insert(1.0_f64)
-                            }
-                            TreeKind::Building => {
-                                let Some(kind) = slots.building(node.id) else {
-                                    continue;
-                                };
-                                let Some(site) =
-                                    crate::civilisation::Catalogue(Some(rules)).building(kind)
-                                else {
-                                    continue;
-                                };
-                                match tech {
-                                    Tech::Ballistics if site.attack.is_some() => {}
-                                    Tech::HerbalMedicine if site.garrison > 0 => {}
-                                    _ => continue,
-                                }
-                                if !seen_sites.insert(kind) {
-                                    continue;
-                                }
-                                sites.entry(kind).or_insert(1.0_f64)
-                            }
-                            _ => continue,
-                        };
-                        if op == 5 {
-                            *slot *= f64::from(value);
-                        } else {
-                            *slot = f64::from(value);
-                        }
-                    }
-                }
-                _ => {}
             }
         }
         if tech == Tech::Redemption {

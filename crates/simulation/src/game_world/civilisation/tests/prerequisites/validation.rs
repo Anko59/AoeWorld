@@ -3,6 +3,8 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "automatic card duplicates passive",
+        "repeatable service has no completion bit",
         "conditional and unconditional enables",
         "ambiguous age passive",
         "unattainable enable command",
@@ -19,6 +21,20 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "automatic card duplicates passive" => {
+                row.cost = Default::default();
+                row.locations[0].seconds = 0;
+                row.locations[0].button = 0;
+                row.prerequisites = vec![id(Tech::FeudalAge)];
+                row.required_count = 1;
+                let bonus = (4, 4, -1, 0, 9.);
+                row.commands = vec![bonus];
+                civ.age_passive[0].push(bonus);
+            }
+            "repeatable service has no completion bit" => {
+                row.prerequisites = vec![id(Tech::Spies)];
+                row.required_count = 1;
+            }
             "conditional and unconditional enables" | "ambiguous age passive" => {
                 let mut automatic = row.clone();
                 automatic.cost = Default::default();
@@ -97,4 +113,29 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
             "{reason}: {error}"
         );
     }
+}
+
+#[test]
+fn one_time_spies_research_can_still_be_a_prerequisite() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = vec![id(Tech::Spies)];
+    row.required_count = 1;
+    civ.research
+        .get_mut(&id(Tech::Spies))
+        .unwrap()
+        .commands
+        .clear();
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.spies_service());
+    assert_eq!(
+        rules
+            .tech(Tech::Gillnets)
+            .unwrap()
+            .requirement
+            .unwrap()
+            .technologies,
+        Tech::Spies.bit()
+    );
 }

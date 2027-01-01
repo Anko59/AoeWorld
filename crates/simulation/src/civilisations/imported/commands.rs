@@ -6,6 +6,7 @@ type Replacements = (ResearchPrerequisites, Vec<(u16, u16)>);
 
 #[derive(Default)]
 pub(super) struct Commands {
+    service_effect: Option<u16>,
     pub stats: Vec<(Tech, Vec<Command>)>,
     pub prices: Vec<(Tech, Vec<Command>)>,
     pub throughput: Vec<(Tech, Vec<Command>)>,
@@ -33,12 +34,7 @@ impl Commands {
             .flatten()
     }
 
-    pub fn compile(
-        civ: &Civilisation,
-        projection: &Projection,
-        slots: &Slots,
-        rules: &CivilisationRules,
-    ) -> Result<Self, String> {
+    pub fn compile(civ: &Civilisation, projection: &Projection) -> Result<Self, String> {
         let mut out = Self {
             age_replacements: civ
                 .age_passive
@@ -61,6 +57,8 @@ impl Commands {
                 continue;
             }
             let key = projection.effect_key(id);
+            let automatic_card = projection.cards.contains_key(&id)
+                && !row.locations.iter().any(|loc| loc.can_research());
             let hidden_age = (!projection.cards.contains_key(&id))
                 .then(|| {
                     [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
@@ -78,6 +76,18 @@ impl Commands {
                         out.unavailable.insert(target as u16, id);
                     }
                     continue;
+                }
+                if automatic_card
+                    && (civ.passive.contains(&cmd)
+                        || civ.age_passive.iter().any(|a| a.contains(&cmd)))
+                {
+                    return Err(format!(
+                        "civilisation {} research row {id}: automatic card duplicates passive",
+                        civ.id
+                    ));
+                }
+                if key == Some(Tech::Spies) && !matches!((op, target, class), (1, 183 | 203, 0)) {
+                    out.service_effect = Some(id);
                 }
                 if op == 2 && class == 1 && target >= 0 && projection.trigger(id).is_none() {
                     out.unconditional.insert(target as u16);
@@ -213,7 +223,7 @@ impl Commands {
             }
             true
         });
-        out.validate(civ, projection, slots, rules)?;
+
         for ((op, selector), count) in warnings {
             eprintln!(
                 "warning: unhandled research command kind {op}, selector {selector:?}, count {count}"
@@ -224,13 +234,37 @@ impl Commands {
 
     // Check once, after all rows have contributed their gates. A partial
     // building or site requirement would make an order available too soon.
-    fn validate(
+    pub fn validate(
         &self,
         civ: &Civilisation,
         projection: &Projection,
         slots: &Slots,
         rules: &CivilisationRules,
     ) -> Result<(), String> {
+        if self
+            .cards
+            .get(&Tech::Spies)
+            .and_then(|card| card.abilities.get(&Tech::Spies))
+            .is_some_and(|cmds| Card::resources(cmds).values().any(|&v| v > 0.))
+        {
+            let service = Tech::Spies.bit();
+            let depends = projection.needs.iter().find_map(|(&id, need)| {
+                need.is_some_and(|n| n.technologies & service != 0)
+                    .then_some(id)
+            });
+            let trigger = civ
+                .tree
+                .iter()
+                .filter(|n| n.available)
+                .filter_map(|n| n.trigger_tech)
+                .find(|id| projection.cards.get(id) == Some(&Tech::Spies));
+            if let Some(id) = depends.or(trigger).or(self.service_effect) {
+                return Err(format!(
+                    "civilisation {} research row {id}: repeatable service has no completion bit",
+                    civ.id
+                ));
+            }
+        }
         let buildings: BTreeSet<_> = civ
             .tree
             .iter()
