@@ -26,16 +26,16 @@ impl GameWorld {
     /// A free exit on the wrong side can become usable without anything
     /// on the perimeter changing (a gate opens, the Captain moves or dies).
     /// Only these completed queues retry once a game second.
-    pub(in crate::game_world::economy::training) fn retry_split_exit(&mut self, id: EntityId) {
-        self.schedule_training(
-            id,
-            false,
-            Some(self.tick.0 + u64::from(self.config.tick_hz)),
-        );
+    pub(in crate::game_world::economy::training) fn retry_split_exit(
+        &mut self,
+        id: EntityId,
+        delay: u64,
+    ) {
+        self.schedule_training(id, false, Some(self.tick.0 + delay));
     }
 
     fn schedule_training(&mut self, id: EntityId, exits: bool, retry: Option<u64>) {
-        if self.economy.no_sleep && retry.is_none() {
+        if self.economy.no_sleep {
             return;
         }
         let Some(b) = self.economy.buildings.get(&id) else {

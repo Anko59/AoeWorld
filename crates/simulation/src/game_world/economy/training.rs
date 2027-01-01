@@ -135,6 +135,7 @@ impl GameWorld {
             let ProductionKind::Unit(kind) = entry.kind else {
                 continue;
             };
+            let completed = entry.progress_ticks == entry.total_ticks;
             entry.progress_ticks = entry
                 .progress_ticks
                 .saturating_add(step)
@@ -166,6 +167,7 @@ impl GameWorld {
             let captain = self.recruiting_captain_at(id, player);
             let destination = captain
                 .filter(|_| self.vision.human_seats.contains(&player))
+                .map(|(at, _)| at)
                 .or_else(|| rally.map(|r| r.position.tile_floor()));
             let toward = goal.or(destination).unwrap_or(front);
             let exits = training_exits(footprint, toward);
@@ -179,25 +181,31 @@ impl GameWorld {
             // recruit out on the side he is wanted (#3170).
             let personal = goal.is_none() && self.vision.human_seats.contains(&player);
             let soldier = personal && self.soldier_role(player, kind).is_some();
-            let target = rally.map(|r| r.target);
-            let approaches = match target {
-                Some(rally::RallyTarget::Building(target)) if soldier && captain.is_none() => self
-                    .building(target)
-                    .filter(|b| b.player == player)
-                    .map(|b| perimeter(b.footprint)),
+            let footprint_target = match captain {
+                Some((_, shelter)) if personal => shelter,
+                None if soldier => rally.and_then(|r| match r.target {
+                    rally::RallyTarget::Building(id) => self
+                        .building(id)
+                        .filter(|b| b.player == player)
+                        .map(|b| b.footprint),
+                    _ => None,
+                }),
                 _ => None,
             };
-            let flag = if personal && captain.is_some() {
-                captain
-            } else if soldier && approaches.is_none() {
-                destination
-            } else {
-                None
-            };
+            let approaches = footprint_target.map(perimeter);
+            let wait = personal && (captain.is_some() || (soldier && rally.is_some()));
+            // The first attempt is immediate. A completed head, including one
+            // restored from a save, retries on the building's tick each second.
+            let hz = u64::from(self.config.tick_hz);
+            let phase = (self.tick.0 % hz + hz - u64::from(id.0) % hz) % hz;
+            if completed && (soldier || (personal && kind == UnitKind::Engineer)) && phase != 0 {
+                self.retry_split_exit(id, hz - phase);
+                continue;
+            }
+            let flag = destination.filter(|_| wait && approaches.is_none());
             let wanted = (goal.is_none() && flag.is_none() && approaches.is_none())
                 .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
                 .flatten();
-            let wait = personal && (captain.is_some() || approaches.is_some() || flag.is_some());
             let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {
                 let found = exits.into_iter().find(|tile| {
@@ -277,7 +285,7 @@ impl GameWorld {
                 if !connected && !environment_pending {
                     self.retry_army_head(player, id, entry);
                 } else if elsewhere.is_some() && !environment_pending {
-                    self.retry_split_exit(id);
+                    self.retry_split_exit(id, hz - phase);
                 } else if !environment_pending {
                     self.sleep_training(id, true);
                 }

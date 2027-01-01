@@ -124,6 +124,11 @@ fn a_paid_recruit_waits_for_an_exit_on_the_captains_side() {
 }
 
 #[test]
+fn the_sheltered_captains_recruit_waits_when_only_outside_exits_are_free() {
+    paid_recruit(true, Some(Release::Blockers));
+}
+
+#[test]
 fn opening_a_distant_wall_releases_a_waiting_recruit() {
     paid_recruit(false, Some(Release::Wall));
 }
@@ -152,6 +157,19 @@ fn paid_recruit(shelter: bool, occupied: Option<Release>) {
     w.issue_captain_mix(PLAYER, captain, [100, 0, 0, 0, 0])
         .unwrap();
     w.issue_captain_training(PLAYER, captain, true).unwrap();
+    if shelter {
+        for _ in 0..500 {
+            w.advance();
+            if !w.building(barracks).unwrap().production_queue.is_empty() {
+                break;
+            }
+        }
+        assert!(!w.building(barracks).unwrap().production_queue.is_empty());
+        // The outside exits are within the search radius for a covered
+        // ground flag, but none can reach this Castle's perimeter.
+        let castle = put(&mut w, BuildingKind::Castle, 44, 48, 4);
+        w.issue_garrison(PLAYER, captain, castle).unwrap();
+    }
     if let Some(release) = occupied {
         let mut blockers = Vec::new();
         for (x, y) in (48..=52).map(|y| (48, y)).chain([(49, 48), (49, 52)]) {
@@ -171,14 +189,8 @@ fn paid_recruit(shelter: bool, occupied: Option<Release>) {
         };
         w.issue_delete(PLAYER, &clear).unwrap();
     }
-    let mut sent = false;
     for _ in 0..2000 {
         w.advance();
-        if shelter && !sent && !w.building(barracks).unwrap().production_queue.is_empty() {
-            let castle = put(&mut w, BuildingKind::Castle, 38, 48, 4);
-            w.issue_garrison(PLAYER, captain, castle).unwrap();
-            sent = true;
-        }
         if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
             if matches!(occupied, Some(Release::Captain)) {
                 assert_eq!(w.captain_controller(man.id), None);
@@ -248,7 +260,7 @@ fn either_bank_of_a_barracks_in_a_wall_is_already_beside_its_own_flag() {
 
 #[test]
 fn the_castle_across_a_split_exit_waits_in_both_work_modes() {
-    fn run(no_sleep: bool) -> (u64, [u8; 32]) {
+    fn run(no_sleep: bool, reload: bool) -> (u64, [u8; 32]) {
         let mut w = village();
         w.economy.no_sleep = no_sleep;
         w.set_human_seats(&[PLAYER]);
@@ -263,6 +275,16 @@ fn the_castle_across_a_split_exit_waits_in_both_work_modes() {
         }
         w.issue_train(PLAYER, barracks, UnitKind::Militia).unwrap();
         advance(&mut w, 1501);
+        let hz = u64::from(w.config().tick_hz);
+        while w.tick.0 % hz != (u64::from(barracks.0) + 2) % hz {
+            w.advance();
+        }
+        if reload {
+            let snapshot = w.snapshot([0; 32]).unwrap();
+            w = village();
+            w.set_human_seats(&[PLAYER]);
+            w.restore_snapshot(&snapshot, [0; 32], &|| false).unwrap();
+        }
         assert!(w.units().all(|u| u.kind != UnitKind::Militia));
         w.issue_delete(PLAYER, &blockers).unwrap();
         for _ in 0..=w.config().tick_hz {
@@ -274,7 +296,9 @@ fn the_castle_across_a_split_exit_waits_in_both_work_modes() {
         }
         panic!("no recruit after the exit cleared");
     }
-    assert_eq!(run(false), run(true));
+    let uninterrupted = run(false, false);
+    assert_eq!(uninterrupted, run(true, false));
+    assert_eq!(uninterrupted.0, run(false, true).0);
 }
 
 #[test]

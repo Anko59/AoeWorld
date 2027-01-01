@@ -144,17 +144,7 @@ impl GameWorld {
             (&self.economy.queues.research, &self.economy.active_research)
         };
         let ids = if self.economy.no_sleep {
-            // A stopped clock with a deadline represents the retry rule
-            // itself. Only advancing work can be materialized early.
-            active
-                .iter()
-                .copied()
-                .filter(|id| {
-                    !clocks.clocks.get(id).is_some_and(|clock| {
-                        !clock.running && clock.until.is_some_and(|until| until > self.tick.0)
-                    })
-                })
-                .collect::<Vec<_>>()
+            active.iter().copied().collect::<Vec<_>>()
         } else {
             clocks
                 .due

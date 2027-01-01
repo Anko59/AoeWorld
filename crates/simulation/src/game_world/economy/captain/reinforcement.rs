@@ -186,17 +186,17 @@ impl GameWorld {
         &self,
         building: EntityId,
         player: PlayerId,
-    ) -> Option<aoe_core::TileCoord> {
+    ) -> Option<(aoe_core::TileCoord, Option<aoe_core::TileRect>)> {
         let &id = self.economy.captains.recruits.get(&building)?;
         let owns = |u: GameUnit| {
             u.id == id && u.player == player && u.kind == UnitKind::Captain && u.hp > 0
         };
         if let Some(leader) = self.unit(id) {
-            return owns(leader).then(|| leader.position.tile_floor());
+            return owns(leader).then(|| (leader.position.tile_floor(), None));
         }
         self.player_buildings_of(player, crate::BuildingKind::Castle)
             .find(|b| b.garrison.iter().any(|held| owns(held.unit)))
-            .map(|b| b.footprint.min)
+            .map(|b| (b.footprint.min, Some(b.footprint)))
     }
 
     pub(crate) fn finish_captain_recruit(

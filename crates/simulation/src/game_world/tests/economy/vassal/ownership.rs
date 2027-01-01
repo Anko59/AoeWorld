@@ -241,3 +241,42 @@ fn a_full_castle_leaves_the_next_recruit_at_the_flag_until_a_place_opens() {
     assert_eq!(w.vassal_controller(last), Some(second));
     assert_eq!(w.vassal_controller(spare), None);
 }
+
+#[test]
+fn a_distant_guard_keeps_his_route_to_the_accessible_castle_entrance() {
+    let (mut w, vassal, castle) = setup();
+    let owner = PlayerId(0);
+    w.set_human_seats(&[owner]);
+    w.set_fog_disabled(true);
+    // The usual stand-down destination is south of this wall.
+    for x in 0..256 {
+        w.insert_building(
+            owner,
+            BuildingKind::PalisadeWall,
+            TileRect::from_xywh(x, 94, 1, 1),
+            true,
+        )
+        .unwrap();
+    }
+    let barracks = w
+        .insert_building(
+            owner,
+            BuildingKind::Barracks,
+            TileRect::from_xywh(91, 12, 3, 3),
+            true,
+        )
+        .unwrap();
+    w.issue_set_rally(owner, barracks, crate::RallyTarget::Building(castle))
+        .unwrap();
+    w.issue_train(owner, barracks, UnitKind::Militia).unwrap();
+    advance(&mut w, 2500);
+    let guard = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+    assert_eq!(w.vassal_controller(guard.id), Some(vassal));
+    assert!(
+        crate::game_world::economy::placement::adjacent(
+            w.building(castle).unwrap().footprint,
+            guard.position.tile_floor()
+        ),
+        "{guard:?}"
+    );
+}
