@@ -61,14 +61,17 @@ fn hidden_rank_keeps_its_imported_payment_or_stays_unavailable() {
 }
 
 #[test]
-fn an_unmapped_prerequisite_never_discounts_paid_research() {
+fn an_unmapped_prerequisite_does_not_hide_the_card() {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
     let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
     row.prerequisites = vec![id(Tech::Loom), 3001];
     row.required_count = 2;
     let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(!rules.tech_available(Tech::Gillnets));
+    assert!(rules.tech_available(Tech::Gillnets));
+    let need = rules.tech(Tech::Gillnets).unwrap().requirement.unwrap();
+    assert_eq!(need.technologies, Tech::Loom.bit());
+    assert_eq!(need.required, 1);
 }
 
 #[test]
@@ -215,67 +218,10 @@ fn a_paid_unit_trigger_without_a_mapped_producer_is_not_a_hidden_upgrade() {
 }
 
 #[test]
-fn off_tree_research_counts_and_only_an_explicit_tree_card_can_override_an_orphan() {
+fn mixed_producer_types_are_refused() {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
-    let card = id(Tech::Gillnets);
-    let site = civ
-        .tree
-        .iter_mut()
-        .find(|n| n.kind == TreeKind::Tech && n.id == card)
-        .unwrap()
-        .building
-        .take();
-    let mut payment = civ.research[&id(Tech::Loom)].clone();
-    payment.commands.clear();
-    payment.cost.food = 37;
-    let producer = payment.locations[0].building;
-    payment.locations[0].building = -1;
-    civ.research.insert(3100, payment);
-    let dependent = civ.research.get_mut(&card).unwrap();
-    dependent.prerequisites = vec![id(Tech::Loom), 3100];
-    dependent.required_count = 2;
-    let compile = |c: &crate::civilisations::Civilisation| c.compiled(&Slots::default()).unwrap();
-    assert!(!compile(civ).tech_available(Tech::Gillnets));
-    civ.research.get_mut(&card).unwrap().required_count = 1;
-    let rules = compile(civ);
-    assert!(rules.tech_available(Tech::Gillnets));
-    assert!(
-        rules
-            .tech(Tech::Gillnets)
-            .unwrap()
-            .requirement
-            .unwrap()
-            .met(Tech::Loom.bit())
-    );
-    civ.research.get_mut(&card).unwrap().required_count = 2;
-    civ.tree
-        .iter_mut()
-        .find(|n| n.kind == TreeKind::Tech && n.id == card)
-        .unwrap()
-        .building = site;
-    let shown = compile(civ);
-    assert!(shown.tech_available(Tech::Gillnets));
-    assert!(
-        !shown
-            .tech(Tech::Gillnets)
-            .unwrap()
-            .requirement
-            .unwrap()
-            .met(0)
-    );
-    civ.research.get_mut(&3100).unwrap().locations[0].building = producer;
-    let rules = compile(civ);
-    let paid = rules
-        .imported_technologies()
-        .find(|(_, r)| r.native_id == 3100)
-        .unwrap()
-        .0;
-    assert!(rules.tech_available(paid));
-    let need = rules.tech(Tech::Gillnets).unwrap().requirement.unwrap();
-    assert!(!need.met(Tech::Loom.bit()));
-    assert!(need.met(Tech::Loom.bit() | paid.bit()));
-    let mut dummy = civ.research[&3100].locations[0].clone();
+    let mut dummy = civ.research[&id(Tech::Loom)].locations[0].clone();
     dummy.seconds = 0;
     dummy.button = 0;
     civ.research
@@ -333,35 +279,93 @@ fn unrelated_research_does_not_repeat_an_old_promotion_on_a_convert() {
 }
 
 #[test]
-fn an_orphan_exception_counts_attainable_choices_only_for_explicit_tech_cards() {
+fn projected_tree_cards_keep_their_dependencies_in_both_orders() {
+    for reverse in [false, true] {
+        let mut pack = public();
+        let civ = &mut pack.civilisations[0];
+        let (first, last) = if reverse {
+            (Tech::TownWatch, Tech::Loom)
+        } else {
+            (Tech::Loom, Tech::TownWatch)
+        };
+        let mut orphan = civ.research[&id(first)].clone();
+        orphan.locations[0].building = -1;
+        civ.research.insert(3100, orphan);
+        let mut unlisted = civ.research[&id(first)].clone();
+        unlisted.commands.clear();
+        civ.research.insert(3101, unlisted);
+        for (t, reqs) in [(first, vec![3100]), (last, vec![id(first), 3100, 3101])] {
+            let row = civ.research.get_mut(&id(t)).unwrap();
+            row.prerequisites = reqs;
+            row.required_count = 1;
+        }
+        if reverse {
+            civ.tree.reverse();
+        }
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert!(rules.tech_available(first) && rules.tech_available(last));
+        assert!(rules.tech(first).unwrap().requirement.is_none());
+        let need = rules.tech(last).unwrap().requirement.unwrap();
+        assert_eq!(need.technologies, first.bit());
+        assert_eq!(need.required, 1);
+        assert!(
+            rules
+                .imported_technologies()
+                .all(|(_, r)| r.native_id != 3101)
+        );
+    }
+}
+
+#[test]
+fn a_hidden_trigger_and_direct_training_share_the_free_marker() {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
-    let mut orphan = civ.research[&id(Tech::Loom)].clone();
-    orphan.locations[0].building = -1;
-    civ.research.insert(3100, orphan);
-    let hidden = id(Tech::TownWatch);
-    let upgrade = id(Tech::Crossbowman);
-    civ.tree
-        .retain(|n| n.kind != TreeKind::Tech || n.id != upgrade);
+    let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+    hidden.locations.clear();
+    hidden.cost = Default::default();
+    let mut marker = hidden.clone();
+    marker.commands.clear();
+    marker.prerequisites.clear();
+    marker.required_count = 0;
+    hidden.prerequisites = vec![id(Tech::Loom), 3101];
+    hidden.required_count = 2;
+    civ.research.insert(3100, hidden);
+    civ.research.insert(3101, marker);
     civ.tree
         .iter_mut()
-        .find(|n| n.kind == TreeKind::Tech && n.id == hidden)
+        .find(|r| r.kind == TreeKind::Unit && r.id == 24)
         .unwrap()
-        .available = false;
-    civ.tree
-        .iter_mut()
-        .find(|n| n.kind == TreeKind::Unit && n.trigger_tech == Some(upgrade))
-        .unwrap()
-        .building = Some(87);
-    for key in [id(Tech::Gillnets), upgrade] {
-        let row = civ.research.get_mut(&key).unwrap();
-        row.prerequisites = vec![id(Tech::Loom), hidden, 3100];
-        row.required_count = 2;
-    }
+        .trigger_tech = Some(3100);
     let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(!rules.tech_available(Tech::Crossbowman));
-    assert!(rules.tech_available(Tech::Gillnets));
-    let need = rules.tech(Tech::Gillnets).unwrap().requirement.unwrap();
-    assert!(!need.met(0));
-    assert!(need.met(Tech::Loom.bit()));
+    let rank = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
+    assert!(!rank.unlocked(rank.sites[0], 0));
+    assert!(rank.unlocked(rank.sites[0], Tech::Loom.bit()));
+    assert_eq!(rules.upgrade_unit(UnitKind::Archer, 0), UnitKind::Archer);
+    assert_eq!(
+        rules.upgrade_unit(UnitKind::Archer, Tech::Loom.bit()),
+        UnitKind::Crossbowman
+    );
+}
+
+#[test]
+fn a_rank_card_replaces_units_and_buildings_even_without_a_tech_node() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let key = id(Tech::Crossbowman);
+    civ.tree.retain(|n| n.kind != TreeKind::Tech || n.id != key);
+    civ.research
+        .get_mut(&key)
+        .unwrap()
+        .commands
+        .push((3, 79, 234, -1, 0.));
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let mask = Tech::Crossbowman.bit();
+    assert_eq!(
+        rules.upgrade_unit(UnitKind::Archer, mask),
+        UnitKind::Crossbowman
+    );
+    assert_eq!(
+        rules.current_building(BuildingKind::WatchTower, mask),
+        BuildingKind::GuardTower
+    );
 }

@@ -1,23 +1,6 @@
 //! Research cards and per-civilisation technology slots.
 use super::*;
 
-impl CivilisationTreeNode {
-    // The tree shows rank purchases as a link from an earlier unit.
-    // A unit's training building alone does not establish a card.
-    fn listed_card(&self, active: &[&Self]) -> bool {
-        self.building.is_some()
-            && (self.kind == TreeKind::Tech
-                || (self.kind == TreeKind::Unit
-                    && matches!(
-                        self.link_kind.as_deref(),
-                        Some("Unit" | "UnitUpgrade" | "UniqueUnit" | "RegionalUnit")
-                    )
-                    && active.iter().any(|parent| {
-                        parent.kind == TreeKind::Unit && Some(parent.id) == self.link
-                    })))
-    }
-}
-
 pub(super) fn compile_slots(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],
@@ -61,9 +44,8 @@ pub(super) fn compile_rows(
     active: &[&CivilisationTreeNode],
     slots: &Slots,
     techs: &BTreeMap<u16, Tech>,
-    technology: impl Fn(u16) -> Option<Tech> + Copy,
+    projection: &Projection,
 ) -> Result<(), String> {
-    let mut exceptions = Vec::new();
     let extra = techs.iter().map(|(&id, &tech)| (tech, id));
     for (tech, id) in bindings::TECHS.iter().copied().chain(extra) {
         let node = active
@@ -100,45 +82,6 @@ pub(super) fn compile_rows(
                     .is_some_and(|kind| rules.building_available(kind))
             })
             .or_else(|| usable.next());
-        // A missing producer does not turn a paid prerequisite into
-        // automatic research. Only unconditional free markers start done.
-        let mut projected = research.clone();
-        let mut unresolved = 0;
-        for &key in &research.prerequisites {
-            if technology(key).is_none()
-                && let Some(row) = civ.research.get(&key)
-                && row.locations.iter().all(|loc| loc.building <= 0)
-                && !civ
-                    .tree
-                    .iter()
-                    .any(|n| n.kind == TreeKind::Tech && n.id == key)
-            {
-                if row.cost == crate::Stockpile::default()
-                    && row.required_count == 0
-                    && row.locations.iter().all(|loc| loc.seconds <= 0)
-                {
-                    projected.required_count = projected.required_count.saturating_sub(1);
-                } else {
-                    unresolved += 1;
-                }
-            }
-        }
-        // A displayed card with an explicit tree producer wins over
-        // orphaned DAT records. Keep every attainable requirement.
-        if node.listed_card(active) && unresolved > 0 {
-            exceptions.push((tech, projected.required_count.saturating_sub(unresolved)));
-            let count = projected
-                .prerequisites
-                .iter()
-                .filter_map(|&key| technology(key))
-                .collect::<BTreeSet<_>>()
-                .len();
-            projected.required_count = projected
-                .required_count
-                .min(count as u16)
-                .max(projected.required_count.saturating_sub(unresolved));
-        }
-
         let mut baseline = ResearchBaseline {
             cost: research.cost,
             seconds: location
@@ -148,7 +91,7 @@ pub(super) fn compile_rows(
                         .then_some(0)
                 })
                 .ok_or_else(|| format!("invalid research time for DAT technology {id}"))?,
-            requirement: prerequisites(&projected, technology),
+            requirement: projection.need(id),
         };
         if location.is_some_and(|loc| loc.can_research()) || !baseline.is_automatic() {
             baseline.seconds = baseline.seconds.max(1);
@@ -160,11 +103,7 @@ pub(super) fn compile_rows(
         if let Some(site) = site {
             // Keep the baseline for prerequisites and scoring, but never offer
             // a paid card whose producer is absent from this seat.
-            rules.set_tech_available(
-                tech,
-                (baseline.is_automatic() || rules.building_available(site))
-                    && (projected.required_count == 0 || baseline.requirement.is_some()),
-            );
+            rules.set_tech_available(tech, projection.cards.contains_key(&id));
             let economy = research.economy(active, slots);
             if let crate::TechEffect::VillagerEconomy {
                 capacity_permyriad, ..
@@ -188,7 +127,7 @@ pub(super) fn compile_rows(
             continue;
         }
         let site = site.ok_or_else(|| format!("no site for DAT technology {id}"))?;
-        let upgrades = native_upgrades(research, slots, rules, active);
+
         rules.add_imported_research(
             tech,
             ImportedResearch {
@@ -197,11 +136,11 @@ pub(super) fn compile_rows(
                 site,
                 age: age(node),
                 baseline,
-                upgrades,
+                upgrades: Vec::new(),
             },
         );
     }
-    rules.resolve_orphans(&exceptions)?;
+
     Ok(())
 }
 

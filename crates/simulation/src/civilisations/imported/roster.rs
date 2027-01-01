@@ -8,9 +8,10 @@ impl Civilisation {
         &self,
         slots: &Slots,
         rules: &mut CivilisationRules,
-        technology: impl Fn(u16) -> Option<Tech>,
+        projection: &Projection,
         gates: &BTreeMap<u16, Tech>,
     ) {
+        let technology = |id| projection.cards.get(&id).copied();
         for node in self.tree.iter().filter(|n| n.available) {
             let Some(row) = self.objects.get(&node.id) else {
                 continue;
@@ -117,14 +118,13 @@ impl Civilisation {
                     counted: node
                         .trigger_tech
                         .filter(|&id| technology(id).is_none())
-                        .and_then(|id| prerequisites(self.research.get(&id)?, &technology))
+                        .and_then(|id| projection.need(id))
                         .filter(|need| need.technologies.count_ones() > 1),
                     required: node
                         .trigger_tech
                         .and_then(|id| {
                             technology(id).or_else(|| {
-                                let row = self.research.get(&id)?;
-                                let requirement = prerequisites(row, &technology)?;
+                                let requirement = projection.need(id)?;
                                 (requirement.technologies.count_ones() == 1)
                                     .then(|| {
                                         Tech::from_code(
@@ -153,44 +153,12 @@ impl Civilisation {
 /// building from merely needing that building as a prerequisite. Keep
 /// services, wall segments and production queues on their original site.
 pub(super) fn building_upgrades(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
     rules: &mut CivilisationRules,
-    slots: &Slots,
-    technology: impl Fn(u16) -> Option<Tech>,
+    edges: &[crate::civilisation::BuildingUpgrade],
 ) {
-    let mut edges = Vec::new();
-    let ids: BTreeSet<_> = active
-        .iter()
-        .filter_map(|node| match node.kind {
-            TreeKind::Tech => Some(node.id),
-            TreeKind::Building => node.trigger_tech,
-            TreeKind::Unit => None,
-        })
-        .collect();
-    for id in ids {
-        let (Some(tech), Some(row)) = (technology(id), civ.research.get(&id)) else {
-            continue;
-        };
-        for (from, to) in row.upgrades() {
-            let (Some(from), Some(to)) = (slots.building(from), slots.building(to)) else {
-                continue;
-            };
-            if from != to
-                && rules.building_available(from)
-                && rules.building_available(to)
-                && ((!from.is_imported() && !to.is_imported())
-                    || (rules.building_binding(from).is_some()
-                        && rules.building_binding(to).is_some()))
-            {
-                edges.push(crate::civilisation::BuildingUpgrade { from, to, tech });
-            }
-        }
-    }
-
     // A later rank may upgrade both its predecessor and every earlier
     // actor. Keep the adjacent edge when the predecessor is mandatory.
-    for &edge in &edges {
+    for &edge in edges {
         let shortcut = edges.iter().any(|first| {
             first.from == edge.from
                 && first.to != edge.to

@@ -137,7 +137,7 @@ fn a_replacement_cannot_strand_a_prepaid_order() {
 }
 
 #[test]
-fn repeated_rank_is_available_until_its_prerequisite_is_missing() {
+fn a_tree_card_stays_available_when_a_prerequisite_disappears() {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
     let repeat = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
@@ -149,7 +149,8 @@ fn repeated_rank_is_available_until_its_prerequisite_is_missing() {
     civ.research.remove(&id(Tech::Crossbowman));
     civ.research.get_mut(&id(Tech::Gillnets)).unwrap().commands = vec![(4, 4, -1, 0, 10.)];
     let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(!rules.tech_available(Tech::Gillnets));
+    assert!(rules.tech_available(Tech::Gillnets));
+    assert!(rules.tech(Tech::Gillnets).unwrap().requirement.is_none());
 }
 
 #[test]

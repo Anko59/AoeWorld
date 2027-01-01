@@ -1,5 +1,5 @@
 use super::*;
-use crate::civilisations::imported::{built_in_tech, prerequisites};
+
 use aoe_simulation::{BrowserContent, BuildingKind, Stockpile, Tech, browser_content_for};
 use std::collections::BTreeMap;
 
@@ -57,30 +57,6 @@ fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
         team: Vec::new(),
         age_passive: Default::default(),
     }
-}
-
-#[test]
-fn projects_counted_native_prerequisites_onto_supported_techs() {
-    let row = NativeResearch {
-        commands: vec![],
-        cost: Default::default(),
-        locations: vec![],
-        prerequisites: vec![101, 202, 9000],
-        required_count: 2,
-    };
-    let requirement = prerequisites(&row, built_in_tech).unwrap();
-    assert_eq!(
-        requirement.technologies,
-        Tech::FeudalAge.bit() | Tech::DoubleBitAxe.bit()
-    );
-    assert_eq!(requirement.required, 2);
-
-    let row = NativeResearch {
-        commands: vec![],
-        required_count: 1,
-        ..row
-    };
-    assert_eq!(prerequisites(&row, built_in_tech).unwrap().required, 1);
 }
 
 mod homelands;

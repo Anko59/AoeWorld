@@ -13,6 +13,8 @@ pub mod dropped;
 mod durability;
 pub(super) mod effects;
 mod prices;
+mod projection;
+use projection::Projection;
 mod research;
 mod rewards;
 mod roster;
@@ -55,8 +57,6 @@ impl Civilisation {
         team::compile_stats(self, slots, rules);
         rewards::compile(self, slots, rules);
         let mut active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
-        let additional = slots::prerequisite_cards(self, &active, slots);
-        active.extend(&additional);
         for node in &active {
             if let Some(id) = node.trigger_tech
                 && let Some(row) = self.research.get(&id)
@@ -77,19 +77,31 @@ impl Civilisation {
             }
         }
         let techs = research::compile_slots(self, &active, slots)?;
-        let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));
-        // Never shorten a hidden unit gate when a paid prerequisite
-        // has no command slot. Withhold its target and promotion together.
+        let buildings = slots.buildings.iter().map(|(&id, &kind)| (kind, id));
+        for (kind, id) in bindings::BUILDINGS.iter().copied().chain(buildings) {
+            let node = active
+                .iter()
+                .find(|n| n.kind == TreeKind::Building && n.id == id);
+            let essential = matches!(
+                kind,
+                BuildingKind::House
+                    | BuildingKind::LumberCamp
+                    | BuildingKind::MiningCamp
+                    | BuildingKind::Mill
+                    // Every realm needs lasting food. Only the Khitans' tree
+                    // lacks the Farm, for the Pasture nobody can work yet (#3171).
+                    | BuildingKind::Farm
+                    | BuildingKind::Monastery
+            );
+            rules.set_building_available(kind, essential || node.is_some());
+        }
+        let projection = Projection::compile(self, &active, slots, rules, &techs)?;
+        let technology = |id| projection.cards.get(&id).copied();
         active.retain(|node| {
             node.kind != TreeKind::Unit
                 || node
                     .trigger_tech
-                    .filter(|&id| technology(id).is_none())
-                    .is_none_or(|id| {
-                        self.research.get(&id).is_some_and(|row| {
-                            row.required_count == 0 || prerequisites(row, technology).is_some()
-                        })
-                    })
+                    .is_none_or(|id| projection.needs.contains_key(&id))
         });
         durability::compile(self, &active, slots, rules, technology);
         throughput::compile(self, &active, slots, rules, technology);
@@ -164,8 +176,7 @@ impl Civilisation {
             let counted_prerequisites = node
                 .trigger_tech
                 .filter(|_| required.is_none())
-                .and_then(|id| self.research.get(&id))
-                .and_then(|row| prerequisites(row, technology));
+                .and_then(|id| projection.need(id));
             rules.add_imported_unit(ImportedUnit {
                 native_id: id,
                 name: node.name.clone(),
@@ -186,18 +197,6 @@ impl Civilisation {
         let buildings = slots.buildings.iter().map(|(&id, &kind)| (kind, id));
         for (kind, id) in bindings::BUILDINGS.iter().copied().chain(buildings) {
             let node = shown(TreeKind::Building, id);
-            let essential = matches!(
-                kind,
-                BuildingKind::House
-                    | BuildingKind::LumberCamp
-                    | BuildingKind::MiningCamp
-                    | BuildingKind::Mill
-                    // Every realm needs lasting food. Only the Khitans' tree
-                    // lacks the Farm, for the Pasture nobody can work yet (#3171).
-                    | BuildingKind::Farm
-                    | BuildingKind::Monastery
-            );
-            rules.set_building_available(kind, essential || node.is_some());
             let (Some(node), Some(row)) = (node, self.objects.get(&id)) else {
                 continue;
             };
@@ -240,7 +239,7 @@ impl Civilisation {
                 },
             );
         }
-        research::compile_rows(self, rules, &active, slots, &techs, technology)?;
+        research::compile_rows(self, rules, &active, slots, &techs, &projection)?;
         prices::compile(self, &active, slots, rules, technology);
         if let Some(scout) = self
             .starting_scout_id
@@ -249,33 +248,17 @@ impl Civilisation {
         {
             rules.set_starting_scout(scout);
         }
-        let triggers: BTreeSet<_> = active
-            .iter()
-            .filter(|node| node.kind == TreeKind::Unit && slots.unit(node.id).is_some())
-            .filter_map(|node| node.trigger_tech)
-            .chain(bindings::TECHS.iter().map(|&(_, id)| id))
-            .filter(|id| !techs.contains_key(id))
-            .collect();
-        for id in triggers {
-            let Some(row) = self.research.get(&id) else {
-                continue;
-            };
-            let requirement = if let Some(tech) = technology(id) {
-                Some(ResearchPrerequisites {
-                    technologies: tech.bit(),
-                    required: 1,
-                })
-            } else {
-                prerequisites(row, technology)
-            };
-            if let Some(requirement) = requirement {
-                let upgrades = native_upgrades(row, slots, rules, &active);
-                for upgrade in upgrades {
-                    rules.add_triggered_upgrade(TriggeredUpgrade {
-                        requirement,
-                        upgrade,
-                    });
-                }
+        let mut buildings = Vec::new();
+        for &id in projection.needs.keys() {
+            if let Some(requirement) = projection.trigger(id) {
+                replacements(
+                    &self.research[&id],
+                    slots,
+                    rules,
+                    &active,
+                    requirement,
+                    &mut buildings,
+                )?;
             }
         }
         for (tech, commands) in [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
@@ -297,28 +280,12 @@ impl Civilisation {
                 }
             }
         }
-        self.bind_roster(slots, rules, technology, &gates);
-        roster::building_upgrades(self, &active, rules, slots, technology);
+        self.bind_roster(slots, rules, &projection, &gates);
+        roster::building_upgrades(rules, &buildings);
         rules.check_search_limit()?;
-        withhold_unreachable_research(rules);
+
         rules.compile_chains()?;
         Ok(())
-    }
-}
-
-/// Only availability and prerequisites govern whether a tree card can be reached.
-fn withhold_unreachable_research(rules: &mut CivilisationRules) {
-    loop {
-        let empty: Vec<_> = (0..Tech::CODE_COUNT)
-            .filter_map(|code| Tech::from_code(code as u8))
-            .filter(|&tech| rules.tech_available(tech) && rules.conflicting_prerequisites(tech))
-            .collect();
-        if empty.is_empty() {
-            break;
-        }
-        for tech in empty {
-            rules.set_tech_available(tech, false);
-        }
     }
 }
 
@@ -370,34 +337,43 @@ fn training_sites(
         .collect()
 }
 
-pub fn prerequisites(
-    row: &NativeResearch,
-    technology: impl Fn(u16) -> Option<Tech>,
-) -> Option<ResearchPrerequisites> {
-    let technologies = row
-        .prerequisites
-        .iter()
-        .filter_map(|&id| technology(id))
-        .fold(0, |bits, tech| bits | tech.bit());
-    let required = u8::try_from(row.required_count).ok()?;
-    (required > 0 && u32::from(required) <= technologies.count_ones()).then_some(
-        ResearchPrerequisites {
-            technologies,
-            required,
-        },
-    )
-}
-
-fn native_upgrades(
+fn replacements(
     row: &NativeResearch,
     slots: &Slots,
-    rules: &CivilisationRules,
+    rules: &mut CivilisationRules,
     active: &[&CivilisationTreeNode],
-) -> Vec<UnitUpgrade> {
+    requirement: ResearchPrerequisites,
+    buildings: &mut Vec<crate::civilisation::BuildingUpgrade>,
+) -> Result<(), String> {
     // Tree links describe presentation and requirements. Only replacement
     // commands can change a fielded unit or an outstanding order.
     let mut result = Vec::new();
     for (from, to) in row.upgrades() {
+        if let (Some(a), Some(b)) = (slots.building(from), slots.building(to))
+            && a != b
+            && rules.building_available(a)
+            && rules.building_available(b)
+        {
+            let mut mask = requirement.technologies;
+            if requirement.required != 1 {
+                return Err(format!(
+                    "building replacement row {from} requires multiple commands"
+                ));
+            }
+            while mask != 0 {
+                let tech = Tech::from_code(mask.trailing_zeros() as u8)
+                    .ok_or("invalid building replacement technology")?;
+                mask &= mask - 1;
+                let edge = crate::civilisation::BuildingUpgrade {
+                    from: a,
+                    to: b,
+                    tech,
+                };
+                if !buildings.contains(&edge) {
+                    buildings.push(edge);
+                }
+            }
+        }
         let (Some(from), Some(to)) = (slots.unit(from), slots.unit(to)) else {
             continue;
         };
@@ -423,7 +399,13 @@ fn native_upgrades(
             )
         });
     }
-    result
+    for upgrade in result {
+        rules.add_triggered_upgrade(TriggeredUpgrade {
+            requirement,
+            upgrade,
+        });
+    }
+    Ok(())
 }
 
 pub fn built_in_tech(id: u16) -> Option<Tech> {
