@@ -39,14 +39,12 @@ impl GameWorld {
         a.state.death_tick = Some(self.tick);
         a.state.task = AnimalTask::Dead;
         a.state.target = None;
-        if !a.state.kind.is_predator() {
-            self.wildlife.recovery.revision += 1;
-        }
+        self.wildlife.revision += 1;
         if let Some(patch) = self.prey_patch(id).filter(|p| !p.kind.is_predator()) {
             self.wildlife.carcass_patches.insert(id, patch);
         }
         self.wildlife.forget_animal(id, self.config.tick_hz);
-        self.herd_lost_member(id);
+        self.wild_lost(id);
         self.wildlife.engaged.remove(&id);
         self.update_observer(id, None);
         self.wildlife.due.insert((
@@ -166,6 +164,7 @@ impl GameWorld {
             self.wildlife.carcass_patches.insert(id, patch);
         }
         self.wildlife.forget_animal(id, self.config.tick_hz);
+        self.unlist_animal(id);
         self.wildlife.engaged.remove(&id);
         self.wildlife.due.insert((died + (seconds + 1) * hz, id));
     }

@@ -169,7 +169,6 @@ fn restored_game_matches_the_saved_one_and_plays_on() {
     assert_eq!(decoded, snapshot);
 
     let (mut restored, _) = flat();
-    restored.economy.limits.animals = 0;
     assert!(
         !snapshot.animals.is_empty(),
         "the village has animals to keep"

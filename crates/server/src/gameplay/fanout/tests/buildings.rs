@@ -32,7 +32,6 @@ async fn owned_buildings_stream_past_one_message_and_reconnect_without_oversized
     let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(0)).unwrap()).unwrap();
     let largest = WorldLimits::for_match(crate::MAX_MATCH_SLOTS);
     assert!(largest.buildings <= aoe_protocol::MAX_RETAINED_BUILDINGS);
-    assert!(largest.animals <= aoe_protocol::MAX_ANIMALS);
     assert!(largest.buildings as u64 * 16 <= aoe_map::MAX_OBSTACLE_TILES);
     assert!(largest.players * 33 <= aoe_map::MAX_STARTING_NODES);
     world.set_limits(WorldLimits::for_match(100));

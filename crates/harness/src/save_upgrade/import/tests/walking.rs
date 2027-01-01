@@ -52,7 +52,7 @@ fn a_held_clock_from_snapshot_103_loads_without_a_way() {
     let tag = place(&without, |other| other.clone_from(&world));
     let mut then = without.clone();
     then.version = 103;
-    let mut bytes = super::fields::without_guards(&then);
+    let mut bytes = super::fields::with_guards_since_114(&then);
     assert_eq!(bytes.remove(tag), 0);
     let sieges = super::fields::sieges(&without);
     assert!(sieges < tag);

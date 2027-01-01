@@ -221,7 +221,7 @@ fn give(
         let choice = click_order(
             unit.kind,
             client.village.move_cursor || queued,
-            animal.is_some(),
+            super::presentation::is_target(client, unit.kind, animal),
             enemy.is_some(),
             resource.is_some(),
         );

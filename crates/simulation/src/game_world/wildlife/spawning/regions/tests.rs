@@ -239,6 +239,10 @@ fn islands_hold_only_the_animals_which_lived_there() {
         (36, 138, Temperate, Wolf),   // central Japan
         (43, 142, Boreal, Wolf),      // Hokkaido
         (2, 114, Tropical, Snake),    // Borneo
+        (32, 129, Woodland, Wolf),    // Nagasaki
+        (-22, 165, Tropical, Snake),  // New Caledonia
+        (-18, 178, Tropical, Snake),  // Fiji
+        (-18, -150, Tropical, Snake), // Tahiti
     ] {
         for coast in [false, true] {
             let mut h = habitat(north, east, biome, 100);
@@ -262,7 +266,9 @@ fn islands_hold_only_the_animals_which_lived_there() {
             }
         }
     }
-    assert_eq!(habitat(-9, 119, Savanna, 100).predator(0), KomodoDragon);
+    for (north, east) in [(-9, 119), (-10, 120), (-11, 124)] {
+        assert_eq!(habitat(north, east, Savanna, 100).predator(0), KomodoDragon);
+    }
 }
 
 #[test]

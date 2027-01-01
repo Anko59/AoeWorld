@@ -31,6 +31,8 @@ fn walks(world: &mut Value) -> &mut Vec<(Value, Value)> {
 #[test]
 fn an_open_army_order_from_snapshot_105_loads_and_prices_its_walks_afresh() {
     let (config, world) = open_order();
+    // Snapshot 105 stored herd records in this slot. Use an empty herd list.
+    let world = super::without_ranges(&world);
     let mut named = Value::serialized(&world).unwrap();
     assert!(!walks(&mut named).is_empty(), "no walk was priced");
     walks(&mut named).clear();
@@ -40,7 +42,7 @@ fn an_open_army_order_from_snapshot_105_loads_and_prices_its_walks_afresh() {
     let count = place(&without, |other| other.clone_from(&world));
     let mut then = without.clone();
     then.version = 105;
-    let mut bytes = super::fields::without_guards(&then);
+    let mut bytes = super::fields::with_guards_since_114(&then);
     assert_eq!(bytes.remove(count), 0);
     let sieges = super::fields::sieges(&without);
     assert!(sieges < count);

@@ -3,6 +3,7 @@ mod carcass;
 mod continuation;
 mod flee;
 mod meat;
+mod population;
 mod species;
 use super::*;
 use crate::{AnimalKind, EconomyError, UnitTask};

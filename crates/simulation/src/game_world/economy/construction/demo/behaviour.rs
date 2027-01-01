@@ -108,16 +108,15 @@ impl GameWorld {
             }
             BehaviourScene::Bridge => {}
             BehaviourScene::HuntGroup => {
-                // Two spawn herds in one cramped group: the spent deer's own
-                // herdmate stands farthest off, another herd's deer nearest.
+                // One cramped group, its deer at growing distances from the
+                // spent one.
                 let deer = |w: &mut Self, x, y| {
                     w.spawn_animal(AnimalKind::Deer, kingdom_position(TileCoord::new(x, y))?)
                 };
                 let spent = deer(&mut w, 105, 99)?;
-                let herdmate = deer(&mut w, 110, 96)?;
-                let near = [deer(&mut w, 106, 97)?, deer(&mut w, 107, 100)?];
-                w.register_herd(&[spent, herdmate]);
-                w.register_herd(&near);
+                deer(&mut w, 110, 96)?;
+                deer(&mut w, 106, 97)?;
+                deer(&mut w, 107, 100)?;
                 w.issue_hunt(PlayerId(0), &[worker], spent)?;
                 w.strike_animal(spent, worker, u16::MAX);
                 // The carcass settles before it can be spent down.
@@ -247,7 +246,6 @@ impl GameWorld {
         for tile in sites {
             herd.push(self.spawn_animal(AnimalKind::Deer, kingdom_position(tile)?)?);
         }
-        self.register_herd(&herd);
         self.strike_animal(herd[0], worker, u16::MAX);
         Ok(())
     }

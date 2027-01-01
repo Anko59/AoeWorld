@@ -254,7 +254,13 @@ impl Wildlife {
         use crate::game_world::IdList;
         use crate::game_world::changes::memory::{hash, set, tree, vector};
         self.animals.storage_bytes()
-            + self.recovery.storage_bytes()
+            + self.ranges.storage_bytes()
+            + tree(&self.members)
+            + self
+                .members
+                .values()
+                .map(IdList::storage_bytes)
+                .sum::<usize>()
             + tree(&self.cells)
             + self
                 .cells

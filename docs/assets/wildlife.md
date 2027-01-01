@@ -63,9 +63,7 @@ before gathering or decay.
 
 Extra prey use free, reachable game sites and recruit IDs. If a group
 cannot fit or the game sites lie in different regions, the corresponding
-exchange is skipped. A mixed patch
-breeds as one herd and each birth brings back a species it lost. A birth takes
-time in proportion to its food, so every patch regrows the same food per hour.
+exchange is skipped.
 The same number of animals retaliate when struck (75 HP, 7 damage,
 eight-tile chase) and the original patrol site still holds at most one
 predator (25 HP, 3 damage, six-tile acquisition). Both attack every two
@@ -74,8 +72,45 @@ guarantee identical travel, hunting time or yield after decay.
 
 The scale rows are `wildlife_graze_steps` and `ai_commands.hunt` in
 [the benchmark catalogue](../../gates/benchmark/rows.json). Recipe tests
-exercise incomplete sites and a prepared map test compares herd restoration
+exercise incomplete sites and a prepared map test compares wildlife restoration
 and simulation at one and four workers.
+
+## Numbers on the land
+
+The land is divided into squares of 64 tiles. A square keeps, for each wild
+species, how many live there and how many lived there at first. The first
+number is never passed. Village animals count into it. Livestock is not
+counted. Village flocks no longer replace slaughtered livestock, even when
+other animals in a mixed flock survive.
+
+A square wakes, and its animals are put on the map, when a person's unit or
+camera is in or beside it, when a computer player's villager without work can
+see into it, or while one of its animals is hunted. The first time, its wild
+numbers are read from its habitat: two to six grazers by biome, and in some
+squares small game, two boar-like defenders or two predators. Predators are
+not placed within their sight and ten tiles of a building. After five minutes
+without any of these the animals are only numbers again.
+
+Each square has its turn every five seconds to wake or fold, and once a game
+minute to step its numbers. The turn follows from the square's place, so no
+tick handles the whole map and a loaded game continues like the one saved.
+
+- a square with two or more of a species and room grows on a logistic curve,
+  from a tenth to nine tenths in about three game hours (large beasts half as
+  fast, hares and birds twice as fast);
+- a square with none or one of a species receives young from the nearest
+  breeding pair with more than half its local capacity alive. Dispersal takes
+  about forty minutes per three squares, including across gaps. The source
+  keeps its animals and only land that originally held that species refills;
+- buildings, with four tiles round them, take land from a square. Animals no
+  person watches leave the map and come back on open ground; the others walk
+  there. The surplus walks to a neighbour or, unseen, is gone, down to two;
+- predators are also limited to one for every eight prey in the square and its
+  neighbours.
+
+A map-only game keeps these numbers in its wildlife journal, written at most
+once a game minute. A journal written before the squares cannot be read and
+has to be deleted.
 
 ## Gameplay and artwork
 

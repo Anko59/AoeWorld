@@ -1,7 +1,7 @@
 //! Check the field list against the actual saved types.
 use super::{Value, WorldSnapshot, place, small_world};
-use aoe_core::{ConquestEvent, ConquestKind, EntityId, PlayerId, Seed, TileCoord};
-use aoe_simulation::{GameWorld, UnitRecord};
+use aoe_core::{ConquestEvent, ConquestKind, EntityId, PlayerId, TileCoord};
+use aoe_simulation::UnitRecord;
 use serde::de::{self, Visitor};
 
 /// Answers a struct with its name and fields, as an error; an enum with its name
@@ -144,14 +144,6 @@ fn every_listed_field_exists_in_the_saved_types() {
             super::super::field(conquests, field).unwrap();
             continue;
         }
-        if owner == "HerdRecord" {
-            // Private too; a village starts with herds.
-            let (game, _) = GameWorld::default_with_village(Seed(5));
-            let mut world = Value::serialized(&game.snapshot([0; 32]).unwrap()).unwrap();
-            let herds = super::super::field(&mut world, "herd_recovery").unwrap();
-            super::super::field(&mut herds.as_array_mut().unwrap()[0], field).unwrap();
-            continue;
-        }
         let (owner, field) = (format!("{owner} ["), format!("{field:?}"));
         assert!(
             saved
@@ -162,41 +154,33 @@ fn every_listed_field_exists_in_the_saved_types() {
     }
 }
 
-/// `world` with one species listed in herd `at`, or None past the last herd.
-pub(super) fn with_other(world: &WorldSnapshot, at: usize) -> Option<WorldSnapshot> {
-    let mut named = Value::serialized(world).unwrap();
-    let herds = super::super::field(&mut named, "herd_recovery").unwrap();
-    let herd = herds.as_array_mut().unwrap().get_mut(at)?;
-    let kind = super::super::field(herd, "kind").unwrap().clone();
-    *super::super::field(herd, "others").unwrap() = Value::Array(vec![kind]);
-    Some(named.deserialized().unwrap())
-}
-
 #[test]
-fn an_earlier_herd_reads_as_one_of_a_single_species() {
-    #[derive(serde::Serialize)]
-    struct Old(u32, u8, u16, Vec<u32>, Option<u64>);
+fn an_earlier_saves_herds_are_read_past() {
     #[derive(serde::Deserialize)]
-    struct HerdRecord {
-        id: u32,
-        kind: u8,
-        capacity: u16,
-        members: Vec<u32>,
-        due: Option<u64>,
-        others: Vec<u8>,
+    struct WorldSnapshot {
+        wildlife_ranges: Vec<u8>,
+        offers: u16,
     }
-    let bytes = postcard::to_allocvec(&Old(7, 1, 3, vec![7, 8], Some(9))).unwrap();
-    let changes = super::super::older::Changes::since(101);
-    let mut reader = postcard::Deserializer::from_bytes(&bytes);
-    let herd = <HerdRecord as serde::Deserialize>::deserialize(super::super::older::Older::new(
-        &mut reader,
-        &changes,
-    ))
-    .unwrap();
-    assert_eq!((herd.id, herd.kind, herd.capacity), (7, 1, 3));
-    assert_eq!((herd.members, herd.due), (vec![7, 8], Some(9)));
-    assert!(herd.others.is_empty());
-    assert_eq!(changes.added(), 1);
+    type Herd = (u32, u8, u16, Vec<u32>, Option<u64>);
+    let herd: Herd = (7, 1, 3, vec![7, 8], Some(9));
+    let single = postcard::to_allocvec(&(vec![herd.clone()], 300_u16)).unwrap();
+    let mixed = postcard::to_allocvec(&(vec![(herd, vec![2_u8])], 300_u16)).unwrap();
+    for (version, bytes) in [(104, single), (105, mixed.clone()), (119, mixed)] {
+        let changes = super::super::older::Changes::since(version);
+        let mut reader = postcard::Deserializer::from_bytes(&bytes);
+        let world = <WorldSnapshot as serde::Deserialize>::deserialize(
+            super::super::older::Older::new(&mut reader, &changes),
+        )
+        .unwrap();
+        assert!(reader.finalize().unwrap().is_empty());
+        assert!(world.wildlife_ranges.is_empty());
+        assert_eq!(world.offers, 300);
+        let current = postcard::to_allocvec(&(world.wildlife_ranges, world.offers)).unwrap();
+        assert_eq!(
+            current.len() + changes.removed.get(),
+            bytes.len() + changes.added()
+        );
+    }
 }
 
 /// Where the length of an empty map of sieges is saved: right before the conquests so far.
@@ -223,9 +207,10 @@ pub(super) fn sieges(world: &WorldSnapshot) -> usize {
 
 /// Before 114 the world ended just before the empty guard list. The
 /// envelope ends with one more byte for the absent history.
-pub(super) fn without_guards(world: &WorldSnapshot) -> Vec<u8> {
-    assert!(world.version < 114);
+pub(super) fn with_guards_since_114(world: &WorldSnapshot) -> Vec<u8> {
     let mut bytes = super::encode(world);
-    assert_eq!(bytes.remove(bytes.len() - 2), 0);
+    if world.version < 114 {
+        assert_eq!(bytes.remove(bytes.len() - 2), 0);
+    }
     bytes
 }

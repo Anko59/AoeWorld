@@ -261,7 +261,7 @@ impl GameWorld {
 
     /// The active unit views, and the regions just left that are still
     /// watched; each is watched with `WATCH_MARGIN_TILES` around it.
-    fn watched_regions(&self) -> impl Iterator<Item = TileRect> + '_ {
+    pub(crate) fn watched_regions(&self) -> impl Iterator<Item = TileRect> + '_ {
         let now = self.tick.0;
         self.vision.watched_views.iter().map(|v| v.region).chain(
             self.vision

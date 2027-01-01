@@ -60,10 +60,6 @@ use aoe_core::{CHUNK_SIZE, EntityId, PlayerId, Position, Region, Tick};
 use aoe_scenario::Scenario;
 pub use game_query::GameQueryStats;
 pub use game_world::{
-    ANIMALS_PER_PLAYER, AnimalKind, AnimalTask, GameAnimal, MAX_ANIMALS, MapHerdSnapshot,
-    WILDLIFE_RULES, WildlifeRules, WildlifeStats,
-};
-pub use game_world::{
     AbbotGoal, AbbotOrder, AbbotStatus, Age, ArmyDispatch, ArmyMarch, ArmyReportView,
     BASE_FISH_TRAP_FOOD, BUILDING_COMBAT, BUILDING_RULES, BUILDINGS_PER_PLAYER, BehaviourScene,
     BuildingAttack, BuildingCombat, BuildingKind, BuildingRules, COLUMN_SPANS, COMBAT_SPANS,
@@ -93,6 +89,10 @@ pub use game_world::{
     class_bonus, conversion_chance, convertible_building, convertible_unit, damage_dealt,
     dat_projectile, native_attack_windup_millis, researched_stats, trainable_units,
     trebuchet_transform_ticks, unit_building_bonus, unit_combat, villager_capacity,
+};
+pub use game_world::{
+    AnimalKind, AnimalTask, GameAnimal, MapHerdSnapshot, WILDLIFE_RULES, WildlifeRules,
+    WildlifeStats,
 };
 pub use navigation_cache::NavigationCacheUsage;
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-use super::{SaveCard, check_archive, is_source};
+use super::{SaveCard, check_archive, field, is_source};
 use aoe_core::{EntityId, PlayerId, Seed, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, TradeRecord, UnitKind, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 use ciborium::value::Value;
@@ -16,6 +16,13 @@ fn place(world: &WorldSnapshot, change: impl Fn(&mut WorldSnapshot)) -> usize {
     bytes.iter().zip(&other).position(|(a, b)| a != b).unwrap()
 }
 
+/// An empty list occupies the same slot in both herd and range saves.
+fn without_ranges(world: &WorldSnapshot) -> WorldSnapshot {
+    let mut named = Value::serialized(world).unwrap();
+    *field(&mut named, "wildlife_ranges").unwrap() = Value::Array(Vec::new());
+    named.deserialized().unwrap()
+}
+
 /// Write a fixture without the fields its version lacked. Before 89 we
 /// also have to remove fields from individual players, buildings and units,
 /// so those fixtures have at most one unit and no villages.
@@ -27,7 +34,7 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
     if empty.version < 89 {
         empty.trades.clear();
     }
-    let mut bytes = fields::without_guards(&empty);
+    let mut bytes = fields::with_guards_since_114(&empty);
     // The dead animals, the traders, the freed soldiers, the six lists of
     // workers and patrols and the trips of transports follow each other.
     let freed = place(&empty, |w| w.vassal_released.push(EntityId(1)));
@@ -71,14 +78,6 @@ fn encode_as_then(world: &WorldSnapshot) -> Vec<u8> {
         later.push(place(&empty, |w| {
             w.units[0].build_queue.push(EntityId(1));
         }));
-    }
-    if empty.version < 105 {
-        for at in 0.. {
-            let Some(other) = fields::with_other(&empty, at) else {
-                break;
-            };
-            later.push(place(&empty, |w| *w = other.clone()));
-        }
     }
     // An empty district ledger precedes units: fill one to test removal.
     let units = if empty.units.is_empty() {
@@ -149,7 +148,7 @@ fn an_older_snapshot_is_raised_to_the_current_version() {
     let cart = game.spawn_kind(PlayerId(1), UnitKind::TradeCart, at);
     let cart = cart.unwrap();
     let mut world = game.snapshot([0; 32]).unwrap();
-    for version in [86, 87, 88, 89, 90, 91, 92, 97, 98, 99, 105, 113] {
+    for version in [86, 87, 88, 89, 90, 91, 92, 97, 98, 99, 105, 113, 114, 119] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
         world.version = WORLD_SNAPSHOT_VERSION;
@@ -452,7 +451,7 @@ fn a_king_stays_a_king_from_snapshot_97_onward() {
     let (king, Some(capital)) = game.king(PlayerId(0)).unwrap() else {
         panic!("no seated King")
     };
-    let mut world = game.snapshot([0; 32]).unwrap();
+    let mut world = without_ranges(&game.snapshot([0; 32]).unwrap());
     for version in [97, 98, 101, 102] {
         world.version = version;
         let converted = super::convert(&encode_as_then(&world)).unwrap();
@@ -470,7 +469,7 @@ fn a_king_stays_a_king_from_snapshot_97_onward() {
 fn only_spies_research_from_before_targets_were_saved_is_stopped() {
     use aoe_simulation::{ProductionEntry, ProductionKind, Tech};
     let (game, _) = GameWorld::default_with_village(Seed(7));
-    let mut world = game.snapshot([0; 32]).unwrap();
+    let mut world = without_ranges(&game.snapshot([0; 32]).unwrap());
     let entry = |id, kind| ProductionEntry {
         id,
         kind,
