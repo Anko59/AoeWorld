@@ -332,9 +332,10 @@ def test_one_match_proves_the_engine_even_when_the_next_replay_fails(home, monke
     monkeypatch.setattr(games, "stored", lambda _: report)
     group = {n: (spec, None, dict(id=n)) for n, spec in issued["games"].items()}
     batch = intake.Batch(hosted.ORIGIN, plan.identity(), group, {}, 3)
-    batch.checks = set(group)
+    for seat, name in zip(("one", "two"), group):
+        group[name][0]["seats"] = [seat]
     service = SimpleNamespace(checking=batch, league=SimpleNamespace(games=[], add=accepted.append), note=lambda _: None)
-    first, second = group
+    first, second = sorted(group, key=lambda name: name not in batch.checks)
     batch.finish(service, SimpleNamespace(spec=group[first][0]), dict(id=first, failed=[]))
     assert hosted.proven() and service.checking and not accepted
     batch.finish(service, SimpleNamespace(spec=group[second][0]), None)
@@ -357,7 +358,9 @@ def test_every_ai_without_a_ranked_game_here_is_in_a_replay(home):
     assert not batch.unmeasured(games_here)
     batch.here, batch.checks = set(), {"3"}
     service = SimpleNamespace(checking=batch, league=SimpleNamespace(games=games_here), start=lambda *_: None)
-    assert intake.start(service, [], True) and len(batch.checks) == 2, "also in the first group of an engine"
+    assert intake.start(service, [], True) and batch.checks == {"3"}, "any game proves an engine first"
+    store.write(intake.hosted.root() / "verified.json", plan.identity())
+    assert intake.start(service, [], True) and len(batch.checks) == 2, "then its first group measures the new AIs"
 
 
 @pytest.mark.parametrize("conclusion", ["success", "failure"])

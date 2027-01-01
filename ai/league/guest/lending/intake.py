@@ -241,14 +241,15 @@ class Batch:
         self.checks.remove(name)
         self.here.add(name)
         self.returned[name] = (game.spec, None, row)
-        if self.lane is not None:  # one match proves the engine, whatever becomes of the other replays
+        if self.lane is not None:  # one match of any game proves the engine, whatever becomes of the other replays
             store.write(hosted.root() / "verified.json", self.identity)
             (hosted.root() / "handed-over").touch()  # the old workflow may go (kit.py)
-        if not self.checks:
-            if self.lane is None:
-                self.release(service)
-            else:
-                self.accept(service, name.split("-")[1], checked=name, sha256=here)
+            if self.unmeasured(service.league.games):
+                return  # `start` goes on with the games that measure them
+            self.accept(service, name.split("-")[1], checked=name, sha256=here)
+            service.checking = None
+        elif not self.checks:
+            self.release(service)
             service.checking = None
 
     def accept(self, service, batch, **check):
@@ -285,10 +286,10 @@ def start(service, running, big):
     if not batch.valid():
         service.checking = None
         return False
-    new = batch.unmeasured(service.league.games) if batch.lane is not None else None
+    new = batch.unmeasured(service.league.games) if batch.lane is not None and hosted.proven() else None
     if new:
         batch.cover(new)
-    elif new is not None and hosted.proven():
+    elif new is not None:
         # One replay per engine shows that both machines agree, later groups count at once.
         name = next(iter(batch.returned)).split("-")[1]
         batch.accept(service, name)
