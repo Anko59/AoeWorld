@@ -97,3 +97,33 @@ test("a cliff at a square seam keeps its face in either drawing order", async ({
   expect(result[0][0]).toBeGreaterThan(result[0][4]);
   expect(result[0][7]).toBe(255);
 });
+
+test("the overview raster keeps a bright edge and a shaded face through the last ground fade", async ({
+  page,
+}) => {
+  const tones = await page.evaluate(async () => {
+    const groundPath = "/navigation/landscape/ground/index.js";
+    const terrainPath = "/navigation/landscape/terrain.js";
+    const { initGround } = await import(groundPath);
+    const { paintTerrain } = await import(terrainPath);
+    const cells = new Uint8Array(16 * 16).fill(0x80);
+    for (let y = 1; y < 15; y++) {
+      cells[y * 16 + 7] = 0xf0;
+      cells[y * 16 + 8] = 0x05;
+    }
+    const raster = paintTerrain({ samples: 16, cells });
+    const ground = initGround();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext("2d")!;
+    return [0.0008, 0.00069, 1 / 4096].map((zoom) => {
+      context.clearRect(0, 0, 32, 32);
+      ground.draw(context, [20000, 20000, 10000, 10000, 32, 32, zoom], () =>
+        context.drawImage(raster, 0, 0),
+      );
+      const red = (x: number) => context.getImageData(x, 16, 1, 1).data[0];
+      return red(14) > red(6) && red(17) < red(6);
+    });
+  });
+  expect(tones).toEqual([true, true, true]);
+});

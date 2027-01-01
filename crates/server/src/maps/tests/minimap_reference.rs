@@ -74,6 +74,7 @@ pub(super) fn reference(
     };
     let (mut classes, mut heights) = (Vec::new(), Vec::new());
     let mut ridges = Vec::new();
+    let mut walls = Vec::new();
     let radius = (tiles / (2 * u64::from(samples))).clamp(1, 64) as i32;
     let (mut omitted_streams, mut corrected, mut cliffs) = (0, 0, 0);
     for y in 0..samples {
@@ -93,6 +94,7 @@ pub(super) fn reference(
             }
             corrected += usize::from(corrected_land);
             cliffs += usize::from(terrain.surface.is_cliff());
+            walls.push(terrain.surface.is_cliff());
             classes.push(class);
             ridges.push(
                 generator
@@ -106,33 +108,34 @@ pub(super) fn reference(
     let mut raster = MINIMAP_MAGIC.to_vec();
     raster.extend_from_slice(&samples.to_le_bytes());
     raster.extend_from_slice(&[0, 0]);
-    raster.extend(
-        classes
-            .iter()
-            .zip(shades)
-            .zip(ridges)
-            .map(|((class, shade), rise)| {
-                let flat = matches!(
-                    class,
-                    MinimapClass::Shore
-                        | MinimapClass::River
-                        | MinimapClass::Lake
-                        | MinimapClass::Ocean
-                );
-                let shade = if flat {
-                    FLAT_SHADE
-                } else if let Some(rise) = rise {
-                    // Light on the drawn ridge replaces the broad filtered slope.
-                    // Evaluate in wide integers independently of the block renderer.
-                    let slope = i128::from(rise) * 10_000 / i128::from(MILLIMETERS_PER_TILE);
-                    let steps = 7 * slope / (slope.abs() + 7 * i128::from(SHADE_STEP_PER_MILLE));
-                    (i128::from(FLAT_SHADE) + steps) as u8
-                } else {
-                    shade
-                };
-                *class as u8 | shade << 4
-            }),
-    );
+    raster.extend(classes.iter().zip(shades).zip(ridges).enumerate().map(
+        |(i, ((class, shade), rise))| {
+            let class = if walls[i] { MinimapClass::Rock } else { *class };
+            let flat = matches!(
+                class,
+                MinimapClass::Shore
+                    | MinimapClass::River
+                    | MinimapClass::Lake
+                    | MinimapClass::Ocean
+            );
+            let shade = if flat {
+                FLAT_SHADE
+            } else if i % side < side - 1 && walls.get(i + side + 1) == Some(&true) {
+                15
+            } else if walls[i] {
+                0
+            } else if let Some(rise) = rise {
+                // Light on the drawn ridge replaces the broad filtered slope.
+                // Evaluate in wide integers independently of the block renderer.
+                let slope = i128::from(rise) * 10_000 / i128::from(MILLIMETERS_PER_TILE);
+                let steps = 7 * slope / (slope.abs() + 7 * i128::from(SHADE_STEP_PER_MILLE));
+                (i128::from(FLAT_SHADE) + steps) as u8
+            } else {
+                shade
+            };
+            class as u8 | shade << 4
+        },
+    ));
     Reference {
         raster,
         omitted_streams,

@@ -86,6 +86,21 @@ struct Sample {
 }
 
 impl Sample {
+    fn add(&mut self, walk: aoe_map::WalkCell, water: WaterKind) {
+        self.tiles += 1;
+        if let Some(kind) = WATER_KINDS.iter().position(|&kind| kind == water) {
+            self.water[kind] += 1;
+        } else if walk
+            .node
+            .is_some_and(|node| node.kind == ResourceKind::Wood)
+        {
+            self.trees += 1;
+        } else if !walk.passable {
+            self.rock += 1;
+            self.cliff |= !walk.walkable_surface;
+        }
+    }
+
     fn trees(self) -> u8 {
         if self.tiles == 0 {
             return OUTSIDE;
@@ -147,18 +162,7 @@ pub(super) fn square(
                 let [sx, sy] = [0, 1].map(|axis| ((tile[axis] - first[axis]) >> level) as usize);
                 let sample = &mut samples[sy * STRIDE + sx];
                 seen = true;
-                sample.tiles += 1;
-                if let Some(kind) = WATER_KINDS.iter().position(|&kind| kind == water) {
-                    sample.water[kind] += 1;
-                } else if walk
-                    .node
-                    .is_some_and(|node| node.kind == ResourceKind::Wood)
-                {
-                    sample.trees += 1;
-                } else if !walk.passable {
-                    sample.rock += 1;
-                    sample.cliff |= !walk.walkable_surface;
-                }
+                sample.add(walk, water);
             }
         }
     }
