@@ -63,6 +63,34 @@ pub fn building_max_hp(kind: BuildingKind, age: Age, researched: TechMask) -> u1
     ((hp + 50) / 100).clamp(1, i64::from(u16::MAX)) as u16
 }
 
+/// A fee assignment supersedes mandatory predecessors, including cards
+/// whose compact codes follow their dependents.
+pub(super) fn final_fee(
+    rows: impl Iterator<Item = (u8, u16)>,
+    requirement: impl Fn(u8) -> Option<crate::civilisation::ResearchPrerequisites>,
+) -> Option<u16> {
+    let mut replaced = 0_u128;
+    let mut result = None;
+    for (code, rate) in rows {
+        if replaced & (1_u128 << code) != 0 {
+            continue;
+        }
+        result = Some(rate);
+        let mut pending = 1_u128 << code;
+        while pending != 0 {
+            let at = pending.trailing_zeros() as u8;
+            pending &= pending - 1;
+            if let Some(need) = requirement(at)
+                && need.technologies.count_ones() == u32::from(need.required)
+            {
+                pending |= need.technologies & !replaced;
+                replaced |= need.technologies;
+            }
+        }
+    }
+    result
+}
+
 impl crate::civilisation::CivilisationRules {
     pub fn construction_rate(&self, mask: TechMask) -> u64 {
         self.outcomes(mask)
@@ -76,26 +104,29 @@ impl crate::civilisation::CivilisationRules {
 
     pub fn market_rules(&self, mask: TechMask) -> crate::MarketRules {
         let mut rules = crate::MARKET_RULES;
-        for outcome in self.outcomes(mask) {
-            if let crate::TechEffect::VillagerEconomy {
-                commission: Some(rate),
-                ..
-            } = outcome
-            {
-                rules.commission_permyriad = rate;
-            }
+        if let Some(rate) = self.fee(mask, false) {
+            rules.commission_permyriad = rate;
         }
         rules
     }
 
+    fn fee(&self, mask: TechMask, tax: bool) -> Option<u16> {
+        let rows = self.economy_cards(mask).filter_map(|(code, effect)| {
+            let crate::TechEffect::VillagerEconomy {
+                commission,
+                tribute,
+                ..
+            } = effect
+            else {
+                return None;
+            };
+            Some((code, if tax { tribute? } else { commission? }))
+        });
+        final_fee(rows, |code| self.tech(Tech::from_code(code)?)?.requirement)
+    }
+
     pub fn tribute_rate(&self, mask: TechMask) -> u16 {
-        self.outcomes(mask)
-            .filter_map(|effect| match effect {
-                crate::TechEffect::VillagerEconomy { tribute, .. } => tribute,
-                _ => None,
-            })
-            .min()
-            .unwrap_or(super::BASE_TRIBUTE)
+        self.fee(mask, true).unwrap_or(super::BASE_TRIBUTE)
     }
 
     pub fn tribute_cost(&self, mask: TechMask, amount: u32) -> u64 {

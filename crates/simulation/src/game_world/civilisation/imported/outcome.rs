@@ -5,7 +5,7 @@ use crate::{Tech, UnitCombat, UnitKind};
 
 impl CivilisationRules {
     // A counted choice does not guarantee any one of its alternatives.
-    fn mandatory_research(&self, tech: Tech) -> u128 {
+    pub(in crate::game_world::civilisation) fn mandatory_research(&self, tech: Tech) -> u128 {
         let mut pending = tech.bit();
         let mut seen = 0;
         while pending != 0 {
@@ -88,6 +88,7 @@ impl CivilisationRules {
                 .any(|other| {
                     other != tech
                         && self.tech_available(other)
+                        && self.excludes(tech) & other.bit() == 0
                         && self
                             .tech(other)
                             .and_then(|row| row.requirement)

@@ -279,11 +279,12 @@ fn withhold_empty_research(rules: &mut CivilisationRules) {
             .filter_map(|code| Tech::from_code(code as u8))
             .filter(|&tech| {
                 rules.tech_available(tech)
-                    && rules.card(tech).is_some_and(|card| {
-                        !card.baseline(Some(rules)).is_automatic()
-                            && rules.ability(tech, tech.bit()).is_none()
-                            && !rules.has_permanent_effect(tech)
-                    })
+                    && (rules.conflicting_prerequisites(tech)
+                        || rules.card(tech).is_some_and(|card| {
+                            !card.baseline(Some(rules)).is_automatic()
+                                && rules.ability(tech, tech.bit()).is_none()
+                                && !rules.has_permanent_effect(tech)
+                        }))
             })
             .collect();
         if empty.is_empty() {

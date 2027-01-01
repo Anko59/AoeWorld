@@ -403,12 +403,18 @@ impl BrowserContent {
 
     pub fn market_rules(&self, researched: u128) -> crate::MarketRules {
         let mut rules = crate::MARKET_RULES;
-        for row in &self.techs {
-            if let Some(rate) = row.commission
-                && researched & (1 << row.tech) != 0
-            {
-                rules.commission_permyriad = rate;
-            }
+        let rows = self
+            .techs
+            .iter()
+            .filter(|row| researched & (1 << row.tech) != 0)
+            .filter_map(|row| Some((row.tech, row.commission?)));
+        if let Some(rate) = super::generic_effects::final_fee(rows, |code| {
+            self.techs
+                .iter()
+                .find(|row| row.tech == code)?
+                .counted_prerequisites
+        }) {
+            rules.commission_permyriad = rate;
         }
         rules
     }

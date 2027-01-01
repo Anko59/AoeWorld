@@ -1,4 +1,5 @@
 mod outcomes;
+mod prerequisites;
 use super::*;
 use crate::{Age, EconomyError};
 use aoe_core::{Seed, TileCoord, WorldConfig, WorldPosition};

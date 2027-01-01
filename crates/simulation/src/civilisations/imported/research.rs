@@ -188,7 +188,14 @@ pub(super) fn compile_rows(
                 return Err("invalid villager capacity multiplier".into());
             }
             let ability = research.ability(tech, slots, active, civ, rules);
-            rules.bind_card(tech, site, age(node), economy, ability);
+            // The wire represents ages as an unbroken sequence of advances.
+            let minimum = match tech {
+                Tech::FeudalAge => Age::Dark,
+                Tech::CastleAge => Age::Feudal,
+                Tech::ImperialAge => Age::Castle,
+                _ => age(node),
+            };
+            rules.bind_card(tech, site, minimum, economy, ability);
         }
         if !tech.is_imported() {
             rules.set_tech(tech, baseline);
@@ -423,8 +430,6 @@ impl NativeResearch {
                 rates[source.index()] = rate;
             }
         }
-        commission = commission.filter(|&fee| fee != crate::MARKET_RULES.commission_permyriad);
-        tribute = tribute.filter(|&fee| fee != crate::game_world::research::BASE_TRIBUTE);
         if commission.is_none()
             && tribute.is_none()
             && construction == 10_000

@@ -196,6 +196,13 @@ impl CivilisationRules {
         &self,
         researched: u128,
     ) -> impl Iterator<Item = crate::TechEffect> + '_ {
+        self.economy_cards(researched).map(|(_, effect)| effect)
+    }
+
+    pub(crate) fn economy_cards(
+        &self,
+        researched: u128,
+    ) -> impl Iterator<Item = (u8, crate::TechEffect)> + '_ {
         let mut bits = researched & self.roster.economy_mask;
         std::iter::from_fn(move || {
             if bits == 0 {
@@ -203,7 +210,7 @@ impl CivilisationRules {
             }
             let tech = crate::Tech::from_code(bits.trailing_zeros() as u8)?;
             bits &= bits - 1;
-            Some(self.roster.cards.get(&tech)?.2)
+            Some((tech as u8, self.roster.cards.get(&tech)?.2))
         })
     }
 
@@ -212,6 +219,17 @@ impl CivilisationRules {
             *self.roster.exclusions.entry(a).or_default() |= b.bit();
             *self.roster.exclusions.entry(b).or_default() |= a.bit();
         }
+    }
+
+    pub(crate) fn conflicting_prerequisites(&self, tech: crate::Tech) -> bool {
+        if self.roster.exclusions.is_empty() {
+            return false;
+        }
+        let mandatory = self.mandatory_research(tech) | tech.bit();
+        self.roster
+            .exclusions
+            .iter()
+            .any(|(choice, rivals)| mandatory & choice.bit() != 0 && mandatory & rivals != 0)
     }
 
     pub fn excludes(&self, tech: crate::Tech) -> u128 {
