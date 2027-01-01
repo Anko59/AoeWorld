@@ -43,7 +43,7 @@ impl WorldSnapshot {
         for &id in self
             .vassal_released
             .iter()
-            .chain(self.castle_guards.iter().map(|(id, _)| id))
+            .chain(self.castle_guards.iter().map(|(id, _, _)| id))
         {
             if let Some(slot) = places.get_mut(id.0 as usize) {
                 *slot = Place::Separate;

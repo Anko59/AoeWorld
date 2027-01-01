@@ -356,3 +356,25 @@ fn a_covered_flag_uses_the_closest_landing_across_all_free_exits() {
     let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
     assert_eq!(man.position.tile_floor(), TileCoord::new(49, 43));
 }
+
+#[test]
+fn a_captain_skips_a_nearby_barracks_across_a_sealed_wall() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    w.economy.players.get_mut(&PLAYER).unwrap().age = Age::Castle;
+    yard(&mut w, 49, 0);
+    let sealed = put(&mut w, BuildingKind::Barracks, 52, 49, 3);
+    let reachable = put(&mut w, BuildingKind::Barracks, 34, 49, 3);
+    let captain = w.spawn_kind(PLAYER, UnitKind::Captain, at(46, 50)).unwrap();
+    w.issue_captain_mix(PLAYER, captain, [100, 0, 0, 0, 0])
+        .unwrap();
+    w.issue_captain_training(PLAYER, captain, true).unwrap();
+    for _ in 0..500 {
+        w.advance();
+        assert!(w.building(sealed).unwrap().production_queue.is_empty());
+        if !w.building(reachable).unwrap().production_queue.is_empty() {
+            return;
+        }
+    }
+    panic!("no purchase at the reachable Barracks");
+}

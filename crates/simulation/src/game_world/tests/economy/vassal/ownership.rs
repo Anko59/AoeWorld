@@ -309,3 +309,35 @@ fn distant_guards(count: i32) {
         );
     }
 }
+
+#[test]
+fn a_loaded_sortie_returns_when_the_raid_ends_before_the_next_visit() {
+    let (mut w, vassal) = muster::keep();
+    w.set_human_seats(&[muster::US]);
+    let guards = muster::ours(&mut w, UnitKind::Militia, &muster::line(98, 89, 8));
+    for &id in &guards {
+        assert!(w.assign_castle_guard(vassal, id));
+    }
+    let raid = muster::theirs(
+        &mut w,
+        UnitKind::Militia,
+        CombatStance::NoAttack,
+        &muster::line(114, 90, 3),
+    );
+    for _ in 0..500 {
+        w.advance();
+        if w.castle_guards().iter().any(|&(_, _, out)| out) {
+            break;
+        }
+    }
+    let before = w.castle_guards();
+    assert!(before.iter().any(|&(_, _, out)| out));
+    let mut loaded = reload(&w);
+    assert_eq!(loaded.castle_guards(), before);
+    loaded.issue_delete(muster::THEM, &raid).unwrap();
+    muster::seconds(&mut loaded, 30);
+    for id in guards {
+        assert_eq!(loaded.vassal_controller(id), Some(vassal));
+        assert!(muster::east(&loaded, id) <= 10);
+    }
+}

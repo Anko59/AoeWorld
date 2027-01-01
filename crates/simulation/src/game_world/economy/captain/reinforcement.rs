@@ -143,6 +143,27 @@ impl GameWorld {
         }
     }
 
+    // Occupants can move before completion. A disconnected producer
+    // would instead block every later order behind the paid recruit.
+    fn recruit_can_join(
+        &self,
+        id: EntityId,
+        player: PlayerId,
+        building: EntityId,
+        kind: UnitKind,
+    ) -> bool {
+        let (Some(captain), Some(site)) = (self.unit(id), self.building(building)) else {
+            return false;
+        };
+        super::super::placement::perimeter_tiles(site.footprint).any(|exit| {
+            !self.economy.blocked_tiles.contains(&exit)
+                && self
+                    .unit_tile_passable(kind, exit, &|| false)
+                    .unwrap_or(false)
+                && self.army_can_walk(player, kind, exit, captain.position.tile_floor())
+        })
+    }
+
     fn buy_recruit(
         &mut self,
         id: EntityId,
@@ -152,6 +173,8 @@ impl GameWorld {
         work: &mut CaptainWork,
     ) -> bool {
         if !self.army_has_room(&self.economy.captains.armies[&id], player, kind)
+            || (self.vision.human_seats.contains(&player)
+                && !self.recruit_can_join(id, player, building, kind))
             || self.issue_train(player, building, kind).is_err()
         {
             return false;

@@ -74,8 +74,8 @@ pub(crate) struct Domain {
     members: IdList,
     census: bool,
     soldiers: IdList,
-    /// The soldiers who went out together, and where to. Not saved: after a
-    /// load they gather again and judge the raid anew.
+    /// Explicit guards retain sortie membership for recall after a load.
+    /// The Vassal judges any remaining threat anew.
     sortie: IdList,
     sortie_to: Option<WorldPosition>,
     /// The strongest raid seen lately and when, so fog does not send them back.

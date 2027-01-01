@@ -81,8 +81,8 @@ pub struct WorldSnapshot {
     pub(crate) next_projectile: u64,
     pub(crate) projectiles: Vec<crate::Projectile>,
     pub(crate) combat_records: super::super::match_statistics::CombatCheckpoint,
-    /// Soldiers explicitly given to a seated Vassal, in soldier ID order.
-    pub(crate) castle_guards: Vec<(EntityId, EntityId)>,
+    /// (Guard, seated Vassal, out on sortie), in soldier ID order.
+    pub(crate) castle_guards: Vec<(EntityId, EntityId, bool)>,
 }
 
 /// A player's last sight of foreign buildings, including unseen destruction.
@@ -222,7 +222,7 @@ impl WorldSnapshot {
             && self
                 .castle_guards
                 .iter()
-                .all(|&(soldier, vassal)| ordinary_id(soldier) && ordinary_id(vassal))
+                .all(|&(soldier, vassal, _)| ordinary_id(soldier) && ordinary_id(vassal))
             && self.vassal_released.iter().all(|&id| ordinary_id(id))
             && self
                 .animals

@@ -274,8 +274,8 @@ impl GameWorld {
         self.resume_engagements(&snapshot.units);
         self.stagger_restored_routes();
         self.restore_trades(&snapshot.trades);
-        for &(soldier, vassal) in &snapshot.castle_guards {
-            self.assign_castle_guard(vassal, soldier);
+        for &(soldier, vassal, out) in &snapshot.castle_guards {
+            self.restore_castle_guard(vassal, soldier, out);
         }
         self.restore_vassal_releases(&snapshot.vassal_released);
         self.restore_labour(take(&mut snapshot.labour));

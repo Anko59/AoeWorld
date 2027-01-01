@@ -191,7 +191,16 @@ impl GameWorld {
         self.enlist_guard(vassal, soldier, u.player)
     }
 
-    pub(crate) fn castle_guards(&self) -> Vec<(EntityId, EntityId)> {
+    pub(crate) fn restore_castle_guard(&mut self, vassal: EntityId, soldier: EntityId, out: bool) {
+        if self.assign_castle_guard(vassal, soldier)
+            && out
+            && let Some(domain) = self.economy.vassals.domains.get_mut(&vassal)
+        {
+            domain.sortie.insert(soldier);
+        }
+    }
+
+    pub(crate) fn castle_guards(&self) -> Vec<(EntityId, EntityId, bool)> {
         self.economy
             .vassals
             .controlled
@@ -201,7 +210,7 @@ impl GameWorld {
                 self.vision
                     .human_seats
                     .contains(&domain.player)
-                    .then_some((soldier, vassal))
+                    .then(|| (soldier, vassal, domain.sortie.contains(&soldier)))
             })
             .collect()
     }
