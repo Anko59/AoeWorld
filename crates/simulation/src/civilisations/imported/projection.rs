@@ -88,6 +88,18 @@ impl Projection {
             })
             .map(|(&id, _)| id)
             .collect();
+        // Check before projection, which would erase unseeded cycles.
+        let mut pending = automatic.clone();
+        while let Some(&first) = pending.first() {
+            let before = pending.clone();
+            pending.retain(|id| !rows[id].inputs.is_disjoint(&before));
+            if pending.len() == before.len() {
+                return Err(format!(
+                    "civilisation {} row {}: cyclic automatic chain",
+                    civ.id, first
+                ));
+            }
+        }
         let mut attainable: BTreeSet<_> = cards.keys().copied().collect();
         loop {
             let before = attainable.len();
@@ -143,7 +155,7 @@ impl Projection {
                 } else {
                     Age::Dark
                 };
-                let need = gate(id, age, &rows, &cards, &mut budget, 0, &mut BTreeSet::new())
+                let need = gate(id, age, &rows, &cards, &mut budget, 0)
                     .map_err(|why| format!("civilisation {} research row {id}: {why}", civ.id))?;
                 needs.insert(id, need);
             }
@@ -182,10 +194,9 @@ fn gate(
     cards: &BTreeMap<u16, Tech>,
     budget: &mut usize,
     depth: usize,
-    path: &mut BTreeSet<u16>,
 ) -> Result<Option<ResearchPrerequisites>, &'static str> {
-    if depth > Tech::CODE_COUNT || !path.insert(id) {
-        return Err("cyclic or overlong automatic chain");
+    if depth > Tech::CODE_COUNT {
+        return Err("overlong automatic chain");
     }
     *budget = budget
         .checked_sub(1)
@@ -206,14 +217,10 @@ fn gate(
                 technologies: t.bit(),
                 required: 1,
             });
+        } else if let Some(child) = gate(key, age, rows, cards, budget, depth + 1)? {
+            groups.push(child);
         } else {
-            let child = gate(key, age, rows, cards, budget, depth + 1, path)?;
-            path.remove(&key);
-            if let Some(child) = child {
-                groups.push(child);
-            } else {
-                needed -= 1;
-            }
+            needed -= 1;
         }
     }
     if needed == 0 {

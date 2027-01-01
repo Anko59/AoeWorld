@@ -3,11 +3,14 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "cyclic automatic chain on unavailable seed",
+        "built-in secondary gate",
+        "built-in secondary gate on unavailable single path",
         "promotion before training unlock",
         "unreachable dependency cycle on unavailable producer",
         "unreachable dependency cycle on unavailable indirect producer",
         "promotion before destination age on unavailable advance",
-        "cyclic or overlong automatic chain",
+        "cyclic automatic chain",
         "promotion before destination age",
         "unreachable dependency cycle",
         "hidden rank with counted secondary site",
@@ -69,13 +72,17 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
                     .unwrap()
                     .available = false;
             }
-            "cyclic or overlong automatic chain" => {
+            "cyclic automatic chain" | "cyclic automatic chain on unavailable seed" => {
                 let mut marker = row.clone();
                 marker.locations.clear();
                 marker.commands.clear();
                 marker.cost = Default::default();
                 marker.required_count = 1;
-                marker.prerequisites = vec![key, 3101];
+                marker.prerequisites = if reason.ends_with("seed") {
+                    vec![3101]
+                } else {
+                    vec![key, 3101]
+                };
                 civ.research.insert(3100, marker.clone());
                 marker.prerequisites = vec![3100];
                 civ.research.insert(3101, marker);
@@ -107,7 +114,9 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
                     card.prerequisites = deps.into_iter().map(id).collect();
                 }
             }
-            "hidden rank with counted secondary site" => {
+            "built-in secondary gate"
+            | "built-in secondary gate on unavailable single path"
+            | "hidden rank with counted secondary site" => {
                 let mut hidden = row.clone();
                 hidden.locations.clear();
                 hidden.cost = Default::default();
@@ -116,6 +125,9 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
                 hidden.commands.clear();
                 civ.research.insert(3100, hidden);
                 for tech in [Tech::Loom, Tech::TownWatch] {
+                    if reason.ends_with("single path") && tech == Tech::TownWatch {
+                        continue;
+                    }
                     civ.research
                         .get_mut(&id(tech))
                         .unwrap()
@@ -128,7 +140,7 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
                         .iter_mut()
                         .find(|n| n.kind == TreeKind::Unit && n.id == unit)
                         .unwrap();
-                    n.trigger_tech = Some(3100);
+                    n.trigger_tech = reason.starts_with("hidden").then_some(3100);
                     n.name = "Guard".into();
                     n.building = Some(site);
                     n.link = None;

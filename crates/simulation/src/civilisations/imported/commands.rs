@@ -363,6 +363,13 @@ impl Commands {
                     "hidden rank with counted secondary site"
                 }
                 TreeKind::Unit
+                    if slots.unit(id).is_some_and(|kind| !kind.is_imported())
+                        && alternate_castle_site(&active, node, self)
+                            .is_some_and(|a| a.required.is_some() || a.counted.is_some()) =>
+                {
+                    "built-in secondary gate"
+                }
+                TreeKind::Unit
                     if row.is_none()
                         && (node.trigger_tech.is_some()
                             || self.gates.contains_key(&id)
