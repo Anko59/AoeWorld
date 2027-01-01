@@ -452,6 +452,11 @@ test("strategic cliffs have a lit rim, a dark face and an open gap", async ({
       for (let y = 10; y <= 20; y++) {
         for (let x = 10; x <= 12; x++) data[2 * cells + y * STRIDE + x] = 255;
       }
+      // A single-sample ridge and a river sharing a coarse cell with rock.
+      data[2 * cells + 16 * STRIDE + 30] = 128;
+      data[cells + 15 * STRIDE + 40] = 63;
+      const river = squarePixels(square, land, counts);
+      data[2 * cells + 15 * STRIDE + 40] = 128;
       const pixels = squarePixels(square, land, counts);
       const scale = tiles ? TEXELS : 1;
       const at = (x: number) =>
@@ -459,8 +464,10 @@ test("strategic cliffs have a lit rim, a dark face and an open gap", async ({
       return [
         pixels[at(10)] > pixels[at(12)],
         pixels[at(16)] === blank[at(16)],
+        tiles || pixels[at(29)] > blank[at(29)],
+        pixels[at(40)] === river[at(40)],
       ];
     });
   });
-  for (const row of rows) expect(row).toEqual([true, true]);
+  for (const row of rows) expect(row).toEqual([true, true, true, true]);
 });

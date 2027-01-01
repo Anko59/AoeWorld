@@ -99,7 +99,15 @@ function walls({ x, y, data, tiles }, pixels, stone) {
   const rock = CELLS * 2;
   for (let sy = 1; sy <= SIDE; sy++) for (let sx = 1; sx <= SIDE; sx++) {
     const at = sy * STRIDE + sx;
-    if (!(data[rock + at] & 128)) continue;
+    if (!(data[rock + at] & 128)) {
+      // A one-sample wall has no room for both tones. Catch the light
+      // on its uphill edge without painting over a stream or a pass.
+      if (!tiles && (data[rock + at + STRIDE + 1] & 128) && !(data[CELLS + at] & 63) && data[at] !== 255) {
+        for (let c = 0; c < 3; c++) pixels[at * 4 + c] += (255 - pixels[at * 4 + c]) * .32;
+      }
+      continue;
+    }
+    const dry = 1 - ((data[CELLS + at] & 63) / 63) ** .6;
     const east = data[rock + at + 1] & 128, south = data[rock + at + STRIDE] & 128;
     const front = !(data[rock + at + STRIDE + 1] & 128);
     const grain = noise(x * SIDE + sx, y * SIDE + sy);
@@ -113,7 +121,7 @@ function walls({ x, y, data, tiles }, pixels, stone) {
       const shade = lip ? 1.32 : light * (.87 + seam * .26);
       for (let c = 0; c < 3; c++) {
         const base = pixels[i + c];
-        pixels[i + c] = front ? stone[c] * shade : base * .45 + stone[c] * shade * .55;
+        pixels[i + c] = base + (stone[c] * shade - base) * dry * (front ? 1 : .55);
       }
     }
   }
