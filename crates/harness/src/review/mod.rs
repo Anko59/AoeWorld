@@ -13,6 +13,9 @@ pub(crate) struct Report {
     pub findings: Vec<Finding>,
     #[serde(default, skip_serializing)]
     rulings: Vec<Ruling>,
+    /// No session ran for it: an earlier run reviewed the same diff.
+    #[serde(skip)]
+    pub reused: bool,
 }
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
@@ -111,12 +114,14 @@ pub(crate) fn review(
     let (scope, open) = match memory::plan(previous.as_ref(), &patch)? {
         Plan::Reuse => {
             eprintln!("review: this change has passed already");
-            return previous.map(|m| m.report).ok_or_else(|| "no review".into());
+            let mut report = previous.ok_or("no review")?.report;
+            report.reused = true;
+            return Ok(report);
         }
         Plan::Full => (format!("Review `git diff {base} {head}`."), Vec::new()),
         Plan::Since(since) => (
             format!(
-                "The whole change is `git diff {base} {head}`. An earlier review read it up to {since}, and what it read is settled. Review only what the author did since: `git diff {since} {head}`, without what came from dev by a merge. That includes lines and files the author put back to dev's version: ask what relied on them. A new finding must come from that work."
+                "The whole change is `git diff {base} {head}`. An earlier review read it up to {since}, and what it read is settled. Review only what the author did since: `git diff {since} {head}`, without what came from dev by a merge. That includes lines and files the author put back to dev's version: ask what relied on them. Check too that its merges of dev kept dev's changes. A new finding must come from that work."
             ),
             previous.as_ref().map(Memory::open).unwrap_or_default(),
         ),

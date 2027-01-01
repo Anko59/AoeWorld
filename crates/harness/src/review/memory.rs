@@ -95,7 +95,10 @@ impl Memory {
 
 fn path(root: &Path, branch: &str) -> Result<PathBuf, String> {
     let name = blake3::hash(branch.as_bytes());
+    // A checkout judges itself with its own rules: what it decides never counts for dev's judge.
+    let checkout = std::env::var("SHIP_DRAFT").is_ok_and(|draft| draft == "checkout");
+    let judge = if checkout { "checkout" } else { "last" };
     Ok(crate::hooks::common_directory(root)
         .map_err(|e| e.to_string())?
-        .join(format!("aoe-ship/reviews/last-{name}.json")))
+        .join(format!("aoe-ship/reviews/{judge}-{name}.json")))
 }
