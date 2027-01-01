@@ -316,6 +316,7 @@ impl Commands {
                 civ.id
             ));
         }
+        let mut triggers = BTreeMap::new();
         for node in civ.tree.iter().filter(|n| n.available) {
             let id = node.id;
             let row = civ.objects.get(&id);
@@ -329,7 +330,12 @@ impl Commands {
                 && !self.counted.contains_key(&id);
             let overlap = self.unconditional.contains(&id)
                 && (self.gates.contains_key(&id) || self.counted.contains_key(&id));
+            let mixed = node.kind == TreeKind::Unit
+                && triggers
+                    .insert(id, node.trigger_tech)
+                    .is_some_and(|t| t != node.trigger_tech);
             let reason = match node.kind {
+                TreeKind::Unit if mixed => "different triggers on one unit",
                 TreeKind::Unit | TreeKind::Building if overlap => {
                     "conditional and unconditional enables"
                 }

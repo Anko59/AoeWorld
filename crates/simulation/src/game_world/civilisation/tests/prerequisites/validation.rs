@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "different triggers on one unit",
         "unattainable enable command on unavailable card",
         "extra training at replacement building",
         "research at replacement building",
@@ -25,6 +26,17 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "different triggers on one unit" => {
+                let mut other = civ
+                    .tree
+                    .iter()
+                    .find(|n| n.kind == TreeKind::Unit && n.id == 4)
+                    .unwrap()
+                    .clone();
+                other.building = Some(82);
+                other.trigger_tech = Some(3100);
+                civ.tree.push(other);
+            }
             "unattainable enable command on unavailable card" => {
                 civ.objects.get_mut(&4).unwrap().enabled = false;
                 row.commands.push((2, 4, 1, -1, 0.));

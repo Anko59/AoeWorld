@@ -8,6 +8,8 @@ mod held_stone;
 mod native;
 mod ranks;
 mod reflect;
+#[cfg(test)]
+mod tests;
 use aoe_core::{EntityId, PlayerId, Tick};
 use blast::BlastImpact;
 use native::{TargetClasses, Weapon};

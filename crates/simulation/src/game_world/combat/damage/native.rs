@@ -130,7 +130,10 @@ impl GameWorld {
         };
         let attack = match weapon {
             Weapon::Unit(kind, researched) => self.damage_effects(source, kind, researched),
-            _ => DamageEffects::projected(&[], 0),
+            Weapon::Building(kind, _) => DamageEffects::projected(
+                self.building_durability(source, kind),
+                self.player_economy(source).map_or(0, |p| p.researched),
+            ),
         };
         let (effects, researched) = (attack.changes, attack.researched);
         let team_attack = |id, value| match weapon {
@@ -215,7 +218,7 @@ impl GameWorld {
         let bonus = bonuses.min(i32::from(u16::MAX)) as u16;
         let extra = match weapon {
             // The attack list already includes every researched damage class.
-            Weapon::Unit(_, _) if native_attack.is_some() => 0,
+            _ if native_attack.is_some() => 0,
             Weapon::Unit(kind, _) => self.tech_attack_bonus(kind, source, target, bonus),
             Weapon::Building(kind, _) => self.heated_shot_bonus(source, kind, power.attack, target),
         };
