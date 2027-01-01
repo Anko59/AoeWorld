@@ -106,24 +106,61 @@ test("the overview raster keeps a bright edge and a shaded face through the last
     const terrainPath = "/navigation/landscape/terrain.js";
     const { initGround } = await import(groundPath);
     const { paintTerrain } = await import(terrainPath);
+    const paintPath = "/navigation/landscape/ground/paint.js";
+    const { STRIDE, bytesOf } = await import(paintPath);
+    // A ridge transverse to the screen. The raster samples every 128 tiles,
+    // the coarsest ground square samples every 16.
     const cells = new Uint8Array(16 * 16).fill(0x80);
     for (let y = 1; y < 15; y++) {
-      cells[y * 16 + 7] = 0xf0;
-      cells[y * 16 + 8] = 0x05;
+      cells[y * 16 + 14 - y] = 0xf0;
+      cells[y * 16 + 16 - y] = 0x05;
     }
     const raster = paintTerrain({ samples: 16, cells });
+    const data = new Uint8Array(bytesOf(4));
+    for (let y = 1; y <= 128; y++)
+      data[2 * STRIDE * STRIDE + y * STRIDE + 129 - y] = 255;
+    window.fetch = async () =>
+      ({ ok: true, arrayBuffer: async () => data.buffer }) as Response;
     const ground = initGround();
+    ground.reset("ridge");
+    ground.raster({ samples: 16, cells });
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 32;
+    canvas.width = canvas.height = 256;
     const context = canvas.getContext("2d")!;
-    return [0.0008, 0.00069, 1 / 4096].map((zoom) => {
-      context.clearRect(0, 0, 32, 32);
-      ground.draw(context, [20000, 20000, 10000, 10000, 32, 32, zoom], () =>
-        context.drawImage(raster, 0, 0),
+    const frames = [];
+    for (const zoom of [0.0012, 0.0008, 0.00069, 1 / 4096]) {
+      const state = [2048, 2048, 1024, 1024, 256, 256, zoom];
+      ground.prepare(state, performance.now());
+      await Promise.resolve();
+      await Promise.resolve();
+      ground.prepare(state, performance.now());
+      context.resetTransform();
+      context.clearRect(0, 0, 256, 256);
+      const h = 32 * zoom;
+      context.setTransform(2 * h, h, -2 * h, h, 128, 128 - 2048 * h);
+      let base = false;
+      const drawn = ground.draw(context, state, () => {
+        base = true;
+        context.drawImage(raster, 0, 0, 2048, 2048);
+      });
+      const red = (y: number) => context.getImageData(128, y, 1, 1).data[0];
+      const plain = red(128 - Math.round(1024 * h));
+      const range = Array.from({ length: 2 * Math.ceil(220 * h) }, (_, i) =>
+        red(128 - Math.ceil(220 * h) + i),
       );
-      const red = (x: number) => context.getImageData(x, 16, 1, 1).data[0];
-      return red(14) > red(6) && red(17) < red(6);
-    });
+      frames.push([
+        drawn,
+        base,
+        Math.max(...range) > plain,
+        Math.min(...range) < plain,
+      ]);
+    }
+    return frames;
   });
-  expect(tones).toEqual([true, true, true]);
+  expect(tones).toEqual([
+    [1, false, true, true],
+    [1, true, true, true],
+    [0, true, true, true],
+    [0, true, true, true],
+  ]);
 });

@@ -94,7 +94,7 @@ pub(super) fn reference(
             }
             corrected += usize::from(corrected_land);
             cliffs += usize::from(terrain.surface.is_cliff());
-            walls.push(terrain.surface.is_cliff());
+            walls.push(terrain.water == WaterKind::None && terrain.surface.is_cliff());
             classes.push(class);
             ridges.push(
                 generator
@@ -259,4 +259,28 @@ fn raster_bytes_equal_the_reference_on_modelled_water_land_use_and_several_pages
     assert!(count(&farmed.raster, MinimapClass::Cropland) > 0);
     assert!(count(&farmed.raster, MinimapClass::Pasture) > 0);
     compare("mosaic", &mosaic(512), 512, 128, 128);
+}
+
+#[test]
+fn submerged_ledge_has_neither_a_rock_face_nor_a_rim_in_the_raster() {
+    let generator = alpine(768);
+    let mut ledge = (0..96)
+        .flat_map(|y| (0..96).map(move |x| sample_tile(768, 96, x, y)))
+        .filter_map(|tile| surface(&generator, tile))
+        .find(|point| {
+            point.tile.terrain.surface.is_cliff() && point.tile.terrain.water == WaterKind::None
+        })
+        .expect("exposed cliff on the alpine reference map");
+    assert!(aoe_map::RasterSurface::from(&ledge).cliff);
+    for (water, class) in [
+        (WaterKind::Lake, MinimapClass::Lake),
+        (WaterKind::River, MinimapClass::River),
+        (WaterKind::Shallow, MinimapClass::Shore),
+        (WaterKind::Ocean, MinimapClass::Ocean),
+    ] {
+        ledge.tile.terrain.water = water;
+        let sample = aoe_map::RasterSurface::from(&ledge);
+        assert!(!sample.cliff);
+        assert_eq!(classify(sample), class);
+    }
 }
