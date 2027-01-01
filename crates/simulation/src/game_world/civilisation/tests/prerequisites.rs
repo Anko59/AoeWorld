@@ -363,3 +363,75 @@ fn a_counted_building_unlock_is_rejected_at_import() {
             .contains("counted building unlock")
     );
 }
+
+#[test]
+fn commands_follow_their_source_instead_of_the_ability_name() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let mut castle = civ.objects[&4].clone();
+    castle.enabled = false;
+    civ.objects.insert(82, castle);
+    civ.research
+        .get_mut(&id(Tech::Loom))
+        .unwrap()
+        .commands
+        .extend([(2, 82, 1, -1, 0.), (0, 4, -1, 19, 1.), (1, 178, 1, -1, 1.)]);
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let site = Catalogue(Some(&rules))
+        .building(BuildingKind::Castle)
+        .unwrap();
+    assert_eq!(site.required, Some(Tech::Loom));
+    let lead = |bits| rules.targeted_ability(Tech::Ballistics, bits, Some(UnitKind::Archer), None);
+    assert_eq!(lead(0), None);
+    assert!(lead(Tech::Loom.bit()).is_some());
+    assert!(rules.ability(Tech::Devotion, Tech::Loom.bit()).is_some());
+}
+
+#[test]
+fn unsupported_catalogue_shapes_name_the_row_at_load() {
+    for reason in [
+        "multiple selectable producers",
+        "unsupported ability source",
+        "separate technology trigger",
+        "unit object prerequisite outside tree",
+        "buildable site tree trigger",
+        "passive building replacement",
+    ] {
+        let mut pack = public();
+        let civ = &mut pack.civilisations[0];
+        let key = id(Tech::Loom);
+        let row = civ.research.get_mut(&key).unwrap();
+        match reason {
+            "multiple selectable producers" => {
+                let mut other = row.locations[0].clone();
+                other.building = 82;
+                row.locations.push(other);
+            }
+            "unsupported ability source" => row.commands.push((1, 27, 0, -1, 1.)),
+            "separate technology trigger" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Tech && n.id == key)
+                    .unwrap()
+                    .trigger_tech = Some(id(Tech::TownWatch))
+            }
+            "unit object prerequisite outside tree" => {
+                civ.objects.get_mut(&4).unwrap().required_tech = Some(key)
+            }
+            "buildable site tree trigger" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Building && n.id == 82)
+                    .unwrap()
+                    .trigger_tech = Some(key)
+            }
+            "passive building replacement" => civ.age_passive[0].push((3, 79, 234, -1, 0.)),
+            _ => unreachable!(),
+        }
+        let error = civ.compiled(&Slots::default()).unwrap_err();
+        assert!(
+            error.contains("row") && error.contains(reason),
+            "{reason}: {error}"
+        );
+    }
+}

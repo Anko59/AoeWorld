@@ -42,6 +42,7 @@ async fn standard_roster_portraits_never_override_a_buildings_age() {
     rules.bind_building(
         Kind::Dock,
         BuildingBinding {
+            required: None,
             native_id: 45,
             name: "Dock".into(),
             button: 5,
@@ -65,6 +66,7 @@ async fn standard_roster_portraits_never_override_a_buildings_age() {
         rules.bind_building(
             kind,
             BuildingBinding {
+                required: None,
                 native_id: ids[0],
                 name: format!("Site {}", ids[0]),
                 button: 1,

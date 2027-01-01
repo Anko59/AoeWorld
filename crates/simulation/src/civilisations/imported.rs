@@ -98,7 +98,7 @@ impl Civilisation {
         }
         let projection = Projection::compile(self, &active, slots, rules, &techs)?;
         let technology = |id| projection.cards.get(&id).copied();
-        let mut commands = commands::Commands::compile(self, &projection)?;
+        let mut commands = commands::Commands::compile(self, &projection, slots, rules)?;
         active.retain(|node| {
             node.kind != TreeKind::Unit
                 || node
@@ -230,10 +230,7 @@ impl Civilisation {
                     name: node.name.clone(),
                     age: age(node),
                     baseline,
-                    required: row
-                        .required_tech
-                        .and_then(technology)
-                        .or_else(|| (!row.enabled).then(|| gates.get(&id).copied()).flatten()),
+                    required: commands.building_gate(id, row, &projection),
                     population_support: row.housing,
                     garrison: row.garrison,
                     accepts,

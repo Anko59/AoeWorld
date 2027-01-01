@@ -281,6 +281,6 @@ fn public_commands_reach_only_valid_market_fees() {
         panic!("missing market terms");
     };
     *commission = Some(10_001);
-    rules.bind_card(card.tech, card.building, card.age, card.effect, None);
+    rules.bind_card(card.tech, card.building, card.age, card.effect);
     assert!(rules.validate().is_err());
 }

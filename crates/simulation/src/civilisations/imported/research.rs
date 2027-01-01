@@ -74,15 +74,26 @@ pub(super) fn compile_rows(
             ));
         }
         let mut usable = mapped.filter(|loc| loc.can_research() || !tech.is_imported());
+        // Essential fallback buildings may be available even when the
+        // tree substitutes a different producer for this civilisation.
         let location = usable
             .clone()
             .find(|loc| {
-                u16::try_from(loc.building)
-                    .ok()
-                    .and_then(|id| slots.building(id))
-                    .is_some_and(|kind| rules.building_available(kind))
+                active.iter().any(|n| {
+                    n.kind == TreeKind::Building && Some(n.id) == u16::try_from(loc.building).ok()
+                })
             })
-            .or_else(|| usable.next());
+            .or_else(|| {
+                usable
+                    .clone()
+                    .find(|loc| {
+                        u16::try_from(loc.building)
+                            .ok()
+                            .and_then(|id| slots.building(id))
+                            .is_some_and(|kind| rules.building_available(kind))
+                    })
+                    .or_else(|| usable.next())
+            });
         let mut baseline = ResearchBaseline {
             cost: research.cost,
             seconds: location
@@ -115,7 +126,13 @@ pub(super) fn compile_rows(
             {
                 return Err("invalid villager capacity multiplier".into());
             }
-            let ability = effects.ability(tech, slots, active, civ, rules);
+            for (&role, commands) in &effects.abilities {
+                if let Some(value) =
+                    commands::Card::ability(commands, tech, role, slots, active, civ, rules)
+                {
+                    rules.grant_ability(tech, role, value);
+                }
+            }
             // The wire represents ages as an unbroken sequence of advances.
             let minimum = match tech {
                 Tech::FeudalAge => Age::Dark,
@@ -123,7 +140,7 @@ pub(super) fn compile_rows(
                 Tech::ImperialAge => Age::Castle,
                 _ => age(node),
             };
-            rules.bind_card(tech, site, minimum, economy, ability);
+            rules.bind_card(tech, site, minimum, economy);
         }
         if !tech.is_imported() {
             rules.set_tech(tech, baseline);
@@ -157,7 +174,8 @@ impl commands::Card {
     // Genie attribute and resource selectors, independent of other commands
     // on the card. Only an applicable target can enable an ability.
     fn ability(
-        &self,
+        commands: &[crate::civilisations::NativeEffectCommand],
+        source: Tech,
         tech: Tech,
         slots: &Slots,
         active: &[&CivilisationTreeNode],
@@ -167,17 +185,12 @@ impl commands::Card {
         let mut resources = BTreeMap::<i16, f32>::new();
         let mut units = BTreeMap::new();
         let mut sites = BTreeMap::new();
-        for &(op, id, class, attribute, value) in &self.abilities {
+        for &(op, id, class, _, value) in commands {
             if !value.is_finite() {
                 continue;
             }
-            match (tech, op, id, class, attribute) {
-                (Tech::Devotion | Tech::Faith, 1, 77 | 178 | 179, 0 | 1, _)
-                | (Tech::Theocracy, 1, 193, 0, _)
-                | (Tech::Heresy, 1, 192, 0, _)
-                | (Tech::Redemption, 1, 28 | 29, 0, _)
-                | (Tech::Atonement, 1, 27, 0, _)
-                | (Tech::Spies, 1, 183 | 203, 0, _) => {
+            match op {
+                1 => {
                     let current = resources.entry(id).or_default();
                     if class == 0 {
                         *current = value;
@@ -185,10 +198,7 @@ impl commands::Card {
                         *current += value;
                     }
                 }
-                (Tech::Ballistics, 0, _, _, 19)
-                | (Tech::Incendiaries, 0, _, _, 57)
-                | (Tech::HerbalMedicine, 5, _, _, 108)
-                | (Tech::Illumination, 5, _, _, 10) => {
+                0 | 5 => {
                     let mut seen_units = BTreeSet::new();
                     let mut seen_sites = BTreeSet::new();
                     for node in active {
@@ -284,13 +294,13 @@ impl commands::Card {
         };
         for (kind, value) in units {
             if let Some(rate) = strength(value) {
-                rules.bind_unit_ability(tech, kind, rate);
+                rules.bind_unit_ability(source, tech, kind, rate);
                 result = Some(rate);
             }
         }
         for (kind, value) in sites {
             if let Some(rate) = strength(value) {
-                rules.bind_site_ability(tech, kind, rate);
+                rules.bind_site_ability(source, tech, kind, rate);
                 result = Some(rate);
             }
         }

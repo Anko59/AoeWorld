@@ -13,7 +13,6 @@ pub fn browser_research_tooltips() -> Vec<String> {
 pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::CivilisationRules) -> String {
     use TechEffect::*;
     let tech = rule.tech;
-    let mask = tech.bit();
     let mut parts = Vec::new();
     let effect = rules.object_effect(tech);
     if !effect.is_empty() {
@@ -101,12 +100,12 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
             ));
         }
     }
-    if let Some(strength) = rules.ability(tech, mask) {
+    for (tech, strength) in rules.granted_by(tech) {
         let extra = match tech {
             Tech::Ballistics => "Non-siege projectiles lead moving targets".into(),
             Tech::Devotion | Tech::Faith => format!(
                 "Enemy conversion attempts succeed {}% of the time",
-                conversion_chance(mask) / 10
+                conversion_chance(tech.bit()) / 10
             ),
             Tech::HerbalMedicine => format!(
                 "Garrison healing: {}% of normal",

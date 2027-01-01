@@ -14,15 +14,33 @@ pub use names::KindNames;
 mod timing;
 pub use timing::UnitTiming;
 
+// A command identifies the ability. Its source identifies when it starts.
+// Only boolean abilities may be supplied by more than one technology.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Grant {
+    sources: u128,
+    value: u32,
+}
+
+impl Grant {
+    fn add(&mut self, source: crate::Tech, value: u32) {
+        self.sources |= source.bit();
+        self.value = value;
+    }
+    fn active(&self, mask: u128) -> Option<u32> {
+        (mask & self.sources != 0).then_some(self.value)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Roster {
     units: BTreeMap<UnitKind, UnitBinding>,
     buildings: BTreeMap<BuildingKind, BuildingBinding>,
     upgrades: Vec<BuildingUpgrade>,
     timing: BTreeMap<UnitKind, UnitTiming>,
-    unit_abilities: BTreeMap<(crate::Tech, UnitKind), u32>,
-    site_abilities: BTreeMap<(crate::Tech, BuildingKind), u32>,
-    abilities: BTreeMap<crate::Tech, u32>,
+    unit_abilities: BTreeMap<(crate::Tech, UnitKind), Grant>,
+    site_abilities: BTreeMap<(crate::Tech, BuildingKind), Grant>,
+    abilities: BTreeMap<crate::Tech, Grant>,
     economy_mask: u128,
     cards: BTreeMap<crate::Tech, (BuildingKind, Age, crate::TechEffect)>,
 }
@@ -41,6 +59,7 @@ pub struct UnitBinding {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingBinding {
+    pub required: Option<crate::Tech>,
     pub name: String,
     pub native_id: u16,
     pub button: u8,
@@ -95,11 +114,7 @@ impl CivilisationRules {
         building: BuildingKind,
         age: Age,
         effect: crate::TechEffect,
-        ability: Option<u32>,
     ) {
-        if let Some(rate) = ability {
-            self.roster.abilities.insert(tech, rate);
-        }
         if matches!(effect, crate::TechEffect::VillagerEconomy { .. }) {
             self.roster.economy_mask |= tech.bit();
         }
@@ -143,11 +158,31 @@ impl CivilisationRules {
         })
     }
 
-    pub(crate) fn bind_unit_ability(&mut self, tech: crate::Tech, kind: UnitKind, value: u32) {
-        self.roster.unit_abilities.insert((tech, kind), value);
+    pub(crate) fn bind_unit_ability(
+        &mut self,
+        source: crate::Tech,
+        tech: crate::Tech,
+        kind: UnitKind,
+        value: u32,
+    ) {
+        self.roster
+            .unit_abilities
+            .entry((tech, kind))
+            .or_default()
+            .add(source, value);
     }
-    pub(crate) fn bind_site_ability(&mut self, tech: crate::Tech, kind: BuildingKind, value: u32) {
-        self.roster.site_abilities.insert((tech, kind), value);
+    pub(crate) fn bind_site_ability(
+        &mut self,
+        source: crate::Tech,
+        tech: crate::Tech,
+        kind: BuildingKind,
+        value: u32,
+    ) {
+        self.roster
+            .site_abilities
+            .entry((tech, kind))
+            .or_default()
+            .add(source, value);
     }
     pub(crate) fn targeted_ability(
         &self,
@@ -156,24 +191,41 @@ impl CivilisationRules {
         unit: Option<UnitKind>,
         site: Option<BuildingKind>,
     ) -> Option<u32> {
-        if mask & tech.bit() == 0 {
-            return None;
-        }
         if let Some(kind) = unit {
-            return self.roster.unit_abilities.get(&(tech, kind)).copied();
+            return self.roster.unit_abilities.get(&(tech, kind))?.active(mask);
         }
         let kind = self.current_building(site?, mask);
-        self.roster.site_abilities.get(&(tech, kind)).copied()
+        self.roster.site_abilities.get(&(tech, kind))?.active(mask)
     }
     pub fn spies_service(&self) -> bool {
         self.roster.abilities.contains_key(&crate::Tech::Spies)
     }
 
     pub(crate) fn ability(&self, tech: crate::Tech, researched: u128) -> Option<u32> {
-        if researched & tech.bit() == 0 {
-            return None;
-        }
-        self.roster.abilities.get(&tech).copied()
+        self.roster.abilities.get(&tech)?.active(researched)
+    }
+
+    pub(crate) fn grant_ability(
+        &mut self,
+        source: crate::Tech,
+        ability: crate::Tech,
+        strength: u32,
+    ) {
+        self.roster
+            .abilities
+            .entry(ability)
+            .or_default()
+            .add(source, strength);
+    }
+
+    pub(crate) fn granted_by(
+        &self,
+        source: crate::Tech,
+    ) -> impl Iterator<Item = (crate::Tech, u32)> + '_ {
+        self.roster
+            .abilities
+            .iter()
+            .filter_map(move |(&role, grant)| Some((role, grant.active(source.bit())?)))
     }
 
     pub(crate) fn outcomes(

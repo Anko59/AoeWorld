@@ -19,11 +19,31 @@ pub(super) struct Commands {
 #[derive(Default)]
 pub(super) struct Card {
     pub economy: Vec<Command>,
-    pub abilities: Vec<Command>,
+    pub abilities: BTreeMap<Tech, Vec<Command>>,
 }
 
 impl Commands {
-    pub fn compile(civ: &Civilisation, projection: &Projection) -> Result<Self, String> {
+    pub fn building_gate(
+        &self,
+        id: u16,
+        row: &NativeObject,
+        projection: &Projection,
+    ) -> Option<Tech> {
+        row.required_tech
+            .and_then(|id| projection.effect_key(id))
+            .or_else(|| {
+                (!row.enabled)
+                    .then(|| self.gates.get(&id).copied())
+                    .flatten()
+            })
+    }
+
+    pub fn compile(
+        civ: &Civilisation,
+        projection: &Projection,
+        slots: &Slots,
+        rules: &CivilisationRules,
+    ) -> Result<Self, String> {
         let mut out = Self {
             age_replacements: civ
                 .age_passive
@@ -95,17 +115,6 @@ impl Commands {
                             }
                             need.technologies |= old.technologies;
                         }
-                        if need.technologies.count_ones() > 1
-                            && civ.objects.get(&unit).is_some_and(|row| !row.enabled)
-                            && civ.tree.iter().any(|node| {
-                                node.available && node.id == unit && node.kind == TreeKind::Building
-                            })
-                        {
-                            return Err(format!(
-                                "civilisation {} research row {id}: counted building unlock for {unit}",
-                                civ.id
-                            ));
-                        }
                         out.counted.insert(unit, need);
                         continue;
                     }
@@ -120,21 +129,39 @@ impl Commands {
                         | (5, -1, 4, 5 | 14)
                         | (5 | 15, _, _, 13)
                 );
-                let ability = matches!(
-                    (op, target, attr),
-                    (1, 27..=29 | 77 | 178 | 179 | 183 | 192 | 193 | 203, _)
-                        | (0, _, 19 | 57)
-                        | (5, _, 10 | 108)
-                );
-                if handled || economy || ability {
+                let ability = match (op, target, class, attr) {
+                    (0, _, _, 19) => Some(Tech::Ballistics),
+                    (0, _, _, 57) => Some(Tech::Incendiaries),
+                    (1, 77 | 178 | 179, 0 | 1, _) => Some(if key == Some(Tech::Faith) {
+                        Tech::Faith
+                    } else {
+                        Tech::Devotion
+                    }),
+                    (1, 183 | 203, 0, _) if key != Some(Tech::Spies) && cmd.4 <= 0. => None,
+                    (1, 193, 0, _) => Some(Tech::Theocracy),
+                    (1, 192, 0, _) => Some(Tech::Heresy),
+                    (1, 28 | 29, 0, _) => Some(Tech::Redemption),
+                    (1, 27, 0, _) => Some(Tech::Atonement),
+                    (1, 183 | 203, 0, _) => Some(Tech::Spies),
+                    (5, _, _, 108) => Some(Tech::HerbalMedicine),
+                    (5, _, _, 10) if key == Some(Tech::Illumination) => Some(Tech::Illumination),
+                    _ => None,
+                };
+                if handled || economy || ability.is_some() {
                     let tech = key.ok_or_else(|| format!(
                         "civilisation {} research row {id}: hidden effects need a single research trigger", civ.id
                     ))?;
                     if economy {
                         out.cards.entry(tech).or_default().economy.push(cmd);
                     }
-                    if ability {
-                        out.cards.entry(tech).or_default().abilities.push(cmd);
+                    if let Some(role) = ability {
+                        out.cards
+                            .entry(tech)
+                            .or_default()
+                            .abilities
+                            .entry(role)
+                            .or_default()
+                            .push(cmd);
                     }
                 } else {
                     let selector = match op {
@@ -169,11 +196,105 @@ impl Commands {
             }
             true
         });
+        out.validate(civ, projection, slots, rules)?;
         for ((op, selector), count) in warnings {
             eprintln!(
                 "warning: unhandled research command kind {op}, selector {selector:?}, count {count}"
             );
         }
         Ok(out)
+    }
+
+    // Check once, after all rows have contributed their gates. A partial
+    // building or site requirement would make an order available too soon.
+    fn validate(
+        &self,
+        civ: &Civilisation,
+        projection: &Projection,
+        slots: &Slots,
+        rules: &CivilisationRules,
+    ) -> Result<(), String> {
+        let buildings: BTreeSet<_> = civ
+            .tree
+            .iter()
+            .filter(|n| n.available && n.kind == TreeKind::Building)
+            .map(|n| n.id)
+            .collect();
+        for &(from, to) in self.age_replacements.iter().flatten() {
+            if buildings.contains(&from) && buildings.contains(&to) {
+                return Err(format!(
+                    "civilisation {} building row {from}: passive building replacement",
+                    civ.id
+                ));
+            }
+        }
+        for (&id, &tech) in &projection.cards {
+            let producers: BTreeSet<_> = civ.research[&id]
+                .locations
+                .iter()
+                .filter(|l| l.can_research())
+                .filter(|l| u16::try_from(l.building).is_ok_and(|id| buildings.contains(&id)))
+                .filter_map(|l| slots.building(u16::try_from(l.building).ok()?))
+                .filter(|&b| rules.building_available(b))
+                .collect();
+            let unsupported = self.cards.get(&tech).is_some_and(|c| {
+                c.abilities.keys().any(|&role| {
+                    role != tech
+                        && !matches!(role, Tech::Ballistics | Tech::Incendiaries | Tech::Devotion)
+                })
+            });
+            let reason = match () {
+                _ if producers.len() > 1
+                    && civ
+                        .tree
+                        .iter()
+                        .any(|n| n.available && n.kind == TreeKind::Tech && n.id == id) =>
+                {
+                    "multiple selectable producers"
+                }
+                _ if unsupported => "unsupported ability source",
+                _ => continue,
+            };
+            return Err(format!(
+                "civilisation {} research row {id}: {reason}",
+                civ.id
+            ));
+        }
+        for node in civ.tree.iter().filter(|n| n.available) {
+            let id = node.id;
+            let row = civ.objects.get(&id);
+            let direct = row.and_then(|r| r.required_tech);
+            let disabled = row.is_some_and(|r| !r.enabled);
+            let reason = match node.kind {
+                TreeKind::Tech if node.trigger_tech.is_some_and(|t| t != id) => {
+                    "separate technology trigger"
+                }
+                TreeKind::Unit if direct.is_some() => "unit object prerequisite outside tree",
+                TreeKind::Building if disabled && self.counted.contains_key(&id) => {
+                    "counted building unlock"
+                }
+                TreeKind::Building
+                    if direct
+                        .and_then(|t| projection.trigger(t))
+                        .is_some_and(|n| n.technologies.count_ones() > 1) =>
+                {
+                    "counted building prerequisite"
+                }
+                TreeKind::Building
+                    if node.trigger_tech.is_some()
+                        && slots
+                            .building(id)
+                            .is_some_and(|b| b.is_imported() || b.rules().buildable) =>
+                {
+                    "buildable site tree trigger"
+                }
+                _ => continue,
+            };
+            return Err(format!(
+                "civilisation {} {:?} row {id}: {reason}",
+                civ.id, node.kind
+            ));
+        }
+        Ok(())
     }
 }

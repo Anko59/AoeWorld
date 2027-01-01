@@ -22,6 +22,7 @@ impl Civilisation {
                 rules.bind_building(
                     kind,
                     BuildingBinding {
+                        required: commands.building_gate(node.id, row, projection),
                         name: node.name.clone(),
                         native_id: node.id,
                         button: row

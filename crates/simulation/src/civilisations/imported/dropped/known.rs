@@ -91,7 +91,6 @@ reasons! {
     Team Own Operation [103] => "only global research time and site rates are shared";
     Team Allies Operation [8] => "team research cannot unlock another player's technology";
 
-    Technology Own UnitAttribute [44] => "no reachable research card or bound combat record for this change";
     Technology Own UnitAttribute [13] => "no researched work or carry modifier for this job";
     Technology Own UnitAttribute [16,20,42,57,65,66,73,74,77,130,158] => "the researched unit profile has no field for this weapon or task parameter";
     Technology Own UnitAttribute [59,60,61,62,81] => "no charge attack";
@@ -106,7 +105,7 @@ reasons! {
     Technology Own BuildingAttribute [104,106] => "no bound construction recipe for this research change";
     Technology Own BuildingAttribute [107] => "the missile cap cannot change independently of the volley";
     Technology Own Resource [33] => "no interpreter for native effect functions";
-    Technology Own Resource [176,177,178,179,180,181,182] => "no researched conversion timing or chance adjustment";
+    Technology Own Resource [176,177,180,181,182] => "no researched conversion timing or chance adjustment";
     Technology Own Resource [191,208,236,245,266,287,502] => "no researched income modifier for this source";
     Technology Own Resource [203] => "research does not reveal the map";
     Technology Own Resource [234] => "no researched spawn limit";
@@ -114,6 +113,7 @@ reasons! {
     Technology Own Resource [288,289] => "no pasture food or animal production";
     Technology Own Resource [504,510,511,521,522,523,524,525,526,527,528,551,560,561,562] => "no researched rule reads this era-specific player resource";
     Technology Own Operation [2] => "only bound actor unlocks have a production gate";
+    Technology Own Operation [3] => "no bound replacement pair for these actor records";
     Technology Own Operation [7] => "research does not create units";
     Technology Own Operation [8,101] => "research does not change other research";
     Technology Own Operation [102] => "research choices do not exclude other tree cards";

@@ -158,6 +158,7 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
         profile.bind_building(
             kind,
             BuildingBinding {
+                required: None,
                 native_id,
                 name: name.to_owned(),
                 button: 5,
@@ -189,6 +190,7 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
     profile.bind_building(
         port,
         BuildingBinding {
+            required: None,
             native_id: 3203,
             name: "Fortified harbour".into(),
             button: 5,
