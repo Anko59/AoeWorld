@@ -5,7 +5,7 @@ use aoe_core::TileRect;
 fn imported_unit_uses_each_training_sites_time_and_elite_research() {
     let base = UnitKind::from_imported_land(0).unwrap();
     let elite = UnitKind::from_imported_land(1).unwrap();
-    let upgrade = Tech::from_imported_slot(0).unwrap();
+    let upgrade = Tech::from_imported_slot(1).unwrap();
     let player = PlayerId(0);
     let config = WorldConfig::new(100, 100, Seed(11)).unwrap();
     let mut world = GameWorld::new(config).unwrap();

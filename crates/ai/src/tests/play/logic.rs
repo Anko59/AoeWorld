@@ -81,30 +81,6 @@ fn test_a_refused_spearman_is_replaced_by_militia_until_the_age_changes() {
 }
 
 #[test]
-fn loom_and_feudal_respect_exclusive_research_at_another_site() {
-    for advance in [false, true] {
-        let (units, mut buildings) = base(if advance { 22 } else { 12 });
-        buildings.push(building(600, BuildingKind::Mill, (54, 50)));
-        buildings.push(building(601, BuildingKind::LumberCamp, (58, 50)));
-        let (tech, economy) = if advance {
-            (
-                Tech::FeudalAge,
-                with_age(eco(600, 200, 0, 23, 30), Age::Dark, &[Tech::Loom]),
-            )
-        } else {
-            (Tech::Loom, eco(200, 200, 100, 13, 25))
-        };
-        let mut world = world_with((units, buildings), economy);
-        assert!(researches(&play_fresh(&world).1).contains(&(500, tech)));
-        let mill = world.buildings.iter_mut().find(|b| b.id == 600).unwrap();
-        mill.queued_technologies.push(Tech::HorseCollar);
-        mill.queue_length = 1;
-        world.economy.as_mut().unwrap().blocked_research = tech.bit();
-        assert!(!researches(&play_fresh(&world).1).contains(&(500, tech)));
-    }
-}
-
-#[test]
 fn the_age_order_goes_to_the_seats_selected_producer() {
     use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
     let mut pack: CivilisationPack = serde_json::from_str(include_str!(

@@ -61,7 +61,6 @@ async fn a_war_camp_close_up_loses_only_the_site_a_bush_stands_on() {
         wood_upkeep_per_minute: 0,
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
-        blocked_research: 0,
         research_discounts: Vec::new(),
         spies: Default::default(),
         market_prices: Default::default(),

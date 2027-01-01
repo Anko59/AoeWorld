@@ -33,7 +33,7 @@ fn native_building_durability_updates_existing_and_new_structures() {
             projectile: None,
         },
     );
-    let tech = Tech::from_imported_slot(0).unwrap();
+    let tech = Tech::from_imported_slot(1).unwrap();
     rules.add_imported_research(
         tech,
         ImportedResearch {
@@ -129,7 +129,7 @@ fn native_fortification_research_extends_live_sight_and_modifies_only_own_weapon
     let owner = PlayerId(0);
     let kind = BuildingKind::WatchTower;
     let mut rules = CivilisationRules::new(1);
-    let tech = Tech::from_imported_slot(0).unwrap();
+    let tech = Tech::from_imported_slot(1).unwrap();
     rules.add_imported_research(
         tech,
         ImportedResearch {
@@ -298,8 +298,8 @@ fn age_armour_comes_only_from_compiled_commands() {
 #[test]
 fn discounts_match_native_research_across_seat_slots() {
     let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(21)).unwrap()).unwrap();
-    let first = Tech::from_imported_slot(0).unwrap();
-    let second = Tech::from_imported_slot(1).unwrap();
+    let first = Tech::from_imported_slot(1).unwrap();
+    let second = Tech::from_imported_slot(2).unwrap();
     for player in [PlayerId(0), PlayerId(1)] {
         let mut rules = CivilisationRules::new(player.0 + 1);
         for (slot, native_id) in [(first, 3000 + player.0), (second, 3001 - player.0)] {

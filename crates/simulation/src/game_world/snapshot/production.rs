@@ -37,13 +37,6 @@ impl WorldSnapshot {
     }
 
     pub(super) fn production_is_valid(&self) -> bool {
-        if self.civilisations.iter().any(|(owner, rules)| {
-            self.players
-                .iter()
-                .any(|p| p.player == *owner && rules.conflicting_choices(p.researched))
-        }) {
-            return false;
-        }
         let mut technologies = BTreeMap::new();
         self.buildings.iter().all(|building| {
             self.valid_queue(building)
@@ -51,18 +44,7 @@ impl WorldSnapshot {
                     entry.kind.technology().is_none_or(|tech| {
                         let owner = building.player;
                         let queued = technologies.entry(owner).or_insert(0_u128);
-                        let completed = self
-                            .players
-                            .iter()
-                            .find(|p| p.player == owner)
-                            .map_or(0, |p| p.researched);
-                        let conflicts = self
-                            .civilisations
-                            .iter()
-                            .find(|(p, _)| *p == owner)
-                            .map_or(0, |(_, rules)| rules.excludes(tech));
-                        let valid =
-                            *queued & tech.bit() == 0 && (*queued | completed) & conflicts == 0;
+                        let valid = *queued & tech.bit() == 0;
                         *queued |= tech.bit();
                         valid
                     })

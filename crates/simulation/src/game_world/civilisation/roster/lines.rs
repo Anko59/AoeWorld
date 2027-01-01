@@ -3,6 +3,13 @@ use super::CivilisationRules;
 use crate::UnitKind;
 
 impl CivilisationRules {
+    /// Include each contributor to a counted promotion in the SDK.
+    pub fn upgraded_sources(&self, tech: crate::Tech) -> impl Iterator<Item = UnitKind> + '_ {
+        self.replacements()
+            .filter(move |step| step.requirement.technologies & tech.bit() != 0)
+            .map(|step| step.upgrade.from)
+    }
+
     /// Every rank of `kind`'s line this civilisation can field, earliest first.
     pub fn upgrade_line(&self, kind: UnitKind) -> Vec<UnitKind> {
         let roots = self.production_lines();

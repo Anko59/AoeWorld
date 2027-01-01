@@ -14,7 +14,6 @@ pub use diffusion::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffu
 mod effects;
 mod era_price;
 mod generic_effects;
-pub(crate) use generic_effects::changes_compact_bonus;
 pub(crate) const BASE_TRIBUTE: u16 = 3000;
 
 pub(crate) mod table;
@@ -32,45 +31,7 @@ pub use table::{
     Age, FEUDAL_BUILDINGS, TECH_RULES, Tech, TechEffect, TechMask, TechRequirement, TechRules,
 };
 
-/// Derived from production reservations and completions, never saved.
-/// Reports for the same research state share one immutable calculation.
-#[derive(Debug, Default)]
-pub(crate) struct ResearchChoices {
-    queued: u128,
-    blocked: std::sync::OnceLock<u128>,
-}
-
 impl GameWorld {
-    pub(crate) fn research_changed(&mut self, player: PlayerId, order: Option<(Tech, bool)>) {
-        let choices = self.economy.research_choices.entry(player).or_default();
-        if let Some((tech, queued)) = order {
-            if queued {
-                choices.queued |= tech.bit();
-            } else {
-                choices.queued &= !tech.bit();
-            }
-        }
-        choices.blocked.take();
-    }
-
-    /// The same exclusion decision for admission, the HUD and AI observations.
-    pub fn blocked_research(&self, player: PlayerId) -> u128 {
-        let Some(choices) = self.economy.research_choices.get(&player) else {
-            return 0;
-        };
-        *choices.blocked.get_or_init(|| {
-            let chosen = self.player_economy(player).map_or(0, |p| p.researched) | choices.queued;
-            if chosen == 0 {
-                return 0;
-            }
-            let rules = self.research_rules(player);
-            (0..Tech::CODE_COUNT)
-                .filter_map(|code| Tech::from_code(code as u8))
-                .filter(|&tech| rules.tech_available(tech) && rules.purchase_blocked(tech, chosen))
-                .fold(0, |mask, t| mask | t.bit())
-        })
-    }
-
     pub(crate) fn has_ability(
         &self,
         player: PlayerId,
@@ -83,10 +44,6 @@ impl GameWorld {
                 .targeted_ability(tech, p.researched, unit, site)
                 .is_some()
         })
-    }
-
-    fn choice_blocked(&self, player: PlayerId, tech: Tech) -> bool {
-        self.blocked_research(player) & tech.bit() != 0
     }
 
     pub(crate) fn require_age(&self, player: PlayerId, age: Age) -> Result<(), EconomyError> {
@@ -136,9 +93,6 @@ impl GameWorld {
         if !rules.spies_service && self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
         }
-        if self.choice_blocked(player, tech) {
-            return Err(EconomyError::NotResearchable);
-        }
         let baseline = rules.baseline(profile);
         if baseline.is_automatic() {
             return Err(EconomyError::NotResearchable);
@@ -146,9 +100,8 @@ impl GameWorld {
         self.require_age(player, rules.age)?;
         if self
             .economy
-            .research_choices
-            .get(&player)
-            .is_some_and(|choices| choices.queued & tech.bit() != 0)
+            .queued_technologies
+            .contains(&(player, tech as u8))
         {
             return Err(EconomyError::ResearchBusy);
         }

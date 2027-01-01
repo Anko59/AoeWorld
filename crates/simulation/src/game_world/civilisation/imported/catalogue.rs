@@ -55,6 +55,9 @@ impl<'a> Catalogue<'a> {
 
     /// The row with the source's price, which the score still counts.
     pub(crate) fn listed_technology(self, tech: Tech) -> Option<crate::TechRules> {
+        if self.0.is_none() {
+            return Catalogue(Some(CivilisationRules::public())).listed_technology(tech);
+        }
         if let Some(card) = self.0.and_then(|rules| rules.card(tech)) {
             return Some(card);
         }

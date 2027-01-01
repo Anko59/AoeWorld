@@ -51,7 +51,10 @@ fn generated_content_preserves_native_actor_sampling_and_game_rules() {
     );
     let (content, tooltips) = decode(&data).unwrap();
     let tooltips: Array = tooltips.unchecked_into();
-    assert_eq!(tooltips.length() as usize, aoe_protocol::Tech::ALL.len());
+    assert_eq!(
+        tooltips.length() as usize,
+        aoe_protocol::Tech::ALL.len() + 1
+    );
     assert_eq!(content.rules.units.len(), aoe_protocol::UnitKind::ALL.len());
     for (actor, source) in content
         .actors

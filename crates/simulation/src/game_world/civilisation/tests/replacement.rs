@@ -11,7 +11,7 @@ fn imperial_skirmishers_replace_fielded_queued_and_new_orders_and_keep_their_kil
     let base = UnitKind::Skirmisher;
     let elite = UnitKind::EliteSkirmisher;
     let imperial = UnitKind::from_imported_land(319).unwrap();
-    let upgrade = Tech::from_imported_slot(0).unwrap();
+    let upgrade = Tech::from_imported_slot(1).unwrap();
     let site = BuildingKind::ArcheryRange;
     let mut combat = *crate::unit_combat(elite);
     combat.kind = imperial;
@@ -121,7 +121,7 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
     let owner = PlayerId(0);
     let dock = BuildingKind::Dock;
     let harbour = BuildingKind::from_imported_slot(0).unwrap();
-    let upgrade = Tech::from_imported_slot(0).unwrap();
+    let upgrade = Tech::from_imported_slot(1).unwrap();
     let mut profile = CivilisationRules::new(1);
     let attack = BuildingAttack {
         attack: 6,
@@ -316,7 +316,7 @@ fn public_commands_reach_only_eligible_targets_after_final_assignments() {
     }
     let rules = civ.compiled(&Slots::default()).unwrap();
     for tech in [Tech::Ballistics, Tech::HerbalMedicine, Tech::Atonement] {
-        assert!(!rules.tech_available(tech), "{tech:?}");
+        assert!(rules.ability(tech, tech.bit()).is_none(), "{tech:?}");
     }
     civ.research
         .get_mut(&id(Tech::Wheelbarrow))
@@ -360,13 +360,13 @@ fn public_commands_reach_only_explicit_successors_and_net_bonuses() {
         assert_eq!(rules.upgrade_unit(UnitKind::Archer, tech.bit()), expected);
         let target = Catalogue(Some(&rules)).unit(UnitKind::Skirmisher).unwrap();
         assert!(target.unlocked(target.sites[0], 0));
-        assert!(!rules.tech_available(Tech::Gillnets));
+        assert!(rules.tech_available(Tech::Gillnets));
         assert_eq!(rules.outcomes(Tech::Gillnets.bit()).count(), 0);
     }
 }
 
 #[test]
-fn public_commands_reach_either_exclusive_building_across_restore() {
+fn public_commands_reach_either_building_across_restore() {
     let owner = PlayerId(0);
     let source = BuildingKind::Dock;
     let choices = [
@@ -374,7 +374,6 @@ fn public_commands_reach_either_exclusive_building_across_restore() {
         (Tech::TownWatch, BuildingKind::Market),
     ];
     let mut rules = CivilisationRules::new(42);
-    rules.exclude_pair(Tech::Loom, Tech::TownWatch);
     for (tech, to) in choices {
         rules.add_building_upgrade(BuildingUpgrade {
             from: source,
@@ -461,7 +460,7 @@ fn a_missing_tower_cannot_be_a_paid_successor() {
     });
     civ.research.get_mut(&65).unwrap().commands = vec![(3, 79, 234, -1, 0.)];
     let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(!rules.tech_available(Tech::Gillnets));
+    assert!(rules.tech_available(Tech::Gillnets));
     assert_eq!(
         rules.current_building(BuildingKind::WatchTower, u128::MAX),
         BuildingKind::WatchTower

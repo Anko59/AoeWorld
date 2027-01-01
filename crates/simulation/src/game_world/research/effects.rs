@@ -111,10 +111,7 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) {
         if tech == Tech::Spies && self.research_rules(player).spies_service() {
-            let rules = self.research_rules(player);
-            if rules.excludes(tech) == 0 && !rules.has_permanent_effect(tech) {
-                return;
-            }
+            return;
         }
         self.apply_research_completion(player, tech, changed);
         self.grant_automatic_research(player, changed);
@@ -147,7 +144,6 @@ impl GameWorld {
         technologies.iter().copied().find(|&tech| {
             if (tech == Tech::Spies && self.research_rules(player).spies_service())
                 || state.researched & tech.bit() != 0
-                || self.choice_blocked(player, tech)
             {
                 return false;
             }
@@ -212,16 +208,14 @@ impl GameWorld {
         tech: Tech,
         changed: &mut Vec<EntityId>,
     ) {
-        let excludes = self.research_rules(player).excludes(tech);
         let Some(state) = self.economy.players.get_mut(&player) else {
             return;
         };
-        if state.researched & (tech.bit() | excludes) != 0 {
+        if state.researched & tech.bit() != 0 {
             return;
         }
         state.researched |= tech.bit();
         let researched = state.researched;
-        self.research_changed(player, None);
         self.economy.diffusion.discounts_dirty = true;
 
         // Rates and carry capacity change: dozing workers re-check.

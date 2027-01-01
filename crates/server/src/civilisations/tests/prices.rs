@@ -254,7 +254,7 @@ fn a_text_says_what_the_player_gets() {
 }
 
 #[test]
-fn a_technology_that_would_do_nothing_is_not_offered() {
+fn a_technology_without_a_current_target_is_offered() {
     let mut civ = with_castle_age(invented(1, "Northlanders", true));
     let mut trader = row(70);
     trader.cost = prices(0, 100, 50, 0);
@@ -269,5 +269,5 @@ fn a_technology_that_would_do_nothing_is_not_offered() {
         .find(|(_, row)| row.native_id == TECH)
         .expect("the technology has a card");
     assert_eq!(rules.research_effect(tech), "");
-    assert!(!rules.tech_available(tech));
+    assert!(rules.tech_available(tech));
 }

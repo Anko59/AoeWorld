@@ -6,19 +6,6 @@ use crate::{
 };
 use aoe_core::ResourceKind;
 
-pub(super) fn has_target(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
-    slots: &Slots,
-    commands: &[NativeEffectCommand],
-) -> bool {
-    targets(civ, active, slots).any(|(_, id, row)| {
-        commands
-            .iter()
-            .any(|&cmd| change(id, row.unit_class, cmd).is_some())
-    })
-}
-
 pub(super) fn compile(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],

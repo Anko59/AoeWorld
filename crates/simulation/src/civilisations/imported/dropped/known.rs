@@ -116,7 +116,7 @@ reasons! {
     Technology Own Operation [2] => "only bound actor unlocks have a production gate";
     Technology Own Operation [7] => "research does not create units";
     Technology Own Operation [8,101] => "research does not change other research";
-    Technology Own Operation [102] => "no playable source card or bound rival for this exclusion";
+    Technology Own Operation [102] => "research choices do not exclude other tree cards";
     Technology Allies UnitAttribute [100] => "research cannot discount allied units";
     Technology Allies BuildingAttribute [13] => "research cannot speed up allied sites";
     Technology Allies Operation [2,8] => "research does not grant allied actors or technologies";

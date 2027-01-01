@@ -76,32 +76,6 @@ fn a_technology_for_a_standard_unit_alone_has_a_card() {
 }
 
 #[test]
-fn researching_either_choice_closes_the_other() {
-    let mut civ = invented(1, "Northlanders", true);
-    civ.tree.push(unit(74, "Bog guard", 1, None, None));
-    civ.objects.insert(74, row(40));
-    for (id, other, name) in [(1500, 1501, "Peat drill"), (1501, 1500, "Reed drill")] {
-        civ.tree.push(technology(id, name));
-        civ.research.insert(
-            id,
-            research(vec![
-                (4, 74, -1, 0, 10.0),
-                (102, -1, -1, -1, f32::from(other as u16)),
-            ]),
-        );
-    }
-    let rules = compiled(civ);
-    let cards: Vec<_> = rules
-        .imported_technologies()
-        .map(|(tech, _)| tech)
-        .collect();
-    assert_eq!(cards.len(), 2);
-    assert!(cards.iter().all(|&tech| rules.tech_available(tech)));
-    assert_eq!(rules.excludes(cards[0]), cards[1].bit());
-    assert_eq!(rules.excludes(cards[1]), cards[0].bit());
-}
-
-#[test]
 fn another_record_of_the_transport_ship_is_the_transport_ship() {
     let mut civ = invented(1, "Northlanders", true);
     civ.tree.push(unit(2148, "Bog barge", 2, None, None));
@@ -303,7 +277,7 @@ fn an_imported_card_keeps_all_economy_commands() {
 }
 
 #[test]
-fn a_shipwright_card_without_ship_changes_is_withheld() {
+fn a_shipwright_card_without_ship_changes_is_available() {
     let mut civ = invented(1, "Northlanders", true);
     let id = bindings::TECHS
         .iter()
@@ -312,7 +286,7 @@ fn a_shipwright_card_without_ship_changes_is_withheld() {
         .1;
     civ.tree.push(technology(id, "Empty shipyard"));
     civ.research.insert(id, research(vec![]));
-    assert!(!compiled(civ).tech_available(Tech::Shipwright));
+    assert!(compiled(civ).tech_available(Tech::Shipwright));
 }
 
 #[test]
@@ -416,7 +390,7 @@ fn shared_economic_cards_use_only_supplied_commands() {
         let rules = compiled(civ);
         let view = BrowserContent::decode(&browser_content_for(Some(&rules))).unwrap();
         for tech in [Tech::Guilds, Tech::FishingLines, Tech::TreadmillCrane] {
-            assert_eq!(rules.tech_available(tech), present);
+            assert!(rules.tech_available(tech));
         }
         let mask = Tech::Guilds.bit() | Tech::TreadmillCrane.bit() | Tech::FishingLines.bit();
         assert_eq!(
@@ -449,7 +423,7 @@ fn an_empty_ability_record_does_not_sell_a_named_effect() {
     }
     let rules = compiled(civ);
     for tech in abilities {
-        assert!(!rules.tech_available(tech));
+        assert!(rules.tech_available(tech));
         assert!(rules.research_effect(tech).is_empty());
     }
 }

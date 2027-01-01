@@ -52,8 +52,9 @@ The game keeps these balance choices on top of the catalogue.
 - Upkeep stays tied to the building and unit economy.
 
 The same research command can have different targets for different seats.
-An exclusive card reserves its alternative until cancellation and closes it
-permanently on completion. Unavailable outcomes cannot be bought. Standard
+A player can buy any technology in the seat’s tree at its producer once
+the age and prerequisites are met, if it is affordable and neither complete
+nor queued. Its current usefulness does not affect availability. Standard
 abilities such as conversion still use the corresponding gameplay systems.
 
 ## What the import leaves out

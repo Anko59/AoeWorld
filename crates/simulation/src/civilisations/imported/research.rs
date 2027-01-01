@@ -6,30 +6,13 @@ pub(super) fn compile_slots(
     active: &[&CivilisationTreeNode],
     slots: &Slots,
 ) -> Result<BTreeMap<u16, Tech>, String> {
-    let prerequisites: BTreeSet<_> = active
+    let relevant: BTreeSet<_> = active
         .iter()
         .flat_map(|node| {
             node.trigger_tech
                 .into_iter()
                 .chain((node.kind == TreeKind::Tech).then_some(node.id))
         })
-        .filter_map(|id| civ.research.get(&id))
-        .filter(|row| row.required_count > 0)
-        .flat_map(|row| row.prerequisites.iter().copied())
-        .collect();
-    let relevant: BTreeSet<_> = active
-        .iter()
-        .flat_map(|node| node.trigger_tech)
-        .chain(civ.research.iter().filter_map(|(&id, row)| {
-            (active
-                .iter()
-                .any(|node| node.kind == TreeKind::Tech && node.id == id)
-                && (prerequisites.contains(&id)
-                    || row.enables().next().is_some()
-                    || row.upgrades().next().is_some()
-                    || has_effect(civ, active, slots, row)))
-            .then_some(id)
-        }))
         .filter(|&id| {
             built_in_tech(id).is_none()
                 && civ.research.get(&id).is_some_and(|row| {
@@ -59,64 +42,6 @@ pub(super) fn compile_slots(
         .collect()
 }
 
-fn has_effect(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
-    slots: &Slots,
-    research: &NativeResearch,
-) -> bool {
-    research.economy(active, slots) != crate::TechEffect::Catalogue
-        || prices::has_target(civ, active, slots, &research.commands)
-        || has_unit_target(civ, active, slots, &research.commands)
-        || super::durability::has_target(civ, active, slots, &research.commands)
-        || super::throughput::has_target(civ, active, slots, &research.commands)
-}
-
-fn has_unit_target(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
-    slots: &Slots,
-    commands: &[super::super::NativeEffectCommand],
-) -> bool {
-    use crate::civilisation::NativeUnitStat::{BlastAttackLevel, BlastDamage, BlastRadius};
-
-    active.iter().any(|node| {
-        if node.kind != TreeKind::Unit || slots.unit(node.id).is_none() {
-            return false;
-        }
-        // The buildable Trebuchet's attack uses its unpacked DAT object.
-        let deployed = (slots.unit(node.id) == Some(UnitKind::Trebuchet))
-            .then(|| bindings::unit_stats_id(UnitKind::TrebuchetUnpacked, node.id));
-        std::iter::once(node.id).chain(deployed).any(|id| {
-            let Some(row) = civ.objects.get(&id) else {
-                return false;
-            };
-            if commands.iter().any(|&cmd| {
-                effects::attribute_change(id, row.unit_class, cmd).is_some()
-                    || matches!(
-                        effects::blast_change(id, row.unit_class, cmd),
-                        Some((crate::civilisation::NativeUnitStat::Accuracy, _))
-                    )
-            }) {
-                return true;
-            }
-            let Some(combat) = &row.combat else {
-                return false;
-            };
-            combat.blast.supports_circular_area()
-                && commands.iter().any(|&cmd| {
-                    match effects::blast_change(id, row.unit_class, cmd) {
-                        Some((BlastRadius, _)) => true,
-                        Some((BlastAttackLevel | BlastDamage, _)) => {
-                            combat.blast.radius_hundredths != 0
-                        }
-                        _ => false,
-                    }
-                })
-        })
-    })
-}
-
 pub(super) fn compile_rows(
     civ: &Civilisation,
     rules: &mut CivilisationRules,
@@ -135,14 +60,6 @@ pub(super) fn compile_rows(
         let (Some(node), Some(research)) = (node, civ.research.get(&id)) else {
             continue;
         };
-        for &(op, _, _, _, other) in &research.commands {
-            if op == 102
-                && other == f32::from(other as u16)
-                && let Some(other) = technology(other as u16)
-            {
-                rules.exclude_pair(tech, other);
-            }
-        }
         let usable = |loc: &&super::super::NativeLocation| {
             u16::try_from(loc.building)
                 .ok()

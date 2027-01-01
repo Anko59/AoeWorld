@@ -4,9 +4,9 @@ use crate::{Tech, TechEffect, TechRules};
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 pub fn browser_research_tooltips() -> Vec<String> {
-    crate::TECH_RULES
-        .iter()
-        .map(|rule| tooltip(rule, crate::civilisation::CivilisationRules::public()))
+    crate::civilisation::Catalogue(None)
+        .technologies()
+        .map(|rule| tooltip(&rule, crate::civilisation::CivilisationRules::public()))
         .collect()
 }
 

@@ -276,7 +276,6 @@ pub struct Economy {
     pub population_cap: u32,
     pub age: Age,
     pub researched: Vec<Tech>,
-    pub blocked_research: u128,
     /// Diffusion discounts on technologies this seat would research now.
     pub research_discounts: Vec<ResearchDiscount>,
     /// Food, wood, gold and stone brought in over the last game minute.
@@ -320,7 +319,6 @@ impl From<aoe_sdk::Economy> for Economy {
             population_cap: economy.population_cap(),
             age: economy.age(),
             researched: economy.researched().collect(),
-            blocked_research: economy.state.blocked_research,
             research_discounts: economy.state.research_discounts.clone(),
             recent_deliveries: economy.state.recent_deliveries,
             spies: economy.state.spies.clone(),

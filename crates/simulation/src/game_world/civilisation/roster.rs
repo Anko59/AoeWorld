@@ -10,7 +10,6 @@ mod lines;
 mod names;
 mod prerequisites;
 pub use names::KindNames;
-pub(super) use prerequisites::Search;
 mod timing;
 pub use timing::UnitTiming;
 
@@ -25,7 +24,6 @@ pub(crate) struct Roster {
     abilities: BTreeMap<crate::Tech, u32>,
     economy_mask: u128,
     cards: BTreeMap<crate::Tech, (BuildingKind, Age, crate::TechEffect)>,
-    exclusions: BTreeMap<crate::Tech, u128>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,13 +215,6 @@ impl CivilisationRules {
         })
     }
 
-    pub fn exclude_pair(&mut self, a: crate::Tech, b: crate::Tech) {
-        if a != b {
-            *self.roster.exclusions.entry(a).or_default() |= b.bit();
-            *self.roster.exclusions.entry(b).or_default() |= a.bit();
-        }
-    }
-
     pub(crate) fn service_kind(&self, kind: BuildingKind, researched: u128) -> BuildingKind {
         let actor = self.current_building(kind, researched);
         // Only interchangeable ranks can change a producer's identity.
@@ -235,17 +226,6 @@ impl CivilisationRules {
         } else {
             kind
         }
-    }
-
-    pub(crate) fn conflicting_choices(&self, mask: u128) -> bool {
-        self.roster
-            .exclusions
-            .iter()
-            .any(|(t, rivals)| mask & t.bit() != 0 && mask & rivals != 0)
-    }
-
-    pub fn excludes(&self, tech: crate::Tech) -> u128 {
-        self.roster.exclusions.get(&tech).copied().unwrap_or(0)
     }
 
     pub fn add_building_upgrade(&mut self, step: BuildingUpgrade) {
@@ -299,32 +279,7 @@ impl Roster {
                         && *construction > 0
                 }
             })
-            && self.exclusions.iter().all(|(tech, others)| {
-                others & tech.bit() == 0
-                    && self
-                        .exclusions
-                        .iter()
-                        .filter(|(other, _)| others & other.bit() != 0)
-                        .fold(0, |mask, (other, back)| {
-                            if back & tech.bit() != 0 {
-                                mask | other.bit()
-                            } else {
-                                mask
-                            }
-                        })
-                        == *others
-            })
             && BuildingUpgrade::valid_steps(&self.upgrades)
-            && self.upgrades.iter().enumerate().all(|(i, step)| {
-                self.upgrades[..i]
-                    .iter()
-                    .filter(|other| other.from == step.from)
-                    .all(|other| {
-                        self.exclusions
-                            .get(&step.tech)
-                            .is_some_and(|mask| mask & other.tech.bit() != 0)
-                    })
-            })
             && self.upgrades.iter().all(|step| {
                 [step.from, step.to]
                     .iter()

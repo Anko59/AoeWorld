@@ -254,7 +254,6 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
     (report.spies.gold, report.spies.targets) = world.spies_offer(viewer);
     report.spies.kings = world.spies_marks(viewer);
     report.field_heroes = vassal::field_heroes(world, viewer);
-    report.blocked_research = world.blocked_research(viewer);
     report.research_discounts = discounts::research_discounts(world, viewer);
     Some(report)
 }
@@ -287,7 +286,6 @@ fn player_state(
             aoe_simulation::Age::Imperial => Age::Imperial,
         },
         researched: state.researched,
-        blocked_research: 0,
         market_prices: wire_market_prices(state.market_prices),
         recent_deliveries,
         unit_counts,

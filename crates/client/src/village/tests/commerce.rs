@@ -28,7 +28,6 @@ fn player() -> GameplayPlayerState {
         wood_upkeep_per_minute: 0,
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
-        blocked_research: 0,
         research_discounts: Vec::new(),
         spies: Default::default(),
     }
@@ -69,7 +68,7 @@ fn an_imported_technology_appears_in_the_far_view_report() {
     use crate::building_ui::content;
     use aoe_simulation::civilisation::{CivilisationRules, ImportedResearch, ResearchBaseline};
 
-    let tech = aoe_simulation::Tech::from_imported_slot(0).unwrap();
+    let tech = aoe_simulation::Tech::from_imported_slot(1).unwrap();
     let mut civ = CivilisationRules::new(1);
     civ.add_imported_research(
         tech,
@@ -208,7 +207,7 @@ fn an_imperial_replacement_is_the_only_offer_in_both_views() {
     let mut range = building(1);
     range.kind = aoe_protocol::BuildingKind::ArcheryRange;
     let site = sim::BuildingKind::ArcheryRange;
-    let upgrade = sim::Tech::from_imported_slot(0).unwrap();
+    let upgrade = sim::Tech::from_imported_slot(1).unwrap();
     let imperial = sim::UnitKind::from_imported_land(319).unwrap();
     let last = UnitKind::from_code(imperial as u16).unwrap();
     profile.add_imported_unit(ImportedUnit {

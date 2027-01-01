@@ -153,7 +153,7 @@ pub(crate) struct Economy {
     pub(crate) active_research: IdTree,
     /// All waiting and active units, including those behind research.
     pub(crate) queued_units: BTreeMap<PlayerId, usize>,
-    pub(crate) research_choices: BTreeMap<PlayerId, crate::game_world::research::ResearchChoices>,
+    pub(crate) queued_technologies: BTreeSet<(PlayerId, u8)>,
     /// Every building per player and kind, ascending by id: drop-off
     /// candidates and requirements read one player's buildings
     /// without scanning the world. Maintained as buildings are placed and

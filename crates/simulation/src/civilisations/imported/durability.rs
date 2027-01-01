@@ -65,23 +65,6 @@ fn age_hp_factor(civ: &Civilisation, id: u16, class: i16) -> u32 {
         })
 }
 
-pub(super) fn has_target(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
-    slots: &Slots,
-    commands: &[NativeEffectCommand],
-) -> bool {
-    active.iter().any(|node| {
-        node.kind == TreeKind::Building
-            && slots.building(node.id).is_some()
-            && civ.objects.get(&node.id).is_some_and(|row| {
-                commands
-                    .iter()
-                    .any(|&cmd| change(node.id, Some(row), cmd).is_some())
-            })
-    })
-}
-
 pub(super) fn compile(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],

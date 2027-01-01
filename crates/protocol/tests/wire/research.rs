@@ -64,7 +64,7 @@ fn inconsistent_research_state_is_refused() {
         vec![player(Age::Dark, Tech::FeudalAge.bit())],
         vec![],
     ));
-    let last = Tech::from_imported_slot(22).unwrap();
+    let last = Tech::from_imported_slot(23).unwrap();
     assert_eq!(last.bit(), 1_u128 << 127);
     let message = tick_with(vec![player(Age::Dark, last.bit())], vec![]);
     assert_eq!(

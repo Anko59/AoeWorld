@@ -1,9 +1,10 @@
 //! SDK stand-ins for decision tests, ported from ai/tests/fakes.py.
+use std::cell::RefCell;
+
 use aoe_sdk::{
     Age, AnimalKind, AnimalTask, BuildingKind, CombatStance, CommandResult, EntityId, Event,
     ResourceKind, TileCoord, UnitKind, UnitTask, Visibility,
 };
-use std::cell::RefCell;
 
 use crate::view::{Animal, Building, Economy, Node, Tile, Unit, View};
 
@@ -177,7 +178,6 @@ pub fn economy() -> Economy {
         population_cap: 10,
         age: Age::Dark,
         researched: Vec::new(),
-        blocked_research: 0,
         research_discounts: Vec::new(),
         recent_deliveries: [10_000; 4],
         spies: Default::default(),

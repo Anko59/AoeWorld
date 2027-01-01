@@ -139,15 +139,15 @@ fn researches_the_unique_recruitment_technology_when_its_alternate_site_stands()
     let mut rules = CivilisationRules::new(1);
     let (mut castle, barracks) = castle_bowmen();
     castle.stat_effects.push(NativeUnitEffect {
-        tech: SimTech::Imported001,
+        tech: SimTech::Imported002,
         stat: NativeUnitStat::HitPoints,
         change: NativeStatChange::Multiply(11_000),
     });
     rules.add_imported_unit(castle);
     rules.add_imported_unit(barracks);
     for (tech, native_id, name) in [
-        (SimTech::Imported000, 998, "Barracks recruitment"),
-        (SimTech::Imported001, 997, "Protective armour"),
+        (SimTech::Imported001, 998, "Barracks recruitment"),
+        (SimTech::Imported002, 997, "Protective armour"),
     ] {
         rules.add_imported_research(
             tech,
@@ -171,13 +171,13 @@ fn researches_the_unique_recruitment_technology_when_its_alternate_site_stands()
     set_civ(&mut world, &rules);
     assert_eq!(
         researches(&play_fresh(&world).1),
-        [(600, Tech::Imported001)]
+        [(600, Tech::Imported002)]
     );
 
     world.buildings.push(building(601, B::Barracks, (66, 54)));
     assert_eq!(
         researches(&play_fresh(&world).1),
-        [(600, Tech::Imported000)]
+        [(600, Tech::Imported001)]
     );
 }
 
@@ -193,7 +193,7 @@ fn castle_bowmen() -> (ImportedUnit, ImportedUnit) {
     barracks.training_sites = vec![TrainingSite {
         building: SimBuilding::Barracks,
         seconds: 22,
-        required: Some(SimTech::Imported000),
+        required: Some(SimTech::Imported001),
     }];
     (castle, barracks)
 }
@@ -224,13 +224,13 @@ fn researches_a_unique_technology_and_skips_an_unavailable_one() {
     rules.set_stock_unit_effects(
         SimUnit::Archer,
         vec![NativeUnitEffect {
-            tech: SimTech::Imported000,
+            tech: SimTech::Imported001,
             stat: NativeUnitStat::HitPoints,
             change: NativeStatChange::Add(1000),
         }],
     );
     rules.add_imported_research(
-        SimTech::Imported000,
+        SimTech::Imported001,
         ImportedResearch {
             native_id: 999,
             name: "Castle drill".into(),
@@ -255,7 +255,7 @@ fn researches_a_unique_technology_and_skips_an_unavailable_one() {
     assert!(
         !before
             .iter()
-            .any(|&(_, tech)| matches!(tech, Tech::Fletching | Tech::Imported000))
+            .any(|&(_, tech)| matches!(tech, Tech::Fletching | Tech::Imported001))
     );
     world
         .economy
@@ -263,15 +263,7 @@ fn researches_a_unique_technology_and_skips_an_unavailable_one() {
         .unwrap()
         .researched
         .push(Tech::Wheelbarrow);
-    assert!(researches(&play_fresh(&world).1).contains(&(600, Tech::Imported000)));
-    let smith = world
-        .buildings
-        .iter_mut()
-        .find(|b| b.kind == B::Blacksmith)
-        .unwrap();
-    smith.queued_technologies.push(Tech::Forging);
-    world.economy.as_mut().unwrap().blocked_research = Tech::Imported000.bit();
-    assert!(!researches(&play_fresh(&world).1).contains(&(600, Tech::Imported000)));
+    assert!(researches(&play_fresh(&world).1).contains(&(600, Tech::Imported001)));
 }
 
 #[test]
@@ -294,8 +286,7 @@ fn spies_are_bought_at_the_quoted_price_only_when_there_is_a_target_and_no_repor
     assert!(!buys(&world));
     world.economy.as_mut().unwrap().spies.gold = 2500;
     assert!(buys(&world));
-    let mut rules = CivilisationRules::new(1);
-    rules.exclude_pair(SimTech::Spies, SimTech::Imported000);
+    let rules = CivilisationRules::new(1);
     set_civ(&mut world, &rules);
     world.economy.as_mut().unwrap().researched.push(Tech::Spies);
     assert!(buys(&world));

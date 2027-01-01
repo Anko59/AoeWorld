@@ -1,11 +1,11 @@
 //! A card, hidden rank or unit unlock needs one attainable combination of
-//! prerequisites. Choices must stay compatible through their ancestors.
+//! prerequisites. Bound the work for counted alternatives at load time.
 use super::CivilisationRules;
 use crate::Tech;
 use crate::civilisation::ResearchPrerequisites;
 
 // Per query, shared by its recursive branches. No state persists across orders.
-pub(crate) struct Search(std::cell::Cell<Option<usize>>);
+struct Search(std::cell::Cell<Option<usize>>);
 impl Default for Search {
     fn default() -> Self {
         Self(std::cell::Cell::new(Some(Self::STEPS)))
@@ -32,11 +32,6 @@ impl CivilisationRules {
     // At load time visit every alternative, even when the first one
     // succeeds. A later choice may rule out that first path.
     pub(crate) fn check_search_limit(&self) -> Result<(), String> {
-        for &tech in self.roster.cards.keys() {
-            let search = Search::default();
-            self.effect_after(&search, tech, self.mandatory_research(tech));
-            search.check()?;
-        }
         for need in self
             .roster
             .cards
@@ -69,72 +64,6 @@ impl CivilisationRules {
         )
     }
 
-    pub(in crate::game_world::civilisation) fn contributes(
-        &self,
-        tech: Tech,
-        need: ResearchPrerequisites,
-        before: u128,
-        search: &Search,
-        changes: impl Fn(u128) -> bool,
-    ) -> bool {
-        let bit = tech.bit();
-        need.technologies & bit != 0
-            && !need.met(before)
-            && self.reachable(
-                search,
-                (before & !self.unavailable_techs) | bit,
-                self.unavailable_techs,
-                need,
-                &|done| !need.met(done & !bit) && changes(done),
-            )
-    }
-
-    pub(in crate::game_world::civilisation) fn unlocks_unit(
-        &self,
-        search: &Search,
-        unit: &crate::civilisation::UnitEntry<'_>,
-        tech: Tech,
-        before: u128,
-    ) -> bool {
-        unit.sites.iter().any(|site| {
-            let direct = unit.required == Some(tech) || site.required == Some(tech);
-            if !direct
-                && unit
-                    .counted
-                    .is_none_or(|need| need.technologies & tech.bit() == 0)
-            {
-                return false;
-            }
-            let Some(producer) = crate::civilisation::Catalogue(Some(self)).building(site.building)
-            else {
-                return false;
-            };
-            if !self.building_available(site.building) {
-                return false;
-            }
-            let ages = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
-                .into_iter()
-                .take(unit.age.max(producer.age) as usize)
-                .filter(|&t| self.card(t).is_some());
-            let chosen = ages
-                .chain(
-                    [unit.required, site.required, producer.required]
-                        .into_iter()
-                        .flatten(),
-                )
-                .fold((before & !self.unavailable_techs) | tech.bit(), |m, t| {
-                    m | t.bit()
-                });
-            let goal = unit.counted.unwrap_or(ResearchPrerequisites {
-                technologies: tech.bit(),
-                required: 1,
-            });
-            self.reachable(search, chosen, self.unavailable_techs, goal, &|done| {
-                direct || !goal.met(done & !tech.bit())
-            })
-        })
-    }
-
     fn reachable(
         &self,
         search: &Search,
@@ -145,11 +74,6 @@ impl CivilisationRules {
     ) -> bool {
         if !search.step() {
             return false;
-        }
-        for (tech, rivals) in &self.roster.exclusions {
-            if chosen & tech.bit() != 0 {
-                blocked |= rivals;
-            }
         }
         if chosen & blocked != 0 {
             return false;

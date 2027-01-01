@@ -292,27 +292,6 @@ fn bonus_class(unit: Option<UnitKind>) -> Option<i16> {
     }
 }
 
-/// Check the same target classes and rounded damage as a compact weapon hit.
-pub(crate) fn changes_compact_bonus(
-    kind: UnitKind,
-    rows: &[crate::civilisation::NativeUnitEffect],
-    tech: Tech,
-    before: u128,
-    class: i16,
-) -> bool {
-    let changes = |base| {
-        extra_damage(rows, before | tech.bit(), class, base)
-            != extra_damage(rows, before, class, base)
-    };
-    (bonus_class(None) == Some(class)
-        && BuildingKind::CODES
-            .into_iter()
-            .any(|target| changes(crate::unit_building_bonus(kind, target))))
-        || UnitKind::CODES.into_iter().any(|target| {
-            bonus_class(Some(target)) == Some(class) && changes(crate::class_bonus(kind, target))
-        })
-}
-
 fn extra_damage(
     effects: &[crate::civilisation::NativeUnitEffect],
     researched: u128,

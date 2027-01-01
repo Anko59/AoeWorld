@@ -153,9 +153,6 @@ pub(crate) fn research(
     let Some(p) = player else {
         return Availability::NotOwner;
     };
-    if p.blocked_research & (1_u128 << r.tech) != 0 {
-        return Availability::Unavailable;
-    }
     if !r.spies_service && p.researched & (1_u128 << r.tech) != 0 {
         return Availability::Researched;
     }

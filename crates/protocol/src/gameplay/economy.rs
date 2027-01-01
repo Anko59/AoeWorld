@@ -150,8 +150,6 @@ pub struct GameplayPlayerState {
     pub age: Age,
     /// Bit `1 << tech as u8` is set once researched.
     pub researched: u128,
-    /// Cards ruled out by the owner's completed and queued choices.
-    pub blocked_research: u128,
     /// The player's Market commodity prices, in gold per 100 units.
     pub market_prices: MarketPrices,
     /// Credited Food/Wood/Gold/Stone deliveries in twelve live five-second

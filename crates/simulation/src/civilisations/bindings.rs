@@ -117,7 +117,6 @@ pub const TECHS: &[(T, u16)] = &[
     (T::Shipwright, 373),
     (T::ClinkerConstruction, 908),
     (T::CarvelHull, 907),
-    (T::Siphons, 909),
     (T::Incendiaries, 910),
     (T::HeavyWarships, 35),
     (T::DemolitionShip, 905),

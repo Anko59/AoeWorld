@@ -98,21 +98,6 @@ fn starting_site_factors(
         })
 }
 
-pub(super) fn has_target(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
-    slots: &Slots,
-    commands: &[NativeEffectCommand],
-) -> bool {
-    targets(civ, active, slots).any(|(target, id, class)| {
-        commands.iter().any(|&command| {
-            multiplier(target, id, class, command)
-                .and_then(permyriad)
-                .is_some()
-        })
-    })
-}
-
 pub(super) fn compile(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],

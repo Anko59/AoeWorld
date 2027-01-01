@@ -172,7 +172,6 @@ fn shared_successors_are_listed_by_both_research_choices() {
         civilisation::{CivilisationRules, ResearchPrerequisites, TriggeredUpgrade, UnitUpgrade},
     };
     let mut native = CivilisationRules::new(1);
-    native.exclude_pair(T::Crossbowman, T::EliteSkirmisher);
     native.add_triggered_upgrade(TriggeredUpgrade {
         requirement: ResearchPrerequisites {
             technologies: T::EliteSkirmisher.bit(),
@@ -223,9 +222,9 @@ fn imported_research_reports_an_imported_prerequisite() {
     let card = seat
         .technologies()
         .iter()
-        .find(|card| card.tech == crate::Tech::Imported001)
+        .find(|card| card.tech == crate::Tech::Imported002)
         .unwrap();
-    assert_eq!(card.prerequisite, Some(crate::Tech::Imported000));
+    assert_eq!(card.prerequisite, Some(crate::Tech::Imported001));
 }
 
 #[test]

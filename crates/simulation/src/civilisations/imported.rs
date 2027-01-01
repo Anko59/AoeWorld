@@ -279,27 +279,17 @@ impl Civilisation {
         self.bind_roster(slots, rules, technology, &gates);
         roster::building_upgrades(self, &active, rules, slots, technology);
         rules.check_search_limit()?;
-        withhold_empty_research(rules);
+        withhold_unreachable_research(rules);
         Ok(())
     }
 }
 
-/// Nobody may pay for a technology that does nothing here: one whose effects
-/// the game does not apply is not offered. Withholding one can leave another
-/// with nothing to lead to, so look again until none is withheld.
-fn withhold_empty_research(rules: &mut CivilisationRules) {
+/// Only availability and prerequisites govern whether a tree card can be reached.
+fn withhold_unreachable_research(rules: &mut CivilisationRules) {
     loop {
         let empty: Vec<_> = (0..Tech::CODE_COUNT)
             .filter_map(|code| Tech::from_code(code as u8))
-            .filter(|&tech| {
-                rules.tech_available(tech)
-                    && (rules.conflicting_prerequisites(tech)
-                        || rules.card(tech).is_some_and(|card| {
-                            !card.baseline(Some(rules)).is_automatic()
-                                && rules.ability(tech, tech.bit()).is_none()
-                                && !rules.has_permanent_effect(tech)
-                        }))
-            })
+            .filter(|&tech| rules.tech_available(tech) && rules.conflicting_prerequisites(tech))
             .collect();
         if empty.is_empty() {
             break;

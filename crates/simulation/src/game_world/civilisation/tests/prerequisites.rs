@@ -49,32 +49,6 @@ fn advances_require_the_previous_age_even_without_reliable_tree_metadata() {
 }
 
 #[test]
-fn an_excluded_dependent_cannot_keep_a_dead_card_alive() {
-    for (from, to) in [
-        (Tech::Gillnets, Tech::FishingLines),
-        (Tech::FishingLines, Tech::Gillnets),
-    ] {
-        let mut pack = public();
-        let civ = &mut pack.civilisations[0];
-        civ.research
-            .get_mut(&id(Tech::FishingLines))
-            .unwrap()
-            .commands
-            .clear();
-        civ.research.get_mut(&id(from)).unwrap().commands.push((
-            102,
-            -1,
-            -1,
-            -1,
-            f32::from(id(to)),
-        ));
-        let rules = civ.compiled(&Slots::default()).unwrap();
-        assert!(!rules.tech_available(Tech::FishingLines));
-        assert!(!rules.tech_available(Tech::Gillnets));
-    }
-}
-
-#[test]
 fn a_fee_assignment_can_restore_the_default_in_either_code_order() {
     for (first, last) in [
         (Tech::FishingLines, Tech::Gillnets),
@@ -96,26 +70,6 @@ fn a_fee_assignment_can_restore_the_default_in_either_code_order() {
             assert_eq!(rules.tribute_rate(bits), rate);
         }
     }
-}
-
-#[test]
-fn mutually_exclusive_choices_cannot_satisfy_two_required_cards() {
-    let mut pack = public();
-    let civ = &mut pack.civilisations[0];
-    let choices = [Tech::Loom, Tech::FishingLines, Tech::TownWatch].map(id);
-    for &source in &choices {
-        civ.research.get_mut(&source).unwrap().commands = choices
-            .iter()
-            .filter(|&&other| other != source)
-            .map(|&other| (102, -1, -1, -1, f32::from(other)))
-            .collect();
-    }
-    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
-    row.prerequisites = choices.into();
-    row.required_count = 2;
-    let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(!rules.tech_available(Tech::Gillnets));
-    assert!(!rules.tech_available(Tech::FishingLines));
 }
 
 #[test]
@@ -248,7 +202,7 @@ fn check_prepaid_order(fork: bool) {
 }
 
 #[test]
-fn repeated_rank_and_unavailable_prerequisite_do_not_sell_cards() {
+fn repeated_rank_is_available_until_its_prerequisite_is_missing() {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
     let repeat = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
@@ -256,7 +210,7 @@ fn repeated_rank_and_unavailable_prerequisite_do_not_sell_cards() {
     repeat.commands = vec![(3, 4, 24, -1, 0.)];
     let rules = civ.compiled(&Slots::default()).unwrap();
     assert!(rules.tech_available(Tech::Crossbowman));
-    assert!(!rules.tech_available(Tech::Gillnets));
+    assert!(rules.tech_available(Tech::Gillnets));
     civ.research.remove(&id(Tech::Crossbowman));
     civ.research.get_mut(&id(Tech::Gillnets)).unwrap().commands = vec![(4, 4, -1, 0, 10.)];
     let rules = civ.compiled(&Slots::default()).unwrap();
@@ -326,54 +280,6 @@ fn an_already_researched_fork_survives_a_later_link_and_reload() {
 }
 
 #[test]
-fn an_impossible_hidden_promotion_does_not_sell_its_prerequisites() {
-    let mut pack = public();
-    let civ = &mut pack.civilisations[0];
-    let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
-    hidden.locations.clear();
-    hidden.prerequisites = vec![id(Tech::FishingLines), id(Tech::Loom)];
-    hidden.required_count = 2;
-    civ.research.insert(3000, hidden);
-    civ.tree
-        .iter_mut()
-        .find(|row| row.kind == TreeKind::Unit && row.id == 24)
-        .unwrap()
-        .trigger_tech = Some(3000);
-    civ.research.remove(&id(Tech::Gillnets));
-    civ.research
-        .get_mut(&id(Tech::FishingLines))
-        .unwrap()
-        .commands = vec![(102, -1, -1, -1, f32::from(id(Tech::Loom)))];
-    let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(!rules.tech_available(Tech::FishingLines));
-}
-
-#[test]
-fn counted_choices_must_be_compatible_through_their_predecessors() {
-    let mut pack = public();
-    let civ = &mut pack.civilisations[0];
-    let choices = [Tech::FishingLines, Tech::TownWatch];
-    for (choice, prior) in choices.into_iter().zip([Tech::Loom, Tech::DoubleBitAxe]) {
-        let row = civ.research.get_mut(&id(choice)).unwrap();
-        row.commands.clear();
-        row.prerequisites = vec![id(prior)];
-        row.required_count = 1;
-    }
-    civ.research
-        .get_mut(&id(Tech::Loom))
-        .unwrap()
-        .commands
-        .push((102, -1, -1, -1, f32::from(id(Tech::DoubleBitAxe))));
-    civ.research.remove(&id(Tech::Coinage));
-    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
-    row.prerequisites = vec![id(choices[0]), id(choices[1]), id(Tech::Coinage)];
-    row.required_count = 2;
-    let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(!rules.tech_available(Tech::Gillnets));
-    assert!(!rules.tech_available(Tech::FishingLines));
-}
-
-#[test]
 fn age_card_does_not_promise_absent_site_changes() {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
@@ -392,38 +298,7 @@ fn age_card_does_not_promise_absent_site_changes() {
     );
 }
 
-#[test]
-fn excluding_the_required_age_blocks_a_dependent_card() {
-    let mut pack = public();
-    let civ = &mut pack.civilisations[0];
-    civ.research.get_mut(&id(Tech::Loom)).unwrap().commands =
-        vec![(102, -1, -1, -1, f32::from(id(Tech::CastleAge)))];
-    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
-    row.prerequisites = vec![id(Tech::Loom)];
-    row.required_count = 1;
-    let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(!rules.tech_available(Tech::Gillnets));
-    assert!(!rules.tech_available(Tech::Loom));
-}
-
 mod choices;
-
-#[test]
-fn independent_duplicate_assignments_hide_the_second_card() {
-    for command in [(1, 78, 0, -1, 0.15), (0, 83, -1, 103, 23.)] {
-        check_duplicate_assignment(command);
-    }
-}
-fn check_duplicate_assignment(command: crate::civilisations::NativeEffectCommand) {
-    let mut pack = public();
-    let civ = &mut pack.civilisations[0];
-    for tech in [Tech::Loom, Tech::TownWatch] {
-        civ.research.get_mut(&id(tech)).unwrap().commands = vec![command];
-    }
-    let rules = civ.compiled(&Slots::default()).unwrap();
-    assert!(rules.tech_available(Tech::Loom));
-    assert!(rules.purchase_blocked(Tech::Loom, Tech::TownWatch.bit()));
-}
 
 #[test]
 fn gated_menu_orders_remember_the_fork_even_when_submitted_as_the_rank() {
@@ -481,4 +356,42 @@ fn gated_menu_orders_remember_the_fork_even_when_submitted_as_the_rank() {
         rank,
         bits | Tech::Crossbowman.bit()
     ));
+}
+
+#[test]
+fn an_empty_tree_card_can_be_bought_once() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let row = civ.research.get_mut(&id(Tech::Loom)).unwrap();
+    row.commands.clear();
+    row.cost.gold = 40;
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .set_civilisation_rules(owner, civ.compiled(&Slots::default()).unwrap())
+        .unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let center = world.player_buildings(owner).next().unwrap().id;
+    world
+        .economy
+        .players
+        .get_mut(&owner)
+        .unwrap()
+        .stockpile
+        .gold = 100;
+    world.issue_research(owner, center, Tech::Loom).unwrap();
+    assert_eq!(world.player_economy(owner).unwrap().stockpile.gold, 60);
+    assert_eq!(
+        world.issue_research(owner, center, Tech::Loom),
+        Err(EconomyError::ResearchBusy)
+    );
+    for _ in 0..world.building(center).unwrap().production_queue[0].total_ticks {
+        world.advance();
+    }
+    assert_eq!(
+        world.issue_research(owner, center, Tech::Loom),
+        Err(EconomyError::AlreadyResearched)
+    );
 }

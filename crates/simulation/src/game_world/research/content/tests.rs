@@ -30,8 +30,9 @@ fn browser_content_rejects_truncated_extra_and_invalid_records() {
 #[test]
 fn the_startup_catalogue_describes_every_public_card() {
     let tips = browser_research_tooltips();
-    assert_eq!(tips.len(), crate::Tech::ALL.len());
-    for (tech, description) in crate::Tech::ALL.iter().zip(tips) {
+    let cards = crate::civilisation::Catalogue(None).technologies();
+    assert_eq!(tips.len(), crate::Tech::ALL.len() + 1);
+    for (tech, description) in cards.map(|row| row.tech).zip(tips) {
         assert!(
             !description.trim().is_empty() && description.encode_utf16().count() <= 400,
             "{tech:?}"

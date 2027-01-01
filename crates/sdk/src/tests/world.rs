@@ -149,7 +149,6 @@ fn player(researched: u128, age: aoe_protocol::Age) -> GameplayPlayerState {
         wood_upkeep_per_minute: 0,
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
-        blocked_research: 0,
         research_discounts: Vec::new(),
         spies: Default::default(),
         market_prices: MarketPrices::default(),
