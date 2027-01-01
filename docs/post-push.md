@@ -23,5 +23,4 @@ trailers and the issues this merge closes from the squash commit. It also
 reads the review marker comment for grade, review count, rounds, time,
 distinct heads after the first, first review time and findings by reviewer.
 Counts cover completed reviews of this branch in this local Git repository,
-including failed grades. Each review uses one independent reviewer at high
-effort. A later push always needs a fresh review.
+including failed grades.

@@ -1,4 +1,78 @@
-use super::{Report, answer, reviewer};
+use super::{
+    Finding, Report, answer, judge,
+    memory::{Memory, Plan, plan},
+    reviewer,
+};
+
+const MAJOR: &str = r#"{"severity":"major","detail":"a.rs:1 wrong","test_integrity":false}"#;
+
+fn report(findings: &str, rulings: &str) -> Report {
+    Report::parse(&format!(
+        r#"{{"grade":5,"summary":"Read","findings":[{findings}],"rulings":[{rulings}]}}"#
+    ))
+    .unwrap()
+}
+
+fn ruling(stands: bool) -> String {
+    format!(r#"{{"id":1,"stands":{stands},"evidence":"b.rs:2"}}"#)
+}
+
+/// Judges with these answers in turn; gives the report and how many sessions ran.
+fn judged(open: Vec<Finding>, answers: &[Report]) -> (Report, usize) {
+    let mut asked = 0;
+    let result = judge("the change", open, |_, rulings| {
+        asked += 1;
+        answers[asked - 1].clone().ruling_on(rulings)
+    });
+    (result.unwrap(), asked)
+}
+
+#[test]
+fn a_second_session_decides_what_blocks() {
+    let found = report(MAJOR, "");
+    for stands in [true, false] {
+        let (result, asked) = judged(vec![], &[found.clone(), report("", &ruling(stands))]);
+        assert_eq!((result.passed(), asked), (!stands, 2));
+        assert_eq!(result.findings.len(), 1, "a refuted finding stays visible");
+    }
+    assert_eq!(judged(vec![], &[report("", "")]).1, 1);
+}
+
+#[test]
+fn a_later_review_settles_the_earlier_findings() {
+    let open = report(MAJOR, "").findings;
+    assert!(
+        judged(open.clone(), &[report("", &ruling(false))])
+            .0
+            .passed()
+    );
+    assert!(
+        !judged(open.clone(), &[report("", &ruling(true))])
+            .0
+            .passed()
+    );
+    assert!(judge("", open, |_, n| report("", "").ruling_on(n)).is_err());
+}
+
+#[test]
+fn a_branch_is_read_once_and_its_fixes_at_most_three_times() {
+    assert_eq!(plan(None, "a"), Ok(Plan::Full));
+    let mut memory = Memory::next(None, "h0", "a".into(), report(MAJOR, ""));
+    assert!(plan(Some(&memory), "a").is_err(), "nothing was fixed");
+    for (patch, since) in [("b", "h0"), ("c", "h1"), ("d", "h2")] {
+        assert_eq!(plan(Some(&memory), patch), Ok(Plan::Since(since.into())));
+        let head = format!("h{}", memory.checks + 1);
+        memory = Memory::next(Some(&memory), &head, patch.into(), report(MAJOR, ""));
+    }
+    assert!(plan(Some(&memory), "e").unwrap_err().contains("split"));
+    let passed = judged(vec![], &[report("", "")]).0;
+    memory = Memory::next(Some(&memory), "h4", "e".into(), passed);
+    assert_eq!(plan(Some(&memory), "e"), Ok(Plan::Reuse));
+    assert_eq!(plan(Some(&memory), "f"), Ok(Plan::Since("h4".into())));
+    memory = Memory::next(Some(&memory), "h5", "f".into(), report(MAJOR, ""));
+    assert_eq!(memory.checks, 0, "a pass settles what came before");
+}
+
 #[test]
 fn a_grade_alone_cannot_override_a_blocker() {
     let ok = r#"{"grade":7,"summary":"Read the diff","findings":[]}"#;

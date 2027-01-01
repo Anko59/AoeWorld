@@ -167,7 +167,7 @@ fn publish(root: &Path, command: Commands) -> Result<()> {
         return Err("no changes to ship".into());
     }
     let start = std::time::SystemTime::now();
-    let report = crate::review::review(root, &base, &subject.head, &title, &body)?;
+    let report = crate::review::review(root, &base, &subject, &title, &body)?;
     eprintln!("{}", report.markdown());
     let delivery = delivery::record(root, &subject, &report, start, &body)?;
     if !report.passed() {
