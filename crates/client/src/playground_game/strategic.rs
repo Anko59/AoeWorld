@@ -11,7 +11,7 @@ mod data;
 mod seats;
 #[cfg(test)]
 pub(super) use data::{army_record, changed_sites, site_buildings, site_record};
-pub(super) use data::{note_sites, refresh_ground, update};
+pub(super) use data::{is_site, note_sites, refresh_ground, update};
 
 #[wasm_bindgen(inline_js = "
 export function strategic_pick(point) {

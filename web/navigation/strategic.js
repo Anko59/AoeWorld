@@ -357,6 +357,7 @@ export function initStrategic(fog, actors) {
     // at HUD cadence, rather than retaining Rust map implementations in WASM.
     receive(a, castles, b, c, workers, orders, watched) {
       window.aoeNavigation?.views?.armies(a);
+      window.aoeCaptain?.roster?.(a, ARMY_FIELDS);
       const jobs = new Map(), homes = new Map(), destinations = new Map();
       for (let at = 0; at + 4 < workers.length; at += 5) {
         const id = workers[at], manager = workers[at + 1], job = workers[at + 2], idle = workers[at + 3], home = workers[at + 4];
@@ -407,6 +408,7 @@ export function initStrategic(fog, actors) {
     settlements(values, governed, changed = [], gone = []) {
       const others = [provinces, groundLayer.farms];
       const sites = values ? settlements.update(values, ...others) : settlements.patch(changed, gone, ...others);
+      if (sites) actors.sites?.(settlements.rows());
       const held = provinces.buildings(sites ? settlements.rows() : null, governed, true);
       if (sites || held) { modelRevision++; previous = ''; }
     },
@@ -420,7 +422,9 @@ export function initStrategic(fog, actors) {
       controlsVisible = null;
       realms.clear(); land.clear();
       cockpit.reset(); reveal.reset();
-      settlements.reset(); groundLayer.farms.clear(); provinces.buildings(settlements.rows()); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
+      window.aoeCaptain?.roster?.([], ARMY_FIELDS);
+      settlements.reset(); actors.sites?.(settlements.rows());
+      groundLayer.farms.clear(); provinces.buildings(settlements.rows()); holdingsLayer.reset(); symbols.reset(); fallen.reset(); standing.reset();
       landRevision++; seatsSaid = ''; domains.reset(); tokens.seated([]); tokens.update([], [], []); contacts.reset(); reports.reset();
       intelligence.reset();
       modelRevision++; previous = '';
