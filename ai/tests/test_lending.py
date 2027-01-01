@@ -283,7 +283,7 @@ def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatc
     (home / "lending").mkdir()
     issued = issued_games(home, 2)
     group = {n: (spec, None, dict(id=n)) for n, spec in issued["games"].items()}
-    accepted = []
+    accepted, played = [], []
     service = SimpleNamespace(league=SimpleNamespace(games=[], add=accepted.append, cards={}), note=lambda _: None,
                               beside=lambda work, then: then(work[0](*work[1:])))
     waiting = [(issued, 1, group), (issued, 1, group), None]
@@ -294,7 +294,10 @@ def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatc
     store.write(hosted.root() / "verified.json", plan.identity())
     intake.look(service)
     assert service.checking and not accepted, "a paused league, or one short of memory, takes nothing in"
-    intake.start(service, [], False)
+    service.start = lambda spec, _: played.append(spec["id"])
+    assert intake.start(service, [], True) and played and not accepted, "an AI without a large game here is replayed once"
+    service.league.games.append(dict(id="here", seats=["ai"] * 20))
+    intake.start(service, [], True)
     assert service.checking is None and [row["id"] for row in accepted] == list(group)
     assert not waiting, "the next look for a group follows at once"
     batch = next(iter(group)).split("-")[1]

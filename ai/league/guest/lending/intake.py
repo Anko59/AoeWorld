@@ -178,6 +178,11 @@ class Batch:
     def valid(self):
         return (self.lane is not None or self.login in allowed()) and self.identity == plan.identity()
 
+    def unmeasured(self, games):
+        """Its AIs that never played a large game here: only such a game tells how much they think (rating.py)."""
+        known = {seat for game in games if not game.get("remote") and len(game["seats"]) > 2 for seat in game["seats"]}
+        return {seat for spec, _, _ in self.returned.values() for seat in spec["seats"]} - known
+
     def finish(self, service, game, row):
         name = game.spec["id"]
         if not row and self.lane is not None:
@@ -264,7 +269,10 @@ def start(service, running, big):
     if not batch.valid():
         service.checking = None
         return False
-    if batch.lane is not None and hosted.proven():
+    new = batch.unmeasured(service.league.games) if batch.lane is not None and hosted.proven() else None
+    if new:
+        batch.checks = {max(batch.returned, key=lambda name: len(new.intersection(batch.returned[name][0]["seats"])))}
+    elif new is not None:
         # One replay per engine shows that both machines agree, later groups count at once.
         name = next(iter(batch.returned)).split("-")[1]
         batch.accept(service, name)

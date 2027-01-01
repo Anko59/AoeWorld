@@ -129,7 +129,7 @@ def record(arena, minutes=60):
 
 def answers(card):
     """(one hash of the orders the program gives on the fixed recorded games, `None`), or (`None`, what went wrong). The
-    same orders on all of them make it the same AI. The recordings answer nothing back, so they fit any AI."""
+    same orders on all of them and the same program make it a duplicate (build.same). The recordings answer nothing back, so they fit any AI."""
     total = hashlib.sha256()
     command = games.seat(card)["command"]
     command = [w for i, w in enumerate(command) if not (w == "--proc" or command[i - 1] == "--proc")]
