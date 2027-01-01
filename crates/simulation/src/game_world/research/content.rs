@@ -458,19 +458,3 @@ pub use tooltips::browser_research_tooltips;
 
 #[cfg(test)]
 mod tests;
-
-impl BrowserContent {
-    /// Count all committed choices together, including pending orders.
-    pub fn redundant_research(&self, card: &BrowserTech, chosen: u128) -> bool {
-        let bit = 1_u128 << card.tech;
-        card.prerequisite_only
-            && !self.techs.iter().any(|other| {
-                other.available
-                    && chosen & (1_u128 << other.tech) == 0
-                    && other.excludes & (chosen | bit) == 0
-                    && other
-                        .counted_prerequisites
-                        .is_some_and(|need| need.technologies & bit != 0 && !need.met(chosen))
-            })
-    }
-}

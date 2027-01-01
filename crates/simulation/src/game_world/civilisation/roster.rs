@@ -266,6 +266,13 @@ impl CivilisationRules {
         }
     }
 
+    pub(crate) fn conflicting_choices(&self, mask: u128) -> bool {
+        self.roster
+            .exclusions
+            .iter()
+            .any(|(t, rivals)| mask & t.bit() != 0 && mask & rivals != 0)
+    }
+
     pub fn excludes(&self, tech: crate::Tech) -> u128 {
         self.roster.exclusions.get(&tech).copied().unwrap_or(0)
     }

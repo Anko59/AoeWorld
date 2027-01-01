@@ -105,11 +105,11 @@ impl CivilisationRules {
     pub(crate) fn prerequisite_only(&self, tech: Tech) -> bool {
         self.tech_available(tech)
             && self.ability(tech, tech.bit()).is_none()
-            && !self.direct_effect(tech, self.mandatory_research(tech))
+            && !self.direct_effect(tech, self.mandatory_research(tech), false)
     }
 
     fn effect_after(&self, tech: Tech, before: u128) -> bool {
-        self.direct_effect(tech, before)
+        self.direct_effect(tech, before, true)
             || (0..Tech::CODE_COUNT)
                 .filter_map(|i| Tech::from_code(i as u8))
                 .any(|other| {
@@ -121,17 +121,23 @@ impl CivilisationRules {
                             .tech(other)
                             .and_then(|row| row.requirement)
                             .is_some_and(|need| {
-                                self.contributes(tech, need, before | other.bit(), |_| true)
+                                self.contributes(tech, need, before | other.bit(), |done| {
+                                    self.ability(other, other.bit()).is_some()
+                                        || self.effect_after(
+                                            other,
+                                            (done & !other.bit()) | self.mandatory_research(other),
+                                        )
+                                })
                             })
                 })
     }
 
-    fn direct_effect(&self, tech: Tech, before: u128) -> bool {
+    fn direct_effect(&self, tech: Tech, before: u128, include_gates: bool) -> bool {
         let mask = tech.bit();
         let after = before | mask;
         if tech.advances_to().is_some()
             || self.changes_economy(tech, before)
-            || self.upgrades_after(tech, before).next().is_some()
+            || (include_gates && self.upgrades_after(tech, before).next().is_some())
             || self.building_upgrades().iter().any(|step| {
                 step.tech == tech
                     && self.current_building(step.from, before)
@@ -146,7 +152,10 @@ impl CivilisationRules {
             self.prices().price(target, after, base) != self.prices().price(target, before, base)
         };
         for unit in catalogue.units() {
-            if self.unlocks_unit(&unit, tech, before)
+            if ((include_gates
+                || unit.required == Some(tech)
+                || unit.sites.iter().any(|s| s.required == Some(tech)))
+                && self.unlocks_unit(&unit, tech, before))
                 || unit.combat.training.is_some_and(|training| {
                     price(PriceTarget::Unit(unit.kind), training.cost.into())
                 })

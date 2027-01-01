@@ -197,6 +197,20 @@ fn restore_rejects_competing_paid_choices() {
     state.stockpile.gold = 500;
     world.complete_research(owner, Tech::FeudalAge, &mut Vec::new());
     world.issue_research(owner, center, Tech::Loom).unwrap();
+    let mut both = world.snapshot([0; 32]).unwrap();
+    both.civilisations[0]
+        .1
+        .exclude_pair(Tech::Loom, Tech::TownWatch);
+    both.players[0].researched |= Tech::Loom.bit() | Tech::TownWatch.bit();
+    for site in &mut both.buildings {
+        site.production_queue.clear();
+    }
+    assert!(matches!(
+        GameWorld::new(world.config())
+            .unwrap()
+            .restore_snapshot(&both, [0; 32], &|| false),
+        Err(crate::SnapshotError::Production)
+    ));
     for queued in [false, true] {
         if queued {
             world
@@ -348,6 +362,73 @@ fn browser_combines_the_queue_and_completed_alternatives() {
     row.required_count = 2;
     let rules = civ.compiled(&Slots::default()).unwrap();
     let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
+    let loom = menu
+        .techs
+        .iter()
+        .find(|r| r.tech == Tech::Loom as u8)
+        .unwrap();
+    assert!(loom.available);
+    let queued = Tech::TownWatch.bit();
+    let done = Tech::DoubleBitAxe.bit();
+    for mask in [queued, done, queued | done] {
+        assert_eq!(menu.redundant_research(loom, mask), mask == queued | done);
+        assert_eq!(
+            rules.purchase_blocked(Tech::Loom, mask),
+            mask == queued | done
+        );
+    }
+}
+
+#[test]
+fn losing_a_terminal_card_also_blocks_its_grandparent() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research
+        .get_mut(&id(Tech::Loom))
+        .unwrap()
+        .commands
+        .clear();
+    let middle = civ.research.get_mut(&id(Tech::FishingLines)).unwrap();
+    middle.commands.clear();
+    middle.prerequisites = vec![id(Tech::Loom)];
+    middle.required_count = 1;
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = vec![id(Tech::FishingLines)];
+    row.required_count = 1;
+    row.commands
+        .push((102, -1, -1, -1, f32::from(id(Tech::DoubleBitAxe))));
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(Tech::Loom));
+    assert!(rules.purchase_blocked(Tech::Loom, Tech::DoubleBitAxe.bit()));
+}
+
+#[test]
+fn hidden_counted_promotion_checks_both_choices_in_the_browser() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research
+        .get_mut(&id(Tech::Loom))
+        .unwrap()
+        .commands
+        .clear();
+    let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+    hidden.locations.clear();
+    hidden.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch), id(Tech::DoubleBitAxe)];
+    hidden.required_count = 2;
+    civ.research.insert(3000, hidden);
+    civ.tree
+        .iter_mut()
+        .find(|r| r.kind == TreeKind::Unit && r.id == 24)
+        .unwrap()
+        .trigger_tech = Some(3000);
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .set_civilisation_rules(PlayerId(0), rules.clone())
+        .unwrap();
+    let native = world.native_browser_content(PlayerId(0)).unwrap();
+    let menu = menu.bind(native.owner().unwrap());
     let loom = menu
         .techs
         .iter()
