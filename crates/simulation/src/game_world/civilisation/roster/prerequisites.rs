@@ -36,6 +36,7 @@ impl CivilisationRules {
             .roster
             .cards
             .keys()
+            .filter(|&&tech| self.tech_available(tech))
             .map(|t| ResearchPrerequisites {
                 technologies: t.bit(),
                 required: 1,
@@ -44,13 +45,24 @@ impl CivilisationRules {
             .chain(self.roster.units.values().filter_map(|unit| unit.counted))
         {
             let search = Search::default();
-            self.reachable(&search, 0, self.unavailable_techs, need, &|_| false);
+            let found = std::cell::Cell::new(false);
+            self.reachable(&search, 0, self.unavailable_techs, need, &|_| {
+                found.set(true);
+                // Keep searching to enforce the budget across all alternatives.
+                false
+            });
             search.check().map_err(|why| {
                 format!(
                     "civilisation {} prerequisite row {need:?}: {why}",
                     self.id()
                 )
             })?;
+            if !found.get() && need.technologies & !self.unavailable_techs != 0 {
+                return Err(format!(
+                    "civilisation {} prerequisite row {need:?}: unreachable dependency cycle",
+                    self.id()
+                ));
+            }
         }
         Ok(())
     }

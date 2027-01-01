@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "unreachable dependency cycle",
         "hidden rank with counted secondary site",
         "forced selectable grant",
         "missing unit object",
@@ -31,6 +32,17 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "unreachable dependency cycle" => {
+                for (tech, deps) in [
+                    (Tech::Loom, vec![Tech::TownWatch]),
+                    (Tech::TownWatch, vec![Tech::Loom]),
+                    (Tech::Gillnets, vec![Tech::Loom, Tech::Forging]),
+                ] {
+                    let card = civ.research.get_mut(&id(tech)).unwrap();
+                    card.required_count = deps.len() as u16;
+                    card.prerequisites = deps.into_iter().map(id).collect();
+                }
+            }
             "hidden rank with counted secondary site" => {
                 let mut hidden = row.clone();
                 hidden.locations.clear();
