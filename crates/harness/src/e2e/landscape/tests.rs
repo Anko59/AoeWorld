@@ -241,14 +241,14 @@ fn http(address: std::net::SocketAddr, request: String) -> String {
 }
 
 #[test]
-fn selected_candidate_staging_does_not_copy_mutable_overlay_state() {
+fn existing_package_staging_does_not_copy_mutable_overlay_state() {
     let root = tempfile::tempdir().expect("isolated root");
     let fixture = prepare(root.path(), None).expect("synthetic source fixture");
     let mutable = fixture.directory.path().join("resource-overlays");
     fs::create_dir_all(&mutable).expect("source overlay directory");
     fs::write(mutable.join("sentinel"), b"unchanged").expect("source sentinel");
     let target = tempfile::tempdir().expect("candidate-only target");
-    stage_candidate(fixture.directory.path(), target.path(), &fixture.hash)
+    include_existing(fixture.directory.path(), target.path())
         .expect("copy only immutable package and pages");
     assert!(
         target

@@ -13,7 +13,7 @@ from . import build, store
 from .authors import lineage
 from .guest import REPOSITORY
 from .history import reports
-from .guest.lending import intake
+from .guest.lending import intake, returns
 
 LOOK_SECONDS = 300
 SHARE_SECONDS = 6 * 3600
@@ -73,7 +73,7 @@ def look(service):
         return
     service.asked = time.time()
     intake.look(service)
-    if (store.ROOT / "kit" / "publishing").exists():
+    if any((store.ROOT / "kit" / name).exists() for name in ("publishing", "deferred")):
         share(service)  # retry even if no more results have arrived
     if not allowed:
         return
@@ -105,15 +105,22 @@ def look(service):
 
 
 def share(service):
-    """Publish new contenders immediately. Scores alone can wait for the usual interval."""
+    """Publish once per observed ranked wave. Scores alone can wait for the usual interval."""
     last = store.ROOT / "kit" / "shared"
     if not (last.parent / "engine.txt").exists() or getattr(service, "sharing", False):
         return
     attempt = last.with_name("publishing")
     if attempt.exists() and time.time() - attempt.stat().st_mtime < 1800:
         return
+    deferred = last.with_name("deferred")
     roster = sorted(service.league.living())
     if last.exists() and time.time() - last.stat().st_mtime < SHARE_SECONDS and set(roster) <= set(store.read(last, [])):
+        deferred.unlink(missing_ok=True)
+        return
+    wave = store.read(returns.directory() / "active-wave.json")
+    published_wave = last.with_name("shared-wave.json")
+    if wave and store.read(published_wave) == wave:
+        deferred.touch()
         return
     from .guest import kit  # it needs the league, which needs the service that needs this
 
@@ -132,7 +139,9 @@ def share(service):
         message, published = result
         service.note(message)
         if published:
+            store.write(published_wave, wave)
             store.write(last, roster)
+            deferred.unlink(missing_ok=True)
             attempt.unlink(missing_ok=True)
             if set(service.league.living()) - set(roster):
                 share(service)  # another hand-in completed while this kit was being published

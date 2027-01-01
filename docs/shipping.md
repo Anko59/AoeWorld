@@ -11,6 +11,8 @@ make ship-watch
 - A standalone `Closes #123` or `SHIP_ISSUE=123,456` requests closure on merge.
   A standalone `Refs #123` keeps that issue open even if also listed for closure.
   Use ordinary mentions for context. Leave SHIP_ISSUE unset for ongoing work.
+  Before review, ship lists each requested closure and how to keep it open.
+  `make describe-check` shows the same preview.
 - Add `SHIP_VIDEO=/absolute/path/play.webm` to attach a recording. Use MP4,
   MOV or WebM, with letters, digits, dots, underscores or hyphens in the filename.
   Keep private inputs and recordings out of Git. If GitHub refuses an upload,

@@ -182,6 +182,26 @@ fn the_chunk_resolved_search_picks_the_site_the_tile_by_tile_search_picked() {
 }
 
 #[test]
+fn a_closed_yard_across_four_chunks_keeps_each_tile_once() {
+    let hole = TileCoord::new(64, 64);
+    let mut world = wooded(
+        |x, y| {
+            let land = (61..67).contains(&x) && (61..67).contains(&y);
+            (land, !land)
+        },
+        |_, _| true,
+        &[(1000, hole)],
+    );
+    world.buildings.clear();
+    let yard: Vec<_> = (61..67)
+        .flat_map(|y| (61..67).map(move |x| TileCoord::new(x, y)))
+        .filter(|&tile| tile != hole)
+        .collect();
+    let corners = [yard[0], yard[5], yard[29], yard[34]];
+    assert_eq!(world.closed_grounds(&corners), [yard]);
+}
+
+#[test]
 fn the_searches_of_one_turn_go_on_from_one_walk() {
     let mut world = map(|_, _| (true, false), |_, _| true);
     for id in 0..64 {
@@ -402,4 +422,36 @@ fn every_answer_of_the_kept_walk_is_the_answer_of_a_fresh_one() {
         }
     }
     assert!(found > 0 && refused > 0, "{found} found, {refused} refused");
+}
+
+#[test]
+fn cached_footprints_preserve_streets_after_replacement_and_removal() {
+    let mut world = map(|_, _| (true, false), |_, _| true);
+    world.buildings.clear();
+    let near = TileCoord::new(80, 80);
+    let check = |w: &World| {
+        for gap in [0, 1, 3] {
+            let kind = BuildingKind::House;
+            let expected = tile_by_tile(w, kind, near, 8, gap, &[]);
+            assert_eq!(w.find_build_site(kind, near, 8, gap, &[]), expected);
+        }
+    };
+    check(&world);
+    let mut b = building(301, ME, ConstructionState::Complete);
+    for x in [82, 79, 72, 110] {
+        b.footprint = TileRect::from_xywh(x, 80, 2, 2);
+        world.buildings.insert(b.id, b.clone());
+        check(&world);
+    }
+    b.footprint = TileRect::from_xywh(82, 80, 2, 2);
+    world.buildings.insert(b.id, b.clone());
+    check(&world);
+    b.kind = BuildingKind::Farm;
+    world.buildings.insert(b.id, b.clone());
+    assert_eq!(
+        world.find_build_site(BuildingKind::House, near, 8, 0, &[]),
+        Some(near)
+    );
+    world.buildings.remove(&b.id);
+    check(&world);
 }

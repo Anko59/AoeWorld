@@ -247,6 +247,7 @@ pub struct ResourceCatalog {
     /// Seats share the immutable ground and nodes. Fog and remaining amounts
     /// belong to each World and are applied when it answers a query.
     chunks: BTreeMap<(i32, i32), Arc<TerrainObservation>>,
+    by_chunk: aoe_map::FastMap<ChunkKey, Arc<TerrainObservation>>,
     /// Fetches in flight.
     requested: BTreeSet<(i32, i32)>,
 }
@@ -260,7 +261,7 @@ impl ResourceCatalog {
     ) -> Vec<ChunkKey> {
         let fresh: Vec<_> = wanted
             .into_iter()
-            .filter(|chunk| !self.chunks.contains_key(chunk) && !self.requested.contains(chunk))
+            .filter(|chunk| !self.by_chunk.contains_key(chunk) && !self.requested.contains(chunk))
             .take(limit)
             .collect();
         self.requested.extend(fresh.iter().copied());
@@ -281,6 +282,7 @@ impl ResourceCatalog {
     pub(crate) fn insert_observation(&mut self, observation: Arc<TerrainObservation>) {
         let key = observation.key;
         self.requested.remove(&key);
+        self.by_chunk.insert(key, Arc::clone(&observation));
         self.chunks.insert(key, observation);
     }
 
@@ -289,7 +291,27 @@ impl ResourceCatalog {
         kind: Option<ResourceKind>,
         area: Option<TileRect>,
     ) -> impl Iterator<Item = Node> + '_ {
-        chunks_in(&self.chunks, area).flat_map(move |chunk| chunk.nodes.matching(kind))
+        // A small local rectangle is cheaper to visit by chunk than by
+        // repeated tree ranges. Keep the same (x,y) order in both paths.
+        let small = area.and_then(|rect| {
+            let (x0, y0) = chunk_key(rect.min);
+            let (x1, y1) = chunk_key(TileCoord::new(
+                rect.max.x.saturating_sub(1),
+                rect.max.y.saturating_sub(1),
+            ));
+            (x0.abs_diff(x1) <= 7 && y0.abs_diff(y1) <= 7).then_some((x0, y0, x1, y1))
+        });
+        let nearby = small.into_iter().flat_map(move |(x0, y0, x1, y1)| {
+            (x0..=x1).flat_map(move |x| (y0..=y1).filter_map(move |y| self.by_chunk.get(&(x, y))))
+        });
+        let wide = small
+            .is_none()
+            .then(|| chunks_in(&self.chunks, area))
+            .into_iter()
+            .flatten();
+        nearby
+            .chain(wide)
+            .flat_map(move |chunk| chunk.nodes.matching(kind))
     }
 
     /// The public physical step rule, including cliff ledges between tiles.
@@ -311,7 +333,7 @@ impl ResourceCatalog {
     pub(crate) fn ground_chunk(&self, chunk: (i32, i32)) -> Option<&GroundChunk> {
         #[cfg(test)]
         CHUNK_LOOKUPS.with(|n| n.set(n.get() + 1));
-        self.chunks
+        self.by_chunk
             .get(&chunk)
             .map(|observation| &observation.ground)
     }
@@ -345,6 +367,7 @@ mod tests;
 impl ResourceCatalog {
     pub(crate) fn index_bytes(&self) -> usize {
         self.chunks.len() * size_of::<(ChunkKey, Arc<TerrainObservation>)>()
+            + self.by_chunk.capacity() * size_of::<(ChunkKey, Arc<TerrainObservation>)>()
             + self.requested.len() * size_of::<ChunkKey>()
     }
 }

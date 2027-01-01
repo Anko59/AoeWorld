@@ -209,7 +209,7 @@ recover:
 
 include make/profiling.mk
 include make/resources.mk
-include make/agents.mk make/ship.mk make/qualification.mk make/jobs.mk make/phony.mk make/help.mk make/assets.mk make/geodata.mk make/release.mk make/league.mk
+include make/agents.mk make/ship.mk make/jobs.mk make/phony.mk make/help.mk make/assets.mk make/geodata.mk make/release.mk make/league.mk
 
 fmt fmt-check structure-check architecture-check docs-check hooks-install hooks-check pre-commit:
 	@$(LIGHT_GATE) $@

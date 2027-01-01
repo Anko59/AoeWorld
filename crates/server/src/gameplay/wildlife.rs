@@ -33,6 +33,12 @@ pub(super) fn projectiles_from<'a>(
             let visible = |at: aoe_core::WorldPosition| sight.tile(world, at.tile_floor());
             let seen = visible(p.from);
             aoe_protocol::ProjectileState {
+                launcher: if seen {
+                    world.projectile_launcher(p)
+                } else {
+                    None
+                },
+                chemistry: seen && world.has_researched(p.player, aoe_simulation::Tech::Chemistry),
                 id: p.id,
                 attacker: seen.then_some(p.attacker),
                 from: if seen { p.from } else { position },

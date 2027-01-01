@@ -169,11 +169,22 @@ impl UnitFrame {
         // Converting a changed unit only reads the world, so the states are
         // built on the pool; the lists below are updated in change order.
         let convert = |id: &EntityId| {
-            world.unit(*id).map(|unit| {
+            let old = frame.index.get(id).copied();
+            let update = world.unit(*id).map(|unit| {
                 let state = super::economy::unit_state(world, &unit);
                 let rank = world.unit_storage_slot(*id);
-                (state, rank, world.unit_visible_to(unit.player, *id))
-            })
+                let visible = world.unit_visible_to(unit.player, *id);
+                let kept = visible
+                    && old.is_some_and(|slot| {
+                        let i = slot as usize;
+                        frame.listed[i]
+                            && frame.owner[i] == state.player.0
+                            && Some(frame.rank[i]) == rank
+                    });
+                let same = old.is_some_and(|slot| *frame.state(slot) == state);
+                (state, rank, visible, kept, same)
+            });
+            (old, update)
         };
         let changes = world.unit_changes();
         let converted = if threads <= 1 || changes.len() < 2 * CONVERT_TASK {
@@ -181,29 +192,13 @@ impl UnitFrame {
         } else {
             aoe_simulation::workers::collect(changes.par_iter().map(convert), CONVERT_TASK)
         };
-        // A unit listed under the same owner at the same rank, and still
-        // visible, keeps its list entry: removing and reinserting it would
-        // leave the lists as they are.
-        let kept = changes
-            .iter()
-            .zip(&converted)
-            .map(|(id, converted)| {
-                let (Some(&slot), Some((state, Some(rank), true))) =
-                    (frame.index.get(id), converted)
-                else {
-                    return false;
-                };
-                let slot = slot as usize;
-                frame.listed[slot]
-                    && frame.owner[slot] == state.player.0
-                    && frame.rank[slot] == *rank
-            })
-            .collect::<Vec<_>>();
+        // A retained slot with the same owner, visibility and rank stays
+        // listed. Compare on workers before any freed slot is reused.
         // Remove old list entries first: swap-removal may assign their ranks
         // to another changed id in this same batch.
-        for ((id, kept), state) in changes.iter().zip(&kept).zip(&converted) {
-            if let Some(&slot) = frame.index.get(id) {
-                if !kept {
+        for (id, (old, state)) in changes.iter().zip(&converted) {
+            if let Some(slot) = *old {
+                if !matches!(state, Some((_, _, _, true, _))) {
                     let owner = PlayerId(frame.owner[slot as usize]);
                     if let Some(own) = frame.own.get_mut(&owner) {
                         own.remove(frame.rank[slot as usize]);
@@ -216,16 +211,19 @@ impl UnitFrame {
                 }
             }
         }
-        for ((id, converted), kept) in changes.iter().zip(converted).zip(kept) {
-            let Some((state, rank, visible)) = converted else {
+        for (id, (old, converted)) in changes.iter().zip(converted) {
+            let Some((state, rank, visible, kept, same)) = converted else {
                 continue;
             };
             frame.converted += 1;
-            let slot = if let Some(&slot) = frame.index.get(id) {
-                if *frame.state(slot) != state {
-                    frame.changed.insert(slot);
+            let slot = if let Some(slot) = old {
+                if same && kept {
+                    continue;
                 }
-                frame.parts[slot as usize / PART][slot as usize % PART] = state;
+                if !same {
+                    frame.changed.insert(slot);
+                    frame.parts[slot as usize / PART][slot as usize % PART] = state;
+                }
                 slot
             } else {
                 let slot = frame.insert(state);

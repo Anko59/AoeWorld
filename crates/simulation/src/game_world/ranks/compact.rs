@@ -6,14 +6,21 @@ use super::Soldier;
 use crate::game_world::snapshot::{Management, SavedWork, WorldSnapshot};
 use aoe_core::EntityId;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Free,
+    Head,
+    Separate,
+}
+
 impl WorldSnapshot {
     fn close_campaign_files(&mut self, world: &crate::GameWorld) {
         let limit = 60;
         let mut offsets = vec![u32::MAX; self.next_entity_id as usize];
-        let mut pinned = vec![false; offsets.len()];
+        let mut places = vec![Place::Free; offsets.len()];
         let mut pin = |id: EntityId| {
-            if let Some(slot) = pinned.get_mut(id.0 as usize) {
-                *slot = true;
+            if let Some(slot) = places.get_mut(id.0 as usize) {
+                *slot = Place::Head;
             }
         };
         for &id in &world.ranks.primary {
@@ -29,6 +36,17 @@ impl WorldSnapshot {
             }
             if let Some(slot) = offsets.get_mut(u.unit.id.0 as usize) {
                 *slot = i as u32;
+            }
+        }
+        // A guard cannot follow anyone else or carry unrelated followers
+        // into the Castle roster. Keep individual flags separate too.
+        for &id in self
+            .vassal_released
+            .iter()
+            .chain(self.castle_guards.iter().map(|(id, _, _)| id))
+        {
+            if let Some(slot) = places.get_mut(id.0 as usize) {
+                *slot = Place::Separate;
             }
         }
         let mut joined = vec![false; self.units.len()];
@@ -53,6 +71,7 @@ impl WorldSnapshot {
                     return true;
                 };
                 if joined[j]
+                    || places[id.0 as usize] == Place::Separate
                     || unit.attack_target.is_some()
                     || record.garrison_in.is_some()
                     || record.embarked_in.is_some()
@@ -81,7 +100,9 @@ impl WorldSnapshot {
                         && unit.position.x.abs_diff(leader.position.x) <= 6 * 1024
                         && unit.position.y.abs_diff(leader.position.y) <= 6 * 1024
                 });
-                let Some(h) = candidate.filter(|_| !unit.sergeant && !pinned[id.0 as usize]) else {
+                let Some(h) =
+                    candidate.filter(|_| !unit.sergeant && places[id.0 as usize] == Place::Free)
+                else {
                     heads.push(j);
                     return true;
                 };
@@ -133,7 +154,7 @@ impl WorldSnapshot {
             for j in 0..self.units.len() {
                 let r = &self.units[j];
                 let u = r.unit;
-                if joined[j] {
+                if joined[j] || places[u.id.0 as usize] == Place::Separate {
                     continue;
                 }
                 let Some(Management::Ranks { soldiers, .. }) = &r.management else {
@@ -199,7 +220,7 @@ impl WorldSnapshot {
                     r.scalar_attack_move.map(|p| (p.x, p.y)),
                 );
                 let next = soldiers.len() + 1;
-                let pinned = u.sergeant || pinned[u.id.0 as usize];
+                let pinned = u.sergeant || places[u.id.0 as usize] == Place::Head;
                 let slot = if pinned {
                     None
                 } else {
@@ -276,7 +297,7 @@ impl WorldSnapshot {
         self.assemble_marching_files(world);
     }
 
-    pub(super) fn assemble_marching_files(&mut self, world: &crate::GameWorld) {
+    pub(in crate::game_world) fn assemble_marching_files(&mut self, world: &crate::GameWorld) {
         let size = self
             .units
             .iter()

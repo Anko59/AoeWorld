@@ -1,5 +1,5 @@
 //! A save of snapshot 103 kept a held man's clock and not the way he walks.
-use super::{Value, WorldSnapshot, encode, place};
+use super::{Value, WorldSnapshot, place};
 use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
 use aoe_simulation::{GameWorld, HumanView, UnitKind, WORLD_SNAPSHOT_VERSION};
 
@@ -52,7 +52,7 @@ fn a_held_clock_from_snapshot_103_loads_without_a_way() {
     let tag = place(&without, |other| other.clone_from(&world));
     let mut then = without.clone();
     then.version = 103;
-    let mut bytes = encode(&then);
+    let mut bytes = super::fields::without_guards(&then);
     assert_eq!(bytes.remove(tag), 0);
     let sieges = super::fields::sieges(&without);
     assert!(sieges < tag);

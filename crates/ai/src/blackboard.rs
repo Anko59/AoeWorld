@@ -243,7 +243,8 @@ pub struct Blackboard {
     pub hold_villagers_tick: i64,
     pub fort_cursor: usize,
     pub defence_alerts: BTreeMap<Tile, u64>,
-    pub defence_buildings: BTreeMap<u32, Tile>,
+    /// Previous decision's building centres in entity order.
+    pub defence_buildings: Vec<(u32, Tile)>,
     pub fort_lanes: BTreeMap<Tile, Tile>,
     /// Sampled approach points whose gate footprint was refused, per settlement.
     pub fort_rejected: BTreeMap<Tile, BTreeSet<Tile>>,
@@ -347,7 +348,7 @@ impl Default for Blackboard {
             hold_villagers_tick: -1_000_000_000,
             fort_cursor: 0,
             defence_alerts: BTreeMap::new(),
-            defence_buildings: BTreeMap::new(),
+            defence_buildings: Vec::new(),
             fort_lanes: BTreeMap::new(),
             fort_rejected: BTreeMap::new(),
         }

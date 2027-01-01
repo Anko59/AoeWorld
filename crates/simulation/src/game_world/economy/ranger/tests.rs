@@ -91,8 +91,7 @@ fn upgraded_scouts_stay_in_the_crew_and_new_ones_join() {
     assert_eq!(w.ranger_of(knight), None);
 }
 
-#[test]
-fn a_ranger_trains_the_scouts_it_lacks_at_a_stable_nearby() {
+fn stable_world() -> GameWorld {
     let mut w = world();
     for (kind, x) in [(BuildingKind::Stable, 56), (BuildingKind::TownCenter, 20)] {
         w.insert_building(P0, kind, TileRect::from_xywh(x, 56, 4, 4), true)
@@ -106,6 +105,44 @@ fn a_ranger_trains_the_scouts_it_lacks_at_a_stable_nearby() {
         gold: 0,
         stone: 0,
     };
+    w
+}
+
+#[test]
+fn a_ranger_leaves_a_flagged_stable_and_its_scout_to_the_player() {
+    let mut w = stable_world();
+    w.set_human_seats(&[P0]);
+    let stable = w
+        .player_buildings_of(P0, BuildingKind::Stable)
+        .next()
+        .unwrap()
+        .id;
+    let flag = at(53, 51);
+    w.issue_set_rally(P0, stable, crate::RallyTarget::Ground(flag))
+        .unwrap();
+    w.issue_train(P0, stable, UnitKind::Scout).unwrap();
+    let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();
+    advance(&mut w, 240);
+    let horses: Vec<_> = w.units().filter(|u| u.kind == UnitKind::Scout).collect();
+    assert_eq!(horses.len(), 1);
+    assert_eq!(horses[0].position.tile_floor(), flag.tile_floor());
+    assert_eq!(w.ranger_of(horses[0].id), None);
+    assert!(w.building(stable).unwrap().production_queue.is_empty());
+    assert_eq!(w.ranger_status(ranger).unwrap().crew, 0);
+    w.insert_building(
+        P0,
+        BuildingKind::Stable,
+        TileRect::from_xywh(44, 56, 4, 4),
+        true,
+    )
+    .unwrap();
+    advance(&mut w, 240);
+    assert!(w.ranger_status(ranger).unwrap().crew >= 2);
+}
+
+#[test]
+fn a_ranger_trains_the_scouts_it_lacks_at_a_stable_nearby() {
+    let mut w = stable_world();
     let ranger = w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();
     advance(&mut w, 240);
     assert!(w.ranger_status(ranger).unwrap().crew >= 2);

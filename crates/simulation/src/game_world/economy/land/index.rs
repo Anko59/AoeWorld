@@ -110,7 +110,6 @@ impl Cache {
         for &s in &added {
             self.insert_source(s);
         }
-        self.rebuilds += 1;
         if initial {
             self.rows = raster(&added, width, height);
             for s in self.rows.values().flatten() {

@@ -38,7 +38,29 @@ pub(super) struct Decoder {
     effects: EffectDecoder,
 }
 
+fn align_pitch(layer: &mut Animation, frames: u16, angles: u16, seconds: f32) {
+    if angles > 1 && layer.angles == angles && layer.frames == frames && layer.seconds == 0.0 {
+        layer.seconds = seconds;
+    }
+}
+
 impl Source {
+    // A burning arrow overlays a timed flame on an untimed shaft. Both
+    // sheets index the same pitch cells. Without a common clock the layer
+    // compositor holds the shaft at cell zero for the entire flight.
+    pub(super) fn align_pitch_layers(&mut self) {
+        if let Some(source) = &mut self.selected {
+            for part in &mut source.parts {
+                align_pitch(
+                    &mut part.animation,
+                    source.frames,
+                    source.angles,
+                    source.seconds,
+                );
+            }
+        }
+    }
+
     pub(super) fn hash(&self, install: &Path) -> Result<String, Error> {
         let mut hash = blake3::Hasher::new();
         if let Some(sld) = &self.selected {

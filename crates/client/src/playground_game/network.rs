@@ -338,6 +338,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 // Amounts belong to the world, not to a camera: a newer
                 // subscription does not make them stale.
                 let [begin, complete] = state.snapshot_ends();
+                let delta = state.from_revision.is_some();
                 let retired: Vec<_> = state
                     .changes
                     .iter()
@@ -345,7 +346,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     .flat_map(|c| [c.id as u32, (c.id >> 32) as u32])
                     .collect();
                 if client.resources.apply_at(state, super::now()) {
-                    super::strategic::strategic_depleted(&retired, begin, complete);
+                    super::strategic::strategic_depleted(&retired, begin, complete, delta);
                 } else {
                     reconnect(
                         &mut client,

@@ -73,7 +73,8 @@ the group. A difference blocks the whole account and discards its pending result
 
 A workflow of the game's own repository, `Anko59/AoeWorld`, plays them on `dev`, by schedule and by hand. It takes this repository's kit at one commit, its image and
 its AIs. Each wave checks out the latest published kit and counts the preceding
-wave's scores, even while the run is open. A new eligible AI prompts publication.
+wave's scores, even while the run is open. A new eligible AI prompts publication
+at most once per active wave. Later hand-ins go together in the next update.
 With no room, the draw checks capacity again every five minutes. A run stops
 when the ranking settles or starts no more waves after 19 hours, allowing about
 an hour for the last games. The workflow has room for 48 waves.

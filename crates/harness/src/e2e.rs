@@ -2,7 +2,6 @@
 use crate::process;
 pub(crate) mod client_frame;
 mod command;
-mod country;
 mod filter;
 pub(crate) mod landscape;
 mod matrix;
@@ -76,30 +75,6 @@ fn ready(address: SocketAddr) -> bool {
     let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
     let mut prefix = [0u8; 12];
     stream.read_exact(&mut prefix).is_ok() && &prefix == b"HTTP/1.1 200"
-}
-
-/// `source-country-probe` arguments: one verified external country package.
-#[derive(clap::Args, Debug)]
-pub struct CountryProbeArgs {
-    #[arg(long)]
-    package_directory: std::path::PathBuf,
-    #[arg(long)]
-    content_hash: String,
-    #[arg(long)]
-    browser: bool,
-}
-
-pub fn country_probe(args: &CountryProbeArgs) -> Result<(), Box<dyn std::error::Error>> {
-    let (directory, hash) = (&args.package_directory, args.content_hash.as_str());
-    if args.browser {
-        country::run(directory, hash)
-    } else {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&aoe_server::run_source_country_probe(directory, hash)?)?
-        );
-        Ok(())
-    }
 }
 
 pub fn run_source() -> Result<(), Box<dyn std::error::Error>> {

@@ -127,18 +127,23 @@ def collect():
     cursor, waiting = folder / "collected.json", folder / "failed.json"
     visited, failed = set(store.read(cursor, [])), store.read(waiting, {})
     pending = {key: entry["run"] for key, entry in failed.items()}
+    active = None
     for run in archive.recent():
         number = int(run["id"])
         if number in visited:
             break
         files = archive.artifacts(run)
         waves = archive.waves(files)
+        if run.get("status") == "in_progress" and waves:
+            active = archive.batch_id(number, waves[-1])
         for wave in waves:
             key = archive.batch_id(number, wave)
             if not (folder / (key + ".received")).exists():
                 pending[key] = dict(run, wave=wave, latest=wave == waves[-1], files=archive.wave_files(files, wave))
         if run.get("status") != "in_progress":
             visited.add(number)
+    # The publisher can group hand-ins without a second GitHub request.
+    store.write(folder / "active-wave.json", active)
     for key, run in pending.items():
         number = int(run["id"])
         before = failed.pop(key, {})
