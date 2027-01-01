@@ -8,8 +8,12 @@ pub(super) fn compile_slots(
 ) -> Result<BTreeMap<u16, Tech>, String> {
     let prerequisites: BTreeSet<_> = active
         .iter()
-        .filter(|node| node.kind == TreeKind::Tech)
-        .filter_map(|node| civ.research.get(&node.id))
+        .flat_map(|node| {
+            node.trigger_tech
+                .into_iter()
+                .chain((node.kind == TreeKind::Tech).then_some(node.id))
+        })
+        .filter_map(|id| civ.research.get(&id))
         .filter(|row| row.required_count > 0)
         .flat_map(|row| row.prerequisites.iter().copied())
         .collect();

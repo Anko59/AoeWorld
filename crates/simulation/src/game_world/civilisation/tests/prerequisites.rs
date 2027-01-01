@@ -405,3 +405,5 @@ fn excluding_the_required_age_blocks_a_dependent_card() {
     assert!(!rules.tech_available(Tech::Gillnets));
     assert!(!rules.tech_available(Tech::Loom));
 }
+
+mod choices;

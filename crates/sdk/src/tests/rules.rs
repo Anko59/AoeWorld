@@ -227,3 +227,33 @@ fn imported_research_reports_an_imported_prerequisite() {
         .unwrap();
     assert_eq!(card.prerequisite, Some(crate::Tech::Imported000));
 }
+
+#[test]
+fn counted_promotion_is_attributed_to_each_required_card() {
+    use aoe_simulation::{
+        Tech as T, UnitKind as U,
+        civilisation::{CivilisationRules, ResearchPrerequisites, TriggeredUpgrade, UnitUpgrade},
+    };
+    let mut native = CivilisationRules::new(1);
+    native.add_triggered_upgrade(TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: T::Loom.bit() | T::TownWatch.bit(),
+            required: 2,
+        },
+        upgrade: UnitUpgrade {
+            from: U::Archer,
+            to: U::Skirmisher,
+        },
+    });
+    let civ = rules::Civilisation::from_rules(native);
+    for tech in [crate::Tech::Loom, crate::Tech::TownWatch] {
+        assert!(
+            civ.technologies()
+                .iter()
+                .find(|r| r.tech == tech)
+                .unwrap()
+                .upgrades
+                .contains(&crate::UnitKind::Archer)
+        );
+    }
+}

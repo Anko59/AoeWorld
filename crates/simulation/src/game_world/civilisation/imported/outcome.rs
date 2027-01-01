@@ -70,19 +70,28 @@ impl CivilisationRules {
             })
     }
 
-    pub(crate) fn has_permanent_effect(&self, tech: Tech) -> bool {
+    /// Lines for which this card can complete a reachable promotion.
+    pub fn upgraded_sources(&self, tech: Tech) -> impl Iterator<Item = UnitKind> + '_ {
         let mask = tech.bit();
         let before = self.mandatory_research(tech);
-        let after = before | mask;
-        if tech.advances_to().is_some()
-            || self.changes_economy(tech, before)
-            || self.replacements().any(|step| {
+        self.replacements()
+            .filter(move |step| {
                 self.contributes(tech, step.requirement, before, |complete| {
                     let source = step.upgrade.from;
                     self.upgrade_unit(source, complete & !mask)
                         != self.upgrade_unit(source, complete)
                 })
             })
+            .map(|step| step.upgrade.from)
+    }
+
+    pub(crate) fn has_permanent_effect(&self, tech: Tech) -> bool {
+        let mask = tech.bit();
+        let before = self.mandatory_research(tech);
+        let after = before | mask;
+        if tech.advances_to().is_some()
+            || self.changes_economy(tech, before)
+            || self.upgraded_sources(tech).next().is_some()
             || self.building_upgrades().iter().any(|step| {
                 step.tech == tech
                     && self.current_building(step.from, before)

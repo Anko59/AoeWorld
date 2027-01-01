@@ -54,9 +54,23 @@ impl Civilisation {
         compile_sight(self, slots, rules);
         team::compile_stats(self, slots, rules);
         rewards::compile(self, slots, rules);
-        let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
+        let mut active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
         let techs = research::compile_slots(self, &active, slots)?;
         let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));
+        // Never shorten a hidden unit gate when a paid prerequisite
+        // has no command slot. Withhold its target and promotion together.
+        active.retain(|node| {
+            node.kind != TreeKind::Unit
+                || node
+                    .trigger_tech
+                    .filter(|&id| technology(id).is_none())
+                    .and_then(|id| self.research.get(&id))
+                    .is_none_or(|row| {
+                        row.required_count == 0
+                            || prerequisites(row, technology)
+                                .is_some_and(|need| u16::from(need.required) == row.required_count)
+                    })
+        });
         durability::compile(self, &active, slots, rules, technology);
         throughput::compile(self, &active, slots, rules, technology);
         let mut gates = BTreeMap::new();

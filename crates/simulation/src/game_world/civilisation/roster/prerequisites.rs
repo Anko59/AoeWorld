@@ -53,6 +53,7 @@ impl CivilisationRules {
             let mut pending = chosen & !done;
             let prior = done;
             let mut missing = None;
+            let mut alternatives = 0;
             while pending != 0 {
                 let code = pending.trailing_zeros() as u8;
                 pending &= pending - 1;
@@ -83,6 +84,8 @@ impl CivilisationRules {
                 {
                     if !req.met(chosen) {
                         missing = Some(req);
+                    } else {
+                        alternatives |= req.technologies & !(chosen | blocked);
                     }
                 } else {
                     done |= tech.bit();
@@ -95,8 +98,18 @@ impl CivilisationRules {
                 break goal;
             }
             if done == prior {
-                let Some(req) = missing else { return false };
-                break req;
+                if let Some(req) = missing {
+                    break req;
+                }
+                // Chosen cards may wait on each other. Any unfinished
+                // counted group can break that cycle with an extra card.
+                if alternatives == 0 {
+                    return false;
+                }
+                break ResearchPrerequisites {
+                    technologies: alternatives,
+                    required: 1,
+                };
             }
         };
         let mut choices = need.technologies & !(blocked | chosen);

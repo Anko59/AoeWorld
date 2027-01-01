@@ -301,20 +301,17 @@ fn bind_technology_units(
     cards: &mut [Technology],
 ) {
     let roster: Vec<_> = Catalogue(Some(rules)).units().collect();
-    let triggers = rules
-        .replacements()
-        .fold(0, |mask, step| mask | step.requirement.technologies);
     for card in cards {
         let tech = native_tech(card.tech);
-        let upgrades = triggers & tech.bit() != 0;
+        for source in rules.upgraded_sources(tech) {
+            if let Some((profile, _)) = units.get(&public_unit(source))
+                && !card.upgrades.contains(&profile.line)
+            {
+                card.upgrades.push(profile.line);
+            }
+        }
         for row in &roster {
             let kind = public_unit(row.kind);
-            if upgrades && rules.upgrade_unit(row.kind, tech.bit()) != row.kind {
-                let line = units[&kind].0.line;
-                if !card.upgrades.contains(&line) {
-                    card.upgrades.push(line);
-                }
-            }
             if row.required == Some(tech)
                 || row
                     .counted
