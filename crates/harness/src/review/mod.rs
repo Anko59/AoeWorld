@@ -110,7 +110,7 @@ pub(crate) fn review(
         Plan::Full => (format!("Review `git diff {base} {head}`."), Vec::new()),
         Plan::Since(since) => (
             format!(
-                "The whole change is `git diff {base} {head}`. An earlier review read it up to {since}, and what it read is settled. Review only what the author did since: `git diff {since} {head}`, without what came from dev by a merge. That includes lines and files the author put back to dev's version: ask what relied on them. Check too that its merges of dev kept dev's changes. A new finding must come from that work."
+                "The whole change is `git diff {base} {head}`. An earlier review read it up to {since}, and what it read is settled. Review only what the author did since: `git diff {since} {head}`, without what came from dev by a merge. That includes lines and files the author put back to dev's version: ask what relied on them. Check too that its merges of dev kept dev's changes. The description may be new, so check that the whole change does what it asks. A new finding must come from the later work or from an unmet requirement of the description."
             ),
             previous.as_ref().map(Memory::open).unwrap_or_default(),
         ),

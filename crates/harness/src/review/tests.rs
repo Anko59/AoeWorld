@@ -103,3 +103,25 @@ fn both_reviewers_answers_are_read() {
     assert_eq!(answer(wrapped(false).as_bytes()).unwrap(), report);
     assert!(answer(wrapped(true).as_bytes()).is_err());
 }
+
+#[test]
+fn a_rewritten_branch_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| crate::ship::git::git(dir.path(), args).unwrap();
+    let name = ["-c", "user.name=a", "-c", "user.email=a@example.invalid"];
+    let commit = |text: &str, parent: &[&str]| {
+        let tree = git(&["write-tree"]);
+        let head = git(&[&name[..], &["commit-tree", &tree, "-m", text], parent].concat());
+        git(&["update-ref", "HEAD", &head]);
+        head
+    };
+    git(&["init", "-q", "-b", "feature", "--template="]);
+    let first = commit("first", &[]);
+    let memory = Memory::next(None, &first, report("", ""));
+    memory.save(dir.path(), "feature").unwrap();
+    let known = || Memory::load(dir.path(), "feature").unwrap().is_some();
+    commit("more", &["-p", &first]);
+    assert!(known());
+    commit("rewritten", &[]);
+    assert!(!known());
+}

@@ -63,7 +63,7 @@ impl Memory {
         }
     }
 
-    /// The stored review, unless its commit is gone.
+    /// The stored review, unless the branch was rewritten since: then the whole change is read again.
     pub fn load(root: &Path, branch: &str) -> Result<Option<Self>, String> {
         let path = path(root, branch)?;
         let text = match fs::read_to_string(&path) {
@@ -73,17 +73,16 @@ impl Memory {
         };
         let memory: Self =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        let commit = format!("{}^{{commit}}", memory.head);
-        Ok(git(root, &["cat-file", "-e", &commit])
-            .is_ok()
-            .then_some(memory))
+        let kept = git(root, &["merge-base", "--is-ancestor", &memory.head, "HEAD"]);
+        Ok(kept.is_ok().then_some(memory))
     }
 
     pub fn save(&self, root: &Path, branch: &str) -> Result<(), String> {
         let path = path(root, branch)?;
         let text = serde_json::to_string(self).map_err(|e| e.to_string())?;
         fs::create_dir_all(path.parent().unwrap_or(root))
-            .and_then(|()| fs::write(&path, text))
+            .and_then(|()| fs::write(path.with_extension("new"), text))
+            .and_then(|()| fs::rename(path.with_extension("new"), &path))
             .map_err(|e| format!("{}: {e}", path.display()))
     }
 }
