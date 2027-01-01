@@ -52,7 +52,7 @@ fn assert_every_technology_has_a_card(civ: &Civilisation, rules: &CivilisationRu
 
 #[test]
 fn stock_unit_effects_unlock_native_research_and_apply_after_completion() {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     let mut archer = row(45);
     archer.combat.as_mut().unwrap().attacks = vec![(3, 4)];
     archer.combat.as_mut().unwrap().armours = vec![(3, 0), (4, 0)];

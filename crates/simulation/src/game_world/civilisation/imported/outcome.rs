@@ -77,12 +77,17 @@ impl CivilisationRules {
         if tech.advances_to().is_some()
             || self.changes_economy(tech, before)
             || self.replacements().any(|step| {
-                step.requirement.technologies & mask != 0 && self.unit_available(step.upgrade.to)
+                step.requirement.technologies & mask != 0
+                    && !step.requirement.met(before)
+                    && (!step.requirement.met(after)
+                        || self.upgrade_unit(step.upgrade.from, before)
+                            != self.upgrade_unit(step.upgrade.from, after))
             })
-            || self
-                .building_upgrades()
-                .iter()
-                .any(|step| step.tech == tech)
+            || self.building_upgrades().iter().any(|step| {
+                step.tech == tech
+                    && self.current_building(step.from, before)
+                        != self.current_building(step.from, after)
+            })
             || (0..Tech::CODE_COUNT)
                 .filter_map(|i| Tech::from_code(i as u8))
                 .any(|other| {
@@ -92,7 +97,7 @@ impl CivilisationRules {
                         && self
                             .tech(other)
                             .and_then(|row| row.requirement)
-                            .is_some_and(|need| need.technologies & mask != 0)
+                            .is_some_and(|need| need.technologies & mask != 0 && !need.met(before))
                 })
             || self.changes_available_queue(tech, before)
         {
@@ -108,7 +113,7 @@ impl CivilisationRules {
                     || unit.sites.iter().any(|site| site.required == Some(tech))
                     || unit
                         .counted
-                        .is_some_and(|need| need.technologies & mask != 0))
+                        .is_some_and(|need| need.technologies & mask != 0 && !need.met(before)))
                 || unit.combat.training.is_some_and(|training| {
                     price(PriceTarget::Unit(unit.kind), training.cost.into())
                 })

@@ -145,3 +145,22 @@ fn study_material_excludes_private_catalogue_fields() {
         assert!(!tree.contains("Faster trading"));
     }
 }
+
+fn with_castle_age(mut civ: Civilisation) -> Civilisation {
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let public = &mut pack.civilisations[0];
+    for id in [101, 102] {
+        let node = public
+            .tree
+            .iter()
+            .find(|row| row.kind == TreeKind::Tech && row.id == id)
+            .unwrap();
+        civ.tree.push(node.clone());
+        civ.research
+            .insert(id, public.research.remove(&id).unwrap());
+    }
+    civ
+}

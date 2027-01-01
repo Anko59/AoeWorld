@@ -78,6 +78,21 @@ impl UnitKind {
     }
 }
 impl CivilisationRules {
+    /// Keep the first branching identity even if a single completion
+    /// traverses several already researched ranks.
+    pub(crate) fn fork_origin(&self, mut source: UnitKind, researched: u128) -> Option<UnitKind> {
+        for _ in 0..UnitKind::COUNT {
+            let next = self
+                .replacements()
+                .find(|step| step.upgrade.from == source && step.requirement.met(researched))?;
+            if self.has_fork(source) {
+                return Some(source);
+            }
+            source = next.upgrade.to;
+        }
+        None
+    }
+
     pub(crate) fn has_fork(&self, source: UnitKind) -> bool {
         let mut targets = self
             .replacements()
@@ -114,7 +129,7 @@ impl GameWorld {
             return;
         }
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let remember = self.research_rules(player).has_fork(from).then_some(from);
+        let remember = self.research_rules(player).fork_origin(from, researched);
         let matches = |origin: Option<UnitKind>| branch.is_none() || branch == origin;
         let mut upgraded = 0;
         let maximum = self.unit_max_hit_points(player, to);
@@ -215,11 +230,14 @@ impl GameWorld {
         let mut sources = Vec::new();
         {
             let profile = self.research_rules(player);
+            if !profile
+                .replacements()
+                .any(|step| step.requirement.met(new) && !step.requirement.met(old))
+            {
+                return;
+            }
             for step in profile.replacements() {
-                if step.requirement.met(new)
-                    && !step.requirement.met(old)
-                    && !sources.contains(&step.upgrade.from)
-                {
+                if step.requirement.met(new) && !sources.contains(&step.upgrade.from) {
                     sources.push(step.upgrade.from);
                 }
             }
@@ -232,7 +250,7 @@ impl GameWorld {
             if previous != from && previous != to {
                 self.replace_rank(player, previous, to, Some(from), changed);
             }
-            if from != to {
+            if previous == from && from != to {
                 self.upgrade_units(player, from, to, changed);
             }
         }

@@ -219,3 +219,81 @@ fn a_prepaid_order_survives_a_change_of_producer() {
             .any(|u| u.player == player && u.kind == UnitKind::Crossbowman)
     );
 }
+
+#[test]
+fn repeated_rank_and_unavailable_prerequisite_do_not_sell_cards() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let repeat = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    repeat.prerequisites = vec![id(Tech::Crossbowman)];
+    repeat.commands = vec![(3, 4, 24, -1, 0.)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(Tech::Crossbowman));
+    assert!(!rules.tech_available(Tech::Gillnets));
+    civ.research.remove(&id(Tech::Crossbowman));
+    civ.research.get_mut(&id(Tech::Gillnets)).unwrap().commands = vec![(4, 4, -1, 0, 10.)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(Tech::Gillnets));
+}
+
+#[test]
+fn an_already_researched_fork_survives_a_later_link_and_reload() {
+    let player = PlayerId(0);
+    for order in [[Tech::Loom, Tech::TownWatch], [Tech::TownWatch, Tech::Loom]] {
+        let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+        let mut pack = public();
+        let civ = &mut pack.civilisations[0];
+        civ.research.remove(&id(Tech::EliteSkirmisher));
+        let mut rules = civ.compiled(&Slots::default()).unwrap();
+        for (tech, from, to) in [
+            (Tech::TownWatch, UnitKind::Skirmisher, UnitKind::Archer),
+            (Tech::Loom, UnitKind::Archer, UnitKind::EliteSkirmisher),
+        ] {
+            rules.add_triggered_upgrade(TriggeredUpgrade {
+                requirement: ResearchPrerequisites {
+                    technologies: tech.bit(),
+                    required: 1,
+                },
+                upgrade: UnitUpgrade { from, to },
+            });
+        }
+        assert!(!rules.has_fork(UnitKind::Skirmisher));
+        world.set_civilisation_rules(player, rules).unwrap();
+        world
+            .initialize_village(player, TileCoord::new(32, 32))
+            .unwrap();
+        let range = world
+            .insert_building(
+                player,
+                BuildingKind::ArcheryRange,
+                aoe_core::TileRect::from_xywh(50, 50, 3, 3),
+                true,
+            )
+            .unwrap();
+        world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
+        world.complete_research(player, Tech::CastleAge, &mut Vec::new());
+        let state = world.economy.players.get_mut(&player).unwrap();
+        state.stockpile.wood = 900;
+        state.stockpile.food = 900;
+        let base = UnitKind::Skirmisher;
+        let unit = world.spawn_kind(player, base, position(45, 42)).unwrap();
+        world.issue_train(player, range, base).unwrap();
+        for tech in order {
+            world.complete_research(player, tech, &mut Vec::new());
+        }
+        assert_eq!(world.unit(unit).unwrap().kind, UnitKind::EliteSkirmisher);
+        let snapshot = world.snapshot([0; 32]).unwrap();
+        let mut restored = GameWorld::new(world.config()).unwrap();
+        restored
+            .restore_snapshot(&snapshot, [0; 32], &|| false)
+            .unwrap();
+        restored.complete_research(player, Tech::Crossbowman, &mut Vec::new());
+        assert_eq!(restored.unit(unit).unwrap().kind, UnitKind::Crossbowman);
+        assert_eq!(
+            restored.building(range).unwrap().production_queue[0]
+                .kind
+                .unit(),
+            Some(UnitKind::Crossbowman)
+        );
+    }
+}

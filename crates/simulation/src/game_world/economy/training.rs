@@ -20,8 +20,7 @@ impl GameWorld {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let ordered = kind;
         let kind = self.upgrade_unit_kind(player, kind, researched);
-        let origin =
-            (kind != ordered && self.research_rules(player).has_fork(ordered)).then_some(ordered);
+        let origin = self.research_rules(player).fork_origin(ordered, researched);
         let building = self
             .economy
             .buildings
@@ -325,9 +324,9 @@ impl GameWorld {
             };
             self.economy.generals.commissioning_successor = false;
             if let Ok(unit) = spawned {
-                if ordered != kind && self.research_rules(player).has_fork(ordered) {
+                if let Some(origin) = self.research_rules(player).fork_origin(ordered, researched) {
                     let at = self.lookup[&unit];
-                    self.units[at].state.upgrade_origin = Some(ordered);
+                    self.units[at].state.upgrade_origin = Some(origin);
                 }
                 if kind == UnitKind::Captain {
                     self.bind_captain_castle(unit, id);

@@ -111,7 +111,7 @@ fn archery_range() -> Vec<NativeLocation> {
 
 #[test]
 fn native_research_price_changes_apply_to_new_training_and_cancel_refunds_original_price() {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     let mut archer = row(45);
     archer.unit_class = 18;
     archer.cost = prices(0, 25, 45, 0);
@@ -176,7 +176,7 @@ fn native_research_price_changes_apply_to_new_training_and_cancel_refunds_origin
 
 #[test]
 fn a_civilisations_own_technology_costs_by_its_age_and_says_what_it_does() {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     civ.objects.insert(4, row(45));
     civ.tree.push(unit(4, "Archer", 2, None, None));
     research(&mut civ, vec![(4, 4, -1, 0, 10.0)]);
@@ -194,7 +194,7 @@ fn a_civilisations_own_technology_costs_by_its_age_and_says_what_it_does() {
 
 /// The text of a technology made of `commands`, for one Archer.
 fn text_of(commands: Vec<NativeEffectCommand>) -> String {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     civ.objects.insert(4, row(45));
     civ.tree.push(unit(4, "Archer", 2, None, None));
     research(&mut civ, commands);
@@ -255,7 +255,7 @@ fn a_text_says_what_the_player_gets() {
 
 #[test]
 fn a_technology_that_would_do_nothing_is_not_offered() {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     let mut trader = row(70);
     trader.cost = prices(0, 100, 50, 0);
     civ.objects.insert(2999, trader);

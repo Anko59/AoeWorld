@@ -223,8 +223,12 @@ impl CivilisationRules {
     }
 
     pub(crate) fn conflicting_prerequisites(&self, tech: crate::Tech) -> bool {
+        let requirement = self.tech(tech).and_then(|row| row.requirement);
         if self.roster.exclusions.is_empty() {
-            return false;
+            return requirement.is_some_and(|need| {
+                (need.technologies & !self.unavailable_techs).count_ones()
+                    < u32::from(need.required)
+            });
         }
         let mandatory = self.mandatory_research(tech) | tech.bit();
         if self
@@ -235,7 +239,7 @@ impl CivilisationRules {
         {
             return true;
         }
-        let Some(need) = self.tech(tech).and_then(|row| row.requirement) else {
+        let Some(need) = requirement else {
             return false;
         };
         let blocked = self
