@@ -158,6 +158,7 @@ def look(service):
                 if hosted.proven():  # one replay per engine shows that both machines agree, later groups count at once
                     batch.accept(service, next(iter(returned)).split("-")[1])
                     service.note(f"GitHub played {len(returned)} ranked games of {issued['batch']}, lane {lane}.")
+                    service.asked = 0  # the next group is fetched at once, a night of waves would take hours otherwise
                 else:
                     service.checking = batch
         elif isinstance(found, str):

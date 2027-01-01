@@ -293,6 +293,7 @@ def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatc
     store.write(hosted.root() / "verified.json", plan.identity())
     intake.look(service)
     assert service.checking is None and [row["id"] for row in accepted] == list(group)
+    assert service.asked == 0, "the next group follows at once"
     batch = next(iter(group)).split("-")[1]
     assert store.read(hosted.root() / f"{batch}.lane1")["accepted"] == list(group)
 
