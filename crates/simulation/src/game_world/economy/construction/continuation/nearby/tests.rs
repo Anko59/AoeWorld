@@ -53,7 +53,7 @@ fn bounded_search_matches_walk_cost_order_with_and_without_detours() {
         let contacts = (0..15)
             .map(|i| (TileCoord::new(54 + i % 3, 43 + i), vec![EntityId(i as u32)]))
             .collect::<BTreeMap<_, _>>();
-        let order = |guided| {
+        let order = |guided: bool| {
             let mut walk =
                 WalkOut::new(PlayerId(0), from, 10, contacts.clone(), contacts.len()).unwrap();
             if !guided {
