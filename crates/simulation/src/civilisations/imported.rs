@@ -64,9 +64,10 @@ impl Civilisation {
                 || node
                     .trigger_tech
                     .filter(|&id| technology(id).is_none())
-                    .and_then(|id| self.research.get(&id))
-                    .is_none_or(|row| {
-                        row.required_count == 0 || prerequisites(row, technology).is_some()
+                    .is_none_or(|id| {
+                        self.research.get(&id).is_some_and(|row| {
+                            row.required_count == 0 || prerequisites(row, technology).is_some()
+                        })
                     })
         });
         durability::compile(self, &active, slots, rules, technology);

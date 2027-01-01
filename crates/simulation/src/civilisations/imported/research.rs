@@ -181,7 +181,7 @@ pub(super) fn compile_rows(
             .count();
         let mut projected = research.clone();
         projected.required_count = usize::from(research.required_count).min(choices) as u16;
-        let baseline = ResearchBaseline {
+        let mut baseline = ResearchBaseline {
             cost: research.cost,
             seconds: location
                 .and_then(|loc| u32::try_from(loc.seconds).ok())
@@ -192,6 +192,9 @@ pub(super) fn compile_rows(
                 .ok_or_else(|| format!("invalid research time for DAT technology {id}"))?,
             requirement: prerequisites(&projected, technology),
         };
+        if !baseline.is_automatic() {
+            baseline.seconds = baseline.seconds.max(1);
+        }
         let site = location
             .and_then(|loc| u16::try_from(loc.building).ok())
             .or(node.building)

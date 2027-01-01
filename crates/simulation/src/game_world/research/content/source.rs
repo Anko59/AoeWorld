@@ -115,7 +115,7 @@ fn encode_rules(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec
         };
         let requirement = r.baseline(profile).requirement;
         let mask = requirement.map_or(0, |req| req.technologies);
-        let excludes = profile.map_or(0, |rules| rules.excludes(tech));
+        let excludes = profile.map_or(0, |rules| rules.purchase_exclusions(tech));
         data.extend([
             required,
             kinds,

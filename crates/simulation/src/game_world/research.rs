@@ -48,16 +48,14 @@ impl GameWorld {
     }
 
     fn choice_blocked(&self, player: PlayerId, tech: Tech) -> bool {
-        let excludes = self.research_rules(player).excludes(tech);
-        excludes != 0
-            && (self
-                .player_economy(player)
-                .is_some_and(|p| p.researched & excludes != 0)
-                || self
-                    .economy
-                    .queued_technologies
-                    .iter()
-                    .any(|&(owner, code)| owner == player && excludes & (1_u128 << code) != 0))
+        let chosen = self.player_economy(player).map_or(0, |p| p.researched);
+        let chosen = self
+            .economy
+            .queued_technologies
+            .iter()
+            .filter(|(owner, _)| *owner == player)
+            .fold(chosen, |mask, &(_, code)| mask | (1_u128 << code));
+        self.research_rules(player).purchase_blocked(tech, chosen)
     }
 
     pub(crate) fn require_age(&self, player: PlayerId, age: Age) -> Result<(), EconomyError> {

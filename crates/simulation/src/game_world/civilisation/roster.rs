@@ -223,6 +223,18 @@ impl CivilisationRules {
         }
     }
 
+    pub(super) fn has_choice(&self, mask: u128) -> bool {
+        self.roster.exclusions.keys().any(|t| t.bit() & mask != 0)
+    }
+
+    pub(crate) fn purchase_exclusions(&self, tech: crate::Tech) -> u128 {
+        self.roster
+            .exclusions
+            .keys()
+            .filter(|&&other| other != tech && self.purchase_blocked(tech, other.bit()))
+            .fold(0, |mask, t| mask | t.bit())
+    }
+
     pub fn excludes(&self, tech: crate::Tech) -> u128 {
         self.roster.exclusions.get(&tech).copied().unwrap_or(0)
     }

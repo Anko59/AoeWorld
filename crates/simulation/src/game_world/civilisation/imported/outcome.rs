@@ -72,8 +72,11 @@ impl CivilisationRules {
 
     /// Lines for which this card can complete a reachable promotion.
     pub fn upgraded_sources(&self, tech: Tech) -> impl Iterator<Item = UnitKind> + '_ {
+        self.upgrades_after(tech, self.mandatory_research(tech))
+    }
+
+    fn upgrades_after(&self, tech: Tech, before: u128) -> impl Iterator<Item = UnitKind> + '_ {
         let mask = tech.bit();
-        let before = self.mandatory_research(tech);
         self.replacements()
             .filter(move |step| {
                 self.contributes(tech, step.requirement, before, |complete| {
@@ -86,12 +89,24 @@ impl CivilisationRules {
     }
 
     pub(crate) fn has_permanent_effect(&self, tech: Tech) -> bool {
+        self.effect_after(tech, self.mandatory_research(tech))
+    }
+
+    /// Re-evaluate the remaining paths after the seat chooses a rival.
+    pub fn purchase_blocked(&self, tech: Tech, chosen: u128) -> bool {
+        self.excludes(tech) & chosen != 0
+            || (self.has_choice(chosen)
+                && chosen & tech.bit() == 0
+                && self.ability(tech, tech.bit()).is_none()
+                && !self.effect_after(tech, self.mandatory_research(tech) | chosen))
+    }
+
+    fn effect_after(&self, tech: Tech, before: u128) -> bool {
         let mask = tech.bit();
-        let before = self.mandatory_research(tech);
         let after = before | mask;
         if tech.advances_to().is_some()
             || self.changes_economy(tech, before)
-            || self.upgraded_sources(tech).next().is_some()
+            || self.upgrades_after(tech, before).next().is_some()
             || self.building_upgrades().iter().any(|step| {
                 step.tech == tech
                     && self.current_building(step.from, before)
@@ -101,6 +116,7 @@ impl CivilisationRules {
                 .filter_map(|i| Tech::from_code(i as u8))
                 .any(|other| {
                     other != tech
+                        && before & other.bit() == 0
                         && self.tech_available(other)
                         && self.excludes(tech) & other.bit() == 0
                         && self

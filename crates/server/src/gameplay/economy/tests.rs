@@ -44,8 +44,10 @@ fn seat_research_round_trips_in_its_actual_queue_and_completion_age() {
     node.building = Some(109);
     let guilds = civ.research.get_mut(&15).unwrap();
     guilds.locations[0].building = 109;
-    guilds.locations[0].seconds = 1;
+    guilds.locations[0].seconds = 0;
+    guilds.locations[0].button = 1;
     guilds.cost = Default::default();
+    guilds.cost.food = 1;
     let owner = PlayerId(0);
     let mut world = GameWorld::new(Default::default()).unwrap();
     world
@@ -61,6 +63,11 @@ fn seat_research_round_trips_in_its_actual_queue_and_completion_age() {
         .id;
     world
         .issue_research(owner, center, aoe_simulation::Tech::Guilds)
+        .unwrap();
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut world = GameWorld::new(world.config()).unwrap();
+    world
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
     for finished in [false, true] {
         if finished {

@@ -132,3 +132,89 @@ fn simultaneous_upgrades_respect_the_original_branch_in_either_order() {
         );
     }
 }
+
+#[test]
+fn missing_hidden_trigger_does_not_grant_free_training() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.tree
+        .iter_mut()
+        .find(|r| r.kind == TreeKind::Unit && r.id == 24)
+        .unwrap()
+        .trigger_tech = Some(3000);
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.unit_available(UnitKind::Crossbowman));
+}
+
+#[test]
+fn losing_the_only_dependent_blocks_the_empty_card() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research
+        .get_mut(&id(Tech::Loom))
+        .unwrap()
+        .commands
+        .clear();
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = vec![id(Tech::Loom)];
+    row.required_count = 1;
+    row.commands
+        .push((102, -1, -1, -1, f32::from(id(Tech::DoubleBitAxe))));
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(Tech::Loom));
+    assert_ne!(
+        rules.purchase_exclusions(Tech::Loom) & Tech::DoubleBitAxe.bit(),
+        0
+    );
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let center = world.player_buildings(owner).next().unwrap().id;
+    world.complete_research(owner, Tech::FeudalAge, &mut Vec::new());
+    world.complete_research(owner, Tech::DoubleBitAxe, &mut Vec::new());
+    assert_eq!(
+        world.issue_research(owner, center, Tech::Loom),
+        Err(EconomyError::NotResearchable)
+    );
+}
+
+#[test]
+fn restore_rejects_competing_paid_choices() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .set_civilisation_rules(owner, CivilisationRules::new(1))
+        .unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let center = world.player_buildings(owner).next().unwrap().id;
+    let state = world.economy.players.get_mut(&owner).unwrap();
+    state.stockpile.food = 500;
+    state.stockpile.gold = 500;
+    world.complete_research(owner, Tech::FeudalAge, &mut Vec::new());
+    world.issue_research(owner, center, Tech::Loom).unwrap();
+    for queued in [false, true] {
+        if queued {
+            world
+                .issue_research(owner, center, Tech::TownWatch)
+                .unwrap();
+        }
+        let mut save = world.snapshot([0; 32]).unwrap();
+        save.civilisations[0]
+            .1
+            .exclude_pair(Tech::Loom, Tech::TownWatch);
+        if !queued {
+            save.players[0].researched |= Tech::TownWatch.bit();
+        }
+        assert!(matches!(
+            GameWorld::new(world.config())
+                .unwrap()
+                .restore_snapshot(&save, [0; 32], &|| false),
+            Err(crate::SnapshotError::Production)
+        ));
+    }
+}
