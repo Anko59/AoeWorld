@@ -293,6 +293,8 @@ def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatc
     service.checking = None
     store.write(hosted.root() / "verified.json", plan.identity())
     intake.look(service)
+    assert service.checking and not accepted, "a paused league, or one short of memory, takes nothing in"
+    intake.start(service, [], False)
     assert service.checking is None and [row["id"] for row in accepted] == list(group)
     assert not waiting, "the next look for a group follows at once"
     batch = next(iter(group)).split("-")[1]

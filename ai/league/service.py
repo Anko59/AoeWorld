@@ -481,11 +481,7 @@ class Service:
             self.note(f"{card['id']} fails on the recorded games: {trouble}")
             self.league.set(card, "failed", "its program fails on the recorded games")
             return
-        # The recordings hold two realms without civilisations. An AI that differs in diplomacy or in how it plays its
-        # people gives the same orders on them, so only the same program is a duplicate.
-        code = build.digest(store.CANDIDATES / card["id"] / "src")
-        same = [c for c in self.league.cards.values() if c["id"] != card["id"] and c.get("orders_hash") == orders
-                and build.digest(store.CANDIDATES / c["id"] / "src") == code]
+        same = [c for c in self.league.cards.values() if c["id"] != card["id"] and c.get("orders_hash") == orders and build.same(c, card)]
         if same:
             self.league.set(card, "duplicate", f"gives the same orders as {same[0]['name']}")
         else:

@@ -155,13 +155,7 @@ def look(service):
         if group:
             issued, lane, returned = group
             if issued["identity"] == plan.identity():
-                batch = Batch(hosted.ORIGIN, issued["identity"], returned, {}, lane)
-                if hosted.proven():  # one replay per engine shows that both machines agree, later groups count at once
-                    batch.accept(service, next(iter(returned)).split("-")[1])
-                    service.note(f"GitHub played {len(returned)} ranked games of {issued['batch']}, lane {lane}.")
-                    look(service)  # the next group at once, a night of waves would take hours otherwise
-                else:
-                    service.checking = batch
+                service.checking = Batch(hosted.ORIGIN, issued["identity"], returned, {}, lane)
         elif isinstance(found, str):
             service.note(found)
         elif found:
@@ -265,10 +259,20 @@ class Batch:
 
 def start(service, running, big):
     batch = getattr(service, "checking", None)
-    if not batch or any(spec.get("public") for spec in running):
+    if not batch:
         return False
     if not batch.valid():
         service.checking = None
+        return False
+    if batch.lane is not None and hosted.proven():
+        # One replay per engine shows that both machines agree, later groups count at once.
+        name = next(iter(batch.returned)).split("-")[1]
+        batch.accept(service, name)
+        service.note(f"GitHub played {len(batch.returned)} ranked games of {name}, lane {batch.lane}.")
+        service.checking = None
+        look(service)  # the next group at once, a night of waves would take hours otherwise
+        return False
+    if any(spec.get("public") for spec in running):
         return False
     spec = batch.returned[next(iter(batch.checks))][0]
     if spec["stage"] == "ffa50" and (not big or any(s["stage"] == "ffa50" for s in running)):

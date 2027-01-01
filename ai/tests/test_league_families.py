@@ -69,7 +69,7 @@ def test_the_league_gives_older_ais_their_founders_once(root):  # noqa: F811
     assert store.candidates()["far"]["family"] == "far"
 
 
-@pytest.mark.parametrize("code, state", [("let a = 1; // the same", "duplicate"), ("let a = people();", "trial")])
+@pytest.mark.parametrize("code, state", [("let a = 1; // the same", "duplicate"), ("let /* a\nname */ a = 1;", "duplicate"), ("let a = people();", "trial")])
 def test_only_the_same_program_is_a_duplicate_not_the_same_orders_without_civilisations(tmp_path, monkeypatch, code, state):
     monkeypatch.setattr(store, "CANDIDATES", tmp_path)
     for name, text in (("old", "let a = 1;"), ("new", code)):

@@ -53,10 +53,16 @@ def digest(directory):
     """One hash of the code without comments and spacing, so a copy with new comments is a copy."""
     total = hashlib.sha256()
     for file in sources(directory):
-        text = re.sub(r"//[^\n]*", "", file.read_text())
+        text = re.sub(r"//[^\n]*|/\*.*?\*/", "", file.read_text(), flags=re.S)
         total.update(str(file.relative_to(directory)).encode() + b"\0")
         total.update("".join(text.split()).encode() + b"\0")
     return total.hexdigest()
+
+
+def same(one, other):
+    """The recorded games hold two realms without civilisations: AIs that differ in diplomacy or in how they play their
+    people give the same orders on them. So equal orders alone make no duplicate, the program has to be the same too."""
+    return digest(store.CANDIDATES / one["id"] / "src") == digest(store.CANDIDATES / other["id"] / "src")
 
 
 def problems(directory):
