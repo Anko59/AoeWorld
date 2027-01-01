@@ -3,6 +3,8 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "unattainable enable command on unavailable card",
+        "extra training at replacement building",
         "research at replacement building",
         "training at replacement building",
         "automatic card duplicates passive",
@@ -23,6 +25,21 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "unattainable enable command on unavailable card" => {
+                civ.objects.get_mut(&4).unwrap().enabled = false;
+                row.commands.push((2, 4, 1, -1, 0.));
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Tech && n.id == key)
+                    .unwrap()
+                    .available = false;
+            }
+            "extra training at replacement building" => {
+                let object = civ.objects.get_mut(&4).unwrap();
+                let mut other = object.locations[0].clone();
+                other.building = 234;
+                object.locations.push(other);
+            }
             "research at replacement building" => row.locations[0].building = 234,
             "training at replacement building" => {
                 civ.tree
@@ -119,7 +136,8 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         }
         let error = civ.compiled(&Slots::default()).unwrap_err();
         assert!(
-            error.contains("row") && error.contains(reason),
+            error.contains("row")
+                && error.contains(reason.split(" on unavailable").next().unwrap()),
             "{reason}: {error}"
         );
     }

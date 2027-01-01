@@ -43,17 +43,12 @@ impl Commands {
             ..Self::default()
         };
         let mut warnings = BTreeMap::<_, usize>::new();
-        // An unavailable tree card is different from a row belonging
-        // only to a different tree. The latter cannot gate this seat.
-        let offered: BTreeSet<_> = civ
-            .tree
-            .iter()
-            .filter(|n| n.available)
-            .flat_map(|n| n.research_ids())
-            .collect();
+        // A disabled actor may still name an unavailable card as its
+        // sole unlock. Unlisted rows from other trees have no such role.
+        let listed: BTreeSet<_> = civ.tree.iter().flat_map(|n| n.research_ids()).collect();
         for (&id, row) in &civ.research {
             let attainable = projection.needs.contains_key(&id);
-            if !attainable && !offered.contains(&id) {
+            if !attainable && !listed.contains(&id) {
                 continue;
             }
             let key = projection.effect_key(id);

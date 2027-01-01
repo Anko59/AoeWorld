@@ -73,6 +73,21 @@ impl CivilisationRules {
             "building",
             self.building_upgrades().iter().map(|s| (s.from, s.to)),
         )?;
+        // Validate the effective queues after merging tree and object sites.
+        for edge in self.building_upgrades() {
+            if let Some(unit) = self
+                .roster
+                .units
+                .values()
+                .find(|row| row.sites.iter().any(|site| site.building == edge.to))
+            {
+                return Err(format!(
+                    "civilisation {} unit row {}: extra training at replacement building",
+                    self.id(),
+                    unit.native_id
+                ));
+            }
+        }
         let mut steps: Vec<_> = self.replacements().collect();
         for _ in 0..UnitKind::COUNT {
             let Some(first) = steps.iter().copied().find(|step| {
