@@ -33,11 +33,57 @@ pub(super) fn near_building(settled: &Settled, tile: TileCoord) -> bool {
 }
 
 impl GameWorld {
+    /// Only actual structures displace animals. A private plan in the fog
+    /// must not give itself away by moving a herd. Skip empty cells, even
+    /// when a town elsewhere on the map has thousands of buildings.
+    pub(super) fn wildlife_buildings(&self, bounds: TileRect) -> BTreeSet<EntityId> {
+        use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES as SIDE;
+        let mut buildings = BTreeSet::new();
+        let cells = |a: i32, b: i32| a.div_euclid(SIDE)..=(b - 1).div_euclid(SIDE);
+        for row in cells(bounds.min.y, bounds.max.y) {
+            for col in cells(bounds.min.x, bounds.max.x) {
+                let at = TileCoord::new(col * SIDE, row * SIDE);
+                if self
+                    .vision
+                    .building_cells
+                    .players_at_cell(at)
+                    .next()
+                    .is_none()
+                {
+                    continue;
+                }
+                for y in at.y.max(bounds.min.y)..(at.y + SIDE).min(bounds.max.y) {
+                    for x in at.x.max(bounds.min.x)..(at.x + SIDE).min(bounds.max.x) {
+                        if let Some(id) = self.building_at_tile(TileCoord::new(x, y)) {
+                            buildings.insert(id);
+                        }
+                    }
+                }
+            }
+        }
+        buildings
+    }
+
     /// The share of each of `ids` that no building has taken, by cells, and
     /// the ground there that animals keep off.
     pub(super) fn note_land_use(&mut self, ids: &BTreeSet<RangeId>) -> Settled {
         let mut settled = Settled::new();
-        for building in self.economy.buildings.values() {
+        let mut nearby = BTreeSet::new();
+        for &(x, y) in ids {
+            let left = x * RANGE_TILES;
+            let top = y * RANGE_TILES;
+            nearby.extend(self.wildlife_buildings(TileRect::new(
+                TileCoord::new(left - SHY_TILES, top - SHY_TILES),
+                TileCoord::new(
+                    left + RANGE_TILES + SHY_TILES,
+                    top + RANGE_TILES + SHY_TILES,
+                ),
+            )));
+        }
+        for id in nearby {
+            let Some(building) = self.economy.buildings.get(&id) else {
+                continue;
+            };
             let (min, max) = (building.footprint.min, building.footprint.max);
             let around = TileRect::new(
                 TileCoord::new(min.x - SHY_TILES, min.y - SHY_TILES),

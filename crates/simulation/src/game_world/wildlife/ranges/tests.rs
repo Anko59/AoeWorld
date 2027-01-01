@@ -133,3 +133,23 @@ fn a_seen_range_keeps_what_has_nowhere_to_go() {
     ranges.step();
     assert_eq!(alive(&ranges, HOME, AnimalKind::Deer), 20);
 }
+
+#[test]
+fn predator_placement_checks_the_final_tile_across_a_range_boundary() {
+    use aoe_core::{PlayerId, Seed, WorldConfig};
+    let mut world = crate::GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let wolf = AnimalKind::Wolf;
+    world
+        .place_town_center(PlayerId(0), TileCoord::new(128, 96))
+        .unwrap();
+    let anchor = TileCoord::new(120, 96);
+    world.wildlife.ranges.settle(wolf, 2, anchor);
+    let settled = world.note_land_use(&std::collections::BTreeSet::from([HOME]));
+    assert!(land::near_building(&settled, TileCoord::new(127, 96)));
+    assert!(!world.far_from_villages(anchor, wolf));
+    world.spawn_missing(HOME, &settled, false);
+    assert!(world.animals().any(|a| a.kind == wolf));
+    for animal in world.animals().filter(|a| a.kind == wolf) {
+        assert!(world.far_from_villages(animal.position.tile_floor(), wolf));
+    }
+}

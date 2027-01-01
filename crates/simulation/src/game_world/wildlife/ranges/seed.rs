@@ -50,14 +50,13 @@ impl GameWorld {
     }
 
     /// No building within what a predator sees, and a margin.
-    fn far_from_villages(&self, tile: TileCoord, kind: AnimalKind) -> bool {
+    pub(super) fn far_from_villages(&self, tile: TileCoord, kind: AnimalKind) -> bool {
         let reach = i32::from(kind.rules().sight_tiles) + PREDATOR_MARGIN_TILES;
-        self.economy.buildings.values().all(|b| {
-            let ground = b.footprint;
-            let dx = (ground.min.x - tile.x).max(tile.x - ground.max.x + 1);
-            let dy = (ground.min.y - tile.y).max(tile.y - ground.max.y + 1);
-            dx.max(dy) > reach
-        })
+        self.wildlife_buildings(aoe_core::TileRect::new(
+            TileCoord::new(tile.x - reach, tile.y - reach),
+            TileCoord::new(tile.x + reach + 1, tile.y + reach + 1),
+        ))
+        .is_empty()
     }
 
     /// Adds what the land of `id` carries beside what already lives there.

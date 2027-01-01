@@ -61,6 +61,7 @@ impl GameWorld {
                 !super::land::near_building(settled, tile)
                     && !self.living_animal_at(tile)
                     && self.tile_free(tile)
+                    && (kind.role() != AnimalRole::Predator || self.far_from_villages(tile, kind))
                     && self.herd_place(tile).is_some_and(|at| {
                         (!unseen || self.unnoticed(at)) && self.spawn_herd_recruit(kind, at).is_ok()
                     })
