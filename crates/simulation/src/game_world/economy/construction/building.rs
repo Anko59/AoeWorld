@@ -45,6 +45,7 @@ pub struct GameBuilding {
 /// Progress of an occupation and whether soldiers hold their fire.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SeatMark {
+    pub occupier: Option<PlayerId>,
     /// Occupation progress, 0 to 15.
     pub progress: u8,
     pub held: bool,

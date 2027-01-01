@@ -280,3 +280,35 @@ fn a_price_is_within_reach_when_the_stock_and_a_minute_of_harvest_bring_it() {
     cost.gold += 1;
     assert!(!economy.within_reach(cost));
 }
+
+#[test]
+fn occupation_advances_in_sight_and_disappears_in_fog() {
+    let mut world = started();
+    let mut town = building(30, FOE, ConstructionState::Complete);
+    town.kind = BuildingKind::TownCenter;
+    let fog = |n, visibility| {
+        M::FogState(FogState {
+            revision: 1,
+            tick: Tick(n),
+            region: TileRect::from_xywh(50, 50, 20, 20),
+            disabled: false,
+            tiles: vec![visibility; 400],
+            overview: Vec::new(),
+        })
+    };
+    world.apply(fog(1, 2));
+    for progress in [1, 2] {
+        town.flags = town.flags.with_siege(false, false, progress, Some(ME));
+        tick(&mut world, u64::from(progress) * 10, |d| {
+            d.buildings.push(town.clone())
+        });
+        assert_eq!(
+            world.building(town.id).unwrap().occupation(),
+            Some((ME, progress))
+        );
+    }
+    world.apply(fog(21, 1));
+    let memory = world.building(town.id).unwrap();
+    assert!(!memory.visible);
+    assert_eq!(memory.occupation(), None);
+}

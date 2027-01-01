@@ -317,6 +317,7 @@ pub(super) fn wire_building_state(
                 state.seat.held,
                 viewer.is_some_and(|v| state.seat.razers.contains(&v)),
                 state.seat.progress,
+                state.seat.occupier,
             ),
         rally_point: state
             .rally_point
