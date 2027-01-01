@@ -81,11 +81,32 @@ impl Commands {
                     (5, 13 | 101) => throughput.push(cmd),
                     (2, _) if class == 1 && target >= 0 => {
                         let unit = target as u16;
-                        if let Some(tech) = key {
-                            out.gates.insert(unit, tech);
-                        } else if let Some(need) = projection.need(id) {
-                            out.counted.insert(unit, need);
+                        let Some(mut need) = projection.trigger(id) else {
+                            continue;
+                        };
+                        if let Some(old) = out.counted.get(&unit).copied()
+                            && old != need
+                        {
+                            if old.required != 1 || need.required != 1 {
+                                return Err(format!(
+                                    "civilisation {} research row {id}: nested enable alternatives for {unit}",
+                                    civ.id
+                                ));
+                            }
+                            need.technologies |= old.technologies;
                         }
+                        if need.technologies.count_ones() > 1
+                            && civ.objects.get(&unit).is_some_and(|row| !row.enabled)
+                            && civ.tree.iter().any(|node| {
+                                node.available && node.id == unit && node.kind == TreeKind::Building
+                            })
+                        {
+                            return Err(format!(
+                                "civilisation {} research row {id}: counted building unlock for {unit}",
+                                civ.id
+                            ));
+                        }
+                        out.counted.insert(unit, need);
                         continue;
                     }
                     _ => handled = false,
@@ -139,6 +160,15 @@ impl Commands {
                 out.throughput.push((tech, throughput));
             }
         }
+        out.counted.retain(|&unit, need| {
+            if need.technologies.count_ones() == 1
+                && let Some(tech) = Tech::from_code(need.technologies.trailing_zeros() as u8)
+            {
+                out.gates.insert(unit, tech);
+                return false;
+            }
+            true
+        });
         for ((op, selector), count) in warnings {
             eprintln!(
                 "warning: unhandled research command kind {op}, selector {selector:?}, count {count}"

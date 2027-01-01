@@ -293,3 +293,73 @@ fn an_intermediate_marker_supplies_effects_but_cannot_duplicate_an_age_passive()
             .contains("ambiguous age passive")
     );
 }
+
+#[test]
+fn an_unlabelled_disabled_rank_still_requires_the_full_promotion() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+    hidden.locations.clear();
+    hidden.cost = Default::default();
+    hidden.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch)];
+    hidden.required_count = 2;
+    hidden.commands = vec![(3, 4, 24, -1, 0.)];
+    civ.research.insert(3000, hidden);
+    civ.objects.get_mut(&24).unwrap().enabled = false;
+    civ.tree
+        .iter_mut()
+        .find(|n| n.kind == TreeKind::Unit && n.id == 24)
+        .unwrap()
+        .trigger_tech = None;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let unit = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
+    let site = unit.sites[0];
+    assert!(!unit.unlocked(site, Tech::Loom.bit()));
+    assert!(unit.unlocked(site, Tech::Loom.bit() | Tech::TownWatch.bit()));
+}
+
+#[test]
+fn either_independent_enable_command_unlocks_a_disabled_unit() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.objects.get_mut(&4).unwrap().enabled = false;
+    civ.tree
+        .iter_mut()
+        .find(|n| n.kind == TreeKind::Unit && n.id == 4)
+        .unwrap()
+        .trigger_tech = None;
+    for tech in [Tech::Loom, Tech::TownWatch] {
+        civ.research
+            .get_mut(&id(tech))
+            .unwrap()
+            .commands
+            .push((2, 4, 1, -1, 0.));
+    }
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let unit = Catalogue(Some(&rules)).unit(UnitKind::Archer).unwrap();
+    let site = unit.sites[0];
+    assert!(!unit.unlocked(site, 0));
+    for tech in [Tech::Loom, Tech::TownWatch] {
+        assert!(unit.unlocked(site, tech.bit()));
+    }
+}
+
+#[test]
+fn a_counted_building_unlock_is_rejected_at_import() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.objects.insert(82, civ.objects[&4].clone());
+    civ.objects.get_mut(&82).unwrap().enabled = false;
+    for tech in [Tech::Loom, Tech::TownWatch] {
+        civ.research
+            .get_mut(&id(tech))
+            .unwrap()
+            .commands
+            .push((2, 82, 1, -1, 0.));
+    }
+    assert!(
+        civ.compiled(&Slots::default())
+            .unwrap_err()
+            .contains("counted building unlock")
+    );
+}

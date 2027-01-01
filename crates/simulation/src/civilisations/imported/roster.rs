@@ -106,6 +106,10 @@ impl Civilisation {
                     None
                 }
             });
+            let counted_replacement = rules.replacements().find_map(|step| {
+                (step.upgrade.to == kind && step.requirement.technologies.count_ones() > 1)
+                    .then_some(step.requirement)
+            });
             rules.bind_unit(
                 kind,
                 UnitBinding {
@@ -126,7 +130,10 @@ impl Civilisation {
                                 && entry.required.is_none()
                                 && replacement.is_none()
                                 && !commands.gates.contains_key(&node.id))
-                            .then(|| commands.counted.get(&node.id).copied())
+                            .then(|| {
+                                counted_replacement
+                                    .or_else(|| commands.counted.get(&node.id).copied())
+                            })
                             .flatten()
                         }),
                     required: node
