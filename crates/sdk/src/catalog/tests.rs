@@ -35,3 +35,39 @@ fn prepared_ground_and_nodes_equal_the_public_wire_including_partial_edges() {
     assert!(resources > 0);
     assert!(TerrainObservation::from_snapshot(&snapshot, (side, 0)).is_none());
 }
+
+#[test]
+fn direct_chunk_queries_preserve_order_across_replacements_and_sparse_ranges() {
+    let terrain = aoe_map::MapChunkGenerator::new([7; 32], 11, 77);
+    let mut catalog = ResourceCatalog::default();
+    for x in (0..3).rev() {
+        for y in (0..3).rev() {
+            let scene = terrain
+                .landscape_chunk_with_cancel(x, y, &|| false)
+                .unwrap();
+            let observation = Arc::new(TerrainObservation::from_landscape(&scene));
+            catalog.insert_observation(observation.clone());
+            assert!(Arc::ptr_eq(&catalog.by_chunk[&(x, y)], &observation));
+            assert!(Arc::ptr_eq(&catalog.chunks[&(x, y)], &observation));
+        }
+    }
+    let replacement = aoe_map::MapChunkGenerator::new([8; 32], 12, 77)
+        .landscape_chunk_with_cancel(0, 0, &|| false)
+        .unwrap();
+    catalog.insert_observation(Arc::new(TerrainObservation::from_landscape(&replacement)));
+    assert!(Arc::ptr_eq(
+        &catalog.by_chunk[&(0, 0)],
+        &catalog.chunks[&(0, 0)]
+    ));
+    for area in [
+        None,
+        Some(TileRect::from_xywh(31, 31, 2, 2)),
+        Some(TileRect::from_xywh(-32, -32, 256, 256)),
+        Some(TileRect::from_xywh(0, 0, 257, 257)),
+    ] {
+        let expected = chunks_in(&catalog.chunks, area)
+            .flat_map(|chunk| chunk.nodes.matching(None))
+            .collect::<Vec<_>>();
+        assert_eq!(catalog.nodes(None, area).collect::<Vec<_>>(), expected);
+    }
+}

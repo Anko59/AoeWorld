@@ -182,8 +182,31 @@ impl KnownLand<'_> {
     /// One fog and terrain lookup per contributing chunk, including
     /// the one-tile border shared with neighbouring chunks.
     fn read_chunk(&self, (cx, cy): (i32, i32), maybe: bool) -> RegionChunk {
-        let mut cells = [Cell::default(); (SIDE * SIDE) as usize];
         let origin = TileCoord::new(cx * CHUNK, cy * CHUNK);
+        let world = self.0;
+        if !world.fog.disabled() && world.fog.exact_chunk((cx, cy)).is_none() {
+            if !maybe {
+                return RegionChunk::undiscovered(false);
+            }
+            // An unobserved deck can still constrain diagonal steps.
+            // Check the whole halo, including chunks across each corner.
+            let (x, y) = (origin.x, origin.y);
+            if x > 0
+                && y > 0
+                && x + CHUNK < world.width
+                && y + CHUNK < world.height
+                && (cy - 1..=cy + 1)
+                    .all(|sy| (cx - 1..=cx + 1).all(|sx| world.fog.exact_chunk((sx, sy)).is_none()))
+                && [x, x + CHUNK - 1].into_iter().all(|px| {
+                    [y, y + CHUNK - 1]
+                        .into_iter()
+                        .all(|py| !world.bridges.bridge_near(TileCoord::new(px, py)))
+                })
+            {
+                return RegionChunk::undiscovered(true);
+            }
+        }
+        let mut cells = [Cell::default(); (SIDE * SIDE) as usize];
         for sy in cy - 1..=cy + 1 {
             for sx in cx - 1..=cx + 1 {
                 self.capture((sx, sy), origin, &mut cells, maybe);
