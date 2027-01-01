@@ -161,6 +161,26 @@ pub(super) fn compile_rows(
                     .is_some_and(|kind| rules.building_available(kind))
             })
             .or_else(|| research.locations.iter().find(usable));
+        // The source counts automatic, off-tree markers too. Only
+        // player choices belong in a card's purchase requirement. Missing
+        // records and paid choices without slots still count.
+        let choices = research
+            .prerequisites
+            .iter()
+            .filter(|&&key| {
+                technology(key).is_some()
+                    || !civ.research.get(&key).is_some_and(|row| {
+                        !row.locations.is_empty()
+                            && row.locations.iter().all(|loc| loc.building <= 0)
+                            && !civ
+                                .tree
+                                .iter()
+                                .any(|n| n.kind == TreeKind::Tech && n.id == key)
+                    })
+            })
+            .count();
+        let mut projected = research.clone();
+        projected.required_count = usize::from(research.required_count).min(choices) as u16;
         let baseline = ResearchBaseline {
             cost: research.cost,
             seconds: location
@@ -170,7 +190,7 @@ pub(super) fn compile_rows(
                         .then_some(0)
                 })
                 .ok_or_else(|| format!("invalid research time for DAT technology {id}"))?,
-            requirement: prerequisites(research, technology),
+            requirement: prerequisites(&projected, technology),
         };
         let site = location
             .and_then(|loc| u16::try_from(loc.building).ok())
@@ -181,7 +201,8 @@ pub(super) fn compile_rows(
             // a paid card whose producer is absent from this seat.
             rules.set_tech_available(
                 tech,
-                baseline.is_automatic() || rules.building_available(site),
+                (baseline.is_automatic() || rules.building_available(site))
+                    && (projected.required_count == 0 || baseline.requirement.is_some()),
             );
             let economy = research.economy(active, slots);
             if let crate::TechEffect::VillagerEconomy {

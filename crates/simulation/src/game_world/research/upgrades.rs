@@ -158,7 +158,7 @@ impl GameWorld {
         }
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let remember = self.research_rules(player).fork_origin(from, researched);
-        let matches = |origin: Option<UnitKind>| branch.is_none() || branch == origin;
+        let matches = |origin: Option<UnitKind>| branch == origin;
         let mut upgraded = 0;
         let maximum = self.unit_max_hit_points(player, to);
         let training = self.player_unit_training(player, to);

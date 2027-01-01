@@ -66,9 +66,7 @@ impl Civilisation {
                     .filter(|&id| technology(id).is_none())
                     .and_then(|id| self.research.get(&id))
                     .is_none_or(|row| {
-                        row.required_count == 0
-                            || prerequisites(row, technology)
-                                .is_some_and(|need| u16::from(need.required) == row.required_count)
+                        row.required_count == 0 || prerequisites(row, technology).is_some()
                     })
         });
         durability::compile(self, &active, slots, rules, technology);
@@ -367,11 +365,13 @@ pub fn prerequisites(
         .iter()
         .filter_map(|&id| technology(id))
         .fold(0, |bits, tech| bits | tech.bit());
-    let required = u32::from(row.required_count).min(technologies.count_ones()) as u8;
-    (required > 0).then_some(ResearchPrerequisites {
-        technologies,
-        required,
-    })
+    let required = u8::try_from(row.required_count).ok()?;
+    (required > 0 && u32::from(required) <= technologies.count_ones()).then_some(
+        ResearchPrerequisites {
+            technologies,
+            required,
+        },
+    )
 }
 
 fn native_upgrades(
