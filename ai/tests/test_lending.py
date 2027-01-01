@@ -296,7 +296,10 @@ def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatc
     assert service.checking and not accepted, "a paused league, or one short of memory, takes nothing in"
     service.start = lambda spec, _: played.append(spec["id"])
     assert intake.start(service, [], True) and played and not accepted, "an AI without a large game here is replayed once"
-    service.league.games.append(dict(id="here", seats=["ai"] * 20))
+    service.league.games.append(dict(id="small", stage="ffa8", seats=["ai"] * 8))
+    assert intake.start(service, [], True) and len(played) == 2, "a smaller game does not tell how much it thinks"
+    service.league.games.append(dict(id="here", stage="ffa20", seats=["ai"] * 20))
+    assert not intake.start(service, [dict(public=True)], True) and service.checking and not accepted, "a running replay keeps its group"
     intake.start(service, [], True)
     assert service.checking is None and [row["id"] for row in accepted] == list(group)
     assert not waiting, "the next look for a group follows at once"

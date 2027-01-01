@@ -10,7 +10,7 @@ import time
 import zipfile
 import zlib
 
-from ... import games, store
+from ... import games, pick, store
 from . import hosted, observations, plan, worker
 
 BAD = (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError, RecursionError, EOFError, OSError, zlib.error)
@@ -180,7 +180,7 @@ class Batch:
 
     def unmeasured(self, games):
         """Its AIs that never played a large game here: only such a game tells how much they think (rating.py)."""
-        known = {seat for game in games if not game.get("remote") and len(game["seats"]) > 2 for seat in game["seats"]}
+        known = {seat for game in games if not game.get("remote") and game["stage"] in pick.RANKED for seat in game["seats"]}
         return {seat for spec, _, _ in self.returned.values() for seat in spec["seats"]} - known
 
     def finish(self, service, game, row):
@@ -264,7 +264,7 @@ class Batch:
 
 def start(service, running, big):
     batch = getattr(service, "checking", None)
-    if not batch:
+    if not batch or any(spec.get("public") for spec in running):
         return False
     if not batch.valid():
         service.checking = None
@@ -279,8 +279,6 @@ def start(service, running, big):
         service.note(f"GitHub played {len(batch.returned)} ranked games of {name}, lane {batch.lane}.")
         service.checking = None
         look(service)  # the next group at once, a night of waves would take hours otherwise
-        return False
-    if any(spec.get("public") for spec in running):
         return False
     spec = batch.returned[next(iter(batch.checks))][0]
     if spec["stage"] == "ffa50" and (not big or any(s["stage"] == "ffa50" for s in running)):
