@@ -177,3 +177,27 @@ fn a_gap_that_opens_behind_a_walk_is_found_by_the_next_one() {
     // All four columns of chunks east of the wall's.
     assert_eq!(beyond, 4 * 8);
 }
+
+#[test]
+fn dock_closure_and_exhausted_proofs_preserve_course_turns() {
+    let regions = || Regions::new(SIDE, SIDE, LandBucket::Small);
+    let sealed = Sea(|x, y| (x - 220).abs().max((y - 128).abs()) != 3);
+    use crate::RegionReachability;
+    assert_eq!(
+        regions().reachable_bounded(&sealed, ANY_PLAYER, WEST, EAST, 64),
+        RegionReachability::Unreachable
+    );
+    assert_eq!(
+        regions().reachable_bounded(&Sea(bay), ANY_PLAYER, WEST, EAST, 1),
+        RegionReachability::Unknown
+    );
+    for sea in [sealed, Sea(bay), Sea(|_, _| true)] {
+        let expected = regions().search_course(&sea, WEST, EAST);
+        for limit in [1, 64] {
+            let mut cache = regions();
+            for _ in 0..2 {
+                assert_eq!(cache.checked_course(&sea, WEST, EAST, limit), expected);
+            }
+        }
+    }
+}

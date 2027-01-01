@@ -31,6 +31,32 @@ impl Regions {
         from: TileCoord,
         to: TileCoord,
     ) -> Option<Vec<TileCoord>> {
+        self.checked_course(ground, from, to, 64)
+    }
+
+    fn checked_course(
+        &mut self,
+        ground: &dyn RegionGround,
+        from: TileCoord,
+        to: TileCoord,
+        limit: u32,
+    ) -> Option<Vec<TileCoord>> {
+        // A dock can seal the goal in a small pocket. Probe both ends
+        // before A* visits the whole sea. Exhaustion proves nothing.
+        use super::RegionReachability;
+        match self.reachable_bounded(ground, ANY_PLAYER, from, to, limit) {
+            RegionReachability::Unreachable => None,
+            RegionReachability::Straight => Some(Vec::new()),
+            _ => self.search_course(ground, from, to),
+        }
+    }
+
+    fn search_course(
+        &mut self,
+        ground: &dyn RegionGround,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> Option<Vec<TileCoord>> {
         if self.clear_ray(ground, ANY_PLAYER, from, to) {
             return Some(Vec::new());
         }

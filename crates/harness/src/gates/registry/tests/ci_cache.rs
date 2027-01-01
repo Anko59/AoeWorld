@@ -57,6 +57,7 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
         .expect("debug comparison");
     assert!(writer < build && build < run);
     assert_eq!(goal.matches("cargo build --release").count(), 1);
+    assert!(goal.contains("cargo build --release --locked -p aoe-harness --jobs 1)"));
 }
 
 #[test]

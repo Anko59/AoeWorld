@@ -387,3 +387,21 @@ fn age_progress_follows_only_the_owners_age_research_on_any_building() {
     centre.production_queue = vec![research(Tech::ImperialAge, 5, 0)];
     assert_eq!(progress(&[centre], PlayerId(0)), Some((3, 1.0)));
 }
+
+#[wasm_bindgen_test]
+fn zoomed_minimap_uses_the_same_towns_as_the_far_view() {
+    use crate::playground::game::strategic::site_buildings;
+    use crate::playground::game::village::presentation::extra_marks;
+
+    let mut buildings: Vec<_> = (0..4096).map(building).collect();
+    buildings[1].kind = BuildingKind::Road;
+    buildings[2].kind = BuildingKind::Bridge;
+    buildings[3].hp = 0;
+    buildings[4].kind = BuildingKind::Road;
+    buildings[4].construction = ConstructionState::UnderConstruction;
+    for _ in 0..100 {
+        let extra: Vec<_> = extra_marks(&buildings).map(|b| b.id.0).collect();
+        assert_eq!(extra, [1, 2, 3]);
+        assert_eq!(site_buildings(&buildings).count() + extra.len(), 4096);
+    }
+}
