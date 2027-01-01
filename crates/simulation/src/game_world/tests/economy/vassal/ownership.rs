@@ -355,6 +355,11 @@ fn check_recall(mut w: GameWorld, vassal: EntityId, divided: bool) {
     assert!(before.iter().any(|&(_, _, out)| out));
     let mut loaded = reload(&w);
     assert_eq!(loaded.castle_guards(), before);
+    // Campaign loading can group the raiders. Deploy their files so the
+    // individual delete order reaches all three original soldiers.
+    for &id in &raid {
+        loaded.deploy_file(id);
+    }
     loaded.issue_delete(muster::THEM, &raid).unwrap();
     muster::seconds(&mut loaded, 30);
     for id in guards {

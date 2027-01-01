@@ -279,14 +279,21 @@ fn the_castle_across_a_split_exit_waits_in_both_work_modes() {
         while w.tick.0 % hz != (u64::from(barracks.0) + 2) % hz {
             w.advance();
         }
+        let head = &w.building(barracks).unwrap().production_queue[0];
+        assert_eq!(head.progress_ticks, head.total_ticks);
         if reload {
             let snapshot = w.snapshot([0; 32]).unwrap();
-            w = village();
+            w = GameWorld::new(w.config()).unwrap();
             w.set_human_seats(&[PLAYER]);
             w.restore_snapshot(&snapshot, [0; 32], &|| false).unwrap();
         }
         assert!(w.units().all(|u| u.kind != UnitKind::Militia));
         w.issue_delete(PLAYER, &blockers).unwrap();
+        // Corpses remain in the exit buckets. Clear them at the same tick
+        // in each run to measure only the wait for the next retry.
+        for id in blockers {
+            w.remove_unit(id);
+        }
         for _ in 0..=w.config().tick_hz {
             w.advance();
             if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
@@ -294,7 +301,7 @@ fn the_castle_across_a_split_exit_waits_in_both_work_modes() {
                 return (w.tick.0, w.canonical_hash());
             }
         }
-        panic!("no recruit after the exit cleared");
+        panic!("no recruit after the exit cleared (no_sleep={no_sleep}, reload={reload})");
     }
     let uninterrupted = run(false, false);
     assert_eq!(uninterrupted, run(true, false));
