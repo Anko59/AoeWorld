@@ -11,7 +11,7 @@ pub(super) fn compile(
     active: &[&CivilisationTreeNode],
     slots: &Slots,
     rules: &mut CivilisationRules,
-    technology: impl Fn(u16) -> Option<Tech>,
+    commands: &super::commands::Commands,
 ) {
     let mut factor = 1.0;
     let mut factors = [0; 4];
@@ -27,10 +27,7 @@ pub(super) fn compile(
     let ages = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
         .into_iter()
         .zip(&civ.age_passive);
-    let research = civ
-        .research
-        .iter()
-        .filter_map(|(&id, row)| Some((technology(id)?, &row.commands)));
+    let research = commands.prices.iter().map(|(tech, row)| (*tech, row));
     for (target, id, row) in targets(civ, active, slots) {
         let effects = ages
             .clone()

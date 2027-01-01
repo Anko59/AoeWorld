@@ -70,7 +70,7 @@ pub(super) fn compile(
     active: &[&CivilisationTreeNode],
     slots: &Slots,
     rules: &mut CivilisationRules,
-    technology: impl Fn(u16) -> Option<Tech>,
+    commands: &super::commands::Commands,
 ) {
     for node in active.iter().filter(|node| node.kind == TreeKind::Building) {
         let Some(kind) = slots.building(node.id) else {
@@ -85,10 +85,7 @@ pub(super) fn compile(
         let age_commands = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
             .into_iter()
             .zip(&civ.age_passive);
-        let research_commands = civ
-            .research
-            .iter()
-            .filter_map(|(&id, row)| Some((technology(id)?, &row.commands)));
+        let research_commands = commands.stats.iter().map(|(tech, row)| (*tech, row));
         let mut effects: Vec<_> = age_commands
             .chain(research_commands)
             .flat_map(|(tech, commands)| {

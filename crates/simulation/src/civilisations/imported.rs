@@ -1,5 +1,5 @@
 //! Bind an installation's playable DAT rows to bounded native commands.
-use super::{Civilisation, CivilisationTreeNode, NativeObject, NativeResearch, TreeKind, bindings};
+use super::{Civilisation, CivilisationTreeNode, NativeObject, TreeKind, bindings};
 use crate::{
     Age, BuildingKind, Tech, UnitKind,
     civilisation::{
@@ -9,6 +9,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+mod commands;
 pub mod dropped;
 mod durability;
 pub(super) mod effects;
@@ -97,23 +98,16 @@ impl Civilisation {
         }
         let projection = Projection::compile(self, &active, slots, rules, &techs)?;
         let technology = |id| projection.cards.get(&id).copied();
-        let effect_key = |id| projection.effect_key(id);
+        let commands = commands::Commands::compile(self, &projection)?;
         active.retain(|node| {
             node.kind != TreeKind::Unit
                 || node
                     .trigger_tech
                     .is_none_or(|id| projection.needs.contains_key(&id))
         });
-        durability::compile(self, &active, slots, rules, effect_key);
-        throughput::compile(self, &active, slots, rules, effect_key);
-        let mut gates = BTreeMap::new();
-        for (&id, row) in &self.research {
-            if let Some(slot) = effect_key(id) {
-                for unit in row.enables() {
-                    gates.insert(unit, slot);
-                }
-            }
-        }
+        durability::compile(self, &active, slots, rules, &commands);
+        throughput::compile(self, &active, slots, rules, &commands);
+        let gates = &commands.gates;
         let shown = |kind, id| {
             active
                 .iter()
@@ -137,7 +131,7 @@ impl Civilisation {
             if kind == UnitKind::TransportShip && row.garrison > 0 {
                 rules.transport_capacity = Some(row.garrison);
             }
-            let alternate = node.and_then(|n| alternate_castle_site(&active, n, &gates));
+            let alternate = node.and_then(|n| alternate_castle_site(&active, n, gates));
             let sites = training_sites(row, slots, alternate);
             let default = crate::unit_combat(kind);
             let seconds = if kind.is_imported() {
@@ -163,7 +157,7 @@ impl Civilisation {
                     death_millis: row.death_millis,
                 },
             );
-            let stat_effects = effects::unit_effects(self, source, row, effect_key);
+            let stat_effects = effects::unit_effects(self, source, row, &commands);
             let Some(node) = node.filter(|_| kind.is_imported()) else {
                 rules.set_unit(combat);
                 rules.set_stock_unit_effects(kind, stat_effects);
@@ -240,8 +234,8 @@ impl Civilisation {
                 },
             );
         }
-        research::compile_rows(self, rules, &active, slots, &techs, &projection)?;
-        prices::compile(self, &active, slots, rules, effect_key);
+        research::compile_rows(self, rules, &active, slots, &techs, &projection, &commands)?;
+        prices::compile(self, &active, slots, rules, &commands);
         if let Some(scout) = self
             .starting_scout_id
             .and_then(|id| slots.units.get(&id).copied())
@@ -250,17 +244,8 @@ impl Civilisation {
             rules.set_starting_scout(scout);
         }
         let mut buildings = Vec::new();
-        for &id in projection.needs.keys() {
-            if let Some(requirement) = projection.trigger(id) {
-                replacements(
-                    &self.research[&id],
-                    slots,
-                    rules,
-                    &active,
-                    requirement,
-                    &mut buildings,
-                )?;
-            }
+        for (requirement, pairs) in commands.replacements {
+            replacements(pairs, slots, rules, &active, requirement, &mut buildings)?;
         }
         for (tech, commands) in [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
             .into_iter()
@@ -281,7 +266,7 @@ impl Civilisation {
                 }
             }
         }
-        self.bind_roster(slots, rules, &projection, &gates);
+        self.bind_roster(slots, rules, &projection, gates);
         roster::building_upgrades(rules, &buildings);
         rules.check_search_limit()?;
 
@@ -339,7 +324,7 @@ fn training_sites(
 }
 
 fn replacements(
-    row: &NativeResearch,
+    pairs: Vec<(u16, u16)>,
     slots: &Slots,
     rules: &mut CivilisationRules,
     active: &[&CivilisationTreeNode],
@@ -349,7 +334,7 @@ fn replacements(
     // Tree links describe presentation and requirements. Only replacement
     // commands can change a fielded unit or an outstanding order.
     let mut result = Vec::new();
-    for (from, to) in row.upgrades() {
+    for (from, to) in pairs {
         if let (Some(a), Some(b)) = (slots.building(from), slots.building(to))
             && a != b
             && rules.building_available(a)

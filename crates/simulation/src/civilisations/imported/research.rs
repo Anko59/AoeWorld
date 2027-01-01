@@ -45,6 +45,7 @@ pub(super) fn compile_rows(
     slots: &Slots,
     techs: &BTreeMap<u16, Tech>,
     projection: &Projection,
+    commands: &commands::Commands,
 ) -> Result<(), String> {
     let extra = techs.iter().map(|(&id, &tech)| (tech, id));
     for (tech, id) in bindings::TECHS.iter().copied().chain(extra) {
@@ -104,7 +105,9 @@ pub(super) fn compile_rows(
             // Keep the baseline for prerequisites and scoring, but never offer
             // a paid card whose producer is absent from this seat.
             rules.set_tech_available(tech, projection.cards.contains_key(&id));
-            let economy = research.economy(active, slots);
+            let empty = commands::Card::default();
+            let effects = commands.cards.get(&tech).unwrap_or(&empty);
+            let economy = effects.economy(active, slots);
             if let crate::TechEffect::VillagerEconomy {
                 capacity_permyriad, ..
             } = economy
@@ -112,7 +115,7 @@ pub(super) fn compile_rows(
             {
                 return Err("invalid villager capacity multiplier".into());
             }
-            let ability = research.ability(tech, slots, active, civ, rules);
+            let ability = effects.ability(tech, slots, active, civ, rules);
             // The wire represents ages as an unbroken sequence of advances.
             let minimum = match tech {
                 Tech::FeudalAge => Age::Dark,
@@ -150,7 +153,7 @@ impl super::super::NativeLocation {
     }
 }
 
-impl NativeResearch {
+impl commands::Card {
     // Genie attribute and resource selectors, independent of other commands
     // on the card. Only an applicable target can enable an ability.
     fn ability(
@@ -164,7 +167,7 @@ impl NativeResearch {
         let mut resources = BTreeMap::<i16, f32>::new();
         let mut units = BTreeMap::new();
         let mut sites = BTreeMap::new();
-        for &(op, id, class, attribute, value) in &self.commands {
+        for &(op, id, class, attribute, value) in &self.abilities {
             if !value.is_finite() {
                 continue;
             }
@@ -308,11 +311,11 @@ impl NativeResearch {
         let market = active.iter().any(|node| {
             node.kind == TreeKind::Building && slots.building(node.id) == Some(BuildingKind::Market)
         });
-        let construction = work_rate(&self.commands, [118, 212], 4)
+        let construction = work_rate(&self.economy, [118, 212], 4)
             .filter(|_| workers_available)
             .unwrap_or(10_000)
             .max(1);
-        let fishing = work_rate(&self.commands, [13, 13], 21)
+        let fishing = work_rate(&self.economy, [13, 13], 21)
             .filter(|_| fishing_ship)
             .unwrap_or(10_000);
         let mut fish_carry = 0_f64;
@@ -322,7 +325,7 @@ impl NativeResearch {
         let mut carry = [0_f64; 2];
         let mut capacity = 1.0_f64;
         let mut speed = 1.0_f64;
-        for &(op, id, class, attribute, value) in &self.commands {
+        for &(op, id, class, attribute, value) in &self.economy {
             match (op, id, class, attribute) {
                 (1, 78, 0, _) if market => {
                     commission = Some((value.clamp(0., 1.) * 10_000.).round() as u16)
@@ -351,7 +354,7 @@ impl NativeResearch {
         for (source, workers, _) in SOURCES {
             if workers_available
                 && !matches!(source, GatherSource::FishingShip)
-                && let Some(rate) = work_rate(&self.commands, workers, 4)
+                && let Some(rate) = work_rate(&self.economy, workers, 4)
             {
                 rates[source.index()] = rate;
             }

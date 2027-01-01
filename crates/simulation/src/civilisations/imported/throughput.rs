@@ -103,7 +103,7 @@ pub(super) fn compile(
     active: &[&CivilisationTreeNode],
     slots: &Slots,
     rules: &mut CivilisationRules,
-    technology: impl Fn(u16) -> Option<Tech>,
+    commands: &super::commands::Commands,
 ) {
     for (target, id, class) in targets(civ, active, slots) {
         let starting = starting_site_factors(civ, target, id, class);
@@ -111,10 +111,10 @@ pub(super) fn compile(
             .map(Some)
             .into_iter()
             .zip(&civ.age_passive);
-        let research = civ.research.iter().filter_map(|(&id, row)| {
-            let tech = technology(id)?;
-            Some((Some(tech), &row.commands))
-        });
+        let research = commands
+            .throughput
+            .iter()
+            .map(|(tech, row)| (Some(*tech), row));
         let researched = age.chain(research).flat_map(|(tech, commands)| {
             commands.iter().filter_map(move |&cmd| {
                 Some((tech, permyriad(multiplier(target, id, class, cmd)?)?))

@@ -9,15 +9,13 @@ pub(super) fn unit_effects(
     civ: &Civilisation,
     id: u16,
     unit: &NativeObject,
-    technology: impl Fn(u16) -> Option<Tech>,
+    commands: &super::commands::Commands,
 ) -> Vec<NativeUnitEffect> {
-    let mut effects: Vec<_> = civ
-        .research
+    let mut effects: Vec<_> = commands
+        .stats
         .iter()
-        .filter_map(|(&id, row)| Some((technology(id)?, row)))
-        .flat_map(|(tech, row)| {
-            row.commands
-                .iter()
+        .flat_map(|&(tech, ref row)| {
+            row.iter()
                 .filter_map(move |&command| attribute_effect(tech, id, unit.unit_class, command))
         })
         .chain(age_unit_effects(civ, id, unit))

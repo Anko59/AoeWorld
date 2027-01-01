@@ -115,24 +115,6 @@ impl Projection {
                 };
                 let need = gate(id, age, &rows, &cards, &mut budget, 0)
                     .map_err(|why| format!("civilisation {} research row {id}: {why}", civ.id))?;
-                if need.is_none()
-                    && !cards.contains_key(&id)
-                    && civ.research[&id].upgrades().next().is_some()
-                {
-                    return Err(format!(
-                        "civilisation {} research row {id}: unconditional hidden replacement",
-                        civ.id
-                    ));
-                }
-                if !cards.contains_key(&id)
-                    && need.is_none_or(|r| r.technologies.count_ones() != 1)
-                    && civ.research[&id].commands.iter().any(|cmd| cmd.0 != 3)
-                {
-                    return Err(format!(
-                        "civilisation {} research row {id}: hidden effects need a single research trigger",
-                        civ.id
-                    ));
-                }
                 needs.insert(id, need);
             }
         }

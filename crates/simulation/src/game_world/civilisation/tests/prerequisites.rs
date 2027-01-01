@@ -222,6 +222,8 @@ fn a_hidden_promotion_applies_its_stat_command_on_the_same_trigger() {
     row.prerequisites = vec![id(Tech::Loom)];
     row.required_count = 1;
     row.commands.push((4, 24, -1, 0, 9.));
+    row.commands.push((5, -1, 4, 14, 1.5));
+    row.commands.push((250, -1, -1, -1, 1.));
     civ.research.insert(3000, row);
     civ.tree
         .iter_mut()
@@ -236,7 +238,21 @@ fn a_hidden_promotion_applies_its_stat_command_on_the_same_trigger() {
         UnitKind::Crossbowman
     );
     assert_eq!(unit.combat_at(bit).hp, unit.combat_at(0).hp + 9);
-    civ.research.get_mut(&3000).unwrap().commands.pop();
+    assert!(matches!(
+        rules.economy_cards(bit).next(),
+        Some((
+            _,
+            crate::TechEffect::VillagerEconomy {
+                capacity_permyriad: 15000,
+                ..
+            }
+        ))
+    ));
+    civ.research
+        .get_mut(&3000)
+        .unwrap()
+        .commands
+        .retain(|c| c.0 == 3);
     let row = civ.research.get_mut(&3000).unwrap();
     row.prerequisites.push(id(Tech::TownWatch));
     row.required_count = 2;
