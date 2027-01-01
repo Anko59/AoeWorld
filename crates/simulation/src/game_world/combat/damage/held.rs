@@ -132,13 +132,10 @@ impl GameWorld {
         let Some(building) = self.building(target) else {
             return 0;
         };
-        let mut armour = table::age_armour(building.kind, building.age);
+        let mut armour = *table::building_combat(self.site_actor(building.player, building.kind));
         if let Some(base) = self.building_baseline(building.player, building.kind) {
-            let generic = table::age_armour(building.kind, building.kind.rules().age);
-            armour.melee_armour = base.melee_armour + armour.melee_armour - generic.melee_armour;
-            armour.pierce_armour = (i32::from(base.pierce_armour) + i32::from(armour.pierce_armour)
-                - i32::from(generic.pierce_armour))
-            .clamp(0, i32::from(u16::MAX)) as u16;
+            armour.melee_armour = base.melee_armour;
+            armour.pierce_armour = base.pierce_armour;
         }
         let researched = self
             .player_economy(building.player)

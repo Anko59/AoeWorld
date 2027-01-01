@@ -246,3 +246,90 @@ fn public_commands_reach_siege_armour_once() {
     }
     assert_eq!(damage(false) - damage(true), 3);
 }
+
+#[test]
+fn age_armour_comes_only_from_compiled_commands() {
+    fn damage(bonus: Option<i32>, advance: bool) -> u16 {
+        let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(19)).unwrap()).unwrap();
+        let owner = PlayerId(0);
+        let mut rules = CivilisationRules::new(7);
+        if let Some(amount) = bonus {
+            rules.set_building_durability(
+                BuildingKind::House,
+                vec![NativeUnitEffect {
+                    tech: Tech::FeudalAge,
+                    stat: NativeUnitStat::Armour(4),
+                    change: NativeStatChange::Add(amount),
+                }],
+            );
+        }
+        world.set_civilisation_rules(owner, rules).unwrap();
+        let target = world
+            .insert_building(
+                owner,
+                BuildingKind::House,
+                TileRect::from_xywh(30, 30, 2, 2),
+                true,
+            )
+            .unwrap();
+        if advance {
+            world.complete_research(owner, Tech::FeudalAge, &mut Vec::new());
+        }
+        let knight = world
+            .spawn_kind(PlayerId(1), UnitKind::Knight, position(29, 30))
+            .unwrap();
+        let initial = world.building(target).unwrap().hp;
+        world.issue_attack(PlayerId(1), knight, target).unwrap();
+        for _ in 0..100 {
+            world.advance();
+            let hp = world.building(target).unwrap().hp;
+            if hp < initial {
+                return initial - hp;
+            }
+        }
+        panic!("no knight strike");
+    }
+    let base = damage(None, false);
+    assert_eq!(damage(None, true), base - 1);
+    assert_eq!(damage(Some(0), true), base);
+    assert_eq!(damage(Some(200), true), base - 2);
+}
+
+#[test]
+fn discounts_match_native_research_across_seat_slots() {
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(21)).unwrap()).unwrap();
+    let first = Tech::from_imported_slot(0).unwrap();
+    let second = Tech::from_imported_slot(1).unwrap();
+    for player in [PlayerId(0), PlayerId(1)] {
+        let mut rules = CivilisationRules::new(player.0 + 1);
+        for (slot, native_id) in [(first, 3000 + player.0), (second, 3001 - player.0)] {
+            rules.add_imported_research(
+                slot,
+                ImportedResearch {
+                    native_id,
+                    name: format!("Test {native_id}"),
+                    site: BuildingKind::TownCenter,
+                    age: Age::Dark,
+                    baseline: ResearchBaseline {
+                        cost: Stockpile::default(),
+                        seconds: 1,
+                        requirement: None,
+                    },
+                    upgrades: vec![],
+                },
+            );
+        }
+        world.set_civilisation_rules(player, rules).unwrap();
+        world
+            .initialize_village(player, TileCoord::new(30 + 60 * i32::from(player.0), 30))
+            .unwrap();
+    }
+    world.complete_research(PlayerId(1), first, &mut Vec::new());
+    world.refresh_diffusion();
+    assert_eq!(world.research_diffusion_percent(PlayerId(0), first), 0);
+    assert_eq!(world.research_diffusion_percent(PlayerId(0), second), 6);
+    assert_eq!(
+        world.research_diffusion_discounts(PlayerId(0)),
+        vec![(second, 6)]
+    );
+}

@@ -22,7 +22,7 @@ fn change(
     }
     if matches!(
         stat,
-        NativeUnitStat::Attack(3)
+        NativeUnitStat::Attack(3 | 16)
             | NativeUnitStat::Reload
             | NativeUnitStat::Range
             | NativeUnitStat::MinimumRange

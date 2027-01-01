@@ -178,7 +178,9 @@ fn extra_stats(
                 None
             }
             Target::Site(site) => {
-                if matches!(row.stat, Reload | Range | MinimumRange | Attack(3)) {
+                if matches!(row.stat, Reload | Range | MinimumRange | Attack(3))
+                    || (site.attack.is_none() && matches!(row.stat, Attack(_) | Projectiles))
+                {
                     return false;
                 }
                 site.attack

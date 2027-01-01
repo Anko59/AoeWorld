@@ -424,3 +424,19 @@ fn public_commands_reach_only_effective_speed_and_explicit_age_changes() {
         assert_eq!(world.building(id).unwrap().max_hp, before);
     }
 }
+
+#[test]
+fn naval_bonus_needs_a_building_weapon() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    for (target, offered) in [(70, false), (79, true)] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = vec![(4, target, -1, 9, 4097.)];
+        assert_eq!(
+            civ.compiled(&Slots::default())
+                .unwrap()
+                .tech_available(tech),
+            offered
+        );
+    }
+}
