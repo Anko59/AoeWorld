@@ -184,6 +184,26 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
             required_count: 0,
         },
     );
+    let mut choice = civ.clone();
+    choice.tree.push(CivilisationTreeNode {
+        kind: TreeKind::Tech,
+        ..unit(901, "Second unlock", 3, None, None)
+    });
+    choice.research.insert(901, choice.research[&900].clone());
+    choice.objects.get_mut(&2901).unwrap().enabled = false;
+    choice.objects.get_mut(&2902).unwrap().enabled = false;
+    let profiles = catalog_for(vec![choice]).chosen(&[1]);
+    let rules = &profiles[0];
+    let menu = aoe_simulation::civilisation::Catalogue(Some(rules));
+    let primary = menu.unit(UnitKind::from_imported_land(0).unwrap()).unwrap();
+    let secondary = menu.unit(UnitKind::from_imported_land(1).unwrap()).unwrap();
+    assert!(primary.unlocked(primary.sites[0], 0));
+    assert!(!secondary.unlocked(secondary.sites[0], 0));
+    assert_eq!(rules.imported_technologies().count(), 2);
+    for (tech, _) in rules.imported_technologies() {
+        assert!(secondary.unlocked(secondary.sites[0], tech.bit()));
+    }
+
     let catalog = catalog_for(vec![civ]);
     let profiles = catalog.chosen(&[1]);
     let profile = &profiles[0];

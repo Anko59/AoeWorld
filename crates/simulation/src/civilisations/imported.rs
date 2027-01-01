@@ -132,8 +132,8 @@ impl Civilisation {
             if kind == UnitKind::TransportShip && row.garrison > 0 {
                 rules.transport_capacity = Some(row.garrison);
             }
-            let alternate = node.and_then(|n| alternate_castle_site(&active, n, gates));
-            let sites = training_sites(row, slots, alternate);
+            let alternate = node.and_then(|n| alternate_castle_site(&active, n, &commands));
+            let sites = training_sites(row, slots, alternate.map(|a| (a.site, a.required)));
             let default = crate::unit_combat(kind);
             let seconds = if kind.is_imported() {
                 sites.first().map(|site| site.seconds)
@@ -181,6 +181,13 @@ impl Civilisation {
                     .then(|| commands.counted.get(&id).copied())
                     .flatten()
                 });
+            let secondary = alternate.and_then(|a| a.counted);
+            if secondary.is_some() && counted_prerequisites.is_some() {
+                return Err(format!(
+                    "unit row {id}: counted rank and secondary site gates"
+                ));
+            }
+            let counted_prerequisites = secondary.or(counted_prerequisites);
             rules.add_imported_unit(ImportedUnit {
                 native_id: id,
                 name: node.name.clone(),
@@ -281,12 +288,19 @@ impl Civilisation {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Alternate {
+    site: u16,
+    required: Option<Tech>,
+    counted: Option<ResearchPrerequisites>,
+}
+
 // DAT companion rows encode distinct Castle and secondary-site copies.
 fn alternate_castle_site(
     active: &[&CivilisationTreeNode],
     unit: &CivilisationTreeNode,
-    gates: &BTreeMap<u16, Tech>,
-) -> Option<(u16, Option<Tech>)> {
+    commands: &commands::Commands,
+) -> Option<Alternate> {
     const CASTLE: u16 = 82;
     let site = unit.building?;
     let other = active.iter().find(|other| {
@@ -298,14 +312,24 @@ fn alternate_castle_site(
                 other_site != site && (site == CASTLE || other_site == CASTLE)
             })
     })?;
-    let required = (site != CASTLE)
-        .then(|| {
-            [unit.link.unwrap_or(unit.id), other.link.unwrap_or(other.id)]
-                .into_iter()
-                .find_map(|id| gates.get(&id).copied())
-        })
-        .flatten();
-    Some((site, required))
+    let mut alternate = Alternate {
+        site,
+        required: None,
+        counted: None,
+    };
+    if site != CASTLE {
+        for id in [unit.link.unwrap_or(unit.id), other.link.unwrap_or(other.id)] {
+            if let Some(&tech) = commands.gates.get(&id) {
+                alternate.required = Some(tech);
+                break;
+            }
+            if let Some(&need) = commands.counted.get(&id) {
+                alternate.counted = Some(need);
+                break;
+            }
+        }
+    }
+    Some(alternate)
 }
 
 fn training_sites(

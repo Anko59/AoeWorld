@@ -12,7 +12,8 @@ impl Civilisation {
         commands: &commands::Commands,
     ) {
         let technology = |id| projection.cards.get(&id).copied();
-        for node in self.tree.iter().filter(|n| n.available) {
+        let active: Vec<_> = self.tree.iter().filter(|n| n.available).collect();
+        for &node in &active {
             let Some(row) = self.objects.get(&node.id) else {
                 continue;
             };
@@ -42,6 +43,7 @@ impl Civilisation {
             let Some(entry) = Catalogue(Some(rules)).unit(kind) else {
                 continue;
             };
+            let alternate = alternate_castle_site(&active, node, commands);
             let mut sites = entry.sites.to_vec();
             if rules.imported_unit(kind).is_none() && entry.combat.training.is_some() {
                 let locations = training_sites(row, slots, None);
@@ -127,6 +129,7 @@ impl Civilisation {
                         .filter(|need| need.technologies.count_ones() > 1)
                         .or_else(|| {
                             (node.trigger_tech.is_none()
+                                && alternate.is_none()
                                 && !row.enabled
                                 && entry.required.is_none()
                                 && replacement.is_none()
@@ -154,7 +157,7 @@ impl Civilisation {
                         .or(entry.required)
                         .or(replacement.filter(|_| !row.enabled))
                         .or_else(|| {
-                            (!row.enabled && !kind.is_imported())
+                            (!row.enabled && alternate.is_none() && !kind.is_imported())
                                 .then(|| commands.gates.get(&node.id).copied())
                                 .flatten()
                         }),

@@ -299,10 +299,33 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
                             !menu.offered(site.building, kind, gate & !mask),
                             "early {label}"
                         );
-                        assert!(
-                            menu.offered(site.building, kind, gate | mask),
-                            "locked {label}"
-                        );
+                        if let Some(choice) = row.counted {
+                            // A secondary producer has a separate unlock from the rank.
+                            assert_eq!(choice.required, 1, "{label}");
+                            assert_ne!(site.building, BuildingKind::Castle, "{label}");
+                            assert!(
+                                !menu.offered(site.building, kind, gate | mask),
+                                "ungated site {label}"
+                            );
+                            let mut options = choice.technologies;
+                            while options != 0 {
+                                let option = 1u128 << options.trailing_zeros();
+                                assert!(
+                                    !menu.offered(site.building, kind, gate | option),
+                                    "early rank {label}"
+                                );
+                                assert!(
+                                    menu.offered(site.building, kind, gate | option | mask),
+                                    "locked choice {label}"
+                                );
+                                options &= options - 1;
+                            }
+                        } else {
+                            assert!(
+                                menu.offered(site.building, kind, gate | mask),
+                                "locked {label}"
+                            );
+                        }
                     }
                     // A tree link may only unlock a neighbour. The command
                     // determines whether existing troops change identity.
