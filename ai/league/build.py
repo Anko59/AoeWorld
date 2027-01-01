@@ -53,7 +53,7 @@ def digest(directory):
     """One hash of the code without comments and spacing, so a copy with new comments is a copy."""
     total = hashlib.sha256()
     for file in sources(directory):
-        text = re.sub(r"//[^\n]*|/\*.*?\*/", "", file.read_text(), flags=re.S)
+        text = re.sub(r"//[^\n]*", "", file.read_text())
         total.update(str(file.relative_to(directory)).encode() + b"\0")
         total.update("".join(text.split()).encode() + b"\0")
     return total.hexdigest()
