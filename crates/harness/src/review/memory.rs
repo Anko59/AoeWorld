@@ -9,7 +9,7 @@ use std::{
 };
 
 /// Checks of fixes a branch gets before it must be split. Before they were dropped, 560 branches
-/// needed at most three.
+/// needed at most three after the first review.
 const CHECKS: usize = 3;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -27,6 +27,17 @@ pub(super) enum Plan {
     Reuse,
     /// Check the open findings and read only what changed since this commit.
     Since(String),
+}
+
+/// The hash of what a diff without context changes, whatever dev moved around it.
+pub(super) fn patch(diff: &str) -> String {
+    let mut hash = blake3::Hasher::new();
+    for line in diff.lines() {
+        if !line.starts_with("index ") && !line.starts_with("@@ ") {
+            hash.update(line.as_bytes()).update(b"\n");
+        }
+    }
+    hash.finalize().to_hex().to_string()
 }
 
 pub(super) fn plan(memory: Option<&Memory>, patch: &str) -> Result<Plan, String> {

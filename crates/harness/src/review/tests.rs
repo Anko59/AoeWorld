@@ -1,6 +1,6 @@
 use super::{
     Finding, Report, answer, judge,
-    memory::{Memory, Plan, plan},
+    memory::{Memory, Plan, patch, plan},
     reviewer,
 };
 
@@ -104,4 +104,21 @@ fn both_reviewers_answers_are_read() {
     let wrapped = |error| serde_json::json!({"result": report, "is_error": error}).to_string();
     assert_eq!(answer(wrapped(false).as_bytes()).unwrap(), report);
     assert!(answer(wrapped(true).as_bytes()).is_err());
+}
+
+#[test]
+fn a_merge_of_dev_keeps_the_patch() {
+    let diff = |blob: &str, at: u32, line: &str| {
+        format!(
+            "diff --git a/x b/x\nindex {blob} 100644\n--- a/x\n+++ b/x\n@@ -{at} +{at} @@\n{line}\n"
+        )
+    };
+    assert_eq!(
+        patch(&diff("a..b", 3, "+new")),
+        patch(&diff("c..d", 9, "+new"))
+    );
+    assert_ne!(
+        patch(&diff("a..b", 3, "+new")),
+        patch(&diff("a..b", 3, "+old"))
+    );
 }

@@ -1,7 +1,7 @@
 //! One decision on the exact diff that will be pushed: a reviewer reads each changed line once, a
 //! second session checks what would block, and later reviews check the fixes (docs/shipping.md).
 use crate::process::{Cancellation, CaptureExit, capture_command};
-use crate::ship::git::{Subject, git, git_raw};
+use crate::ship::git::{Subject, git_raw};
 use memory::{Memory, Plan};
 use std::{path::Path, process::Command, time::Duration};
 mod memory;
@@ -105,8 +105,7 @@ pub(crate) fn review(
     body: &str,
 ) -> Result<Report, String> {
     let head = subject.head.as_str();
-    let diff = git_raw(root, &["diff", "--binary", base, head])?;
-    let patch = blake3::hash(diff.as_bytes()).to_hex().to_string();
+    let patch = memory::patch(&git_raw(root, &["diff", "--binary", "-U0", base, head])?);
     let previous = Memory::load(root, &subject.branch)?;
     let (scope, open) = match memory::plan(previous.as_ref(), &patch)? {
         Plan::Reuse => {
@@ -114,16 +113,12 @@ pub(crate) fn review(
             return previous.map(|m| m.report).ok_or_else(|| "no review".into());
         }
         Plan::Full => (format!("Review `git diff {base} {head}`."), Vec::new()),
-        Plan::Since(since) => {
-            let files = git(root, &["diff", "--name-only", base, head])?;
-            let count = files.lines().count();
-            (
-                format!(
-                    "The whole change is `git diff {base} {head}`, {count} files. An earlier review read it up to {since}, and what it read is settled. Review only what the author added since: `git diff {since} {head}`, limited to files of the change and without lines that came from dev by a merge. A new finding must come from those lines."
-                ),
-                previous.as_ref().map(Memory::open).unwrap_or_default(),
-            )
-        }
+        Plan::Since(since) => (
+            format!(
+                "The whole change is `git diff {base} {head}`. An earlier review read it up to {since}, and what it read is settled. Review only what the author did since: `git diff {since} {head}`, without what came from dev by a merge. That includes lines and files the author put back to dev's version: ask what relied on them. A new finding must come from that work."
+            ),
+            previous.as_ref().map(Memory::open).unwrap_or_default(),
+        ),
     };
     eprintln!("review: {scope} {} open findings", open.len());
     let about = format!("{scope}\n\nAuthor's description:\n{title}\n{body}");
