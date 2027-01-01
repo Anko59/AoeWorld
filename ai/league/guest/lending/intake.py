@@ -15,6 +15,7 @@ from . import hosted, observations, plan, worker
 
 BAD = (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError, RecursionError, EOFError, OSError, zlib.error)
 MAX_REPORT = 8 << 20
+INFLATED = 256 << 20  # the largest recordings of 50 realms reached 111 MiB on 1 January 2027
 
 
 def allowed():
@@ -32,8 +33,8 @@ def played_with(name):
 def unpack(data, spec):
     """Bound decompression and take just one recording, without archive paths or links."""
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as packed:
-        raw = packed.read((96 << 20) + 1)
-    if len(raw) > 96 << 20:
+        raw = packed.read(INFLATED + 1)
+    if len(raw) > INFLATED:
         raise ValueError("inflated recording too large")
     line, files = json.loads(raw)
     if set(line) != {"programs", "seats", "result", "realm_names", "provinces"} or len(json.dumps(line, allow_nan=False)) > MAX_REPORT:

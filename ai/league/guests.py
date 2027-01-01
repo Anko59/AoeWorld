@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import time
 
 from . import build, store
@@ -85,17 +86,25 @@ def look(service):
     # A paused AI is tried again, so its pull request stays open. All others are finished with the answer.
     finished = [c for c in cards if c.get("pull") and c["state"] in ("active", "failed", "duplicate", "dropped") and not c.get("closed")]
 
+    def close(card):
+        """A newer commit in the same request is another AI, whose own answer closes it."""
+        path = f"pulls/{card['pull']}"
+        if get(path)["head"]["sha"] == card["commit"] and get(path, {"state": "closed"}, "PATCH")["head"]["sha"] != card["commit"]:
+            get(path, {"state": "open"}, "PATCH")  # it came in between
+        card["closed"] = True
+        store.save(card)
+
     def work():
+        for card in finished:
+            try:
+                if card.get("answered") == card["state"]:
+                    close(card)
+            except (RuntimeError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+                print(f"Pull request {card['pull']} stays open for now: {error}", file=sys.stderr)
         try:
             for card, words in news:
                 get(f"issues/{card['pull']}/comments", {"body": words})
                 card["answered"] = card["state"]
-                store.save(card)
-            for card in finished:
-                # A newer commit in the same request is another AI, whose own answer closes it.
-                if get(f"pulls/{card['pull']}")["head"]["sha"] == card["commit"]:
-                    get(f"pulls/{card['pull']}", {"state": "closed"}, "PATCH")
-                card["closed"] = True
                 store.save(card)
             return fetch(known, left), None
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
