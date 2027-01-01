@@ -223,16 +223,47 @@ impl CivilisationRules {
         }
     }
 
-    pub(super) fn has_choice(&self, mask: u128) -> bool {
-        self.roster.exclusions.keys().any(|t| t.bit() & mask != 0)
-    }
-
     pub(crate) fn purchase_exclusions(&self, tech: crate::Tech) -> u128 {
-        self.roster
+        let mut candidates = self
+            .roster
             .exclusions
             .keys()
-            .filter(|&&other| other != tech && self.purchase_blocked(tech, other.bit()))
-            .fold(0, |mask, t| mask | t.bit())
+            .fold(0, |mask, t| mask | t.bit());
+        for need in self
+            .roster
+            .cards
+            .keys()
+            .filter_map(|&t| self.tech(t)?.requirement)
+            .chain(self.roster.units.values().filter_map(|u| u.counted))
+            .chain(self.replacements().map(|s| s.requirement))
+        {
+            if need.technologies & tech.bit() != 0 {
+                candidates |= need.technologies;
+            }
+        }
+        candidates &= !tech.bit();
+        let mut blocked = 0;
+        while candidates != 0 {
+            let bit = candidates & candidates.wrapping_neg();
+            if self.purchase_blocked(tech, bit) {
+                blocked |= bit;
+            }
+            candidates ^= bit;
+        }
+        blocked
+    }
+
+    pub(crate) fn service_kind(&self, kind: BuildingKind, researched: u128) -> BuildingKind {
+        let actor = self.current_building(kind, researched);
+        // Only interchangeable ranks can change a producer's identity.
+        if (actor.is_tower() && kind.is_tower())
+            || (actor.is_wall() && kind.is_wall())
+            || (actor.is_gate() && kind.is_gate())
+        {
+            actor
+        } else {
+            kind
+        }
     }
 
     pub fn excludes(&self, tech: crate::Tech) -> u128 {

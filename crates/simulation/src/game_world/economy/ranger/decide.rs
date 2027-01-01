@@ -7,7 +7,7 @@ use super::{
     WATCH_TILES, distance,
 };
 use crate::game_world::IdList;
-use crate::{BuildingKind, GameUnit, GameWorld, ProductionKind, UnitKind, UnitTask};
+use crate::{BuildingKind, GameUnit, GameWorld, UnitKind, UnitTask};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::BTreeSet;
 
@@ -203,7 +203,10 @@ impl GameWorld {
             }
             // A scout already on the way fills the next place.
             if b.production_queue.iter().any(|entry| {
-                matches!(entry.kind, ProductionKind::Unit(kind) if self.is_ranger_scout(player, kind))
+                entry
+                    .kind
+                    .unit()
+                    .is_some_and(|kind| self.is_ranger_scout(player, kind))
             }) {
                 return;
             }

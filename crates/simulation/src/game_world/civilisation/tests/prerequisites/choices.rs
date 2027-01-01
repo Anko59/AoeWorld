@@ -218,3 +218,100 @@ fn restore_rejects_competing_paid_choices() {
         ));
     }
 }
+
+#[test]
+fn a_queued_or_completed_alternative_makes_an_empty_prerequisite_redundant() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research
+        .get_mut(&id(Tech::Loom))
+        .unwrap()
+        .commands
+        .clear();
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch)];
+    row.required_count = 1;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(Tech::Loom));
+    assert_ne!(
+        rules.purchase_exclusions(Tech::Loom) & Tech::TownWatch.bit(),
+        0
+    );
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let center = world.player_buildings(owner).next().unwrap().id;
+    world.complete_research(owner, Tech::FeudalAge, &mut Vec::new());
+    world
+        .economy
+        .players
+        .get_mut(&owner)
+        .unwrap()
+        .stockpile
+        .food = 500;
+    world
+        .issue_research(owner, center, Tech::TownWatch)
+        .unwrap();
+    assert_eq!(
+        world.issue_research(owner, center, Tech::Loom),
+        Err(EconomyError::NotResearchable)
+    );
+    let ticks = world.building(center).unwrap().production_queue[0].total_ticks;
+    for _ in 0..ticks {
+        world.advance();
+    }
+    assert!(world.has_researched(owner, Tech::TownWatch));
+    assert_eq!(
+        world.issue_research(owner, center, Tech::Loom),
+        Err(EconomyError::NotResearchable)
+    );
+}
+
+#[test]
+fn a_dock_replaced_by_a_mill_keeps_its_paid_fishing_order() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    let mut rules = CivilisationRules::new(1);
+    rules.add_building_upgrade(BuildingUpgrade {
+        from: BuildingKind::Dock,
+        to: BuildingKind::Mill,
+        tech: Tech::Loom,
+    });
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let site = world
+        .insert_building(
+            owner,
+            BuildingKind::Dock,
+            aoe_core::TileRect::from_xywh(50, 50, 3, 3),
+            true,
+        )
+        .unwrap();
+    world
+        .economy
+        .players
+        .get_mut(&owner)
+        .unwrap()
+        .stockpile
+        .wood = 500;
+    world
+        .issue_train(owner, site, UnitKind::FishingShip)
+        .unwrap();
+    world.complete_research(owner, Tech::Loom, &mut Vec::new());
+    let saved = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config()).unwrap();
+    restored
+        .restore_snapshot(&saved, [0; 32], &|| false)
+        .unwrap();
+    let dock = restored.building(site).unwrap();
+    assert_eq!(dock.kind, BuildingKind::Dock);
+    assert_eq!(
+        dock.production_queue[0].kind.unit(),
+        Some(UnitKind::FishingShip)
+    );
+}

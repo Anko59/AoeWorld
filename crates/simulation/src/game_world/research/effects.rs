@@ -179,10 +179,8 @@ impl GameWorld {
             .collect();
         for kind in sites {
             // Resolve the whole chain, including successors bought earlier.
-            let terminal = self
-                .research_rules(player)
-                .current_building(kind, researched);
-            if !terminal.is_imported() && terminal != kind {
+            let terminal = self.research_rules(player).service_kind(kind, researched);
+            if terminal != kind {
                 self.upgrade_buildings(player, kind, terminal);
                 continue;
             }

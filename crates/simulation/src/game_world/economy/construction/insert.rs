@@ -101,10 +101,7 @@ impl GameWorld {
             };
             super::construction::scaled(self.building_cost(player, kind), segments)
         };
-        let actor = self
-            .research_rules(player)
-            .current_building(kind, researched);
-        let kind = if actor.is_imported() { kind } else { actor };
+        let kind = self.research_rules(player).service_kind(kind, researched);
         let rules = kind.rules();
         let (base_hp, los) = self.building_base_stats(player, kind);
         let max_hp = self.building_hp_with_research(player, kind, base_hp, researched);

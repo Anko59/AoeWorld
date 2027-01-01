@@ -95,7 +95,8 @@ impl CivilisationRules {
     /// Re-evaluate the remaining paths after the seat chooses a rival.
     pub fn purchase_blocked(&self, tech: Tech, chosen: u128) -> bool {
         self.excludes(tech) & chosen != 0
-            || (self.has_choice(chosen)
+            || (chosen != 0
+                && self.tech(tech).is_some_and(|row| !row.is_automatic())
                 && chosen & tech.bit() == 0
                 && self.ability(tech, tech.bit()).is_none()
                 && !self.effect_after(tech, self.mandatory_research(tech) | chosen))
