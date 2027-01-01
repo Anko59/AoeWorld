@@ -106,6 +106,17 @@ impl CivilisationRules {
         crate::civilisation::TriggeredUpgrade::check_chain(steps.iter().copied())?;
         for step in &steps {
             let edge = step.upgrade;
+            if step.requirement.required > 1
+                && steps.iter().any(|other| {
+                    other.upgrade.to == edge.to && other.requirement != step.requirement
+                })
+            {
+                return Err(format!(
+                    "civilisation {} unit row {:?} has alternative counted promotions",
+                    self.id(),
+                    edge.to
+                ));
+            }
             if let (Some(a), Some(b)) = (self.unit_binding(edge.from), self.unit_binding(edge.to))
                 && a.sites
                     .iter()

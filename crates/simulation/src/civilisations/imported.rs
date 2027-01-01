@@ -97,17 +97,18 @@ impl Civilisation {
         }
         let projection = Projection::compile(self, &active, slots, rules, &techs)?;
         let technology = |id| projection.cards.get(&id).copied();
+        let effect_key = |id| projection.effect_key(id);
         active.retain(|node| {
             node.kind != TreeKind::Unit
                 || node
                     .trigger_tech
                     .is_none_or(|id| projection.needs.contains_key(&id))
         });
-        durability::compile(self, &active, slots, rules, technology);
-        throughput::compile(self, &active, slots, rules, technology);
+        durability::compile(self, &active, slots, rules, effect_key);
+        throughput::compile(self, &active, slots, rules, effect_key);
         let mut gates = BTreeMap::new();
         for (&id, row) in &self.research {
-            if let Some(slot) = technology(id) {
+            if let Some(slot) = effect_key(id) {
                 for unit in row.enables() {
                     gates.insert(unit, slot);
                 }
@@ -162,7 +163,7 @@ impl Civilisation {
                     death_millis: row.death_millis,
                 },
             );
-            let stat_effects = effects::unit_effects(self, source, row, technology);
+            let stat_effects = effects::unit_effects(self, source, row, effect_key);
             let Some(node) = node.filter(|_| kind.is_imported()) else {
                 rules.set_unit(combat);
                 rules.set_stock_unit_effects(kind, stat_effects);
@@ -240,7 +241,7 @@ impl Civilisation {
             );
         }
         research::compile_rows(self, rules, &active, slots, &techs, &projection)?;
-        prices::compile(self, &active, slots, rules, technology);
+        prices::compile(self, &active, slots, rules, effect_key);
         if let Some(scout) = self
             .starting_scout_id
             .and_then(|id| slots.units.get(&id).copied())

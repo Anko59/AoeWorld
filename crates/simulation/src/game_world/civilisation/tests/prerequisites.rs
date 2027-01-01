@@ -211,3 +211,39 @@ fn an_empty_tree_card_can_be_bought_once() {
         Err(EconomyError::AlreadyResearched)
     );
 }
+
+#[test]
+fn a_hidden_promotion_applies_its_stat_command_on_the_same_trigger() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let mut row = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+    row.cost = Default::default();
+    row.locations.clear();
+    row.prerequisites = vec![id(Tech::Loom)];
+    row.required_count = 1;
+    row.commands.push((4, 24, -1, 0, 9.));
+    civ.research.insert(3000, row);
+    civ.tree
+        .iter_mut()
+        .find(|n| n.kind == TreeKind::Unit && n.id == 24)
+        .unwrap()
+        .trigger_tech = Some(3000);
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let unit = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
+    let bit = Tech::Loom.bit();
+    assert_eq!(
+        rules.upgrade_unit(UnitKind::Archer, bit),
+        UnitKind::Crossbowman
+    );
+    assert_eq!(unit.combat_at(bit).hp, unit.combat_at(0).hp + 9);
+    civ.research.get_mut(&3000).unwrap().commands.pop();
+    let row = civ.research.get_mut(&3000).unwrap();
+    row.prerequisites.push(id(Tech::TownWatch));
+    row.required_count = 2;
+    civ.research
+        .get_mut(&id(Tech::EliteSkirmisher))
+        .unwrap()
+        .commands = vec![(3, 7, 24, -1, 0.)];
+    let err = civ.compiled(&Slots::default()).unwrap_err();
+    assert!(err.contains("alternative counted promotions"), "{err}");
+}

@@ -124,6 +124,15 @@ impl Projection {
                         civ.id
                     ));
                 }
+                if !cards.contains_key(&id)
+                    && need.is_none_or(|r| r.technologies.count_ones() != 1)
+                    && civ.research[&id].commands.iter().any(|cmd| cmd.0 != 3)
+                {
+                    return Err(format!(
+                        "civilisation {} research row {id}: hidden effects need a single research trigger",
+                        civ.id
+                    ));
+                }
                 needs.insert(id, need);
             }
         }
@@ -131,6 +140,15 @@ impl Projection {
     }
     pub fn need(&self, id: u16) -> Option<ResearchPrerequisites> {
         self.needs.get(&id).copied().flatten()
+    }
+    /// Hidden commands have no separate completion bit. Attach their
+    /// effects to the same completion that unlocks their replacement.
+    pub fn effect_key(&self, id: u16) -> Option<Tech> {
+        let mask = self.trigger(id)?.technologies;
+        if mask.count_ones() != 1 {
+            return None;
+        }
+        Tech::from_code(mask.trailing_zeros() as u8)
     }
     pub fn trigger(&self, id: u16) -> Option<ResearchPrerequisites> {
         self.cards
