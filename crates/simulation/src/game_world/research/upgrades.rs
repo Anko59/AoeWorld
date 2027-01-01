@@ -78,6 +78,34 @@ impl UnitKind {
     }
 }
 impl CivilisationRules {
+    // A prepaid order can still hold an earlier branch if the winning
+    // rank trains elsewhere. Validate its ancestry across all active paths.
+    pub(crate) fn active_rank_path(
+        &self,
+        origin: UnitKind,
+        current: UnitKind,
+        researched: u128,
+    ) -> bool {
+        let mut reached = [false; UnitKind::COUNT];
+        reached[origin as usize] = true;
+        loop {
+            let mut changed = false;
+            for step in self.replacements() {
+                let to = step.upgrade.to as usize;
+                if reached[step.upgrade.from as usize]
+                    && !reached[to]
+                    && step.requirement.met(researched)
+                {
+                    reached[to] = true;
+                    changed = true;
+                }
+            }
+            if reached[current as usize] || !changed {
+                return reached[current as usize];
+            }
+        }
+    }
+
     /// Keep the first branching identity even if a single completion
     /// traverses several already researched ranks.
     pub(crate) fn fork_origin(&self, mut source: UnitKind, researched: u128) -> Option<UnitKind> {

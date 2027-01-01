@@ -62,6 +62,22 @@ impl CivilisationRules {
                 if !self.tech_available(tech) {
                     return false;
                 }
+                if let Some(card) = self.card(tech) {
+                    let ages = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+                        .into_iter()
+                        .take(card.age as usize)
+                        .filter(|advance| self.card(*advance).is_some())
+                        .fold(0, |mask, advance| mask | advance.bit());
+                    if ages & !done != 0 {
+                        if ages & !chosen != 0 {
+                            missing = Some(ResearchPrerequisites {
+                                technologies: ages,
+                                required: ages.count_ones() as u8,
+                            });
+                        }
+                        continue;
+                    }
+                }
                 if let Some(req) = self.tech(tech).and_then(|row| row.requirement)
                     && !req.met(done)
                 {

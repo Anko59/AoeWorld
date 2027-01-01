@@ -171,12 +171,30 @@ fn a_hidden_two_part_rank_gates_direct_orders_and_field_replacements() {
 
 #[test]
 fn a_prepaid_order_survives_a_change_of_producer() {
+    for fork in [false, true] {
+        check_prepaid_order(fork);
+    }
+}
+fn check_prepaid_order(fork: bool) {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
     civ.objects.get_mut(&24).unwrap().locations[0].building = 82;
     let player = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
     let rules = civ.compiled(&Slots::default()).unwrap();
+    let mut rules = rules;
+    if fork {
+        rules.add_triggered_upgrade(TriggeredUpgrade {
+            requirement: ResearchPrerequisites {
+                technologies: Tech::Loom.bit(),
+                required: 1,
+            },
+            upgrade: UnitUpgrade {
+                from: UnitKind::Archer,
+                to: UnitKind::Skirmisher,
+            },
+        });
+    }
     assert!(
         Catalogue(Some(&rules))
             .unit(UnitKind::Crossbowman)
@@ -202,6 +220,15 @@ fn a_prepaid_order_survives_a_change_of_producer() {
     state.stockpile.wood = 900;
     state.stockpile.gold = 900;
     world.issue_train(player, range, UnitKind::Archer).unwrap();
+    if fork {
+        world.complete_research(player, Tech::Loom, &mut Vec::new());
+        assert_eq!(
+            world.building(range).unwrap().production_queue[0]
+                .kind
+                .unit(),
+            Some(UnitKind::Skirmisher)
+        );
+    }
     let paid = world.building(range).unwrap().production_queue[0];
     world.complete_research(player, Tech::Crossbowman, &mut Vec::new());
     let snapshot = world.snapshot([0; 32]).unwrap();
@@ -363,4 +390,18 @@ fn age_card_does_not_promise_absent_site_changes() {
                 == "Advance to the Feudal Age and unlock its buildings, units and research"),
         "{text}"
     );
+}
+
+#[test]
+fn excluding_the_required_age_blocks_a_dependent_card() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research.get_mut(&id(Tech::Loom)).unwrap().commands =
+        vec![(102, -1, -1, -1, f32::from(id(Tech::CastleAge)))];
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = vec![id(Tech::Loom)];
+    row.required_count = 1;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(Tech::Gillnets));
+    assert!(!rules.tech_available(Tech::Loom));
 }

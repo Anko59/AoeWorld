@@ -80,9 +80,7 @@ impl WorldSnapshot {
                         .find(|row| row.player == building.player)
                         .map_or(0, |row| row.researched);
                     rules.has_fork(origin)
-                        && (rules.upgrade_unit(origin, researched) == current
-                            || rules.upgrade_unit(origin, researched)
-                                == rules.upgrade_unit(current, researched))
+                        && rules.active_rank_path(origin, current, researched)
                         && crate::civilisation::Catalogue(profile)
                             .unit(current)
                             .and_then(|row| row.site(building.kind))
