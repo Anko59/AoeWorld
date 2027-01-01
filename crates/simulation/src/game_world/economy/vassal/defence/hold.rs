@@ -77,7 +77,15 @@ impl GameWorld {
             changed.push(soldier);
             if let Some(wolf) = wolf {
                 self.record_vassal_decision();
-                let _ = self.issue_attack_in_combat_phase(player, soldier, wolf);
+                let sent = self.issue_attack_in_combat_phase(player, soldier, wolf);
+                // Hunting the wolf postpones a recall. It can also take a
+                // newly arrived guard away from his entrance.
+                if human
+                    && (sent.is_ok() || sortie.contains(&soldier))
+                    && let Some(domain) = self.economy.vassals.domains.get_mut(&id)
+                {
+                    domain.sortie.insert(soldier);
+                }
             } else if human {
                 let Some(u) = self.unit(soldier) else {
                     continue;

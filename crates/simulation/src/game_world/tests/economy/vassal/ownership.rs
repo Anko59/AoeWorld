@@ -378,3 +378,28 @@ fn pending_guard_recall_changes_the_hash_without_a_raid_destination() {
     }
     assert_ne!(hash(true), hash(false));
 }
+
+#[test]
+fn a_wolf_hunt_postpones_the_recall_of_a_guard_out_on_a_raid() {
+    let (mut w, vassal) = muster::keep();
+    w.set_human_seats(&[muster::US]);
+    let guard = muster::ours(&mut w, UnitKind::Knight, &[(105, 92)])[0];
+    w.restore_castle_guard(vassal, guard, true);
+    let wolf = w
+        .spawn_animal(crate::AnimalKind::Wolf, at(107, 92))
+        .unwrap();
+    w.economy.stewards.automatic = true;
+    w.vassal_defend(
+        vassal,
+        &[w.unit(guard).unwrap()],
+        &[(wolf, guard)],
+        &mut Vec::new(),
+    );
+    assert_eq!(w.castle_guards(), [(guard, vassal, true)]);
+    w.remove_animals(crate::AnimalKind::Wolf);
+    w.vassal_defend(vassal, &[w.unit(guard).unwrap()], &[], &mut Vec::new());
+    w.economy.stewards.automatic = false;
+    assert_eq!(w.castle_guards(), [(guard, vassal, false)]);
+    muster::seconds(&mut w, 30);
+    assert!(muster::east(&w, guard) <= 5);
+}
