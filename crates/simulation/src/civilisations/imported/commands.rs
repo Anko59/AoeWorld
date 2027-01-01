@@ -333,7 +333,8 @@ impl Commands {
             ));
         }
         let mut triggers = BTreeMap::new();
-        for node in civ.tree.iter().filter(|n| n.available) {
+        let active: Vec<_> = civ.tree.iter().filter(|n| n.available).collect();
+        for &node in &active {
             let id = node.id;
             let row = civ.objects.get(&id);
             let direct = row.and_then(|r| r.required_tech);
@@ -350,7 +351,17 @@ impl Commands {
                 && triggers
                     .insert(id, node.trigger_tech)
                     .is_some_and(|t| t != node.trigger_tech);
+            let hidden_rank = node.trigger_tech.is_some_and(|id| {
+                !projection.cards.contains_key(&id) && projection.need(id).is_some()
+            });
             let reason = match node.kind {
+                TreeKind::Unit
+                    if hidden_rank
+                        && alternate_castle_site(&active, node, self)
+                            .is_some_and(|a| a.counted.is_some()) =>
+                {
+                    "hidden rank with counted secondary site"
+                }
                 TreeKind::Unit
                     if row.is_none()
                         && (node.trigger_tech.is_some()

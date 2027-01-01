@@ -363,3 +363,29 @@ fn a_dock_keeps_its_service_index_but_regenerates_only_as_its_current_actor() {
     assert!(!heals(Tech::Loom.bit() | Tech::TownWatch.bit()));
     assert!(heals(Tech::Loom.bit() | Tech::Forging.bit()));
 }
+
+#[test]
+fn construction_research_leaves_the_last_work_unit_for_the_builder() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let house = world
+        .insert_building(
+            owner,
+            BuildingKind::House,
+            TileRect::from_xywh(50, 50, 2, 2),
+            false,
+        )
+        .unwrap();
+    let b = world.economy.buildings.get_mut(&house).unwrap();
+    b.work_total = 601;
+    b.work_done = 600;
+    world.complete_research(owner, Tech::TreadmillCrane, &mut Vec::new());
+    let b = world.building(house).unwrap();
+    assert!(b.work_total < 601);
+    assert_eq!(b.work_done, b.work_total - 1);
+    assert!(!b.is_complete());
+    assert!(b.progress_permille() < 1000);
+}

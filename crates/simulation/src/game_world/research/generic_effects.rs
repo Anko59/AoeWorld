@@ -321,8 +321,11 @@ impl crate::GameWorld {
             if let Some(b) = self.economy.buildings.get_mut(&id)
                 && !b.is_complete()
             {
-                b.work_done = b.work_done.saturating_mul(previous) / current;
                 b.work_total = (b.work_total.saturating_mul(previous) / current).max(1);
+                // Only a construction tick may finish the site. Independent
+                // rounding can otherwise publish 1000 permille too early.
+                b.work_done =
+                    (b.work_done.saturating_mul(previous) / current).min(b.work_total - 1);
             }
         }
     }

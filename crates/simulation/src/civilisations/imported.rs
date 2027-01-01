@@ -182,11 +182,6 @@ impl Civilisation {
                     .flatten()
                 });
             let secondary = alternate.and_then(|a| a.counted);
-            if secondary.is_some() && counted_prerequisites.is_some() {
-                return Err(format!(
-                    "unit row {id}: counted rank and secondary site gates"
-                ));
-            }
             let counted_prerequisites = secondary.or(counted_prerequisites);
             rules.add_imported_unit(ImportedUnit {
                 native_id: id,

@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "hidden rank with counted secondary site",
         "forced selectable grant",
         "missing unit object",
         "missing gated building object",
@@ -30,6 +31,33 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "hidden rank with counted secondary site" => {
+                let mut hidden = row.clone();
+                hidden.locations.clear();
+                hidden.cost = Default::default();
+                hidden.prerequisites = vec![id(Tech::Forging)];
+                hidden.required_count = 1;
+                hidden.commands.clear();
+                civ.research.insert(3100, hidden);
+                for tech in [Tech::Loom, Tech::TownWatch] {
+                    civ.research
+                        .get_mut(&id(tech))
+                        .unwrap()
+                        .commands
+                        .push((2, 4, 1, -1, 0.));
+                }
+                for (unit, site) in [(4, 82), (74, 12)] {
+                    let n = civ
+                        .tree
+                        .iter_mut()
+                        .find(|n| n.kind == TreeKind::Unit && n.id == unit)
+                        .unwrap();
+                    n.trigger_tech = Some(3100);
+                    n.name = "Guard".into();
+                    n.building = Some(site);
+                    n.link = None;
+                }
+            }
             "forced selectable grant" => {
                 let bonus = (4, 4, -1, 0, 9.);
                 row.commands.push(bonus);
