@@ -440,3 +440,17 @@ fn naval_bonus_needs_a_building_weapon() {
         );
     }
 }
+
+#[test]
+fn a_mandatory_assignment_is_not_sold_twice() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    for command in [(1, 78, 0, -1, 0.15), (0, 4, -1, 0, 85.), (0, 70, -1, 1, 7.)] {
+        for tech in [Tech::FishingLines, Tech::Gillnets] {
+            civ.research.get_mut(&id(tech)).unwrap().commands = vec![command];
+        }
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert!(rules.tech_available(Tech::FishingLines), "{command:?}");
+        assert!(!rules.tech_available(Tech::Gillnets), "{command:?}");
+    }
+}

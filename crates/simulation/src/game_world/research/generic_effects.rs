@@ -266,9 +266,13 @@ pub(crate) fn changes_compact_bonus(
     kind: UnitKind,
     rows: &[crate::civilisation::NativeUnitEffect],
     tech: Tech,
+    before: u128,
     class: i16,
 ) -> bool {
-    let changes = |base| extra_damage(rows, tech.bit(), class, base) > 0;
+    let changes = |base| {
+        extra_damage(rows, before | tech.bit(), class, base)
+            != extra_damage(rows, before, class, base)
+    };
     (bonus_class(None) == Some(class)
         && BuildingKind::CODES
             .into_iter()

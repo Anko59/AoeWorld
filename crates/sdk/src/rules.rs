@@ -208,7 +208,7 @@ fn technology_card(row: sim::TechRules) -> Option<Technology> {
     };
     match row.requires {
         sim::TechRequirement::Technology(required) => {
-            result.prerequisite = Tech::ALL.into_iter().find(|t| native_tech(*t) == required);
+            result.prerequisite = Tech::from_code(required as u8);
         }
         sim::TechRequirement::BuildingKinds { count, kinds } => {
             result.building_count = count;

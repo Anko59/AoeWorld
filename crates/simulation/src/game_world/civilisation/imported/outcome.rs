@@ -4,10 +4,66 @@ use crate::civilisation::{CivilisationRules, CreationTarget, NativeDamage, Price
 use crate::{Tech, UnitCombat, UnitKind};
 
 impl CivilisationRules {
+    // A counted choice does not guarantee any one of its alternatives.
+    fn mandatory_research(&self, tech: Tech) -> u128 {
+        let mut pending = tech.bit();
+        let mut seen = 0;
+        while pending != 0 {
+            let code = pending.trailing_zeros() as u8;
+            pending &= pending - 1;
+            seen |= 1_u128 << code;
+            let Some(card) = Tech::from_code(code).and_then(|t| self.card(t)) else {
+                continue;
+            };
+            if let Some(need) = self.tech(card.tech).and_then(|row| row.requirement)
+                && u32::from(need.required) == need.technologies.count_ones()
+            {
+                pending |= need.technologies & !seen;
+            }
+            for advance in [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+                .into_iter()
+                .take(card.age as usize)
+            {
+                pending |= advance.bit() & !seen;
+            }
+        }
+        seen & !tech.bit()
+    }
+
+    fn changes_economy(&self, tech: Tech, before: u128) -> bool {
+        let Some(crate::TechEffect::VillagerEconomy {
+            rates,
+            food,
+            fishing,
+            fish_carry,
+            ..
+        }) = self.outcomes(tech.bit()).next()
+        else {
+            return false;
+        };
+        let after = before | tech.bit();
+        let capacity = |mask, farmer| {
+            self.carry_capacity(mask, crate::VILLAGE_RULES.villager_capacity, farmer)
+        };
+        rates != [10_000; 8]
+            || food != 0
+            || fishing != 10_000
+            || fish_carry != 0
+            || self.construction_rate(before) != self.construction_rate(after)
+            || self.market_rules(before).commission_permyriad
+                != self.market_rules(after).commission_permyriad
+            || self.tribute_rate(before) != self.tribute_rate(after)
+            || [false, true]
+                .into_iter()
+                .any(|farmer| capacity(before, farmer) != capacity(after, farmer))
+    }
+
     pub(crate) fn has_permanent_effect(&self, tech: Tech) -> bool {
         let mask = tech.bit();
+        let before = self.mandatory_research(tech);
+        let after = before | mask;
         if tech.advances_to().is_some()
-            || self.outcomes(mask).next().is_some()
+            || self.changes_economy(tech, before)
             || self.replacements().any(|step| {
                 step.requirement.technologies & mask != 0 && self.unit_available(step.upgrade.to)
             })
@@ -25,12 +81,14 @@ impl CivilisationRules {
                             .and_then(|row| row.requirement)
                             .is_some_and(|need| need.technologies & mask != 0)
                 })
-            || self.changes_available_queue(tech)
+            || self.changes_available_queue(tech, before)
         {
             return true;
         }
         let catalogue = Catalogue(Some(self));
-        let price = |target, base| self.prices().price(target, mask, base) != base;
+        let price = |target, base| {
+            self.prices().price(target, after, base) != self.prices().price(target, before, base)
+        };
         for unit in catalogue.units() {
             if !unit.sites.is_empty()
                 && (unit.required == Some(tech)
@@ -41,7 +99,7 @@ impl CivilisationRules {
                 || unit.combat.training.is_some_and(|training| {
                     price(PriceTarget::Unit(unit.kind), training.cost.into())
                 })
-                || self.changes_unit(unit.combat, unit.effects, unit.range_stat, tech)
+                || self.changes_unit(unit.combat, unit.effects, unit.range_stat, tech, before)
             {
                 return true;
             }
@@ -51,7 +109,7 @@ impl CivilisationRules {
         if self.unit_available(UnitKind::Trebuchet)
             && let Some(rows) = self.bonuses.stock_unit_effects.get(&deployed)
             && let Some(combat) = self.unit(deployed)
-            && self.changes_unit(combat, rows, NativeUnitStat::Range, tech)
+            && self.changes_unit(combat, rows, NativeUnitStat::Range, tech, before)
         {
             return true;
         }
@@ -60,22 +118,31 @@ impl CivilisationRules {
             .filter(|site| self.building_available(site.kind))
         {
             let rows = self.building_durability(site.kind);
-            let hp = i64::from(site.hp);
+            let hp = |mask| {
+                ((effects::value(
+                    rows,
+                    NativeUnitStat::HitPoints,
+                    mask,
+                    i64::from(site.hp) * 100,
+                ) + 50)
+                    / 100)
+                    .clamp(1, i64::from(u16::MAX))
+            };
             let los = self
                 .building(site.kind)
                 .map_or(site.kind.rules().los, |row| row.los);
             if site.required == Some(tech)
                 || price(PriceTarget::Building(site.kind), site.cost)
-                || ((effects::value(rows, NativeUnitStat::HitPoints, mask, hp * 100) + 50) / 100)
-                    .clamp(1, i64::from(u16::MAX))
-                    != hp
-                || effects::line_of_sight(los, rows, mask) != los
-                || site
-                    .attack
-                    .is_some_and(|weapon| weapon.project(rows, mask) != weapon)
+                || hp(before) != hp(after)
+                || effects::line_of_sight(los, rows, before)
+                    != effects::line_of_sight(los, rows, after)
+                || site.attack.is_some_and(|weapon| {
+                    weapon.project(rows, before) != weapon.project(rows, after)
+                })
                 || extra_stats(
                     rows,
                     tech,
+                    before,
                     self.building_damage(site.kind),
                     Default::default(),
                     Target::Site(&site),
@@ -87,11 +154,11 @@ impl CivilisationRules {
         false
     }
 
-    fn changes_available_queue(&self, tech: Tech) -> bool {
+    fn changes_available_queue(&self, tech: Tech, before: u128) -> bool {
         let catalogue = Catalogue(Some(self));
         let changed = |site, unit| {
-            self.personal_queue_factor(site, unit, tech.bit())
-                != self.personal_queue_factor(site, unit, 0)
+            self.personal_queue_factor(site, unit, before | tech.bit())
+                != self.personal_queue_factor(site, unit, before)
         };
         self.creation_effects.iter().any(|(&target, effects)| {
             if !effects.iter().any(|&(trigger, _)| trigger == Some(tech)) {
@@ -127,17 +194,20 @@ impl CivilisationRules {
         rows: &[NativeUnitEffect],
         range: NativeUnitStat,
         tech: Tech,
+        before: u128,
     ) -> bool {
         if !rows.iter().any(|row| row.tech == tech) {
             return false;
         }
-        effects::project_combat(*combat, rows, tech.bit(), range) != *combat
+        effects::project_combat(*combat, rows, before | tech.bit(), range)
+            != effects::project_combat(*combat, rows, before, range)
             || self
                 .imported_unit(combat.kind)
-                .is_some_and(|unit| unit.reach(tech.bit()) != unit.reach(0))
+                .is_some_and(|unit| unit.reach(before | tech.bit()) != unit.reach(before))
             || extra_stats(
                 rows,
                 tech,
+                before,
                 self.unit_damage(combat.kind),
                 self.unit_traits(combat.kind),
                 Target::Unit(combat, range),
@@ -155,6 +225,7 @@ enum Target<'a> {
 fn extra_stats(
     rows: &[NativeUnitEffect],
     tech: Tech,
+    before: u128,
     damage: Option<&NativeDamage>,
     traits: crate::civilisation::NativeTraits,
     target: Target<'_>,
@@ -212,7 +283,7 @@ fn extra_stats(
                 };
                 let active =
                     |mask| Some(profile.blast.project(rows, mask)).filter(|blast| blast.active());
-                return active(0) != active(tech.bit());
+                return active(before) != active(before | tech.bit());
             }
             Armour(class) => {
                 if let Some(profile) = damage {
@@ -236,6 +307,7 @@ fn extra_stats(
                         combat.kind,
                         rows,
                         tech,
+                        before,
                         class,
                     );
                 }
@@ -252,10 +324,11 @@ fn extra_stats(
                     return false;
                 };
                 let chance = |mask| super::super::blast::accuracy(combat.kind, damage, rows, mask);
-                return chance(tech.bit()) != chance(0);
+                return chance(before | tech.bit()) != chance(before);
             }
             _ => traits.base(row.stat),
         };
-        effects::value(rows, row.stat, tech.bit(), base) != base
+        effects::value(rows, row.stat, before | tech.bit(), base)
+            != effects::value(rows, row.stat, before, base)
     })
 }

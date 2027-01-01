@@ -192,3 +192,37 @@ fn shared_successors_are_listed_by_both_research_choices() {
         assert!(card.unlocks.contains(&crate::UnitKind::Crossbowman));
     }
 }
+
+#[test]
+fn imported_research_reports_an_imported_prerequisite() {
+    use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    for (old, new) in [(906, 3000), (65, 3001)] {
+        let mut node = civ
+            .tree
+            .iter()
+            .find(|node| {
+                node.id == old && node.kind == aoe_simulation::civilisations::TreeKind::Tech
+            })
+            .unwrap()
+            .clone();
+        node.id = new;
+        civ.tree.push(node);
+        let mut row = civ.research[&old].clone();
+        if new == 3001 {
+            row.prerequisites = vec![3000];
+        }
+        civ.research.insert(new, row);
+    }
+    let seat = rules::Civilisation::from_rules(civ.compiled(&Slots::default()).unwrap());
+    let card = seat
+        .technologies()
+        .iter()
+        .find(|card| card.tech == crate::Tech::Imported001)
+        .unwrap();
+    assert_eq!(card.prerequisite, Some(crate::Tech::Imported000));
+}
