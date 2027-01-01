@@ -189,7 +189,7 @@ impl CivilisationRules {
             if (need.technologies & (chosen | choices)).count_ones() == u32::from(need.required) {
                 return self.reachable(search, chosen | choices, blocked, goal, accept);
             }
-            let bit = choices & choices.wrapping_neg();
+            let bit = choices.isolate_lowest_one();
             if self.reachable(search, chosen | bit, blocked, goal, accept) {
                 return true;
             }

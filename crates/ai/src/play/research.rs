@@ -191,10 +191,8 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
     }
     let fielded = ctx.combat_lines().clone();
     let castle_opening = ctx.castle() && !ctx.imperial() && stat(ctx, "castle_units_peak") == 0;
-    if castle_opening {
-        if first_castle_upgrade(ctx, &candidates, &started, &sites, &fielded)? {
-            return Ok(());
-        }
+    if castle_opening && first_castle_upgrade(ctx, &candidates, &started, &sites, &fielded)? {
+        return Ok(());
     }
 
     let reserve = funding_reserve(ctx);

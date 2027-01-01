@@ -65,9 +65,18 @@ fn a_world_saved_mid_raid_decides_like_the_one_that_kept_running() {
     advance(&mut w, ticks);
     let crew = working(&w, steward);
     let spot = w.unit(crew[0]).unwrap().position.tile_floor();
+    // Keep the starting scout from ending the raid before the snapshot.
+    let scout = w
+        .units()
+        .find(|u| u.player == PlayerId(0) && u.kind == UnitKind::Scout)
+        .unwrap()
+        .id;
+    w.issue_stance(PlayerId(0), &[scout], CombatStance::NoAttack)
+        .unwrap();
     let enemy = raider(&mut w, spot.x + 5, spot.y);
     let ticks = seconds(&w, 70) + 7;
     advance(&mut w, ticks);
+    assert!(w.unit(enemy).is_some_and(|u| u.hp > 0));
     assert!(sheltered(&w, town_center) >= 1);
     let snapshot = w.snapshot([0; 32]).unwrap();
     let mut restored = GameWorld::new(w.config()).unwrap();

@@ -7,7 +7,7 @@ mod near;
 #[path = "picking/select.rs"]
 mod select;
 
-use super::{Client, mine, owner};
+use super::{Client, mine};
 use crate::playground::game::{map, position_at};
 use aoe_core::{EntityId, ScreenPoint};
 use aoe_protocol::ResourceKind;

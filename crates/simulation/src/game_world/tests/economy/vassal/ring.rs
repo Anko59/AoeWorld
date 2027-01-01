@@ -68,8 +68,12 @@ fn a_ring_through_forest_with_narrow_openings_leaves_a_way() {
         }
     }
     w.place_town_center(OWNER, tile(116, 110)).unwrap();
+    // Advance through the game so the starting scout updates its sight and wakes.
+    for age in [crate::Tech::FeudalAge, crate::Tech::CastleAge] {
+        w.complete_research(OWNER, age, &mut Vec::new());
+    }
     let p = w.economy.players.get_mut(&OWNER).unwrap();
-    p.age = Age::Castle;
+    assert_eq!(p.age, Age::Castle);
     p.stockpile = Stockpile {
         food: 10_000,
         wood: 10_000,

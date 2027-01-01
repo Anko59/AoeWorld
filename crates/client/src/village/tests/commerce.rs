@@ -224,7 +224,10 @@ fn an_imperial_replacement_is_the_only_offer_in_both_views() {
             seconds: 22,
         }],
         required: Some(upgrade),
-        counted_prerequisites: None,
+        counted_prerequisites: Some(sim::civilisation::ResearchPrerequisites {
+            technologies: sim::Tech::EliteSkirmisher.bit(),
+            required: 1,
+        }),
         projectile: None,
         range_hundredths: [0, 500],
         stat_effects: vec![],
@@ -240,11 +243,15 @@ fn an_imperial_replacement_is_the_only_offer_in_both_views() {
             baseline: ResearchBaseline {
                 cost: Default::default(),
                 seconds: 10,
-                requirement: None,
+                requirement: Some(sim::civilisation::ResearchPrerequisites {
+                    technologies: sim::Tech::EliteSkirmisher.bit(),
+                    required: 1,
+                }),
             },
-            upgrades: [sim::UnitKind::Skirmisher, sim::UnitKind::EliteSkirmisher]
-                .map(|from| UnitUpgrade { from, to: imperial })
-                .to_vec(),
+            upgrades: vec![UnitUpgrade {
+                from: sim::UnitKind::EliteSkirmisher,
+                to: imperial,
+            }],
         },
     );
     let content = sim::BrowserContent::decode(&sim::browser_content_for(Some(&profile))).unwrap();
@@ -259,7 +266,8 @@ fn an_imperial_replacement_is_the_only_offer_in_both_views() {
     for (mask, expected) in [
         (0, UnitKind::Skirmisher),
         (Tech::EliteSkirmisher.bit(), UnitKind::EliteSkirmisher),
-        (upgrade.bit(), last),
+        // The last step alone cannot skip the intermediate promotion.
+        (upgrade.bit(), UnitKind::Skirmisher),
         (Tech::EliteSkirmisher.bit() | upgrade.bit(), last),
     ] {
         player.researched = mask;

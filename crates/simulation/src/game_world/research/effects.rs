@@ -187,7 +187,7 @@ impl GameWorld {
             let Some(ids) = self.economy.dropoffs.get(&(player, kind)) else {
                 continue;
             };
-            let ids: Vec<_> = ids.iter().copied().collect();
+            let ids = ids.to_vec();
             for id in &ids {
                 if let Some(site) = self.economy.buildings.get_mut(id) {
                     super::generic_effects::refresh_hit_points(site, hp);
