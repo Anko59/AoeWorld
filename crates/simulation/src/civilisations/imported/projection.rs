@@ -86,6 +86,18 @@ impl Projection {
             if automatic.contains(&id)
                 && attainable.contains(&id)
                 && let Some(t) = built_in_tech(id)
+                && (civ.research[&id].locations.iter().any(|loc| {
+                    u16::try_from(loc.building)
+                        .ok()
+                        .and_then(|b| slots.building(b))
+                        .is_some()
+                }) || active
+                    .iter()
+                    .find(|node| node.kind == TreeKind::Tech && node.id == id)
+                    .or_else(|| active.iter().find(|node| node.trigger_tech == Some(id)))
+                    .and_then(|node| node.building)
+                    .and_then(|b| slots.building(b))
+                    .is_some())
             {
                 cards.insert(id, t);
             }
@@ -103,6 +115,15 @@ impl Projection {
                 };
                 let need = gate(id, age, &rows, &cards, &mut budget, 0)
                     .map_err(|why| format!("civilisation {} research row {id}: {why}", civ.id))?;
+                if need.is_none()
+                    && !cards.contains_key(&id)
+                    && civ.research[&id].upgrades().next().is_some()
+                {
+                    return Err(format!(
+                        "civilisation {} research row {id}: unconditional hidden replacement",
+                        civ.id
+                    ));
+                }
                 needs.insert(id, need);
             }
         }

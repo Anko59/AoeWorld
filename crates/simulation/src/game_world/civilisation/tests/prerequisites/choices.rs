@@ -369,3 +369,47 @@ fn a_rank_card_replaces_units_and_buildings_even_without_a_tech_node() {
         BuildingKind::GuardTower
     );
 }
+
+#[test]
+fn a_producerless_builtin_trigger_uses_its_projected_gate() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let key = id(Tech::Crossbowman);
+    civ.tree.retain(|n| n.kind != TreeKind::Tech || n.id != key);
+    let hidden = civ.research.get_mut(&key).unwrap();
+    hidden.locations.clear();
+    hidden.cost = Default::default();
+    hidden.prerequisites = vec![id(Tech::Loom)];
+    hidden.required_count = 1;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let rank = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
+    assert!(!rank.unlocked(rank.sites[0], 0));
+    assert!(rank.unlocked(rank.sites[0], Tech::Loom.bit()));
+    assert_eq!(
+        rules.upgrade_unit(UnitKind::Archer, Tech::Loom.bit()),
+        UnitKind::Crossbowman
+    );
+}
+
+#[test]
+fn unconditional_hidden_replacements_are_refused_at_load() {
+    for (from, to) in [(4, 24), (79, 234)] {
+        let mut pack = public();
+        let civ = &mut pack.civilisations[0];
+        let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+        hidden.locations.clear();
+        hidden.cost = Default::default();
+        hidden.commands = vec![(3, from, to, -1, 0.)];
+        civ.research.insert(3000, hidden);
+        civ.tree
+            .iter_mut()
+            .find(|r| r.kind == TreeKind::Unit && r.id == 24)
+            .unwrap()
+            .trigger_tech = Some(3000);
+        let err = civ.compiled(&Slots::default()).unwrap_err();
+        assert!(
+            err.contains("row 3000: unconditional hidden replacement"),
+            "{err}"
+        );
+    }
+}
