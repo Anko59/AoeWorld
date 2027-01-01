@@ -251,8 +251,8 @@ fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
     players[0].wood_upkeep_shortage = true;
     let mut expected = browser_bytes();
     expected[13] = 100;
-    // The census follows three market prices and four delivery counters.
-    expected.splice(24..25, [1, UnitKind::Scout as u8, 100]);
+    // The census follows blocked research, three market prices and four delivery counters.
+    expected.splice(25..26, [1, UnitKind::Scout as u8, 100]);
     let economy_end = 17
         + 2
         + hex(include_str!(

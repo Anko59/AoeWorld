@@ -165,6 +165,7 @@ fn rich_player(researched: u128) -> aoe_protocol::GameplayPlayerState {
         wood_upkeep_per_minute: 0,
         wood_upkeep_shortage: false,
         field_heroes: Vec::new(),
+        blocked_research: 0,
         research_discounts: Vec::new(),
         spies: Default::default(),
         market_prices: Default::default(),
@@ -404,4 +405,22 @@ fn zoomed_minimap_uses_the_same_towns_as_the_far_view() {
         assert_eq!(extra, [1, 2, 3]);
         assert_eq!(site_buildings(&buildings).count() + extra.len(), 4096);
     }
+}
+
+#[wasm_bindgen_test]
+fn research_availability_uses_the_server_blocked_set() {
+    use crate::building_ui::{
+        availability::{Availability, research},
+        content,
+    };
+    use aoe_protocol::Tech;
+    let mut player = rich_player(Tech::TownWatch.bit());
+    let loom = &content::rules().techs[Tech::Loom as usize];
+    let status = |p: &aoe_protocol::GameplayPlayerState| {
+        research(&building(1), Some(p), PlayerId(0), 0, false, loom)
+    };
+    player.blocked_research = Tech::Loom.bit();
+    assert!(matches!(status(&player), Availability::Unavailable));
+    player.blocked_research = 0;
+    assert!(matches!(status(&player), Availability::Ready));
 }

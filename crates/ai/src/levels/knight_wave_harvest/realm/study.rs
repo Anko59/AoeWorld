@@ -101,7 +101,8 @@ impl Ai {
                     .filter(|_| soldiers >= 18),
             );
         for tech in ranked {
-            if eco.has_researched(tech)
+            if eco.state.blocked_research & tech.bit() != 0
+                || eco.has_researched(tech)
                 || self.bad_techs.contains_key(&(tech as u8))
                 || buildings
                     .iter()

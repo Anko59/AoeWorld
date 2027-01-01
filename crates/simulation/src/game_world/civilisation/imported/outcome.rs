@@ -118,24 +118,13 @@ impl CivilisationRules {
                 ))
     }
 
-    pub(crate) fn prerequisite_only(&self, tech: Tech) -> bool {
-        self.tech_available(tech)
-            && self.ability(tech, tech.bit()).is_none()
-            && !self.direct_effect(
-                &Search::default(),
-                tech,
-                self.mandatory_research(tech),
-                false,
-            )
-    }
-
     pub(in crate::game_world::civilisation) fn effect_after(
         &self,
         search: &Search,
         tech: Tech,
         before: u128,
     ) -> bool {
-        self.direct_effect(search, tech, before, true)
+        self.direct_effect(search, tech, before)
             || (0..Tech::CODE_COUNT)
                 .filter_map(|i| Tech::from_code(i as u8))
                 .any(|other| {
@@ -159,18 +148,12 @@ impl CivilisationRules {
                 })
     }
 
-    fn direct_effect(
-        &self,
-        search: &Search,
-        tech: Tech,
-        before: u128,
-        include_gates: bool,
-    ) -> bool {
+    fn direct_effect(&self, search: &Search, tech: Tech, before: u128) -> bool {
         let mask = tech.bit();
         let after = before | mask;
         if tech.advances_to().is_some()
             || self.changes_economy(tech, before)
-            || (include_gates && self.upgrades_after(tech, before, search).next().is_some())
+            || self.upgrades_after(tech, before, search).next().is_some()
             || self.building_upgrades().iter().any(|step| {
                 step.tech == tech
                     && self.current_building(step.from, before)
@@ -185,10 +168,7 @@ impl CivilisationRules {
             self.prices().price(target, after, base) != self.prices().price(target, before, base)
         };
         for unit in catalogue.units() {
-            if ((include_gates
-                || unit.required == Some(tech)
-                || unit.sites.iter().any(|s| s.required == Some(tech)))
-                && self.unlocks_unit(search, &unit, tech, before))
+            if self.unlocks_unit(search, &unit, tech, before)
                 || unit.combat.training.is_some_and(|training| {
                     price(PriceTarget::Unit(unit.kind), training.cost.into())
                 })

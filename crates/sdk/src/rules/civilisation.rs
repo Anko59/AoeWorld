@@ -132,29 +132,19 @@ impl Civilisation {
         &self.technologies
     }
 
-    /// Includes orders sent this turn before the next queue update.
-    pub fn conflicts_with_queue(&self, tech: Tech, queued: &[Tech]) -> bool {
-        self.rules
-            .purchase_blocked(native_tech(tech), research_mask(queued))
-    }
-
     /// Check the native counted prerequisites, or the ordinary single
     /// prerequisite when the native row supplies no replacement.
     pub fn meets_technology_prerequisite(&self, row: &Technology, researched: &[Tech]) -> bool {
-        !self
-            .rules
-            .purchase_blocked(native_tech(row.tech), research_mask(researched))
-            && self
-                .rules
-                .tech(native_tech(row.tech))
-                .and_then(|baseline| baseline.requirement)
-                .map_or_else(
-                    || {
-                        row.prerequisite
-                            .is_none_or(|tech| researched.contains(&tech))
-                    },
-                    |requirement| requirement.met(research_mask(researched)),
-                )
+        self.rules
+            .tech(native_tech(row.tech))
+            .and_then(|baseline| baseline.requirement)
+            .map_or_else(
+                || {
+                    row.prerequisite
+                        .is_none_or(|tech| researched.contains(&tech))
+                },
+                |requirement| requirement.met(research_mask(researched)),
+            )
     }
 
     /// Every unit this civilisation can have: its command code, real name,

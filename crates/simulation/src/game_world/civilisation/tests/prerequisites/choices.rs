@@ -162,10 +162,6 @@ fn losing_the_only_dependent_blocks_the_empty_card() {
         .push((102, -1, -1, -1, f32::from(id(Tech::DoubleBitAxe))));
     let rules = civ.compiled(&Slots::default()).unwrap();
     assert!(rules.tech_available(Tech::Loom));
-    assert_ne!(
-        rules.purchase_exclusions(Tech::Loom) & Tech::DoubleBitAxe.bit(),
-        0
-    );
     let owner = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
     world.set_civilisation_rules(owner, rules).unwrap();
@@ -247,10 +243,6 @@ fn a_queued_or_completed_alternative_makes_an_empty_prerequisite_redundant() {
     row.required_count = 1;
     let rules = civ.compiled(&Slots::default()).unwrap();
     assert!(rules.tech_available(Tech::Loom));
-    assert_ne!(
-        rules.purchase_exclusions(Tech::Loom) & Tech::TownWatch.bit(),
-        0
-    );
     let owner = PlayerId(0);
     let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
     world.set_civilisation_rules(owner, rules).unwrap();
@@ -349,7 +341,7 @@ fn the_only_unlock_cannot_require_an_excluded_age() {
 }
 
 #[test]
-fn browser_combines_the_queue_and_completed_alternatives() {
+fn server_combines_the_queue_and_completed_alternatives() {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
     civ.research
@@ -361,17 +353,10 @@ fn browser_combines_the_queue_and_completed_alternatives() {
     row.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch), id(Tech::DoubleBitAxe)];
     row.required_count = 2;
     let rules = civ.compiled(&Slots::default()).unwrap();
-    let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
-    let loom = menu
-        .techs
-        .iter()
-        .find(|r| r.tech == Tech::Loom as u8)
-        .unwrap();
-    assert!(loom.available);
+    assert!(rules.tech_available(Tech::Loom));
     let queued = Tech::TownWatch.bit();
     let done = Tech::DoubleBitAxe.bit();
     for mask in [queued, done, queued | done] {
-        assert_eq!(menu.redundant_research(loom, mask), mask == queued | done);
         assert_eq!(
             rules.purchase_blocked(Tech::Loom, mask),
             mask == queued | done
@@ -403,7 +388,7 @@ fn losing_a_terminal_card_also_blocks_its_grandparent() {
 }
 
 #[test]
-fn hidden_counted_promotion_checks_both_choices_in_the_browser() {
+fn hidden_counted_promotion_checks_both_choices() {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
     civ.research
@@ -422,23 +407,10 @@ fn hidden_counted_promotion_checks_both_choices_in_the_browser() {
         .unwrap()
         .trigger_tech = Some(3000);
     let rules = civ.compiled(&Slots::default()).unwrap();
-    let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
-    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
-    world
-        .set_civilisation_rules(PlayerId(0), rules.clone())
-        .unwrap();
-    let native = world.native_browser_content(PlayerId(0)).unwrap();
-    let menu = menu.bind(native.owner().unwrap());
-    let loom = menu
-        .techs
-        .iter()
-        .find(|r| r.tech == Tech::Loom as u8)
-        .unwrap();
-    assert!(loom.available);
+    assert!(rules.tech_available(Tech::Loom));
     let queued = Tech::TownWatch.bit();
     let done = Tech::DoubleBitAxe.bit();
     for mask in [queued, done, queued | done] {
-        assert_eq!(menu.redundant_research(loom, mask), mask == queued | done);
         assert_eq!(
             rules.purchase_blocked(Tech::Loom, mask),
             mask == queued | done

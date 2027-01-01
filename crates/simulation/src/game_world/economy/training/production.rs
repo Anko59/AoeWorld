@@ -199,9 +199,7 @@ impl GameWorld {
                 *self.economy.queued_units.entry(player).or_default() += 1
             }
             ProductionKind::Technology(tech) => {
-                self.economy
-                    .queued_technologies
-                    .insert((player, tech as u8));
+                self.research_changed(player, Some((tech, true)));
             }
         }
     }
@@ -215,9 +213,7 @@ impl GameWorld {
             if tech == crate::Tech::Spies {
                 self.economy.spies.intel.pending.remove(&player);
             }
-            self.economy
-                .queued_technologies
-                .remove(&(player, tech as u8));
+            self.research_changed(player, Some((tech, false)));
         } else {
             self.release_queued_units(player, 1);
         }

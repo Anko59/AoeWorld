@@ -93,3 +93,92 @@ fn seat_research_round_trips_in_its_actual_queue_and_completion_age() {
         assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
     }
 }
+
+#[test]
+fn blocked_research_on_wire_tracks_combined_choices_and_cancellation() {
+    use aoe_protocol::{GameplayServerMessage, decode_gameplay_server, encode_gameplay_server};
+    use aoe_simulation::{
+        Tech as T,
+        civilisations::{CivilisationPack, TreeKind, bindings, imported::Slots},
+    };
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    let hp = (0, 4, -1, 0, 90.);
+    let speed = (0, 4, -1, 5, 1.5);
+    for (tech, commands) in [
+        (T::Loom, vec![hp, speed]),
+        (T::TownWatch, vec![hp]),
+        (T::DoubleBitAxe, vec![speed]),
+    ] {
+        let id = bindings::TECHS.iter().find(|r| r.0 == tech).unwrap().1;
+        let node = civ
+            .tree
+            .iter_mut()
+            .find(|n| n.id == id && n.kind == TreeKind::Tech)
+            .unwrap();
+        node.age = Some(1);
+        node.building = Some(109);
+        let row = civ.research.get_mut(&id).unwrap();
+        row.commands = commands;
+        row.locations[0].building = 109;
+        row.locations[0].seconds = 1;
+        row.cost = Default::default();
+        row.cost.food = 1;
+        row.prerequisites.clear();
+        row.required_count = 0;
+    }
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    world
+        .set_civilisation_rules(owner, civ.compiled(&Slots::default()).unwrap())
+        .unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let center = world
+        .buildings()
+        .find(|b| b.kind == aoe_simulation::BuildingKind::TownCenter)
+        .unwrap()
+        .id;
+    let check = |w: &GameWorld, blocked| {
+        let message = GameplayServerMessage::Tick {
+            revision: 2,
+            tick: w.tick(),
+            changed_units: vec![],
+            removals: vec![],
+            changed_players: vec![player(w, owner).unwrap()],
+            changed_buildings: vec![],
+            building_removals: vec![],
+        };
+        let bytes = encode_gameplay_server(&message).unwrap();
+        let GameplayServerMessage::Tick {
+            changed_players, ..
+        } = decode_gameplay_server(&bytes).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            changed_players[0].blocked_research & Tech::Loom.bit() != 0,
+            blocked
+        );
+    };
+    world.issue_research(owner, center, T::TownWatch).unwrap();
+    for _ in 0..=world.config().tick_hz {
+        world.advance();
+    }
+    check(&world, false);
+    world
+        .issue_research(owner, center, T::DoubleBitAxe)
+        .unwrap();
+    check(&world, true);
+    assert!(world.issue_research(owner, center, T::Loom).is_err());
+    let job = world.building(center).unwrap().production_queue[0];
+    world
+        .issue_cancel_production(owner, center, job.id, false)
+        .unwrap();
+    check(&world, false);
+    world.issue_research(owner, center, T::Loom).unwrap();
+}

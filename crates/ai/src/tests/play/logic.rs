@@ -95,20 +95,11 @@ fn loom_and_feudal_respect_exclusive_research_at_another_site() {
             (Tech::Loom, eco(200, 200, 100, 13, 25))
         };
         let mut world = world_with((units, buildings), economy);
-        let mut civ = aoe_simulation::civilisation::CivilisationRules::new(1);
-        civ.exclude_pair(
-            if advance {
-                aoe_simulation::Tech::FeudalAge
-            } else {
-                aoe_simulation::Tech::Loom
-            },
-            aoe_simulation::Tech::HorseCollar,
-        );
-        world.civilisation = Some(aoe_sdk::rules::Civilisation::from_rules(civ));
         assert!(researches(&play_fresh(&world).1).contains(&(500, tech)));
         let mill = world.buildings.iter_mut().find(|b| b.id == 600).unwrap();
         mill.queued_technologies.push(Tech::HorseCollar);
         mill.queue_length = 1;
+        world.economy.as_mut().unwrap().blocked_research = tech.bit();
         assert!(!researches(&play_fresh(&world).1).contains(&(500, tech)));
     }
 }

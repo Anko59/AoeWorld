@@ -52,10 +52,7 @@ pub(super) fn report<'a>(
     let mut research = [none; Tech::CODE_COUNT];
     let rules = building_ui::content::menu_rules();
     for r in &rules.techs {
-        if rules.redundant_research(r, researching | player.map_or(0, |p| p.researched)) {
-            continue;
-        }
-        let duplicate = researching & ((1_u128 << r.tech) | r.excludes) != 0;
+        let duplicate = researching & (1_u128 << r.tech) != 0;
         if let Some(b) = candidate[usize::from(r.building)] {
             let code = availability::research(b, player, owner, completed, duplicate, r).number();
             research[usize::from(r.tech)] = [code, f64::from(b.id.0)];

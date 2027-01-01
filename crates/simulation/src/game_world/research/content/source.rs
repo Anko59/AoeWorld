@@ -115,7 +115,6 @@ fn encode_rules(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec
         };
         let requirement = r.baseline(profile).requirement;
         let mask = requirement.map_or(0, |req| req.technologies);
-        let excludes = profile.map_or(0, |rules| rules.purchase_exclusions(tech));
         data.extend([
             required,
             kinds,
@@ -123,17 +122,12 @@ fn encode_rules(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec
             r.seconds as i32,
             capacity as i32,
             i32::from(profile.is_none_or(|profile| profile.tech_available(tech)))
-                | (i32::from(r.spies_service) << 1)
-                | (i32::from(profile.is_some_and(|p| p.prerequisite_only(tech))) << 2),
+                | (i32::from(r.spies_service) << 1),
             requirement.map_or(0, |req| i32::from(req.required)),
             mask as i32,
             (mask >> 32) as i32,
             (mask >> 64) as i32,
             (mask >> 96) as i32,
-            excludes as i32,
-            (excludes >> 32) as i32,
-            (excludes >> 64) as i32,
-            (excludes >> 96) as i32,
             i32::from(carry),
             i32::from(fish_carry),
             commission.map_or(0, |rate| i32::from(rate) + 1),

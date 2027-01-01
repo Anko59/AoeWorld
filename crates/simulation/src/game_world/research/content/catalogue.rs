@@ -203,32 +203,3 @@ impl BrowserUnit {
                 .is_none_or(|condition| condition.met(researched))
     }
 }
-
-impl super::BrowserContent {
-    /// Follow remaining dependencies through to a real effect, including
-    /// hidden promotions. A cycle of empty cards is not itself an outcome.
-    pub fn redundant_research(&self, card: &super::BrowserTech, chosen: u128) -> bool {
-        if !card.prerequisite_only {
-            return false;
-        }
-        let bit = 1_u128 << card.tech;
-        let contributes = |need: crate::civilisation::ResearchPrerequisites| {
-            need.technologies & bit != 0 && !need.met(chosen)
-        };
-        !self
-            .replacements
-            .iter()
-            .any(|step| contributes(step.requirement))
-            && !self
-                .units
-                .iter()
-                .any(|unit| unit.counted.is_some_and(contributes))
-            && !self.techs.iter().any(|other| {
-                other.available
-                    && (chosen | bit) & (1_u128 << other.tech) == 0
-                    && other.excludes & (chosen | bit) == 0
-                    && other.counted_prerequisites.is_some_and(contributes)
-                    && !self.redundant_research(other, chosen | bit)
-            })
-    }
-}

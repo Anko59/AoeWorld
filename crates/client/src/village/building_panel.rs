@@ -131,10 +131,7 @@ pub(super) fn update(client: &Client, scale: f64) {
             if r.building != b.kind as u8 {
                 continue;
             }
-            if rules.redundant_research(r, queued | player.map_or(0, |p| p.researched)) {
-                continue;
-            }
-            let duplicate = queued & ((1_u128 << r.tech) | r.excludes) != 0;
+            let duplicate = queued & (1_u128 << r.tech) != 0;
             v[6 + usize::from(r.tech)] =
                 availability::research(b, player, owner(client), completed, duplicate, r).number();
         }

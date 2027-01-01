@@ -421,15 +421,8 @@ fn check_duplicate_assignment(command: crate::civilisations::NativeEffectCommand
         civ.research.get_mut(&id(tech)).unwrap().commands = vec![command];
     }
     let rules = civ.compiled(&Slots::default()).unwrap();
-    let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
-    let loom = menu
-        .techs
-        .iter()
-        .find(|r| r.tech == Tech::Loom as u8)
-        .unwrap();
-    assert!(loom.available);
+    assert!(rules.tech_available(Tech::Loom));
     assert!(rules.purchase_blocked(Tech::Loom, Tech::TownWatch.bit()));
-    assert_ne!(loom.excludes & Tech::TownWatch.bit(), 0);
 }
 
 #[test]

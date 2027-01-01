@@ -224,56 +224,6 @@ impl CivilisationRules {
         }
     }
 
-    pub(crate) fn purchase_exclusions(&self, tech: crate::Tech) -> u128 {
-        let mut candidates = self
-            .roster
-            .exclusions
-            .keys()
-            .fold(0, |mask, t| mask | t.bit());
-        for need in self
-            .roster
-            .cards
-            .keys()
-            .filter_map(|&t| self.tech(t)?.requirement)
-            .chain(self.roster.units.values().filter_map(|u| u.counted))
-            .chain(self.replacements().map(|s| s.requirement))
-        {
-            if need.technologies & tech.bit() != 0 {
-                candidates |= need.technologies;
-            }
-        }
-        if self.roster.economy_mask & tech.bit() != 0 {
-            candidates |= self.roster.economy_mask;
-        }
-        let catalogue = super::Catalogue(Some(self));
-        for effects in catalogue.units().map(|u| u.effects).chain(
-            catalogue
-                .buildings()
-                .map(|b| self.building_durability(b.kind)),
-        ) {
-            for target in effects.iter().filter(|e| e.tech == tech) {
-                for other in effects.iter().filter(|e| e.stat == target.stat) {
-                    candidates |= other.tech.bit();
-                }
-            }
-        }
-        for target in self.prices().targets_for(tech) {
-            for other in &self.prices().by_target[&target] {
-                candidates |= other.tech.bit();
-            }
-        }
-        candidates &= !tech.bit();
-        let mut blocked = 0;
-        while candidates != 0 {
-            let bit = candidates & candidates.wrapping_neg();
-            if self.purchase_blocked(tech, bit) {
-                blocked |= bit;
-            }
-            candidates ^= bit;
-        }
-        blocked
-    }
-
     pub(crate) fn service_kind(&self, kind: BuildingKind, researched: u128) -> BuildingKind {
         let actor = self.current_building(kind, researched);
         // Only interchangeable ranks can change a producer's identity.

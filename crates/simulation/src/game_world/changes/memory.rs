@@ -129,7 +129,7 @@ impl GameWorld {
             e.queues.storage_bytes()
                 + e.active_training.storage_bytes()
                 + e.active_research.storage_bytes()
-                + set(&e.queued_technologies),
+                + tree(&e.research_choices),
         );
         bytes.insert("buildings", e.buildings.storage_bytes());
         bytes.insert(

@@ -157,6 +157,13 @@ impl<'a> Context<'a> {
     }
 
     pub fn meets_technology_prerequisite(&self, row: &Technology) -> bool {
+        if self
+            .economy
+            .as_ref()
+            .is_some_and(|eco| eco.blocked_research & row.tech.bit() != 0)
+        {
+            return false;
+        }
         if row.tech == Tech::Spies
             && self.civilisation().is_none_or(|civ| civ.spies_service())
             && self

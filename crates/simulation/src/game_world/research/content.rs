@@ -8,7 +8,7 @@ use crate::{Stockpile, UnitCombat, UnitCost, UnitKind, UnitTraining};
 const PACKED: i32 = 0x414f455a;
 const MAGIC: i32 = 0x414f4544;
 const BUILDING_WORDS: usize = 16;
-const TECH_WORDS: usize = 25;
+const TECH_WORDS: usize = 21;
 const UNIT_WORDS: usize = 18;
 
 #[derive(Clone, Copy, Debug)]
@@ -71,9 +71,7 @@ impl BrowserBuilding {
 
 #[derive(Debug)]
 pub struct BrowserTech {
-    prerequisite_only: bool,
     pub spies_service: bool,
-    pub excludes: u128,
     pub tech: u8,
     pub building: u8,
     pub age: u8,
@@ -279,7 +277,7 @@ impl BrowserContent {
                 || r[7] > codes as i32
                 || r[8] >= 1 << buildings
                 || r[9] > buildings as i32
-                || r[12] > 7
+                || r[12] > 3
                 || (r[12] & 2 != 0 && r[0] != crate::Tech::Spies as i32)
                 || r[13] > codes as i32
             {
@@ -291,13 +289,10 @@ impl BrowserContent {
                 })
             };
             let technologies = mask(&r[14..18]);
-            let excludes = mask(&r[18..22]);
-            if excludes & (1_u128 << r[0]) != 0 || r[13] as u32 > technologies.count_ones() {
+            if r[13] as u32 > technologies.count_ones() {
                 return Err("invalid game content research requirements");
             }
             result.techs.push(BrowserTech {
-                prerequisite_only: r[12] & 4 != 0,
-                excludes,
                 tech: r[0] as u8,
                 building: r[1] as u8,
                 age: r[2] as u8,
@@ -307,13 +302,13 @@ impl BrowserContent {
                 building_count: r[9] as u8,
                 seconds: r[10] as u32,
                 capacity_permyriad: r[11] as u32,
-                fish_carry: u16::try_from(r[23]).map_err(|_| "invalid fishing capacity")?,
-                commission: match r[24] {
+                fish_carry: u16::try_from(r[19]).map_err(|_| "invalid fishing capacity")?,
+                commission: match r[20] {
                     0 => None,
-                    1..=10_001 => Some((r[24] - 1) as u16),
+                    1..=10_001 => Some((r[20] - 1) as u16),
                     _ => return Err("invalid commission"),
                 },
-                farmer_carry: u16::try_from(r[22]).map_err(|_| "invalid farmer capacity")?,
+                farmer_carry: u16::try_from(r[18]).map_err(|_| "invalid farmer capacity")?,
                 available: r[12] & 1 != 0,
                 spies_service: r[12] & 2 != 0,
                 counted_prerequisites: (r[13] > 0).then_some(ResearchPrerequisites {

@@ -93,12 +93,7 @@ fn research(ctx: &mut Context<'_>, tech: Tech) -> Done {
     if let Some(eco) = &ctx.economy {
         committed.extend_from_slice(&eco.researched);
     }
-    if committed.contains(&tech)
-        || ctx
-            .civilisation()
-            .is_some_and(|civ| civ.conflicts_with_queue(tech, &committed))
-        || ctx.board.cooling(&key, ctx.tick)
-    {
+    if committed.contains(&tech) || ctx.board.cooling(&key, ctx.tick) {
         return Ok(());
     }
     let cost = ctx.research_price(tech);
@@ -167,7 +162,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             researching_kinds.push(building.kind);
         }
     }
-    let mut started: Vec<Tech> = active.iter().chain(researched).copied().collect();
+    let started: Vec<Tech> = active.iter().chain(researched).copied().collect();
     let candidates: Vec<&Technology> = ctx
         .technologies()
         .iter()
@@ -177,9 +172,6 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
                     || (row.tech == Tech::Spies
                         && ctx.civilisation().is_none_or(|civ| civ.spies_service())))
                 && !active.contains(&row.tech)
-                && !ctx
-                    .civilisation()
-                    .is_some_and(|civ| civ.conflicts_with_queue(row.tech, &started))
                 && has_site(&sites, row.building)
                 && age_rank(row.age) <= age_rank(eco.age)
                 && ctx.meets_technology_prerequisite(row)
@@ -219,12 +211,6 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         .collect();
     ranked.sort_by_key(|(priority, _)| *priority);
     for (priority, row) in ranked {
-        if ctx
-            .civilisation()
-            .is_some_and(|civ| civ.conflicts_with_queue(row.tech, &started))
-        {
-            continue;
-        }
         let free_count = available(&mut sites, row.building).map_or(0, |list| list.len());
         let producer = ctx.land_producer(row.building);
         if free_count == 0
@@ -288,7 +274,6 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             continue;
         };
         claim(ctx, row, &building)?;
-        started.push(row.tech);
         if !ctx.imperial() {
             return Ok(());
         }
