@@ -105,6 +105,28 @@ impl GameWorld {
         let Some(unit) = self.unit(id) else {
             return;
         };
+        let human = self.vision.human_seats.contains(&unit.player);
+        // Paid reinforcements, including Engineers, already belong to their company.
+        if human && self.captain_of(id).is_some() {
+            return;
+        }
+        self.send_to_flag(unit, rally);
+        // Starting a walk releases a guard. Hand him over only afterwards.
+        if human && self.soldier_role(unit.player, unit.kind).is_some() {
+            if let RallyTarget::Building(castle) = rally.target
+                && self.give_castle_guard(castle, id)
+            {
+                return;
+            }
+            // The owner's order outlasts the walk, even when a new Captain
+            // takes stock of the idle soldiers nearby.
+            self.economy.vassals.manual.insert(id);
+            self.units[self.lookup[&id]].state.stance = aoe_core::CombatStance::StandGround;
+        }
+    }
+
+    fn send_to_flag(&mut self, unit: crate::GameUnit, rally: RallyPoint) {
+        let id = unit.id;
         let assigned = match rally.target {
             RallyTarget::Resource(node)
                 if matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) =>
@@ -154,24 +176,39 @@ impl GameWorld {
             return;
         }
         let destination = match rally.target {
-            RallyTarget::Building(target) => self
-                .building(target)
-                .filter(|b| b.player == unit.player)
-                .and_then(|b| {
-                    let mut tiles = perimeter(b.footprint);
-                    tiles.sort_by_key(|t| {
-                        (distance_squared(unit.position.tile_floor(), *t), t.y, t.x)
-                    });
-                    tiles.into_iter().find(|t| {
-                        self.unit_tile_passable(unit.kind, *t, &|| false)
-                            .unwrap_or(false)
-                    })
-                })
-                .and_then(|t| position(t).ok())
-                .unwrap_or(rally.position),
+            RallyTarget::Building(target) => {
+                self.rally_entrance(unit, target).unwrap_or(rally.position)
+            }
             _ => rally.position,
         };
         let _ = self.issue_move(id, destination);
+    }
+
+    pub(in crate::game_world::economy) fn rally_entrance(
+        &self,
+        unit: crate::GameUnit,
+        target: EntityId,
+    ) -> Option<aoe_core::WorldPosition> {
+        self.building(target)
+            .filter(|b| b.player == unit.player)
+            .and_then(|b| {
+                let mut tiles = perimeter(b.footprint);
+                tiles.sort_by_key(|t| (distance_squared(unit.position.tile_floor(), *t), t.y, t.x));
+                tiles.into_iter().find(|t| {
+                    self.unit_tile_passable(unit.kind, *t, &|| false)
+                        .unwrap_or(false)
+                        && (!self.vision.human_seats.contains(&unit.player)
+                            || self.soldier_role(unit.player, unit.kind).is_none()
+                            || (!self.economy.blocked_tiles.contains(t)
+                                && self.army_can_walk(
+                                    unit.player,
+                                    unit.kind,
+                                    unit.position.tile_floor(),
+                                    *t,
+                                )))
+                })
+            })
+            .and_then(|t| position(t).ok())
     }
 
     /// The camp was finished before this villager came: it does what the ones
