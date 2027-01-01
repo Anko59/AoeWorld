@@ -184,7 +184,17 @@ impl KnownLand<'_> {
     fn read_chunk(&self, (cx, cy): (i32, i32), maybe: bool) -> RegionChunk {
         let origin = TileCoord::new(cx * CHUNK, cy * CHUNK);
         let world = self.0;
-        if !world.fog.disabled() && world.fog.exact_chunk((cx, cy)).is_none() {
+        let all = world.fog.disabled();
+        let halo = std::array::from_fn::<_, 9, _>(|i| {
+            let key = (cx + i as i32 % 3 - 1, cy + i as i32 / 3 - 1);
+            let fog = if all {
+                None
+            } else {
+                world.fog.exact_chunk(key)
+            };
+            (key, fog)
+        });
+        if !all && halo[4].1.is_none() {
             if !maybe {
                 return RegionChunk::undiscovered(false);
             }
@@ -195,8 +205,7 @@ impl KnownLand<'_> {
                 && y > 0
                 && x + CHUNK < world.width
                 && y + CHUNK < world.height
-                && (cy - 1..=cy + 1)
-                    .all(|sy| (cx - 1..=cx + 1).all(|sx| world.fog.exact_chunk((sx, sy)).is_none()))
+                && halo.iter().all(|(_, fog)| fog.is_none())
                 && [x, x + CHUNK - 1].into_iter().all(|px| {
                     [y, y + CHUNK - 1]
                         .into_iter()
@@ -207,10 +216,8 @@ impl KnownLand<'_> {
             }
         }
         let mut cells = [Cell::default(); (SIDE * SIDE) as usize];
-        for sy in cy - 1..=cy + 1 {
-            for sx in cx - 1..=cx + 1 {
-                self.capture((sx, sy), origin, &mut cells, maybe);
-            }
+        for (key, fog) in halo {
+            self.capture(key, fog, origin, &mut cells, maybe);
         }
         let mut steps = [None; (CHUNK * CHUNK) as usize];
         for y in 0..CHUNK {
@@ -256,11 +263,11 @@ impl KnownLand<'_> {
     fn capture(
         &self,
         key: (i32, i32),
+        fog: Option<&Explored>,
         origin: TileCoord,
         cells: &mut [Cell; (SIDE * SIDE) as usize],
         maybe: bool,
     ) {
-        let fog = self.0.fog.exact_chunk(key);
         let all = self.0.fog.disabled();
         if !maybe && fog.is_none() && !all {
             return;
